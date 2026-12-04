@@ -268,8 +268,10 @@ describe('a simulated Zigbee button turns the light on through the brain (0016 P
   });
 
   it('the bridge dropping off the broker takes the Zigbee devices offline', async () => {
+    // the retained "online" messages first, so none of them can land after the Last Will
+    await wait(() => ['light', 'button'].every((id) => last.get(deviceTopic('hallway', id, 'availability')) === 'online') && last.get(deviceTopic('kitchen', 'climate', 'availability')) === 'online');
     await sim.killDevice('zigbee2mqtt');
-    await wait(() => last.get(deviceTopic('hallway', 'light', 'availability')) === 'offline');
-    expect(last.get(deviceTopic('kitchen', 'climate', 'availability'))).toBe('offline');
+    // one message per device, in book order: wait for the last as well as the first
+    await wait(() => last.get(deviceTopic('hallway', 'light', 'availability')) === 'offline' && last.get(deviceTopic('kitchen', 'climate', 'availability')) === 'offline');
   });
 });
