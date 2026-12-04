@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-11-28 |
-| **Trạng thái** | Bản nháp. Chủ dự án yêu cầu làm cả lộ trình ngay (2026-11-28). Code xong và có test bằng model giả; **chưa tải model, chưa đo** (mục 6) |
+| **Trạng thái** | Đã merge (PR #34, 2026-12-04), chưa chạy trên phần cứng thật. Trước đó: Bản nháp. Chủ dự án yêu cầu làm cả lộ trình ngay (2026-11-28). Code xong và có test bằng model giả; **chưa tải model, chưa đo** (mục 6) |
 | **Dựa trên** | 0012 (M12, M13, R5 ngân sách CPU, R6 đo trước trên máy thật, R7 riêng tư, rủi ro 1, 3, 4), 0014 (P10 tai vệ tinh), 0016 (P3.4: Pi 3 là tai, STT ở Pi 4), 0009 (`pc-agent`), 0013 (`vega/system/presence`), 0014 P8 (ntfy) |
 | **Sửa** | 0012 M12: STT offline chạy **trong `pc-agent`** (PC hôm nay); trên Pi 3 vệ tinh không có model STT nên vẫn gửi `/voice/stt` của Pi 4. 0012 M13: bộ não giữ công tắc nghe sự kiện (`vega/system/ear`), tự bật khi vắng nhà (phần "vắng nhà thì bật M13" của M16 nằm ở đây) |
 | **Nhánh** | `feat/m12-m13-voice`, từ `main` |
