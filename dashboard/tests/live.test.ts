@@ -143,16 +143,18 @@ describe('header chrome', () => {
     }
     expect(CONN_LABEL).toEqual({ live: 'LIVE', reconnecting: 'RECONNECTING', offline: 'OFFLINE', sim: 'SIM' });
   });
-  it('mic chip: hidden while the voice agent listens (or none runs), MIC OFF / NO MIC otherwise', () => {
+  it('mic chip: what the voice agent listens for (MIC: WAKE / MIC: EVENTS), MIC OFF / NO MIC, hidden while none runs', () => {
     const chip = document.querySelector<HTMLElement>('#micChip')!;
     expect(chip.hidden).toBe(true);
-    renderMic({ mic: 'off' });
+    renderMic({ mic: 'off', events: true });
     expect([chip.hidden, chip.textContent]).toEqual([false, 'MIC OFF']);
-    renderMic({ mic: 'missing' });
+    renderMic({ mic: 'missing', events: null });
     expect([chip.hidden, chip.textContent]).toEqual([false, 'NO MIC']);
-    renderMic({ mic: 'on' });
-    expect(chip.hidden).toBe(true);
-    renderMic({ mic: null });
+    renderMic({ mic: 'on', events: null });
+    expect([chip.hidden, chip.textContent]).toEqual([false, 'MIC: WAKE']);
+    renderMic({ mic: 'on', events: true });
+    expect([chip.hidden, chip.textContent]).toEqual([false, 'MIC: EVENTS']);
+    renderMic({ mic: null, events: null });
     expect(chip.hidden).toBe(true);
   });
   it('camera chip: CAM OFF only while the Vision camera is unplugged (M7)', () => {

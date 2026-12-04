@@ -23,6 +23,11 @@ export const SYSTEM_BACKUP = 'vega/system/backup';
 export const SYSTEM_PRESENCE = 'vega/system/presence';
 /** M10 (v9), retained: heartbeat of the Pi 3 watchdog (infra/pi3/vega-watch.sh). */
 export const SYSTEM_WATCH = 'vega/system/watch';
+/** M14 (v11), not retained: lock / sleep / shut down the PC, from the brain to pc-agent (a stale replay must never run). */
+export const SYSTEM_PC_POWER = 'vega/system/pc_power';
+/** M13 (v12): sound events pc-agent heard (stream), and the brain's switch for listening to them (retained). */
+export const SYSTEM_SOUND = 'vega/system/sound';
+export const SYSTEM_EAR = 'vega/system/ear';
 /** Locations from the OwnTracks app on the owner's phone: `owntracks/<user>/<device>` (its own format, not `v`). */
 export const OWNTRACKS = 'owntracks/+/+';
 
@@ -45,8 +50,9 @@ export const DASHBOARD_SUBSCRIPTIONS = [
 export const RESERVED_ROOMS = ['system', 'ui'] as const;
 
 export const ID_PATTERN = /^[a-z0-9_-]+$/;
-export type DeviceLeaf = 'state' | 'set' | 'meta' | 'availability';
-const LEAVES: readonly DeviceLeaf[] = ['state', 'set', 'meta', 'availability'];
+/** `event` (v13): what happened on a device (a door unlocked, a tank ran dry), not retained. */
+export type DeviceLeaf = 'state' | 'set' | 'meta' | 'availability' | 'event';
+const LEAVES: readonly DeviceLeaf[] = ['state', 'set', 'meta', 'availability', 'event'];
 
 export function deviceTopic(room: string, deviceId: string, leaf: DeviceLeaf): string {
   return `${ROOT}/${room}/${deviceId}/${leaf}`;

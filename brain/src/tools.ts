@@ -1,8 +1,14 @@
-import { METRICS, label } from './registry';
+import { PC_ACTIONS, WATER_MAX_S } from '@vega/contract';
+import type { PcAction } from '@vega/contract';
+import type { Run as CiRun } from './github';
+import type { CalEvent } from './google';
+import { METRICS, label, plants } from './registry';
 import type { Metric, Registry } from './registry';
 import type { ToolSpec } from './llm';
 
 export type ToolName = ToolCall['name'];
+/** Seconds of one watering when the owner names none, like the plant's own automatic dose (brief 0025). */
+export const WATER_DEFAULT_S = 8;
 export const SCENE_NAMES = ['sleep', 'focus'] as const;
 export type SceneName = (typeof SCENE_NAMES)[number];
 
@@ -33,7 +39,19 @@ export type ToolCall =
   | { name: 'recall'; args: { id: number } }
   | { name: 'forget'; args: { id?: number; query?: string } }
   | { name: 'forget_all'; args: Record<string, never> }
-  | { name: 'memory_level'; args: { id: number; level: 'normal' | 'private' } };
+  | { name: 'memory_level'; args: { id: number; level: 'normal' | 'private' } }
+  // the plant waterer and the door lock (brief 0025): the door tools are local commands only, never offered to an AI
+  | { name: 'plant_status'; args: Record<string, never> }
+  | { name: 'water_plant'; args: { device?: string; seconds?: number } }
+  | { name: 'door_status'; args: Record<string, never> }
+  | { name: 'unlock_door'; args: Record<string, never> }
+  | { name: 'finger'; args: { op: 'enroll' | 'delete'; id: number } }
+  // write actions (M14, brief 0020): always held for the owner's Confirm. `event` and `run` are filled in by the brain when
+  // the confirmation card is shown (never by the model), so what the owner confirms is exactly what runs.
+  | { name: 'calendar_add'; args: { title: string; start: number; minutes: number } }
+  | { name: 'calendar_move'; args: { query: string; to: number; event?: CalEvent } }
+  | { name: 'ci_rerun'; args: { repo?: string; run?: CiRun } }
+  | { name: 'pc_power'; args: { action: PcAction } };
 
 /** Tools about the memory: their turns never enter the conversation history sent to an AI (they may show private items). */
 export const MEMORY_TOOLS: ReadonlySet<ToolName> = new Set(['remember', 'memory_list', 'recall', 'forget', 'forget_all', 'memory_level']);
@@ -42,13 +60,15 @@ export const MEMORY_TOOLS: ReadonlySet<ToolName> = new Set(['remember', 'memory_
  * whereabouts (locate) or outside content (mail, calendar, CI commit messages, the briefing that holds them). In the
  * history they would reach the AI unwrapped, as its own earlier answer, with physical tools still offered.
  */
-export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'locate', 'set_home', 'mail_list', 'calendar_list', 'list_reminders', 'briefing', 'ci_status', 'ci_explain', 'look']);
+export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'locate', 'set_home', 'mail_list', 'calendar_list', 'list_reminders', 'briefing', 'ci_status', 'ci_explain', 'look', 'calendar_move', 'ci_rerun', 'door_status']);
 
 /**
  * Tools that act: on the physical world (devices, scenes; a Focus holds notifications) or on the owner's reminders.
  * They only run on a direct command from the owner, never with outside content (mail, calendar, logs) in play.
  */
-export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level']);
+export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'water_plant', 'unlock_door', 'finger']);
+/** Write actions outside the home (M14): on top of PHYSICAL, every call waits for the owner's Confirm. */
+export const WRITE: ReadonlySet<ToolName> = new Set(['calendar_add', 'calendar_move', 'ci_rerun', 'pc_power']);
 
 /** "2026-11-19T15:30" (local) or an ISO time with offset -> ms; NaN if neither. */
 export function parseWhen(s: string): number {
@@ -74,6 +94,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
   });
   const sensorRooms = [...new Set(METRICS.flatMap((m) => reg.sensors(m).map((d) => d.room)))];
   const switches = reg.switches();
+  const plantList = plants(reg);
   const specs: ToolSpec[] = [
     fn('list_devices', 'List the devices in the home with their room, state and whether they are online.'),
     fn('system_status', 'Overall status of VEGAS: the Pi (temperature, CPU, RAM, uptime), devices online, CI, AI budget today.'),
@@ -82,6 +103,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
       ...(sensorRooms.length && { room: { type: 'string', enum: sensorRooms } }),
     }, ['metric']),
   ];
+  if (plantList.length) specs.push(fn('plant_status', 'Soil moisture of the plants (%), whether one is being watered right now, and whether the water tank is empty.'));
   if (opts.ciRepos?.length) {
     specs.push(
       fn('ci_status', 'State of the GitHub Actions builds of the watched repositories (which workflows fail, with commit).'),
@@ -112,6 +134,16 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
       fn('cancel_reminder', 'Cancel a reminder by its number.', { id: { type: 'integer' } }, ['id']),
     );
   }
+  const confirm = ' The owner confirms on screen first.';
+  if (opts.physical !== false && p?.google) {
+    specs.push(
+      fn('calendar_add', `Add an event to the owner's Google Calendar. \`start\` is local time "YYYY-MM-DDTHH:MM".${confirm}`, { title: { type: 'string', description: 'Short, in the words of the owner.' }, start: { type: 'string' }, minutes: { type: 'integer', description: 'Length, 5-720 (default 60).' } }, ['title', 'start']),
+      fn('calendar_move', `Move an event of today or tomorrow to a new start time, keeping its length. \`to\` is local time "YYYY-MM-DDTHH:MM".${confirm}`, { query: { type: 'string', description: 'Words of the event title, as the owner said them.' }, to: { type: 'string' } }, ['query', 'to']),
+    );
+  }
+  if (opts.physical !== false && opts.ciRepos?.length) {
+    specs.push(fn('ci_rerun', `Re-run the failed jobs of the latest failed GitHub Actions build (optionally of one repository).${confirm}`, { repo: { type: 'string', enum: opts.ciRepos } }));
+  }
   if (opts.physical !== false) {
     if (switches.length) {
       specs.push(
@@ -121,8 +153,17 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
         }, ['device', 'on']),
       );
     }
+    if (plantList.length) {
+      specs.push(
+        fn('water_plant', `Water a plant now. The plant also waters itself when its soil is dry. Plants: ${plantList.map((d) => `${d.key} (${label(d)})`).join(', ')}.`, {
+          device: { type: 'string', enum: plantList.map((d) => d.key) },
+          seconds: { type: 'integer', description: `Seconds of pumping, 1-${WATER_MAX_S} (default ${WATER_DEFAULT_S}).` },
+        }),
+      );
+    }
     specs.push(
       fn('run_scene', 'Run a home scene: sleep (lights off, sleep screen) or focus (focus timer that holds notifications).', { name: { type: 'string', enum: [...SCENE_NAMES] }, minutes: { type: 'integer', description: 'Focus length, 1-180 (default 25).' } }, ['name']),
+      fn('pc_power', `Lock, put to sleep or shut down the owner's PC, only when the owner names the PC or computer.${confirm}`, { action: { type: 'string', enum: [...PC_ACTIONS] } }, ['action']),
     );
     if (opts.suggestMemory) {
       specs.push(
@@ -152,7 +193,12 @@ export function parseToolCall(name: string, argsJson: string, reg: Registry, ciR
     case 'list_reminders':
     case 'snooze':
     case 'focus_stop':
+    case 'plant_status':
       return { ok: true, call: { name, args: {} } };
+    case 'water_plant':
+      if (a.device !== undefined && (typeof a.device !== 'string' || !plants(reg).some((d) => d.key === a.device))) return { ok: false, error: 'unknown plant' };
+      if (a.seconds !== undefined && (!Number.isInteger(a.seconds) || (a.seconds as number) < 1 || (a.seconds as number) > WATER_MAX_S)) return { ok: false, error: `seconds must be 1-${WATER_MAX_S}` };
+      return { ok: true, call: { name, args: { ...(typeof a.device === 'string' && { device: a.device }), ...(typeof a.seconds === 'number' && { seconds: a.seconds }) } } };
     case 'web_search':
       if (typeof a.query !== 'string' || !a.query.trim() || a.query.length > 300) return { ok: false, error: 'query must be 1-300 characters' };
       return { ok: true, call: { name, args: { query: a.query.trim() } } };
@@ -168,6 +214,22 @@ export function parseToolCall(name: string, argsJson: string, reg: Registry, ciR
       if (typeof a.text !== 'string' || !a.text.trim() || a.text.length > 200) return { ok: false, error: 'text must be 1-200 characters' };
       return { ok: true, call: { name, args: { at, text: a.text.trim() } } };
     }
+    case 'calendar_add': {
+      const start = typeof a.start === 'string' ? parseWhen(a.start) : NaN;
+      if (!Number.isFinite(start)) return { ok: false, error: 'start must be local time "YYYY-MM-DDTHH:MM"' };
+      if (typeof a.title !== 'string' || !a.title.trim() || a.title.length > 200) return { ok: false, error: 'title must be 1-200 characters' };
+      if (a.minutes !== undefined && (!Number.isInteger(a.minutes) || (a.minutes as number) < 5 || (a.minutes as number) > 720)) return { ok: false, error: 'minutes must be 5-720' };
+      return { ok: true, call: { name, args: { title: a.title.trim(), start, minutes: (a.minutes as number | undefined) ?? 60 } } };
+    }
+    case 'calendar_move': {
+      const to = typeof a.to === 'string' ? parseWhen(a.to) : NaN;
+      if (!Number.isFinite(to)) return { ok: false, error: 'to must be local time "YYYY-MM-DDTHH:MM"' };
+      if (typeof a.query !== 'string' || !a.query.trim() || a.query.length > 100) return { ok: false, error: 'query must be 1-100 characters' };
+      return { ok: true, call: { name, args: { query: a.query.trim(), to } } };
+    }
+    case 'pc_power':
+      if (!(PC_ACTIONS as readonly unknown[]).includes(a.action)) return { ok: false, error: `action must be one of ${PC_ACTIONS.join(', ')}` };
+      return { ok: true, call: { name, args: { action: a.action as PcAction } } };
     case 'remember':
       if (typeof a.text !== 'string' || !a.text.trim() || a.text.length > 300) return { ok: false, error: 'text must be 1-300 characters' };
       return { ok: true, call: { name, args: { text: a.text.trim(), suggested: true } } };
@@ -193,6 +255,7 @@ export function parseToolCall(name: string, argsJson: string, reg: Registry, ciR
       if (!ciRepos.length) return { ok: false, error: 'CI watching is not set up' };
       return { ok: true, call: { name, args: {} } };
     case 'ci_explain':
+    case 'ci_rerun': // a repository at most: the run to re-run is picked by the brain, never by the model
       if (!ciRepos.length) return { ok: false, error: 'CI watching is not set up' };
       if (a.repo !== undefined && (typeof a.repo !== 'string' || !ciRepos.includes(a.repo))) return { ok: false, error: 'unknown repository' };
       return { ok: true, call: { name, args: { ...(typeof a.repo === 'string' && { repo: a.repo }) } } };
@@ -209,10 +272,16 @@ export function chipLabel(c: ToolCall): string {
     : c.name === 'set_device' ? c.args.device
     : c.name === 'run_scene' ? `${c.args.name}${c.args.minutes ? ` ${c.args.minutes}m` : ''}`
     : c.name === 'ci_explain' ? (c.args.repo ?? '')
+    : c.name === 'ci_rerun' ? (c.args.run?.repo ?? c.args.repo ?? '')
+    : c.name === 'calendar_add' ? hhmm(c.args.start)
+    : c.name === 'calendar_move' ? hhmm(c.args.to)
+    : c.name === 'pc_power' ? c.args.action
     : c.name === 'calendar_list' ? c.args.day
     : c.name === 'add_reminder' ? hhmm(c.args.at)
     : c.name === 'cancel_reminder' ? `#${c.args.id}`
     : c.name === 'web_search' ? c.args.query
+    : c.name === 'water_plant' ? `${c.args.device ?? ''} ${c.args.seconds ?? WATER_DEFAULT_S}s`.trim()
+    : c.name === 'finger' ? `${c.args.op} #${c.args.id}`
     : '';
   return `${c.name}${arg ? ` ${arg}` : ''}`.slice(0, 40);
 }

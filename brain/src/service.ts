@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_PI, SYSTEM_WATCH, parseDeviceTopic, systemCommand } from '@vega/contract';
+import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_PI, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
 import { Agent } from './agent';
 import type { Command } from './agent';
 import { Anomalies } from './anomaly';
@@ -9,6 +9,8 @@ import { Assistant } from './assistant';
 import type { ChatFn } from './agent';
 import { BRAIN_SUBSCRIPTIONS, connect, mqttBus } from './bus';
 import type { Config } from './config';
+import { eventNotice } from './esp';
+import { Ear } from './ear';
 import { CiWatcher, GithubClient, ciEvent, ciScene } from './github';
 import { HealthWatch, diskFreeOf } from './health';
 import { routeLocal } from './local';
@@ -82,7 +84,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const g = cfg.google;
   const w = cfg.weather;
   const now = opts.now ?? Date.now;
-  const presence = new Presence({ sources: () => presenceSources(registry, locator.atHome, now()), publish: (home) => bus.presence(home), log, now });
+  const ear = new Ear({ publish: (on) => bus.ear(on), notify: (s, label, speech) => assistant!.notify(s, label, speech), log, lang: cfg.lang });
+  const presence = new Presence({ sources: () => presenceSources(registry, locator.atHome, now()), publish: (home) => (bus.presence(home), ear.onPresence(home)), log, now });
   const phone = cfg.phone ? new PhonePush({ config: cfg.phone, atHome: () => presence.home, log }) : null;
   if (phone) log(`[phone] alerts through ntfy at ${cfg.phone!.url}`);
   assistant = new Assistant({
@@ -142,7 +145,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const cam = cfg.camera;
   const vision = { camera: cam.sim ? fileCamera(fileURLToPath(SAMPLE_PHOTO)) : httpCamera(cam.device, cam.url), frames: new FrameCache(120_000, opts.now) };
   const memory = new Memory(store, opts.now ?? Date.now);
-  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
+  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
   const suggester = new Suggester({ store, registry, route: (text) => routeLocal(text, registry, { defaultRoom: cfg.defaultRoom }), notify: (s, label) => assistant!.notify(s, label), addRule: (r) => rules.rules.push(r), atHome: () => presence.home, lang: cfg.lang, log, now });
   /** One owner command: the answer to a rule suggestion card (M16), else the agent. Resolves with that answer, or null. */
   const handle = async (cmd: Command): Promise<string | null> => {
@@ -203,6 +206,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       piTimer = setInterval(sample, 30_000);
       setTimeout(sample, 2000); // a first CPU sample needs a short interval
     }
+    ear.republish(); // before the presence: a stale retained switch from an earlier run must not stay
     presence.republish(); // a reconnected broker may have lost the retained state
     presence.check();
     autoTimer ??= setInterval(() => {
@@ -231,6 +235,16 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (topic === SYSTEM_BACKUP) return void health?.onBackup(payload.toString());
     if (topic === SYSTEM_WATCH) return void health?.onWatch(payload.toString());
     if (topic.startsWith('owntracks/')) return locator.onMessage(topic, payload.toString());
+    if (topic.endsWith('/event')) {
+      // a door unlocked, a tank ran dry (brief 0025): kept in the registry, said aloud, and on the phone while away
+      const u = parseMessage(topic, payload.toString());
+      if (u?.type !== 'deviceEvent' || packet.retain) return;
+      registry.apply(topic, payload.toString());
+      const n = eventNotice(u, registry, cfg.fingers, cfg.lang);
+      if (n) assistant!.notify(n.scene, n.label, n.speech);
+      return log(`[esp] ${u.room}/${u.deviceId} ${u.event}${u.by ? ` by ${u.by}` : ''}`);
+    }
+    if (topic === SYSTEM_SOUND) return ear.onSound(payload.toString());
     if (topic.startsWith('zigbee2mqtt/')) return zigbee?.onMessage(topic, payload.toString(), packet.retain);
     if (topic !== SYSTEM_COMMAND) return onDevice(topic, payload.toString());
     let raw: unknown;
@@ -244,7 +258,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (packet.retain) return log(`[security] ignored retained command ${r.data.id}`);
     const age = Date.now() - Date.parse(r.data.ts);
     if (!(Math.abs(age) <= MAX_AGE_MS)) return log(`[security] ignored stale command ${r.data.id} (${Math.round(age / 1000)} s old)`);
-    const cmd = { id: r.data.id, text: r.data.text, origin: 'owner' as const };
+    const cmd = { id: r.data.id, text: r.data.text, origin: 'owner' as const, ...(r.data.speaker && { speaker: r.data.speaker }) };
     queue = queue.then(() => handle(cmd)).catch((e: unknown) => log(`[brain] command ${cmd.id} failed: ${(e as Error).stack ?? e}`));
   });
 

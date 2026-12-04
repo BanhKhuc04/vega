@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { SYSTEM_COMMAND, deviceTopic, eventTopic } from '@vega/contract';
+import { SYSTEM_COMMAND, SYSTEM_EAR, SYSTEM_SOUND, deviceTopic, eventTopic } from '@vega/contract';
 import { startBroker } from '../../tools/sim/src/broker';
 import type { Broker } from '../../tools/sim/src/broker';
 import { runSim } from '../../tools/sim/src/simlib';
@@ -63,6 +63,24 @@ describe('brain service over a real (in-process) broker with the simulator', () 
     expect(brain.store.lastCommands(1)[0]).toMatchObject({ id: 'UI-1', path: 'local', llmCalls: 0 });
   });
 
+  it('door lock (brief 0025): "mở cửa" + "yes" unlocks through the confirm; a finger unlock is announced by name', async () => {
+    await sim.stop();
+    sim = await runSim({ url: `mqtt://127.0.0.1:${broker.port}`, intervalMs: 60_000, piIntervalMs: 60_000, esp: true });
+    const b2 = startBrain(loadConfig({ MQTT_URL: `mqtt://127.0.0.1:${broker.port}`, LLM_ROUTER: 'mock', BRAIN_DB: ':memory:', FINGER_NAMES: '3:Mẹ' }));
+    try {
+      await wait(() => b2.registry.get('entry/door')?.locked === true);
+      cmd('UI-D1', 'mở cửa');
+      await wait(() => JSON.parse(result() ?? '{}').id === 'UI-D1');
+      expect(last.get(deviceTopic('entry', 'door', 'set'))).toBeUndefined(); // nothing before the owner confirms
+      cmd('UI-D2', 'yes');
+      await wait(() => b2.registry.get('entry/door')?.locked === false);
+      sim.finger(3);
+      await wait(() => last.get(eventTopic('announce'))?.includes('Mẹ mở cửa') === true);
+    } finally {
+      await b2.stop();
+    }
+  });
+
   it('watches GitHub: the CI/CD row follows the real runs, a broken build raises the Alert scene', async () => {
     const gh = await fakeGithub();
     gh.setRuns('me/vega', [{ id: 1, workflow_id: 1, name: 'ci', conclusion: 'success' }]);
@@ -94,5 +112,26 @@ describe('brain service over a real (in-process) broker with the simulator', () 
     expect(brain.store.lastCommands().map((c) => c.id)).toEqual(['NOW-1']);
     expect(JSON.parse(last.get(deviceTopic('livingroom', 'light', 'state'))!).on).toBe(false);
     spy.publish(SYSTEM_COMMAND, '', { retain: true }); // clear the retained test command
+  });
+
+  it('M12: a voice the agent did not recognise cannot switch the light; the owner\'s can', async () => {
+    const voice = (id: string, text: string, speaker: string) => spy.publish(SYSTEM_COMMAND, JSON.stringify({ v: 1, id, text, ts: new Date().toISOString(), via: 'voice', speaker }));
+    voice('VOICE-1', 'bật đèn', 'unknown');
+    await wait(() => !!result() && JSON.parse(result()!).id === 'VOICE-1');
+    expect(JSON.parse(result()!).result).toContain('không nhận ra giọng chủ nhà');
+    voice('VOICE-2', 'bật đèn', 'owner');
+    await wait(() => JSON.parse(last.get(deviceTopic('livingroom', 'light', 'state'))!).on === true);
+    expect(brain.store.lastCommands().map((c) => [c.id, c.origin])).toEqual([
+      ['VOICE-2', 'owner'],
+      ['VOICE-1', 'guest'],
+    ]);
+  });
+
+  it('M13: sound events start off; one heard by the agent raises the Alert scene', async () => {
+    await wait(() => last.get(SYSTEM_EAR) !== undefined);
+    expect(JSON.parse(last.get(SYSTEM_EAR)!)).toMatchObject({ v: 1, events: false });
+    spy.publish(SYSTEM_SOUND, JSON.stringify({ v: 1, ts: new Date().toISOString(), event: 'doorbell', score: 0.8 }));
+    await wait(() => scenes.some((s) => s.scene === 'alert'));
+    expect(scenes.find((s) => s.scene === 'alert')).toMatchObject({ data: { title: 'sound event', error: 'Có tiếng chuông cửa' } });
   });
 });

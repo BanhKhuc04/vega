@@ -53,7 +53,7 @@ export function applyUpdate(s: Snapshot, u: Update): Snapshot {
     case 'net':
       return { ...s, net: { latencyMs: u.latencyMs } };
     case 'core':
-      return { ...s, core: u.state, mic: u.mic ?? s.mic };
+      return { ...s, core: u.state, mic: u.mic ?? s.mic, events: u.events ?? s.events };
     case 'camera':
       return { ...s, camera: u.present };
     case 'presence':
@@ -64,6 +64,7 @@ export function applyUpdate(s: Snapshot, u: Update): Snapshot {
       return u.localAi === s.localAi ? s : { ...s, localAi: u.localAi };
     case 'voiceCommand':
     case 'announce':
+    case 'deviceEvent': // the dashboard does not subscribe to device events (brief 0025)
     case 'scene':
     case 'sceneInvalid':
       return s;

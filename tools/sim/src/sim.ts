@@ -3,6 +3,7 @@
  *   MQTT_URL=mqtt://localhost:1883 npm run sim        (default; or ws://localhost:9001)
  *   npm run sim -- --url mqtt://pi.local:1883 --user vega --pass secret
  *   npm run sim -- --initial-ci fail                  start with one failing build
+ * Includes the plant waterer and the door lock (brief 0025).
  *   npm run sim -- --zigbee                           also a fake Zigbee2MQTT (M2, the devices of infra/pi/devices.yaml)
  * Type the commands of SIM_HELP on stdin while it runs (`kill zigbee2mqtt` drops the fake bridge).
  */
@@ -23,6 +24,7 @@ const sim = await runSim({
   password: opt('pass') ?? process.env.MQTT_PASS,
   intervalMs: Number(opt('interval') ?? 2000),
   initialCi,
+  esp: true,
   zigbee: args.includes('--zigbee'),
   log: (m) => console.log(m),
 }).catch((e: Error) => {

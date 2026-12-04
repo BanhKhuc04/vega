@@ -69,6 +69,8 @@ export interface Config {
   /** Home for the phone's location (M8): OwnTracks regions that mean home, and a circle (HOME_LAT/LON, else the weather coordinates). */
   home: { lat: number; lon: number; radiusM: number } | null;
   homeRegions: string[];
+  /** Names of the door lock's fingerprint ids (brief 0025), from FINGER_NAMES="1:Vanh,2:Mẹ". Private: brain.env, never the repo. */
+  fingers: Record<number, string>;
   /** Zigbee device book and rules, YAML (M2, brief 0021). null = no Zigbee bridge / no rules. */
   devicesFile: string | null;
   rulesFile: string | null;
@@ -255,6 +257,16 @@ function providers(env: Env, warnings: string[]): Record<string, Provider> {
   return out;
 }
 
+function fingers(env: Env, warnings: string[]): Record<number, string> {
+  const out: Record<number, string> = {};
+  for (const item of (env.FINGER_NAMES ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
+    const m = /^(\d{1,3})\s*:\s*(.{1,30})$/.exec(item);
+    if (m && +m[1]! >= 1 && +m[1]! <= 127) out[+m[1]!] = m[2]!.trim();
+    else warnings.push(`FINGER_NAMES: "${item}" ignored, expected <1-127>:<name up to 30 characters>`);
+  }
+  return out;
+}
+
 export function loadConfig(env: Env = process.env): Config {
   const warnings: string[] = [];
   const provs = providers(env, warnings);
@@ -307,6 +319,7 @@ export function loadConfig(env: Env = process.env): Config {
     consoleToken: consoleToken(env, warnings),
     phone: phone(env, warnings),
     home: home(env, warnings),
+    fingers: fingers(env, warnings),
     homeRegions: (env.HOME_REGIONS ?? 'Nhà,Home').split(',').map((r) => r.trim()).filter(Boolean),
     devicesFile: env.DEVICES_FILE?.trim() || null,
     rulesFile: env.RULES_FILE?.trim() || null,

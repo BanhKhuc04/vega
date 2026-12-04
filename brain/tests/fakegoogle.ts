@@ -6,12 +6,16 @@ export interface FakeEvent {
   summary: string;
   /** ISO date-time, or `YYYY-MM-DD` for an all-day event. */
   start: string;
+  /** ISO date-time; one hour after a timed start when missing. */
+  end?: string;
   location?: string;
+  /** `ev<index>` when missing. */
+  id?: string;
 }
 
 /**
  * A small stand-in for Google: the OAuth consent page (redirects back with a code), the token endpoint (checks
- * PKCE, issues and refreshes tokens), Calendar events, Gmail list + metadata, and Open-Meteo.
+ * PKCE, issues and refreshes tokens), Calendar events (list, add, move), Gmail list + metadata, and Open-Meteo.
  */
 export async function fakeGoogle() {
   const clientId = 'client-123.apps.googleusercontent.com';
@@ -21,6 +25,8 @@ export async function fakeGoogle() {
   let events: FakeEvent[] = [];
   let mail: { from: string; subject: string }[] = [];
   let revoked = false;
+  /** A token from before M14 (calendar.readonly): calendar writes get 403. */
+  let readonly = false;
   const challenges = new Map<string, string>();
   const seen: { method: string; path: string; auth?: string; body?: string }[] = [];
   const server: Server = createServer((req, res) => {
@@ -49,7 +55,7 @@ export async function fakeGoogle() {
           const want = challenges.get(f.get('code') ?? '');
           const got = createHash('sha256').update(f.get('code_verifier') ?? '').digest('base64url');
           if (!want || want !== got) return json({ error: 'invalid_grant' }, 400);
-          return json({ access_token: accessToken, expires_in: 3599, refresh_token: refreshToken, scope: 'calendar.readonly gmail.readonly' });
+          return json({ access_token: accessToken, expires_in: 3599, refresh_token: refreshToken, scope: 'calendar.events gmail.readonly' });
         }
         if (f.get('grant_type') === 'refresh_token') {
           if (revoked || f.get('refresh_token') !== refreshToken) return json({ error: 'invalid_grant', error_description: 'Token has been expired or revoked.' }, 400);
@@ -61,11 +67,29 @@ export async function fakeGoogle() {
         return json({ current: { temperature_2m: 24.4, weather_code: 3 }, daily: { temperature_2m_max: [29], temperature_2m_min: [22], precipitation_probability_max: [60], weather_code: [61] } });
       }
       if (req.headers.authorization !== `Bearer ${accessToken}`) return json({ error: { code: 401 } }, 401);
+      const write = /^\/calendar\/v3\/calendars\/[^/]+\/events(?:\/([^/]+))?$/.exec(url.pathname);
+      if (write && req.method !== 'GET') {
+        if (readonly) return json({ error: { code: 403, message: 'Request had insufficient authentication scopes.' } }, 403);
+        const b = JSON.parse(body) as { summary?: string; start: { dateTime: string }; end: { dateTime: string } };
+        if (req.method === 'POST' && !write[1]) {
+          events.push({ id: `new${events.length}`, summary: b.summary ?? '', start: b.start.dateTime, end: b.end.dateTime });
+          return json({ id: events.at(-1)!.id });
+        }
+        const i = events.findIndex((e, k) => (e.id ?? `ev${k}`) === write[1]);
+        if (req.method !== 'PATCH' || i < 0) return json({ error: 'not found' }, 404);
+        events[i] = { ...events[i]!, id: write[1], start: b.start.dateTime, end: b.end.dateTime };
+        return json({ id: write[1] });
+      }
       if (/^\/calendar\/v3\/calendars\/[^/]+\/events$/.test(url.pathname)) {
         const min = Date.parse(url.searchParams.get('timeMin')!);
         const max = Date.parse(url.searchParams.get('timeMax')!);
         const items = events
-          .map((e) => ({ summary: e.summary, ...(e.location && { location: e.location }), start: e.start.length === 10 ? { date: e.start } : { dateTime: e.start } }))
+          .map((e, i) => ({
+            id: e.id ?? `ev${i}`,
+            summary: e.summary,
+            ...(e.location && { location: e.location }),
+            ...(e.start.length === 10 ? { start: { date: e.start } } : { start: { dateTime: e.start }, end: { dateTime: e.end ?? new Date(Date.parse(e.start) + 3_600_000).toISOString() } }),
+          }))
           .filter((e) => {
             const t = e.start.dateTime ? Date.parse(e.start.dateTime) : new Date(`${e.start.date}T00:00`).getTime();
             return t >= min && t < max;
@@ -96,6 +120,8 @@ export async function fakeGoogle() {
     setEvents: (e: FakeEvent[]) => void (events = e),
     setMail: (m: { from: string; subject: string }[]) => void (mail = m),
     revoke: () => void (revoked = true),
+    setReadonly: (r: boolean) => void (readonly = r),
+    events: () => events,
     close: () => new Promise<void>((r) => server.close(() => r())),
   };
 }

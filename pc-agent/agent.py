@@ -1,8 +1,9 @@
 """The listening loop of pc-agent (brief 0009), free of hardware so it can be tested with fake audio.
 
 Frames of 80 ms (1280 samples, 16 kHz, int16) go in through Agent.feed(). Nothing leaves the machine until the wake word
-is heard: then the command is recorded until 0.7 s of silence, transcribed by the brain (/voice/stt), sent as a command
-over MQTT, and the answer is read aloud. For FOLLOW_UP_S after an answer the next sentence needs no wake word.
+is heard: then the command is recorded until 0.7 s of silence, turned into words (on this machine, or by the brain's
+/voice/stt; ear.transcribe), tagged with the owner's voice check when enrolled (brief 0023), sent as a command over MQTT,
+and the answer is read aloud. For FOLLOW_UP_S after an answer the next sentence needs no wake word.
 """
 
 import io
@@ -183,8 +184,9 @@ class Agent:
     busy      transcribing, asking, speaking: the mic is not listened to (VEGA must not hear itself)
     """
 
-    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None):
+    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None):
         self.cfg = cfg
+        self.who = who  # audio -> ("owner" | "unknown", score); None = no voiceprint, commands go untagged
         self.wake, self.wake_reset, self.vad = wake, wake_reset, vad
         self.stt, self.ask, self.speak, self.beep, self.publish = stt, ask, speak, beep, state
         self.log = log
@@ -261,13 +263,14 @@ class Agent:
     def handle(self, frames):
         answered = False
         try:
-            self.log(f"[agent] sending {len(frames) * FRAME_S:.1f} s of audio to speech to text")
-            text = self.stt(to_wav(frames))
+            audio = np.concatenate(frames)
+            self.log(f"[agent] {len(frames) * FRAME_S:.1f} s of audio to speech to text")
+            text = self.stt(audio)
             if not text:
                 self.log("[agent] heard nothing")
                 return
             self.log(f"[agent] heard: {text}")
-            r = self.ask(text)
+            r = self.ask(text, self.speaker(audio))
             if r is None:
                 return self.say_problem("no_answer")
             self.publish("speaking")
@@ -287,6 +290,18 @@ class Agent:
                 self.publish("idle")
             else:
                 self.to_idle()
+
+    def speaker(self, audio):
+        """The voice check, or None when not enrolled. A failing check counts as a stranger: the brain then refuses actions."""
+        if not self.who:
+            return None
+        try:
+            who, score = self.who(audio)
+        except Exception as e:  # noqa: BLE001
+            self.log(f"[agent] voice check failed ({e}): unknown")
+            return "unknown"
+        self.log(f"[agent] voice: {who} ({score:.2f})")
+        return who
 
     def say_problem(self, code):
         msg = PROBLEM.get(code, PROBLEM["provider"])

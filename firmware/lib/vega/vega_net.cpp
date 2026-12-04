@@ -1,0 +1,68 @@
+#include "vega_net.h"
+
+#include <time.h>
+
+String VegaNet::topic(const char* leaf) const { return String("vega/") + c_.room + "/" + c_.id + "/" + leaf; }
+
+void VegaNet::begin(MQTT_CALLBACK_SIGNATURE) {
+  WiFi.setHostname((String("vega-") + c_.id).c_str());  // before mode(): the ESP32 core ignores it afterwards
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(c_.ssid, c_.wifiPass);
+  configTime(0, 0, "pool.ntp.org", "time.google.com");  // UTC, only for the `ts` of events
+  mqtt_.setServer(c_.host, c_.port);
+  mqtt_.setBufferSize(512);  // meta with aliases does not fit the default 256
+  mqtt_.setSocketTimeout(2);
+  mqtt_.setCallback(callback);
+}
+
+bool VegaNet::loop() {
+  if (WiFi.status() != WL_CONNECTED) return false;  // Wi-Fi reconnects on its own
+  if (!mqtt_.connected()) {
+    const uint32_t now = millis();
+    if (tried_ && now - lastTryMs_ < backoffMs_) return false;
+    tried_ = true;
+    lastTryMs_ = now;
+    const String avail = topic("availability");
+    const String id = String("vega-") + c_.room + "-" + c_.id;
+    const bool auth = c_.user[0] != '\0';
+    if (!mqtt_.connect(id.c_str(), auth ? c_.user : nullptr, auth ? c_.pass : nullptr, avail.c_str(), 0, true, "offline")) {
+      Serial.printf("[net] mqtt %s:%u refused or unreachable (state %d), retry in %lu s\n", c_.host, c_.port, mqtt_.state(), (unsigned long)(backoffMs_ / 1000));
+      backoffMs_ = backoffMs_ >= 30000 ? 60000 : backoffMs_ * 2;
+      return false;
+    }
+    backoffMs_ = 5000;
+    mqtt_.publish(topic("meta").c_str(), c_.meta, true);
+    mqtt_.publish(avail.c_str(), "online", true);
+    mqtt_.subscribe(topic("set").c_str());
+    Serial.printf("[net] mqtt connected as %s\n", id.c_str());
+  }
+  mqtt_.loop();
+  const String ev = topic("event");
+  uint8_t sent = 0;
+  while (sent < queued_ && mqtt_.publish(ev.c_str(), queue_[sent].c_str(), false)) sent++;
+  for (uint8_t i = sent; i < queued_; i++) queue_[i - sent] = queue_[i];
+  queued_ -= sent;
+  return mqtt_.connected();
+}
+
+void VegaNet::state(const char* json) {
+  if (mqtt_.connected()) mqtt_.publish(topic("state").c_str(), json, true);
+}
+
+void VegaNet::event(const char* fields) {
+  char ts[32] = "";
+  const time_t t = time(nullptr);
+  if (t > 1700000000) {  // NTP has answered at least once
+    struct tm tm;
+    gmtime_r(&t, &tm);
+    strftime(ts, sizeof ts, ",\"ts\":\"%Y-%m-%dT%H:%M:%SZ\"", &tm);
+  }
+  const String json = String("{\"v\":1") + ts + "," + fields + "}";
+  Serial.printf("[net] event %s\n", json.c_str());
+  if (queued_ == 8) {  // full: the oldest goes
+    for (uint8_t i = 1; i < 8; i++) queue_[i - 1] = queue_[i];
+    queued_--;
+  }
+  queue_[queued_++] = json;  // sent by the next loop()
+}

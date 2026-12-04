@@ -66,6 +66,8 @@ const EXAMPLES: Record<Intent, string[]> = {
     'dịch câu này sang tiếng anh', 'hát một bài đi', 'mở nhạc', 'bật nhạc lên', 'mở youtube', 'gửi tin nhắn cho mẹ',
     'gọi điện cho bố', 'buồn ngủ', 'mệt mỏi', 'trời có nắng không', 'thời tiết có đẹp không', 'có bão không', // the sky, not a sensor 'tell me a joke', 'what is the capital of japan', 'thank you',
     'who are you', 'write an email', 'play some music',
+    // write actions (M14) are the LLM's: "chạy" is not "cái gì đang chạy", the PC sleeping is not the home's sleep scene
+    'chạy lại build', 'chạy lại build hỏng', 'chạy lại ci', 'rerun the build', 'cho máy tính ngủ', 'máy tính đi ngủ', 'put the pc to sleep',
   ],
 };
 

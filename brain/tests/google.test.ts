@@ -21,13 +21,13 @@ afterEach(() => g.close());
 describe('google-login', () => {
   it('PKCE sign-in through the loopback redirect writes the refresh token to a file only the owner can read', async () => {
     const r = await login({ ...cfg, open: fakeBrowser });
-    expect(r.scope).toContain('calendar.readonly');
+    expect(r.scope).toContain('calendar.events');
     expect(JSON.parse(readFileSync(cfg.tokenFile, 'utf8')).refresh_token).toBe(g.refreshToken);
     if (process.platform !== 'win32') expect(statSync(cfg.tokenFile).mode & 0o777).toBe(0o600);
     const auth = g.seen.find((s) => s.path.startsWith('/auth'))!.path;
     expect(auth).toContain('code_challenge_method=S256');
     expect(auth).toContain('redirect_uri=http%3A%2F%2F127.0.0.1%3A');
-    expect(new URL(auth, 'http://x').searchParams.get('scope')).toBe('https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/gmail.readonly');
+    expect(new URL(auth, 'http://x').searchParams.get('scope')).toBe('https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/gmail.readonly');
     // the secret and the code verifier travel in the POST body, never in a URL
     expect(g.seen.filter((s) => s.path.includes(g.clientSecret) || s.path.includes('code_verifier'))).toEqual([]);
   });

@@ -31,7 +31,7 @@ jobs:
         run: |
           pip install numpy==2.5.5 opencv-python-headless==5.1.0.95
           python3 -m unittest discover vision
-      - name: pc-agent (wake word, M5.2)
+      - name: pc-agent (wake word M5.2; offline hearing M12/M13 with fake models)
         run: |
           pip install -r pc-agent/requirements.txt
           pip install --no-deps openwakeword==0.6.0
@@ -128,6 +128,28 @@ jobs:
           for i in $(seq 1 20); do docker logs brain 2>&1 | grep -q 'connected to' && break || sleep 1; done
           docker logs brain
           docker logs brain 2>&1 | grep -q 'connected to mqtt://mq:1883'
+
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+      - run: pip install "platformio~=6.1"
+      - run: cp include/secrets.example.h include/secrets.h
+      - name: Decision logic (plant waterer, door lock) on the runner, no board
+        run: pio test -e native
+      - name: Build both firmwares for the ESP32 DevKit (brief 0025)
+        run: pio run -e plant -e door
 
   shell:
     runs-on: ubuntu-latest

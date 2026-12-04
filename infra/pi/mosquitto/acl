@@ -21,6 +21,8 @@ user device
 topic write vega/+/+/state
 topic write vega/+/+/meta
 topic write vega/+/+/availability
+# door unlocks, lockouts, an empty water tank (brief 0025): reports only, nothing acts on them
+topic write vega/+/+/event
 topic read vega/+/+/set
 
 # infra/pi/health.sh and backup.sh (M8): their two reports, nothing else
@@ -38,11 +40,16 @@ user watch
 topic read vega/system/health
 topic write vega/system/watch
 
-# pc-agent, "Hey Vegas" on the PC through Tailscale (docs/security.md): sends commands, shows the mic state, reads the answers
+# pc-agent, "Hey Vegas" on the PC through Tailscale (docs/security.md): sends commands, shows the mic state, reads the answers;
+# M13: reports the sound events it heard and reads the brain's switch for listening to them
 user agent
 topic write vega/system/command
 topic write vega/desk/core/state
 topic read vega/system/events/command_result
+topic write vega/system/sound
+topic read vega/system/ear
+# ... and obeys power orders the brain sends after the owner confirmed (M14, brief 0020): lock, sleep, shut down the PC
+topic read vega/system/pc_power
 
 # Zigbee2MQTT on the Pi 3 (M2, brief 0021, P3.3): publishes its devices, receives the brain's commands
 user zigbee
