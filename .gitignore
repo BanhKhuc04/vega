@@ -22,3 +22,6 @@ pc-agent/*.log
 # the owner's voice, and wake models trained on it: never in a public repository
 pc-agent/voice_clips/
 pc-agent/models/*.onnx
+# M12/M13 (brief 0023): downloaded sherpa-onnx models, and the owner's voiceprint
+pc-agent/models/*/
+pc-agent/models/owner_voice.json

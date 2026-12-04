@@ -3,11 +3,12 @@
  *   MQTT_URL=mqtt://localhost:1883 npm run sim        (default; or ws://localhost:9001)
  *   npm run sim -- --url mqtt://pi.local:1883 --user vega --pass secret
  *   npm run sim -- --initial-ci fail                  start with one failing build
- * Includes the plant waterer and the door lock (brief 0025). Type `fail`, `pass`, `kill <room/id>`, `revive <room/id>` or
- * `finger <n>` (the door opened by finger n) on stdin while it runs.
+ * Includes the plant waterer and the door lock (brief 0025).
+ *   npm run sim -- --zigbee                           also a fake Zigbee2MQTT (M2, the devices of infra/pi/devices.yaml)
+ * Type the commands of SIM_HELP on stdin while it runs (`kill zigbee2mqtt` drops the fake bridge).
  */
 import { createInterface } from 'node:readline';
-import { runSim } from './simlib';
+import { SIM_HELP, runSim, simCommand } from './simlib';
 
 const args = process.argv.slice(2);
 const opt = (name: string): string | undefined => {
@@ -24,6 +25,7 @@ const sim = await runSim({
   intervalMs: Number(opt('interval') ?? 2000),
   initialCi,
   esp: true,
+  zigbee: args.includes('--zigbee'),
   log: (m) => console.log(m),
 }).catch((e: Error) => {
   console.error(`[sim] cannot connect to ${url}: ${e.message}`);
@@ -32,13 +34,6 @@ const sim = await runSim({
 });
 
 console.log(`[sim] ${sim.deviceKeys.length} virtual devices online via ${url}`);
-console.log('[sim] stdin: fail | pass | kill <room/id> | revive <room/id> | finger <n>   devices: ' + sim.deviceKeys.join(', '));
-createInterface({ input: process.stdin }).on('line', (line) => {
-  const [cmd, arg] = line.trim().split(/\s+/);
-  if (cmd === 'fail') sim.setCi(1);
-  else if (cmd === 'pass') sim.setCi(0);
-  else if (cmd === 'kill' && arg) void sim.killDevice(arg);
-  else if (cmd === 'revive' && arg) void sim.reviveDevice(arg);
-  else if (cmd === 'finger' && Number(arg) >= 1 && Number(arg) <= 127) sim.finger(Number(arg));
-});
+console.log(`[sim] stdin: ${SIM_HELP}   devices: ${sim.deviceKeys.join(', ')}`);
+createInterface({ input: process.stdin }).on('line', (line) => simCommand(sim, line));
 for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => void sim.stop().then(() => process.exit(0)));

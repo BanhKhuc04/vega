@@ -49,10 +49,14 @@ export interface Snapshot {
   core: CoreState;
   /** The voice agent's microphone (M5.2); null = no agent has reported. */
   mic: 'on' | 'off' | 'missing' | null;
+  /** The agent also listens for sound events (M13); null = it did not say. */
+  events: boolean | null;
   /** The Vision camera on the Pi (M7): plugged in or not; null = no vision model, nothing reported. */
   camera: boolean | null;
   /** The owner home or away, from the phone (M8); null = no phone reports. */
   home: boolean | null;
+  /** The last answer was written by the AI on the owner's PC (M15): the LOCAL AI chip. */
+  localAi: boolean;
 }
 
 export interface VegaDataSource {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SYSTEM_PRESENCE, backupState, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
+import { SYSTEM_PRESENCE, backupState, earMode, pcPower, soundEvent, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
 
 const ok = (schema: { safeParse: (x: unknown) => { success: boolean } }, v: unknown) => schema.safeParse(v).success;
 
@@ -23,6 +23,7 @@ describe('systemEvent', () => {
     ['co2 non-number', { v: 1, type: 'co2_series', room: 'r', values: [1, 'x'] }],
     ['co2 too long', { v: 1, type: 'co2_series', room: 'r', values: Array(97).fill(1) }],
     ['command_result no id', { v: 1, type: 'command_result', result: 'x' }],
+    ['command_result local_ai false', { v: 1, type: 'command_result', id: 'a', result: 'x', local_ai: false }],
     ['llm_usage bad day', { v: 1, type: 'llm_usage', day: 'today', spent_usd: 0, budget_usd: 0.05, calls: 0, tokens_in: 0, tokens_out: 0 }],
     ['llm_usage negative spend', { v: 1, type: 'llm_usage', day: '2026-11-19', spent_usd: -1, budget_usd: 0.05, calls: 0, tokens_in: 0, tokens_out: 0 }],
     ['no version', { type: 'ci', repo: 'r', failed: 0 }],
@@ -36,6 +37,8 @@ describe('systemCommand / pi / net', () => {
     expect(ok(systemCommand, { v: 1, id: 'a', text: 'hi', ts: '2026-11-18T09:30:00Z', via: 'voice' })).toBe(true);
     expect(ok(systemCommand, { v: 1, id: 'a', text: 'hi', ts: '2026-11-18T09:30:00Z', via: 'mail' })).toBe(false);
     expect(ok(systemCommand, { v: 1, id: 'a', text: 'x' })).toBe(false);
+    expect(ok(systemCommand, { v: 1, id: 'a', text: 'hi', ts: '2026-11-18T09:30:00Z', via: 'voice', speaker: 'unknown' })).toBe(true);
+    expect(ok(systemCommand, { v: 1, id: 'a', text: 'hi', ts: '2026-11-18T09:30:00Z', via: 'voice', speaker: 'guest' })).toBe(false);
   });
   it('piStats', () => {
     expect(ok(piStats, { v: 1, cpu_pct: 23, temp_c: 52, mem_pct: 40, uptime_s: 500000 })).toBe(true);
@@ -64,6 +67,18 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(watchBeat, { v: 1, ts })).toBe(true);
     expect(ok(watchBeat, { v: 1 })).toBe(false);
     expect(ok(watchBeat, { v: 2, ts })).toBe(false);
+  });
+  it('pcPower (v11): one of three actions, with a time', () => {
+    expect(ok(pcPower, { v: 1, ts, action: 'shutdown' })).toBe(true);
+    expect(ok(pcPower, { v: 1, ts, action: 'format' })).toBe(false);
+    expect(ok(pcPower, { v: 1, action: 'lock' })).toBe(false);
+  });
+  it('soundEvent and earMode (v12)', () => {
+    expect(ok(soundEvent, { v: 1, ts, event: 'doorbell', score: 0.8 })).toBe(true);
+    expect(ok(soundEvent, { v: 1, ts, event: 'speech', score: 0.8 })).toBe(false);
+    expect(ok(soundEvent, { v: 1, ts, event: 'doorbell', score: 1.5 })).toBe(false);
+    expect(ok(earMode, { v: 1, ts, events: true })).toBe(true);
+    expect(ok(earMode, { v: 1, ts, events: 'on' })).toBe(false);
   });
   it('backupState', () => {
     expect(ok(backupState, { v: 1, ts, ok: true, bytes: 1234, offsite: false })).toBe(true);

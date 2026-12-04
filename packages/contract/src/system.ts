@@ -43,6 +43,8 @@ const commandResult = z.object({
   /** What to read aloud when it differs from `result` (a research summary without the citations). */
   speak: z.string().min(1).max(300).optional(),
   sources: z.array(sourceRef).min(1).max(8).optional(),
+  /** The answer was written by the AI on the owner's PC (v10, M15): the header shows LOCAL AI. */
+  local_ai: z.literal(true).optional(),
 });
 
 /** AI spending of the brain on one local day, from its cost ledger (published after every LLM call). */
@@ -77,8 +79,19 @@ export type SystemEvent = z.infer<typeof systemEvent>;
 
 /** `vega/system/command`: published by the UI. */
 /** `via: "voice"` (v5): spoken to the voice agent (pc-agent), which reads the answer aloud itself; screens show it, quietly. */
-export const systemCommand = z.object({ v, id: z.string().min(1).max(64), text: z.string().min(1).max(500), ts, via: z.enum(['voice']).optional() });
+/** `speaker` (v12): the agent's check of the voice (M12). `unknown` may only ask read-only things; the brain enforces it. */
+export const systemCommand = z.object({ v, id: z.string().min(1).max(64), text: z.string().min(1).max(500), ts, via: z.enum(['voice']).optional(), speaker: z.enum(['owner', 'unknown']).optional() });
 export type SystemCommand = z.infer<typeof systemCommand>;
+
+/** What the voice agent listens for besides the wake word (M13, brief 0023). */
+export const SOUND_EVENTS = ['smoke_alarm', 'doorbell', 'knock', 'glass_break', 'water_running', 'car_horn'] as const;
+export type SoundName = (typeof SOUND_EVENTS)[number];
+/** `vega/system/sound` (v12, not retained): pc-agent heard one of SOUND_EVENTS. Only the name leaves the mic, never audio. */
+export const soundEvent = z.object({ v, ts, event: z.enum(SOUND_EVENTS), score: num.min(0).max(1) });
+export type SoundEvent = z.infer<typeof soundEvent>;
+/** `vega/system/ear` (v12, retained, from the brain): whether pc-agent listens for sound events. */
+export const earMode = z.object({ v, ts, events: z.boolean() });
+export type EarMode = z.infer<typeof earMode>;
 
 /** `vega/system/pi`: stats of the Raspberry Pi, published by the brain or a tiny agent. */
 export const piStats = z.object({
@@ -127,6 +140,12 @@ export type PresenceState = z.infer<typeof presenceState>;
 /** `vega/system/watch` (v9, retained): heartbeat of the Pi 3 watchdog, every minute (brief 0014 P4). */
 export const watchBeat = z.object({ v, ts });
 export type WatchBeat = z.infer<typeof watchBeat>;
+
+/** `vega/system/pc_power` (v11, not retained): the brain asks pc-agent to lock, sleep or shut down the PC, after the owner confirmed (M14). */
+export const PC_ACTIONS = ['lock', 'sleep', 'shutdown'] as const;
+export type PcAction = (typeof PC_ACTIONS)[number];
+export const pcPower = z.object({ v, ts, action: z.enum(PC_ACTIONS) });
+export type PcPower = z.infer<typeof pcPower>;
 
 /** A location from OwnTracks (`owntracks/<user>/<device>`, `_type: location`): only the fields VEGA reads. */
 export const owntracksLocation = z.object({

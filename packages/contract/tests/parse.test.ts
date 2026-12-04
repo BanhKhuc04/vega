@@ -26,8 +26,9 @@ describe('parseMessage: valid input', () => {
     expect(p('vega/bedroom/sensor/availability', 'offline')).toEqual({ type: 'availability', room: 'bedroom', deviceId: 'sensor', online: false });
     expect(p('vega/desk/core/meta', { v: 1, kind: 'esp32-s3', room_name: 'Desk' })).toEqual({ type: 'meta', room: 'desk', deviceId: 'core', kind: 'esp32-s3', roomName: 'Desk', name: null, aliases: [], risk: null });
     expect(p('vega/kitchen/plug/meta', { v: 1, kind: 'esp8266', name: 'Kettle', aliases: ['ổ cắm', 'plug'], risk: 'high' })).toMatchObject({ name: 'Kettle', aliases: ['ổ cắm', 'plug'], risk: 'high' });
-    expect(p('vega/desk/core/state', { v: 1, state: 'listening' })).toEqual({ type: 'core', state: 'listening', mic: null });
-    expect(p('vega/desk/core/state', { v: 1, state: 'idle', mic: 'off' })).toEqual({ type: 'core', state: 'idle', mic: 'off' });
+    expect(p('vega/desk/core/state', { v: 1, state: 'listening' })).toEqual({ type: 'core', state: 'listening', mic: null, events: null });
+    expect(p('vega/desk/core/state', { v: 1, state: 'idle', mic: 'off' })).toEqual({ type: 'core', state: 'idle', mic: 'off', events: null });
+    expect(p('vega/desk/core/state', { v: 1, state: 'idle', mic: 'on', events: true })).toEqual({ type: 'core', state: 'idle', mic: 'on', events: true });
     expect(p('vega/desk/camera/state', { v: 1, camera: 'missing' })).toEqual({ type: 'camera', present: false });
     expect(p('vega/desk/camera/state', { v: 1, camera: 'on' })).toEqual({ type: 'camera', present: true });
   });
@@ -35,7 +36,8 @@ describe('parseMessage: valid input', () => {
     expect(p('vega/system/events', { v: 1, type: 'ci', repo: 'r', failed: 2, ts: '2026-11-18T09:00:00Z' })).toMatchObject({ type: 'ci', failed: 2 });
     expect(p('vega/system/events', { v: 1, type: 'next_event', title: 't', at: '2026-11-18T12:00:00Z' })).toMatchObject({ type: 'nextEvent', detail: null });
     expect(p('vega/system/events', { v: 1, type: 'co2_series', room: 'b', values: [1, 2] })).toEqual({ type: 'co2Series', room: 'b', values: [1, 2], thresholdPpm: 1000, maxPpm: 1500 });
-    expect(p('vega/system/events', { v: 1, type: 'command_result', id: 'a', result: 'ok' })).toEqual({ type: 'commandResult', id: 'a', result: 'ok', speak: null, sources: [] });
+    expect(p('vega/system/events', { v: 1, type: 'command_result', id: 'a', result: 'ok' })).toEqual({ type: 'commandResult', id: 'a', result: 'ok', speak: null, sources: [], localAi: false });
+    expect(p('vega/system/events', { v: 1, type: 'command_result', id: 'b', result: 'ok', local_ai: true })).toMatchObject({ type: 'commandResult', localAi: true });
     expect(p('vega/system/events/llm_usage', { v: 1, type: 'llm_usage', day: '2026-11-19', spent_usd: 0.0012, budget_usd: 0.05, calls: 4, tokens_in: 2800, tokens_out: 200 })).toEqual({
       type: 'llmUsage', day: '2026-11-19', spentUsd: 0.0012, budgetUsd: 0.05, calls: 4, tokensIn: 2800, tokensOut: 200,
     });

@@ -1,0 +1,46 @@
+# Zigbee device book (M2, brief 0021): the friendly name in Zigbee2MQTT → the VEGA device it becomes.
+# The brain translates zigbee2mqtt/<friendly name> to and from vega/<room>/<id>/*. A device missing here is ignored
+# (the brain logs its name once). After editing: docker compose restart vega-brain.
+#
+#   kind      light | plug | switch (switchable) · motion | climate | contact | button (sensors)
+#   room, id  lowercase letters, digits, _ or -; room/id must be unique
+#   optional  room_name, name (display), aliases (up to 8 words the owner says), risk (low: switched at once;
+#             high or missing: confirmed on screen first, and never switched by a rule)
+#
+# These are also the simulator's fake devices (npm run vega, npm run sim -- --zigbee). Pair real ones under the same
+# names in Zigbee2MQTT, or edit the names here.
+
+Hallway button:
+  room: hallway
+  id: button
+  kind: button
+  room_name: Hallway
+
+Hallway light:
+  room: hallway
+  id: light
+  kind: light
+  room_name: Hallway
+  name: light
+  aliases: [đèn hành lang, hallway light]
+  risk: low
+
+Hallway motion:
+  room: hallway
+  id: motion
+  kind: motion
+  room_name: Hallway
+
+Front door:
+  room: hallway
+  id: door
+  kind: contact
+  room_name: Hallway
+  name: front door
+
+Kitchen climate:
+  room: kitchen
+  id: climate
+  kind: climate
+  room_name: Kitchen
+  aliases: [bếp, kitchen]

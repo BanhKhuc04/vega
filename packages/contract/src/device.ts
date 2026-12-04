@@ -16,7 +16,7 @@ export const deviceState = z
     co2_ppm: num.min(0).max(100_000).optional(),
     presence: z.boolean().optional(),
     on: z.boolean().optional(),
-    // v10 (brief 0025): the plant waterer and the fingerprint door lock. Neither reports `on`: no scene or rule switches them.
+    // v13 (brief 0025): the plant waterer and the fingerprint door lock. Neither reports `on`: no scene or rule switches them.
     soil_pct: num.min(0).max(100).optional(),
     watering: z.boolean().optional(),
     tank_empty: z.boolean().optional(),
@@ -63,14 +63,14 @@ export type Availability = z.infer<typeof availability>;
 export const relaySet = z.object({ v, on: z.boolean() });
 export type RelaySet = z.infer<typeof relaySet>;
 
-/** Longest watering one `set` may ask for (v10). The device caps every run at this too, and pumps at most 120 s a day. */
+/** Longest watering one `set` may ask for (v13). The device caps every run at this too, and pumps at most 120 s a day. */
 export const WATER_MAX_S = 30;
-/** `vega/<room>/<device_id>/set` of the plant waterer (v10): water for `water_s` seconds, 0 stops. */
+/** `vega/<room>/<device_id>/set` of the plant waterer (v13): water for `water_s` seconds, 0 stops. */
 export const plantSet = z.object({ v, water_s: z.number().int().min(0).max(WATER_MAX_S) });
 /** Fingerprint template ids that fit every AS608/R307/R503 sensor. */
 const fingerId = z.number().int().min(1).max(127);
 /**
- * `vega/<room>/<device_id>/set` of the fingerprint door lock (v10), one action per message. Only the brain may send it
+ * `vega/<room>/<device_id>/set` of the fingerprint door lock (v13), one action per message. Only the brain may send it
  * (ACL), `unlock` only after the owner confirmed; `enroll` / `delete` only run once the button inside is pressed.
  */
 export const doorSet = z.union([z.object({ v, unlock: z.literal(true) }), z.object({ v, enroll: fingerId }), z.object({ v, delete: fingerId })]);
@@ -92,8 +92,11 @@ export type DeviceEvent = z.infer<typeof deviceEvent>;
 
 export const CORE_STATES = ['idle', 'listening', 'thinking', 'speaking', 'alert', 'sleep'] as const;
 export const MIC_STATES = ['on', 'off', 'missing'] as const;
-/** `vega/desk/core/state`. `mic` (v5): the voice agent's microphone; `off` = closed by the owner's hotkey, `missing` = unplugged. */
-export const coreState = z.object({ v, state: z.enum(CORE_STATES), mic: z.enum(MIC_STATES).optional() });
+/**
+ * `vega/desk/core/state`. `mic` (v5): the voice agent's microphone; `off` = closed by the owner's hotkey, `missing` = unplugged.
+ * `events` (v12): the agent also listens for sound events (M13), so the screen shows MIC: EVENTS instead of MIC: WAKE.
+ */
+export const coreState = z.object({ v, state: z.enum(CORE_STATES), mic: z.enum(MIC_STATES).optional(), events: z.boolean().optional() });
 export type CoreStateMsg = z.infer<typeof coreState>;
 export const CAMERA_STATES = ['on', 'missing'] as const;
 /** `vega/desk/camera/state` (v6, retained, from the brain): `missing` = the camera is unplugged. */

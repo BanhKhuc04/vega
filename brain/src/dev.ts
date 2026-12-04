@@ -3,10 +3,11 @@
  * from `.env`) and the dashboard connected to them. Ctrl+C stops it all. Dev only; the Pi uses infra/pi.
  */
 import { randomBytes } from 'node:crypto';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { startBroker } from '../../tools/sim/src/broker';
-import { runSim } from '../../tools/sim/src/simlib';
+import { SIM_HELP, runSim, simCommand } from '../../tools/sim/src/simlib';
 import { startVisionLive } from '../../tools/sim/src/vision-live';
 import { loadConfig } from './config';
 import { startBrain } from './service';
@@ -26,10 +27,12 @@ const broker = await startBroker({ port: Number(process.env.MQTT_PORT ?? 1883), 
 const url = `mqtt://127.0.0.1:${broker.port}`;
 // the Console's token (M8): the dev proxy below adds it, so the page itself needs none
 const consoleToken = process.env.CONSOLE_TOKEN || randomBytes(24).toString('hex');
-// Vision on a PC: a sample photo, looked at by the free mock model; a home for the simulated phone (M8) unless .env has one
-const cfg = loadConfig({ CAMERA: 'sim', LLM_VISION: 'mock', HOME_LAT: '21.0285', HOME_LON: '105.8542', ...process.env, CONSOLE_TOKEN: consoleToken, MQTT_URL: url, MQTT_USER: '', MQTT_PASS: '', VOICE_PORT: process.env.VOICE_PORT || '8091', VOICE_HOST: '127.0.0.1' });
+// Vision on a PC: a sample photo, looked at by the free mock model; a home for the simulated phone (M8) unless .env has one;
+// the Pi's Zigbee device book and rules, whose devices the simulator fakes (M2)
+const infra = (f: string) => fileURLToPath(new URL(`../../infra/pi/${f}`, import.meta.url));
+const cfg = loadConfig({ CAMERA: 'sim', LLM_VISION: 'mock', HOME_LAT: '21.0285', HOME_LON: '105.8542', DEVICES_FILE: infra('devices.yaml'), RULES_FILE: infra('rules.yaml'), ...process.env, CONSOLE_TOKEN: consoleToken, MQTT_URL: url, MQTT_USER: '', MQTT_PASS: '', VOICE_PORT: process.env.VOICE_PORT || '8091', VOICE_HOST: '127.0.0.1' });
 // with real CI watched, the simulator neither fakes a CI state nor runs its demo CI -> scene rule
-const sim = await runSim({ url, ...(cfg.github && { initialCi: 'none' as const, sceneRule: false }), ...(cfg.google && { nextEvent: false }), ...(cfg.home && { phone: cfg.home }) });
+const sim = await runSim({ url, ...(cfg.github && { initialCi: 'none' as const, sceneRule: false }), ...(cfg.google && { nextEvent: false }), ...(cfg.home && { phone: cfg.home }), zigbee: !!cfg.devicesFile });
 for (const w of cfg.warnings) log(`[brain] config: ${w}`);
 const brain = startBrain(cfg, { log });
 
@@ -53,7 +56,9 @@ const ui = await createServer({ root, configFile: `${root}vite.config.ts`, serve
 await ui.listen();
 console.log(`\nVEGA is running · AI: ${cfg.tasks.router ?? 'none (local commands only)'} · budget $${cfg.budgetUsdDay}/day`);
 ui.printUrls();
-console.log('Open the address above, type or press the mic. Ctrl+C to stop.\n');
+console.log('Open the address above, type or press the mic. Ctrl+C to stop.');
+console.log(`Simulated devices, type here: ${SIM_HELP}\n`);
+createInterface({ input: process.stdin }).on('line', (line) => simCommand(sim, line));
 
 let stopping = false;
 const stop = async () => {

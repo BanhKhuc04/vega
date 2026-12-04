@@ -5,6 +5,9 @@ user brain
 topic readwrite vega/#
 # the phone's location (M8)
 topic read owntracks/#
+# Zigbee devices through Zigbee2MQTT on the Pi 3 (M2, brief 0021): reads them, switches lights, plugs and switches
+topic read zigbee2mqtt/#
+topic write zigbee2mqtt/+/set
 # the broker's own uptime: what the mosquitto healthcheck in docker-compose.yml subscribes to (without it: always unhealthy)
 topic read $SYS/broker/uptime
 
@@ -37,8 +40,22 @@ user watch
 topic read vega/system/health
 topic write vega/system/watch
 
-# pc-agent, "Hey Vegas" on the PC through Tailscale (docs/security.md): sends commands, shows the mic state, reads the answers
+# pc-agent, "Hey Vegas" on the PC through Tailscale (docs/security.md): sends commands, shows the mic state, reads the answers;
+# M13: reports the sound events it heard and reads the brain's switch for listening to them
 user agent
 topic write vega/system/command
 topic write vega/desk/core/state
 topic read vega/system/events/command_result
+topic write vega/system/sound
+topic read vega/system/ear
+# ... and obeys power orders the brain sends after the owner confirmed (M14, brief 0020): lock, sleep, shut down the PC
+topic read vega/system/pc_power
+
+# Zigbee2MQTT on the Pi 3 (M2, brief 0021, P3.3): publishes its devices, receives the brain's commands
+user zigbee
+topic write zigbee2mqtt/#
+topic read zigbee2mqtt/+/set
+
+# the Pi 3 presence scanner (P3.3, brief 0024 B3): is the owner's iPhone home, nothing else
+user ble
+topic write vega/home/ble/#

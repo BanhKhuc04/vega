@@ -2,27 +2,31 @@ import { L } from './assistant';
 import type { Assistant, Lang } from './assistant';
 import type { Bus, SceneOut } from './bus';
 import type { Config, Provider } from './config';
+import { parseEarCommand } from './ear';
+import type { Ear } from './ear';
+import { GithubError } from './github';
 import type { CiWatcher } from './github';
 import type { HealthWatch } from './health';
 import type { Locator } from './locate';
 import { RateLimiter, reply } from './guard';
-import { LlmUnavailable, costUsd, chat as httpChat } from './llm';
+import { LlmUnavailable, Reachability, costUsd, chat as httpChat } from './llm';
 import type { ChatMessage, ChatOptions, ChatRequest, ChatResponse } from './llm';
 import { routeLocal } from './local';
+import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import type { Aliases, Memory } from './memory';
 import { PENDING, espTool } from './esp';
 import { research } from './research';
 import { WebSearch, hostOf } from './search';
-import { parseReminder } from './remind';
+import { parseEvent, parseReminder } from './remind';
 import { doors, label, needsConfirm, roomLabel } from './registry';
 import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
 import { clip, fold, wrapExternal } from './text';
 import type { SourceRef } from '@vega/contract';
-import { NO_HISTORY, PHYSICAL, chipLabel, parseToolCall, toolSpecs } from './tools';
-import type { ToolCall } from './tools';
+import { NO_HISTORY, PHYSICAL, WRITE, chipLabel, parseToolCall, toolSpecs } from './tools';
+import type { ToolCall, ToolName } from './tools';
 import { parseSeen, visionMessages } from './vision';
 import type { Camera, FrameCache } from './vision';
 
@@ -38,7 +42,11 @@ export interface Command {
   origin: 'owner' | 'external';
   /** Outside content the command is about. It reaches the LLM as data only. */
   external?: ExternalData[];
+  /** pc-agent's check of the voice (M12): `unknown` may only ask what GUEST_TOOLS answer. No value = typed, or no check set up. */
+  speaker?: 'owner' | 'unknown';
 }
+/** What a voice that is not the owner's may ask (M12, brief 0023): readings only, nothing private, nothing that acts. */
+const GUEST_TOOLS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather']);
 export type Path = 'local' | 'llm' | 'no_llm' | 'offline' | 'error' | 'budget' | 'rejected' | 'confirm' | 'confirmed' | 'cancelled';
 export interface Outcome {
   answer: string;
@@ -64,6 +72,8 @@ interface Run {
   pending: ToolCall[];
   /** Direct command from the owner, with no outside content in play: the only case where physical tools run. */
   trusted: boolean;
+  /** Said in a voice the agent did not recognise as the owner's: only GUEST_TOOLS run. */
+  guest: boolean;
   confirmed: boolean;
   /** Language of the command, for the M4 answers. */
   lang: Lang;
@@ -71,6 +81,8 @@ interface Run {
   /** Web results the LLM saw this run (quick search, M6): at most one search per command. */
   sources: SourceRef[];
   searched: boolean;
+  /** The last AI call of this run went to the PC model (M15): the screen shows LOCAL AI. */
+  localAi: boolean;
 }
 interface Chip {
   label: string;
@@ -96,12 +108,16 @@ export interface AgentDeps {
   health?: HealthWatch | null;
   /** What VEGA remembers (M9). Its names go to cloud AIs as aliases. */
   memory?: Memory | null;
+  /** The switch for pc-agent's sound events (M13). */
+  ear?: Ear | null;
   chat?: ChatFn;
   now?: () => number;
   log?: (msg: string) => void;
 }
 
 const MAX_TURNS = 4;
+/** After the cloud was unreachable while the PC was on, the PC answers straight away for this long (M15, L6). */
+const CLOUD_DOWN_MS = 60_000;
 /** The conversation (M9, T7): 6 turns, in RAM only, gone after 10 minutes of silence. */
 const CONVO_TURNS = 6;
 const CONVO_IDLE_MS = 10 * 60_000;
@@ -147,6 +163,17 @@ const METRIC_TEXT: Record<Metric, (room: string, v: number) => string> = {
   co2: (r, v) => `${r} CO₂ ${Math.round(v)} ppm`,
 };
 const METRIC_NAME: Record<Metric, string> = { temp: 'temperature', humidity: 'humidity', co2: 'CO₂' };
+const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
+/** "Sat 29/11 15:00", for the confirmation card. */
+const when = (ms: number) => {
+  const d = new Date(ms);
+  return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} ${hhmm(ms)}`;
+};
+const PC_DONE = {
+  lock: ['Đã gửi lệnh khoá máy tính.', 'Sent: lock the PC.'],
+  sleep: ['Đã gửi lệnh cho máy tính ngủ.', 'Sent: put the PC to sleep.'],
+  shutdown: ['Đã gửi lệnh tắt máy tính: máy tắt sau 60 giây (gõ shutdown /a trên PC để huỷ).', 'Sent: the PC shuts down in 60 s (shutdown /a on the PC cancels).'],
+} as const;
 
 /** "nghiên cứu …", "tìm hiểu …", "so sánh …", "research …", "/research …": the question, or null. */
 export function researchQuestion(text: string): string | null {
@@ -170,6 +197,9 @@ export class Agent {
   private readonly limiter: RateLimiter;
   private pending: { calls: ToolCall[]; expires: number } | null = null;
   private readonly search: WebSearch | null;
+  /** The PC model (M15), when LLM_LOCAL is set. */
+  private readonly pc: Reachability | null;
+  private cloudDownUntil = 0;
   /** The conversation so far (T7): turns for the AI, and the devices and room just talked about, for "nó", "phòng đó". */
   private convo: { turns: { user: string; answer: string }[]; devices: string[]; room: string | null; at: number; suggested: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
   constructor(private readonly deps: AgentDeps) {
@@ -178,12 +208,14 @@ export class Agent {
     this.now = deps.now ?? Date.now;
     this.limiter = new RateLimiter(deps.config.ratePerMin);
     this.search = deps.config.search ? new WebSearch(deps.config.search, deps.store, this.now) : null;
+    this.pc = deps.config.localAi ? new Reachability(deps.config.providers[deps.config.localAi]!, this.now) : null;
   }
 
   async handle(cmd: Command): Promise<Outcome> {
     const { config } = this.deps;
     const now = this.now();
-    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length, confirmed: false, lang: commandLang(cmd.text, config.lang), cmdId: cmd.id, sources: [], searched: false };
+    const guest = cmd.speaker === 'unknown';
+    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, lang: commandLang(cmd.text, config.lang), cmdId: cmd.id, sources: [], searched: false, localAi: false };
     const done = (out: Outcome) => (this.answer(cmd, out, run), this.track(cmd, out, run), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
@@ -197,30 +229,39 @@ export class Agent {
     const pending = this.pending && this.pending.expires > now ? this.pending : null;
     this.pending = null;
     const r = run.trusted ? reply(cmd.text) : null;
+    // brief 0020 W6: a spoken "yes" from a voice that is not the owner's (M12 `speaker: unknown`) is not trusted, so it confirms nothing
     if (r === 'yes' && pending) {
       run.confirmed = true;
-      const texts = pending.calls.map((c) => this.exec(c, run).text);
+      const texts: string[] = [];
+      for (const c of pending.calls) texts.push((await this.execAny(c, run)).text);
       this.think([{ label: 'Confirmed', state: 'done' }, ...pending.calls.map((c): Chip => ({ label: chipLabel(c), state: 'done' }))]);
       return done({ answer: texts.join(' · '), path: 'confirmed', calls: pending.calls, llmCalls: 0 });
     }
     if (r) return done({ answer: pending ? 'Cancelled.' : 'Nothing to confirm.', path: 'cancelled', calls: [], llmCalls: 0 });
+    const ear = run.trusted && this.deps.ear ? parseEarCommand(cmd.text) : null;
+    if (ear !== null) return done({ answer: this.deps.ear!.command(ear, run.lang), path: 'local', calls: [], llmCalls: 0 });
 
     const chips: Chip[] = [{ label: 'Parse intent', state: 'run' }];
     this.think(chips);
     const mem = run.trusted && this.deps.memory ? parseMemoryCommand(cmd.text) : null;
-    let local = !run.trusted ? null : mem ? [mem] : routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    let local = !run.trusted && !run.guest ? null : mem ? [mem] : routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     if (!local && run.trusted && this.deps.assistant) {
       // "nhắc tôi 3 giờ chiều gọi mẹ": common forms need no AI; the rest goes to the LLM's add_reminder tool
       const rem = parseReminder(cmd.text, now);
       if (rem) local = [{ name: 'add_reminder', args: rem }];
+      // "thêm lịch họp 3h chiều mai" (M14): the same time words; held for the owner's Confirm like every write
+      const ev = rem === undefined ? parseEvent(cmd.text, now) : undefined;
+      if (ev) local = [{ name: 'calendar_add', args: { title: ev.text, start: ev.at, minutes: 60 } }];
     }
     if (!local && run.trusted && this.deps.memory) {
       // "tôi dậy mấy giờ": answered from the memory, no AI
       const hit = this.deps.memory.recall(cmd.text);
       if (hit) local = [{ name: 'recall', args: { id: hit.id } }];
     }
-    chips[0]!.state = 'done';
     const question = !local && run.trusted ? researchQuestion(cmd.text) : null;
+    // said differently or misheard ("cho đèn sáng lên", "phòng mỹ độ"): understood by meaning, still no AI (M11)
+    if (!local && !question && run.trusted) local = routeIntent(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    chips[0]!.state = 'done';
     if (question) return done(await this.runResearch(question, cmd, run));
     const explain = local?.find((c) => c.name === 'ci_explain');
     let out = local ? await this.runLocal(local.filter((c) => c !== explain), chips, run) : await this.runLlm(cmd, chips, run);
@@ -229,9 +270,7 @@ export class Agent {
       out = local!.length > 1 ? { ...x, answer: `${out.answer} · ${x.answer}`, calls: [...out.calls, ...x.calls] } : x;
     }
     if (run.pending.length) {
-      const what = run.pending
-        .map((c) => (c.name === 'set_device' ? `turn ${c.args.on ? 'on' : 'off'} ${label(this.deps.registry.get(c.args.device)!)}` : c.name === 'unlock_door' ? `unlock ${label(doors(this.deps.registry)[0]!)}` : c.name === 'remember' ? `remember "${clip(c.args.text, 120)}"` : c.name === 'forget_all' ? 'forget everything VEGA remembers' : c.name === 'forget' ? `forget #${c.args.id} "${clip(this.deps.memory?.find(c.args)?.text ?? '', 100)}"` : chipLabel(c)))
-        .join(', ');
+      const what = run.pending.map((c) => this.describe(c)).join(', ');
       this.pending = { calls: run.pending, expires: now + config.confirmTtlS * 1000 };
       run.screen = {
         scene: 'alert',
@@ -317,7 +356,6 @@ export class Agent {
     const { config, registry, store } = this.deps;
     const calls: ToolCall[] = [];
     let llmCalls = 0;
-    if (!config.tasks.router) return { answer: 'I only understand device commands right now (no AI configured).', path: 'no_llm', calls, llmCalls };
     const overBudget = () => store.spentUsd(dayOf(this.now())) >= config.budgetUsdDay;
     // memory and conversation only for the owner's own commands; normal items only, at most 5 (T6); names hidden by withAliases
     const memo = run.trusted ? (this.deps.memory?.relevant(cmd.text) ?? []) : [];
@@ -334,15 +372,23 @@ export class Agent {
     const a = this.deps.assistant;
     const personal = a ? { google: !!config.google, weather: !!config.weather } : undefined;
     // with outside content in play, physical tools are not even offered (recomputed: a tool result can taint the run)
-    const tools = () => toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: !!this.search && !run.searched, camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested });
+    const tools = () =>
+      toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: !!this.search && !run.searched, camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
+        (t) => !run.guest || GUEST_TOOLS.has(t.function.name as ToolName),
+      );
     // the date and time, so the LLM can turn "Friday at 5" into a reminder time
     if (a) messages.splice(1, 0, { role: 'system', content: `Local time now: ${new Date(this.now()).toString()}.` });
     let lastTexts: string[] = [];
     const memoSentTo = new Set<string>();
+    void this.pc?.up(); // M15: probe the PC now, while the cloud picks the tools
     for (let turn = 0; turn < MAX_TURNS; turn++) {
       const task = turn === 0 ? 'router' : 'chat';
-      const provider = config.providers[(config.tasks[task] ?? config.tasks.router)!]!;
-      if (overBudget()) {
+      const cloud = config.tasks[task] ?? config.tasks.router;
+      // M15 (L3): the PC model writes the answers while the PC is on, and does all the work the cloud cannot
+      const local = (task === 'chat' || !cloud || overBudget() || this.now() < this.cloudDownUntil) && !!(await this.pc?.up());
+      if (!local && !cloud) return { answer: lastTexts.join(' · ') || 'I only understand device commands right now (no AI configured).', path: 'no_llm', calls, llmCalls };
+      const provider = config.providers[local ? config.localAi! : cloud!]!;
+      if (!local && overBudget()) {
         const day = dayOf(this.now());
         if (this.budgetShown !== day) {
           this.budgetShown = day;
@@ -367,11 +413,19 @@ export class Agent {
         this.log(`[brain] LLM ${offline ? 'offline' : 'error'}: ${(e as Error).message}`);
         chips.at(-1)!.state = 'wait';
         this.think(chips);
+        // M15 (L6): the PC went off (today's behaviour from here), or no internet while the PC is on: this turn again
+        if (local || (offline && (await this.pc?.up()))) {
+          if (local) this.pc!.down();
+          else this.cloudDownUntil = this.now() + CLOUD_DOWN_MS;
+          turn--;
+          continue;
+        }
         return offline
           ? { answer: 'Offline: AI is unreachable. Device commands still work.', path: 'offline', calls, llmCalls }
           : { answer: 'AI error, please try again later.', path: 'error', calls, llmCalls };
       }
       llmCalls++;
+      run.localAi = local;
       store.logUsage({ ts: this.now(), commandId: cmd.id, task, provider: provider.name, model: provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(provider, res.usage) });
       this.publishUsage();
       chips.at(-1)!.state = 'done';
@@ -404,8 +458,43 @@ export class Agent {
     return { answer: lastTexts.join(' · ') || 'Done.', path: 'llm', calls, llmCalls };
   }
 
+  /** What a held action will do, as the confirmation card says it. */
+  private describe(c: ToolCall): string {
+    switch (c.name) {
+      case 'set_device':
+        return `turn ${c.args.on ? 'on' : 'off'} ${label(this.deps.registry.get(c.args.device)!)}`;
+      case 'unlock_door':
+        return `unlock ${label(doors(this.deps.registry)[0]!)}`;
+      case 'remember':
+        return `remember "${clip(c.args.text, 120)}"`;
+      case 'forget_all':
+        return 'forget everything VEGA remembers';
+      case 'forget':
+        return `forget #${c.args.id} "${clip(this.deps.memory?.find(c.args)?.text ?? '', 100)}"`;
+      case 'calendar_add':
+        return `add "${clip(c.args.title, 80)}" to the calendar, ${when(c.args.start)}-${hhmm(c.args.start + c.args.minutes * 60_000)}`;
+      case 'calendar_move':
+        return `move "${clip(c.args.event!.title, 80)}" from ${when(c.args.event!.start)} to ${when(c.args.to)}`;
+      case 'ci_rerun':
+        return `re-run the failed jobs of ${c.args.run!.repo} · ${c.args.run!.workflow} (${c.args.run!.sha})`;
+      case 'pc_power':
+        return { lock: 'lock the PC', sleep: 'put the PC to sleep', shutdown: 'shut down the PC' }[c.args.action];
+      default:
+        return chipLabel(c);
+    }
+  }
+
   /** Runs any tool: the CI ones talk to GitHub, calendar and mail may refresh first (async); the rest is local. */
   private async execAny(c: ToolCall, run: Run): Promise<ToolResult> {
+    if (run.guest && !GUEST_TOOLS.has(c.name)) {
+      this.log(`[security] refused ${chipLabel(c)}: not the owner's voice`);
+      return { ok: false, text: L(run.lang, 'Mình không nhận ra giọng chủ nhà: giọng khác chỉ được hỏi giờ, thời tiết và cảm biến.', "I do not recognise the owner's voice: other voices may only ask the time, the weather and the sensors.") };
+    }
+    if (PHYSICAL.has(c.name) && !run.trusted) {
+      this.log(`[security] refused ${chipLabel(c)}: not a direct command from the owner`);
+      return { ok: false, text: 'Refused: physical actions need a direct command from the owner.' };
+    }
+    if (WRITE.has(c.name)) return this.write(c, run);
     if (c.name === 'look') return c.args.live ? this.watch(run) : this.look(c.args.question, run);
     if (c.name === 'web_search') {
       if (!this.search) return { ok: false, text: 'Web search is not set up.' };
@@ -503,13 +592,61 @@ export class Agent {
     return present ? { ok: true, text: L2('Camera trực tiếp.', 'Live camera.') } : { ok: false, text: L2('Camera đang rút.', 'The camera is unplugged.') };
   }
 
-  /** Runs one tool. Physical tools only for a trusted command; high-risk devices only once confirmed. */
+  /**
+   * Write actions outside the home (M14, brief 0020). Nothing is written before the owner confirms: the first call only
+   * holds the action and fills in what it acts on (the event, the CI run), so the card shows, and "yes" runs, exactly that.
+   */
+  private async write(c: ToolCall, run: Run): Promise<ToolResult> {
+    const a = this.deps.assistant;
+    const ci = this.deps.ci;
+    const now = this.now();
+    const hold = (call: ToolCall): ToolResult => (run.pending.push(call), { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } });
+    const noCalendar = (): ToolResult => ({ ok: false, text: L(run.lang, 'Chưa kết nối lịch Google: xem README, mục M4.', 'Google Calendar is not set up: see the README, section M4.') });
+    const future = (at: number) => at > now && at - now <= 366 * 86_400_000;
+    const badTime: ToolResult = { ok: false, text: L(run.lang, 'Thời gian phải ở tương lai, trong vòng một năm.', 'The time must be in the future, within a year.') };
+    switch (c.name) {
+      case 'calendar_add':
+        if (!a || !this.deps.config.google) return noCalendar();
+        if (!future(c.args.start)) return badTime;
+        return run.confirmed ? a.addEvent(clip(c.args.title, 200), c.args.start, c.args.minutes, run.lang) : hold(c);
+      case 'calendar_move': {
+        if (!a || !this.deps.config.google) return noCalendar();
+        if (!future(c.args.to)) return badTime;
+        if (run.confirmed) return a.moveEvent(c.args.event!, c.args.to, run.lang); // held calls always carry their event
+        if (now - a.calendarAt > 120_000) await a.pollCalendar();
+        const event = a.findEvent(c.args.query);
+        // its title is outside content: it goes on the card for the owner, never back to the model
+        return event ? hold({ name: 'calendar_move', args: { query: c.args.query, to: c.args.to, event } }) : { ok: false, text: L(run.lang, `Không thấy lịch "${c.args.query}" hôm nay hay ngày mai.`, `No event "${c.args.query}" today or tomorrow.`) };
+      }
+      case 'ci_rerun': {
+        if (!ci) return { ok: false, text: 'CI watching is not set up: add GITHUB_TOKEN and GITHUB_REPOS.' };
+        if (!run.confirmed) {
+          const failed = ci.failingRun(c.args.repo);
+          return failed ? hold({ name: 'ci_rerun', args: { run: failed } }) : { ok: true, text: 'No failing build to re-run.' };
+        }
+        const r = c.args.run!;
+        try {
+          await ci.rerun(r);
+          return { ok: true, text: `Re-running the failed jobs of ${r.repo} · ${r.workflow}.` };
+        } catch (e) {
+          this.log(`[ci] re-run failed: ${(e as Error).message}`);
+          if (e instanceof GithubError && e.kind === 'auth') return { ok: false, text: 'GitHub refused the re-run: the token needs Actions: Read and write (docs/security.md).' };
+          return { ok: false, text: `Could not re-run the build (${(e as Error).message}).` };
+        }
+      }
+      case 'pc_power':
+        if (!run.confirmed) return hold(c);
+        this.deps.bus.pcPower(c.args.action);
+        this.log(`[brain] pc_power ${c.args.action} sent to pc-agent`);
+        return { ok: true, text: L(run.lang, PC_DONE[c.args.action][0], PC_DONE[c.args.action][1]) };
+      default:
+        return { ok: false, text: `${c.name} is not a write action` };
+    }
+  }
+
+  /** Runs one tool. Physical tools only for a trusted command (checked by execAny); high-risk devices only once confirmed. */
   private exec(c: ToolCall, run: Run): ToolResult {
     const { registry: reg, bus, config } = this.deps;
-    if (PHYSICAL.has(c.name) && !run.trusted) {
-      this.log(`[security] refused ${chipLabel(c)}: not a direct command from the owner`);
-      return { ok: false, text: 'Refused: physical actions need a direct command from the owner.' };
-    }
     const a = this.deps.assistant;
     const off = (): ToolResult => ({ ok: false, text: L(run.lang, 'Tính năng trợ lý chưa bật.', 'The assistant is not running.') });
     switch (c.name) {
@@ -605,7 +742,11 @@ export class Agent {
         return { ok: true, text: `${fails}${stale}.`, external: 'github' };
       }
       case 'ci_explain':
-        return { ok: false, text: 'ci_explain runs asynchronously' }; // handled by execAny
+      case 'calendar_add':
+      case 'calendar_move':
+      case 'ci_rerun':
+      case 'pc_power':
+        return { ok: false, text: `${c.name} runs asynchronously` }; // handled by execAny
       case 'system_status': {
         const p = reg.pi;
         const days = p?.uptimeS != null ? p.uptimeS / 86400 : null;
@@ -707,8 +848,8 @@ export class Agent {
   private answer(cmd: Command, out: Outcome, run: Run): void {
     // during Focus an answer goes to the chat and the Focus screen comes back
     this.deps.bus.scene(run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: { caption: clip(out.answer, 80) } });
-    this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }) });
-    this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text: cmd.text, origin: cmd.origin, path: out.path, answer: out.answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls });
+    this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }) });
+    this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text: cmd.text, origin: run.guest ? 'guest' : cmd.origin, path: out.path, answer: out.answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls });
     this.log(`[brain] ${cmd.id} ${out.path} (${out.llmCalls} LLM) "${cmd.text}" -> ${out.answer}`);
   }
 }

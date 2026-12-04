@@ -61,7 +61,7 @@ Cột phải của màn Idle có ô **AI budget · today**: số tiền AI đã 
 Thêm vào `.env` (hoặc `infra/pi/brain.env` trên Pi):
 
 ```bash
-GITHUB_TOKEN=github_pat_...        # fine-grained, CHỈ ĐỌC: Actions (read) + Metadata (read), chỉ cho các repo cần theo dõi
+GITHUB_TOKEN=github_pat_...        # fine-grained: Actions (read and write: chạy lại build hỏng, M14) + Metadata (read), chỉ các repo cần theo dõi
 GITHUB_REPOS=owner/repo,owner/repo2
 ```
 
@@ -73,6 +73,7 @@ Bộ não hỏi GitHub mỗi 60 giây (dùng ETag: kết quả không đổi th�
 | Build vừa hỏng | màn **Alert**: repo, workflow, commit, người push; nút **Explain** và **Open on GitHub** |
 | Hỏi `sao fail` / `vì sao build lỗi` / `why did it fail` (hoặc bấm Explain) | VEGAS đọc khoảng 150 dòng log quanh lỗi và giải thích ngắn gọn. Không có AI thì trả lời bằng bước bị hỏng và dòng lỗi đầu tiên |
 | Hỏi `ci thế nào` / `build status` | trạng thái các workflow, chạy cục bộ, 0 đồng |
+| Nói `chạy lại build hỏng` (M14) | thẻ **Confirm** ghi repo, workflow, commit; bấm Confirm thì GitHub chạy lại các job hỏng (token cần Actions read and write) |
 | Gõ `/status` (hoặc `tình trạng hệ thống`) | Pi (nhiệt độ, CPU, RAM, uptime), thiết bị online, CI, AI budget hôm nay, chạy cục bộ |
 | Build xanh lại | màn **Success** |
 | GitHub không trả lời quá 5 phút | ô CI/CD ghi thêm `stale`; không bắn Alert giả |
@@ -107,12 +108,12 @@ Briefing) hiện trong khung chat và được đọc to trên **mọi** màn đ
    WEATHER_LAT=21.03          # tuỳ chọn, làm tròn 2 chữ số là đủ
    WEATHER_LON=105.85
    ```
-4. `npm run google-login`: trình duyệt mở trang Google, bạn đồng ý quyền **chỉ đọc** lịch và Gmail. Token được lưu vào `google-token.json`
+4. `npm run google-login`: trình duyệt mở trang Google, bạn đồng ý quyền xem và sửa sự kiện lịch (M14) và **chỉ đọc** Gmail. Token được lưu vào `google-token.json`
    (cạnh `BRAIN_DB`, quyền file `600`, đã có trong `.gitignore`). Chạy lại `npm run vega`.
 5. Trên Pi (không có trình duyệt): đăng nhập trên PC, mở `google-token.json`, chép giá trị `refresh_token` vào `infra/pi/brain.env`
    thành `GOOGLE_REFRESH_TOKEN=...` (cùng `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), rồi `docker compose up -d vega-brain`.
 
-VEGAS chỉ lấy phần đầu thư (`format=metadata`), không bao giờ tải nội dung thư, không gửi mail, không sửa lịch. Tiêu đề lịch và mail
+VEGAS chỉ lấy phần đầu thư (`format=metadata`), không bao giờ tải nội dung thư, không gửi mail. Lịch chỉ được thêm hoặc dời sự kiện sau khi bạn bấm Confirm (M14). Tiêu đề lịch và mail
 là dữ liệu ngoài: dù có ghi "tắt hết thiết bị" cũng không điều khiển được gì (`docs/security.md`).
 
 ### Nghiên cứu có nguồn (M6)
@@ -268,6 +269,21 @@ Một Pi 3 rảnh đứng ngoài trông Pi 4 và chạy **ntfy** (brief 0014). C
   nhớ một sở thích, bạn bấm Confirm mới lưu (`MEMORY_SUGGEST=0` để tắt).
 - Console › **Memory**: xem, đổi mức, xoá, và xem mục nào đã gửi AI bao nhiêu lần. Chi tiết: `docs/security.md` §10b, brief 0015.
 
+### AI cục bộ trên PC (M15)
+
+PC bật thì model trên PC (Ollama) viết câu trả lời, 0 đồng. Hết `BUDGET_USD_DAY`, mất internet, hoặc không có AI cloud nào thì PC làm
+hết, thay vì chỉ còn lệnh cục bộ. PC tắt thì như cũ; VEGAS không bao giờ bật PC. Câu trả lời do PC viết thì header hiện chip
+**LOCAL AI**. Chi tiết: brief 0019.
+
+1. Trên PC: cài [Ollama](https://ollama.com/download/windows), rồi `ollama pull qwen3:4b-instruct-2507-q4_K_M` (2,5 GB).
+2. Bộ não chạy ngay trên PC (`npm run vega`): thêm vào `.env`
+   `LLM_LOCAL=ollama`, `LLM_OLLAMA_MODEL=qwen3:4b-instruct-2507-q4_K_M`, `LLM_OLLAMA_PRICE_IN=0`, `LLM_OLLAMA_PRICE_OUT=0`
+   (preset `ollama` đã trỏ `http://localhost:11434/v1`).
+3. Bộ não trên Pi: Ollama phải nghe ở **địa chỉ Tailscale của PC** (`tailscale ip -4` trên PC). Thoát Ollama, đặt biến môi trường
+   người dùng `OLLAMA_HOST=100.x.y.z:11434` và `OLLAMA_KEEP_ALIVE=30m`, mở lại Ollama. Trong `infra/pi/brain.env` thêm như bước 2 và
+   `LLM_OLLAMA_BASE_URL=http://100.x.y.z:11434/v1`. Không đặt `OLLAMA_HOST=0.0.0.0` (Ollama không có mật khẩu, `docs/security.md` §10d).
+4. Đo trước khi tin: `npm run bench -- --provider ollama` (cần ≥ 85% để model PC được chọn tool).
+
 ### Chỉ màn hình, không broker
 
 ```bash
@@ -301,7 +317,8 @@ Idle, đèn ảo trong sim bật. Lệnh này do **bộ định tuyến cục b�
 | Lệnh | Đi đường nào |
 |---|---|
 | bật/tắt thiết bị, mấy độ, độ ẩm, CO₂, đi ngủ, tập trung, có thiết bị nào (Việt/Anh) | cục bộ, 0 đồng |
-| câu khác (`ngoài ban công không khí có trong lành không`) | LLM có tool calling (`LLM_ROUTER`) |
+| cùng những việc đó nhưng nói khác hoặc STT nghe sai (`cho đèn sáng lên`, `phòng mỹ độ`, `trời tối rồi, bật đèn lên`) | cục bộ theo nghĩa (M11, `brain/src/intent.ts`), 0 đồng |
+| câu khác (`có nên mặc áo khoác không`, `kể chuyện cười`) | LLM có tool calling (`LLM_ROUTER`) |
 | thiết bị khai `risk: high` (ổ cắm bếp trong sim) | màn `alert` hỏi xác nhận, gõ `yes` trong 30 giây |
 
 Cấu hình (biến môi trường hoặc `.env` ở thư mục chạy): `MQTT_URL`, `VEGA_ROOM`, `BRAIN_DB`, `LLM_ROUTER`/`LLM_CHAT`, khối
@@ -310,7 +327,8 @@ Bảo mật lệnh: `docs/security.md`.
 
 **Chọn nhà cung cấp AI**: điền 2–3 khối `LLM_<NAME>_*` (key, model, giá) vào `.env` rồi chạy `npm run bench`. Bench gửi 50 lệnh
 tiếng Việt mẫu (`brain/bench/cases.jsonl`) thẳng tới từng nhà cung cấp và in bảng độ đúng, độ trễ p50, USD/100 lệnh.
-`npm run bench -- --provider mock --verbose` chạy không cần key (CI dùng cách này).
+`npm run bench -- --provider mock --verbose` chạy không cần key (CI dùng cách này). `npm run bench -- --local` đo hai tầng không
+tốn AI trên cùng 50 lệnh: bao nhiêu lệnh làm đúng, bao nhiêu lệnh sai (phải là 0), bao nhiêu để lại cho LLM.
 
 ### Bắn cảnh bằng tay
 
