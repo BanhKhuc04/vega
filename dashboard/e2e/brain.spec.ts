@@ -164,7 +164,7 @@ test('M5: hold the mic, speak (Chromium fake mic), release: the brain transcribe
   }
 });
 
-test('M5.2: the voice agent wakes (Listen), its command and the answer show in the chat but are not read here; MIC OFF chip', async ({ browser }) => {
+test('M5.2: the voice agent wakes (Listen), its command and the answer show in the chat but are not read here; mic chip', async ({ browser }) => {
   let asked: URL[] = [];
   const { page, w } = await openPage(browser, async (p) => void (asked = await fakePiper(p)));
   // the simulator's ESP "desk/core" left a retained `idle` here: let it arrive first, or it would end the Listen below
@@ -173,7 +173,7 @@ test('M5.2: the voice agent wakes (Listen), its command and the answer show in t
   // the agent heard its wake word
   spy.publish('vega/desk/core/state', JSON.stringify({ v: 1, state: 'listening', mic: 'on' }), { retain: true });
   await expect.poll(() => mode(page), { timeout: T(2000) }).toBe('listen');
-  await expect(page.locator('#micChip')).toBeHidden();
+  await expect(page.locator('#micChip')).toHaveText('MIC: WAKE');
   // what it heard, sent as a command the way pc-agent does
   spy.publish(SYSTEM_COMMAND, JSON.stringify({ v: 1, id: 'VOICE-e2e-1', text: 'nhắc nhở của tôi', ts: new Date().toISOString(), via: 'voice' }));
   await expect(page.locator('#chat .msg.you span')).toHaveText(['nhắc nhở của tôi'], { timeout: T(4000) });
@@ -185,8 +185,8 @@ test('M5.2: the voice agent wakes (Listen), its command and the answer show in t
   spy.publish('vega/desk/core/state', JSON.stringify({ v: 1, state: 'idle', mic: 'off' }), { retain: true });
   await expect(page.locator('#micChip')).toBeVisible({ timeout: T(2000) });
   await expect(page.locator('#micChip')).toHaveText('MIC OFF');
-  spy.publish('vega/desk/core/state', JSON.stringify({ v: 1, state: 'idle', mic: 'on' }), { retain: true });
-  await expect(page.locator('#micChip')).toBeHidden({ timeout: T(2000) });
+  spy.publish('vega/desk/core/state', JSON.stringify({ v: 1, state: 'idle', mic: 'on', events: true }), { retain: true });
+  await expect(page.locator('#micChip')).toHaveText('MIC: EVENTS', { timeout: T(2000) });
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });

@@ -77,8 +77,19 @@ export type SystemEvent = z.infer<typeof systemEvent>;
 
 /** `vega/system/command`: published by the UI. */
 /** `via: "voice"` (v5): spoken to the voice agent (pc-agent), which reads the answer aloud itself; screens show it, quietly. */
-export const systemCommand = z.object({ v, id: z.string().min(1).max(64), text: z.string().min(1).max(500), ts, via: z.enum(['voice']).optional() });
+/** `speaker` (v10): the agent's check of the voice (M12). `unknown` may only ask read-only things; the brain enforces it. */
+export const systemCommand = z.object({ v, id: z.string().min(1).max(64), text: z.string().min(1).max(500), ts, via: z.enum(['voice']).optional(), speaker: z.enum(['owner', 'unknown']).optional() });
 export type SystemCommand = z.infer<typeof systemCommand>;
+
+/** What the voice agent listens for besides the wake word (M13, brief 0023). */
+export const SOUND_EVENTS = ['smoke_alarm', 'doorbell', 'knock', 'glass_break', 'water_running', 'car_horn'] as const;
+export type SoundName = (typeof SOUND_EVENTS)[number];
+/** `vega/system/sound` (v10, not retained): pc-agent heard one of SOUND_EVENTS. Only the name leaves the mic, never audio. */
+export const soundEvent = z.object({ v, ts, event: z.enum(SOUND_EVENTS), score: num.min(0).max(1) });
+export type SoundEvent = z.infer<typeof soundEvent>;
+/** `vega/system/ear` (v10, retained, from the brain): whether pc-agent listens for sound events. */
+export const earMode = z.object({ v, ts, events: z.boolean() });
+export type EarMode = z.infer<typeof earMode>;
 
 /** `vega/system/pi`: stats of the Raspberry Pi, published by the brain or a tiny agent. */
 export const piStats = z.object({

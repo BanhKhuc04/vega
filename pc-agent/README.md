@@ -71,6 +71,30 @@ openWakeWord có notebook huấn luyện tự động chạy trên Google Colab 
 
 "VEGAS ơi" chưa chắc nhận đúng vì notebook dùng giọng tổng hợp tiếng Anh (brief 0009, câu hỏi mở 2).
 
+## Nghe offline, giọng chủ, sự kiện âm thanh (M12, M13)
+
+Brief: `docs/decisions/0023-m12-m13-voice-ear.md`. Ba phần, mỗi phần tự bật khi có model trong `models\` (không có thì agent chạy như
+trên). Mọi model chạy trong RAM, không ghi âm thanh xuống đĩa.
+
+| Phần | Model (k2-fsa sherpa-onnx, GitHub Releases) | Đặt ở |
+|---|---|---|
+| STT tiếng Việt offline | `asr-models/sherpa-onnx-zipformer-vi-30M-int8-2026-02-09.tar.bz2` (25 MB) | giải nén thành `models\stt-vi\` |
+| Nhận giọng chủ | `speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` (26 MB) | `models\speaker.onnx` |
+| Sự kiện âm thanh | `audio-tagging-models/sherpa-onnx-ced-tiny-audio-tagging-2024-04-19.tar.bz2` (27 MB, dùng `model.int8.onnx` 6 MB) | giải nén thành `models\ced-tiny\` |
+
+Link đầy đủ: `https://github.com/k2-fsa/sherpa-onnx/releases/download/<tên ở cột giữa>`. Cài thư viện: `pc-agent\.venv\Scripts\pip install sherpa-onnx`.
+
+- **STT:** câu ngắn (≤ 6 giây) nhận dạng ngay trên máy; câu dài hoặc độ tin cậy thấp thì gửi `/voice/stt` của bộ não (Groq) như cũ. Mất
+  mạng thì giữ chữ nhận dạng trên máy. Đo tỉ lệ lỗi từ và độ trễ: thu câu lệnh của bạn thành `DIR\*.wav` (16 kHz mono) kèm
+  `DIR\transcripts.tsv` (`tên.wav<Tab>câu đã nói`), rồi `pc-agent\.venv\Scripts\python pc-agent\bench_stt.py DIR`.
+- **Giọng chủ:** `pc-agent\.venv\Scripts\python pc-agent\enrol.py` (đọc 10 câu vào chính mic agent dùng; chỉ giữ trong RAM). Script chấm
+  giọng bạn với các giọng VieNeu-TTS có sẵn trên máy (hoặc `--others DIR`), chọn ngưỡng ít lỗi nhất và ghi `models\owner_voice.json`
+  (vector giọng, không phải âm thanh). Từ đó mỗi lệnh mang `speaker`; giọng lạ chỉ hỏi được giờ, thời tiết, cảm biến (bộ não chặn phần
+  còn lại). Xoá file để tắt.
+- **Sự kiện âm thanh:** tắt mặc định. Bộ não bật khi bạn vắng nhà, hoặc khi bạn nói "bật nghe âm thanh" ("tắt nghe âm thanh" để tắt).
+  Nghe báo khói hoặc báo cháy, chuông cửa, gõ cửa, kính vỡ, nước chảy hơn 1 phút, còi xe → màn Alert, điện thoại, log. Màn hình hiện
+  `MIC: WAKE` / `MIC: EVENTS`.
+
 ## Test
 
 ```bash

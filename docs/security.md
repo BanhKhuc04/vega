@@ -125,12 +125,31 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   test kiểm cấu hình của agent không có trường key nào.
 - `Ctrl+Alt+M` **đóng luồng mic** (không chỉ bỏ qua âm thanh) và báo `mic: off` lên màn hình. Mỗi lần gửi âm thanh, agent ghi một
   dòng log (giờ, số giây). Agent không lưu âm thanh.
-- Câu agent nghe được là lệnh của chủ nhân như khi gõ (cùng xác nhận cho thiết bị rủi ro cao, cùng giới hạn tần suất). Người khác
-  trong phòng nói "Hey Vegas …" thì VEGAS cũng nghe: chưa có nhận biết người nói. Thiết bị rủi ro cao vẫn phải bấm Confirm trên màn.
+- Câu agent nghe được là lệnh của chủ nhân như khi gõ (cùng xác nhận cho thiết bị rủi ro cao, cùng giới hạn tần suất), trừ khi agent
+  đã đăng ký giọng chủ và gắn `speaker: "unknown"` (M12, mục dưới).
 - Wake word nhầm (TV, video) chỉ gây một lần ghi âm ngắn gửi lên STT; tăng `WAKE_THRESHOLD` nếu nhầm nhiều.
 - Với bộ não trên Pi, agent dùng user MQTT riêng `agent` (qua Tailscale, `wss://…/mqtt`): chỉ ghi được `vega/system/command` và
   `vega/desk/core/state`, chỉ đọc được `vega/system/events/command_result`. Mật khẩu (`MQTT_AGENT_PASS`) chỉ nằm trong
   `infra/pi/.env` trên Pi và `pc-agent\.env` trên PC, cả hai đều bị git bỏ qua.
+
+### Nghe offline, giọng chủ, sự kiện âm thanh (M12, M13, brief 0023)
+
+- **STT offline** (Zipformer-vi qua sherpa-onnx) chạy trong RAM của máy có mic. Câu nhận dạng chắc chắn thì âm thanh **không rời máy**.
+  Câu dài hơn 6 giây hoặc độ tin cậy thấp thì vẫn gửi tới `/voice/stt` của bộ não như trước (cùng trần chi phí).
+- **Giọng chủ:** `enrol.py` đọc khoảng 10 câu của chủ (từ mic, chỉ trong RAM, hoặc từ file WAV chủ tự chọn) và ghi
+  `pc-agent/models/owner_voice.json`: một vector đặc trưng giọng (không phải âm thanh) và ngưỡng. File này là dữ liệu sinh trắc: git bỏ
+  qua, không gửi đi đâu, xoá file là tắt kiểm tra giọng.
+- Mỗi lệnh giọng mang `speaker: "owner"` hoặc `"unknown"`. **Bộ não cưỡng chế** (`brain/src/agent.ts`, `GUEST_TOOLS`): giọng lạ chỉ chạy
+  được `get_sensor` và `weather` (giờ thì AI đọc từ đồng hồ của bộ não). Không thiết bị, không cảnh, không xác nhận "có", không lời nhắc,
+  không trí nhớ, không lịch, mail, vị trí, camera, tìm web; không đưa hội thoại trước hay trí nhớ vào AI. Lệnh ghi log với
+  `origin: guest`. Kiểm tra giọng lỗi thì tính là `unknown`. Lệnh không có `speaker` (gõ tay, agent chưa đăng ký giọng) là chủ, như cũ.
+- `speaker` là lời khai của agent: ai ghi được `vega/system/command` (user `ui`, `agent`) là khai được. Vì vậy nó chỉ **hạ** quyền, không
+  thay xác nhận cho thiết bị rủi ro cao. Kiểm chứng: `brain/tests/ear.test.ts`, `brain/tests/service.test.ts`.
+- **Sự kiện âm thanh** (CED-tiny): **tắt mặc định**. Bộ não bật khi `vega/system/presence` là `away`, tắt khi `home`, hoặc theo lệnh
+  "bật / tắt nghe âm thanh" của chủ (giọng lạ không bật tắt được). Âm thanh chỉ nằm trong vòng đệm 2 giây trong RAM; chỉ **tên sự kiện**
+  (`doorbell`, `smoke_alarm`…) rời máy, trên `vega/system/sound`. Đóng mic bằng phím tắt thì sự kiện âm thanh cũng dừng. Màn hình luôn
+  hiện mic đang làm gì: `MIC: WAKE`, `MIC: EVENTS`, `MIC OFF`, `NO MIC`.
+- User MQTT `agent` thêm đúng hai quyền: ghi `vega/system/sound`, đọc `vega/system/ear`.
 
 ## 9. Camera (M7, M7.1)
 

@@ -37,14 +37,18 @@ export function renderHome(s: Pick<Snapshot, 'home'>, root: ParentNode = documen
   if (chip) chip.hidden = s.home !== false;
 }
 
-/** Header chip of the voice agent's microphone: hidden while it listens normally (or no agent runs). */
-export function renderMic(s: Pick<Snapshot, 'mic'>, root: ParentNode = document): void {
+/** Header chip of the voice agent's microphone: what it listens for (0012 R7), or why it does not. Hidden while no agent runs. */
+export function renderMic(s: Pick<Snapshot, 'mic' | 'events'>, root: ParentNode = document): void {
   const chip = root.querySelector<HTMLElement>('#micChip');
   if (!chip) return;
-  chip.hidden = s.mic !== 'off' && s.mic !== 'missing';
+  chip.hidden = s.mic === null;
   chip.dataset.state = s.mic ?? '';
-  chip.title = s.mic === 'missing' ? 'The voice agent has no microphone (unplugged?)' : 'Microphone closed by the hotkey (Ctrl+Alt+M opens it)';
-  chip.querySelector('b')!.textContent = s.mic === 'missing' ? 'NO MIC' : 'MIC OFF';
+  chip.title =
+    s.mic === 'missing' ? 'The voice agent has no microphone (unplugged?)'
+    : s.mic === 'off' ? 'Microphone closed by the hotkey (Ctrl+Alt+M opens it)'
+    : s.events ? 'Listening for the wake word and for sounds (smoke alarm, doorbell…); no audio is stored'
+    : 'Listening only for the wake word; no audio leaves before it';
+  chip.querySelector('b')!.textContent = s.mic === 'missing' ? 'NO MIC' : s.mic === 'off' ? 'MIC OFF' : s.events ? 'MIC: EVENTS' : 'MIC: WAKE';
 }
 
 export function nextTier(q: Quality): Quality {

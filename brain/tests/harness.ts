@@ -20,6 +20,7 @@ export function recordingBus() {
   const next: { title: string; detail?: string; at: number }[] = [];
   const camera: boolean[] = [];
   const presence: boolean[] = [];
+  const ear: boolean[] = [];
   const bus: Bus = {
     scene(s) {
       const r = parseScene({ v: 1, ...s });
@@ -35,9 +36,10 @@ export function recordingBus() {
     nextEvent: (title, detail, at) => next.push({ title, ...(detail && { detail }), at }),
     camera: (present) => camera.push(present),
     presence: (home) => presence.push(home),
+    ear: (events) => ear.push(events),
   };
   const thinks = () => scenes.filter((s): s is Extract<SceneMessage, { scene: 'think' }> => s.scene === 'think');
-  return { bus, scenes, results, sets, thinks, usage, ci, said, next, camera, presence };
+  return { bus, scenes, results, sets, thinks, usage, ci, said, next, camera, presence, ear };
 }
 
 export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps> } = {}) {

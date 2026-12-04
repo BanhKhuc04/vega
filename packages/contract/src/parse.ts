@@ -17,7 +17,7 @@ export type Update =
   | { type: 'commandResult'; id: string; result: string; speak: string | null; sources: SourceRef[] }
   | { type: 'announce'; text: string; ts: number }
   | { type: 'llmUsage'; day: string; spentUsd: number; budgetUsd: number; calls: number; tokensIn: number; tokensOut: number }
-  | { type: 'core'; state: CoreStateMsg['state']; mic: NonNullable<CoreStateMsg['mic']> | null }
+  | { type: 'core'; state: CoreStateMsg['state']; mic: NonNullable<CoreStateMsg['mic']> | null; events: boolean | null }
   | { type: 'voiceCommand'; id: string; text: string }
   | { type: 'camera'; present: boolean }
   | { type: 'presence'; home: boolean }
@@ -104,7 +104,7 @@ export function parseMessage(topic: string, payload: string, now: number = Date.
     if (d.leaf === 'state') {
       if (topic === CORE_STATE) {
         const r = coreState.safeParse(json(payload));
-        return r.success ? { type: 'core', state: r.data.state, mic: r.data.mic ?? null } : null;
+        return r.success ? { type: 'core', state: r.data.state, mic: r.data.mic ?? null, events: r.data.events ?? null } : null;
       }
       if (topic === CAMERA_STATE) {
         const r = cameraState.safeParse(json(payload));

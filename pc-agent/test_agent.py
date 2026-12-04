@@ -27,9 +27,11 @@ class Rig:
         self.text = kw.pop("text", "phòng mấy độ")
         self.answer = kw.pop("answer", {"result": "Bedroom 25.0°C"})
         self.stt_error = kw.pop("stt_error", None)
+        self.speakers = []
+        who = kw.pop("who", None)
 
-        def stt(wav):
-            self.sent.append(wav)
+        def stt(audio):
+            self.sent.append(audio)
             if self.stt_error:
                 raise SttError(self.stt_error)
             return self.text
@@ -43,12 +45,13 @@ class Rig:
             wake_reset=reset,
             vad=lambda f: 1.0 if f[0] == SPEECH else 0.0,
             stt=stt,
-            ask=lambda t: (self.asked.append(t), self.answer)[1],
+            ask=lambda t, s: (self.asked.append(t), self.speakers.append(s), self.answer)[2],
             speak=self.spoken.append,
             beep=self.beeps.append,
             state=self.states.append,
             log=lambda m: None,
             run=lambda fn: fn(),
+            who=who,
         )
 
     def feed(self, *chunks):
@@ -63,9 +66,8 @@ class AgentTest(unittest.TestCase):
         r.feed(frames(QUIET, 1), frames(WAKE, 0.08), frames(QUIET, 0.3), frames(SPEECH, 1.2), frames(QUIET, 0.8))
         self.assertEqual(r.beeps, ["wake"])
         self.assertEqual(len(r.sent), 1)
-        with wave.open(io.BytesIO(r.sent[0])) as w:
-            self.assertEqual((w.getframerate(), w.getnchannels()), (16000, 1))
-            self.assertAlmostEqual(w.getnframes() / 16000, 0.3 + 1.2 + 0.72, delta=0.1)  # wake word itself is not sent
+        self.assertEqual(r.sent[0].dtype, np.int16)
+        self.assertAlmostEqual(len(r.sent[0]) / 16000, 0.3 + 1.2 + 0.72, delta=0.1)  # wake word itself is not sent
         self.assertEqual(r.asked, ["phòng mấy độ"])
         self.assertEqual(r.spoken, ["Bedroom 25.0°C"])
         self.assertEqual(r.states, ["listening", "thinking", "speaking", "idle"])
@@ -85,8 +87,7 @@ class AgentTest(unittest.TestCase):
     def test_long_command_is_cut_at_10_seconds(self):
         r = Rig()
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 12))
-        with wave.open(io.BytesIO(r.sent[0])) as w:
-            self.assertLessEqual(w.getnframes() / 16000, 10.1)
+        self.assertLessEqual(len(r.sent[0]) / 16000, 10.1)
 
     def test_follow_up_without_wake_word_then_back_to_idle(self):
         r = Rig()
@@ -94,8 +95,7 @@ class AgentTest(unittest.TestCase):
         r.text = "bật đèn phòng khách"
         r.feed(frames(QUIET, 2), frames(SPEECH, 1), frames(QUIET, 0.8))
         self.assertEqual(r.asked, ["phòng mấy độ", "bật đèn phòng khách"])
-        with wave.open(io.BytesIO(r.sent[1])) as w:
-            self.assertGreater(w.getnframes() / 16000, 1.0 + 0.2)  # the frames just before the speech are kept
+        self.assertGreater(len(r.sent[1]) / 16000, 1.0 + 0.2)  # the frames just before the speech are kept
         r.feed(frames(QUIET, 6.5))
         self.assertEqual(r.agent.mode, "idle")
         r.feed(frames(SPEECH, 2), frames(QUIET, 1))
@@ -167,6 +167,23 @@ class AgentTest(unittest.TestCase):
 
 
 class ConfigTest(unittest.TestCase):
+    def test_speaker_tag_only_when_enrolled(self):
+        r = Rig()
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
+        self.assertEqual(r.speakers, [None])  # no voiceprint: untagged, the brain treats it as before
+        heard = []
+        r = Rig(who=lambda a: (heard.append(len(a)), ("unknown", 0.21))[1])
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
+        self.assertEqual((r.speakers, heard), (["unknown"], [len(r.sent[0])]))  # the same audio as speech to text
+
+    def test_a_failing_voice_check_is_a_stranger(self):
+        def broken(_a):
+            raise RuntimeError("model")
+
+        r = Rig(who=broken)
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
+        self.assertEqual((r.asked, r.speakers), (["phòng mấy độ"], ["unknown"]))
+
     def test_no_key_anywhere(self):
         # speech to text goes through the brain: the agent never holds an API key
         self.assertFalse([f for f in Config.__dataclass_fields__ if re.search(r"api|secret|token|(^|_)key$", f)])

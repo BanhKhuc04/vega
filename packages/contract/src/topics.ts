@@ -23,6 +23,9 @@ export const SYSTEM_BACKUP = 'vega/system/backup';
 export const SYSTEM_PRESENCE = 'vega/system/presence';
 /** M10 (v9), retained: heartbeat of the Pi 3 watchdog (infra/pi3/vega-watch.sh). */
 export const SYSTEM_WATCH = 'vega/system/watch';
+/** M13 (v10): sound events pc-agent heard (stream), and the brain's switch for listening to them (retained). */
+export const SYSTEM_SOUND = 'vega/system/sound';
+export const SYSTEM_EAR = 'vega/system/ear';
 /** Locations from the OwnTracks app on the owner's phone: `owntracks/<user>/<device>` (its own format, not `v`). */
 export const OWNTRACKS = 'owntracks/+/+';
 

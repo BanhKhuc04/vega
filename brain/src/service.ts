@@ -1,11 +1,12 @@
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_WATCH, systemCommand } from '@vega/contract';
+import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_SOUND, SYSTEM_WATCH, systemCommand } from '@vega/contract';
 import { Agent } from './agent';
 import { Assistant } from './assistant';
 import type { ChatFn } from './agent';
 import { BRAIN_SUBSCRIPTIONS, connect, mqttBus } from './bus';
 import type { Config } from './config';
+import { Ear } from './ear';
 import { CiWatcher, GithubClient, ciEvent, ciScene } from './github';
 import { HealthWatch, diskFreeOf } from './health';
 import { Locator } from './locate';
@@ -82,7 +83,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     ...(phone && { push: (s, label) => void phone.push(s, label) }),
     ...(opts.now && { now: opts.now }),
   });
-  const locator = new Locator({ store, home: cfg.home, homeRegions: cfg.homeRegions, presence: (home) => bus.presence(home), log, ...(opts.now && { now: opts.now }) });
+  const ear = new Ear({ publish: (on) => bus.ear(on), notify: (s, label, speech) => assistant!.notify(s, label, speech), log, lang: cfg.lang });
+  const locator = new Locator({ store, home: cfg.home, homeRegions: cfg.homeRegions, presence: (home) => (bus.presence(home), ear.onPresence(home)), log, ...(opts.now && { now: opts.now }) });
   const dbDir = cfg.dbPath === ':memory:' ? '.' : dirname(resolve(cfg.dbPath));
   const health = cfg.health.on
     ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => assistant!.notify(s, label), log, diskFreePct: () => diskFreeOf(dbDir), phoneError: () => phone?.error ?? null, ...(opts.now && { now: opts.now }) })
@@ -93,7 +95,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const cam = cfg.camera;
   const vision = { camera: cam.sim ? fileCamera(fileURLToPath(SAMPLE_PHOTO)) : httpCamera(cam.device, cam.url), frames: new FrameCache(120_000, opts.now) };
   const memory = new Memory(store, opts.now ?? Date.now);
-  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
+  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
   const vh = cfg.voiceHttp;
   /** A command as the owner, through the same queue as MQTT commands; resolves with the logged answer. */
   const runCommand = (text: string): Promise<{ id: string; answer: string }> => {
@@ -144,6 +146,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       piTimer = setInterval(sample, 30_000);
       setTimeout(sample, 2000); // a first CPU sample needs a short interval
     }
+    ear.republish(); // before the presence: a stale retained switch from an earlier run must not stay
     locator.republish();
     if (health && !healthTimer)
       healthTimer = setInterval(() => {
@@ -165,6 +168,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (topic === SYSTEM_BACKUP) return void health?.onBackup(payload.toString());
     if (topic === SYSTEM_WATCH) return void health?.onWatch(payload.toString());
     if (topic.startsWith('owntracks/')) return locator.onMessage(topic, payload.toString());
+    if (topic === SYSTEM_SOUND) return ear.onSound(payload.toString());
     if (topic !== SYSTEM_COMMAND) return void registry.apply(topic, payload.toString());
     let raw: unknown;
     try {
@@ -177,7 +181,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (packet.retain) return log(`[security] ignored retained command ${r.data.id}`);
     const age = Date.now() - Date.parse(r.data.ts);
     if (!(Math.abs(age) <= MAX_AGE_MS)) return log(`[security] ignored stale command ${r.data.id} (${Math.round(age / 1000)} s old)`);
-    const cmd = { id: r.data.id, text: r.data.text, origin: 'owner' as const };
+    const cmd = { id: r.data.id, text: r.data.text, origin: 'owner' as const, ...(r.data.speaker && { speaker: r.data.speaker }) };
     queue = queue.then(() => agent.handle(cmd)).catch((e: unknown) => log(`[brain] command ${cmd.id} failed: ${(e as Error).stack ?? e}`));
   });
 

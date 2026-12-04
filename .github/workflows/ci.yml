@@ -31,7 +31,7 @@ jobs:
         run: |
           pip install numpy==2.5.5 opencv-python-headless==5.1.0.95
           python3 -m unittest discover vision
-      - name: pc-agent (wake word, M5.2)
+      - name: pc-agent (wake word M5.2; offline hearing M12/M13 with fake models)
         run: |
           pip install -r pc-agent/requirements.txt
           pip install --no-deps openwakeword==0.6.0
