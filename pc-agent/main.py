@@ -124,7 +124,10 @@ class Bus:
 
     def publish_core(self, state=None, mic=None):
         self.state, self.mic = state or self.state, mic or self.mic
-        self.c.publish(CORE, json.dumps({"v": 1, "state": self.state, "mic": self.mic, "events": self.events}), retain=True)
+        body = json.dumps({"v": 1, "state": self.state, "mic": self.mic, "events": self.events})
+        info = self.c.publish(CORE, body, retain=True)
+        if info.rc:
+            log(f"[agent] core state not sent (rc {info.rc}): {body}")
 
 
 def player():
