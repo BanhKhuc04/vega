@@ -74,7 +74,8 @@ describe.skipIf(!PY)('pc-agent end to end (WAV in place of the mic)', () => {
     // the screen saw the agent's states, and its mic as on
     // (the simulator's own ESP "desk/core" also reports here, without a mic field)
     const states = seen.filter((m) => m.topic === 'vega/desk/core/state').map((m) => JSON.parse(m.body) as { state: string; mic?: string }).filter((s) => s.mic);
-    expect(states.map((s) => s.state)).toEqual(expect.arrayContaining(['listening', 'thinking', 'speaking']));
+    expect(states.map((s) => s.state), `${JSON.stringify(seen.filter((m) => m.topic === 'vega/desk/core/state').map((m) => m.body))}
+${log}`).toEqual(expect.arrayContaining(['listening', 'thinking', 'speaking']));
     expect(states.every((s) => s.mic === 'on')).toBe(true);
   }, 60_000);
 });
