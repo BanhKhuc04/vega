@@ -6,8 +6,9 @@
  * real position in the `locate` scene (M8); v9 = `system/watch`, the Pi 3 watchdog's heartbeat (M10); v10 =
  * `command_result.local_ai` (M15 AI on the PC); v11 = `system/pc_power`,
  * lock / sleep / shut down the PC through pc-agent (M14); v12 = `command.speaker`,
- * `system/sound`, `system/ear` and `core/state.events` (M12, M13 voice agent).
+ * `system/sound`, `system/ear` and `core/state.events` (M12, M13 voice agent); v13 = kind `esp32`,
+ * the plant waterer's and door lock's state fields, their `set` payloads and the device `event` topic (brief 0025).
  */
-export const CONTRACT_VERSION = 12;
+export const CONTRACT_VERSION = 13;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

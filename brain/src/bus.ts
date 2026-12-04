@@ -1,6 +1,6 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_POWER, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
+import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_POWER, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
 import type { PcAction, SceneMessage, SourceRef } from '@vega/contract';
 
 /** A scene as the brain writes it: the envelope fields `v` and `ts` are added on publish. */
@@ -12,6 +12,8 @@ export interface Bus {
   /** The answer to a command; `speak` is read aloud instead of the text, `sources` are the links it cites, `localAi`: written by the PC model (M15). */
   result(id: string, text: string, extra?: { speak?: string; sources?: SourceRef[]; localAi?: boolean }): void;
   setDevice(room: string, id: string, on: boolean): void;
+  /** A command to the plant waterer or the door lock (brief 0025), on its `set` topic. */
+  send(room: string, id: string, cmd: { water_s: number } | { unlock: true } | { enroll: number } | { delete: number }): void;
   /** Stats of the machine the brain runs on (the Pi). */
   pi(s: { cpuPct: number; memPct: number; tempC: number | null; uptimeS: number }): void;
   /** CI state for the screen's CI/CD row (retained). */
@@ -33,7 +35,7 @@ export interface Bus {
 }
 
 /** Topics the brain listens to. */
-export const BRAIN_SUBSCRIPTIONS = ['vega/+/+/meta', 'vega/+/+/state', 'vega/+/+/availability', SYSTEM_PI, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_BACKUP, SYSTEM_WATCH, SYSTEM_SOUND, OWNTRACKS];
+export const BRAIN_SUBSCRIPTIONS = ['vega/+/+/meta', 'vega/+/+/state', 'vega/+/+/availability', 'vega/+/+/event', SYSTEM_PI, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_BACKUP, SYSTEM_WATCH, SYSTEM_SOUND, OWNTRACKS];
 
 export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
   const v = PAYLOAD_VERSION;
@@ -56,6 +58,10 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
     },
     setDevice(room, id, on) {
       client.publish(deviceTopic(room, id, 'set'), JSON.stringify(relaySet.parse({ v, on })));
+    },
+    send(room, id, cmd) {
+      const msg = 'water_s' in cmd ? plantSet.parse({ v, ...cmd }) : doorSet.parse({ v, ...cmd });
+      client.publish(deviceTopic(room, id, 'set'), JSON.stringify(msg));
     },
     pi(s) {
       const msg = piStats.parse({ v, ts: new Date(now()).toISOString(), cpu_pct: s.cpuPct, mem_pct: s.memPct, uptime_s: s.uptimeS, ...(s.tempC !== null && { temp_c: s.tempC }) });

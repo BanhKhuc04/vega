@@ -1,5 +1,5 @@
-import { availability, cameraState, coreState, deviceMeta, deviceState } from './device';
-import type { CoreStateMsg, DeviceKind, Risk } from './device';
+import { availability, cameraState, coreState, deviceEvent, deviceMeta, deviceState } from './device';
+import type { CoreStateMsg, DeviceEvent, DeviceKind, Risk } from './device';
 import { parseScene } from './scene';
 import type { SceneMessage } from './scene';
 import { netStats, piStats, presenceState, systemCommand, systemEvent } from './system';
@@ -8,7 +8,8 @@ import { CAMERA_STATE, CORE_STATE, SYSTEM_COMMAND, SYSTEM_NET, SYSTEM_PI, SYSTEM
 
 /** One MQTT message, decoded and validated. */
 export type Update =
-  | { type: 'state'; room: string; deviceId: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean; on?: boolean; ts: number }
+  | { type: 'state'; room: string; deviceId: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean; on?: boolean; soilPct?: number; watering?: boolean; tankEmpty?: boolean; locked?: boolean; lockout?: boolean; ts: number }
+  | { type: 'deviceEvent'; room: string; deviceId: string; event: DeviceEvent['event']; by: NonNullable<DeviceEvent['by']> | null; finger: number | null; tries: number | null; ts: number }
   | { type: 'availability'; room: string; deviceId: string; online: boolean }
   | { type: 'meta'; room: string; deviceId: string; kind: DeviceKind; roomName: string | null; name: string | null; aliases: string[]; risk: Risk | null }
   | { type: 'ci'; repo: string; failed: number; ts: number }
@@ -122,8 +123,19 @@ export function parseMessage(topic: string, payload: string, now: number = Date.
         ...(s.co2_ppm !== undefined && { co2Ppm: s.co2_ppm }),
         ...(s.presence !== undefined && { presence: s.presence }),
         ...(s.on !== undefined && { on: s.on }),
+        ...(s.soil_pct !== undefined && { soilPct: s.soil_pct }),
+        ...(s.watering !== undefined && { watering: s.watering }),
+        ...(s.tank_empty !== undefined && { tankEmpty: s.tank_empty }),
+        ...(s.locked !== undefined && { locked: s.locked }),
+        ...(s.lockout !== undefined && { lockout: s.lockout }),
         ts: t(s.ts, now),
       };
+    }
+    if (d.leaf === 'event') {
+      const r = deviceEvent.safeParse(json(payload));
+      if (!r.success) return null;
+      const e = r.data;
+      return { type: 'deviceEvent', room: d.room, deviceId: d.deviceId, event: e.event, by: e.by ?? null, finger: e.finger ?? null, tries: e.tries ?? null, ts: t(e.ts, now) };
     }
     return null; // `set` is device-bound, not for displays
   } catch {

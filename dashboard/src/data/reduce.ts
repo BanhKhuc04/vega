@@ -64,6 +64,7 @@ export function applyUpdate(s: Snapshot, u: Update): Snapshot {
       return u.localAi === s.localAi ? s : { ...s, localAi: u.localAi };
     case 'voiceCommand':
     case 'announce':
+    case 'deviceEvent': // the dashboard does not subscribe to device events (brief 0025)
     case 'scene':
     case 'sceneInvalid':
       return s;

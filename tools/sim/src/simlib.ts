@@ -1,6 +1,6 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { PAYLOAD_VERSION, SYSTEM_EVENTS, SYSTEM_EVENTS_RETAINED, SYSTEM_NET, SYSTEM_PI, UI_SCENE, deviceTopic, eventTopic, parseMessage, relaySet } from '@vega/contract';
+import { PAYLOAD_VERSION, SYSTEM_EVENTS, SYSTEM_EVENTS_RETAINED, SYSTEM_NET, SYSTEM_PI, UI_SCENE, deviceTopic, doorSet, eventTopic, parseMessage, plantSet, relaySet } from '@vega/contract';
 import type { DeviceKind } from '@vega/contract';
 import { CO2_BY_HOUR, envAt, hourOf, presenceAt } from './model';
 
@@ -8,7 +8,7 @@ export interface DeviceDef {
   room: string;
   id: string;
   kind: DeviceKind;
-  role: 'env' | 'radar' | 'relay' | 'core';
+  role: 'env' | 'radar' | 'relay' | 'core' | 'plant' | 'door';
   roomName?: string;
   /** Words the owner uses for it (the brain's device dictionary). */
   aliases?: string[];
@@ -24,6 +24,11 @@ export const DEVICES: readonly DeviceDef[] = [
   { room: 'kitchen', id: 'plug', kind: 'esp8266', role: 'relay', roomName: 'Kitchen', aliases: ['ổ cắm', 'ổ cắm bếp', 'plug', 'socket'], risk: 'high' },
   { room: 'balcony', id: 'env', kind: 'esp8266', role: 'env', roomName: 'Balcony', aliases: ['ban công', 'balcony', 'ngoài trời', 'outside'] },
   { room: 'desk', id: 'core', kind: 'esp32-s3', role: 'core', roomName: 'Desk' },
+];
+/** The plant waterer and the door lock (brief 0025), as their firmware announces them. Only with `esp: true` (`npm run sim`). */
+export const ESP_DEVICES: readonly DeviceDef[] = [
+  { room: 'balcony', id: 'plant', kind: 'esp32', role: 'plant', roomName: 'Balcony', aliases: ['cây', 'chậu cây', 'plant'] },
+  { room: 'entry', id: 'door', kind: 'esp32', role: 'door', roomName: 'Entry', aliases: ['cửa chính', 'front door'], risk: 'high' },
 ];
 export const deviceKey = (d: Pick<DeviceDef, 'room' | 'id'>) => `${d.room}/${d.id}`;
 
@@ -51,6 +56,8 @@ export interface SimOptions {
   /** Fake Zigbee2MQTT with ZIGBEE_FAKES (M2), on zigbee2mqtt/<friendly name>. */
   zigbee?: boolean;
   log?: (msg: string) => void;
+  /** Add the plant waterer and the door lock (ESP_DEVICES). Off by default, so the template's mesh stays 6/6. */
+  esp?: boolean;
 }
 
 /** The simulated phone's walk: metres north of home per step (12 steps, then it repeats). */
@@ -70,6 +77,8 @@ export interface Sim {
   reviveDevice(key: string): Promise<void>;
   /** Publishes a CI event; the scene rule reacts to it like it would to a real one. */
   setCi(failed: number, repo?: string): void;
+  /** The door lock reports a finger that opened it (needs `esp`). */
+  finger(id: number): void;
   /** The fake Zigbee devices, null without `zigbee`. Motion clears by itself after 10 s, like a real sensor's timeout. */
   zigbee: { press(action?: string): void; motion(): void; door(open: boolean): void } | null;
   stop(): Promise<void>;
@@ -98,7 +107,7 @@ function connect(opts: SimOptions, clientId: string, will?: { topic: string; pay
 }
 
 /** One line typed into `npm run sim` or `npm run vega`. */
-export const SIM_HELP = 'fail | pass | kill <room/id> | revive <room/id> | press [single|double|hold] | motion | door open|close';
+export const SIM_HELP = 'fail | pass | kill <room/id> | revive <room/id> | press [single|double|hold] | motion | door open|close | finger <n>';
 export function simCommand(sim: Sim, line: string): void {
   const [cmd, arg] = line.trim().split(/\s+/);
   if (cmd === 'fail') sim.setCi(1);
@@ -108,6 +117,7 @@ export function simCommand(sim: Sim, line: string): void {
   else if (cmd === 'press') sim.zigbee?.press(arg);
   else if (cmd === 'motion') sim.zigbee?.motion();
   else if (cmd === 'door' && (arg === 'open' || arg === 'close')) sim.zigbee?.door(arg === 'open');
+  else if (cmd === 'finger' && Number(arg) >= 1 && Number(arg) <= 127) sim.finger(Number(arg)); // the door opened by finger n (brief 0025)
 }
 
 export function nextLocalAt(hh: number, mm: number, now: Date): Date {
@@ -127,6 +137,10 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
   const timers: ReturnType<typeof setInterval>[] = [];
   const clients = new Map<string, MqttClient>();
   const relays = new Map<string, boolean>();
+  const devices = opts.esp ? [...DEVICES, ...ESP_DEVICES] : DEVICES;
+  // the plant dries 1 % per tick and waters itself below 35 %; the door relocks 5 s after an unlock
+  const plant = { soil: 40, until: 0 };
+  let doorOpenUntil = 0;
   let stopped = false;
 
   const pub = (c: MqttClient, topic: string, payload: string | object, retain = true) =>
@@ -156,6 +170,40 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
         }
       });
     }
+    if (d.role === 'plant' || d.role === 'door') {
+      const set = deviceTopic(d.room, d.id, 'set');
+      c.subscribe(set);
+      c.on('message', (topic, payload) => {
+        if (topic !== set) return;
+        let body: unknown;
+        try {
+          body = JSON.parse(payload.toString());
+        } catch {
+          return log(`[sim] ${key}: ignored malformed set payload`);
+        }
+        if (d.role === 'plant') {
+          const r = plantSet.safeParse(body);
+          if (!r.success) return log(`[sim] ${key}: ignored bad set payload`);
+          plant.until = now().getTime() + r.data.water_s * 1000;
+          log(`[sim] ${key} -> water ${r.data.water_s} s`);
+        } else {
+          const r = doorSet.safeParse(body);
+          if (!r.success) return log(`[sim] ${key}: ignored bad set payload`);
+          const ev = (o: object) => pub(c, deviceTopic(d.room, d.id, 'event'), { v, ts: now().toISOString(), ...o }, false);
+          if ('unlock' in r.data) {
+            doorOpenUntil = now().getTime() + 5000;
+            ev({ event: 'unlock', by: 'remote' });
+            log(`[sim] ${key} -> unlocked for 5 s`);
+          } else {
+            // the real lock waits for the enrol button inside; the sim pretends it was pressed
+            const [event, finger] = 'enroll' in r.data ? ['enrolled', r.data.enroll] : ['deleted', r.data.delete];
+            setTimeout(() => ev({ event, finger }), 1000);
+            log(`[sim] ${key} -> ${event} finger ${finger}`);
+          }
+        }
+        publishState(d);
+      });
+    }
     if (d.role === 'core') pub(c, deviceTopic(d.room, d.id, 'state'), { v, state: 'idle' });
     publishState(d);
   }
@@ -174,10 +222,17 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
       pub(c, topic, { v, ts: t.toISOString(), presence: presenceAt(hourOf(t)) });
     } else if (d.role === 'relay') {
       pub(c, topic, { v, ts: t.toISOString(), on: relays.get(deviceKey(d)) ?? false });
+    } else if (d.role === 'plant') {
+      const watering = t.getTime() < plant.until;
+      plant.soil = Math.max(0, Math.min(100, plant.soil + (watering ? 6 : -1)));
+      if (!watering && plant.soil < 35) plant.until = t.getTime() + 8000;
+      pub(c, topic, { v, ts: t.toISOString(), soil_pct: plant.soil, watering, tank_empty: false });
+    } else if (d.role === 'door') {
+      pub(c, topic, { v, ts: t.toISOString(), locked: t.getTime() >= doorOpenUntil, lockout: false });
     }
   }
 
-  for (const d of DEVICES) await bringUp(d);
+  for (const d of devices) await bringUp(d);
 
   // --- system publisher + scene rule ---
   const sys = await connect(opts, `vega-sim-${tag}-system`);
@@ -217,7 +272,7 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
   });
 
   const telemetry = () => {
-    for (const d of DEVICES) publishState(d);
+    for (const d of devices) publishState(d);
   };
   const piTick = () => {
     pub(sys, SYSTEM_PI, { v, ts: now().toISOString(), cpu_pct: Math.round(15 + rng() * 20), temp_c: Math.round(50 + rng() * 5), mem_pct: Math.round(38 + rng() * 6), uptime_s: Math.round((now().getTime() - t0.getTime()) / 1000) + 6 * 86400 });
@@ -278,7 +333,7 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
   }
 
   return {
-    deviceKeys: DEVICES.map(deviceKey),
+    deviceKeys: devices.map(deviceKey),
     async killDevice(key) {
       const c = clients.get(key);
       if (!c) return;
@@ -286,11 +341,18 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
       await new Promise<void>((res) => c.end(true, {}, () => res()));
     },
     async reviveDevice(key) {
-      const d = DEVICES.find((x) => deviceKey(x) === key);
+      const d = devices.find((x) => deviceKey(x) === key);
       if (d && !clients.has(key)) await bringUp(d);
     },
     setCi(failed, repo = 'firmware-esp') {
       pubCi(failed, repo);
+    },
+    finger(id) {
+      const c = clients.get('entry/door');
+      if (!c) return log('[sim] no door: start with --esp');
+      doorOpenUntil = now().getTime() + 5000;
+      pub(c, deviceTopic('entry', 'door', 'event'), { v, ts: now().toISOString(), event: 'unlock', by: 'finger', finger: id }, false);
+      publishState(ESP_DEVICES[1]!);
     },
     zigbee,
     async stop() {

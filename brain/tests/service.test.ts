@@ -63,6 +63,24 @@ describe('brain service over a real (in-process) broker with the simulator', () 
     expect(brain.store.lastCommands(1)[0]).toMatchObject({ id: 'UI-1', path: 'local', llmCalls: 0 });
   });
 
+  it('door lock (brief 0025): "mở cửa" + "yes" unlocks through the confirm; a finger unlock is announced by name', async () => {
+    await sim.stop();
+    sim = await runSim({ url: `mqtt://127.0.0.1:${broker.port}`, intervalMs: 60_000, piIntervalMs: 60_000, esp: true });
+    const b2 = startBrain(loadConfig({ MQTT_URL: `mqtt://127.0.0.1:${broker.port}`, LLM_ROUTER: 'mock', BRAIN_DB: ':memory:', FINGER_NAMES: '3:Mẹ' }));
+    try {
+      await wait(() => b2.registry.get('entry/door')?.locked === true);
+      cmd('UI-D1', 'mở cửa');
+      await wait(() => JSON.parse(result() ?? '{}').id === 'UI-D1');
+      expect(last.get(deviceTopic('entry', 'door', 'set'))).toBeUndefined(); // nothing before the owner confirms
+      cmd('UI-D2', 'yes');
+      await wait(() => b2.registry.get('entry/door')?.locked === false);
+      sim.finger(3);
+      await wait(() => last.get(eventTopic('announce'))?.includes('Mẹ mở cửa') === true);
+    } finally {
+      await b2.stop();
+    }
+  });
+
   it('watches GitHub: the CI/CD row follows the real runs, a broken build raises the Alert scene', async () => {
     const gh = await fakeGithub();
     gh.setRuns('me/vega', [{ id: 1, workflow_id: 1, name: 'ci', conclusion: 'success' }]);

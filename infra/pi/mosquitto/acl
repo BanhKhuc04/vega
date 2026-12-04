@@ -21,6 +21,8 @@ user device
 topic write vega/+/+/state
 topic write vega/+/+/meta
 topic write vega/+/+/availability
+# door unlocks, lockouts, an empty water tank (brief 0025): reports only, nothing acts on them
+topic write vega/+/+/event
 topic read vega/+/+/set
 
 # infra/pi/health.sh and backup.sh (M8): their two reports, nothing else

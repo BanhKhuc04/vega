@@ -5,6 +5,7 @@ const v = z.literal(PAYLOAD_VERSION);
 const ts = z.iso.datetime({ offset: true }).optional();
 const num = z.number().finite();
 
+const STATE_FIELDS = ['temp_c', 'humidity', 'co2_ppm', 'presence', 'on', 'soil_pct', 'watering', 'tank_empty', 'locked', 'lockout'] as const;
 /** `vega/<room>/<device_id>/state`. Any subset of fields; at least one must be present. */
 export const deviceState = z
   .object({
@@ -15,13 +16,19 @@ export const deviceState = z
     co2_ppm: num.min(0).max(100_000).optional(),
     presence: z.boolean().optional(),
     on: z.boolean().optional(),
+    // v13 (brief 0025): the plant waterer and the fingerprint door lock. Neither reports `on`: no scene or rule switches them.
+    soil_pct: num.min(0).max(100).optional(),
+    watering: z.boolean().optional(),
+    tank_empty: z.boolean().optional(),
+    locked: z.boolean().optional(),
+    lockout: z.boolean().optional(),
   })
-  .refine((s) => ['temp_c', 'humidity', 'co2_ppm', 'presence', 'on'].some((k) => k in s && s[k as keyof typeof s] !== undefined), {
+  .refine((s) => STATE_FIELDS.some((k) => s[k] !== undefined), {
     message: 'state needs at least one reading',
   });
 export type DeviceState = z.infer<typeof deviceState>;
 
-export const DEVICE_KINDS = ['esp8266', 'esp32-s3', 'orangepi', 'pi', 'other'] as const;
+export const DEVICE_KINDS = ['esp8266', 'esp32', 'esp32-s3', 'orangepi', 'pi', 'other'] as const;
 export const deviceKind = z.enum(DEVICE_KINDS);
 export type DeviceKind = z.infer<typeof deviceKind>;
 
@@ -55,6 +62,33 @@ export type Availability = z.infer<typeof availability>;
 /** `vega/<room>/<device_id>/set` for relays. */
 export const relaySet = z.object({ v, on: z.boolean() });
 export type RelaySet = z.infer<typeof relaySet>;
+
+/** Longest watering one `set` may ask for (v13). The device caps every run at this too, and pumps at most 120 s a day. */
+export const WATER_MAX_S = 30;
+/** `vega/<room>/<device_id>/set` of the plant waterer (v13): water for `water_s` seconds, 0 stops. */
+export const plantSet = z.object({ v, water_s: z.number().int().min(0).max(WATER_MAX_S) });
+/** Fingerprint template ids that fit every AS608/R307/R503 sensor. */
+const fingerId = z.number().int().min(1).max(127);
+/**
+ * `vega/<room>/<device_id>/set` of the fingerprint door lock (v13), one action per message. Only the brain may send it
+ * (ACL), `unlock` only after the owner confirmed; `enroll` / `delete` only run once the button inside is pressed.
+ */
+export const doorSet = z.union([z.object({ v, unlock: z.literal(true) }), z.object({ v, enroll: fingerId }), z.object({ v, delete: fingerId })]);
+
+export const DEVICE_EVENTS = ['unlock', 'lockout', 'enrolled', 'enroll_failed', 'deleted', 'tank_empty'] as const;
+/**
+ * `vega/<room>/<device_id>/event` (v13, not retained): something that happened on a device. `by` and `finger` for
+ * `unlock`; `finger` for `enrolled`, `enroll_failed`, `deleted`; `tries` for `lockout`. `ts` once the device knows the time.
+ */
+export const deviceEvent = z.object({
+  v,
+  ts,
+  event: z.enum(DEVICE_EVENTS),
+  by: z.enum(['finger', 'button', 'remote']).optional(),
+  finger: fingerId.optional(),
+  tries: z.number().int().min(1).max(100).optional(),
+});
+export type DeviceEvent = z.infer<typeof deviceEvent>;
 
 export const CORE_STATES = ['idle', 'listening', 'thinking', 'speaking', 'alert', 'sleep'] as const;
 export const MIC_STATES = ['on', 'off', 'missing'] as const;

@@ -25,7 +25,7 @@ export interface PhoneDeps {
 /** Which of VEGA's own screens reach the phone, and how loudly. null = not pushed. */
 export function levelOf(s: SceneOut): PushLevel | null {
   if (s.id?.startsWith('health-') || s.id?.startsWith('alarm-')) return 'urgent';
-  if (s.scene === 'alert') return 'normal';
+  if (s.scene === 'alert' || s.id?.startsWith('door-')) return 'normal'; // door-: who opened the front door (brief 0025)
   if (s.scene === 'briefing') return 'low';
   return null;
 }

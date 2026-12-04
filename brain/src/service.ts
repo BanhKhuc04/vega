@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, systemCommand } from '@vega/contract';
+import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
 import { Agent } from './agent';
 import { Assistant } from './assistant';
 import type { ChatFn } from './agent';
 import { BRAIN_SUBSCRIPTIONS, connect, mqttBus } from './bus';
 import type { Config } from './config';
+import { eventNotice } from './esp';
 import { Ear } from './ear';
 import { CiWatcher, GithubClient, ciEvent, ciScene } from './github';
 import { HealthWatch, diskFreeOf } from './health';
@@ -199,6 +200,15 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (topic === SYSTEM_BACKUP) return void health?.onBackup(payload.toString());
     if (topic === SYSTEM_WATCH) return void health?.onWatch(payload.toString());
     if (topic.startsWith('owntracks/')) return locator.onMessage(topic, payload.toString());
+    if (topic.endsWith('/event')) {
+      // a door unlocked, a tank ran dry (brief 0025): kept in the registry, said aloud, and on the phone while away
+      const u = parseMessage(topic, payload.toString());
+      if (u?.type !== 'deviceEvent' || packet.retain) return;
+      registry.apply(topic, payload.toString());
+      const n = eventNotice(u, registry, cfg.fingers, cfg.lang);
+      if (n) assistant!.notify(n.scene, n.label, n.speech);
+      return log(`[esp] ${u.room}/${u.deviceId} ${u.event}${u.by ? ` by ${u.by}` : ''}`);
+    }
     if (topic === SYSTEM_SOUND) return ear.onSound(payload.toString());
     if (topic.startsWith('zigbee2mqtt/')) return zigbee?.onMessage(topic, payload.toString(), packet.retain);
     if (topic !== SYSTEM_COMMAND) return onDevice(topic, payload.toString());

@@ -15,10 +15,11 @@ import { routeLocal } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import type { Aliases, Memory } from './memory';
+import { PENDING, espTool } from './esp';
 import { research } from './research';
 import { WebSearch, hostOf } from './search';
 import { parseEvent, parseReminder } from './remind';
-import { label, needsConfirm, roomLabel } from './registry';
+import { doors, label, needsConfirm, roomLabel } from './registry';
 import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
@@ -462,6 +463,8 @@ export class Agent {
     switch (c.name) {
       case 'set_device':
         return `turn ${c.args.on ? 'on' : 'off'} ${label(this.deps.registry.get(c.args.device)!)}`;
+      case 'unlock_door':
+        return `unlock ${label(doors(this.deps.registry)[0]!)}`;
       case 'remember':
         return `remember "${clip(c.args.text, 120)}"`;
       case 'forget_all':
@@ -783,6 +786,15 @@ export class Agent {
         }
         bus.setDevice(d.room, d.id, c.args.on);
         return { ok: true, text: `${label(d)} ${c.args.on ? 'on' : 'off'}` };
+      }
+      case 'plant_status':
+      case 'water_plant':
+      case 'door_status':
+      case 'unlock_door':
+      case 'finger': {
+        const r = espTool(c, { reg, bus, fingers: config.fingers, lang: run.lang, confirmed: run.confirmed });
+        if (r.data === PENDING) run.pending.push(c);
+        return r;
       }
       case 'run_scene': {
         if (c.args.name === 'sleep') {
