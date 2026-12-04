@@ -53,6 +53,8 @@ disagree, the code wins and this page is a bug.
 | `vega/system/presence` | brain → all (v8) | yes | `presenceState`: `{v, ts, state: "home" \| "away"}` |
 | `vega/system/watch` | `infra/pi3/vega-watch.sh` on the Pi 3 → brain (v9), every minute | yes | `watchBeat`: `{v, ts}` |
 | `owntracks/<user>/<device>` | OwnTracks app on the phone → brain (v8) | yes (app setting) | OwnTracks' own JSON; the brain reads `_type: "location"` (`lat`, `lon`, `acc`, `tst`, `inregions`) and ignores the rest |
+| `zigbee2mqtt/<friendly name>`, `…/availability`, `zigbee2mqtt/bridge/state` | Zigbee2MQTT on the Pi 3 → brain (M2, brief 0021) | yes (`device_options.retain`) | Zigbee2MQTT's own JSON. The brain translates the devices of `infra/pi/devices.yaml` into the device topics above (`meta.kind: other`); buttons and door contacts only feed its rules. Not a contract change |
+| `zigbee2mqtt/<friendly name>/set` | brain → Zigbee2MQTT (M2) | no | `{"state": "ON" \| "OFF"}`, from `vega/<room>/<id>/set` of a Zigbee light, plug or switch |
 
 The dashboard subscribes to `vega/+/+/state`, `vega/+/+/meta`, `vega/+/+/availability`, `vega/system/events`,
 `vega/system/events/+`, `vega/system/pi`, `vega/system/net`, `vega/system/presence` (the AWAY chip), `vega/ui/scene`.

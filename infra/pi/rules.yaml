@@ -1,0 +1,21 @@
+# Rules (M2, brief 0021): when → then, run by the brain on the Pi, no internet needed. After editing:
+# docker compose restart vega-brain (a rule with a mistake is skipped and logged; the others still run).
+#
+#   when    device: room/id, and exactly one of
+#             action: <string>          a button press (single, double, hold… as Zigbee2MQTT names it)
+#             contact: open | closed    a door or window sensor
+#             presence: true | false    motion, radar, the Pi 3's phone scanner (home/ble)
+#             on: true | false          a light, plug or switch
+#           optional between: "HH:MM-HH:MM" (local time, may cross midnight)
+#   then    one action or a list: device: room/id, on: true | false | toggle, optional for_min: N (switch back after N min)
+#
+# A rule fires when the value changes, not when the broker replays an old one. It never switches a device that is not
+# risk: low (those need the owner's confirmation on screen).
+
+- name: Hallway button switches the hallway light
+  when: { device: hallway/button, action: single }
+  then: { device: hallway/light, on: toggle }
+
+- name: Motion at night lights the hallway for 5 minutes
+  when: { device: hallway/motion, presence: true, between: "22:00-06:00" }
+  then: { device: hallway/light, on: true, for_min: 5 }
