@@ -29,6 +29,7 @@ export class History {
   /** One sample of every online device; buckets that ended are written. */
   tick(devices: readonly Device[], now: number): void {
     const ts = now - (now % BUCKET_MS);
+    const done: ReadingRow[] = [];
     for (const d of devices) {
       if (!d.online) continue;
       for (const metric of HISTORY_METRICS) {
@@ -37,7 +38,7 @@ export class History {
         const key = `${d.key}|${metric}`;
         let b = this.open.get(key);
         if (b && b.ts !== ts) {
-          this.write(b);
+          done.push(row(b));
           b = undefined;
         }
         if (!b) this.open.set(key, (b = { device: d.key, metric, ts, sum: 0, n: 0, min: v, max: v }));
@@ -49,9 +50,10 @@ export class History {
     }
     for (const [key, b] of this.open) {
       if (b.ts === ts) continue;
-      this.write(b); // a sensor that went quiet
+      done.push(row(b)); // a sensor that went quiet
       this.open.delete(key);
     }
+    this.store.addReadings(done);
     const day = Math.floor(now / 86_400_000);
     if (day !== this.prunedDay) {
       this.prunedDay = day;
@@ -61,14 +63,13 @@ export class History {
 
   /** Writes the buckets still open (the brain is stopping). */
   flush(): void {
-    for (const b of this.open.values()) this.write(b);
+    this.store.addReadings([...this.open.values()].map(row));
     this.open.clear();
   }
 
-  private write(b: Open & { device: string; metric: HistoryMetric }): void {
-    this.store.addReading({ device: b.device, metric: b.metric, ts: b.ts, avg: Math.round((b.sum / b.n) * 10) / 10, min: b.min, max: b.max });
-  }
 }
+
+const row = (b: Open & { device: string; metric: HistoryMetric }): ReadingRow => ({ device: b.device, metric: b.metric, ts: b.ts, avg: Math.round((b.sum / b.n) * 10) / 10, min: b.min, max: b.max });
 
 /** Lowest, highest (with when) and average of some buckets; null when there are none. */
 export function summarize(rows: readonly ReadingRow[]): { min: number; minAt: number; max: number; maxAt: number; avg: number } | null {

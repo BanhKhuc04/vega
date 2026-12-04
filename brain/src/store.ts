@@ -332,6 +332,18 @@ export class Store {
   addReading(r: ReadingRow): void {
     this.db.prepare('INSERT OR REPLACE INTO readings (device, metric, ts, avg, min, max) VALUES (?, ?, ?, ?, ?, ?)').run(r.device, r.metric, r.ts, r.avg, r.min, r.max);
   }
+  /** Several buckets in one transaction: one disk write per tick, not one per sensor (0026 risk 1, the SD card). */
+  addReadings(rows: readonly ReadingRow[]): void {
+    if (!rows.length) return;
+    this.db.exec('BEGIN');
+    try {
+      for (const r of rows) this.addReading(r);
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
   /** Buckets of one metric in [from, to), oldest first; every device, or only `devices`. */
   readings(metric: string, from: number, to: number, devices?: readonly string[]): ReadingRow[] {
     const rows = this.db
