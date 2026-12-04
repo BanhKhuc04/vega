@@ -1,0 +1,174 @@
+/**
+ * Zigbee devices (M2, brief 0021). Zigbee2MQTT on the Pi 3 publishes `zigbee2mqtt/<friendly name>` in its own format; the
+ * brain translates it to and from the contract (`vega/<room>/<id>/{meta,state,availability,set}`) with the device book
+ * (infra/pi/devices.yaml), so screens, the local router and the LLM tools see Zigbee devices like ESP ones.
+ * Buttons and door contacts have no contract field: they only feed the rules.
+ */
+import { parse } from 'yaml';
+import { z } from 'zod';
+import { ID_PATTERN, PAYLOAD_VERSION, RESERVED_ROOMS, deviceMeta, deviceState, deviceTopic, relaySet } from '@vega/contract';
+import type { DeviceMeta } from '@vega/contract';
+
+const PREFIX = 'zigbee2mqtt/';
+/** What the brain subscribes to. Friendly names with `/` are refused by the book, so `+` catches every device. */
+export const ZIGBEE_SUBSCRIPTIONS = [`${PREFIX}+`, `${PREFIX}+/availability`, `${PREFIX}bridge/state`];
+
+export const ZIGBEE_KINDS = ['light', 'plug', 'switch', 'button', 'motion', 'contact', 'climate'] as const;
+export type ZigbeeKind = (typeof ZIGBEE_KINDS)[number];
+const ACTUATORS: ReadonlySet<ZigbeeKind> = new Set(['light', 'plug', 'switch']);
+
+const slug = z.string().regex(ID_PATTERN, 'lowercase letters, digits, _ or -');
+const entry = deviceMeta
+  .pick({ room_name: true, name: true, aliases: true, risk: true })
+  .extend({ room: slug.refine((r) => !(RESERVED_ROOMS as readonly string[]).includes(r), 'reserved room'), id: slug, kind: z.enum(ZIGBEE_KINDS) })
+  .strict();
+
+export interface ZigbeeDevice {
+  /** The friendly name in Zigbee2MQTT. */
+  name: string;
+  room: string;
+  id: string;
+  kind: ZigbeeKind;
+  meta: Pick<DeviceMeta, 'room_name' | 'name' | 'aliases' | 'risk'>;
+}
+
+/** The device book: a YAML map friendly name → device. Bad entries are reported and left out; the rest still work. */
+export function parseBook(text: string): { devices: ZigbeeDevice[]; errors: string[] } {
+  let doc: unknown;
+  try {
+    doc = parse(text);
+  } catch (e) {
+    return { devices: [], errors: [`not valid YAML: ${(e as Error).message}`] };
+  }
+  if (doc === null || doc === undefined) return { devices: [], errors: [] };
+  if (typeof doc !== 'object' || Array.isArray(doc)) return { devices: [], errors: ['the book must be a map: friendly name → device'] };
+  const devices: ZigbeeDevice[] = [];
+  const errors: string[] = [];
+  const keys = new Set<string>();
+  for (const [name, raw] of Object.entries(doc)) {
+    if (!name.trim() || /[/+#]/.test(name)) {
+      errors.push(`"${name}": a friendly name cannot be empty or contain / + #`);
+      continue;
+    }
+    const r = entry.safeParse(raw);
+    if (!r.success) {
+      errors.push(`"${name}": ${r.error.issues.map((i) => `${i.path.join('.') || 'entry'} ${i.message}`).join('; ')}`);
+      continue;
+    }
+    const { room, id, kind, ...meta } = r.data;
+    if (keys.has(`${room}/${id}`)) {
+      errors.push(`"${name}": ${room}/${id} is already used by another device`);
+      continue;
+    }
+    keys.add(`${room}/${id}`);
+    devices.push({ name, room, id, kind, meta });
+  }
+  return { devices, errors };
+}
+
+export interface ZigbeeDeps {
+  devices: ZigbeeDevice[];
+  publish(topic: string, payload: string, retain: boolean): void;
+  /** A field only the rules see: `contact` (`open`/`closed`) and a button's `action`. */
+  onEvent(key: string, field: 'contact' | 'action', value: string): void;
+  log(msg: string): void;
+  now?: () => number;
+}
+
+/** `{"state":"online"}` (Zigbee2MQTT 2.x) or the plain string (older). */
+function stateOf(payload: string): 'online' | 'offline' | null {
+  let s: unknown = payload.trim();
+  try {
+    s = (JSON.parse(payload) as { state?: unknown }).state;
+  } catch {
+    // plain string
+  }
+  return s === 'online' || s === 'offline' ? s : null;
+}
+
+export class Zigbee {
+  private readonly byName: Map<string, ZigbeeDevice>;
+  private readonly byKey: Map<string, ZigbeeDevice>;
+  private readonly online = new Map<string, boolean>();
+  private readonly unknown = new Set<string>();
+
+  constructor(private readonly d: ZigbeeDeps) {
+    this.byName = new Map(d.devices.map((x) => [x.name, x]));
+    this.byKey = new Map(d.devices.map((x) => [`${x.room}/${x.id}`, x]));
+  }
+
+  /** Publishes every device's `meta` (retained), on each connection to the broker. */
+  announce(): void {
+    for (const x of this.byName.values()) {
+      const meta = deviceMeta.parse({ v: PAYLOAD_VERSION, kind: 'other', ...x.meta });
+      this.d.publish(deviceTopic(x.room, x.id, 'meta'), JSON.stringify(meta), true);
+    }
+  }
+
+  /** A message on `zigbee2mqtt/...`. Retained button presses are old news and never reach the rules. */
+  onMessage(topic: string, payload: string, retained = false): void {
+    const rest = topic.slice(PREFIX.length);
+    if (rest === 'bridge/state') {
+      // the bridge's Last Will: the Pi 3 or Zigbee2MQTT is gone, so is every Zigbee device
+      if (stateOf(payload) === 'offline') for (const x of this.byName.values()) this.setOnline(x, false);
+      return;
+    }
+    const avail = rest.endsWith('/availability');
+    const name = avail ? rest.slice(0, -'/availability'.length) : rest;
+    const x = this.byName.get(name);
+    if (!x) {
+      if (!this.unknown.has(name) && name !== 'bridge') this.d.log(`[zigbee] unknown device "${name}": add it to devices.yaml`);
+      this.unknown.add(name);
+      return;
+    }
+    if (avail) {
+      const s = stateOf(payload);
+      if (s) this.setOnline(x, s === 'online');
+      return;
+    }
+    let m: Record<string, unknown>;
+    try {
+      m = JSON.parse(payload) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    if (typeof m !== 'object' || m === null) return;
+    this.setOnline(x, true);
+    const key = `${x.room}/${x.id}`;
+    const st: Record<string, number | boolean> = {};
+    if (ACTUATORS.has(x.kind) && (m.state === 'ON' || m.state === 'OFF')) st.on = m.state === 'ON';
+    if (x.kind === 'motion' && typeof m.occupancy === 'boolean') st.presence = m.occupancy;
+    if (x.kind === 'climate') {
+      if (typeof m.temperature === 'number') st.temp_c = m.temperature;
+      if (typeof m.humidity === 'number') st.humidity = m.humidity;
+      if (typeof m.co2 === 'number') st.co2_ppm = m.co2;
+    }
+    if (Object.keys(st).length) {
+      const r = deviceState.safeParse({ v: PAYLOAD_VERSION, ts: new Date((this.d.now ?? Date.now)()).toISOString(), ...st });
+      if (r.success) this.d.publish(deviceTopic(x.room, x.id, 'state'), JSON.stringify(r.data), true);
+      else this.d.log(`[zigbee] "${name}": reading outside the contract's range, dropped`);
+    }
+    if (x.kind === 'contact' && typeof m.contact === 'boolean') this.d.onEvent(key, 'contact', m.contact ? 'closed' : 'open');
+    if (x.kind === 'button' && typeof m.action === 'string' && m.action && !retained) this.d.onEvent(key, 'action', m.action);
+  }
+
+  /** `vega/<room>/<id>/set` → `zigbee2mqtt/<name>/set`, for lights, plugs and switches only. */
+  onSet(room: string, id: string, payload: string): void {
+    const x = this.byKey.get(`${room}/${id}`);
+    if (!x || !ACTUATORS.has(x.kind)) return;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(payload);
+    } catch {
+      return;
+    }
+    const r = relaySet.safeParse(raw);
+    if (r.success) this.d.publish(`${PREFIX}${x.name}/set`, JSON.stringify({ state: r.data.on ? 'ON' : 'OFF' }), false);
+  }
+
+  private setOnline(x: ZigbeeDevice, online: boolean): void {
+    if (this.online.get(x.name) === online) return;
+    this.online.set(x.name, online);
+    this.d.publish(deviceTopic(x.room, x.id, 'availability'), online ? 'online' : 'offline', true);
+  }
+}

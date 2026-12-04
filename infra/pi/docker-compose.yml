@@ -81,6 +81,9 @@ services:
       # M8: Alerts from vega/system/health and vega/system/backup, disk and temperature; the Console API's token
       HEALTH_WATCH: "1"
       CONSOLE_TOKEN: ${CONSOLE_TOKEN:-}
+      # M2: Zigbee device book and rules (brief 0021), edited in infra/pi; restart vega-brain after a change
+      DEVICES_FILE: /config/devices.yaml
+      RULES_FILE: /config/rules.yaml
     # AI providers, budget, rate limit: brain.env (copy brain.env.example). Optional: without it only local commands work.
     env_file:
       - path: ./brain.env
@@ -88,6 +91,8 @@ services:
     volumes:
       - brain-data:/data
       - /dev:/hostdev:ro
+      - ./devices.yaml:/config/devices.yaml:ro
+      - ./rules.yaml:/config/rules.yaml:ro
     depends_on:
       - mosquitto
     mem_limit: 160m

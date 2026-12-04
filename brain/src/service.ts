@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_WATCH, systemCommand } from '@vega/contract';
+import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_WATCH, parseDeviceTopic, systemCommand } from '@vega/contract';
 import { Agent } from './agent';
 import { Assistant } from './assistant';
 import type { ChatFn } from './agent';
@@ -14,10 +15,12 @@ import { PhonePush } from './phone';
 import { GoogleApi, GoogleAuth } from './google';
 import { piStatsReader } from './pistats';
 import { Registry } from './registry';
+import { Rules, parseRules } from './rules';
 import { Store } from './store';
 import { voiceServer } from './voice';
 import { FrameCache, SAMPLE_PHOTO, fileCamera, httpCamera } from './vision';
 import { fetchWeather } from './weather';
+import { ZIGBEE_SUBSCRIPTIONS, Zigbee, parseBook } from './zigbee';
 
 /** A command older than this (or retained) is a replay, not the owner speaking now. */
 const MAX_AGE_MS = 30_000;
@@ -35,6 +38,8 @@ export interface Brain {
   locator: Locator;
   /** The Pi's health (M8), null off the Pi. */
   health: HealthWatch | null;
+  /** Rules from RULES_FILE (M2), null when not set. */
+  rules: Rules | null;
   /** Resolves once every command received so far has been answered. */
   idle(): Promise<void>;
   stop(): Promise<void>;
@@ -84,6 +89,31 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   });
   const locator = new Locator({ store, home: cfg.home, homeRegions: cfg.homeRegions, presence: (home) => bus.presence(home), log, ...(opts.now && { now: opts.now }) });
   const dbDir = cfg.dbPath === ':memory:' ? '.' : dirname(resolve(cfg.dbPath));
+  /** A YAML file of the owner's (M2): its parse errors are logged, the good entries still load. */
+  const readYaml = <T>(path: string, what: string, parseText: (text: string) => T & { errors: string[] }): T => {
+    let text = '';
+    try {
+      text = readFileSync(path, 'utf8');
+    } catch (e) {
+      log(`[${what}] cannot read ${path}: ${(e as Error).message}`);
+    }
+    const r = parseText(text);
+    for (const e of r.errors) log(`[${what}] ${path}: ${e}`);
+    return r;
+  };
+  const rules = cfg.rulesFile ? new Rules(readYaml(cfg.rulesFile, 'rules', parseRules).rules, { registry, setDevice: (room, id, on) => bus.setDevice(room, id, on), log, ...(opts.now && { now: opts.now }) }) : null;
+  const zigbee = cfg.devicesFile
+    ? new Zigbee({ devices: readYaml(cfg.devicesFile, 'zigbee', parseBook).devices, publish: (topic, payload, retain) => client.publish(topic, payload, { retain }), onEvent: (key, field, value) => rules?.feed(key, field, value), log, ...(opts.now && { now: opts.now }) })
+    : null;
+  if (rules) log(`[rules] ${rules.rules.length} rules from ${cfg.rulesFile}`);
+  /** A device topic: Zigbee commands go out, states feed the registry and the rules. */
+  const onDevice = (topic: string, payload: string) => {
+    const t = parseDeviceTopic(topic);
+    if (t?.leaf === 'set') return zigbee?.onSet(t.room, t.deviceId, payload);
+    if (!registry.apply(topic, payload) || t?.leaf !== 'state') return;
+    const d = registry.get(`${t.room}/${t.deviceId}`)!;
+    for (const f of ['presence', 'on'] as const) if (d[f] !== undefined) rules?.feed(d.key, f, d[f]);
+  };
   const health = cfg.health.on
     ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => assistant!.notify(s, label), log, diskFreePct: () => diskFreeOf(dbDir), phoneError: () => phone?.error ?? null, ...(opts.now && { now: opts.now }) })
     : null;
@@ -129,7 +159,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
 
   client.on('connect', () => {
     log(`[brain] connected to ${cfg.mqttUrl}`);
-    client.subscribe(BRAIN_SUBSCRIPTIONS);
+    client.subscribe(zigbee ? [...BRAIN_SUBSCRIPTIONS, ...ZIGBEE_SUBSCRIPTIONS, 'vega/+/+/set'] : BRAIN_SUBSCRIPTIONS);
+    zigbee?.announce();
     agent.publishUsage();
     camPresent = null; // a reconnected broker may have lost the retained state
     checkCamera();
@@ -165,7 +196,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (topic === SYSTEM_BACKUP) return void health?.onBackup(payload.toString());
     if (topic === SYSTEM_WATCH) return void health?.onWatch(payload.toString());
     if (topic.startsWith('owntracks/')) return locator.onMessage(topic, payload.toString());
-    if (topic !== SYSTEM_COMMAND) return void registry.apply(topic, payload.toString());
+    if (topic.startsWith('zigbee2mqtt/')) return zigbee?.onMessage(topic, payload.toString(), packet.retain);
+    if (topic !== SYSTEM_COMMAND) return onDevice(topic, payload.toString());
     let raw: unknown;
     try {
       raw = JSON.parse(payload.toString());
@@ -188,6 +220,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     assistant,
     locator,
     health,
+    rules,
     voicePort,
     idle: () => queue.then(() => {}),
     stop: () =>
@@ -197,6 +230,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
         assistant!.stop();
         if (piTimer) clearInterval(piTimer);
         if (camTimer) clearInterval(camTimer);
+        rules?.stop();
         if (healthTimer) clearInterval(healthTimer);
         client.end(false, {}, () => {
           store.close();
