@@ -30,6 +30,7 @@ import { voiceServer } from './voice';
 import { FrameCache, SAMPLE_PHOTO, fileCamera, httpCamera } from './vision';
 import { fetchWeather } from './weather';
 import { Watering } from './watering';
+import { Weekly } from './weekly';
 import { ZIGBEE_SUBSCRIPTIONS, Zigbee, parseBook } from './zigbee';
 
 /** A command older than this (or retained) is a replay, not the owner speaking now. */
@@ -89,6 +90,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const w = cfg.weather;
   const now = opts.now ?? Date.now;
   const watering = new Watering({ registry, outdoor: cfg.plantsOutdoor, weather: w ? () => fetchWeather(w) : null, hold: (room, id, h) => bus.send(room, id, { hold_h: h }), log, now });
+  const weekly = new Weekly({ store, notify: (s, label, speech) => assistant!.notify(s, label, speech), log, lang: cfg.lang, now });
   const ear = new Ear({ publish: (on) => bus.ear(on), notify: (s, label, speech) => assistant!.notify(s, label, speech), log, lang: cfg.lang });
   const presence = new Presence({ sources: () => presenceSources(registry, locator.atHome, now()), publish: (home) => (bus.presence(home), ear.onPresence(home)), log, now });
   const visitors = new Visitors();
@@ -131,10 +133,12 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const onDevice = (topic: string, payload: string) => {
     const t = parseDeviceTopic(topic);
     if (t?.leaf === 'set') return zigbee?.onSet(t.room, t.deviceId, payload);
+    const wasWatering = t?.leaf === 'state' ? registry.get(`${t.room}/${t.deviceId}`)?.watering === true : false;
     if (!registry.apply(topic, payload, now())) return;
     if (topic === SYSTEM_PI && registry.pi?.tempC != null) anomalies.reading('pi', 'pi', 'Pi', registry.pi.tempC);
     if (t?.leaf !== 'state') return;
     const d = registry.get(`${t.room}/${t.deviceId}`)!;
+    if (d.watering && !wasWatering) store.addDeviceEvent({ ts: now(), device: d.key, event: 'watered', by: null, finger: null }); // M22 counts them
     for (const f of ['presence', 'on'] as const) if (d[f] !== undefined) rules.feed(d.key, f, d[f]);
     if (d.presence !== undefined) presence.check();
     const m = JSON.parse(payload) as { co2_ppm?: number; temp_c?: number }; // valid: the registry just accepted it
@@ -142,7 +146,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (m.temp_c !== undefined) anomalies.reading(d.key, 'temp', label(d), m.temp_c);
   };
   const health = cfg.health.on
-    ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => assistant!.notify(s, label), log, diskFreePct: () => diskFreeOf(dbDir), phoneError: () => phone?.error ?? null, ...(opts.now && { now: opts.now }) })
+    ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => (store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null }), assistant!.notify(s, label)), log, diskFreePct: () => diskFreeOf(dbDir), phoneError: () => phone?.error ?? null, ...(opts.now && { now: opts.now }) })
     : null;
   let healthTimer: ReturnType<typeof setInterval> | null = null;
   let autoTimer: ReturnType<typeof setInterval> | null = null;
@@ -222,6 +226,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       suggester.tick();
       history.tick(registry.all(), now());
       void watering.tick();
+      weekly.tick();
     }, 30_000);
     if (health && !healthTimer)
       healthTimer = setInterval(() => {

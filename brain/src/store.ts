@@ -348,6 +348,19 @@ export class Store {
   addDeviceEvent(e: DeviceEventRow): void {
     this.db.prepare('INSERT INTO device_events (ts, device, event, by, finger) VALUES (?, ?, ?, ?, ?)').run(e.ts, e.device, e.event, e.by, e.finger);
   }
+  /** How many of each event per device since `since` (M22's weekly report). */
+  eventCounts(since: number): { device: string; event: string; n: number }[] {
+    return this.db.prepare('SELECT device, event, COUNT(*) AS n FROM device_events WHERE ts >= ? GROUP BY device, event ORDER BY n DESC').all(since) as unknown as { device: string; event: string; n: number }[];
+  }
+  /** Commands since `since`, and how many needed no AI call. */
+  commandCounts(since: number): { total: number; noAi: number } {
+    const r = this.db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(llm_calls = 0), 0) AS noAi FROM commands WHERE ts >= ?').get(since) as { total: number; noAi: number };
+    return { total: r.total, noAi: r.noAi };
+  }
+  /** Rule suggestions offered since `since` that the owner never answered. */
+  unansweredSuggestions(since: number): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM suggestions WHERE verdict = 'offered' AND ts >= ?").get(since) as { n: number }).n;
+  }
   /** Newest first. */
   deviceEvents(device: string, limit: number, since = 0): DeviceEventRow[] {
     return this.db.prepare('SELECT ts, device, event, by, finger FROM device_events WHERE device = ? AND ts >= ? ORDER BY ts DESC LIMIT ?').all(device, since, limit) as unknown as DeviceEventRow[];

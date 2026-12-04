@@ -28,7 +28,7 @@ export interface PhoneDeps {
 export function levelOf(s: SceneOut): PushLevel | null {
   if (s.id?.startsWith('health-') || s.id?.startsWith('alarm-') || s.id?.startsWith('door-alarm-')) return 'urgent';
   if (s.scene === 'alert' || s.id?.startsWith('door-')) return 'normal'; // door-: who opened the front door (brief 0025)
-  if (s.scene === 'briefing') return 'low';
+  if (s.scene === 'briefing' || s.id?.startsWith('weekly-')) return 'low';
   return null;
 }
 
@@ -46,7 +46,7 @@ export class PhonePush {
   /** Sends `scene` (titled `label`) when its level and the owner's whereabouts call for it. Never throws. */
   async push(scene: SceneOut, label: string): Promise<void> {
     const level = levelOf(scene);
-    if (!level || (level !== 'urgent' && this.d.atHome() === true)) return;
+    if (!level || (level !== 'urgent' && !scene.id?.startsWith('weekly-') && this.d.atHome() === true)) return; // the weekly report goes even at home
     const data = scene.data as Record<string, unknown> | undefined;
     // only the scene's own short text: never a coordinate, a mail body or a key (none of them is in an alert's `error`)
     const message = clip(typeof data?.error === 'string' && data.error ? data.error : (scene.status ?? label), 300);
