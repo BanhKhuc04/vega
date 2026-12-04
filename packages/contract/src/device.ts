@@ -77,7 +77,7 @@ export const doorSet = z.union([z.object({ v, unlock: z.literal(true) }), z.obje
 
 export const DEVICE_EVENTS = ['unlock', 'lockout', 'enrolled', 'enroll_failed', 'deleted', 'tank_empty'] as const;
 /**
- * `vega/<room>/<device_id>/event` (v10, not retained): something that happened on a device. `by` and `finger` for
+ * `vega/<room>/<device_id>/event` (v13, not retained): something that happened on a device. `by` and `finger` for
  * `unlock`; `finger` for `enrolled`, `enroll_failed`, `deleted`; `tries` for `lockout`. `ts` once the device knows the time.
  */
 export const deviceEvent = z.object({
