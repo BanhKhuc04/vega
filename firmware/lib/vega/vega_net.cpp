@@ -1,5 +1,6 @@
 #include "vega_net.h"
 
+#include <ArduinoOTA.h>
 #include <time.h>
 
 String VegaNet::topic(const char* leaf) const { return String("vega/") + c_.room + "/" + c_.id + "/" + leaf; }
@@ -18,6 +19,19 @@ void VegaNet::begin(MQTT_CALLBACK_SIGNATURE) {
 
 bool VegaNet::loop() {
   if (WiFi.status() != WL_CONNECTED) return false;  // Wi-Fi reconnects on its own
+  if (otaPass_[0] != '\0') {
+    if (!otaStarted_) {
+      ArduinoOTA.setHostname((String("vega-") + c_.id).c_str());
+      ArduinoOTA.setPassword(otaPass_);  // a wrong password is refused by the ESP32's OTA itself
+      ArduinoOTA.onStart([]() { Serial.println("[ota] update starting"); });
+      ArduinoOTA.onError([](ota_error_t e) { Serial.printf("[ota] update failed (%u)\n", e); });
+      ArduinoOTA.begin();
+      otaStarted_ = true;
+      Serial.printf("[ota] ready as vega-%s.local:3232\n", c_.id);
+    }
+    // while the pump runs or the door is open an update would freeze it mid-way: not served, the PC side times out
+    if (!(otaBusy_ && otaBusy_())) ArduinoOTA.handle();
+  }
   if (!mqtt_.connected()) {
     const uint32_t now = millis();
     if (tried_ && now - lastTryMs_ < backoffMs_) return false;

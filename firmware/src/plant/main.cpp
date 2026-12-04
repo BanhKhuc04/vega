@@ -5,6 +5,9 @@
 
 #include "plant_logic.h"
 #include "secrets.h"
+#ifndef OTA_PASS
+#define OTA_PASS ""  // a secrets.h from before M23: no firmware over Wi-Fi
+#endif
 #include "vega_net.h"
 
 // --- this device (wiring: docs/decisions/0025-esp-plant-fingerprint.md, section 5) ---
@@ -71,6 +74,7 @@ void setup() {
   pinMode(PIN_TANK, INPUT_PULLUP);
   Serial.begin(115200);
   analogReadResolution(12);
+  net.ota(OTA_PASS, [] { return plant.watering(); });  // M23
   net.begin(onSet);
   readSensors();
 }
