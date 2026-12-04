@@ -1,0 +1,104 @@
+# Ngày nghiệm thu: kiểm trên máy thật (M17, brief 0026)
+
+Mọi mốc từ P3.1 tới M16 và hai mạch ESP32 mới qua CI. Trang này là danh sách kiểm cho ngày Pi về, làm **theo thứ tự**, vì mốc sau
+cần mốc trước. Mỗi dòng có: việc làm, kết quả mong đợi, và brief để ghi số đo. Đánh dấu `[x]` ngay trong file này khi đạt.
+
+Phần tự động: `infra/acceptance.sh` in PASS, FAIL hoặc SKIP cho từng việc nó kiểm được (service, RAM, MQTT, DNS, đĩa). SKIP là mốc
+chưa cài hoặc không đo được. Chạy lại sau mỗi bước cài.
+
+```
+sudo ~/vega/infra/acceptance.sh pi3     # trên Pi 3
+~/vega/infra/acceptance.sh pi4          # trên Pi 4
+```
+
+## 0. Chuẩn bị
+
+- [ ] Hai Pi cắm nguồn riêng (Pi 3: 5V/2.5A), cắm dây mạng.
+- [ ] Trên cả hai: `cd ~/vega && git pull`.
+- [ ] Trên PC: `git pull`, khởi động lại pc-agent.
+
+## 1. Pi 4: cập nhật bộ não (M2, M11–M16)
+
+| Việc | Mong đợi | Ghi vào |
+|---|---|---|
+| `infra/pi/setup.sh` (tạo user MQTT `zigbee`, `ble`), rồi `acceptance.sh pi4` | Mọi container `running`/`healthy`, không restart; mọi user MQTT có mật khẩu đều đăng nhập được | — |
+| Chạy `docker run --rm -v ~/vega:/repo -w /repo node:22 sh -c 'npm ci && npx tsx brain/bench/bench.ts --local'` | Cột "slowest" dưới **50 ms** | 0018 mục 4 và 5 |
+| Nói hoặc gõ "cho đèn sáng lên", "phòng mỹ độ" | Làm đúng, Think không có chip LLM | 0018 |
+| `npm run google-login` trên PC, chép `refresh_token` mới lên Pi; sửa token GitHub (Actions: Read and write) | "Thêm lịch họp 3 giờ chiều mai" hiện thẻ Confirm, bấm Confirm thì có sự kiện trên Google Calendar | 0020 |
+| "Khoá máy tính" | Thẻ Confirm, bấm thì PC khoá | 0020 |
+
+## 2. Pi 3: P3.0 và P3.1 (trạm điều hành)
+
+| Việc | Mong đợi | Ghi vào |
+|---|---|---|
+| `sudo dpkg --configure -a`, rồi `sudo ~/vega/infra/pi3/setup.sh --ops`, rồi `acceptance.sh pi3` | `power: throttled=0x0`, `eth0` có địa chỉ, `ntfy`, `uptime-kuma`, `rsyslog`, `vega-watch.timer` chạy, MQTT tới Pi 4 nhận được health | 0016 P3.0 |
+| Tạo các monitor trong Uptime Kuma theo 0017 | Trang xanh cho Pi 4, từng service, PC, router, internet | 0017 |
+| Trên Pi 4: `docker compose stop vega-voice` | Trong 3 phút monitor `vega-voice` đỏ và iPhone nhận **một** tin; bật lại thì xanh | 0017 mục 1, 5 |
+| Duyệt route Tailscale; từ 4G mở `192.168.1.1` | Vào được trang router | 0017 mục 2 |
+| Đặt `LOG_HOST` trên Pi 4, rút điện Pi 4 | Vẫn đọc được 5 phút log cuối trong `/var/log/remote/` trên Pi 3 | 0017 mục 3 |
+| Sau 24 giờ: `acceptance.sh pi3` và `free -m` | Dòng RAM dưới 600 MB | 0017 mục 4 |
+| Sau một tuần: `vcgencmd get_throttled` | `0x0` | 0016 P3.0 |
+
+## 3. Pi 3: P3.2 (DNS cả nhà)
+
+Chỉ làm khi router đã có DNS phụ (0016 T3).
+
+| Việc | Mong đợi | Ghi vào |
+|---|---|---|
+| `sudo ~/vega/infra/pi3/setup.sh --dns`, rồi `acceptance.sh pi3` | `AdGuardHome running`, `DNS: AdGuard Home answers` | 0024 |
+| `nslookup doubleclick.net <IP Pi 3>` | `0.0.0.0` | 0024 mục 1 |
+| Đặt DNS của router về Pi 3, mở app có quảng cáo trên điện thoại và TV | Quảng cáo bị chặn | 0024 mục 1 |
+| Tắt AdGuard Home | Máy trong nhà vẫn vào web (DNS phụ) | 0024 mục 1 |
+
+## 4. Pi 3: P3.3 (Zigbee, có mặt), cùng M2 và M16 trên Pi 4
+
+Cần USB Zigbee coordinator và thiết bị Zigbee.
+
+| Việc | Mong đợi | Ghi vào |
+|---|---|---|
+| `sudo ~/vega/infra/pi3/setup.sh --zigbee`, rồi `acceptance.sh pi3` | `zigbee2mqtt running`, `vega-ble.timer running` | 0024 |
+| Ghép đôi thiết bị, đặt tên đúng như `infra/pi/devices.yaml` (tên không có `/ + #`) | Thiết bị hiện trong Console, tab Devices | 0021 |
+| Bấm nút Zigbee | Đèn bật qua bộ não | 0021 mục 1, 0024 mục 2 |
+| Rút internet, bấm nút lần nữa | Luật vẫn chạy | 0021 mục 3 |
+| Mang iPhone ra khỏi nhà | `vega/home/ble/state` thành `false` sau khoảng 2 phút; `presence` thành `away` trong 10 phút | 0024 mục 2, 0022 |
+| Sau vài ngày: xem log `[anomaly]`, `[presence]` | Không báo nhầm; nếu có, chỉnh ngưỡng | 0022 |
+
+## 5. Pi 3: P3.4 (tai vệ tinh), cùng M12 và M13
+
+Cần mic USB có công tắc và loa. Trước đó, trên PC: tải model của 0023 mục 2 và `pip install sherpa-onnx`.
+
+| Việc | Mong đợi | Ghi vào |
+|---|---|---|
+| Trên PC: thu 50 câu lệnh bằng giọng mình, chạy đo WER và độ trễ (pc-agent/README.md) | Số WER và độ trễ của Zipformer-vi so với Groq | 0023 |
+| `sudo ~/vega/infra/pi3/setup.sh --ear`, rồi `acceptance.sh pi3` | `vega-ear running`; dòng RAM vẫn dưới 600 MB. Nếu vượt: chọn (a) hoặc (b) ở R3 của 0024 | 0024 mục 4 |
+| Đăng ký giọng bằng mic của Pi (`enrol.py`) | — | 0023 |
+| PC tắt, nói "Hey Vegas, bật đèn" cạnh Pi 3 | Đèn bật, dưới 2,5 giây từ lúc nói xong | 0024 mục 3, 0023 |
+| Phát giọng VieNeu hoặc Piper qua loa: "bật ổ cắm" | Bị từ chối: không phải giọng chủ | 0023 |
+| Bật sự kiện âm thanh một tuần, thử chuông cửa hoặc báo khói (video trên điện thoại) | VEGAS báo đúng sự kiện | 0023 |
+
+## 6. AI cục bộ trên PC (M15)
+
+| Việc | Mong đợi | Ghi vào |
+|---|---|---|
+| Cài Ollama cho Windows, nghe ở địa chỉ Tailscale (`OLLAMA_HOST=100.x.y.z:11434`), `ollama pull qwen3:4b-instruct-2507-q4_K_M` | — | 0019 |
+| Chạy bench với model cục bộ (0019 mục 5) | ≥ 85% đúng tool; dưới mức đó thì PC chỉ làm việc `chat` | 0019 mục 5 |
+| Đặt `LLM_OLLAMA_BASE_URL` trên Pi 4, hỏi một câu khi PC bật | Màn hình hiện chip LOCAL AI | 0019 |
+
+## 7. Hai mạch ESP32 (brief 0025)
+
+Cần linh kiện ở 0025 mục 4.
+
+| Việc | Mong đợi | Ghi vào |
+|---|---|---|
+| Nạp firmware bằng USB, mạch vào Wi-Fi và MQTT | Thiết bị hiện trong Console | 0025 |
+| Hiệu chỉnh độ ẩm đất: đo khô và nhúng nước (`firmware/README.md`, mục Hiệu chỉnh) | Ghi `SOIL_DRY_RAW`, `SOIL_WET_RAW` thật | 0025 |
+| Bơm chạy 5 giây | ESP32 không khởi động lại vì sụt áp | 0025 |
+| Bình cạn (nhấc phao) | Bơm dừng, VEGAS báo bình cạn | 0025 |
+| Đăng ký vân tay, mở cửa bằng vân tay | Chốt nhả, VEGAS đọc tên người mở | 0025 |
+| Sai vân tay nhiều lần | Khoá tạm, VEGAS báo | 0025 |
+| Tắt Pi 4 | Vân tay và nút exit vẫn mở được cửa (chậm tối đa ~3 giây lúc mạch thử nối lại MQTT) | 0025 |
+
+## 8. Sau khi xong
+
+- Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.
+- Mỗi brief đã ghi số đo: đổi dòng **Trạng thái** thành "Đã nghiệm thu (ngày)".
