@@ -1,0 +1,258 @@
+"""Offline hearing for pc-agent (brief 0023): Vietnamese speech to text, the owner's voice, sound events.
+
+Models from k2-fsa sherpa-onnx, run on the CPU from RAM: no audio is ever written to disk (0012 R7). Each loader returns
+None when its model is not in models/ (or sherpa-onnx is not installed); the agent then works as before: speech to text
+through the brain, no voice check, no sound events. The logic below the loaders is free of models, so it is tested with
+fake scores (test_ear.py).
+"""
+
+import glob
+import json
+import math
+import os
+import threading
+import time
+from collections import deque
+
+import numpy as np
+
+from agent import FRAME, RATE, SttError
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MODELS = os.path.join(HERE, "models")
+STT_DIR = os.path.join(MODELS, "stt-vi")  # a sherpa-onnx-zipformer-vi-*-int8 folder: encoder/decoder/joiner .onnx, tokens.txt
+SPEAKER_MODEL = os.path.join(MODELS, "speaker.onnx")  # 3D-Speaker CAM++
+VOICEPRINT = os.path.join(MODELS, "owner_voice.json")  # written by enrol.py: a voiceprint, not audio
+CED_DIR = os.path.join(MODELS, "ced-tiny")  # model.int8.onnx, class_labels_indices.csv
+
+# --- speech to text (M12) ---
+
+LONG_S = 6.0  # a longer sentence goes to the cloud (Groq through the brain), which does better on long free speech
+MIN_CONF = 0.6  # mean token probability under which the cloud is asked instead (brief 0023: set from the PC bench)
+
+
+def transcribe(audio, local, cloud, log=print):
+    """Words for `audio` (int16, 16 kHz) and where they came from ('local' or 'cloud'). Local first; the cloud when there is
+    no local model, the sentence is long or the local words are unsure. Cloud unreachable: unsure local words beat nothing."""
+    text = ""
+    if local and len(audio) <= LONG_S * RATE:
+        t = time.perf_counter()
+        text, conf = local(audio)
+        log(f"[ear] local speech to text {time.perf_counter() - t:.2f} s, confidence {conf:.2f}: {text!r}")
+        if text and conf >= MIN_CONF:
+            return text, "local"
+    try:
+        return cloud(audio), "cloud"
+    except SttError:
+        if text:
+            log("[ear] cloud speech to text failed: keeping the local words")
+            return text, "local"
+        raise
+
+
+def confidence(result):
+    """Mean token probability of a sherpa-onnx result; 1.0 when the build does not report it (then only length decides)."""
+    lp = list(getattr(result, "ys_log_probs", None) or [])
+    return math.exp(sum(lp) / len(lp)) if lp else 1.0
+
+
+def f32(audio):
+    return audio.astype(np.float32) / 32768
+
+
+def local_stt(log=print, threads=2):
+    """Zipformer-vi (sherpa-onnx offline transducer) from models/stt-vi, or None: stt(audio) -> (text, confidence)."""
+    if not os.path.isdir(STT_DIR):
+        return None
+    import sherpa_onnx
+
+    def one(name):
+        return sorted(glob.glob(os.path.join(STT_DIR, name)), key=lambda p: ("int8" not in p, p))[0]  # the int8 file if both
+
+    rec = sherpa_onnx.OfflineRecognizer.from_transducer(
+        encoder=one("encoder*.onnx"), decoder=one("decoder*.onnx"), joiner=one("joiner*.onnx"), tokens=one("tokens.txt"), num_threads=threads, sample_rate=RATE, decoding_method="greedy_search"
+    )
+    log(f"[ear] offline speech to text: {os.path.basename(one('encoder*.onnx'))}")
+
+    def stt(audio):
+        s = rec.create_stream()
+        s.accept_waveform(RATE, f32(audio))
+        rec.decode_stream(s)
+        return s.result.text.strip().lower(), confidence(s.result)
+
+    return stt
+
+
+# --- the owner's voice (M12) ---
+
+
+def unit(v):
+    v = np.asarray(v, dtype=np.float32)
+    return v / (np.linalg.norm(v) or 1.0)
+
+
+def voiceprint(embeddings):
+    """The owner's voice: the mean of the enrolment sentences' unit embeddings, as a unit vector."""
+    return unit(np.mean([unit(e) for e in embeddings], axis=0))
+
+
+def own_scores(embeddings):
+    """Each enrolment sentence against the voiceprint of the others: how the owner scores on a sentence never enrolled."""
+    return [float(unit(e) @ voiceprint(embeddings[:i] + embeddings[i + 1 :])) for i, e in enumerate(embeddings)]
+
+
+def pick_threshold(owner, others):
+    """The cut with the fewest mistakes (owner refused + another voice let in); on a tie the higher, safer one.
+    Candidates sit halfway between neighbouring scores, so no measured score lies exactly on the cut."""
+    if not owner or not others:
+        raise ValueError("need scores of the owner and of other voices")
+    s = sorted(set(owner) | set(others))
+    cuts = [s[0] - 1e-3] + [(a + b) / 2 for a, b in zip(s, s[1:])] + [s[-1] + 1e-3]
+    return min(cuts, key=lambda t: (sum(x < t for x in owner) + sum(x >= t for x in others), -t))
+
+
+def speaker_model(log=print, threads=1):
+    """3D-Speaker CAM++ (sherpa-onnx speaker embeddings) from models/speaker.onnx, or None: embed(audio) -> vector."""
+    if not os.path.exists(SPEAKER_MODEL):
+        return None
+    import sherpa_onnx
+
+    ex = sherpa_onnx.SpeakerEmbeddingExtractor(sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=SPEAKER_MODEL, num_threads=threads))
+    log(f"[ear] speaker model: {os.path.basename(SPEAKER_MODEL)} ({ex.dim} values)")
+
+    def embed(audio):
+        s = ex.create_stream()
+        s.accept_waveform(RATE, f32(audio))
+        s.input_finished()
+        return np.array(ex.compute(s), dtype=np.float32)
+
+    return embed
+
+
+def load_voice(embed, log=print, path=VOICEPRINT):
+    """who(audio) -> ("owner" | "unknown", score) against the enrolled voiceprint, or None when not enrolled (no check)."""
+    if not embed or not os.path.exists(path):
+        if embed:
+            log("[ear] no voiceprint yet (python enrol.py): commands go without a speaker tag")
+        return None
+    with open(path, encoding="utf-8") as f:
+        v = json.load(f)
+    vp, t = unit(v["embedding"]), float(v["threshold"])
+    log(f"[ear] owner's voice enrolled from {v.get('sentences', '?')} sentences, threshold {t:.3f}")
+
+    def who(audio):
+        score = float(unit(embed(audio)) @ vp)
+        return ("owner" if score >= t else "unknown"), score
+
+    return who
+
+
+# --- sound events (M13) ---
+
+# AudioSet labels of CED (class_labels_indices.csv) -> the event they mean
+LABELS = {
+    "Smoke detector, smoke alarm": "smoke_alarm",
+    "Fire alarm": "smoke_alarm",
+    "Doorbell": "doorbell",
+    "Ding-dong": "doorbell",
+    "Knock": "knock",
+    "Shatter": "glass_break",
+    "Water tap, faucet": "water_running",
+    "Sink (filling or washing)": "water_running",
+    "Bathtub (filling or washing)": "water_running",
+    "Vehicle horn, car horn, honking": "car_horn",
+}
+# windows in a row before it counts (windows overlap, so a short sound fills 2); running water must last a minute
+NEED = {"smoke_alarm": 3, "doorbell": 2, "knock": 2, "glass_break": 2, "water_running": 60, "car_horn": 2}
+MIN_SCORE = 0.3  # brief 0023: to tune on the test recordings and one week of listening (0012 M13: at most 1 false alarm a day)
+COOLDOWN_S = 120  # an alarm that keeps ringing is one Alert every 2 minutes, not one a second
+
+
+class Events:
+    """Turns per-window scores into events: one counts once its score stays >= MIN_SCORE for NEED windows in a row, once
+    per run, and again only after COOLDOWN_S."""
+
+    def __init__(self, min_score=MIN_SCORE, cooldown_s=COOLDOWN_S, clock=time.monotonic):
+        self.min, self.cooldown, self.clock = min_score, cooldown_s, clock
+        self.run = dict.fromkeys(NEED, 0)
+        self.last = {}
+
+    def feed(self, scores):
+        """scores: {AudioSet label: probability} of one window. Returns [(event, score)] that count now."""
+        best = dict.fromkeys(NEED, 0.0)
+        for label, p in scores.items():
+            if label in LABELS:
+                best[LABELS[label]] = max(best[LABELS[label]], p)
+        out, now = [], self.clock()
+        for e, p in best.items():
+            self.run[e] = self.run[e] + 1 if p >= self.min else 0
+            if self.run[e] == NEED[e] and now - self.last.get(e, -math.inf) >= self.cooldown:
+                self.last[e] = now
+                out.append((e, p))
+        return out
+
+    def reset(self):
+        self.run = dict.fromkeys(NEED, 0)
+
+
+def tagger(log=print, threads=1):
+    """CED-tiny (sherpa-onnx audio tagging) from models/ced-tiny, or None: tag(audio) -> {AudioSet label: probability}."""
+    if not os.path.isdir(CED_DIR):
+        return None
+    import sherpa_onnx
+
+    model = os.path.join(CED_DIR, "model.int8.onnx")
+    at = sherpa_onnx.AudioTagging(
+        sherpa_onnx.AudioTaggingConfig(model=sherpa_onnx.AudioTaggingModelConfig(ced=model, num_threads=threads), labels=os.path.join(CED_DIR, "class_labels_indices.csv"), top_k=50)
+    )
+    log(f"[ear] sound events: {os.path.basename(CED_DIR)}/{os.path.basename(model)}")
+
+    def tag(audio):
+        s = at.create_stream()
+        s.accept_waveform(RATE, f32(audio))
+        return {e.name: e.prob for e in at.compute(s)}
+
+    return tag
+
+
+class EventListener:
+    """Fed the mic's 80 ms frames; every HOP frames the last WINDOW frames go to the tagger in its own thread. While the
+    previous window is still being tagged the next is dropped, never queued, so the wake word is never kept waiting.
+    Audio lives only in this 2-second ring (R7)."""
+
+    WINDOW, HOP = 25, 12  # 2.0 s of audio every 0.96 s
+
+    def __init__(self, tag, events, emit, log=print, run=None):
+        self.tag, self.events, self.emit, self.log = tag, events, emit, log
+        self.run = run or (lambda fn: threading.Thread(target=fn, daemon=True).start())
+        self.buf = deque(maxlen=self.WINDOW)
+        self.n = 0
+        self.busy = False
+
+    def feed(self, frame):
+        self.buf.append(frame)
+        self.n += 1
+        if self.n % self.HOP or len(self.buf) < self.WINDOW or self.busy:
+            return
+        self.busy = True
+        audio = np.concatenate(self.buf)
+        self.run(lambda: self.score(audio))
+
+    def score(self, audio):
+        try:
+            for e, p in self.events.feed(self.tag(audio)):
+                self.log(f"[ear] heard {e} ({p:.2f})")
+                self.emit(e, p)
+        except Exception as e:  # noqa: BLE001 - a model error must not stop the mic loop
+            self.log(f"[ear] tagging failed: {e}")
+        finally:
+            self.busy = False
+
+    def reset(self):
+        """Switched off: forget the audio and the runs."""
+        self.buf.clear()
+        self.n = 0
+        self.events.reset()
+
+
+assert FRAME * EventListener.WINDOW == 2 * RATE

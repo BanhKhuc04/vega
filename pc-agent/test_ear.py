@@ -1,0 +1,187 @@
+"""python -m unittest discover pc-agent  — the offline-hearing logic of ear.py with fake models: no sherpa-onnx needed."""
+
+import json
+import os
+import tempfile
+import unittest
+from types import SimpleNamespace
+
+import numpy as np
+
+import ear
+from agent import FRAME, RATE, SttError
+
+
+def secs(s):
+    return np.zeros(int(s * RATE), dtype=np.int16)
+
+
+class TranscribeTest(unittest.TestCase):
+    def run_it(self, audio, local, cloud):
+        calls = []
+
+        def cloud_fn(a):
+            calls.append(len(a))
+            if isinstance(cloud, Exception):
+                raise cloud
+            return cloud
+
+        return ear.transcribe(audio, local, cloud_fn, log=lambda m: None), calls
+
+    def test_sure_local_words_never_leave_the_machine(self):
+        out, calls = self.run_it(secs(2), lambda a: ("bật đèn", 0.9), "x")
+        self.assertEqual((out, calls), (("bật đèn", "local"), []))
+
+    def test_unsure_or_empty_local_words_ask_the_cloud(self):
+        self.assertEqual(self.run_it(secs(2), lambda a: ("bật đèn", 0.3), "bật đèn phòng khách")[0], ("bật đèn phòng khách", "cloud"))
+        self.assertEqual(self.run_it(secs(2), lambda a: ("", 1.0), "tắt đèn")[0], ("tắt đèn", "cloud"))
+
+    def test_long_sentences_and_no_model_go_to_the_cloud(self):
+        local = lambda a: self.fail("a long sentence must not be decoded locally")  # noqa: E731
+        self.assertEqual(self.run_it(secs(ear.LONG_S + 0.5), local, "câu dài")[0], ("câu dài", "cloud"))
+        self.assertEqual(self.run_it(secs(2), None, "ok")[0], ("ok", "cloud"))
+
+    def test_cloud_down_keeps_unsure_local_words_or_reports_the_problem(self):
+        self.assertEqual(self.run_it(secs(2), lambda a: ("bật đèn", 0.3), SttError("offline"))[0], ("bật đèn", "local"))
+        with self.assertRaises(SttError):
+            self.run_it(secs(2), lambda a: ("", 0.0), SttError("offline"))
+
+    def test_confidence_from_token_log_probs(self):
+        self.assertAlmostEqual(ear.confidence(SimpleNamespace(ys_log_probs=[np.log(0.5), np.log(0.5)])), 0.5)
+        self.assertEqual(ear.confidence(SimpleNamespace(text="x")), 1.0)  # not reported: length alone decides
+
+
+class WerTest(unittest.TestCase):
+    def test_word_error_rate(self):
+        from bench_stt import wer
+
+        self.assertEqual(wer("Bật đèn phòng khách.", "bật đèn phòng khách"), 0)
+        self.assertEqual(wer("phòng mấy độ", "phòng mỹ đụng"), 2 / 3)  # 0009's misheard example
+        self.assertEqual(wer("bật đèn", "bật cái đèn lên"), 1.0)  # two insertions over two words
+        self.assertEqual(wer("tắt quạt", ""), 1.0)
+
+
+class VoiceTest(unittest.TestCase):
+    def test_voiceprint_is_the_unit_mean(self):
+        vp = ear.voiceprint([[2, 0], [0, 3]])
+        np.testing.assert_allclose(vp, [2**-0.5, 2**-0.5], rtol=1e-6)
+
+    def test_leave_one_out_scores(self):
+        same = [[1, 0.1], [1, -0.1], [1, 0]]
+        self.assertTrue(all(s > 0.98 for s in ear.own_scores(same)))
+        self.assertLess(ear.own_scores([[1, 0], [1, 0], [0, 1]])[2], 0.01)  # the odd one out scores low
+
+    def test_threshold_from_data_separates_or_errs_on_the_safe_side(self):
+        owner, others = [0.62, 0.70, 0.75, 0.81], [0.12, 0.30, 0.41]
+        t = ear.pick_threshold(owner, others)
+        self.assertTrue(0.41 < t < 0.62)
+        self.assertAlmostEqual(t, (0.41 + 0.62) / 2)
+        # overlap: fewest mistakes; of equally good cuts the higher one (a stranger let in is worse than asking again)
+        t = ear.pick_threshold([0.5, 0.6, 0.7], [0.55])
+        self.assertAlmostEqual(t, 0.575)
+        with self.assertRaises(ValueError):
+            ear.pick_threshold([0.7], [])
+
+    def test_load_voice_owner_or_unknown(self):
+        self.assertIsNone(ear.load_voice(lambda a: [1, 0], log=lambda m: None, path="nope.json"))
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "owner_voice.json")
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump({"embedding": [1, 0], "threshold": 0.5, "sentences": 10}, f)
+            vec = {}
+            who = ear.load_voice(lambda a: vec["v"], log=lambda m: None, path=p)
+            vec["v"] = [3, 1]
+            self.assertEqual(who(secs(1))[0], "owner")
+            vec["v"] = [1, 3]
+            self.assertEqual(who(secs(1))[0], "unknown")
+
+
+class EventsTest(unittest.TestCase):
+    def setUp(self):
+        self.t = 0.0
+        self.ev = ear.Events(clock=lambda: self.t)
+
+    def feed(self, scores, n=1):
+        out = []
+        for _ in range(n):
+            out += self.ev.feed(scores)
+            self.t += 1
+        return out
+
+    def test_a_doorbell_counts_after_two_windows_once(self):
+        self.assertEqual(self.feed({"Doorbell": 0.8}), [])
+        self.assertEqual(self.feed({"Ding-dong": 0.7}), [("doorbell", 0.7)])
+        self.assertEqual(self.feed({"Doorbell": 0.8}, 5), [])  # the same ring: once
+
+    def test_a_single_window_or_a_weak_score_is_not_an_event(self):
+        self.assertEqual(self.feed({"Knock": 0.9}) + self.feed({}) + self.feed({"Knock": 0.9}), [])
+        self.assertEqual(self.feed({"Smoke detector, smoke alarm": 0.2}, 10), [])
+        self.assertEqual(self.feed({"Speech": 0.99, "Music": 0.9}, 10), [])  # not watched
+
+    def test_alarm_needs_three_water_a_minute(self):
+        self.assertEqual(self.feed({"Fire alarm": 0.6}, 2), [])
+        self.assertEqual(self.feed({"Fire alarm": 0.6}), [("smoke_alarm", 0.6)])
+        self.assertEqual(self.feed({"Water tap, faucet": 0.5}, 59), [])
+        self.assertEqual(self.feed({"Sink (filling or washing)": 0.5}), [("water_running", 0.5)])
+
+    def test_an_alarm_that_keeps_ringing_alerts_again_only_after_the_cooldown(self):
+        alarm = {"Smoke detector, smoke alarm": 0.9}
+        self.assertEqual(len(self.feed(alarm, 3)), 1)
+        self.feed({})  # a gap breaks the run
+        self.assertEqual(self.feed(alarm, 3), [])  # within 120 s
+        self.t += ear.COOLDOWN_S
+        self.feed({})
+        self.assertEqual(len(self.feed(alarm, 3)), 1)
+
+    def test_every_watched_label_maps_to_a_known_event(self):
+        self.assertEqual(set(ear.LABELS.values()), set(ear.NEED))
+        self.assertEqual(set(ear.NEED), {"smoke_alarm", "doorbell", "knock", "glass_break", "water_running", "car_horn"})  # contract SOUND_EVENTS
+
+
+class ListenerTest(unittest.TestCase):
+    def frame(self, n):
+        return np.full(FRAME, n, dtype=np.int16)
+
+    def test_two_second_windows_about_once_a_second_and_events_emitted(self):
+        windows, emitted = [], []
+        tag = lambda a: (windows.append(a.copy()), {"Doorbell": 0.9})[1]  # noqa: E731
+        lis = ear.EventListener(tag, ear.Events(), lambda e, p: emitted.append(e), log=lambda m: None, run=lambda fn: fn())
+        for i in range(60):  # 4.8 s
+            lis.feed(self.frame(i))
+        self.assertEqual([len(w) for w in windows], [2 * RATE] * 3)  # every 12th frame once 25 are buffered: 36, 48, 60
+        self.assertEqual([int(w[-1]) for w in windows], [35, 47, 59])  # each ends with the newest frame
+        self.assertEqual(emitted, ["doorbell"])
+
+    def test_a_busy_tagger_drops_windows_instead_of_queueing(self):
+        pending = []
+        lis = ear.EventListener(lambda a: {}, ear.Events(), lambda e, p: None, log=lambda m: None, run=pending.append)
+        for i in range(100):
+            lis.feed(self.frame(i))
+        self.assertEqual(len(pending), 1)  # the first never finished: the rest were dropped
+        pending[0]()
+        for i in range(12):
+            lis.feed(self.frame(i))
+        self.assertEqual(len(pending), 2)
+
+    def test_a_model_error_does_not_stop_listening(self):
+        logs = []
+
+        def boom(a):
+            raise RuntimeError("onnx")
+
+        lis = ear.EventListener(boom, ear.Events(), lambda e, p: None, log=logs.append, run=lambda fn: fn())
+        for i in range(48):
+            lis.feed(self.frame(i))
+        self.assertEqual(len(logs), 2)
+        self.assertFalse(lis.busy)
+
+    def test_reset_forgets_the_audio(self):
+        lis = ear.EventListener(lambda a: {}, ear.Events(), lambda e, p: None, log=lambda m: None, run=lambda fn: fn())
+        for i in range(30):
+            lis.feed(self.frame(i))
+        lis.reset()
+        self.assertEqual((len(lis.buf), lis.n), (0, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

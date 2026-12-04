@@ -1,6 +1,6 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, SYSTEM_BACKUP, SYSTEM_PC_POWER, pcPower, SYSTEM_HEALTH, SYSTEM_PRESENCE, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
+import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_POWER, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
 import type { PcAction, SceneMessage, SourceRef } from '@vega/contract';
 
 /** A scene as the brain writes it: the envelope fields `v` and `ts` are added on publish. */
@@ -26,12 +26,14 @@ export interface Bus {
   camera(present: boolean): void;
   /** The owner home or away, from the phone (retained, M8). */
   presence(home: boolean): void;
+  /** Should pc-agent listen for sound events (retained, M13). */
+  ear(events: boolean): void;
   /** Lock, sleep or shut down the PC through pc-agent (M14), only after the owner confirmed. Not retained. */
   pcPower(action: PcAction): void;
 }
 
 /** Topics the brain listens to. */
-export const BRAIN_SUBSCRIPTIONS = ['vega/+/+/meta', 'vega/+/+/state', 'vega/+/+/availability', SYSTEM_PI, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_BACKUP, SYSTEM_WATCH, OWNTRACKS];
+export const BRAIN_SUBSCRIPTIONS = ['vega/+/+/meta', 'vega/+/+/state', 'vega/+/+/availability', SYSTEM_PI, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_BACKUP, SYSTEM_WATCH, SYSTEM_SOUND, OWNTRACKS];
 
 export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
   const v = PAYLOAD_VERSION;
@@ -80,6 +82,9 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
     },
     presence(home) {
       client.publish(SYSTEM_PRESENCE, JSON.stringify(presenceState.parse({ v, ts: new Date(now()).toISOString(), state: home ? 'home' : 'away' })), { retain: true });
+    },
+    ear(events) {
+      client.publish(SYSTEM_EAR, JSON.stringify(earMode.parse({ v, ts: new Date(now()).toISOString(), events })), { retain: true });
     },
     pcPower(action) {
       client.publish(SYSTEM_PC_POWER, JSON.stringify(pcPower.parse({ v, ts: new Date(now()).toISOString(), action })));

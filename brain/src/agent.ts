@@ -2,6 +2,8 @@ import { L } from './assistant';
 import type { Assistant, Lang } from './assistant';
 import type { Bus, SceneOut } from './bus';
 import type { Config, Provider } from './config';
+import { parseEarCommand } from './ear';
+import type { Ear } from './ear';
 import { GithubError } from './github';
 import type { CiWatcher } from './github';
 import type { HealthWatch } from './health';
@@ -23,7 +25,7 @@ import type { Store } from './store';
 import { clip, fold, wrapExternal } from './text';
 import type { SourceRef } from '@vega/contract';
 import { NO_HISTORY, PHYSICAL, WRITE, chipLabel, parseToolCall, toolSpecs } from './tools';
-import type { ToolCall } from './tools';
+import type { ToolCall, ToolName } from './tools';
 import { parseSeen, visionMessages } from './vision';
 import type { Camera, FrameCache } from './vision';
 
@@ -39,7 +41,11 @@ export interface Command {
   origin: 'owner' | 'external';
   /** Outside content the command is about. It reaches the LLM as data only. */
   external?: ExternalData[];
+  /** pc-agent's check of the voice (M12): `unknown` may only ask what GUEST_TOOLS answer. No value = typed, or no check set up. */
+  speaker?: 'owner' | 'unknown';
 }
+/** What a voice that is not the owner's may ask (M12, brief 0023): readings only, nothing private, nothing that acts. */
+const GUEST_TOOLS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather']);
 export type Path = 'local' | 'llm' | 'no_llm' | 'offline' | 'error' | 'budget' | 'rejected' | 'confirm' | 'confirmed' | 'cancelled';
 export interface Outcome {
   answer: string;
@@ -65,6 +71,8 @@ interface Run {
   pending: ToolCall[];
   /** Direct command from the owner, with no outside content in play: the only case where physical tools run. */
   trusted: boolean;
+  /** Said in a voice the agent did not recognise as the owner's: only GUEST_TOOLS run. */
+  guest: boolean;
   confirmed: boolean;
   /** Language of the command, for the M4 answers. */
   lang: Lang;
@@ -99,6 +107,8 @@ export interface AgentDeps {
   health?: HealthWatch | null;
   /** What VEGA remembers (M9). Its names go to cloud AIs as aliases. */
   memory?: Memory | null;
+  /** The switch for pc-agent's sound events (M13). */
+  ear?: Ear | null;
   chat?: ChatFn;
   now?: () => number;
   log?: (msg: string) => void;
@@ -203,7 +213,8 @@ export class Agent {
   async handle(cmd: Command): Promise<Outcome> {
     const { config } = this.deps;
     const now = this.now();
-    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length, confirmed: false, lang: commandLang(cmd.text, config.lang), cmdId: cmd.id, sources: [], searched: false, localAi: false };
+    const guest = cmd.speaker === 'unknown';
+    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, lang: commandLang(cmd.text, config.lang), cmdId: cmd.id, sources: [], searched: false, localAi: false };
     const done = (out: Outcome) => (this.answer(cmd, out, run), this.track(cmd, out, run), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
@@ -217,8 +228,7 @@ export class Agent {
     const pending = this.pending && this.pending.expires > now ? this.pending : null;
     this.pending = null;
     const r = run.trusted ? reply(cmd.text) : null;
-    // note (M12, brief 0020 W6): a spoken "yes" is not checked against the owner's voice yet; once M12 ships, a write
-    // action confirmed by voice must also match the owner's voice (or be pressed on screen)
+    // brief 0020 W6: a spoken "yes" from a voice that is not the owner's (M12 `speaker: unknown`) is not trusted, so it confirms nothing
     if (r === 'yes' && pending) {
       run.confirmed = true;
       const texts: string[] = [];
@@ -227,11 +237,13 @@ export class Agent {
       return done({ answer: texts.join(' · '), path: 'confirmed', calls: pending.calls, llmCalls: 0 });
     }
     if (r) return done({ answer: pending ? 'Cancelled.' : 'Nothing to confirm.', path: 'cancelled', calls: [], llmCalls: 0 });
+    const ear = run.trusted && this.deps.ear ? parseEarCommand(cmd.text) : null;
+    if (ear !== null) return done({ answer: this.deps.ear!.command(ear, run.lang), path: 'local', calls: [], llmCalls: 0 });
 
     const chips: Chip[] = [{ label: 'Parse intent', state: 'run' }];
     this.think(chips);
     const mem = run.trusted && this.deps.memory ? parseMemoryCommand(cmd.text) : null;
-    let local = !run.trusted ? null : mem ? [mem] : routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    let local = !run.trusted && !run.guest ? null : mem ? [mem] : routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     if (!local && run.trusted && this.deps.assistant) {
       // "nhắc tôi 3 giờ chiều gọi mẹ": common forms need no AI; the rest goes to the LLM's add_reminder tool
       const rem = parseReminder(cmd.text, now);
@@ -359,7 +371,10 @@ export class Agent {
     const a = this.deps.assistant;
     const personal = a ? { google: !!config.google, weather: !!config.weather } : undefined;
     // with outside content in play, physical tools are not even offered (recomputed: a tool result can taint the run)
-    const tools = () => toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: !!this.search && !run.searched, camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested });
+    const tools = () =>
+      toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: !!this.search && !run.searched, camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
+        (t) => !run.guest || GUEST_TOOLS.has(t.function.name as ToolName),
+      );
     // the date and time, so the LLM can turn "Friday at 5" into a reminder time
     if (a) messages.splice(1, 0, { role: 'system', content: `Local time now: ${new Date(this.now()).toString()}.` });
     let lastTexts: string[] = [];
@@ -468,6 +483,10 @@ export class Agent {
 
   /** Runs any tool: the CI ones talk to GitHub, calendar and mail may refresh first (async); the rest is local. */
   private async execAny(c: ToolCall, run: Run): Promise<ToolResult> {
+    if (run.guest && !GUEST_TOOLS.has(c.name)) {
+      this.log(`[security] refused ${chipLabel(c)}: not the owner's voice`);
+      return { ok: false, text: L(run.lang, 'Mình không nhận ra giọng chủ nhà: giọng khác chỉ được hỏi giờ, thời tiết và cảm biến.', "I do not recognise the owner's voice: other voices may only ask the time, the weather and the sensors.") };
+    }
     if (PHYSICAL.has(c.name) && !run.trusted) {
       this.log(`[security] refused ${chipLabel(c)}: not a direct command from the owner`);
       return { ok: false, text: 'Refused: physical actions need a direct command from the owner.' };
@@ -818,7 +837,7 @@ export class Agent {
     // during Focus an answer goes to the chat and the Focus screen comes back
     this.deps.bus.scene(run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: { caption: clip(out.answer, 80) } });
     this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }) });
-    this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text: cmd.text, origin: cmd.origin, path: out.path, answer: out.answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls });
+    this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text: cmd.text, origin: run.guest ? 'guest' : cmd.origin, path: out.path, answer: out.answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls });
     this.log(`[brain] ${cmd.id} ${out.path} (${out.llmCalls} LLM) "${cmd.text}" -> ${out.answer}`);
   }
 }

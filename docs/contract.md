@@ -1,4 +1,4 @@
-# VEGAS contract, revision 11
+# VEGAS contract, revision 12
 
 Source of truth: `packages/contract` (TypeScript + zod). This page is its human-readable form. If the two ever
 disagree, the code wins and this page is a bug.
@@ -19,6 +19,9 @@ disagree, the code wins and this page is a bug.
 - Revision **10** (M15) = optional `command_result.local_ai`: the answer came from the AI on the PC. Additive.
 - Revision **11** (M14) = new topic `vega/system/pc_power` (not retained): lock, sleep or shut down the PC through pc-agent.
   Additive.
+- Revision **12** (M12, M13) = `vega/system/command` gains the optional `speaker`, `vega/desk/core/state` the optional `events`;
+  new topics `vega/system/sound` (sound events the voice agent heard) and `vega/system/ear` (retained, the brain's switch for
+  listening to them). Additive.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
   (`CONTRACT_VERSION = 10` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
@@ -56,6 +59,8 @@ disagree, the code wins and this page is a bug.
 | `vega/system/presence` | brain → all (v8) | yes | `presenceState`: `{v, ts, state: "home" \| "away"}` |
 | `vega/system/watch` | `infra/pi3/vega-watch.sh` on the Pi 3 → brain (v9), every minute | yes | `watchBeat`: `{v, ts}` |
 | `vega/system/pc_power` | brain → pc-agent (v11), only after the owner confirmed | **no** | `pcPower`: `{v, ts, action: "lock" \| "sleep" \| "shutdown"}`. pc-agent drops a retained message, one whose `ts` is more than 30 s off, and runs it only on Windows. Only the `brain` user can write it (ACL) |
+| `vega/system/sound` | voice agent (pc-agent) → brain (v12) | no (stream) | `soundEvent`: `{v, ts, event, score}`, `event` ∈ `smoke_alarm \| doorbell \| knock \| glass_break \| water_running \| car_horn`, `score` 0..1 |
+| `vega/system/ear` | brain → voice agent (v12) | yes | `earMode`: `{v, ts, events: boolean}`: listen for sound events or not |
 | `owntracks/<user>/<device>` | OwnTracks app on the phone → brain (v8) | yes (app setting) | OwnTracks' own JSON; the brain reads `_type: "location"` (`lat`, `lon`, `acc`, `tst`, `inregions`) and ignores the rest |
 | `zigbee2mqtt/<friendly name>`, `…/availability`, `zigbee2mqtt/bridge/state` | Zigbee2MQTT on the Pi 3 → brain (M2, brief 0021) | yes (`device_options.retain`) | Zigbee2MQTT's own JSON. The brain translates the devices of `infra/pi/devices.yaml` into the device topics above (`meta.kind: other`); buttons and door contacts only feed its rules. Not a contract change |
 | `zigbee2mqtt/<friendly name>/set` | brain → Zigbee2MQTT (M2) | no | `{"state": "ON" \| "OFF"}`, from `vega/<room>/<id>/set` of a Zigbee light, plug or switch |
@@ -95,6 +100,8 @@ online/total devices and an `offline` message lowers the count immediately.
 `mic` (optional, v5) ∈ `on | off | missing`: the voice agent's microphone (`off` = closed by the owner's hotkey, `missing` =
 unplugged). Screens show **MIC OFF** / **NO MIC** in the header, and switch to Listen while `state` is `listening`.
 A message without `mic` (an ESP core) leaves the last known value.
+`events` (optional, v12, boolean): the agent also listens for sound events (M13). While `mic` is `on` the header shows
+**MIC: EVENTS** when `events` is true and **MIC: WAKE** otherwise (0012 R7: the screen always says what the mic does).
 
 **`vega/desk/camera/state`** (v6, from the brain): `{ "v": 1, "camera": "on" }`, `camera` ∈
 `on | missing`. The brain checks the device every 5 s; screens show **CAM OFF** in the header while it is `missing`.
@@ -135,6 +142,16 @@ ignores a retained command, or one whose `ts` is more than 30 s away from its cl
 The voice agent (`pc-agent`, M5.2) sends what it heard the same way, with `"via": "voice"` and an id `VOICE-…`. The brain
 treats it like a typed command. Screens subscribe to this topic only for those: they show the question and the answer in
 the chat but do not read it aloud, because the agent reads it on its own speaker.
+
+`speaker` (optional, v12, M12) ∈ `owner | unknown`: the agent's check of the voice against the enrolled owner. Present only
+when a voiceprint is enrolled. The brain enforces it: an `unknown` voice may only read sensors and the weather (and ask the
+time); no device, scene, confirmation, reminder, memory or private data (`docs/security.md`, section 8).
+
+**Sound events (M13).** The brain publishes `vega/system/ear` (retained): `events: true` while `vega/system/presence` is
+`away`, `false` at `home`, and on the owner's "bật / tắt nghe âm thanh" until the next home/away change. The agent listens
+only while it is true, and sends `vega/system/sound` when a sound lasts long enough (several windows in a row). The brain
+shows the `alert` scene (`title: "sound event"`, `ttl` 600, read aloud), pushes it to the phone (smoke alarm and glass
+breaking even when the owner is home) and logs it.
 
 `vega/system/pi`: `{ "v": 1, "cpu_pct": 23, "temp_c": 52, "mem_pct": 41, "uptime_s": 518400 }` (all optional).
 `vega/system/net`: `{ "v": 1, "latency_ms": 38 }`.
@@ -226,6 +243,7 @@ The camera feed (`vision`) shows a real photo when the scene carries `frame` (M7
 | | `vega/system/pi` (retained, khi `PI_STATS=1`): nhiệt độ, CPU, RAM, uptime của Pi, mỗi 30 giây |
 | | `vega/system/events/next_event` (retained, M4): lịch Google sắp tới, thay số giả của sim |
 | | `vega/system/events/announce` (M4): lời nhắc, Briefing, "Focus done" |
+| `vega/system/sound` (M13): sự kiện âm thanh agent nghe được → cảnh `alert`, điện thoại, log | `vega/system/ear` (retained, M13): bật hay tắt nghe sự kiện âm thanh |
 
 Một lệnh đi qua màn hình như sau:
 

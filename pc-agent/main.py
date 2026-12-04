@@ -3,7 +3,8 @@
     python pc-agent/main.py                 # listen to the microphone (settings: pc-agent/.env)
     python pc-agent/main.py --wav file.wav  # feed a 16 kHz mono WAV instead of the mic, stop after one answer (tests)
 
-Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again.
+Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again. Offline speech to text, the owner's voice check and sound
+events (brief 0023) switch on by themselves when their models are in models/ (README).
 """
 
 import argparse
@@ -21,13 +22,16 @@ from urllib.parse import urlsplit
 
 import numpy as np
 
+import ear
 import power
-from agent import FRAME, RATE, Agent, Config, Robot, get_tts, lang_of, load_env_file, post_stt
+from agent import FRAME, RATE, Agent, Config, Robot, get_tts, lang_of, load_env_file, post_stt, to_wav
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COMMAND = "vega/system/command"
 RESULT = "vega/system/events/command_result"
 CORE = "vega/desk/core/state"
+SOUND = "vega/system/sound"  # M13: the sound events heard (to the brain)
+EAR = "vega/system/ear"  # M13: the brain's switch for listening to them (retained)
 
 
 def log(msg):
@@ -70,8 +74,10 @@ class Bus:
         self.lock = threading.Lock()
         self.mic = "on"
         self.state = "idle"
+        self.wanted = False  # sound events, as the brain says on EAR
+        self.can_hear = False  # set by main() once the sound model is loaded
         self.connected = threading.Event()
-        self.c.on_connect = lambda c, *_: (c.subscribe([(RESULT, 0), (power.TOPIC, 0)]), self.publish_core(), self.connected.set(), log(f"[agent] connected to {cfg.mqtt_url}"))
+        self.c.on_connect = lambda c, *_: (c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0)]), self.publish_core(), self.connected.set(), log(f"[agent] connected to {cfg.mqtt_url}"))
         self.c.on_message = self.on_message
         self.c.reconnect_delay_set(1, 10)
         self.c.connect_async(u.hostname, u.port or (443 if u.scheme == "wss" else 80 if ws else 1883))
@@ -84,19 +90,33 @@ class Bus:
             r = json.loads(msg.payload)
         except ValueError:
             return
+        if msg.topic == EAR:
+            if isinstance(r, dict) and r.get("v") == 1 and isinstance(r.get("events"), bool) and r["events"] != self.wanted:
+                self.wanted = r["events"]
+                log(f"[agent] sound events {'on' if self.wanted else 'off'} (brain)" + ("" if self.can_hear or not self.wanted else f": no model in {ear.CED_DIR}"))
+                self.publish_core()
+            return
         with self.lock:
             w = self.waiting.get(r.get("id"))
         if w:
             w[1].update(r)
             w[0].set()
 
-    def ask(self, text, timeout=30):
+    @property
+    def events(self):
+        return self.wanted and self.can_hear and self.mic == "on"
+
+    def sound(self, event, score):
+        ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        self.c.publish(SOUND, json.dumps({"v": 1, "ts": ts, "event": event, "score": round(min(1.0, float(score)), 3)}))
+
+    def ask(self, text, speaker=None, timeout=30):
         cid = f"VOICE-{uuid.uuid4().hex[:10]}"
         done, out = threading.Event(), {}
         with self.lock:
             self.waiting[cid] = (done, out)
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice"}, ensure_ascii=False))
+        self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice", **({"speaker": speaker} if speaker else {})}, ensure_ascii=False))
         ok = done.wait(timeout)
         with self.lock:
             self.waiting.pop(cid, None)
@@ -104,7 +124,10 @@ class Bus:
 
     def publish_core(self, state=None, mic=None):
         self.state, self.mic = state or self.state, mic or self.mic
-        self.c.publish(CORE, json.dumps({"v": 1, "state": self.state, "mic": self.mic}), retain=True)
+        body = json.dumps({"v": 1, "state": self.state, "mic": self.mic, "events": self.events})
+        info = self.c.publish(CORE, body, retain=True)
+        if info.rc:
+            log(f"[agent] core state not sent (rc {info.rc}): {body}")
 
 
 def player():
@@ -217,8 +240,9 @@ def make_speak(cfg, play_wav, local=None):
     return speak
 
 
-def mic_loop(agent, bus, cfg):
-    """Opens the mic and feeds the agent. Closed for real while muted; reopened every 5 s while missing."""
+def mic_loop(agent, bus, cfg, listener=None):
+    """Opens the mic and feeds the agent (and the sound listener while the brain wants it). Closed for real while muted
+    (sound events stop too); reopened every 5 s while missing."""
     import sounddevice as sd
 
     muted = threading.Event()
@@ -250,9 +274,14 @@ def mic_loop(agent, bus, cfg):
                 log("[agent] listening for the wake word")
                 while not muted.is_set():
                     try:
-                        agent.feed(q.get(timeout=2))
+                        frame = q.get(timeout=2)
                     except queue.Empty:
                         raise sd.PortAudioError("no audio for 2 s") from None
+                    agent.feed(frame)
+                    if listener and bus.events:
+                        listener.feed(frame)
+                    elif listener and listener.n:
+                        listener.reset()  # switched off: forget the last 2 s
         except sd.PortAudioError as e:
             bus.publish_core("idle", "missing")
             log(f"[agent] microphone missing ({e}): trying again in 5 s")
@@ -280,15 +309,25 @@ def main():
     from openwakeword.vad import VAD
 
     vad_model = VAD()
+    try:
+        local = ear.local_stt(log)
+        who = ear.load_voice(ear.speaker_model(log), log)
+        tag = ear.tagger(log)
+    except ImportError:
+        local = who = tag = None
+        log("[agent] sherpa-onnx is not installed: no offline speech to text, voice check or sound events (README)")
     bus = Bus(cfg)
+    listener = ear.EventListener(tag, ear.Events(), bus.sound, log) if tag else None
+    bus.can_hear = listener is not None
     beep, play_wav = (lambda _k: None, None) if args.wav else player()
     agent = Agent(
         cfg,
         wake=wake,
         wake_reset=wake_reset,
         vad=lambda f: float(vad_model.predict(f)),
-        stt=lambda wav: post_stt(cfg.stt_url, wav),
+        stt=lambda audio: ear.transcribe(audio, local, lambda a: post_stt(cfg.stt_url, to_wav([a])), log)[0],
         ask=bus.ask,
+        who=who,
         speak=make_speak(cfg, play_wav, None if args.wav else local_voice(cfg)),
         beep=beep,
         state=lambda s: bus.publish_core(s),
@@ -304,7 +343,7 @@ def main():
         for _ in range(50):  # 4 s of quiet so a command at the end of the file finishes
             agent.feed(silence)
         sys.exit(0 if agent.answered else 1)
-    mic_loop(agent, bus, cfg)
+    mic_loop(agent, bus, cfg, listener)
 
 
 if __name__ == "__main__":
