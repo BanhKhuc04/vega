@@ -63,6 +63,9 @@ describe('plant waterer and door lock (v10)', () => {
   it('plantSet waters 0-30 whole seconds', () => {
     for (const s of [0, 8, 30]) expect(ok(plantSet, { v: 1, water_s: s })).toBe(true);
     for (const s of [-1, 31, 2.5, '8']) expect(ok(plantSet, { v: 1, water_s: s })).toBe(false);
+    // v14: pause automatic watering 0-24 h
+    for (const h of [0, 3, 24]) expect(ok(plantSet, { v: 1, hold_h: h })).toBe(true);
+    for (const h of [-1, 25, 1.5]) expect(ok(plantSet, { v: 1, hold_h: h })).toBe(false);
   });
   it('doorSet: unlock, enroll or delete a finger 1-127', () => {
     for (const m of [{ unlock: true }, { enroll: 1 }, { delete: 127 }]) expect(ok(doorSet, { v: 1, ...m })).toBe(true);

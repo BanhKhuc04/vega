@@ -65,8 +65,13 @@ export type RelaySet = z.infer<typeof relaySet>;
 
 /** Longest watering one `set` may ask for (v13). The device caps every run at this too, and pumps at most 120 s a day. */
 export const WATER_MAX_S = 30;
-/** `vega/<room>/<device_id>/set` of the plant waterer (v13): water for `water_s` seconds, 0 stops. */
-export const plantSet = z.object({ v, water_s: z.number().int().min(0).max(WATER_MAX_S) });
+/** Longest pause of automatic watering one `set` may ask for (v14). */
+export const HOLD_MAX_H = 24;
+/**
+ * `vega/<room>/<device_id>/set` of the plant waterer: water for `water_s` seconds, 0 stops (v13); or no automatic watering
+ * for `hold_h` hours, 0 ends the pause (v14, M20: rain is coming). Asking for water still works during a pause.
+ */
+export const plantSet = z.union([z.object({ v, water_s: z.number().int().min(0).max(WATER_MAX_S) }), z.object({ v, hold_h: z.number().int().min(0).max(HOLD_MAX_H) })]);
 /** Fingerprint template ids that fit every AS608/R307/R503 sensor. */
 const fingerId = z.number().int().min(1).max(127);
 /**

@@ -71,6 +71,8 @@ export interface Config {
   homeRegions: string[];
   /** Names of the door lock's fingerprint ids (brief 0025), from FINGER_NAMES="1:Vanh,2:Mẹ". Private: brain.env, never the repo. */
   fingers: Record<number, string>;
+  /** Plant waterers outside (M20, PLANTS_OUTDOOR=balcony/plant,...): their automatic watering pauses when rain is coming. Default none: indoor. */
+  plantsOutdoor: string[];
   /** Zigbee device book and rules, YAML (M2, brief 0021). null = no Zigbee bridge / no rules. */
   devicesFile: string | null;
   rulesFile: string | null;
@@ -320,6 +322,7 @@ export function loadConfig(env: Env = process.env): Config {
     phone: phone(env, warnings),
     home: home(env, warnings),
     fingers: fingers(env, warnings),
+    plantsOutdoor: (env.PLANTS_OUTDOOR ?? '').split(',').map((x) => x.trim()).filter((x) => /^[a-z0-9_-]+\/[a-z0-9_-]+$/.test(x)),
     homeRegions: (env.HOME_REGIONS ?? 'Nhà,Home').split(',').map((r) => r.trim()).filter(Boolean),
     devicesFile: env.DEVICES_FILE?.trim() || null,
     rulesFile: env.RULES_FILE?.trim() || null,

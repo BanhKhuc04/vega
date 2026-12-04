@@ -6,6 +6,8 @@ export interface Weather {
   minC: number;
   maxC: number;
   rainPct: number;
+  /** Highest chance of rain in the next 12 hours (M20); today's when the service has no hourly forecast. */
+  rain12hPct: number;
   code: number;
 }
 
@@ -28,6 +30,8 @@ export async function fetchWeather(cfg: { lat: number; lon: number; apiUrl: stri
     longitude: String(cfg.lon),
     current: 'temperature_2m,weather_code',
     daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code',
+    hourly: 'precipitation_probability',
+    forecast_hours: '12',
     timezone: 'auto',
     forecast_days: '1',
   });
@@ -41,14 +45,18 @@ export async function fetchWeather(cfg: { lat: number; lon: number; apiUrl: stri
   const j = (await res.json()) as {
     current?: { temperature_2m?: number; weather_code?: number };
     daily?: { temperature_2m_max?: number[]; temperature_2m_min?: number[]; precipitation_probability_max?: (number | null)[]; weather_code?: number[] };
+    hourly?: { precipitation_probability?: (number | null)[] };
   };
+  const hourly = (j.hourly?.precipitation_probability ?? []).filter((x): x is number => typeof x === 'number');
+  const rainPct = j.daily?.precipitation_probability_max?.[0] ?? 0;
   const tempC = j.current?.temperature_2m;
   if (typeof tempC !== 'number') throw new Error('weather: unexpected answer');
   return {
     tempC,
     minC: j.daily?.temperature_2m_min?.[0] ?? tempC,
     maxC: j.daily?.temperature_2m_max?.[0] ?? tempC,
-    rainPct: j.daily?.precipitation_probability_max?.[0] ?? 0,
+    rainPct,
+    rain12hPct: hourly.length ? Math.max(...hourly) : rainPct,
     code: j.daily?.weather_code?.[0] ?? j.current?.weather_code ?? 0,
   };
 }

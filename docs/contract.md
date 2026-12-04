@@ -1,4 +1,4 @@
-# VEGAS contract, revision 13
+# VEGAS contract, revision 14
 
 Source of truth: `packages/contract` (TypeScript + zod). This page is its human-readable form. If the two ever
 disagree, the code wins and this page is a bug.
@@ -24,8 +24,10 @@ disagree, the code wins and this page is a bug.
   listening to them). Additive.
 - Revision **13** (brief 0025) = `meta.kind` gains `esp32`; `state` gains `soil_pct`, `watering`, `tank_empty`, `locked`,
   `lockout`; `set` payloads of the plant waterer and the door lock; new topic `vega/<room>/<device_id>/event`. Additive.
+- Revision **14** (M20) = the plant waterer's `set` gains `{ "v": 1, "hold_h": 3 }`: no automatic watering for that many
+  hours (0…24, `0` ends the pause), because rain is coming. Additive.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 10` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 14` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
@@ -106,7 +108,7 @@ Neither reports `on`, so no scene, "turn everything off" or automation rule ever
 | | Plant waterer (`firmware/src/plant`) | Door lock (`firmware/src/door`) |
 |---|---|---|
 | `state` | `{ "v": 1, "soil_pct": 34, "watering": false, "tank_empty": false }`; `soil_pct` 0…100, left out while the sensor reads nonsense; `tank_empty` only with a float switch | `{ "v": 1, "locked": true, "lockout": false }`; `lockout` = fingers ignored for 60 s after 5 failed tries |
-| `set` | `plantSet`: `{ "v": 1, "water_s": 8 }`, whole seconds 0…30, `0` stops. The device also caps every run at 30 s and 120 s a day, and never pumps from an empty tank | `doorSet`, one action per message: `{ "v": 1, "unlock": true }` (open 5 s), `{ "v": 1, "enroll": 3 }`, `{ "v": 1, "delete": 3 }` (finger 1…127; runs only once the enrol button inside is pressed within 30 s) |
+| `set` | `plantSet`: `{ "v": 1, "water_s": 8 }`, whole seconds 0…30, `0` stops; `{ "v": 1, "hold_h": 3 }` (v14): no automatic watering for 3 hours (0…24, `0` ends it), asking for water still works. The device also caps every run at 30 s and 120 s a day, and never pumps from an empty tank | `doorSet`, one action per message: `{ "v": 1, "unlock": true }` (open 5 s), `{ "v": 1, "enroll": 3 }`, `{ "v": 1, "delete": 3 }` (finger 1…127; runs only once the enrol button inside is pressed within 30 s) |
 | `event` | `{ "v": 1, "event": "tank_empty" }` | `{ "v": 1, "ts": "…", "event": "unlock", "by": "finger", "finger": 3 }` (`by` ∈ `finger | button | remote`), `{ "event": "lockout", "tries": 5 }`, `{ "event": "enrolled" | "enroll_failed" | "deleted", "finger": 3 }` |
 
 `event` carries `ts` once the device has the time from NTP; a device keeps up to 8 events while offline and sends them on
