@@ -45,7 +45,12 @@ test('M19 Console: water the plant, a finger in the door history, unlock still w
   await page.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: `window.__VEGA__ = { consoleToken: "${TOKEN}" };` }));
   await page.route('**/api/**', async (route) => {
     const u = new URL(route.request().url());
-    await route.fulfill({ response: await route.fetch({ url: `http://127.0.0.1:${port}${u.pathname}${u.search}` }) }).catch(() => {});
+    try {
+      await route.fulfill({ response: await route.fetch({ url: `http://127.0.0.1:${port}${u.pathname}${u.search}` }) });
+    } catch {
+      // the Console renders again 1.5 s after a command: that request can land after the test stopped the brain
+      await route.abort().catch(() => {});
+    }
   });
   sim.finger(3);
   await expect.poll(() => brain.store.deviceEvents('entry/door', 5).length, { timeout: T(3000) }).toBe(1);
