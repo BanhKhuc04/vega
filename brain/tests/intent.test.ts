@@ -56,7 +56,7 @@ describe('routeIntent: never switches what was not asked', () => {
     expect(route(text)).toBeNull();
   });
 
-  it.each(['với cái nóng thế này mình có nên mặc áo khoác không', 'hôm qua nóng hơn hay hôm nay nóng hơn', 'tại sao phòng ngủ ẩm thế'])(
+  it.each(['với cái nóng thế này mình có nên mặc áo khoác không', 'hôm qua nóng hơn hay hôm nay nóng hơn', 'tại sao phòng ngủ ẩm thế', 'ngoài ban công không khí có trong lành không'])(
     'more than today\'s value is the LLM\'s: %s',
     (text) => expect(route(text)).toBeNull(),
   );

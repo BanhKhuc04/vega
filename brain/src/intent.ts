@@ -87,7 +87,8 @@ const BLOCK = new Set(
 );
 
 /** A read here gives today's value only: advice, comparison, cause, past and future are the LLM's ("có nên mặc áo khoác"). */
-const READ_BLOCK = ['nen', 'hon', 'tai sao', 'vi sao', 'lam sao', 'hom qua', 'ngay mai', 'du bao', 'should', 'than', 'why', 'yesterday', 'tomorrow', 'forecast'];
+// "trong lành" (fresh) folds to the same letters as "lạnh" (cold): the classifier cannot tell them apart
+const READ_BLOCK = ['trong lanh', 'nen', 'hon', 'tai sao', 'vi sao', 'lam sao', 'hom qua', 'ngay mai', 'du bao', 'should', 'than', 'why', 'yesterday', 'tomorrow', 'forecast'];
 
 const has = (s: string, p: string) => p !== '' && ` ${s} `.includes(` ${p} `);
 const without = (s: string, phrases: readonly string[]) => phrases.reduce((t, p) => ` ${t} `.split(` ${p} `).join(' ').trim(), s);
