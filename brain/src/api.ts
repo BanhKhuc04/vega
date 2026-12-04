@@ -11,7 +11,8 @@ import type { HealthWatch } from './health';
 import type { Memory } from './memory';
 import type { Locator } from './locate';
 import { fold } from './text';
-import type { Registry } from './registry';
+import { doors, plants } from './registry';
+import type { Device, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
 
@@ -128,6 +129,21 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
           series.get(k)!.points.push([r.ts, r.avg]);
         }
       return json(res, 200, { series: [...series.values()] });
+    }
+    case 'GET /api/home': {
+      // the plant waterers and the door lock (M19); their buttons send ordinary commands, so unlocking still waits for "yes"
+      const base = (x: Device) => ({ key: x.key, room: x.roomName ?? x.room, name: x.name ?? x.aliases[0] ?? x.id, online: x.online, updated: x.updated });
+      const who = (f: number | null) => (f === null ? null : (d.config.fingers[f] ?? null));
+      return json(res, 200, {
+        plants: plants(d.registry).map((x) => ({ ...base(x), soilPct: x.soilPct ?? null, watering: x.watering ?? false, tankEmpty: x.tankEmpty ?? false })),
+        doors: doors(d.registry).map((x) => ({
+          ...base(x),
+          locked: x.locked ?? null,
+          lockout: x.lockout ?? false,
+          events: d.store.deviceEvents(x.key, 20).map((e) => ({ ts: e.ts, event: e.event, by: e.by, finger: e.finger, who: who(e.finger) })),
+        })),
+        fingers: d.config.fingers,
+      });
     }
     case 'GET /api/reminders':
       return json(res, 200, d.store.pendingReminders());
