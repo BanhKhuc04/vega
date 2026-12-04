@@ -59,7 +59,7 @@ export interface Config {
   voiceHttp: { host: string; port: number } | null;
   /** Camera of the Vision screen (M7). `sim`: a sample photo instead of the device. `maxDay`: photos looked at per day. */
   /** `device`: only checked for presence (CAM OFF); photos come from vega-vision at `url` (M7.1). */
-  camera: { device: string; url: string; sim: boolean; maxDay: number };
+  camera: { device: string; url: string; sim: boolean; maxDay: number; seesDoor: boolean };
   /** Alerts on the Pi's health (M8): containers from vega/system/health, disk, temperature, backup age. Only on the Pi (HEALTH_WATCH=1). */
   health: { on: boolean; backupMaxH: number };
   /** Bearer token of the Console API `/api/*` (M8). null = the API answers 503. */
@@ -315,6 +315,8 @@ export function loadConfig(env: Env = process.env): Config {
       url: (env.VISION_URL?.trim() || 'http://127.0.0.1:8092').replace(/\/+$/, ''),
       sim: env.CAMERA?.trim().toLowerCase() === 'sim',
       maxDay: num(env.VISION_MAX_DAY, 50, 1),
+      // M21: the camera sees the front door, so an alarm push carries its photo
+      seesDoor: env.CAMERA_SEES_DOOR === '1',
     },
     voiceHttp: env.VOICE_PORT ? { host: env.VOICE_HOST?.trim() || '127.0.0.1', port: num(env.VOICE_PORT, 8091) } : null,
     health: { on: env.HEALTH_WATCH === '1', backupMaxH: num(env.BACKUP_ALERT_H, 36, 1) },

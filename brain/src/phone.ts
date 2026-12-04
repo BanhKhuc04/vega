@@ -20,11 +20,13 @@ export interface PhoneDeps {
   atHome(): boolean | null;
   log(msg: string): void;
   fetchImpl?: typeof fetch;
+  /** A camera photo of the door for a `door-alarm-` push (M21, CAMERA_SEES_DOOR=1); null when it cannot take one. */
+  photo?: () => Promise<Uint8Array | null>;
 }
 
 /** Which of VEGA's own screens reach the phone, and how loudly. null = not pushed. */
 export function levelOf(s: SceneOut): PushLevel | null {
-  if (s.id?.startsWith('health-') || s.id?.startsWith('alarm-')) return 'urgent';
+  if (s.id?.startsWith('health-') || s.id?.startsWith('alarm-') || s.id?.startsWith('door-alarm-')) return 'urgent';
   if (s.scene === 'alert' || s.id?.startsWith('door-')) return 'normal'; // door-: who opened the front door (brief 0025)
   if (s.scene === 'briefing') return 'low';
   return null;
@@ -48,7 +50,15 @@ export class PhonePush {
     const data = scene.data as Record<string, unknown> | undefined;
     // only the scene's own short text: never a coordinate, a mail body or a key (none of them is in an alert's `error`)
     const message = clip(typeof data?.error === 'string' && data.error ? data.error : (scene.status ?? label), 300);
-    const body = JSON.stringify({ topic: this.d.config.topic, title: clip(label, 80), message, priority: PRIORITY[level], tags: TAGS[level] });
+    const title = clip(label, 80);
+    const photo = scene.id?.startsWith('door-alarm-') && this.d.photo ? await this.d.photo().catch(() => null) : null;
+    if (photo) {
+      // an attachment is the request body, so the text goes in headers (RFC 2047 for anything not ASCII); ntfy needs attachment-cache-dir
+      const h = (t: string) => `=?UTF-8?B?${Buffer.from(t).toString('base64')}?=`;
+      const headers = { Title: h(title), Message: h(message), Priority: String(PRIORITY[level]), Tags: TAGS[level].join(','), Filename: 'door.jpg' };
+      return this.send(`${this.d.config.url}/${encodeURIComponent(this.d.config.topic)}`, { method: 'PUT', headers, body: new Blob([new Uint8Array(photo)]) });
+    }
+    const body = JSON.stringify({ topic: this.d.config.topic, title, message, priority: PRIORITY[level], tags: TAGS[level] });
     await this.send(this.d.config.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
   }
 
@@ -60,7 +70,7 @@ export class PhonePush {
     if (this.error) await this.send(`${this.d.config.url}/v1/account`, { method: 'GET' });
   }
 
-  private async send(url: string, init: { method: string; headers?: Record<string, string>; body?: string }): Promise<void> {
+  private async send(url: string, init: { method: string; headers?: Record<string, string>; body?: string | Blob }): Promise<void> {
     let failure: string | null;
     try {
       const r = await (this.d.fetchImpl ?? fetch)(url, { ...init, headers: { ...init.headers, authorization: `Bearer ${this.d.config.token}` }, signal: AbortSignal.timeout(10_000) });

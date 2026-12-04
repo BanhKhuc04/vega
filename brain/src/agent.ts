@@ -3,6 +3,8 @@ import type { Assistant, Lang } from './assistant';
 import type { Bus, SceneOut } from './bus';
 import type { Config, Provider } from './config';
 import { parseEarCommand } from './ear';
+import { parseGuestCommand } from './visitors';
+import type { Visitors } from './visitors';
 import type { Ear } from './ear';
 import { GithubError } from './github';
 import type { CiWatcher } from './github';
@@ -112,6 +114,8 @@ export interface AgentDeps {
   memory?: Memory | null;
   /** The switch for pc-agent's sound events (M13). */
   ear?: Ear | null;
+  /** Guests today (M21): door events while away are not an alarm. */
+  visitors?: Visitors | null;
   chat?: ChatFn;
   now?: () => number;
   log?: (msg: string) => void;
@@ -243,6 +247,8 @@ export class Agent {
     if (r) return done({ answer: pending ? 'Cancelled.' : 'Nothing to confirm.', path: 'cancelled', calls: [], llmCalls: 0 });
     const ear = run.trusted && this.deps.ear ? parseEarCommand(cmd.text) : null;
     if (ear !== null) return done({ answer: this.deps.ear!.command(ear, run.lang), path: 'local', calls: [], llmCalls: 0 });
+    const guests = run.trusted && this.deps.visitors ? parseGuestCommand(cmd.text) : null;
+    if (guests !== null) return done({ answer: this.deps.visitors!.command(guests, run.lang, now), path: 'local', calls: [], llmCalls: 0 });
 
     const chips: Chip[] = [{ label: 'Parse intent', state: 'run' }];
     this.think(chips);
