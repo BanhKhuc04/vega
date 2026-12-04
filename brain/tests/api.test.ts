@@ -85,6 +85,10 @@ describe('Console API', () => {
     expect((await call('/api/commands?limit=0')).status).toBe(400);
     expect((await call('/api/commands?limit=abc')).status).toBe(400);
     expect((await call('/api/costs?days=999')).status).toBe(400);
+    store.addReading({ device: 'bedroom/env', metric: 'temp', ts: Date.now() - 3_600_000, avg: 27, min: 26, max: 28 });
+    store.addReading({ device: 'bedroom/env', metric: 'temp', ts: Date.now() - 30 * 3_600_000, avg: 20, min: 20, max: 20 });
+    expect(await (await call('/api/history?hours=24')).json()).toEqual({ series: [{ device: 'bedroom/env', metric: 'temp', points: [[expect.any(Number), 27]] }] });
+    expect((await call('/api/history?hours=0')).status).toBe(400);
     expect((await call('/api/nope')).status).toBe(404);
     expect((await call('/api/overview', { method: 'DELETE' })).status).toBe(404);
   });

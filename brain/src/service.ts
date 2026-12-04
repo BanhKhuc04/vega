@@ -13,6 +13,7 @@ import { eventNotice } from './esp';
 import { Ear } from './ear';
 import { CiWatcher, GithubClient, ciEvent, ciScene } from './github';
 import { HealthWatch, diskFreeOf } from './health';
+import { History } from './history';
 import { routeLocal } from './local';
 import { Locator } from './locate';
 import { Memory } from './memory';
@@ -60,6 +61,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const log = opts.log ?? (() => {});
   const registry = new Registry();
   const store = new Store(cfg.dbPath);
+  const history = new History(store);
   const client = connect(cfg.mqttUrl, { ...(cfg.mqttUser && { username: cfg.mqttUser }), ...(cfg.mqttPass && { password: cfg.mqttPass }) });
   let queue: Promise<unknown> = Promise.resolve(); // one command at a time, in arrival order
   const bus = mqttBus(client);
@@ -214,6 +216,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       presence.check();
       anomalies.tick(registry.all());
       suggester.tick();
+      history.tick(registry.all(), now());
     }, 30_000);
     if (health && !healthTimer)
       healthTimer = setInterval(() => {
@@ -285,6 +288,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
         if (autoTimer) clearInterval(autoTimer);
         if (healthTimer) clearInterval(healthTimer);
         client.end(false, {}, () => {
+          history.flush();
           store.close();
           res();
         });

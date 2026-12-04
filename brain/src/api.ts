@@ -3,6 +3,7 @@
  * Every route needs `Authorization: Bearer <CONSOLE_TOKEN>`. It reads SQLite and the registry; the only thing it writes is
  * a command, which goes through the same queue, router and checks as one typed on the screen. It never runs a shell.
  */
+import { HISTORY_METRICS } from './history';
 import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Config } from './config';
@@ -116,6 +117,18 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
           ...(x.presence !== undefined && { presence: x.presence }),
         })),
       );
+    case 'GET /api/history': {
+      const hours = intParam(url.searchParams, 'hours', 24, 1, 2160);
+      if (hours === null) return json(res, 400, { error: 'hours must be 1-2160' });
+      const series = new Map<string, { device: string; metric: string; points: [number, number][] }>();
+      for (const metric of HISTORY_METRICS)
+        for (const r of d.store.readings(metric, now - hours * 3_600_000, now)) {
+          const k = `${r.device}|${metric}`;
+          if (!series.has(k)) series.set(k, { device: r.device, metric, points: [] });
+          series.get(k)!.points.push([r.ts, r.avg]);
+        }
+      return json(res, 200, { series: [...series.values()] });
+    }
     case 'GET /api/reminders':
       return json(res, 200, d.store.pendingReminders());
     case 'GET /api/memory': {

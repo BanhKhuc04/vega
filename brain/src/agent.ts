@@ -19,6 +19,8 @@ import { PENDING, espTool } from './esp';
 import { research } from './research';
 import { WebSearch, hostOf } from './search';
 import { parseEvent, parseReminder } from './remind';
+import { HISTORY_FIELDS, summarize } from './history';
+import type { HistoryMetric } from './history';
 import { doors, label, needsConfirm, roomLabel } from './registry';
 import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
@@ -163,6 +165,7 @@ const METRIC_TEXT: Record<Metric, (room: string, v: number) => string> = {
   co2: (r, v) => `${r} CO₂ ${Math.round(v)} ppm`,
 };
 const METRIC_NAME: Record<Metric, string> = { temp: 'temperature', humidity: 'humidity', co2: 'CO₂' };
+const HISTORY_UNIT: Record<HistoryMetric, [string, string]> = { temp: ['temperature', '°C'], humidity: ['humidity', '%'], co2: ['CO₂', ' ppm'], soil: ['soil moisture', '%'] };
 const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 /** "Sat 29/11 15:00", for the confirmation card. */
 const when = (ms: number) => {
@@ -775,6 +778,25 @@ export class Agent {
         if (!d || v === undefined) return { ok: false, text: `No ${METRIC_NAME[c.args.metric]} sensor in ${roomLabel(reg, room)}` };
         const text = METRIC_TEXT[c.args.metric](roomLabel(reg, room), v) + (d.online ? '' : ' (sensor offline)');
         return { ok: true, text, data: { room, metric: c.args.metric, value: v, online: d.online } };
+      }
+      case 'sensor_history': {
+        const { metric, day } = c.args;
+        const room = c.args.room ?? (metric === 'soil' ? undefined : config.defaultRoom);
+        const end = new Date(this.now());
+        if (day) end.setHours(0, 0, 0, 0);
+        if (day === 'today') end.setDate(end.getDate() + 1);
+        const to = day ? end.getTime() : this.now();
+        const from = day ? new Date(end).setDate(end.getDate() - 1) : to - (c.args.hours ?? 24) * 3_600_000;
+        const devices = reg.all().filter((d) => d[HISTORY_FIELDS[metric]] !== undefined && (!room || d.room === room));
+        const [name, unit] = HISTORY_UNIT[metric];
+        const when = day ?? `last ${c.args.hours ?? 24} h`;
+        const hhmm = (ms: number) => `${new Date(ms).toTimeString().slice(0, 5)}${dayOf(ms) === dayOf(this.now()) ? '' : ` on ${dayOf(ms)}`}`;
+        const lines = devices.flatMap((d) => {
+          const s = summarize(this.deps.store.readings(metric, from, to, [d.key]));
+          return s ? [`${label(d)} ${name} ${when}: lowest ${s.min}${unit} at ${hhmm(s.minAt)}, highest ${s.max}${unit} at ${hhmm(s.maxAt)}, average ${s.avg}${unit}`] : [];
+        });
+        if (!lines.length) return { ok: false, text: `No ${name} record ${room ? `in ${roomLabel(reg, room)} ` : ''}for ${when} (the record starts when the brain first sees the sensor)` };
+        return { ok: true, text: lines.join('\n') };
       }
       case 'set_device': {
         const d = reg.get(c.args.device);
