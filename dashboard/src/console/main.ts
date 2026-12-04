@@ -5,7 +5,7 @@
 import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/vietnamese-400.css';
 
-const TABS = ['today', 'devices', 'reminders', 'memory', 'commands', 'costs', 'access'] as const;
+const TABS = ['today', 'devices', 'home', 'reminders', 'memory', 'commands', 'costs', 'access'] as const;
 type Tab = (typeof TABS)[number];
 
 const token = (window as unknown as { __VEGA__?: { consoleToken?: string } }).__VEGA__?.consoleToken;
@@ -95,6 +95,29 @@ function spark(s: Series): HTMLElement {
 }
 interface DeviceRow { key: string; room: string; name: string; kind: string | null; online: boolean; updated: number; on?: boolean; risk?: string; phrase?: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean }
 interface Reminder { id: number; at: number; text: string }
+interface HomeDevice { key: string; room: string; name: string; online: boolean; updated: number }
+interface DoorEvent { ts: number; event: string; by: string | null; finger: number | null; who: string | null }
+interface Home {
+  plants: (HomeDevice & { soilPct: number | null; watering: boolean; tankEmpty: boolean })[];
+  doors: (HomeDevice & { locked: boolean | null; lockout: boolean; events: DoorEvent[] })[];
+}
+function doorEvent(e: DoorEvent): string {
+  const finger = e.finger !== null ? (e.who ?? `finger #${e.finger}`) : '';
+  switch (e.event) {
+    case 'unlock':
+      return `opened by ${e.by === 'finger' ? finger : e.by === 'button' ? 'the button inside' : 'VEGAS'}`;
+    case 'lockout':
+      return 'fingerprint lockout (failed tries)';
+    case 'enrolled':
+      return `finger #${e.finger} enrolled`;
+    case 'deleted':
+      return `finger #${e.finger} deleted`;
+    case 'enroll_failed':
+      return `finger #${e.finger} not enrolled`;
+    default:
+      return e.event.replace('_', ' ');
+  }
+}
 interface CommandRow { id: string; ts: number; text: string; origin: string; path: string; answer: string; tools: string[]; llmCalls: number }
 interface Costs { budgetUsd: number; rows: { day: string; task: string; usd: number; calls: number }[] }
 interface Access { google: string[] | null; github: string[] | null; ai: Record<string, string | null>; speechToText: string | null; webSearch: boolean; cameraLastUsed: number | null; phone: { device: string; updated: number } | null }
@@ -165,6 +188,58 @@ const R: Record<Tab, () => Promise<Node[]>> = {
       ),
       el('p', { class: 'note' }, 'High-risk devices still ask for confirmation on the VEGAS screen.'),
     ];
+  },
+  async home() {
+    // M19: the plant waterer and the door lock; every button sends an ordinary command, so unlocking still asks for "yes"
+    const [h, hist] = await Promise.all([api<Home>('/api/home'), api<{ series: Series[] }>('/api/history?hours=24').catch(() => ({ series: [] }))]);
+    const out: Node[] = [];
+    if (!h.plants.length && !h.doors.length) return [el('p', { class: 'note' }, 'No plant waterer or door lock yet (brief 0025).')];
+    for (const p of h.plants) {
+      const s = hist.series.find((x) => x.device === p.key && x.metric === 'soil');
+      const secs = el('input', { type: 'number', min: '1', max: '120', value: '10', 'aria-label': 'Seconds', class: 'secs' });
+      const btn = el('button', { type: 'button' }, 'Water');
+      btn.addEventListener('click', () => void command(`tưới cây ${Math.min(120, Math.max(1, Math.round(Number(secs.value) || 10)))} giây`, btn));
+      // shortcut: the command cannot name a plant, so the button is for a home with one waterer; ask by voice otherwise
+      if (!p.online || p.tankEmpty || p.watering || h.plants.length > 1) btn.disabled = true;
+      out.push(
+        el('h2', {}, `${p.room} · ${p.name}`),
+        el(
+          'div',
+          { class: 'cards' },
+          card('Soil', p.soilPct !== null ? `${Math.round(p.soilPct)}%` : '—', p.online ? `updated ${ago(p.updated)}` : 'offline', p.online ? '' : 'bad'),
+          card('Tank', p.tankEmpty ? 'empty' : 'ok', p.tankEmpty ? 'refill before watering' : undefined, p.tankEmpty ? 'warn' : 'ok'),
+          card('Pump', p.watering ? 'watering' : 'idle'),
+        ),
+        el('p', {}, s && s.points.length > 1 ? spark(s) : el('span', { class: 'note' }, 'No soil record for the last 24 h yet.')),
+        el('p', {}, secs, ' s ', btn),
+      );
+    }
+    for (const d of h.doors) {
+      const unlock = el('button', { type: 'button' }, 'Unlock');
+      unlock.addEventListener('click', () => void command('mở cửa', unlock));
+      const id = el('input', { type: 'number', min: '1', max: '127', value: '1', 'aria-label': 'Finger number', class: 'secs' });
+      const n = () => Math.min(127, Math.max(1, Math.round(Number(id.value) || 1)));
+      const enrol = el('button', { type: 'button' }, 'Enrol');
+      enrol.addEventListener('click', () => void command(`đăng ký vân tay số ${n()}`, enrol));
+      const del = el('button', { type: 'button' }, 'Delete');
+      del.addEventListener('click', () => {
+        if (window.confirm(`Delete finger #${n()} from the lock?`)) void command(`xoá vân tay số ${n()}`, del);
+      });
+      for (const b of [unlock, enrol, del]) if (!d.online) b.disabled = true;
+      out.push(
+        el('h2', {}, `${d.room} · ${d.name}`),
+        el(
+          'div',
+          { class: 'cards' },
+          card('Lock', d.locked === false ? 'unlocked' : d.locked ? 'locked' : '—', d.online ? `updated ${ago(d.updated)}` : 'offline', d.online ? (d.locked === false ? 'warn' : 'ok') : 'bad'),
+          card('Fingerprints', d.lockout ? 'locked out' : 'ok', d.lockout ? 'after failed tries, 60 s' : undefined, d.lockout ? 'warn' : 'ok'),
+        ),
+        el('p', {}, unlock, ' ', el('span', { class: 'note' }, 'VEGAS asks for confirmation on its screen first.')),
+        el('p', {}, 'Finger ', id, ' ', enrol, ' ', del, ' ', el('span', { class: 'note' }, 'then press the button in the door box within 30 s.')),
+        d.events.length ? table(['When', 'What'], d.events.map((e) => [time(e.ts), doorEvent(e)])) : el('p', { class: 'note' }, 'No door events yet.'),
+      );
+    }
+    return out;
   },
   async reminders() {
     const list = await api<Reminder[]>('/api/reminders');

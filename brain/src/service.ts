@@ -243,6 +243,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       const u = parseMessage(topic, payload.toString());
       if (u?.type !== 'deviceEvent' || packet.retain) return;
       registry.apply(topic, payload.toString());
+      store.addDeviceEvent({ ts: u.ts, device: `${u.room}/${u.deviceId}`, event: u.event, by: u.by, finger: u.finger });
       const n = eventNotice(u, registry, cfg.fingers, cfg.lang);
       if (n) assistant!.notify(n.scene, n.label, n.speech);
       return log(`[esp] ${u.room}/${u.deviceId} ${u.event}${u.by ? ` by ${u.by}` : ''}`);

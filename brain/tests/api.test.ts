@@ -19,10 +19,11 @@ async function start(env: Record<string, string> = { CONSOLE_TOKEN: TOKEN }) {
   const presence: boolean[] = [];
   const locator = new Locator({ store, home: { lat: 21.0285, lon: 105.8542, radiusM: 150 }, homeRegions: ['Nhà'], presence: (h) => presence.push(h), log: () => {} });
   const commands: string[] = [];
+  const registry = simRegistry();
   const api: ApiDeps = {
     config,
     store,
-    registry: simRegistry(),
+    registry,
     health: null,
     locator,
     command: async (text) => {
@@ -35,7 +36,7 @@ async function start(env: Record<string, string> = { CONSOLE_TOKEN: TOKEN }) {
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const call = (path: string, init: RequestInit & { token?: string | null } = {}) =>
     fetch(`${base}${path}`, { ...init, headers: { ...(init.token !== null && { authorization: `Bearer ${init.token ?? TOKEN}` }), 'content-type': 'application/json' } });
-  return { call, store, commands, locator, presence };
+  return { call, store, commands, locator, presence, registry };
 }
 
 describe('authorized', () => {
@@ -78,6 +79,20 @@ describe('Console API', () => {
     const costs = (await (await call('/api/costs?days=7')).json()) as { rows: { task: string }[] };
     expect(costs.rows.map((r) => r.task).sort()).toEqual(['chat', 'stt']);
     expect(await (await call('/api/access')).json()).toMatchObject({ google: null, webSearch: false, cameraLastUsed: now });
+  });
+
+  it('/api/home (M19): plant and door with the door history and finger names', async () => {
+    const { call, store, registry } = await start({ CONSOLE_TOKEN: TOKEN, FINGER_NAMES: '3:Mẹ' });
+    const j = (o: object) => JSON.stringify({ v: 1, ...o });
+    registry.apply('vega/balcony/plant/meta', j({ kind: 'esp32', room_name: 'Balcony', name: 'Plant' }));
+    registry.apply('vega/balcony/plant/state', j({ soil_pct: 34, watering: false, tank_empty: true }));
+    registry.apply('vega/entry/door/meta', j({ kind: 'esp32', room_name: 'Entry', name: 'Front door' }));
+    registry.apply('vega/entry/door/state', j({ locked: true, lockout: false }));
+    store.addDeviceEvent({ ts: 1, device: 'entry/door', event: 'unlock', by: 'button', finger: null });
+    store.addDeviceEvent({ ts: 2, device: 'entry/door', event: 'unlock', by: 'finger', finger: 3 });
+    const h = (await (await call('/api/home')).json()) as { plants: unknown[]; doors: { locked: boolean; events: unknown[] }[] };
+    expect(h.plants).toMatchObject([{ key: 'balcony/plant', soilPct: 34, tankEmpty: true }]);
+    expect(h.doors).toMatchObject([{ key: 'entry/door', locked: true, events: [{ ts: 2, by: 'finger', finger: 3, who: 'Mẹ' }, { ts: 1, by: 'button', who: null }] }]);
   });
 
   it('400 on bad parameters, 404 on unknown routes', async () => {

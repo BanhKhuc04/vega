@@ -62,6 +62,13 @@ export interface MemoryRow {
   expires: number | null;
 }
 
+export interface DeviceEventRow {
+  ts: number;
+  device: string;
+  event: string;
+  by: string | null;
+  finger: number | null;
+}
 export interface ReadingRow {
   device: string;
   metric: string;
@@ -117,6 +124,8 @@ export class Store {
         device TEXT NOT NULL, metric TEXT NOT NULL, ts INTEGER NOT NULL, avg REAL NOT NULL, min REAL NOT NULL, max REAL NOT NULL,
         PRIMARY KEY (device, metric, ts)
       ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS device_events (ts INTEGER NOT NULL, device TEXT NOT NULL, event TEXT NOT NULL, by TEXT, finger INTEGER);
+      CREATE INDEX IF NOT EXISTS device_events_ts ON device_events (device, ts);
     `);
   }
 
@@ -332,6 +341,16 @@ export class Store {
   }
   pruneReadings(before: number): void {
     this.db.prepare('DELETE FROM readings WHERE ts < ?').run(before);
+    this.db.prepare('DELETE FROM device_events WHERE ts < ?').run(before);
+  }
+
+  /** A door or plant event (M19): the Console's door history, and M21, M22 read it. Kept 90 days, pruned with the readings. */
+  addDeviceEvent(e: DeviceEventRow): void {
+    this.db.prepare('INSERT INTO device_events (ts, device, event, by, finger) VALUES (?, ?, ?, ?, ?)').run(e.ts, e.device, e.event, e.by, e.finger);
+  }
+  /** Newest first. */
+  deviceEvents(device: string, limit: number, since = 0): DeviceEventRow[] {
+    return this.db.prepare('SELECT ts, device, event, by, finger FROM device_events WHERE device = ? AND ts >= ? ORDER BY ts DESC LIMIT ?').all(device, since, limit) as unknown as DeviceEventRow[];
   }
 
   close(): void {
