@@ -122,7 +122,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const onDevice = (topic: string, payload: string) => {
     const t = parseDeviceTopic(topic);
     if (t?.leaf === 'set') return zigbee?.onSet(t.room, t.deviceId, payload);
-    if (!registry.apply(topic, payload)) return;
+    if (!registry.apply(topic, payload, now())) return;
     if (topic === SYSTEM_PI && registry.pi?.tempC != null) anomalies.reading('pi', 'pi', 'Pi', registry.pi.tempC);
     if (t?.leaf !== 'state') return;
     const d = registry.get(`${t.room}/${t.deviceId}`)!;

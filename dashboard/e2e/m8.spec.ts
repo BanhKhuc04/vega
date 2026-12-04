@@ -10,6 +10,7 @@ import type { Sim } from '../../tools/sim/src/simlib';
 import { loadConfig } from '../../brain/src/config';
 import { startBrain } from '../../brain/src/service';
 import type { Brain } from '../../brain/src/service';
+import { AWAY_AFTER } from '../../brain/src/presence';
 import { T, noHorizontalScroll, watch } from './helpers';
 
 /**
@@ -26,11 +27,14 @@ let sim: Sim;
 let brain: Brain;
 let spy: MqttClient;
 let port: number;
+/** The brain's clock runs this far ahead: the AWAY test jumps it past the 10 minutes presence waits (brief 0022). */
+let skew = 0;
 const last = new Map<string, string>();
 const opened: BrowserContext[] = [];
 
 test.beforeEach(async () => {
   last.clear();
+  skew = 0;
   broker = await startBroker({ port: 0, wsPort: 0 });
   const url = `mqtt://127.0.0.1:${broker.port}`;
   spy = mqtt.connect(url, { reconnectPeriod: 200 });
@@ -39,7 +43,7 @@ test.beforeEach(async () => {
   await spy.subscribeAsync('vega/#');
   // the phone walks: 4 fixes at home, then away, one fix every 400 ms
   sim = await runSim({ url, intervalMs: 60_000, piIntervalMs: 60_000, initialCi: 'none', sceneRule: false, phone: HOME, phoneIntervalMs: 400 });
-  brain = startBrain(loadConfig({ MQTT_URL: url, LLM_ROUTER: 'mock', BRAIN_DB: ':memory:', VOICE_PORT: '0', CONSOLE_TOKEN: TOKEN, HOME_LAT: String(HOME.lat), HOME_LON: String(HOME.lon) }));
+  brain = startBrain(loadConfig({ MQTT_URL: url, LLM_ROUTER: 'mock', BRAIN_DB: ':memory:', VOICE_PORT: '0', CONSOLE_TOKEN: TOKEN, HOME_LAT: String(HOME.lat), HOME_LON: String(HOME.lon) }), { now: () => Date.now() + skew });
   port = (await brain.voicePort)!;
   await expect.poll(() => brain.registry.switches().length, { timeout: 5000 }).toBe(2);
 });
@@ -172,8 +176,18 @@ test('M8 Locate: "tôi đang ở đâu" shows the phone on an OpenStreetMap map;
   await expect(page.locator('[data-p=nmea]')).toBeHidden();
   expect(tiles.length).toBeGreaterThanOrEqual(15);
 
-  // the walk leaves the home circle after four fixes
-  await expect.poll(() => last.get(SYSTEM_PRESENCE) ?? '', { timeout: T(5000) }).toContain('"away"');
+  // the walk leaves the home circle after four fixes. Presence also listens to the bedroom radar, which sees someone there
+  // in the daytime: empty the room. Then the phone must say "away" for 10 minutes: each poll jumps the brain's clock 10 min.
+  await sim.killDevice('bedroom/radar');
+  await expect.poll(() => brain.registry.get('bedroom/radar')?.online, { timeout: T(3000) }).toBe(false);
+  await expect.poll(() => brain.locator.atHome, { timeout: T(5000) }).toBe(false);
+  await expect
+    .poll(() => {
+      skew += AWAY_AFTER;
+      brain.presence.check();
+      return last.get(SYSTEM_PRESENCE) ?? '';
+    }, { timeout: T(3000) })
+    .toContain('"away"');
   await expect(page.locator('#awayChip')).toBeVisible();
   await noHorizontalScroll(page);
   expect(w.errors).toEqual([]);
