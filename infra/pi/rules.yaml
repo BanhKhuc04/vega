@@ -7,6 +7,7 @@
 #             presence: true | false    motion, radar, the Pi 3's phone scanner (home/ble)
 #             on: true | false          a light, plug or switch
 #           optional between: "HH:MM-HH:MM" (local time, may cross midnight)
+#   or      at: "HH:MM" alone: once a day at that local time (M16; rules VEGA suggests look like this)
 #   then    one action or a list: device: room/id, on: true | false | toggle, optional for_min: N (switch back after N min)
 #
 # A rule fires when the value changes, not when the broker replays an old one. It never switches a device that is not

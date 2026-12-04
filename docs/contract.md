@@ -50,7 +50,7 @@ disagree, the code wins and this page is a bug.
 | `vega/ui/scene` | brain → all displays | yes | `sceneMessage` |
 | `vega/system/health` | `infra/pi/health.sh` → brain (v8), every minute | yes | `systemHealth`: `{v, ts, services: [{name, state, health, restarts}]}` |
 | `vega/system/backup` | `infra/pi/backup.sh` → brain (v8), each run | yes | `backupState`: `{v, ts, ok, bytes?, offsite, error?}` |
-| `vega/system/presence` | brain → all (v8) | yes | `presenceState`: `{v, ts, state: "home" \| "away"}` |
+| `vega/system/presence` | brain → all (v8; M16: from OwnTracks, the Pi 3 BLE scanner `vega/home/ble/state` and room sensors, brief 0022) | yes | `presenceState`: `{v, ts, state: "home" \| "away"}` |
 | `vega/system/watch` | `infra/pi3/vega-watch.sh` on the Pi 3 → brain (v9), every minute | yes | `watchBeat`: `{v, ts}` |
 | `owntracks/<user>/<device>` | OwnTracks app on the phone → brain (v8) | yes (app setting) | OwnTracks' own JSON; the brain reads `_type: "location"` (`lat`, `lon`, `acc`, `tst`, `inregions`) and ignores the rest |
 | `zigbee2mqtt/<friendly name>`, `…/availability`, `zigbee2mqtt/bridge/state` | Zigbee2MQTT on the Pi 3 → brain (M2, brief 0021) | yes (`device_options.retain`) | Zigbee2MQTT's own JSON. The brain translates the devices of `infra/pi/devices.yaml` into the device topics above (`meta.kind: other`); buttons and door contacts only feed its rules. Not a contract change |

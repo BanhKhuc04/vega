@@ -1,6 +1,6 @@
 /**
  * The owner's phone (M8, brief 0013 B10–B12): OwnTracks publishes its location over MQTT (through Tailscale). The brain
- * keeps only the latest point, says home or away on vega/system/presence, and answers "where am I" with the Locate screen.
+ * keeps only the latest point, tells presence.ts whether the phone is home, and answers "where am I" with the Locate screen.
  * Coordinates never go into a log line, a command answer or an AI call: only the screen shows them.
  */
 import { owntracksLocation } from '@vega/contract';
@@ -16,7 +16,7 @@ export interface LocatorDeps {
   home: { lat: number; lon: number; radiusM: number } | null;
   /** OwnTracks region names that mean home (folded before comparing). */
   homeRegions: string[];
-  /** Publishes vega/system/presence (retained). */
+  /** The phone moved home or away: presence.ts combines it with the other sources (M16) and publishes vega/system/presence. */
   presence(home: boolean): void;
   log(msg: string): void;
   now?: () => number;
@@ -110,11 +110,6 @@ export class Locator {
       this.d.presence(true);
     }
     return { ok: true, text: L(lang, `Đã lưu đây là nhà (bán kính ${this.circle.radiusM} m).`, `Saved: this is home (radius ${this.circle.radiusM} m).`) };
-  }
-
-  /** Re-sends the current presence (after the broker reconnects). */
-  republish(): void {
-    if (this.home !== null) this.d.presence(this.home);
   }
 
   get latest(): Location | null {

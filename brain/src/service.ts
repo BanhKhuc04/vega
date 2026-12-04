@@ -1,22 +1,27 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_WATCH, parseDeviceTopic, systemCommand } from '@vega/contract';
+import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_PI, SYSTEM_WATCH, parseDeviceTopic, systemCommand } from '@vega/contract';
 import { Agent } from './agent';
+import type { Command } from './agent';
+import { Anomalies } from './anomaly';
 import { Assistant } from './assistant';
 import type { ChatFn } from './agent';
 import { BRAIN_SUBSCRIPTIONS, connect, mqttBus } from './bus';
 import type { Config } from './config';
 import { CiWatcher, GithubClient, ciEvent, ciScene } from './github';
 import { HealthWatch, diskFreeOf } from './health';
+import { routeLocal } from './local';
 import { Locator } from './locate';
 import { Memory } from './memory';
 import { PhonePush } from './phone';
 import { GoogleApi, GoogleAuth } from './google';
 import { piStatsReader } from './pistats';
-import { Registry } from './registry';
+import { Presence, presenceSources } from './presence';
+import { Registry, label } from './registry';
 import { Rules, parseRules } from './rules';
 import { Store } from './store';
+import { Suggester } from './suggest';
 import { voiceServer } from './voice';
 import { FrameCache, SAMPLE_PHOTO, fileCamera, httpCamera } from './vision';
 import { fetchWeather } from './weather';
@@ -38,8 +43,11 @@ export interface Brain {
   locator: Locator;
   /** The Pi's health (M8), null off the Pi. */
   health: HealthWatch | null;
-  /** Rules from RULES_FILE (M2), null when not set. */
-  rules: Rules | null;
+  /** Rules from RULES_FILE (M2) and those the owner created from a suggestion (M16). */
+  rules: Rules;
+  /** Home or away from the phones and room sensors (M16). */
+  presence: Presence;
+  suggester: Suggester;
   /** Resolves once every command received so far has been answered. */
   idle(): Promise<void>;
   stop(): Promise<void>;
@@ -73,7 +81,9 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     : null;
   const g = cfg.google;
   const w = cfg.weather;
-  const phone = cfg.phone ? new PhonePush({ config: cfg.phone, atHome: () => locator.atHome, log }) : null;
+  const now = opts.now ?? Date.now;
+  const presence = new Presence({ sources: () => presenceSources(registry, locator.atHome, now()), publish: (home) => bus.presence(home), log, now });
+  const phone = cfg.phone ? new PhonePush({ config: cfg.phone, atHome: () => presence.home, log }) : null;
   if (phone) log(`[phone] alerts through ntfy at ${cfg.phone!.url}`);
   assistant = new Assistant({
     bus,
@@ -87,7 +97,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     ...(phone && { push: (s, label) => void phone.push(s, label) }),
     ...(opts.now && { now: opts.now }),
   });
-  const locator = new Locator({ store, home: cfg.home, homeRegions: cfg.homeRegions, presence: (home) => bus.presence(home), log, ...(opts.now && { now: opts.now }) });
+  const locator = new Locator({ store, home: cfg.home, homeRegions: cfg.homeRegions, presence: () => presence.check(), log, ...(opts.now && { now: opts.now }) });
   const dbDir = cfg.dbPath === ':memory:' ? '.' : dirname(resolve(cfg.dbPath));
   /** A YAML file of the owner's (M2): its parse errors are logged, the good entries still load. */
   const readYaml = <T>(path: string, what: string, parseText: (text: string) => T & { errors: string[] }): T => {
@@ -101,36 +111,54 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     for (const e of r.errors) log(`[${what}] ${path}: ${e}`);
     return r;
   };
-  const rules = cfg.rulesFile ? new Rules(readYaml(cfg.rulesFile, 'rules', parseRules).rules, { registry, setDevice: (room, id, on) => bus.setDevice(room, id, on), log, ...(opts.now && { now: opts.now }) }) : null;
+  const created = store.rulesYaml().flatMap((y) => parseRules(y).rules);
+  const rules = new Rules([...(cfg.rulesFile ? readYaml(cfg.rulesFile, 'rules', parseRules).rules : []), ...created], { registry, setDevice: (room, id, on) => bus.setDevice(room, id, on), log, now });
   const zigbee = cfg.devicesFile
-    ? new Zigbee({ devices: readYaml(cfg.devicesFile, 'zigbee', parseBook).devices, publish: (topic, payload, retain) => client.publish(topic, payload, { retain }), onEvent: (key, field, value) => rules?.feed(key, field, value), log, ...(opts.now && { now: opts.now }) })
+    ? new Zigbee({ devices: readYaml(cfg.devicesFile, 'zigbee', parseBook).devices, publish: (topic, payload, retain) => client.publish(topic, payload, { retain }), onEvent: (key, field, value) => rules.feed(key, field, value), log, ...(opts.now && { now: opts.now }) })
     : null;
-  if (rules) log(`[rules] ${rules.rules.length} rules from ${cfg.rulesFile}`);
-  /** A device topic: Zigbee commands go out, states feed the registry and the rules. */
+  if (rules.rules.length) log(`[rules] ${rules.rules.length} rules (${created.length} created from suggestions)`);
+  const anomalies = new Anomalies({ notify: (s, label) => assistant!.notify(s, label), log, now });
+  /** A device topic: Zigbee commands go out, states feed the registry, the rules, presence and the anomaly watch. */
   const onDevice = (topic: string, payload: string) => {
     const t = parseDeviceTopic(topic);
     if (t?.leaf === 'set') return zigbee?.onSet(t.room, t.deviceId, payload);
-    if (!registry.apply(topic, payload) || t?.leaf !== 'state') return;
+    if (!registry.apply(topic, payload)) return;
+    if (topic === SYSTEM_PI && registry.pi?.tempC != null) anomalies.reading('pi', 'pi', 'Pi', registry.pi.tempC);
+    if (t?.leaf !== 'state') return;
     const d = registry.get(`${t.room}/${t.deviceId}`)!;
-    for (const f of ['presence', 'on'] as const) if (d[f] !== undefined) rules?.feed(d.key, f, d[f]);
+    for (const f of ['presence', 'on'] as const) if (d[f] !== undefined) rules.feed(d.key, f, d[f]);
+    if (d.presence !== undefined) presence.check();
+    const m = JSON.parse(payload) as { co2_ppm?: number; temp_c?: number }; // valid: the registry just accepted it
+    if (m.co2_ppm !== undefined) anomalies.reading(d.key, 'co2', label(d), m.co2_ppm);
+    if (m.temp_c !== undefined) anomalies.reading(d.key, 'temp', label(d), m.temp_c);
   };
   const health = cfg.health.on
     ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => assistant!.notify(s, label), log, diskFreePct: () => diskFreeOf(dbDir), phoneError: () => phone?.error ?? null, ...(opts.now && { now: opts.now }) })
     : null;
   let healthTimer: ReturnType<typeof setInterval> | null = null;
+  let autoTimer: ReturnType<typeof setInterval> | null = null;
   let started = false;
   let piTimer: ReturnType<typeof setInterval> | null = null;
   const cam = cfg.camera;
   const vision = { camera: cam.sim ? fileCamera(fileURLToPath(SAMPLE_PHOTO)) : httpCamera(cam.device, cam.url), frames: new FrameCache(120_000, opts.now) };
   const memory = new Memory(store, opts.now ?? Date.now);
   const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
+  const suggester = new Suggester({ store, registry, route: (text) => routeLocal(text, registry, { defaultRoom: cfg.defaultRoom }), notify: (s, label) => assistant!.notify(s, label), addRule: (r) => rules.rules.push(r), atHome: () => presence.home, lang: cfg.lang, log, now });
+  /** One owner command: the answer to a rule suggestion card (M16), else the agent. Resolves with that answer, or null. */
+  const handle = async (cmd: Command): Promise<string | null> => {
+    const a = suggester.answer(cmd.text);
+    if (a === null) return void (await agent.handle(cmd)), null;
+    bus.result(cmd.id, a);
+    bus.scene({ scene: 'idle', data: { caption: a.slice(0, 80) } });
+    return a;
+  };
   const vh = cfg.voiceHttp;
   /** A command as the owner, through the same queue as MQTT commands; resolves with the logged answer. */
   const runCommand = (text: string): Promise<{ id: string; answer: string }> => {
     const id = `console-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const done = queue.then(() => agent.handle({ id, text, origin: 'owner' }));
+    const done = queue.then(() => handle({ id, text, origin: 'owner' }));
     queue = done.catch((e: unknown) => log(`[brain] command ${id} failed: ${(e as Error).stack ?? e}`));
-    return done.then(() => ({ id, answer: store.lastCommands(20).find((c) => c.id === id)?.answer ?? '' }));
+    return done.then((a) => ({ id, answer: a ?? store.lastCommands(20).find((c) => c.id === id)?.answer ?? '' }));
   };
   const api = { config: cfg, store, registry, health, locator, memory, command: runCommand, ...(opts.now && { now: opts.now }) };
   const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), frames: vision.frames, api, ...(opts.now && { now: opts.now }) }) : null;
@@ -175,7 +203,14 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       piTimer = setInterval(sample, 30_000);
       setTimeout(sample, 2000); // a first CPU sample needs a short interval
     }
-    locator.republish();
+    presence.republish(); // a reconnected broker may have lost the retained state
+    presence.check();
+    autoTimer ??= setInterval(() => {
+      rules.tick();
+      presence.check();
+      anomalies.tick(registry.all());
+      suggester.tick();
+    }, 30_000);
     if (health && !healthTimer)
       healthTimer = setInterval(() => {
         void phone?.recheck();
@@ -210,7 +245,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     const age = Date.now() - Date.parse(r.data.ts);
     if (!(Math.abs(age) <= MAX_AGE_MS)) return log(`[security] ignored stale command ${r.data.id} (${Math.round(age / 1000)} s old)`);
     const cmd = { id: r.data.id, text: r.data.text, origin: 'owner' as const };
-    queue = queue.then(() => agent.handle(cmd)).catch((e: unknown) => log(`[brain] command ${cmd.id} failed: ${(e as Error).stack ?? e}`));
+    queue = queue.then(() => handle(cmd)).catch((e: unknown) => log(`[brain] command ${cmd.id} failed: ${(e as Error).stack ?? e}`));
   });
 
   return {
@@ -221,6 +256,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     locator,
     health,
     rules,
+    presence,
+    suggester,
     voicePort,
     idle: () => queue.then(() => {}),
     stop: () =>
@@ -230,7 +267,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
         assistant!.stop();
         if (piTimer) clearInterval(piTimer);
         if (camTimer) clearInterval(camTimer);
-        rules?.stop();
+        rules.stop();
+        if (autoTimer) clearInterval(autoTimer);
         if (healthTimer) clearInterval(healthTimer);
         client.end(false, {}, () => {
           store.close();

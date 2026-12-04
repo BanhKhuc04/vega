@@ -1,7 +1,8 @@
 /**
  * Rules (M2, brief 0021): "when → then" in YAML (infra/pi/rules.yaml), run by the brain with no internet. A rule fires when
  * a device field changes to the value it waits for (a button's `action` fires on every press), optionally only inside a
- * time window, and switches devices. High-risk devices are never switched by a rule: they need the owner on screen.
+ * time window, or once a day at `at: "HH:MM"` (M16), and switches devices. High-risk devices are never switched by a rule:
+ * they need the owner on screen.
  */
 import { parse } from 'yaml';
 import { z } from 'zod';
@@ -15,16 +16,21 @@ export type Trigger = (typeof TRIGGERS)[number];
 
 const when = z
   .object({
-    device,
+    device: device.optional(),
     action: z.string().min(1).max(40).optional(),
     contact: z.enum(['open', 'closed']).optional(),
     presence: z.boolean().optional(),
     on: z.boolean().optional(),
     /** Local time window `HH:MM-HH:MM`, may cross midnight. */
     between: z.string().regex(new RegExp(`^${HHMM}-${HHMM}$`), 'expected "HH:MM-HH:MM"').optional(),
+    /** Once a day at this local time (M16), instead of a device. */
+    at: z.string().regex(new RegExp(`^${HHMM}$`), 'expected "HH:MM"').optional(),
   })
   .strict()
-  .refine((w) => TRIGGERS.filter((k) => w[k] !== undefined).length === 1, 'needs exactly one of action, contact, presence, on');
+  .refine((w) => {
+    const n = TRIGGERS.filter((k) => w[k] !== undefined).length;
+    return w.at !== undefined ? !w.device && !w.between && n === 0 : !!w.device && n === 1;
+  }, 'needs a device with exactly one of action, contact, presence, on; or at: "HH:MM" alone');
 const action = z.object({ device, on: z.union([z.boolean(), z.literal('toggle')]), for_min: z.number().int().min(1).max(720).optional() }).strict();
 export const rule = z.object({ name: z.string().min(1).max(80), when, then: z.union([action, z.array(action).min(1).max(8)]) }).strict();
 export type Rule = z.infer<typeof rule>;
@@ -68,6 +74,8 @@ export interface RulesDeps {
 export class Rules {
   private readonly last = new Map<string, string | boolean>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Day on which each `at` rule last fired, so it fires once even when ticks come closer than a minute. */
+  private readonly fired = new Map<Rule, string>();
 
   constructor(
     readonly rules: Rule[],
@@ -85,6 +93,18 @@ export class Rules {
     }
     const now = (this.d.now ?? Date.now)();
     for (const r of this.rules) if (r.when.device === key && r.when[field] === value && (!r.when.between || inWindow(r.when.between, now))) this.run(r);
+  }
+
+  /** Every 30 s: fires the `at` rules whose minute it is. */
+  tick(): void {
+    const d = new Date((this.d.now ?? Date.now)());
+    const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const day = d.toDateString();
+    for (const r of this.rules) {
+      if (r.when.at !== hhmm || this.fired.get(r) === day) continue;
+      this.fired.set(r, day);
+      this.run(r);
+    }
   }
 
   private run(r: Rule): void {
