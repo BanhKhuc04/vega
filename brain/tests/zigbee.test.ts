@@ -258,8 +258,8 @@ describe('a simulated Zigbee button turns the light on through the brain (0016 P
   });
 
   it('press → rule → vega set → Zigbee2MQTT set → the bulb reports ON → vega state on', async () => {
-    expect(brain.registry.get('kitchen/climate')?.tempC).toBeTypeOf('number');
-    expect(last.get(deviceTopic('hallway', 'button', 'availability'))).toBe('online');
+    await wait(() => typeof brain.registry.get('kitchen/climate')?.tempC === 'number');
+    await wait(() => last.get(deviceTopic('hallway', 'button', 'availability')) === 'online');
     sim.zigbee!.press();
     await wait(() => lightOn() === true);
     expect(last.get('zigbee2mqtt/Hallway light/set')).toBe('{"state":"ON"}');
