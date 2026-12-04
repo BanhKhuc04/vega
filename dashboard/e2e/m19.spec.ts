@@ -55,7 +55,7 @@ test('M19 Console: water the plant, a finger in the door history, unlock still w
   await page.getByLabel('Seconds').fill('7');
   await page.getByRole('button', { name: 'Water' }).click();
   // the button is an ordinary command: the virtual pump gets 7 s
-  await expect.poll(() => sets.join('\n'), { timeout: T(3000) }).toContain('vega/balcony/plant/set {"water_s":7}');
+  await expect.poll(() => sets.join('\n'), { timeout: T(3000) }).toContain('vega/balcony/plant/set {"v":1,"water_s":7}');
   await expect(page.locator('#msg')).toContainText('7', { timeout: T(3000) });
 
   await page.getByRole('button', { name: 'Unlock' }).click();

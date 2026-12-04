@@ -105,7 +105,7 @@ void test_hold_pauses_automatic_watering_only() {
   TEST_ASSERT_FALSE(p.tick(GAP + 8 * S, 10, false));
   TEST_ASSERT_FALSE(p.tick(GAP - MIN + 3 * 60 * MIN - 1, 10, false));
   TEST_ASSERT_TRUE(p.tick(GAP - MIN + 3 * 60 * MIN, 10, false));  // the pause ran out, still dry: water
-  TEST_ASSERT_FALSE(p.tick(GAP * 10, 10, false));  // that dose ended
+  TEST_ASSERT_FALSE(p.tick(GAP - MIN + 3 * 60 * MIN + 8 * S, 10, false));  // that dose ended
   p.hold(GAP * 10, 3);
   TEST_ASSERT_FALSE(p.tick(GAP * 11, 10, false));
   p.hold(GAP * 11, 0);  // 0 ends the pause
