@@ -144,7 +144,7 @@ test('M5: hold the mic, speak (Chromium fake mic), release: the brain transcribe
     await expect.poll(() => brain.registry.switches().length && brain.registry.sensors('co2').length, { timeout: 5000 }).toBe(2);
     const temp = reading('bedroom', 'temp_c');
     const mic = page.locator('#micBtn');
-    await page.waitForTimeout(500); // the boot-time check of GET /voice/stt
+    await expect(mic).toHaveAttribute('data-stt', 'server', { timeout: T(3000) }); // the boot-time check of GET /voice/stt
     const box = (await mic.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
