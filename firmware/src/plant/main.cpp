@@ -32,8 +32,7 @@ static void onSet(char*, uint8_t* payload, unsigned int len) {
     const int h = doc["hold_h"].as<int>();
     if (h < 0 || h > 24) return;
     plant.hold(millis(), h);
-    Serial.printf("[plant] VEGAS paused automatic watering for %d h
-", h);
+    Serial.printf("[plant] VEGAS paused automatic watering for %d h\n", h);
     return;
   }
   if (!doc["water_s"].is<int>()) return;
