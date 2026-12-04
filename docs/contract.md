@@ -59,7 +59,7 @@ disagree, the code wins and this page is a bug.
 | `vega/ui/scene` | brain → all displays | yes | `sceneMessage` |
 | `vega/system/health` | `infra/pi/health.sh` → brain (v8), every minute | yes | `systemHealth`: `{v, ts, services: [{name, state, health, restarts}]}` |
 | `vega/system/backup` | `infra/pi/backup.sh` → brain (v8), each run | yes | `backupState`: `{v, ts, ok, bytes?, offsite, error?}` |
-| `vega/system/presence` | brain → all (v8) | yes | `presenceState`: `{v, ts, state: "home" \| "away"}` |
+| `vega/system/presence` | brain → all (v8; M16: from OwnTracks, the Pi 3 BLE scanner `vega/home/ble/state` and room sensors, brief 0022) | yes | `presenceState`: `{v, ts, state: "home" \| "away"}` |
 | `vega/system/watch` | `infra/pi3/vega-watch.sh` on the Pi 3 → brain (v9), every minute | yes | `watchBeat`: `{v, ts}` |
 | `vega/system/pc_power` | brain → pc-agent (v11), only after the owner confirmed | **no** | `pcPower`: `{v, ts, action: "lock" \| "sleep" \| "shutdown"}`. pc-agent drops a retained message, one whose `ts` is more than 30 s off, and runs it only on Windows. Only the `brain` user can write it (ACL) |
 | `vega/system/sound` | voice agent (pc-agent) → brain (v12) | no (stream) | `soundEvent`: `{v, ts, event, score}`, `event` ∈ `smoke_alarm \| doorbell \| knock \| glass_break \| water_running \| car_horn`, `score` 0..1 |

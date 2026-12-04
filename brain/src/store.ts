@@ -102,6 +102,8 @@ export class Store {
         id INTEGER PRIMARY KEY CHECK (id = 1), device TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, acc REAL,
         ts INTEGER NOT NULL, regions TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS suggestions (key TEXT PRIMARY KEY, verdict TEXT NOT NULL, ts INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS rules (id INTEGER PRIMARY KEY AUTOINCREMENT, yaml TEXT NOT NULL, created INTEGER NOT NULL);
     `);
   }
 
@@ -158,6 +160,31 @@ export class Store {
   lastCommands(limit = 20): CommandRow[] {
     const rows = this.db.prepare('SELECT id, ts, text, origin, path, answer, tools, llm_calls FROM commands ORDER BY ts DESC, rowid DESC LIMIT ?').all(limit) as (Omit<CommandRow, 'tools' | 'llmCalls'> & { tools: string; llm_calls: number })[];
     return rows.map(({ tools, llm_calls, ...r }) => ({ ...r, tools: JSON.parse(tools) as string[], llmCalls: llm_calls }));
+  }
+
+  /** Commands the local router answered since `ts` (M16 rule suggestions: free, so a rule repeating them costs nothing). */
+  localCommandsSince(ts: number): { ts: number; text: string }[] {
+    return this.db.prepare("SELECT ts, text FROM commands WHERE path = 'local' AND origin = 'owner' AND ts >= ? ORDER BY ts").all(ts) as { ts: number; text: string }[];
+  }
+
+  /** M16: what the owner said to a rule suggestion (`offered`, `later`, `never`, `created`), by its key. */
+  setSuggestion(key: string, verdict: string, ts: number): void {
+    this.db.prepare('INSERT INTO suggestions (key, verdict, ts) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET verdict = excluded.verdict, ts = excluded.ts').run(key, verdict, ts);
+  }
+  suggestion(key: string): string | null {
+    return (this.db.prepare('SELECT verdict FROM suggestions WHERE key = ?').get(key) as { verdict: string } | undefined)?.verdict ?? null;
+  }
+  /** When the last suggestion was offered or answered; null if never. */
+  lastSuggestion(): number | null {
+    return (this.db.prepare('SELECT MAX(ts) AS ts FROM suggestions').get() as { ts: number | null }).ts;
+  }
+
+  /** Rules VEGA created when the owner pressed Create (M16), as YAML. */
+  addRule(yaml: string, ts: number): void {
+    this.db.prepare('INSERT INTO rules (yaml, created) VALUES (?, ?)').run(yaml, ts);
+  }
+  rulesYaml(): string[] {
+    return (this.db.prepare('SELECT yaml FROM rules ORDER BY id').all() as { yaml: string }[]).map((r) => r.yaml);
   }
 
   /** One web search, counted against the monthly allowance of the search provider. */
