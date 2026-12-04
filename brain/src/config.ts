@@ -73,6 +73,8 @@ export interface Config {
   fingers: Record<number, string>;
   /** Plant waterers outside (M20, PLANTS_OUTDOOR=balcony/plant,...): their automatic watering pauses when rain is coming. Default none: indoor. */
   plantsOutdoor: string[];
+  /** M21 door alarm while nobody is home: `log` (default) only writes what it would have sent, `on` sends it (0026 risk 2: a week of log first). */
+  doorAlarm: 'log' | 'on';
   /** Zigbee device book and rules, YAML (M2, brief 0021). null = no Zigbee bridge / no rules. */
   devicesFile: string | null;
   rulesFile: string | null;
@@ -324,6 +326,7 @@ export function loadConfig(env: Env = process.env): Config {
     phone: phone(env, warnings),
     home: home(env, warnings),
     fingers: fingers(env, warnings),
+    doorAlarm: env.DOOR_ALARM?.trim().toLowerCase() === 'on' ? 'on' : 'log',
     plantsOutdoor: (env.PLANTS_OUTDOOR ?? '').split(',').map((x) => x.trim()).filter((x) => /^[a-z0-9_-]+\/[a-z0-9_-]+$/.test(x)),
     homeRegions: (env.HOME_REGIONS ?? 'Nhà,Home').split(',').map((r) => r.trim()).filter(Boolean),
     devicesFile: env.DEVICES_FILE?.trim() || null,

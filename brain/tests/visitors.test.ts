@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { loadConfig } from '../src/config';
 import { Visitors, parseGuestCommand } from '../src/visitors';
 import { makeAgent } from './harness';
 
 describe('guests today (M21)', () => {
+  it('the door alarm only logs until DOOR_ALARM=on (0026 risk 2: a week of log first)', () => {
+    expect(loadConfig({}).doorAlarm).toBe('log');
+    expect(loadConfig({ DOOR_ALARM: 'on' }).doorAlarm).toBe('on');
+  });
+
   it('"có khách" until midnight, "hết khách" off; other sentences are not this', () => {
     expect(parseGuestCommand('Có khách')).toBe(true);
     expect(parseGuestCommand('vega ơi hết khách')).toBe(false);

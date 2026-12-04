@@ -254,7 +254,13 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       if (u?.type !== 'deviceEvent' || packet.retain) return;
       registry.apply(topic, payload.toString());
       store.addDeviceEvent({ ts: u.ts, device: `${u.room}/${u.deviceId}`, event: u.event, by: u.by, finger: u.finger });
-      const n = eventNotice(u, registry, cfg.fingers, cfg.lang, presence.home === false && !visitors.active(now()));
+      const guard = presence.home === false && !visitors.active(now());
+      if (guard && cfg.doorAlarm === 'log') {
+        // 0026 risk 2: a week of this log first, to see whether presence (M16) would have raised false alarms
+        const would = eventNotice(u, registry, cfg.fingers, cfg.lang, true);
+        if (would?.scene.id?.startsWith('door-alarm-')) log(`[guard] would send an urgent alarm (DOOR_ALARM=on to send): ${would.label}`);
+      }
+      const n = eventNotice(u, registry, cfg.fingers, cfg.lang, guard && cfg.doorAlarm === 'on');
       if (n) assistant!.notify(n.scene, n.label, n.speech);
       return log(`[esp] ${u.room}/${u.deviceId} ${u.event}${u.by ? ` by ${u.by}` : ''}`);
     }

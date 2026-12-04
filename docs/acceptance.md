@@ -106,7 +106,7 @@ Cần linh kiện ở 0025 mục 4.
 | Sau một ngày chạy: hỏi "hôm qua phòng ngủ nóng nhất lúc nào"; mở Console, tab Devices (M18) | Câu trả lời khớp biểu đồ 24 giờ; `ls -l` file SQLite của bộ não tăng dưới 1 MB/ngày | 0026 M18 |
 | Console, tab **Plant & door**: bấm Water 5 s, rồi Unlock (M19) | Bơm chạy 5 s; Unlock hiện thẻ Confirm trên màn VEGAS, cửa chỉ mở sau khi bấm Confirm; lịch sử cửa có dòng mới | 0026 M19 |
 | Chậu ngoài ban công: đặt `PLANTS_OUTDOOR=balcony/plant`, chờ một ngày dự báo mưa (M20) | Log `[water] ... automatic watering paused, rain ..%`; hết mưa mà đất khô thì tưới lại | 0026 M20 |
-| Chạy lại `sudo ~/vega/infra/pi3/setup.sh` (ntfy nhận ảnh); đặt `CAMERA_SEES_DOOR=1` nếu camera thấy cửa; ra khỏi nhà, nhờ người bấm nút exit (M21) | iPhone nhận tin **khẩn**, có ảnh nếu bật camera; vân tay người nhà thì tin thường có tên; nói "có khách" thì hết báo khẩn tới nửa đêm | 0026 M21 |
+| Chạy lại `sudo ~/vega/infra/pi3/setup.sh` (ntfy nhận ảnh); đặt `CAMERA_SEES_DOOR=1` nếu camera thấy cửa; một tuần đầu xem log `[guard]` không có báo nhầm, rồi đặt `DOOR_ALARM=on`; ra khỏi nhà, nhờ người bấm nút exit (M21) | iPhone nhận tin **khẩn**, có ảnh nếu bật camera; vân tay người nhà thì tin thường có tên; nói "có khách" thì hết báo khẩn tới nửa đêm | 0026 M21 |
 | Tối Chủ nhật 20:00 (M22) | Một tin trên màn và iPhone, dưới 600 ký tự, số khớp Console (Costs, Commands) | 0026 M22 |
 
 ## 9. Sau khi xong
