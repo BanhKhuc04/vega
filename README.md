@@ -27,7 +27,8 @@ khiển màn hình qua `vega/ui/scene`. Chưa có giọng nói, Telegram, Google
 | `tools/sim` | thiết bị ảo, `npm run scene`, broker MQTT chạy trong tiến trình (không cần Docker) |
 | `infra` | compose cho dev và cho Pi (Mosquitto có mật khẩu + ACL, nginx), `setup.sh` |
 | `brain` | `vega-brain` (Node 22, TypeScript): sổ thiết bị, định tuyến cục bộ, cổng LLM + provider `mock`, SQLite (nhật ký lệnh, sổ chi phí), bảo mật lệnh, bench chọn nhà cung cấp AI |
-| `pc-agent`, `firmware` | chỗ giữ chỗ cho các mốc sau (M5, M2) |
+| `pc-agent` | chỗ giữ chỗ cho các mốc sau (M5) |
+| `firmware` | ESP32 (PlatformIO): tưới cây tự động và khóa cửa vân tay, brief 0025, cách nạp ở `firmware/README.md` |
 | `docs` | hợp đồng, hướng dẫn Pi, các Decision Brief |
 
 ## Chạy thử (PC)
@@ -367,7 +368,7 @@ npm run compare                                # ảnh cạnh nhau với templat
 
 ## Tài liệu
 
-- `docs/contract.md`: topic, payload, giao thức cảnh (revision 9)
+- `docs/contract.md`: topic, payload, giao thức cảnh (revision 10)
 - `docs/security.md`: bảo mật lệnh (ai được ra lệnh, xác nhận, giới hạn tần suất, prompt injection)
 - `docs/pi-setup.md`: cài Pi
 - `docs/decisions/0002-vega-product-plan-1.0.md`: phương án sản phẩm 1.0 (9 mốc)

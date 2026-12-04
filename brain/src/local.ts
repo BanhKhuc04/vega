@@ -1,3 +1,4 @@
+import { WATER_MAX_S } from '@vega/contract';
 import { fold } from './text';
 import type { Metric, Registry } from './registry';
 import type { SceneName, ToolCall } from './tools';
@@ -24,6 +25,9 @@ const INFO: [ToolCall, string[]][] = [
   [{ name: 'look', args: {} }, ['tren ban co nhung gi', 'tren ban co gi', 'ban co gi', 'camera thay gi', 'camera dang thay gi', 'nhin ban xem', 'nhin xem', 'what s on the desk', 'whats on the desk', 'what is on the desk', 'what s on my desk', 'what do you see', 'look at the desk', 'look at my desk']],
   [{ name: 'set_home', args: {} }, ['day la nha cua toi', 'day la nha', 'nha toi o day', 'nha o day', 'dat nha o day', 'luu vi tri nha', 'set home here', 'this is home', 'home is here']],
   [{ name: 'locate', args: {} }, ['toi dang o dau', 'toi o dau', 'minh dang o dau', 'minh o dau', 'dien thoai o dau', 'dien thoai cua toi o dau', 'vi tri cua toi', 'vi tri dien thoai', 'vi tri', 'where am i', 'where is my phone', 'wheres my phone', 'my location', 'locate my phone', 'find my phone']],
+  // the door lock (brief 0025): "ai vừa mở cửa" before "mở cửa", which always asks for confirmation
+  [{ name: 'door_status', args: {} }, ['cua da khoa chua', 'cua khoa chua', 'cua co khoa khong', 'cua dang khoa khong', 'ai vua mo cua', 'ai mo cua', 'is the front door locked', 'is the door locked', 'who opened the door', 'door status']],
+  [{ name: 'unlock_door', args: {} }, ['mo khoa cua chinh', 'mo khoa cua', 'mo cua chinh', 'mo cua', 'unlock the front door', 'unlock the door', 'open the front door', 'open the door', 'unlock door']],
   [{ name: 'briefing', args: {} }, ['tom tat hom nay', 'tom tat buoi sang', 'tom tat ngay', 'morning briefing', 'daily briefing', 'briefing', 'tom tat']],
   [{ name: 'list_reminders', args: {} }, ['danh sach nhac nho', 'nhac nho cua toi', 'nhung loi nhac', 'loi nhac', 'nhac nho', 'my reminders', 'list reminders', 'list my reminders', 'reminders']],
   [{ name: 'snooze', args: {} }, ['nhac lai sau', 'hoan nhac', 'snooze']],
@@ -34,6 +38,14 @@ const INFO: [ToolCall, string[]][] = [
 const CALENDAR = ['lich lam viec', 'lich hen', 'lich trinh', 'su kien', 'lich', 'what s on', 'whats on', 'calendar', 'agenda', 'schedule', 'meetings', 'events'];
 const CANCEL_REMINDER = ['huy loi nhac', 'xoa loi nhac', 'huy nhac nho', 'xoa nhac nho', 'huy nhac', 'xoa nhac', 'cancel reminder', 'delete reminder', 'remove reminder'];
 /** Words that may trail a question that only reads ("có mail gì mới không"); never taken next to a device command. */
+/** The plant waterer (brief 0025): "độ ẩm đất" before the room humidity. */
+const PLANT_ASK = ['cay co can tuoi khong', 'cay can tuoi khong', 'can tuoi cay khong', 'dat co kho khong', 'dat kho chua', 'do am dat', 'does the plant need water', 'is the soil dry', 'soil moisture'];
+const WATER = ['tuoi nuoc cho cay', 'tuoi cay', 'water the plants', 'water the plant', 'water plants', 'water plant'];
+/** Enrol / delete a finger of the door lock: local only, and the device still waits for the button inside. */
+const FINGER: [('enroll' | 'delete'), string[]][] = [
+  ['enroll', ['dang ky van tay', 'them van tay', 'enroll fingerprint', 'enroll finger', 'add fingerprint']],
+  ['delete', ['xoa van tay', 'delete fingerprint', 'delete finger', 'remove fingerprint']],
+];
 const INFO_TAIL = ['moi khong', 'chua doc', 'khong', 'moi', 'nao', 'ra sao', 'sao', 'for me', 'my', 'any', 'do i have', 'have', 'i'];
 
 const METRICS: [Metric, string[]][] = [
@@ -132,6 +144,23 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
         calls.push(call);
         understood = info = true;
       }
+    }
+    if (c.take(PLANT_ASK)) {
+      calls.push({ name: 'plant_status', args: {} });
+      understood = info = true;
+    } else if (c.take(WATER)) {
+      // "tưới cây 15 giây"
+      const s = c.takeRe(/ (?:trong |for )?(\d{1,3}) (giay|s|seconds|second|secs|sec) /);
+      if (s && (Number(s[1]) < 1 || Number(s[1]) > WATER_MAX_S)) return null;
+      calls.push({ name: 'water_plant', args: { ...(s && { seconds: Number(s[1]) }) } });
+      understood = true;
+    }
+    for (const [op, phrases] of FINGER) {
+      if (!c.take(phrases)) continue;
+      const n = c.takeRe(/ (?:so |number )?(\d{1,3}) /);
+      if (!n || Number(n[1]) < 1 || Number(n[1]) > 127) return null;
+      calls.push({ name: 'finger', args: { op, id: Number(n[1]) } });
+      understood = true;
     }
     if (c.take(CALENDAR)) {
       const day = c.take(['tiep theo', 'sap toi', 'next']) ? 'next' : c.take(['ngay mai', 'mai', 'tomorrow']) ? 'tomorrow' : (c.take(['hom nay', 'today']), 'today');

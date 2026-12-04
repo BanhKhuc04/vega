@@ -1,8 +1,11 @@
-import { METRICS, label } from './registry';
+import { WATER_MAX_S } from '@vega/contract';
+import { METRICS, label, plants } from './registry';
 import type { Metric, Registry } from './registry';
 import type { ToolSpec } from './llm';
 
 export type ToolName = ToolCall['name'];
+/** Seconds of one watering when the owner names none, like the plant's own automatic dose (brief 0025). */
+export const WATER_DEFAULT_S = 8;
 export const SCENE_NAMES = ['sleep', 'focus'] as const;
 export type SceneName = (typeof SCENE_NAMES)[number];
 
@@ -33,7 +36,13 @@ export type ToolCall =
   | { name: 'recall'; args: { id: number } }
   | { name: 'forget'; args: { id?: number; query?: string } }
   | { name: 'forget_all'; args: Record<string, never> }
-  | { name: 'memory_level'; args: { id: number; level: 'normal' | 'private' } };
+  | { name: 'memory_level'; args: { id: number; level: 'normal' | 'private' } }
+  // the plant waterer and the door lock (brief 0025): the door tools are local commands only, never offered to an AI
+  | { name: 'plant_status'; args: Record<string, never> }
+  | { name: 'water_plant'; args: { device?: string; seconds?: number } }
+  | { name: 'door_status'; args: Record<string, never> }
+  | { name: 'unlock_door'; args: Record<string, never> }
+  | { name: 'finger'; args: { op: 'enroll' | 'delete'; id: number } };
 
 /** Tools about the memory: their turns never enter the conversation history sent to an AI (they may show private items). */
 export const MEMORY_TOOLS: ReadonlySet<ToolName> = new Set(['remember', 'memory_list', 'recall', 'forget', 'forget_all', 'memory_level']);
@@ -42,13 +51,13 @@ export const MEMORY_TOOLS: ReadonlySet<ToolName> = new Set(['remember', 'memory_
  * whereabouts (locate) or outside content (mail, calendar, CI commit messages, the briefing that holds them). In the
  * history they would reach the AI unwrapped, as its own earlier answer, with physical tools still offered.
  */
-export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'locate', 'set_home', 'mail_list', 'calendar_list', 'list_reminders', 'briefing', 'ci_status', 'ci_explain', 'look']);
+export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'locate', 'set_home', 'mail_list', 'calendar_list', 'list_reminders', 'briefing', 'ci_status', 'ci_explain', 'look', 'door_status']);
 
 /**
  * Tools that act: on the physical world (devices, scenes; a Focus holds notifications) or on the owner's reminders.
  * They only run on a direct command from the owner, never with outside content (mail, calendar, logs) in play.
  */
-export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level']);
+export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level', 'water_plant', 'unlock_door', 'finger']);
 
 /** "2026-11-19T15:30" (local) or an ISO time with offset -> ms; NaN if neither. */
 export function parseWhen(s: string): number {
@@ -74,6 +83,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
   });
   const sensorRooms = [...new Set(METRICS.flatMap((m) => reg.sensors(m).map((d) => d.room)))];
   const switches = reg.switches();
+  const plantList = plants(reg);
   const specs: ToolSpec[] = [
     fn('list_devices', 'List the devices in the home with their room, state and whether they are online.'),
     fn('system_status', 'Overall status of VEGAS: the Pi (temperature, CPU, RAM, uptime), devices online, CI, AI budget today.'),
@@ -82,6 +92,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
       ...(sensorRooms.length && { room: { type: 'string', enum: sensorRooms } }),
     }, ['metric']),
   ];
+  if (plantList.length) specs.push(fn('plant_status', 'Soil moisture of the plants (%), whether one is being watered right now, and whether the water tank is empty.'));
   if (opts.ciRepos?.length) {
     specs.push(
       fn('ci_status', 'State of the GitHub Actions builds of the watched repositories (which workflows fail, with commit).'),
@@ -121,6 +132,14 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
         }, ['device', 'on']),
       );
     }
+    if (plantList.length) {
+      specs.push(
+        fn('water_plant', `Water a plant now. The plant also waters itself when its soil is dry. Plants: ${plantList.map((d) => `${d.key} (${label(d)})`).join(', ')}.`, {
+          device: { type: 'string', enum: plantList.map((d) => d.key) },
+          seconds: { type: 'integer', description: `Seconds of pumping, 1-${WATER_MAX_S} (default ${WATER_DEFAULT_S}).` },
+        }),
+      );
+    }
     specs.push(
       fn('run_scene', 'Run a home scene: sleep (lights off, sleep screen) or focus (focus timer that holds notifications).', { name: { type: 'string', enum: [...SCENE_NAMES] }, minutes: { type: 'integer', description: 'Focus length, 1-180 (default 25).' } }, ['name']),
     );
@@ -152,7 +171,12 @@ export function parseToolCall(name: string, argsJson: string, reg: Registry, ciR
     case 'list_reminders':
     case 'snooze':
     case 'focus_stop':
+    case 'plant_status':
       return { ok: true, call: { name, args: {} } };
+    case 'water_plant':
+      if (a.device !== undefined && (typeof a.device !== 'string' || !plants(reg).some((d) => d.key === a.device))) return { ok: false, error: 'unknown plant' };
+      if (a.seconds !== undefined && (!Number.isInteger(a.seconds) || (a.seconds as number) < 1 || (a.seconds as number) > WATER_MAX_S)) return { ok: false, error: `seconds must be 1-${WATER_MAX_S}` };
+      return { ok: true, call: { name, args: { ...(typeof a.device === 'string' && { device: a.device }), ...(typeof a.seconds === 'number' && { seconds: a.seconds }) } } };
     case 'web_search':
       if (typeof a.query !== 'string' || !a.query.trim() || a.query.length > 300) return { ok: false, error: 'query must be 1-300 characters' };
       return { ok: true, call: { name, args: { query: a.query.trim() } } };
@@ -213,6 +237,8 @@ export function chipLabel(c: ToolCall): string {
     : c.name === 'add_reminder' ? hhmm(c.args.at)
     : c.name === 'cancel_reminder' ? `#${c.args.id}`
     : c.name === 'web_search' ? c.args.query
+    : c.name === 'water_plant' ? `${c.args.device ?? ''} ${c.args.seconds ?? WATER_DEFAULT_S}s`.trim()
+    : c.name === 'finger' ? `${c.args.op} #${c.args.id}`
     : '';
   return `${c.name}${arg ? ` ${arg}` : ''}`.slice(0, 40);
 }

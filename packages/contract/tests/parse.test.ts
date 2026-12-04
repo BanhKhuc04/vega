@@ -11,6 +11,17 @@ describe('parseMessage: valid input', () => {
     });
     expect(p('vega/bedroom/radar/state', { v: 1, presence: true })).toEqual({ type: 'state', room: 'bedroom', deviceId: 'radar', presence: true, ts: NOW });
   });
+  it('plant waterer and door lock state, device events (v10)', () => {
+    expect(p('vega/balcony/plant/state', { v: 1, soil_pct: 34, watering: false, tank_empty: true })).toEqual({ type: 'state', room: 'balcony', deviceId: 'plant', soilPct: 34, watering: false, tankEmpty: true, ts: NOW });
+    expect(p('vega/entry/door/state', { v: 1, locked: true, lockout: false })).toEqual({ type: 'state', room: 'entry', deviceId: 'door', locked: true, lockout: false, ts: NOW });
+    expect(p('vega/entry/door/event', { v: 1, ts: '2026-11-18T08:59:00Z', event: 'unlock', by: 'finger', finger: 3 })).toEqual({
+      type: 'deviceEvent', room: 'entry', deviceId: 'door', event: 'unlock', by: 'finger', finger: 3, tries: null, ts: Date.parse('2026-11-18T08:59:00Z'),
+    });
+    expect(p('vega/entry/door/event', { v: 1, event: 'lockout', tries: 5 })).toMatchObject({ event: 'lockout', tries: 5, by: null, ts: NOW });
+    expect(p('vega/entry/door/event', { v: 1, event: 'open_sesame' })).toBeNull();
+    expect(p('vega/entry/door/event', { v: 1, event: 'unlock', finger: 128 })).toBeNull();
+    expect(p('vega/entry/door/set', { v: 1, unlock: true })).toBeNull(); // device-bound
+  });
   it('availability / meta / core', () => {
     expect(p('vega/bedroom/sensor/availability', 'offline')).toEqual({ type: 'availability', room: 'bedroom', deviceId: 'sensor', online: false });
     expect(p('vega/desk/core/meta', { v: 1, kind: 'esp32-s3', room_name: 'Desk' })).toEqual({ type: 'meta', room: 'desk', deviceId: 'core', kind: 'esp32-s3', roomName: 'Desk', name: null, aliases: [], risk: null });

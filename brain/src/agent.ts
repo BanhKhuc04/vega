@@ -11,10 +11,11 @@ import type { ChatMessage, ChatOptions, ChatRequest, ChatResponse } from './llm'
 import { routeLocal } from './local';
 import { parseMemoryCommand } from './memory';
 import type { Aliases, Memory } from './memory';
+import { PENDING, espTool } from './esp';
 import { research } from './research';
 import { WebSearch, hostOf } from './search';
 import { parseReminder } from './remind';
-import { label, needsConfirm, roomLabel } from './registry';
+import { doors, label, needsConfirm, roomLabel } from './registry';
 import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
@@ -229,7 +230,7 @@ export class Agent {
     }
     if (run.pending.length) {
       const what = run.pending
-        .map((c) => (c.name === 'set_device' ? `turn ${c.args.on ? 'on' : 'off'} ${label(this.deps.registry.get(c.args.device)!)}` : c.name === 'remember' ? `remember "${clip(c.args.text, 120)}"` : c.name === 'forget_all' ? 'forget everything VEGA remembers' : c.name === 'forget' ? `forget #${c.args.id} "${clip(this.deps.memory?.find(c.args)?.text ?? '', 100)}"` : chipLabel(c)))
+        .map((c) => (c.name === 'set_device' ? `turn ${c.args.on ? 'on' : 'off'} ${label(this.deps.registry.get(c.args.device)!)}` : c.name === 'unlock_door' ? `unlock ${label(doors(this.deps.registry)[0]!)}` : c.name === 'remember' ? `remember "${clip(c.args.text, 120)}"` : c.name === 'forget_all' ? 'forget everything VEGA remembers' : c.name === 'forget' ? `forget #${c.args.id} "${clip(this.deps.memory?.find(c.args)?.text ?? '', 100)}"` : chipLabel(c)))
         .join(', ');
       this.pending = { calls: run.pending, expires: now + config.confirmTtlS * 1000 };
       run.screen = {
@@ -644,6 +645,15 @@ export class Agent {
         }
         bus.setDevice(d.room, d.id, c.args.on);
         return { ok: true, text: `${label(d)} ${c.args.on ? 'on' : 'off'}` };
+      }
+      case 'plant_status':
+      case 'water_plant':
+      case 'door_status':
+      case 'unlock_door':
+      case 'finger': {
+        const r = espTool(c, { reg, bus, fingers: config.fingers, lang: run.lang, confirmed: run.confirmed });
+        if (r.data === PENDING) run.pending.push(c);
+        return r;
       }
       case 'run_scene': {
         if (c.args.name === 'sleep') {

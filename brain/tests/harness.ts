@@ -14,6 +14,7 @@ export function recordingBus() {
   const scenes: SceneMessage[] = [];
   const results: { id: string; text: string; speak?: string; sources?: { n: number; title: string; url: string }[] }[] = [];
   const sets: { device: string; on: boolean }[] = [];
+  const sent: Record<string, unknown>[] = [];
   const usage: Parameters<Bus['usage']>[0][] = [];
   const ci: { repo: string; failed: number }[] = [];
   const said: string[] = [];
@@ -28,6 +29,7 @@ export function recordingBus() {
     },
     result: (id, text, extra) => results.push({ id, text, ...extra }),
     setDevice: (room, id, on) => sets.push({ device: `${room}/${id}`, on }),
+    send: (room, id, cmd) => sent.push({ device: `${room}/${id}`, ...cmd }),
     usage: (u) => usage.push(u),
     ci: (repo, failed) => ci.push({ repo, failed }),
     pi: () => {},
@@ -37,7 +39,7 @@ export function recordingBus() {
     presence: (home) => presence.push(home),
   };
   const thinks = () => scenes.filter((s): s is Extract<SceneMessage, { scene: 'think' }> => s.scene === 'think');
-  return { bus, scenes, results, sets, thinks, usage, ci, said, next, camera, presence };
+  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence };
 }
 
 export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps> } = {}) {

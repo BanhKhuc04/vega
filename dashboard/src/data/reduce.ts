@@ -63,6 +63,7 @@ export function applyUpdate(s: Snapshot, u: Update): Snapshot {
     case 'commandResult':
     case 'voiceCommand':
     case 'announce':
+    case 'deviceEvent': // the dashboard does not subscribe to device events (brief 0025)
     case 'scene':
     case 'sceneInvalid':
       return s;

@@ -1,4 +1,4 @@
-# VEGAS contract, revision 9
+# VEGAS contract, revision 10
 
 Source of truth: `packages/contract` (TypeScript + zod). This page is its human-readable form. If the two ever
 disagree, the code wins and this page is a bug.
@@ -16,8 +16,10 @@ disagree, the code wins and this page is a bug.
   reads OwnTracks locations on `owntracks/<user>/<device>`; the `locate` scene's `target` gains `lat`, `lon`, `accuracyM`.
   Additive.
 - Revision **9** (M10) = new retained topic `vega/system/watch`, the heartbeat of the Pi 3 watchdog. Additive.
+- Revision **10** (brief 0025) = `meta.kind` gains `esp32`; `state` gains `soil_pct`, `watering`, `tank_empty`, `locked`,
+  `lockout`; `set` payloads of the plant waterer and the door lock; new topic `vega/<room>/<device_id>/event`. Additive.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 9` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 10` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
@@ -39,7 +41,8 @@ disagree, the code wins and this page is a bug.
 | `vega/<room>/<device_id>/state` | device → all | yes | `deviceState` |
 | `vega/<room>/<device_id>/meta` | device → all | yes | `deviceMeta` |
 | `vega/<room>/<device_id>/availability` | device → all (+ Last Will) | yes | `online` \| `offline` |
-| `vega/<room>/<device_id>/set` | brain/UI → device | no | `relaySet` (relays) |
+| `vega/<room>/<device_id>/set` | brain → device (only the brain may write it, ACL) | no | `relaySet` (relays), `plantSet`, `doorSet` (v10) |
+| `vega/<room>/<device_id>/event` | device → brain (v10) | no | `deviceEvent`: something that happened (a door unlocked, a tank ran dry) |
 | `vega/desk/core/state` | desk core, voice agent (pc-agent) → all | yes | `coreState` |
 | `vega/desk/camera/state` | brain → all (v6) | yes | `cameraState` |
 | `vega/system/events` | brain, CI watcher → all | no (stream) | `systemEvent` (by `type`) |
@@ -70,7 +73,7 @@ Ranges: `temp_c` -50…150, `humidity` 0…100, `co2_ppm` 0…100000. The Idle s
 (`bedroom` by default, `VEGA_ROOM` to change); other rooms only count towards the mesh.
 
 **`meta`**: `{ "v": 1, "kind": "esp8266", "room_name": "Living room", "name": "light", "aliases": ["đèn", "light"], "risk": "low" }`.
-`kind` is one of `esp8266`, `esp32-s3`, `orangepi`, `pi`, `other`. Everything else is optional:
+`kind` is one of `esp8266`, `esp32` (v10), `esp32-s3`, `orangepi`, `pi`, `other`. Everything else is optional:
 
 | Field | Meaning |
 |---|---|
@@ -84,6 +87,20 @@ A device is switchable for the brain once its `state` has reported `on`; it is a
 online/total devices and an `offline` message lowers the count immediately.
 
 **`set`** (relays): `{ "v": 1, "on": true }`.
+
+### The plant waterer and the door lock (v10, brief 0025)
+
+Neither reports `on`, so no scene, "turn everything off" or automation rule ever switches them.
+
+| | Plant waterer (`firmware/src/plant`) | Door lock (`firmware/src/door`) |
+|---|---|---|
+| `state` | `{ "v": 1, "soil_pct": 34, "watering": false, "tank_empty": false }`; `soil_pct` 0…100, left out while the sensor reads nonsense; `tank_empty` only with a float switch | `{ "v": 1, "locked": true, "lockout": false }`; `lockout` = fingers ignored for 60 s after 5 failed tries |
+| `set` | `plantSet`: `{ "v": 1, "water_s": 8 }`, whole seconds 0…30, `0` stops. The device also caps every run at 30 s and 120 s a day, and never pumps from an empty tank | `doorSet`, one action per message: `{ "v": 1, "unlock": true }` (open 5 s), `{ "v": 1, "enroll": 3 }`, `{ "v": 1, "delete": 3 }` (finger 1…127; runs only once the enrol button inside is pressed within 30 s) |
+| `event` | `{ "v": 1, "event": "tank_empty" }` | `{ "v": 1, "ts": "…", "event": "unlock", "by": "finger", "finger": 3 }` (`by` ∈ `finger | button | remote`), `{ "event": "lockout", "tries": 5 }`, `{ "event": "enrolled" | "enroll_failed" | "deleted", "finger": 3 }` |
+
+`event` carries `ts` once the device has the time from NTP; a device keeps up to 8 events while offline and sends them on
+reconnect. The brain unlocks only after the owner confirmed on screen (the `alert` scene with `confirm`), whatever `risk`
+the device declares.
 
 **`vega/desk/core/state`**: `{ "v": 1, "state": "listening", "mic": "on" }`, `state` ∈ `idle | listening | thinking | speaking | alert | sleep`.
 `mic` (optional, v5) ∈ `on | off | missing`: the voice agent's microphone (`off` = closed by the owner's hotkey, `missing` =
@@ -210,7 +227,8 @@ The camera feed (`vision`) shows a real photo when the scene carries `frame` (M7
 
 | Bộ não nghe | Bộ não gửi |
 |---|---|
-| `vega/+/+/meta`, `vega/+/+/state`, `vega/+/+/availability` (dựng sổ thiết bị) | `vega/<room>/<id>/set` (relay) |
+| `vega/+/+/meta`, `vega/+/+/state`, `vega/+/+/availability` (dựng sổ thiết bị) | `vega/<room>/<id>/set` (relay; tưới cây, mở cửa sau khi xác nhận, đăng ký vân tay: v10) |
+| `vega/+/+/event` (v10: cửa mở bằng vân tay, khóa tạm, bình nước cạn → đọc to, cảnh `alert`, điện thoại khi vắng nhà) | |
 | `vega/system/command` (lệnh của chủ nhân) | `vega/ui/scene` (retained): cảnh `think` cho từng bước, rồi câu trả lời |
 | | `vega/system/events/command_result` (retained): câu trả lời đầy đủ, cùng `id` với lệnh |
 | | `vega/system/events/llm_usage` (retained): tổng chi phí AI hôm nay, sau mỗi lượt gọi |

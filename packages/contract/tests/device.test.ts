@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availability, coreState, deviceMeta, deviceState, relaySet } from '../src';
+import { availability, coreState, deviceMeta, deviceState, doorSet, plantSet, relaySet } from '../src';
 
 const ok = (schema: { safeParse: (x: unknown) => { success: boolean } }, v: unknown) => schema.safeParse(v).success;
 
@@ -51,6 +51,23 @@ describe('availability', () => {
   });
   it.each(['', 'maybe', '{"v":1}'])('rejects %j', (v) => expect(availability.safeParse(v).success).toBe(false));
   it('rejects non-strings', () => expect(availability.safeParse(1).success).toBe(false));
+});
+
+describe('plant waterer and door lock (v10)', () => {
+  it('state fields count as readings', () => {
+    expect(ok(deviceState, { v: 1, soil_pct: 0 })).toBe(true);
+    expect(ok(deviceState, { v: 1, locked: false })).toBe(true);
+    expect(ok(deviceState, { v: 1, soil_pct: 101 })).toBe(false);
+    expect(ok(deviceMeta, { v: 1, kind: 'esp32' })).toBe(true);
+  });
+  it('plantSet waters 0-30 whole seconds', () => {
+    for (const s of [0, 8, 30]) expect(ok(plantSet, { v: 1, water_s: s })).toBe(true);
+    for (const s of [-1, 31, 2.5, '8']) expect(ok(plantSet, { v: 1, water_s: s })).toBe(false);
+  });
+  it('doorSet: unlock, enroll or delete a finger 1-127', () => {
+    for (const m of [{ unlock: true }, { enroll: 1 }, { delete: 127 }]) expect(ok(doorSet, { v: 1, ...m })).toBe(true);
+    for (const m of [{ unlock: false }, { enroll: 0 }, { delete: 128 }, {}]) expect(ok(doorSet, { v: 1, ...m })).toBe(false);
+  });
 });
 
 describe('relaySet / coreState', () => {
