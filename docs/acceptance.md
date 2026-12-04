@@ -1,6 +1,6 @@
 # Ngày nghiệm thu: kiểm trên máy thật (M17, brief 0026)
 
-Mọi mốc từ P3.1 tới M16 và hai mạch ESP32 mới qua CI. Trang này là danh sách kiểm cho ngày Pi về, làm **theo thứ tự**, vì mốc sau
+Mọi mốc từ P3.1 tới M23 (brief 0026) và hai mạch ESP32 mới qua CI. Trang này là danh sách kiểm cho ngày Pi về, làm **theo thứ tự**, vì mốc sau
 cần mốc trước. Mỗi dòng có: việc làm, kết quả mong đợi, và brief để ghi số đo. Đánh dấu `[x]` ngay trong file này khi đạt.
 
 Phần tự động: `infra/acceptance.sh` in PASS, FAIL hoặc SKIP cho từng việc nó kiểm được (service, RAM, MQTT, DNS, đĩa). SKIP là mốc
@@ -97,8 +97,19 @@ Cần linh kiện ở 0025 mục 4.
 | Đăng ký vân tay, mở cửa bằng vân tay | Chốt nhả, VEGAS đọc tên người mở | 0025 |
 | Sai vân tay nhiều lần | Khoá tạm, VEGAS báo | 0025 |
 | Tắt Pi 4 | Vân tay và nút exit vẫn mở được cửa (chậm tối đa ~3 giây lúc mạch thử nối lại MQTT) | 0025 |
+| Nạp lần đầu có `OTA_PASS`, lần sau `firmware/flash-ota.sh plant` (M23) | Nạp được qua Wi-Fi; sai mật khẩu thì bị từ chối; đang tưới thì script hết giờ chờ | 0026 M23 |
 
-## 8. Sau khi xong
+## 8. Lộ trình 0026 trên máy thật (M18–M22)
+
+| Việc | Mong đợi | Ghi vào |
+|---|---|---|
+| Sau một ngày chạy: hỏi "hôm qua phòng ngủ nóng nhất lúc nào"; mở Console, tab Devices (M18) | Câu trả lời khớp biểu đồ 24 giờ; `ls -l` file SQLite của bộ não tăng dưới 1 MB/ngày | 0026 M18 |
+| Console, tab **Plant & door**: bấm Water 5 s, rồi Unlock (M19) | Bơm chạy 5 s; Unlock hiện thẻ Confirm trên màn VEGAS, cửa chỉ mở sau khi bấm Confirm; lịch sử cửa có dòng mới | 0026 M19 |
+| Chậu ngoài ban công: đặt `PLANTS_OUTDOOR=balcony/plant`, chờ một ngày dự báo mưa (M20) | Log `[water] ... automatic watering paused, rain ..%`; hết mưa mà đất khô thì tưới lại | 0026 M20 |
+| Chạy lại `sudo ~/vega/infra/pi3/setup.sh` (ntfy nhận ảnh); đặt `CAMERA_SEES_DOOR=1` nếu camera thấy cửa; ra khỏi nhà, nhờ người bấm nút exit (M21) | iPhone nhận tin **khẩn**, có ảnh nếu bật camera; vân tay người nhà thì tin thường có tên; nói "có khách" thì hết báo khẩn tới nửa đêm | 0026 M21 |
+| Tối Chủ nhật 20:00 (M22) | Một tin trên màn và iPhone, dưới 600 ký tự, số khớp Console (Costs, Commands) | 0026 M22 |
+
+## 9. Sau khi xong
 
 - Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.
 - Mỗi brief đã ghi số đo: đổi dòng **Trạng thái** thành "Đã nghiệm thu (ngày)".
