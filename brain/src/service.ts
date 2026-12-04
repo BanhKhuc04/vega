@@ -173,7 +173,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     queue = done.catch((e: unknown) => log(`[brain] command ${id} failed: ${(e as Error).stack ?? e}`));
     return done.then((a) => ({ id, answer: a ?? store.lastCommands(20).find((c) => c.id === id)?.answer ?? '' }));
   };
-  const api = { config: cfg, store, registry, health, locator, memory, command: runCommand, ...(opts.now && { now: opts.now }) };
+  const api = { config: cfg, store, registry, health, locator, memory, visitors, command: runCommand, ...(opts.now && { now: opts.now }) };
   const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), frames: vision.frames, api, ...(opts.now && { now: opts.now }) }) : null;
   // plugged / unplugged, for the CAM OFF chip (D9)
   let camPresent: boolean | null = null;

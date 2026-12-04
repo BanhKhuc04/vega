@@ -14,6 +14,7 @@ import { fold } from './text';
 import { doors, plants } from './registry';
 import type { Device, Registry } from './registry';
 import { dayOf } from './store';
+import type { Visitors } from './visitors';
 import type { Store } from './store';
 
 const MAX_BODY = 4096;
@@ -26,6 +27,8 @@ export interface ApiDeps {
   locator: Locator | null;
   /** What VEGA remembers (M9): the Console lists it; changes go through `command` like any other. */
   memory?: Memory | null;
+  /** Guest mode (M21): the Console shows it; the button sends "có khách" / "hết khách" through `command`. */
+  visitors?: Visitors | null;
   /** Runs a command as the owner (the Console's two actions: cancel a reminder, switch a device) and returns the answer. */
   command(text: string): Promise<{ id: string; answer: string }>;
   now?: () => number;
@@ -143,6 +146,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
           events: d.store.deviceEvents(x.key, 20).map((e) => ({ ts: e.ts, event: e.event, by: e.by, finger: e.finger, who: who(e.finger) })),
         })),
         fingers: d.config.fingers,
+        guests: d.visitors?.active(now) ?? false,
       });
     }
     case 'GET /api/reminders':
