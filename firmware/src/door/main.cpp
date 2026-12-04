@@ -6,6 +6,9 @@
 
 #include "door_logic.h"
 #include "secrets.h"
+#ifndef OTA_PASS
+#define OTA_PASS ""  // a secrets.h from before M23: no firmware over Wi-Fi
+#endif
 #include "vega_net.h"
 
 // --- this device (wiring: docs/decisions/0025-esp-plant-fingerprint.md, section 5) ---
@@ -158,6 +161,7 @@ void setup() {
   finger.begin(57600);
   sensorOk = finger.verifyPassword();
   Serial.printf("[door] fingerprint sensor %s\n", sensorOk ? "found" : "NOT found: check wiring (TX->GPIO16, RX->GPIO17)");
+  net.ota(OTA_PASS, [] { return door.open(); });  // M23
   net.begin(onSet);
 }
 

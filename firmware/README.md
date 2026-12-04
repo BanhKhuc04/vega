@@ -31,6 +31,20 @@ chỉnh là hằng số ở đầu `main.cpp`.
 5. Log ở 115200 baud phải có `[net] mqtt connected as vega-balcony-plant` (hoặc `vega-entry-door`). Trên PC, `npm run vega`
    với `MQTT_URL` trỏ tới Pi, hoặc xem Console, sẽ thấy thiết bị online.
 
+## Nạp qua Wi-Fi (OTA, M23)
+
+Mạch đã lắp vào hộp thì không cần mở hộp cắm USB nữa.
+1. Đặt `OTA_PASS` trong `include/secrets.h`: một mật khẩu dài, ngẫu nhiên, riêng cho OTA (không dùng lại mật khẩu Wi-Fi hay MQTT).
+   Để `""` thì mạch không nhận nạp qua Wi-Fi.
+2. Nạp **lần đầu bằng USB** như trên. Log có `[ota] ready as vega-plant.local:3232` (hoặc `vega-door`).
+3. Các lần sau, từ PC trong mạng nhà: `firmware/flash-ota.sh plant` (hoặc `door`; thêm địa chỉ IP nếu `.local` không phân giải được).
+   Script build lại bằng `secrets.h` của bạn rồi gửi qua cổng 3232.
+
+Mạch từ chối khi sai mật khẩu, và không nhận bản nạp khi đang tưới hoặc cửa đang mở (script báo hết giờ chờ, thử lại sau một
+phút). Trong lúc nạp (khoảng 20 giây) mạch không quét vân tay; khoá vẫn đóng, bơm vẫn tắt. Cổng 3232 chỉ mở trong mạng nhà:
+không chuyển tiếp cổng ra Internet. Từ xa thì qua Tailscale tới một máy trong nhà rồi chạy script từ đó.
+Không nạp file `.bin` do CI build: file đó dùng `secrets.example.h`, mạch sẽ mất Wi-Fi và phải cắm USB lại.
+
 Thử trên bàn không cần Pi: `npm run broker` trên PC, `MQTT_HOST` là IP của PC, `MQTT_USER ""`, `MQTT_PASS ""`.
 
 ## Hiệu chỉnh cảm biến độ ẩm (bắt buộc)

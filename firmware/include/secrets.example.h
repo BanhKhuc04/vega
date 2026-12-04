@@ -9,3 +9,5 @@
 // user `device` and MQTT_DEVICE_PASS from infra/pi/.env; "" and "" for the dev broker (npm run broker)
 #define MQTT_USER "device"
 #define MQTT_PASS "change-me"
+// firmware over Wi-Fi (M23, firmware/flash-ota.sh): a long random password of its own, "" = USB only
+#define OTA_PASS ""
