@@ -40,3 +40,7 @@ user agent
 topic write vega/system/command
 topic write vega/desk/core/state
 topic read vega/system/events/command_result
+
+# the Pi 3 presence scanner (P3.3, brief 0024 B3): is the owner's iPhone home, nothing else
+user ble
+topic write vega/home/ble/#
