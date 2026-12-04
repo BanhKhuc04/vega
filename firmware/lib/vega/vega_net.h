@@ -6,6 +6,8 @@
 #include <PubSubClient.h>
 #include <WiFi.h>
 
+#include "ota_logic.h"
+
 struct VegaConfig {
   const char* ssid;
   const char* wifiPass;
@@ -24,6 +26,7 @@ class VegaNet {
   // Starts Wi-Fi and NTP; `onSet` receives messages on the device's own `set` topic.
   void begin(MQTT_CALLBACK_SIGNATURE);
   // Call every loop: reconnects with back-off (5 s doubling to 60 s), then serves MQTT. True while connected.
+  // A firmware that came over Wi-Fi is kept after 2 min on MQTT; never there in 10 min, the old one boots (0027 R1).
   bool loop();
   // Firmware over Wi-Fi (M23): ArduinoOTA on port 3232 with this password; "" = no OTA. While `busy()` (watering, the
   // door open) uploads are not served, so they time out on the PC. Call before begin().
@@ -38,6 +41,7 @@ class VegaNet {
   void event(const char* fields);
 
  private:
+  bool serve();
   String topic(const char* leaf) const;
   VegaConfig c_;
   WiFiClient wifi_;
@@ -47,6 +51,8 @@ class VegaNet {
   const char* otaPass_ = "";
   bool (*otaBusy_)() = nullptr;
   bool otaStarted_ = false;
+  bool pending_ = false;  // running a new firmware the bootloader will roll back unless we keep it
+  vega::OtaCheck check_{120000, 600000};
   String queue_[8];
   uint8_t queued_ = 0;
 };

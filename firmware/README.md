@@ -45,6 +45,11 @@ phút). Trong lúc nạp (khoảng 20 giây) mạch không quét vân tay; khoá
 không chuyển tiếp cổng ra Internet. Từ xa thì qua Tailscale tới một máy trong nhà rồi chạy script từ đó.
 Không nạp file `.bin` do CI build: file đó dùng `secrets.example.h`, mạch sẽ mất Wi-Fi và phải cắm USB lại.
 
+Tự quay về bản cũ (brief 0027 R1): sau khi nạp qua Wi-Fi, log có `[ota] running app0 (hoặc app1), new: ...`. Bản mới chỉ được giữ khi đã
+vào MQTT liền 2 phút (`[ota] new firmware kept`). Không vào được trong 10 phút, hoặc bản mới treo rồi khởi động lại, thì mạch
+tự về bản trước. Việc này cần bootloader có hỗ trợ rollback. Bootloader dựng sẵn của Arduino chưa chắc đã có: nếu log không bao
+giờ hiện chữ `new:`, nghĩa là bootloader không hỗ trợ. Khi đó bản lỗi vẫn phải cắm USB để nạp lại.
+
 Thử trên bàn không cần Pi: `npm run broker` trên PC, `MQTT_HOST` là IP của PC, `MQTT_USER ""`, `MQTT_PASS ""`.
 
 ## Hiệu chỉnh cảm biến độ ẩm (bắt buộc)
