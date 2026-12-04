@@ -172,11 +172,15 @@ describe('tools', () => {
   const reg = simRegistry();
   it('are generated from the registry', () => {
     const specs = toolSpecs(reg);
-    expect(specs.map((s) => s.function.name)).toEqual(['list_devices', 'system_status', 'get_sensor', 'set_device', 'run_scene']);
+    expect(specs.map((s) => s.function.name)).toEqual(['list_devices', 'system_status', 'get_sensor', 'set_device', 'run_scene', 'pc_power']);
     const set = specs.find((s) => s.function.name === 'set_device')!.function.parameters as { properties: { device: { enum: string[] } } };
     expect(set.properties.device.enum).toEqual(['kitchen/plug', 'livingroom/light']);
     expect(toolSpecs(reg, { physical: false }).map((s) => s.function.name)).toEqual(['list_devices', 'system_status', 'get_sensor']);
     expect(toolSpecs(reg, { physical: false, ciRepos: ['me/vega'] }).map((s) => s.function.name)).toEqual(['list_devices', 'system_status', 'get_sensor', 'ci_status', 'ci_explain']);
+    // write actions (M14) only with a direct command of the owner
+    const personal = { google: true, weather: false };
+    expect(toolSpecs(reg, { ciRepos: ['me/vega'], personal }).map((s) => s.function.name).filter((n) => /^(calendar_add|calendar_move|ci_rerun|pc_power)$/.test(n))).toEqual(['calendar_add', 'calendar_move', 'ci_rerun', 'pc_power']);
+    expect(toolSpecs(reg, { physical: false, ciRepos: ['me/vega'], personal }).map((s) => s.function.name)).not.toContain('calendar_add');
   });
   it('validate what the LLM sends', () => {
     expect(parseToolCall('set_device', '{"device":"livingroom/light","on":true}', reg)).toEqual({ ok: true, call: { name: 'set_device', args: { device: 'livingroom/light', on: true } } });

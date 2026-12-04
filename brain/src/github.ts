@@ -1,6 +1,7 @@
 /**
- * GitHub Actions watching (Brief 0005): plain `fetch` to the REST API every minute, with ETags so unchanged answers
- * come back as 304 and do not count against the rate limit. The token is only ever put in the request header.
+ * GitHub Actions watching (Brief 0005), and re-running a failed build once the owner confirmed (M14, brief 0020): plain
+ * `fetch` to the REST API every minute, with ETags so unchanged answers come back as 304 and do not count against the
+ * rate limit. The token is only ever put in the request header.
  */
 import type { SceneOut } from './bus';
 import type { GithubConfig } from './config';
@@ -60,6 +61,12 @@ export class GithubClient {
     const etag = res.headers.get('etag');
     if (etag) this.cache.set(path, { etag, body });
     return body;
+  }
+
+  /** POST with no body (re-run failed jobs: 201 Created). */
+  async post(path: string): Promise<void> {
+    const res = await this.send(path, { method: 'POST', headers: this.headers() });
+    if (!res.ok) this.fail(res, path);
   }
 
   /** Job logs: GitHub answers with a redirect to storage, which must be fetched without the token. */
@@ -214,9 +221,23 @@ export class CiWatcher {
     }
   }
 
+  /** The most recent failing run (in `repo` if given). */
+  failingRun(repo?: string): Run | undefined {
+    return (this.state?.failing ?? []).filter((r) => !repo || r.repo === repo).sort((a, b) => b.at - a.at)[0];
+  }
+
+  /**
+   * Re-runs the failed jobs of a run the owner confirmed (M14). The run comes from this watcher's own state, never from the
+   * model; the repo is checked again here, right before writing. Needs a token with Actions: Read and write.
+   */
+  async rerun(run: Run): Promise<void> {
+    if (!this.deps.repos.includes(run.repo)) throw new GithubError('http', `${run.repo} is not a watched repository`);
+    await this.gh.post(`/repos/${run.repo}/actions/runs/${run.runId}/rerun-failed-jobs`);
+  }
+
   /** Log excerpt of the most recent failing run (in `repo` if given), for the LLM to explain. */
   async explain(repo?: string): Promise<{ run: Run; job: string; step: string; excerpt: string } | null> {
-    const run = (this.state?.failing ?? []).filter((r) => !repo || r.repo === repo).sort((a, b) => b.at - a.at)[0];
+    const run = this.failingRun(repo);
     if (!run) return null;
     const { jobs } = await this.gh.get<{ jobs: { id: number; name: string; conclusion: string | null; steps?: { name: string; conclusion: string | null }[] }[] }>(
       `/repos/${run.repo}/actions/runs/${run.runId}/jobs?filter=latest`,

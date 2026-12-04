@@ -40,3 +40,5 @@ user agent
 topic write vega/system/command
 topic write vega/desk/core/state
 topic read vega/system/events/command_result
+# ... and obeys power orders the brain sends after the owner confirmed (M14, brief 0020): lock, sleep, shut down the PC
+topic read vega/system/pc_power

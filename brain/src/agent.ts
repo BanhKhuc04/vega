@@ -2,6 +2,7 @@ import { L } from './assistant';
 import type { Assistant, Lang } from './assistant';
 import type { Bus, SceneOut } from './bus';
 import type { Config, Provider } from './config';
+import { GithubError } from './github';
 import type { CiWatcher } from './github';
 import type { HealthWatch } from './health';
 import type { Locator } from './locate';
@@ -13,14 +14,14 @@ import { parseMemoryCommand } from './memory';
 import type { Aliases, Memory } from './memory';
 import { research } from './research';
 import { WebSearch, hostOf } from './search';
-import { parseReminder } from './remind';
+import { parseEvent, parseReminder } from './remind';
 import { label, needsConfirm, roomLabel } from './registry';
 import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
 import { clip, fold, wrapExternal } from './text';
 import type { SourceRef } from '@vega/contract';
-import { NO_HISTORY, PHYSICAL, chipLabel, parseToolCall, toolSpecs } from './tools';
+import { NO_HISTORY, PHYSICAL, WRITE, chipLabel, parseToolCall, toolSpecs } from './tools';
 import type { ToolCall } from './tools';
 import { parseSeen, visionMessages } from './vision';
 import type { Camera, FrameCache } from './vision';
@@ -146,6 +147,17 @@ const METRIC_TEXT: Record<Metric, (room: string, v: number) => string> = {
   co2: (r, v) => `${r} CO₂ ${Math.round(v)} ppm`,
 };
 const METRIC_NAME: Record<Metric, string> = { temp: 'temperature', humidity: 'humidity', co2: 'CO₂' };
+const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
+/** "Sat 29/11 15:00", for the confirmation card. */
+const when = (ms: number) => {
+  const d = new Date(ms);
+  return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} ${hhmm(ms)}`;
+};
+const PC_DONE = {
+  lock: ['Đã gửi lệnh khoá máy tính.', 'Sent: lock the PC.'],
+  sleep: ['Đã gửi lệnh cho máy tính ngủ.', 'Sent: put the PC to sleep.'],
+  shutdown: ['Đã gửi lệnh tắt máy tính: máy tắt sau 60 giây (gõ shutdown /a trên PC để huỷ).', 'Sent: the PC shuts down in 60 s (shutdown /a on the PC cancels).'],
+} as const;
 
 /** "nghiên cứu …", "tìm hiểu …", "so sánh …", "research …", "/research …": the question, or null. */
 export function researchQuestion(text: string): string | null {
@@ -196,9 +208,12 @@ export class Agent {
     const pending = this.pending && this.pending.expires > now ? this.pending : null;
     this.pending = null;
     const r = run.trusted ? reply(cmd.text) : null;
+    // note (M12, brief 0020 W6): a spoken "yes" is not checked against the owner's voice yet; once M12 ships, a write
+    // action confirmed by voice must also match the owner's voice (or be pressed on screen)
     if (r === 'yes' && pending) {
       run.confirmed = true;
-      const texts = pending.calls.map((c) => this.exec(c, run).text);
+      const texts: string[] = [];
+      for (const c of pending.calls) texts.push((await this.execAny(c, run)).text);
       this.think([{ label: 'Confirmed', state: 'done' }, ...pending.calls.map((c): Chip => ({ label: chipLabel(c), state: 'done' }))]);
       return done({ answer: texts.join(' · '), path: 'confirmed', calls: pending.calls, llmCalls: 0 });
     }
@@ -212,6 +227,9 @@ export class Agent {
       // "nhắc tôi 3 giờ chiều gọi mẹ": common forms need no AI; the rest goes to the LLM's add_reminder tool
       const rem = parseReminder(cmd.text, now);
       if (rem) local = [{ name: 'add_reminder', args: rem }];
+      // "thêm lịch họp 3h chiều mai" (M14): the same time words; held for the owner's Confirm like every write
+      const ev = rem === undefined ? parseEvent(cmd.text, now) : undefined;
+      if (ev) local = [{ name: 'calendar_add', args: { title: ev.text, start: ev.at, minutes: 60 } }];
     }
     if (!local && run.trusted && this.deps.memory) {
       // "tôi dậy mấy giờ": answered from the memory, no AI
@@ -228,9 +246,7 @@ export class Agent {
       out = local!.length > 1 ? { ...x, answer: `${out.answer} · ${x.answer}`, calls: [...out.calls, ...x.calls] } : x;
     }
     if (run.pending.length) {
-      const what = run.pending
-        .map((c) => (c.name === 'set_device' ? `turn ${c.args.on ? 'on' : 'off'} ${label(this.deps.registry.get(c.args.device)!)}` : c.name === 'remember' ? `remember "${clip(c.args.text, 120)}"` : c.name === 'forget_all' ? 'forget everything VEGA remembers' : c.name === 'forget' ? `forget #${c.args.id} "${clip(this.deps.memory?.find(c.args)?.text ?? '', 100)}"` : chipLabel(c)))
-        .join(', ');
+      const what = run.pending.map((c) => this.describe(c)).join(', ');
       this.pending = { calls: run.pending, expires: now + config.confirmTtlS * 1000 };
       run.screen = {
         scene: 'alert',
@@ -403,8 +419,37 @@ export class Agent {
     return { answer: lastTexts.join(' · ') || 'Done.', path: 'llm', calls, llmCalls };
   }
 
+  /** What a held action will do, as the confirmation card says it. */
+  private describe(c: ToolCall): string {
+    switch (c.name) {
+      case 'set_device':
+        return `turn ${c.args.on ? 'on' : 'off'} ${label(this.deps.registry.get(c.args.device)!)}`;
+      case 'remember':
+        return `remember "${clip(c.args.text, 120)}"`;
+      case 'forget_all':
+        return 'forget everything VEGA remembers';
+      case 'forget':
+        return `forget #${c.args.id} "${clip(this.deps.memory?.find(c.args)?.text ?? '', 100)}"`;
+      case 'calendar_add':
+        return `add "${clip(c.args.title, 80)}" to the calendar, ${when(c.args.start)}-${hhmm(c.args.start + c.args.minutes * 60_000)}`;
+      case 'calendar_move':
+        return `move "${clip(c.args.event!.title, 80)}" from ${when(c.args.event!.start)} to ${when(c.args.to)}`;
+      case 'ci_rerun':
+        return `re-run the failed jobs of ${c.args.run!.repo} · ${c.args.run!.workflow} (${c.args.run!.sha})`;
+      case 'pc_power':
+        return { lock: 'lock the PC', sleep: 'put the PC to sleep', shutdown: 'shut down the PC' }[c.args.action];
+      default:
+        return chipLabel(c);
+    }
+  }
+
   /** Runs any tool: the CI ones talk to GitHub, calendar and mail may refresh first (async); the rest is local. */
   private async execAny(c: ToolCall, run: Run): Promise<ToolResult> {
+    if (PHYSICAL.has(c.name) && !run.trusted) {
+      this.log(`[security] refused ${chipLabel(c)}: not a direct command from the owner`);
+      return { ok: false, text: 'Refused: physical actions need a direct command from the owner.' };
+    }
+    if (WRITE.has(c.name)) return this.write(c, run);
     if (c.name === 'look') return c.args.live ? this.watch(run) : this.look(c.args.question, run);
     if (c.name === 'web_search') {
       if (!this.search) return { ok: false, text: 'Web search is not set up.' };
@@ -502,13 +547,61 @@ export class Agent {
     return present ? { ok: true, text: L2('Camera trực tiếp.', 'Live camera.') } : { ok: false, text: L2('Camera đang rút.', 'The camera is unplugged.') };
   }
 
-  /** Runs one tool. Physical tools only for a trusted command; high-risk devices only once confirmed. */
+  /**
+   * Write actions outside the home (M14, brief 0020). Nothing is written before the owner confirms: the first call only
+   * holds the action and fills in what it acts on (the event, the CI run), so the card shows, and "yes" runs, exactly that.
+   */
+  private async write(c: ToolCall, run: Run): Promise<ToolResult> {
+    const a = this.deps.assistant;
+    const ci = this.deps.ci;
+    const now = this.now();
+    const hold = (call: ToolCall): ToolResult => (run.pending.push(call), { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } });
+    const noCalendar = (): ToolResult => ({ ok: false, text: L(run.lang, 'Chưa kết nối lịch Google: xem README, mục M4.', 'Google Calendar is not set up: see the README, section M4.') });
+    const future = (at: number) => at > now && at - now <= 366 * 86_400_000;
+    const badTime: ToolResult = { ok: false, text: L(run.lang, 'Thời gian phải ở tương lai, trong vòng một năm.', 'The time must be in the future, within a year.') };
+    switch (c.name) {
+      case 'calendar_add':
+        if (!a || !this.deps.config.google) return noCalendar();
+        if (!future(c.args.start)) return badTime;
+        return run.confirmed ? a.addEvent(clip(c.args.title, 200), c.args.start, c.args.minutes, run.lang) : hold(c);
+      case 'calendar_move': {
+        if (!a || !this.deps.config.google) return noCalendar();
+        if (!future(c.args.to)) return badTime;
+        if (run.confirmed) return a.moveEvent(c.args.event!, c.args.to, run.lang); // held calls always carry their event
+        if (now - a.calendarAt > 120_000) await a.pollCalendar();
+        const event = a.findEvent(c.args.query);
+        // its title is outside content: it goes on the card for the owner, never back to the model
+        return event ? hold({ name: 'calendar_move', args: { query: c.args.query, to: c.args.to, event } }) : { ok: false, text: L(run.lang, `Không thấy lịch "${c.args.query}" hôm nay hay ngày mai.`, `No event "${c.args.query}" today or tomorrow.`) };
+      }
+      case 'ci_rerun': {
+        if (!ci) return { ok: false, text: 'CI watching is not set up: add GITHUB_TOKEN and GITHUB_REPOS.' };
+        if (!run.confirmed) {
+          const failed = ci.failingRun(c.args.repo);
+          return failed ? hold({ name: 'ci_rerun', args: { run: failed } }) : { ok: true, text: 'No failing build to re-run.' };
+        }
+        const r = c.args.run!;
+        try {
+          await ci.rerun(r);
+          return { ok: true, text: `Re-running the failed jobs of ${r.repo} · ${r.workflow}.` };
+        } catch (e) {
+          this.log(`[ci] re-run failed: ${(e as Error).message}`);
+          if (e instanceof GithubError && e.kind === 'auth') return { ok: false, text: 'GitHub refused the re-run: the token needs Actions: Read and write (docs/security.md).' };
+          return { ok: false, text: `Could not re-run the build (${(e as Error).message}).` };
+        }
+      }
+      case 'pc_power':
+        if (!run.confirmed) return hold(c);
+        this.deps.bus.pcPower(c.args.action);
+        this.log(`[brain] pc_power ${c.args.action} sent to pc-agent`);
+        return { ok: true, text: L(run.lang, PC_DONE[c.args.action][0], PC_DONE[c.args.action][1]) };
+      default:
+        return { ok: false, text: `${c.name} is not a write action` };
+    }
+  }
+
+  /** Runs one tool. Physical tools only for a trusted command (checked by execAny); high-risk devices only once confirmed. */
   private exec(c: ToolCall, run: Run): ToolResult {
     const { registry: reg, bus, config } = this.deps;
-    if (PHYSICAL.has(c.name) && !run.trusted) {
-      this.log(`[security] refused ${chipLabel(c)}: not a direct command from the owner`);
-      return { ok: false, text: 'Refused: physical actions need a direct command from the owner.' };
-    }
     const a = this.deps.assistant;
     const off = (): ToolResult => ({ ok: false, text: L(run.lang, 'Tính năng trợ lý chưa bật.', 'The assistant is not running.') });
     switch (c.name) {
@@ -604,7 +697,11 @@ export class Agent {
         return { ok: true, text: `${fails}${stale}.`, external: 'github' };
       }
       case 'ci_explain':
-        return { ok: false, text: 'ci_explain runs asynchronously' }; // handled by execAny
+      case 'calendar_add':
+      case 'calendar_move':
+      case 'ci_rerun':
+      case 'pc_power':
+        return { ok: false, text: `${c.name} runs asynchronously` }; // handled by execAny
       case 'system_status': {
         const p = reg.pi;
         const days = p?.uptimeS != null ? p.uptimeS / 86400 : null;

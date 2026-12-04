@@ -1,5 +1,6 @@
 /**
- * Google Calendar + Gmail, read only (Brief 0006, G1–G4). Plain `fetch`, no SDK. The owner signs in once with
+ * Google Calendar + Gmail (Brief 0006, G1–G4): Gmail read only, calendar events read and, after the owner confirms, added or
+ * moved (M14, brief 0020). Plain `fetch`, no SDK. The owner signs in once with
  * `npm run google-login` (OAuth "Desktop app", PKCE, loopback redirect); the refresh token lives in a file (mode 600)
  * next to the database. Tokens and the client secret only ever go in request bodies and headers, never in logs.
  */
@@ -8,7 +9,8 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { GoogleConfig } from './config';
 
-export const SCOPES = ['https://www.googleapis.com/auth/calendar.readonly', 'https://www.googleapis.com/auth/gmail.readonly'];
+/** `calendar.events`: read and change events, not the calendars or their sharing (M14). Gmail stays read only. */
+export const SCOPES = ['https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/gmail.readonly'];
 /** Unread mail in the Primary inbox of the last day (needs gmail.readonly: the metadata scope cannot filter). */
 export const MAIL_QUERY = 'is:unread in:inbox category:primary newer_than:1d';
 
@@ -24,9 +26,13 @@ export class GoogleError extends Error {
 type Fetch = typeof fetch;
 
 export interface CalEvent {
+  id: string;
+  /** The calendar it is on, to move it there (M14). */
+  calendar: string;
   title: string;
   /** Start, ms since epoch (local midnight for an all-day event). */
   start: number;
+  end: number;
   allDay: boolean;
   location?: string;
 }
@@ -83,7 +89,7 @@ async function send(f: Fetch, url: string, init: RequestInit): Promise<Response>
   }
 }
 
-/** The two read-only APIs VEGA uses. */
+/** The two APIs VEGA uses: Gmail read only, Calendar events. */
 export class GoogleApi {
   constructor(
     readonly auth: GoogleAuth,
@@ -91,8 +97,9 @@ export class GoogleApi {
     private readonly f: Fetch = fetch,
   ) {}
 
-  private async get<T>(path: string): Promise<T> {
-    const res = await send(this.f, `${this.cfg.apiUrl}${path}`, { headers: { authorization: `Bearer ${await this.auth.token()}`, accept: 'application/json' } });
+  private async call<T>(path: string, write?: { method: 'POST' | 'PATCH'; body: unknown }): Promise<T> {
+    const headers = { authorization: `Bearer ${await this.auth.token()}`, accept: 'application/json', ...(write && { 'content-type': 'application/json' }) };
+    const res = await send(this.f, `${this.cfg.apiUrl}${path}`, { headers, ...(write && { method: write.method, body: JSON.stringify(write.body) }) });
     if (res.ok) return (await res.json()) as T;
     if (res.status === 401 || res.status === 403) throw new GoogleError(res.status === 403 && /rate|quota/i.test(await res.text().catch(() => '')) ? 'rate' : 'auth', `Google ${res.status} on ${path.split('?')[0]}`);
     if (res.status === 429) throw new GoogleError('rate', `Google rate limit on ${path.split('?')[0]}`);
@@ -104,24 +111,37 @@ export class GoogleApi {
     const out: CalEvent[] = [];
     for (const cal of this.cfg.calendars) {
       const q = new URLSearchParams({ timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '25' });
-      const r = await this.get<{ items?: ApiEvent[] }>(`/calendar/v3/calendars/${encodeURIComponent(cal)}/events?${q}`);
+      const r = await this.call<{ items?: ApiEvent[] }>(`/calendar/v3/calendars/${encodeURIComponent(cal)}/events?${q}`);
       for (const e of r.items ?? []) {
         if (e.status === 'cancelled') continue;
         const allDay = !e.start?.dateTime;
         const start = allDay ? localMidnight(e.start?.date) : Date.parse(e.start!.dateTime!);
         if (!Number.isFinite(start)) continue;
-        out.push({ title: (e.summary ?? '(no title)').trim() || '(no title)', start, allDay, ...(e.location && { location: e.location }) });
+        const end = allDay ? localMidnight(e.end?.date) : Date.parse(e.end?.dateTime ?? '');
+        out.push({ id: e.id ?? '', calendar: cal, title: (e.summary ?? '(no title)').trim() || '(no title)', start, end: Number.isFinite(end) ? end : start, allDay, ...(e.location && { location: e.location }) });
       }
     }
     return out.sort((a, b) => a.start - b.start);
   }
 
+  /** Adds a timed event to the first configured calendar (M14: only after the owner confirmed). */
+  async addEvent(title: string, start: number, end: number): Promise<void> {
+    const cal = encodeURIComponent(this.cfg.calendars[0]!);
+    await this.call(`/calendar/v3/calendars/${cal}/events`, { method: 'POST', body: { summary: title, start: { dateTime: new Date(start).toISOString() }, end: { dateTime: new Date(end).toISOString() } } });
+  }
+
+  /** Moves a timed event to a new start, keeping its length (M14: only after the owner confirmed). */
+  async moveEvent(ev: CalEvent, start: number): Promise<void> {
+    const end = start + Math.max(0, ev.end - ev.start);
+    await this.call(`/calendar/v3/calendars/${encodeURIComponent(ev.calendar)}/events/${encodeURIComponent(ev.id)}`, { method: 'PATCH', body: { start: { dateTime: new Date(start).toISOString() }, end: { dateTime: new Date(end).toISOString() } } });
+  }
+
   /** Unread mail in the Primary inbox: sender and subject only (`format=metadata`, the body is never fetched). */
   async unread(max = 6): Promise<Mail[]> {
-    const list = await this.get<{ messages?: { id: string }[] }>(`/gmail/v1/users/me/messages?${new URLSearchParams({ q: MAIL_QUERY, maxResults: String(max) })}`);
+    const list = await this.call<{ messages?: { id: string }[] }>(`/gmail/v1/users/me/messages?${new URLSearchParams({ q: MAIL_QUERY, maxResults: String(max) })}`);
     const out: Mail[] = [];
     for (const m of (list.messages ?? []).slice(0, max)) {
-      const msg = await this.get<{ payload?: { headers?: { name: string; value: string }[] } }>(
+      const msg = await this.call<{ payload?: { headers?: { name: string; value: string }[] } }>(
         `/gmail/v1/users/me/messages/${encodeURIComponent(m.id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`,
       );
       const h = (n: string) => msg.payload?.headers?.find((x) => x.name.toLowerCase() === n)?.value ?? '';
@@ -132,10 +152,12 @@ export class GoogleApi {
 }
 
 interface ApiEvent {
+  id?: string;
   summary?: string;
   status?: string;
   location?: string;
   start?: { dateTime?: string; date?: string };
+  end?: { dateTime?: string; date?: string };
 }
 
 const localMidnight = (date?: string) => {
