@@ -52,6 +52,8 @@ Biến môi trường tùy chọn của script: `KIOSK_URL`, `KIOSK_USER` (mặc
 | `health` | chỉ ghi `vega/system/health`, `vega/system/backup` | `health.sh`, `backup.sh` (M8) |
 | `phone` | ghi `owntracks/vega/+`, đọc `owntracks/vega/+/cmd` | app OwnTracks trên điện thoại (M8) |
 | `watch` | đọc `vega/system/health`, ghi `vega/system/watch` | người gác trên Pi 3 (M10) |
+| `agent` | ghi `vega/system/command`, `vega/desk/core/state`; đọc `vega/system/events/command_result` | `pc-agent` trên PC, và tai vệ tinh trên Pi 3 (P3.4) |
+| `ble` | chỉ ghi `vega/home/ble/#` | bộ dò iPhone bằng Bluetooth trên Pi 3 (P3.3) |
 
 Mật khẩu: `grep MQTT_ infra/pi/.env`.
 
@@ -209,6 +211,60 @@ Với monitor "Không", bỏ chọn thông báo ntfy trong phần Notifications 
 Kiểm tra: trên Pi 4 chạy `cd ~/vega/infra/pi && sudo docker compose stop vega-voice`. Trong 3 phút monitor `vega-voice` phải đỏ và iPhone
 nhận tin; `sudo docker compose start vega-voice` thì xanh lại. Log của Pi 4: `sudo tail -f /var/log/remote/<tên Pi 4>.log` trên Pi 3. RAM:
 `systemctl status uptime-kuma` (dòng Memory), `free -m`.
+
+## Pi 3: DNS cả nhà, cổng thiết bị, tai vệ tinh (P3.2–P3.4)
+
+Brief 0024. Ba cờ mới của `infra/pi3/setup.sh`, chạy **theo thứ tự** sau `--ops`, mỗi lần một cờ, và chỉ khi Pi 3 đã có nguồn riêng (P3.0).
+Cuối mỗi lần chạy, script in `free -m` và RAM của từng service: sau 24 giờ ghi số đó vào PR (trần 600 MB, brief 0024 mục 5). Nếu script
+cảnh báo "no memory cgroup", các trần RAM của service không có tác dụng: thêm `cgroup_enable=memory` vào cuối dòng
+`/boot/firmware/cmdline.txt` rồi khởi động lại.
+
+**Chưa chạy trên Pi 3 thật** khi viết: báo lại bước nào lỗi.
+
+### DNS cả nhà (P3.2): `--dns`
+
+Chỉ trỏ router về Pi 3 khi router đã có **DNS phụ**: Pi 3 sập thì cả nhà vẫn vào được mạng (brief 0016 T3).
+
+1. **Pi 3:** `cd ~/vega && git pull && sudo ./infra/pi3/setup.sh --dns`. Script hỏi mật khẩu trang AdGuard Home (user `admin`).
+2. **Thử** từ máy khác: `nslookup doubleclick.net <IP Pi 3>` phải trả `0.0.0.0`. Trang quản trị: `https://vega-watch.<tailnet>.ts.net:8444`
+   (Tailscale đang bật).
+3. **Router:** giữ IP cố định cho Pi 3 (DHCP reservation), rồi trong DHCP: DNS chính là IP Pi 3, DNS phụ `1.1.1.1`. Điện thoại và TV nhận DNS
+   mới khi kết nối lại Wi-Fi.
+4. **Thử DNS phụ:** trên Pi 3 `sudo systemctl stop AdGuardHome`, điện thoại vẫn mở được web; xong `sudo systemctl start AdGuardHome`.
+5. Tên nội bộ (tuỳ chọn): trang AdGuard › Filters › DNS rewrites, ví dụ `vegas.home` → IP LAN của Pi 4.
+
+Nhật ký truy vấn chỉ giữ 5000 truy vấn gần nhất trong RAM, mất khi khởi động lại (không ghi thẻ nhớ). Một ít quảng cáo vẫn lọt khi thiết
+bị hỏi DNS phụ. Kiểm tra: `systemctl status AdGuardHome`, `journalctl -u AdGuardHome -n 50`.
+
+### Cổng thiết bị (P3.3): `--zigbee`
+
+1. **Pi 4 trước:** `cd ~/vega && git pull && sudo ./infra/pi/setup.sh` (tạo user MQTT `ble`; user `zigbee` do M2 thêm). Lấy hai mật khẩu:
+   `grep -E 'MQTT_(ZIGBEE|BLE)_PASS' ~/vega/infra/pi/.env`.
+2. **Pi 3:** `sudo ./infra/pi3/setup.sh --zigbee`. Script hỏi hai mật khẩu đó và **địa chỉ Bluetooth của iPhone** (Cài đặt › Cài đặt chung ›
+   Giới thiệu › Bluetooth, dạng `A1:B2:C3:D4:E5:F6`). Lần đầu `npm install` mất 5–15 phút.
+3. **Ghép đôi iPhone một lần:** mở Cài đặt › Bluetooth trên iPhone và để nguyên màn đó, rồi trên Pi 3 chạy `sudo bluetoothctl` và gõ
+   `scan on`, `pair <địa chỉ>` (bấm xác nhận mã trên cả hai), `trust <địa chỉ>`, `scan off`, `quit`.
+4. **Dongle Zigbee:** cắm qua dây nối USB 0,5–1 m, để xa Pi 3, rồi chạy lại `sudo ./infra/pi3/setup.sh --zigbee`. Trang Zigbee2MQTT:
+   `https://vega-watch.<tailnet>.ts.net:8445`, token script đã in. Ghép thiết bị Zigbee bằng nút "Permit join" trên trang đó. Tên thiết bị
+   (friendly name) không được chứa `/`, `+` hay `#` (ACL của Pi 4 dùng `zigbee2mqtt/+/set`). Sổ thiết bị của bộ não: `infra/pi/devices.yaml` (M2).
+
+Kiểm tra: `journalctl -u vega-ble -f` in `presence true` khi iPhone trả lời và `presence false` sau khoảng 90 giây không thấy iPhone. Trên Pi 4:
+`docker compose exec mosquitto mosquitto_sub -u brain -P <MQTT_BRAIN_PASS> -t 'vega/home/ble/#' -v`. Zigbee2MQTT: `journalctl -u zigbee2mqtt -f`.
+
+Giới hạn của dò Bluetooth: tắt Bluetooth hay chế độ máy bay thì bị coi là vắng; tầm khoảng 10 m nên đặt Pi 3 giữa nhà. Nếu iPhone không bao
+giờ trả lời dù đã ghép đôi, dùng OwnTracks (mục "Điện thoại: vị trí").
+
+### Tai vệ tinh (P3.4): `--ear`
+
+Chỉ cài khi số đo RAM sau P3.3 cho phép (brief 0024 mục 5); script hỏi lại nếu còn dưới 500 MB trống.
+
+1. Cắm **mic USB** (loại có công tắc tắt mic) và loa vào giắc 3.5 mm của Pi 3.
+2. **Từ PC**, chép model "Hey Vegas" (không có trong git): `scp pc-agent\models\hey_vegas.onnx <user>@vega-watch:~/vega/pc-agent/models/`.
+3. **Pi 3:** `sudo ./infra/pi3/setup.sh --ear`. Script hỏi `MQTT_AGENT_PASS` (Pi 4: `grep MQTT_AGENT_PASS ~/vega/infra/pi/.env`). Lần đầu
+   `pip install` mất 5–15 phút.
+
+Thử: PC tắt, nói "Hey Vegas, bật đèn" cạnh Pi 3. Log: `journalctl -u vega-ear -f`. Ngồi cạnh Pi 3 thì dừng `pc-agent` trên PC, nếu không
+lệnh bị gửi hai lần. Muốn tắt mic thì gạt công tắc trên mic. Cập nhật `pc-agent` (ví dụ sau M12, M13): `git pull` rồi chạy lại `--ear`.
 
 ## Mất điện, rút điện cắm lại
 

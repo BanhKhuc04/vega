@@ -197,6 +197,27 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   mỗi máy. Tên file lấy từ hostname người gửi, đã lọc (`secpath-replace`) để không ghi ra ngoài thư mục đó. Log đi qua Tailscale (mã hoá);
   log router đi trong LAN, không mã hoá.
 
+### DNS, Zigbee, dò iPhone, tai vệ tinh trên Pi 3 (P3.2–P3.4, brief 0024)
+
+- **AdGuard Home thấy mọi tên miền cả nhà hỏi** (thiết bị nào gọi đi đâu). Nhật ký truy vấn chỉ ở RAM, tối đa 5000 truy vấn, mất khi khởi
+  động lại; thống kê giữ 24 giờ. Trang quản trị chỉ nghe `127.0.0.1:3000`, ra ngoài qua `tailscale serve` cổng 8444, có tài khoản `admin`
+  (chỉ lưu bản băm bcrypt, trong `/var/lib/adguardhome`, `0600`). DNS nghe cổng 53 trên LAN và Tailscale: router không chuyển cổng này ra
+  internet. Hỏi upstream bằng DoH tới Cloudflare, nên nhà mạng không đọc được tên miền; Cloudflare thì thấy.
+- **AdGuard chạy bằng user `adguard`** chỉ có quyền mở cổng thấp, binary root sở hữu, không tự cập nhật; bản tải về phải khớp sha256 ghim
+  trong script.
+- **Zigbee2MQTT chạy bằng user `zigbee2mqtt`**, trang chỉ nghe `127.0.0.1:8080`, ra ngoài qua `tailscale serve` cổng 8445, có `auth_token`.
+  Trang này ghép và xoá được thiết bị Zigbee. Khoá mạng Zigbee, mật khẩu MQTT `zigbee` và token nằm trong `/var/lib/zigbee2mqtt` (`0700`).
+  Không mở trang onboarding. Broker vẫn là Pi 4, đi qua Tailscale.
+- **Dò iPhone:** user MQTT `ble` chỉ ghi được `vega/home/ble/#`; lộ mật khẩu thì người khác chỉ giả được "ở nhà" hay "vắng" (ảnh hưởng luật
+  tự động của M16, không gửi được lệnh). Script chạy bằng user tạm chỉ có `CAP_NET_RAW`. Pi 3 lưu địa chỉ Bluetooth của iPhone trong
+  `/etc/vega-ble.env` (root, `0600`). Pi 3 gọi iPhone mỗi 30 giây; ai ở gần có máy dò Bluetooth cũng thấy iPhone trả lời địa chỉ cố định
+  (iPhone vốn trả lời thiết bị đã ghép đôi). Chỉ biết điện thoại ở nhà, không biết người.
+- **Tai vệ tinh** là `pc-agent` (mục 8, "Hey Vegas"): cùng luật, cùng user `agent`. Wake word chạy trên Pi 3; chỉ câu lệnh sau wake word
+  được gửi lên `/voice/stt` của Pi 4 qua Tailscale. Chạy bằng user `vega-ear` (nhóm `audio`), mật khẩu ở `/etc/vega-ear.env` (root, `0600`).
+  Pi 3 không có phím tắt mic: tắt mic thật bằng công tắc trên mic.
+- **Pi 3 vẫn không giữ key AI, token Google hay khoá backup.** Các mật khẩu MQTT nằm trong `/etc/vega-watch.env` (root, `0600`), mỗi service
+  chỉ nhận bản của mình. `mosquitto_pub` nhận mật khẩu trên dòng lệnh (như `vega-watch`), nên user khác trên Pi 3 có thể thấy trong `ps`.
+
 ## 10b. Trí nhớ và AI trên cloud (M9)
 
 AI chính có thể là DeepSeek: theo chính sách công bố, dữ liệu được xử lý ở Trung Quốc, không có chế độ "không lưu", và không có cam kết
@@ -222,6 +243,21 @@ rõ là không huấn luyện trên dữ liệu API. Vì vậy VEGAS coi **mọi
   AI n lần".
 - **Giới hạn:** quy tắc từ khoá có thể bỏ sót câu viết lạ, và câu chủ tự gõ mà cần AI thì vẫn đi nguyên văn (trừ tên đã biết). Điều thật sự
   không muốn ai biết thì đừng nói với VEGAS.
+
+## 10c. AI cục bộ trên PC (M15)
+
+Model trên PC (Ollama, brief 0019) nhận cùng nội dung như AI trên cloud: câu lệnh, lịch sử ngắn, kết quả tool, mục nhớ *thường*. Dữ liệu
+không ra khỏi nhà, nhưng **Ollama không có mật khẩu**: ai gọi tới được cổng 11434 là dùng được model, và đọc được câu hỏi nếu nghe
+lén được đường truyền.
+
+- **Ollama nghe ở địa chỉ Tailscale của PC** (`OLLAMA_HOST=100.x.y.z:11434`), không nghe `0.0.0.0`. Như vậy máy trong Wi-Fi nhà
+  (khách, thiết bị IoT) không gọi được, chỉ máy trong tailnet của chủ.
+- **Bộ não chỉ chấp nhận `http://` tới localhost hoặc địa chỉ Tailscale `100.64.0.0/10`**: Tailscale mã hoá bằng WireGuard. `http://`
+  tới địa chỉ LAN (`192.168.x.x`) bị bỏ qua kèm cảnh báo, vì câu hỏi sẽ đi qua Wi-Fi không mã hoá.
+- Muốn chặt hơn: ACL Tailscale chỉ cho Pi 4 (và chính PC) vào cổng 11434 của PC.
+- Bí danh, mức riêng tư và sổ `memory_sent` của M9 áp dụng y như với cloud (sổ ghi provider `ollama`).
+- Model nhỏ dễ gọi nhầm tool hơn. Các lớp chặn cũ không đổi: lệnh vật lý chỉ chạy với lệnh trực tiếp của chủ, thiết bị rủi ro cao vẫn
+  phải Confirm, nội dung ngoài vẫn không gọi được tool vật lý.
 
 ## 11. Việc còn lại
 
