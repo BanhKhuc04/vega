@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-04 |
-| **Trạng thái** | Bản nháp, chờ duyệt. Chủ dự án yêu cầu viết lộ trình mới khi lộ trình 0012 đã xong phần code |
+| **Trạng thái** | Đã duyệt (2026-12-04), làm M17 trước. Ba câu hỏi ở mục 8 chưa trả lời: hỏi lại khi viết brief M19, M20, M21 |
 | **Dựa trên** | 0012 (lộ trình M9–M16), 0016 (hai phần Pi 4 và Pi 3, trần RAM T4, giữ thẻ nhớ T5), 0021 (M2, luật YAML), 0022 (M16, có mặt hay vắng nhà), 0025 (mạch tưới cây và khoá cửa) |
 | **Sửa** | Không sửa quyết định cũ. Mỗi mốc dưới đây có brief riêng trước khi làm (R8 của 0012) |
 | **Nhánh** | `docs/brief-0026-roadmap`, từ `main` |
