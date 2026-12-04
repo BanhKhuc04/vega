@@ -81,7 +81,7 @@ describe('Console API', () => {
   });
 
   it('400 on bad parameters, 404 on unknown routes', async () => {
-    const { call } = await start();
+    const { call, store } = await start();
     expect((await call('/api/commands?limit=0')).status).toBe(400);
     expect((await call('/api/commands?limit=abc')).status).toBe(400);
     expect((await call('/api/costs?days=999')).status).toBe(400);
