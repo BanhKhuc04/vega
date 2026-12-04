@@ -130,6 +130,12 @@ export type PresenceState = z.infer<typeof presenceState>;
 export const watchBeat = z.object({ v, ts });
 export type WatchBeat = z.infer<typeof watchBeat>;
 
+/** `vega/system/pc_power` (v10, not retained): the brain asks pc-agent to lock, sleep or shut down the PC, after the owner confirmed (M14). */
+export const PC_ACTIONS = ['lock', 'sleep', 'shutdown'] as const;
+export type PcAction = (typeof PC_ACTIONS)[number];
+export const pcPower = z.object({ v, ts, action: z.enum(PC_ACTIONS) });
+export type PcPower = z.infer<typeof pcPower>;
+
 /** A location from OwnTracks (`owntracks/<user>/<device>`, `_type: location`): only the fields VEGA reads. */
 export const owntracksLocation = z.object({
   _type: z.literal('location'),

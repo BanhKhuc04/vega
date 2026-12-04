@@ -1,6 +1,6 @@
 /**
- * `npm run google-login`: signs VEGA in to Google once (read-only Calendar + Gmail) and writes the refresh token to
- * GOOGLE_TOKEN_FILE (default: next to BRAIN_DB). On the Pi, run it on a PC and copy the file over (README, Google).
+ * `npm run google-login`: signs VEGA in to Google once (Calendar events read and write, Gmail read only) and writes the
+ * refresh token to GOOGLE_TOKEN_FILE (default: next to BRAIN_DB). On the Pi, run it on a PC and copy the file over (README, Google).
  */
 import { spawn } from 'node:child_process';
 import { loadConfig } from './config';

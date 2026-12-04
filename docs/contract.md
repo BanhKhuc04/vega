@@ -1,4 +1,4 @@
-# VEGAS contract, revision 10
+# VEGAS contract, revision 11
 
 Source of truth: `packages/contract` (TypeScript + zod). This page is its human-readable form. If the two ever
 disagree, the code wins and this page is a bug.
@@ -16,6 +16,9 @@ disagree, the code wins and this page is a bug.
   reads OwnTracks locations on `owntracks/<user>/<device>`; the `locate` scene's `target` gains `lat`, `lon`, `accuracyM`.
   Additive.
 - Revision **9** (M10) = new retained topic `vega/system/watch`, the heartbeat of the Pi 3 watchdog. Additive.
+- Revision **10** (M15) = optional `command_result.local_ai`: the answer came from the AI on the PC. Additive.
+- Revision **11** (M14) = new topic `vega/system/pc_power` (not retained): lock, sleep or shut down the PC through pc-agent.
+  Additive.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
   (`CONTRACT_VERSION = 10` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
@@ -52,6 +55,7 @@ disagree, the code wins and this page is a bug.
 | `vega/system/backup` | `infra/pi/backup.sh` → brain (v8), each run | yes | `backupState`: `{v, ts, ok, bytes?, offsite, error?}` |
 | `vega/system/presence` | brain → all (v8) | yes | `presenceState`: `{v, ts, state: "home" \| "away"}` |
 | `vega/system/watch` | `infra/pi3/vega-watch.sh` on the Pi 3 → brain (v9), every minute | yes | `watchBeat`: `{v, ts}` |
+| `vega/system/pc_power` | brain → pc-agent (v11), only after the owner confirmed | **no** | `pcPower`: `{v, ts, action: "lock" \| "sleep" \| "shutdown"}`. pc-agent drops a retained message, one whose `ts` is more than 30 s off, and runs it only on Windows. Only the `brain` user can write it (ACL) |
 | `owntracks/<user>/<device>` | OwnTracks app on the phone → brain (v8) | yes (app setting) | OwnTracks' own JSON; the brain reads `_type: "location"` (`lat`, `lon`, `acc`, `tst`, `inregions`) and ignores the rest |
 | `zigbee2mqtt/<friendly name>`, `…/availability`, `zigbee2mqtt/bridge/state` | Zigbee2MQTT on the Pi 3 → brain (M2, brief 0021) | yes (`device_options.retain`) | Zigbee2MQTT's own JSON. The brain translates the devices of `infra/pi/devices.yaml` into the device topics above (`meta.kind: other`); buttons and door contacts only feed its rules. Not a contract change |
 | `zigbee2mqtt/<friendly name>/set` | brain → Zigbee2MQTT (M2) | no | `{"state": "ON" \| "OFF"}`, from `vega/<room>/<id>/set` of a Zigbee light, plug or switch |

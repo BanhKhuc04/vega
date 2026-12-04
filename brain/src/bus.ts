@@ -1,7 +1,7 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, SYSTEM_BACKUP, SYSTEM_HEALTH, SYSTEM_PRESENCE, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
-import type { SceneMessage, SourceRef } from '@vega/contract';
+import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, SYSTEM_BACKUP, SYSTEM_PC_POWER, pcPower, SYSTEM_HEALTH, SYSTEM_PRESENCE, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
+import type { PcAction, SceneMessage, SourceRef } from '@vega/contract';
 
 /** A scene as the brain writes it: the envelope fields `v` and `ts` are added on publish. */
 export type SceneOut = SceneMessage extends infer S ? (S extends SceneMessage ? Omit<S, 'v' | 'ts'> : never) : never;
@@ -26,6 +26,8 @@ export interface Bus {
   camera(present: boolean): void;
   /** The owner home or away, from the phone (retained, M8). */
   presence(home: boolean): void;
+  /** Lock, sleep or shut down the PC through pc-agent (M14), only after the owner confirmed. Not retained. */
+  pcPower(action: PcAction): void;
 }
 
 /** Topics the brain listens to. */
@@ -78,6 +80,9 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
     },
     presence(home) {
       client.publish(SYSTEM_PRESENCE, JSON.stringify(presenceState.parse({ v, ts: new Date(now()).toISOString(), state: home ? 'home' : 'away' })), { retain: true });
+    },
+    pcPower(action) {
+      client.publish(SYSTEM_PC_POWER, JSON.stringify(pcPower.parse({ v, ts: new Date(now()).toISOString(), action })));
     },
   };
 }

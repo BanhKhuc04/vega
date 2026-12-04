@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SYSTEM_PRESENCE, backupState, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
+import { SYSTEM_PRESENCE, backupState, pcPower, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
 
 const ok = (schema: { safeParse: (x: unknown) => { success: boolean } }, v: unknown) => schema.safeParse(v).success;
 
@@ -65,6 +65,11 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(watchBeat, { v: 1, ts })).toBe(true);
     expect(ok(watchBeat, { v: 1 })).toBe(false);
     expect(ok(watchBeat, { v: 2, ts })).toBe(false);
+  });
+  it('pcPower (v10): one of three actions, with a time', () => {
+    expect(ok(pcPower, { v: 1, ts, action: 'shutdown' })).toBe(true);
+    expect(ok(pcPower, { v: 1, ts, action: 'format' })).toBe(false);
+    expect(ok(pcPower, { v: 1, action: 'lock' })).toBe(false);
   });
   it('backupState', () => {
     expect(ok(backupState, { v: 1, ts, ok: true, bytes: 1234, offsite: false })).toBe(true);

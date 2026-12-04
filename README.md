@@ -60,7 +60,7 @@ Cột phải của màn Idle có ô **AI budget · today**: số tiền AI đã 
 Thêm vào `.env` (hoặc `infra/pi/brain.env` trên Pi):
 
 ```bash
-GITHUB_TOKEN=github_pat_...        # fine-grained, CHỈ ĐỌC: Actions (read) + Metadata (read), chỉ cho các repo cần theo dõi
+GITHUB_TOKEN=github_pat_...        # fine-grained: Actions (read and write: chạy lại build hỏng, M14) + Metadata (read), chỉ các repo cần theo dõi
 GITHUB_REPOS=owner/repo,owner/repo2
 ```
 
@@ -72,6 +72,7 @@ Bộ não hỏi GitHub mỗi 60 giây (dùng ETag: kết quả không đổi th�
 | Build vừa hỏng | màn **Alert**: repo, workflow, commit, người push; nút **Explain** và **Open on GitHub** |
 | Hỏi `sao fail` / `vì sao build lỗi` / `why did it fail` (hoặc bấm Explain) | VEGAS đọc khoảng 150 dòng log quanh lỗi và giải thích ngắn gọn. Không có AI thì trả lời bằng bước bị hỏng và dòng lỗi đầu tiên |
 | Hỏi `ci thế nào` / `build status` | trạng thái các workflow, chạy cục bộ, 0 đồng |
+| Nói `chạy lại build hỏng` (M14) | thẻ **Confirm** ghi repo, workflow, commit; bấm Confirm thì GitHub chạy lại các job hỏng (token cần Actions read and write) |
 | Gõ `/status` (hoặc `tình trạng hệ thống`) | Pi (nhiệt độ, CPU, RAM, uptime), thiết bị online, CI, AI budget hôm nay, chạy cục bộ |
 | Build xanh lại | màn **Success** |
 | GitHub không trả lời quá 5 phút | ô CI/CD ghi thêm `stale`; không bắn Alert giả |
@@ -106,12 +107,12 @@ Briefing) hiện trong khung chat và được đọc to trên **mọi** màn đ
    WEATHER_LAT=21.03          # tuỳ chọn, làm tròn 2 chữ số là đủ
    WEATHER_LON=105.85
    ```
-4. `npm run google-login`: trình duyệt mở trang Google, bạn đồng ý quyền **chỉ đọc** lịch và Gmail. Token được lưu vào `google-token.json`
+4. `npm run google-login`: trình duyệt mở trang Google, bạn đồng ý quyền xem và sửa sự kiện lịch (M14) và **chỉ đọc** Gmail. Token được lưu vào `google-token.json`
    (cạnh `BRAIN_DB`, quyền file `600`, đã có trong `.gitignore`). Chạy lại `npm run vega`.
 5. Trên Pi (không có trình duyệt): đăng nhập trên PC, mở `google-token.json`, chép giá trị `refresh_token` vào `infra/pi/brain.env`
    thành `GOOGLE_REFRESH_TOKEN=...` (cùng `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), rồi `docker compose up -d vega-brain`.
 
-VEGAS chỉ lấy phần đầu thư (`format=metadata`), không bao giờ tải nội dung thư, không gửi mail, không sửa lịch. Tiêu đề lịch và mail
+VEGAS chỉ lấy phần đầu thư (`format=metadata`), không bao giờ tải nội dung thư, không gửi mail. Lịch chỉ được thêm hoặc dời sự kiện sau khi bạn bấm Confirm (M14). Tiêu đề lịch và mail
 là dữ liệu ngoài: dù có ghi "tắt hết thiết bị" cũng không điều khiển được gì (`docs/security.md`).
 
 ### Nghiên cứu có nguồn (M6)
@@ -279,7 +280,7 @@ hết, thay vì chỉ còn lệnh cục bộ. PC tắt thì như cũ; VEGAS khô
    (preset `ollama` đã trỏ `http://localhost:11434/v1`).
 3. Bộ não trên Pi: Ollama phải nghe ở **địa chỉ Tailscale của PC** (`tailscale ip -4` trên PC). Thoát Ollama, đặt biến môi trường
    người dùng `OLLAMA_HOST=100.x.y.z:11434` và `OLLAMA_KEEP_ALIVE=30m`, mở lại Ollama. Trong `infra/pi/brain.env` thêm như bước 2 và
-   `LLM_OLLAMA_BASE_URL=http://100.x.y.z:11434/v1`. Không đặt `OLLAMA_HOST=0.0.0.0` (Ollama không có mật khẩu, `docs/security.md` §10c).
+   `LLM_OLLAMA_BASE_URL=http://100.x.y.z:11434/v1`. Không đặt `OLLAMA_HOST=0.0.0.0` (Ollama không có mật khẩu, `docs/security.md` §10d).
 4. Đo trước khi tin: `npm run bench -- --provider ollama` (cần ≥ 85% để model PC được chọn tool).
 
 ### Chỉ màn hình, không broker
