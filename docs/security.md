@@ -201,6 +201,8 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   băm của tên topic, **không nhận nội dung**. iPhone tải nội dung thẳng từ Pi 3 qua Tailscale.
 - **Tin gửi đi** chỉ là tiêu đề và dòng `error` ngắn của Alert (lỗi sức khoẻ, CI, nội dung lời nhắc). Màn trả lời (vị trí, lịch, mail)
   không bao giờ được đẩy, nên không có toạ độ hay nội dung mail trên điện thoại. Có test kiểm điều này.
+- **Ảnh cửa (M21)**: chỉ khi `CAMERA_SEES_DOOR=1` và có báo động cửa lúc không ai ở nhà (khoá tạm vì quét sai, cửa mở từ bên trong).
+  Ảnh lưu trên Pi 3 một ngày (`attachment-expiry-duration`), điện thoại tải qua Tailscale; ntfy.sh không nhận ảnh. Không gửi cho AI.
 - **User MQTT `watch`** chỉ đọc `vega/system/health` và chỉ ghi `vega/system/watch`. Lộ mật khẩu này thì người khác chỉ giả được nhịp tim
   (che việc Pi 3 chết) và đọc được tên container.
 - Pi 3 không giữ bí mật nào khác của VEGAS: không key AI, không token Google, không khoá backup.

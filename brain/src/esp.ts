@@ -84,8 +84,10 @@ export function espTool(c: EspCall, x: { reg: Registry; bus: Bus; fingers: Recor
 /**
  * What VEGA shows and says when a device reports an event; null = nothing (the exit button, a remote unlock the owner
  * just confirmed). Ids start with `door-` or `plant-`, so they reach the phone while the owner is away (phone.ts).
+ * `guard` (M21: nobody home, no guests today): a lockout, or the door opened from inside, gets a `door-alarm-` id, an
+ * urgent push with the camera's photo.
  */
-export function eventNotice(u: Extract<Update, { type: 'deviceEvent' }>, reg: Registry, names: Record<number, string>, lang: Lang): { scene: SceneOut; label: string; speech: string } | null {
+export function eventNotice(u: Extract<Update, { type: 'deviceEvent' }>, reg: Registry, names: Record<number, string>, lang: Lang, guard = false): { scene: SceneOut; label: string; speech: string } | null {
   const d = reg.get(`${u.room}/${u.deviceId}`);
   const name = d ? label(d) : u.deviceId;
   const id = `${u.room}-${u.deviceId}-${u.event}-${u.ts}`;
@@ -94,12 +96,14 @@ export function eventNotice(u: Extract<Update, { type: 'deviceEvent' }>, reg: Re
   const alert = (prefix: string, title: string, error: string) => ({ scene: { scene: 'alert' as const, ttl: 120, id: `${prefix}-${id}`, data: { title, ref: clip(name, 60), error: clip(error, 300) } }, label: clip(`${name}: ${title}`, 80), speech: error });
   switch (u.event) {
     case 'unlock': {
+      if (guard && u.by === 'button')
+        return alert('door-alarm', 'opened from inside', L(lang, `${name}: cửa được mở từ bên trong lúc ${at}, khi không ai ở nhà.`, `${name}: opened from inside at ${at} while nobody is home.`));
       if (u.by !== 'finger' || u.finger === null) return null;
       const who = fingerName(u.finger, names, lang);
       return ok(who, L(lang, `vân tay · ${at}`, `fingerprint · ${at}`), L(lang, `${name}: ${who} mở cửa lúc ${at}.`, `${name}: ${who} opened the door at ${at}.`));
     }
     case 'lockout':
-      return alert('door', 'fingerprint lockout', L(lang, `${name}: ${u.tries ?? 'nhiều'} lần quét vân tay sai liền lúc ${at}. Vân tay bị khóa tạm 60 giây.`, `${name}: ${u.tries ?? 'several'} failed fingerprint tries in a row at ${at}. Fingerprints are locked out for 60 s.`));
+      return alert(guard ? 'door-alarm' : 'door', 'fingerprint lockout', L(lang, `${name}: ${u.tries ?? 'nhiều'} lần quét vân tay sai liền lúc ${at}. Vân tay bị khóa tạm 60 giây.`, `${name}: ${u.tries ?? 'several'} failed fingerprint tries in a row at ${at}. Fingerprints are locked out for 60 s.`));
     case 'enrolled':
       return ok(L(lang, `đã thêm vân tay số ${u.finger}`, `finger #${u.finger} enrolled`), at, L(lang, `Đã thêm vân tay số ${u.finger}.`, `Finger #${u.finger} enrolled.`));
     case 'deleted':

@@ -104,11 +104,23 @@ describe('door lock (brief 0025)', () => {
 describe('device events (brief 0025)', () => {
   const reg = new Registry();
   addEsp(reg);
-  const ev = (o: object) => {
+  const ev = (o: object, guard = false) => {
     const u = parseMessage('vega/entry/door/event', j(o), Date.UTC(2026, 10, 28, 11, 2));
     if (u?.type !== 'deviceEvent') throw new Error('not an event');
-    return eventNotice(u, reg, { 3: 'Mẹ' }, 'vi');
+    return eventNotice(u, reg, { 3: 'Mẹ' }, 'vi', guard);
   };
+
+  it('nobody home (M21): a lockout or the door opened from inside is an urgent alarm; a family finger stays normal', () => {
+    const lock = ev({ event: 'lockout', tries: 5 }, true)!;
+    expect(lock.scene.id).toMatch(/^door-alarm-/);
+    expect(levelOf(lock.scene)).toBe('urgent');
+    const inside = ev({ event: 'unlock', by: 'button' }, true)!;
+    expect(inside.speech).toMatch(/mở từ bên trong lúc \d\d:02, khi không ai ở nhà/);
+    expect(levelOf(inside.scene)).toBe('urgent');
+    expect(levelOf(ev({ event: 'unlock', by: 'finger', finger: 3 }, true)!.scene)).toBe('normal');
+    expect(ev({ event: 'unlock', by: 'remote' }, true)).toBeNull();
+    expect(levelOf(ev({ event: 'lockout', tries: 5 })!.scene)).toBe('normal'); // someone home, or guests today
+  });
 
   it('a finger unlock is said with the name and reaches the phone while away; the exit button is not news', () => {
     const n = ev({ event: 'unlock', by: 'finger', finger: 3 })!;

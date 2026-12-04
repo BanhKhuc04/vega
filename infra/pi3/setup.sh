@@ -149,6 +149,11 @@ auth-file: "/var/lib/ntfy/user.db"
 auth-default-access: "deny-all"
 cache-file: "/var/cache/ntfy/cache.db"
 upstream-base-url: "https://ntfy.sh"
+# M21: the door alarm carries a camera photo; kept on the Pi 3 for a day, never sent to ntfy.sh
+attachment-cache-dir: "/var/cache/ntfy/attachments"
+attachment-file-size-limit: "2M"
+attachment-total-size-limit: "100M"
+attachment-expiry-duration: "24h"
 EOF
 systemctl enable --now ntfy
 sleep 2

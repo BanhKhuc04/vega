@@ -30,6 +30,24 @@ describe('levelOf', () => {
 });
 
 describe('PhonePush', () => {
+  it('a door alarm (M21) goes with the camera photo as an attachment, text in RFC 2047 headers; no photo = plain push', async () => {
+    const alarm: SceneOut = { scene: 'alert', ttl: 120, id: 'door-alarm-entry-door-lockout-1', data: { title: 'fingerprint lockout', ref: 'Entry Front door', error: 'Cửa: 5 lần quét sai' } };
+    const x = phone(false);
+    const p = new PhonePush({ config: { url: 'https://w.example', token: 't', topic: 'vega-abc' }, atHome: () => true, log: () => {}, fetchImpl: x.f as unknown as typeof fetch, photo: async () => new Uint8Array([0xff, 0xd8, 0xff]) });
+    await p.push(alarm, 'Entry Front door: fingerprint lockout');
+    const [url, init] = x.f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://w.example/vega-abc');
+    const h = new Headers(init.headers);
+    expect(init.method).toBe('PUT');
+    expect(h.get('priority')).toBe('5');
+    expect(h.get('filename')).toBe('door.jpg');
+    expect(Buffer.from(h.get('message')!.slice(10, -2), 'base64').toString()).toBe('Cửa: 5 lần quét sai');
+    expect(new Uint8Array(await (init.body as Blob).arrayBuffer())).toEqual(new Uint8Array([0xff, 0xd8, 0xff]));
+    const y = phone(false);
+    await y.p.push(alarm, 'Entry Front door: fingerprint lockout');
+    expect(y.sent()).toMatchObject([{ priority: 5, message: 'Cửa: 5 lần quét sai' }]);
+  });
+
   it('urgent: sent with priority 5 and the token, even when home', async () => {
     const x = phone(true);
     await x.p.push(health, 'Health: Pi too hot');
