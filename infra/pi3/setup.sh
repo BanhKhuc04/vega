@@ -438,6 +438,11 @@ mqtt:
   server: mqtt://$(conf_get PI4_HOST):1883
   user: zigbee
   password: '!secret password'
+# the brain (M2) learns a device's state and online/offline even when it starts after the device last reported
+availability:
+  enabled: true
+device_options:
+  retain: true
 advanced:
   network_key: GENERATE
   pan_id: GENERATE

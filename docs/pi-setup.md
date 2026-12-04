@@ -245,7 +245,8 @@ bị hỏi DNS phụ. Kiểm tra: `systemctl status AdGuardHome`, `journalctl -u
 3. **Ghép đôi iPhone một lần:** mở Cài đặt › Bluetooth trên iPhone và để nguyên màn đó, rồi trên Pi 3 chạy `sudo bluetoothctl` và gõ
    `scan on`, `pair <địa chỉ>` (bấm xác nhận mã trên cả hai), `trust <địa chỉ>`, `scan off`, `quit`.
 4. **Dongle Zigbee:** cắm qua dây nối USB 0,5–1 m, để xa Pi 3, rồi chạy lại `sudo ./infra/pi3/setup.sh --zigbee`. Trang Zigbee2MQTT:
-   `https://vega-watch.<tailnet>.ts.net:8445`, token script đã in. Ghép thiết bị Zigbee bằng nút "Permit join" trên trang đó.
+   `https://vega-watch.<tailnet>.ts.net:8445`, token script đã in. Ghép thiết bị Zigbee bằng nút "Permit join" trên trang đó. Tên thiết bị
+   (friendly name) không được chứa `/`, `+` hay `#` (ACL của Pi 4 dùng `zigbee2mqtt/+/set`). Sổ thiết bị của bộ não: `infra/pi/devices.yaml` (M2).
 
 Kiểm tra: `journalctl -u vega-ble -f` in `presence true` khi iPhone trả lời và `presence false` sau khoảng 90 giây không thấy iPhone. Trên Pi 4:
 `docker compose exec mosquitto mosquitto_sub -u brain -P <MQTT_BRAIN_PASS> -t 'vega/home/ble/#' -v`. Zigbee2MQTT: `journalctl -u zigbee2mqtt -f`.
