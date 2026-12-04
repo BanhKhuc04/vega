@@ -126,7 +126,10 @@ const micLabel = (s: PttState | 'browser') =>
   mic.setAttribute('aria-label', s === 'recording' || s === 'browser' ? 'Listening: release (or tap) to send' : s === 'sending' ? 'Transcribing…' : s === 'starting' ? 'Opening the microphone…' : 'Talk: hold to speak');
 micLabel('idle');
 let serverStt = false;
-void sttAvailable((...a) => fetch(...a)).then((on) => (serverStt = on));
+void sttAvailable((...a) => fetch(...a)).then((on) => {
+  serverStt = on;
+  mic.dataset.stt = on ? 'server' : 'browser'; // the e2e waits for this instead of a fixed delay
+});
 const ptt = new PushToTalk(browserMicEnv(), {
   onState(s) {
     mic.classList.toggle('on', s === 'recording');
