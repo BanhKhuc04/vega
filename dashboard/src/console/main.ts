@@ -91,6 +91,7 @@ async function command(text: string, btn: HTMLButtonElement): Promise<void> {
     show((e as Error).message);
   }
   await render();
+  setTimeout(() => void render(), 1500); // the relay's new state can land just after the answer
 }
 
 const R: Record<Tab, () => Promise<Node[]>> = {
