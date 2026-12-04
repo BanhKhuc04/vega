@@ -39,7 +39,7 @@ Mỗi 2 giây log in `[plant] soil raw 2710 = 5 %`.
 1. Cảm biến khô, để ngoài không khí: ghi số `raw` (thường 2600–3000) vào `SOIL_DRY_RAW`.
 2. Nhúng cảm biến vào cốc nước tới vạch giới hạn trên mạch (không nhúng phần linh kiện): ghi số `raw` (thường 1100–1500)
    vào `SOIL_WET_RAW`.
-3. Nạp lại. Cắm vào chậu, tưới đẫm, xem số %: đất vừa tưới khoảng 70–90 %. Ngưỡng tưới mặc định là dưới 35 %.
+3. Nạp lại. Cắm vào chậu, tưới đẫm, xem số %: đất vừa tưới khoảng 70–90 %. Ngưỡng tưới mặc định là dưới 35 %. Chậu để ngoài trời: thêm `PLANTS_OUTDOOR=<room>/<id>` vào `infra/pi/brain.env`, bộ não sẽ hoãn tưới tự động khi dự báo mưa ≥ 70 % trong 12 giờ tới (M20, lệnh `hold_h` của contract v14). Cần nạp lại firmware bản có `hold_h`.
 
 Số `raw` sát 0 hoặc trên 4000 là dây lỏng: mạch không báo độ ẩm và không tự tưới.
 

@@ -13,7 +13,7 @@ export interface Bus {
   result(id: string, text: string, extra?: { speak?: string; sources?: SourceRef[]; localAi?: boolean }): void;
   setDevice(room: string, id: string, on: boolean): void;
   /** A command to the plant waterer or the door lock (brief 0025), on its `set` topic. */
-  send(room: string, id: string, cmd: { water_s: number } | { unlock: true } | { enroll: number } | { delete: number }): void;
+  send(room: string, id: string, cmd: { water_s: number } | { hold_h: number } | { unlock: true } | { enroll: number } | { delete: number }): void;
   /** Stats of the machine the brain runs on (the Pi). */
   pi(s: { cpuPct: number; memPct: number; tempC: number | null; uptimeS: number }): void;
   /** CI state for the screen's CI/CD row (retained). */
@@ -60,7 +60,7 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
       client.publish(deviceTopic(room, id, 'set'), JSON.stringify(relaySet.parse({ v, on })));
     },
     send(room, id, cmd) {
-      const msg = 'water_s' in cmd ? plantSet.parse({ v, ...cmd }) : doorSet.parse({ v, ...cmd });
+      const msg = 'water_s' in cmd || 'hold_h' in cmd ? plantSet.parse({ v, ...cmd }) : doorSet.parse({ v, ...cmd });
       client.publish(deviceTopic(room, id, 'set'), JSON.stringify(msg));
     },
     pi(s) {

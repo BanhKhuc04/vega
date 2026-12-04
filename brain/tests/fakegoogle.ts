@@ -64,7 +64,7 @@ export async function fakeGoogle() {
         return json({ error: 'unsupported_grant_type' }, 400);
       }
       if (url.pathname === '/v1/forecast') {
-        return json({ current: { temperature_2m: 24.4, weather_code: 3 }, daily: { temperature_2m_max: [29], temperature_2m_min: [22], precipitation_probability_max: [60], weather_code: [61] } });
+        return json({ current: { temperature_2m: 24.4, weather_code: 3 }, daily: { temperature_2m_max: [29], temperature_2m_min: [22], precipitation_probability_max: [60], weather_code: [61] }, hourly: { precipitation_probability: [10, 85, null, 40] } });
       }
       if (req.headers.authorization !== `Bearer ${accessToken}`) return json({ error: { code: 401 } }, 401);
       const write = /^\/calendar\/v3\/calendars\/[^/]+\/events(?:\/([^/]+))?$/.exec(url.pathname);
