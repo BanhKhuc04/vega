@@ -66,6 +66,10 @@ test('M19 Console: water the plant, a finger in the door history, unlock still w
   await page.getByRole('button', { name: 'Unlock' }).click();
   await expect(page.locator('#msg')).not.toBeEmpty({ timeout: T(3000) });
   expect(sets.filter((s) => s.startsWith('vega/entry/door/set'))).toEqual([]); // held for the owner's "yes" on the VEGAS screen
+
+  // 0027 R2: the guest button is the same as saying "có khách", and the card shows it is on
+  await page.getByRole('button', { name: 'Guests until midnight' }).click();
+  await expect(page.getByRole('button', { name: 'Guests left' })).toBeVisible({ timeout: T(3000) });
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });

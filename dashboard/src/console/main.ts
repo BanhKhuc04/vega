@@ -100,6 +100,7 @@ interface DoorEvent { ts: number; event: string; by: string | null; finger: numb
 interface Home {
   plants: (HomeDevice & { soilPct: number | null; watering: boolean; tankEmpty: boolean })[];
   doors: (HomeDevice & { locked: boolean | null; lockout: boolean; events: DoorEvent[] })[];
+  guests: boolean;
 }
 function doorEvent(e: DoorEvent): string {
   const finger = e.finger !== null ? (e.who ?? `finger #${e.finger}`) : '';
@@ -238,6 +239,12 @@ const R: Record<Tab, () => Promise<Node[]>> = {
         el('p', {}, 'Finger ', id, ' ', enrol, ' ', del, ' ', el('span', { class: 'note' }, 'then press the button in the door box within 30 s.')),
         d.events.length ? table(['When', 'What'], d.events.map((e) => [time(e.ts), doorEvent(e)])) : el('p', { class: 'note' }, 'No door events yet.'),
       );
+    }
+    if (h.doors.length) {
+      // 0027 R2: guest mode, the same as saying "có khách" / "hết khách"
+      const guests = el('button', { type: 'button' }, h.guests ? 'Guests left' : 'Guests until midnight');
+      guests.addEventListener('click', () => void command(h.guests ? 'hết khách' : 'có khách', guests));
+      out.push(el('p', {}, guests, ' ', el('span', { class: 'note' }, h.guests ? 'Guest mode is on: the door opening while nobody is home is a normal push, not an alarm.' : 'While on, the door opening when nobody is home is a normal push, not an alarm.')));
     }
     return out;
   },

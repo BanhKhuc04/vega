@@ -92,6 +92,7 @@ describe('Console API', () => {
     store.addDeviceEvent({ ts: 2, device: 'entry/door', event: 'unlock', by: 'finger', finger: 3 });
     const h = (await (await call('/api/home')).json()) as { plants: unknown[]; doors: { locked: boolean; events: unknown[] }[] };
     expect(h.plants).toMatchObject([{ key: 'balcony/plant', soilPct: 34, tankEmpty: true }]);
+    expect(h).toMatchObject({ guests: false });
     expect(h.doors).toMatchObject([{ key: 'entry/door', locked: true, events: [{ ts: 2, by: 'finger', finger: 3, who: 'Mẹ' }, { ts: 1, by: 'button', who: null }] }]);
   });
 
