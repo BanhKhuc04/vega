@@ -27,8 +27,8 @@ static bool dirty = true;  // state to publish
 
 static void onSet(char*, uint8_t* payload, unsigned int len) {
   JsonDocument doc;
-  if (deserializeJson(doc, payload, len) || doc["v"] != 1 || !doc["water_s"].is<int>()) return;
-  const int s = doc["water_s"];
+  if (deserializeJson(doc, payload, len) || doc["v"].as<int>() != 1 || !doc["water_s"].is<int>()) return;
+  const int s = doc["water_s"].as<int>();
   if (s < 0 || s > 30) return;  // outside the contract
   const uint16_t got = plant.request(millis(), s, tankEmpty);
   Serial.printf("[plant] VEGAS asked %d s, watering %u s\n", s, got);

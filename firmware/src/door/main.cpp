@@ -41,9 +41,9 @@ static Button exitBtn(PIN_EXIT), enrolBtn(PIN_ENROL);
 
 static void onSet(char*, uint8_t* payload, unsigned int len) {
   JsonDocument doc;
-  if (deserializeJson(doc, payload, len) || doc["v"] != 1) return;
+  if (deserializeJson(doc, payload, len) || doc["v"].as<int>() != 1) return;
   const uint32_t now = millis();
-  if (doc["unlock"] == true) {  // only the brain may write `set` (ACL), and only after the owner confirmed (E10)
+  if (doc["unlock"].is<bool>() && doc["unlock"].as<bool>()) {  // only the brain may write `set` (ACL), and only after the owner confirmed (E10)
     door.unlock(now);
     net.event("\"event\":\"unlock\",\"by\":\"remote\"");
     return;
