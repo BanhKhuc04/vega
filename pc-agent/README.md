@@ -13,6 +13,11 @@ Chương trình Python nhỏ, luôn nghe mic của PC nhưng **chỉ trên máy*
 `Ctrl+Alt+M` đóng mic thật sự (màn hình hiện **MIC OFF**), bấm lần nữa để mở. Rút mic thì màn hình hiện **NO MIC**, agent thử mở
 lại mỗi 5 giây.
 
+**Khoá, ngủ, tắt PC (M14, brief 0020):** "khoá máy tính", "tắt máy tính"… hiện thẻ Confirm trên màn; bấm Confirm (hoặc nói "có") thì bộ
+não gửi lệnh lên `vega/system/pc_power` và agent chạy nó (`power.py`). Agent bỏ lệnh retained, lệnh cũ hơn 30 giây, và chỉ chạy trên
+Windows. Tắt máy chờ 60 giây: gõ `shutdown /a` để huỷ. Cần khởi động lại agent sau khi cập nhật, và ACL mới trên Pi (`topic read
+vega/system/pc_power` cho user `agent`).
+
 ## Cài và chạy (Windows)
 
 Cần: Python 3.10+ (`py -3`), PC đang bật Tailscale (bộ não, broker và Piper chạy trên Pi), và model "Hey Vegas" (mục dưới).

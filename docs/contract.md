@@ -1,4 +1,4 @@
-# VEGAS contract, revision 10
+# VEGAS contract, revision 12
 
 Source of truth: `packages/contract` (TypeScript + zod). This page is its human-readable form. If the two ever
 disagree, the code wins and this page is a bug.
@@ -16,7 +16,10 @@ disagree, the code wins and this page is a bug.
   reads OwnTracks locations on `owntracks/<user>/<device>`; the `locate` scene's `target` gains `lat`, `lon`, `accuracyM`.
   Additive.
 - Revision **9** (M10) = new retained topic `vega/system/watch`, the heartbeat of the Pi 3 watchdog. Additive.
-- Revision **10** (M12, M13) = `vega/system/command` gains the optional `speaker`, `vega/desk/core/state` the optional `events`;
+- Revision **10** (M15) = optional `command_result.local_ai`: the answer came from the AI on the PC. Additive.
+- Revision **11** (M14) = new topic `vega/system/pc_power` (not retained): lock, sleep or shut down the PC through pc-agent.
+  Additive.
+- Revision **12** (M12, M13) = `vega/system/command` gains the optional `speaker`, `vega/desk/core/state` the optional `events`;
   new topics `vega/system/sound` (sound events the voice agent heard) and `vega/system/ear` (retained, the brain's switch for
   listening to them). Additive.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
@@ -55,9 +58,12 @@ disagree, the code wins and this page is a bug.
 | `vega/system/backup` | `infra/pi/backup.sh` → brain (v8), each run | yes | `backupState`: `{v, ts, ok, bytes?, offsite, error?}` |
 | `vega/system/presence` | brain → all (v8) | yes | `presenceState`: `{v, ts, state: "home" \| "away"}` |
 | `vega/system/watch` | `infra/pi3/vega-watch.sh` on the Pi 3 → brain (v9), every minute | yes | `watchBeat`: `{v, ts}` |
-| `vega/system/sound` | voice agent (pc-agent) → brain (v10) | no (stream) | `soundEvent`: `{v, ts, event, score}`, `event` ∈ `smoke_alarm \| doorbell \| knock \| glass_break \| water_running \| car_horn`, `score` 0..1 |
-| `vega/system/ear` | brain → voice agent (v10) | yes | `earMode`: `{v, ts, events: boolean}`: listen for sound events or not |
+| `vega/system/pc_power` | brain → pc-agent (v11), only after the owner confirmed | **no** | `pcPower`: `{v, ts, action: "lock" \| "sleep" \| "shutdown"}`. pc-agent drops a retained message, one whose `ts` is more than 30 s off, and runs it only on Windows. Only the `brain` user can write it (ACL) |
+| `vega/system/sound` | voice agent (pc-agent) → brain (v12) | no (stream) | `soundEvent`: `{v, ts, event, score}`, `event` ∈ `smoke_alarm \| doorbell \| knock \| glass_break \| water_running \| car_horn`, `score` 0..1 |
+| `vega/system/ear` | brain → voice agent (v12) | yes | `earMode`: `{v, ts, events: boolean}`: listen for sound events or not |
 | `owntracks/<user>/<device>` | OwnTracks app on the phone → brain (v8) | yes (app setting) | OwnTracks' own JSON; the brain reads `_type: "location"` (`lat`, `lon`, `acc`, `tst`, `inregions`) and ignores the rest |
+| `zigbee2mqtt/<friendly name>`, `…/availability`, `zigbee2mqtt/bridge/state` | Zigbee2MQTT on the Pi 3 → brain (M2, brief 0021) | yes (`device_options.retain`) | Zigbee2MQTT's own JSON. The brain translates the devices of `infra/pi/devices.yaml` into the device topics above (`meta.kind: other`); buttons and door contacts only feed its rules. Not a contract change |
+| `zigbee2mqtt/<friendly name>/set` | brain → Zigbee2MQTT (M2) | no | `{"state": "ON" \| "OFF"}`, from `vega/<room>/<id>/set` of a Zigbee light, plug or switch |
 
 The dashboard subscribes to `vega/+/+/state`, `vega/+/+/meta`, `vega/+/+/availability`, `vega/system/events`,
 `vega/system/events/+`, `vega/system/pi`, `vega/system/net`, `vega/system/presence` (the AWAY chip), `vega/ui/scene`.
@@ -94,7 +100,7 @@ online/total devices and an `offline` message lowers the count immediately.
 `mic` (optional, v5) ∈ `on | off | missing`: the voice agent's microphone (`off` = closed by the owner's hotkey, `missing` =
 unplugged). Screens show **MIC OFF** / **NO MIC** in the header, and switch to Listen while `state` is `listening`.
 A message without `mic` (an ESP core) leaves the last known value.
-`events` (optional, v10, boolean): the agent also listens for sound events (M13). While `mic` is `on` the header shows
+`events` (optional, v12, boolean): the agent also listens for sound events (M13). While `mic` is `on` the header shows
 **MIC: EVENTS** when `events` is true and **MIC: WAKE** otherwise (0012 R7: the screen always says what the mic does).
 
 **`vega/desk/camera/state`** (v6, from the brain): `{ "v": 1, "camera": "on" }`, `camera` ∈
@@ -121,7 +127,9 @@ screen that sent the command.
 
 `command_result` (contract v4, M6): `result` up to 2000 characters. Optional `speak` (≤ 300) is read aloud instead of `result`
 (a research summary without its citations). Optional `sources` (≤ 8, `{ n, title, url }`, `url` https only) are the pages the
-answer cites as `[n]`; the chat shows them as links that open in a new tab.
+answer cites as `[n]`; the chat shows them as links that open in a new tab. Optional `local_ai: true` (v10, M15): the answer
+was written by the AI on the owner's PC (Ollama), not a cloud provider; the header shows a `LOCAL AI` chip until the next answer
+without it.
 
 `llm_usage` (retained, published by the brain when it connects and after every LLM call) is today's total from its cost
 ledger; `day` is the brain's local day. The Idle screen shows it as "AI budget · today" (used, left, calls); a `day` that
@@ -135,7 +143,7 @@ The voice agent (`pc-agent`, M5.2) sends what it heard the same way, with `"via"
 treats it like a typed command. Screens subscribe to this topic only for those: they show the question and the answer in
 the chat but do not read it aloud, because the agent reads it on its own speaker.
 
-`speaker` (optional, v10, M12) ∈ `owner | unknown`: the agent's check of the voice against the enrolled owner. Present only
+`speaker` (optional, v12, M12) ∈ `owner | unknown`: the agent's check of the voice against the enrolled owner. Present only
 when a voiceprint is enrolled. The brain enforces it: an `unknown` voice may only read sensors and the weather (and ask the
 time); no device, scene, confirmation, reminder, memory or private data (`docs/security.md`, section 8).
 

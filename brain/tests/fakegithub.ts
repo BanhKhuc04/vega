@@ -12,18 +12,18 @@ export interface FakeRun {
 
 /**
  * A small stand-in for the GitHub REST API: repo info, completed runs (with ETag / 304), jobs, and job logs served
- * through a redirect to a second "storage" path, like GitHub does.
+ * through a redirect to a second "storage" path, like GitHub does, and re-running failed jobs (M14).
  */
 export async function fakeGithub(opts: { token?: string } = {}) {
   const token = opts.token ?? 'ghp_test_secret';
   const runs = new Map<string, FakeRun[]>();
   const logs = new Map<number, string>();
-  const seen: { path: string; auth?: string; ifNoneMatch?: string }[] = [];
+  const seen: { method: string; path: string; auth?: string; ifNoneMatch?: string }[] = [];
   let status = 200;
   let version = 0;
   const server: Server = createServer((req, res) => {
     const url = new URL(req.url!, 'http://x');
-    seen.push({ path: url.pathname + url.search, auth: req.headers.authorization, ifNoneMatch: req.headers['if-none-match'] as string | undefined });
+    seen.push({ method: req.method!, path: url.pathname + url.search, auth: req.headers.authorization, ifNoneMatch: req.headers['if-none-match'] as string | undefined });
     const json = (o: unknown, etag?: string) => {
       res.setHeader('content-type', 'application/json');
       if (etag) res.setHeader('etag', etag);
@@ -33,6 +33,7 @@ export async function fakeGithub(opts: { token?: string } = {}) {
     if (req.headers.authorization !== `Bearer ${token}`) return ((res.statusCode = 401), res.end('{"message":"Bad credentials"}'));
     if (status !== 200) return ((res.statusCode = status), res.end('{}'));
     let m: RegExpMatchArray | null;
+    if (req.method === 'POST' && /^\/repos\/[^/]+\/[^/]+\/actions\/runs\/\d+\/rerun-failed-jobs$/.test(url.pathname)) return ((res.statusCode = 201), res.end());
     if ((m = url.pathname.match(/^\/repos\/([^/]+\/[^/]+)$/))) return json({ default_branch: 'main', full_name: m[1] });
     if ((m = url.pathname.match(/^\/repos\/([^/]+\/[^/]+)\/actions\/runs$/))) {
       const etag = `"v${version}"`;

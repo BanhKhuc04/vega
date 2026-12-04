@@ -5,6 +5,9 @@
 
 const PREFIX =
   /^\s*(?:(?:hey\s+)?vegas?\s*(?:ơi|oi)?\s*[,.]?\s*)?(?:(?:hãy|hay|làm ơn|lam on|please)\s+)?(?:(?:nhắc|nhac)(?:\s+(?:nhở|nho))?(?:\s+(?:tôi|toi|mình|minh|em|anh|tớ))?|remind\s+me)(?=\s|$)\s*/i;
+/** "thêm lịch họp 3h chiều mai", "add event …" (M14): the same time words make a calendar event, held for the owner's Confirm. */
+const EVENT_PREFIX =
+  /^\s*(?:(?:hey\s+)?vegas?\s*(?:ơi|oi)?\s*[,.]?\s*)?(?:(?:hãy|hay|làm ơn|lam on|please)\s+)?(?:(?:thêm|them|tạo|tao|đặt|dat)\s+(?:(?:một|mot)\s+)?(?:lịch|lich|sự kiện|su kien)|add\s+(?:an?\s+)?event)(?=\s|$)\s*/i;
 const END = String.raw`(?=$|[\s,.!?])`;
 const UNIT = String.raw`(phút|phut|ph|p|giờ|gio|tiếng|tieng|h|minutes?|mins?|hours?|hrs?)`;
 const REL = new RegExp(String.raw`(?:^|\s)(?:sau|trong|in|after)\s+(\d{1,4}|một|mot|an?|nửa|nua|half an?)\s*${UNIT}${END}(?:\s+(?:nữa|nua))?`, 'i');
@@ -34,9 +37,9 @@ const wordNum = (w: string) => (/^\d+$/.test(w) ? Number(w) : /^(một|mot|an?)$
  * `undefined`: not a reminder request. `null`: a reminder request whose time is not understood (the LLM handles it).
  * `at` is always in the future and at most a year ahead.
  */
-export function parseReminder(input: string, now: number): { at: number; text: string } | null | undefined {
+export function parseReminder(input: string, now: number, prefix = PREFIX, fallback = 'Reminder'): { at: number; text: string } | null | undefined {
   const s = input.normalize('NFC').trim();
-  const pre = PREFIX.exec(s);
+  const pre = prefix.exec(s);
   if (!pre) return undefined;
   let rest = s.slice(pre[0].length);
   const cut = (m: RegExpExecArray | RegExpMatchArray) => (rest = `${rest.slice(0, m.index!)} ${rest.slice(m.index! + m[0].length)}`);
@@ -95,5 +98,8 @@ export function parseReminder(input: string, now: number): { at: number; text: s
     .replace(/^[\s,.:]+/, '')
     .replace(/(?:[\s,.!?]|nhé|nhe|nha|nhá|giúp|giup|với|voi|please)+$/gi, '')
     .trim();
-  return { at, text: (text || 'Reminder').slice(0, 200) };
+  return { at, text: (text || fallback).slice(0, 200) };
 }
+
+/** "Thêm lịch họp 3h chiều mai" → { at, text: "họp" }, same rules as parseReminder (M14). */
+export const parseEvent = (input: string, now: number) => parseReminder(input, now, EVENT_PREFIX, 'Event');

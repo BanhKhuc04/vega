@@ -27,6 +27,9 @@ export const DEVICES: readonly DeviceDef[] = [
 ];
 export const deviceKey = (d: Pick<DeviceDef, 'room' | 'id'>) => `${d.room}/${d.id}`;
 
+/** Fake Zigbee devices behind a fake Zigbee2MQTT (M2): the same friendly names as infra/pi/devices.yaml. */
+export const ZIGBEE_FAKES = { button: 'Hallway button', light: 'Hallway light', motion: 'Hallway motion', door: 'Front door', climate: 'Kitchen climate' } as const;
+
 export interface SimOptions {
   /** `mqtt://host:1883` or `ws://host:9001`. */
   url: string;
@@ -45,6 +48,8 @@ export interface SimOptions {
   /** A phone sending OwnTracks locations around this home (M8): a few fixes at home, a walk of about 1 km, back home. */
   phone?: { lat: number; lon: number };
   phoneIntervalMs?: number;
+  /** Fake Zigbee2MQTT with ZIGBEE_FAKES (M2), on zigbee2mqtt/<friendly name>. */
+  zigbee?: boolean;
   log?: (msg: string) => void;
 }
 
@@ -65,6 +70,8 @@ export interface Sim {
   reviveDevice(key: string): Promise<void>;
   /** Publishes a CI event; the scene rule reacts to it like it would to a real one. */
   setCi(failed: number, repo?: string): void;
+  /** The fake Zigbee devices, null without `zigbee`. Motion clears by itself after 10 s, like a real sensor's timeout. */
+  zigbee: { press(action?: string): void; motion(): void; door(open: boolean): void } | null;
   stop(): Promise<void>;
 }
 
@@ -88,6 +95,19 @@ function connect(opts: SimOptions, clientId: string, will?: { topic: string; pay
       resolve(c);
     });
   });
+}
+
+/** One line typed into `npm run sim` or `npm run vega`. */
+export const SIM_HELP = 'fail | pass | kill <room/id> | revive <room/id> | press [single|double|hold] | motion | door open|close';
+export function simCommand(sim: Sim, line: string): void {
+  const [cmd, arg] = line.trim().split(/\s+/);
+  if (cmd === 'fail') sim.setCi(1);
+  else if (cmd === 'pass') sim.setCi(0);
+  else if (cmd === 'kill' && arg) void sim.killDevice(arg);
+  else if (cmd === 'revive' && arg) void sim.reviveDevice(arg);
+  else if (cmd === 'press') sim.zigbee?.press(arg);
+  else if (cmd === 'motion') sim.zigbee?.motion();
+  else if (cmd === 'door' && (arg === 'open' || arg === 'close')) sim.zigbee?.door(arg === 'open');
 }
 
 export function nextLocalAt(hh: number, mm: number, now: Date): Date {
@@ -213,6 +233,50 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
     timers.push(setInterval(phoneTick, opts.phoneIntervalMs ?? 20_000));
   }
 
+  // --- fake Zigbee2MQTT: one client for all its devices, its Last Will on bridge/state like the real one ---
+  let zigbee: Sim['zigbee'] = null;
+  if (opts.zigbee) {
+    const bridge = 'zigbee2mqtt/bridge/state';
+    const z = await connect(opts, `vega-sim-${tag}-zigbee2mqtt`, { topic: bridge, payload: JSON.stringify({ state: 'offline' }) });
+    clients.set('zigbee2mqtt', z);
+    // retained, as brief 0021 asks of the real one (device_options.retain), so a brain started later still learns each state
+    const zpub = (name: string, msg: object) => pub(z, `zigbee2mqtt/${name}`, msg);
+    pub(z, bridge, { state: 'online' });
+    for (const name of Object.values(ZIGBEE_FAKES)) pub(z, `zigbee2mqtt/${name}/availability`, { state: 'online' });
+    const lightSet = `zigbee2mqtt/${ZIGBEE_FAKES.light}/set`;
+    await z.subscribeAsync(lightSet);
+    z.on('message', (topic, payload) => {
+      if (topic !== lightSet) return;
+      let state: unknown;
+      try {
+        state = (JSON.parse(payload.toString()) as { state?: unknown }).state;
+      } catch {
+        return;
+      }
+      if (state !== 'ON' && state !== 'OFF') return log(`[sim] ${ZIGBEE_FAKES.light}: ignored bad set payload`);
+      zpub(ZIGBEE_FAKES.light, { state, brightness: 254, linkquality: 120 });
+      log(`[sim] zigbee ${ZIGBEE_FAKES.light} -> ${state}`);
+    });
+    zpub(ZIGBEE_FAKES.light, { state: 'OFF', brightness: 254, linkquality: 120 });
+    const climate = () => {
+      const e = envAt(now(), rng);
+      zpub(ZIGBEE_FAKES.climate, { temperature: e.temp_c + 1, humidity: e.humidity - 4, battery: 97, linkquality: 90 });
+    };
+    climate();
+    timers.push(setInterval(climate, interval));
+    let clear: ReturnType<typeof setTimeout> | undefined;
+    zigbee = {
+      press: (action = 'single') => zpub(ZIGBEE_FAKES.button, { action, battery: 100, linkquality: 110 }),
+      motion() {
+        zpub(ZIGBEE_FAKES.motion, { occupancy: true, battery: 100 });
+        clearTimeout(clear);
+        clear = setTimeout(() => zpub(ZIGBEE_FAKES.motion, { occupancy: false, battery: 100 }), 10_000);
+        timers.push(clear); // stop() clears it too
+      },
+      door: (open) => zpub(ZIGBEE_FAKES.door, { contact: !open, battery: 100 }),
+    };
+  }
+
   return {
     deviceKeys: DEVICES.map(deviceKey),
     async killDevice(key) {
@@ -228,6 +292,7 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
     setCi(failed, repo = 'firmware-esp') {
       pubCi(failed, repo);
     },
+    zigbee,
     async stop() {
       if (stopped) return;
       stopped = true;

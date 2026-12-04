@@ -1,7 +1,7 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
-import type { SceneMessage, SourceRef } from '@vega/contract';
+import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_POWER, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
+import type { PcAction, SceneMessage, SourceRef } from '@vega/contract';
 
 /** A scene as the brain writes it: the envelope fields `v` and `ts` are added on publish. */
 export type SceneOut = SceneMessage extends infer S ? (S extends SceneMessage ? Omit<S, 'v' | 'ts'> : never) : never;
@@ -9,8 +9,8 @@ export type SceneOut = SceneMessage extends infer S ? (S extends SceneMessage ? 
 /** Everything the brain sends. Every payload is built and validated with @vega/contract before it leaves. */
 export interface Bus {
   scene(s: SceneOut): void;
-  /** The answer to a command; `speak` is read aloud instead of the text, `sources` are the links it cites. */
-  result(id: string, text: string, extra?: { speak?: string; sources?: SourceRef[] }): void;
+  /** The answer to a command; `speak` is read aloud instead of the text, `sources` are the links it cites, `localAi`: written by the PC model (M15). */
+  result(id: string, text: string, extra?: { speak?: string; sources?: SourceRef[]; localAi?: boolean }): void;
   setDevice(room: string, id: string, on: boolean): void;
   /** Stats of the machine the brain runs on (the Pi). */
   pi(s: { cpuPct: number; memPct: number; tempC: number | null; uptimeS: number }): void;
@@ -28,6 +28,8 @@ export interface Bus {
   presence(home: boolean): void;
   /** Should pc-agent listen for sound events (retained, M13). */
   ear(events: boolean): void;
+  /** Lock, sleep or shut down the PC through pc-agent (M14), only after the owner confirmed. Not retained. */
+  pcPower(action: PcAction): void;
 }
 
 /** Topics the brain listens to. */
@@ -48,6 +50,7 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
         result: text.slice(0, 2000),
         ...(extra.speak && { speak: extra.speak.slice(0, 300) }),
         ...(extra.sources?.length && { sources: extra.sources.slice(0, 8) }),
+        ...(extra.localAi && { local_ai: true }),
       });
       client.publish(eventTopic('command_result'), JSON.stringify(msg), { retain: true });
     },
@@ -82,6 +85,9 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
     },
     ear(events) {
       client.publish(SYSTEM_EAR, JSON.stringify(earMode.parse({ v, ts: new Date(now()).toISOString(), events })), { retain: true });
+    },
+    pcPower(action) {
+      client.publish(SYSTEM_PC_POWER, JSON.stringify(pcPower.parse({ v, ts: new Date(now()).toISOString(), action })));
     },
   };
 }

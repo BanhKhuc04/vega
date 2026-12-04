@@ -21,6 +21,7 @@ export function recordingBus() {
   const camera: boolean[] = [];
   const presence: boolean[] = [];
   const ear: boolean[] = [];
+  const power: string[] = [];
   const bus: Bus = {
     scene(s) {
       const r = parseScene({ v: 1, ...s });
@@ -37,9 +38,10 @@ export function recordingBus() {
     camera: (present) => camera.push(present),
     presence: (home) => presence.push(home),
     ear: (events) => ear.push(events),
+    pcPower: (action) => power.push(action),
   };
   const thinks = () => scenes.filter((s): s is Extract<SceneMessage, { scene: 'think' }> => s.scene === 'think');
-  return { bus, scenes, results, sets, thinks, usage, ci, said, next, camera, presence, ear };
+  return { bus, scenes, results, sets, thinks, usage, ci, said, next, camera, presence, ear, power };
 }
 
 export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps> } = {}) {

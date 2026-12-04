@@ -60,7 +60,7 @@ export const CORE_STATES = ['idle', 'listening', 'thinking', 'speaking', 'alert'
 export const MIC_STATES = ['on', 'off', 'missing'] as const;
 /**
  * `vega/desk/core/state`. `mic` (v5): the voice agent's microphone; `off` = closed by the owner's hotkey, `missing` = unplugged.
- * `events` (v10): the agent also listens for sound events (M13), so the screen shows MIC: EVENTS instead of MIC: WAKE.
+ * `events` (v12): the agent also listens for sound events (M13), so the screen shows MIC: EVENTS instead of MIC: WAKE.
  */
 export const coreState = z.object({ v, state: z.enum(CORE_STATES), mic: z.enum(MIC_STATES).optional(), events: z.boolean().optional() });
 export type CoreStateMsg = z.infer<typeof coreState>;

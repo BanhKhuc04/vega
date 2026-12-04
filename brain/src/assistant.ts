@@ -10,7 +10,7 @@ import type { CalEvent, GoogleApi, Mail } from './google';
 import { roomLabel } from './registry';
 import type { Registry } from './registry';
 import type { Reminder, Store } from './store';
-import { clip } from './text';
+import { clip, fold } from './text';
 import { weatherText } from './weather';
 import type { Weather } from './weather';
 
@@ -29,6 +29,9 @@ const startOfDay = (ms: number, plusDays = 0) => {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + plusDays).getTime();
 };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+/** "" today, " ngày mai" / " tomorrow", else " 29/11/2026". */
+const dayWord = (at: number, now: number, lang: Lang) =>
+  startOfDay(at) === startOfDay(now) ? '' : startOfDay(at) === startOfDay(now, 1) ? L(lang, ' ngày mai', ' tomorrow') : ` ${new Date(at).toLocaleDateString('en-GB')}`;
 
 export interface AssistantDeps {
   bus: Bus;
@@ -198,11 +201,47 @@ export class Assistant {
     );
   }
 
+  // --- calendar changes (M14, brief 0020): called only once the owner confirmed ---
+
+  /**
+   * A timed event of today or tomorrow whose title holds every word of `query`, the next one first. shortcut: only the
+   * two days the cache holds; search Google instead if moving later events is ever needed.
+   */
+  findEvent(query: string): CalEvent | undefined {
+    const words = fold(query).split(' ').filter(Boolean);
+    const hits = this.events.filter((e) => !e.allDay && e.id && words.every((w) => fold(e.title).includes(w)));
+    return hits.find((e) => e.start > this.now()) ?? hits[0];
+  }
+
+  addEvent(title: string, start: number, minutes: number, lang: Lang): Promise<{ ok: boolean; text: string }> {
+    const day = dayWord(start, this.now(), lang);
+    return this.changeCalendar((g) => g.addEvent(title, start, start + minutes * MIN), L(lang, `Đã thêm lịch "${title}" lúc ${hhmm(start)}${day}.`, `Added "${title}" at ${hhmm(start)}${day}.`), lang);
+  }
+
+  moveEvent(ev: CalEvent, to: number, lang: Lang): Promise<{ ok: boolean; text: string }> {
+    return this.changeCalendar((g) => g.moveEvent(ev, to), L(lang, `Đã dời "${ev.title}" sang ${hhmm(to)}${dayWord(to, this.now(), lang)}.`, `Moved "${ev.title}" to ${hhmm(to)}${dayWord(to, this.now(), lang)}.`), lang);
+  }
+
+  private async changeCalendar(write: (g: GoogleApi) => Promise<void>, done: string, lang: Lang): Promise<{ ok: boolean; text: string }> {
+    const g = this.deps.google;
+    if (!g) return { ok: false, text: L(lang, 'Chưa kết nối lịch Google: xem README, mục M4.', 'Google Calendar is not set up: see the README, section M4.') };
+    try {
+      await write(g);
+    } catch (e) {
+      this.log(`[google] calendar change failed: ${(e as Error).message}`);
+      // a token from before M14 has calendar.readonly only: Google answers 403
+      if (e instanceof GoogleError && e.kind === 'auth') return { ok: false, text: L(lang, 'Google chưa cho sửa lịch: chạy lại npm run google-login và đồng ý quyền sửa lịch.', 'Google did not allow the change: run npm run google-login again and allow editing events.') };
+      return { ok: false, text: L(lang, `Không sửa được lịch (${(e as Error).message}).`, `Could not change the calendar (${(e as Error).message}).`) };
+    }
+    await this.pollCalendar(); // the next-event row and the answers show the change at once
+    return { ok: true, text: done };
+  }
+
   // --- reminders ---
 
   addReminder(at: number, text: string, lang: Lang): string {
     const r = this.deps.store.addReminder(at, text, this.now());
-    const day = startOfDay(at) === startOfDay(this.now()) ? '' : startOfDay(at) === startOfDay(this.now(), 1) ? L(lang, ' ngày mai', ' tomorrow') : ` ${new Date(at).toLocaleDateString('en-GB')}`;
+    const day = dayWord(at, this.now(), lang);
     return L(lang, `Được, ${hhmm(at)}${day} mình sẽ nhắc: ${text} (#${r.id}).`, `OK, I'll remind you at ${hhmm(at)}${day}: ${text} (#${r.id}).`);
   }
 
