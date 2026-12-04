@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-11-28 |
-| **Trạng thái** | Bản nháp. Code và test xong; bench model cục bộ còn chờ chủ dự án cài Ollama (mục 5) |
+| **Trạng thái** | Đã merge (PR #29, 2026-12-04), chưa chạy trên phần cứng thật. Trước đó: Bản nháp. Code và test xong; bench model cục bộ còn chờ chủ dự án cài Ollama (mục 5) |
 | **Dựa trên** | 0012 (R4 không chạy model sinh chữ trên Pi, mốc M15), 0002 (D4 cổng LLM trung lập, D6 trần chi phí), 0004 (bench 50 lệnh), 0017 (Tailscale trên PC, cổng Tailscale) |
 | **Sửa** | 0002 D4: ngoài `https://` và `http://localhost`, provider được dùng `http://` tới địa chỉ Tailscale `100.64.0.0/10` (đường truyền đã mã hoá bằng WireGuard) |
 | **Nhánh** | `feat/m15-local-ai`, từ `main` |

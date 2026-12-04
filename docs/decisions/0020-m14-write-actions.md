@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-11-28 |
-| **Trạng thái** | Bản nháp, làm luôn theo yêu cầu của chủ dự án (làm cả lộ trình 0012 ngay) |
+| **Trạng thái** | Đã merge (PR #30, 2026-12-04), chưa chạy trên phần cứng thật. Trước đó: Bản nháp, làm luôn theo yêu cầu của chủ dự án (làm cả lộ trình 0012 ngay) |
 | **Dựa trên** | 0012 (M14, rủi ro 8: cập nhật `docs/security.md` trước khi bật), 0004 (B7 xác nhận, B8 prompt injection), 0005 (token GitHub chỉ đọc), 0006 (Google chỉ đọc), 0009 (pc-agent) |
 | **Sửa** | 0005: token GitHub thêm quyền Actions ghi. 0006: scope lịch `calendar.readonly` thành `calendar.events` (Gmail vẫn chỉ đọc) |
 | **Nhánh** | `feat/m14-write-actions`, từ `main` |

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-11-28 |
-| **Trạng thái** | Đang làm. Chủ dự án yêu cầu làm hết lộ trình ngay (0012, 0016) |
+| **Trạng thái** | Đã merge (PR #32, 2026-12-04), chưa chạy trên phần cứng thật. Trước đó: Đang làm. Chủ dự án yêu cầu làm hết lộ trình ngay (0012, 0016) |
 | **Dựa trên** | 0002 (M2: luật YAML, rút internet luật vẫn chạy), 0012 (R3 Zigbee cho thiết bị mua sẵn), 0016 (T2: Pi 4 chỉ làm phần bộ não; P3.3: Zigbee2MQTT và dò Bluetooth chạy trên Pi 3, đẩy vào broker của Pi 4) |
 | **Sửa** | 0002 mốc M2: thiết bị mua sẵn đi qua Zigbee2MQTT thay vì node ESP tự làm (ESP chỉ cho thứ phải tự làm, R3). Cảnh "đi ngủ" và IR không nằm trong mốc này |
 | **Nhánh** | `feat/m2-zigbee`, từ `main` |

@@ -52,18 +52,20 @@ Pi 3 chỉ có 1 GB RAM và chạy trên thẻ nhớ, nên **không** nhận vi�
 Tổng RAM nếu chạy đủ P3.1 đến P3.4 khoảng **590 MB**, sát trần T4. Nếu đo thực tế vượt trần thì bỏ bớt (rsyslog sang Pi 4, hoặc gộp
 P3.2 với router) trước khi thêm P3.4.
 
-## 5. Phần Pi 4: bộ não (tạm để yên)
+## 5. Phần Pi 4: bộ não
+
+Cập nhật 2026-12-04: P3.2 đến P3.4 code xong (0024, PR #33), chưa cài lên Pi 3. Mọi mốc dưới đây mới qua CI, chưa chạy trên phần cứng thật.
 
 | Mốc | Trạng thái | Ghi chú |
 |---|---|---|
 | M0, M1, M3 đến M10 | Đã xong | Giọng nói, camera, trí nhớ, backup, Console, người gác |
 | "Hey Vegas" trên PC | Đang train model wake word | Chạy trên PC, không đụng tới Pi 4 |
-| M2 · Thiết bị thật | Chờ P3.3 | Phần Pi 4 chỉ còn bộ não dịch `zigbee2mqtt/*` sang `vega/*` và sổ thiết bị |
+| M2 · Thiết bị thật | Code xong (0021, PR #32), chờ USB Zigbee | Phần Pi 4 chỉ còn bộ não dịch `zigbee2mqtt/*` sang `vega/*` và sổ thiết bị |
 | M11 · Hiểu lệnh bằng embedding | Xong (0018, 2026-11-28) | Làm bằng bộ phân loại n-gram ký tự thay cho embedding; 40/41 lệnh của bench không tốn AI |
-| M12 · STT offline | Tạm dừng | Phần nghe chuyển sang P3.4. Pi 4 chỉ còn STT |
-| M14 · Hành động ghi | Tạm dừng | |
-| M15 · AI cục bộ trên PC | Tạm dừng | |
-| M16 · Tự động hoá chủ động | Tạm dừng, cần M2 | Dò điện thoại bằng Bluetooth chuyển sang P3.3 |
+| M12 · STT offline (cùng M13) | Code xong (0023, PR #34), chờ tải model và mic | Phần nghe chuyển sang P3.4. Pi 4 chỉ còn STT |
+| M14 · Hành động ghi | Code xong (0020, PR #30) | Cần cấp lại quyền Google và token GitHub |
+| M15 · AI cục bộ trên PC | Code xong (0019, PR #29) | Chờ cài Ollama để chạy bench |
+| M16 · Tự động hoá chủ động | Code xong (0022, PR #35) | Dò điện thoại bằng Bluetooth chuyển sang P3.3 |
 
 ## 6. Không làm trên Pi 3
 

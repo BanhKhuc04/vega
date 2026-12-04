@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-11-28 |
-| **Trạng thái** | Đã duyệt (2026-11-28). Chủ dự án chọn: vân tay khớp thì **mở cửa và báo VEGAS** |
+| **Trạng thái** | Đã merge (PR #31, 2026-12-04), chưa chạy trên phần cứng thật. Trước đó: Đã duyệt (2026-11-28). Chủ dự án chọn: vân tay khớp thì **mở cửa và báo VEGAS** |
 | **Dựa trên** | 0004 (bộ não, cảnh `alert` có Confirm), 0012 (lộ trình M9–M16; hai mạch này nằm ngoài lộ trình), 0013 (điện thoại, `vega/system/presence`), 0014 (ntfy trên Pi 3) |
 | **Sửa** | `docs/contract.md` lên bản 10 (thêm trường, không phá cũ). ACL Mosquitto: user `device` được ghi `vega/+/+/event` |
 | **Nhánh** | `feat/esp-plant-door`, từ `main` |

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-04 |
-| **Trạng thái** | Đang làm. Chủ dự án yêu cầu làm hết lộ trình ngay (0012, 0016) |
+| **Trạng thái** | Đã merge (PR #35, 2026-12-04), chưa chạy trên phần cứng thật. Trước đó: Đang làm. Chủ dự án yêu cầu làm hết lộ trình ngay (0012, 0016) |
 | **Dựa trên** | 0012 (M16), 0016 (P3.3: dò điện thoại bằng Bluetooth trên Pi 3), 0021 (luật YAML của M2), 0013 (OwnTracks, `vega/system/presence`), 0014 (đẩy điện thoại khi vắng nhà), 0024 (bộ dò BLE trên Pi 3: `vega/home/ble/state`) |
 | **Sửa** | 0012 M16: "vắng nhà thì tự bật M13" nằm ở `brain/src/ear.ts` của M12–M13 (brief 0023), M16 chỉ lo `presence` cho đúng. 0013: `presence` không còn đổi ngay theo OwnTracks mà theo mục 2 dưới đây |
 | **Nhánh** | `feat/m16-proactive`, từ `feat/m2-zigbee` (cần luật của M2) |
