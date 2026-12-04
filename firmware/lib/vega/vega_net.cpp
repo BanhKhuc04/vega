@@ -1,7 +1,11 @@
 #include "vega_net.h"
 
 #include <ArduinoOTA.h>
+#include <esp_ota_ops.h>
 #include <time.h>
+
+// Overrides the core's weak default: we decide whether a new firmware is kept, not the core at startup.
+extern "C" bool verifyRollbackLater() { return true; }
 
 String VegaNet::topic(const char* leaf) const { return String("vega/") + c_.room + "/" + c_.id + "/" + leaf; }
 
@@ -15,9 +19,29 @@ void VegaNet::begin(MQTT_CALLBACK_SIGNATURE) {
   mqtt_.setBufferSize(512);  // meta with aliases does not fit the default 256
   mqtt_.setSocketTimeout(2);
   mqtt_.setCallback(callback);
+  const esp_partition_t* run = esp_ota_get_running_partition();
+  esp_ota_img_states_t st;
+  pending_ = esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
+  Serial.printf("[ota] running %s%s\n", run->label, pending_ ? ", new: kept after 2 min on MQTT, else back to the old one" : "");
 }
 
 bool VegaNet::loop() {
+  const bool up = serve();
+  if (!pending_ || (otaBusy_ && otaBusy_())) return up;  // never reboot mid-watering or with the door open
+  const vega::OtaVerdict v = check_.tick(millis(), up);
+  if (v == vega::OtaVerdict::Keep) {
+    esp_ota_mark_app_valid_cancel_rollback();
+    pending_ = false;
+    Serial.println("[ota] new firmware kept");
+  } else if (v == vega::OtaVerdict::Rollback) {
+    Serial.println("[ota] no MQTT in 10 min: back to the previous firmware");
+    esp_ota_mark_app_invalid_rollback_and_reboot();  // returns only if there is no other firmware to go back to
+    pending_ = false;
+  }
+  return up;
+}
+
+bool VegaNet::serve() {
   if (WiFi.status() != WL_CONNECTED) return false;  // Wi-Fi reconnects on its own
   if (otaPass_[0] != '\0') {
     if (!otaStarted_) {

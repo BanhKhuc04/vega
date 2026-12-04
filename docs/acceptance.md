@@ -98,6 +98,7 @@ Cần linh kiện ở 0025 mục 4.
 | Sai vân tay nhiều lần | Khoá tạm, VEGAS báo | 0025 |
 | Tắt Pi 4 | Vân tay và nút exit vẫn mở được cửa (chậm tối đa ~3 giây lúc mạch thử nối lại MQTT) | 0025 |
 | Nạp lần đầu có `OTA_PASS`, lần sau `firmware/flash-ota.sh plant` (M23) | Nạp được qua Wi-Fi; sai mật khẩu thì bị từ chối; đang tưới thì script hết giờ chờ | 0026 M23 |
+| Đổi `WIFI_SSID` trong `secrets.h` thành tên sai, `flash-ota.sh plant`, chờ 10 phút; trả lại tên đúng (0027 R1) | Log `[ota] running app0 (hoặc app1), new: ...`, 10 phút sau `back to the previous firmware`, mạch về bản cũ và vào lại MQTT. Nạp bản đúng: sau 2 phút có `new firmware kept`. Không thấy `new:` thì bootloader không hỗ trợ: ghi lại | 0027 R1 |
 
 ## 8. Lộ trình 0026 trên máy thật (M18–M22)
 
