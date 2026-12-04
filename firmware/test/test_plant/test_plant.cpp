@@ -97,6 +97,21 @@ void test_millis_wrap() {
   TEST_ASSERT_FALSE(p.tick(boot + 8 * S, 80, false));
 }
 
+void test_hold_pauses_automatic_watering_only() {
+  Plant p(CFG);
+  p.hold(GAP - MIN, 3);
+  TEST_ASSERT_FALSE(p.tick(GAP, 10, false));  // dry, but rain is coming
+  TEST_ASSERT_EQUAL(8, p.request(GAP, 8, false));  // asking still waters
+  TEST_ASSERT_FALSE(p.tick(GAP + 8 * S, 10, false));
+  TEST_ASSERT_FALSE(p.tick(GAP - MIN + 3 * 60 * MIN - 1, 10, false));
+  TEST_ASSERT_TRUE(p.tick(GAP - MIN + 3 * 60 * MIN, 10, false));  // the pause ran out, still dry: water
+  TEST_ASSERT_FALSE(p.tick(GAP - MIN + 3 * 60 * MIN + 8 * S, 10, false));  // that dose ended
+  p.hold(GAP * 10, 3);
+  TEST_ASSERT_FALSE(p.tick(GAP * 11, 10, false));
+  p.hold(GAP * 11, 0);  // 0 ends the pause
+  TEST_ASSERT_TRUE(p.tick(GAP * 11 + 1, 10, false));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_soil_percent);
@@ -108,5 +123,6 @@ int main() {
   RUN_TEST(test_daily_cap);
   RUN_TEST(test_restart_counts_the_time_already_pumped);
   RUN_TEST(test_millis_wrap);
+  RUN_TEST(test_hold_pauses_automatic_watering_only);
   return UNITY_END();
 }

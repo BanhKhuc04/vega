@@ -105,6 +105,6 @@ describe('config and helpers', () => {
 
   it('weather from Open-Meteo', async () => {
     const w = await fetchWeather(loadConfig(g.env('x')).weather!);
-    expect(w).toEqual({ tempC: 24.4, minC: 22, maxC: 29, rainPct: 60, code: 61 });
+    expect(w).toEqual({ tempC: 24.4, minC: 22, maxC: 29, rainPct: 60, rain12hPct: 85, code: 61 });
   });
 });

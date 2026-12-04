@@ -28,6 +28,7 @@ import { Suggester } from './suggest';
 import { voiceServer } from './voice';
 import { FrameCache, SAMPLE_PHOTO, fileCamera, httpCamera } from './vision';
 import { fetchWeather } from './weather';
+import { Watering } from './watering';
 import { ZIGBEE_SUBSCRIPTIONS, Zigbee, parseBook } from './zigbee';
 
 /** A command older than this (or retained) is a replay, not the owner speaking now. */
@@ -86,6 +87,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const g = cfg.google;
   const w = cfg.weather;
   const now = opts.now ?? Date.now;
+  const watering = new Watering({ registry, outdoor: cfg.plantsOutdoor, weather: w ? () => fetchWeather(w) : null, hold: (room, id, h) => bus.send(room, id, { hold_h: h }), log, now });
   const ear = new Ear({ publish: (on) => bus.ear(on), notify: (s, label, speech) => assistant!.notify(s, label, speech), log, lang: cfg.lang });
   const presence = new Presence({ sources: () => presenceSources(registry, locator.atHome, now()), publish: (home) => (bus.presence(home), ear.onPresence(home)), log, now });
   const phone = cfg.phone ? new PhonePush({ config: cfg.phone, atHome: () => presence.home, log }) : null;
@@ -217,6 +219,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       anomalies.tick(registry.all());
       suggester.tick();
       history.tick(registry.all(), now());
+      void watering.tick();
     }, 30_000);
     if (health && !healthTimer)
       healthTimer = setInterval(() => {
@@ -243,6 +246,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       const u = parseMessage(topic, payload.toString());
       if (u?.type !== 'deviceEvent' || packet.retain) return;
       registry.apply(topic, payload.toString());
+      store.addDeviceEvent({ ts: u.ts, device: `${u.room}/${u.deviceId}`, event: u.event, by: u.by, finger: u.finger });
       const n = eventNotice(u, registry, cfg.fingers, cfg.lang);
       if (n) assistant!.notify(n.scene, n.label, n.speech);
       return log(`[esp] ${u.room}/${u.deviceId} ${u.event}${u.by ? ` by ${u.by}` : ''}`);

@@ -27,6 +27,8 @@ class Plant {
   uint16_t request(uint32_t nowMs, int seconds, bool tankEmpty);
   // Call often. soilPct < 0 means no valid reading: no automatic watering. Returns true while the pump must run.
   bool tick(uint32_t nowMs, int soilPct, bool tankEmpty);
+  // No automatic watering for `hours` from now (v14, M20: rain is coming); 0 ends the pause. Requests still water.
+  void hold(uint32_t nowMs, int hours);
   bool watering() const { return watering_; }
 
  private:
@@ -40,6 +42,7 @@ class Plant {
   // boot counts as a watering: a board that keeps rebooting (pump brown-out) never waters in a loop
   uint32_t lastEndMs_;
   uint32_t dayStartMs_, dayUsedMs_ = 0;
+  uint32_t holdStartMs_ = 0, holdMs_ = 0;
 };
 
 }  // namespace vega

@@ -139,7 +139,7 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
   const relays = new Map<string, boolean>();
   const devices = opts.esp ? [...DEVICES, ...ESP_DEVICES] : DEVICES;
   // the plant dries 1 % per tick and waters itself below 35 %; the door relocks 5 s after an unlock
-  const plant = { soil: 40, until: 0 };
+  const plant = { soil: 40, until: 0, holdUntil: 0 };
   let doorOpenUntil = 0;
   let stopped = false;
 
@@ -184,8 +184,13 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
         if (d.role === 'plant') {
           const r = plantSet.safeParse(body);
           if (!r.success) return log(`[sim] ${key}: ignored bad set payload`);
-          plant.until = now().getTime() + r.data.water_s * 1000;
-          log(`[sim] ${key} -> water ${r.data.water_s} s`);
+          if ('hold_h' in r.data) {
+            plant.holdUntil = now().getTime() + r.data.hold_h * 3_600_000;
+            log(`[sim] ${key} -> no automatic watering for ${r.data.hold_h} h`);
+          } else {
+            plant.until = now().getTime() + r.data.water_s * 1000;
+            log(`[sim] ${key} -> water ${r.data.water_s} s`);
+          }
         } else {
           const r = doorSet.safeParse(body);
           if (!r.success) return log(`[sim] ${key}: ignored bad set payload`);
@@ -225,7 +230,7 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
     } else if (d.role === 'plant') {
       const watering = t.getTime() < plant.until;
       plant.soil = Math.max(0, Math.min(100, plant.soil + (watering ? 6 : -1)));
-      if (!watering && plant.soil < 35) plant.until = t.getTime() + 8000;
+      if (!watering && plant.soil < 35 && t.getTime() >= plant.holdUntil) plant.until = t.getTime() + 8000;
       pub(c, topic, { v, ts: t.toISOString(), soil_pct: plant.soil, watering, tank_empty: false });
     } else if (d.role === 'door') {
       pub(c, topic, { v, ts: t.toISOString(), locked: t.getTime() >= doorOpenUntil, lockout: false });
