@@ -156,7 +156,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash -n infra/pi/setup.sh dashboard/docker/40-vega-config.sh
-      - run: shellcheck -x infra/pi/setup.sh infra/pi/mini-screen/kiosk-mini.sh dashboard/docker/40-vega-config.sh infra/pi3/setup.sh infra/pi3/vega-watch.sh infra/pi3/tests/watch-test.sh infra/pi3/vega-ble.sh infra/pi3/tests/ble-test.sh
+      - run: shellcheck -x infra/pi/setup.sh infra/pi/mini-screen/kiosk-mini.sh dashboard/docker/40-vega-config.sh infra/pi3/setup.sh infra/pi3/vega-watch.sh infra/pi3/tests/watch-test.sh infra/pi3/vega-ble.sh infra/pi3/tests/ble-test.sh infra/acceptance.sh infra/tests/acceptance-test.sh
       - name: Mini screen overlay and knob service compile
         run: |
           sudo apt-get install -y -qq device-tree-compiler
@@ -166,3 +166,5 @@ jobs:
         run: bash infra/pi3/tests/watch-test.sh
       - name: Pi 3 presence scanner (P3.3, fake l2ping and MQTT)
         run: bash infra/pi3/tests/ble-test.sh
+      - name: Acceptance checks (M17, fake systemctl, docker and MQTT)
+        run: bash infra/tests/acceptance-test.sh
