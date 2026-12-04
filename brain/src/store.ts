@@ -62,6 +62,15 @@ export interface MemoryRow {
   expires: number | null;
 }
 
+export interface ReadingRow {
+  device: string;
+  metric: string;
+  ts: number;
+  avg: number;
+  min: number;
+  max: number;
+}
+
 /** Command log and LLM cost ledger in SQLite (`node:sqlite`, built into Node: no extra dependency). */
 export class Store {
   private readonly db: DatabaseSync;
@@ -104,6 +113,10 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS suggestions (key TEXT PRIMARY KEY, verdict TEXT NOT NULL, ts INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS rules (id INTEGER PRIMARY KEY AUTOINCREMENT, yaml TEXT NOT NULL, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS readings (
+        device TEXT NOT NULL, metric TEXT NOT NULL, ts INTEGER NOT NULL, avg REAL NOT NULL, min REAL NOT NULL, max REAL NOT NULL,
+        PRIMARY KEY (device, metric, ts)
+      ) WITHOUT ROWID;
     `);
   }
 
@@ -304,6 +317,21 @@ export class Store {
     // prefix comes from code (a tool name), never from a user: no LIKE escaping needed
     const r = this.db.prepare('SELECT MAX(ts) AS ts FROM commands WHERE tools LIKE ?').get(`%"${prefix}%`) as { ts: number | null };
     return r.ts;
+  }
+
+  /** One 5-minute bucket of a sensor (M18, brief 0026): `ts` is the bucket's start. */
+  addReading(r: ReadingRow): void {
+    this.db.prepare('INSERT OR REPLACE INTO readings (device, metric, ts, avg, min, max) VALUES (?, ?, ?, ?, ?, ?)').run(r.device, r.metric, r.ts, r.avg, r.min, r.max);
+  }
+  /** Buckets of one metric in [from, to), oldest first; every device, or only `devices`. */
+  readings(metric: string, from: number, to: number, devices?: readonly string[]): ReadingRow[] {
+    const rows = this.db
+      .prepare('SELECT device, metric, ts, avg, min, max FROM readings WHERE metric = ? AND ts >= ? AND ts < ? ORDER BY ts')
+      .all(metric, from, to) as unknown as ReadingRow[];
+    return devices ? rows.filter((r) => devices.includes(r.device)) : rows;
+  }
+  pruneReadings(before: number): void {
+    this.db.prepare('DELETE FROM readings WHERE ts < ?').run(before);
   }
 
   close(): void {

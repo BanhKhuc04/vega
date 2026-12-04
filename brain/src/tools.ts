@@ -5,6 +5,8 @@ import type { CalEvent } from './google';
 import { METRICS, label, plants } from './registry';
 import type { Metric, Registry } from './registry';
 import type { ToolSpec } from './llm';
+import { HISTORY_METRICS } from './history';
+import type { HistoryMetric } from './history';
 
 export type ToolName = ToolCall['name'];
 /** Seconds of one watering when the owner names none, like the plant's own automatic dose (brief 0025). */
@@ -15,6 +17,8 @@ export type SceneName = (typeof SCENE_NAMES)[number];
 export type ToolCall =
   | { name: 'list_devices'; args: Record<string, never> }
   | { name: 'get_sensor'; args: { metric: Metric; room?: string } }
+  // M18: lowest, highest and average over a past window, from the brain's own record (90 days)
+  | { name: 'sensor_history'; args: { metric: HistoryMetric; room?: string; day?: 'today' | 'yesterday'; hours?: number } }
   | { name: 'set_device'; args: { device: string; on: boolean } }
   | { name: 'run_scene'; args: { name: SceneName; minutes?: number } }
   | { name: 'ci_status'; args: Record<string, never> }
@@ -101,6 +105,12 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
     fn('get_sensor', 'Read a sensor: temperature (°C), relative humidity (%) or CO2 (ppm). Without a room, the main room is used.', {
       metric: { type: 'string', enum: [...METRICS] },
       ...(sensorRooms.length && { room: { type: 'string', enum: sensorRooms } }),
+    }, ['metric']),
+    fn('sensor_history', "Past sensor values from the home's own record (kept 90 days): lowest and highest with their time, and the average. Use it for 'yesterday', 'this week', 'when was it hottest'. `day` (today, yesterday) or `hours` back from now (default 24).", {
+      metric: { type: 'string', enum: [...HISTORY_METRICS] },
+      room: { type: 'string', enum: reg.rooms() },
+      day: { type: 'string', enum: ['today', 'yesterday'] },
+      hours: { type: 'integer', minimum: 1, maximum: 2160 },
     }, ['metric']),
   ];
   if (plantList.length) specs.push(fn('plant_status', 'Soil moisture of the plants (%), whether one is being watered right now, and whether the water tank is empty.'));
@@ -241,6 +251,16 @@ export function parseToolCall(name: string, argsJson: string, reg: Registry, ciR
       if (a.room !== undefined && (typeof a.room !== 'string' || !reg.rooms().includes(a.room))) return { ok: false, error: 'unknown room' };
       return { ok: true, call: { name, args: { metric: a.metric as Metric, ...(typeof a.room === 'string' && { room: a.room }) } } };
     }
+    case 'sensor_history': {
+      if (!(HISTORY_METRICS as readonly unknown[]).includes(a.metric)) return { ok: false, error: `metric must be one of ${HISTORY_METRICS.join(', ')}` };
+      if (a.room !== undefined && (typeof a.room !== 'string' || !reg.rooms().includes(a.room))) return { ok: false, error: 'unknown room' };
+      if (a.day !== undefined && a.day !== 'today' && a.day !== 'yesterday') return { ok: false, error: 'day must be today or yesterday' };
+      if (a.hours !== undefined && (!Number.isInteger(a.hours) || (a.hours as number) < 1 || (a.hours as number) > 2160)) return { ok: false, error: 'hours must be 1-2160' };
+      return {
+        ok: true,
+        call: { name, args: { metric: a.metric as HistoryMetric, ...(typeof a.room === 'string' && { room: a.room }), ...(a.day !== undefined && { day: a.day as 'today' | 'yesterday' }), ...(typeof a.hours === 'number' && { hours: a.hours }) } },
+      };
+    }
     case 'set_device': {
       if (typeof a.device !== 'string' || !reg.switches().some((d) => d.key === a.device)) return { ok: false, error: 'unknown device' };
       if (typeof a.on !== 'boolean') return { ok: false, error: 'on must be true or false' };
@@ -269,6 +289,7 @@ export function chipLabel(c: ToolCall): string {
   const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
   const arg =
     c.name === 'get_sensor' ? `${c.args.metric}${c.args.room ? ` ${c.args.room}` : ''}`
+    : c.name === 'sensor_history' ? [c.args.metric, c.args.room, c.args.day ?? `${c.args.hours ?? 24}h`].filter(Boolean).join(' ')
     : c.name === 'set_device' ? c.args.device
     : c.name === 'run_scene' ? `${c.args.name}${c.args.minutes ? ` ${c.args.minutes}m` : ''}`
     : c.name === 'ci_explain' ? (c.args.repo ?? '')

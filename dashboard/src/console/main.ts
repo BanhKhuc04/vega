@@ -76,6 +76,23 @@ interface Overview {
   devices: { online: number; total: number };
   reminders: number;
 }
+interface Series { device: string; metric: string; points: [number, number][] }
+/** A small line of the last 24 h (M18); the title says lowest and highest. */
+function spark(s: Series): HTMLElement {
+  const v = s.points.map((p) => p[1]);
+  const lo = Math.min(...v), hi = Math.max(...v);
+  const t0 = s.points[0]![0], t1 = s.points.at(-1)![0];
+  const pts = s.points.map(([t, y]) => `${(((t - t0) / (t1 - t0 || 1)) * 100).toFixed(1)},${(hi === lo ? 10 : 18 - ((y - lo) / (hi - lo)) * 16).toFixed(1)}`).join(' ');
+  const span = el('span', { class: 'spark', title: `${s.metric}: ${lo} to ${hi}` });
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  const line = document.createElementNS(ns, 'polyline');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 100 20', width: '100', height: '20', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  for (const [k, v] of Object.entries({ points: pts, fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5' })) line.setAttribute(k, v);
+  svg.append(line);
+  span.append(svg);
+  return span;
+}
 interface DeviceRow { key: string; room: string; name: string; kind: string | null; online: boolean; updated: number; on?: boolean; risk?: string; phrase?: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean }
 interface Reminder { id: number; at: number; text: string }
 interface CommandRow { id: string; ts: number; text: string; origin: string; path: string; answer: string; tools: string[]; llmCalls: number }
@@ -129,17 +146,21 @@ const R: Record<Tab, () => Promise<Node[]>> = {
     return out;
   },
   async devices() {
-    const list = await api<DeviceRow[]>('/api/devices');
+    const [list, hist] = await Promise.all([api<DeviceRow[]>('/api/devices'), api<{ series: Series[] }>('/api/history?hours=24').catch(() => ({ series: [] }))]);
     if (!list.length) return [el('p', { class: 'note' }, 'No devices yet.')];
+    const trend = (d: DeviceRow) => {
+      const s = ['temp', 'soil', 'humidity', 'co2'].map((m) => hist.series.find((x) => x.device === d.key && x.metric === m)).find(Boolean);
+      return s && s.points.length > 1 ? spark(s) : '';
+    };
     const reading = (d: DeviceRow) => [d.tempC !== undefined && `${d.tempC} °C`, d.humidity !== undefined && `${d.humidity}%`, d.co2Ppm !== undefined && `${d.co2Ppm} ppm`, d.presence !== undefined && (d.presence ? 'someone' : 'empty')].filter(Boolean).join(' · ');
     return [
       table(
-        ['Room', 'Device', 'State', 'Online', 'Updated', ''],
+        ['Room', 'Device', 'State', 'Last 24 h', 'Online', 'Updated', ''],
         list.map((d) => {
           const btn = d.phrase && d.on !== undefined ? el('button', { type: 'button' }, d.on ? 'Turn off' : 'Turn on') : null;
           btn?.addEventListener('click', () => void command(`${d.on ? 'tắt' : 'bật'} ${d.phrase}`, btn));
           if (btn && !d.online) btn.disabled = true;
-          return [d.room, d.name, d.on !== undefined ? el('span', { class: d.on ? 'ok' : 'dim' }, d.on ? 'on' : 'off') : reading(d) || '—', el('span', { class: d.online ? 'ok' : 'bad' }, d.online ? 'yes' : 'no'), ago(d.updated), btn];
+          return [d.room, d.name, d.on !== undefined ? el('span', { class: d.on ? 'ok' : 'dim' }, d.on ? 'on' : 'off') : reading(d) || '—', trend(d), el('span', { class: d.online ? 'ok' : 'bad' }, d.online ? 'yes' : 'no'), ago(d.updated), btn];
         }),
       ),
       el('p', { class: 'note' }, 'High-risk devices still ask for confirmation on the VEGAS screen.'),
