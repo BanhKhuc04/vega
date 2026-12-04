@@ -6,7 +6,7 @@ import { makeAgent } from './harness';
 
 const owner = (text: string, id = 'UI-1') => ({ id, text, origin: 'owner' as const });
 /** A sentence the local router does not know: the router picks get_sensor, then the answer is written. */
-const ASK = 'trong phòng có oi bức nóng nực lắm không';
+const ASK = 'với cái nóng thế này mình có nên mặc áo khoác không';
 
 /** Real HTTP to the fake PC, the mock for the cloud; records who answered each turn. `cloudDown`: no internet. */
 function recorder(opts: { cloudDown?: boolean } = {}) {
