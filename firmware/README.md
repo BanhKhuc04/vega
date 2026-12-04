@@ -1,4 +1,64 @@
 # firmware/
 
-Placeholder. ESP8266 / ESP32-S3 firmware (milestones M2, M5). Topics and payloads are defined in
-`packages/contract` and documented in `docs/contract.md`.
+Firmware cho hai mạch ESP32 DevKit (ESP32-WROOM-32) của VEGAS, brief `docs/decisions/0025-esp-plant-fingerprint.md`
+(lý do chọn bo, danh sách linh kiện, sơ đồ nối dây, fail-safe/fail-secure).
+
+| Môi trường | Mạch | Topic |
+|---|---|---|
+| `plant` | Tưới cây: cảm biến độ ẩm đất điện dung, bơm 5 V qua MOSFET, phao báo cạn | `vega/balcony/plant/…` |
+| `door` | Khóa cửa vân tay: R503/AS608, chốt điện 12 V qua MOSFET, nút exit, nút đăng ký | `vega/entry/door/…` |
+| `native` | Chỉ test logic (`lib/logic`) trên máy, không cần mạch | |
+
+Payload theo `docs/contract.md` (bản 10). Logic quyết định (ngưỡng, trần thời gian bơm, khóa tạm, cửa sổ đăng ký) nằm ở
+`lib/logic`, C++ thuần; Wi-Fi/MQTT ở `lib/vega`; mỗi mạch một `src/<tên>/main.cpp`. Phòng, chân GPIO, ngưỡng và số hiệu
+chỉnh là hằng số ở đầu `main.cpp`.
+
+**Chưa nạp vào mạch thật lần nào**: CI chỉ build và chạy test logic.
+
+## Nạp lần đầu
+
+1. Cài [PlatformIO](https://platformio.org/install/cli) (`pip install platformio`, hoặc extension PlatformIO cho VS Code).
+   Lần build đầu tải bộ công cụ ESP32 (vài trăm MB).
+2. `cp firmware/include/secrets.example.h firmware/include/secrets.h` rồi điền Wi-Fi (2.4 GHz), địa chỉ Pi, user `device`
+   và `MQTT_DEVICE_PASS` trong `infra/pi/.env`. File này không bao giờ vào git.
+3. Cập nhật ACL trên Pi để thiết bị được gửi sự kiện: `cd ~/vega && git pull && docker compose -f infra/pi/docker-compose.yml restart mosquitto`.
+4. Cắm ESP32 bằng USB (driver CP2102 hoặc CH340 nếu Windows không nhận), rồi:
+   ```bash
+   cd firmware
+   pio run -e plant -t upload && pio device monitor   # hoặc -e door
+   ```
+   Không nạp được: giữ nút **BOOT** trên mạch khi dòng `Connecting…` hiện ra.
+5. Log ở 115200 baud phải có `[net] mqtt connected as vega-balcony-plant` (hoặc `vega-entry-door`). Trên PC, `npm run vega`
+   với `MQTT_URL` trỏ tới Pi, hoặc xem Console, sẽ thấy thiết bị online.
+
+Thử trên bàn không cần Pi: `npm run broker` trên PC, `MQTT_HOST` là IP của PC, `MQTT_USER ""`, `MQTT_PASS ""`.
+
+## Hiệu chỉnh cảm biến độ ẩm (bắt buộc)
+
+Mỗi 2 giây log in `[plant] soil raw 2710 = 5 %`.
+1. Cảm biến khô, để ngoài không khí: ghi số `raw` (thường 2600–3000) vào `SOIL_DRY_RAW`.
+2. Nhúng cảm biến vào cốc nước tới vạch giới hạn trên mạch (không nhúng phần linh kiện): ghi số `raw` (thường 1100–1500)
+   vào `SOIL_WET_RAW`.
+3. Nạp lại. Cắm vào chậu, tưới đẫm, xem số %: đất vừa tưới khoảng 70–90 %. Ngưỡng tưới mặc định là dưới 35 %.
+
+Số `raw` sát 0 hoặc trên 4000 là dây lỏng: mạch không báo độ ẩm và không tự tưới.
+
+## Đăng ký vân tay
+
+1. Nói với VEGAS "thêm vân tay số 1" (hoặc gửi `{"v":1,"enroll":1}` tới `vega/entry/door/set` bằng user `brain`).
+2. Trong 30 giây, bấm **nút đăng ký** trong hộp mạch.
+3. Đặt ngón tay, nhấc lên, đặt lại lần nữa. Log: `[door] enrol #1 done`; VEGAS báo "Đã thêm vân tay số 1".
+4. Đặt tên trong `infra/pi/brain.env`: `FINGER_NAMES=1:Vanh,2:Mẹ`, rồi khởi động lại brain.
+
+Xoá: "xoá vân tay số 1" rồi bấm nút đăng ký. Số vân tay từ 1 tới 127.
+
+## Kiểm tra trước khi lắp lên cửa
+
+| Kiểm | Cách |
+|---|---|
+| Khóa không nhả lúc cắm điện, lúc bấm reset | Quan sát chốt khi cắm nguồn và bấm EN nhiều lần |
+| Vân tay đúng mở 5 s rồi tự khóa | Log `[net] event {"v":1,…"event":"unlock","by":"finger","finger":1}` |
+| 5 lần ngón lạ thì khóa tạm 60 s | Đèn đỏ, log `"event":"lockout"`, VEGAS báo |
+| Nút exit mở cả khi đang khóa tạm | |
+| Rút Wi-Fi: vân tay và nút exit vẫn mở | |
+| Chìa cơ vẫn mở cửa từ ngoài, tay nắm trong vẫn mở khi rút điện | Bắt buộc trước khi dùng thật (brief mục 6) |

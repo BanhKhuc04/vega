@@ -129,6 +129,28 @@ jobs:
           docker logs brain
           docker logs brain 2>&1 | grep -q 'connected to mqtt://mq:1883'
 
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+      - run: pip install "platformio~=6.1"
+      - run: cp include/secrets.example.h include/secrets.h
+      - name: Decision logic (plant waterer, door lock) on the runner, no board
+        run: pio test -e native
+      - name: Build both firmwares for the ESP32 DevKit (brief 0025)
+        run: pio run -e plant -e door
+
   shell:
     runs-on: ubuntu-latest
     steps:
