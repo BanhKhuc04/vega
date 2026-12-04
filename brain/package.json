@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "description": "vega-brain: understands commands from vega/system/command, calls device tools, drives vega/ui/scene",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "check": "tsc --noEmit -p tsconfig.json",
     "build": "node build.mjs",
@@ -12,7 +14,9 @@
   },
   "dependencies": {
     "@vega/contract": "*",
-    "mqtt": "^5.16.1"
+    "mqtt": "^5.16.1",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

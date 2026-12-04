@@ -5,6 +5,9 @@ user brain
 topic readwrite vega/#
 # the phone's location (M8)
 topic read owntracks/#
+# Zigbee devices through Zigbee2MQTT on the Pi 3 (M2, brief 0021): reads them, switches lights, plugs and switches
+topic read zigbee2mqtt/#
+topic write zigbee2mqtt/+/set
 # the broker's own uptime: what the mosquitto healthcheck in docker-compose.yml subscribes to (without it: always unhealthy)
 topic read $SYS/broker/uptime
 
@@ -40,6 +43,11 @@ user agent
 topic write vega/system/command
 topic write vega/desk/core/state
 topic read vega/system/events/command_result
+
+# Zigbee2MQTT on the Pi 3 (M2, brief 0021, P3.3): publishes its devices, receives the brain's commands
+user zigbee
+topic write zigbee2mqtt/#
+topic read zigbee2mqtt/+/set
 
 # the Pi 3 presence scanner (P3.3, brief 0024 B3): is the owner's iPhone home, nothing else
 user ble
