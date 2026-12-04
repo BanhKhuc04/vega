@@ -26,8 +26,10 @@ describe.skipIf(!PY)('pc-agent end to end (WAV in place of the mic)', () => {
   let sim: Sim;
   let brain: Brain;
   let spy: MqttClient;
+  let coreSpy: MqttClient;
   let stt: Awaited<ReturnType<typeof fakeStt>>;
   const seen: { topic: string; body: string }[] = [];
+  const cores: string[] = [];
 
   beforeAll(async () => {
     broker = await startBroker({ port: 0, wsPort: -1 });
@@ -36,6 +38,11 @@ describe.skipIf(!PY)('pc-agent end to end (WAV in place of the mic)', () => {
     await new Promise<void>((r) => spy.once('connect', () => r()));
     spy.on('message', (topic, p) => seen.push({ topic, body: p.toString() }));
     await spy.subscribeAsync(['vega/#']);
+    // its own client: aedes may forward a retained publish after a later one from the same socket read (it stores it
+    // first), and then drops it for a client that already got the later one. Only core states here, all retained, stay in order.
+    coreSpy = mqtt.connect(url, { reconnectPeriod: 0 });
+    coreSpy.on('message', (_t, p) => cores.push(p.toString()));
+    await coreSpy.subscribeAsync('vega/desk/core/state');
     sim = await runSim({ url, intervalMs: 60_000, piIntervalMs: 60_000 });
     stt = await fakeStt({ text: 'Bật đèn phòng khách.', duration: 2.1 });
     brain = startBrain(loadConfig({ MQTT_URL: url, BRAIN_DB: ':memory:', VOICE_PORT: '0', ...stt.env }));
@@ -45,6 +52,7 @@ describe.skipIf(!PY)('pc-agent end to end (WAV in place of the mic)', () => {
     await brain?.stop();
     await sim?.stop();
     spy?.end(true);
+    coreSpy?.end(true);
     await stt?.close();
     await broker?.close();
   });
@@ -73,9 +81,8 @@ describe.skipIf(!PY)('pc-agent end to end (WAV in place of the mic)', () => {
     expect(JSON.parse(seen.filter((m) => m.topic === deviceTopic('livingroom', 'light', 'state')).at(-1)!.body).on).toBe(true);
     // the screen saw the agent's states, and its mic as on
     // (the simulator's own ESP "desk/core" also reports here, without a mic field)
-    const states = seen.filter((m) => m.topic === 'vega/desk/core/state').map((m) => JSON.parse(m.body) as { state: string; mic?: string }).filter((s) => s.mic);
-    expect(states.map((s) => s.state), `${JSON.stringify(seen.filter((m) => m.topic === 'vega/desk/core/state').map((m) => m.body))}
-${log}`).toEqual(expect.arrayContaining(['listening', 'thinking', 'speaking']));
+    const states = cores.map((b) => JSON.parse(b) as { state: string; mic?: string }).filter((s) => s.mic);
+    expect(states.map((s) => s.state)).toEqual(expect.arrayContaining(['listening', 'thinking', 'speaking']));
     expect(states.every((s) => s.mic === 'on')).toBe(true);
   }, 60_000);
 });
