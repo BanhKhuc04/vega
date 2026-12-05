@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-05 |
-| **Trạng thái** | Đề xuất, chờ chủ dự án duyệt. Cánh tay robot đã bỏ khỏi lộ trình (chủ dự án, 2026-12-05: tốn tiền, chưa muốn) |
+| **Trạng thái** | Đã duyệt (2026-12-05), đang làm M24. Ba câu ở mục 7 chưa trả lời. Cánh tay robot đã bỏ khỏi lộ trình (chủ dự án, 2026-12-05: tốn tiền, chưa muốn) |
 | **Dựa trên** | 0010, 0011 (M7, M7.1: ảnh qua model cloud `LLM_VISION`, YOLOX trên Pi 4), 0015 (M9, trí nhớ riêng tư), 0018 (M11, phân loại ý định), 0019 (M15, model trên PC), 0022 (M16, chủ động, có mặt hay vắng nhà), 0026, 0027 |
 | **Sửa** | Không sửa quyết định cũ. Mỗi mốc có brief riêng trước khi làm (R8 của 0012) |
 | **Nhánh** | `docs/brief-0028-roadmap`, từ `main` |
