@@ -15,6 +15,7 @@ import { doors, plants } from './registry';
 import type { Device, Registry } from './registry';
 import { dayOf } from './store';
 import type { Visitors } from './visitors';
+import { habits } from './home';
 import type { Store } from './store';
 
 const MAX_BODY = 4096;
@@ -151,6 +152,16 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
     }
     case 'GET /api/reminders':
       return json(res, 200, d.store.pendingReminders());
+    case 'GET /api/habits':
+      // M24: the habits the AI is told about; the owner removes a wrong one
+      return json(res, 200, habits(d.store, d.registry, d.config.fingers, now));
+    case 'POST /api/habits/hide':
+      return void readJson(req).then((body) => {
+        const key = (body as { key?: unknown } | undefined)?.key;
+        if (typeof key !== 'string' || !key || key.length > 300) return json(res, 400, { error: 'key must be 1-300 characters' });
+        d.store.hideHabit(key, now);
+        json(res, 200, { ok: true });
+      });
     case 'GET /api/memory': {
       const sent = d.store.memorySent();
       return json(res, 200, (d.memory?.all() ?? []).map((m) => ({ id: m.id, kind: m.kind, level: m.level, text: m.text, pinned: m.pinned, created: m.created, expires: m.expires, sent: sent.get(m.id) ?? { n: 0, last: null } })));

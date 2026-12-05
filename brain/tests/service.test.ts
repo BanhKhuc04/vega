@@ -61,6 +61,9 @@ describe('brain service over a real (in-process) broker with the simulator', () 
     await wait(() => JSON.parse(last.get(deviceTopic('livingroom', 'light', 'state'))!).on === true);
     expect(brain.store.llmCallsFor('UI-1')).toBe(0);
     expect(brain.store.lastCommands(1)[0]).toMatchObject({ id: 'UI-1', path: 'local', llmCalls: 0 });
+    // M24: the switch is in the home's history
+    await wait(() => brain.store.deviceEvents('livingroom/light', 5).length === 1);
+    expect(brain.store.deviceEvents('livingroom/light', 5)[0]).toMatchObject({ event: 'on' });
   });
 
   it('door lock (brief 0025): "mở cửa" + "yes" unlocks through the confirm; a finger unlock is announced by name', async () => {

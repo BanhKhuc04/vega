@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-05 |
-| **Trạng thái** | Đã duyệt (2026-12-05), đang làm M24. Ba câu ở mục 7 chưa trả lời. Cánh tay robot đã bỏ khỏi lộ trình (chủ dự án, 2026-12-05: tốn tiền, chưa muốn) |
+| **Trạng thái** | Đã duyệt (2026-12-05). Xong M24: tool đọc `home_state` (có ai ở nhà, thiết bị theo phòng, sự kiện 24 giờ, thói quen), bảng `device_events` ghi thêm bật/tắt công tắc, thói quen = cùng một giờ trên 7 trong 14 ngày (dùng lại `findRepeats` của M16), Console tab Memory có mục Habits để xoá thói quen sai. Bench `brain/bench/cases-m24.jsonl` 30/30 với `deepseek-v4.1-flash`; 50 câu cũ 74–76% cả khi có và không có tool mới (không tụt). Chưa có: vật thể đã thấy (chờ M27); bench chỉ đo AI chọn đúng tool, chưa chấm câu trả lời. Ba câu ở mục 7 chưa trả lời. Cánh tay robot đã bỏ khỏi lộ trình (chủ dự án, 2026-12-05: tốn tiền, chưa muốn) |
 | **Dựa trên** | 0010, 0011 (M7, M7.1: ảnh qua model cloud `LLM_VISION`, YOLOX trên Pi 4), 0015 (M9, trí nhớ riêng tư), 0018 (M11, phân loại ý định), 0019 (M15, model trên PC), 0022 (M16, chủ động, có mặt hay vắng nhà), 0026, 0027 |
 | **Sửa** | Không sửa quyết định cũ. Mỗi mốc có brief riêng trước khi làm (R8 của 0012) |
 | **Nhánh** | `docs/brief-0028-roadmap`, từ `main` |

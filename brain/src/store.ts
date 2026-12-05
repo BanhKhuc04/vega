@@ -125,6 +125,7 @@ export class Store {
         PRIMARY KEY (device, metric, ts)
       ) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS device_events (ts INTEGER NOT NULL, device TEXT NOT NULL, event TEXT NOT NULL, by TEXT, finger INTEGER);
+      CREATE TABLE IF NOT EXISTS hidden_habits (key TEXT PRIMARY KEY, ts INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS device_events_ts ON device_events (device, ts);
     `);
   }
@@ -376,6 +377,18 @@ export class Store {
   /** Newest first. */
   deviceEvents(device: string, limit: number, since = 0): DeviceEventRow[] {
     return this.db.prepare('SELECT ts, device, event, by, finger FROM device_events WHERE device = ? AND ts >= ? ORDER BY ts DESC LIMIT ?').all(device, since, limit) as unknown as DeviceEventRow[];
+  }
+
+  /** Every device's events since `since`, oldest first (M24). */
+  eventsSince(since: number, limit = 5000): DeviceEventRow[] {
+    return this.db.prepare('SELECT ts, device, event, by, finger FROM (SELECT * FROM device_events WHERE ts >= ? ORDER BY ts DESC LIMIT ?) ORDER BY ts').all(since, limit) as unknown as DeviceEventRow[];
+  }
+  /** A habit the owner removed in the Console: never shown again (M24). */
+  hideHabit(key: string, ts: number): void {
+    this.db.prepare('INSERT OR REPLACE INTO hidden_habits (key, ts) VALUES (?, ?)').run(key, ts);
+  }
+  hiddenHabits(): Set<string> {
+    return new Set((this.db.prepare('SELECT key FROM hidden_habits').all() as { key: string }[]).map((r) => r.key));
   }
 
   close(): void {

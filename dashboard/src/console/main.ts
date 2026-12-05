@@ -119,6 +119,7 @@ function doorEvent(e: DoorEvent): string {
       return e.event.replace('_', ' ');
   }
 }
+interface Habit { key: string; text: string; at: string; days: number }
 interface CommandRow { id: string; ts: number; text: string; origin: string; path: string; answer: string; tools: string[]; llmCalls: number }
 interface Costs { budgetUsd: number; rows: { day: string; task: string; usd: number; calls: number }[] }
 interface Access { google: string[] | null; github: string[] | null; ai: Record<string, string | null>; speechToText: string | null; webSearch: boolean; cameraLastUsed: number | null; phone: { device: string; updated: number } | null }
@@ -264,8 +265,28 @@ const R: Record<Tab, () => Promise<Node[]>> = {
     ];
   },
   async memory() {
-    const list = await api<MemoryItem[]>('/api/memory');
-    if (!list.length) return [el('p', { class: 'note' }, 'VEGAS remembers nothing yet. Say "nhớ là tôi dậy lúc 6 giờ" to teach it.')];
+    const [list, habits] = await Promise.all([api<MemoryItem[]>('/api/memory'), api<Habit[]>('/api/habits')]);
+    // M24: habits found in the home's history; the AI is told about them, so the owner can remove a wrong one
+    const hab: Node[] = [
+      el('h2', {}, 'Habits'),
+      habits.length
+        ? table(
+            ['Around', 'What', 'Days', ''],
+            habits.map((h) => {
+              const del = el('button', { type: 'button' }, 'Remove');
+              del.addEventListener('click', () => {
+                del.disabled = true;
+                api('/api/habits/hide', { method: 'POST', body: JSON.stringify({ key: h.key }) })
+                  .then(() => show('Habit removed.', true), (e: Error) => show(e.message))
+                  .finally(() => void render());
+              });
+              return [h.at, h.text, `${h.days} of 14`, del];
+            }),
+            [0, 2],
+          )
+        : el('p', { class: 'note' }, 'No habit yet: something done within the same hour on 7 of the last 14 days (lights, the door, watering).'),
+    ];
+    if (!list.length) return [el('p', { class: 'note' }, 'VEGAS remembers nothing yet. Say "nhớ là tôi dậy lúc 6 giờ" to teach it.'), ...hab];
     return [
       table(
         ['#', 'Kind', 'Level', 'What', 'Sent to AI', '', ''],
@@ -280,6 +301,7 @@ const R: Record<Tab, () => Promise<Node[]>> = {
         [0, 4],
       ),
       el('p', { class: 'note' }, 'Private items never leave this Pi. Normal ones go to the cloud AI only when a question is about them, with known names replaced by aliases.'),
+      ...hab,
     ];
   },
   async commands() {
