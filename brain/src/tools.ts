@@ -16,6 +16,7 @@ export type SceneName = (typeof SCENE_NAMES)[number];
 
 export type ToolCall =
   | { name: 'list_devices'; args: Record<string, never> }
+  | { name: 'home_state'; args: { hours?: number } }
   | { name: 'get_sensor'; args: { metric: Metric; room?: string } }
   // M18: lowest, highest and average over a past window, from the brain's own record (90 days)
   | { name: 'sensor_history'; args: { metric: HistoryMetric; room?: string; day?: 'today' | 'yesterday'; hours?: number } }
@@ -101,6 +102,9 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
   const plantList = plants(reg);
   const specs: ToolSpec[] = [
     fn('list_devices', 'List the devices in the home with their room, state and whether they are online.'),
+    fn('home_state', "The whole home at once: who is home, every device by room with its state, what happened in the last hours (door opened and by whom, lights on and off, watering, alerts) and the household's daily habits. Use it for questions that combine several facts ('who came home last night', 'what usually happens at 7', 'is everything ok at home'). `hours` back from now (default 24). It only reads: to switch something use the device tools.", {
+      hours: { type: 'integer', minimum: 1, maximum: 168 },
+    }),
     fn('system_status', 'Overall status of VEGAS: the Pi (temperature, CPU, RAM, uptime), devices online, CI, AI budget today.'),
     fn('get_sensor', 'Read a sensor: temperature (°C), relative humidity (%) or CO2 (ppm). Without a room, the main room is used.', {
       metric: { type: 'string', enum: [...METRICS] },
@@ -205,6 +209,9 @@ export function parseToolCall(name: string, argsJson: string, reg: Registry, ciR
     case 'focus_stop':
     case 'plant_status':
       return { ok: true, call: { name, args: {} } };
+    case 'home_state':
+      if (a.hours !== undefined && (!Number.isInteger(a.hours) || (a.hours as number) < 1 || (a.hours as number) > 168)) return { ok: false, error: 'hours must be 1-168' };
+      return { ok: true, call: { name, args: { ...(typeof a.hours === 'number' && { hours: a.hours }) } } };
     case 'water_plant':
       if (a.device !== undefined && (typeof a.device !== 'string' || !plants(reg).some((d) => d.key === a.device))) return { ok: false, error: 'unknown plant' };
       if (a.seconds !== undefined && (!Number.isInteger(a.seconds) || (a.seconds as number) < 1 || (a.seconds as number) > WATER_MAX_S)) return { ok: false, error: `seconds must be 1-${WATER_MAX_S}` };
@@ -290,6 +297,7 @@ export function chipLabel(c: ToolCall): string {
   const arg =
     c.name === 'get_sensor' ? `${c.args.metric}${c.args.room ? ` ${c.args.room}` : ''}`
     : c.name === 'sensor_history' ? [c.args.metric, c.args.room, c.args.day ?? `${c.args.hours ?? 24}h`].filter(Boolean).join(' ')
+    : c.name === 'home_state' ? `${c.args.hours ?? 24}h`
     : c.name === 'set_device' ? c.args.device
     : c.name === 'run_scene' ? `${c.args.name}${c.args.minutes ? ` ${c.args.minutes}m` : ''}`
     : c.name === 'ci_explain' ? (c.args.repo ?? '')

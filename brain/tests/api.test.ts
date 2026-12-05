@@ -96,6 +96,17 @@ describe('Console API', () => {
     expect(h.doors).toMatchObject([{ key: 'entry/door', locked: true, events: [{ ts: 2, by: 'finger', finger: 3, who: 'Mẹ' }, { ts: 1, by: 'button', who: null }] }]);
   });
 
+  it('/api/habits (M24): lists the habits; hiding one needs a key', async () => {
+    const { call, store } = await start();
+    const day = (d: number) => new Date(Date.now() - d * 86_400_000).setHours(23, 30, 0, 0);
+    for (let d = 1; d <= 7; d++) store.addDeviceEvent({ ts: day(d), device: 'livingroom/light', event: 'off', by: null, finger: null });
+    const list = (await (await call('/api/habits')).json()) as { key: string; at: string }[];
+    expect(list).toMatchObject([{ at: '23:30' }]);
+    expect((await call('/api/habits/hide', { method: 'POST', body: JSON.stringify({ key: '' }) })).status).toBe(400);
+    expect((await call('/api/habits/hide', { method: 'POST', body: JSON.stringify({ key: list[0]!.key }) })).status).toBe(200);
+    expect(await (await call('/api/habits')).json()).toEqual([]);
+  });
+
   it('400 on bad parameters, 404 on unknown routes', async () => {
     const { call, store } = await start();
     expect((await call('/api/commands?limit=0')).status).toBe(400);

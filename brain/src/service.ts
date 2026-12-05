@@ -133,12 +133,16 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const onDevice = (topic: string, payload: string) => {
     const t = parseDeviceTopic(topic);
     if (t?.leaf === 'set') return zigbee?.onSet(t.room, t.deviceId, payload);
-    const wasWatering = t?.leaf === 'state' ? registry.get(`${t.room}/${t.deviceId}`)?.watering === true : false;
+    const before = t?.leaf === 'state' ? registry.get(`${t.room}/${t.deviceId}`) : undefined;
+    const wasWatering = before?.watering === true;
+    const wasOn = before?.on;
     if (!registry.apply(topic, payload, now())) return;
     if (topic === SYSTEM_PI && registry.pi?.tempC != null) anomalies.reading('pi', 'pi', 'Pi', registry.pi.tempC);
     if (t?.leaf !== 'state') return;
     const d = registry.get(`${t.room}/${t.deviceId}`)!;
     if (d.watering && !wasWatering) store.addDeviceEvent({ ts: now(), device: d.key, event: 'watered', by: null, finger: null }); // M22 counts them
+    // M24: switches on and off, by VEGAS or by hand, for the home's history and habits (not the first state after a restart)
+    if (d.on !== undefined && wasOn !== undefined && d.on !== wasOn) store.addDeviceEvent({ ts: now(), device: d.key, event: d.on ? 'on' : 'off', by: null, finger: null });
     for (const f of ['presence', 'on'] as const) if (d[f] !== undefined) rules.feed(d.key, f, d[f]);
     if (d.presence !== undefined) presence.check();
     const m = JSON.parse(payload) as { co2_ppm?: number; temp_c?: number }; // valid: the registry just accepted it
@@ -155,7 +159,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const cam = cfg.camera;
   const vision = { camera: cam.sim ? fileCamera(fileURLToPath(SAMPLE_PHOTO)) : httpCamera(cam.device, cam.url), frames: new FrameCache(120_000, opts.now) };
   const memory = new Memory(store, opts.now ?? Date.now);
-  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
+  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
   const suggester = new Suggester({ store, registry, route: (text) => routeLocal(text, registry, { defaultRoom: cfg.defaultRoom }), notify: (s, label) => assistant!.notify(s, label), addRule: (r) => rules.rules.push(r), atHome: () => presence.home, lang: cfg.lang, log, now });
   /** One owner command: the answer to a rule suggestion card (M16), else the agent. Resolves with that answer, or null. */
   const handle = async (cmd: Command): Promise<string | null> => {

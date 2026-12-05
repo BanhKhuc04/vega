@@ -1,5 +1,5 @@
 /**
- * `npm run bench [-- --provider mock] [--cases file] [--verbose]`: runs the sample Vietnamese commands straight
+ * `npm run bench [-- --provider mock] [--cases file] [--verbose]`: runs the sample Vietnamese commands straight (M24's questions: `--cases brain/bench/cases-m24.jsonl`)
  * through each LLM provider (the local router is bypassed, that is the point) and prints accuracy, p50 latency
  * and USD per 100 commands. Without --provider it runs every provider that has an API key in the environment.
  * `npm run bench -- --local` instead runs the no-AI tiers (exact router, then the meaning tier of M11) on the same cases.
@@ -44,6 +44,7 @@ export function matches(expected: Expected[], got: Expected[]): boolean {
   const key = (c: Expected) => {
     const a = { ...c.args };
     if (c.tool === 'get_sensor' && (a.room === undefined || a.room === DEFAULT_ROOM)) delete a.room;
+    if (c.tool === 'home_state') delete a.hours; // M24: any window is right, the tool choice is what is measured
     return `${c.tool}:${JSON.stringify(Object.fromEntries(Object.entries(a).sort(([x], [y]) => x.localeCompare(y))))}`;
   };
   const e = expected.map(key).sort();

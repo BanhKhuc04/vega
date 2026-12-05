@@ -1,0 +1,30 @@
+{"text": "tối qua ai về nhà muộn nhất", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "hôm nay có ai mở cửa không", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "nhà mình hôm nay có gì bất thường không", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "mọi thứ ở nhà ổn chứ", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "sáng nay ai ra khỏi nhà đầu tiên", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "lần cuối cửa mở là lúc nào và ai mở", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "đèn phòng khách tối qua tắt lúc mấy giờ", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "mẹ thường về nhà lúc mấy giờ", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "nhà mình thường tắt đèn lúc nào", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "cây được tưới lần cuối khi nào", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "hôm nay cây đã được tưới chưa", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "lúc tôi đi vắng có chuyện gì xảy ra không", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "có ai ở nhà không và đèn nào đang bật", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "tóm tắt tình hình nhà mình đi", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "trong 6 tiếng qua nhà có gì mới", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "cả tuần nay cửa có bị khoá tạm lần nào không", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "hôm qua có cảnh báo gì không", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "có thiết bị nào mất kết nối không và từ lúc nào", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "thói quen buổi sáng của nhà mình là gì", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "mấy giờ thì nhà mình hay mở cửa nhất", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "từ chiều đến giờ đèn bật tắt mấy lần", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "người bấm nút mở cửa từ bên trong lúc trưa là khi nào", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "đêm qua có ai mở cửa sau nửa đêm không", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "nhà đang có khách không", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "tôi quên tắt đèn nào không", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "hôm nay so với mọi ngày có gì khác thường", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "có gì tôi nên biết về nhà không", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "what happened at home today", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "who came home last night", "expect": [{"tool": "home_state", "args": {}}]}
+{"text": "is everything ok at home", "expect": [{"tool": "home_state", "args": {}}]}

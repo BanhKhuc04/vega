@@ -32,6 +32,7 @@ import type { SourceRef } from '@vega/contract';
 import { NO_HISTORY, PHYSICAL, WRITE, chipLabel, parseToolCall, toolSpecs } from './tools';
 import type { ToolCall, ToolName } from './tools';
 import { parseSeen, visionMessages } from './vision';
+import { homeState } from './home';
 import type { Camera, FrameCache } from './vision';
 
 export interface ExternalData {
@@ -116,6 +117,8 @@ export interface AgentDeps {
   ear?: Ear | null;
   /** Guests today (M21): door events while away are not an alarm. */
   visitors?: Visitors | null;
+  /** Whether someone is home (M16), for `home_state` (M24). */
+  atHome?: () => boolean | null;
   chat?: ChatFn;
   now?: () => number;
   log?: (msg: string) => void;
@@ -776,6 +779,8 @@ export class Agent {
         const text = reg.all().map((d) => `${label(d)}${d.online ? '' : ' (offline)'}${d.on !== undefined ? `: ${d.on ? 'on' : 'off'}` : ''}`).join(', ');
         return { ok: true, text: text || 'No devices yet.', data: devices };
       }
+      case 'home_state':
+        return { ok: true, text: homeState({ registry: reg, store: this.deps.store, fingers: config.fingers, atHome: this.deps.atHome?.() ?? null, guests: this.deps.visitors?.active(this.now()) ?? false }, this.now(), c.args.hours) };
       case 'get_sensor': {
         const room = c.args.room ?? config.defaultRoom;
         const sensors = reg.sensors(c.args.metric, room).sort((a, b) => Number(b.online) - Number(a.online));
