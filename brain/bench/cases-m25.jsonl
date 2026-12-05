@@ -1,0 +1,20 @@
+{"text": "bật đèn và cho biết ngoài ban công mấy độ", "expect": [{"tool": "set_device", "args": {"device": "livingroom/light", "on": true}}, {"tool": "get_sensor", "args": {"metric": "temp", "room": "balcony"}}]}
+{"text": "phòng ngủ nóng không, độ ẩm bao nhiêu", "expect": [{"tool": "get_sensor", "args": {"metric": "temp", "room": "bedroom"}}, {"tool": "get_sensor", "args": {"metric": "humidity", "room": "bedroom"}}]}
+{"text": "tắt đèn và ổ cắm bếp", "expect": [{"tool": "set_device", "args": {"device": "livingroom/light", "on": false}}, {"tool": "set_device", "args": {"device": "kitchen/plug", "on": false}}]}
+{"text": "cho biết CO2 phòng ngủ và nhiệt độ ngoài trời", "expect": [{"tool": "get_sensor", "args": {"metric": "co2", "room": "bedroom"}}, {"tool": "get_sensor", "args": {"metric": "temp", "room": "balcony"}}]}
+{"text": "kiểm tra cây và cửa chính", "expect": [{"tool": "plant_status", "args": {}}, {"tool": "door_status", "args": {}}]}
+{"text": "bật chế độ tập trung 45 phút và tắt đèn", "expect": [{"tool": "run_scene", "args": {"name": "focus", "minutes": 45}}, {"tool": "set_device", "args": {"device": "livingroom/light", "on": false}}]}
+{"text": "hôm qua phòng ngủ nóng nhất lúc nào, bây giờ bao nhiêu độ", "expect": [{"tool": "sensor_history", "args": {"metric": "temp", "room": "bedroom", "day": "yesterday"}}, {"tool": "get_sensor", "args": {"metric": "temp", "room": "bedroom"}}]}
+{"text": "nhiệt độ và độ ẩm ngoài ban công", "expect": [{"tool": "get_sensor", "args": {"metric": "temp", "room": "balcony"}}, {"tool": "get_sensor", "args": {"metric": "humidity", "room": "balcony"}}]}
+{"text": "tắt đèn rồi cho biết cửa đã khoá chưa", "expect": [{"tool": "set_device", "args": {"device": "livingroom/light", "on": false}}, {"tool": "door_status", "args": {}}]}
+{"text": "bật ổ cắm bếp và đèn phòng khách", "expect": [{"tool": "set_device", "args": {"device": "kitchen/plug", "on": true}}, {"tool": "set_device", "args": {"device": "livingroom/light", "on": true}}]}
+{"text": "Pi có ổn không và cây có cần tưới không", "expect": [{"tool": "system_status", "args": {}}, {"tool": "plant_status", "args": {}}]}
+{"text": "CO2 phòng ngủ bao nhiêu, cao quá thì bật đèn", "expect": [{"tool": "get_sensor", "args": {"metric": "co2", "room": "bedroom"}}]}
+{"text": "đo độ ẩm phòng ngủ và ban công", "expect": [{"tool": "get_sensor", "args": {"metric": "humidity", "room": "bedroom"}}, {"tool": "get_sensor", "args": {"metric": "humidity", "room": "balcony"}}]}
+{"text": "bật đèn rồi xem phòng ngủ có ngột ngạt không", "expect": [{"tool": "set_device", "args": {"device": "livingroom/light", "on": true}}, {"tool": "get_sensor", "args": {"metric": "co2", "room": "bedroom"}}]}
+{"text": "tối qua ai về muộn nhất, cửa giờ khoá chưa", "expect": [{"tool": "home_state", "args": {}}, {"tool": "door_status", "args": {}}]}
+{"text": "nhiệt độ phòng ngủ hôm qua và hôm nay", "expect": [{"tool": "sensor_history", "args": {"metric": "temp", "room": "bedroom", "day": "yesterday"}}, {"tool": "sensor_history", "args": {"metric": "temp", "room": "bedroom", "day": "today"}}]}
+{"text": "tắt ổ cắm bếp rồi bật chế độ ngủ", "expect": [{"tool": "set_device", "args": {"device": "kitchen/plug", "on": false}}, {"tool": "run_scene", "args": {"name": "sleep"}}]}
+{"text": "phòng ngủ bao nhiêu độ, nếu trên 30 độ thì bật đèn", "expect": [{"tool": "get_sensor", "args": {"metric": "temp", "room": "bedroom"}}]}
+{"text": "kiểm tra hệ thống, cửa và cây giúp tôi", "expect": [{"tool": "system_status", "args": {}}, {"tool": "door_status", "args": {}}, {"tool": "plant_status", "args": {}}]}
+{"text": "bật đèn phòng khách, tắt ổ cắm bếp", "expect": [{"tool": "set_device", "args": {"device": "livingroom/light", "on": true}}, {"tool": "set_device", "args": {"device": "kitchen/plug", "on": false}}]}

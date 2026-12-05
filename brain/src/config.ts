@@ -27,6 +27,8 @@ export interface Config {
   defaultRoom: string;
   dbPath: string;
   budgetUsdDay: number;
+  /** M25: AI spending of one command; a multi-step task stops there and says so. */
+  taskMaxUsd: number;
   ratePerMin: number;
   /** The AI may offer to remember a preference the owner stated (M9, always confirmed). MEMORY_SUGGEST=0 turns it off. */
   memorySuggest: boolean;
@@ -296,6 +298,7 @@ export function loadConfig(env: Env = process.env): Config {
     defaultRoom: env.VEGA_ROOM || 'bedroom',
     dbPath,
     budgetUsdDay: num(env.BUDGET_USD_DAY, 0.2),
+    taskMaxUsd: num(env.TASK_MAX_USD, 0.02),
     ratePerMin: num(env.RATE_LIMIT_PER_MIN, 10, 1),
     memorySuggest: env.MEMORY_SUGGEST !== '0',
     confirmTtlS: num(env.CONFIRM_TTL_S, 30, 5),

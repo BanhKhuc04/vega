@@ -1,5 +1,5 @@
 /**
- * `npm run bench [-- --provider mock] [--cases file] [--verbose]`: runs the sample Vietnamese commands straight (M24's questions: `--cases brain/bench/cases-m24.jsonl`)
+ * `npm run bench [-- --provider mock] [--cases file] [--verbose]`: runs the sample Vietnamese commands straight (M24: `--cases brain/bench/cases-m24.jsonl`; M25: `--multi --cases brain/bench/cases-m25.jsonl`, all turns)
  * through each LLM provider (the local router is bypassed, that is the point) and prints accuracy, p50 latency
  * and USD per 100 commands. Without --provider it runs every provider that has an API key in the environment.
  * `npm run bench -- --local` instead runs the no-AI tiers (exact router, then the meaning tier of M11) on the same cases.
@@ -39,17 +39,47 @@ export interface Row {
 
 const DEFAULT_ROOM = 'bedroom';
 
-/** Order-insensitive match on tool names and arguments. A sensor read without a room means the default room. */
-export function matches(expected: Expected[], got: Expected[]): boolean {
-  const key = (c: Expected) => {
+/** One call as a comparable string. A sensor read without a room means the default room. */
+function callKey(c: Expected): string {
+  {
     const a = { ...c.args };
-    if (c.tool === 'get_sensor' && (a.room === undefined || a.room === DEFAULT_ROOM)) delete a.room;
+    if ((c.tool === 'get_sensor' || c.tool === 'sensor_history') && (a.room === undefined || a.room === DEFAULT_ROOM)) delete a.room;
+    // the same call as the brain runs it (parseToolCall): sleep has no minutes, focus defaults to 25
+    if (c.tool === 'run_scene' && (a.name === 'sleep' || a.minutes === 25)) delete a.minutes;
     if (c.tool === 'home_state') delete a.hours; // M24: any window is right, the tool choice is what is measured
+    if (c.tool === 'sensor_history' && a.day !== undefined) delete a.hours; // the brain reads `day` and ignores `hours` then
     return `${c.tool}:${JSON.stringify(Object.fromEntries(Object.entries(a).sort(([x], [y]) => x.localeCompare(y))))}`;
-  };
-  const e = expected.map(key).sort();
-  const g = [...new Set(got.map(key))].sort();
+  }
+}
+
+/** Order-insensitive match on tool names and arguments, one turn. */
+export function matches(expected: Expected[], got: Expected[]): boolean {
+  const e = expected.map(callKey).sort();
+  const g = [...new Set(got.map(callKey))].sort();
   return e.length === g.length && e.every((k, i) => k === g[i]);
+}
+
+/** Tools that change something: a task that calls one it was not asked for is wrong, an extra read is not. */
+const ACTS = new Set(['set_device', 'run_scene', 'water_plant', 'unlock_door', 'finger', 'pc_power', 'add_reminder', 'cancel_reminder', 'calendar_add', 'calendar_move', 'ci_rerun', 'remember', 'forget', 'forget_all']);
+
+/** M25, over all turns: every expected call made, and no action that was not asked for. */
+export function coversTask(expected: Expected[], got: Expected[]): boolean {
+  const g = new Set(got.map(callKey));
+  const e = new Set(expected.map(callKey));
+  // home_state's text has the lock and the soil (M24): it answers "is the door locked", "does the plant need water" too
+  const has = (k: string) => g.has(k) || ((k === 'door_status:{}' || k === 'plant_status:{}') && g.has('home_state:{}'));
+  return [...e].every(has) && got.every((c) => !ACTS.has(c.tool) || e.has(callKey(c)));
+}
+
+/** What the brain would answer to a tool on the sim home: real sensor values, so "if it is hot" has something to decide on. */
+function simResult(reg: ReturnType<typeof simRegistry>, c: Expected): string {
+  if (c.tool === 'get_sensor') {
+    const metric = c.args.metric as 'temp' | 'humidity' | 'co2';
+    const d = reg.sensors(metric, (c.args.room as string | undefined) ?? DEFAULT_ROOM)[0];
+    const v = d && reg.reading(d, metric);
+    return JSON.stringify(v === undefined ? { ok: false, text: 'no such sensor' } : { ok: true, text: `${metric} ${v}` });
+  }
+  return JSON.stringify({ ok: true, text: 'done' });
 }
 
 export function loadCases(path: string): Case[] {
@@ -67,7 +97,7 @@ const median = (xs: number[]) => {
 };
 
 /** One provider over all cases: the tool-picking call decides correctness; the answer call is added to the cost. */
-export async function benchProvider(p: Provider, cases: Case[], opts: { timeoutMs?: number } = {}): Promise<Row> {
+export async function benchProvider(p: Provider, cases: Case[], opts: { timeoutMs?: number; multi?: boolean } = {}): Promise<Row> {
   const reg = simRegistry();
   const tools = toolSpecs(reg);
   const row: Row = { provider: p.name, model: p.model, correct: 0, total: cases.length, errors: 0, p50Ms: 0, usdPer100: 0, misses: [] };
@@ -96,6 +126,25 @@ export async function benchProvider(p: Provider, cases: Case[], opts: { timeoutM
         return { tool: tc.function.name, args: { invalid: tc.function.arguments } };
       }
     });
+    if (opts.multi) {
+      // M25: the turns the agent would take (up to 6), with the sim home's answers
+      let msgs = [...messages];
+      let last = res;
+      for (let turn = 1; turn < 6 && last.message.tool_calls?.length; turn++) {
+        msgs = [...msgs, last.message, ...last.message.tool_calls.map((tc, i): ChatMessage => ({ role: 'tool', tool_call_id: tc.id, content: simResult(reg, got.at(-last.message.tool_calls!.length + i)!) }))];
+        try {
+          last = await chat(p, { messages: msgs, tools }, { timeoutMs: opts.timeoutMs ?? 30_000 });
+        } catch {
+          row.errors++;
+          break;
+        }
+        usd += costUsd(p, last.usage);
+        for (const tc of last.message.tool_calls ?? []) got.push({ tool: tc.function.name, args: JSON.parse(tc.function.arguments || '{}') as Record<string, unknown> });
+      }
+      if (coversTask(c.expect, got)) row.correct++;
+      else row.misses.push({ text: c.text, got });
+      continue;
+    }
     if (matches(c.expect, got)) row.correct++;
     else row.misses.push({ text: c.text, got });
     if (res.message.tool_calls?.length) {
@@ -200,7 +249,7 @@ async function main(argv: string[]): Promise<number> {
   const rows: Row[] = [];
   for (const n of names) {
     console.error(`running ${cases.length} commands on ${n}…`);
-    rows.push(await benchProvider(cfg.providers[n]!, cases, { timeoutMs: cfg.llmTimeoutMs }));
+    rows.push(await benchProvider(cfg.providers[n]!, cases, { timeoutMs: cfg.llmTimeoutMs, multi: argv.includes('--multi') }));
   }
   console.log(table(rows));
   if (argv.includes('--verbose')) for (const r of rows) for (const m of r.misses) console.log(`miss [${r.provider}] "${m.text}" -> ${JSON.stringify(m.got)}`);

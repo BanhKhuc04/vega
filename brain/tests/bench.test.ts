@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fileURLToPath } from 'node:url';
-import { benchLocal, benchProvider, loadCases, localTable, matches, table } from '../bench/bench';
+import { benchLocal, benchProvider, coversTask, loadCases, localTable, matches, table } from '../bench/bench';
 import { MOCK } from '../src/config';
 
 const cases = loadCases(fileURLToPath(new URL('../bench/cases.jsonl', import.meta.url)));
@@ -38,5 +38,15 @@ describe('bench', () => {
     expect(row.correct).toBeGreaterThanOrEqual(45); // the mock is a fixed baseline: a drop means a regression
     expect(row.usdPer100).toBeGreaterThan(0);
     expect(table([row])).toMatch(/^\| provider \| model \| accuracy \| p50 latency \| USD \/ 100 commands \| errors \|\n\|---/);
+  });
+
+  it('M25: a task is done when every step was made over the turns; an extra read is fine, an extra action is not', () => {
+    const light = { tool: 'set_device', args: { device: 'livingroom/light', on: false } };
+    const door = { tool: 'door_status', args: {} };
+    expect(coversTask([light, door], [light, { tool: 'list_devices', args: {} }, door])).toBe(true);
+    expect(coversTask([light, door], [light, { tool: 'home_state', args: { hours: 24 } }])).toBe(true); // home_state has the lock
+    expect(coversTask([light, door], [light])).toBe(false);
+    expect(coversTask([door], [door, { tool: 'set_device', args: { device: 'kitchen/plug', on: false } }])).toBe(false);
+    expect(coversTask([{ tool: 'sensor_history', args: { metric: 'temp', day: 'today' } }], [{ tool: 'sensor_history', args: { metric: 'temp', room: 'bedroom', day: 'today', hours: 24 } }])).toBe(true);
   });
 });

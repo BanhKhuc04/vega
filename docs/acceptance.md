@@ -110,6 +110,7 @@ Cần linh kiện ở 0025 mục 4.
 | Chạy lại `sudo ~/vega/infra/pi3/setup.sh` (ntfy nhận ảnh); đặt `CAMERA_SEES_DOOR=1` nếu camera thấy cửa; một tuần đầu xem log `[guard]` không có báo nhầm, rồi đặt `DOOR_ALARM=on`; ra khỏi nhà, nhờ người bấm nút exit (M21) | iPhone nhận tin **khẩn**, có ảnh nếu bật camera; vân tay người nhà thì tin thường có tên; nói "có khách" thì hết báo khẩn tới nửa đêm | 0026 M21 |
 | Console, tab **Plant & door**: bấm **Guests until midnight**, ra khỏi nhà, nhờ người bấm nút exit (0027 R2) | Nút đổi thành **Guests left**; iPhone nhận tin thường, không khẩn (log không có `[guard] would send`); bấm Guests left thì báo khẩn trở lại | 0027 R2 |
 | Sau hai tuần chạy: hỏi "tối qua ai về muộn nhất", "nhà mình thường tắt đèn lúc nào"; mở Console, tab Memory, mục Habits (0028 M24) | Trả lời khớp lịch sử cửa và công tắc; Habits có thói quen thật, bấm Remove thì mất và VEGAS không nhắc lại | 0028 M24 |
+| Rút điện một công tắc rồi bảo VEGAS bật nó; hôm sau xem log `[lessons]` và tab Memory sau một lần sửa VEGAS ("không, ý tôi là …") (0028 M25) | 5 giây sau VEGAS nói công tắc không phản hồi; 03:00 có dòng `[lessons]`, tab Memory có mục "Bài học: …", quên được | 0028 M25 |
 | Tối Chủ nhật 20:00 (M22) | Một tin trên màn và iPhone, dưới 600 ký tự, số khớp Console (Costs, Commands) | 0026 M22 |
 
 ## 9. Sau khi xong
