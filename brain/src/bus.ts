@@ -1,7 +1,7 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
 import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_POWER, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
-import type { PcAction, SceneMessage, SourceRef } from '@vega/contract';
+import type { MoodName, PcAction, SceneMessage, SourceRef } from '@vega/contract';
 
 /** A scene as the brain writes it: the envelope fields `v` and `ts` are added on publish. */
 export type SceneOut = SceneMessage extends infer S ? (S extends SceneMessage ? Omit<S, 'v' | 'ts'> : never) : never;
@@ -22,6 +22,8 @@ export interface Bus {
   nextEvent(title: string, detail: string | undefined, at: number): void;
   /** Something VEGA says on its own: shown in the chat and read aloud (not retained). */
   announce(text: string): void;
+  /** The simulated mood (retained, M26). */
+  mood(s: { mood: MoodName; valence: number; arousal: number; reason: string }): void;
   /** Today's AI spending (retained, for the screen). */
   usage(u: { day: string; spentUsd: number; budgetUsd: number; calls: number; tokensIn: number; tokensOut: number }): void;
   /** Is the Vision camera plugged in (retained, M7). */
@@ -78,6 +80,10 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
     announce(text) {
       const msg = systemEvent.parse({ v, type: 'announce', text: text.slice(0, 300), ts: new Date(now()).toISOString() });
       client.publish(eventTopic('announce'), JSON.stringify(msg));
+    },
+    mood(s) {
+      const msg = systemEvent.parse({ v, type: 'mood', ...s, reason: s.reason.slice(0, 120), ts: new Date(now()).toISOString() });
+      client.publish(eventTopic('mood'), JSON.stringify(msg), { retain: true });
     },
     usage(u) {
       const msg = systemEvent.parse({ v, type: 'llm_usage', day: u.day, spent_usd: u.spentUsd, budget_usd: u.budgetUsd, calls: u.calls, tokens_in: u.tokensIn, tokens_out: u.tokensOut });

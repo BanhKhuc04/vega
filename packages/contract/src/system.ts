@@ -67,8 +67,22 @@ const announce = z.object({
   ts,
 });
 
+export const MOODS = ['calm', 'happy', 'worried', 'missing'] as const;
+export type MoodName = (typeof MOODS)[number];
+
+/** VEGAS's simulated mood (v15, M26, retained): rules, not a feeling. valence sad -1 .. 1 glad, arousal calm 0 .. 1 urgent. */
+const mood = z.object({
+  v,
+  type: z.literal('mood'),
+  mood: z.enum(MOODS),
+  valence: num.min(-1).max(1),
+  arousal: num.min(0).max(1),
+  reason: z.string().max(120),
+  ts,
+});
+
 /** `vega/system/events`: one topic, discriminated by `type`. */
-export const systemEvent = z.discriminatedUnion('type', [ci, nextEvent, co2Series, commandResult, llmUsage, announce]);
+export const systemEvent = z.discriminatedUnion('type', [ci, nextEvent, co2Series, commandResult, llmUsage, announce, mood]);
 
 /** Local calendar day `YYYY-MM-DD` (the brain's budget day; the display compares against it). */
 export function localDay(ms: number): string {

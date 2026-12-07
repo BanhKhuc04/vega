@@ -41,6 +41,9 @@ describe('parseMessage: valid input', () => {
     expect(p('vega/system/events/llm_usage', { v: 1, type: 'llm_usage', day: '2026-11-19', spent_usd: 0.0012, budget_usd: 0.05, calls: 4, tokens_in: 2800, tokens_out: 200 })).toEqual({
       type: 'llmUsage', day: '2026-11-19', spentUsd: 0.0012, budgetUsd: 0.05, calls: 4, tokensIn: 2800, tokensOut: 200,
     });
+    expect(p('vega/system/events/mood', { v: 1, type: 'mood', mood: 'missing', valence: -0.2, arousal: 0.15, reason: 'away 7 h', ts: '2026-12-07T09:00:00Z' })).toEqual({
+      type: 'mood', mood: 'missing', valence: -0.2, arousal: 0.15, reason: 'away 7 h', ts: Date.parse('2026-12-07T09:00:00Z'),
+    });
     expect(p('vega/system/pi', { v: 1, cpu_pct: 23, temp_c: 52 })).toEqual({ type: 'pi', cpuPct: 23, tempC: 52, memPct: null, uptimeS: null });
     expect(p('vega/system/net', { v: 1, latency_ms: 38 })).toEqual({ type: 'net', latencyMs: 38 });
   });

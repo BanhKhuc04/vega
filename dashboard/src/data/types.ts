@@ -57,6 +57,8 @@ export interface Snapshot {
   home: boolean | null;
   /** The last answer was written by the AI on the owner's PC (M15): the LOCAL AI chip. */
   localAi: boolean;
+  /** VEGAS's simulated mood (M26); null = the brain sent none. */
+  mood: { mood: 'calm' | 'happy' | 'worried' | 'missing'; reason: string } | null;
 }
 
 export interface VegaDataSource {

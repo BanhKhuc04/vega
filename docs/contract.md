@@ -54,7 +54,7 @@ disagree, the code wins and this page is a bug.
 | `vega/desk/core/state` | desk core, voice agent (pc-agent) → all | yes | `coreState` |
 | `vega/desk/camera/state` | brain → all (v6) | yes | `cameraState` |
 | `vega/system/events` | brain, CI watcher → all | no (stream) | `systemEvent` (by `type`) |
-| `vega/system/events/<type>` | same, latest value | yes | same payload; one retained slot per type (`ci`, `next_event`, `co2_series`); `announce` is never retained |
+| `vega/system/events/<type>` | same, latest value | yes | same payload; one retained slot per type (`ci`, `next_event`, `co2_series`, `mood`…); `announce` is never retained |
 | `vega/system/command` | UI, voice agent → brain (and screens, for `via: "voice"`) | no | `systemCommand` |
 | `vega/system/pi` | Pi agent → all | yes | `piStats` |
 | `vega/system/net` | Pi agent → all | yes | `netStats` |
@@ -138,7 +138,13 @@ Events are discriminated by `type`, and the payload is the same on `vega/system/
 { "v": 1, "type": "command_result", "id": "UI-m3k2x9-1", "result": "SCD40 dùng I2C [1]. MH-Z19B rẻ nhất [2]…", "speak": "SCD40 dễ dùng nhất…", "sources": [{ "n": 1, "title": "SCD40 on ESP8266", "url": "https://example.net/scd40" }] }
 { "v": 1, "type": "llm_usage", "day": "2026-11-19", "spent_usd": 0.0017, "budget_usd": 0.05, "calls": 14, "tokens_in": 9800, "tokens_out": 640 }
 { "v": 1, "type": "announce", "text": "Nhắc bạn: gọi mẹ", "ts": "2026-11-19T08:00:00Z" }
+{ "v": 1, "type": "mood", "mood": "worried", "valence": -0.5, "arousal": 0.7, "reason": "CO₂ Bedroom 1250 ppm, trên ngưỡng 1000", "ts": "2026-12-07T09:00:00Z" }
 ```
+
+`mood` (v15, M26, retained) is VEGAS's simulated mood, from plain rules and not a feeling: `mood` is one of `calm`, `happy`,
+`worried`, `missing`; `valence` -1 (sad) .. 1 (glad), `arousal` 0 (calm) .. 1 (urgent); `reason` (≤ 120) says which rule. The
+brain sends it when the mood or its reason changes; screens tint the Idle orb and set its rhythm from it. With `MOOD=off` the
+brain sends one `calm` with reason `MOOD=off` on connect and nothing after.
 
 `announce` (M4, not retained) is something the brain says on its own: a reminder, the morning briefing, "Focus done". Every
 open screen adds it to the chat and reads it aloud. Answers to a command still come as `command_result`, read only by the
@@ -263,6 +269,7 @@ The camera feed (`vision`) shows a real photo when the scene carries `frame` (M7
 | | `vega/system/pi` (retained, khi `PI_STATS=1`): nhiệt độ, CPU, RAM, uptime của Pi, mỗi 30 giây |
 | | `vega/system/events/next_event` (retained, M4): lịch Google sắp tới, thay số giả của sim |
 | | `vega/system/events/announce` (M4): lời nhắc, Briefing, "Focus done" |
+| | `vega/system/events/mood` (retained, M26): cảm xúc mô phỏng của VEGAS, màn hình đổi màu và nhịp quả cầu Idle |
 | `vega/system/sound` (M13): sự kiện âm thanh agent nghe được → cảnh `alert`, điện thoại, log | `vega/system/ear` (retained, M13): bật hay tắt nghe sự kiện âm thanh |
 
 Một lệnh đi qua màn hình như sau:

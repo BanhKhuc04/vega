@@ -16,6 +16,8 @@ import type { ChatMessage, ChatOptions, ChatRequest, ChatResponse } from './llm'
 import { routeLocal } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
+import { feelingsQuestion } from './mood';
+import type { Mood } from './mood';
 import type { Aliases, Memory } from './memory';
 import { PENDING, espTool } from './esp';
 import { research } from './research';
@@ -119,6 +121,8 @@ export interface AgentDeps {
   visitors?: Visitors | null;
   /** Whether someone is home (M16), for `home_state` (M24). */
   atHome?: () => boolean | null;
+  /** The simulated mood (M26). */
+  mood?: Mood | null;
   chat?: ChatFn;
   now?: () => number;
   log?: (msg: string) => void;
@@ -230,7 +234,7 @@ export class Agent {
     const now = this.now();
     const guest = cmd.speaker === 'unknown';
     const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, lang: commandLang(cmd.text, config.lang), cmdId: cmd.id, sources: [], searched: false, localAi: false };
-    const done = (out: Outcome) => (this.answer(cmd, out, run), this.track(cmd, out, run), out);
+    const done = (out: Outcome) => (this.answer(cmd, out, run), this.track(cmd, out, run), this.felt(out), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
     const rl = this.limiter.take(now);
@@ -256,6 +260,8 @@ export class Agent {
     if (ear !== null) return done({ answer: this.deps.ear!.command(ear, run.lang), path: 'local', calls: [], llmCalls: 0 });
     const guests = run.trusted && this.deps.visitors ? parseGuestCommand(cmd.text) : null;
     if (guests !== null) return done({ answer: this.deps.visitors!.command(guests, run.lang, now), path: 'local', calls: [], llmCalls: 0 });
+    // M26: asked about its feelings, VEGAS answers plainly that they are simulated, never through the AI
+    if (feelingsQuestion(cmd.text)) return done({ answer: this.deps.mood?.honest(run.lang) ?? L(run.lang, 'Không. Mình không có cảm xúc.', 'No. I have no feelings.'), path: 'local', calls: [], llmCalls: 0 });
 
     const chips: Chip[] = [{ label: 'Parse intent', state: 'run' }];
     this.think(chips);
@@ -376,8 +382,11 @@ export class Agent {
     // memory and conversation only for the owner's own commands; normal items only, at most 5 (T6); names hidden by withAliases
     const memo = run.trusted ? (this.deps.memory?.relevant(cmd.text) ?? []) : [];
     const history = run.trusted ? this.convo.turns.flatMap((t): ChatMessage[] => [{ role: 'user', content: t.user }, { role: 'assistant', content: t.answer }]) : [];
+    // M26: the simulated mood and the owner's tone in this command (read here, never stored)
+    const moodLine = this.deps.mood?.prompt(cmd.text) ?? null;
     const messages: ChatMessage[] = [
       { role: 'system', content: SYSTEM_PROMPT },
+      ...(moodLine ? [{ role: 'system' as const, content: moodLine }] : []),
       ...(memo.length ? [{ role: 'system' as const, content: `<memory>\n${memo.map((r) => `- ${r.text.replace(/<\/?memory/gi, '‹memory')}`).join('\n')}\n</memory>` }] : []),
       ...history,
       ...(cmd.external ?? []).map((x): ChatMessage => ({ role: 'user', content: wrapExternal(x) })),
@@ -880,8 +889,15 @@ export class Agent {
         : L(lang, `${label(d)} mất kết nối, không biết đã ${on ? 'bật' : 'tắt'} chưa.`, `${label(d)} went offline; not sure it turned ${on ? 'on' : 'off'}.`);
       this.log(`[verify] ${msg}`);
       this.deps.bus.announce(msg);
+      this.deps.mood?.outcome(false);
     }, VERIFY_MS);
     t.unref?.();
+  }
+
+  /** M26: a task done makes the mood glad for a while, a failed one worried. */
+  private felt(out: Outcome): void {
+    if (out.path === 'error' || out.path === 'offline') this.deps.mood?.outcome(false);
+    else if (out.calls.length && ['local', 'llm', 'confirmed'].includes(out.path)) this.deps.mood?.outcome(true);
   }
 
   private think(chips: Chip[], plan?: string): void {

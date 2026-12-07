@@ -60,6 +60,8 @@ export function applyUpdate(s: Snapshot, u: Update): Snapshot {
       return { ...s, home: u.home };
     case 'llmUsage':
       return { ...s, ai: { day: u.day, spentUsd: u.spentUsd, budgetUsd: u.budgetUsd, calls: u.calls } };
+    case 'mood':
+      return { ...s, mood: { mood: u.mood, reason: u.reason } };
     case 'commandResult':
       return u.localAi === s.localAi ? s : { ...s, localAi: u.localAi };
     case 'voiceCommand':
