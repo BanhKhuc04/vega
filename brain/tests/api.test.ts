@@ -112,7 +112,7 @@ describe('Console API', () => {
 
   it('M27: photos to teach and test, kept per set and label; a label cannot leave its folder', async () => {
     const { call, api } = await start();
-    expect((await call('/api/vision/set')).status).toBe(503);
+    expect(await (await call('/api/vision/set')).json()).toBeNull();
     const dir = mkdtempSync(join(tmpdir(), 'vset-'));
     try {
       api.visionSet = { dir, capture: async () => Buffer.from([0xff, 0xd8, 1, 0xff, 0xd9]) };

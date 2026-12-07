@@ -167,7 +167,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         json(res, 200, { ok: true });
       });
     case 'GET /api/vision/set':
-      if (!d.visionSet) return json(res, 503, { error: 'off' });
+      if (!d.visionSet) return json(res, 200, null); // not a failure: the Console then says it needs the camera and a database
       return json(res, 200, setCounts(d.visionSet.dir));
     case 'POST /api/vision/photo':
       return void readJson(req).then(async (body) => {

@@ -266,7 +266,7 @@ const R: Record<Tab, () => Promise<Node[]>> = {
     ];
   },
   async memory() {
-    const [list, habits, vset] = await Promise.all([api<MemoryItem[]>('/api/memory'), api<Habit[]>('/api/habits'), api<VisionSet>('/api/vision/set').catch(() => null)]);
+    const [list, habits, vset] = await Promise.all([api<MemoryItem[]>('/api/memory'), api<Habit[]>('/api/habits'), api<VisionSet | null>('/api/vision/set').catch(() => null)]);
     // M24: habits found in the home's history; the AI is told about them, so the owner can remove a wrong one
     const hab: Node[] = [
       el('h2', {}, 'Habits'),
