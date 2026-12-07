@@ -74,6 +74,8 @@ services:
       # /voice/stt for push-to-talk, reached only by vega-ui's nginx over the compose network (no host port)
       VOICE_PORT: "8091"
       VOICE_HOST: 0.0.0.0
+      # brief 0030: /voice/tts is read by Azure when brain.env has a key, else by vega-voice (edge-tts HoaiMy, then Piper)
+      VOICE_TTS_URL: http://vega-voice:5002
       # Vision (M7): photos come from vega-vision, the only container that opens the camera (brief 0011, L1)
       VISION_URL: http://vega-vision:8092
       # the host's /dev, read-only, only to see whether the camera is plugged in (the CAM OFF chip); the brain never opens it
@@ -103,7 +105,7 @@ services:
       timeout: 5s
       retries: 3
 
-  # Piper reads answers aloud, offline (M5). No port on the host: vega-ui's nginx forwards /voice/tts to it.
+  # Reads answers aloud (M5, brief 0030): edge-tts HoaiMy, Piper offline when that fails. No port on the host: the brain asks it.
   vega-voice:
     build:
       context: ../..

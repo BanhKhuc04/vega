@@ -239,8 +239,9 @@ export class Assistant {
 
   // --- reminders ---
 
-  addReminder(at: number, text: string, lang: Lang): string {
-    const r = this.deps.store.addReminder(at, text, this.now());
+  addReminder(at: number, text: string, lang: Lang, daily = false): string {
+    const r = this.deps.store.addReminder(at, text, this.now(), daily);
+    if (daily) return L(lang, `Được, ${hhmm(at)} mỗi ngày mình sẽ báo: ${text} (#${r.id}).`, `OK, every day at ${hhmm(at)}: ${text} (#${r.id}).`);
     const day = dayWord(at, this.now(), lang);
     return L(lang, `Được, ${hhmm(at)}${day} mình sẽ nhắc: ${text} (#${r.id}).`, `OK, I'll remind you at ${hhmm(at)}${day}: ${text} (#${r.id}).`);
   }
@@ -250,7 +251,7 @@ export class Assistant {
     if (!list.length) return L(lang, 'Không có lời nhắc nào.', 'No reminders.');
     const today = startOfDay(this.now());
     const when = (at: number) => (startOfDay(at) === today ? hhmm(at) : `${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'numeric' })} ${hhmm(at)}`);
-    return clip(list.map((r) => `#${r.id} ${when(r.at)} ${r.text}`).join('; '), 480);
+    return clip(list.map((r) => `#${r.id} ${r.daily ? `${hhmm(r.at)} ${L(lang, 'mỗi ngày', 'daily')}` : when(r.at)} ${r.text}`).join('; '), 480);
   }
 
   cancelReminder(id: number, lang: Lang): string {
@@ -262,7 +263,9 @@ export class Assistant {
     const r = this.lastFired;
     if (!r) return L(lang, 'Không có lời nhắc nào để hoãn.', 'Nothing to snooze.');
     const at = this.now() + 10 * MIN;
-    this.deps.store.rescheduleReminder(r.id, at);
+    // a daily alarm keeps its own time: the snooze is a one-off copy
+    if (r.daily) this.deps.store.addReminder(at, r.text, this.now());
+    else this.deps.store.rescheduleReminder(r.id, at);
     this.lastFired = null;
     const l = langOf(r.text, lang); // the Snooze button sends English "snooze": answer in the reminder's language
     return L(l, `Được, ${hhmm(at)} mình nhắc lại: ${r.text}.`, `OK, again at ${hhmm(at)}: ${r.text}.`);

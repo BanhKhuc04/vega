@@ -377,3 +377,7 @@ export function loadConfig(env: Env = process.env): Config {
     warnings,
   };
 }
+
+/** Settings left at a default that silently turns something off: logged at start and listed by `/status`. */
+export const offNotes = (c: Config): string[] =>
+  [!c.phone && 'no phone alerts (NTFY_URL not set)', !c.search && 'no web search (TAVILY_API_KEY not set)', c.doorAlarm === 'log' && 'door alarm only logged (DOOR_ALARM=log)'].filter((s): s is string => !!s);

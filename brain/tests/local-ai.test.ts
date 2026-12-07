@@ -49,7 +49,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const p = await thePc(true);
     const r = recorder();
     const t = makeAgent({ env: p.env, config: { budgetUsdDay: 0 }, chat: r.fn });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'budget', answer: 'Daily AI budget reached: local commands only.', llmCalls: 0 });
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'budget', answer: 'Hết ngân sách AI hôm nay: chỉ chạy lệnh cục bộ.', llmCalls: 0 });
     expect(r.who).toEqual([]);
     expect(t.results[0]).not.toHaveProperty('localAi');
     expect(await t.agent.handle(owner('bật đèn', 'UI-2'))).toMatchObject({ path: 'local', answer: 'Living room light on' });
@@ -77,7 +77,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const p = await thePc(true);
     const r = recorder({ cloudDown: true });
     const t = makeAgent({ env: p.env, chat: r.fn });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'offline', answer: expect.stringMatching(/^Offline/) });
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'offline', answer: expect.stringMatching(/^Mất kết nối AI/) });
     expect(r.who).toEqual(['mock']);
   });
 

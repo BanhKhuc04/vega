@@ -449,12 +449,14 @@ test('M6: "nghiên cứu …" walks the Research screen and answers with 3+ clic
     await expect.poll(() => mode(page), { timeout: T(4000) }).toBe('research');
     await expect(page.locator('#rtitle')).toHaveText('nghiên cứu cảm biến CO2 rẻ nhất cho ESP8266');
     const links = page.locator('#chat .msg.vega .src a');
-    await expect(links).toHaveCount(4, { timeout: T(4000) });
+    // every page read is a link, cited or not
+    await expect(links).toHaveCount(5, { timeout: T(4000) });
     expect(await links.evaluateAll((as) => as.map((a) => [(a as HTMLAnchorElement).href, (a as HTMLAnchorElement).target]))).toEqual([
       ['https://sensors.example.com/co2-compare', '_blank'],
-      ['https://blog.example.net/scd40-esp8266', '_blank'],
       ['https://winsen.example.cn/mh-z19b', '_blank'],
       ['https://www.homelab.example.org/s8-review', '_blank'],
+      ['https://blog.example.net/scd40-esp8266', '_blank'],
+      ['https://sensors.example.com/co2-guide', '_blank'],
     ]);
     await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: { text: string }[] }).__spoken.at(-1)?.text)).toBe(summary);
     expect(tv.seen.length).toBe(2);

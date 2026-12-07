@@ -1,6 +1,7 @@
 import { L } from './assistant';
 import type { Assistant, Lang } from './assistant';
 import type { Bus, SceneOut } from './bus';
+import { offNotes } from './config';
 import type { Config, Provider } from './config';
 import { parseEarCommand } from './ear';
 import { parseGuestCommand } from './visitors';
@@ -13,19 +14,20 @@ import type { Locator } from './locate';
 import { RateLimiter, reply } from './guard';
 import { LlmUnavailable, Reachability, costUsd, chat as httpChat } from './llm';
 import type { ChatMessage, ChatOptions, ChatRequest, ChatResponse } from './llm';
-import { routeLocal } from './local';
+import { clockText, helpText, routeLocal } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { feelingsQuestion } from './mood';
 import type { Mood } from './mood';
 import type { Aliases, Memory } from './memory';
 import { PENDING, espTool } from './esp';
-import { research } from './research';
-import { WebSearch, hostOf } from './search';
-import { parseEvent, parseReminder } from './remind';
+import { noPagesWhy, research } from './research';
+import { SearchError, WebSearch, hostOf } from './search';
+import type { SearchHit } from './search';
+import { parseAlarm, parseEvent, parseReminder, parseTimer } from './remind';
 import { HISTORY_FIELDS, summarize } from './history';
 import type { HistoryMetric } from './history';
-import { doors, label, needsConfirm, roomLabel } from './registry';
+import { doors, label, needsConfirm, plants, roomLabel } from './registry';
 import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
@@ -55,7 +57,7 @@ export interface Command {
   speaker?: 'owner' | 'unknown';
 }
 /** What a voice that is not the owner's may ask (M12, brief 0023): readings only, nothing private, nothing that acts. */
-const GUEST_TOOLS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather']);
+const GUEST_TOOLS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather', 'clock']);
 export type Path = 'local' | 'llm' | 'no_llm' | 'offline' | 'error' | 'budget' | 'rejected' | 'confirm' | 'confirmed' | 'cancelled';
 export interface Outcome {
   answer: string;
@@ -174,7 +176,7 @@ export function withAliases(chat: ChatFn, aliases: () => Aliases | null): ChatFn
 /** Vietnamese if the command has Vietnamese letters, English if it has English words, else the configured language. */
 export function commandLang(text: string, fallback: Lang): Lang {
   if (/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(text)) return 'vi';
-  return /\b(the|what|whats|is|are|my|any|me|remind|weather|today|tomorrow|stop|new|have|do|reminders?|briefing|calendar|schedule|inbox|snooze|focus|research|compare|look|how|which|best)\b/i.test(text) ? 'en' : fallback;
+  return /\b(the|what|whats|is|are|my|any|me|remind|weather|today|tomorrow|stop|new|have|do|reminders?|briefing|calendar|schedule|inbox|snooze|focus|research|search|compare|look|how|which|best)\b/i.test(text) ? 'en' : fallback;
 }
 
 const METRIC_TEXT: Record<Metric, (room: string, v: number) => string> = {
@@ -196,6 +198,8 @@ const PC_DONE = {
   shutdown: ['Đã gửi lệnh tắt máy tính: máy tắt sau 60 giây (gõ shutdown /a trên PC để huỷ).', 'Sent: the PC shuts down in 60 s (shutdown /a on the PC cancels).'],
 } as const;
 
+const NO_SEARCH = (lang: Lang) => L(lang, 'Chưa bật tìm web: thêm TAVILY_API_KEY vào .env (README, mục M6).', 'Web search is not set up: add TAVILY_API_KEY to .env (README, section M6).');
+
 /** "nghiên cứu …", "tìm hiểu …", "so sánh …", "research …", "/research …": the question, or null. */
 export function researchQuestion(text: string): string | null {
   const f = fold(text);
@@ -203,6 +207,12 @@ export function researchQuestion(text: string): string | null {
   // the trigger word must be followed by what to research
   if (!slash && !/^(?:(?:vegas? oi|hey vegas?|vegas?) )?(?:nghien cuu|tim hieu|so sanh|research|look up|compare) (?:ve )?\S/.test(f)) return null;
   return text.replace(/^\s*\/research\s*/i, '').trim();
+}
+
+/** "tìm kiếm …", "search …", "/search …": what to search, or null. A plain "tìm …" stays with locate ("tìm điện thoại"). */
+export function searchQuery(text: string): string | null {
+  const m = /^\s*(?:(?:vegas?\s+ơi|hey\s+vegas?|vegas?)[\s,]+)?(?:\/search|search|tìm kiếm|tim kiem)[\s:]+(\S.*)$/isu.exec(text);
+  return m ? m[1]!.trim() : null;
 }
 
 /**
@@ -243,7 +253,7 @@ export class Agent {
     const rl = this.limiter.take(now);
     if (!rl.ok) {
       this.log(`[security] ${cmd.id} rejected: rate limit`);
-      return done({ answer: `Rate limit: at most ${config.ratePerMin} commands per minute. Try again in ${rl.retryInS} s.`, path: 'rejected', calls: [], llmCalls: 0 });
+      return done({ answer: L(run.lang, `Quá nhiều lệnh: tối đa ${config.ratePerMin} lệnh mỗi phút. Thử lại sau ${rl.retryInS} giây.`, `Rate limit: at most ${config.ratePerMin} commands per minute. Try again in ${rl.retryInS} s.`), path: 'rejected', calls: [], llmCalls: 0 });
     }
 
     // Any new command ends a pending confirmation; only a direct "yes" from the owner carries it out.
@@ -258,7 +268,7 @@ export class Agent {
       this.think([{ label: 'Confirmed', state: 'done' }, ...pending.calls.map((c): Chip => ({ label: chipLabel(c), state: 'done' }))]);
       return done({ answer: texts.join(' · '), path: 'confirmed', calls: pending.calls, llmCalls: 0 });
     }
-    if (r) return done({ answer: pending ? 'Cancelled.' : 'Nothing to confirm.', path: 'cancelled', calls: [], llmCalls: 0 });
+    if (r) return done({ answer: pending ? L(run.lang, 'Đã huỷ.', 'Cancelled.') : L(run.lang, 'Không có gì để xác nhận.', 'Nothing to confirm.'), path: 'cancelled', calls: [], llmCalls: 0 });
     const ear = run.trusted && this.deps.ear ? parseEarCommand(cmd.text) : null;
     if (ear !== null) return done({ answer: this.deps.ear!.command(ear, run.lang), path: 'local', calls: [], llmCalls: 0 });
     const guests = run.trusted && this.deps.visitors ? parseGuestCommand(cmd.text) : null;
@@ -268,11 +278,15 @@ export class Agent {
 
     const chips: Chip[] = [{ label: 'Parse intent', state: 'run' }];
     this.think(chips);
+    // checked before the device router, so "search smart plug" lists pages instead of switching a plug
+    const query = run.trusted ? searchQuery(cmd.text) : null;
+    if (query) return done(await this.runSearch(query, cmd, run));
     const mem = run.trusted && this.deps.memory ? parseMemoryCommand(cmd.text) : null;
     let local = !run.trusted && !run.guest ? null : mem ? [mem] : routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     if (!local && run.trusted && this.deps.assistant) {
       // "nhắc tôi 3 giờ chiều gọi mẹ": common forms need no AI; the rest goes to the LLM's add_reminder tool
-      const rem = parseReminder(cmd.text, now);
+      // "hẹn giờ 10 phút", "báo thức 6 giờ sáng mỗi ngày": a timer or an alarm is a reminder too
+      const rem = parseReminder(cmd.text, now) ?? parseTimer(cmd.text, now) ?? parseAlarm(cmd.text, now);
       if (rem) local = [{ name: 'add_reminder', args: rem }];
       // "thêm lịch họp 3h chiều mai" (M14): the same time words; held for the owner's Confirm like every write
       const ev = rem === undefined ? parseEvent(cmd.text, now) : undefined;
@@ -309,16 +323,43 @@ export class Agent {
           note: `Press Confirm or type "yes" within ${config.confirmTtlS} s. Anything else cancels.`,
         },
       };
-      out = { ...out, path: 'confirm', answer: clip(`Confirm: ${what}? Reply "yes" within ${config.confirmTtlS} s.`, 200) };
+      const said = run.pending.map((c) => this.describe(c, run.lang)).join(', ');
+      out = { ...out, path: 'confirm', answer: clip(L(run.lang, `Xác nhận: ${said}? Trả lời "có" trong ${config.confirmTtlS} giây.`, `Confirm: ${said}? Reply "yes" within ${config.confirmTtlS} s.`), 200) };
     }
     return done(out);
+  }
+
+  /** "tìm kiếm …" (M6): a list of up to 8 pages with a snippet each, straight from the search, no AI. */
+  private async runSearch(query: string, cmd: Command, run: Run): Promise<Outcome> {
+    run.trusted = false; // the titles and snippets are outside content (docs/security.md §7)
+    const call: ToolCall = { name: 'web_search', args: { query: clip(query, 300) } };
+    if (!this.search) return { answer: NO_SEARCH(run.lang), path: 'local', calls: [], llmCalls: 0 };
+    let hits: SearchHit[];
+    try {
+      hits = await this.search.search(query, cmd.id, 8);
+    } catch (e) {
+      this.log(`[search] ${cmd.id}: ${(e as Error).message}`);
+      const err = e instanceof SearchError ? e : null;
+      return { answer: L(run.lang, `Không tìm được: ${noPagesWhy(err, run.lang)}.`, `Search failed: ${noPagesWhy(err, run.lang)}.`), path: err?.kind === 'offline' ? 'offline' : 'error', calls: [call], llmCalls: 0 };
+    }
+    const q = clip(query, 80);
+    if (!hits.length) return { answer: L(run.lang, `Không tìm thấy trang nào cho "${q}".`, `No pages found for "${q}".`), path: 'local', calls: [call], llmCalls: 0 };
+    const lines = hits.map((h, i) => `[${i + 1}] ${clip(h.title, 80)} — ${clip(h.text, 120)}`);
+    return {
+      // at most ~100 + 8 × 210 characters: within the 2000 of a command_result (clip would join the lines)
+      answer: `${L(run.lang, `${hits.length} trang cho "${q}":`, `${hits.length} pages for "${q}":`)}\n${lines.join('\n')}`,
+      path: 'local',
+      calls: [call],
+      llmCalls: 0,
+      sources: hits.map((h, i) => ({ n: i + 1, title: h.title, url: h.url })),
+    };
   }
 
   /** Research with sources (M6): the pages are outside content, so the run is no longer trusted and offers no tool. */
   private async runResearch(question: string, cmd: Command, run: Run): Promise<Outcome> {
     run.trusted = false;
     const call: ToolCall = { name: 'web_search', args: { query: clip(question, 300) } };
-    if (!this.search) return { answer: L(run.lang, 'Chưa bật tìm web: thêm TAVILY_API_KEY vào .env (README, mục M6).', 'Web search is not set up: add TAVILY_API_KEY to .env (README, section M6).'), path: 'local', calls: [], llmCalls: 0 };
+    if (!this.search) return { answer: NO_SEARCH(run.lang), path: 'local', calls: [], llmCalls: 0 };
     const r = await research(question, cmd.id, run.lang, {
       config: this.deps.config,
       store: this.deps.store,
@@ -415,7 +456,7 @@ export class Agent {
       const cloud = config.tasks[task] ?? config.tasks.router;
       // M15 (L3): the PC model writes the answers while the PC is on, and does all the work the cloud cannot
       const local = (task === 'chat' || !cloud || overBudget() || this.now() < this.cloudDownUntil) && !!(await this.pc?.up());
-      if (!local && !cloud) return { answer: lastTexts.join(' · ') || 'I only understand device commands right now (no AI configured).', path: 'no_llm', calls, llmCalls };
+      if (!local && !cloud) return { answer: lastTexts.join(' · ') || L(run.lang, 'Hiện mình chỉ hiểu lệnh thiết bị (chưa cài AI). Nói "trợ giúp" để xem mình làm được gì.', 'I only understand device commands right now (no AI configured). Say "help" to see what I can do.'), path: 'no_llm', calls, llmCalls };
       const provider = config.providers[local ? config.localAi! : cloud!]!;
       // M25: a multi-step task has its own ceiling, inside the daily budget
       if (turn > 0 && taskUsd >= config.taskMaxUsd) {
@@ -431,7 +472,7 @@ export class Agent {
           this.think(chips, `Daily AI budget of $${config.budgetUsdDay} reached · local commands only`);
         }
         this.log(`[brain] daily AI budget reached ($${store.spentUsd(day).toFixed(4)} of $${config.budgetUsdDay})`);
-        return { answer: lastTexts.length ? lastTexts.join(' · ') : 'Daily AI budget reached: local commands only.', path: 'budget', calls, llmCalls };
+        return { answer: lastTexts.length ? lastTexts.join(' · ') : L(run.lang, 'Hết ngân sách AI hôm nay: chỉ chạy lệnh cục bộ.', 'Daily AI budget reached: local commands only.'), path: 'budget', calls, llmCalls };
       }
       chips.push({ label: `LLM ${provider.model}`.slice(0, 40), state: 'run' });
       this.think(chips);
@@ -456,8 +497,8 @@ export class Agent {
           continue;
         }
         return offline
-          ? { answer: 'Offline: AI is unreachable. Device commands still work.', path: 'offline', calls, llmCalls }
-          : { answer: 'AI error, please try again later.', path: 'error', calls, llmCalls };
+          ? { answer: L(run.lang, 'Mất kết nối AI. Lệnh thiết bị vẫn chạy.', 'Offline: AI is unreachable. Device commands still work.'), path: 'offline', calls, llmCalls }
+          : { answer: L(run.lang, 'AI bị lỗi, thử lại sau nhé.', 'AI error, please try again later.'), path: 'error', calls, llmCalls };
       }
       llmCalls++;
       run.localAi = local;
@@ -497,28 +538,28 @@ export class Agent {
   }
 
   /** What a held action will do, as the confirmation card says it. */
-  private describe(c: ToolCall): string {
+  private describe(c: ToolCall, lang: Lang = 'en'): string {
     switch (c.name) {
       case 'set_device':
-        return `turn ${c.args.on ? 'on' : 'off'} ${label(this.deps.registry.get(c.args.device)!)}`;
+        return L(lang, `${c.args.on ? 'bật' : 'tắt'} ${label(this.deps.registry.get(c.args.device)!)}`, `turn ${c.args.on ? 'on' : 'off'} ${label(this.deps.registry.get(c.args.device)!)}`);
       case 'unlock_door':
-        return `unlock ${label(doors(this.deps.registry)[0]!)}`;
+        return L(lang, 'mở khoá', 'unlock') + ` ${label(doors(this.deps.registry)[0]!)}`;
       case 'remember':
-        return `remember "${clip(c.args.text, 120)}"`;
+        return `${L(lang, 'ghi nhớ', 'remember')} "${clip(c.args.text, 120)}"`;
       case 'forget_all':
-        return 'forget everything VEGA remembers';
+        return L(lang, 'quên hết những gì VEGA nhớ', 'forget everything VEGA remembers');
       case 'forget':
-        return `forget #${c.args.id} "${clip(this.deps.memory?.find(c.args)?.text ?? '', 100)}"`;
+        return `${L(lang, 'quên', 'forget')} #${c.args.id} "${clip(this.deps.memory?.find(c.args)?.text ?? '', 100)}"`;
       case 'calendar_add':
-        return `add "${clip(c.args.title, 80)}" to the calendar, ${when(c.args.start)}-${hhmm(c.args.start + c.args.minutes * 60_000)}`;
+        return L(lang, `thêm "${clip(c.args.title, 80)}" vào lịch`, `add "${clip(c.args.title, 80)}" to the calendar`) + `, ${when(c.args.start)}-${hhmm(c.args.start + c.args.minutes * 60_000)}`;
       case 'calendar_move':
-        return `move "${clip(c.args.event!.title, 80)}" from ${when(c.args.event!.start)} to ${when(c.args.to)}`;
+        return L(lang, `dời "${clip(c.args.event!.title, 80)}" từ ${when(c.args.event!.start)} sang ${when(c.args.to)}`, `move "${clip(c.args.event!.title, 80)}" from ${when(c.args.event!.start)} to ${when(c.args.to)}`);
       case 'ci_rerun':
-        return `re-run the failed jobs of ${c.args.run!.repo} · ${c.args.run!.workflow} (${c.args.run!.sha})`;
+        return L(lang, 'chạy lại các job lỗi của', 're-run the failed jobs of') + ` ${c.args.run!.repo} · ${c.args.run!.workflow} (${c.args.run!.sha})`;
       case 'pc_power':
-        return { lock: 'lock the PC', sleep: 'put the PC to sleep', shutdown: 'shut down the PC' }[c.args.action];
+        return L(lang, { lock: 'khoá máy tính', sleep: 'cho máy tính ngủ', shutdown: 'tắt máy tính' }[c.args.action], { lock: 'lock the PC', sleep: 'put the PC to sleep', shutdown: 'shut down the PC' }[c.args.action]);
       case 'open':
-        return 'url' in c.args ? `open ${clip(c.args.url, 200)} on the PC` : `open ${c.args.app} on the PC`;
+        return 'url' in c.args ? L(lang, `mở ${clip(c.args.url, 200)} trên máy tính`, `open ${clip(c.args.url, 200)} on the PC`) : L(lang, `mở ${c.args.app} trên máy tính`, `open ${c.args.app} on the PC`);
       default:
         return chipLabel(c);
     }
@@ -750,7 +791,7 @@ export class Agent {
         if (!a) return off();
         const ahead = c.args.at - this.now();
         if (ahead <= 0 || ahead > 366 * 86_400_000) return { ok: false, text: L(run.lang, 'Thời gian nhắc phải ở tương lai, trong vòng một năm.', 'The reminder time must be in the future, within a year.') };
-        return { ok: true, text: a.addReminder(c.args.at, clip(c.args.text, 200), run.lang) };
+        return { ok: true, text: a.addReminder(c.args.at, clip(c.args.text, 200), run.lang, c.args.daily) };
       }
       case 'list_reminders':
         return a ? { ok: true, text: a.remindersText(run.lang) } : off();
@@ -758,6 +799,13 @@ export class Agent {
         return a ? { ok: true, text: a.cancelReminder(c.args.id, run.lang) } : off();
       case 'snooze':
         return a ? { ok: true, text: a.snooze(run.lang) } : off();
+      case 'clock':
+        return { ok: true, text: clockText(c.args.what, this.now(), run.lang) };
+      case 'help': {
+        const d = this.deps;
+        const f = { assistant: !!a, weather: !!a && !!config.weather, google: !!a && !!config.google, search: !!this.search, vision: !!d.vision && !!config.tasks.vision, ci: !!d.ci, plants: plants(reg).length > 0, door: doors(reg).length > 0, locate: !!d.locator, guests: !!d.visitors, ear: !!d.ear, memory: !!d.memory, ai: !!config.tasks.router || !!config.localAi };
+        return { ok: true, text: helpText(f, run.lang) };
+      }
       case 'web_search':
         return { ok: false, text: 'web_search runs asynchronously' }; // handled by execAny
       case 'look':
@@ -850,7 +898,7 @@ export class Agent {
         const ai = `AI $${u.usd.toFixed(4)} of $${config.budgetUsdDay} today`;
         const home = this.deps.locator?.atHome;
         const homeText = home === true ? 'owner home' : home === false ? 'owner away' : '';
-        const text = [pi, `${all.filter((d) => d.online).length}/${all.length} devices online`, ciText, ai, this.deps.health?.summary() ?? '', homeText].filter(Boolean).join(' · ');
+        const text = [pi, `${all.filter((d) => d.online).length}/${all.length} devices online`, ciText, ai, this.deps.health?.summary() ?? '', homeText, ...offNotes(config)].filter(Boolean).join(' · ');
         return { ok: true, text };
       }
       case 'list_devices': {

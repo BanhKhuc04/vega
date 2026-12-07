@@ -59,7 +59,7 @@ describe('M14 · write actions, each held for the owner to confirm (fake Google,
   it('"Thêm lịch họp 3h chiều mai" → confirmation card → "có" → the event is on the calendar, no AI call', async () => {
     const a = setup();
     const out = await a.agent.handle(owner('Thêm lịch họp 3h chiều mai'));
-    expect(out).toMatchObject({ path: 'confirm', llmCalls: 0, answer: 'Confirm: add "họp" to the calendar, Fri 20/11 15:00-16:00? Reply "yes" within 30 s.' });
+    expect(out).toMatchObject({ path: 'confirm', llmCalls: 0, answer: 'Xác nhận: thêm "họp" vào lịch, Fri 20/11 15:00-16:00? Trả lời "có" trong 30 giây.' });
     expect(a.scenes.at(-1)).toMatchObject({ scene: 'alert', data: { title: 'confirm action', confirm: true, error: 'Add "họp" to the calendar, Fri 20/11 15:00-16:00?' } });
     expect(calendarWrites()).toEqual([]);
     expect(await a.agent.handle(owner('có'))).toMatchObject({ path: 'confirmed', answer: 'Đã thêm lịch "họp" lúc 15:00 ngày mai.' });
@@ -70,8 +70,8 @@ describe('M14 · write actions, each held for the owner to confirm (fake Google,
   it('through the AI: calendar_add waits for the card, and "không" writes nothing', async () => {
     const a = setup(script([{ name: 'calendar_add', args: { title: 'Họp với thầy', start: '2026-11-20T15:00', minutes: 30 } }]));
     const out = await a.agent.handle(owner('đặt giúp mình buổi gặp thầy chiều mai lúc 3 giờ, nửa tiếng'));
-    expect(out).toMatchObject({ path: 'confirm', answer: 'Confirm: add "Họp với thầy" to the calendar, Fri 20/11 15:00-15:30? Reply "yes" within 30 s.' });
-    expect(await a.agent.handle(owner('không'))).toMatchObject({ path: 'cancelled', answer: 'Cancelled.' });
+    expect(out).toMatchObject({ path: 'confirm', answer: 'Xác nhận: thêm "Họp với thầy" vào lịch, Fri 20/11 15:00-15:30? Trả lời "có" trong 30 giây.' });
+    expect(await a.agent.handle(owner('không'))).toMatchObject({ path: 'cancelled', answer: 'Đã huỷ.' });
     expect(calendarWrites()).toEqual([]);
   });
 
@@ -79,7 +79,7 @@ describe('M14 · write actions, each held for the owner to confirm (fake Google,
     const chat = script([{ name: 'calendar_move', args: { query: 'họp nhóm', to: '2026-11-19T10:00' } }]);
     const a = setup(chat);
     const out = await a.agent.handle(owner('dời họp nhóm sang 10 giờ sáng nay'));
-    expect(out).toMatchObject({ path: 'confirm', answer: 'Confirm: move "Họp nhóm" from Thu 19/11 09:00 to Thu 19/11 10:00? Reply "yes" within 30 s.' });
+    expect(out).toMatchObject({ path: 'confirm', answer: 'Xác nhận: dời "Họp nhóm" từ Thu 19/11 09:00 sang Thu 19/11 10:00? Trả lời "có" trong 30 giây.' });
     expect(JSON.stringify(chat.reqs)).not.toContain('Họp nhóm');
     expect(await a.agent.handle(owner('có'))).toMatchObject({ path: 'confirmed', answer: 'Đã dời "Họp nhóm" sang 10:00.' });
     expect(calendarWrites()).toEqual([['PATCH', '/calendar/v3/calendars/primary/events/ev0', { start: { dateTime: new Date(at(10)).toISOString() }, end: { dateTime: new Date(at(11)).toISOString() } }]]);
@@ -102,7 +102,7 @@ describe('M14 · write actions, each held for the owner to confirm (fake Google,
   it('ci_rerun: the brain picks the failed run, the card names it, "có" re-runs its failed jobs', async () => {
     const a = setup(script([{ name: 'ci_rerun', args: { repo: 'me/vega' } }]));
     const out = await a.agent.handle(owner('chạy lại build hỏng đi'));
-    expect(out).toMatchObject({ path: 'confirm', answer: 'Confirm: re-run the failed jobs of me/vega · CI (abcdef4)? Reply "yes" within 30 s.' });
+    expect(out).toMatchObject({ path: 'confirm', answer: 'Xác nhận: chạy lại các job lỗi của me/vega · CI (abcdef4)? Trả lời "có" trong 30 giây.' });
     expect(gh.seen.filter((s) => s.method === 'POST')).toEqual([]);
     expect(await a.agent.handle(owner('có'))).toMatchObject({ path: 'confirmed', answer: 'Re-running the failed jobs of me/vega · CI.' });
     expect(gh.seen.filter((s) => s.method === 'POST')).toMatchObject([{ path: '/repos/me/vega/actions/runs/4/rerun-failed-jobs', auth: `Bearer ${gh.token}` }]);
@@ -121,7 +121,7 @@ describe('M14 · write actions, each held for the owner to confirm (fake Google,
 
   it('pc_power: nothing reaches the PC before "có", then one order', async () => {
     const a = setup(script([{ name: 'pc_power', args: { action: 'shutdown' } }]));
-    expect(await a.agent.handle(owner('tắt máy tính'))).toMatchObject({ path: 'confirm', answer: 'Confirm: shut down the PC? Reply "yes" within 30 s.' });
+    expect(await a.agent.handle(owner('tắt máy tính'))).toMatchObject({ path: 'confirm', answer: 'Xác nhận: tắt máy tính? Trả lời "có" trong 30 giây.' });
     expect(a.power).toEqual([]);
     expect(await a.agent.handle(owner('có'))).toMatchObject({ path: 'confirmed', answer: 'Đã gửi lệnh tắt máy tính: máy tắt sau 60 giây (gõ shutdown /a trên PC để huỷ).' });
     expect(a.power).toEqual(['shutdown']);
