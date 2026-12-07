@@ -96,11 +96,13 @@ jobs:
       - name: vega-voice speaks Vietnamese
         run: |
           docker buildx build --load -f voice/Dockerfile -t vega-voice:ci .
-          docker run -d --name voice -p 5002:5002 vega-voice:ci
+          # Piper, offline: the fallback must always work (edge-tts needs Microsoft's service, brief 0030)
+          docker run -d --name voice -p 5002:5002 -e VOICE_ENGINE=piper vega-voice:ci
           for i in $(seq 1 30); do curl -fs http://localhost:5002/health >/dev/null && break || sleep 1; done
           curl -fs -o hi.wav 'http://localhost:5002/voice/tts?text=Xin%20ch%C3%A0o&lang=vi'
           file hi.wav | grep -q 'WAVE audio'
           test "$(stat -c %s hi.wav)" -gt 10000
+          docker run --rm vega-voice:ci python -c "import edge_tts"
       - name: Build vega-vision image (amd64 + arm64 for the Pi)
         run: docker buildx build --platform linux/amd64,linux/arm64 -f vision/Dockerfile -t vega-vision:ci .
       - name: vega-vision streams the sample photo and runs YOLO on it (CAMERA=sim)

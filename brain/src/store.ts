@@ -106,6 +106,10 @@ export class Store {
         ts INTEGER NOT NULL, day TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, seconds REAL NOT NULL, usd REAL NOT NULL
       );
       CREATE INDEX IF NOT EXISTS stt_usage_day ON stt_usage (day);
+      CREATE TABLE IF NOT EXISTS tts_usage (
+        ts INTEGER NOT NULL, day TEXT NOT NULL, provider TEXT NOT NULL, voice TEXT NOT NULL, chars INTEGER NOT NULL, usd REAL NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS tts_usage_day ON tts_usage (day);
       CREATE TABLE IF NOT EXISTS reminders (
         id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL,
         done INTEGER NOT NULL DEFAULT 0
@@ -156,11 +160,23 @@ export class Store {
     return (this.db.prepare('SELECT COALESCE(SUM(seconds), 0) AS s FROM stt_usage WHERE day = ?').get(day) as { s: number }).s;
   }
 
-  private sttUsd(day: string): number {
-    return (this.db.prepare('SELECT COALESCE(SUM(usd), 0) AS usd FROM stt_usage WHERE day = ?').get(day) as { usd: number }).usd;
+  /** One sentence read aloud by a cloud voice (brief 0030): counted against the daily characters and the daily budget. */
+  logTts(ts: number, provider: string, voice: string, chars: number, usd: number): void {
+    this.db.prepare('INSERT INTO tts_usage (ts, day, provider, voice, chars, usd) VALUES (?, ?, ?, ?, ?, ?)').run(ts, dayOf(ts), provider, voice, chars, usd);
   }
 
-  /** USD spent on AI on a local day: LLM calls and speech to text. */
+  /** Characters read aloud by a cloud voice on a local day. */
+  ttsCharsOn(day: string): number {
+    return (this.db.prepare('SELECT COALESCE(SUM(chars), 0) AS n FROM tts_usage WHERE day = ?').get(day) as { n: number }).n;
+  }
+
+  /** USD of speech on a local day: listening (STT) and reading aloud (TTS). */
+  private sttUsd(day: string): number {
+    const q = 'SELECT (SELECT COALESCE(SUM(usd), 0) FROM stt_usage WHERE day = ?) + (SELECT COALESCE(SUM(usd), 0) FROM tts_usage WHERE day = ?) AS usd';
+    return (this.db.prepare(q).get(day, day) as { usd: number }).usd;
+  }
+
+  /** USD spent on AI on a local day: LLM calls and speech (to and from text). */
   spentUsd(day: string): number {
     const row = this.db.prepare('SELECT COALESCE(SUM(usd), 0) AS usd FROM llm_usage WHERE day = ?').get(day) as { usd: number };
     return row.usd + this.sttUsd(day);
@@ -315,15 +331,16 @@ export class Store {
     return (this.db.prepare('SELECT lat, lon FROM home WHERE id = 1').get() as { lat: number; lon: number } | undefined) ?? null;
   }
 
-  /** AI spending per local day and kind of work since `fromDay` (speech to text as task `stt`), newest day first. */
+  /** AI spending per local day and kind of work since `fromDay` (speech to text as task `stt`, read aloud as `tts`), newest day first. */
   costsSince(fromDay: string): CostRow[] {
     return this.db
       .prepare(
         `SELECT day, task, SUM(usd) AS usd, COUNT(*) AS calls FROM llm_usage WHERE day >= ? GROUP BY day, task
          UNION ALL SELECT day, 'stt' AS task, SUM(usd) AS usd, COUNT(*) AS calls FROM stt_usage WHERE day >= ? GROUP BY day
+         UNION ALL SELECT day, 'tts' AS task, SUM(usd) AS usd, COUNT(*) AS calls FROM tts_usage WHERE day >= ? GROUP BY day
          ORDER BY day DESC, task`,
       )
-      .all(fromDay, fromDay) as unknown as CostRow[];
+      .all(fromDay, fromDay, fromDay) as unknown as CostRow[];
   }
 
   /** When a command last used a tool whose chip starts with `prefix` (the camera: `look`); null if never. */
