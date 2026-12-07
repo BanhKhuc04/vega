@@ -6,7 +6,7 @@ import type { ChatFn } from '../src/agent';
 import { chat, LlmUnavailable } from '../src/llm';
 import { Store, dayOf } from '../src/store';
 import { toolSpecs } from '../src/tools';
-import { FrameCache, httpCamera, parseSeen, visionMessages } from '../src/vision';
+import { FrameCache, httpCamera, parseSeen, parseTeachCheck, teachCheckMessages, visionMessages } from '../src/vision';
 import type { Camera } from '../src/vision';
 import { voiceServer } from '../src/voice';
 import { simRegistry } from '../bench/registry';
@@ -34,6 +34,37 @@ function visionAgent(opts: { env?: Record<string, string>; present?: boolean; fa
   const lastVision = () => t.scenes.filter((s) => s.scene === 'vision').at(-1) as { data?: Record<string, unknown> } | undefined;
   return { ...t, cam, frames, lastVision };
 }
+
+describe('teach photo check (brief 0029 T3)', () => {
+  it('parseTeachCheck: a boolean ok or nothing; why is clipped', () => {
+    expect(parseTeachCheck('```json\n{"ok": false, "why": "blurred"}\n```')).toEqual({ ok: false, why: 'blurred' });
+    expect(parseTeachCheck('{"ok": true}')).toEqual({ ok: true, why: '' });
+    expect(parseTeachCheck('{"ok": "yes"}')).toBeNull();
+    expect(parseTeachCheck('not json')).toBeNull();
+    expect(parseTeachCheck(JSON.stringify({ ok: false, why: 'x'.repeat(200) }))!.why.length).toBeLessThanOrEqual(80);
+  });
+  it('the object name goes in the instructions, the photo as an image part', () => {
+    const m = teachCheckMessages(JPEG, 'Cốc của tôi');
+    expect(m[0]!.content).toContain('"Cốc của tôi"');
+    expect(m[1]!.content).toEqual([{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${JPEG.toString('base64')}` } }]);
+  });
+  it('Agent.checkTeachPhoto: logs its own task (not the camera daily photos); null without a model or budget', async () => {
+    const t = visionAgent({ chat: async () => ({ message: { role: 'assistant', content: '{"ok": false, "why": "too dark"}' }, usage: { in: 100, out: 10 } }) });
+    expect(await t.agent.checkTeachPhoto(JPEG, 'Ví')).toEqual({ ok: false, why: 'too dark' });
+    const day = dayOf(Date.now());
+    expect([t.store.callsOn(day, 'teach-check'), t.store.callsOn(day, 'vision')]).toEqual([1, 0]);
+    expect(await visionAgent({ env: { LLM_VISION: '' } }).agent.checkTeachPhoto(JPEG, 'Ví')).toBeNull();
+    expect(await visionAgent({ env: { BUDGET_USD_DAY: '0' } }).agent.checkTeachPhoto(JPEG, 'Ví')).toBeNull();
+    const down = visionAgent({ chat: async () => Promise.reject(new LlmUnavailable('offline', 'down')) });
+    expect(await down.agent.checkTeachPhoto(JPEG, 'Ví')).toBeNull();
+  });
+  it('httpCamera.teach: what vega-vision learned; null without its model; bad entries dropped', async () => {
+    const body = JSON.stringify({ enabled: true, learning: false, objects: [{ label: 'Cốc của tôi', parent: 'Cốc', photos: 30, used: 28 }, { label: 'Ví', parent: null, photos: 5, used: 5 }, { label: 1 }] });
+    const f = (async () => new Response(body, { status: 200 })) as typeof fetch;
+    expect(await httpCamera('/x', 'http://v', f).teach!()).toEqual({ learning: false, objects: [{ label: 'Cốc của tôi', parent: 'Cốc', photos: 30, used: 28 }, { label: 'Ví', parent: null, photos: 5, used: 5 }] });
+    expect(await httpCamera('/x', 'http://v', (async () => new Response('{"enabled": false}')) as typeof fetch).teach!()).toBeNull();
+  });
+});
 
 describe('parseSeen: the model answer is untrusted', () => {
   it('JSON inside a markdown fence, boxes as fractions', () => {
@@ -74,6 +105,13 @@ describe('camera and photo cache', () => {
     const f = (async () => new Response(body, { status: 200 })) as typeof fetch;
     expect(await httpCamera('/x', 'http://v', f).seen!()).toEqual([{ label: 'Điện thoại', ts: 1000 }]);
     await expect(httpCamera('/x', 'http://v', (async () => new Response('', { status: 500 })) as typeof fetch).seen!()).rejects.toThrow(/HTTP 500/);
+  });
+  it('httpCamera.teachReload (brief 0029): POST /teach/reload; an error status throws', async () => {
+    const calls: [string, string | undefined][] = [];
+    const f = (async (u: string, init?: RequestInit) => (calls.push([u, init?.method]), new Response('{}', { status: 202 }))) as typeof fetch;
+    await httpCamera('/x', 'http://v', f).teachReload!();
+    expect(calls).toEqual([['http://v/teach/reload', 'POST']]);
+    await expect(httpCamera('/x', 'http://v', (async () => new Response('', { status: 503 })) as typeof fetch).teachReload!()).rejects.toThrow(/HTTP 503/);
   });
   it('FrameCache: one photo, behind its id, gone after the TTL or the next photo', () => {
     let now = 0;

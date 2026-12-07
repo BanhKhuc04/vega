@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
@@ -115,16 +115,55 @@ describe('Console API', () => {
     expect(await (await call('/api/vision/set')).json()).toBeNull();
     const dir = mkdtempSync(join(tmpdir(), 'vset-'));
     try {
-      api.visionSet = { dir, capture: async () => Buffer.from([0xff, 0xd8, 1, 0xff, 0xd9]) };
+      let reloads = 0; // brief 0029: vega-vision relearns after a teach photo, not after a test photo
+      api.visionSet = { dir, capture: async () => Buffer.from([0xff, 0xd8, 1, 0xff, 0xd9]), reload: async () => void reloads++ };
       const photo = (body: object) => call('/api/vision/photo', { method: 'POST', body: JSON.stringify(body) });
       expect(await (await photo({ label: ' Cốc  của Vanh ', set: 'teach' })).json()).toEqual({ label: 'Cốc của Vanh', n: 1 });
       expect((await photo({ label: '../etc', set: 'teach' })).status).toBe(400);
       expect((await photo({ label: 'cốc', set: 'other' })).status).toBe(400);
       await photo({ label: 'Cốc của Vanh', set: 'test' });
-      expect(await (await call('/api/vision/set')).json()).toEqual({ teach: { 'Cốc của Vanh': 1 }, test: { 'Cốc của Vanh': 1 } });
+      expect(reloads).toBe(1);
+      expect(await (await call('/api/vision/set')).json()).toEqual({ teach: { 'Cốc của Vanh': 1 }, test: { 'Cốc của Vanh': 1 }, unclear: { 'Cốc của Vanh': 0 }, learned: null });
       expect(readdirSync(join(dir, 'teach', 'Cốc của Vanh'))[0]).toMatch(/^\d+\.jpg$/);
       api.visionSet = { dir, capture: async () => Promise.reject(new Error('unplugged')) };
       expect((await photo({ label: 'cốc', set: 'test' })).status).toBe(503);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('brief 0029 T3: unclear teach photos, what vega-vision learned, delete and learn again', async () => {
+    const { call, api } = await start();
+    const dir = mkdtempSync(join(tmpdir(), 'vset-'));
+    try {
+      let reloads = 0;
+      let verdict: { ok: boolean; why: string } | null = { ok: false, why: 'blurred' };
+      const learned = { learning: false, objects: [{ label: 'Ví', parent: null, photos: 2, used: 1 }] };
+      api.visionSet = { dir, capture: async () => Buffer.from([0xff, 0xd8, 1, 0xff, 0xd9]), reload: async () => void reloads++, teach: async () => learned, check: async () => verdict };
+      const post = (path: string, body: object) => call(path, { method: 'POST', body: JSON.stringify(body) });
+      await post('/api/vision/photo', { label: 'Ví', set: 'teach' });
+      await expect.poll(() => reloads).toBe(1); // checked first, then learned
+      verdict = { ok: true, why: '' };
+      await new Promise((r) => setTimeout(r, 2)); // another photo time
+      await post('/api/vision/photo', { label: 'Ví', set: 'teach' });
+      await post('/api/vision/photo', { label: 'Ví', set: 'test' });
+      await expect.poll(() => reloads).toBe(2);
+      const files = readdirSync(join(dir, 'teach', 'Ví'));
+      expect(files.filter((f) => f.endsWith('.unclear'))).toHaveLength(1);
+      expect(readFileSync(join(dir, 'teach', 'Ví', files.find((f) => f.endsWith('.unclear'))!), 'utf8')).toBe('blurred');
+      expect(await (await call('/api/vision/set')).json()).toEqual({ teach: { Ví: 2 }, test: { Ví: 1 }, unclear: { Ví: 1 }, learned });
+
+      expect(await (await post('/api/vision/delete', { label: 'Ví', unclear: true })).json()).toEqual({ label: 'Ví', deleted: 1 });
+      expect(readdirSync(join(dir, 'teach', 'Ví'))).toHaveLength(1);
+      expect(await (await post('/api/vision/delete', { label: 'Ví' })).json()).toEqual({ label: 'Ví', deleted: 2 });
+      expect(existsSync(join(dir, 'teach', 'Ví')) || existsSync(join(dir, 'test', 'Ví'))).toBe(false);
+      expect((await post('/api/vision/delete', { label: '../..' })).status).toBe(400);
+      expect((await post('/api/vision/reload', {})).status).toBe(202);
+      expect(reloads).toBe(5); // two photos, two deletes, the button
+
+      api.visionSet = { dir, capture: async () => Buffer.from([0xff, 0xd8, 1, 0xff, 0xd9]), teach: async () => Promise.reject(new Error('down')) };
+      expect((await (await call('/api/vision/set')).json()).learned).toBeNull(); // vega-vision down: counts still show
+      expect((await post('/api/vision/reload', {})).status).toBe(503);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

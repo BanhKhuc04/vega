@@ -25,3 +25,7 @@ pc-agent/models/*.onnx
 # M12/M13 (brief 0023): downloaded sherpa-onnx models, and the owner's voiceprint
 pc-agent/models/*/
 pc-agent/models/owner_voice.json
+
+# brief 0029 T1: PC-only tools and exported embedding models (published as release assets, not committed)
+vision/.venv/
+vision/models/
