@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 import numpy as np
 
 import ear
+import opener
 import power
 from agent import FRAME, RATE, Agent, Config, Robot, get_tts, lang_of, load_env_file, post_stt, to_wav
 
@@ -56,7 +57,7 @@ def wake_model(name):
 
 
 class Bus:
-    """MQTT: publish commands (via voice) and the mic state, wait for command_result of our own ids, obey power orders (M14)."""
+    """MQTT: publish commands (via voice) and the mic state, wait for command_result of our own ids, obey power orders (M14), open apps and pages (brief 0031)."""
 
     def __init__(self, cfg):
         import paho.mqtt.client as mqtt
@@ -77,7 +78,7 @@ class Bus:
         self.wanted = False  # sound events, as the brain says on EAR
         self.can_hear = False  # set by main() once the sound model is loaded
         self.connected = threading.Event()
-        self.c.on_connect = lambda c, *_: (c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0)]), self.publish_core(), self.connected.set(), log(f"[agent] connected to {cfg.mqtt_url}"))
+        self.c.on_connect = lambda c, *_: (c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0)]), self.publish_core(), self.connected.set(), log(f"[agent] connected to {cfg.mqtt_url}"))
         self.c.on_message = self.on_message
         self.c.reconnect_delay_set(1, 10)
         self.c.connect_async(u.hostname, u.port or (443 if u.scheme == "wss" else 80 if ws else 1883))
@@ -86,6 +87,8 @@ class Bus:
     def on_message(self, _c, _u, msg):
         if msg.topic == power.TOPIC:
             return power.handle(msg.payload, msg.retain, log)
+        if msg.topic == opener.TOPIC:
+            return opener.handle(msg.payload, msg.retain, log)
         try:
             r = json.loads(msg.payload)
         except ValueError:
