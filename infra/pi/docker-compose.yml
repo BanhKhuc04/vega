@@ -86,6 +86,7 @@ services:
       # M2: Zigbee device book and rules (brief 0021), edited in infra/pi; restart vega-brain after a change
       DEVICES_FILE: /config/devices.yaml
       RULES_FILE: /config/rules.yaml
+      SCENES_FILE: /config/scenes.yaml
     # AI providers, budget, rate limit: brain.env (copy brain.env.example). Optional: without it only local commands work.
     env_file:
       - path: ./brain.env
@@ -95,6 +96,7 @@ services:
       - /dev:/hostdev:ro
       - ./devices.yaml:/config/devices.yaml:ro
       - ./rules.yaml:/config/rules.yaml:ro
+      - ./scenes.yaml:/config/scenes.yaml:ro
     depends_on:
       - mosquitto
     mem_limit: 160m

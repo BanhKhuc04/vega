@@ -116,6 +116,15 @@ Cần linh kiện ở 0025 mục 4.
 | Thổi vào cảm biến CO₂ cho quá 1000 ppm; nói "bạn đang cảm thấy thế nào"; bật một đèn rồi hỏi lại; đặt `MOOD=off`, khởi động lại bộ não (0028 M26) | Quả cầu Idle chuyển vàng, nhịp nhanh; VEGAS nói đó là mô phỏng, đang lo vì CO₂; khi CO₂ hạ và vừa bật đèn thì xanh lá, "vui"; với `MOOD=off` quả cầu xanh dương thường và câu trả lời nói phần cảm xúc đang tắt | 0028 M26 |
 | Tối Chủ nhật 20:00 (M22) | Một tin trên màn và iPhone, dưới 600 ký tự, số khớp Console (Costs, Commands) | 0026 M22 |
 
+## 8a. Danh sách, cảnh, quy đổi
+
+| Việc | Mong đợi | Ghi vào |
+|---|---|---|
+| Nói "thêm sữa, trứng vào danh sách mua", "danh sách mua sắm", "đã mua sữa"; "thêm việc gọi thợ điện", "việc cần làm", "xong việc 1" | Mỗi câu trả lời ngay, Think ghi `Local command · no AI call`; khởi động lại `vega-brain` rồi đọc lại danh sách: vẫn còn | README "Danh sách, cảnh, quy đổi" |
+| Có việc cần làm, đợi tóm tắt buổi sáng (hoặc nói "tóm tắt hôm nay") | Câu đọc có "N việc cần làm: …" | |
+| Sửa `infra/pi/scenes.yaml` cho đúng đèn, ổ cắm trong nhà; `docker compose restart vega-brain`; nói "chế độ xem phim", "chế độ ra khỏi nhà" | Log `[scenes] xem phim, ra khỏi nhà`; đèn `risk: low` đổi ngay, ổ cắm `risk: high` hiện thẻ Confirm; ghi thử `entry/door` vào một cảnh: cửa không mở, câu trả lời nói "không phải công tắc" | |
+| Nói "5 km bằng bao nhiêu dặm", "100 đô sang tiền Việt"; rút mạng Pi rồi hỏi lại tiền và đơn vị | 3,11 dặm; tiền có tỷ giá và giờ cập nhật; mất mạng: đơn vị vẫn trả lời, tiền dùng tỷ giá cũ (nói rõ) hoặc báo không lấy được tỷ giá | |
+
 ## 9. Việc gộp sau 0029: giọng mới, mở và phát, tìm kiếm, việc hằng ngày (0030, 0031, #62, #63)
 
 Trên PC: `git pull`, khởi động lại pc-agent. Trên Pi 4: `sudo infra/pi/setup.sh` (URL kiosk `player=1`, ACL `agent` đọc

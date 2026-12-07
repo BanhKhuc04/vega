@@ -353,12 +353,15 @@ export function clockText(what: 'time' | 'date', now: number, lang: Lang): strin
 }
 
 /** What is set up, for the help answer: only commands that work right now are listed. */
-export type HelpFeatures = Partial<Record<'assistant' | 'weather' | 'google' | 'search' | 'vision' | 'ci' | 'plants' | 'door' | 'locate' | 'guests' | 'ear' | 'memory' | 'ai', boolean>>;
+export type HelpFeatures = Partial<Record<'scenes' | 'assistant' | 'weather' | 'google' | 'search' | 'vision' | 'ci' | 'plants' | 'door' | 'locate' | 'guests' | 'ear' | 'memory' | 'ai', boolean>>;
 const HELP: [keyof HelpFeatures | null, string, string][] = [
   [null, 'bật/tắt thiết bị ("bật đèn")', 'switch devices ("turn on the light")'],
   [null, 'đọc cảm biến ("phòng mấy độ")', 'read sensors ("how warm is it")'],
   [null, 'chế độ ngủ, tập trung ("tập trung 25 phút")', 'sleep and focus ("focus for 25 minutes")'],
+  ['scenes', 'các cảnh của bạn ("chế độ xem phim")', 'your own scenes ("movie mode")'],
   [null, 'giờ và ngày ("mấy giờ rồi")', 'the time and date ("what time is it")'],
+  [null, 'danh sách mua sắm và việc cần làm ("thêm sữa vào danh sách mua", "việc cần làm", "xong việc 2")', 'a shopping list and a to-do list ("add milk to the shopping list", "my to-do list", "done task 2")'],
+  [null, 'quy đổi đơn vị và tiền ("5 km bằng bao nhiêu dặm", "100 đô sang tiền Việt")', 'convert units and money ("5 km to miles", "100 USD to VND")'],
   [null, 'trạng thái hệ thống ("/status")', 'system status ("/status")'],
   ['assistant', 'nhắc việc ("nhắc tôi 3 giờ chiều gọi mẹ"), hẹn giờ ("hẹn giờ 10 phút"), báo thức ("báo thức 6 giờ sáng mỗi ngày")', 'reminders ("remind me at 5pm to call mom"), timers ("set a timer for 10 minutes"), alarms ("alarm 6am daily")'],
   ['assistant', 'tóm tắt ngày ("tóm tắt hôm nay")', 'a daily briefing ("briefing")'],

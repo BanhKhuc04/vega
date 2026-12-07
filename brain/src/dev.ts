@@ -30,7 +30,7 @@ const consoleToken = process.env.CONSOLE_TOKEN || randomBytes(24).toString('hex'
 // Vision on a PC: a sample photo, looked at by the free mock model; a home for the simulated phone (M8) unless .env has one;
 // the Pi's Zigbee device book and rules, whose devices the simulator fakes (M2)
 const infra = (f: string) => fileURLToPath(new URL(`../../infra/pi/${f}`, import.meta.url));
-const cfg = loadConfig({ CAMERA: 'sim', LLM_VISION: 'mock', HOME_LAT: '21.0285', HOME_LON: '105.8542', DEVICES_FILE: infra('devices.yaml'), RULES_FILE: infra('rules.yaml'), ...process.env, CONSOLE_TOKEN: consoleToken, MQTT_URL: url, MQTT_USER: '', MQTT_PASS: '', VOICE_PORT: process.env.VOICE_PORT || '8091', VOICE_HOST: '127.0.0.1' });
+const cfg = loadConfig({ CAMERA: 'sim', LLM_VISION: 'mock', HOME_LAT: '21.0285', HOME_LON: '105.8542', DEVICES_FILE: infra('devices.yaml'), RULES_FILE: infra('rules.yaml'), SCENES_FILE: infra('scenes.yaml'), ...process.env, CONSOLE_TOKEN: consoleToken, MQTT_URL: url, MQTT_USER: '', MQTT_PASS: '', VOICE_PORT: process.env.VOICE_PORT || '8091', VOICE_HOST: '127.0.0.1' });
 // with real CI watched, the simulator neither fakes a CI state nor runs its demo CI -> scene rule
 const sim = await runSim({ url, ...(cfg.github && { initialCi: 'none' as const, sceneRule: false }), ...(cfg.google && { nextEvent: false }), ...(cfg.home && { phone: cfg.home }), zigbee: !!cfg.devicesFile });
 for (const w of cfg.warnings) log(`[brain] config: ${w}`);

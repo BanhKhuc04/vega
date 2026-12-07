@@ -231,6 +231,22 @@ video, mục Âm nhạc, khu vực Việt Nam, cho phép nhúng); key lỗi hay 
 
 Hạn mức miễn phí 10.000 đơn vị mỗi ngày, mỗi lần tìm tốn 100, tức khoảng 100 bài mỗi ngày. Câu tìm (tên bài) được gửi tới Google.
 
+### Danh sách, cảnh, quy đổi
+
+Không cần AI, không cần mạng (trừ tỷ giá):
+
+| Bạn nói | VEGAS làm |
+|---|---|
+| `thêm sữa, trứng vào danh sách mua`, `danh sách mua sắm`, `đã mua sữa`, `xoá trứng` | danh sách mua sắm trong SQLite trên Pi. "xoá X" chỉ xoá khi X đúng tên một món trong danh sách |
+| `thêm việc gọi thợ điện`, `việc cần làm`, `xong việc 2`, `xong việc gọi thợ điện` | danh sách việc cần làm; số là số thứ tự khi đọc danh sách. Tóm tắt buổi sáng đọc luôn các việc còn lại |
+| `chế độ xem phim`, `bật chế độ ra khỏi nhà`, `movie mode` | chạy một cảnh bạn tự đặt trong `infra/pi/scenes.yaml` (biến `SCENES_FILE`; ví dụ có sẵn). Mỗi cảnh là danh sách `device` + `on` như `rules.yaml`. Thiết bị không `risk: low` vẫn hỏi Confirm; khoá cửa và máy tưới không bao giờ bị cảnh chạm vào |
+| `5 km bằng bao nhiêu dặm`, `100 độ F là bao nhiêu độ C`, `đổi 10 kg sang pound`, `60 mph to km/h` | đổi đơn vị (dài, nặng, thể tích, nhiệt độ, tốc độ, diện tích) bằng phép tính trên Pi |
+| `100 đô sang tiền Việt`, `1 triệu đồng bằng bao nhiêu đô`, `500k vnd to eur` | đổi tiền theo tỷ giá open.er-api.com (miễn phí, không cần khoá), giữ 6 giờ. Mất mạng thì dùng tỷ giá cũ và nói rõ giờ, chưa từng lấy được thì báo không có tỷ giá |
+
+AI cũng dùng được các việc này qua tool `list_add`, `list_show`, `list_done`, `run_scene`, `convert` (không tự đoán phép tính).
+Sửa `scenes.yaml` xong: `docker compose restart vega-brain`; cảnh viết sai bị bỏ qua và ghi log `[scenes]`. Pi cài trước bản này:
+`git pull` rồi `docker compose up -d` (compose gắn thêm `scenes.yaml`). Quy tắc an toàn: `docs/security.md` mục 10c″.
+
 ### Camera: "Trên bàn có gì?" (M7)
 
 Hỏi "**trên bàn có gì?**" (gõ, bấm mic, hoặc "Hey Vegas, …") thì bộ não chụp **một** ảnh từ camera USB trên Pi (qua `vega-vision`), gửi
