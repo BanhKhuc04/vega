@@ -161,6 +161,30 @@ export type PcAction = (typeof PC_ACTIONS)[number];
 export const pcPower = z.object({ v, ts, action: z.enum(PC_ACTIONS) });
 export type PcPower = z.infer<typeof pcPower>;
 
+/**
+ * `vega/system/pc_open` (v16, not retained, brief 0031): the brain asks pc-agent to open an app of a fixed list (a name,
+ * never a path), an https page in the default browser, or press a media key. Exactly one of the three.
+ */
+export const PC_APPS = ['chrome', 'edge', 'firefox', 'spotify', 'vscode', 'notepad', 'calculator', 'explorer', 'settings', 'terminal', 'word', 'excel', 'zalo', 'discord', 'steam'] as const;
+export type PcApp = (typeof PC_APPS)[number];
+export const MEDIA_KEYS = ['play_pause', 'next', 'prev', 'vol_up', 'vol_down', 'mute'] as const;
+export type MediaKey = (typeof MEDIA_KEYS)[number];
+/** https only, no user or password in it (they could make "https://youtube.com@evil.com" read like YouTube). */
+export const httpsUrl = z.string().max(500).refine((s) => {
+  try {
+    const u = new URL(s);
+    return u.protocol === 'https:' && !u.username && !u.password && u.hostname.includes('.');
+  } catch {
+    return false;
+  }
+}, 'https URL without credentials');
+export const pcOpen = z.union([
+  z.object({ v, ts, app: z.enum(PC_APPS) }).strict(),
+  z.object({ v, ts, url: httpsUrl }).strict(),
+  z.object({ v, ts, key: z.enum(MEDIA_KEYS) }).strict(),
+]);
+export type PcOpen = z.infer<typeof pcOpen>;
+
 /** A location from OwnTracks (`owntracks/<user>/<device>`, `_type: location`): only the fields VEGA reads. */
 export const owntracksLocation = z.object({
   _type: z.literal('location'),

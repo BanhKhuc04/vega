@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-export const SCENE_NAMES = ['idle', 'listen', 'think', 'research', 'locate', 'vision', 'briefing', 'focus', 'alert', 'success', 'sleep'] as const;
+export const SCENE_NAMES = ['idle', 'listen', 'think', 'research', 'locate', 'vision', 'briefing', 'focus', 'alert', 'success', 'sleep', 'media'] as const;
 export const SHOT_DIR = fileURLToPath(new URL('../../docs/screenshots/', import.meta.url));
 export const shoot = process.env.SHOTS === '1';
 

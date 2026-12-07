@@ -1,6 +1,7 @@
 import { SCENES } from '@vega/contract';
 import type { SceneMessage, SceneName } from '@vega/contract';
 import { showOsm } from '../ui/osm';
+import { setMedia } from '../ui/player';
 
 /**
  * Pours scene `data` into the template's DOM. Every field is optional: a missing field restores the text and
@@ -316,6 +317,10 @@ const R: Record<SceneName, (d: Data, q: Q, h: Hooks) => void> = {
     const n = q('#lightsOff');
     dataAttr(n, 'from', d.lightsOffSeconds === undefined ? undefined : String(d.lightsOffSeconds));
     if (n) n.textContent = d.lightsOffSeconds === undefined ? pr(n).text : String(d.lightsOffSeconds);
+  },
+  media(d, q) {
+    text(q('[data-tpl=media] .song'), d.title);
+    setMedia(q('#player'), d.video, d.title); // no video: the music stops on every screen
   },
 };
 

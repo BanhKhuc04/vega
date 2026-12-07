@@ -1,7 +1,7 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_POWER, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
-import type { MoodName, PcAction, SceneMessage, SourceRef } from '@vega/contract';
+import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_OPEN, SYSTEM_PC_POWER, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcOpen, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
+import type { MediaKey, MoodName, PcAction, PcApp, SceneMessage, SourceRef } from '@vega/contract';
 
 /** A scene as the brain writes it: the envelope fields `v` and `ts` are added on publish. */
 export type SceneOut = SceneMessage extends infer S ? (S extends SceneMessage ? Omit<S, 'v' | 'ts'> : never) : never;
@@ -34,6 +34,8 @@ export interface Bus {
   ear(events: boolean): void;
   /** Lock, sleep or shut down the PC through pc-agent (M14), only after the owner confirmed. Not retained. */
   pcPower(action: PcAction): void;
+  /** Open an app or https page on the PC, or press a media key, through pc-agent (brief 0031). Not retained. */
+  pcOpen(what: { app: PcApp } | { url: string } | { key: MediaKey }): void;
 }
 
 /** Topics the brain listens to. */
@@ -100,6 +102,9 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
     },
     pcPower(action) {
       client.publish(SYSTEM_PC_POWER, JSON.stringify(pcPower.parse({ v, ts: new Date(now()).toISOString(), action })));
+    },
+    pcOpen(what) {
+      client.publish(SYSTEM_PC_OPEN, JSON.stringify(pcOpen.parse({ v, ts: new Date(now()).toISOString(), ...what })));
     },
   };
 }

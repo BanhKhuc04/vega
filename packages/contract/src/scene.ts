@@ -6,7 +6,7 @@ import { PAYLOAD_VERSION } from './version';
  * data; every display renders the same scene. Every `data` field is optional: a missing field falls back to
  * the text and numbers already in the template. A wrong type anywhere rejects the whole message.
  */
-export const SCENES = ['idle', 'listen', 'think', 'research', 'locate', 'vision', 'briefing', 'focus', 'alert', 'success', 'sleep'] as const;
+export const SCENES = ['idle', 'listen', 'think', 'research', 'locate', 'vision', 'briefing', 'focus', 'alert', 'success', 'sleep', 'media'] as const;
 export type SceneName = (typeof SCENES)[number];
 export const LEVELS = ['normal', 'medium', 'high'] as const;
 export type Level = (typeof LEVELS)[number];
@@ -141,6 +141,26 @@ export const sleepData = z.object({
   dnd: z.boolean().optional(),
 });
 
+/** v16 (brief 0031): a YouTube video played on the screen. Only its id: the screen builds the youtube-nocookie address itself. */
+export const YOUTUBE_ID = /^[\w-]{11}$/;
+/** The video id of a YouTube watch, youtu.be or shorts address; null for anything else. */
+export function youtubeId(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:') return null;
+  const host = u.hostname.replace(/^(www|m|music)\./, '');
+  const id = host === 'youtu.be' ? u.pathname.slice(1) : host !== 'youtube.com' ? '' : u.pathname === '/watch' ? (u.searchParams.get('v') ?? '') : (/^\/shorts\/([^/]+)$/.exec(u.pathname)?.[1] ?? '');
+  return YOUTUBE_ID.test(id) ? id : null;
+}
+export const mediaData = z.object({
+  video: z.string().regex(YOUTUBE_ID).optional(),
+  title: sn(120).optional(),
+});
+
 export const sceneDataSchemas = {
   idle: idleData,
   listen: listenData,
@@ -153,6 +173,7 @@ export const sceneDataSchemas = {
   alert: alertData,
   success: successData,
   sleep: sleepData,
+  media: mediaData,
 } as const;
 
 const envelope = {
@@ -181,6 +202,7 @@ export const sceneMessage = z.discriminatedUnion('scene', [
   mk('alert', alertData),
   mk('success', successData),
   mk('sleep', sleepData),
+  mk('media', mediaData),
 ]);
 export type SceneMessage = z.infer<typeof sceneMessage>;
 export type SceneDataOf<N extends SceneName> = z.infer<(typeof sceneDataSchemas)[N]>;

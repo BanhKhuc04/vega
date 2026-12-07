@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SYSTEM_PRESENCE, backupState, earMode, pcPower, soundEvent, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
+import { SYSTEM_PRESENCE, backupState, earMode, pcOpen, pcPower, soundEvent, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
 
 const ok = (schema: { safeParse: (x: unknown) => { success: boolean } }, v: unknown) => schema.safeParse(v).success;
 
@@ -75,6 +75,17 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(pcPower, { v: 1, ts, action: 'shutdown' })).toBe(true);
     expect(ok(pcPower, { v: 1, ts, action: 'format' })).toBe(false);
     expect(ok(pcPower, { v: 1, action: 'lock' })).toBe(false);
+  });
+  it('pcOpen (v16): exactly one of an app of the list, an https URL, a media key', () => {
+    expect(ok(pcOpen, { v: 1, ts, app: 'spotify' })).toBe(true);
+    expect(ok(pcOpen, { v: 1, ts, url: 'https://www.youtube.com/' })).toBe(true);
+    expect(ok(pcOpen, { v: 1, ts, key: 'next' })).toBe(true);
+    expect(ok(pcOpen, { v: 1, ts, app: 'C:\\Windows\\cmd.exe' })).toBe(false);
+    expect(ok(pcOpen, { v: 1, ts, url: 'http://example.com' })).toBe(false);
+    expect(ok(pcOpen, { v: 1, ts, url: 'file:///C:/x.bat' })).toBe(false);
+    expect(ok(pcOpen, { v: 1, ts, url: 'https://youtube.com@evil.example/' })).toBe(false);
+    expect(ok(pcOpen, { v: 1, ts, app: 'chrome', url: 'https://a.example/' })).toBe(false);
+    expect(ok(pcOpen, { v: 1, app: 'chrome' })).toBe(false);
   });
   it('soundEvent and earMode (v12)', () => {
     expect(ok(soundEvent, { v: 1, ts, event: 'doorbell', score: 0.8 })).toBe(true);

@@ -206,7 +206,7 @@ test('a CI failure event makes the sim raise the alert scene on every tab', asyn
 });
 
 for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']] as const) {
-  test(`all 11 scenes arrive over MQTT and render their data (no layout breakage) @${tag}`, async ({ browser }) => {
+  test(`all 12 scenes arrive over MQTT and render their data (no layout breakage) @${tag}`, async ({ browser }) => {
     await bringUp({ sim: false });
     const { page, w: wt } = await openPage(browser, { width: w, height: h, quality: 'css' }); // the 1 s switch is an app criterion; software WebGL on a GPU-less runner cannot hold it at `full` (that tier is covered by the SIM test)
     await expect(page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });

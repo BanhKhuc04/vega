@@ -93,6 +93,7 @@ const SCENE_LABEL: Record<SceneMessage['scene'], string> = {
   alert: 'Cảnh báo',
   success: 'Xong',
   sleep: 'Chế độ ngủ',
+  media: 'Đang phát nhạc',
 };
 
 /** Heading and one line for a scene on the small screen; idle shows the pages instead. */

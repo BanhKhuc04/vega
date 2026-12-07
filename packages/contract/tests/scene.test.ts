@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { SCENES, parseScene, sceneDataSchemas, sceneExpiresAt } from '../src';
+import { SCENES, parseScene, sceneDataSchemas, sceneExpiresAt, youtubeId } from '../src';
 
 describe('scene envelope', () => {
-  it('accepts a bare scene name for all 11 templates (all data optional)', () => {
-    expect(SCENES).toHaveLength(11);
+  it('accepts a bare scene name for all 12 templates (all data optional)', () => {
+    expect(SCENES).toHaveLength(12);
     for (const scene of SCENES) expect(parseScene({ v: 1, scene }).ok, scene).toBe(true);
   });
   it('accepts level, orb, status, ttl, ts, id', () => {
@@ -67,6 +67,7 @@ describe('per-scene data schemas: valid / missing / wrong', () => {
     alert: { title: 't', ref: 'r', error: 'e', note: 'n', confirm: true, explain: true, url: 'https://github.com/me/vega/actions/runs/4' },
     success: { title: 't', ref: 'r', checks: ['a'] },
     sleep: { title: 't', lightsOffSeconds: 30, alarm: '07:00', dnd: true },
+    media: { video: 'dQw4w9WgXcQ', title: 'A song' },
   };
   const wrong: Record<string, unknown> = {
     idle: { caption: 5 },
@@ -80,6 +81,7 @@ describe('per-scene data schemas: valid / missing / wrong', () => {
     alert: { url: 'javascript:alert(1)' },
     success: { checks: 'all' },
     sleep: { lightsOffSeconds: -1 },
+    media: { video: 'https://youtube.com/watch?v=dQw4w9WgXcQ' }, // an id only, never an address (v16)
   };
   for (const scene of SCENES) {
     it(`${scene}: valid full data`, () => expect(sceneDataSchemas[scene].safeParse(valid[scene]).success).toBe(true));
@@ -87,6 +89,16 @@ describe('per-scene data schemas: valid / missing / wrong', () => {
     it(`${scene}: wrong type is rejected via the envelope`, () => expect(parseScene({ v: 1, scene, data: wrong[scene] }).ok).toBe(false));
     it(`${scene}: valid data accepted via the envelope`, () => expect(parseScene({ v: 1, scene, data: valid[scene] }).ok).toBe(true));
   }
+  it('youtubeId (v16): only the id of a YouTube address', () => {
+    expect(youtubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3')).toBe('dQw4w9WgXcQ');
+    expect(youtubeId('https://youtu.be/dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
+    expect(youtubeId('https://m.youtube.com/shorts/dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
+    expect(youtubeId('http://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBeNull();
+    expect(youtubeId('https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ')).toBeNull();
+    expect(youtubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ"><script>')).toBeNull();
+    expect(youtubeId('https://www.youtube.com/channel/UCxyz')).toBeNull();
+    expect(youtubeId('not a url')).toBeNull();
+  });
   it('vision: frame is only a /vision/frame/<id> path, boxes are fractions (v6)', () => {
     const ok = (data: unknown) => parseScene({ v: 1, scene: 'vision', data }).ok;
     expect(ok({ camera: 'CAM-02' })).toBe(true); // a v5 scene is still valid

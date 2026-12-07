@@ -48,7 +48,7 @@ COMPOSE=(docker compose -f "$HERE/docker-compose.yml" --env-file "$ENV_FILE")
 if [ "$MINI" = 1 ]; then
   KIOSK_URL="${KIOSK_URL:-http://localhost:8080/mini}"
 else
-  KIOSK_URL="${KIOSK_URL:-http://localhost:8080/?quality=css}"
+  KIOSK_URL="${KIOSK_URL:-http://localhost:8080/?quality=css&player=1}" # player: music plays here by itself (brief 0031)
 fi
 KIOSK_USER="${KIOSK_USER:-${SUDO_USER:-pi}}"
 

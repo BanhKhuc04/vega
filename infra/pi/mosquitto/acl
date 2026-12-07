@@ -50,6 +50,8 @@ topic write vega/system/sound
 topic read vega/system/ear
 # ... and obeys power orders the brain sends after the owner confirmed (M14, brief 0020): lock, sleep, shut down the PC
 topic read vega/system/pc_power
+# ... and opens an app of a fixed list or an https page, presses a media key (brief 0031); the brain alone writes it
+topic read vega/system/pc_open
 
 # Zigbee2MQTT on the Pi 3 (M2, brief 0021, P3.3): publishes its devices, receives the brain's commands
 user zigbee

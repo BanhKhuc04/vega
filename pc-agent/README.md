@@ -18,6 +18,12 @@ não gửi lệnh lên `vega/system/pc_power` và agent chạy nó (`power.py`).
 Windows. Tắt máy chờ 60 giây: gõ `shutdown /a` để huỷ. Cần khởi động lại agent sau khi cập nhật, và ACL mới trên Pi (`topic read
 vega/system/pc_power` cho user `agent`).
 
+**Mở app, trang web, phím media (brief 0031):** "mở spotify", "mở youtube", "bài tiếp" → bộ não gửi `vega/system/pc_open`, agent
+chạy nó (`opener.py`). App chỉ là tên trong bảng `APPS` của `opener.py` (giống `PC_APPS` của contract), không bao giờ là đường dẫn
+từ tin nhắn; trang chỉ `https://`. Đổi đường dẫn một app bằng `PC_APP_<TÊN>` trong `.env`, ví dụ
+`PC_APP_ZALO=C:\Users\bạn\AppData\Local\Programs\Zalo\Zalo.exe` (mặc định dùng URI `zalo:`, tuỳ bản Zalo có đăng ký hay không).
+Cần ACL mới trên Pi (`topic read vega/system/pc_open` cho user `agent`).
+
 ## Cài và chạy (Windows)
 
 Cần: Python 3.10+ (`py -3`), PC đang bật Tailscale (bộ não, broker và Piper chạy trên Pi), và model "Hey Vegas" (mục dưới).
