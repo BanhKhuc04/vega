@@ -74,8 +74,8 @@ describe('Agent · LLM path (mock)', () => {
   it('no internet: the question gets "offline" at once, local commands keep working', async () => {
     const t = makeAgent({ chat: async () => Promise.reject(new LlmUnavailable('offline', 'fetch failed')) });
     const q = await t.agent.handle(owner('kể chuyện cười'));
-    expect(q).toMatchObject({ path: 'offline', answer: expect.stringMatching(/^Offline/) });
-    expect(t.scenes.at(-1)).toMatchObject({ scene: 'idle', data: { caption: expect.stringMatching(/^Offline/) } });
+    expect(q).toMatchObject({ path: 'offline', answer: expect.stringMatching(/^Mất kết nối AI/) });
+    expect(t.scenes.at(-1)).toMatchObject({ scene: 'idle', data: { caption: expect.stringMatching(/^Mất kết nối AI/) } });
     const l = await t.agent.handle(owner('bật đèn'));
     expect(l).toMatchObject({ path: 'local', answer: 'Living room light on' });
   });

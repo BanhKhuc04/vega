@@ -242,7 +242,7 @@ describe('Agent with memory (M9)', () => {
     await t.agent.handle(owner('nhớ là tôi thích đèn vàng'));
     const out = await t.agent.handle(owner('quên chuyện đèn vàng'));
     expect(out.path).toBe('confirm');
-    expect(out.answer).toContain('forget #1 "tôi thích đèn vàng"');
+    expect(out.answer).toContain('quên #1 "tôi thích đèn vàng"');
     expect(store.memories(Date.now()).length).toBe(1);
     expect((await t.agent.handle(owner('yes'))).answer).toMatch(/^Đã quên #1/);
     expect(store.memories(Date.now())).toEqual([]);

@@ -55,7 +55,7 @@ describe('cost ledger and daily budget', () => {
     const q2 = await t.agent.handle(owner('trời hôm nay có đẹp không', 'Q-2'));
     const q3 = await t.agent.handle(owner('kể chuyện ma', 'Q-3'));
     expect(t.llm.calls).toBe(n); // no further LLM calls
-    expect(q2).toMatchObject({ path: 'budget', answer: 'Daily AI budget reached: local commands only.' });
+    expect(q2).toMatchObject({ path: 'budget', answer: 'Hết ngân sách AI hôm nay: chỉ chạy lệnh cục bộ.' });
     expect(q3.path).toBe('budget');
     const budgetChips = t.thinks().filter((s) => s.data?.chips?.some((c) => c.label === 'BUDGET'));
     expect(budgetChips).toHaveLength(1);

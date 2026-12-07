@@ -57,7 +57,7 @@ describe('door lock (brief 0025)', () => {
     for (const risk of ['high', 'low']) {
       const t = agent({}, { risk });
       const out = await t.agent.handle(owner('mở cửa'));
-      expect(out).toMatchObject({ path: 'confirm', answer: 'Confirm: unlock Entry Front door? Reply "yes" within 30 s.' });
+      expect(out).toMatchObject({ path: 'confirm', answer: 'Xác nhận: mở khoá Entry Front door? Trả lời "có" trong 30 giây.' });
       expect(t.scenes.at(-1)).toMatchObject({ scene: 'alert', data: { confirm: true } });
       expect(t.sent).toEqual([]);
       expect((await t.agent.handle(owner('yes', 'UI-2'))).answer).toBe('Đã mở Entry Front door trong 5 giây.');

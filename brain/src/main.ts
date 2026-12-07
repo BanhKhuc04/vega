@@ -1,4 +1,4 @@
-import { loadConfig } from './config';
+import { loadConfig, offNotes } from './config';
 import { startBrain } from './service';
 
 try {
@@ -9,6 +9,7 @@ try {
 const cfg = loadConfig();
 const log = (msg: string) => console.log(`${new Date().toISOString()} ${msg}`);
 for (const w of cfg.warnings) log(`[brain] config: ${w}`);
+for (const w of offNotes(cfg)) log(`[brain] warning: ${w}`);
 log(`[brain] LLM router=${cfg.tasks.router ?? 'none'} chat=${cfg.tasks.chat ?? 'none'} · budget $${cfg.budgetUsdDay}/day · db ${cfg.dbPath}`);
 
 const brain = startBrain(cfg, { log });

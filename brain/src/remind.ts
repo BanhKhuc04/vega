@@ -103,3 +103,36 @@ export function parseReminder(input: string, now: number, prefix = PREFIX, fallb
 
 /** "Thêm lịch họp 3h chiều mai" → { at, text: "họp" }, same rules as parseReminder (M14). */
 export const parseEvent = (input: string, now: number) => parseReminder(input, now, EVENT_PREFIX, 'Event');
+
+const HEY = String.raw`(?:(?:hey\s+)?vegas?\s*(?:ơi|oi)?\s*[,.]?\s*)?`;
+/** "hẹn giờ 10 phút", "hẹn giờ 1 tiếng luộc trứng", "set a timer for 5 minutes": a countdown, kept as a reminder. */
+const TIMER = new RegExp(
+  String.raw`^\s*${HEY}(?:(?:đặt|dat|set)\s+(?:(?:một|mot|an?)\s+)?)?(hẹn giờ|hen gio|bấm giờ|bam gio|timer)(?:\s+(?:for|trong))?\s+(\d{1,4})\s*${UNIT}${END}[\s,.:]*(?:(?:để|de|cho|for|to)\s+)?(.*)$`,
+  'i',
+);
+/** "báo thức 6 giờ sáng mỗi ngày", "đặt báo thức 6h30", "set an alarm for 7am daily", "wake me up at 6". */
+const ALARM_PREFIX = new RegExp(String.raw`^\s*${HEY}(?:(?:đặt|dat|set)\s+(?:(?:một|mot|an?)\s+)?)?(?:báo thức|bao thuc|alarm(?:\s+for)?|wake me up)(?=\s|$)\s*`, 'i');
+const DAILY = /(?:^|\s)(?:mỗi ngày|moi ngay|hàng ngày|hằng ngày|hang ngay|every ?day|each day|daily)(?=$|[\s,.!?])/i;
+
+/** A countdown of 1 minute to 24 hours: `undefined` if the text is not one (the 15 s reminder tick is too coarse for seconds). */
+export function parseTimer(input: string, now: number): { at: number; text: string } | undefined {
+  const m = TIMER.exec(input.normalize('NFC').trim());
+  if (!m) return undefined;
+  const [, word, n, unit, rest] = m;
+  const hours = /^(giờ|gio|tiếng|tieng|h|hours?|hrs?)$/i.test(unit!);
+  const minutes = Number(n) * (hours ? 60 : 1);
+  if (minutes < 1 || minutes > 24 * 60) return undefined;
+  const vi = !/^timer$/i.test(word!);
+  const name = rest!.replace(/(?:[\s,.!?]|nhé|nhe|nha|giúp|giup|please)+$/gi, '').trim();
+  const done = vi ? 'Hết giờ' : "Time's up";
+  const text = name ? `${done}: ${name}` : `${done} (${n} ${vi ? (hours ? 'tiếng' : 'phút') : hours ? 'h' : 'min'})`;
+  return { at: now + minutes * 60_000, text: text.slice(0, 200) };
+}
+
+/** An alarm at a clock time, once or every day; same time rules as parseReminder. */
+export function parseAlarm(input: string, now: number): { at: number; text: string; daily?: true } | null | undefined {
+  const s = input.normalize('NFC');
+  const daily = DAILY.test(s);
+  const r = parseReminder(s.replace(DAILY, ' '), now, ALARM_PREFIX, /báo thức|bao thuc/i.test(s) ? 'Báo thức' : 'Alarm');
+  return r && daily ? { ...r, daily: true } : r;
+}
