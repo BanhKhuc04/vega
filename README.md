@@ -53,7 +53,7 @@ phía trên ô nhập, và VEGAS **đọc to** câu trả lời (nút loa để 
 | Đọc to | mở từ Pi: giọng **Piper** chạy offline trên Pi, máy nào cũng như nhau (M5). Trên PC dev: giọng có sẵn của máy (câu tiếng Việt cần giọng tiếng Việt: Edge có sẵn, hoặc thêm trong Windows Settings › Time & language › Speech; không có thì VEGAS im lặng và báo trong khung chat), hoặc Piper nếu đặt `VOICE_TTS_URL` (mục M5) |
 | Nói (mic) | trang **HTTPS** hoặc `localhost`, có internet. Có `STT_API_KEY`: bộ não nhận dạng (mọi trình duyệt có mic, kể cả iPhone). Không có: nhận dạng của Chrome/Edge (Google/Microsoft) |
 
-AI dùng nhà cung cấp trong `.env` (`LLM_ROUTER`); không có thì chỉ chạy lệnh cục bộ. VEGAS chưa nhớ hội thoại: mỗi câu được xử lý riêng.
+AI dùng nhà cung cấp trong `.env` (`LLM_ROUTER`); không có thì chỉ chạy lệnh cục bộ. VEGAS nhớ hội thoại ngắn: 6 lượt gần nhất (chỉ trong RAM, mất sau 10 phút im lặng), nên hỏi tiếp được kiểu "tắt nó đi", "phòng đó mấy độ". Nói "trợ giúp" để xem các lệnh đang dùng được.
 Cột phải của màn Idle có ô **AI budget · today**: số tiền AI đã dùng hôm nay, còn lại bao nhiêu so với trần `BUDGET_USD_DAY`, số lượt gọi
 (lấy từ sổ chi phí của bộ não). Màn hẹp hơn 900 px thì hai cột số liệu ẩn đi.
 
