@@ -3,10 +3,11 @@
 import json
 import os
 import re
+import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from opener import APPS, KEYS, handle, order_of
+from opener import APPS, KEYS, handle, installed, order_of
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = datetime(2026, 12, 7, 9, 30, tzinfo=timezone.utc)
@@ -19,10 +20,10 @@ def order(age_s=0, **what):
 
 class OpenerTest(unittest.TestCase):
     def setUp(self):
-        self.started, self.pressed, self.logs = [], [], []
+        self.started, self.pressed, self.logs, self.replies = [], [], [], []
 
-    def go(self, payload, retained=False, platform="win32", env=None):
-        return handle(payload, retained, self.logs.append, start=self.started.append, key=self.pressed.append, platform=platform, env=env or {})
+    def go(self, payload, retained=False, platform="win32", env=None, found=lambda _: True, start=None):
+        return handle(payload, retained, self.logs.append, start=start or self.started.append, key=self.pressed.append, platform=platform, env=env or {}, reply=lambda *r: self.replies.append(r), found=found)
 
     def test_an_app_a_page_and_a_key_run(self):
         self.assertEqual(self.go(order(app="spotify")), ("app", "spotify"))
@@ -64,8 +65,37 @@ class OpenerTest(unittest.TestCase):
         def missing(_):
             raise FileNotFoundError("not found")
 
-        self.assertIsNone(handle(order(app="steam"), False, self.logs.append, start=missing, platform="win32", env={}))
+        self.assertIsNone(self.go(order(app="steam"), start=missing))
         self.assertIn("could not open", self.logs[-1])
+
+    def test_an_order_with_an_id_is_answered(self):
+        def broken(_):
+            raise OSError("access denied")
+
+        self.go(order(id="UI-1.1", app="spotify"))
+        self.go(order(id="UI-2.1", app="zalo"), found=lambda target: target != "zalo:")
+        self.go(order(id="UI-3.1", app="steam"), start=broken)
+        self.go(order(id="UI-4.1", key="next"))
+        self.go(order(id="UI-5.1", app="spotify", age_s=31))
+        self.go(order(id="UI-6.1", app="cmd"))
+        self.assertEqual(self.replies, [("UI-1.1", None), ("UI-2.1", "not_installed"), ("UI-3.1", "failed"), ("UI-4.1", None), ("UI-5.1", "stale"), ("UI-6.1", "invalid")])
+        self.assertEqual(self.started, ["spotify:"])  # a missing app is never handed to Windows
+
+    def test_no_answer_without_an_id_for_a_replay_or_off_windows(self):
+        self.go(order(app="spotify"))
+        self.go(order(id="a b", app="spotify"))
+        self.go(order(id="UI-1.1", app="spotify"), retained=True)
+        self.go(order(id="UI-1.1", app="spotify"), platform="linux")  # the Pi 3's agent: the PC answers, not it
+        self.assertEqual(self.replies, [])
+
+    def test_the_install_check_on_this_machine(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows only")
+        self.assertTrue(installed("notepad.exe"))
+        self.assertTrue(installed("ms-settings:"))
+        self.assertFalse(installed("vega-no-such-scheme:"))
+        self.assertFalse(installed("vega-no-such-program.exe"))
+        self.assertFalse(installed("C:/vega/no/such.exe"))
 
     def test_the_clock_both_ways(self):
         ts = lambda s: (NOW + timedelta(seconds=s)).isoformat()  # noqa: E731

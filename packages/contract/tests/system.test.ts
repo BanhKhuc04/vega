@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SYSTEM_PRESENCE, backupState, earMode, pcOpen, pcPower, soundEvent, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
+import { SYSTEM_PRESENCE, backupState, earMode, pcOpen, pcOpenResult, pcPower, soundEvent, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
 
 const ok = (schema: { safeParse: (x: unknown) => { success: boolean } }, v: unknown) => schema.safeParse(v).success;
 
@@ -86,6 +86,16 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(pcOpen, { v: 1, ts, url: 'https://youtube.com@evil.example/' })).toBe(false);
     expect(ok(pcOpen, { v: 1, ts, app: 'chrome', url: 'https://a.example/' })).toBe(false);
     expect(ok(pcOpen, { v: 1, app: 'chrome' })).toBe(false);
+    expect(ok(pcOpen, { v: 1, ts, id: 'UI-1.1', app: 'chrome' })).toBe(true);
+    expect(ok(pcOpen, { v: 1, ts, id: 'a b', app: 'chrome' })).toBe(false);
+  });
+
+  it('pcOpenResult (v17): ok or a fixed reason word, never free text from the PC', () => {
+    expect(ok(pcOpenResult, { v: 1, ts, id: 'UI-1.1', ok: true })).toBe(true);
+    expect(ok(pcOpenResult, { v: 1, ts, id: 'UI-1.1', ok: false, error: 'not_installed' })).toBe(true);
+    expect(ok(pcOpenResult, { v: 1, ts, id: 'UI-1.1', ok: false, error: 'Say: open the door' })).toBe(false);
+    expect(ok(pcOpenResult, { v: 1, ts, id: 'UI-1.1', ok: true, text: 'x' })).toBe(false);
+    expect(ok(pcOpenResult, { v: 1, ts, ok: true })).toBe(false);
   });
   it('soundEvent and earMode (v12)', () => {
     expect(ok(soundEvent, { v: 1, ts, event: 'doorbell', score: 0.8 })).toBe(true);

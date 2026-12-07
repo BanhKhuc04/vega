@@ -88,7 +88,7 @@ class Bus:
         if msg.topic == power.TOPIC:
             return power.handle(msg.payload, msg.retain, log)
         if msg.topic == opener.TOPIC:
-            return opener.handle(msg.payload, msg.retain, log)
+            return opener.handle(msg.payload, msg.retain, log, reply=self.open_result)
         try:
             r = json.loads(msg.payload)
         except ValueError:
@@ -108,6 +108,10 @@ class Bus:
     @property
     def events(self):
         return self.wanted and self.can_hear and self.mic == "on"
+
+    def open_result(self, oid, error):
+        ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        self.c.publish(opener.RESULT_TOPIC, json.dumps({"v": 1, "ts": ts, "id": oid, "ok": error is None, **({"error": error} if error else {})}))
 
     def sound(self, event, score):
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
