@@ -41,7 +41,7 @@ report() {
 
 fail() {
   echo "backup failed: $1" >&2
-  report false 0 false "$(printf '%s' "$1" | tr -d '"\\' | cut -c1-180)"
+  report false 0 false "$(printf '%s' "$1" | tr -d '\\"' | cut -c1-180)"
   exit 1
 }
 
