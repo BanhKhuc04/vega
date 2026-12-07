@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Server } from 'node:http';
 import { authorized } from '../src/api';
 import type { ApiDeps } from '../src/api';
@@ -36,7 +39,7 @@ async function start(env: Record<string, string> = { CONSOLE_TOKEN: TOKEN }) {
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const call = (path: string, init: RequestInit & { token?: string | null } = {}) =>
     fetch(`${base}${path}`, { ...init, headers: { ...(init.token !== null && { authorization: `Bearer ${init.token ?? TOKEN}` }), 'content-type': 'application/json' } });
-  return { call, store, commands, locator, presence, registry };
+  return { call, store, commands, locator, presence, registry, api };
 }
 
 describe('authorized', () => {
@@ -105,6 +108,26 @@ describe('Console API', () => {
     expect((await call('/api/habits/hide', { method: 'POST', body: JSON.stringify({ key: '' }) })).status).toBe(400);
     expect((await call('/api/habits/hide', { method: 'POST', body: JSON.stringify({ key: list[0]!.key }) })).status).toBe(200);
     expect(await (await call('/api/habits')).json()).toEqual([]);
+  });
+
+  it('M27: photos to teach and test, kept per set and label; a label cannot leave its folder', async () => {
+    const { call, api } = await start();
+    expect((await call('/api/vision/set')).status).toBe(503);
+    const dir = mkdtempSync(join(tmpdir(), 'vset-'));
+    try {
+      api.visionSet = { dir, capture: async () => Buffer.from([0xff, 0xd8, 1, 0xff, 0xd9]) };
+      const photo = (body: object) => call('/api/vision/photo', { method: 'POST', body: JSON.stringify(body) });
+      expect(await (await photo({ label: ' Cốc  của Vanh ', set: 'teach' })).json()).toEqual({ label: 'Cốc của Vanh', n: 1 });
+      expect((await photo({ label: '../etc', set: 'teach' })).status).toBe(400);
+      expect((await photo({ label: 'cốc', set: 'other' })).status).toBe(400);
+      await photo({ label: 'Cốc của Vanh', set: 'test' });
+      expect(await (await call('/api/vision/set')).json()).toEqual({ teach: { 'Cốc của Vanh': 1 }, test: { 'Cốc của Vanh': 1 } });
+      expect(readdirSync(join(dir, 'teach', 'Cốc của Vanh'))[0]).toMatch(/^\d+\.jpg$/);
+      api.visionSet = { dir, capture: async () => Promise.reject(new Error('unplugged')) };
+      expect((await photo({ label: 'cốc', set: 'test' })).status).toBe(503);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('400 on bad parameters, 404 on unknown routes', async () => {

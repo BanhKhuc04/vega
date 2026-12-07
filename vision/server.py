@@ -4,9 +4,11 @@ GET /vision/live          ->  multipart/x-mixed-replace MJPEG, the camera's own 
 GET /vision/live/objects  ->  text/event-stream: {"status", "fps", "objects": [{"label", "box": [x, y, w, h], "conf"}]}
 GET /snapshot             ->  image/jpeg, one fresh frame (the brain's "trên bàn có gì?"; compose network only)
 GET /health               ->  {"ok": true, "camera": "off"|"on"|"unplugged", "viewers": n}
+GET /seen                 ->  {"seen": [{"label", "ts"}]}: when each kind of object was last detected (M27; compose network only)
 
 The camera runs only while someone watches or a snapshot is taken (L5): it closes IDLE_S after the last viewer leaves, a viewing
 session ends after LIVE_MAX_MIN. Frames live in memory only; nothing is written to disk, logs hold times and counts.
+SIGHT_EVERY_S > 0 (off by default, D8 of brief 0002) also takes one photo that often to find things ("where is my phone").
 """
 
 import json
@@ -166,6 +168,7 @@ class Live:
         self.camera, self.analyze, self.hz, self.temp = camera, analyze, hz, temp or read_temp
         self.cond = threading.Condition()
         self.result, self.rev = {"status": "off", "fps": 0, "objects": []}, 0
+        self.seen = {}  # label -> ms of the last detection (M27); labels only, never the picture
         threading.Thread(target=self._run, daemon=True).start()
 
     def _publish(self, **result):
@@ -193,12 +196,29 @@ class Live:
             now = time.monotonic()
             done = [t for t in done if now - t < 2] + [now]
             self._publish(status="live", objects=objects, fps=round(len(done) / 2, 1), ts=int(time.time() * 1000))
+            self.saw(objects)
             # L10: a hot Pi detects at half the rate
             t = self.temp()
             if (t is not None and t > 75) != hot:
                 hot = not hot
                 log(f"{'hot' if hot else 'cool'} ({t:.0f} C): detecting at {self.hz / 2 if hot else self.hz:g} Hz")
             time.sleep(max(0.0, (2 if hot else 1) / self.hz - (time.monotonic() - start)))
+
+    def saw(self, objects):
+        ts = int(time.time() * 1000)
+        for o in objects:
+            self.seen[o["label"]] = ts
+
+    def sight(self, every_s):
+        """M27, opt-in: one photo every `every_s` while nobody watches, only to note what is there."""
+        while True:
+            time.sleep(every_s)
+            if self.camera.status == "on":
+                continue  # the live loop already looks
+            try:
+                self.saw(self.analyze(self.camera.snapshot()))
+            except Exception as e:  # noqa: BLE001
+                log(f"sighting failed: {e}")
 
     def wait(self, after, timeout):
         with self.cond:
@@ -249,6 +269,8 @@ def make_handler(camera, live, fps=10.0, max_s=900.0):
             try:
                 if path == "/health":
                     self.send_json(200, {"ok": True, "camera": camera.status, "viewers": camera.users})
+                elif path == "/seen":
+                    self.send_json(200, {"seen": [{"label": k, "ts": v} for k, v in list(live.seen.items())]})
                 elif path == "/snapshot":
                     self.snapshot()
                 elif path == "/vision/live":
@@ -307,6 +329,10 @@ def main():
         idle_s=env_num("IDLE_S", 10, 1),
     )
     live = Live(camera, make_analyze(os.environ.get("MODEL", "/models/yolox_nano.onnx")), hz=env_num("DETECT_HZ", 4, 0.5))
+    every = env_num("SIGHT_EVERY_S", 0, 0)
+    if every:
+        threading.Thread(target=live.sight, args=(max(every, 60),), daemon=True).start()
+        log(f"sighting: one photo every {max(every, 60):g} s to remember where things are")
     port = int(os.environ.get("PORT", "8092"))
     srv = ThreadingHTTPServer(("0.0.0.0", port), make_handler(camera, live, fps=env_num("LIVE_FPS", 10, 1), max_s=env_num("LIVE_MAX_MIN", 15, 1) * 60))
     srv.daemon_threads = True

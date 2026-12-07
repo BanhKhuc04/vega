@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_PI, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
 import { Agent, withAliases } from './agent';
 import { chat as httpChat } from './llm';
@@ -180,7 +180,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     queue = done.catch((e: unknown) => log(`[brain] command ${id} failed: ${(e as Error).stack ?? e}`));
     return done.then((a) => ({ id, answer: a ?? store.lastCommands(20).find((c) => c.id === id)?.answer ?? '' }));
   };
-  const api = { config: cfg, store, registry, health, locator, memory, visitors, command: runCommand, ...(opts.now && { now: opts.now }) };
+  const visionSet = cfg.dbPath === ':memory:' ? null : { dir: join(dbDir, 'vision-set'), capture: () => vision.camera.capture() };
+  const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, command: runCommand, ...(opts.now && { now: opts.now }) };
   const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), frames: vision.frames, api, ...(opts.now && { now: opts.now }) }) : null;
   // plugged / unplugged, for the CAM OFF chip (D9)
   let camPresent: boolean | null = null;
@@ -235,6 +236,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       void watering.tick();
       weekly.tick();
       void lessons.tick();
+      // M27: what the Pi's detector saw (only while the camera runs, unless SIGHT_EVERY_S is set on vega-vision)
+      void vision.camera.seen?.().then((rows) => store.sawObjects(rows, 'camera'), () => {});
     }, 30_000);
     if (health && !healthTimer)
       healthTimer = setInterval(() => {

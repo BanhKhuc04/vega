@@ -1,6 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import { localDay } from '@vega/contract';
 
+/** M27: object sightings are kept this long. */
+export const SEEN_MS = 7 * 86_400_000;
+
 /** Local calendar day, `YYYY-MM-DD` (the daily budget resets at local midnight; set TZ in the container). */
 export const dayOf = localDay;
 
@@ -126,6 +129,7 @@ export class Store {
       ) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS device_events (ts INTEGER NOT NULL, device TEXT NOT NULL, event TEXT NOT NULL, by TEXT, finger INTEGER);
       CREATE TABLE IF NOT EXISTS hidden_habits (key TEXT PRIMARY KEY, ts INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS last_seen (label TEXT PRIMARY KEY, ts INTEGER NOT NULL, source TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS device_events_ts ON device_events (device, ts);
     `);
   }
@@ -382,6 +386,17 @@ export class Store {
   /** Every device's events since `since`, oldest first (M24). */
   eventsSince(since: number, limit = 5000): DeviceEventRow[] {
     return this.db.prepare('SELECT ts, device, event, by, finger FROM (SELECT * FROM device_events WHERE ts >= ? ORDER BY ts DESC LIMIT ?) ORDER BY ts').all(since, limit) as unknown as DeviceEventRow[];
+  }
+  /** M27: the last time the camera saw each kind of object; kept 7 days. */
+  sawObjects(rows: readonly { label: string; ts: number }[], source: string): void {
+    if (!rows.length) return;
+    const up = this.db.prepare('INSERT INTO last_seen (label, ts, source) VALUES (?, ?, ?) ON CONFLICT(label) DO UPDATE SET ts = excluded.ts, source = excluded.source WHERE excluded.ts > last_seen.ts');
+    for (const r of rows) up.run(r.label, r.ts, source);
+    this.db.prepare('DELETE FROM last_seen WHERE ts < ?').run(Math.max(...rows.map((r) => r.ts)) - SEEN_MS);
+  }
+  /** Newest first. */
+  lastSeen(since: number, limit = 30): { label: string; ts: number; source: string }[] {
+    return this.db.prepare('SELECT label, ts, source FROM last_seen WHERE ts >= ? ORDER BY ts DESC LIMIT ?').all(since, limit) as { label: string; ts: number; source: string }[];
   }
   /** A habit the owner removed in the Console: never shown again (M24). */
   hideHabit(key: string, ts: number): void {

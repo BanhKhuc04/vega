@@ -28,3 +28,5 @@
 {"text": "what happened at home today", "expect": [{"tool": "home_state", "args": {}}]}
 {"text": "who came home last night", "expect": [{"tool": "home_state", "args": {}}]}
 {"text": "is everything ok at home", "expect": [{"tool": "home_state", "args": {}}]}
+{"text":"điện thoại tôi đâu rồi","expect":[{"tool":"home_state","args":{}}]}
+{"text":"lần cuối camera thấy cái cốc là lúc nào","expect":[{"tool":"home_state","args":{}}]}
