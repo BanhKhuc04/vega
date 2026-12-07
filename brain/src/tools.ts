@@ -102,7 +102,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
   const plantList = plants(reg);
   const specs: ToolSpec[] = [
     fn('list_devices', 'List the devices in the home with their room, state and whether they are online.'),
-    fn('home_state', "The whole home at once: who is home, every device by room with its state, what happened in the last hours (door opened and by whom, lights on and off, watering, alerts) and the household's daily habits. Use it for questions that combine several facts ('who came home last night', 'what usually happens at 7', 'is everything ok at home'). `hours` back from now (default 24). It only reads: to switch something use the device tools.", {
+    fn('home_state', "The whole home at once: who is home, every device by room with its state, what happened in the last hours (door opened and by whom, lights on and off, watering, alerts) the household's daily habits, and when the camera last saw each kind of object ('where is my phone'). Use it for questions that combine several facts ('who came home last night', 'what usually happens at 7', 'is everything ok at home'). `hours` back from now (default 24). It only reads: to switch something use the device tools.", {
       hours: { type: 'integer', minimum: 1, maximum: 168 },
     }),
     fn('system_status', 'Overall status of VEGAS: the Pi (temperature, CPU, RAM, uptime), devices online, CI, AI budget today.'),

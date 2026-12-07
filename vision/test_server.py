@@ -126,6 +126,15 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(live[-1]["objects"][0]["label"], "Cốc")
         self.assertEqual(events[-1]["status"], "timeout")
 
+    def test_seen_lists_what_the_live_loop_detected(self):
+        with urlopen(self.base + "/vision/live", timeout=5) as stream:
+            self.assertTrue(until(lambda: "Cốc" in self.live.seen))
+            stream.read()
+        with urlopen(self.base + "/seen", timeout=5) as r:
+            seen = json.load(r)["seen"]
+        self.assertEqual([s["label"] for s in seen], ["Cốc"])
+        self.assertGreater(seen[0]["ts"], 1_700_000_000_000)
+
     def test_snapshot_and_health(self):
         with urlopen(self.base + "/snapshot", timeout=5) as r:
             self.assertEqual(r.headers["Content-Type"], "image/jpeg")
@@ -180,3 +189,16 @@ class DetectorTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EvalTest(unittest.TestCase):
+    def test_found_and_false_per_label(self):
+        from eval import met, score
+
+        results = [("Cốc", {"Cốc"})] * 9 + [("Cốc", set())] + [("Sách", {"Sách"})] * 4 + [("Sách", {"Sách", "Cốc"})]
+        rows = score(results)
+        self.assertEqual([(r[0], r[1]) for r in rows], [("Cốc", 10), ("Sách", 5)])
+        self.assertAlmostEqual(rows[0][2], 0.9)
+        self.assertAlmostEqual(rows[0][3], 0.2)  # one photo of the book out of five says cup
+        self.assertFalse(met(rows[0]))
+        self.assertTrue(met(rows[1]))

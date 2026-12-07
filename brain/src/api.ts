@@ -16,6 +16,8 @@ import type { Device, Registry } from './registry';
 import { dayOf } from './store';
 import type { Visitors } from './visitors';
 import { habits } from './home';
+import { SETS, safeLabel, savePhoto, setCounts } from './vision-set';
+import type { VisionSetName } from './vision-set';
 import type { Store } from './store';
 
 const MAX_BODY = 4096;
@@ -30,6 +32,8 @@ export interface ApiDeps {
   memory?: Memory | null;
   /** Guest mode (M21): the Console shows it; the button sends "có khách" / "hết khách" through `command`. */
   visitors?: Visitors | null;
+  /** M27: photos the owner takes to teach and test object recognition; null = off (no camera, or an in-memory database). */
+  visionSet?: { dir: string; capture(): Promise<Buffer> } | null;
   /** Runs a command as the owner (the Console's two actions: cancel a reminder, switch a device) and returns the answer. */
   command(text: string): Promise<{ id: string; answer: string }>;
   now?: () => number;
@@ -161,6 +165,23 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         if (typeof key !== 'string' || !key || key.length > 300) return json(res, 400, { error: 'key must be 1-300 characters' });
         d.store.hideHabit(key, now);
         json(res, 200, { ok: true });
+      });
+    case 'GET /api/vision/set':
+      if (!d.visionSet) return json(res, 200, null); // not a failure: the Console then says it needs the camera and a database
+      return json(res, 200, setCounts(d.visionSet.dir));
+    case 'POST /api/vision/photo':
+      return void readJson(req).then(async (body) => {
+        const vs = d.visionSet;
+        if (!vs) return json(res, 503, { error: 'off' });
+        const b = (body ?? {}) as { label?: unknown; set?: unknown };
+        const label = safeLabel(b.label);
+        if (!label) return json(res, 400, { error: 'label: 1-40 letters, digits, spaces, - or _' });
+        if (!(SETS as readonly unknown[]).includes(b.set)) return json(res, 400, { error: `set must be ${SETS.join(' or ')}` });
+        try {
+          json(res, 200, { label, n: savePhoto(vs.dir, b.set as VisionSetName, label, await vs.capture(), now) });
+        } catch {
+          json(res, 503, { error: 'the camera did not answer' });
+        }
       });
     case 'GET /api/memory': {
       const sent = d.store.memorySent();

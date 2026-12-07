@@ -120,6 +120,7 @@ function doorEvent(e: DoorEvent): string {
   }
 }
 interface Habit { key: string; text: string; at: string; days: number }
+interface VisionSet { teach: Record<string, number>; test: Record<string, number> }
 interface CommandRow { id: string; ts: number; text: string; origin: string; path: string; answer: string; tools: string[]; llmCalls: number }
 interface Costs { budgetUsd: number; rows: { day: string; task: string; usd: number; calls: number }[] }
 interface Access { google: string[] | null; github: string[] | null; ai: Record<string, string | null>; speechToText: string | null; webSearch: boolean; cameraLastUsed: number | null; phone: { device: string; updated: number } | null }
@@ -265,7 +266,7 @@ const R: Record<Tab, () => Promise<Node[]>> = {
     ];
   },
   async memory() {
-    const [list, habits] = await Promise.all([api<MemoryItem[]>('/api/memory'), api<Habit[]>('/api/habits')]);
+    const [list, habits, vset] = await Promise.all([api<MemoryItem[]>('/api/memory'), api<Habit[]>('/api/habits'), api<VisionSet | null>('/api/vision/set').catch(() => null)]);
     // M24: habits found in the home's history; the AI is told about them, so the owner can remove a wrong one
     const hab: Node[] = [
       el('h2', {}, 'Habits'),
@@ -286,6 +287,27 @@ const R: Record<Tab, () => Promise<Node[]>> = {
           )
         : el('p', { class: 'note' }, 'No habit yet: something done within the same hour on 7 of the last 14 days (lights, the door, watering).'),
     ];
+    // M27: photos taken on purpose to teach the home's own objects, and to test the detector; they stay on the Pi
+    const label = el('input', { type: 'text', maxlength: '40', placeholder: 'e.g. Cốc của Vanh', 'aria-label': 'Object name' });
+    const snap = (set: 'teach' | 'test', btn: HTMLButtonElement) => {
+      btn.disabled = true;
+      api<{ label: string; n: number }>('/api/vision/photo', { method: 'POST', body: JSON.stringify({ label: label.value, set }) })
+        .then((r) => show(`${r.label}: ${r.n} photo${r.n === 1 ? '' : 's'} for ${set === 'teach' ? 'teaching' : 'testing'}.`, true), (e: Error) => show(e.message))
+        .finally(() => void render());
+    };
+    const teachBtn = el('button', { type: 'button' }, 'Photo to teach');
+    teachBtn.addEventListener('click', () => snap('teach', teachBtn));
+    const testBtn = el('button', { type: 'button' }, 'Photo to test');
+    testBtn.addEventListener('click', () => snap('test', testBtn));
+    const names = vset ? [...new Set([...Object.keys(vset.teach), ...Object.keys(vset.test)])].sort() : [];
+    hab.push(
+      el('h2', {}, 'Teach objects'),
+      vset
+        ? el('p', {}, label, ' ', teachBtn, ' ', testBtn)
+        : el('p', { class: 'note' }, 'Needs the camera and the brain\'s database on disk.'),
+      names.length ? table(['Object', 'To teach', 'To test'], names.map((n) => [n, String(vset!.teach[n] ?? 0), String(vset!.test[n] ?? 0)]), [1, 2]) : el('span'),
+      el('p', { class: 'note' }, 'Put the object in front of the camera; take 30-50 photos to teach and about 10 others to test, from different sides and lights. Photos stay on the Pi in vision-set/ next to the database; nothing else from the camera is kept.'),
+    );
     if (!list.length) return [el('p', { class: 'note' }, 'VEGAS remembers nothing yet. Say "nhớ là tôi dậy lúc 6 giờ" to teach it.'), ...hab];
     return [
       table(

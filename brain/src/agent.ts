@@ -604,6 +604,7 @@ export class Agent {
       return { ok: false, text: L2('Model thị giác trả lời không đúng dạng.', 'The vision model gave an unreadable answer.') };
     }
     show({ frame, status: 'ok', summary: seen.summary, ...(seen.objects.length && { objects: seen.objects }) });
+    store.sawObjects(seen.objects.map((o) => ({ label: o.label, ts: this.now() })), 'photo'); // M27
     return { ok: true, text: seen.summary, external: 'camera' };
   }
 

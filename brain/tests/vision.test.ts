@@ -69,6 +69,12 @@ describe('camera and photo cache', () => {
     await expect(httpCamera('/x', 'http://v', reply(200, Buffer.from('<html>'))).capture()).rejects.toThrow(/snapshot/);
     expect(httpCamera('/nonexistent/video0', 'http://v').present()).toBe(false);
   });
+  it('httpCamera.seen (M27): labels and times from vega-vision /seen; bad entries dropped', async () => {
+    const body = JSON.stringify({ seen: [{ label: 'Điện thoại', ts: 1000 }, { label: '', ts: 2 }, { label: 'cốc', ts: 'x' }, { ts: 3 }, 'junk'] });
+    const f = (async () => new Response(body, { status: 200 })) as typeof fetch;
+    expect(await httpCamera('/x', 'http://v', f).seen!()).toEqual([{ label: 'Điện thoại', ts: 1000 }]);
+    await expect(httpCamera('/x', 'http://v', (async () => new Response('', { status: 500 })) as typeof fetch).seen!()).rejects.toThrow(/HTTP 500/);
+  });
   it('FrameCache: one photo, behind its id, gone after the TTL or the next photo', () => {
     let now = 0;
     const f = new FrameCache(120_000, () => now);

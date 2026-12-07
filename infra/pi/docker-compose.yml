@@ -132,6 +132,8 @@ services:
       LIVE_FPS: ${LIVE_FPS:-10}
       DETECT_HZ: ${DETECT_HZ:-4}
       LIVE_MAX_MIN: ${LIVE_MAX_MIN:-15}
+      # M27, off by default (D8 of brief 0002): one photo every N s (>= 60) only to remember where things are
+      SIGHT_EVERY_S: ${SIGHT_EVERY_S:-0}
     # The host's /dev is mounted read-only at /hostdev and only video4linux devices (major 81) may be opened: the camera
     # can be plugged in or out while it runs. A `devices:` entry would refuse to start the container while it is unplugged.
     device_cgroup_rules:

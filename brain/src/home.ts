@@ -3,6 +3,7 @@
  * habits found in the last 14 days. One read-only tool, so the AI reasons on facts instead of guessing.
  */
 import type { Device, Registry } from './registry';
+import { SEEN_MS } from './store';
 import type { DeviceEventRow, Store } from './store';
 import { findRepeats } from './suggest';
 
@@ -87,6 +88,8 @@ export function homeState(d: HomeStateDeps, now: number, hours = 24): string {
   const events = d.store.eventsSince(now - hours * HOUR).slice(-MAX_EVENTS);
   lines.push(events.length ? `Last ${hours} h:` : `Nothing happened in the last ${hours} h.`);
   for (const e of events) lines.push(`- ${day(e.ts) === day(now) ? '' : `${day(e.ts)} `}${t(e.ts)} ${eventText(e, d.registry, d.fingers)}`);
+  const seen = d.store.lastSeen(now - SEEN_MS);
+  if (seen.length) lines.push(`Seen by the camera (last 7 days, latest first): ${seen.map((s) => `${s.label} ${day(s.ts) === day(now) ? '' : `${day(s.ts)} `}${t(s.ts)}${s.source === 'photo' ? ' (photo)' : ''}`).join('; ')}.`);
   const hs = habits(d.store, d.registry, d.fingers, now);
   if (hs.length) lines.push(`Habits (last ${HABIT_DAYS} days):`, ...hs.map((h) => `- ${h.text} around ${h.at} (${h.days} days)`));
   return lines.join('\n');

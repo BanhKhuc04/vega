@@ -14,6 +14,13 @@ export interface Camera {
   present(): boolean;
   /** One JPEG photo. Throws when the camera does not answer. */
   capture(): Promise<Buffer>;
+  /** M27: when each kind of object was last detected on the Pi (labels and times only). */
+  seen?(): Promise<Sighting[]>;
+}
+
+export interface Sighting {
+  label: string;
+  ts: number;
 }
 
 /** `device` (the host's /dev, read-only) tells plugged / unplugged; vega-vision's `/snapshot` takes the photo. */
@@ -25,6 +32,14 @@ export function httpCamera(device: string, url: string, f: typeof fetch = fetch)
       const jpeg = Buffer.from(await r.arrayBuffer());
       if (!r.ok || jpeg[0] !== 0xff || jpeg[1] !== 0xd8) throw new Error(`vega-vision /snapshot: HTTP ${r.status}`);
       return jpeg;
+    },
+    seen: async () => {
+      const r = await f(`${url}/seen`, { signal: AbortSignal.timeout(5_000) });
+      if (!r.ok) throw new Error(`vega-vision /seen: HTTP ${r.status}`);
+      const j = (await r.json()) as { seen?: unknown };
+      return (Array.isArray(j.seen) ? j.seen : []).flatMap((s: { label?: unknown; ts?: unknown }) =>
+        typeof s.label === 'string' && s.label.trim() && typeof s.ts === 'number' && Number.isFinite(s.ts) ? [{ label: clip(s.label.trim(), 40), ts: s.ts }] : [],
+      );
     },
   };
 }

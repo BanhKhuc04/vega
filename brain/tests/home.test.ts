@@ -50,6 +50,17 @@ describe('home_state (M24)', () => {
     expect(t).toContain('- Entry Front door opened by Mẹ around 07:15 (8 days)');
   });
 
+  it('M27: says when the camera last saw each object; older than 7 days is forgotten', () => {
+    const { store, registry, fingers } = setup();
+    store.sawObjects([{ label: 'cốc', ts: at(9, 8, 0) }], 'camera');
+    store.sawObjects([{ label: 'Điện thoại', ts: at(0, 11, 40) }, { label: 'cốc', ts: at(1, 20, 5) }], 'camera');
+    store.sawObjects([{ label: 'Điện thoại', ts: at(0, 9, 0) }], 'photo'); // older than what is stored: ignored
+    store.sawObjects([{ label: 'laptop', ts: at(10, 9, 0) }, { label: 'sách', ts: at(0, 11, 50) }], 'photo');
+    const t = homeState({ registry, store, fingers, atHome: true, guests: false }, NOW);
+    expect(t).toMatch(/Seen by the camera \(last 7 days, latest first\): sách 11:50 \(photo\); Điện thoại 11:40; cốc \S+ \S+ \d+ 20:05\./);
+    expect(store.lastSeen(0).map((s) => s.label)).not.toContain('laptop'); // pruned
+  });
+
   it('eventsSince keeps the newest when there are too many, oldest first', () => {
     const { store } = setup();
     for (let i = 1; i <= 5; i++) store.addDeviceEvent(ev(i, 'livingroom/light', i % 2 ? 'on' : 'off'));
