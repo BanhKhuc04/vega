@@ -36,7 +36,7 @@ Các bước và nơi chỉnh:
 | Mosquitto | `mosquitto/passwd` dựng lại từ `.env`; ACL ở `mosquitto/acl` |
 | Stack | `infra/pi/docker-compose.yml`: `mosquitto` (64 MB), `vega-brain` (160 MB, SQLite ở volume `brain-data`), `vega-ui` nginx (48 MB), `vega-voice` Piper (512 MB, giọng nói có sẵn trong image ~130 MB), `restart: unless-stopped` |
 | HTTPS | `tailscale serve --bg http://127.0.0.1:8080`: trang có `https://<tên-máy>.<tailnet>.ts.net`, để trình duyệt cho dùng mic (M5). Cần bật **MagicDNS** và **HTTPS Certificates** trong trang quản trị Tailscale trước; thiếu thì script báo và đi tiếp |
-| Kiosk | `cage` + Chromium, unit `vega-kiosk.service`, mở `http://localhost:8080/?quality=css` |
+| Kiosk | `cage` + Chromium, unit `vega-kiosk.service`, mở `http://localhost:8080/?quality=css&player=1` (`player`: nhạc tự phát ở màn này, brief 0031) |
 
 Biến môi trường tùy chọn của script: `KIOSK_URL`, `KIOSK_USER` (mặc định user đang chạy `sudo`, hoặc `pi`).
 `--no-kiosk` bỏ qua phần kiosk. `--mini-screen` thay màn HDMI bằng màn SPI 2.8" và nút xoay của hộp homeserver

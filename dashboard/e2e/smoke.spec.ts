@@ -10,7 +10,7 @@ const dockTo = async (page: Page, name: string) => {
 };
 
 for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']] as const) {
-  test(`SIM mode: all 11 scenes switch via #hash, no console errors, no external requests @${tag}`, async ({ page }) => {
+  test(`SIM mode: all 12 scenes switch via #hash, no console errors, no external requests @${tag}`, async ({ page }) => {
     const wt = await watch(page);
     await page.setViewportSize({ width: w, height: h });
     await page.goto('/?quality=full');
@@ -30,7 +30,7 @@ for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']] as const) {
   });
 }
 
-test('390px: no text drawn over other text in any of the 11 scenes', async ({ page }) => {
+test('390px: no text drawn over other text in any of the 12 scenes', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?quality=css');
   const problems: Record<string, string[]> = {};
@@ -43,7 +43,7 @@ test('390px: no text drawn over other text in any of the 11 scenes', async ({ pa
   expect(problems).toEqual({});
 });
 
-test('1440px: no text drawn over other text in any of the 11 scenes', async ({ page }) => {
+test('1440px: no text drawn over other text in any of the 12 scenes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/?quality=css');
   const problems: Record<string, string[]> = {};

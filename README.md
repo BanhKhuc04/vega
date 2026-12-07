@@ -198,6 +198,21 @@ Nói "**Hey Vegas**", đợi tiếng bíp, nói "phòng mấy độ". `Ctrl+Alt+
 mở. Log ở `pc-agent\agent.log`. Chạy tay để xem log trực tiếp: `pc-agent\.venv\Scripts\python pc-agent\main.py`. Cấu hình và cách
 huấn luyện model: **`pc-agent/README.md`**.
 
+### Mở app, mở trang, phát nhạc (brief 0031)
+
+| Bạn nói | VEGAS làm |
+|---|---|
+| `mở spotify`, `mở chrome`, `khởi động zalo` | pc-agent mở app trên PC. Chỉ app trong danh sách: chrome, edge, firefox, spotify, vscode, notepad, calculator, explorer, settings, terminal, word, excel, zalo, discord, steam |
+| `mở youtube`, `vào gmail`, `mở github` | mở trang trong trình duyệt mặc định của PC. Trang khác (AI tự điền URL) hiện thẻ **Confirm** ghi rõ URL |
+| `phát bài Nơi này có anh`, `mở nhạc Sơn Tùng`, `play Shape of You` | tìm trên YouTube (cần `TAVILY_API_KEY`, mỗi bài một lượt tìm), phát ngay trên màn Pi; nhạc vẫn chạy khi màn đổi cảnh. `mở nhạc` không kèm tên: lofi chill |
+| `dừng nhạc`, `tắt nhạc` | tắt nhạc trên mọi màn |
+| `bài tiếp`, `bài trước`, `tạm dừng nhạc`, `to lên`, `nhỏ xuống`, `tắt tiếng` | bấm phím media trên PC (Spotify, trình duyệt trên PC) |
+
+Màn có `?player=1` (kiosk Pi, `setup.sh` thêm sẵn) tự phát có tiếng. Màn khác hiện tên bài và nút **▶ Phát ở đây**; muốn PC tự phát
+thì thêm `?player=1` vào địa chỉ dashboard trên PC. Pi đã cài trước brief 0031: chạy lại `sudo infra/pi/setup.sh` (URL kiosk mới,
+ACL `agent` đọc `vega/system/pc_open`) và khởi động lại pc-agent. Đổi đường dẫn một app trên PC: `PC_APP_ZALO=C:\…\Zalo.exe` trong
+`pc-agent\.env`. Quy tắc an toàn: `docs/security.md` mục 10c′.
+
 ### Camera: "Trên bàn có gì?" (M7)
 
 Hỏi "**trên bàn có gì?**" (gõ, bấm mic, hoặc "Hey Vegas, …") thì bộ não chụp **một** ảnh từ camera USB trên Pi (qua `vega-vision`), gửi

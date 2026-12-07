@@ -1,4 +1,6 @@
+import { youtubeId } from '@vega/contract';
 import type { SourceRef } from '@vega/contract';
+import { isPlayer, kioskLink } from './player';
 
 /**
  * The conversation panel: what the owner sent and what VEGA answered (`command_result`, matched by command id).
@@ -13,7 +15,10 @@ export interface ChatDeps {
   maxLines?: number;
 }
 
-/** "[1] Title · example.com", each a link opened in a new tab. Text only through textContent; https only (contract). */
+/**
+ * "[1] Title · example.com", each a link opened in a new tab. Text only through textContent; https only (contract).
+ * On the kiosk (`?player`) no window may cover the screen: a YouTube link plays in the music dock, others do nothing.
+ */
 function sourceList(sources: SourceRef[]): HTMLElement {
   const ol = document.createElement('ol');
   ol.className = 'src';
@@ -31,6 +36,7 @@ function sourceList(sources: SourceRef[]): HTMLElement {
       continue;
     }
     a.textContent = `[${s.n}] ${s.title}`;
+    if (isPlayer()) kioskLink(a, youtubeId(s.url), document.querySelector<HTMLElement>('#player'), s.title);
     const h = document.createElement('small');
     h.textContent = ` · ${host}`;
     li.append(a, h);

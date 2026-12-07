@@ -38,7 +38,8 @@ const MODES = {
   focus:    { label: 'Focus',     c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .04, freq: 1.2, swirl: 0,   spread: -.04, ring: .4,  glow: .8,   bloom: .75, dim: .8 },  place: 'high',   s: .74, status: 'Deep work · notifications held', sub: 'Focus' },
   alert:    { label: 'Alert',     c: '#FF5C77', pal: ['#FF5C77', '#4A0614', '#FF9AAA', '#FF5C77', '#060103'], look: { amp: .13, freq: 3.2, swirl: .2,  spread: .08,  ring: 3,   glow: 1,    bloom: .85, dim: 1 },  place: 'high',   s: .72, status: 'Critical · build failed',        sub: 'Alert' },
   success:  { label: 'Success',   c: '#5EF0A0', pal: ['#5EF0A0', '#05361A', '#A6FFC9', '#5EF0A0', '#010603'], look: { amp: .08, freq: 1.6, swirl: .1,  spread: 0,    ring: 1.5, glow: 1.1,  bloom: 1,   dim: 1 },   place: 'high',   s: .76, status: 'Deploy complete',                sub: 'Deployed' },
-  sleep:    { label: 'Sleep',     c: '#5B8CFF', pal: ['#4F86FF', '#081A4A', '#7FA8FF', '#3F6FE0', '#010104'], look: { amp: .03, freq: 1,   swirl: 0,   spread: 0,    ring: .2,  glow: .35,  bloom: .6,  dim: .35 }, place: 'high',   s: .7,  status: 'Night mode',                     sub: 'Good night' }
+  sleep:    { label: 'Sleep',     c: '#5B8CFF', pal: ['#4F86FF', '#081A4A', '#7FA8FF', '#3F6FE0', '#010104'], look: { amp: .03, freq: 1,   swirl: 0,   spread: 0,    ring: .2,  glow: .35,  bloom: .6,  dim: .35 }, place: 'high',   s: .7,  status: 'Night mode',                     sub: 'Good night' },
+  media:    { label: 'Media',     c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 1.6, swirl: .1,  spread: 0,    ring: 1.6, glow: .9,   bloom: .85, dim: .9 },  place: 'high',   s: .55, status: 'Now playing',                    sub: 'Music' }
 };
 
 const LEVELS = {

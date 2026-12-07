@@ -26,8 +26,11 @@ disagree, the code wins and this page is a bug.
   `lockout`; `set` payloads of the plant waterer and the door lock; new topic `vega/<room>/<device_id>/event`. Additive.
 - Revision **14** (M20) = the plant waterer's `set` gains `{ "v": 1, "hold_h": 3 }`: no automatic watering for that many
   hours (0…24, `0` ends the pause), because rain is coming. Additive.
+- Revision **15** (M26) = the `mood` event: VEGAS's simulated mood, retained. Additive.
+- Revision **16** (brief 0031) = new topic `vega/system/pc_open` (not retained): open an app of a fixed list or an https page
+  on the PC, press a media key; new scene `media` (a YouTube video id and a title). Additive.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 14` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 16` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
@@ -64,6 +67,7 @@ disagree, the code wins and this page is a bug.
 | `vega/system/presence` | brain → all (v8; M16: from OwnTracks, the Pi 3 BLE scanner `vega/home/ble/state` and room sensors, brief 0022) | yes | `presenceState`: `{v, ts, state: "home" \| "away"}` |
 | `vega/system/watch` | `infra/pi3/vega-watch.sh` on the Pi 3 → brain (v9), every minute | yes | `watchBeat`: `{v, ts}` |
 | `vega/system/pc_power` | brain → pc-agent (v11), only after the owner confirmed | **no** | `pcPower`: `{v, ts, action: "lock" \| "sleep" \| "shutdown"}`. pc-agent drops a retained message, one whose `ts` is more than 30 s off, and runs it only on Windows. Only the `brain` user can write it (ACL) |
+| `vega/system/pc_open` | brain → pc-agent (v16, brief 0031), only on a direct command from the owner | **no** | `pcOpen`: exactly one of `{v, ts, app}` (`app` ∈ `PC_APPS`: a name, never a path), `{v, ts, url}` (https, no user or password, ≤ 500), `{v, ts, key}` (`key` ∈ `play_pause next prev vol_up vol_down mute`). pc-agent checks all of it again, drops a retained or stale (30 s) message, and runs it only on Windows. Only the `brain` user can write it (ACL) |
 | `vega/system/sound` | voice agent (pc-agent) → brain (v12) | no (stream) | `soundEvent`: `{v, ts, event, score}`, `event` ∈ `smoke_alarm \| doorbell \| knock \| glass_break \| water_running \| car_horn`, `score` 0..1 |
 | `vega/system/ear` | brain → voice agent (v12) | yes | `earMode`: `{v, ts, events: boolean}`: listen for sound events or not |
 | `owntracks/<user>/<device>` | OwnTracks app on the phone → brain (v8) | yes (app setting) | OwnTracks' own JSON; the brain reads `_type: "location"` (`lat`, `lon`, `acc`, `tst`, `inregions`) and ignores the rest |
@@ -215,7 +219,7 @@ same scene.
 
 | Field | Meaning |
 |---|---|
-| `scene` | one of `idle listen think research locate vision briefing focus alert success sleep` |
+| `scene` | one of `idle listen think research locate vision briefing focus alert success sleep media` |
 | `level` | `normal` \| `medium` \| `high`. Priority colour (ignored by `alert` and `success`, which have fixed colours) |
 | `status` | text for the header status line (default: the template's text for the scene) |
 | `orb` | reserved; accepted, the orb currently follows `scene` |
@@ -247,6 +251,7 @@ Rules a display follows (`dashboard/src/scene`):
 | `alert` | `title`, `ref`, `error`, `note`, `confirm` (boolean: the brain waits for the owner, the card shows Confirm / Cancel, which send `yes` / `no`), `explain` (boolean: the card shows Explain, which sends "sao fail"), `url` (https only: the card shows Open, which opens it in a new tab), `snooze` (boolean: a reminder; the card shows Snooze 10 min, which sends `snooze`) |
 | `success` | `title`, `ref`, `checks[]` |
 | `sleep` | `title`, `lightsOffSeconds`, `alarm`, `dnd` |
+| `media` | v16: `video` (a YouTube video id, `^[\w-]{11}$`, never an address), `title` (≤ 120). The screen plays it from `youtube-nocookie.com/embed/<id>` in a dock that stays up while other scenes come and go; a `media` scene without `video` stops it on every screen. Only a screen opened with `?player` (the Pi kiosk) plays by itself, the others show a play button |
 
 One example per scene lives in `tools/sim/examples/*.json` (validated by tests). Send one with
 `npm run scene -- research tools/sim/examples/research.json`.
