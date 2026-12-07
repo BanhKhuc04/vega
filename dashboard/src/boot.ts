@@ -72,6 +72,7 @@ source.subscribe((s) => {
     } else if (core === 'listening' && s.core === 'idle' && hud.api.getMode() === 'listen') hud.api.setMode('idle');
     core = s.core;
   }
+  if (s.mood?.mood !== latest.mood?.mood) hud.api.setMood(s.mood?.mood ?? 'calm');
   latest = s;
   paint();
 });

@@ -112,6 +112,7 @@ Cần linh kiện ở 0025 mục 4.
 | Sau hai tuần chạy: hỏi "tối qua ai về muộn nhất", "nhà mình thường tắt đèn lúc nào"; mở Console, tab Memory, mục Habits (0028 M24) | Trả lời khớp lịch sử cửa và công tắc; Habits có thói quen thật, bấm Remove thì mất và VEGAS không nhắc lại | 0028 M24 |
 | Rút điện một công tắc rồi bảo VEGAS bật nó; hôm sau xem log `[lessons]` và tab Memory sau một lần sửa VEGAS ("không, ý tôi là …") (0028 M25) | 5 giây sau VEGAS nói công tắc không phản hồi; 03:00 có dòng `[lessons]`, tab Memory có mục "Bài học: …", quên được | 0028 M25 |
 | Mở xem live có điện thoại trên bàn rồi đóng; hỏi "điện thoại tôi đâu rồi". Console, tab Memory, Teach objects: chụp 10 ảnh "để kiểm" cho "Điện thoại" và "Cốc", chép `vision-set/` về PC, chạy `python vision/eval.py vision-set` (0028 M27) | VEGAS nói giờ camera thấy điện thoại lần cuối; bảng found/false cho từng vật, ghi số vào 0028 | 0028 M27 |
+| Thổi vào cảm biến CO₂ cho quá 1000 ppm; nói "bạn đang cảm thấy thế nào"; bật một đèn rồi hỏi lại; đặt `MOOD=off`, khởi động lại bộ não (0028 M26) | Quả cầu Idle chuyển vàng, nhịp nhanh; VEGAS nói đó là mô phỏng, đang lo vì CO₂; khi CO₂ hạ và vừa bật đèn thì xanh lá, "vui"; với `MOOD=off` quả cầu xanh dương thường và câu trả lời nói phần cảm xúc đang tắt | 0028 M26 |
 | Tối Chủ nhật 20:00 (M22) | Một tin trên màn và iPhone, dưới 600 ký tự, số khớp Console (Costs, Commands) | 0026 M22 |
 
 ## 9. Sau khi xong

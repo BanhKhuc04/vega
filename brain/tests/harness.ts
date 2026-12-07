@@ -36,6 +36,7 @@ export function recordingBus() {
     ci: (repo, failed) => ci.push({ repo, failed }),
     pi: () => {},
     announce: (text) => said.push(text),
+    mood: () => {},
     nextEvent: (title, detail, at) => next.push({ title, ...(detail && { detail }), at }),
     camera: (present) => camera.push(present),
     presence: (home) => presence.push(home),

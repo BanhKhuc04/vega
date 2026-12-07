@@ -20,6 +20,7 @@ import { Visitors } from './visitors';
 import { routeLocal } from './local';
 import { Locator } from './locate';
 import { Memory } from './memory';
+import { Mood } from './mood';
 import { PhonePush } from './phone';
 import { GoogleApi, GoogleAuth } from './google';
 import { piStatsReader } from './pistats';
@@ -94,7 +95,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const watering = new Watering({ registry, outdoor: cfg.plantsOutdoor, weather: w ? () => fetchWeather(w) : null, hold: (room, id, h) => bus.send(room, id, { hold_h: h }), log, now });
   const weekly = new Weekly({ store, notify: (s, label, speech) => assistant!.notify(s, label, speech), log, lang: cfg.lang, now });
   const ear = new Ear({ publish: (on) => bus.ear(on), notify: (s, label, speech) => assistant!.notify(s, label, speech), log, lang: cfg.lang });
-  const presence = new Presence({ sources: () => presenceSources(registry, locator.atHome, now()), publish: (home) => (bus.presence(home), ear.onPresence(home)), log, now });
+  const mood = new Mood({ on: cfg.mood, lang: cfg.lang, registry, publish: (s) => bus.mood(s), now }); // M26
+  const presence = new Presence({ sources: () => presenceSources(registry, locator.atHome, now()), publish: (home) => (bus.presence(home), ear.onPresence(home), mood.presence(home)), log, now });
   const visitors = new Visitors();
   const phone = cfg.phone ? new PhonePush({ config: cfg.phone, atHome: () => presence.home, log, ...(cfg.camera.seesDoor && { photo: () => vision.camera.capture() }) }) : null;
   if (phone) log(`[phone] alerts through ntfy at ${cfg.phone!.url}`);
@@ -162,7 +164,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const vision = { camera: cam.sim ? fileCamera(fileURLToPath(SAMPLE_PHOTO)) : httpCamera(cam.device, cam.url), frames: new FrameCache(120_000, opts.now) };
   const memory = new Memory(store, opts.now ?? Date.now);
   const lessons = new Lessons({ store, memory, config: cfg, chat: withAliases(opts.chat ?? httpChat, () => memory.aliases()), log, now }); // M25
-  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
+  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, mood, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
   const suggester = new Suggester({ store, registry, route: (text) => routeLocal(text, registry, { defaultRoom: cfg.defaultRoom }), notify: (s, label) => assistant!.notify(s, label), addRule: (r) => rules.rules.push(r), atHome: () => presence.home, lang: cfg.lang, log, now });
   /** One owner command: the answer to a rule suggestion card (M16), else the agent. Resolves with that answer, or null. */
   const handle = async (cmd: Command): Promise<string | null> => {
@@ -226,6 +228,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     }
     ear.republish(); // before the presence: a stale retained switch from an earlier run must not stay
     presence.republish(); // a reconnected broker may have lost the retained state
+    mood.republish();
     presence.check();
     autoTimer ??= setInterval(() => {
       rules.tick();
@@ -236,6 +239,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       void watering.tick();
       weekly.tick();
       void lessons.tick();
+      mood.tick();
       // M27: what the Pi's detector saw (only while the camera runs, unless SIGHT_EVERY_S is set on vega-vision)
       void vision.camera.seen?.().then((rows) => store.sawObjects(rows, 'camera'), () => {});
     }, 30_000);

@@ -49,6 +49,14 @@ const LEVELS = {
 const DEFAULT_LVL = { think: 'high', briefing: 'medium' };
 const FIXED = { alert: true, success: true };
 let level = 'normal';
+// M26: the brain's simulated mood tints the Idle orb and sets its rhythm; calm is the plain Idle look
+const MOOD = {
+  happy:   { col: MODES.success, look: { ring: 1.4, amp: .12, glow: 1.1 } },
+  worried: { col: LEVELS.medium, look: { ring: 2.4, freq: 3, amp: .13 } },
+  missing: { col: LEVELS.high,   look: { ring: .5, amp: .06, glow: .8 } }
+};
+let mood = 'calm';
+const lookOf = (m) => (m === 'idle' && MOOD[mood] ? { ...MODES.idle.look, ...MOOD[mood].look } : MODES[m].look);
 
 /* ---------------- WebGL scene ---------------- */
 const canvas = $('#gl');
@@ -284,7 +292,7 @@ function applyQuality(q) {
       renderer = null; composer = null;
     }
     if (!cssOrbLive) cssOrbLive = createCssOrb($('#app'), $('#callouts'));
-    cssOrbLive.setSpeed(MODES[mode] ? MODES[mode].look.ring : 1);
+    cssOrbLive.setSpeed(MODES[mode] ? lookOf(mode).ring : 1);
   }
   quality = q;
   $('#app').dataset.quality = q;
@@ -619,9 +627,18 @@ const INTRO = {
 const app = $('#app');
 
 function applyColour() {
-  const col = FIXED[mode] ? MODES[mode] : LEVELS[level];
+  const col = FIXED[mode] ? MODES[mode] : (mode === 'idle' && level === 'normal' && MOOD[mood]?.col) || LEVELS[level];
   app.style.setProperty('--accent', col.c);
   setPalette(col.pal);
+}
+function setMood(m) {
+  if (m === mood) return;
+  mood = m;
+  if (mode !== 'idle') return;
+  applyColour();
+  const look = lookOf('idle');
+  if (cssOrbLive) cssOrbLive.setSpeed(look.ring);
+  gsap.to(S, { ...look, duration: 2, ease: 'power2.out', overwrite: 'auto' });
 }
 function setLevel(l) { if (!LEVELS[l] || FIXED[mode]) return; level = l; applyColour(); }
 
@@ -635,9 +652,10 @@ function setMode(m, force) {
   applyColour();
   sfx.mode(m);
   scramble($('#status'), statusOverride || cfg.status, .5);
-  if (cssOrbLive) cssOrbLive.setSpeed(cfg.look.ring);
+  const look = lookOf(m);
+  if (cssOrbLive) cssOrbLive.setSpeed(look.ring);
   scramble(sub, cfg.sub.toUpperCase(), .6);
-  gsap.to(S, { ...cfg.look, duration: 1.1, ease: 'power3.out', overwrite: 'auto' });
+  gsap.to(S, { ...look, duration: 1.1, ease: 'power3.out', overwrite: 'auto' });
   placeOrb();
   clearTimers();
   collapseChart(true);
@@ -705,6 +723,7 @@ export const api = {
   getMode: () => mode,
   setLevel,
   getLevel: () => level,
+  setMood,
   setStatusOverride: (t) => { statusOverride = t || null; },
   setLog: (entries) => { LOG = entries && entries.length ? entries : DEFAULT_LOG; },
   // M7: the photo the brain just took ({ frame, objects, status }), or null for the painted demo desk

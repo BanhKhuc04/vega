@@ -32,6 +32,8 @@ export interface Config {
   ratePerMin: number;
   /** The AI may offer to remember a preference the owner stated (M9, always confirmed). MEMORY_SUGGEST=0 turns it off. */
   memorySuggest: boolean;
+  /** M26: the simulated mood; MOOD=off turns it off. */
+  mood: boolean;
   confirmTtlS: number;
   llmTimeoutMs: number;
   providers: Record<string, Provider>;
@@ -301,6 +303,7 @@ export function loadConfig(env: Env = process.env): Config {
     taskMaxUsd: num(env.TASK_MAX_USD, 0.02),
     ratePerMin: num(env.RATE_LIMIT_PER_MIN, 10, 1),
     memorySuggest: env.MEMORY_SUGGEST !== '0',
+    mood: env.MOOD !== 'off' && env.MOOD !== '0',
     confirmTtlS: num(env.CONFIRM_TTL_S, 30, 5),
     llmTimeoutMs: num(env.LLM_TIMEOUT_MS, 20_000, 1000),
     providers: provs,

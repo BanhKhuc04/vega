@@ -8,8 +8,9 @@
  * lock / sleep / shut down the PC through pc-agent (M14); v12 = `command.speaker`,
  * `system/sound`, `system/ear` and `core/state.events` (M12, M13 voice agent); v13 = kind `esp32`,
  * the plant waterer's and door lock's state fields, their `set` payloads and the device `event` topic (brief 0025);
- * v14 = the plant waterer's `hold_h`: no automatic watering for that many hours (M20, rain is coming).
+ * v14 = the plant waterer's `hold_h`: no automatic watering for that many hours (M20, rain is coming);
+ * v15 = the `mood` event: VEGAS's simulated mood, retained (M26).
  */
-export const CONTRACT_VERSION = 14;
+export const CONTRACT_VERSION = 15;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

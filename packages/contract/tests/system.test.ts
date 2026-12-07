@@ -10,6 +10,7 @@ describe('systemEvent', () => {
     expect(ok(systemEvent, { v: 1, type: 'next_event', title: 'lab report', detail: 'networks', at: '2026-11-18T09:30:00Z' })).toBe(true);
     expect(ok(systemEvent, { v: 1, type: 'co2_series', room: 'bedroom', values: [1, 2, 3] })).toBe(true);
     expect(ok(systemEvent, { v: 1, type: 'command_result', id: 'a', result: 'done' })).toBe(true);
+    expect(ok(systemEvent, { v: 1, type: 'mood', mood: 'worried', valence: -0.5, arousal: 0.7, reason: 'CO₂ 1250 ppm', ts: '2026-12-07T09:00:00Z' })).toBe(true);
   });
   it.each([
     ['unknown type', { v: 1, type: 'weather' }],
@@ -26,6 +27,8 @@ describe('systemEvent', () => {
     ['command_result local_ai false', { v: 1, type: 'command_result', id: 'a', result: 'x', local_ai: false }],
     ['llm_usage bad day', { v: 1, type: 'llm_usage', day: 'today', spent_usd: 0, budget_usd: 0.05, calls: 0, tokens_in: 0, tokens_out: 0 }],
     ['llm_usage negative spend', { v: 1, type: 'llm_usage', day: '2026-11-19', spent_usd: -1, budget_usd: 0.05, calls: 0, tokens_in: 0, tokens_out: 0 }],
+    ['mood unknown', { v: 1, type: 'mood', mood: 'angry', valence: 0, arousal: 0, reason: '', ts: '2026-12-07T09:00:00Z' }],
+    ['mood valence out of range', { v: 1, type: 'mood', mood: 'happy', valence: 2, arousal: 0, reason: '', ts: '2026-12-07T09:00:00Z' }],
     ['no version', { type: 'ci', repo: 'r', failed: 0 }],
   ])('rejects %s', (_n, v) => expect(ok(systemEvent, v)).toBe(false));
 });

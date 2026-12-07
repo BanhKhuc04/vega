@@ -42,6 +42,7 @@ export function emptySnapshot(kind: 'mock' | 'mqtt', primaryRoom = 'bedroom'): S
     camera: null,
     home: null,
     localAi: false,
+    mood: null,
   };
 }
 

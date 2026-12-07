@@ -3,7 +3,7 @@ import type { CoreStateMsg, DeviceEvent, DeviceKind, Risk } from './device';
 import { parseScene } from './scene';
 import type { SceneMessage } from './scene';
 import { netStats, piStats, presenceState, systemCommand, systemEvent } from './system';
-import type { SourceRef } from './system';
+import type { MoodName, SourceRef } from './system';
 import { CAMERA_STATE, CORE_STATE, SYSTEM_COMMAND, SYSTEM_NET, SYSTEM_PI, SYSTEM_PRESENCE, UI_SCENE, isEventsTopic, parseDeviceTopic } from './topics';
 
 /** One MQTT message, decoded and validated. */
@@ -17,6 +17,7 @@ export type Update =
   | { type: 'co2Series'; room: string; values: number[]; thresholdPpm: number; maxPpm: number }
   | { type: 'commandResult'; id: string; result: string; speak: string | null; sources: SourceRef[]; localAi: boolean }
   | { type: 'announce'; text: string; ts: number }
+  | { type: 'mood'; mood: MoodName; valence: number; arousal: number; reason: string; ts: number }
   | { type: 'llmUsage'; day: string; spentUsd: number; budgetUsd: number; calls: number; tokensIn: number; tokensOut: number }
   | { type: 'core'; state: CoreStateMsg['state']; mic: NonNullable<CoreStateMsg['mic']> | null; events: boolean | null }
   | { type: 'voiceCommand'; id: string; text: string }
@@ -72,6 +73,8 @@ export function parseMessage(topic: string, payload: string, now: number = Date.
           return { type: 'commandResult', id: e.id, result: e.result, speak: e.speak ?? null, sources: e.sources ?? [], localAi: e.local_ai === true };
         case 'announce':
           return { type: 'announce', text: e.text, ts: t(e.ts, now) };
+        case 'mood':
+          return { type: 'mood', mood: e.mood, valence: e.valence, arousal: e.arousal, reason: e.reason, ts: t(e.ts, now) };
         case 'llm_usage':
           return { type: 'llmUsage', day: e.day, spentUsd: e.spent_usd, budgetUsd: e.budget_usd, calls: e.calls, tokensIn: e.tokens_in, tokensOut: e.tokens_out };
       }

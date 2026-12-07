@@ -7,6 +7,8 @@ export interface HudApi {
   getMode(): string;
   setLevel(level: string): void;
   getLevel(): string;
+  /** M26: tints the Idle orb and sets its rhythm. */
+  setMood(mood: string): void;
   setStatusOverride(text: string | null): void;
   setLog(entries: [string, string][] | null): void;
   setVision(photo: Parameters<import('./scene/render').Hooks['setVision']>[0]): void;
