@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-07 |
-| **Trạng thái** | Đã duyệt (2026-12-07). T1 xong phần trên PC: ba file ONNX và số tốc độ (mục 3). Còn đo trên Pi 4 và đo độ chính xác trên ảnh thật. T2 xong trên PC (mục 4). Model đăng ở release `embed-v1`, Dockerfile tải và kiểm SHA-256 lúc build |
+| **Trạng thái** | Đã duyệt (2026-12-07). T1 xong phần trên PC: ba file ONNX và số tốc độ (mục 3). Còn đo trên Pi 4 và đo độ chính xác trên ảnh thật. T2, T3 xong trên PC (mục 4). Model đăng ở release `embed-v1`, Dockerfile tải và kiểm SHA-256 lúc build. Còn T4 (Pi và ảnh thật) |
 | **Dựa trên** | 0028 (M27, câu trả lời mục 7 ngày 2026-12-07: so ảnh mẫu bằng model ONNX trên Pi, ảnh dạy được gửi cloud), 0011 (L9 model cố định lúc build, L10 hai lõi), 0010 (M7, `LLM_VISION`), 0002 D8 (camera chỉ chạy khi có người xem hoặc hỏi) |
 | **Sửa** | Không sửa quyết định cũ. `SIGHT_EVERY_S` vẫn tắt |
 | **Nhánh** | `docs/brief-0029-m27b`, từ `main` sau khi `feat/m27-eyes` vào `main` |
@@ -116,6 +116,22 @@ Bài học cho T3: ảnh dạy phải chụp **ở khoảng cách camera thườ
 lúc dạy và lúc nhận. `desk.jpg` là ảnh vẽ, nên YOLOX không thấy vật nào trong đó. Số đo thật phải chờ T4.
 
 Thời gian một khung trên PC: 353 ms khi có ô 3×3 (9 vùng ảnh). Trên Pi 4 chắc chắn chậm hơn nhiều. Đây là rủi ro 1, đo ở T4.
+
+### Kết quả T3 (2026-12-07)
+
+Console, tab Memory, mục Teach objects (ảnh: `docs/screenshots/m27b/teach-objects.png`):
+
+| Cột hoặc nút | Lấy từ đâu |
+|---|---|
+| Seen as | Loại cha mà `vega-vision` suy ra (`GET /teach`). Chủ dự án chọn chỉ hiển thị, không cho chọn tay (2026-12-07). "none (whole frame)" là tìm theo ô 3×3 |
+| Used | Số ảnh dạy mà matcher dùng được |
+| Unclear | Ảnh mà `LLM_VISION` thấy thiếu vật, mờ hoặc tối (`<time>.unclear` cạnh ảnh, có lý do). Matcher bỏ qua các ảnh này. Chi phí ghi với task `teach-check`, không trừ vào số lần nhìn mỗi ngày của camera |
+| Delete unclear | `POST /api/vision/delete {label, unclear: true}` |
+| Delete | Xoá vật và mọi ảnh dạy, ảnh kiểm của nó (có hỏi lại) |
+| Learn again | `POST /api/vision/reload` |
+
+Sau mỗi ảnh dạy: kiểm bằng `LLM_VISION` (nếu có model và còn ngân sách), rồi `vega-vision` học lại. Console nhắc chụp ở khoảng cách
+camera thường thấy vật (bài học của T2). E2e `dashboard/e2e/m27b.spec.ts` chạy bộ não thật với database trên đĩa và một `vega-vision` giả.
 
 ## 5. Không làm
 

@@ -33,7 +33,8 @@ import { clip, fold, wrapExternal } from './text';
 import type { SourceRef } from '@vega/contract';
 import { NO_HISTORY, PHYSICAL, WRITE, chipLabel, parseToolCall, toolSpecs } from './tools';
 import type { ToolCall, ToolName } from './tools';
-import { parseSeen, visionMessages } from './vision';
+import { parseSeen, parseTeachCheck, teachCheckMessages, visionMessages } from './vision';
+import type { TeachCheck } from './vision';
 import { homeState } from './home';
 import type { Camera, FrameCache } from './vision';
 
@@ -869,6 +870,26 @@ export class Agent {
         run.screen = this.deps.assistant.startFocus(minutes);
         return { ok: true, text: L(run.lang, `Bắt đầu tập trung ${minutes} phút. Thông báo sẽ chờ tới khi hết giờ.`, `Focus for ${minutes} min. Notifications wait until it ends.`) };
       }
+    }
+  }
+
+  /**
+   * Brief 0029: asks the vision model whether a teach photo shows the object clearly (the owner allowed teach photos to go
+   * to the cloud, 0028 section 7). null when it could not ask: no vision model, the day's budget spent, offline, bad answer.
+   */
+  async checkTeachPhoto(jpeg: Buffer, label: string): Promise<TeachCheck | null> {
+    const { config, store } = this.deps;
+    if (!config.tasks.vision || store.spentUsd(dayOf(this.now())) >= config.budgetUsdDay) return null;
+    const provider = config.providers[config.tasks.vision]!;
+    try {
+      const res = await this.chat(provider, { messages: teachCheckMessages(jpeg, label) }, { timeoutMs: config.llmTimeoutMs });
+      // its own task name: these calls must not use up the camera's daily photos (CAMERA_MAX_DAY counts 'vision')
+      store.logUsage({ ts: this.now(), commandId: `teach-${dayOf(this.now())}`, task: 'teach-check', provider: provider.name, model: provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(provider, res.usage) });
+      this.publishUsage();
+      return parseTeachCheck(res.message.content);
+    } catch (e) {
+      this.log(`[vision] teach photo not checked: ${(e as Error).message}`);
+      return null;
     }
   }
 

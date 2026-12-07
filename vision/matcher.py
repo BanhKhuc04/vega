@@ -88,7 +88,10 @@ class Matcher:
         try:
             for label in sorted(os.listdir(root)) if os.path.isdir(root) else []:
                 folder = os.path.join(root, label)
-                imgs = [cv2.imdecode(np.fromfile(os.path.join(folder, f), np.uint8), cv2.IMREAD_REDUCED_COLOR_2) for f in sorted(os.listdir(folder)) if f.endswith(".jpg")]
+                files = set(os.listdir(folder))
+                # <time>.unclear: the vision model found the object missing or unclear on that photo (brief 0029 T3)
+                names = sorted(f for f in files if f.endswith(".jpg") and f[:-4] + ".unclear" not in files)
+                imgs = [cv2.imdecode(np.fromfile(os.path.join(folder, f), np.uint8), cv2.IMREAD_REDUCED_COLOR_2) for f in names]
                 imgs = [i for i in imgs if i is not None]
                 found = [(img, self.detect(img)) for img in imgs]
                 kinds = Counter(max(objs, key=lambda o: o["box"][2] * o["box"][3])["label"] for _, objs in found if objs)

@@ -16,7 +16,8 @@ import type { Device, Registry } from './registry';
 import { dayOf } from './store';
 import type { Visitors } from './visitors';
 import { habits } from './home';
-import { SETS, safeLabel, savePhoto, setCounts } from './vision-set';
+import { SETS, deletePhotos, markUnclear, safeLabel, savePhoto, setCounts } from './vision-set';
+import type { TeachCheck, TeachStatus } from './vision';
 import type { VisionSetName } from './vision-set';
 import type { Store } from './store';
 
@@ -33,7 +34,15 @@ export interface ApiDeps {
   /** Guest mode (M21): the Console shows it; the button sends "có khách" / "hết khách" through `command`. */
   visitors?: Visitors | null;
   /** M27: photos the owner takes to teach and test object recognition; null = off (no camera, or an in-memory database). */
-  visionSet?: { dir: string; capture(): Promise<Buffer>; reload?(): Promise<void> } | null;
+  visionSet?: {
+    dir: string;
+    capture(): Promise<Buffer>;
+    reload?(): Promise<void>;
+    /** Brief 0029: what vega-vision learned (null: no embedding model). */
+    teach?(): Promise<TeachStatus | null>;
+    /** Brief 0029: the vision model's verdict on a teach photo (null: not asked). */
+    check?(jpeg: Buffer, label: string): Promise<TeachCheck | null>;
+  } | null;
   /** Runs a command as the owner (the Console's two actions: cancel a reminder, switch a device) and returns the answer. */
   command(text: string): Promise<{ id: string; answer: string }>;
   now?: () => number;
@@ -166,9 +175,28 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         d.store.hideHabit(key, now);
         json(res, 200, { ok: true });
       });
-    case 'GET /api/vision/set':
-      if (!d.visionSet) return json(res, 200, null); // not a failure: the Console then says it needs the camera and a database
-      return json(res, 200, setCounts(d.visionSet.dir));
+    case 'GET /api/vision/set': {
+      const vs = d.visionSet;
+      if (!vs) return json(res, 200, null); // not a failure: the Console then says it needs the camera and a database
+      // brief 0029: what vega-vision learned; it may be down or without the model, the counts still show
+      return void (vs.teach?.() ?? Promise.resolve(null)).catch(() => null).then((learned) => json(res, 200, { ...setCounts(vs.dir), learned }));
+    }
+    case 'POST /api/vision/delete':
+      return void readJson(req).then((body) => {
+        const vs = d.visionSet;
+        if (!vs) return json(res, 503, { error: 'off' });
+        const b = (body ?? {}) as { label?: unknown; unclear?: unknown };
+        const label = safeLabel(b.label);
+        if (!label) return json(res, 400, { error: 'label: 1-40 letters, digits, spaces, - or _' });
+        const n = deletePhotos(vs.dir, label, b.unclear === true);
+        void vs.reload?.().catch(() => {});
+        json(res, 200, { label, deleted: n });
+      });
+    case 'POST /api/vision/reload': {
+      const vs = d.visionSet;
+      if (!vs?.reload) return json(res, 503, { error: 'off' });
+      return void vs.reload().then(() => json(res, 202, { ok: true }), () => json(res, 503, { error: 'vega-vision has no embedding model or does not answer' }));
+    }
     case 'POST /api/vision/photo':
       return void readJson(req).then(async (body) => {
         const vs = d.visionSet;
@@ -177,13 +205,20 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         const label = safeLabel(b.label);
         if (!label) return json(res, 400, { error: 'label: 1-40 letters, digits, spaces, - or _' });
         if (!(SETS as readonly unknown[]).includes(b.set)) return json(res, 400, { error: `set must be ${SETS.join(' or ')}` });
+        let jpeg: Buffer;
         try {
-          json(res, 200, { label, n: savePhoto(vs.dir, b.set as VisionSetName, label, await vs.capture(), now) });
-          // brief 0029: vega-vision learns the new teach photo; without the embedding model it answers 503, nothing to do
-          if (b.set === 'teach') void vs.reload?.().catch(() => {});
+          jpeg = await vs.capture();
         } catch {
-          json(res, 503, { error: 'the camera did not answer' });
+          return json(res, 503, { error: 'the camera did not answer' });
         }
+        json(res, 200, { label, n: savePhoto(vs.dir, b.set as VisionSetName, label, jpeg, now) });
+        if (b.set !== 'teach') return;
+        // brief 0029: the vision model may mark it unclear first, then vega-vision learns it (503 without the model: nothing to do)
+        void (vs.check?.(jpeg, label) ?? Promise.resolve(null))
+          .then((v) => v && !v.ok && markUnclear(vs.dir, label, now, v.why || 'unclear'))
+          .catch(() => {})
+          .then(() => vs.reload?.())
+          .catch(() => {});
       });
     case 'GET /api/memory': {
       const sent = d.store.memorySent();

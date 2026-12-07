@@ -120,7 +120,8 @@ function doorEvent(e: DoorEvent): string {
   }
 }
 interface Habit { key: string; text: string; at: string; days: number }
-interface VisionSet { teach: Record<string, number>; test: Record<string, number> }
+interface Learned { learning: boolean; objects: { label: string; parent: string | null; photos: number; used: number }[] }
+interface VisionSet { teach: Record<string, number>; test: Record<string, number>; unclear?: Record<string, number>; learned?: Learned | null }
 interface CommandRow { id: string; ts: number; text: string; origin: string; path: string; answer: string; tools: string[]; llmCalls: number }
 interface Costs { budgetUsd: number; rows: { day: string; task: string; usd: number; calls: number }[] }
 interface Access { google: string[] | null; github: string[] | null; ai: Record<string, string | null>; speechToText: string | null; webSearch: boolean; cameraLastUsed: number | null; phone: { device: string; updated: number } | null }
@@ -300,13 +301,46 @@ const R: Record<Tab, () => Promise<Node[]>> = {
     const testBtn = el('button', { type: 'button' }, 'Photo to test');
     testBtn.addEventListener('click', () => snap('test', testBtn));
     const names = vset ? [...new Set([...Object.keys(vset.teach), ...Object.keys(vset.test)])].sort() : [];
+    // brief 0029 T3: what vega-vision learned of each object, and the photos the vision model found unclear
+    const learned = vset?.learned ?? null;
+    const post = (path: string, body: object, btn: HTMLButtonElement, done: (r: { deleted?: number }) => string) => {
+      btn.disabled = true;
+      api<{ deleted?: number }>(path, { method: 'POST', body: JSON.stringify(body) })
+        .then((r) => show(done(r), true), (e: Error) => show(e.message))
+        .finally(() => void render());
+    };
+    const rows = names.map((n) => {
+      const o = learned?.objects.find((x) => x.label === n);
+      const unclear = vset!.unclear?.[n] ?? 0;
+      const kind = !learned ? '–' : learned.learning ? 'learning…' : !o ? 'not learned' : (o.parent ?? 'none (whole frame)');
+      const buttons = el('span', {});
+      if (unclear) {
+        const b = el('button', { type: 'button' }, 'Delete unclear');
+        b.addEventListener('click', () => post('/api/vision/delete', { label: n, unclear: true }, b, (r) => `${n}: ${r.deleted ?? 0} unclear photo(s) deleted.`));
+        buttons.append(b, ' ');
+      }
+      const del = el('button', { type: 'button' }, 'Delete');
+      del.addEventListener('click', () => {
+        if (!confirm(`Delete ${n} and all its photos?`)) return;
+        post('/api/vision/delete', { label: n }, del, (r) => `${n}: ${r.deleted ?? 0} photo(s) deleted.`);
+      });
+      buttons.append(del);
+      return [n, kind, String(vset!.teach[n] ?? 0), o ? String(o.used) : '–', String(unclear), String(vset!.test[n] ?? 0), buttons];
+    });
+    const relearn = el('button', { type: 'button' }, 'Learn again');
+    relearn.addEventListener('click', () => post('/api/vision/reload', {}, relearn, () => 'Learning the teach photos again.'));
     hab.push(
       el('h2', {}, 'Teach objects'),
       vset
-        ? el('p', {}, label, ' ', teachBtn, ' ', testBtn)
+        ? el('p', {}, label, ' ', teachBtn, ' ', testBtn, ...(learned ? [' ', relearn] : []))
         : el('p', { class: 'note' }, 'Needs the camera and the brain\'s database on disk.'),
-      names.length ? table(['Object', 'To teach', 'To test'], names.map((n) => [n, String(vset!.teach[n] ?? 0), String(vset!.test[n] ?? 0)]), [1, 2]) : el('span'),
-      el('p', { class: 'note' }, 'Put the object in front of the camera; take 30-50 photos to teach and about 10 others to test, from different sides and lights. Photos stay on the Pi in vision-set/ next to the database; nothing else from the camera is kept.'),
+      names.length ? table(['Object', 'Seen as', 'To teach', 'Used', 'Unclear', 'To test', ''], rows, [2, 3, 4, 5]) : el('span'),
+      vset && !learned ? el('p', { class: 'note' }, 'vega-vision is not recognising taught objects yet (no embedding model, or it does not answer).') : el('span'),
+      el(
+        'p',
+        { class: 'note' },
+        'Put the object where the camera usually sees it and take the photos from that distance, not close up: the detector must call it the same kind as in everyday frames ("Seen as"). Take 30-50 photos to teach and about 10 others to test, from different sides and lights. Teach photos are checked by the vision model; "Unclear" ones are not learned. Photos stay on the Pi in vision-set/ next to the database; nothing else from the camera is kept.',
+      ),
     );
     if (!list.length) return [el('p', { class: 'note' }, 'VEGAS remembers nothing yet. Say "nhớ là tôi dậy lúc 6 giờ" to teach it.'), ...hab];
     return [

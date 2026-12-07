@@ -69,6 +69,12 @@ class Learn(unittest.TestCase):
         clock.t = 1.0
         self.assertEqual(m.relabel(image(GREEN, 90, 90), []), [])
 
+    def test_unclear_photos_are_skipped(self):
+        save(self.dir, "Cốc đỏ", image(RED), 3)
+        open(os.path.join(self.dir, "teach", "Cốc đỏ", "1.unclear"), "w").write("blurred")
+        m = Matcher(lambda img: [CUP], mean_colour, self.dir)
+        self.assertEqual(m.learn()[0]["photos"], 2)
+
     def test_too_few_photos_of_a_kind_means_no_parent(self):
         save(self.dir, "Ví", image(RED), 3)
         calls = iter([[CUP], [], []])

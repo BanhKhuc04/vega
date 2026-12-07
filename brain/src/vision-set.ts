@@ -3,7 +3,7 @@
  * photo stays in memory only (M7); these are kept on the Pi in `<set>/<label>/<time>.jpg` until the owner deletes them,
  * read-only by vega-vision, which learns the teach photos (brief 0029), and copied by the owner to the PC for `vision/eval.py`.
  */
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const SETS = ['teach', 'test'] as const;
@@ -23,9 +23,42 @@ export function savePhoto(dir: string, set: VisionSetName, label: string, jpeg: 
   return readdirSync(folder).filter((f) => f.endsWith('.jpg')).length;
 }
 
-/** How many photos of each label in each set. */
-export function setCounts(dir: string): Record<VisionSetName, Record<string, number>> {
-  const out = { teach: {}, test: {} } as Record<VisionSetName, Record<string, number>>;
+/**
+ * Brief 0029: the vision model found the object missing or unclear on a teach photo. `<time>.unclear` next to the photo holds
+ * the reason; vega-vision skips such photos and the Console offers to delete them.
+ */
+export function markUnclear(dir: string, label: string, ts: number, why: string): void {
+  const folder = join(dir, 'teach', label);
+  if (existsSync(join(folder, `${ts}.jpg`))) writeFileSync(join(folder, `${ts}.unclear`), why.slice(0, 200));
+}
+
+/** Delete an object's photos: all of them in both sets, or only its unclear teach photos. Returns how many photos went. */
+export function deletePhotos(dir: string, label: string, onlyUnclear = false): number {
+  let n = 0;
+  for (const set of SETS) {
+    const folder = join(dir, set, label);
+    if (!existsSync(folder)) continue;
+    const files = readdirSync(folder);
+    if (!onlyUnclear) {
+      n += files.filter((f) => f.endsWith('.jpg')).length;
+      rmSync(folder, { recursive: true, force: true });
+      continue;
+    }
+    for (const f of files.filter((f) => f.endsWith('.unclear'))) {
+      const jpg = join(folder, f.replace(/\.unclear$/, '.jpg'));
+      if (existsSync(jpg)) {
+        rmSync(jpg);
+        n++;
+      }
+      rmSync(join(folder, f));
+    }
+  }
+  return n;
+}
+
+/** How many photos of each label in each set, and how many teach photos are unclear. */
+export function setCounts(dir: string): Record<VisionSetName | 'unclear', Record<string, number>> {
+  const out = { teach: {}, test: {}, unclear: {} } as Record<VisionSetName | 'unclear', Record<string, number>>;
   for (const set of SETS) {
     let labels: string[];
     try {
@@ -33,7 +66,11 @@ export function setCounts(dir: string): Record<VisionSetName, Record<string, num
     } catch {
       continue; // nothing taken yet
     }
-    for (const l of labels) out[set][l] = readdirSync(join(dir, set, l)).filter((f) => f.endsWith('.jpg')).length;
+    for (const l of labels) {
+      const files = readdirSync(join(dir, set, l));
+      out[set][l] = files.filter((f) => f.endsWith('.jpg')).length;
+      if (set === 'teach') out.unclear[l] = files.filter((f) => f.endsWith('.unclear')).length;
+    }
   }
   return out;
 }
