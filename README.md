@@ -8,13 +8,14 @@ Trợ lý cá nhân chạy 24/7 trên hai Raspberry Pi, có màn hình FUI ở b
 
 | Phần | Máy | Làm gì | Hiện tại |
 |---|---|---|---|
-| **Bộ não** | Pi 4 | MQTT, `vega-brain`, giọng nói, camera, dashboard, trí nhớ | Tạm để yên, chỉ sửa lỗi (mốc M) |
-| **Hạ tầng** | Pi 3 | Gác Pi 4, ntfy; sắp tới: trạm điều hành, DNS, cổng Zigbee và Bluetooth, tai vệ tinh | Đang phát triển (mốc P3.x) |
+| **Bộ não** | Pi 4 | MQTT, `vega-brain`, giọng nói, camera, dashboard, trí nhớ | Mốc M0 đến M27 đã merge, CI xanh; nhiều mốc chưa chạy trên phần cứng thật |
+| **Hạ tầng** | Pi 3 | Gác Pi 4, ntfy; sắp tới: trạm điều hành, DNS, cổng Zigbee và Bluetooth, tai vệ tinh | P3.1 đến P3.4 code xong và đã merge, chưa nghiệm thu trên Pi 3 thật |
 
-Phần dưới đây là ghi chú gốc của M1. Bản này là **M1 · Bộ não v1**
-(trên nền **M0 · Nền móng**): `vega-brain` nhận lệnh từ thanh lệnh, hiểu lệnh (cục bộ trước, AI sau), gọi tool thiết bị và điều
-khiển màn hình qua `vega/ui/scene`. Chưa có giọng nói, Telegram, Google, GitHub, phần cứng thật
-(xem `docs/decisions/0002-vega-product-plan-1.0.md`, `0004-m1-brain.md`).
+Hiện tại (2026-12-07): mọi mốc tới **M27** đã merge vào `main` và qua CI: bộ não hiểu lệnh cục bộ trước, AI sau; giọng nói (nghe,
+đọc to bằng giọng nữ HoaiMy, "Hey Vegas"), camera và YOLO, trí nhớ, Google, GitHub, Console trên điện thoại, thông báo ntfy, Zigbee
+và luật, ESP32. Phần Pi 3 (P3.1 đến P3.4) code xong. Phần lớn mới qua CI và thử trên PC, **chưa nghiệm thu trên phần cứng thật**
+(Pi, mic, USB Zigbee, ESP32). Lộ trình và lý do từng bước: `docs/decisions/` (0002 phương án 1.0, 0012, 0016, 0026–0028 lộ trình sau).
+Các mục bên dưới viết theo từng mốc, mốc nào thêm gì.
 
 > Chữ trên giao diện giữ tiếng Anh như template; tài liệu và ghi chú dự án bằng tiếng Việt.
 
@@ -143,10 +144,12 @@ Câu hỏi nghiên cứu được gửi tới Tavily và nhà cung cấp AI. N�
 
 ### Giọng nói dùng được ở mọi nơi (M5)
 
-**Đọc to** bằng [Piper](https://github.com/OHF-Voice/piper1-gpl) trong container `vega-voice` trên Pi: giọng tiếng Việt
-`vi_VN-vais1000-medium`, tiếng Anh `en_US-lessac-medium`, chạy offline, không gửi gì ra ngoài. Dashboard xin
-`GET /voice/tts?text=…&lang=vi|en` trên chính địa chỉ của trang (nginx chuyển vào `vega-voice`). Không có `vega-voice` thì quay về
-giọng của trình duyệt. Muốn có Piper trên PC dev:
+**Đọc to** (brief 0030) bằng giọng nữ `vi-VN-HoaiMyNeural` qua `edge-tts` trong container `vega-voice` trên Pi: không key, không
+tài khoản, chỉ chữ của câu trả lời được gửi đi. Lỗi hay quá 10 giây thì [Piper](https://github.com/OHF-Voice/piper1-gpl) đọc offline
+(`vi_VN-vais1000-medium`, tiếng Anh `en_US-lessac-medium`); `VOICE_ENGINE=piper` để chỉ dùng Piper. Dashboard xin
+`GET /voice/tts?text=…&lang=vi|en` trên chính địa chỉ của trang; nginx chuyển vào **bộ não**, bộ não đọc bằng Azure Speech nếu
+`brain.env` có `AZURE_SPEECH_KEY` (tuỳ chọn, xem `infra/pi/brain.env.example`), không thì hỏi `vega-voice` (`VOICE_TTS_URL`, trên Pi
+là `http://vega-voice:5002`). Không có cả hai thì quay về giọng của trình duyệt. Muốn có giọng này trên PC dev:
 
 ```bash
 docker build -f voice/Dockerfile -t vega-voice . && docker run -d -p 127.0.0.1:5002:5002 vega-voice
@@ -390,11 +393,11 @@ npm run compare                                # ảnh cạnh nhau với templat
 - `docs/security.md`: bảo mật lệnh (ai được ra lệnh, xác nhận, giới hạn tần suất, prompt injection)
 - `docs/pi-setup.md`: cài Pi
 - `docs/decisions/0002-vega-product-plan-1.0.md`: phương án sản phẩm 1.0 (9 mốc)
-- `docs/decisions/0016-two-tracks-pi3-pi4.md`: chia hai phần, Pi 4 (bộ não) và Pi 3 (hạ tầng), các mốc P3.x (bản nháp)
+- `docs/decisions/0016-two-tracks-pi3-pi4.md`: chia hai phần, Pi 4 (bộ não) và Pi 3 (hạ tầng), các mốc P3.x
 - `docs/decisions/0015-m9-memory-private.md`: brief M9 (trí nhớ, mức bí mật, bí danh khi gửi AI)
 - `docs/decisions/0014-pi3-watch-m10.md`: brief M10 (Pi 3 làm người gác, thông báo điện thoại qua ntfy)
 - `docs/decisions/0013-m8-phone-console-ops.md`: brief M8 (backup, giám sát, Console, Locate, PWA)
-- `docs/decisions/0012-roadmap-m9-m16.md`: lộ trình sau 1.0 (bản nháp)
+- `docs/decisions/0012-roadmap-m9-m16.md`: lộ trình sau 1.0 (M9–M16)
 - `docs/decisions/0011-m7.1-live-vision.md`: brief M7.1 (camera trực tiếp, YOLO trên Pi)
 - `docs/decisions/0010-m7-vision.md`: brief M7 (camera)
 - `docs/decisions/0009-m5.2-wake-word.md`: brief M5.2 ("Hey Vegas")

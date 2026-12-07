@@ -43,7 +43,7 @@ TTS_USD_PER_MCHARS=0           # F0 miễn phí; gói S0 xem trang giá Azure
 | Việc | Xong khi |
 |---|---|
 | **T1 · Bộ não** | `brain/src/tts.ts`: gọi Azure (SSML, `riff-24khz-16bit-mono-pcm`), đệm, đếm ký tự, chuyển Piper khi lỗi. Route `/voice/tts` trên server voice. Config và cảnh báo như STT. Test với fetch giả |
-| **T2 · Pi** | nginx `/voice/tts` → bộ não; `brain.env` ví dụ; README mục giọng nói; e2e vẫn xanh |
+| **T2 · Pi** (xong 2026-12-07) | nginx `/voice/tts` → bộ não; `brain.env` ví dụ; README mục giọng nói; e2e vẫn xanh |
 | **T3 · Nghe thử** | Chủ nhà nghe 5 câu trên PC (`npm run vega`) và trên màn Pi, so với Piper |
 
 ## 4. Rủi ro
@@ -53,6 +53,10 @@ TTS_USD_PER_MCHARS=0           # F0 miễn phí; gói S0 xem trang giá Azure
 3. Giá Azure có thể đổi: giá nằm trong `.env`, không cứng trong code.
 
 ## 5. Câu hỏi cho chủ dự án
+
+*Cập nhật 2026-12-07:* N0 (`edge-tts` HoaiMy trong `vega-voice`, không key) đã cho giọng nữ HoaiMy, nên hai câu dưới đây giờ
+là **tuỳ chọn**: chỉ cần khi muốn Azure chính thức (có SLA, đếm ký tự, vào sổ chi phí) chạy trước `vega-voice`. Không trả lời thì
+VEGAS vẫn đọc bằng HoaiMy qua edge-tts, Piper dự phòng.
 
 1. Duyệt Azure `vi-VN-HoaiMyNeural`? Bạn có thể nghe thử trước ở trang Voice Gallery của Azure Speech Studio.
 2. Tạo tài nguyên Azure Speech gói F0 (miễn phí) vùng Southeast Asia và đặt key vào `.env` (tôi không tạo tài khoản hay nhập key thay bạn).

@@ -41,7 +41,7 @@ report() {
 
 fail() {
   echo "backup failed: $1" >&2
-  report false 0 false "$(printf '%s' "$1" | tr -d '"\\' | cut -c1-180)"
+  report false 0 false "$(printf '%s' "$1" | tr -d '\\"' | cut -c1-180)"
   exit 1
 }
 
@@ -83,6 +83,7 @@ mv "$OUT.part" "$OUT"
 BYTES="$(wc -c <"$OUT" | tr -d ' ')"
 
 # 4. keep the newest KEEP copies
+# shellcheck disable=SC2012 # our own names (vega-<date>-<time>), no spaces or newlines; ls -t sorts by time portably
 ls -1t "$BACKUP_DIR"/vega-*.tar.gz.age 2>/dev/null | tail -n +"$((KEEP + 1))" | while IFS= read -r old; do rm -f "$old"; done
 
 # 5. one copy off the Pi
