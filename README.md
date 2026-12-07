@@ -123,8 +123,11 @@ Gõ hoặc nói `nghiên cứu …`, `tìm hiểu …`, `so sánh …`, `researc
 2. tìm trên web bằng Tavily, giữ tối đa 8 trang (tối đa 2 trang mỗi website);
 3. nhờ AI viết câu trả lời ngắn kèm trích dẫn `[1] [2] [3]`.
 
-Màn **Research** hiện từng bước. Câu so sánh có thêm bảng. Trong khung chat, mỗi nguồn là một link mở ở tab mới. VEGAS chỉ đọc to phần
-tóm tắt.
+Màn **Research** hiện từng bước. Câu so sánh có thêm bảng. Trong khung chat, mỗi trang đã đọc (kể cả trang AI không trích dẫn) là
+một link mở ở tab mới. VEGAS chỉ đọc to phần tóm tắt.
+
+- **Tìm kiếm:** gõ `tìm kiếm …`, `search …` (hoặc `/search …`) để có ngay danh sách tối đa 8 trang, mỗi trang một dòng
+  `[n] Tiêu đề — đoạn trích` kèm link. Một lượt tìm web, không gọi AI, không tốn ngân sách AI. Chữ `tìm …` một mình vẫn là tìm điện thoại.
 
 - **Trích dẫn kiểm tra được:** số trích dẫn không có thật bị xoá, URL do AI tự viết bị xoá, link luôn lấy từ kết quả tìm. Dưới 3
   website thì câu trả lời ghi rõ "chỉ tìm được N nguồn".
