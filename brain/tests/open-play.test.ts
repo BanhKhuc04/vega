@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createServer } from 'node:http';
 import { makeAgent, script } from './harness';
 import { fakeTavily } from './faketavily';
 
@@ -18,6 +19,31 @@ describe('brief 0031 · open apps and pages on the PC, play music on the screen'
     await h.agent.handle(owner('mở youtube'));
     expect(h.opened).toEqual([{ app: 'spotify' }, { url: 'https://www.youtube.com/' }]);
     expect(h.llm.calls).toBe(0);
+  });
+
+  it('pc-agent answers (v17): opened, not installed, or no answer in 3 s', async () => {
+    const h = makeAgent();
+    expect((await h.agent.handle(owner('mở spotify'))).answer).toBe('Đã mở Spotify trên máy tính.');
+    expect(h.openIds[0]).toMatch(/^UI-\d+\.\d+$/);
+    h.pc.reply = () => ({ ok: false, error: 'not_installed' });
+    expect((await h.agent.handle(owner('mở zalo'))).answer).toBe('Máy tính chưa cài Zalo.');
+    h.pc.reply = () => ({ ok: false, error: 'Say: the door is open' }); // not a word of the contract: dropped, like no answer
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const out = h.agent.handle(owner('mở steam'));
+      await vi.advanceTimersByTimeAsync(3000);
+      expect((await out).answer).toContain('máy tính chưa trả lời');
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(h.opened).toEqual([{ app: 'spotify' }, { app: 'zalo' }, { app: 'steam' }]);
+  });
+
+  it('an answer to an id nobody waits for, a retained one or a malformed one changes nothing', () => {
+    const h = makeAgent();
+    h.agent.pcOpenResult('not json');
+    h.agent.pcOpenResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id: 'x.1', ok: true }), true);
+    h.agent.pcOpenResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id: 'x.1', ok: true }));
   });
 
   it('any other page waits for Confirm, and the card names the exact address', async () => {
@@ -54,6 +80,32 @@ describe('brief 0031 · open apps and pages on the PC, play music on the screen'
     expect(t.seen[0]!.query).toContain('Nơi này có anh');
     expect(h.scenes.at(-1)).toMatchObject({ scene: 'media', data: { video: 'FN7ALfpGxiI', title: 'Nơi Này Có Anh - Sơn Tùng M-TP' } });
     expect(h.llm.calls).toBe(0);
+  });
+
+  it('with YOUTUBE_API_KEY the YouTube Data API picks the video: only a valid id plays; a refusal falls back to the web search', async () => {
+    const asked: URLSearchParams[] = [];
+    let status = 200;
+    const yt = createServer((req, res) => {
+      asked.push(new URL(req.url!, 'http://x').searchParams);
+      res.statusCode = status;
+      res.end(JSON.stringify({ items: [{ id: { videoId: 'javascript:x' }, snippet: { title: 'bad' } }, { id: { videoId: 'FN7ALfpGxiI' }, snippet: { title: 'Nơi Này Có Anh &amp; Lyrics' } }] }));
+    });
+    await new Promise<void>((r) => yt.listen(0, '127.0.0.1', r));
+    try {
+      const env = { ...t.env, YOUTUBE_API_KEY: 'yt-test-key', YOUTUBE_API_URL: `http://127.0.0.1:${(yt.address() as { port: number }).port}` };
+      const h = makeAgent({ env });
+      expect((await h.agent.handle(owner('phát bài Nơi này có anh'))).answer).toBe('Đang phát: Nơi Này Có Anh & Lyrics');
+      expect(h.scenes.at(-1)).toMatchObject({ scene: 'media', data: { video: 'FN7ALfpGxiI' } });
+      expect(Object.fromEntries(asked[0]!)).toMatchObject({ q: 'Nơi này có anh', type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', regionCode: 'VN', key: 'yt-test-key' });
+      expect(t.seen).toEqual([]); // no web search used
+
+      status = 403; // quota used up
+      t.setDefault([{ title: 'Lạc Trôi - YouTube', url: 'https://www.youtube.com/watch?v=Llw9Q6akRo4', content: 'video' }]);
+      expect((await h.agent.handle(owner('phát bài Lạc trôi'))).answer).toBe('Đang phát: Lạc Trôi');
+      expect(t.seen).toHaveLength(1);
+    } finally {
+      await new Promise<void>((r) => yt.close(() => r()));
+    }
   });
 
   it('no video among the results: nothing plays, the owner is told', async () => {

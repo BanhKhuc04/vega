@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_PI, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
+import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_PC_OPEN_RESULT, SYSTEM_PI, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
 import { Agent, withAliases } from './agent';
 import { chat as httpChat } from './llm';
 import { Lessons } from './lessons';
@@ -289,6 +289,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       return log(`[esp] ${u.room}/${u.deviceId} ${u.event}${u.by ? ` by ${u.by}` : ''}`);
     }
     if (topic === SYSTEM_SOUND) return ear.onSound(payload.toString());
+    if (topic === SYSTEM_PC_OPEN_RESULT) return agent.pcOpenResult(payload.toString(), packet.retain);
     if (topic.startsWith('zigbee2mqtt/')) return zigbee?.onMessage(topic, payload.toString(), packet.retain);
     if (topic !== SYSTEM_COMMAND) return onDevice(topic, payload.toString());
     let raw: unknown;

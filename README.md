@@ -208,16 +208,28 @@ huấn luyện model: **`pc-agent/README.md`**.
 
 | Bạn nói | VEGAS làm |
 |---|---|
-| `mở spotify`, `mở chrome`, `khởi động zalo` | pc-agent mở app trên PC. Chỉ app trong danh sách: chrome, edge, firefox, spotify, vscode, notepad, calculator, explorer, settings, terminal, word, excel, zalo, discord, steam |
+| `mở spotify`, `mở chrome`, `khởi động zalo` | pc-agent mở app trên PC rồi báo lại: "Đã mở Spotify", "Máy tính chưa cài Zalo", hay "máy tính chưa trả lời" sau 3 giây (PC tắt, pc-agent không chạy). Chỉ app trong danh sách: chrome, edge, firefox, spotify, vscode, notepad, calculator, explorer, settings, terminal, word, excel, zalo, discord, steam |
 | `mở youtube`, `vào gmail`, `mở github` | mở trang trong trình duyệt mặc định của PC. Trang khác (AI tự điền URL) hiện thẻ **Confirm** ghi rõ URL |
-| `phát bài Nơi này có anh`, `mở nhạc Sơn Tùng`, `play Shape of You` | tìm trên YouTube (cần `TAVILY_API_KEY`, mỗi bài một lượt tìm), phát ngay trên màn Pi; nhạc vẫn chạy khi màn đổi cảnh. `mở nhạc` không kèm tên: lofi chill |
+| `phát bài Nơi này có anh`, `mở nhạc Sơn Tùng`, `play Shape of You` | tìm trên YouTube (cần `YOUTUBE_API_KEY` hoặc `TAVILY_API_KEY`, xem dưới), phát ngay trên màn Pi; nhạc vẫn chạy khi màn đổi cảnh. `mở nhạc` không kèm tên: lofi chill |
 | `dừng nhạc`, `tắt nhạc` | tắt nhạc trên mọi màn |
 | `bài tiếp`, `bài trước`, `tạm dừng nhạc`, `to lên`, `nhỏ xuống`, `tắt tiếng` | bấm phím media trên PC (Spotify, trình duyệt trên PC) |
 
 Màn có `?player=1` (kiosk Pi, `setup.sh` thêm sẵn) tự phát có tiếng. Màn khác hiện tên bài và nút **▶ Phát ở đây**; muốn PC tự phát
 thì thêm `?player=1` vào địa chỉ dashboard trên PC. Pi đã cài trước brief 0031: chạy lại `sudo infra/pi/setup.sh` (URL kiosk mới,
-ACL `agent` đọc `vega/system/pc_open`) và khởi động lại pc-agent. Đổi đường dẫn một app trên PC: `PC_APP_ZALO=C:\…\Zalo.exe` trong
+ACL `agent` đọc `vega/system/pc_open` và ghi `vega/system/pc_open/result`) và khởi động lại pc-agent. Đổi đường dẫn một app trên PC: `PC_APP_ZALO=C:\…\Zalo.exe` trong
 `pc-agent\.env`. Quy tắc an toàn: `docs/security.md` mục 10c′.
+
+**Chọn bài đúng hơn với `YOUTUBE_API_KEY` (tuỳ chọn).** Không có key, VEGAS tìm bài bằng Tavily trên `youtube.com` và lấy video đầu
+tiên tìm được (có lúc nhầm bài, hoặc trúng MV không cho nhúng). Có key, VEGAS hỏi thẳng YouTube Data API v3 (`search.list`: chỉ
+video, mục Âm nhạc, khu vực Việt Nam, cho phép nhúng); key lỗi hay hết lượt thì quay về Tavily. Tạo key (miễn phí, không cần thẻ):
+
+1. Vào [console.cloud.google.com](https://console.cloud.google.com), tạo một project (ví dụ `vega`).
+2. **APIs & Services → Library**, tìm **YouTube Data API v3**, bấm **Enable**.
+3. **APIs & Services → Credentials → Create credentials → API key**. Bấm vào key vừa tạo: **API restrictions → Restrict key**, chỉ
+   chọn YouTube Data API v3 (key lộ ra cũng chỉ tìm được video).
+4. Thêm `YOUTUBE_API_KEY=AIza...` vào `.env` (trên Pi là `infra/pi/brain.env`), khởi động lại bộ não.
+
+Hạn mức miễn phí 10.000 đơn vị mỗi ngày, mỗi lần tìm tốn 100, tức khoảng 100 bài mỗi ngày. Câu tìm (tên bài) được gửi tới Google.
 
 ### Danh sách, cảnh, quy đổi
 

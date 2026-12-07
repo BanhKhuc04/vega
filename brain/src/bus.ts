@@ -1,6 +1,6 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_OPEN, SYSTEM_PC_POWER, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcOpen, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
+import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_OPEN, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_POWER, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcOpen, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
 import type { MediaKey, MoodName, PcAction, PcApp, SceneMessage, SourceRef } from '@vega/contract';
 
 /** A scene as the brain writes it: the envelope fields `v` and `ts` are added on publish. */
@@ -34,12 +34,12 @@ export interface Bus {
   ear(events: boolean): void;
   /** Lock, sleep or shut down the PC through pc-agent (M14), only after the owner confirmed. Not retained. */
   pcPower(action: PcAction): void;
-  /** Open an app or https page on the PC, or press a media key, through pc-agent (brief 0031). Not retained. */
-  pcOpen(what: { app: PcApp } | { url: string } | { key: MediaKey }): void;
+  /** Open an app or https page on the PC, or press a media key, through pc-agent (brief 0031). Not retained. `id`: its answer on `pc_open/result` (v17). */
+  pcOpen(what: { app: PcApp } | { url: string } | { key: MediaKey }, id?: string): void;
 }
 
 /** Topics the brain listens to. */
-export const BRAIN_SUBSCRIPTIONS = ['vega/+/+/meta', 'vega/+/+/state', 'vega/+/+/availability', 'vega/+/+/event', SYSTEM_PI, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_BACKUP, SYSTEM_WATCH, SYSTEM_SOUND, OWNTRACKS];
+export const BRAIN_SUBSCRIPTIONS = ['vega/+/+/meta', 'vega/+/+/state', 'vega/+/+/availability', 'vega/+/+/event', SYSTEM_PI, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_BACKUP, SYSTEM_WATCH, SYSTEM_SOUND, SYSTEM_PC_OPEN_RESULT, OWNTRACKS];
 
 export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
   const v = PAYLOAD_VERSION;
@@ -103,8 +103,8 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
     pcPower(action) {
       client.publish(SYSTEM_PC_POWER, JSON.stringify(pcPower.parse({ v, ts: new Date(now()).toISOString(), action })));
     },
-    pcOpen(what) {
-      client.publish(SYSTEM_PC_OPEN, JSON.stringify(pcOpen.parse({ v, ts: new Date(now()).toISOString(), ...what })));
+    pcOpen(what, id) {
+      client.publish(SYSTEM_PC_OPEN, JSON.stringify(pcOpen.parse({ v, ts: new Date(now()).toISOString(), ...(id && { id }), ...what })));
     },
   };
 }

@@ -127,7 +127,7 @@ export interface PersonalTools {
  * Tool definitions for the LLM, generated from the registry: the device and room enums are whatever the devices
  * declared, so a new device needs no code. `physical: false` leaves out the tools that act on the world.
  */
-export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: string[]; personal?: PersonalTools; search?: boolean; camera?: boolean; suggestMemory?: boolean; scenes?: string[] } = {}): ToolSpec[] {
+export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: string[]; personal?: PersonalTools; search?: boolean; music?: boolean; camera?: boolean; suggestMemory?: boolean; scenes?: string[] } = {}): ToolSpec[] {
   const fn = (name: ToolName, description: string, properties: Record<string, unknown> = {}, required: string[] = []): ToolSpec => ({
     type: 'function',
     function: { name, description, parameters: { type: 'object', properties, required, additionalProperties: false } },
@@ -227,7 +227,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
       }),
       fn('media', "Media on the owner's PC (play_pause, next, prev, vol_up, vol_down, mute), or stop the music playing on the VEGAS screen (stop).", { key: { type: 'string', enum: [...MEDIA_KEYS, 'stop'] } }, ['key']),
     );
-    if (opts.search) specs.push(fn('play_music', 'Find a song or music on YouTube and play it on the VEGAS screen. Use it instead of answering with a link.', { query: { type: 'string', description: 'Song, artist or kind of music, in the words of the owner.' } }, ['query']));
+    if (opts.music) specs.push(fn('play_music', 'Find a song or music on YouTube and play it on the VEGAS screen. Use it instead of answering with a link.', { query: { type: 'string', description: 'Song, artist or kind of music, in the words of the owner.' } }, ['query']));
     if (opts.suggestMemory) {
       specs.push(
         fn('remember', 'Offer to remember a lasting preference or habit the owner just stated (e.g. "likes warm light", "wakes up at 6"). The owner must confirm; at most once per conversation. Never for passwords, numbers, health, money or other people.', { text: { type: 'string', description: 'One short sentence, in the words of the owner.' } }, ['text']),

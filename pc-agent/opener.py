@@ -4,15 +4,20 @@ The brain only sends what the owner asked for directly (never from mail or web p
 the owner pressed Confirm; the broker lets only the brain write this topic (ACL). Here, on top of that: a retained or stale
 order never runs, an app is a name of the fixed table below (never a path from the message), a page is https only, and
 nothing runs off Windows (pc-agent also runs on the Pi 3).
+An order with an `id` gets an answer on `vega/system/pc_open/result` (contract v17), from Windows only: opened, or a fixed reason.
 """
 
 import json
 import os
+import re
+import shutil
 import sys
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 TOPIC = "vega/system/pc_open"
+RESULT_TOPIC = "vega/system/pc_open/result"
+ORDER_ID = re.compile(r"[\w.-]{1,64}", re.ASCII)
 MAX_AGE_S = 30
 # name (same list as PC_APPS in packages/contract/src/system.ts) -> what Windows opens: a URI, or a program known to App Paths.
 # PC_APP_<NAME> in pc-agent/.env overrides one, e.g. PC_APP_ZALO=C:\Users\me\AppData\Local\Programs\Zalo\Zalo.exe
@@ -68,6 +73,42 @@ def order_of(payload, retained, now=None):
     return kind, value
 
 
+def order_id(payload):
+    """The order's `id` if it is a valid one, else None (then nobody waits for an answer)."""
+    try:
+        oid = json.loads(payload).get("id")
+    except (ValueError, AttributeError):
+        return None
+    return oid if isinstance(oid, str) and ORDER_ID.fullmatch(oid) else None
+
+
+def installed(target):
+    """Is there something Windows can open for this target? Asked first so a missing app is an answer, not a Windows error
+    or Store dialog. A URI ("zalo:") needs its scheme registered (UWP apps too); a path must exist; a program name
+    must be on PATH or in App Paths."""
+    import winreg
+
+    m = re.match(r"([a-z][a-z0-9+.-]+):", target, re.I)  # 2+ letters: "C:\..." is a path
+    if m:
+        keys = [(winreg.HKEY_CLASSES_ROOT, m.group(1), "URL Protocol")]
+    elif "\\" in target or "/" in target:
+        return os.path.exists(target)
+    elif shutil.which(target):
+        return True
+    else:
+        app_paths = r"Software\Microsoft\Windows\CurrentVersion\App Paths" + "\\" + target
+        keys = [(winreg.HKEY_CURRENT_USER, app_paths, None), (winreg.HKEY_LOCAL_MACHINE, app_paths, None)]
+    for root, key, value in keys:
+        try:
+            with winreg.OpenKey(root, key) as k:
+                if value:
+                    winreg.QueryValueEx(k, value)
+                return True
+        except OSError:
+            pass
+    return False
+
+
 def press(key):
     import ctypes
 
@@ -77,22 +118,38 @@ def press(key):
         ctypes.windll.user32.keybd_event(vk, 0, 2, 0)  # KEYEVENTF_KEYUP
 
 
-def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ):
-    """Runs the order if it passes every check; returns (kind, value) run, or None."""
+def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None):
+    """Runs the order if it passes every check; returns (kind, value) run, or None. On Windows, an order with an `id` is
+    answered with reply(id, error): error None (opened) or not_installed / failed / stale / invalid. Never a retained one,
+    and never off Windows: the Pi 3's agent sees the same orders and must not answer for the PC."""
+    oid = order_id(payload) if platform == "win32" and not retained else None
+
+    def answer(error=None):
+        if reply and oid:
+            reply(oid, error)
+
     kind, value = order_of(payload, retained)
     if not kind:
         log(f"[open] ignored an order on {TOPIC}: {value}")
+        answer(value if value in ("stale", "invalid") else None)
         return None
     if platform != "win32":
         log(f"[open] ignored '{value}': only on Windows")
         return None
     log(f"[open] {kind} {value}")
+    target = (env.get(f"PC_APP_{value.upper()}") or APPS[value]) if kind == "app" else value
+    if kind == "app" and not (found or installed)(target):
+        log(f"[open] {value} is not installed here ({target}); PC_APP_{value.upper()} in .env points it elsewhere")
+        answer("not_installed")
+        return None
     try:
         if kind == "key":
             (key or press)(value)
         else:
-            (start or os.startfile)((env.get(f"PC_APP_{value.upper()}") or APPS[value]) if kind == "app" else value)
-    except OSError as e:  # an app of the list that is not installed here
+            (start or os.startfile)(target)
+    except OSError as e:
         log(f"[open] could not open {value}: {e}")
+        answer("not_installed" if isinstance(e, FileNotFoundError) else "failed")
         return None
+    answer()
     return kind, value
