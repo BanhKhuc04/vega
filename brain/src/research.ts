@@ -93,16 +93,33 @@ export function checkCitations(answer: string, sources: SearchHit[]): { text: st
   const cited: number[] = [];
   const text = answer
     .replace(/https?:\/\/\S+/g, '')
-    .replace(/\[(\d{1,2})\]/g, (_, d: string) => {
-      const n = Number(d);
-      if (n < 1 || n > sources.length) return '';
-      if (!cited.includes(n)) cited.push(n);
-      return `[${n}]`;
+    // [1], [1, 2] and [1-3] (models write all three): each number checked, written back as [1][2][3]
+    .replace(/\[(\d{1,2}(?:\s*[,–-]\s*\d{1,2})*)\]/g, (_, list: string) => {
+      const ns: number[] = [];
+      for (const part of list.split(/\s*,\s*/)) {
+        const [a = 0, b = a] = part.split(/\s*[–-]\s*/).map(Number);
+        for (let n = a; n <= Math.min(b, a + MAX_SOURCES); n++) ns.push(n);
+      }
+      return ns
+        .filter((n) => n >= 1 && n <= sources.length)
+        .map((n) => {
+          if (!cited.includes(n)) cited.push(n);
+          return `[${n}]`;
+        })
+        .join('');
     })
     .replace(/[ \t]+([.,;:])/g, '$1')
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
   return { text, cited: cited.map((n) => ({ n, title: sources[n - 1]!.title.slice(0, 120), url: sources[n - 1]!.url })) };
+}
+
+/** Why a search brought no pages, for the answer (the key itself never appears). */
+export function noPagesWhy(e: SearchError | null, lang: Lang): string {
+  if (e?.kind === 'offline') return L(lang, 'không kết nối được dịch vụ tìm web', 'the web search service is unreachable');
+  if (e?.kind === 'quota') return L(lang, 'đã hết lượt tìm web', 'no web searches are left');
+  if (e?.kind === 'auth') return L(lang, 'key tìm web bị từ chối', 'the web search key was rejected');
+  return L(lang, 'không tìm thấy trang nào', 'no pages were found');
 }
 
 export async function research(question: string, commandId: string, lang: Lang, deps: ResearchDeps): Promise<ResearchResult> {
@@ -198,7 +215,7 @@ export async function research(question: string, commandId: string, lang: Lang, 
   }
   let sources = pickSources(perQuery);
   if (!sources.length) {
-    const why = searchError?.kind === 'offline' ? L(lang, 'không kết nối được dịch vụ tìm web', 'the web search service is unreachable') : searchError?.kind === 'quota' ? L(lang, 'đã hết lượt tìm web', 'no web searches are left') : searchError?.kind === 'auth' ? L(lang, 'key tìm web bị từ chối', 'the web search key was rejected') : L(lang, 'không tìm thấy trang nào', 'no pages were found');
+    const why = noPagesWhy(searchError, lang);
     return { ...fail(searchError?.kind === 'offline' ? 'offline' : 'error', L(lang, `Không nghiên cứu được: ${why}.`, `Could not research: ${why}.`), llmCalls) };
   }
   advance();
@@ -249,7 +266,7 @@ export async function research(question: string, commandId: string, lang: Lang, 
   const hosts = new Set(cited.map((c) => hostOf(c.url)));
   const short = hosts.size < 3 ? L(lang, ` (Chỉ tìm được ${hosts.size} nguồn.)`, ` (Only ${hosts.size} source${hosts.size === 1 ? '' : 's'} found.)`) : '';
   const summary = clip((typeof j?.summary === 'string' && j.summary.trim()) || text.replace(/\[\d+\]/g, '').split(/(?<=[.!?])\s/).slice(0, 2).join(' '), 300);
-  const answer = clip(`${text}${short}`, 1900) + `\n${L(lang, `${cited.length} nguồn`, `${cited.length} source${cited.length === 1 ? '' : 's'}`)} · $${spent.toFixed(4)}`;
+  const answer = clip(`${text}${short}`, 1900) + `\n${L(lang, `${sources.length} nguồn (${cited.length} trích dẫn)`, `${sources.length} source${sources.length === 1 ? '' : 's'} (${cited.length} cited)`)} · $${spent.toFixed(4)}`;
   advance();
   deps.log(`[research] ${commandId}: ${queries.length} searches, ${sources.length} sources, ${cited.length} cited, $${spent.toFixed(4)}`);
 
@@ -271,7 +288,8 @@ export async function research(question: string, commandId: string, lang: Lang, 
   return {
     answer,
     ...(summary && { speak: summary }),
-    sources: cited,
+    // every page read, cited or not: the owner sees all of them as links (the text keeps only valid [n])
+    sources: sources.map((s, i) => ({ n: i + 1, title: s.title.slice(0, 120), url: s.url })),
     llmCalls,
     path: 'llm',
     screen: { scene: 'research', ttl: 60, status: 'Research done', data: ok.success ? ok.data : { title: final.title } },

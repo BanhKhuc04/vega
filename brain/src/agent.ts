@@ -21,8 +21,9 @@ import { feelingsQuestion } from './mood';
 import type { Mood } from './mood';
 import type { Aliases, Memory } from './memory';
 import { PENDING, espTool } from './esp';
-import { research } from './research';
-import { WebSearch, hostOf } from './search';
+import { noPagesWhy, research } from './research';
+import { SearchError, WebSearch, hostOf } from './search';
+import type { SearchHit } from './search';
 import { parseAlarm, parseEvent, parseReminder, parseTimer } from './remind';
 import { HISTORY_FIELDS, summarize } from './history';
 import type { HistoryMetric } from './history';
@@ -173,7 +174,7 @@ export function withAliases(chat: ChatFn, aliases: () => Aliases | null): ChatFn
 /** Vietnamese if the command has Vietnamese letters, English if it has English words, else the configured language. */
 export function commandLang(text: string, fallback: Lang): Lang {
   if (/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(text)) return 'vi';
-  return /\b(the|what|whats|is|are|my|any|me|remind|weather|today|tomorrow|stop|new|have|do|reminders?|briefing|calendar|schedule|inbox|snooze|focus|research|compare|look|how|which|best)\b/i.test(text) ? 'en' : fallback;
+  return /\b(the|what|whats|is|are|my|any|me|remind|weather|today|tomorrow|stop|new|have|do|reminders?|briefing|calendar|schedule|inbox|snooze|focus|research|search|compare|look|how|which|best)\b/i.test(text) ? 'en' : fallback;
 }
 
 const METRIC_TEXT: Record<Metric, (room: string, v: number) => string> = {
@@ -195,6 +196,8 @@ const PC_DONE = {
   shutdown: ['Đã gửi lệnh tắt máy tính: máy tắt sau 60 giây (gõ shutdown /a trên PC để huỷ).', 'Sent: the PC shuts down in 60 s (shutdown /a on the PC cancels).'],
 } as const;
 
+const NO_SEARCH = (lang: Lang) => L(lang, 'Chưa bật tìm web: thêm TAVILY_API_KEY vào .env (README, mục M6).', 'Web search is not set up: add TAVILY_API_KEY to .env (README, section M6).');
+
 /** "nghiên cứu …", "tìm hiểu …", "so sánh …", "research …", "/research …": the question, or null. */
 export function researchQuestion(text: string): string | null {
   const f = fold(text);
@@ -202,6 +205,12 @@ export function researchQuestion(text: string): string | null {
   // the trigger word must be followed by what to research
   if (!slash && !/^(?:(?:vegas? oi|hey vegas?|vegas?) )?(?:nghien cuu|tim hieu|so sanh|research|look up|compare) (?:ve )?\S/.test(f)) return null;
   return text.replace(/^\s*\/research\s*/i, '').trim();
+}
+
+/** "tìm kiếm …", "search …", "/search …": what to search, or null. A plain "tìm …" stays with locate ("tìm điện thoại"). */
+export function searchQuery(text: string): string | null {
+  const m = /^\s*(?:(?:vegas?\s+ơi|hey\s+vegas?|vegas?)[\s,]+)?(?:\/search|search|tìm kiếm|tim kiem)[\s:]+(\S.*)$/isu.exec(text);
+  return m ? m[1]!.trim() : null;
 }
 
 /**
@@ -267,6 +276,9 @@ export class Agent {
 
     const chips: Chip[] = [{ label: 'Parse intent', state: 'run' }];
     this.think(chips);
+    // checked before the device router, so "search smart plug" lists pages instead of switching a plug
+    const query = run.trusted ? searchQuery(cmd.text) : null;
+    if (query) return done(await this.runSearch(query, cmd, run));
     const mem = run.trusted && this.deps.memory ? parseMemoryCommand(cmd.text) : null;
     let local = !run.trusted && !run.guest ? null : mem ? [mem] : routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     if (!local && run.trusted && this.deps.assistant) {
@@ -315,11 +327,37 @@ export class Agent {
     return done(out);
   }
 
+  /** "tìm kiếm …" (M6): a list of up to 8 pages with a snippet each, straight from the search, no AI. */
+  private async runSearch(query: string, cmd: Command, run: Run): Promise<Outcome> {
+    run.trusted = false; // the titles and snippets are outside content (docs/security.md §7)
+    const call: ToolCall = { name: 'web_search', args: { query: clip(query, 300) } };
+    if (!this.search) return { answer: NO_SEARCH(run.lang), path: 'local', calls: [], llmCalls: 0 };
+    let hits: SearchHit[];
+    try {
+      hits = await this.search.search(query, cmd.id, 8);
+    } catch (e) {
+      this.log(`[search] ${cmd.id}: ${(e as Error).message}`);
+      const err = e instanceof SearchError ? e : null;
+      return { answer: L(run.lang, `Không tìm được: ${noPagesWhy(err, run.lang)}.`, `Search failed: ${noPagesWhy(err, run.lang)}.`), path: err?.kind === 'offline' ? 'offline' : 'error', calls: [call], llmCalls: 0 };
+    }
+    const q = clip(query, 80);
+    if (!hits.length) return { answer: L(run.lang, `Không tìm thấy trang nào cho "${q}".`, `No pages found for "${q}".`), path: 'local', calls: [call], llmCalls: 0 };
+    const lines = hits.map((h, i) => `[${i + 1}] ${clip(h.title, 80)} — ${clip(h.text, 120)}`);
+    return {
+      // at most ~100 + 8 × 210 characters: within the 2000 of a command_result (clip would join the lines)
+      answer: `${L(run.lang, `${hits.length} trang cho "${q}":`, `${hits.length} pages for "${q}":`)}\n${lines.join('\n')}`,
+      path: 'local',
+      calls: [call],
+      llmCalls: 0,
+      sources: hits.map((h, i) => ({ n: i + 1, title: h.title, url: h.url })),
+    };
+  }
+
   /** Research with sources (M6): the pages are outside content, so the run is no longer trusted and offers no tool. */
   private async runResearch(question: string, cmd: Command, run: Run): Promise<Outcome> {
     run.trusted = false;
     const call: ToolCall = { name: 'web_search', args: { query: clip(question, 300) } };
-    if (!this.search) return { answer: L(run.lang, 'Chưa bật tìm web: thêm TAVILY_API_KEY vào .env (README, mục M6).', 'Web search is not set up: add TAVILY_API_KEY to .env (README, section M6).'), path: 'local', calls: [], llmCalls: 0 };
+    if (!this.search) return { answer: NO_SEARCH(run.lang), path: 'local', calls: [], llmCalls: 0 };
     const r = await research(question, cmd.id, run.lang, {
       config: this.deps.config,
       store: this.deps.store,
