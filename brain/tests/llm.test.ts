@@ -12,7 +12,7 @@ describe('loadConfig', () => {
   it('defaults: no LLM, local only', () => {
     const c = loadConfig({});
     expect(c.tasks).toEqual({ router: null, chat: null, research: null, vision: null });
-    expect(c).toMatchObject({ defaultRoom: 'bedroom', budgetUsdDay: 0.2, ratePerMin: 10, mqttUrl: 'mqtt://localhost:1883' });
+    expect(c).toMatchObject({ defaultRoom: 'bedroom', budgetUsdDay: 0.5, ratePerMin: 10, mqttUrl: 'mqtt://localhost:1883' });
     expect(Object.keys(c.providers)).toEqual(['mock']);
   });
 

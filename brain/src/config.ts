@@ -299,7 +299,7 @@ export function loadConfig(env: Env = process.env): Config {
     ...(env.MQTT_PASS && { mqttPass: env.MQTT_PASS }),
     defaultRoom: env.VEGA_ROOM || 'bedroom',
     dbPath,
-    budgetUsdDay: num(env.BUDGET_USD_DAY, 0.2),
+    budgetUsdDay: num(env.BUDGET_USD_DAY, 0.5),
     taskMaxUsd: num(env.TASK_MAX_USD, 0.02),
     ratePerMin: num(env.RATE_LIMIT_PER_MIN, 10, 1),
     memorySuggest: env.MEMORY_SUGGEST !== '0',
