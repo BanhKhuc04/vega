@@ -16,6 +16,8 @@ export interface Camera {
   capture(): Promise<Buffer>;
   /** M27: when each kind of object was last detected on the Pi (labels and times only). */
   seen?(): Promise<Sighting[]>;
+  /** Brief 0029: tell vega-vision to read the teach photos again (after a new one). */
+  teachReload?(): Promise<void>;
 }
 
 export interface Sighting {
@@ -40,6 +42,10 @@ export function httpCamera(device: string, url: string, f: typeof fetch = fetch)
       return (Array.isArray(j.seen) ? j.seen : []).flatMap((s: { label?: unknown; ts?: unknown }) =>
         typeof s.label === 'string' && s.label.trim() && typeof s.ts === 'number' && Number.isFinite(s.ts) ? [{ label: clip(s.label.trim(), 40), ts: s.ts }] : [],
       );
+    },
+    teachReload: async () => {
+      const r = await f(`${url}/teach/reload`, { method: 'POST', signal: AbortSignal.timeout(5_000) });
+      if (!r.ok) throw new Error(`vega-vision /teach/reload: HTTP ${r.status}`);
     },
   };
 }

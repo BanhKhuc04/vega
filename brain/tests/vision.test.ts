@@ -75,6 +75,13 @@ describe('camera and photo cache', () => {
     expect(await httpCamera('/x', 'http://v', f).seen!()).toEqual([{ label: 'Điện thoại', ts: 1000 }]);
     await expect(httpCamera('/x', 'http://v', (async () => new Response('', { status: 500 })) as typeof fetch).seen!()).rejects.toThrow(/HTTP 500/);
   });
+  it('httpCamera.teachReload (brief 0029): POST /teach/reload; an error status throws', async () => {
+    const calls: [string, string | undefined][] = [];
+    const f = (async (u: string, init?: RequestInit) => (calls.push([u, init?.method]), new Response('{}', { status: 202 }))) as typeof fetch;
+    await httpCamera('/x', 'http://v', f).teachReload!();
+    expect(calls).toEqual([['http://v/teach/reload', 'POST']]);
+    await expect(httpCamera('/x', 'http://v', (async () => new Response('', { status: 503 })) as typeof fetch).teachReload!()).rejects.toThrow(/HTTP 503/);
+  });
   it('FrameCache: one photo, behind its id, gone after the TTL or the next photo', () => {
     let now = 0;
     const f = new FrameCache(120_000, () => now);

@@ -115,12 +115,14 @@ describe('Console API', () => {
     expect(await (await call('/api/vision/set')).json()).toBeNull();
     const dir = mkdtempSync(join(tmpdir(), 'vset-'));
     try {
-      api.visionSet = { dir, capture: async () => Buffer.from([0xff, 0xd8, 1, 0xff, 0xd9]) };
+      let reloads = 0; // brief 0029: vega-vision relearns after a teach photo, not after a test photo
+      api.visionSet = { dir, capture: async () => Buffer.from([0xff, 0xd8, 1, 0xff, 0xd9]), reload: async () => void reloads++ };
       const photo = (body: object) => call('/api/vision/photo', { method: 'POST', body: JSON.stringify(body) });
       expect(await (await photo({ label: ' Cốc  của Vanh ', set: 'teach' })).json()).toEqual({ label: 'Cốc của Vanh', n: 1 });
       expect((await photo({ label: '../etc', set: 'teach' })).status).toBe(400);
       expect((await photo({ label: 'cốc', set: 'other' })).status).toBe(400);
       await photo({ label: 'Cốc của Vanh', set: 'test' });
+      expect(reloads).toBe(1);
       expect(await (await call('/api/vision/set')).json()).toEqual({ teach: { 'Cốc của Vanh': 1 }, test: { 'Cốc của Vanh': 1 } });
       expect(readdirSync(join(dir, 'teach', 'Cốc của Vanh'))[0]).toMatch(/^\d+\.jpg$/);
       api.visionSet = { dir, capture: async () => Promise.reject(new Error('unplugged')) };

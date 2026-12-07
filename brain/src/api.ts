@@ -33,7 +33,7 @@ export interface ApiDeps {
   /** Guest mode (M21): the Console shows it; the button sends "có khách" / "hết khách" through `command`. */
   visitors?: Visitors | null;
   /** M27: photos the owner takes to teach and test object recognition; null = off (no camera, or an in-memory database). */
-  visionSet?: { dir: string; capture(): Promise<Buffer> } | null;
+  visionSet?: { dir: string; capture(): Promise<Buffer>; reload?(): Promise<void> } | null;
   /** Runs a command as the owner (the Console's two actions: cancel a reminder, switch a device) and returns the answer. */
   command(text: string): Promise<{ id: string; answer: string }>;
   now?: () => number;
@@ -179,6 +179,8 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         if (!(SETS as readonly unknown[]).includes(b.set)) return json(res, 400, { error: `set must be ${SETS.join(' or ')}` });
         try {
           json(res, 200, { label, n: savePhoto(vs.dir, b.set as VisionSetName, label, await vs.capture(), now) });
+          // brief 0029: vega-vision learns the new teach photo; without the embedding model it answers 503, nothing to do
+          if (b.set === 'teach') void vs.reload?.().catch(() => {});
         } catch {
           json(res, 503, { error: 'the camera did not answer' });
         }

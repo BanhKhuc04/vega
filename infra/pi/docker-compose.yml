@@ -134,6 +134,9 @@ services:
       LIVE_MAX_MIN: ${LIVE_MAX_MIN:-15}
       # M27, off by default (D8 of brief 0002): one photo every N s (>= 60) only to remember where things are
       SIGHT_EVERY_S: ${SIGHT_EVERY_S:-0}
+      # brief 0029: the owner's teach photos, saved by the brain in its volume; similarity needed to use a taught label
+      VISION_SET: /brain-data/vision-set
+      TEACH_THRESHOLD: ${TEACH_THRESHOLD:-0.6}
     # The host's /dev is mounted read-only at /hostdev and only video4linux devices (major 81) may be opened: the camera
     # can be plugged in or out while it runs. A `devices:` entry would refuse to start the container while it is unplugged.
     device_cgroup_rules:
@@ -143,6 +146,8 @@ services:
       - "${VIDEO_GID:-44}"
     volumes:
       - /dev:/hostdev:ro
+      # read-only, the whole volume: a `subpath: vision-set` mount fails to start until the first teach photo exists
+      - brain-data:/brain-data:ro
     # YOLO gets two of the Pi's four cores; the brain, broker and dashboard keep the others (L10)
     cpus: 2
     mem_limit: 384m

@@ -1,7 +1,7 @@
 /**
  * Photos the owner takes on purpose to teach VEGAS the home's own objects, and to test it (M27, brief 0028). Every other
  * photo stays in memory only (M7); these are kept on the Pi in `<set>/<label>/<time>.jpg` until the owner deletes them,
- * and go nowhere by themselves: the owner copies them to the PC for training or for `vision/eval.py`.
+ * read-only by vega-vision, which learns the teach photos (brief 0029), and copied by the owner to the PC for `vision/eval.py`.
  */
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

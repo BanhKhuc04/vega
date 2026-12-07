@@ -5,10 +5,13 @@ GET /vision/live/objects  ->  text/event-stream: {"status", "fps", "objects": [{
 GET /snapshot             ->  image/jpeg, one fresh frame (the brain's "trên bàn có gì?"; compose network only)
 GET /health               ->  {"ok": true, "camera": "off"|"on"|"unplugged", "viewers": n}
 GET /seen                 ->  {"seen": [{"label", "ts"}]}: when each kind of object was last detected (M27; compose network only)
+GET /teach                ->  {"enabled", "learning", "objects": [{"label", "parent", "photos", "used"}], "threshold"} (brief 0029)
+POST /teach/reload        ->  202: read the owner's teach photos again in the background (the brain calls it after a new photo)
 
 The camera runs only while someone watches or a snapshot is taken (L5): it closes IDLE_S after the last viewer leaves, a viewing
 session ends after LIVE_MAX_MIN. Frames live in memory only; nothing is written to disk, logs hold times and counts.
 SIGHT_EVERY_S > 0 (off by default, D8 of brief 0002) also takes one photo that often to find things ("where is my phone").
+With EMBED_MODEL present, boxes that look like an object the owner taught (VISION_SET/teach/<label>/) get its label (matcher.py).
 """
 
 import json
@@ -233,18 +236,50 @@ def read_temp():
         return None
 
 
-def make_analyze(model_path):
+def make_analyze(model_path, embed_model=None, set_dir=None, threshold=0.6):
+    """-> (analyze(jpeg) -> objects, Matcher or None). The matcher is on only when the embedding model file is there."""
     import cv2
     import numpy as np
 
     from detector import Detector
 
     det = Detector(model_path)
-    # decoded at half size (1280x720 -> 640x360): the model input is 416 px anyway
-    return lambda jpeg: det.detect(cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_REDUCED_COLOR_2))
+    matcher = None
+    if embed_model and set_dir and os.path.exists(embed_model):
+        from matcher import Matcher, onnx_embedder
+
+        matcher = Matcher(det.detect, onnx_embedder(embed_model), set_dir, threshold)
+    elif embed_model:
+        log(f"no {embed_model}: the home's own objects are not recognised")
+
+    def analyze(jpeg):
+        # decoded at half size (1280x720 -> 640x360): the model input is 416 px anyway
+        bgr = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_REDUCED_COLOR_2)
+        objects = det.detect(bgr)
+        return matcher.relabel(bgr, objects) if matcher else objects
+
+    return analyze, matcher
 
 
-def make_handler(camera, live, fps=10.0, max_s=900.0):
+def relearn(matcher):
+    """Read the teach photos again in a thread, unless that is already running. False when it was."""
+    if matcher.status()["learning"]:
+        return False
+
+    def run():
+        try:
+            t = time.monotonic()
+            info = matcher.learn()
+            names = ", ".join("%s (%d/%d)" % (o["label"], o["used"], o["photos"]) for o in info) or "none"
+            log(f"taught objects: {names} in {time.monotonic() - t:.1f} s")
+        except Exception as e:  # noqa: BLE001 - a broken photo must never kill the service
+            log(f"learning failed: {e}")
+
+    threading.Thread(target=run, daemon=True).start()
+    return True
+
+
+def make_handler(camera, live, fps=10.0, max_s=900.0, matcher=None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "vega-vision"
 
@@ -271,6 +306,8 @@ def make_handler(camera, live, fps=10.0, max_s=900.0):
                     self.send_json(200, {"ok": True, "camera": camera.status, "viewers": camera.users})
                 elif path == "/seen":
                     self.send_json(200, {"seen": [{"label": k, "ts": v} for k, v in list(live.seen.items())]})
+                elif path == "/teach":
+                    self.send_json(200, {"enabled": True, **matcher.status()} if matcher else {"enabled": False})
                 elif path == "/snapshot":
                     self.snapshot()
                 elif path == "/vision/live":
@@ -281,6 +318,13 @@ def make_handler(camera, live, fps=10.0, max_s=900.0):
                     self.send_json(404, {"error": "not found"})
             except (BrokenPipeError, ConnectionResetError):
                 pass  # the viewer left
+
+        def do_POST(self):
+            if urlsplit(self.path).path != "/teach/reload":
+                return self.send_json(404, {"error": "not found"})
+            if not matcher:
+                return self.send_json(503, {"error": "no embedding model"})
+            self.send_json(202, {"started": relearn(matcher)})
 
         def snapshot(self):
             try:
@@ -328,13 +372,21 @@ def main():
         (lambda: True) if sim else (lambda: os.path.exists(device)),
         idle_s=env_num("IDLE_S", 10, 1),
     )
-    live = Live(camera, make_analyze(os.environ.get("MODEL", "/models/yolox_nano.onnx")), hz=env_num("DETECT_HZ", 4, 0.5))
+    analyze, matcher = make_analyze(
+        os.environ.get("MODEL", "/models/yolox_nano.onnx"),
+        os.environ.get("EMBED_MODEL", "/models/dinov2_vits14_int8.onnx"),
+        os.environ.get("VISION_SET", "/vision-set"),
+        env_num("TEACH_THRESHOLD", 0.6, 0.1),
+    )
+    if matcher:
+        relearn(matcher)
+    live = Live(camera, analyze, hz=env_num("DETECT_HZ", 4, 0.5))
     every = env_num("SIGHT_EVERY_S", 0, 0)
     if every:
         threading.Thread(target=live.sight, args=(max(every, 60),), daemon=True).start()
         log(f"sighting: one photo every {max(every, 60):g} s to remember where things are")
     port = int(os.environ.get("PORT", "8092"))
-    srv = ThreadingHTTPServer(("0.0.0.0", port), make_handler(camera, live, fps=env_num("LIVE_FPS", 10, 1), max_s=env_num("LIVE_MAX_MIN", 15, 1) * 60))
+    srv = ThreadingHTTPServer(("0.0.0.0", port), make_handler(camera, live, fps=env_num("LIVE_FPS", 10, 1), max_s=env_num("LIVE_MAX_MIN", 15, 1) * 60, matcher=matcher))
     srv.daemon_threads = True
     log(f"listening on :{port}, camera {'sim ' + sample if sim else device}")
     srv.serve_forever()

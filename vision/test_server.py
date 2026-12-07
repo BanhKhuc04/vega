@@ -7,7 +7,7 @@ import time
 import unittest
 from http.server import ThreadingHTTPServer
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from server import Camera, Live, make_handler, split_jpegs
 
@@ -152,6 +152,55 @@ class HttpTest(unittest.TestCase):
     def test_unknown_path(self):
         with self.assertRaises(HTTPError) as e:
             urlopen(self.base + "/../etc/passwd", timeout=5)
+        self.assertEqual(e.exception.code, 404)
+
+
+class FakeMatcher:
+    def __init__(self):
+        self.learned = threading.Event()
+
+    def status(self):
+        return {"learning": False, "objects": [{"label": "Cốc của tôi", "parent": "Cốc", "photos": 30, "used": 28}], "threshold": 0.6}
+
+    def learn(self):
+        self.learned.set()
+        return self.status()["objects"]
+
+
+class TeachHttpTest(unittest.TestCase):
+    """GET /teach and POST /teach/reload (brief 0029 T2)."""
+
+    def serve(self, matcher):
+        cam = Camera(FakeCamera().source, lambda: True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(cam, Live(cam, lambda _j: [], temp=lambda: 50), matcher=matcher))
+        srv.daemon_threads = True
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return f"http://127.0.0.1:{srv.server_port}"
+
+    def post(self, url):
+        return urlopen(Request(url, data=b"", method="POST"), timeout=5)
+
+    def test_reload_learns_in_the_background_and_teach_lists_objects(self):
+        m = FakeMatcher()
+        base = self.serve(m)
+        with self.post(base + "/teach/reload") as r:
+            self.assertEqual(r.status, 202)
+        self.assertTrue(m.learned.wait(5))
+        with urlopen(base + "/teach", timeout=5) as r:
+            body = json.load(r)
+        self.assertEqual((body["enabled"], body["objects"][0]["label"]), (True, "Cốc của tôi"))
+
+    def test_without_the_embedding_model(self):
+        base = self.serve(None)
+        with urlopen(base + "/teach", timeout=5) as r:
+            self.assertEqual(json.load(r), {"enabled": False})
+        with self.assertRaises(HTTPError) as e:
+            self.post(base + "/teach/reload")
+        self.assertEqual(e.exception.code, 503)
+        with self.assertRaises(HTTPError) as e:
+            self.post(base + "/snapshot")
         self.assertEqual(e.exception.code, 404)
 
 
