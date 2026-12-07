@@ -47,10 +47,11 @@ const proxy = {
   '/vision/live': `http://127.0.0.1:${live.port}`,
   ...(voicePort && {
     '/voice/stt': `http://127.0.0.1:${voicePort}`,
+    // brief 0030: the brain reads aloud (cloud voice, else Piper at VOICE_TTS_URL)
+    '/voice/tts': `http://127.0.0.1:${voicePort}`,
     '/vision/frame': `http://127.0.0.1:${voicePort}`,
     '/api': { target: `http://127.0.0.1:${voicePort}`, headers: { authorization: `Bearer ${consoleToken}` } },
   }),
-  ...(process.env.VOICE_TTS_URL && { '/voice/tts': process.env.VOICE_TTS_URL }),
 };
 const ui = await createServer({ root, configFile: `${root}vite.config.ts`, server: { proxy, ...(process.env.PORT && { port: Number(process.env.PORT) }) } });
 await ui.listen();

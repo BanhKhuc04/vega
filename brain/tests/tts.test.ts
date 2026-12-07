@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from '../src/config';
+import { Store, dayOf } from '../src/store';
+import type { AddressInfo } from 'node:net';
+import { textToSpeech } from '../src/tts';
+import { voiceServer } from '../src/voice';
+
+const KEY = 'azure_secret_key';
+const env = { AZURE_SPEECH_KEY: KEY, AZURE_SPEECH_REGION: 'southeastasia', TTS_USD_PER_MCHARS: '16', VOICE_TTS_URL: 'http://piper:5002/', BRAIN_DB: ':memory:' };
+const WAV = new Uint8Array([82, 73, 70, 70]);
+
+/** Azure answers `azure`, Piper answers `piper`; records each request. */
+function fake(azure: number | 'timeout' = 200) {
+  const seen: { url: string; body?: string; key?: string | null }[] = [];
+  const f = (async (url: string, init: RequestInit = {}) => {
+    seen.push({ url, body: init.body as string, key: new Headers(init.headers).get('ocp-apim-subscription-key') });
+    if (url.includes('microsoft.com')) {
+      if (azure === 'timeout') throw Object.assign(new Error('t'), { name: 'TimeoutError' });
+      return new Response(azure === 200 ? WAV : `bad key ${KEY}`, { status: azure });
+    }
+    return new Response(new Uint8Array([1]), { status: 200, headers: { 'content-type': 'audio/mpeg' } });
+  }) as unknown as typeof fetch;
+  return { f, seen };
+}
+
+function setup(e: Record<string, string> = env, azure: number | 'timeout' = 200) {
+  const config = loadConfig(e);
+  const store = new Store(':memory:');
+  const logs: string[] = [];
+  let spent = 0;
+  const { f, seen } = fake(azure);
+  const speak = textToSpeech({ config, store, log: (m) => logs.push(m), onSpent: () => void spent++, fetchImpl: f, now: () => Date.UTC(2026, 11, 7, 3) });
+  return { speak, store, logs, seen, spent: () => spent, config };
+}
+
+describe('config', () => {
+  it('HoaiMy by default; off without a region or a price, never logging the key', () => {
+    expect(loadConfig(env).tts).toMatchObject({ region: 'southeastasia', voices: { vi: 'vi-VN-HoaiMyNeural' }, usdPerMChars: 16, maxCharsDay: 20000 });
+    expect(loadConfig(env).piperUrl).toBe('http://piper:5002');
+    expect(loadConfig({}).tts).toBeNull();
+    const noPrice = loadConfig({ AZURE_SPEECH_KEY: KEY, AZURE_SPEECH_REGION: 'southeastasia' });
+    expect(noPrice.tts).toBeNull();
+    expect(noPrice.warnings.join()).toMatch(/TTS_USD_PER_MCHARS/);
+    expect(noPrice.warnings.join()).not.toContain(KEY);
+    expect(loadConfig({ ...env, AZURE_SPEECH_REGION: 'evil.com/x' }).tts).toBeNull();
+  });
+});
+
+describe('textToSpeech', () => {
+  it('Azure with escaped SSML, costed once, then from memory', async () => {
+    const t = setup();
+    const r = await t.speak('Đèn <bếp> & quạt', 'vi');
+    expect(r).toEqual({ audio: WAV, type: 'audio/wav', by: 'azure' });
+    expect(t.seen[0]!.url).toBe('https://southeastasia.tts.speech.microsoft.com/cognitiveservices/v1');
+    expect(t.seen[0]!.key).toBe(KEY);
+    expect(t.seen[0]!.body).toContain('<voice name="vi-VN-HoaiMyNeural">Đèn &lt;bếp&gt; &amp; quạt</voice>');
+    await t.speak('Đèn <bếp> & quạt', 'vi');
+    expect(t.seen).toHaveLength(1);
+    const day = dayOf(Date.UTC(2026, 11, 7, 3));
+    expect(t.store.ttsCharsOn(day)).toBe(16);
+    expect(t.store.spentUsd(day)).toBeCloseTo(16 * 16e-6);
+    expect(t.store.costsSince(day).map((c) => c.task)).toContain('tts');
+    expect(t.spent()).toBe(1);
+  });
+
+  it('Azure error or timeout: Piper reads it, the key stays out of the log', async () => {
+    for (const azure of [401, 'timeout'] as const) {
+      const t = setup(env, azure);
+      expect(await t.speak('xin chào', 'vi')).toMatchObject({ type: 'audio/mpeg', by: 'vega-voice' });
+      expect(t.seen[1]!.url).toBe('http://piper:5002/voice/tts?text=xin%20ch%C3%A0o&lang=vi');
+      expect(t.logs.join()).not.toContain(KEY);
+      expect(t.spent()).toBe(0);
+    }
+  });
+
+  it('daily characters or budget used up: Piper; nothing configured: null', async () => {
+    const t = setup({ ...env, TTS_MAX_CHARS_DAY: '10' });
+    expect((await t.speak('một câu dài hơn mười ký tự', 'vi'))?.by).toBe('vega-voice');
+    const b = setup({ ...env, BUDGET_USD_DAY: '0.01' });
+    b.store.logStt(Date.UTC(2026, 11, 7, 3), 'groq', 'w', 1, 0.02);
+    expect((await b.speak('hi', 'en'))?.by).toBe('vega-voice');
+    expect(await setup({ BRAIN_DB: ':memory:' }).speak('hi', 'en')).toBeNull();
+  });
+});
+
+describe('GET /voice/tts', () => {
+  it('400 on bad input, 503 with no voice at all', async () => {
+    const config = loadConfig({ BRAIN_DB: ':memory:' });
+    const server = voiceServer({ config, store: new Store(':memory:'), log: () => {}, onSpent: () => {} });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/voice/tts`;
+    try {
+      expect((await fetch(`${base}?text=hi&lang=fr`)).status).toBe(400);
+      expect((await fetch(`${base}?text=${'a'.repeat(501)}&lang=en`)).status).toBe(400);
+      expect((await fetch(`${base}?text=hi&lang=en`)).status).toBe(503);
+    } finally {
+      server.close();
+    }
+  });
+});

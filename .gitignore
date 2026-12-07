@@ -28,4 +28,5 @@ pc-agent/models/owner_voice.json
 
 # brief 0029 T1: PC-only tools and exported embedding models (published as release assets, not committed)
 vision/.venv/
+voice/.venv/
 vision/models/

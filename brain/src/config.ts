@@ -59,6 +59,10 @@ export interface Config {
   lang: 'vi' | 'en';
   /** Speech to text (M5): OpenAI-compatible `/audio/transcriptions`. null = no key: the dashboard falls back to the browser. */
   stt: SttConfig | null;
+  /** Cloud voice for `/voice/tts` (brief 0030). null = Piper only. */
+  tts: TtsConfig | null;
+  /** Piper (vega-voice) for `/voice/tts` when the cloud voice is off or fails. null = none. */
+  piperUrl: string | null;
   /** HTTP endpoint `/voice/stt` for the dashboard (nginx forwards to it). null = not served. */
   voiceHttp: { host: string; port: number } | null;
   /** Camera of the Vision screen (M7). `sim`: a sample photo instead of the device. `maxDay`: photos looked at per day. */
@@ -123,6 +127,18 @@ export interface SttConfig {
   prompt: string;
   /** ISO-639-1 language of what is said (`vi`): short commands are misheard when Whisper has to guess. Empty = guess. */
   language: string;
+}
+
+/** Reading answers aloud with a cloud neural voice (brief 0030); Piper is the fallback. */
+export interface TtsConfig {
+  /** Azure Speech key: never logged, never sent to the browser. */
+  key: string;
+  region: string;
+  voices: { vi: string; en: string };
+  /** USD per million characters (0 on the free F0 tier). */
+  usdPerMChars: number;
+  /** Characters a day, never exceeded; Piper reads the rest. */
+  maxCharsDay: number;
 }
 
 /** Whisper picks words from its prompt: the room, device and command words of VEGA. */
@@ -195,6 +211,24 @@ function weather(env: Env, warnings: string[]): Config['weather'] {
   if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180) || !env.WEATHER_LAT || !env.WEATHER_LON) return warnings.push('WEATHER_LAT / WEATHER_LON must be numbers: weather is off'), null;
   if (!SAFE_URL.test(apiUrl)) return warnings.push('WEATHER_API_URL must be https (or http on localhost): weather is off'), null;
   return { lat, lon, apiUrl };
+}
+
+function tts(env: Env, warnings: string[]): TtsConfig | null {
+  const key = env.AZURE_SPEECH_KEY?.trim();
+  if (!key) return null;
+  const region = env.AZURE_SPEECH_REGION?.trim().toLowerCase() ?? '';
+  const usdPerMChars = Number(env.TTS_USD_PER_MCHARS);
+  const off = (why: string) => (warnings.push(`AZURE_SPEECH_KEY set but ${why}: answers are read by Piper or the browser`), null);
+  // the region becomes part of a host name
+  if (!/^[a-z0-9]+$/.test(region)) return off('AZURE_SPEECH_REGION (e.g. southeastasia) is missing');
+  if (!env.TTS_USD_PER_MCHARS || !(usdPerMChars >= 0)) return off('TTS_USD_PER_MCHARS (USD per million characters, 0 on F0) is missing');
+  return {
+    key,
+    region,
+    voices: { vi: env.TTS_VOICE_VI?.trim() || 'vi-VN-HoaiMyNeural', en: env.TTS_VOICE_EN?.trim() || 'en-US-AvaMultilingualNeural' },
+    usdPerMChars,
+    maxCharsDay: num(env.TTS_MAX_CHARS_DAY, 20_000, 1),
+  };
 }
 
 function stt(env: Env, warnings: string[]): SttConfig | null {
@@ -318,6 +352,9 @@ export function loadConfig(env: Env = process.env): Config {
     briefingAt,
     lang: env.VEGA_LANG?.trim().toLowerCase() === 'en' ? 'en' : 'vi',
     stt: stt(env, warnings),
+    tts: tts(env, warnings),
+    // operator-set, inside the Docker network on the Pi (http://vega-voice:5002): no https check
+    piperUrl: env.VOICE_TTS_URL?.trim().replace(/\/+$/, '') || null,
     camera: {
       device: env.CAMERA_DEVICE?.trim() || '/dev/video0',
       url: (env.VISION_URL?.trim() || 'http://127.0.0.1:8092').replace(/\/+$/, ''),

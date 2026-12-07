@@ -1,8 +1,10 @@
-# vega-voice: Piper text-to-speech, offline (M5). Build context is the repository root:
+# vega-voice: edge-tts natural voice (brief 0030), Piper text-to-speech offline as fallback (M5). Build context is the repository root:
 #   docker build -f voice/Dockerfile -t vega-voice .
 FROM python:3.12-slim
 # arm64 (Pi) and amd64 wheels exist for piper-tts and onnxruntime: nothing to compile
 RUN pip install --no-cache-dir piper-tts==1.8.0
+# brief 0030: Microsoft's natural voice HoaiMy, no key (pure Python); Piper reads when it fails
+RUN pip install --no-cache-dir edge-tts==7.4.2
 # the voices are baked into the image (~130 MB): the Pi speaks without internet
 RUN python -m piper.download_voices --data-dir /voices vi_VN-vais1000-medium en_US-lessac-medium
 COPY voice/server.py /app/server.py

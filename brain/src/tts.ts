@@ -1,0 +1,90 @@
+/**
+ * Reading answers aloud (brief 0030): a cloud neural voice (Azure `vi-VN-HoaiMyNeural`) when configured, under the daily
+ * characters and the daily AI budget; Piper in vega-voice otherwise or when the cloud fails. The dashboard asks
+ * `GET /voice/tts?text=…&lang=vi|en` and plays the WAV, whichever voice made it.
+ */
+import type { Config, TtsConfig } from './config';
+import { dayOf } from './store';
+import type { Store } from './store';
+
+/** Longest text read in one request (vega-voice and the dashboard use the same). */
+export const TTS_MAX_CHARS = 500;
+const CACHE_SIZE = 200;
+
+export type TtsLang = 'vi' | 'en';
+
+export interface TtsDeps {
+  config: Config;
+  store: Store;
+  log: (msg: string) => void;
+  onSpent(): void;
+  now?: () => number;
+  fetchImpl?: typeof fetch;
+}
+
+const XML: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
+const xml = (s: string) => s.replace(/[&<>"']/g, (c) => XML[c]!);
+
+/** One Azure REST call: SSML in, 24 kHz mono WAV out. */
+export async function azureSpeak(c: TtsConfig, text: string, lang: TtsLang, fetchImpl: typeof fetch = fetch, timeoutMs = 4000): Promise<Uint8Array> {
+  const voice = c.voices[lang];
+  const ssml = `<speak version="1.0" xml:lang="${lang === 'vi' ? 'vi-VN' : 'en-US'}"><voice name="${xml(voice)}">${xml(text)}</voice></speak>`;
+  const res = await fetchImpl(`https://${c.region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+    method: 'POST',
+    headers: { 'Ocp-Apim-Subscription-Key': c.key, 'content-type': 'application/ssml+xml', 'X-Microsoft-OutputFormat': 'riff-24khz-16bit-mono-pcm', 'user-agent': 'vega' },
+    body: ssml,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`azure: HTTP ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/** Speaks through the cloud voice, then Piper. Same text twice is served from memory, so it is paid once. */
+export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promise<{ audio: Uint8Array; type: string; by: string } | null> {
+  const cache = new Map<string, Uint8Array>();
+  const f = d.fetchImpl ?? fetch;
+  const now = d.now ?? Date.now;
+
+  async function cloud(text: string, lang: TtsLang): Promise<Uint8Array | null> {
+    const c = d.config.tts;
+    if (!c) return null;
+    const key = `${lang}|${text}`;
+    const hit = cache.get(key);
+    if (hit) return hit;
+    const day = dayOf(now());
+    if (d.store.spentUsd(day) >= d.config.budgetUsdDay) return d.log('[voice] cloud voice off: daily AI budget reached'), null;
+    if (d.store.ttsCharsOn(day) + text.length > c.maxCharsDay) return d.log(`[voice] cloud voice off: ${c.maxCharsDay} characters today reached`), null;
+    try {
+      const wav = await azureSpeak(c, text, lang, f);
+      d.store.logTts(now(), 'azure', c.voices[lang], text.length, (text.length / 1e6) * c.usdPerMChars);
+      d.onSpent();
+      if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value!);
+      cache.set(key, wav);
+      return wav;
+    } catch (e) {
+      d.log(`[voice] cloud voice failed, Piper reads it: ${(e as Error).name === 'TimeoutError' ? 'timeout' : (e as Error).message.replaceAll(c.key, '***')}`);
+      return null;
+    }
+  }
+
+  /** vega-voice: edge-tts (MP3) or Piper (WAV), whichever answered there. */
+  async function voice(text: string, lang: TtsLang): Promise<{ audio: Uint8Array; type: string } | null> {
+    if (!d.config.piperUrl) return null;
+    try {
+      const res = await f(`${d.config.piperUrl}/voice/tts?text=${encodeURIComponent(text)}&lang=${lang}`, { signal: AbortSignal.timeout(15_000) });
+      const type = res.headers.get('content-type') ?? '';
+      if (!res.ok || !/^audio\//.test(type)) throw new Error(`HTTP ${res.status}`);
+      return { audio: new Uint8Array(await res.arrayBuffer()), type };
+    } catch (e) {
+      d.log(`[voice] vega-voice failed: ${(e as Error).message}`);
+      return null;
+    }
+  }
+
+  return async (text, lang) => {
+    const wav = await cloud(text, lang);
+    if (wav) return { audio: wav, type: 'audio/wav', by: 'azure' };
+    const v = await voice(text, lang);
+    return v ? { ...v, by: 'vega-voice' } : null;
+  };
+}

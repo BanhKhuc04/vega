@@ -88,6 +88,22 @@ class TtsTest(unittest.TestCase):
         self.assertEqual(self.get("/voice/other")[0], 404)
 
 
+class EdgeTest(unittest.TestCase):
+    def test_natural_voice_first_piper_when_it_fails(self):
+        logs = []
+        ok = Speaker(lambda lang: FakeVoice(lang), edge=lambda text, lang: b"ID3mp3", log=logs.append)
+        self.assertEqual(ok.audio("Xin chào", "vi"), (b"ID3mp3", "audio/mpeg"))
+
+        def down(text, lang):
+            raise TimeoutError("offline")
+
+        fallback = Speaker(lambda lang: FakeVoice(lang), edge=down, log=logs.append)
+        body, ctype = fallback.audio("Xin chào", "vi")
+        self.assertEqual(ctype, "audio/wav")
+        self.assertTrue(body.startswith(b"RIFF"))
+        self.assertIn("TimeoutError", logs[0])
+
+
 class SpokenTest(unittest.TestCase):
     def test_vietnamese_clock_in_words(self):
         self.assertEqual(spoken("Bây giờ là 22:23, thứ Ba.", "vi"), "Bây giờ là 22 giờ 23, thứ Ba.")

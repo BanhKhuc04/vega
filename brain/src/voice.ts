@@ -10,6 +10,7 @@ import type { ApiDeps } from './api';
 import type { Config, SttConfig } from './config';
 import { dayOf } from './store';
 import type { Store } from './store';
+import { TTS_MAX_CHARS, textToSpeech } from './tts';
 import type { FrameCache } from './vision';
 
 export const MAX_AUDIO_BYTES = 1024 * 1024;
@@ -152,12 +153,30 @@ function readBody(req: IncomingMessage, max: number): Promise<Uint8Array<ArrayBu
 
 /**
  * `GET /voice/stt` → `{ on }` (does the brain transcribe?) · `POST /voice/stt` (audio body) → `{ text }` or `{ error }` ·
+ * `GET /voice/tts?text=…&lang=vi|en` → WAV, cloud voice or Piper (brief 0030) ·
  * `GET /vision/frame/<id>` → the photo just taken (M7), from memory, 404 once gone · `/api/*` → the Console (M8, api.ts).
  * Nothing else. Reachable only through vega-ui's nginx on the Pi (no host port) or on 127.0.0.1 in dev.
  */
 export function voiceServer(d: VoiceDeps): Server {
+  const speak = textToSpeech(d);
   return createServer((req, res) => {
-    const path = (req.url ?? '').split('?')[0]!;
+    const [path, query] = (req.url ?? '').split('?') as [string, string | undefined];
+    if (path === '/voice/tts') {
+      if (req.method !== 'GET') return json(res, 405, { error: 'method' });
+      const q = new URLSearchParams(query ?? '');
+      const text = (q.get('text') ?? '').trim();
+      const lang = q.get('lang');
+      if (!text || text.length > TTS_MAX_CHARS || (lang !== 'vi' && lang !== 'en')) return json(res, 400, { error: 'bad_request' });
+      void speak(text, lang).then((r) => {
+        if (!r) return json(res, 503, { error: 'off' });
+        res.writeHead(200, { 'content-type': r.type, 'content-length': r.audio.byteLength, 'cache-control': 'no-store', 'x-voice': r.by });
+        res.end(r.audio);
+      }).catch((e: unknown) => {
+        d.log(`[voice] text to speech failed: ${(e as Error).message}`);
+        if (!res.headersSent) json(res, 500, { error: 'failed' });
+      });
+      return;
+    }
     if (path.startsWith('/api/')) return d.api ? handleApi(req, res, d.api) : json(res, 404, { error: 'not found' });
     const frame = /^\/vision\/frame\/([A-Za-z0-9_-]{8,64})$/.exec(path);
     if (frame && req.method === 'GET') {

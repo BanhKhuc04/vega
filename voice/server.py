@@ -1,10 +1,11 @@
-"""vega-voice: reads text aloud with Piper, offline (M5, brief 0008 V3).
+"""vega-voice: reads text aloud (M5, brief 0008 V3; brief 0030).
 
-GET /voice/tts?text=...&lang=vi|en  ->  audio/wav
+GET /voice/tts?text=...&lang=vi|en  ->  audio/mpeg (edge-tts) or audio/wav (Piper)
 GET /health                         ->  {"ok": true}
 
-Only reachable inside the Docker network; nginx of vega-ui forwards /voice/tts to it. Nothing leaves the Pi.
-Standard library only, besides Piper itself.
+Only reachable inside the Docker network; nginx of vega-ui forwards /voice/tts to it. With VOICE_ENGINE=edge (default) the
+text goes to Microsoft's Edge read-aloud service for the natural voice HoaiMy; Piper, offline, reads it when that fails or
+with VOICE_ENGINE=piper. Standard library only, besides edge-tts and Piper.
 """
 
 import io
@@ -22,6 +23,12 @@ VOICES = {
     "en": os.environ.get("VOICE_EN", "en_US-lessac-medium"),
 }
 VOICE_DIR = os.environ.get("VOICE_DIR", "/voices")
+# brief 0030: Microsoft's natural voices through edge-tts (no key; unofficial, so Piper stays as the fallback)
+EDGE_VOICES = {
+    "vi": os.environ.get("VOICE_EDGE_VI", "vi-VN-HoaiMyNeural"),
+    "en": os.environ.get("VOICE_EDGE_EN", "en-US-AvaMultilingualNeural"),
+}
+ENGINE = os.environ.get("VOICE_ENGINE", "edge")
 CLOCK = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
 
 
@@ -38,13 +45,43 @@ def piper_loader(lang):
     return PiperVoice.load(os.path.join(VOICE_DIR, VOICES[lang] + ".onnx"))
 
 
+def edge_speak(text, lang, timeout=10.0):  # usually < 1.5 s; the first connection took 7 s on the PC
+    """MP3 of `text` in Microsoft's natural voice. Raises on any failure (offline, blocked, protocol changed)."""
+    import asyncio
+
+    import edge_tts  # imported here so the tests run without it
+
+    async def run():
+        audio = bytearray()
+        async for chunk in edge_tts.Communicate(text, EDGE_VOICES[lang], rate=os.environ.get("VOICE_EDGE_RATE", "+0%")).stream():
+            if chunk["type"] == "audio":
+                audio += chunk["data"]
+        return bytes(audio)
+
+    audio = asyncio.run(asyncio.wait_for(run(), timeout))
+    if not audio:
+        raise RuntimeError("no audio")
+    return audio
+
+
 class Speaker:
     """Loads each voice on first use (saves RAM when one language is never spoken) and synthesizes one text at a time."""
 
-    def __init__(self, loader=piper_loader):
+    def __init__(self, loader=piper_loader, edge=None, log=print):
         self.loader = loader
+        self.edge = edge
+        self.log = log
         self.voices = {}
         self.lock = threading.Lock()  # one synthesis at a time: a Pi has little CPU and RAM to spare
+
+    def audio(self, text, lang):
+        """(bytes, content type): the natural voice when there is one and it answers, else Piper."""
+        if self.edge:
+            try:
+                return self.edge(text, lang), "audio/mpeg"
+            except Exception as e:  # any failure falls back to Piper
+                self.log(f"edge-tts failed ({lang}), Piper reads it: {type(e).__name__} {e}")
+        return self.wav(text, lang), "audio/wav"
 
     def wav(self, text, lang):
         with self.lock:
@@ -96,11 +133,11 @@ def make_handler(speaker):
             except ValueError as e:
                 return self.error(400, str(e))
             try:
-                audio = speaker.wav(text, lang)
+                audio, ctype = speaker.audio(text, lang)
             except Exception as e:  # a missing or broken voice file: say so, keep serving
                 self.log_message("synthesis failed (%s): %s", lang, e)
                 return self.error(500, "synthesis failed")
-            self.send(200, audio, "audio/wav")
+            self.send(200, audio, ctype)
 
         def log_message(self, fmt, *args):
             # the access log would carry what VEGA says (the text is in the URL): keep only errors
@@ -112,8 +149,10 @@ def make_handler(speaker):
 
 def main():
     port = int(os.environ.get("PORT", "5002"))
-    srv = ThreadingHTTPServer(("0.0.0.0", port), make_handler(Speaker()))
-    print(f"vega-voice on :{port} (voices {VOICES['vi']}, {VOICES['en']})", flush=True)
+    edge = edge_speak if ENGINE == "edge" else None
+    srv = ThreadingHTTPServer(("0.0.0.0", port), make_handler(Speaker(edge=edge, log=lambda m: print(m, flush=True))))
+    first = f"edge-tts {EDGE_VOICES['vi']}, {EDGE_VOICES['en']}, then " if edge else ""
+    print(f"vega-voice on :{port} (voices {first}{VOICES['vi']}, {VOICES['en']})", flush=True)
     srv.serve_forever()
 
 
