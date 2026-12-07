@@ -9,8 +9,9 @@
  * `system/sound`, `system/ear` and `core/state.events` (M12, M13 voice agent); v13 = kind `esp32`,
  * the plant waterer's and door lock's state fields, their `set` payloads and the device `event` topic (brief 0025);
  * v14 = the plant waterer's `hold_h`: no automatic watering for that many hours (M20, rain is coming);
- * v15 = the `mood` event: VEGAS's simulated mood, retained (M26).
+ * v15 = the `mood` event: VEGAS's simulated mood, retained (M26); v16 = `system/pc_open` (open an app or page on the PC,
+ * media keys) and the `media` scene (a YouTube video on the screen), brief 0031.
  */
-export const CONTRACT_VERSION = 15;
+export const CONTRACT_VERSION = 16;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

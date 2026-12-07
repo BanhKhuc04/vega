@@ -186,7 +186,7 @@ describe('tools', () => {
   const reg = simRegistry();
   it('are generated from the registry', () => {
     const specs = toolSpecs(reg);
-    expect(specs.map((s) => s.function.name)).toEqual(['list_devices', 'home_state', 'system_status', 'get_sensor', 'sensor_history', 'set_device', 'run_scene', 'pc_power']);
+    expect(specs.map((s) => s.function.name)).toEqual(['list_devices', 'home_state', 'system_status', 'get_sensor', 'sensor_history', 'set_device', 'run_scene', 'pc_power', 'open', 'media']);
     const set = specs.find((s) => s.function.name === 'set_device')!.function.parameters as { properties: { device: { enum: string[] } } };
     expect(set.properties.device.enum).toEqual(['kitchen/plug', 'livingroom/light']);
     expect(toolSpecs(reg, { physical: false }).map((s) => s.function.name)).toEqual(['list_devices', 'home_state', 'system_status', 'get_sensor', 'sensor_history']);

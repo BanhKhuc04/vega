@@ -77,3 +77,44 @@ describe('phrases around a removed filler (M8)', () => {
     expect(route('đây là nhà')).toEqual([{ name: 'set_home', args: {} }]);
   });
 });
+
+describe('open and play (brief 0031)', () => {
+  it.each([
+    ['mở spotify', [{ name: 'open', args: { app: 'spotify' } }]],
+    ['Vegas ơi, mở Google Chrome giúp mình', [{ name: 'open', args: { app: 'chrome' } }]],
+    ['open vs code', [{ name: 'open', args: { app: 'vscode' } }]],
+    ['khởi động zalo trên máy tính', [{ name: 'open', args: { app: 'zalo' } }]],
+    ['mở youtube', [{ name: 'open', args: { url: 'https://www.youtube.com/' } }]],
+    ['vào gmail', [{ name: 'open', args: { url: 'https://mail.google.com/' } }]],
+    ['mở google maps', [{ name: 'open', args: { url: 'https://www.google.com/maps' } }]],
+    ['mở spotify và bật đèn', [{ name: 'open', args: { app: 'spotify' } }, { name: 'set_device', args: { device: 'livingroom/light', on: true } }]],
+    ['dừng nhạc', [{ name: 'media', args: { key: 'stop' } }]],
+    ['tắt nhạc đi', [{ name: 'media', args: { key: 'stop' } }]],
+    ['bài tiếp theo', [{ name: 'media', args: { key: 'next' } }]],
+    ['tăng âm lượng', [{ name: 'media', args: { key: 'vol_up' } }]],
+    ['mở to lên', [{ name: 'media', args: { key: 'vol_up' } }]],
+    ['tắt tiếng', [{ name: 'media', args: { key: 'mute' } }]],
+    ['phát bài Nơi này có anh', [{ name: 'play_music', args: { query: 'Nơi này có anh' } }]],
+    ['Vegas ơi, mở nhạc Sơn Tùng trên youtube nhé', [{ name: 'play_music', args: { query: 'Sơn Tùng' } }]],
+    ['làm ơn phát nhạc', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
+    ['mở nhạc', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
+    ['bật nhạc lên', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
+    ['play some music', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
+    ['play Shape of You on YouTube', [{ name: 'play_music', args: { query: 'Shape of You' } }]],
+  ])('%s', (text, calls) => expect(route(text)).toEqual(calls));
+
+  it('"mở" still switches devices and unlocks the door, the PC is never the calculator', () => {
+    expect(route('mở đèn')).toEqual([{ name: 'set_device', args: { device: 'livingroom/light', on: true } }]);
+    expect(route('mở cửa')).toEqual([{ name: 'unlock_door', args: {} }]);
+    expect(route('mở camera')).toEqual([{ name: 'look', args: { live: true } }]);
+    expect(route('mở máy tính')).toBeNull();
+    expect(route('có mail mới không')).toEqual([{ name: 'mail_list', args: {} }]);
+  });
+
+  it('a name without a verb, or a song without a name, goes to the AI', () => {
+    expect(route('spotify thế nào')).toBeNull();
+    expect(route('phát bài')).toBeNull();
+    expect(route('tôi thích phát bài hát')).toBeNull(); // words before the verb that are not filler
+    expect(route('tạm dừng tập trung') ?? []).not.toContainEqual({ name: 'media', args: { key: 'play_pause' } });
+  });
+});

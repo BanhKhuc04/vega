@@ -36,7 +36,8 @@ export class WebSearch {
     return Math.max(0, this.cfg.maxMonth - this.store.searchesInMonth(this.now()));
   }
 
-  async search(query: string, commandId: string, max = 5): Promise<SearchHit[]> {
+  /** `domains`: only pages of these sites (brief 0031: songs on youtube.com). */
+  async search(query: string, commandId: string, max = 5, domains?: string[]): Promise<SearchHit[]> {
     if (this.left() <= 0) throw new SearchError('quota', `monthly web search limit reached (${this.cfg.maxMonth})`);
     this.store.logSearch(this.now(), commandId, 'tavily', query.slice(0, 400)); // counted before the call: a timeout still used a credit
     let res: Response;
@@ -44,7 +45,7 @@ export class WebSearch {
       res = await this.f(`${this.cfg.apiUrl}/search`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${this.cfg.apiKey}` },
-        body: JSON.stringify({ query: query.slice(0, 400), search_depth: 'basic', max_results: max, include_answer: false, include_raw_content: 'text' }),
+        body: JSON.stringify({ query: query.slice(0, 400), search_depth: 'basic', max_results: max, include_answer: false, include_raw_content: 'text', ...(domains && { include_domains: domains }) }),
         signal: AbortSignal.timeout(20_000),
       });
     } catch (e) {

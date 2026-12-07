@@ -1,5 +1,5 @@
-import { PC_ACTIONS, WATER_MAX_S } from '@vega/contract';
-import type { PcAction } from '@vega/contract';
+import { MEDIA_KEYS, PC_ACTIONS, PC_APPS, WATER_MAX_S, httpsUrl } from '@vega/contract';
+import type { MediaKey, PcAction, PcApp } from '@vega/contract';
 import type { Run as CiRun } from './github';
 import type { CalEvent } from './google';
 import { METRICS, label, plants } from './registry';
@@ -56,7 +56,30 @@ export type ToolCall =
   | { name: 'calendar_add'; args: { title: string; start: number; minutes: number } }
   | { name: 'calendar_move'; args: { query: string; to: number; event?: CalEvent } }
   | { name: 'ci_rerun'; args: { repo?: string; run?: CiRun } }
-  | { name: 'pc_power'; args: { action: PcAction } };
+  | { name: 'pc_power'; args: { action: PcAction } }
+  // open and play (brief 0031): an app of the fixed list or an https page on the PC (a page not in SITES waits for the
+  // owner's Confirm), a YouTube video on the screen (found by the brain, only its id is kept), a media key on the PC
+  | { name: 'open'; args: { app: PcApp } | { url: string } }
+  | { name: 'play_music'; args: { query: string; video?: { id: string; title: string } } }
+  | { name: 'media'; args: { key: MediaKey | 'stop' } };
+
+/** Pages opened on the PC without a Confirm (brief 0031 O3): folded names the owner says -> a fixed https address. */
+export const SITES: { url: string; names: string[] }[] = [
+  { url: 'https://www.youtube.com/', names: ['youtube', 'you tube'] },
+  { url: 'https://mail.google.com/', names: ['gmail'] },
+  { url: 'https://www.google.com/maps', names: ['google maps', 'ban do'] },
+  { url: 'https://www.google.com/', names: ['google'] },
+  { url: 'https://github.com/', names: ['github', 'git hub'] },
+  { url: 'https://www.facebook.com/', names: ['facebook'] },
+  { url: 'https://www.messenger.com/', names: ['messenger'] },
+  { url: 'https://chatgpt.com/', names: ['chatgpt', 'chat gpt'] },
+  { url: 'https://claude.ai/', names: ['claude'] },
+  { url: 'https://www.netflix.com/', names: ['netflix'] },
+  { url: 'https://www.tiktok.com/', names: ['tiktok', 'tik tok'] },
+  { url: 'https://shopee.vn/', names: ['shopee'] },
+];
+/** A page the owner may open without a Confirm: exactly the host of one of SITES. */
+export const knownSite = (url: string): boolean => SITES.some((s) => new URL(s.url).hostname === new URL(url).hostname);
 
 /** Tools about the memory: their turns never enter the conversation history sent to an AI (they may show private items). */
 export const MEMORY_TOOLS: ReadonlySet<ToolName> = new Set(['remember', 'memory_list', 'recall', 'forget', 'forget_all', 'memory_level']);
@@ -65,13 +88,13 @@ export const MEMORY_TOOLS: ReadonlySet<ToolName> = new Set(['remember', 'memory_
  * whereabouts (locate) or outside content (mail, calendar, CI commit messages, the briefing that holds them). In the
  * history they would reach the AI unwrapped, as its own earlier answer, with physical tools still offered.
  */
-export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'locate', 'set_home', 'mail_list', 'calendar_list', 'list_reminders', 'briefing', 'ci_status', 'ci_explain', 'look', 'calendar_move', 'ci_rerun', 'door_status']);
+export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'locate', 'set_home', 'mail_list', 'calendar_list', 'list_reminders', 'briefing', 'ci_status', 'ci_explain', 'look', 'calendar_move', 'ci_rerun', 'door_status', 'play_music']);
 
 /**
  * Tools that act: on the physical world (devices, scenes; a Focus holds notifications) or on the owner's reminders.
  * They only run on a direct command from the owner, never with outside content (mail, calendar, logs) in play.
  */
-export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'water_plant', 'unlock_door', 'finger']);
+export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'water_plant', 'unlock_door', 'finger', 'open', 'play_music', 'media']);
 /** Write actions outside the home (M14): on top of PHYSICAL, every call waits for the owner's Confirm. */
 export const WRITE: ReadonlySet<ToolName> = new Set(['calendar_add', 'calendar_move', 'ci_rerun', 'pc_power']);
 
@@ -178,7 +201,13 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
     specs.push(
       fn('run_scene', 'Run a home scene: sleep (lights off, sleep screen) or focus (focus timer that holds notifications).', { name: { type: 'string', enum: [...SCENE_NAMES] }, minutes: { type: 'integer', description: 'Focus length, 1-180 (default 25).' } }, ['name']),
       fn('pc_power', `Lock, put to sleep or shut down the owner's PC, only when the owner names the PC or computer.${confirm}`, { action: { type: 'string', enum: [...PC_ACTIONS] } }, ['action']),
+      fn('open', `Open an app or a web page on the owner's PC: give \`app\` or \`url\`, never both. Use it instead of answering with a link. A page other than ${SITES.map((x) => new URL(x.url).hostname).join(', ')} needs the owner's Confirm.`, {
+        app: { type: 'string', enum: [...PC_APPS] },
+        url: { type: 'string', description: 'https address' },
+      }),
+      fn('media', "Media on the owner's PC (play_pause, next, prev, vol_up, vol_down, mute), or stop the music playing on the VEGAS screen (stop).", { key: { type: 'string', enum: [...MEDIA_KEYS, 'stop'] } }, ['key']),
     );
+    if (opts.search) specs.push(fn('play_music', 'Find a song or music on YouTube and play it on the VEGAS screen. Use it instead of answering with a link.', { query: { type: 'string', description: 'Song, artist or kind of music, in the words of the owner.' } }, ['query']));
     if (opts.suggestMemory) {
       specs.push(
         fn('remember', 'Offer to remember a lasting preference or habit the owner just stated (e.g. "likes warm light", "wakes up at 6"). The owner must confirm; at most once per conversation. Never for passwords, numbers, health, money or other people.', { text: { type: 'string', description: 'One short sentence, in the words of the owner.' } }, ['text']),
@@ -247,6 +276,16 @@ export function parseToolCall(name: string, argsJson: string, reg: Registry, ciR
     case 'pc_power':
       if (!(PC_ACTIONS as readonly unknown[]).includes(a.action)) return { ok: false, error: `action must be one of ${PC_ACTIONS.join(', ')}` };
       return { ok: true, call: { name, args: { action: a.action as PcAction } } };
+    case 'open':
+      if ((a.app === undefined) === (a.url === undefined)) return { ok: false, error: 'give app or url' };
+      if (a.app !== undefined) return (PC_APPS as readonly unknown[]).includes(a.app) ? { ok: true, call: { name, args: { app: a.app as PcApp } } } : { ok: false, error: `app must be one of ${PC_APPS.join(', ')}` };
+      return httpsUrl.safeParse(a.url).success ? { ok: true, call: { name, args: { url: a.url as string } } } : { ok: false, error: 'url must be https, without user or password' };
+    case 'play_music':
+      if (typeof a.query !== 'string' || !a.query.trim() || a.query.length > 200) return { ok: false, error: 'query must be 1-200 characters' };
+      return { ok: true, call: { name, args: { query: a.query.trim() } } };
+    case 'media':
+      if (a.key !== 'stop' && !(MEDIA_KEYS as readonly unknown[]).includes(a.key)) return { ok: false, error: `key must be one of ${MEDIA_KEYS.join(', ')}, stop` };
+      return { ok: true, call: { name, args: { key: a.key as MediaKey | 'stop' } } };
     case 'remember':
       if (typeof a.text !== 'string' || !a.text.trim() || a.text.length > 300) return { ok: false, error: 'text must be 1-300 characters' };
       return { ok: true, call: { name, args: { text: a.text.trim(), suggested: true } } };
@@ -311,6 +350,9 @@ export function chipLabel(c: ToolCall): string {
     : c.name === 'web_search' ? c.args.query
     : c.name === 'water_plant' ? `${c.args.device ?? ''} ${c.args.seconds ?? WATER_DEFAULT_S}s`.trim()
     : c.name === 'finger' ? `${c.args.op} #${c.args.id}`
+    : c.name === 'open' ? ('app' in c.args ? c.args.app : new URL(c.args.url).hostname)
+    : c.name === 'play_music' ? c.args.query
+    : c.name === 'media' ? c.args.key
     : '';
   return `${c.name}${arg ? ` ${arg}` : ''}`.slice(0, 40);
 }

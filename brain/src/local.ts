@@ -1,6 +1,8 @@
 import { WATER_MAX_S } from '@vega/contract';
+import type { MediaKey, PcApp } from '@vega/contract';
 import { fold } from './text';
 import type { Metric, Registry } from './registry';
+import { SITES } from './tools';
 import type { SceneName, ToolCall } from './tools';
 
 /**
@@ -46,6 +48,74 @@ const FINGER: [('enroll' | 'delete'), string[]][] = [
   ['enroll', ['dang ky van tay', 'them van tay', 'enroll fingerprint', 'enroll finger', 'add fingerprint']],
   ['delete', ['xoa van tay', 'delete fingerprint', 'delete finger', 'remove fingerprint']],
 ];
+/** Open and play (brief 0031). An app or a site is only opened with one of these verbs next to it. */
+const APPS: [PcApp, string[]][] = [
+  ['chrome', ['google chrome', 'chrome', 'trinh duyet']],
+  ['edge', ['microsoft edge', 'edge']],
+  ['firefox', ['firefox']],
+  ['spotify', ['spotify']],
+  ['vscode', ['visual studio code', 'vs code', 'vscode']],
+  ['notepad', ['notepad']],
+  ['calculator', ['may tinh bo tui', 'calculator']], // never "máy tính": that is the PC itself
+  ['explorer', ['file explorer', 'quan ly file', 'explorer', 'thu muc']],
+  ['settings', ['cai dat', 'settings']],
+  ['terminal', ['terminal', 'powershell']],
+  ['word', ['microsoft word', 'word']],
+  ['excel', ['microsoft excel', 'excel']],
+  ['zalo', ['zalo']],
+  ['discord', ['discord']],
+  ['steam', ['steam']],
+];
+const APP_PHRASES = new Map(APPS.flatMap(([app, names]) => names.map((n): [string, PcApp] => [n, app])));
+const SITE_PHRASES = new Map(SITES.flatMap((s) => s.names.map((n): [string, string] => [n, s.url])));
+const OPEN = ['mo ung dung', 'mo trang web', 'khoi dong', 'mo trang', 'vao trang', 'truy cap', 'mo app', 'open', 'launch', 'start', 'chay', 'mo', 'vao', 'bat'];
+const OPEN_TAIL = ['tren may tinh', 'tren pc', 'on the computer', 'on my pc', 'on the pc', 'ung dung', 'trang web', 'app', 'web', 'len', 'ra'];
+/** Only phrases that name the music: "tạm dừng" alone may be about Focus. */
+const MEDIA: [MediaKey | 'stop', string[]][] = [
+  ['stop', ['dung phat nhac', 'dung nhac', 'tat nhac', 'ngung nhac', 'ngung phat', 'stop the music', 'stop music', 'stop playing']],
+  ['play_pause', ['tam dung nhac', 'tam dung bai', 'phat tiep', 'tiep tuc phat', 'pause the music', 'pause music', 'resume the music', 'resume music']],
+  ['next', ['bai tiep theo', 'bai tiep', 'chuyen bai', 'qua bai', 'next song', 'next track']],
+  ['prev', ['bai truoc', 'previous song', 'previous track']],
+  ['vol_up', ['tang am luong', 'mo to len', 'to len', 'to hon', 'volume up', 'louder', 'turn it up']],
+  ['vol_down', ['giam am luong', 'nho xuong', 'be lai', 'volume down', 'quieter', 'turn it down']], // never "nhỏ lại": it folds like "nhớ lại"
+  ['mute', ['tat tieng', 'tat am', 'mute']],
+];
+/** "phát bài X": what follows is the song, in the owner's own words (with accents) for the search. */
+const PLAY = ['phat bai hat', 'mo bai hat', 'bat bai hat', 'nghe bai hat', 'play some music', 'play the song', 'play music', 'play song', 'phat nhac', 'mo nhac', 'bat nhac', 'nghe nhac', 'phat bai', 'mo bai', 'bat bai', 'nghe bai', 'play'];
+const PLAY_TAIL = ['tren youtube', 'on youtube', 'cho toi nghe', 'cho minh nghe', 'cho toi', 'cho minh', 'giup toi', 'giup minh', 'di nao', 'len', 'di', 'nhe', 'nha', 'voi', 'thoi', 'please'];
+/** "mở nhạc" with no song named. */
+export const DEFAULT_MUSIC = 'lofi chill music';
+
+/** A play command over the whole text, or null. Words before the verb may only be filler. */
+function routePlay(text: string): ToolCall[] | null {
+  const words = text.trim().split(/\s+/);
+  const toks = words.flatMap((w, i) => fold(w).split(' ').filter(Boolean).map((t) => ({ t, i })));
+  const at = (from: number, phrase: string) => phrase.split(' ').every((p, k) => toks[from + k]?.t === p);
+  for (let p = 0; p < toks.length; p++) {
+    const verb = PLAY.find((v) => at(p, v));
+    if (!verb) {
+      if (!FILLERS.has(toks[p]!.t) && !FILLER_PHRASES.some((f) => f.split(' ').includes(toks[p]!.t))) return null;
+      continue;
+    }
+    let end = toks.length;
+    for (let cut = true; cut; ) {
+      cut = false;
+      for (const tail of PLAY_TAIL) {
+        const n = tail.split(' ').length;
+        if (end - n >= p + verb.split(' ').length && at(end - n, tail)) {
+          end -= n;
+          cut = true;
+        }
+      }
+    }
+    const rest = toks.slice(p + verb.split(' ').length, end);
+    const query = rest.length ? words.slice(rest[0]!.i, rest.at(-1)!.i + 1).join(' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') : '';
+    if (!query) return /nhac|music/.test(verb) ? [{ name: 'play_music', args: { query: DEFAULT_MUSIC } }] : null;
+    return query.length > 200 ? null : [{ name: 'play_music', args: { query } }];
+  }
+  return null;
+}
+
 const INFO_TAIL = ['moi khong', 'chua doc', 'khong', 'moi', 'nao', 'ra sao', 'sao', 'for me', 'my', 'any', 'do i have', 'have', 'i'];
 
 const METRICS: [Metric, string[]][] = [
@@ -124,6 +194,11 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
   const deviceKeys = [...devicePhrases.keys()].sort(byLength);
   const roomKeys = [...roomPhrases.keys()].sort(byLength);
 
+  const play = routePlay(text);
+  if (play) return play;
+  const appKeys = [...APP_PHRASES.keys()].sort(byLength);
+  const siteKeys = [...SITE_PHRASES.keys()].sort(byLength);
+
   const clauses = text
     .split(/[,;.!?\n]+/)
     .flatMap((part) => fold(part).split(SPLIT))
@@ -138,6 +213,22 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
     while (c.take(FILLER_PHRASES));
     let understood = false;
     let info = false; // only read something: trailing question words may go
+
+    // "mở spotify", "vào youtube": before INFO ("gmail" is also the mail question) and before the verb "mở" means "on"
+    const app = c.take(appKeys);
+    const site = app ? null : c.take(siteKeys);
+    if (app || site) {
+      if (!c.take(OPEN)) return null; // "spotify thế nào": not an order to open
+      while (c.take(OPEN_TAIL));
+      calls.push({ name: 'open', args: app ? { app: APP_PHRASES.get(app)! } : { url: SITE_PHRASES.get(site!)! } });
+      understood = true;
+    }
+    for (const [key, phrases] of MEDIA) {
+      if (c.take(phrases)) {
+        calls.push({ name: 'media', args: { key } });
+        understood = true;
+      }
+    }
 
     for (const [call, phrases] of INFO) {
       if (c.take(phrases)) {

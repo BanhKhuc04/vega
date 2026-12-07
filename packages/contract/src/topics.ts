@@ -25,6 +25,8 @@ export const SYSTEM_PRESENCE = 'vega/system/presence';
 export const SYSTEM_WATCH = 'vega/system/watch';
 /** M14 (v11), not retained: lock / sleep / shut down the PC, from the brain to pc-agent (a stale replay must never run). */
 export const SYSTEM_PC_POWER = 'vega/system/pc_power';
+/** Brief 0031 (v16), not retained: open an app or an https page on the PC, press a media key, from the brain to pc-agent. */
+export const SYSTEM_PC_OPEN = 'vega/system/pc_open';
 /** M13 (v12): sound events pc-agent heard (stream), and the brain's switch for listening to them (retained). */
 export const SYSTEM_SOUND = 'vega/system/sound';
 export const SYSTEM_EAR = 'vega/system/ear';

@@ -11,29 +11,16 @@ import { mqttBus } from '../src/bus';
 import { loadConfig } from '../src/config';
 import { CiWatcher, GithubClient } from '../src/github';
 import { GoogleApi, GoogleAuth } from '../src/google';
-import type { ChatRequest } from '../src/llm';
 import { Store } from '../src/store';
 import { parseToolCall } from '../src/tools';
 import { simRegistry } from '../bench/registry';
 import { fakeGithub } from './fakegithub';
 import { fakeGoogle } from './fakegoogle';
-import { recordingBus } from './harness';
+import { recordingBus, script } from './harness';
 
 const at = (h: number, m = 0, d = 19) => new Date(2026, 10, d, h, m).getTime(); // Thursday 19 November 2026, local time
 let seq = 0;
 const owner = (text: string) => ({ id: `UI-${++seq}`, text, origin: 'owner' as const });
-
-/** A model that calls the given tools, one list per turn, then answers "done"; it keeps every request it got. */
-export function script(...turns: { name: string; args: Record<string, unknown> }[][]): ChatFn & { reqs: ChatRequest[] } {
-  const reqs: ChatRequest[] = [];
-  const fn: ChatFn = async (_p, req) => {
-    reqs.push(req);
-    const calls = turns[reqs.length - 1];
-    if (!calls) return { message: { role: 'assistant', content: 'done' }, usage: { in: 1, out: 1 } };
-    return { message: { role: 'assistant', content: null, tool_calls: calls.map((c, i) => ({ id: `t${reqs.length}-${i}`, type: 'function' as const, function: { name: c.name, arguments: JSON.stringify(c.args) } })) }, usage: { in: 1, out: 1 } };
-  };
-  return Object.assign(fn, { reqs });
-}
 
 describe('M14 · write actions, each held for the owner to confirm (fake Google, fake GitHub)', () => {
   let g: Awaited<ReturnType<typeof fakeGoogle>>;

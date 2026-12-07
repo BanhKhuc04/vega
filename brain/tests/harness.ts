@@ -6,6 +6,7 @@ import type { Bus } from '../src/bus';
 import { loadConfig } from '../src/config';
 import type { Config } from '../src/config';
 import { chat } from '../src/llm';
+import type { ChatRequest } from '../src/llm';
 import { Store } from '../src/store';
 import { simRegistry } from '../bench/registry';
 
@@ -23,6 +24,7 @@ export function recordingBus() {
   const presence: boolean[] = [];
   const ear: boolean[] = [];
   const power: string[] = [];
+  const opened: Record<string, string>[] = [];
   const bus: Bus = {
     scene(s) {
       const r = parseScene({ v: 1, ...s });
@@ -42,9 +44,10 @@ export function recordingBus() {
     presence: (home) => presence.push(home),
     ear: (events) => ear.push(events),
     pcPower: (action) => power.push(action),
+    pcOpen: (what) => opened.push(what),
   };
   const thinks = () => scenes.filter((s): s is Extract<SceneMessage, { scene: 'think' }> => s.scene === 'think');
-  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power };
+  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened };
 }
 
 export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps> } = {}) {
@@ -59,4 +62,16 @@ export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; c
   const store = new Store(':memory:');
   const agent = new Agent({ bus: rec.bus, registry, config, store, chat: spy, ...opts.deps });
   return { agent, registry, config, llm, store, ...rec };
+}
+
+/** A model that calls the given tools, one list per turn, then answers "done"; it keeps every request it got. */
+export function script(...turns: { name: string; args: Record<string, unknown> }[][]): ChatFn & { reqs: ChatRequest[] } {
+  const reqs: ChatRequest[] = [];
+  const fn: ChatFn = async (_p, req) => {
+    reqs.push(req);
+    const calls = turns[reqs.length - 1];
+    if (!calls) return { message: { role: 'assistant', content: 'done' }, usage: { in: 1, out: 1 } };
+    return { message: { role: 'assistant', content: null, tool_calls: calls.map((c, i) => ({ id: `t${reqs.length}-${i}`, type: 'function' as const, function: { name: c.name, arguments: JSON.stringify(c.args) } })) }, usage: { in: 1, out: 1 } };
+  };
+  return Object.assign(fn, { reqs });
 }

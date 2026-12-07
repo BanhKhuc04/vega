@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-07 |
-| **Trạng thái** | Chờ duyệt |
+| **Trạng thái** | Đã duyệt (2026-12-07): mức an toàn như O1–O3, nhạc tự phát trên màn Pi (O6), danh sách app O2 đủ |
 | **Dựa trên** | 0018 I3 (lệnh "mở nhạc", "mở youtube" cố ý đi tới AI), 0020 (hành động ghi, `pc_power`, thẻ Confirm), `docs/security.md` §3 và §10c |
 | **Nhánh** | `feat/open-play`, từ `main` |
 
