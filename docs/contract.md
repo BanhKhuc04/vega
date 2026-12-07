@@ -29,8 +29,10 @@ disagree, the code wins and this page is a bug.
 - Revision **15** (M26) = the `mood` event: VEGAS's simulated mood, retained. Additive.
 - Revision **16** (brief 0031) = new topic `vega/system/pc_open` (not retained): open an app of a fixed list or an https page
   on the PC, press a media key; new scene `media` (a YouTube video id and a title). Additive.
+- Revision **17** = `pc_open` gains an optional `id`; new topic `vega/system/pc_open/result` (not retained): pc-agent on
+  Windows answers whether it opened it. Additive.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 16` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 17` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
@@ -67,7 +69,8 @@ disagree, the code wins and this page is a bug.
 | `vega/system/presence` | brain → all (v8; M16: from OwnTracks, the Pi 3 BLE scanner `vega/home/ble/state` and room sensors, brief 0022) | yes | `presenceState`: `{v, ts, state: "home" \| "away"}` |
 | `vega/system/watch` | `infra/pi3/vega-watch.sh` on the Pi 3 → brain (v9), every minute | yes | `watchBeat`: `{v, ts}` |
 | `vega/system/pc_power` | brain → pc-agent (v11), only after the owner confirmed | **no** | `pcPower`: `{v, ts, action: "lock" \| "sleep" \| "shutdown"}`. pc-agent drops a retained message, one whose `ts` is more than 30 s off, and runs it only on Windows. Only the `brain` user can write it (ACL) |
-| `vega/system/pc_open` | brain → pc-agent (v16, brief 0031), only on a direct command from the owner | **no** | `pcOpen`: exactly one of `{v, ts, app}` (`app` ∈ `PC_APPS`: a name, never a path), `{v, ts, url}` (https, no user or password, ≤ 500), `{v, ts, key}` (`key` ∈ `play_pause next prev vol_up vol_down mute`). pc-agent checks all of it again, drops a retained or stale (30 s) message, and runs it only on Windows. Only the `brain` user can write it (ACL) |
+| `vega/system/pc_open` | brain → pc-agent (v16, brief 0031), only on a direct command from the owner | **no** | `pcOpen`: exactly one of `{v, ts, app}` (`app` ∈ `PC_APPS`: a name, never a path), `{v, ts, url}` (https, no user or password, ≤ 500), `{v, ts, key}` (`key` ∈ `play_pause next prev vol_up vol_down mute`). pc-agent checks all of it again, drops a retained or stale (30 s) message, and runs it only on Windows. Only the `brain` user can write it (ACL). v17: optional `id` (`[\w.-]{1,64}`) |
+| `vega/system/pc_open/result` | pc-agent on Windows → brain (v17), for an order with an `id` | **no** | `pcOpenResult`: `{v, ts, id, ok, error?}`, `error` ∈ `not_installed failed stale invalid` (a fixed word, never text from the PC). The brain waits 3 s for it, then says the PC did not answer. Only the `agent` user writes it (ACL) |
 | `vega/system/sound` | voice agent (pc-agent) → brain (v12) | no (stream) | `soundEvent`: `{v, ts, event, score}`, `event` ∈ `smoke_alarm \| doorbell \| knock \| glass_break \| water_running \| car_horn`, `score` 0..1 |
 | `vega/system/ear` | brain → voice agent (v12) | yes | `earMode`: `{v, ts, events: boolean}`: listen for sound events or not |
 | `owntracks/<user>/<device>` | OwnTracks app on the phone → brain (v8) | yes (app setting) | OwnTracks' own JSON; the brain reads `_type: "location"` (`lat`, `lon`, `acc`, `tst`, `inregions`) and ignores the rest |

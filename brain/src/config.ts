@@ -51,6 +51,8 @@ export interface Config {
   weather: { lat: number; lon: number; apiUrl: string } | null;
   /** Web search (M6, Tavily). null = no key: research is off. */
   search: { apiKey: string; apiUrl: string; maxMonth: number } | null;
+  /** YouTube Data API v3 (brief 0031): picks the video for "phát bài …". null = no key: songs are found with the web search. */
+  youtube: { apiKey: string; apiUrl: string } | null;
   /** Limits of one research: USD for all its LLM calls, output tokens of the answer. */
   research: { maxUsd: number; maxOut: number };
   /** Local time of the daily briefing, `HH:MM`. */
@@ -324,6 +326,9 @@ export function loadConfig(env: Env = process.env): Config {
   const searchKey = env.TAVILY_API_KEY?.trim();
   const searchUrl = (env.TAVILY_API_URL?.trim() || 'https://api.tavily.com').replace(/\/+$/, '');
   if (searchKey && !SAFE_URL.test(searchUrl)) warnings.push('TAVILY_API_URL must be https (or http on localhost): research is off');
+  const ytKey = env.YOUTUBE_API_KEY?.trim();
+  const ytUrl = (env.YOUTUBE_API_URL?.trim() || 'https://www.googleapis.com/youtube/v3').replace(/\/+$/, '');
+  if (ytKey && !SAFE_URL.test(ytUrl)) warnings.push('YOUTUBE_API_URL must be https (or http on localhost): songs are found with the web search');
   const dbPath = env.BRAIN_DB || 'brain.db';
   const briefingAt = /^([01]\d|2[0-3]):[0-5]\d$/.test(env.BRIEFING_AT ?? '') ? env.BRIEFING_AT! : '07:00';
   if (env.BRIEFING_AT && briefingAt !== env.BRIEFING_AT) warnings.push(`BRIEFING_AT=${env.BRIEFING_AT}: expected HH:MM, using 07:00`);
@@ -344,6 +349,7 @@ export function loadConfig(env: Env = process.env): Config {
     tasks: { router, chat: chatTask, research: env.LLM_RESEARCH ? pick(env.LLM_RESEARCH, 'research') : chatTask, vision: pick(env.LLM_VISION, 'vision') },
     localAi: pick(env.LLM_LOCAL, 'local'),
     search: searchKey && SAFE_URL.test(searchUrl) ? { apiKey: searchKey, apiUrl: searchUrl, maxMonth: num(env.SEARCH_MAX_MONTH, 900, 1) } : null,
+    youtube: ytKey && SAFE_URL.test(ytUrl) ? { apiKey: ytKey, apiUrl: ytUrl } : null,
     research: { maxUsd: num(env.RESEARCH_MAX_USD, 0.01), maxOut: num(env.RESEARCH_MAX_OUTPUT_TOKENS, 800, 100) },
     github: github(env, warnings),
     piStats: env.PI_STATS === '1',

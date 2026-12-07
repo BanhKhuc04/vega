@@ -27,6 +27,8 @@ export const SYSTEM_WATCH = 'vega/system/watch';
 export const SYSTEM_PC_POWER = 'vega/system/pc_power';
 /** Brief 0031 (v16), not retained: open an app or an https page on the PC, press a media key, from the brain to pc-agent. */
 export const SYSTEM_PC_OPEN = 'vega/system/pc_open';
+/** v17, not retained: pc-agent's answer to a `pc_open` order (opened, or why not), matched by the order's `id`. */
+export const SYSTEM_PC_OPEN_RESULT = 'vega/system/pc_open/result';
 /** M13 (v12): sound events pc-agent heard (stream), and the brain's switch for listening to them (retained). */
 export const SYSTEM_SOUND = 'vega/system/sound';
 export const SYSTEM_EAR = 'vega/system/ear';
