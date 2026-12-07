@@ -17,6 +17,10 @@ import type { ChatMessage, ChatOptions, ChatRequest, ChatResponse } from './llm'
 import { clockText, helpText, routeLocal } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
+import { Lists } from './lists';
+import { sceneCommand } from './scenes';
+import type { Scene } from './scenes';
+import { Fx, convert, parseConvert } from './convert';
 import { feelingsQuestion } from './mood';
 import type { Mood } from './mood';
 import type { Aliases, Memory } from './memory';
@@ -57,7 +61,7 @@ export interface Command {
   speaker?: 'owner' | 'unknown';
 }
 /** What a voice that is not the owner's may ask (M12, brief 0023): readings only, nothing private, nothing that acts. */
-const GUEST_TOOLS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather', 'clock']);
+const GUEST_TOOLS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather', 'clock', 'convert']);
 export type Path = 'local' | 'llm' | 'no_llm' | 'offline' | 'error' | 'budget' | 'rejected' | 'confirm' | 'confirmed' | 'cancelled';
 export interface Outcome {
   answer: string;
@@ -127,6 +131,10 @@ export interface AgentDeps {
   atHome?: () => boolean | null;
   /** The simulated mood (M26). */
   mood?: Mood | null;
+  /** The owner's own scenes, from SCENES_FILE. */
+  scenes?: Scene[];
+  /** Exchange rates for `convert` (tests give one with a fake fetch). */
+  fx?: Fx;
   chat?: ChatFn;
   now?: () => number;
   log?: (msg: string) => void;
@@ -228,6 +236,8 @@ export class Agent {
   private readonly limiter: RateLimiter;
   private pending: { calls: ToolCall[]; expires: number } | null = null;
   private readonly search: WebSearch | null;
+  private readonly lists: Lists;
+  private readonly fx: Fx;
   /** The PC model (M15), when LLM_LOCAL is set. */
   private readonly pc: Reachability | null;
   private cloudDownUntil = 0;
@@ -239,6 +249,8 @@ export class Agent {
     this.now = deps.now ?? Date.now;
     this.limiter = new RateLimiter(deps.config.ratePerMin);
     this.search = deps.config.search ? new WebSearch(deps.config.search, deps.store, this.now) : null;
+    this.lists = new Lists(deps.store, this.now);
+    this.fx = deps.fx ?? new Fx(fetch, this.now);
     this.pc = deps.config.localAi ? new Reachability(deps.config.providers[deps.config.localAi]!, this.now) : null;
   }
 
@@ -282,7 +294,10 @@ export class Agent {
     const query = run.trusted ? searchQuery(cmd.text) : null;
     if (query) return done(await this.runSearch(query, cmd, run));
     const mem = run.trusted && this.deps.memory ? parseMemoryCommand(cmd.text) : null;
-    let local = !run.trusted && !run.guest ? null : mem ? [mem] : routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    // lists and the owner's scenes, then a conversion (a guest may ask one): all local, before the device router
+    const mine = run.trusted ? (mem ?? this.lists.parse(cmd.text) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
+    const own = mine ?? (run.trusted || run.guest ? parseConvert(cmd.text) : null);
+    let local = !run.trusted && !run.guest ? null : own ? [own] : routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     if (!local && run.trusted && this.deps.assistant) {
       // "nhắc tôi 3 giờ chiều gọi mẹ": common forms need no AI; the rest goes to the LLM's add_reminder tool
       // "hẹn giờ 10 phút", "báo thức 6 giờ sáng mỗi ngày": a timer or an alarm is a reminder too
@@ -442,7 +457,7 @@ export class Agent {
     const personal = a ? { google: !!config.google, weather: !!config.weather } : undefined;
     // with outside content in play, physical tools are not even offered (recomputed: a tool result can taint the run)
     const tools = () =>
-      toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: !!this.search && !run.searched, camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
+      toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: !!this.search && !run.searched, scenes: this.deps.scenes?.map((s) => s.name), camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
         (t) => !run.guest || GUEST_TOOLS.has(t.function.name as ToolName),
       );
     // the date and time, so the LLM can turn "Friday at 5" into a reminder time
@@ -516,7 +531,7 @@ export class Agent {
       if (plan && tcs.length > 1) this.think(chips, plan); // M25: the plan on the Think screen
       lastTexts = [];
       for (const tc of tcs) {
-        const parsed = parseToolCall(tc.function.name, tc.function.arguments, registry, ciRepos);
+        const parsed = parseToolCall(tc.function.name, tc.function.arguments, registry, ciRepos, this.deps.scenes?.map((s) => s.name));
         let result: ToolResult;
         if (parsed.ok) {
           calls.push(parsed.call);
@@ -577,6 +592,7 @@ export class Agent {
     }
     if (WRITE.has(c.name)) return this.write(c, run);
     if (c.name === 'open' || c.name === 'play_music' || c.name === 'media') return this.openPlay(c, run);
+    if (c.name === 'convert') return convert(c.args, this.fx, run.lang);
     if (c.name === 'look') return c.args.live ? this.watch(run) : this.look(c.args.question, run);
     if (c.name === 'web_search') {
       if (!this.search) return { ok: false, text: 'Web search is not set up.' };
@@ -803,7 +819,7 @@ export class Agent {
         return { ok: true, text: clockText(c.args.what, this.now(), run.lang) };
       case 'help': {
         const d = this.deps;
-        const f = { assistant: !!a, weather: !!a && !!config.weather, google: !!a && !!config.google, search: !!this.search, vision: !!d.vision && !!config.tasks.vision, ci: !!d.ci, plants: plants(reg).length > 0, door: doors(reg).length > 0, locate: !!d.locator, guests: !!d.visitors, ear: !!d.ear, memory: !!d.memory, ai: !!config.tasks.router || !!config.localAi };
+        const f = { assistant: !!a, weather: !!a && !!config.weather, google: !!a && !!config.google, search: !!this.search, vision: !!d.vision && !!config.tasks.vision, ci: !!d.ci, plants: plants(reg).length > 0, door: doors(reg).length > 0, locate: !!d.locator, guests: !!d.visitors, ear: !!d.ear, memory: !!d.memory, scenes: !!d.scenes?.length, ai: !!config.tasks.router || !!config.localAi };
         return { ok: true, text: helpText(f, run.lang) };
       }
       case 'web_search':
@@ -885,7 +901,14 @@ export class Agent {
       case 'open':
       case 'play_music':
       case 'media':
+      case 'convert':
         return { ok: false, text: `${c.name} runs asynchronously` }; // handled by execAny
+      case 'list_add':
+        return this.lists.add(c.args.list, c.args.items, run.lang);
+      case 'list_show':
+        return { ok: true, text: this.lists.show(c.args.list, run.lang) };
+      case 'list_done':
+        return this.lists.done(c.args.list, c.args, run.lang);
       case 'system_status': {
         const p = reg.pi;
         const days = p?.uptimeS != null ? p.uptimeS / 86400 : null;
@@ -958,6 +981,16 @@ export class Agent {
         return r;
       }
       case 'run_scene': {
+        const own = this.deps.scenes?.find((s) => s.name === c.args.name);
+        if (own) {
+          // each action is a set_device: offline and high-risk devices are handled there (Confirm); never the door or the pump
+          const done = own.then.map((x) => {
+            const d = reg.get(x.device);
+            if (!d || d.on === undefined || doors(reg).includes(d) || plants(reg).includes(d)) return L(run.lang, `${x.device}: không phải công tắc, bỏ qua`, `${x.device}: not a switch, skipped`);
+            return this.exec({ name: 'set_device', args: { device: d.key, on: x.on === 'toggle' ? !d.on : x.on } }, run).text;
+          });
+          return { ok: true, text: `${L(run.lang, 'Cảnh', 'Scene')} ${own.name}: ${done.join(', ')}` };
+        }
         if (c.args.name === 'sleep') {
           const lights = reg.switches().filter((d) => d.risk === 'low' && d.online);
           for (const d of lights) bus.setDevice(d.room, d.id, false);

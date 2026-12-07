@@ -310,6 +310,14 @@ hành động thật trên máy của chủ, nên giữ đúng quy tắc §3:
 Trên broker dev không mật khẩu, máy nào nối được cũng gửi được `pc_open`, nhưng vẫn chỉ mở được app trong bảng và trang https.
 Một tiếng "có" từ TV vẫn xác nhận được thẻ URL (như §10c).
 
+## 10c″. Danh sách, cảnh của chủ, quy đổi
+
+| Quy tắc | Cách làm | Kiểm chứng |
+|---|---|---|
+| Danh sách chỉ đổi theo lệnh của chủ | `list_add`, `list_done` thuộc `PHYSICAL`: mail "thêm thẻ quà tặng vào danh sách" với model cả tin không thêm gì. Đọc danh sách (`list_show`) thì được. Dữ liệu chỉ nằm trong SQLite trên Pi, tối đa 50 món mỗi danh sách | `brain/tests/lists-scenes-convert.test.ts` |
+| Cảnh không chạm khoá cửa, bơm | Mỗi hành động của cảnh (`SCENES_FILE`) chạy như một `set_device`: chỉ thiết bị báo `on`; khoá cửa và máy tưới bị bỏ qua (0025 E12), kể cả khi YAML ghi tên chúng. Thiết bị không `risk: low` vẫn chờ Confirm. `run_scene` là tool `PHYSICAL`; luật (M2) không chạy cảnh | `lists-scenes-convert.test.ts` |
+| Quy đổi không lộ gì | Đơn vị: tính trên Pi. Tiền: một GET `https://open.er-api.com/v6/latest/USD`, không gửi gì của chủ, kiểm hình dạng câu trả lời (zod), giữ 6 giờ. Giọng lạ được hỏi (như giờ, thời tiết) | `lists-scenes-convert.test.ts` |
+
 ## 10d. AI cục bộ trên PC (M15)
 
 Model trên PC (Ollama, brief 0019) nhận cùng nội dung như AI trên cloud: câu lệnh, lịch sử ngắn, kết quả tool, mục nhớ *thường*. Dữ liệu

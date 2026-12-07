@@ -86,6 +86,8 @@ export interface Config {
   /** Zigbee device book and rules, YAML (M2, brief 0021). null = no Zigbee bridge / no rules. */
   devicesFile: string | null;
   rulesFile: string | null;
+  /** The owner's scenes ("chế độ xem phim"), YAML. null = only sleep and focus. */
+  scenesFile: string | null;
   /** Settings that were ignored, with the reason (logged at start). */
   warnings: string[];
 }
@@ -374,6 +376,7 @@ export function loadConfig(env: Env = process.env): Config {
     homeRegions: (env.HOME_REGIONS ?? 'Nhà,Home').split(',').map((r) => r.trim()).filter(Boolean),
     devicesFile: env.DEVICES_FILE?.trim() || null,
     rulesFile: env.RULES_FILE?.trim() || null,
+    scenesFile: env.SCENES_FILE?.trim() || null,
     warnings,
   };
 }

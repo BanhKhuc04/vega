@@ -25,6 +25,11 @@ export interface Reminder {
   daily?: number;
 }
 /** The phone's latest position (M8, OwnTracks). Only the latest is kept: no history. */
+export type ListName = 'shop' | 'todo';
+export interface ListItem {
+  id: number;
+  text: string;
+}
 export interface Location {
   device: string;
   lat: number;
@@ -137,6 +142,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS hidden_habits (key TEXT PRIMARY KEY, ts INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS last_seen (label TEXT PRIMARY KEY, ts INTEGER NOT NULL, source TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS device_events_ts ON device_events (device, ts);
+      CREATE TABLE IF NOT EXISTS list_items (id INTEGER PRIMARY KEY AUTOINCREMENT, list TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL);
     `);
     // daily alarms: a database from before them gets the column here
     if (!(this.db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) this.db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
@@ -290,6 +296,25 @@ export class Store {
   lastLocation(): Location | null {
     const r = this.db.prepare('SELECT device, lat, lon, acc, ts, regions FROM location WHERE id = 1').get() as { device: string; lat: number; lon: number; acc: number | null; ts: number; regions: string } | undefined;
     return r ? { device: r.device, lat: r.lat, lon: r.lon, accM: r.acc, ts: r.ts, regions: JSON.parse(r.regions) as string[] } : null;
+  }
+
+  // --- shopping and to-do lists: an item is deleted once bought or done ---
+
+  addListItem(list: ListName, text: string, now: number): void {
+    this.db.prepare('INSERT INTO list_items (list, text, created) VALUES (?, ?, ?)').run(list, text, now);
+  }
+
+  /** The items of one list, oldest first. */
+  listItems(list: ListName): ListItem[] {
+    return this.db.prepare('SELECT id, text FROM list_items WHERE list = ? ORDER BY id').all(list) as unknown as ListItem[];
+  }
+
+  deleteListItem(id: number): void {
+    this.db.prepare('DELETE FROM list_items WHERE id = ?').run(id);
+  }
+
+  clearList(list: ListName): number {
+    return Number(this.db.prepare('DELETE FROM list_items WHERE list = ?').run(list).changes);
   }
 
   // --- memory (M9, brief 0015): stays on the Pi; memory_sent keeps which items went to a cloud AI, never their text ---
