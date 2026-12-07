@@ -33,7 +33,7 @@
 {"text":"cảm ơn vega","expect":[]}
 {"text":"đừng bật đèn","expect":[]}
 {"text":"không cần tắt ổ cắm đâu","expect":[]}
-{"text":"hôm nay là thứ mấy","expect":[]}
+{"text":"hôm nay là thứ mấy","expect":[{"tool":"clock","args":{"what":"date"}}]}
 {"text":"viết giúp mình một bài thơ ngắn","expect":[]}
 {"text":"bật đèn phòng khách và cho biết phòng ngủ mấy độ","expect":[{"tool":"set_device","args":{"device":"livingroom/light","on":true}},{"tool":"get_sensor","args":{"metric":"temp","room":"bedroom"}}]}
 {"text":"tắt đèn rồi đi ngủ","expect":[{"tool":"set_device","args":{"device":"livingroom/light","on":false}},{"tool":"run_scene","args":{"name":"sleep"}}]}

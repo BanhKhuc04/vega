@@ -9,7 +9,7 @@ import { createServer } from 'vite';
 import { startBroker } from '../../tools/sim/src/broker';
 import { SIM_HELP, runSim, simCommand } from '../../tools/sim/src/simlib';
 import { startVisionLive } from '../../tools/sim/src/vision-live';
-import { loadConfig } from './config';
+import { loadConfig, offNotes } from './config';
 import { startBrain } from './service';
 import { SAMPLE_PHOTO } from './vision';
 
@@ -34,6 +34,7 @@ const cfg = loadConfig({ CAMERA: 'sim', LLM_VISION: 'mock', HOME_LAT: '21.0285',
 // with real CI watched, the simulator neither fakes a CI state nor runs its demo CI -> scene rule
 const sim = await runSim({ url, ...(cfg.github && { initialCi: 'none' as const, sceneRule: false }), ...(cfg.google && { nextEvent: false }), ...(cfg.home && { phone: cfg.home }), zigbee: !!cfg.devicesFile });
 for (const w of cfg.warnings) log(`[brain] config: ${w}`);
+for (const w of offNotes(cfg)) log(`[brain] warning: ${w}`);
 const brain = startBrain(cfg, { log });
 
 process.env.VITE_DATA_SOURCE = 'mqtt';

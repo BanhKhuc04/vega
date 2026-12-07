@@ -29,11 +29,14 @@ export type ToolCall =
   | { name: 'mail_list'; args: Record<string, never> }
   | { name: 'weather'; args: Record<string, never> }
   | { name: 'briefing'; args: Record<string, never> }
-  | { name: 'add_reminder'; args: { at: number; text: string } }
+  | { name: 'add_reminder'; args: { at: number; text: string; daily?: boolean } } // daily: an alarm every day, local command only
   | { name: 'list_reminders'; args: Record<string, never> }
   | { name: 'cancel_reminder'; args: { id: number } }
   | { name: 'snooze'; args: Record<string, never> }
   | { name: 'focus_stop'; args: Record<string, never> }
+  // local commands only, offline: the time or date, and what VEGAS can do with what is set up
+  | { name: 'clock'; args: { what: 'time' | 'date' } }
+  | { name: 'help'; args: Record<string, never> }
   | { name: 'web_search'; args: { query: string } }
   | { name: 'look'; args: { question?: string; live?: boolean } } // live: the Vision screen's live video (M7.1), local command only
   | { name: 'locate'; args: Record<string, never> } // the phone's position (M8), local command only: coordinates never reach an AI

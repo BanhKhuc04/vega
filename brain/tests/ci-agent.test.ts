@@ -93,7 +93,7 @@ describe('Agent · CI (fake GitHub)', () => {
     const t = makeAgent({ config: { github: github() }, deps: { ci } });
     t.registry.apply('vega/system/pi', JSON.stringify({ v: 1, cpu_pct: 23, temp_c: 52.4, mem_pct: 41, uptime_s: 6 * 86400 + 5 }));
     const out = await t.agent.handle(owner('/status'));
-    expect(out).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Pi 52°C CPU 23% RAM 41% up 6 d · 6/6 devices online · CI: 1 failing · AI $0.0000 of $0.5 today' });
+    expect(out).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Pi 52°C CPU 23% RAM 41% up 6 d · 6/6 devices online · CI: 1 failing · AI $0.0000 of $0.5 today · no phone alerts (NTFY_URL not set) · no web search (TAVILY_API_KEY not set) · door alarm only logged (DOOR_ALARM=log)' });
     expect((await t.agent.handle(owner('tình trạng hệ thống'))).calls).toEqual([{ name: 'system_status', args: {} }]);
   });
 

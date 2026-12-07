@@ -1,4 +1,6 @@
 import { WATER_MAX_S } from '@vega/contract';
+import { L } from './assistant';
+import type { Lang } from './assistant';
 import { fold } from './text';
 import type { Metric, Registry } from './registry';
 import type { SceneName, ToolCall } from './tools';
@@ -29,14 +31,19 @@ const INFO: [ToolCall, string[]][] = [
   [{ name: 'door_status', args: {} }, ['cua da khoa chua', 'cua khoa chua', 'cua co khoa khong', 'cua dang khoa khong', 'ai vua mo cua', 'ai mo cua', 'is the front door locked', 'is the door locked', 'who opened the door', 'door status']],
   [{ name: 'unlock_door', args: {} }, ['mo khoa cua chinh', 'mo khoa cua', 'mo cua chinh', 'mo cua', 'unlock the front door', 'unlock the door', 'open the front door', 'open the door', 'unlock door']],
   [{ name: 'briefing', args: {} }, ['tom tat hom nay', 'tom tat buoi sang', 'tom tat ngay', 'morning briefing', 'daily briefing', 'briefing', 'tom tat']],
-  [{ name: 'list_reminders', args: {} }, ['danh sach nhac nho', 'nhac nho cua toi', 'nhung loi nhac', 'loi nhac', 'nhac nho', 'my reminders', 'list reminders', 'list my reminders', 'reminders']],
+  // "what can you do" reads "what do": "can you" is a filler phrase, gone before this
+  [{ name: 'help', args: {} }, ['ban lam duoc nhung gi', 'ban co the lam gi', 'ban lam duoc gi', 'lam duoc nhung gi', 'co the lam gi', 'lam duoc gi', 'tro giup', 'huong dan', 'what do', 'help']],
+  [{ name: 'list_reminders', args: {} }, ['danh sach nhac nho', 'danh sach bao thuc', 'danh sach hen gio', 'nhac nho cua toi', 'bao thuc cua toi', 'hen gio cua toi', 'nhung loi nhac', 'loi nhac', 'nhac nho', 'my reminders', 'list reminders', 'list my reminders', 'reminders', 'my alarms', 'list alarms', 'alarms', 'my timers', 'list timers', 'timers']],
   [{ name: 'snooze', args: {} }, ['nhac lai sau', 'hoan nhac', 'snooze']],
   [{ name: 'focus_stop', args: {} }, ['dung tap trung', 'ket thuc tap trung', 'huy tap trung', 'thoi tap trung', 'stop focusing', 'stop focus', 'end focus']],
   [{ name: 'mail_list', args: {} }, ['mail chua doc', 'thu chua doc', 'email moi', 'mail moi', 'thu moi', 'hop thu', 'unread emails', 'unread email', 'unread mail', 'new emails', 'new email', 'new mail', 'any mail', 'inbox', 'emails', 'email', 'mail', 'gmail']],
   [{ name: 'weather', args: {} }, ['du bao thoi tiet', 'thoi tiet', 'du bao', 'troi co mua khong', 'co mua khong', 'troi mua', 'weather forecast', 'weather', 'forecast', 'will it rain', 'is it raining']],
 ];
 const CALENDAR = ['lich lam viec', 'lich hen', 'lich trinh', 'su kien', 'lich', 'what s on', 'whats on', 'calendar', 'agenda', 'schedule', 'meetings', 'events'];
-const CANCEL_REMINDER = ['huy loi nhac', 'xoa loi nhac', 'huy nhac nho', 'xoa nhac nho', 'huy nhac', 'xoa nhac', 'cancel reminder', 'delete reminder', 'remove reminder'];
+const CANCEL_REMINDER = ['huy loi nhac', 'xoa loi nhac', 'huy nhac nho', 'xoa nhac nho', 'huy bao thuc', 'xoa bao thuc', 'tat bao thuc', 'huy hen gio', 'xoa hen gio', 'huy nhac', 'xoa nhac', 'cancel reminder', 'delete reminder', 'remove reminder', 'cancel alarm', 'delete alarm', 'cancel timer', 'delete timer'];
+/** The time and date, answered offline. "bây giờ" and "is it" are filler phrases, already gone. */
+const DATE = ['hom nay la ngay bao nhieu', 'hom nay ngay bao nhieu', 'hom nay la thu may', 'hom nay la ngay may', 'hom nay thu may', 'hom nay ngay may', 'ngay bao nhieu', 'today s date', 'todays date', 'what day', 'what date', 'the date', 'thu may', 'ngay may'];
+const TIME = ['may gio roi', 'what time', 'the time', 'may gio'];
 /** Words that may trail a question that only reads ("có mail gì mới không"); never taken next to a device command. */
 /** The plant waterer (brief 0025): "độ ẩm đất" before the room humidity. */
 const PLANT_ASK = ['cay co can tuoi khong', 'cay can tuoi khong', 'can tuoi cay khong', 'dat co kho khong', 'dat kho chua', 'do am dat', 'does the plant need water', 'is the soil dry', 'soil moisture'];
@@ -167,6 +174,12 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
       calls.push({ name: 'calendar_list', args: { day } });
       understood = info = true;
     }
+    const clock = c.take(DATE) ? 'date' : c.take(TIME) ? 'time' : null;
+    if (clock) {
+      c.take(['hom nay', 'today']);
+      calls.push({ name: 'clock', args: { what: clock } });
+      understood = info = true;
+    }
     if (c.take(CANCEL_REMINDER)) {
       const n = c.takeRe(/ (?:so )?(\d{1,6}) /);
       if (!n) return null; // which one? the LLM can ask
@@ -232,4 +245,48 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
     if (!understood) continue; // only filler ("Vegas ơi,")
   }
   return calls.length > 0 ? calls : null;
+}
+
+const WEEKDAY_VI = ['Chủ nhật', 'thứ Hai', 'thứ Ba', 'thứ Tư', 'thứ Năm', 'thứ Sáu', 'thứ Bảy'];
+const WEEKDAY_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "Bây giờ là 14:05." / "Hôm nay là thứ Năm, 19/11/2026.", from the brain's own clock (local time). */
+export function clockText(what: 'time' | 'date', now: number, lang: Lang): string {
+  const d = new Date(now);
+  if (what === 'time') {
+    const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return L(lang, `Bây giờ là ${t}.`, `It's ${t}.`);
+  }
+  return L(lang, `Hôm nay là ${WEEKDAY_VI[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}.`, `Today is ${WEEKDAY_EN[d.getDay()]}, ${d.getDate()} ${MONTH_EN[d.getMonth()]} ${d.getFullYear()}.`);
+}
+
+/** What is set up, for the help answer: only commands that work right now are listed. */
+export type HelpFeatures = Partial<Record<'assistant' | 'weather' | 'google' | 'search' | 'vision' | 'ci' | 'plants' | 'door' | 'locate' | 'guests' | 'ear' | 'memory' | 'ai', boolean>>;
+const HELP: [keyof HelpFeatures | null, string, string][] = [
+  [null, 'bật/tắt thiết bị ("bật đèn")', 'switch devices ("turn on the light")'],
+  [null, 'đọc cảm biến ("phòng mấy độ")', 'read sensors ("how warm is it")'],
+  [null, 'chế độ ngủ, tập trung ("tập trung 25 phút")', 'sleep and focus ("focus for 25 minutes")'],
+  [null, 'giờ và ngày ("mấy giờ rồi")', 'the time and date ("what time is it")'],
+  [null, 'trạng thái hệ thống ("/status")', 'system status ("/status")'],
+  ['assistant', 'nhắc việc ("nhắc tôi 3 giờ chiều gọi mẹ"), hẹn giờ ("hẹn giờ 10 phút"), báo thức ("báo thức 6 giờ sáng mỗi ngày")', 'reminders ("remind me at 5pm to call mom"), timers ("set a timer for 10 minutes"), alarms ("alarm 6am daily")'],
+  ['assistant', 'tóm tắt ngày ("tóm tắt hôm nay")', 'a daily briefing ("briefing")'],
+  ['weather', 'thời tiết', 'the weather'],
+  ['google', 'lịch và mail ("lịch hôm nay", "mail mới")', 'calendar and mail ("calendar today", "new mail")'],
+  ['search', 'tìm hiểu trên web ("nghiên cứu …")', 'web research ("research …")'],
+  ['vision', 'nhìn camera ("trên bàn có gì")', 'look through the camera ("what is on the desk")'],
+  ['ci', 'build trên GitHub ("tình trạng build", "tại sao build lỗi")', 'GitHub builds ("build status", "why did the build fail")'],
+  ['plants', 'tưới cây ("cây có cần tưới không")', 'water the plants ("does the plant need water")'],
+  ['door', 'khoá cửa ("cửa đã khoá chưa")', 'the door lock ("is the door locked")'],
+  ['locate', 'vị trí điện thoại ("tôi đang ở đâu")', 'where your phone is ("where am I")'],
+  ['guests', 'chế độ có khách ("có khách")', 'guest mode ("guest mode on")'],
+  ['ear', 'nghe âm thanh trong nhà ("bật nghe âm thanh")', 'listen for sounds at home ("listen for sounds")'],
+  ['memory', 'ghi nhớ ("nhớ là tôi dậy lúc 6 giờ", "bạn nhớ gì về tôi")', 'remember things ("remember that I wake at 6", "what do you remember")'],
+  ['ai', 'và trả lời câu hỏi khác bằng AI', 'and answer other questions with AI'],
+];
+
+/** "Mình làm được: …", listing only what `f` says is set up. */
+export function helpText(f: HelpFeatures, lang: Lang): string {
+  const items = HELP.filter(([k]) => !k || f[k]).map(([, vi, en]) => L(lang, vi, en));
+  return `${L(lang, 'Mình làm được', 'I can')}: ${items.join('; ')}.`;
 }
