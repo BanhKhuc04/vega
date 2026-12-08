@@ -84,6 +84,41 @@ describe('Console API', () => {
     expect(await (await call('/api/access')).json()).toMatchObject({ google: null, webSearch: false, cameraLastUsed: now });
   });
 
+  it('brief 0034 detail routes: one command with its AI calls, one device with events, costs per provider, AC fields', async () => {
+    const { call, store, registry } = await start();
+    const now = Date.now();
+    store.logCommand({ id: 'k1', ts: now, text: 'kể chuyện', origin: 'owner', path: 'llm', answer: 'a', tools: [], llmCalls: 1 });
+    store.logUsage({ ts: now, commandId: 'k1', task: 'chat', provider: 'mock', model: 'm', tokensIn: 10, tokensOut: 20, usd: 0.003 });
+    store.logUsage({ ts: now, commandId: 'other', task: 'chat', provider: 'mock', model: 'm', tokensIn: 1, tokensOut: 1, usd: 0.001 });
+    store.logStt(now, 'groq', 'w', 3, 0.0001);
+    const c = await (await call('/api/command?id=k1')).json();
+    expect(c).toMatchObject({ id: 'k1', usage: [{ provider: 'mock', tokensIn: 10, usd: 0.003 }] });
+    expect(c.usage).toHaveLength(1);
+    expect((await call('/api/command?id=nope')).status).toBe(404);
+    store.addDeviceEvent({ ts: 5, device: 'livingroom/light', event: 'off', by: null, finger: null });
+    expect(await (await call('/api/device?key=livingroom/light')).json()).toMatchObject({ key: 'livingroom/light', events: [{ ts: 5, event: 'off' }] });
+    expect((await call('/api/device?key=nope')).status).toBe(404);
+    const costs = (await (await call('/api/costs?days=7')).json()) as { providers: { provider: string; calls: number }[] };
+    expect(costs.providers.map((p) => `${p.provider}:${p.calls}`).sort()).toEqual(['groq:1', 'mock:2']);
+    registry.apply('vega/bedroom/ac/meta', JSON.stringify({ v: 1, kind: 'esp32', room_name: 'Bedroom', name: 'AC', ac_protocol: 'DAIKIN312' }));
+    registry.apply('vega/bedroom/ac/state', JSON.stringify({ v: 1, power: true, mode: 'cool', target_c: 24, fan_speed: 'auto' }));
+    const ac = ((await (await call('/api/devices')).json()) as { key: string; ac?: object }[]).find((d) => d.key === 'bedroom/ac');
+    expect(ac?.ac).toEqual({ power: true, mode: 'cool', targetC: 24, fanSpeed: 'auto', learned: true });
+  });
+
+  it('POST /api/reminders/move: a waiting reminder to a future time; bad, past or unknown refused', async () => {
+    const { call, store } = await start();
+    const now = Date.now();
+    const r = store.addReminder(now + 3_600_000, 'gọi mẹ', now);
+    const move = (body: object) => call('/api/reminders/move', { method: 'POST', body: JSON.stringify(body) });
+    expect((await move({ id: r.id, at: now - 1000 })).status).toBe(400);
+    expect((await move({ id: r.id, at: now + 400 * 86_400_000 })).status).toBe(400);
+    expect((await move({ id: 'x', at: now + 60_000 })).status).toBe(400);
+    expect((await move({ id: r.id + 99, at: now + 60_000 })).status).toBe(404);
+    expect((await move({ id: r.id, at: now + 7_200_000 })).status).toBe(200);
+    expect(store.pendingReminders()).toMatchObject([{ id: r.id, at: now + 7_200_000 }]);
+  });
+
   it('/api/home (M19): plant and door with the door history and finger names', async () => {
     const { call, store, registry } = await start({ CONSOLE_TOKEN: TOKEN, FINGER_NAMES: '3:Mẹ' });
     const j = (o: object) => JSON.stringify({ v: 1, ...o });

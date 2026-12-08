@@ -141,6 +141,8 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
           ...(x.humidity !== undefined && { humidity: x.humidity }),
           ...(x.co2Ppm !== undefined && { co2Ppm: x.co2Ppm }),
           ...(x.presence !== undefined && { presence: x.presence }),
+          // the infrared air conditioner (brief 0032): what VEGAS last sent, not read from the unit
+          ...((x.power !== undefined || x.acProtocol !== undefined) && { ac: { power: x.power ?? null, mode: x.mode ?? null, targetC: x.targetC ?? null, fanSpeed: x.fanSpeed ?? null, learned: !!x.acProtocol } }),
         })),
       );
     case 'GET /api/history': {
@@ -244,8 +246,30 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
     case 'GET /api/costs': {
       const days = intParam(url.searchParams, 'days', 30, 1, 366);
       if (days === null) return json(res, 400, { error: 'days must be 1-366' });
-      return json(res, 200, { budgetUsd: d.config.budgetUsdDay, rows: d.store.costsSince(dayOf(now - (days - 1) * 86_400_000)) });
+      const from = dayOf(now - (days - 1) * 86_400_000);
+      return json(res, 200, { budgetUsd: d.config.budgetUsdDay, rows: d.store.costsSince(from), providers: d.store.costsByProvider(from) });
     }
+    case 'GET /api/command': {
+      // one command's detail (brief 0034): the row and the AI calls it made, with their cost
+      const id = url.searchParams.get('id') ?? '';
+      const c = d.store.lastCommands(500).find((x) => x.id === id);
+      return c ? json(res, 200, { ...c, usage: d.store.usageFor(id) }) : json(res, 404, { error: 'no such command among the last 500' });
+    }
+    case 'GET /api/device': {
+      // one device's detail (brief 0034): everything the registry holds, and its door or plant events
+      const x = d.registry.get(url.searchParams.get('key') ?? '');
+      return x ? json(res, 200, { ...x, events: d.store.deviceEvents(x.key, 50) }) : json(res, 404, { error: 'no such device' });
+    }
+    case 'POST /api/reminders/move':
+      // a reminder, timer or alarm at another time (a daily alarm keeps its new clock time); not physical, so no command
+      return void readJson(req).then((body) => {
+        const b = (body ?? {}) as { id?: unknown; at?: unknown };
+        const at = b.at as number;
+        if (!Number.isInteger(b.id) || !Number.isInteger(at) || at <= now || at > now + 366 * 86_400_000) return json(res, 400, { error: 'id and a future at (ms, within a year) are needed' });
+        if (!d.store.pendingReminders().some((r) => r.id === b.id)) return json(res, 404, { error: 'no such reminder waiting' });
+        d.store.rescheduleReminder(b.id as number, at);
+        json(res, 200, { ok: true });
+      });
     case 'GET /api/access': {
       const c = d.config;
       const provider = (name: string | null) => (name ? (c.providers[name]?.model ?? name) : null);

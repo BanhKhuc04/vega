@@ -105,6 +105,19 @@ test('0034 Admin: Today, devices (switch one), reminders (cancel one), commands,
   await expect.poll(() => last.get(deviceTopic('livingroom', 'light', 'state')) ?? '', { timeout: T(3000) }).toContain('"on":true');
   await expect(light).toBeChecked();
   await shot(page, 'admin/devices');
+  // a row opens the device drawer: every field, controls, the 24 h chart
+  await page.getByRole('main').getByRole('button', { name: 'đèn', exact: true }).click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer).toContainText('livingroom/light', { timeout: T(3000) });
+  await expect(drawer).toContainText('thấp: bật/tắt ngay', { timeout: T(3000) });
+  // the whole drawer is on screen, its close button included
+  await expect(drawer.getByRole('button', { name: 'Đóng' })).toBeInViewport({ ratio: 1 });
+  await page.waitForTimeout(400); // the drawer slides in
+  const box = (await drawer.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(1280 + 1);
+  await shot(page, 'admin/device-drawer');
+  await drawer.getByRole('button', { name: 'Đóng' }).click();
+  await expect(drawer).toBeHidden();
 
   await nav(page, 'Danh sách & nhắc');
   await row(page, 'gọi mẹ').getByRole('button', { name: 'Huỷ' }).click();
@@ -113,17 +126,34 @@ test('0034 Admin: Today, devices (switch one), reminders (cancel one), commands,
 
   await nav(page, 'Lệnh');
   await expect(page.locator('tbody tr').first()).toContainText(`huỷ nhắc ${r.id}`, { timeout: T(3000) });
-  await page.getByRole('searchbox', { name: 'Lọc lệnh' }).fill('không có lệnh này');
-  await expect(page.getByText('Không có lệnh nào khớp.')).toBeVisible();
+  await page.locator('tbody tr').first().getByRole('button').first().click();
+  await expect(page.getByRole('dialog')).toContainText('cục bộ, không AI', { timeout: T(3000) });
+  await expect(page.getByRole('dialog')).toContainText('$0 (không gọi AI)', { timeout: T(3000) });
+  await shot(page, 'admin/command-drawer');
+  await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('searchbox', { name: 'Tìm trong lệnh' }).fill('không có lệnh này');
+  await expect(page.getByText('Không có dòng nào khớp.')).toBeVisible();
   await nav(page, 'Chi phí');
   await expect(page.getByRole('main')).toContainText('Không tiêu đồng AI', { timeout: T(3000) });
-  await nav(page, 'Quyền truy cập');
+  // with spending: the chart against the budget, per day, per feature, per provider
+  for (let d = 0; d < 5; d++) brain.store.logUsage({ ts: Date.now() - d * 86_400_000, commandId: `u${d}`, task: d % 2 ? 'chat' : 'router', provider: 'mock', model: 'm', tokensIn: 100, tokensOut: 50, usd: 0.01 * (d + 1) });
+  await page.reload();
+  await expect(page.getByRole('main')).toContainText('Theo nhà cung cấp', { timeout: T(4000) });
+  await shot(page, 'admin/costs');
+  // Ctrl+K: the command palette jumps to a section
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: 'Tìm mục hoặc thiết bị' }).fill('Quyền truy');
+  await expect(page.getByRole('option', { name: 'Mở Quyền truy cập' })).toBeVisible({ timeout: T(3000) });
+  await shot(page, 'admin/palette');
+  await page.getByRole('option', { name: 'Mở Quyền truy cập' }).click();
+  await expect(page).toHaveURL(/#access$/, { timeout: T(3000) });
   await expect(page.getByRole('main')).toContainText('Vị trí điện thoại', { timeout: T(3000) });
   await shot(page, 'admin/access');
 
   await page.setViewportSize({ width: 390, height: 800 });
-  for (const hash of ['today', 'devices', 'commands', 'access']) await noSidewaysScroll(page, hash);
-  await shot(page, 'admin/access-phone');
+  for (const hash of ['devices', 'commands', 'access', 'costs', 'today']) await noSidewaysScroll(page, hash);
+  await shot(page, 'admin/today-phone');
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
@@ -173,6 +203,13 @@ test('0034 Admin › Danh sách & nhắc: add an item and cross it off, add a ti
   await page.getByRole('textbox', { name: 'Hẹn giờ: lúc nào, việc gì' }).press('Enter');
   await expect(row(page, 'luộc trứng')).toBeVisible({ timeout: T(3000) });
   await shot(page, 'admin/lists');
+  // a reminder opens its drawer: snooze it 10 minutes
+  const egg = brain.store.pendingReminders().find((x) => x.text.includes('luộc trứng'))!;
+  await row(page, 'luộc trứng').getByRole('button').first().click();
+  await page.getByRole('dialog').getByRole('button', { name: '+ 10 phút' }).click();
+  await expect.poll(() => brain.store.pendingReminders().find((x) => x.id === egg.id)?.at, { timeout: T(3000) }).toBe(egg.at + 600_000);
+  await shot(page, 'admin/reminder-drawer');
+  await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
   await row(page, 'sữa tươi').getByRole('button', { name: 'Đã mua' }).click();
   await expect(row(page, 'sữa tươi')).toHaveCount(0, { timeout: T(3000) });
   expect(brain.store.listItems('shop')).toEqual([]);
@@ -228,6 +265,52 @@ test('0034 Admin: a wrong token shows how to fix it; the side menu becomes a dra
   await page.goto('/admin.html');
   await expect(page.getByText('Token quản trị sai', { exact: false })).toBeVisible({ timeout: T(4000) });
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Thiết bị', exact: true })).toBeHidden();
+});
+
+test('0034 Admin on a phone (460 px): the menu closes after a pick, table headers never break mid-word, names are whole, the drawer fits', async ({ browser }) => {
+  const page = await context(browser, { width: 460, height: 900 });
+  const w = await watch(page);
+  await forwardApi(page);
+  // 24 hours of readings for the balcony sensor, so its drawer has charts (the last route added wins)
+  const hours = Array.from({ length: 25 }, (_, i) => Date.now() - (24 - i) * 3_600_000);
+  const series = (metric: string, y: (i: number) => number) => ({ device: 'balcony/env', metric, points: hours.map((t, i) => [t, y(i)]) });
+  await page.route('**/api/history**', (r) => r.fulfill({ json: { series: [series('temp', (i) => 24 + Math.sin(i / 4) * 3), series('humidity', (i) => 55 + i), series('co2', (i) => 420 + i * 40)] } }));
+  await page.goto('/admin.html#today');
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await page.getByRole('link', { name: 'Thiết bị', exact: true }).click();
+  await expect(page).toHaveURL(/#devices$/);
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: T(2000) });
+  const table = page.getByRole('region', { name: 'Thiết bị' }).locator('table');
+  await expect(table.locator('tbody tr').first()).toBeVisible({ timeout: T(4000) });
+  // every header on one line, every device name shown whole
+  const broken = await table.evaluate((t) => {
+    // a second line starts at least half a line lower (a sort icon is only a pixel or two off the text)
+    const lines = (el: Element) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      const tops = [...r.getClientRects()].filter((x) => x.width > 1 && x.height > 1).map((x) => x.top);
+      return tops.length && Math.max(...tops) - Math.min(...tops) > 8 ? 2 : 1;
+    };
+    const cut = (el: HTMLElement) => [el, ...el.querySelectorAll<HTMLElement>('*')].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible');
+    return [...[...t.querySelectorAll('th')].filter((th) => lines(th) > 1).map((th) => `header ${th.textContent}`), ...[...t.querySelectorAll<HTMLElement>('tbody td:first-child')].filter(cut).map((td) => `name ${td.textContent}`)];
+  });
+  await shot(page, 'admin/devices-phone');
+  expect(broken).toEqual([]);
+  const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+  expect(sw).toBeLessThanOrEqual(iw);
+
+  // a sensor: its id, a risk badge, a chart
+  await table.getByRole('button', { name: 'ban công' }).click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer.locator('figure')).toHaveCount(3, { timeout: T(3000) });
+  await page.waitForTimeout(400); // the drawer slides in
+  const box = (await drawer.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(460 + 1);
+  const wide = await drawer.evaluate((d) => [...d.querySelectorAll<HTMLElement>('*')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).map((e) => `${e.tagName} ${(e.textContent ?? '').slice(0, 30)}`));
+  expect(wide).toEqual([]);
+  await shot(page, 'admin/device-drawer-phone');
+  expect(w.errors).toEqual([]);
 });
 
 test('M8 Locate: "tôi đang ở đâu" shows the phone on an OpenStreetMap map; walking away turns on AWAY', async ({ browser }) => {

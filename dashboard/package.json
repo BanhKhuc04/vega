@@ -19,6 +19,7 @@
     "@stylexjs/stylex": "0.19.2",
     "@vega/contract": "*",
     "gsap": "^3.13.0",
+    "lucide-react": "1.88.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "^0.180.0"

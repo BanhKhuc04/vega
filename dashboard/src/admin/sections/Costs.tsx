@@ -1,40 +1,103 @@
 import { ProgressBar } from '@astryxdesign/core/ProgressBar';
+import { CalendarDays, PiggyBank, TrendingUp, Wallet } from 'lucide-react';
 import { api, usd, useLoad } from '../api';
 import type { Costs as CostRows } from '../api';
-import { Loading, Note, Problem, Rows, Stat, Stats } from '../ui';
+import { DataTable, Empty, Loading, Note, Problem, Stat, Stats, Title } from '../ui';
 
-/** Chi phí: AI spending of the last 30 days, per day and kind of work, against the daily budget. */
+const TASK: Record<string, string> = { router: 'hiểu lệnh', chat: 'trò chuyện', research: 'nghiên cứu', vision: 'nhìn ảnh', stt: 'giọng nói → chữ', tts: 'đọc thành tiếng', briefing: 'bản tin', memory: 'trí nhớ', summary: 'tóm tắt' };
+
+/** Chi phí: AI spending of the last 30 days: per day against the budget, per feature, per provider. */
 export default function Costs() {
   const { data: c, error } = useLoad(() => api<CostRows>('/api/costs?days=30'));
   if (!c) return <Loading error={error} />;
-  const days = new Map<string, { day: string; total: number; parts: string[] }>();
+  const days = new Map<string, { day: string; total: number; calls: number; parts: string[] }>();
+  const tasks = new Map<string, { task: string; usd: number; calls: number }>();
   for (const r of c.rows) {
-    const d = days.get(r.day) ?? { day: r.day, total: 0, parts: [] };
+    const d = days.get(r.day) ?? { day: r.day, total: 0, calls: 0, parts: [] };
     d.total += r.usd;
-    d.parts.push(`${r.task} ${usd(r.usd)} (${r.calls})`);
+    d.calls += r.calls;
+    d.parts.push(`${TASK[r.task] ?? r.task} ${usd(r.usd)} (${r.calls})`);
     days.set(r.day, d);
+    const t = tasks.get(r.task) ?? { task: r.task, usd: 0, calls: 0 };
+    t.usd += r.usd;
+    t.calls += r.calls;
+    tasks.set(r.task, t);
   }
-  if (!days.size) return <Note>Không tiêu đồng AI nào trong 30 ngày qua.</Note>;
-  const sum = [...days.values()].reduce((a, d) => a + d.total, 0);
+  if (!days.size) return <Empty title="Không tiêu đồng AI nào trong 30 ngày qua" hint="Lệnh chạy cục bộ không tốn gì; chi phí AI hiện ở đây khi có." icon={PiggyBank} />;
+  const list = [...days.values()];
+  const sum = list.reduce((a, d) => a + d.total, 0);
   const budget = Math.max(c.budgetUsd, 1e-9);
+  const top = list.reduce((a, d) => (d.total > a.total ? d : a));
+  const over = list.filter((d) => d.total >= budget).length;
+  // scaled to the dearest day, so small days still show; the budget line only when it fits on that scale
+  const max = Math.max(top.total * 1.25, 1e-9);
+  const line = budget <= max ? 60 - (budget / max) * 56 : null;
+  const chrono = [...list].reverse();
   return (
     <>
       {error && <Problem error={error} />}
       <Stats>
-        <Stat label="30 ngày qua" value={usd(sum)} />
-        <Stat label="Ngân sách mỗi ngày" value={usd(c.budgetUsd)} />
+        <Stat label="30 ngày qua" icon={Wallet} value={usd(sum)} sub={`${list.reduce((a, d) => a + d.calls, 0)} lần gọi`} />
+        <Stat label="Trung bình mỗi ngày có dùng" icon={TrendingUp} value={usd(sum / list.length)} sub={`${list.length} ngày có chi`} bar={{ value: sum / list.length, max: budget }} />
+        <Stat label="Ngân sách mỗi ngày" icon={PiggyBank} value={usd(c.budgetUsd)} sub={over ? `${over} ngày chạm trần` : 'chưa ngày nào chạm trần'} tone={over ? 'warning' : 'success'} />
+        <Stat label="Ngày tốn nhất" icon={CalendarDays} value={usd(top.total)} sub={top.day} />
       </Stats>
-      <Rows
+
+      <Title>Từng ngày</Title>
+      <svg className="admin-bars" viewBox={`0 0 ${chrono.length * 10} 60`} width="100%" height="80" preserveAspectRatio="none" role="img" aria-label={`Chi phí ${chrono.length} ngày, cao nhất ${usd(top.total)}`}>
+        {line !== null && <line x1="0" x2={chrono.length * 10} y1={line} y2={line} className="admin-bars-budget" vectorEffect="non-scaling-stroke" />}
+        {chrono.map((d, i) => (
+          <rect key={d.day} x={i * 10 + 1.5} width="7" y={60 - (d.total / max) * 56} height={Math.max((d.total / max) * 56, 0.5)} className={d.total >= budget ? 'admin-bars-over' : undefined}>
+            <title>{`${d.day}: ${usd(d.total)}`}</title>
+          </rect>
+        ))}
+      </svg>
+      <DataTable
         label="Chi phí theo ngày"
         idKey="day"
-        data={[...days.values()]}
+        data={list}
+        empty="Không có ngày nào."
+        search={(d) => `${d.day} ${d.parts.join(' ')}`}
         columns={[
-          { key: 'day', header: 'Ngày' },
-          { key: 'total', header: 'Tổng', renderCell: (d) => usd(d.total) },
+          { key: 'day', header: 'Ngày', sortable: true },
+          { key: 'total', header: 'Tổng', align: 'end', sortable: true, renderCell: (d) => usd(d.total) },
           { key: 'bar', header: 'So với ngân sách', renderCell: (d) => <ProgressBar label={`${d.day}: ${Math.round((d.total / budget) * 100)}% ngân sách ngày`} isLabelHidden value={Math.min(d.total, budget)} max={budget} variant={d.total >= budget ? 'error' : 'accent'} /> },
-          { key: 'parts', header: 'Theo loại việc', renderCell: (d) => <span className="admin-wrap">{d.parts.join(' · ')}</span> },
+          { key: 'parts', header: 'Theo việc', renderCell: (d) => <span className="admin-wrap">{d.parts.join(' · ')}</span> },
         ]}
       />
+
+      <Title>Theo việc</Title>
+      <DataTable
+        label="Chi phí theo việc"
+        idKey="task"
+        data={[...tasks.values()].sort((a, b) => b.usd - a.usd)}
+        empty="Không có."
+        columns={[
+          { key: 'task', header: 'Việc', sortable: true, renderCell: (t) => TASK[t.task] ?? t.task },
+          { key: 'usd', header: 'Chi phí', align: 'end', sortable: true, renderCell: (t) => usd(t.usd) },
+          { key: 'calls', header: 'Lần gọi', align: 'end', sortable: true },
+          { key: 'share', header: 'Phần', renderCell: (t) => <ProgressBar label={`${TASK[t.task] ?? t.task}: ${Math.round((t.usd / sum) * 100)}%`} isLabelHidden value={t.usd} max={sum} /> },
+        ]}
+      />
+
+      {c.providers && c.providers.length > 0 && (
+        <>
+          <Title>Theo nhà cung cấp</Title>
+          <DataTable
+            label="Chi phí theo nhà cung cấp"
+            idKey="provider"
+            data={c.providers}
+            empty="Không có."
+            columns={[
+              { key: 'provider', header: 'Nhà cung cấp', sortable: true },
+              { key: 'usd', header: 'Chi phí', align: 'end', sortable: true, renderCell: (p) => usd(p.usd) },
+              { key: 'calls', header: 'Lần gọi', align: 'end', sortable: true },
+              { key: 'share', header: 'Phần', renderCell: (p) => <ProgressBar label={`${p.provider}: ${Math.round((p.usd / Math.max(sum, 1e-9)) * 100)}%`} isLabelHidden value={p.usd} max={Math.max(sum, 1e-9)} /> },
+            ]}
+          />
+        </>
+      )}
+      <Note>{`${line !== null ? 'Vạch ngang trên biểu đồ là ngân sách mỗi ngày; c' : `Ngày tốn nhất chưa tới ${Math.round((top.total / budget) * 100) || 1}% ngân sách nên vạch ngân sách nằm ngoài biểu đồ. C`}ột đỏ là ngày chạm trần (VEGAS dừng gọi AI tới hết ngày).`}</Note>
     </>
   );
 }

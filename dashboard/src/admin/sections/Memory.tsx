@@ -3,7 +3,12 @@ import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { api, time, useAction, useCommand, useLoad } from '../api';
 import type { Habit, MemoryItem, VisionSet } from '../api';
-import { Dot, Loading, Note, Problem, Rows, Title, useConfirm } from '../ui';
+import { DataTable, Detail, Dot, Empty, Facts, Loading, Note, Open, Problem, Rows, Title, useConfirm, useDetail } from '../ui';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Text } from '@astryxdesign/core/Text';
+import { Brain } from 'lucide-react';
+
+const KIND: Record<string, string> = { fact: 'sự thật', person: 'người', preference: 'sở thích', routine: 'thói quen', event: 'sự kiện', lesson: 'bài học' };
 
 /** Trí nhớ (M9): what VEGAS remembers, the habits it found (M24), and the photos that teach it the home's objects (M27, 0029). */
 export default function Memory() {
@@ -11,6 +16,7 @@ export default function Memory() {
   const command = useCommand(reload);
   const action = useAction(reload);
   const { dialog, ask } = useConfirm();
+  const detail = useDetail<MemoryItem>();
   const [label, setLabel] = useState('');
   if (!data) return <Loading error={error} />;
   const [list, habits, vset] = data;
@@ -27,15 +33,16 @@ export default function Memory() {
       {dialog}
       {list.length ? (
         <>
-          <Rows
+          <DataTable
             label="Mục nhớ"
             idKey="id"
             data={list as (MemoryItem & Record<string, unknown>)[]}
+            empty="VEGAS chưa nhớ gì."
+            search={(m) => `${m.text} ${m.kind} ${m.level}`}
             columns={[
-              { key: 'id', header: '#' },
-              { key: 'kind', header: 'Loại', renderCell: (m) => `${m.kind}${m.pinned ? ' · ghim' : m.expires ? ` · tới ${time(m.expires)}` : ''}` },
-              { key: 'level', header: 'Mức', renderCell: (m) => <Dot tone={m.level === 'private' ? 'success' : 'neutral'} label={m.level === 'private' ? 'riêng tư' : 'thường'} /> },
-              { key: 'text', header: 'Nội dung', renderCell: (m) => <span className="admin-wrap">{m.text}</span> },
+              { key: 'text', header: 'Nội dung', sortable: true, renderCell: (m) => <Open label={m.text.length > 50 ? `${m.text.slice(0, 50)}…` : m.text} onOpen={() => detail.open(m)} /> },
+              { key: 'kind', header: 'Loại', sortable: true, renderCell: (m) => `${KIND[m.kind] ?? m.kind}${m.pinned ? ' · ghim' : m.expires ? ` · tới ${time(m.expires)}` : ''}` },
+              { key: 'level', header: 'Mức', sortable: true, renderCell: (m) => <Dot tone={m.level === 'private' ? 'success' : 'neutral'} label={m.level === 'private' ? 'riêng tư' : 'thường'} /> },
               { key: 'sent', header: 'Gửi cho AI', renderCell: (m) => (m.sent.n ? `${m.sent.n}× · ${time(m.sent.last!)}` : 'chưa bao giờ') },
               {
                 key: 'actions',
@@ -52,8 +59,47 @@ export default function Memory() {
           <Note>Mục riêng tư không bao giờ rời Pi. Mục thường chỉ gửi cho AI trên cloud khi câu hỏi liên quan, tên người đã thay bằng bí danh.</Note>
         </>
       ) : (
-        <Note>VEGAS chưa nhớ gì. Nói "nhớ là tôi dậy lúc 6 giờ" để dạy nó.</Note>
+        <Empty title="VEGAS chưa nhớ gì" hint={'Nói "nhớ là tôi dậy lúc 6 giờ" để dạy nó.'} icon={Brain} />
       )}
+      <Detail title={detail.item ? `Mục nhớ #${detail.item.id}` : 'Mục nhớ'} isOpen={detail.isOpen} onClose={detail.close}>
+        {detail.item && (() => {
+          const m = list.find((x) => x.id === detail.item!.id) ?? detail.item;
+          const gone = !list.some((x) => x.id === m.id);
+          return (
+            <>
+              <Text type="large" as="p">
+                {m.text}
+              </Text>
+              <div className="admin-row">
+                <Badge label={m.level === 'private' ? 'riêng tư: không rời Pi' : 'thường'} variant={m.level === 'private' ? 'success' : 'neutral'} />
+                {m.pinned && <Badge label="ghim" variant="info" />}
+                {gone && <Badge label="đã quên" variant="warning" />}
+              </div>
+              <Facts
+                items={[
+                  ['Loại', KIND[m.kind] ?? m.kind],
+                  ['Nhớ từ', time(m.created)],
+                  ['Hết hạn', m.expires ? time(m.expires) : m.pinned ? 'không (ghim)' : 'không'],
+                  ['Gửi cho AI', m.sent.n ? `${m.sent.n} lần, lần cuối ${time(m.sent.last!)}` : 'chưa bao giờ'],
+                ]}
+              />
+              {!gone && (
+                <div className="admin-row">
+                  <Button label={m.level === 'private' ? 'Đổi thành thường' : 'Đổi thành riêng tư'} variant="secondary" clickAction={() => command(`mục ${m.id} ${m.level === 'private' ? 'thường' : 'riêng tư'}`)} />
+                  <Button
+                    label="Quên mục này"
+                    variant="destructive"
+                    onClick={async () => {
+                      if (await ask(`Quên mục #${m.id}?`, 'VEGAS xoá mục này khỏi trí nhớ. Không lấy lại được.', 'Quên')) await command(`quên mục ${m.id}`);
+                    }}
+                  />
+                </div>
+              )}
+              <Note>Sửa nội dung: nói lại "nhớ là …" rồi quên mục cũ.</Note>
+            </>
+          );
+        })()}
+      </Detail>
 
       <Title>Thói quen</Title>
       {habits.length ? (
