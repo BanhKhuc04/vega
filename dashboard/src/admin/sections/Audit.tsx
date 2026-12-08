@@ -1,0 +1,42 @@
+import { History } from 'lucide-react';
+import { api, time, useLoad } from '../api';
+import type { AuditRow } from '../api';
+import { OPTION, SETTING } from '../labels';
+import { DataTable, Empty, Loading, Note, Problem } from '../ui';
+
+const ACTION: Record<string, string> = { setting: 'Đổi cài đặt', 'setting.reset': 'Về brain.env', 'config.save': 'Lưu', 'config.restore': 'Khôi phục', 'reminder.move': 'Dời lời nhắc' };
+const FILE: Record<string, string> = { scenes: 'scenes.yaml', rules: 'rules.yaml' };
+
+/** How a value reads: clock times for a reminder, on/off for a switch, names for options. */
+function value(r: AuditRow, v: string | null): string {
+  if (v === null) return '—';
+  if (r.action === 'reminder.move' && /^\d+$/.test(v)) return time(Number(v));
+  return v === 'true' ? 'bật' : v === 'false' ? 'tắt' : (OPTION[v] ?? v);
+}
+
+/** Nhật ký: every change made on the admin page (brief 0034 S7, B5): when, what, old → new. Never a secret. */
+export default function Audit() {
+  const { data, error } = useLoad(() => api<AuditRow[]>('/api/audit?limit=1000'), 30_000);
+  if (!data) return <Loading error={error} />;
+  if (!data.length) return <Empty title="Chưa có thay đổi nào" hint="Đổi cài đặt, lưu cảnh hay luật, dời lời nhắc trên trang này đều được ghi ở đây." icon={History} />;
+  const target = (r: AuditRow) => SETTING[r.target]?.label ?? FILE[r.target] ?? r.target;
+  return (
+    <>
+      {error && <Problem error={error} />}
+      <DataTable
+        label="Nhật ký"
+        idKey="id"
+        data={data as (AuditRow & Record<string, unknown>)[]}
+        empty="Không có."
+        search={(r) => `${ACTION[r.action] ?? r.action} ${target(r)} ${r.before ?? ''} ${r.after ?? ''}`}
+        columns={[
+          { key: 'ts', header: 'Lúc', sortable: true, renderCell: (r) => time(r.ts) },
+          { key: 'action', header: 'Việc', sortable: true, renderCell: (r) => ACTION[r.action] ?? r.action },
+          { key: 'target', header: 'Cái gì', sortable: true, renderCell: (r) => <span className="admin-wrap">{target(r)}</span> },
+          { key: 'change', header: 'Cũ → mới', renderCell: (r) => <span className="admin-wrap">{`${value(r, r.before)} → ${value(r, r.after)}`}</span> },
+        ]}
+      />
+      <Note>Giữ 1000 thay đổi gần nhất, có trong backup. Lệnh gửi từ trang (bật/tắt, tưới, huỷ nhắc) nằm ở mục Lệnh.</Note>
+    </>
+  );
+}

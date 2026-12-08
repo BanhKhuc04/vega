@@ -146,6 +146,9 @@ export interface TtsConfig {
   maxCharsDay: number;
 }
 
+/** Azure voices when TTS_VOICE_VI / TTS_VOICE_EN are not set. */
+export const TTS_VOICES = { vi: 'vi-VN-HoaiMyNeural', en: 'en-US-AvaMultilingualNeural' };
+
 /** Whisper picks words from its prompt: the room, device and command words of VEGA. */
 export const STT_PROMPT = 'Vegas ơi, phòng ngủ mấy độ? Bật đèn phòng khách, tắt quạt. Độ ẩm, CO2. Nhắc tôi 3 giờ chiều. Lịch hôm nay, mail mới. Sao fail? Nghiên cứu, tập trung 25 phút.';
 
@@ -230,7 +233,7 @@ function tts(env: Env, warnings: string[]): TtsConfig | null {
   return {
     key,
     region,
-    voices: { vi: env.TTS_VOICE_VI?.trim() || 'vi-VN-HoaiMyNeural', en: env.TTS_VOICE_EN?.trim() || 'en-US-AvaMultilingualNeural' },
+    voices: { vi: env.TTS_VOICE_VI?.trim() || TTS_VOICES.vi, en: env.TTS_VOICE_EN?.trim() || TTS_VOICES.en },
     usdPerMChars,
     maxCharsDay: num(env.TTS_MAX_CHARS_DAY, 20_000, 1),
   };

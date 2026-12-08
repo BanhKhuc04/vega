@@ -11,6 +11,7 @@ import { routeLocal } from '../src/local';
 import { Store, dayOf } from '../src/store';
 import { voiceServer } from '../src/voice';
 import { simRegistry } from '../bench/registry';
+import { Settings } from '../src/settings';
 
 const TOKEN = 'console-token-0123456789';
 let server: Server | null = null;
@@ -29,6 +30,7 @@ async function start(env: Record<string, string> = { CONSOLE_TOKEN: TOKEN }) {
     registry,
     health: null,
     locator,
+    settings: new Settings({ config, store, now: Date.now, log: () => {} }),
     command: async (text) => {
       commands.push(text);
       return { id: 'c1', answer: `ok: ${text}` };
@@ -117,6 +119,57 @@ describe('Console API', () => {
     expect((await move({ id: r.id + 99, at: now + 60_000 })).status).toBe(404);
     expect((await move({ id: r.id, at: now + 7_200_000 })).status).toBe(200);
     expect(store.pendingReminders()).toMatchObject([{ id: r.id, at: now + 7_200_000 }]);
+  });
+
+  it('brief 0034 T5 settings: unknown key or out of range 400; the budget applies at once and is logged; language waits for a restart', async () => {
+    const { call, api } = await start({ CONSOLE_TOKEN: TOKEN, CONFIRM_TTL_S: '45' });
+    const put = (key: string, value: unknown) => call('/api/settings', { method: 'PUT', body: JSON.stringify({ key, value }) });
+    for (const [k, v] of [['NOPE', 1], ['BUDGET_USD_DAY', 6], ['BUDGET_USD_DAY', '1'], ['RATE_LIMIT_PER_MIN', 0], ['RATE_LIMIT_PER_MIN', 2.5], ['CONFIRM_TTL_S', 200], ['BRIEFING_AT', '7:00'], ['TTS_VOICE_VI', 'vi-VN-x"/><break/>Neural'], ['DOOR_ALARM', 'loud'], ['MOOD', 'off']] as const)
+      expect((await put(k, v)).status, `${k}=${String(v)}`).toBe(400);
+    type Row = { key: string; value: unknown; running: unknown; source: string; live: boolean };
+    const rows = async () => ((await (await call('/api/settings')).json()) as { settings: Row[] }).settings;
+    const row = async (k: string) => (await rows()).find((r) => r.key === k)!;
+    expect(await row('BUDGET_USD_DAY')).toMatchObject({ value: 0.5, source: 'default', live: true });
+    expect(await row('CONFIRM_TTL_S')).toMatchObject({ value: 45, source: 'env' });
+
+    expect((await put('BUDGET_USD_DAY', 1.2)).status).toBe(200);
+    expect(api.config.budgetUsdDay).toBe(1.2);
+    expect(((await (await call('/api/overview')).json()) as { usage: { budgetUsd: number } }).usage.budgetUsd).toBe(1.2);
+    expect(await row('BUDGET_USD_DAY')).toMatchObject({ value: 1.2, source: 'page' });
+    expect(((await (await call('/api/audit')).json()) as unknown[])[0]).toMatchObject({ action: 'setting', target: 'BUDGET_USD_DAY', before: '0.5', after: '1.2' });
+
+    expect((await put('VEGA_LANG', 'en')).status).toBe(200);
+    expect(api.config.lang).toBe('vi');
+    expect(await row('VEGA_LANG')).toMatchObject({ value: 'en', running: 'vi', live: false });
+
+    // null drops the page's value: back to brain.env
+    expect((await put('BUDGET_USD_DAY', null)).status).toBe(200);
+    expect(api.config.budgetUsdDay).toBe(0.5);
+    expect(await row('BUDGET_USD_DAY')).toMatchObject({ source: 'default' });
+    expect((await call('/api/settings', { method: 'PUT', body: '{"key":"MOOD"}' })).status).toBe(400);
+  });
+
+  it('brief 0034 C1: saved settings apply at the next start; one saved under older bounds is ignored', () => {
+    const store = new Store(':memory:');
+    store.setSetting('BUDGET_USD_DAY', 2, 1);
+    store.setSetting('RATE_LIMIT_PER_MIN', 99, 1);
+    store.setSetting('VEGA_LANG', 'en', 1);
+    const config = loadConfig({});
+    const logs: string[] = [];
+    new Settings({ config, store, now: Date.now, log: (m) => logs.push(m) });
+    expect([config.budgetUsdDay, config.ratePerMin, config.lang]).toEqual([2, 10, 'en']);
+    expect(logs.join()).toContain('RATE_LIMIT_PER_MIN');
+  });
+
+  it('brief 0034 N5: no GET route returns a secret, only whether it is set', async () => {
+    const secret = { LLM_OPENAI_API_KEY: 'sk-secret-openai-0001', STT_API_KEY: 'gsk-secret-stt-0002', TAVILY_API_KEY: 'tvly-secret-0003', YOUTUBE_API_KEY: 'yt-secret-0004', GITHUB_TOKEN: 'ghp-secret-0005', GOOGLE_CLIENT_SECRET: 'gcs-secret-0006', GOOGLE_REFRESH_TOKEN: 'grt-secret-0007', MQTT_PASS: 'mqtt-secret-0008', AZURE_SPEECH_KEY: 'azure-secret-0009', TELEGRAM_BOT_TOKEN: '123456789:secretsecretsecretsecretsecretsecret00' };
+    const { call } = await start({ CONSOLE_TOKEN: TOKEN, ...secret, LLM_OPENAI_MODEL: 'gpt', LLM_OPENAI_PRICE_IN: '1', LLM_OPENAI_PRICE_OUT: '1', STT_USD_PER_HOUR: '0.04', AZURE_SPEECH_REGION: 'southeastasia', TTS_USD_PER_MCHARS: '0', GITHUB_REPOS: 'a/b', GOOGLE_CLIENT_ID: 'id' });
+    const s = (await (await call('/api/settings')).json()) as { secrets: { key: string; set: boolean }[] };
+    expect(s.secrets.filter((x) => x.set).map((x) => x.key)).toEqual(expect.arrayContaining(['LLM_OPENAI_API_KEY', 'STT_API_KEY', 'TAVILY_API_KEY', 'GITHUB_TOKEN', 'MQTT_PASS', 'TELEGRAM_BOT_TOKEN', 'AZURE_SPEECH_KEY', 'CONSOLE_TOKEN']));
+    for (const path of ['/api/overview', '/api/devices', '/api/settings', '/api/access', '/api/audit', '/api/commands', '/api/costs', '/api/reminders', '/api/lists', '/api/home', '/api/memory', '/api/config/scenes', '/api/config/rules']) {
+      const text = await (await call(path)).text();
+      for (const v of [...Object.values(secret), TOKEN]) expect(text, path).not.toContain(v);
+    }
   });
 
   it('/api/home (M19): plant and door with the door history and finger names', async () => {

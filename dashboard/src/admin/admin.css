@@ -17,3 +17,6 @@
 .admin-bars rect { fill: currentColor; opacity: 0.8; }
 .admin-bars rect.admin-bars-over { fill: var(--color-error, #e5484d); opacity: 1; }
 .admin-bars-budget { stroke: var(--color-text-supporting, currentColor); stroke-dasharray: 4 3; stroke-width: 1; }
+.admin-grid-wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+}

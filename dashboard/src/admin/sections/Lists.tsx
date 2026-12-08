@@ -2,12 +2,10 @@ import { useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useToast } from '@astryxdesign/core/Toast';
-import { TimeInput } from '@astryxdesign/core/TimeInput';
-import type { ISOTimeString } from '@astryxdesign/core/TimeInput';
 import { Badge } from '@astryxdesign/core/Badge';
 import { api, errorText, post, time, useCommand, useLoad } from '../api';
 import type { Lists as ListData, Reminder } from '../api';
-import { Ago, Choice, DataTable, Detail, Facts, Loading, Note, Open, Problem, Rows, Title, useDetail } from '../ui';
+import { Ago, Choice, Clock, DataTable, Detail, Facts, Loading, Note, Open, Problem, Rows, Title, useDetail } from '../ui';
 
 /**
  * Danh sách & nhắc (brief 0034 S3): the shopping and to-do lists, reminders, timers and alarms. Every change is a command,
@@ -98,7 +96,7 @@ export default function Lists() {
 /** One reminder, timer or alarm: when, whether daily; snooze it, move it to another clock time, or cancel it. */
 function ReminderInfo({ r, gone, reload, cancel }: { r: Reminder; gone: boolean; reload: () => void; cancel: () => Promise<void> }) {
   const toast = useToast();
-  const [at, setAt] = useState<ISOTimeString | undefined>(undefined);
+  const [at, setAt] = useState<string | undefined>(undefined);
   const move = async (to: number, said: string) => {
     try {
       await post('/api/reminders/move', { id: r.id, at: to });
@@ -139,7 +137,7 @@ function ReminderInfo({ r, gone, reload, cancel }: { r: Reminder; gone: boolean;
           </div>
           <Title>Đổi giờ</Title>
           <div className="admin-row">
-            <TimeInput label="Giờ mới" placeholder="Chọn giờ" value={at} onChange={setAt} width={140} />
+            <Clock label="Giờ mới" onChange={setAt} />
             <Button label="Dời" isDisabled={!at} clickAction={() => move(next(at!), r.daily ? ', rồi mỗi ngày giờ đó' : '')} />
           </div>
           <Note>{r.daily ? 'Báo thức hằng ngày giữ giờ mới cho các ngày sau.' : 'Giờ đã qua hôm nay thì dời sang ngày mai.'}</Note>

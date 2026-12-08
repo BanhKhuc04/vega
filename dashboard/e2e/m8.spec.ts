@@ -2,12 +2,13 @@ import { expect, test } from '@playwright/test';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { SYSTEM_COMMAND, SYSTEM_PRESENCE, deviceTopic } from '@vega/contract';
+import { SYSTEM_COMMAND, SYSTEM_PRESENCE, deviceTopic, eventTopic } from '@vega/contract';
 import { startBroker } from '../../tools/sim/src/broker';
 import type { Broker } from '../../tools/sim/src/broker';
 import { runSim } from '../../tools/sim/src/simlib';
 import type { Sim } from '../../tools/sim/src/simlib';
 import { loadConfig } from '../../brain/src/config';
+import type { Config } from '../../brain/src/config';
 import { startBrain } from '../../brain/src/service';
 import type { Brain } from '../../brain/src/service';
 import { AWAY_AFTER } from '../../brain/src/presence';
@@ -25,6 +26,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 let broker: Broker;
 let sim: Sim;
 let brain: Brain;
+/** The brain's config: the admin page's settings change it in place. */
+let cfg: Config;
 let spy: MqttClient;
 let port: number;
 /** The brain's clock runs this far ahead: the AWAY test jumps it past the 10 minutes presence waits (brief 0022). */
@@ -43,7 +46,8 @@ test.beforeEach(async () => {
   await spy.subscribeAsync('vega/#');
   // the phone walks: 4 fixes at home, then away, one fix every 400 ms
   sim = await runSim({ url, intervalMs: 60_000, piIntervalMs: 60_000, initialCi: 'none', sceneRule: false, phone: HOME, phoneIntervalMs: 400 });
-  brain = startBrain(loadConfig({ MQTT_URL: url, LLM_ROUTER: 'mock', BRAIN_DB: ':memory:', VOICE_PORT: '0', CONSOLE_TOKEN: TOKEN, HOME_LAT: String(HOME.lat), HOME_LON: String(HOME.lon) }), { now: () => Date.now() + skew });
+  cfg = loadConfig({ MQTT_URL: url, LLM_ROUTER: 'mock', BRAIN_DB: ':memory:', VOICE_PORT: '0', CONSOLE_TOKEN: TOKEN, HOME_LAT: String(HOME.lat), HOME_LON: String(HOME.lon) });
+  brain = startBrain(cfg, { now: () => Date.now() + skew });
   port = (await brain.voicePort)!;
   await expect.poll(() => brain.registry.switches().length, { timeout: 5000 }).toBe(2);
 });
@@ -250,6 +254,53 @@ test('0034 Admin › Cảnh & luật: a scene with an error is not saved; a good
   await page.setViewportSize({ width: 390, height: 800 });
   await noSidewaysScroll(page, 'config');
   await shot(page, 'admin/config-phone');
+  expect(w.errors).toEqual([]);
+});
+
+test('0034 T5 Admin › Cài đặt: the budget applies at once, secrets only set or not; Nhật ký shows old → new', async ({ browser }) => {
+  const page = await context(browser);
+  const w = await watch(page);
+  await forwardApi(page);
+  await page.goto('/admin.html#settings');
+  const budget = page.locator('[data-setting="BUDGET_USD_DAY"]');
+  const amount = page.getByRole('spinbutton', { name: 'Ngân sách AI mỗi ngày' });
+  await expect(amount).toHaveValue(/^0[.,]5$/, { timeout: T(4000) });
+  await expect(row(page, 'CONSOLE_TOKEN')).toContainText('đã đặt');
+  await expect(row(page, 'TAVILY_API_KEY')).toContainText('chưa đặt');
+  // Vietnamese numbers: a comma before the decimals
+  // the field moves the caret to the end when it gets focus: select all after that
+  await amount.click();
+  await amount.press('Control+a');
+  await amount.pressSequentially('1,25');
+  await amount.press('Enter');
+  await budget.getByRole('button', { name: 'Lưu' }).click();
+  await expect(toast(page, 'Ngân sách AI mỗi ngày: đã lưu, áp dụng ngay.')).toBeVisible({ timeout: T(3000) });
+  expect(cfg.budgetUsdDay).toBe(1.25);
+  await expect(budget).toContainText('Về brain.env');
+  // the usage chip of the VEGAS screen follows: the brain republishes the budget
+  await expect.poll(() => last.get(eventTopic('llm_usage')) ?? '', { timeout: T(3000) }).toContain('"budget_usd":1.25');
+  // a clock time: "6:45" is padded to 06:45
+  const briefing = page.locator('[data-setting="BRIEFING_AT"]');
+  await briefing.getByRole('textbox').fill('6:45');
+  await briefing.getByRole('button', { name: 'Lưu' }).click();
+  await expect.poll(() => cfg.briefingAt, { timeout: T(3000) }).toBe('06:45');
+  await page.getByRole('switch', { name: 'Tâm trạng mô phỏng' }).click();
+  await expect.poll(() => cfg.mood, { timeout: T(3000) }).toBe(false);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, 'admin/settings');
+
+  await nav(page, 'Nhật ký');
+  await expect(row(page, 'Ngân sách AI mỗi ngày')).toContainText('0.5 → 1.25', { timeout: T(3000) });
+  await expect(row(page, 'Tâm trạng mô phỏng')).toContainText('bật → tắt');
+  await shot(page, 'admin/audit');
+
+  await nav(page, 'Cài đặt');
+  await budget.getByRole('button', { name: 'Về brain.env' }).click();
+  await expect.poll(() => cfg.budgetUsdDay, { timeout: T(3000) }).toBe(0.5);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await noSidewaysScroll(page, 'audit');
+  await noSidewaysScroll(page, 'settings');
+  await shot(page, 'admin/settings-phone');
   expect(w.errors).toEqual([]);
 });
 

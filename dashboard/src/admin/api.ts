@@ -34,6 +34,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const post = <T>(path: string, body: object) => api<T>(path, { method: 'POST', body: JSON.stringify(body) });
+export const put = <T>(path: string, body: object) => api<T>(path, { method: 'PUT', body: JSON.stringify(body) });
 export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : `Có lỗi: ${(e as Error).message}`);
 
 /** Loads once, again on `reload()`, and every `everyMs` while the page is visible. The last good data stays on an error. */
@@ -135,3 +136,7 @@ export interface Costs { budgetUsd: number; rows: { day: string; task: string; u
 export interface DeviceDetail { key: string; room: string; id: string; roomName: string | null; name: string | null; kind: string | null; aliases: string[]; risk: string | null; online: boolean; updated: number; on?: boolean; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean; power?: boolean; mode?: string; targetC?: number; fanSpeed?: string; acProtocol?: string; soilPct?: number; watering?: boolean; tankEmpty?: boolean; locked?: boolean; lockout?: boolean; events: { ts: number; event: string; by: string | null; finger: number | null }[] }
 export interface CommandDetail extends CommandRow { usage: { ts: number; task: string; provider: string; model: string; tokensIn: number; tokensOut: number; usd: number }[] }
 export interface Access { google: string[] | null; github: string[] | null; ai: Record<string, string | null>; speechToText: string | null; webSearch: boolean; cameraLastUsed: number | null; phone: { device: string; updated: number } | null }
+export type SettingKind = { type: 'number'; min: number; max: number; step: number } | { type: 'bool' } | { type: 'enum'; options: string[] } | { type: 'time' } | { type: 'voice' };
+export interface SettingRow { key: string; kind: SettingKind; live: boolean; value: unknown; running: unknown; source: 'default' | 'env' | 'page'; off: string | null }
+export interface SettingsInfo { settings: SettingRow[]; secrets: { key: string; set: boolean }[]; warnings: string[] }
+export interface AuditRow { id: number; ts: number; action: string; target: string; before: string | null; after: string | null }

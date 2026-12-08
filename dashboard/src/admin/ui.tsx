@@ -235,3 +235,32 @@ export function useConfirm(): { dialog: ReactNode; ask: (title: string, descript
     ask: (title, description, actionLabel) => new Promise((done) => setQ({ title, description, actionLabel, done, open: true })),
   };
 }
+
+/** Valid `HH:MM` (a leading 0 may be left out), padded; otherwise undefined. */
+export function clock(text: string): string | undefined {
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(text.trim());
+  return m ? `${m[1]!.padStart(2, '0')}:${m[2]}` : undefined;
+}
+
+/**
+ * A clock time typed as `HH:MM`. Astryx's TimeInput with its phone sheet weighs ~40 KB gzip, more than a whole section may add (A3).
+ * `onChange` gets the time, or undefined while the text is not one.
+ */
+export function Clock({ label, value, onChange, isLabelHidden }: { label: string; value?: string | undefined; onChange: (v: string | undefined) => void; isLabelHidden?: boolean }) {
+  const [text, setText] = useState(value ?? '');
+  const bad = text.trim() !== '' && !clock(text);
+  return (
+    <TextInput
+      label={label}
+      isLabelHidden={!!isLabelHidden}
+      placeholder="07:30"
+      value={text}
+      onChange={(t) => {
+        setText(t);
+        onChange(clock(t));
+      }}
+      width={120}
+      {...(bad && { status: { type: 'error', message: 'Giờ dạng HH:MM, ví dụ 07:30' } })}
+    />
+  );
+}

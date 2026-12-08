@@ -29,6 +29,7 @@ import { Registry, label } from './registry';
 import { Rules, parseRules } from './rules';
 import { parseScenes } from './scenes';
 import { ConfigFiles } from './config-files';
+import { Settings } from './settings';
 import { Store } from './store';
 import { Suggester } from './suggest';
 import { TelegramApi, TelegramBot } from './telegram';
@@ -96,10 +97,21 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const g = cfg.google;
   const w = cfg.weather;
   const now = opts.now ?? Date.now;
+  // the admin page's settings over brain.env (brief 0034 C1): before anything reads the config
+  const settings = new Settings({ config: cfg, store, now, log });
   const watering = new Watering({ registry, outdoor: cfg.plantsOutdoor, weather: w ? () => fetchWeather(w) : null, hold: (room, id, h) => bus.send(room, id, { hold_h: h }), log, now });
   const weekly = new Weekly({ store, notify: (s, label, speech) => assistant!.notify(s, label, speech), log, lang: cfg.lang, now });
   const ear = new Ear({ publish: (on) => bus.ear(on), notify: (s, label, speech) => assistant!.notify(s, label, speech), log, lang: cfg.lang });
-  const mood = new Mood({ on: cfg.mood, lang: cfg.lang, registry, publish: (s) => bus.mood(s), now }); // M26
+  const mood = new Mood({
+    // read each time: the admin page turns the mood on and off while running
+    get on() {
+      return cfg.mood;
+    },
+    lang: cfg.lang,
+    registry,
+    publish: (s) => bus.mood(s),
+    now,
+  }); // M26
   const presence = new Presence({ sources: () => presenceSources(registry, locator.atHome, now()), publish: (home) => (bus.presence(home), ear.onPresence(home), mood.presence(home)), log, now });
   const visitors = new Visitors();
   const tg = cfg.telegram ? new TelegramApi(cfg.telegram.token) : null;
@@ -211,7 +223,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
           teach: async () => (await vision.camera.teach?.()) ?? null,
           check: (jpeg: Buffer, label: string) => agent.checkTeachPhoto(jpeg, label),
         };
-  const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, configFiles, command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
+  const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, configFiles, settings, onSetting: () => (agent.publishUsage(), mood.republish()), command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
   const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), frames: vision.frames, api, ...(opts.now && { now: opts.now }) }) : null;
   // plugged / unplugged, for the CAM OFF chip (D9)
   let camPresent: boolean | null = null;

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-08 |
-| **Trạng thái** | Đã duyệt (2026-12-08): như đề xuất, mọi câu hỏi mục 13 theo đề xuất. PR 1 (T1, T2) đã merge (#71). PR 2 (T3 cảnh & luật, T4 danh sách & nhắc) #72. PR thiết kế (bảng có tìm và sắp xếp, ngăn chi tiết, Ctrl+K, biểu đồ; A3 đo theo từng màn) trên nhánh; còn T5–T7 |
+| **Trạng thái** | Đã duyệt (2026-12-08): như đề xuất, mọi câu hỏi mục 13 theo đề xuất. PR 1 (T1, T2) đã merge (#71). PR 2 (T3 cảnh & luật, T4 danh sách & nhắc) #72. PR thiết kế (bảng có tìm và sắp xếp, ngăn chi tiết, Ctrl+K, biểu đồ; A3 đo theo từng màn) #73. PR 3 (T5 cài đặt + nhật ký) trên nhánh; còn T6, T7 |
 | **Dựa trên** | 0013 (M8, Console B7–B9), 0003 (trần JS 300 KB gzip), `docs/security.md` §1, §3, §10, §10c; 0021 (luật Zigbee), 0031 + PR #67 (`scenes.yaml`) |
 | **Sửa** | 0013 B7: Console thuần TS được **thay** bằng trang Admin (React 19 + Astryx). 0003: trần 300 KB giữ cho màn VEGAS, trang Admin có trần riêng (A3) |
 | **Liên quan đang mở** | 0032 (điều hoà IR, PR #65), 0033 (Telegram thay ntfy): cả hai thành module ở mục 6; dễ đụng README, `config.ts`, `brain.env.example`, số contract |

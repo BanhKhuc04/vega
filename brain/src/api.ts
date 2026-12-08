@@ -24,6 +24,8 @@ import type { VisionSetName } from './vision-set';
 import type { Store } from './store';
 import { MAX_CONFIG, checkConfig } from './config-files';
 import type { ConfigFiles, ConfigName } from './config-files';
+import { secrets } from './settings';
+import type { Settings } from './settings';
 
 const MAX_BODY = 4096;
 
@@ -49,6 +51,10 @@ export interface ApiDeps {
   } | null;
   /** Brief 0034 Y1–Y4: scenes.yaml and rules.yaml as edited on the page, devices.yaml to read; null = off. */
   configFiles?: ConfigFiles | null;
+  /** Brief 0034 C1–C4: the brain settings the page may change; null = off. */
+  settings?: Settings | null;
+  /** Called after a setting changed: the usage chip shows a new budget, the mood turns off, at once. */
+  onSetting?: () => void;
   /** Runs a command as the owner (the Console's two actions: cancel a reminder, switch a device) and returns the answer. */
   command(text: string): Promise<{ id: string; answer: string }>;
   now?: () => number;
@@ -266,10 +272,31 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         const b = (body ?? {}) as { id?: unknown; at?: unknown };
         const at = b.at as number;
         if (!Number.isInteger(b.id) || !Number.isInteger(at) || at <= now || at > now + 366 * 86_400_000) return json(res, 400, { error: 'id and a future at (ms, within a year) are needed' });
-        if (!d.store.pendingReminders().some((r) => r.id === b.id)) return json(res, 404, { error: 'no such reminder waiting' });
-        d.store.rescheduleReminder(b.id as number, at);
+        const r = d.store.pendingReminders().find((x) => x.id === b.id);
+        if (!r) return json(res, 404, { error: 'no such reminder waiting' });
+        d.store.rescheduleReminder(r.id, at);
+        d.store.audit(now, 'reminder.move', `#${r.id} ${r.text}`, String(r.at), String(at));
         json(res, 200, { ok: true });
       });
+    case 'GET /api/settings':
+      if (!d.settings) return json(res, 503, { error: 'off' });
+      return json(res, 200, { settings: d.settings.list(), secrets: secrets(d.config), warnings: d.config.warnings });
+    case 'PUT /api/settings':
+      if (!d.settings) return json(res, 503, { error: 'off' });
+      if (!writable(req)) return json(res, 403, { error: 'forbidden' });
+      return void readJson(req).then((body) => {
+        const b = (body ?? {}) as { key?: unknown; value?: unknown };
+        if (typeof b.key !== 'string' || !('value' in b)) return json(res, 400, { error: 'key and value are needed (value null: back to brain.env)' });
+        const r = d.settings!.set(b.key, b.value === null ? undefined : b.value);
+        if (!r.ok) return json(res, 400, { error: r.error });
+        d.onSetting?.();
+        json(res, 200, r.row);
+      });
+    case 'GET /api/audit': {
+      const limit = intParam(url.searchParams, 'limit', 200, 1, 1000);
+      if (limit === null) return json(res, 400, { error: 'limit must be 1-1000' });
+      return json(res, 200, d.store.auditLog(limit));
+    }
     case 'GET /api/access': {
       const c = d.config;
       const provider = (name: string | null) => (name ? (c.providers[name]?.model ?? name) : null);
@@ -308,6 +335,12 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
   }
 }
 
+/** A version in the audit log: the start of its hash. */
+const short = (hash: string) => `bản ${hash.slice(0, 8)}`;
+
+/** Writes of settings and config: JSON only (a browser must preflight it, and no CORS header is ever sent) and never from another site (B3). */
+const writable = (req: IncomingMessage) => /^application\/json\b/.test(req.headers['content-type'] ?? '') && req.headers['sec-fetch-site'] !== 'cross-site';
+
 /** `/api/config/:name[/check|/history|/restore]` (brief 0034 Y1–Y4). */
 function configRoute(req: IncomingMessage, res: ServerResponse, d: ApiDeps, name: ConfigName, sub: string): void {
   const cf = d.configFiles;
@@ -316,20 +349,24 @@ function configRoute(req: IncomingMessage, res: ServerResponse, d: ApiDeps, name
   if (name === 'devices') return json(res, 405, { error: 'devices.yaml is read-only here: it names the Zigbee topics' });
   if (req.method === 'GET' && sub === 'history') return json(res, 200, cf.history(name));
   if (!((req.method === 'POST' && (sub === 'check' || sub === 'restore')) || (req.method === 'PUT' && !sub))) return json(res, 404, { error: 'not found' });
-  // writes: JSON only (a browser must preflight it, and no CORS header is ever sent) and never from another site (B3)
-  if (!/^application\/json\b/.test(req.headers['content-type'] ?? '') || req.headers['sec-fetch-site'] === 'cross-site') return json(res, 403, { error: 'forbidden' });
+  if (!writable(req)) return json(res, 403, { error: 'forbidden' });
   // JSON escapes make the body longer than the text; the text itself is capped at MAX_CONFIG
   return void readJson(req, 2.5 * MAX_CONFIG).then((body) => {
     const b = (body ?? {}) as { text?: unknown; base?: unknown; to?: unknown };
     if (sub === 'restore') {
       const to = b.to === 'repo' ? 'repo' : Number.isInteger(b.to) ? (b.to as number) : null;
       if (to === null) return json(res, 400, { error: 'to must be a version id or "repo"' });
-      return cf.restore(name, to) ? json(res, 200, cf.current(name)) : json(res, 404, { error: 'no such version' });
+      const before = cf.current(name).hash;
+      if (!cf.restore(name, to)) return json(res, 404, { error: 'no such version' });
+      d.store.audit(Date.now(), 'config.restore', name, short(before), to === 'repo' ? 'repo' : short(cf.current(name).hash));
+      return json(res, 200, cf.current(name));
     }
     if (typeof b.text !== 'string') return json(res, 400, { error: 'text must be a string' });
     if (sub === 'check') return json(res, 200, checkConfig(name, b.text, d.registry));
     if (typeof b.base !== 'string') return json(res, 400, { error: 'base must be the hash of the text you edited' });
+    const before = cf.current(name).hash;
     const r = cf.save(name, b.text, b.base);
+    if (r.status === 200) d.store.audit(Date.now(), 'config.save', name, short(before), short(cf.current(name).hash));
     if (r.status === 409) return json(res, 409, { error: 'changed since you opened it', current: cf.current(name) });
     if (r.status === 422) return json(res, 422, { error: 'invalid', check: r.check });
     json(res, 200, { ...cf.current(name), check: r.check });
