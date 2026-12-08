@@ -640,7 +640,7 @@ export class Agent {
     }
     if (run.remote && REMOTE_DENY.has(c.name)) {
       this.log(`[security] refused ${chipLabel(c)}: not from Telegram`);
-      return { ok: false, text: L(run.lang, 'Lệnh này chỉ làm được ở nhà hoặc trên Console.', 'This can only be done at home or on the Console.') };
+      return { ok: false, text: L(run.lang, 'Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.', 'This can only be done at home or on the admin page.') };
     }
     if (PHYSICAL.has(c.name) && !run.trusted) {
       this.log(`[security] refused ${chipLabel(c)}: not a direct command from the owner`);
@@ -905,7 +905,7 @@ export class Agent {
         return this.deps.memory ? { ok: true, text: this.deps.memory.list(run.lang, run.remote) } : { ok: false, text: L(run.lang, 'Chưa bật trí nhớ.', 'Memory is not set up.') };
       case 'recall': {
         const r = this.deps.memory?.all().find((x) => x.id === c.args.id);
-        if (r?.level === 'private' && run.remote) return { ok: false, text: L(run.lang, 'Điều đó riêng tư: xem trên màn hoặc Console.', 'That is private: see it on the screen or the Console.') };
+        if (r?.level === 'private' && run.remote) return { ok: false, text: L(run.lang, 'Điều đó riêng tư: xem trên màn hoặc trang quản trị.', 'That is private: see it on the screen or the admin page.') };
         return r ? { ok: true, text: L(run.lang, `Bạn đã dặn: ${r.text}`, `You told me: ${r.text}`) } : { ok: false, text: L(run.lang, 'Mình không nhớ điều đó.', 'I do not remember that.') };
       }
       case 'forget': {

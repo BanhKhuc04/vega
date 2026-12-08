@@ -8,7 +8,7 @@ import type { Sim } from '../../tools/sim/src/simlib';
 import { loadConfig } from '../../brain/src/config';
 import { startBrain } from '../../brain/src/service';
 import type { Brain } from '../../brain/src/service';
-import { T, watch } from './helpers';
+import { T, shot, toast, watch } from './helpers';
 
 /** M19 (brief 0026): the Console's plant and door cards against the simulated waterer and lock. */
 const TOKEN = 'e2e-console-token-0123456789';
@@ -40,7 +40,7 @@ test.afterEach(async () => {
   await broker.close().catch(() => {});
 });
 
-test('M19 Console: water the plant, a finger in the door history, unlock still waits for confirmation', async ({ page }) => {
+test('M19 admin › Cây & cửa: water the plant, a finger in the door history, unlock still waits for confirmation', async ({ page }) => {
   const w = await watch(page);
   await page.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: `window.__VEGA__ = { consoleToken: "${TOKEN}" };` }));
   await page.route('**/api/**', async (route) => {
@@ -48,28 +48,38 @@ test('M19 Console: water the plant, a finger in the door history, unlock still w
     try {
       await route.fulfill({ response: await route.fetch({ url: `http://127.0.0.1:${port}${u.pathname}${u.search}` }) });
     } catch {
-      // the Console renders again 1.5 s after a command: that request can land after the test stopped the brain
+      // the page loads again 1.5 s after a command: that request can land after the test stopped the brain
       await route.abort().catch(() => {});
     }
   });
   sim.finger(3);
   await expect.poll(() => brain.store.deviceEvents('entry/door', 5).length, { timeout: T(3000) }).toBe(1);
 
-  await page.goto('/console.html#home');
-  await expect(page.locator('main')).toContainText('opened by Mẹ', { timeout: T(4000) });
-  await page.getByLabel('Seconds').fill('7');
-  await page.getByRole('button', { name: 'Water' }).click();
+  await page.goto('/admin.html#home');
+  await expect(page.getByRole('main')).toContainText('mở bởi Mẹ', { timeout: T(4000) });
+  const secs = page.getByRole('spinbutton', { name: 'Số giây' });
+  await secs.fill('7');
+  await secs.press('Enter');
+  await page.getByRole('button', { name: 'Tưới' }).click();
   // the button is an ordinary command: the virtual pump gets 7 s
   await expect.poll(() => sets.join('\n'), { timeout: T(3000) }).toContain('vega/balcony/plant/set {"v":1,"water_s":7}');
-  await expect(page.locator('#msg')).toContainText('7', { timeout: T(3000) });
 
-  await page.getByRole('button', { name: 'Unlock' }).click();
-  await expect(page.locator('#msg')).not.toBeEmpty({ timeout: T(3000) });
+  await page.getByRole('button', { name: 'Mở khoá' }).click();
+  // VEGAS's answer (it waits for Confirm on its screen) shows as a toast
+  await expect.poll(() => brain.store.lastCommands(1)[0]?.text, { timeout: T(3000) }).toBe('mở cửa');
+  await expect(toast(page, brain.store.lastCommands(1)[0]!.answer)).toBeVisible({ timeout: T(3000) });
   expect(sets.filter((s) => s.startsWith('vega/entry/door/set'))).toEqual([]); // held for the owner's "yes" on the VEGAS screen
 
+  // deleting a finger asks first (brief 0034 B4): "Thôi" sends nothing
+  await page.getByRole('button', { name: 'Xoá', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Thôi' }).click();
+  await expect(page.getByRole('alertdialog')).toBeHidden();
+  expect(brain.store.lastCommands(1)[0]?.text).toBe('mở cửa');
+
   // 0027 R2: the guest button is the same as saying "có khách", and the card shows it is on
-  await page.getByRole('button', { name: 'Guests until midnight' }).click();
-  await expect(page.getByRole('button', { name: 'Guests left' })).toBeVisible({ timeout: T(3000) });
+  await page.getByRole('button', { name: 'Có khách tới nửa đêm' }).click();
+  await expect(page.getByRole('button', { name: 'Khách đã về' })).toBeVisible({ timeout: T(3000) });
+  await shot(page, 'admin/home');
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });

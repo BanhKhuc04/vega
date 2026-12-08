@@ -143,7 +143,7 @@ export class HealthWatch {
       if (this.active.has(p.key)) continue;
       this.d.log(`[health] ${p.title}: ${p.detail}`);
       this.d.notify(
-        { scene: 'alert', ttl: 300, level: 'high', status: 'System health', id: `health-${p.key}`, data: { title: p.title.slice(0, 60), ref: 'vega · pi', error: p.detail.slice(0, 300), note: 'Say "/status" for the whole picture, or open the Console.' } },
+        { scene: 'alert', ttl: 300, level: 'high', status: 'System health', id: `health-${p.key}`, data: { title: p.title.slice(0, 60), ref: 'vega · pi', error: p.detail.slice(0, 300), note: 'Say "/status" for the whole picture, or open the admin page (/admin).' } },
         `Health: ${p.title}`.slice(0, 80),
       );
     }

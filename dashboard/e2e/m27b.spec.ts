@@ -12,7 +12,7 @@ import { chat } from '../../brain/src/llm';
 import type { ChatFn } from '../../brain/src/agent';
 import { startBrain } from '../../brain/src/service';
 import type { Brain } from '../../brain/src/service';
-import { T, noHorizontalScroll, shot, watch } from './helpers';
+import { T, noHorizontalScroll, shot, toast, watch } from './helpers';
 
 /**
  * Brief 0029 T3: the Console's Teach objects against a real brain (database on disk, so the teach photos are kept) and a
@@ -74,7 +74,7 @@ test.afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('0029 T3 Console › Teach objects: kind, used and unclear photos, delete unclear, learn again, delete an object', async ({ page }) => {
+test('0029 T3 admin › Trí nhớ › Dạy đồ vật: kind, used and unclear photos, delete unclear, learn again, delete an object', async ({ page }) => {
   const w = await watch(page);
   await page.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: `window.__VEGA__ = { consoleToken: "${TOKEN}" };` }));
   await page.route('**/api/**', async (route) => {
@@ -85,38 +85,43 @@ test('0029 T3 Console › Teach objects: kind, used and unclear photos, delete u
       await route.abort().catch(() => {}); // a render after the test stopped the brain
     }
   });
-  page.on('dialog', (d) => void d.accept());
   const row = (text: string) => page.locator('tr', { hasText: text });
   const cells = async (text: string) => (await row(text).locator('td').allInnerTexts()).slice(0, 6);
 
-  await page.goto('/console.html#memory');
+  const toasted = (text: string) => expect(toast(page, text)).toBeVisible({ timeout: T(3000) });
+  await page.goto('/admin.html#memory');
   await expect(row('Cốc của tôi')).toBeVisible({ timeout: T(4000) });
   expect(await cells('Cốc của tôi')).toEqual(['Cốc của tôi', 'Cốc', '3', '3', '0', '0']);
-  expect(await cells('Ví')).toEqual(['Ví', 'none (whole frame)', '1', '0', '1', '1']);
+  expect(await cells('Ví')).toEqual(['Ví', 'không có (cả khung hình)', '1', '0', '1', '1']);
   await shot(page, 'm27b/teach-objects');
 
   // a new teach photo: taken from vega-vision, checked by the vision model (unclear), then vega-vision learns again
-  await page.getByLabel('Object name').fill('Ví');
-  await page.getByRole('button', { name: 'Photo to teach' }).click();
-  await expect(page.locator('#msg')).toContainText('Ví: 2 photos for teaching', { timeout: T(3000) });
+  await page.getByLabel('Tên đồ vật').fill('Ví');
+  await page.getByRole('button', { name: 'Chụp để dạy' }).click();
+  await toasted('Ví: 2 ảnh để dạy.');
   await expect.poll(() => reloads, { timeout: T(3000) }).toBe(1);
   await expect.poll(() => readdirSync(join(dir, 'vision-set', 'teach', 'Ví')).filter((f) => f.endsWith('.unclear')).length, { timeout: T(3000) }).toBe(2);
 
-  await page.goto('/console.html#memory');
-  await expect.poll(() => cells('Ví'), { timeout: T(3000) }).toEqual(['Ví', 'none (whole frame)', '2', '0', '2', '1']);
-  await row('Ví').getByRole('button', { name: 'Delete unclear' }).click();
-  await expect(page.locator('#msg')).toContainText('Ví: 2 unclear photo(s) deleted.', { timeout: T(3000) });
+  await page.reload();
+  await expect.poll(() => cells('Ví'), { timeout: T(3000) }).toEqual(['Ví', 'không có (cả khung hình)', '2', '0', '2', '1']);
+  await row('Ví').getByRole('button', { name: 'Xoá ảnh mờ' }).click();
+  await toasted('Ví: đã xoá 2 ảnh mờ.');
   expect(readdirSync(join(dir, 'vision-set', 'teach', 'Ví'))).toEqual([]);
 
-  await page.getByRole('button', { name: 'Learn again' }).click();
-  await expect(page.locator('#msg')).toContainText('Learning the teach photos again.', { timeout: T(3000) });
-  await row('Cốc của tôi').getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(page.locator('#msg')).toContainText('Cốc của tôi: 3 photo(s) deleted.', { timeout: T(3000) });
+  await page.getByRole('button', { name: 'Học lại' }).click();
+  await toasted('Đang học lại các ảnh dạy.');
+  // deleting an object asks first (brief 0034 B4): "Thôi" keeps it, "Xoá" deletes it
+  await row('Cốc của tôi').getByRole('button', { name: 'Xoá', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Thôi' }).click();
+  expect(existsSync(join(dir, 'vision-set', 'teach', 'Cốc của tôi'))).toBe(true);
+  await row('Cốc của tôi').getByRole('button', { name: 'Xoá', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Xoá', exact: true }).click();
+  await toasted('Cốc của tôi: đã xoá 3 ảnh.');
   expect(existsSync(join(dir, 'vision-set', 'teach', 'Cốc của tôi'))).toBe(false);
   expect(reloads).toBe(4); // the photo, delete unclear, the button, delete the object
 
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto('/console.html#memory');
+  await page.reload();
   await expect(row('Ví')).toBeVisible({ timeout: T(3000) });
   await noHorizontalScroll(page);
   expect(w.errors).toEqual([]);

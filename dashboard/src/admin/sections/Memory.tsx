@@ -1,0 +1,125 @@
+import { useState } from 'react';
+import { Button } from '@astryxdesign/core/Button';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { api, time, useAction, useCommand, useLoad } from '../api';
+import type { Habit, MemoryItem, VisionSet } from '../api';
+import { Dot, Loading, Note, Problem, Rows, Title, useConfirm } from '../ui';
+
+/** Trí nhớ (M9): what VEGAS remembers, the habits it found (M24), and the photos that teach it the home's objects (M27, 0029). */
+export default function Memory() {
+  const { data, error, reload } = useLoad(() => Promise.all([api<MemoryItem[]>('/api/memory'), api<Habit[]>('/api/habits'), api<VisionSet | null>('/api/vision/set').catch(() => null)]));
+  const command = useCommand(reload);
+  const action = useAction(reload);
+  const { dialog, ask } = useConfirm();
+  const [label, setLabel] = useState('');
+  if (!data) return <Loading error={error} />;
+  const [list, habits, vset] = data;
+  const learned = vset?.learned ?? null;
+  const names = vset ? [...new Set([...Object.keys(vset.teach), ...Object.keys(vset.test)])].sort() : [];
+  const snap = (set: 'teach' | 'test') => action<{ label: string; n: number }>('/api/vision/photo', { label, set }, (r) => `${r.label}: ${r.n} ảnh để ${set === 'teach' ? 'dạy' : 'kiểm'}.`);
+  const objects = names.map((n) => {
+    const o = learned?.objects.find((x) => x.label === n);
+    return { n, o, unclear: vset!.unclear?.[n] ?? 0, kind: !learned ? '–' : learned.learning ? 'đang học…' : !o ? 'chưa học' : (o.parent ?? 'không có (cả khung hình)') };
+  });
+  return (
+    <>
+      {error && <Problem error={error} />}
+      {dialog}
+      {list.length ? (
+        <>
+          <Rows
+            label="Mục nhớ"
+            idKey="id"
+            data={list as (MemoryItem & Record<string, unknown>)[]}
+            columns={[
+              { key: 'id', header: '#' },
+              { key: 'kind', header: 'Loại', renderCell: (m) => `${m.kind}${m.pinned ? ' · ghim' : m.expires ? ` · tới ${time(m.expires)}` : ''}` },
+              { key: 'level', header: 'Mức', renderCell: (m) => <Dot tone={m.level === 'private' ? 'success' : 'neutral'} label={m.level === 'private' ? 'riêng tư' : 'thường'} /> },
+              { key: 'text', header: 'Nội dung', renderCell: (m) => <span className="admin-wrap">{m.text}</span> },
+              { key: 'sent', header: 'Gửi cho AI', renderCell: (m) => (m.sent.n ? `${m.sent.n}× · ${time(m.sent.last!)}` : 'chưa bao giờ') },
+              {
+                key: 'actions',
+                header: '',
+                renderCell: (m) => (
+                  <span className="admin-row">
+                    <Button label={m.level === 'private' ? 'Đổi thành thường' : 'Đổi thành riêng tư'} size="sm" variant="secondary" clickAction={() => command(`mục ${m.id} ${m.level === 'private' ? 'thường' : 'riêng tư'}`)} />
+                    <Button label="Quên" size="sm" variant="secondary" clickAction={() => command(`quên mục ${m.id}`)} />
+                  </span>
+                ),
+              },
+            ]}
+          />
+          <Note>Mục riêng tư không bao giờ rời Pi. Mục thường chỉ gửi cho AI trên cloud khi câu hỏi liên quan, tên người đã thay bằng bí danh.</Note>
+        </>
+      ) : (
+        <Note>VEGAS chưa nhớ gì. Nói "nhớ là tôi dậy lúc 6 giờ" để dạy nó.</Note>
+      )}
+
+      <Title>Thói quen</Title>
+      {habits.length ? (
+        <Rows
+          label="Thói quen"
+          idKey="key"
+          data={habits as (Habit & Record<string, unknown>)[]}
+          columns={[
+            { key: 'at', header: 'Khoảng' },
+            { key: 'text', header: 'Việc' },
+            { key: 'days', header: 'Số ngày', renderCell: (x) => `${x.days} / 14` },
+            { key: 'remove', header: '', renderCell: (x) => <Button label="Bỏ" size="sm" variant="secondary" clickAction={() => action('/api/habits/hide', { key: x.key }, () => 'Đã bỏ thói quen.')} /> },
+          ]}
+        />
+      ) : (
+        <Note>Chưa có thói quen: một việc làm trong cùng một giờ, 7 trên 14 ngày qua (đèn, cửa, tưới cây).</Note>
+      )}
+
+      <Title>Dạy đồ vật</Title>
+      {vset ? (
+        <div className="admin-row">
+          <TextInput label="Tên đồ vật" value={label} onChange={setLabel} placeholder="ví dụ: Cốc của Vanh" width={240} />
+          <Button label="Chụp để dạy" clickAction={() => snap('teach')} />
+          <Button label="Chụp để kiểm" variant="secondary" clickAction={() => snap('test')} />
+          {learned && <Button label="Học lại" variant="secondary" clickAction={() => action('/api/vision/reload', {}, () => 'Đang học lại các ảnh dạy.')} />}
+        </div>
+      ) : (
+        <Note>Cần camera và cơ sở dữ liệu của bộ não trên đĩa.</Note>
+      )}
+      {objects.length > 0 && (
+        <Rows
+          label="Đồ vật được dạy"
+          idKey="n"
+          data={objects}
+          columns={[
+            { key: 'n', header: 'Đồ vật' },
+            { key: 'kind', header: 'Nhận là' },
+            { key: 'teach', header: 'Để dạy', renderCell: (x) => String(vset!.teach[x.n] ?? 0) },
+            { key: 'used', header: 'Đã dùng', renderCell: (x) => (x.o ? String(x.o.used) : '–') },
+            { key: 'unclear', header: 'Mờ', renderCell: (x) => String(x.unclear) },
+            { key: 'test', header: 'Để kiểm', renderCell: (x) => String(vset!.test[x.n] ?? 0) },
+            {
+              key: 'actions',
+              header: '',
+              renderCell: (x) => (
+                <span className="admin-row">
+                  {x.unclear > 0 && <Button label="Xoá ảnh mờ" size="sm" variant="secondary" clickAction={() => action<{ deleted?: number }>('/api/vision/delete', { label: x.n, unclear: true }, (r) => `${x.n}: đã xoá ${r.deleted ?? 0} ảnh mờ.`)} />}
+                  <Button
+                    label="Xoá"
+                    size="sm"
+                    variant="destructive"
+                    // onClick, not clickAction: clickAction is a React transition, which would hold the dialog back until it ends
+                    onClick={async () => {
+                      if (await ask(`Xoá ${x.n}?`, 'Xoá đồ vật này và mọi ảnh dạy, ảnh kiểm của nó. Không lấy lại được.', 'Xoá')) await action<{ deleted?: number }>('/api/vision/delete', { label: x.n }, (r) => `${x.n}: đã xoá ${r.deleted ?? 0} ảnh.`);
+                    }}
+                  />
+                </span>
+              ),
+            },
+          ]}
+        />
+      )}
+      {vset && !learned && <Note>vega-vision chưa nhận được đồ vật đã dạy (không có model nhúng, hoặc nó không trả lời).</Note>}
+      <Note>
+        Đặt đồ vật ở chỗ camera hay thấy và chụp từ khoảng cách đó, đừng chụp sát: bộ dò phải gọi nó cùng loại như trong khung hình thường ngày (cột "Nhận là"). Chụp 30–50 ảnh để dạy và khoảng 10 ảnh khác để kiểm, từ nhiều phía và nhiều ánh sáng. Ảnh dạy được model nhìn kiểm tra; ảnh "Mờ" không được học. Ảnh chỉ nằm trên Pi trong vision-set/ cạnh cơ sở dữ liệu; camera không giữ gì khác.
+      </Note>
+    </>
+  );
+}

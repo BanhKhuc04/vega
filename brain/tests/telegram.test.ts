@@ -169,10 +169,10 @@ describe('remote commands in the agent (brief 0033 G7, G8, G10)', () => {
     const logs: string[] = [];
     const t = makeAgent({ deps: { log: (m) => logs.push(m) } });
     door(t.registry);
-    expect(await t.agent.handle(cmd('mở cửa', true))).toMatchObject({ path: 'local', answer: 'Lệnh này chỉ làm được ở nhà hoặc trên Console.' });
+    expect(await t.agent.handle(cmd('mở cửa', true))).toMatchObject({ path: 'local', answer: 'Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.' });
     expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'cancelled', answer: 'Không có gì để xác nhận.' });
     expect(t.sent).toEqual([]);
-    expect((await t.agent.handle(cmd('tôi đang ở đâu', true))).answer).toBe('Lệnh này chỉ làm được ở nhà hoặc trên Console.');
+    expect((await t.agent.handle(cmd('tôi đang ở đâu', true))).answer).toBe('Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.');
     expect(logs.filter((l) => l.startsWith('[security]'))).toEqual(['[security] refused unlock_door: not from Telegram', '[security] refused locate: not from Telegram']);
   });
 
@@ -210,7 +210,7 @@ describe('remote commands in the agent (brief 0033 G7, G8, G10)', () => {
     const remote = (await t.agent.handle(cmd('bạn nhớ gì về tôi', true))).answer;
     expect(remote).toBe('Mình nhớ 1 điều (và 1 điều riêng tư, xem trên màn): #1 tôi thích đèn vàng');
     expect((await t.agent.handle(cmd('bạn nhớ gì về tôi'))).answer).toContain('6 giờ');
-    expect((await t.agent.handle(cmd('tôi dậy mấy giờ', true))).answer).toBe('Điều đó riêng tư: xem trên màn hoặc Console.');
+    expect((await t.agent.handle(cmd('tôi dậy mấy giờ', true))).answer).toBe('Điều đó riêng tư: xem trên màn hoặc trang quản trị.');
     expect((await t.agent.handle(cmd('tôi dậy mấy giờ'))).answer).toBe('Bạn đã dặn: tôi dậy lúc 6 giờ');
   });
 });

@@ -132,7 +132,7 @@ export class Memory {
     const rows = remote ? all.filter((r) => r.level !== 'private') : all;
     const hidden = all.length - rows.length;
     const more = hidden ? L(lang, ` (và ${hidden} điều riêng tư, xem trên màn)`, ` (and ${hidden} private, see the screen)`) : '';
-    if (!rows.length && hidden) return L(lang, `Mình chỉ nhớ ${hidden} điều riêng tư: xem trên màn hoặc Console.`, `I only remember ${hidden} private things: see the screen or the Console.`);
+    if (!rows.length && hidden) return L(lang, `Mình chỉ nhớ ${hidden} điều riêng tư: xem trên màn hoặc trang quản trị.`, `I only remember ${hidden} private things: see the screen or the admin page.`);
     if (!rows.length) return L(lang, 'Mình chưa nhớ gì về bạn. Nói "nhớ là …" để dặn mình.', 'I do not remember anything about you yet. Say "remember that …".');
     const items = rows.map((r) => `#${r.id} ${clip(r.text, 80)}${r.level === 'private' ? ' 🔒' : ''}`);
     return clip(L(lang, `Mình nhớ ${rows.length} điều${more}: ${items.join(' · ')}`, `I remember ${rows.length} things${more}: ${items.join(' · ')}`), 2000);

@@ -172,22 +172,23 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
 - **Rút camera là tắt thật (D9):** chỉ `vega-vision` được mở thiết bị video4linux (major 81) qua `/hostdev` chỉ đọc; bộ não chỉ xem
   thiết bị có mặt hay không. Rút ra thì màn hiện **CAM OFF** trong 5 giây và lệnh trả lời "Camera đang rút", cắm lại là dùng tiếp.
 
-## 10. Backup, Console, vị trí (M8)
+## 10. Backup, trang quản trị, vị trí (M8, brief 0034)
 
 - **Backup mã hoá bằng `age`** cho một người nhận: Pi chỉ có khoá công khai, khoá bí mật chỉ ở chỗ chủ (trình quản lý mật khẩu, file
   trên PC). Dữ liệu chưa mã hoá chỉ nằm trong thư mục tạm quyền `700`, xoá ngay sau khi xong. Bản trên Google Drive cũng là file đã mã
   hoá. Mất khoá bí mật là mất mọi backup: `setup.sh` in nó một lần, nhắc lưu, và tài liệu hướng dẫn thử giải mã ngay.
 - **Bộ não không có quyền vào Docker.** `health.sh` chạy trên máy (systemd) và chỉ báo trạng thái qua MQTT bằng user `health`, chỉ ghi
   được hai topic của nó. Socket Docker tương đương quyền root nên không bao giờ được mount vào container nào.
-- **Console** gọi `/api/*` của bộ não với `Authorization: Bearer <CONSOLE_TOKEN>` (so sánh thời gian cố định). Token nằm trong
-  `/config.js` như mật khẩu MQTT `ui`: ai mở được trang (localhost, Tailscale) là dùng được Console. Chấp nhận được với một người dùng.
+- **Trang quản trị** (`/admin`, brief 0034, thay Console) gọi `/api/*` của bộ não với `Authorization: Bearer <CONSOLE_TOKEN>` (so sánh
+  thời gian cố định). Token nằm trong `/config.js` như mật khẩu MQTT `ui`: ai mở được trang (localhost, Tailscale) là dùng được trang
+  quản trị. Chấp nhận được với một người dùng. Chi tiết: §10e.
   API chỉ đọc SQLite; hai hành động (huỷ lời nhắc, bật/tắt thiết bị) đi qua cùng hàng đợi, bộ định tuyến và xác nhận như lệnh gõ trên
   màn. Không có lệnh shell, tham số được kiểm kiểu và độ dài, thân request tối đa 4 KB.
 - **Vị trí điện thoại** là dữ liệu nhạy cảm: chỉ giữ **điểm mới nhất** (một dòng trong SQLite), không lịch sử, không ghi toạ độ vào log
   hay câu trả lời, không gửi cho model AI (lệnh "tôi đang ở đâu" chạy cục bộ). Toạ độ chỉ hiện trên màn Locate. User MQTT `phone` chỉ ghi
   được `owntracks/vega/+`; kết nối đi qua Tailscale (WireGuard) nên không cần TLS riêng.
 - **Vị trí từ trình duyệt**: chỉ trang mở trên màn cảm ứng (điện thoại, máy tính bảng) mới gửi, sau khi hệ điều hành hỏi chủ một lần;
-  máy tính và kiosk không gửi. `POST /api/location` cần token Console như mọi `/api/*`, kiểm `lat`, `lon`, `acc` là số trong giới hạn.
+  máy tính và kiosk không gửi. `POST /api/location` cần token quản trị như mọi `/api/*`, kiểm `lat`, `lon`, `acc` là số trong giới hạn.
 - **Bản đồ**: ô OpenStreetMap do trình duyệt tải trực tiếp, nên OSM biết khu vực đang xem (không biết là của ai). Màn VEGAS không tải trước
   hàng loạt, có ghi nguồn theo chính sách của OSM.
 - **Service worker** chỉ cache vỏ trang tĩnh. `/api`, `/voice`, `/vision`, `/mqtt` và `/config.js` (chứa mật khẩu) luôn đi qua mạng.
@@ -205,14 +206,14 @@ bot không mã hoá đầu cuối, Telegram đọc và lưu được mọi thứ
 | Cùng đường với thanh lệnh | Cùng hàng đợi, cùng `Agent.handle`, cùng giới hạn 10 lệnh/phút (đếm chung với màn), cùng trần STT cho tin thoại; trả lời bằng chữ thường (không `parse_mode`) | như trên |
 | Từ chối từ xa | `REMOTE_DENY` (`brain/src/tools.ts`): mở cửa, vân tay, camera, vị trí điện thoại, đặt nhà. AI không được đưa các tool này; vẫn gọi thì bị từ chối, log `[security]` | như trên |
 | Xác nhận đúng kênh | Thẻ Confirm do lệnh Telegram tạo chỉ xác nhận được từ Telegram (nút hoặc "có"), thẻ trên màn chỉ từ màn. Nút chỉ có tác dụng với thẻ mới nhất, hạn 30 s như cũ. Tắt PC, thiết bị `high`, lịch, CI vẫn làm được từ xa sau Confirm | như trên |
-| Trí nhớ riêng tư | Lệnh từ xa chỉ thấy mục *thường*; mục *riêng tư* chỉ hiện trên màn và Console | như trên |
+| Trí nhớ riêng tư | Lệnh từ xa chỉ thấy mục *thường*; mục *riêng tư* chỉ hiện trên màn và trang quản trị | như trên |
 | Token | Token nằm trong URL của mọi lệnh gọi Bot API, nên mọi lỗi đi qua hàm che token trước khi vào log. Chỉ trong `brain.env` (Pi 4) và `/etc/vega-watch.env` (Pi 3, root `600`); `vega-watch.sh` đưa URL cho `curl` qua stdin (`-K -`), không lên dòng lệnh (`ps`) | `telegram.test.ts`, `phone.test.ts`, `infra/pi3/tests/watch-test.sh` |
 | Thông báo đi | Chỉ tiêu đề và dòng `error` ngắn của Alert (lỗi sức khoẻ, CI, lời nhắc). Màn trả lời (vị trí, lịch, mail) không bao giờ được đẩy. Khẩn có chuông, còn lại `disable_notification` | `phone.test.ts` |
 | Ảnh cửa (M21) | Chỉ khi `CAMERA_SEES_DOOR=1` và có báo động cửa lúc vắng nhà: `sendPhoto`, Telegram giữ ảnh. Không gửi cho AI | `phone.test.ts` |
 
 - **Mất tài khoản Telegram** = người khác ra lệnh từ xa được (trong giới hạn trên). Bật mật khẩu bước 2 cho Telegram. Lộ **token bot** thì
   người khác chỉ đọc được tin sắp tới và gửi tin dưới tên bot, không ra lệnh được (chat id do Telegram gán); thu hồi bằng `/revoke` ở @BotFather.
-- Câu trả lời của lệnh Telegram vẫn hiện trên màn trong nhà như lệnh từ Console.
+- Câu trả lời của lệnh Telegram vẫn hiện trên màn trong nhà như lệnh từ trang quản trị.
 - Cần internet ở nhà (như ntfy: điện thoại ở ngoài cũng chỉ tới được ntfy qua internet nhà).
 - **User MQTT `watch`** chỉ đọc `vega/system/health` và chỉ ghi `vega/system/watch`. Lộ mật khẩu này thì người khác chỉ giả được nhịp tim
   (che việc Pi 3 chết) và đọc được tên container.
@@ -272,7 +273,7 @@ rõ là không huấn luyện trên dữ liệu API. Vì vậy VEGAS coi **mọi
   `<external>`.
 - **Tên trùng từ thường** (Mai, Nam, Hoa, An…) chỉ được đổi bí danh khi viết hoa như tên, để "ngày mai" không thành "ngày Người A".
   Gõ thường "mai" để chỉ người thì tên đó đi nguyên văn.
-- **Sổ gửi đi:** bảng `memory_sent` ghi mục nào đã kèm theo lệnh nào, gửi nhà cung cấp nào (không ghi nội dung). Console › Memory hiện "đã gửi
+- **Sổ gửi đi:** bảng `memory_sent` ghi mục nào đã kèm theo lệnh nào, gửi nhà cung cấp nào (không ghi nội dung). trang quản trị › Trí nhớ hiện "đã gửi
   AI n lần".
 - **Giới hạn:** quy tắc từ khoá có thể bỏ sót câu viết lạ, và câu chủ tự gõ mà cần AI thì vẫn đi nguyên văn (trừ tên đã biết). Điều thật sự
   không muốn ai biết thì đừng nói với VEGAS.
@@ -359,6 +360,17 @@ lén được đường truyền.
 - Bí danh, mức riêng tư và sổ `memory_sent` của M9 áp dụng y như với cloud (sổ ghi provider `ollama`).
 - Model nhỏ dễ gọi nhầm tool hơn. Các lớp chặn cũ không đổi: lệnh vật lý chỉ chạy với lệnh trực tiếp của chủ, thiết bị rủi ro cao vẫn
   phải Confirm, nội dung ngoài vẫn không gọi được tool vật lý.
+
+## 10e. Trang quản trị (brief 0034)
+
+| Quy tắc | Cách làm | Kiểm chứng |
+|---|---|---|
+| Chỉ máy của chủ mở được | Như §1: trang và `/api/*` chỉ nghe `127.0.0.1` và địa chỉ Tailscale; token trong `/config.js` | `brain/tests/api.test.ts` (sai token `401`) |
+| Trang lạ không đọc được `/config.js` | `/config.js` là một script, nên trang web nào cũng nhúng được bằng `<script src>` và đọc token, mật khẩu `ui`. nginx trả `403` khi `Sec-Fetch-Site: cross-site` (mọi trình duyệt hiện nay đều gửi; trình duyệt quá cũ không gửi thì vẫn lộ) | CI, job `docker` (curl với `Sec-Fetch-Site`) |
+| Không CSRF | Token đi trong header `Authorization`, không phải cookie: trang lạ không gửi kèm được. Không trả header CORS nào | |
+| Hành động vẫn qua lệnh | Bật/tắt, tưới, mở khoá, vân tay, có khách, huỷ nhắc, đổi mức trí nhớ đều là `POST /api/command`: cùng bộ định tuyến, Confirm và kiểm tra như lệnh gõ trên màn. Mở khoá và `pc_power` vẫn chờ Confirm trên màn VEGAS | `dashboard/e2e/m19.spec.ts` |
+| Hỏi lại trước khi xoá | Xoá vân tay, xoá đồ vật đã dạy: hộp xác nhận (`AlertDialog`) | `dashboard/e2e/m27b.spec.ts` |
+| Văn bản chỉ là văn bản | React chèn mọi chữ từ mạng dạng text; không dùng `dangerouslySetInnerHTML` | |
 
 ## 11. Việc còn lại
 

@@ -1,0 +1,120 @@
+/**
+ * The admin page's link to the brain (brief 0034, was the Console of M8): JSON from /api/*, with the token from /config.js.
+ * Actions on the home are ordinary commands (POST /api/command), so they meet the same router, Confirm and checks as one
+ * typed on the VEGAS screen.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { useToast } from '@astryxdesign/core/Toast';
+
+const token = (window as unknown as { __VEGA__?: { consoleToken?: string } }).__VEGA__?.consoleToken;
+
+export class ApiError extends Error {}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(path, { ...init, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) } });
+  } catch {
+    throw new ApiError('Không nối được VEGAS. Kiểm tra Pi đang bật và máy này đang trong tailnet.');
+  }
+  if (r.status === 401) throw new ApiError('Token quản trị sai. Chạy lại setup.sh trên Pi rồi tải lại trang.');
+  if (r.status === 503) throw new ApiError('Trang quản trị đang tắt: đặt CONSOLE_TOKEN trong infra/pi/.env (setup.sh làm sẵn), rồi khởi động lại stack.');
+  if (r.status === 502 || r.status === 504) throw new ApiError('Bộ não không trả lời (vega-brain dừng?).');
+  if (!r.ok) throw new ApiError(`Bộ não từ chối yêu cầu (HTTP ${r.status}).`);
+  return (await r.json()) as T;
+}
+
+export const post = <T>(path: string, body: object) => api<T>(path, { method: 'POST', body: JSON.stringify(body) });
+export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : `Có lỗi: ${(e as Error).message}`);
+
+/** Loads once, again on `reload()`, and every `everyMs` while the page is visible. The last good data stays on an error. */
+export function useLoad<T>(load: () => Promise<T>, everyMs = 0): { data?: T; error?: string; reload: () => void } {
+  const [state, setState] = useState<{ data?: T; error?: string }>({});
+  const [n, setN] = useState(0);
+  const loader = useRef(load);
+  loader.current = load;
+  useEffect(() => {
+    let live = true;
+    loader.current().then(
+      (data) => live && setState({ data }),
+      (e: unknown) => live && setState((s) => ({ ...s, error: errorText(e) })),
+    );
+    return () => void (live = false);
+  }, [n]);
+  useEffect(() => {
+    if (!everyMs) return;
+    const t = setInterval(() => document.visibilityState === 'visible' && setN((x) => x + 1), everyMs);
+    return () => clearInterval(t);
+  }, [everyMs]);
+  return { ...state, reload: () => setN((x) => x + 1) };
+}
+
+/** Sends a command as the owner and shows VEGAS's answer; reloads twice, since a relay's new state can land after the answer. */
+export function useCommand(reload: () => void): (text: string) => Promise<void> {
+  const toast = useToast();
+  return async (text) => {
+    try {
+      const r = await post<{ answer: string }>('/api/command', { text });
+      toast({ body: r.answer || 'Xong.' });
+    } catch (e) {
+      toast({ body: errorText(e), type: 'error' });
+    }
+    reload();
+    setTimeout(reload, 1500);
+  };
+}
+
+/** Calls an admin route, shows `done(result)` or the error, then reloads. */
+export function useAction(reload: () => void): <T>(path: string, body: object, done: (r: T) => string) => Promise<void> {
+  const toast = useToast();
+  return async (path, body, done) => {
+    try {
+      toast({ body: done(await post(path, body)) });
+    } catch (e) {
+      toast({ body: errorText(e), type: 'error' });
+    }
+    reload();
+  };
+}
+
+export const usd = (n: number) => `$${n.toFixed(n < 0.01 ? 4 : 2)}`;
+export const time = (ms: number) => new Date(ms).toLocaleString('vi-VN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+export function ago(ms: number, now = Date.now()): string {
+  const m = Math.max(0, Math.round((now - ms) / 60_000));
+  return m < 1 ? 'vừa xong' : m < 60 ? `${m} phút trước` : m < 48 * 60 ? `${Math.round(m / 60)} giờ trước` : `${Math.round(m / 1440)} ngày trước`;
+}
+
+// --- API shapes (brain/src/api.ts) ---
+export interface Overview {
+  now: number;
+  pi: { cpuPct: number | null; tempC: number | null; memPct: number | null; uptimeS: number | null } | null;
+  usage: { usd: number; budgetUsd: number; calls: number };
+  health: {
+    services: { name: string; state: string; health: string; restarts: number }[] | null;
+    reportedAt: number | null;
+    backup: { ts: string; ok: boolean; offsite: boolean; bytes?: number; error?: string } | null;
+    diskFreePct: number | null;
+    watchAt?: number | null;
+    problems: { title: string; detail: string }[];
+  } | null;
+  presence: { home: boolean | null; device: string; updated: number } | null;
+  devices: { online: number; total: number };
+  reminders: number;
+}
+export interface Series { device: string; metric: string; points: [number, number][] }
+export interface DeviceRow { key: string; room: string; name: string; kind: string | null; online: boolean; updated: number; on?: boolean; risk?: string; phrase?: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean }
+export interface Reminder { id: number; at: number; text: string }
+interface HomeDevice { key: string; room: string; name: string; online: boolean; updated: number }
+export interface DoorEvent { ts: number; event: string; by: string | null; finger: number | null; who: string | null }
+export interface Home {
+  plants: (HomeDevice & { soilPct: number | null; watering: boolean; tankEmpty: boolean })[];
+  doors: (HomeDevice & { locked: boolean | null; lockout: boolean; events: DoorEvent[] })[];
+  guests: boolean;
+}
+export interface MemoryItem { id: number; kind: string; level: 'normal' | 'private'; text: string; pinned: boolean; created: number; expires: number | null; sent: { n: number; last: number | null } }
+export interface Habit { key: string; text: string; at: string; days: number }
+export interface Learned { learning: boolean; objects: { label: string; parent: string | null; photos: number; used: number }[] }
+export interface VisionSet { teach: Record<string, number>; test: Record<string, number>; unclear?: Record<string, number>; learned?: Learned | null }
+export interface CommandRow { id: string; ts: number; text: string; origin: string; path: string; answer: string; tools: string[]; llmCalls: number }
+export interface Costs { budgetUsd: number; rows: { day: string; task: string; usd: number; calls: number }[] }
+export interface Access { google: string[] | null; github: string[] | null; ai: Record<string, string | null>; speechToText: string | null; webSearch: boolean; cameraLastUsed: number | null; phone: { device: string; updated: number } | null }

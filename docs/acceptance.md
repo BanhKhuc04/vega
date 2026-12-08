@@ -26,7 +26,7 @@ sudo ~/vega/infra/acceptance.sh pi3     # trên Pi 3
 | Nói hoặc gõ "cho đèn sáng lên", "phòng mỹ độ" | Làm đúng, Think không có chip LLM | 0018 |
 | `npm run google-login` trên PC, chép `refresh_token` mới lên Pi; sửa token GitHub (Actions: Read and write) | "Thêm lịch họp 3 giờ chiều mai" hiện thẻ Confirm, bấm Confirm thì có sự kiện trên Google Calendar | 0020 |
 | "Khoá máy tính" | Thẻ Confirm, bấm thì PC khoá | 0020 |
-| Tạo bot, đặt `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID` trên Pi 4 và Pi 3, xoá `NTFY_…` (`docs/pi-setup.md`, "Chuyển từ ntfy sang Telegram"). Từ 4G, Tailscale tắt: nhắn bot "nhiệt độ phòng ngủ", "tắt máy tính" (bấm Confirm), "mở cửa", gửi một tin thoại; nhờ người khác nhắn bot; rút điện Pi 4 4 phút | Trả lời đúng; PC tắt sau Confirm; "mở cửa" bị từ chối ("chỉ làm được ở nhà hoặc trên Console"); tin thoại hiện "🎤 …" rồi chạy; người khác không được trả lời (log `ignored chat`); Pi 3 nhắn "Pi 4 mất liên lạc" có chuông; `systemctl is-active ntfy` trên Pi 3 là `inactive` | 0033 T5 |
+| Tạo bot, đặt `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID` trên Pi 4 và Pi 3, xoá `NTFY_…` (`docs/pi-setup.md`, "Chuyển từ ntfy sang Telegram"). Từ 4G, Tailscale tắt: nhắn bot "nhiệt độ phòng ngủ", "tắt máy tính" (bấm Confirm), "mở cửa", gửi một tin thoại; nhờ người khác nhắn bot; rút điện Pi 4 4 phút | Trả lời đúng; PC tắt sau Confirm; "mở cửa" bị từ chối ("chỉ làm được ở nhà hoặc trên trang quản trị"); tin thoại hiện "🎤 …" rồi chạy; người khác không được trả lời (log `ignored chat`); Pi 3 nhắn "Pi 4 mất liên lạc" có chuông; `systemctl is-active ntfy` trên Pi 3 là `inactive` | 0033 T5 |
 
 ## 2. Pi 3: P3.0 và P3.1 (trạm điều hành)
 
@@ -58,7 +58,7 @@ Cần USB Zigbee coordinator và thiết bị Zigbee.
 | Việc | Mong đợi | Ghi vào |
 |---|---|---|
 | `sudo ~/vega/infra/pi3/setup.sh --zigbee`, rồi `acceptance.sh pi3` | `zigbee2mqtt running`, `vega-ble.timer running` | 0024 |
-| Ghép đôi thiết bị, đặt tên đúng như `infra/pi/devices.yaml` (tên không có `/ + #`) | Thiết bị hiện trong Console, tab Devices | 0021 |
+| Ghép đôi thiết bị, đặt tên đúng như `infra/pi/devices.yaml` (tên không có `/ + #`) | Thiết bị hiện trong trang quản trị, mục Thiết bị | 0021 |
 | Bấm nút Zigbee | Đèn bật qua bộ não | 0021 mục 1, 0024 mục 2 |
 | Rút internet, bấm nút lần nữa | Luật vẫn chạy | 0021 mục 3 |
 | Mang iPhone ra khỏi nhà | `vega/home/ble/state` thành `false` sau khoảng 2 phút; `presence` thành `away` trong 10 phút | 0024 mục 2, 0022 |
@@ -91,7 +91,7 @@ Cần linh kiện ở 0025 mục 4.
 
 | Việc | Mong đợi | Ghi vào |
 |---|---|---|
-| Nạp firmware bằng USB, mạch vào Wi-Fi và MQTT | Thiết bị hiện trong Console | 0025 |
+| Nạp firmware bằng USB, mạch vào Wi-Fi và MQTT | Thiết bị hiện trong trang quản trị | 0025 |
 | Hiệu chỉnh độ ẩm đất: đo khô và nhúng nước (`firmware/README.md`, mục Hiệu chỉnh) | Ghi `SOIL_DRY_RAW`, `SOIL_WET_RAW` thật | 0025 |
 | Bơm chạy 5 giây | ESP32 không khởi động lại vì sụt áp | 0025 |
 | Bình cạn (nhấc phao) | Bơm dừng, VEGAS báo bình cạn | 0025 |
@@ -107,7 +107,7 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 
 | Việc | Mong đợi | Ghi vào |
 |---|---|---|
-| `pio run -e ir -t upload`, mạch vào Wi-Fi và MQTT | Console hiện `bedroom/ac` online; log `[ac] protocol not learned` | 0032 |
+| `pio run -e ir -t upload`, mạch vào Wi-Fi và MQTT | Trang quản trị hiện `bedroom/ac` online; log `[ac] protocol not learned` | 0032 |
 | "Học remote điều hoà", bấm một nút remote Daikin trong 15 giây | VEGAS nói tên giao thức. Ghi mã remote (`ARC…`, mặt sau hoặc trong nắp pin) và giao thức; `unknown` thì ghi lại để tính lối lùi IR7 | 0032 mục 2 |
 | "Bật điều hoà 26 độ" từ chỗ ngồi thường ngày | Dàn lạnh kêu bíp, chạy lạnh 26 độ, đúng quạt | 0032 |
 | "Tắt điều hoà", "điều hoà chế độ khô", "tăng điều hoà 1 độ" ở 30 độ | Đúng; ở 30 độ vẫn là 30 | 0032 |
@@ -116,7 +116,7 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 | Đo tầm: lùi mạch xa dần, lệch góc | Ghi khoảng cách và góc tối đa dàn lạnh còn nhận | 0032 mục 5 |
 | "Đi ngủ" (điều hoà đang tắt hay đang 24 độ) | Đèn tắt, điều hoà chạy lạnh 26 độ | 0032 IR9 |
 | "Tắt hết" | Đèn và điều hoà tắt | 0032 IR9 |
-| Rút điện mạch | Sau ~30 s Console hiện offline; "bật điều hoà" trả lời mạch mất kết nối | 0032 |
+| Rút điện mạch | Sau ~30 s trang quản trị hiện offline; "bật điều hoà" trả lời mạch mất kết nối | 0032 |
 | Cắm lại; nạp lần đầu có `OTA_PASS`, rồi `firmware/flash-ota.sh ir` | Giao thức đã học vẫn còn, không phải học lại; nạp qua Wi-Fi được (`vega-ac.local`) | 0032 IR13 |
 | `firmware/flash-ota.sh ir` lúc đang học | Script hết giờ chờ; học xong thì nạp được | 0026 M23 |
 
@@ -124,17 +124,17 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 
 | Việc | Mong đợi | Ghi vào |
 |---|---|---|
-| Sau một ngày chạy: hỏi "hôm qua phòng ngủ nóng nhất lúc nào"; mở Console, tab Devices (M18) | Câu trả lời khớp biểu đồ 24 giờ; `ls -l` file SQLite của bộ não tăng dưới 1 MB/ngày | 0026 M18 |
-| Console, tab **Plant & door**: bấm Water 5 s, rồi Unlock (M19) | Bơm chạy 5 s; Unlock hiện thẻ Confirm trên màn VEGAS, cửa chỉ mở sau khi bấm Confirm; lịch sử cửa có dòng mới | 0026 M19 |
+| Sau một ngày chạy: hỏi "hôm qua phòng ngủ nóng nhất lúc nào"; mở trang quản trị, mục Thiết bị (M18) | Câu trả lời khớp biểu đồ 24 giờ; `ls -l` file SQLite của bộ não tăng dưới 1 MB/ngày | 0026 M18 |
+| Trang quản trị, mục **Cây & cửa**: bấm Tưới 5 s, rồi Mở khoá (M19) | Bơm chạy 5 s; Mở khoá hiện thẻ Confirm trên màn VEGAS, cửa chỉ mở sau khi bấm Confirm; lịch sử cửa có dòng mới | 0026 M19 |
 | Chậu ngoài ban công: đặt `PLANTS_OUTDOOR=balcony/plant`, chờ một ngày dự báo mưa (M20) | Log `[water] ... automatic watering paused, rain ..%`; hết mưa mà đất khô thì tưới lại | 0026 M20 |
 | Đặt `CAMERA_SEES_DOOR=1` nếu camera thấy cửa; một tuần đầu xem log `[guard]` không có báo nhầm, rồi đặt `DOOR_ALARM=on`; ra khỏi nhà, nhờ người bấm nút exit (M21) | Telegram nhận tin **có chuông**, có ảnh nếu bật camera; vân tay người nhà thì tin thường có tên; nói "có khách" thì hết báo khẩn tới nửa đêm | 0026 M21 |
-| Console, tab **Plant & door**: bấm **Guests until midnight**, ra khỏi nhà, nhờ người bấm nút exit (0027 R2) | Nút đổi thành **Guests left**; Telegram nhận tin không chuông (log không có `[guard] would send`); bấm Guests left thì báo khẩn trở lại | 0027 R2 |
-| Sau hai tuần chạy: hỏi "tối qua ai về muộn nhất", "nhà mình thường tắt đèn lúc nào"; mở Console, tab Memory, mục Habits (0028 M24) | Trả lời khớp lịch sử cửa và công tắc; Habits có thói quen thật, bấm Remove thì mất và VEGAS không nhắc lại | 0028 M24 |
+| Trang quản trị, mục **Cây & cửa**: bấm **Có khách tới nửa đêm**, ra khỏi nhà, nhờ người bấm nút exit (0027 R2) | Nút đổi thành **Khách đã về**; Telegram nhận tin không chuông (log không có `[guard] would send`); bấm Guests left thì báo khẩn trở lại | 0027 R2 |
+| Sau hai tuần chạy: hỏi "tối qua ai về muộn nhất", "nhà mình thường tắt đèn lúc nào"; mở trang quản trị, mục Trí nhớ, phần Thói quen (0028 M24) | Trả lời khớp lịch sử cửa và công tắc; Habits có thói quen thật, bấm Remove thì mất và VEGAS không nhắc lại | 0028 M24 |
 | Rút điện một công tắc rồi bảo VEGAS bật nó; hôm sau xem log `[lessons]` và tab Memory sau một lần sửa VEGAS ("không, ý tôi là …") (0028 M25) | 5 giây sau VEGAS nói công tắc không phản hồi; 03:00 có dòng `[lessons]`, tab Memory có mục "Bài học: …", quên được | 0028 M25 |
-| Mở xem live có điện thoại trên bàn rồi đóng; hỏi "điện thoại tôi đâu rồi". Console, tab Memory, Teach objects: chụp 10 ảnh "để kiểm" cho "Điện thoại" và "Cốc", chép `vision-set/` về PC, chạy `python vision/eval.py vision-set` (0028 M27) | VEGAS nói giờ camera thấy điện thoại lần cuối; bảng found/false cho từng vật, ghi số vào 0028 | 0028 M27 |
-| Console, tab Memory, Teach objects: dạy 5 vật (cốc, điện thoại, chai nước, chìa khoá, ví), mỗi vật ảnh "để dạy" và 10 ảnh "để kiểm", bấm **Learn again**. Đặt từng vật trước camera, xem live. Trên Pi 4, từ thư mục repo: `docker run --rm -v "$PWD/vision:/src" -v brain-data:/d:ro --entrypoint python vega-vision /src/bench_embed.py /models/dinov2_vits14_int8.onnx --set /d/vision-set`; `docker stats --no-stream vega-vision` (0029 T4) | Live gọi đúng tên đã dạy (chìa khoá, ví cũng có khung); mỗi vật found ≥ 90 %, false ≤ 5 %; thời gian một vùng ảnh × 3 cộng YOLOX dưới 1 s; RAM của `vega-vision` thêm không quá 300 MB. Nếu chậm quá thì thử `mobilenetv3_large.onnx`. Ghi số vào 0029 mục 3 | 0029 T4 |
+| Mở xem live có điện thoại trên bàn rồi đóng; hỏi "điện thoại tôi đâu rồi". Trang quản trị, mục Trí nhớ, Dạy đồ vật: chụp 10 ảnh "để kiểm" cho "Điện thoại" và "Cốc", chép `vision-set/` về PC, chạy `python vision/eval.py vision-set` (0028 M27) | VEGAS nói giờ camera thấy điện thoại lần cuối; bảng found/false cho từng vật, ghi số vào 0028 | 0028 M27 |
+| Trang quản trị, mục Trí nhớ, Dạy đồ vật: dạy 5 vật (cốc, điện thoại, chai nước, chìa khoá, ví), mỗi vật ảnh "để dạy" và 10 ảnh "để kiểm", bấm **Học lại**. Đặt từng vật trước camera, xem live. Trên Pi 4, từ thư mục repo: `docker run --rm -v "$PWD/vision:/src" -v brain-data:/d:ro --entrypoint python vega-vision /src/bench_embed.py /models/dinov2_vits14_int8.onnx --set /d/vision-set`; `docker stats --no-stream vega-vision` (0029 T4) | Live gọi đúng tên đã dạy (chìa khoá, ví cũng có khung); mỗi vật found ≥ 90 %, false ≤ 5 %; thời gian một vùng ảnh × 3 cộng YOLOX dưới 1 s; RAM của `vega-vision` thêm không quá 300 MB. Nếu chậm quá thì thử `mobilenetv3_large.onnx`. Ghi số vào 0029 mục 3 | 0029 T4 |
 | Thổi vào cảm biến CO₂ cho quá 1000 ppm; nói "bạn đang cảm thấy thế nào"; bật một đèn rồi hỏi lại; đặt `MOOD=off`, khởi động lại bộ não (0028 M26) | Quả cầu Idle chuyển vàng, nhịp nhanh; VEGAS nói đó là mô phỏng, đang lo vì CO₂; khi CO₂ hạ và vừa bật đèn thì xanh lá, "vui"; với `MOOD=off` quả cầu xanh dương thường và câu trả lời nói phần cảm xúc đang tắt | 0028 M26 |
-| Tối Chủ nhật 20:00 (M22) | Một tin trên màn và Telegram, dưới 600 ký tự, số khớp Console (Costs, Commands) | 0026 M22 |
+| Tối Chủ nhật 20:00 (M22) | Một tin trên màn và Telegram, dưới 600 ký tự, số khớp trang quản trị (Chi phí, Lệnh) | 0026 M22 |
 
 ## 8a. Danh sách, cảnh, quy đổi
 
