@@ -55,6 +55,7 @@ export class TelegramApi {
     try {
       return await this.fetchImpl(url, init);
     } catch (e) {
+      // eslint-disable-next-line preserve-caught-error -- the cause's message holds the URL, so the token: never attached
       throw new Error((e as Error).name === 'TimeoutError' ? 'timeout' : this.hide((e as Error).message).slice(0, 80));
     }
   }
