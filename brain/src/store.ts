@@ -88,6 +88,12 @@ export interface ReadingRow {
   max: number;
 }
 
+export interface ConfigVersion {
+  id: number;
+  text: string | null;
+  ts: number;
+}
+
 /** Command log and LLM cost ledger in SQLite (`node:sqlite`, built into Node: no extra dependency). */
 export class Store {
   private readonly db: DatabaseSync;
@@ -143,6 +149,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS last_seen (label TEXT PRIMARY KEY, ts INTEGER NOT NULL, source TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS device_events_ts ON device_events (device, ts);
       CREATE TABLE IF NOT EXISTS list_items (id INTEGER PRIMARY KEY AUTOINCREMENT, list TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS config_files (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, text TEXT, ts INTEGER NOT NULL);
     `);
     // daily alarms: a database from before them gets the column here
     if (!(this.db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) this.db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
@@ -238,6 +245,29 @@ export class Store {
   }
   rulesYaml(): string[] {
     return (this.db.prepare('SELECT yaml FROM rules ORDER BY id').all() as { yaml: string }[]).map((r) => r.yaml);
+  }
+
+  // --- scenes.yaml and rules.yaml as edited on the admin page (brief 0034 Y1): text NULL = back to the repo's file ---
+
+  /** The latest version of `name`; null when the page never saved one. */
+  configFile(name: string): ConfigVersion | null {
+    return (this.db.prepare('SELECT id, text, ts FROM config_files WHERE name = ? ORDER BY id DESC LIMIT 1').get(name) as ConfigVersion | undefined) ?? null;
+  }
+  /** The versions kept, newest first. */
+  configHistory(name: string): ConfigVersion[] {
+    return this.db.prepare('SELECT id, text, ts FROM config_files WHERE name = ? ORDER BY id DESC').all(name) as unknown as ConfigVersion[];
+  }
+  /** A new version, and only the newest `keep` stay; one transaction. */
+  saveConfigFile(name: string, text: string | null, ts: number, keep = 20): void {
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare('INSERT INTO config_files (name, text, ts) VALUES (?, ?, ?)').run(name, text, ts);
+      this.db.prepare('DELETE FROM config_files WHERE name = ? AND id NOT IN (SELECT id FROM config_files WHERE name = ? ORDER BY id DESC LIMIT ?)').run(name, name, keep);
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
   }
 
   /** One web search, counted against the monthly allowance of the search provider. */

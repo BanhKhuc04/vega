@@ -8,7 +8,16 @@ import { useToast } from '@astryxdesign/core/Toast';
 
 const token = (window as unknown as { __VEGA__?: { consoleToken?: string } }).__VEGA__?.consoleToken;
 
-export class ApiError extends Error {}
+/** `status` 0 = no answer; `body` is the brain's JSON answer to a refusal (409 and 422 of the config routes carry data). */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status = 0,
+    readonly body: unknown = null,
+  ) {
+    super(message);
+  }
+}
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let r: Response;
@@ -17,10 +26,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch {
     throw new ApiError('Không nối được VEGAS. Kiểm tra Pi đang bật và máy này đang trong tailnet.');
   }
-  if (r.status === 401) throw new ApiError('Token quản trị sai. Chạy lại setup.sh trên Pi rồi tải lại trang.');
-  if (r.status === 503) throw new ApiError('Trang quản trị đang tắt: đặt CONSOLE_TOKEN trong infra/pi/.env (setup.sh làm sẵn), rồi khởi động lại stack.');
-  if (r.status === 502 || r.status === 504) throw new ApiError('Bộ não không trả lời (vega-brain dừng?).');
-  if (!r.ok) throw new ApiError(`Bộ não từ chối yêu cầu (HTTP ${r.status}).`);
+  if (r.status === 401) throw new ApiError('Token quản trị sai. Chạy lại setup.sh trên Pi rồi tải lại trang.', 401);
+  if (r.status === 503) throw new ApiError('Trang quản trị đang tắt: đặt CONSOLE_TOKEN trong infra/pi/.env (setup.sh làm sẵn), rồi khởi động lại stack.', 503);
+  if (r.status === 502 || r.status === 504) throw new ApiError('Bộ não không trả lời (vega-brain dừng?).', r.status);
+  if (!r.ok) throw new ApiError(`Bộ não từ chối yêu cầu (HTTP ${r.status}).`, r.status, await r.json().catch(() => null));
   return (await r.json()) as T;
 }
 
@@ -103,7 +112,13 @@ export interface Overview {
 }
 export interface Series { device: string; metric: string; points: [number, number][] }
 export interface DeviceRow { key: string; room: string; name: string; kind: string | null; online: boolean; updated: number; on?: boolean; risk?: string; phrase?: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean }
-export interface Reminder { id: number; at: number; text: string }
+export interface Reminder { id: number; at: number; text: string; daily: number }
+export interface Lists { shop: { id: number; text: string }[]; todo: { id: number; text: string }[] }
+export type ConfigName = 'scenes' | 'rules' | 'devices';
+export interface ConfigText { text: string; source: 'page' | 'repo'; ts: number | null; hash: string; file: string | null }
+export interface ConfigVersion { id: number; ts: number; repo: boolean; hash: string; lines: number }
+export interface Touch { device: string; on: boolean | 'toggle'; note?: 'missing' | 'skipped' | 'confirm' }
+export interface ConfigCheck { errors: { line: number | null; text: string }[]; items: { name: string; when?: string; touches: Touch[] }[]; warnings: string[] }
 interface HomeDevice { key: string; room: string; name: string; online: boolean; updated: number }
 export interface DoorEvent { ts: number; event: string; by: string | null; finger: number | null; who: string | null }
 export interface Home {

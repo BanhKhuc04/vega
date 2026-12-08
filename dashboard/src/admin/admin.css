@@ -6,3 +6,5 @@
 .admin-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--spacing-2, 8px); }
 .admin-wrap { min-width: 220px; display: block; }
 .admin-section { display: grid; gap: var(--spacing-3, 12px); }
+.admin-mono textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.admin-touches { display: grid; gap: var(--spacing-1, 4px); min-width: 220px; }
