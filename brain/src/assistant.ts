@@ -384,6 +384,8 @@ export class Assistant {
     if (this.weather) parts.push(this.weatherSentence(lang));
     const st = ci?.latest();
     if (st?.failing.length) parts.push(L(lang, `${st.failing.length} build đang hỏng.`, `${plural(st.failing.length, 'build')} failing.`));
+    const todo = this.deps.store.listItems('todo');
+    if (todo.length) parts.push(L(lang, `${todo.length} việc cần làm: `, `${plural(todo.length, 'task')} to do: `) + `${todo.slice(0, 3).map((i) => clip(i.text, 40)).join(', ')}${todo.length > 3 ? '…' : ''}.`);
     const speech = clip(parts.join(' '), 300);
 
     const room = config.defaultRoom;

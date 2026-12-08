@@ -52,6 +52,8 @@ topic read vega/system/ear
 topic read vega/system/pc_power
 # ... and opens an app of a fixed list or an https page, presses a media key (brief 0031); the brain alone writes it
 topic read vega/system/pc_open
+# ... and says whether it opened it (v17): ok, or a fixed reason word
+topic write vega/system/pc_open/result
 
 # Zigbee2MQTT on the Pi 3 (M2, brief 0021, P3.3): publishes its devices, receives the brain's commands
 user zigbee

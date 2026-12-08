@@ -7,6 +7,9 @@ import type { Metric, Registry } from './registry';
 import type { ToolSpec } from './llm';
 import { HISTORY_METRICS } from './history';
 import type { HistoryMetric } from './history';
+import { mismatch, unitOf } from './convert';
+import { LIST_NAMES } from './lists';
+import type { ListName } from './store';
 
 export type ToolName = ToolCall['name'];
 /** Seconds of one watering when the owner names none, like the plant's own automatic dose (brief 0025). */
@@ -21,7 +24,7 @@ export type ToolCall =
   // M18: lowest, highest and average over a past window, from the brain's own record (90 days)
   | { name: 'sensor_history'; args: { metric: HistoryMetric; room?: string; day?: 'today' | 'yesterday'; hours?: number } }
   | { name: 'set_device'; args: { device: string; on: boolean } }
-  | { name: 'run_scene'; args: { name: SceneName; minutes?: number } }
+  | { name: 'run_scene'; args: { name: string; minutes?: number } } // a SceneName, or one of the owner's scenes (SCENES_FILE)
   | { name: 'ci_status'; args: Record<string, never> }
   | { name: 'ci_explain'; args: { repo?: string } }
   | { name: 'system_status'; args: Record<string, never> }
@@ -64,7 +67,13 @@ export type ToolCall =
   // owner's Confirm), a YouTube video on the screen (found by the brain, only its id is kept), a media key on the PC
   | { name: 'open'; args: { app: PcApp } | { url: string } }
   | { name: 'play_music'; args: { query: string; video?: { id: string; title: string } } }
-  | { name: 'media'; args: { key: MediaKey | 'stop' } };
+  | { name: 'media'; args: { key: MediaKey | 'stop' } }
+  // the shopping list and the to-do list; `n` is an item's number as list_show gives it
+  | { name: 'list_add'; args: { list: ListName; items: string[] } }
+  | { name: 'list_show'; args: { list: ListName } }
+  | { name: 'list_done'; args: { list: ListName; n?: number; item?: string } }
+  // units offline, money at the day's rate: `from` and `to` are unit keys of convert.ts or ISO currency codes
+  | { name: 'convert'; args: { value: number; from: string; to: string } };
 
 /** Pages opened on the PC without a Confirm (brief 0031 O3): folded names the owner says -> a fixed https address. */
 export const SITES: { url: string; names: string[] }[] = [
@@ -97,7 +106,7 @@ export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'loca
  * Tools that act: on the physical world (devices, scenes; a Focus holds notifications) or on the owner's reminders.
  * They only run on a direct command from the owner, never with outside content (mail, calendar, logs) in play.
  */
-export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'water_plant', 'unlock_door', 'finger', 'open', 'play_music', 'media']);
+export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'water_plant', 'unlock_door', 'finger', 'open', 'play_music', 'media', 'list_add', 'list_done']);
 /**
  * Refused from Telegram (brief 0033 G8): the door and fingerprints (no one far away sees who stands there), the camera
  * (looking into a home its owner is away from is looking at other people), the phone's position (no coordinate over Telegram).
@@ -123,7 +132,7 @@ export interface PersonalTools {
  * Tool definitions for the LLM, generated from the registry: the device and room enums are whatever the devices
  * declared, so a new device needs no code. `physical: false` leaves out the tools that act on the world.
  */
-export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: string[]; personal?: PersonalTools; search?: boolean; camera?: boolean; suggestMemory?: boolean } = {}): ToolSpec[] {
+export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: string[]; personal?: PersonalTools; search?: boolean; music?: boolean; camera?: boolean; suggestMemory?: boolean; scenes?: string[] } = {}): ToolSpec[] {
   const fn = (name: ToolName, description: string, properties: Record<string, unknown> = {}, required: string[] = []): ToolSpec => ({
     type: 'function',
     function: { name, description, parameters: { type: 'object', properties, required, additionalProperties: false } },
@@ -141,6 +150,12 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
       metric: { type: 'string', enum: [...METRICS] },
       ...(sensorRooms.length && { room: { type: 'string', enum: sensorRooms } }),
     }, ['metric']),
+    fn('convert', 'Convert an amount between units (length, weight, volume, temperature, speed, area) or currencies (ISO codes, e.g. USD, VND, EUR; rate of the day). Use it instead of computing yourself.', {
+      value: { type: 'number' },
+      from: { type: 'string', description: 'Unit or currency, e.g. km, mi, kg, lb, l, gal, °C, °F, km/h, USD, VND.' },
+      to: { type: 'string' },
+    }, ['value', 'from', 'to']),
+    fn('list_show', "Read the owner's shopping list or to-do list, numbered.", { list: { type: 'string', enum: [...LIST_NAMES] } }, ['list']),
     fn('sensor_history', "Past sensor values from the home's own record (kept 90 days): lowest and highest with their time, and the average. Use it for 'yesterday', 'this week', 'when was it hottest'. `day` (today, yesterday) or `hours` back from now (default 24).", {
       metric: { type: 'string', enum: [...HISTORY_METRICS] },
       room: { type: 'string', enum: reg.rooms() },
@@ -207,7 +222,9 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
       );
     }
     specs.push(
-      fn('run_scene', 'Run a home scene: sleep (lights off, sleep screen) or focus (focus timer that holds notifications).', { name: { type: 'string', enum: [...SCENE_NAMES] }, minutes: { type: 'integer', description: 'Focus length, 1-180 (default 25).' } }, ['name']),
+      fn('run_scene', `Run a home scene: sleep (lights off, sleep screen) or focus (focus timer that holds notifications)${opts.scenes?.length ? `, or one of the owner's scenes: ${opts.scenes.join(', ')}` : ''}.`, { name: { type: 'string', enum: [...SCENE_NAMES, ...(opts.scenes ?? [])] }, minutes: { type: 'integer', description: 'Focus length, 1-180 (default 25).' } }, ['name']),
+      fn('list_add', "Add items to the owner's shopping list (shop) or to-do list (todo).", { list: { type: 'string', enum: [...LIST_NAMES] }, items: { type: 'array', items: { type: 'string' }, description: 'Short, in the words of the owner, one per item.' } }, ['list', 'items']),
+      fn('list_done', 'Cross an item off a list (bought, or done): by its number `n` from list_show, or by its words `item`.', { list: { type: 'string', enum: [...LIST_NAMES] }, n: { type: 'integer' }, item: { type: 'string' } }, ['list']),
       fn('pc_power', `Lock, put to sleep or shut down the owner's PC, only when the owner names the PC or computer.${confirm}`, { action: { type: 'string', enum: [...PC_ACTIONS] } }, ['action']),
       fn('open', `Open an app or a web page on the owner's PC: give \`app\` or \`url\`, never both. Use it instead of answering with a link. A page other than ${SITES.map((x) => new URL(x.url).hostname).join(', ')} needs the owner's Confirm.`, {
         app: { type: 'string', enum: [...PC_APPS] },
@@ -215,7 +232,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
       }),
       fn('media', "Media on the owner's PC (play_pause, next, prev, vol_up, vol_down, mute), or stop the music playing on the VEGAS screen (stop).", { key: { type: 'string', enum: [...MEDIA_KEYS, 'stop'] } }, ['key']),
     );
-    if (opts.search) specs.push(fn('play_music', 'Find a song or music on YouTube and play it on the VEGAS screen. Use it instead of answering with a link.', { query: { type: 'string', description: 'Song, artist or kind of music, in the words of the owner.' } }, ['query']));
+    if (opts.music) specs.push(fn('play_music', 'Find a song or music on YouTube and play it on the VEGAS screen. Use it instead of answering with a link.', { query: { type: 'string', description: 'Song, artist or kind of music, in the words of the owner.' } }, ['query']));
     if (opts.suggestMemory) {
       specs.push(
         fn('remember', 'Offer to remember a lasting preference or habit the owner just stated (e.g. "likes warm light", "wakes up at 6"). The owner must confirm; at most once per conversation. Never for passwords, numbers, health, money or other people.', { text: { type: 'string', description: 'One short sentence, in the words of the owner.' } }, ['text']),
@@ -226,7 +243,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
 }
 
 /** Validates a tool call coming from the LLM (untrusted) against the registry. */
-export function parseToolCall(name: string, argsJson: string, reg: Registry, ciRepos: string[] = []): { ok: true; call: ToolCall } | { ok: false; error: string } {
+export function parseToolCall(name: string, argsJson: string, reg: Registry, ciRepos: string[] = [], scenes: string[] = []): { ok: true; call: ToolCall } | { ok: false; error: string } {
   let a: Record<string, unknown>;
   try {
     const v: unknown = JSON.parse(argsJson || '{}');
@@ -321,9 +338,32 @@ export function parseToolCall(name: string, argsJson: string, reg: Registry, ciR
       return { ok: true, call: { name, args: { device: a.device, on: a.on } } };
     }
     case 'run_scene': {
-      if (!(SCENE_NAMES as readonly unknown[]).includes(a.name)) return { ok: false, error: `name must be one of ${SCENE_NAMES.join(', ')}` };
+      if (![...SCENE_NAMES, ...scenes].includes(a.name as string)) return { ok: false, error: `name must be one of ${[...SCENE_NAMES, ...scenes].join(', ')}` };
       if (a.minutes !== undefined && (!Number.isInteger(a.minutes) || (a.minutes as number) < 1 || (a.minutes as number) > 180)) return { ok: false, error: 'minutes must be 1-180' };
-      return { ok: true, call: { name, args: { name: a.name as SceneName, ...(a.name === 'focus' && typeof a.minutes === 'number' && { minutes: a.minutes }) } } };
+      return { ok: true, call: { name, args: { name: a.name as string, ...(a.name === 'focus' && typeof a.minutes === 'number' && { minutes: a.minutes }) } } };
+    }
+    case 'list_show':
+    case 'list_add':
+    case 'list_done': {
+      if (!(LIST_NAMES as readonly unknown[]).includes(a.list)) return { ok: false, error: `list must be one of ${LIST_NAMES.join(', ')}` };
+      const list = a.list as ListName;
+      if (name === 'list_show') return { ok: true, call: { name, args: { list } } };
+      if (name === 'list_add') {
+        const items = Array.isArray(a.items) ? a.items.filter((x): x is string => typeof x === 'string').map((x) => x.trim()).filter(Boolean) : [];
+        if (!items.length || items.length > 20 || items.some((x) => x.length > 100)) return { ok: false, error: 'items must be 1-20 strings of at most 100 characters' };
+        return { ok: true, call: { name, args: { list, items } } };
+      }
+      if (a.n !== undefined) return Number.isInteger(a.n) && (a.n as number) >= 1 ? { ok: true, call: { name, args: { list, n: a.n as number } } } : { ok: false, error: 'n must be an item number' };
+      if (typeof a.item !== 'string' || !a.item.trim() || a.item.length > 100) return { ok: false, error: 'give n or item (1-100 characters)' };
+      return { ok: true, call: { name, args: { list, item: a.item.trim() } } };
+    }
+    case 'convert': {
+      if (typeof a.value !== 'number' || !Number.isFinite(a.value)) return { ok: false, error: 'value must be a number' };
+      const from = typeof a.from === 'string' ? unitOf(a.from) : null;
+      const to = typeof a.to === 'string' ? unitOf(a.to) : null;
+      if (!from || !to) return { ok: false, error: `unknown unit or currency ${from ? String(a.to) : String(a.from)}` };
+      const why = mismatch(from, to);
+      return why ? { ok: false, error: why } : { ok: true, call: { name, args: { value: a.value, from, to } } };
     }
     case 'ci_status':
       if (!ciRepos.length) return { ok: false, error: 'CI watching is not set up' };
@@ -361,6 +401,9 @@ export function chipLabel(c: ToolCall): string {
     : c.name === 'open' ? ('app' in c.args ? c.args.app : new URL(c.args.url).hostname)
     : c.name === 'play_music' ? c.args.query
     : c.name === 'media' ? c.args.key
+    : c.name === 'list_add' || c.name === 'list_show' ? c.args.list
+    : c.name === 'list_done' ? `${c.args.list} ${c.args.n ?? c.args.item}`
+    : c.name === 'convert' ? `${c.args.value} ${c.args.from}>${c.args.to}`
     : '';
   return `${c.name}${arg ? ` ${arg}` : ''}`.slice(0, 40);
 }

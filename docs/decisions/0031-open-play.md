@@ -45,10 +45,10 @@ Mở ứng dụng hay trang web trên PC là hành động thật trên máy c�
 ## 4. Rủi ro
 
 1. **Tìm web chọn nhầm bài**, hay trả video không cho nhúng (một số MV chặn embed): màn hiện lỗi của YouTube. Nói "thử tên khác".
-   Không gọi YouTube Data API (cần key) ở bước này.
+   Không gọi YouTube Data API (cần key) ở bước này. *Sau PR #64:* `YOUTUBE_API_KEY` (tuỳ chọn) chọn bài bằng `search.list`.
 2. **Mở trang web có thể là lừa đảo** nếu chính chủ đọc URL xấu: thẻ Confirm ghi rõ URL, nhưng VEGAS không kiểm danh tiếng trang.
 3. **App trong bảng mà máy không cài**: Windows báo lỗi trên PC, VEGAS vẫn nói "đã gửi lệnh mở". pc-agent không gửi kết quả về
-   (ACL hiện không cho), nên bộ não không biết app có mở được không.
+   (ACL hiện không cho), nên bộ não không biết app có mở được không. *Sau PR #64:* có `vega/system/pc_open/result` (contract v17).
 4. **Broker dev không mật khẩu** (`npm run broker`): máy nào nối được cũng gửi được `pc_open`, như `pc_power`. pc-agent vẫn chỉ mở
    app trong bảng và URL https, nên điều tệ nhất là mở một trang web lạ.
 5. "Một tiếng 'có' từ TV" vẫn xác nhận được thẻ URL (giới hạn đã biết ở §10c).

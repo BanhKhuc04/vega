@@ -25,6 +25,7 @@ export function recordingBus() {
   const ear: boolean[] = [];
   const power: string[] = [];
   const opened: Record<string, string>[] = [];
+  const openIds: string[] = [];
   const bus: Bus = {
     scene(s) {
       const r = parseScene({ v: 1, ...s });
@@ -44,10 +45,10 @@ export function recordingBus() {
     presence: (home) => presence.push(home),
     ear: (events) => ear.push(events),
     pcPower: (action) => power.push(action),
-    pcOpen: (what) => opened.push(what),
+    pcOpen: (what, id) => (opened.push(what), id && openIds.push(id)),
   };
   const thinks = () => scenes.filter((s): s is Extract<SceneMessage, { scene: 'think' }> => s.scene === 'think');
-  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened };
+  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds };
 }
 
 export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps> } = {}) {
@@ -61,7 +62,15 @@ export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; c
   };
   const store = new Store(':memory:');
   const agent = new Agent({ bus: rec.bus, registry, config, store, chat: spy, ...opts.deps });
-  return { agent, registry, config, llm, store, ...rec };
+  /** What pc-agent answers to an open order (brief 0031): opened by default; null = the PC does not answer. */
+  const pc: { reply: (what: Record<string, string>) => { ok: boolean; error?: string } | null } = { reply: () => ({ ok: true }) };
+  const pcOpen = rec.bus.pcOpen;
+  rec.bus.pcOpen = (what, id) => {
+    pcOpen(what, id);
+    const r = pc.reply(what);
+    if (r && id) queueMicrotask(() => agent.pcOpenResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id, ...r })));
+  };
+  return { agent, registry, config, llm, store, pc, ...rec };
 }
 
 /** A model that calls the given tools, one list per turn, then answers "done"; it keeps every request it got. */

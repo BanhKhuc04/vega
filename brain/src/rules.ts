@@ -31,7 +31,7 @@ const when = z
     const n = TRIGGERS.filter((k) => w[k] !== undefined).length;
     return w.at !== undefined ? !w.device && !w.between && n === 0 : !!w.device && n === 1;
   }, 'needs a device with exactly one of action, contact, presence, on; or at: "HH:MM" alone');
-const action = z.object({ device, on: z.union([z.boolean(), z.literal('toggle')]), for_min: z.number().int().min(1).max(720).optional() }).strict();
+export const action = z.object({ device, on: z.union([z.boolean(), z.literal('toggle')]), for_min: z.number().int().min(1).max(720).optional() }).strict();
 export const rule = z.object({ name: z.string().min(1).max(80), when, then: z.union([action, z.array(action).min(1).max(8)]) }).strict();
 export type Rule = z.infer<typeof rule>;
 

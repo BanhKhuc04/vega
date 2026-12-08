@@ -56,7 +56,7 @@ describe('M12 · the brain enforces the voice check', () => {
     };
     const t = makeAgent({ chat: rogue });
     await t.agent.handle(said('làm ơn cho căn phòng sáng sủa hơn chút', 'unknown'));
-    expect(offered.sort()).toEqual(['get_sensor']); // weather only with an assistant set up
+    expect(offered.sort()).toEqual(['convert', 'get_sensor']); // weather only with an assistant set up
     expect(t.sets).toEqual([]);
   });
 

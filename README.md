@@ -208,16 +208,44 @@ huấn luyện model: **`pc-agent/README.md`**.
 
 | Bạn nói | VEGAS làm |
 |---|---|
-| `mở spotify`, `mở chrome`, `khởi động zalo` | pc-agent mở app trên PC. Chỉ app trong danh sách: chrome, edge, firefox, spotify, vscode, notepad, calculator, explorer, settings, terminal, word, excel, zalo, discord, steam |
+| `mở spotify`, `mở chrome`, `khởi động zalo` | pc-agent mở app trên PC rồi báo lại: "Đã mở Spotify", "Máy tính chưa cài Zalo", hay "máy tính chưa trả lời" sau 3 giây (PC tắt, pc-agent không chạy). Chỉ app trong danh sách: chrome, edge, firefox, spotify, vscode, notepad, calculator, explorer, settings, terminal, word, excel, zalo, discord, steam |
 | `mở youtube`, `vào gmail`, `mở github` | mở trang trong trình duyệt mặc định của PC. Trang khác (AI tự điền URL) hiện thẻ **Confirm** ghi rõ URL |
-| `phát bài Nơi này có anh`, `mở nhạc Sơn Tùng`, `play Shape of You` | tìm trên YouTube (cần `TAVILY_API_KEY`, mỗi bài một lượt tìm), phát ngay trên màn Pi; nhạc vẫn chạy khi màn đổi cảnh. `mở nhạc` không kèm tên: lofi chill |
+| `phát bài Nơi này có anh`, `mở nhạc Sơn Tùng`, `play Shape of You` | tìm trên YouTube (cần `YOUTUBE_API_KEY` hoặc `TAVILY_API_KEY`, xem dưới), phát ngay trên màn Pi; nhạc vẫn chạy khi màn đổi cảnh. `mở nhạc` không kèm tên: lofi chill |
 | `dừng nhạc`, `tắt nhạc` | tắt nhạc trên mọi màn |
 | `bài tiếp`, `bài trước`, `tạm dừng nhạc`, `to lên`, `nhỏ xuống`, `tắt tiếng` | bấm phím media trên PC (Spotify, trình duyệt trên PC) |
 
 Màn có `?player=1` (kiosk Pi, `setup.sh` thêm sẵn) tự phát có tiếng. Màn khác hiện tên bài và nút **▶ Phát ở đây**; muốn PC tự phát
 thì thêm `?player=1` vào địa chỉ dashboard trên PC. Pi đã cài trước brief 0031: chạy lại `sudo infra/pi/setup.sh` (URL kiosk mới,
-ACL `agent` đọc `vega/system/pc_open`) và khởi động lại pc-agent. Đổi đường dẫn một app trên PC: `PC_APP_ZALO=C:\…\Zalo.exe` trong
+ACL `agent` đọc `vega/system/pc_open` và ghi `vega/system/pc_open/result`) và khởi động lại pc-agent. Đổi đường dẫn một app trên PC: `PC_APP_ZALO=C:\…\Zalo.exe` trong
 `pc-agent\.env`. Quy tắc an toàn: `docs/security.md` mục 10c′.
+
+**Chọn bài đúng hơn với `YOUTUBE_API_KEY` (tuỳ chọn).** Không có key, VEGAS tìm bài bằng Tavily trên `youtube.com` và lấy video đầu
+tiên tìm được (có lúc nhầm bài, hoặc trúng MV không cho nhúng). Có key, VEGAS hỏi thẳng YouTube Data API v3 (`search.list`: chỉ
+video, mục Âm nhạc, khu vực Việt Nam, cho phép nhúng); key lỗi hay hết lượt thì quay về Tavily. Tạo key (miễn phí, không cần thẻ):
+
+1. Vào [console.cloud.google.com](https://console.cloud.google.com), tạo một project (ví dụ `vega`).
+2. **APIs & Services → Library**, tìm **YouTube Data API v3**, bấm **Enable**.
+3. **APIs & Services → Credentials → Create credentials → API key**. Bấm vào key vừa tạo: **API restrictions → Restrict key**, chỉ
+   chọn YouTube Data API v3 (key lộ ra cũng chỉ tìm được video).
+4. Thêm `YOUTUBE_API_KEY=AIza...` vào `.env` (trên Pi là `infra/pi/brain.env`), khởi động lại bộ não.
+
+Hạn mức miễn phí 10.000 đơn vị mỗi ngày, mỗi lần tìm tốn 100, tức khoảng 100 bài mỗi ngày. Câu tìm (tên bài) được gửi tới Google.
+
+### Danh sách, cảnh, quy đổi
+
+Không cần AI, không cần mạng (trừ tỷ giá):
+
+| Bạn nói | VEGAS làm |
+|---|---|
+| `thêm sữa, trứng vào danh sách mua`, `danh sách mua sắm`, `đã mua sữa`, `xoá trứng` | danh sách mua sắm trong SQLite trên Pi. "xoá X" chỉ xoá khi X đúng tên một món trong danh sách |
+| `thêm việc gọi thợ điện`, `việc cần làm`, `xong việc 2`, `xong việc gọi thợ điện` | danh sách việc cần làm; số là số thứ tự khi đọc danh sách. Tóm tắt buổi sáng đọc luôn các việc còn lại |
+| `chế độ xem phim`, `bật chế độ ra khỏi nhà`, `movie mode` | chạy một cảnh bạn tự đặt trong `infra/pi/scenes.yaml` (biến `SCENES_FILE`; ví dụ có sẵn). Mỗi cảnh là danh sách `device` + `on` như `rules.yaml`. Thiết bị không `risk: low` vẫn hỏi Confirm; khoá cửa và máy tưới không bao giờ bị cảnh chạm vào |
+| `5 km bằng bao nhiêu dặm`, `100 độ F là bao nhiêu độ C`, `đổi 10 kg sang pound`, `60 mph to km/h` | đổi đơn vị (dài, nặng, thể tích, nhiệt độ, tốc độ, diện tích) bằng phép tính trên Pi |
+| `100 đô sang tiền Việt`, `1 triệu đồng bằng bao nhiêu đô`, `500k vnd to eur` | đổi tiền theo tỷ giá open.er-api.com (miễn phí, không cần khoá), giữ 6 giờ. Mất mạng thì dùng tỷ giá cũ và nói rõ giờ, chưa từng lấy được thì báo không có tỷ giá |
+
+AI cũng dùng được các việc này qua tool `list_add`, `list_show`, `list_done`, `run_scene`, `convert` (không tự đoán phép tính).
+Sửa `scenes.yaml` xong: `docker compose restart vega-brain`; cảnh viết sai bị bỏ qua và ghi log `[scenes]`. Pi cài trước bản này:
+`git pull` rồi `docker compose up -d` (compose gắn thêm `scenes.yaml`). Quy tắc an toàn: `docs/security.md` mục 10c″.
 
 ### Camera: "Trên bàn có gì?" (M7)
 

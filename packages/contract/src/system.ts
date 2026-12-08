@@ -163,7 +163,8 @@ export type PcPower = z.infer<typeof pcPower>;
 
 /**
  * `vega/system/pc_open` (v16, not retained, brief 0031): the brain asks pc-agent to open an app of a fixed list (a name,
- * never a path), an https page in the default browser, or press a media key. Exactly one of the three.
+ * never a path), an https page in the default browser, or press a media key. Exactly one of the three. v17: an optional
+ * `id` the answer on `vega/system/pc_open/result` carries back.
  */
 export const PC_APPS = ['chrome', 'edge', 'firefox', 'spotify', 'vscode', 'notepad', 'calculator', 'explorer', 'settings', 'terminal', 'word', 'excel', 'zalo', 'discord', 'steam'] as const;
 export type PcApp = (typeof PC_APPS)[number];
@@ -178,12 +179,21 @@ export const httpsUrl = z.string().max(500).refine((s) => {
     return false;
   }
 }, 'https URL without credentials');
+const orderId = z.string().regex(/^[\w.-]{1,64}$/).optional();
 export const pcOpen = z.union([
-  z.object({ v, ts, app: z.enum(PC_APPS) }).strict(),
-  z.object({ v, ts, url: httpsUrl }).strict(),
-  z.object({ v, ts, key: z.enum(MEDIA_KEYS) }).strict(),
+  z.object({ v, ts, id: orderId, app: z.enum(PC_APPS) }).strict(),
+  z.object({ v, ts, id: orderId, url: httpsUrl }).strict(),
+  z.object({ v, ts, id: orderId, key: z.enum(MEDIA_KEYS) }).strict(),
 ]);
 export type PcOpen = z.infer<typeof pcOpen>;
+/**
+ * `vega/system/pc_open/result` (v17, not retained): pc-agent on Windows answers an order that carried an `id`. `error` is a
+ * fixed word, never text from the PC, so nothing the PC says reaches the owner or a model as is.
+ */
+export const PC_OPEN_ERRORS = ['not_installed', 'failed', 'stale', 'invalid'] as const;
+export type PcOpenError = (typeof PC_OPEN_ERRORS)[number];
+export const pcOpenResult = z.object({ v, ts, id: z.string().regex(/^[\w.-]{1,64}$/), ok: z.boolean(), error: z.enum(PC_OPEN_ERRORS).optional() }).strict();
+export type PcOpenResult = z.infer<typeof pcOpenResult>;
 
 /** A location from OwnTracks (`owntracks/<user>/<device>`, `_type: location`): only the fields VEGA reads. */
 export const owntracksLocation = z.object({
