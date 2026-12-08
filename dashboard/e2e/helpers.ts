@@ -111,3 +111,6 @@ export async function textOverlaps(page: Page): Promise<string[]> {
  * logged. The app's own criteria are not changed.
  */
 export const T = (ms: number): number => (process.env.CI ? ms * 3 : ms);
+
+/** A toast of the admin page (brief 0034) with this text; the live region that reads it aloud repeats it, so look in the toasts. */
+export const toast = (page: Page, text: string) => page.getByRole('region', { name: 'Notifications' }).getByText(text);

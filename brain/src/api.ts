@@ -1,5 +1,6 @@
 /**
- * JSON API of the Console (M8, brief 0013 B7–B9), on the brain's HTTP server next to /voice/stt; nginx forwards /api/*.
+ * JSON API of the admin page (brief 0034; the Console of M8, brief 0013 B7–B9), on the brain's HTTP server next to
+ * /voice/stt; nginx forwards /api/*.
  * Every route needs `Authorization: Bearer <CONSOLE_TOKEN>`. It reads SQLite and the registry; the only thing it writes is
  * a command, which goes through the same queue, router and checks as one typed on the screen. It never runs a shell.
  */

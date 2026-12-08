@@ -57,7 +57,7 @@ Cần USB Zigbee coordinator và thiết bị Zigbee.
 | Việc | Mong đợi | Ghi vào |
 |---|---|---|
 | `sudo ~/vega/infra/pi3/setup.sh --zigbee`, rồi `acceptance.sh pi3` | `zigbee2mqtt running`, `vega-ble.timer running` | 0024 |
-| Ghép đôi thiết bị, đặt tên đúng như `infra/pi/devices.yaml` (tên không có `/ + #`) | Thiết bị hiện trong Console, tab Devices | 0021 |
+| Ghép đôi thiết bị, đặt tên đúng như `infra/pi/devices.yaml` (tên không có `/ + #`) | Thiết bị hiện trong trang quản trị, mục Thiết bị | 0021 |
 | Bấm nút Zigbee | Đèn bật qua bộ não | 0021 mục 1, 0024 mục 2 |
 | Rút internet, bấm nút lần nữa | Luật vẫn chạy | 0021 mục 3 |
 | Mang iPhone ra khỏi nhà | `vega/home/ble/state` thành `false` sau khoảng 2 phút; `presence` thành `away` trong 10 phút | 0024 mục 2, 0022 |
@@ -90,7 +90,7 @@ Cần linh kiện ở 0025 mục 4.
 
 | Việc | Mong đợi | Ghi vào |
 |---|---|---|
-| Nạp firmware bằng USB, mạch vào Wi-Fi và MQTT | Thiết bị hiện trong Console | 0025 |
+| Nạp firmware bằng USB, mạch vào Wi-Fi và MQTT | Thiết bị hiện trong trang quản trị | 0025 |
 | Hiệu chỉnh độ ẩm đất: đo khô và nhúng nước (`firmware/README.md`, mục Hiệu chỉnh) | Ghi `SOIL_DRY_RAW`, `SOIL_WET_RAW` thật | 0025 |
 | Bơm chạy 5 giây | ESP32 không khởi động lại vì sụt áp | 0025 |
 | Bình cạn (nhấc phao) | Bơm dừng, VEGAS báo bình cạn | 0025 |
@@ -104,17 +104,17 @@ Cần linh kiện ở 0025 mục 4.
 
 | Việc | Mong đợi | Ghi vào |
 |---|---|---|
-| Sau một ngày chạy: hỏi "hôm qua phòng ngủ nóng nhất lúc nào"; mở Console, tab Devices (M18) | Câu trả lời khớp biểu đồ 24 giờ; `ls -l` file SQLite của bộ não tăng dưới 1 MB/ngày | 0026 M18 |
-| Console, tab **Plant & door**: bấm Water 5 s, rồi Unlock (M19) | Bơm chạy 5 s; Unlock hiện thẻ Confirm trên màn VEGAS, cửa chỉ mở sau khi bấm Confirm; lịch sử cửa có dòng mới | 0026 M19 |
+| Sau một ngày chạy: hỏi "hôm qua phòng ngủ nóng nhất lúc nào"; mở trang quản trị, mục Thiết bị (M18) | Câu trả lời khớp biểu đồ 24 giờ; `ls -l` file SQLite của bộ não tăng dưới 1 MB/ngày | 0026 M18 |
+| Trang quản trị, mục **Cây & cửa**: bấm Tưới 5 s, rồi Mở khoá (M19) | Bơm chạy 5 s; Mở khoá hiện thẻ Confirm trên màn VEGAS, cửa chỉ mở sau khi bấm Confirm; lịch sử cửa có dòng mới | 0026 M19 |
 | Chậu ngoài ban công: đặt `PLANTS_OUTDOOR=balcony/plant`, chờ một ngày dự báo mưa (M20) | Log `[water] ... automatic watering paused, rain ..%`; hết mưa mà đất khô thì tưới lại | 0026 M20 |
 | Chạy lại `sudo ~/vega/infra/pi3/setup.sh` (ntfy nhận ảnh); đặt `CAMERA_SEES_DOOR=1` nếu camera thấy cửa; một tuần đầu xem log `[guard]` không có báo nhầm, rồi đặt `DOOR_ALARM=on`; ra khỏi nhà, nhờ người bấm nút exit (M21) | iPhone nhận tin **khẩn**, có ảnh nếu bật camera; vân tay người nhà thì tin thường có tên; nói "có khách" thì hết báo khẩn tới nửa đêm | 0026 M21 |
-| Console, tab **Plant & door**: bấm **Guests until midnight**, ra khỏi nhà, nhờ người bấm nút exit (0027 R2) | Nút đổi thành **Guests left**; iPhone nhận tin thường, không khẩn (log không có `[guard] would send`); bấm Guests left thì báo khẩn trở lại | 0027 R2 |
-| Sau hai tuần chạy: hỏi "tối qua ai về muộn nhất", "nhà mình thường tắt đèn lúc nào"; mở Console, tab Memory, mục Habits (0028 M24) | Trả lời khớp lịch sử cửa và công tắc; Habits có thói quen thật, bấm Remove thì mất và VEGAS không nhắc lại | 0028 M24 |
+| Trang quản trị, mục **Cây & cửa**: bấm **Có khách tới nửa đêm**, ra khỏi nhà, nhờ người bấm nút exit (0027 R2) | Nút đổi thành **Khách đã về**; iPhone nhận tin thường, không khẩn (log không có `[guard] would send`); bấm Guests left thì báo khẩn trở lại | 0027 R2 |
+| Sau hai tuần chạy: hỏi "tối qua ai về muộn nhất", "nhà mình thường tắt đèn lúc nào"; mở trang quản trị, mục Trí nhớ, phần Thói quen (0028 M24) | Trả lời khớp lịch sử cửa và công tắc; Habits có thói quen thật, bấm Remove thì mất và VEGAS không nhắc lại | 0028 M24 |
 | Rút điện một công tắc rồi bảo VEGAS bật nó; hôm sau xem log `[lessons]` và tab Memory sau một lần sửa VEGAS ("không, ý tôi là …") (0028 M25) | 5 giây sau VEGAS nói công tắc không phản hồi; 03:00 có dòng `[lessons]`, tab Memory có mục "Bài học: …", quên được | 0028 M25 |
-| Mở xem live có điện thoại trên bàn rồi đóng; hỏi "điện thoại tôi đâu rồi". Console, tab Memory, Teach objects: chụp 10 ảnh "để kiểm" cho "Điện thoại" và "Cốc", chép `vision-set/` về PC, chạy `python vision/eval.py vision-set` (0028 M27) | VEGAS nói giờ camera thấy điện thoại lần cuối; bảng found/false cho từng vật, ghi số vào 0028 | 0028 M27 |
-| Console, tab Memory, Teach objects: dạy 5 vật (cốc, điện thoại, chai nước, chìa khoá, ví), mỗi vật ảnh "để dạy" và 10 ảnh "để kiểm", bấm **Learn again**. Đặt từng vật trước camera, xem live. Trên Pi 4, từ thư mục repo: `docker run --rm -v "$PWD/vision:/src" -v brain-data:/d:ro --entrypoint python vega-vision /src/bench_embed.py /models/dinov2_vits14_int8.onnx --set /d/vision-set`; `docker stats --no-stream vega-vision` (0029 T4) | Live gọi đúng tên đã dạy (chìa khoá, ví cũng có khung); mỗi vật found ≥ 90 %, false ≤ 5 %; thời gian một vùng ảnh × 3 cộng YOLOX dưới 1 s; RAM của `vega-vision` thêm không quá 300 MB. Nếu chậm quá thì thử `mobilenetv3_large.onnx`. Ghi số vào 0029 mục 3 | 0029 T4 |
+| Mở xem live có điện thoại trên bàn rồi đóng; hỏi "điện thoại tôi đâu rồi". Trang quản trị, mục Trí nhớ, Dạy đồ vật: chụp 10 ảnh "để kiểm" cho "Điện thoại" và "Cốc", chép `vision-set/` về PC, chạy `python vision/eval.py vision-set` (0028 M27) | VEGAS nói giờ camera thấy điện thoại lần cuối; bảng found/false cho từng vật, ghi số vào 0028 | 0028 M27 |
+| Trang quản trị, mục Trí nhớ, Dạy đồ vật: dạy 5 vật (cốc, điện thoại, chai nước, chìa khoá, ví), mỗi vật ảnh "để dạy" và 10 ảnh "để kiểm", bấm **Học lại**. Đặt từng vật trước camera, xem live. Trên Pi 4, từ thư mục repo: `docker run --rm -v "$PWD/vision:/src" -v brain-data:/d:ro --entrypoint python vega-vision /src/bench_embed.py /models/dinov2_vits14_int8.onnx --set /d/vision-set`; `docker stats --no-stream vega-vision` (0029 T4) | Live gọi đúng tên đã dạy (chìa khoá, ví cũng có khung); mỗi vật found ≥ 90 %, false ≤ 5 %; thời gian một vùng ảnh × 3 cộng YOLOX dưới 1 s; RAM của `vega-vision` thêm không quá 300 MB. Nếu chậm quá thì thử `mobilenetv3_large.onnx`. Ghi số vào 0029 mục 3 | 0029 T4 |
 | Thổi vào cảm biến CO₂ cho quá 1000 ppm; nói "bạn đang cảm thấy thế nào"; bật một đèn rồi hỏi lại; đặt `MOOD=off`, khởi động lại bộ não (0028 M26) | Quả cầu Idle chuyển vàng, nhịp nhanh; VEGAS nói đó là mô phỏng, đang lo vì CO₂; khi CO₂ hạ và vừa bật đèn thì xanh lá, "vui"; với `MOOD=off` quả cầu xanh dương thường và câu trả lời nói phần cảm xúc đang tắt | 0028 M26 |
-| Tối Chủ nhật 20:00 (M22) | Một tin trên màn và iPhone, dưới 600 ký tự, số khớp Console (Costs, Commands) | 0026 M22 |
+| Tối Chủ nhật 20:00 (M22) | Một tin trên màn và iPhone, dưới 600 ký tự, số khớp trang quản trị (Chi phí, Lệnh) | 0026 M22 |
 
 ## 8a. Danh sách, cảnh, quy đổi
 

@@ -84,6 +84,13 @@ jobs:
           for i in $(seq 1 20); do curl -fs http://localhost:8080/ >/dev/null && break || sleep 1; done
           curl -fs http://localhost:8080/ | grep -q "VEGAS Core"
           curl -fs http://localhost:8080/config.js | grep -q 'source: "mock"'
+      - name: Admin page (brief 0034), the old Console address redirects, another site cannot load /config.js
+        run: |
+          curl -fs http://localhost:8080/admin | grep -q "VEGAS · Quản trị"
+          test "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost:8080/console)" = "301 http://localhost:8080/admin"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/console.html)" = 301
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: cross-site' http://localhost:8080/config.js)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin' http://localhost:8080/config.js)" = 200
       - name: Image routes /voice/* without vega-voice or the brain (502, nginx still starts)
         run: |
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/voice/tts?text=hi&lang=en')" = 502

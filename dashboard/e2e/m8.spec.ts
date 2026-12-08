@@ -11,10 +11,10 @@ import { loadConfig } from '../../brain/src/config';
 import { startBrain } from '../../brain/src/service';
 import type { Brain } from '../../brain/src/service';
 import { AWAY_AFTER } from '../../brain/src/presence';
-import { T, noHorizontalScroll, watch } from './helpers';
+import { T, noHorizontalScroll, shot, toast, watch } from './helpers';
 
 /**
- * M8 end to end (brief 0013): the Console against a real brain (its /api forwarded like nginx does, with the token), and
+ * M8 end to end (brief 0013, the admin page of brief 0034 since): the admin page against a real brain (its /api forwarded like nginx does, with the token), and
  * the phone (simulated OwnTracks) on the Locate screen and in the AWAY chip.
  */
 const TOKEN = 'e2e-console-token-0123456789';
@@ -76,47 +76,59 @@ async function forwardApi(page: Page): Promise<void> {
   });
 }
 
-test('M8 Console: Today, devices (switch one), reminders (cancel one), commands, costs, access; no sideways scroll at 390 px', async ({ browser }) => {
+const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name, exact: true }).click();
+const row = (page: Page, text: string) => page.locator('tr', { hasText: text });
+
+async function noSidewaysScroll(page: Page, hash: string): Promise<void> {
+  await page.goto(`/admin.html#${hash}`);
+  await expect(page.getByRole('main').locator('table, [data-stat], p').first()).toBeVisible({ timeout: T(4000) });
+  const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+  expect(sw, `#${hash} scrolls sideways`).toBeLessThanOrEqual(iw);
+}
+
+test('0034 Admin: Today, devices (switch one), reminders (cancel one), commands, costs, access; no sideways scroll at 390 px', async ({ browser }) => {
   const page = await context(browser);
   const w = await watch(page);
   await forwardApi(page);
   const r = brain.store.addReminder(Date.now() + 3_600_000, 'gọi mẹ', Date.now());
 
-  await page.goto('/console.html');
-  await expect(page.locator('.card').filter({ hasText: 'Devices' }).locator('b')).toHaveText('6/6', { timeout: T(4000) });
-  await expect(page.locator('.card').filter({ hasText: 'Reminders' }).locator('b')).toHaveText('1');
+  await page.goto('/admin.html');
+  await expect(page.locator('[data-stat="Thiết bị"]')).toHaveText('6/6', { timeout: T(4000) });
+  await expect(page.locator('[data-stat="Lời nhắc"]')).toHaveText('1');
+  await shot(page, 'admin/today');
 
-  await page.locator('#tabs a', { hasText: 'Devices' }).click();
-  const light = page.locator('tr', { hasText: 'đèn' });
-  await light.getByRole('button', { name: 'Turn on' }).click();
-  // the Console's action is an ordinary command: the virtual relay switches
+  await nav(page, 'Thiết bị');
+  const light = page.getByRole('switch', { name: 'đèn' });
+  await expect(light).not.toBeChecked({ timeout: T(4000) });
+  await light.click();
+  // the switch sends an ordinary command: the virtual relay switches
   await expect.poll(() => last.get(deviceTopic('livingroom', 'light', 'state')) ?? '', { timeout: T(3000) }).toContain('"on":true');
-  await expect(light.getByRole('button', { name: 'Turn off' })).toBeVisible();
+  await expect(light).toBeChecked();
+  await shot(page, 'admin/devices');
 
-  await page.locator('#tabs a', { hasText: 'Reminders' }).click();
-  await page.locator('tr', { hasText: 'gọi mẹ' }).getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.locator('#msg')).toHaveText(`Đã huỷ lời nhắc #${r.id}.`, { timeout: T(3000) });
+  await nav(page, 'Nhắc');
+  await row(page, 'gọi mẹ').getByRole('button', { name: 'Huỷ' }).click();
+  await expect(toast(page, `Đã huỷ lời nhắc #${r.id}.`)).toBeVisible({ timeout: T(3000) });
   expect(brain.store.pendingReminders()).toEqual([]);
 
-  await page.locator('#tabs a', { hasText: 'Commands' }).click();
-  await expect(page.locator('tbody tr').first()).toContainText(`huỷ nhắc ${r.id}`);
-  await page.locator('#tabs a', { hasText: 'Costs' }).click();
-  await expect(page.locator('main')).toContainText('No AI spending');
-  await page.locator('#tabs a', { hasText: 'Access' }).click();
-  await expect(page.locator('main')).toContainText('Phone location');
+  await nav(page, 'Lệnh');
+  await expect(page.locator('tbody tr').first()).toContainText(`huỷ nhắc ${r.id}`, { timeout: T(3000) });
+  await page.getByRole('searchbox', { name: 'Lọc lệnh' }).fill('không có lệnh này');
+  await expect(page.getByText('Không có lệnh nào khớp.')).toBeVisible();
+  await nav(page, 'Chi phí');
+  await expect(page.getByRole('main')).toContainText('Không tiêu đồng AI', { timeout: T(3000) });
+  await nav(page, 'Quyền truy cập');
+  await expect(page.getByRole('main')).toContainText('Vị trí điện thoại', { timeout: T(3000) });
+  await shot(page, 'admin/access');
 
   await page.setViewportSize({ width: 390, height: 800 });
-  for (const tab of ['today', 'devices', 'commands', 'access']) {
-    await page.goto(`/console.html#${tab}`);
-    await expect(page.locator('main > *').first()).toBeVisible();
-    const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
-    expect(sw, `#${tab} scrolls sideways`).toBeLessThanOrEqual(iw);
-  }
+  for (const hash of ['today', 'devices', 'commands', 'access']) await noSidewaysScroll(page, hash);
+  await shot(page, 'admin/access-phone');
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
 
-test('M9 Console › Memory: items with their level, make one private, forget one; no sideways scroll at 390 px', async ({ browser }) => {
+test('0034 Admin › Trí nhớ (M9): items with their level, make one private, forget one; no sideways scroll at 390 px', async ({ browser }) => {
   const page = await context(browser);
   const w = await watch(page);
   await forwardApi(page);
@@ -125,34 +137,32 @@ test('M9 Console › Memory: items with their level, make one private, forget on
   const mom = brain.store.addMemory({ kind: 'person', level: 'private', text: 'mẹ tôi tên Lan', name: 'Lan', alias: 'Người A', pinned: false, created: now, expires: null });
   brain.store.logMemorySent(now, 'UI-x', 'mock', [light.id]);
 
-  await page.goto('/console.html#memory');
-  const row = (text: string) => page.locator('tr', { hasText: text });
-  await expect(row('đèn vàng')).toContainText('normal', { timeout: T(4000) });
-  await expect(row('đèn vàng')).toContainText('1×');
-  await expect(row('tên Lan')).toContainText('private');
-  await expect(row('tên Lan')).toContainText('never');
+  await page.goto('/admin.html#memory');
+  await expect(row(page, 'đèn vàng')).toContainText('thường', { timeout: T(4000) });
+  await expect(row(page, 'đèn vàng')).toContainText('1×');
+  await expect(row(page, 'tên Lan')).toContainText('riêng tư');
+  await expect(row(page, 'tên Lan')).toContainText('chưa bao giờ');
 
-  await row('đèn vàng').getByRole('button', { name: 'Make private' }).click();
+  await row(page, 'đèn vàng').getByRole('button', { name: 'Đổi thành riêng tư' }).click();
   await expect.poll(() => brain.store.memories(Date.now()).find((m) => m.id === light.id)?.level, { timeout: T(3000) }).toBe('private');
-  await page.goto('/console.html#memory');
-  await row('tên Lan').getByRole('button', { name: 'Forget' }).click();
+  await row(page, 'tên Lan').getByRole('button', { name: 'Quên' }).click();
   await expect.poll(() => brain.store.memories(Date.now()).some((m) => m.id === mom.id), { timeout: T(3000) }).toBe(false);
+  await expect(row(page, 'tên Lan')).toHaveCount(0, { timeout: T(3000) });
 
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto('/console.html#memory');
-  await expect(row('đèn vàng')).toBeVisible();
-  const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
-  expect(sw).toBeLessThanOrEqual(iw);
+  await noSidewaysScroll(page, 'memory');
+  await expect(row(page, 'đèn vàng')).toBeVisible();
   expect(w.errors).toEqual([]);
   brain.store.clearMemory();
 });
 
-test('M8 Console: a wrong token shows how to fix it', async ({ browser }) => {
-  const page = await context(browser);
+test('0034 Admin: a wrong token shows how to fix it; the side menu becomes a drawer on a phone', async ({ browser }) => {
+  const page = await context(browser, { width: 390, height: 800 });
   await page.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: 'window.__VEGA__ = { consoleToken: "wrong-token-wrong-token-00" };' }));
   await page.route('**/api/**', async (route) => route.fulfill({ response: await route.fetch({ url: `http://127.0.0.1:${port}${new URL(route.request().url()).pathname}` }) }));
-  await page.goto('/console.html');
-  await expect(page.locator('#msg')).toContainText('token is wrong', { timeout: T(4000) });
+  await page.goto('/admin.html');
+  await expect(page.getByText('Token quản trị sai', { exact: false })).toBeVisible({ timeout: T(4000) });
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Thiết bị', exact: true })).toBeHidden();
 });
 
 test('M8 Locate: "tôi đang ở đâu" shows the phone on an OpenStreetMap map; walking away turns on AWAY', async ({ browser }) => {
