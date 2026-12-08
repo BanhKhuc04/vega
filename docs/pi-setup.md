@@ -195,7 +195,8 @@ nhà, **sổ log** giữ log của Pi 4 và router để đọc lại sau khi Pi
    Script chuyển log container sang journald, tạo lại container, và chuyển tiếp log sang Pi 3.
 5. **Router:** nếu trang quản trị có mục "Remote syslog" thì trỏ về IP LAN của Pi 3, cổng 514 UDP.
 
-**Monitor** (Add New Monitor, khoảng kiểm tra 60 giây). Monitor MQTT dùng host là tên Pi 4 trong tailnet (`vega`), cổng 1883, user
+**Monitor** (Add New Monitor, khoảng kiểm tra 60 giây). Monitor MQTT dùng host `mqtt://` + Pi 4 trong tailnet (`mqtt://vega`: Uptime Kuma 2
+không lưu nếu thiếu `mqtt://`, và không báo lỗi), Retries 2, cổng 1883, user
 `watch` và mật khẩu `MQTT_WATCH_PASS` (Pi 4: `grep MQTT_WATCH_PASS ~/vega/infra/pi/.env`), topic `vega/system/health`, kiểu kiểm tra
 Keyword:
 
@@ -212,7 +213,8 @@ Keyword:
 | Internet | Ping | `1.1.1.1` | | Không |
 | PC | Ping | Tailscale IP của PC | | Không |
 
-Với monitor "Không", bỏ chọn thông báo Telegram trong phần Notifications của monitor đó.
+Với monitor "Không", bỏ chọn thông báo Telegram trong phần Notifications của monitor đó. Làm xong monitor MQTT đầu tiên, dùng **Clone** cho bốn
+cái còn lại: bản sao giữ mật khẩu, chỉ đổi tên và Keyword.
 
 Kiểm tra: trên Pi 4 chạy `cd ~/vega/infra/pi && sudo docker compose stop vega-voice`. Trong 3 phút monitor `vega-voice` phải đỏ và Telegram
 nhận tin; `sudo docker compose start vega-voice` thì xanh lại. Log của Pi 4: `sudo tail -f /var/log/remote/<tên Pi 4>.log` trên Pi 3. RAM:
