@@ -244,7 +244,9 @@ Không cần AI, không cần mạng (trừ tỷ giá):
 | `100 đô sang tiền Việt`, `1 triệu đồng bằng bao nhiêu đô`, `500k vnd to eur` | đổi tiền theo tỷ giá open.er-api.com (miễn phí, không cần khoá), giữ 6 giờ. Mất mạng thì dùng tỷ giá cũ và nói rõ giờ, chưa từng lấy được thì báo không có tỷ giá |
 
 AI cũng dùng được các việc này qua tool `list_add`, `list_show`, `list_done`, `run_scene`, `convert` (không tự đoán phép tính).
-Sửa `scenes.yaml` xong: `docker compose restart vega-brain`; cảnh viết sai bị bỏ qua và ghi log `[scenes]`. Pi cài trước bản này:
+Sửa cảnh dễ nhất trên trang quản trị › **Cảnh & luật**: Kiểm tra cho lỗi theo dòng và cảnh nào bật/tắt gì, Lưu dùng ngay không cần
+khởi động lại, lịch sử 20 bản (brief 0034). Sửa thẳng `scenes.yaml` trong repo thì `docker compose restart vega-brain` (file đó chỉ được
+dùng khi trang chưa lưu bản nào, hoặc sau "Về bản gốc của repo"); cảnh viết sai bị bỏ qua và ghi log `[scenes]`. Pi cài trước bản này:
 `git pull` rồi `docker compose up -d` (compose gắn thêm `scenes.yaml`). Quy tắc an toàn: `docs/security.md` mục 10c″.
 
 ### Camera: "Trên bàn có gì?" (M7)
@@ -275,7 +277,7 @@ chạy video thật từ camera, khung và nhãn tiếng Việt bám theo đồ 
 
 | Gõ hoặc mở | Kết quả |
 |---|---|
-| `/admin` (trên Pi; `/console` cũ tự chuyển tới), `http://localhost:5173/admin.html` (`npm run vega`) | **Trang quản trị** (Astryx, brief 0034; thay Console): Hôm nay (Pi, AI, thiết bị, lời nhắc, bạn ở nhà hay không, backup, đĩa, container), Thiết bị (bật/tắt), Cây & cửa (tưới, mở khoá, vân tay, có khách), Nhắc (huỷ), Trí nhớ (mục nhớ, thói quen, dạy đồ vật), Lệnh, Chi phí 30 ngày, Quyền truy cập. Dùng được trên điện thoại |
+| `/admin` (trên Pi; `/console` cũ tự chuyển tới), `http://localhost:5173/admin.html` (`npm run vega`) | **Trang quản trị** (Astryx, brief 0034; thay Console): Hôm nay (Pi, AI, thiết bị, lời nhắc, bạn ở nhà hay không, backup, đĩa, container), Thiết bị (bật/tắt), Cây & cửa (tưới, mở khoá, vân tay, có khách), Danh sách & nhắc (mua sắm, việc cần làm, nhắc, hẹn giờ, báo thức), Cảnh & luật (sửa `scenes.yaml` / `rules.yaml`, kiểm tra, lịch sử), Trí nhớ (mục nhớ, thói quen, dạy đồ vật), Lệnh, Chi phí 30 ngày, Quyền truy cập. Dùng được trên điện thoại |
 | `tôi đang ở đâu`, `điện thoại ở đâu`, `where am i` | màn **Locate**: bản đồ OpenStreetMap quanh điện thoại, độ chính xác, khoảng cách tới nhà. Câu trả lời không đọc toạ độ |
 | `/status` | thêm container, % đĩa trống, backup lần cuối, ở nhà hay vắng nhà |
 

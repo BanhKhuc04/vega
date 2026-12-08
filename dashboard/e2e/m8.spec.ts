@@ -106,7 +106,7 @@ test('0034 Admin: Today, devices (switch one), reminders (cancel one), commands,
   await expect(light).toBeChecked();
   await shot(page, 'admin/devices');
 
-  await nav(page, 'Nhắc');
+  await nav(page, 'Danh sách & nhắc');
   await row(page, 'gọi mẹ').getByRole('button', { name: 'Huỷ' }).click();
   await expect(toast(page, `Đã huỷ lời nhắc #${r.id}.`)).toBeVisible({ timeout: T(3000) });
   expect(brain.store.pendingReminders()).toEqual([]);
@@ -154,6 +154,71 @@ test('0034 Admin › Trí nhớ (M9): items with their level, make one private, 
   await expect(row(page, 'đèn vàng')).toBeVisible();
   expect(w.errors).toEqual([]);
   brain.store.clearMemory();
+});
+
+test('0034 Admin › Danh sách & nhắc: add an item and cross it off, add a timer; every change is a command', async ({ browser }) => {
+  const page = await context(browser);
+  const w = await watch(page);
+  await forwardApi(page);
+  await page.goto('/admin.html#lists');
+  await page.getByRole('textbox', { name: 'Thêm vào mua sắm' }).fill('sữa tươi');
+  await page.getByRole('textbox', { name: 'Thêm vào mua sắm' }).press('Enter');
+  await expect(row(page, 'sữa tươi')).toBeVisible({ timeout: T(3000) });
+  expect(brain.store.listItems('shop').map((i) => i.text)).toEqual(['sữa tươi']);
+  await page.getByRole('textbox', { name: 'Thêm vào việc cần làm' }).fill('gọi thợ');
+  await page.getByRole('button', { name: 'Thêm' }).nth(1).click();
+  await expect(row(page, 'gọi thợ')).toBeVisible({ timeout: T(3000) });
+  await page.getByRole('button', { name: 'Hẹn giờ', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Hẹn giờ: lúc nào, việc gì' }).fill('10 phút luộc trứng');
+  await page.getByRole('textbox', { name: 'Hẹn giờ: lúc nào, việc gì' }).press('Enter');
+  await expect(row(page, 'luộc trứng')).toBeVisible({ timeout: T(3000) });
+  await shot(page, 'admin/lists');
+  await row(page, 'sữa tươi').getByRole('button', { name: 'Đã mua' }).click();
+  await expect(row(page, 'sữa tươi')).toHaveCount(0, { timeout: T(3000) });
+  expect(brain.store.listItems('shop')).toEqual([]);
+  expect(brain.store.lastCommands(5).map((c) => c.text)).toContain('thêm sữa tươi vào danh sách mua sắm');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await noSidewaysScroll(page, 'lists');
+  expect(w.errors).toEqual([]);
+});
+
+test('0034 Admin › Cảnh & luật: a scene with an error is not saved; a good one is saved and runs at once, no restart; back to the repo file', async ({ browser }) => {
+  const page = await context(browser);
+  const w = await watch(page);
+  await forwardApi(page);
+  await page.goto('/admin.html#config');
+  const yaml = page.getByRole('textbox', { name: 'scenes.yaml' });
+  await expect(page.getByText('Đang dùng file của repo', { exact: false })).toBeVisible({ timeout: T(4000) });
+  const save = page.getByRole('button', { name: 'Lưu', exact: true });
+
+  await yaml.fill('- name: xem phim\n  then:\n    - { device: livingroom/light, on: maybe }\n');
+  await page.getByRole('button', { name: 'Kiểm tra' }).click();
+  await expect(page.getByText(/^Dòng 1: scene 1 "xem phim"/)).toBeVisible({ timeout: T(3000) });
+  await expect(save).toBeDisabled();
+
+  await yaml.fill('- name: xem phim\n  say: [movie night]\n  then:\n    - { device: livingroom/light, on: true }\n    - { device: garage/heater, on: true }\n');
+  await page.getByRole('button', { name: 'Kiểm tra' }).click();
+  await expect(row(page, 'xem phim')).toContainText('garage/heater: bật', { timeout: T(3000) });
+  await expect(row(page, 'xem phim')).toContainText('chưa có thiết bị');
+  await shot(page, 'admin/config');
+  await save.click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Lưu' }).click();
+  await expect(toast(page, 'Đã lưu scenes.yaml. VEGAS dùng bản mới ngay.')).toBeVisible({ timeout: T(3000) });
+  await expect(page.getByText('Đang dùng bản sửa trên trang', { exact: false })).toBeVisible({ timeout: T(3000) });
+
+  // the brain was not restarted: the new scene runs now and switches the relay
+  await row(page, 'xem phim').getByRole('button', { name: 'Chạy thử' }).click();
+  await expect.poll(() => last.get(deviceTopic('livingroom', 'light', 'state')) ?? '', { timeout: T(3000) }).toContain('"on":true');
+  await expect(row(page, 'đang dùng')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Về bản gốc của repo' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Khôi phục' }).click();
+  await expect(page.getByText('Đang dùng file của repo', { exact: false })).toBeVisible({ timeout: T(3000) });
+  await expect(row(page, 'về file của repo')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await noSidewaysScroll(page, 'config');
+  await shot(page, 'admin/config-phone');
+  expect(w.errors).toEqual([]);
 });
 
 test('0034 Admin: a wrong token shows how to fix it; the side menu becomes a drawer on a phone', async ({ browser }) => {

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -75,6 +76,17 @@ export function Spark({ s }: { s: Series }) {
         <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" />
       </svg>
     </span>
+  );
+}
+
+/** A few buttons, one pressed. Not SegmentedControl: that alone is 12 KB of the page's 450 KB budget (brief 0034 A3). */
+export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="admin-row" role="group" aria-label={label}>
+      {options.map(([v, text]) => (
+        <Button key={v} label={text} size="sm" variant={v === value ? 'primary' : 'secondary'} aria-pressed={v === value} onClick={() => onChange(v)} />
+      ))}
+    </div>
   );
 }
 

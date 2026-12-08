@@ -182,8 +182,9 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
 - **Trang quản trị** (`/admin`, brief 0034, thay Console) gọi `/api/*` của bộ não với `Authorization: Bearer <CONSOLE_TOKEN>` (so sánh
   thời gian cố định). Token nằm trong `/config.js` như mật khẩu MQTT `ui`: ai mở được trang (localhost, Tailscale) là dùng được trang
   quản trị. Chấp nhận được với một người dùng. Chi tiết: §10e.
-  API chỉ đọc SQLite; hai hành động (huỷ lời nhắc, bật/tắt thiết bị) đi qua cùng hàng đợi, bộ định tuyến và xác nhận như lệnh gõ trên
-  màn. Không có lệnh shell, tham số được kiểm kiểu và độ dài, thân request tối đa 4 KB.
+  API đọc SQLite; mọi hành động trên nhà đi qua cùng hàng đợi, bộ định tuyến và xác nhận như lệnh gõ trên màn. Thứ duy nhất nó ghi
+  thẳng là `scenes.yaml` / `rules.yaml` do chủ sửa (§10e). Không có lệnh shell, tham số được kiểm kiểu và độ dài, thân request tối đa
+  4 KB (riêng `/api/config/` 160 KB).
 - **Vị trí điện thoại** là dữ liệu nhạy cảm: chỉ giữ **điểm mới nhất** (một dòng trong SQLite), không lịch sử, không ghi toạ độ vào log
   hay câu trả lời, không gửi cho model AI (lệnh "tôi đang ở đâu" chạy cục bộ). Toạ độ chỉ hiện trên màn Locate. User MQTT `phone` chỉ ghi
   được `owntracks/vega/+`; kết nối đi qua Tailscale (WireGuard) nên không cần TLS riêng.
@@ -371,6 +372,9 @@ lén được đường truyền.
 | Hành động vẫn qua lệnh | Bật/tắt, tưới, mở khoá, vân tay, có khách, huỷ nhắc, đổi mức trí nhớ đều là `POST /api/command`: cùng bộ định tuyến, Confirm và kiểm tra như lệnh gõ trên màn. Mở khoá và `pc_power` vẫn chờ Confirm trên màn VEGAS | `dashboard/e2e/m19.spec.ts` |
 | Hỏi lại trước khi xoá | Xoá vân tay, xoá đồ vật đã dạy: hộp xác nhận (`AlertDialog`) | `dashboard/e2e/m27b.spec.ts` |
 | Văn bản chỉ là văn bản | React chèn mọi chữ từ mạng dạng text; không dùng `dangerouslySetInnerHTML` | |
+| Sửa cảnh, luật an toàn | `scenes.yaml`, `rules.yaml` sửa trên trang nằm trong SQLite (bảng `config_files`, giữ 20 bản, có trong backup); file của repo vẫn gắn chỉ đọc và là bản gốc. Kiểm bằng đúng `parseScenes` / `parseRules` của lúc khởi động, không chạy hành động nào; có lỗi thì `422`, không ghi; `base` (mã băm bản đang sửa) khác bản hiện tại thì `409`. Ghi xong nạp lại nóng, mọi quy tắc cũ vẫn giữ: luật không bật/tắt thiết bị rủi ro cao, cảnh không chạm khoá cửa, bơm, thiết bị rủi ro cao vẫn chờ Confirm. Lưu, khôi phục, về bản gốc đều hỏi lại. `devices.yaml` chỉ xem (nó đặt topic Zigbee) | `brain/tests/config-files.test.ts`, `dashboard/e2e/m8.spec.ts` |
+| Route ghi cấu hình | Chỉ nhận `content-type: application/json` (trình duyệt phải preflight, mà không có header CORS nào) và từ chối `Sec-Fetch-Site: cross-site` (B3); văn bản tối đa 64 KB. Không tool AI nào gọi được route này: chỉ HTTP có token (B6) | `brain/tests/config-files.test.ts` |
+| Danh sách, nhắc | Thêm, gạch, huỷ trên trang là lệnh thường (`thêm … vào danh sách mua sắm`, `hẹn giờ …`), như khi nói | `dashboard/e2e/m8.spec.ts` |
 
 ## 11. Việc còn lại
 

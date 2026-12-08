@@ -1,8 +1,9 @@
 /**
  * JSON API of the admin page (brief 0034; the Console of M8, brief 0013 B7–B9), on the brain's HTTP server next to
  * /voice/stt; nginx forwards /api/*.
- * Every route needs `Authorization: Bearer <CONSOLE_TOKEN>`. It reads SQLite and the registry; the only thing it writes is
- * a command, which goes through the same queue, router and checks as one typed on the screen. It never runs a shell.
+ * Every route needs `Authorization: Bearer <CONSOLE_TOKEN>`. It reads SQLite and the registry. It writes commands, which go
+ * through the same queue, router and checks as one typed on the screen, and the scenes and rules the owner edits (brief
+ * 0034 Y1–Y3, checked by the start-up parsers first). It never runs a shell.
  */
 import { HISTORY_METRICS } from './history';
 import { timingSafeEqual } from 'node:crypto';
@@ -21,6 +22,8 @@ import { SETS, deletePhotos, markUnclear, safeLabel, savePhoto, setCounts } from
 import type { TeachCheck, TeachStatus } from './vision';
 import type { VisionSetName } from './vision-set';
 import type { Store } from './store';
+import { MAX_CONFIG, checkConfig } from './config-files';
+import type { ConfigFiles, ConfigName } from './config-files';
 
 const MAX_BODY = 4096;
 
@@ -44,6 +47,8 @@ export interface ApiDeps {
     /** Brief 0029: the vision model's verdict on a teach photo (null: not asked). */
     check?(jpeg: Buffer, label: string): Promise<TeachCheck | null>;
   } | null;
+  /** Brief 0034 Y1–Y4: scenes.yaml and rules.yaml as edited on the page, devices.yaml to read; null = off. */
+  configFiles?: ConfigFiles | null;
   /** Runs a command as the owner (the Console's two actions: cancel a reminder, switch a device) and returns the answer. */
   command(text: string): Promise<{ id: string; answer: string }>;
   now?: () => number;
@@ -72,13 +77,13 @@ function intParam(q: URLSearchParams, name: string, def: number, min: number, ma
   return n >= min && n <= max ? n : null;
 }
 
-function readJson(req: IncomingMessage): Promise<unknown> {
+function readJson(req: IncomingMessage, max = MAX_BODY): Promise<unknown> {
   return new Promise((resolve) => {
     let size = 0;
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => {
       size += c.length;
-      if (size > MAX_BODY) {
+      if (size > max) {
         resolve(undefined);
         req.destroy();
       } else chunks.push(c);
@@ -102,6 +107,8 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
   const url = new URL(req.url ?? '/', 'http://x');
   const now = (d.now ?? Date.now)();
   const route = `${req.method} ${url.pathname}`;
+  const cm = /^\/api\/config\/(scenes|rules|devices)(?:\/(check|history|restore))?$/.exec(url.pathname);
+  if (cm) return configRoute(req, res, d, cm[1] as ConfigName, cm[2] ?? '');
   switch (route) {
     case 'GET /api/overview': {
       const day = dayOf(now);
@@ -165,7 +172,11 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       });
     }
     case 'GET /api/reminders':
+      // timers and alarms are reminders too (daily: 1 for an alarm every day)
       return json(res, 200, d.store.pendingReminders());
+    case 'GET /api/lists':
+      // brief 0034 S3: adding and crossing off go through `command`, like saying it
+      return json(res, 200, { shop: d.store.listItems('shop'), todo: d.store.listItems('todo') });
     case 'GET /api/habits':
       // M24: the habits the AI is told about; the owner removes a wrong one
       return json(res, 200, habits(d.store, d.registry, d.config.fingers, now));
@@ -271,4 +282,32 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
     default:
       return json(res, 404, { error: 'not found' });
   }
+}
+
+/** `/api/config/:name[/check|/history|/restore]` (brief 0034 Y1–Y4). */
+function configRoute(req: IncomingMessage, res: ServerResponse, d: ApiDeps, name: ConfigName, sub: string): void {
+  const cf = d.configFiles;
+  if (!cf) return json(res, 503, { error: 'off' });
+  if (req.method === 'GET' && !sub) return json(res, 200, cf.current(name));
+  if (name === 'devices') return json(res, 405, { error: 'devices.yaml is read-only here: it names the Zigbee topics' });
+  if (req.method === 'GET' && sub === 'history') return json(res, 200, cf.history(name));
+  if (!((req.method === 'POST' && (sub === 'check' || sub === 'restore')) || (req.method === 'PUT' && !sub))) return json(res, 404, { error: 'not found' });
+  // writes: JSON only (a browser must preflight it, and no CORS header is ever sent) and never from another site (B3)
+  if (!/^application\/json\b/.test(req.headers['content-type'] ?? '') || req.headers['sec-fetch-site'] === 'cross-site') return json(res, 403, { error: 'forbidden' });
+  // JSON escapes make the body longer than the text; the text itself is capped at MAX_CONFIG
+  return void readJson(req, 2.5 * MAX_CONFIG).then((body) => {
+    const b = (body ?? {}) as { text?: unknown; base?: unknown; to?: unknown };
+    if (sub === 'restore') {
+      const to = b.to === 'repo' ? 'repo' : Number.isInteger(b.to) ? (b.to as number) : null;
+      if (to === null) return json(res, 400, { error: 'to must be a version id or "repo"' });
+      return cf.restore(name, to) ? json(res, 200, cf.current(name)) : json(res, 404, { error: 'no such version' });
+    }
+    if (typeof b.text !== 'string') return json(res, 400, { error: 'text must be a string' });
+    if (sub === 'check') return json(res, 200, checkConfig(name, b.text, d.registry));
+    if (typeof b.base !== 'string') return json(res, 400, { error: 'base must be the hash of the text you edited' });
+    const r = cf.save(name, b.text, b.base);
+    if (r.status === 409) return json(res, 409, { error: 'changed since you opened it', current: cf.current(name) });
+    if (r.status === 422) return json(res, 422, { error: 'invalid', check: r.check });
+    json(res, 200, { ...cf.current(name), check: r.check });
+  });
 }

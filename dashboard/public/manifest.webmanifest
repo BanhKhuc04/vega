@@ -13,5 +13,5 @@
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
-  "shortcuts": [{ "name": "Console", "url": "/console", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }]
+  "shortcuts": [{ "name": "Quản trị", "url": "/admin", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }]
 }

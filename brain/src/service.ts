@@ -28,6 +28,7 @@ import { Presence, presenceSources } from './presence';
 import { Registry, label } from './registry';
 import { Rules, parseRules } from './rules';
 import { parseScenes } from './scenes';
+import { ConfigFiles } from './config-files';
 import { Store } from './store';
 import { Suggester } from './suggest';
 import { TelegramApi, TelegramBot } from './telegram';
@@ -118,25 +119,36 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   });
   const locator = new Locator({ store, home: cfg.home, homeRegions: cfg.homeRegions, presence: () => presence.check(), log, ...(opts.now && { now: opts.now }) });
   const dbDir = cfg.dbPath === ':memory:' ? '.' : dirname(resolve(cfg.dbPath));
-  /** A YAML file of the owner's (M2): its parse errors are logged, the good entries still load. */
-  const readYaml = <T>(path: string, what: string, parseText: (text: string) => T & { errors: string[] }): T => {
-    let text = '';
-    try {
-      text = readFileSync(path, 'utf8');
-    } catch (e) {
-      log(`[${what}] cannot read ${path}: ${(e as Error).message}`);
-    }
+  /** A YAML file of the owner's (M2), or the version saved on the admin page (brief 0034 Y1): parse errors are logged, the good entries still load. */
+  const readYaml = <T>(path: string | null, what: string, parseText: (text: string) => T & { errors: string[] }, page: string | null = null): T => {
+    let text = page ?? '';
+    if (page === null && path)
+      try {
+        text = readFileSync(path, 'utf8');
+      } catch (e) {
+        log(`[${what}] cannot read ${path}: ${(e as Error).message}`);
+      }
     const r = parseText(text);
-    for (const e of r.errors) log(`[${what}] ${path}: ${e}`);
+    for (const e of r.errors) log(`[${what}] ${page !== null ? 'admin page' : path}: ${e}`);
     return r;
   };
-  const created = store.rulesYaml().flatMap((y) => parseRules(y).rules);
-  const rules = new Rules([...(cfg.rulesFile ? readYaml(cfg.rulesFile, 'rules', parseRules).rules : []), ...created], { registry, setDevice: (room, id, on) => bus.setDevice(room, id, on), log, now });
+  const createdRules = () => store.rulesYaml().flatMap((y) => parseRules(y).rules);
+  const created = createdRules();
+  const rules = new Rules([...readYaml(cfg.rulesFile, 'rules', parseRules, store.configFile('rules')?.text ?? null).rules, ...created], { registry, setDevice: (room, id, on) => bus.setDevice(room, id, on), log, now });
   const zigbee = cfg.devicesFile
     ? new Zigbee({ devices: readYaml(cfg.devicesFile, 'zigbee', parseBook).devices, publish: (topic, payload, retain) => client.publish(topic, payload, { retain }), onEvent: (key, field, value) => rules.feed(key, field, value), log, ...(opts.now && { now: opts.now }) })
     : null;
   if (rules.rules.length) log(`[rules] ${rules.rules.length} rules (${created.length} created from suggestions)`);
-  const scenes = cfg.scenesFile ? readYaml(cfg.scenesFile, 'scenes', parseScenes).scenes : [];
+  const scenes = readYaml(cfg.scenesFile, 'scenes', parseScenes, store.configFile('scenes')?.text ?? null).scenes;
+  const configFiles = new ConfigFiles({
+    store,
+    registry,
+    files: { scenes: cfg.scenesFile, rules: cfg.rulesFile, devices: cfg.devicesFile },
+    // hot reload: the agent and the rules keep these arrays, so they are refilled in place
+    apply: (name, text) => (name === 'scenes' ? void scenes.splice(0, scenes.length, ...parseScenes(text).scenes) : rules.replace([...parseRules(text).rules, ...createdRules()])),
+    log,
+    now,
+  });
   if (scenes.length) log(`[scenes] ${scenes.map((s) => s.name).join(', ')}`);
   const anomalies = new Anomalies({ notify: (s, label) => assistant!.notify(s, label), log, now });
   /** A device topic: Zigbee commands go out, states feed the registry, the rules, presence and the anomaly watch. */
@@ -199,7 +211,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
           teach: async () => (await vision.camera.teach?.()) ?? null,
           check: (jpeg: Buffer, label: string) => agent.checkTeachPhoto(jpeg, label),
         };
-  const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
+  const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, configFiles, command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
   const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), frames: vision.frames, api, ...(opts.now && { now: opts.now }) }) : null;
   // plugged / unplugged, for the CAM OFF chip (D9)
   let camPresent: boolean | null = null;

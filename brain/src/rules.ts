@@ -74,8 +74,8 @@ export interface RulesDeps {
 export class Rules {
   private readonly last = new Map<string, string | boolean>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
-  /** Day on which each `at` rule last fired, so it fires once even when ticks come closer than a minute. */
-  private readonly fired = new Map<Rule, string>();
+  /** Day on which each `at` rule last fired, so it fires once even when ticks come closer than a minute (or the rules are replaced). */
+  private readonly fired = new Map<string, string>();
 
   constructor(
     readonly rules: Rule[],
@@ -101,10 +101,16 @@ export class Rules {
     const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     const day = d.toDateString();
     for (const r of this.rules) {
-      if (r.when.at !== hhmm || this.fired.get(r) === day) continue;
-      this.fired.set(r, day);
+      const k = `${r.name} ${r.when.at}`;
+      if (r.when.at !== hhmm || this.fired.get(k) === day) continue;
+      this.fired.set(k, day);
       this.run(r);
     }
+  }
+
+  /** New rules in place of the old ones (brief 0034: saved on the admin page); `for_min` timers already running keep going. */
+  replace(next: Rule[]): void {
+    this.rules.splice(0, this.rules.length, ...next);
   }
 
   private run(r: Rule): void {
