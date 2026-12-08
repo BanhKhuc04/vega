@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_PI, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
+import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_PC_OPEN_RESULT, SYSTEM_PI, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
 import { Agent, withAliases } from './agent';
 import { chat as httpChat } from './llm';
 import { Lessons } from './lessons';
@@ -27,6 +27,7 @@ import { piStatsReader } from './pistats';
 import { Presence, presenceSources } from './presence';
 import { Registry, label } from './registry';
 import { Rules, parseRules } from './rules';
+import { parseScenes } from './scenes';
 import { Store } from './store';
 import { Suggester } from './suggest';
 import { voiceServer } from './voice';
@@ -132,6 +133,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     ? new Zigbee({ devices: readYaml(cfg.devicesFile, 'zigbee', parseBook).devices, publish: (topic, payload, retain) => client.publish(topic, payload, { retain }), onEvent: (key, field, value) => rules.feed(key, field, value), log, ...(opts.now && { now: opts.now }) })
     : null;
   if (rules.rules.length) log(`[rules] ${rules.rules.length} rules (${created.length} created from suggestions)`);
+  const scenes = cfg.scenesFile ? readYaml(cfg.scenesFile, 'scenes', parseScenes).scenes : [];
+  if (scenes.length) log(`[scenes] ${scenes.map((s) => s.name).join(', ')}`);
   const anomalies = new Anomalies({ notify: (s, label) => assistant!.notify(s, label), log, now });
   /** A device topic: Zigbee commands go out, states feed the registry, the rules, presence and the anomaly watch. */
   const onDevice = (topic: string, payload: string) => {
@@ -164,7 +167,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const vision = { camera: cam.sim ? fileCamera(fileURLToPath(SAMPLE_PHOTO)) : httpCamera(cam.device, cam.url), frames: new FrameCache(120_000, opts.now) };
   const memory = new Memory(store, opts.now ?? Date.now);
   const lessons = new Lessons({ store, memory, config: cfg, chat: withAliases(opts.chat ?? httpChat, () => memory.aliases()), log, now }); // M25
-  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, mood, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
+  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, mood, scenes, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
   const suggester = new Suggester({ store, registry, route: (text) => routeLocal(text, registry, { defaultRoom: cfg.defaultRoom }), notify: (s, label) => assistant!.notify(s, label), addRule: (r) => rules.rules.push(r), atHome: () => presence.home, lang: cfg.lang, log, now });
   /** One owner command: the answer to a rule suggestion card (M16), else the agent. Resolves with that answer, or null. */
   const handle = async (cmd: Command): Promise<string | null> => {
@@ -286,6 +289,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       return log(`[esp] ${u.room}/${u.deviceId} ${u.event}${u.by ? ` by ${u.by}` : ''}`);
     }
     if (topic === SYSTEM_SOUND) return ear.onSound(payload.toString());
+    if (topic === SYSTEM_PC_OPEN_RESULT) return agent.pcOpenResult(payload.toString(), packet.retain);
     if (topic.startsWith('zigbee2mqtt/')) return zigbee?.onMessage(topic, payload.toString(), packet.retain);
     if (topic !== SYSTEM_COMMAND) return onDevice(topic, payload.toString());
     let raw: unknown;

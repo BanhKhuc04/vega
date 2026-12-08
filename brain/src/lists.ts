@@ -1,0 +1,119 @@
+/**
+ * Shopping list and to-do list: kept in SQLite on the Pi, read and changed by local commands (no AI) or by the AI's
+ * list tools. An item is deleted once it is bought or done.
+ */
+import { L } from './assistant';
+import type { Lang } from './assistant';
+import type { ListItem, ListName, Store } from './store';
+import { clip, fold } from './text';
+import type { ToolCall } from './tools';
+
+export const LIST_NAMES = ['shop', 'todo'] as const;
+const MAX_ITEMS = 50;
+
+const SHOP = String.raw`(?:danh sách|list)\s+(?:mua sắm|mua hàng|đi chợ|mua đồ|mua)`;
+const SHOP_EN = String.raw`(?:the\s+|my\s+)?(?:shopping|grocery)(?:\s+list)?`;
+const TODO = String.raw`(?:danh sách\s+)?(?:việc cần làm|việc phải làm)`;
+const TODO_EN = String.raw`(?:the\s+|my\s+)?(?:to-?do|task)(?:\s+list)?`;
+const re = (s: string) => new RegExp(`^(?:${s})$`, 'iu');
+/** [pattern, list, what the first group holds] */
+const FORMS: [RegExp, ListName, 'add' | 'show' | 'done' | 'n'][] = [
+  [re(String.raw`(?:thêm|ghi|cho)\s+(.+?)\s+vào\s+${SHOP}`), 'shop', 'add'],
+  [re(String.raw`add\s+(.+?)\s+to\s+${SHOP_EN}`), 'shop', 'add'],
+  [re(String.raw`(?:xem\s+|đọc\s+)?${SHOP}(?:\s+(?:có gì|gồm những gì|của tôi))?\s*\??`), 'shop', 'show'],
+  [re(String.raw`(?:cần|phải)\s+mua\s+(?:những\s+)?gì(?:\s+(?:nhỉ|vậy|không))?\s*\??`), 'shop', 'show'],
+  [re(String.raw`(?:(?:show|read)\s+(?:me\s+)?)?${SHOP_EN}|what(?:'s| is) on ${SHOP_EN}\s*\??|what do i need to buy\s*\??`), 'shop', 'show'],
+  [re(String.raw`(?:đã mua|mua)\s+(.+?)\s+rồi|đã mua\s+(.+?)`), 'shop', 'done'],
+  [re(String.raw`(?:xoá|xóa|bỏ|gạch)\s+(.+?)\s+(?:ra\s+)?khỏi\s+${SHOP}`), 'shop', 'done'],
+  [re(String.raw`(?:i\s+)?bought\s+(.+?)|remove\s+(.+?)\s+from\s+${SHOP_EN}`), 'shop', 'done'],
+  [re(String.raw`(?:thêm|ghi)\s+việc(?:\s+cần làm)?\s*:?\s+(.+?)`), 'todo', 'add'],
+  [re(String.raw`(?:thêm|ghi)\s+(.+?)\s+vào\s+${TODO}`), 'todo', 'add'],
+  [re(String.raw`add\s+(?:a\s+)?(?:task|to-?do)\s*:?\s+(.+?)|add\s+(.+?)\s+to\s+${TODO_EN}`), 'todo', 'add'],
+  [re(String.raw`(?:xem\s+|đọc\s+)?${TODO}(?:\s+(?:của tôi|hôm nay))?\s*\??|(?:còn|có)\s+việc\s+gì(?:\s+cần làm)?(?:\s+không)?\s*\??`), 'todo', 'show'],
+  [re(String.raw`(?:(?:show|read)\s+(?:me\s+)?)?${TODO_EN}|(?:my\s+)?tasks\s*\??`), 'todo', 'show'],
+  [re(String.raw`(?:xong|đã xong|làm xong|hoàn thành|xoá|xóa|bỏ)\s+việc\s+(?:số\s+)?#?(\d{1,3})(?:\s+rồi)?|(?:done|finished|completed?|remove|delete)\s+(?:task|to-?do)\s+(?:number\s+)?#?(\d{1,3})`), 'todo', 'n'],
+  [re(String.raw`(?:xong|đã xong|làm xong|hoàn thành)\s+(?!rồi$)(?:việc\s+)?(.+?)(?:\s+rồi)?|(?:xoá|xóa|bỏ)\s+việc\s+(.+?)|(?:done with|finished|completed)\s+(?:task\s+)?(.+?)`), 'todo', 'done'],
+];
+/** "xoá sữa", "remove milk": only when an item of a list is called exactly that. */
+const REMOVE = /^(?:xoá|xóa|bỏ|gạch|remove|delete)\s+(.+)$/iu;
+
+/** "sữa, trứng và bánh mì" -> three items. */
+const split = (s: string) => s.split(/\s*(?:,|;|\s+và\s+|\s+and\s+)\s*/iu).map((x) => x.replace(/^(?:thêm|more|some)\s+/iu, '').trim()).filter((x) => x.length > 0);
+
+export class Lists {
+  constructor(
+    private readonly store: Store,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  /** A list command of the owner, read before the device router. null = not one. */
+  parse(text: string): ToolCall | null {
+    const t = text.trim().replace(/^(?:vegas? ơi|hey vegas?|vegas?)[,\s]+/iu, '').replace(/[.!]+$/, '').trim();
+    for (const [r, list, what] of FORMS) {
+      const m = r.exec(t);
+      if (!m) continue;
+      const g = m.slice(1).find((x) => x !== undefined)?.trim();
+      if (what === 'show') return { name: 'list_show', args: { list } };
+      if (!g) return null;
+      if (what === 'add') return { name: 'list_add', args: { list, items: split(g).map((x) => clip(x, 100)).slice(0, 20) } };
+      if (what === 'n') return { name: 'list_done', args: { list, n: Number(g) } };
+      return { name: 'list_done', args: { list, item: clip(g, 100) } };
+    }
+    const m = REMOVE.exec(t);
+    if (m) {
+      const q = fold(m[1]!);
+      for (const list of LIST_NAMES) if (this.store.listItems(list).some((i) => fold(i.text) === q)) return { name: 'list_done', args: { list, item: clip(m[1]!, 100) } };
+    }
+    return null;
+  }
+
+  add(list: ListName, items: string[], lang: Lang): { ok: boolean; text: string } {
+    const have = this.store.listItems(list);
+    const known = new Set(have.map((i) => fold(i.text)));
+    const added: string[] = [];
+    for (const it of items) {
+      const f = fold(it);
+      if (!f || known.has(f) || have.length + added.length >= MAX_ITEMS) continue;
+      known.add(f);
+      added.push(it);
+      this.store.addListItem(list, it, this.now());
+    }
+    const n = have.length + added.length;
+    if (!added.length) return { ok: false, text: L(lang, `Đã có trong ${NAME[list].vi} rồi (${count(list, n, lang)}).`, `Already on the ${NAME[list].en} (${count(list, n, lang)}).`) };
+    return { ok: true, text: L(lang, `Đã thêm ${added.join(', ')} vào ${NAME[list].vi} (${count(list, n, lang)}).`, `Added ${added.join(', ')} to the ${NAME[list].en} (${count(list, n, lang)}).`) };
+  }
+
+  show(list: ListName, lang: Lang): string {
+    const items = this.store.listItems(list);
+    if (!items.length) return list === 'shop' ? L(lang, 'Danh sách mua sắm đang trống.', 'The shopping list is empty.') : L(lang, 'Không còn việc nào cần làm.', 'Nothing left to do.');
+    const lines = items.map((i, n) => `${n + 1}. ${clip(i.text, 80)}`).join(' · ');
+    return clip(L(lang, `${cap(NAME[list].vi)} (${items.length}): ${lines}`, `${cap(NAME[list].en)} (${items.length}): ${lines}`), 2000);
+  }
+
+  /** Bought or done: by its number as `show` lists it, or by its words. */
+  done(list: ListName, target: { n?: number; item?: string }, lang: Lang): { ok: boolean; text: string } {
+    const items = this.store.listItems(list);
+    const hit = target.n !== undefined ? items[target.n - 1] : target.item ? find(items, target.item) : undefined;
+    if (!hit) {
+      const what = target.n !== undefined ? `#${target.n}` : `"${clip(target.item ?? '', 60)}"`;
+      return { ok: false, text: L(lang, `Không thấy ${what} trong ${NAME[list].vi}.`, `No ${what} on the ${NAME[list].en}.`) };
+    }
+    this.store.deleteListItem(hit.id);
+    const left = count(list, items.length - 1, lang);
+    return list === 'shop'
+      ? { ok: true, text: L(lang, `Đã gạch ${hit.text} khỏi danh sách mua. Còn ${left}.`, `Crossed ${hit.text} off the shopping list. ${cap(left)} left.`) }
+      : { ok: true, text: L(lang, `Xong việc: ${hit.text}. Còn ${left}.`, `Done: ${hit.text}. ${cap(left)} left.`) };
+  }
+}
+
+const NAME: Record<ListName, { vi: string; en: string }> = { shop: { vi: 'danh sách mua sắm', en: 'shopping list' }, todo: { vi: 'việc cần làm', en: 'to-do list' } };
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const count = (list: ListName, n: number, lang: Lang) =>
+  list === 'shop' ? L(lang, `${n} món`, `${n} item${n === 1 ? '' : 's'}`) : L(lang, `${n} việc`, `${n} task${n === 1 ? '' : 's'}`);
+
+/** Same words first, then an item holding the words or held by them ("sữa" finds "sữa tươi"). */
+function find(items: ListItem[], query: string): ListItem | undefined {
+  const q = fold(query);
+  const has = (a: string, b: string) => ` ${a} `.includes(` ${b} `);
+  return items.find((i) => fold(i.text) === q) ?? items.find((i) => has(fold(i.text), q) || has(q, fold(i.text)));
+}

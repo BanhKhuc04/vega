@@ -17,12 +17,16 @@ import type { ChatMessage, ChatOptions, ChatRequest, ChatResponse } from './llm'
 import { clockText, helpText, routeLocal } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
+import { Lists } from './lists';
+import { sceneCommand } from './scenes';
+import type { Scene } from './scenes';
+import { Fx, convert, parseConvert } from './convert';
 import { feelingsQuestion } from './mood';
 import type { Mood } from './mood';
 import type { Aliases, Memory } from './memory';
 import { PENDING, espTool } from './esp';
 import { noPagesWhy, research } from './research';
-import { SearchError, WebSearch, hostOf } from './search';
+import { SearchError, WebSearch, hostOf, youtubeVideo } from './search';
 import type { SearchHit } from './search';
 import { parseAlarm, parseEvent, parseReminder, parseTimer } from './remind';
 import { HISTORY_FIELDS, summarize } from './history';
@@ -32,8 +36,8 @@ import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
 import { clip, fold, wrapExternal } from './text';
-import { youtubeId } from '@vega/contract';
-import type { SourceRef } from '@vega/contract';
+import { pcOpenResult, youtubeId } from '@vega/contract';
+import type { MediaKey, PcApp, PcOpenError, PcOpenResult, SourceRef } from '@vega/contract';
 import { NO_HISTORY, PHYSICAL, WRITE, chipLabel, knownSite, parseToolCall, toolSpecs } from './tools';
 import type { ToolCall, ToolName } from './tools';
 import { parseSeen, parseTeachCheck, teachCheckMessages, visionMessages } from './vision';
@@ -57,7 +61,7 @@ export interface Command {
   speaker?: 'owner' | 'unknown';
 }
 /** What a voice that is not the owner's may ask (M12, brief 0023): readings only, nothing private, nothing that acts. */
-const GUEST_TOOLS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather', 'clock']);
+const GUEST_TOOLS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather', 'clock', 'convert']);
 export type Path = 'local' | 'llm' | 'no_llm' | 'offline' | 'error' | 'budget' | 'rejected' | 'confirm' | 'confirmed' | 'cancelled';
 export interface Outcome {
   answer: string;
@@ -127,6 +131,10 @@ export interface AgentDeps {
   atHome?: () => boolean | null;
   /** The simulated mood (M26). */
   mood?: Mood | null;
+  /** The owner's own scenes, from SCENES_FILE. */
+  scenes?: Scene[];
+  /** Exchange rates for `convert` (tests give one with a fake fetch). */
+  fx?: Fx;
   chat?: ChatFn;
   now?: () => number;
   log?: (msg: string) => void;
@@ -135,6 +143,15 @@ export interface AgentDeps {
 const MAX_TURNS = 6;
 /** M25: a switch that has not reported its new state by then is announced as not responding. */
 const VERIFY_MS = 5000;
+/** Brief 0031: how long the brain waits for pc-agent to say it opened an app, a page or pressed a key. */
+const PC_REPLY_MS = 3000;
+/** Why pc-agent did not open `x` (contract v17: a fixed word, never text from the PC). */
+const PC_WHY: Record<PcOpenError, (x: string) => [string, string]> = {
+  not_installed: (x) => [`Máy tính chưa cài ${x}.`, `${x} is not installed on the PC.`],
+  failed: (x) => [`Máy tính không mở được ${x}.`, `The PC could not open ${x}.`],
+  stale: () => ['Máy tính bỏ lệnh vì đồng hồ lệch quá 30 giây so với bộ não.', "The PC dropped the order: its clock is more than 30 s off the brain's."],
+  invalid: () => ['Máy tính từ chối lệnh (không hợp lệ).', 'The PC refused the order (invalid).'],
+};
 /** After the cloud was unreachable while the PC was on, the PC answers straight away for this long (M15, L6). */
 const CLOUD_DOWN_MS = 60_000;
 /** The conversation (M9, T7): 6 turns, in RAM only, gone after 10 minutes of silence. */
@@ -228,9 +245,14 @@ export class Agent {
   private readonly limiter: RateLimiter;
   private pending: { calls: ToolCall[]; expires: number } | null = null;
   private readonly search: WebSearch | null;
+  private readonly lists: Lists;
+  private readonly fx: Fx;
   /** The PC model (M15), when LLM_LOCAL is set. */
   private readonly pc: Reachability | null;
   private cloudDownUntil = 0;
+  /** pc_open orders waiting for pc-agent's answer (brief 0031), by id. */
+  private readonly pcWaits = new Map<string, (r: PcOpenResult) => void>();
+  private pcSeq = 0;
   /** The conversation so far (T7): turns for the AI, and the devices and room just talked about, for "nó", "phòng đó". */
   private convo: { turns: { user: string; answer: string }[]; devices: string[]; room: string | null; at: number; suggested: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
   constructor(private readonly deps: AgentDeps) {
@@ -239,7 +261,43 @@ export class Agent {
     this.now = deps.now ?? Date.now;
     this.limiter = new RateLimiter(deps.config.ratePerMin);
     this.search = deps.config.search ? new WebSearch(deps.config.search, deps.store, this.now) : null;
+    this.lists = new Lists(deps.store, this.now);
+    this.fx = deps.fx ?? new Fx(fetch, this.now);
     this.pc = deps.config.localAi ? new Reachability(deps.config.providers[deps.config.localAi]!, this.now) : null;
+  }
+
+  /** pc-agent's answer on `vega/system/pc_open/result` (contract v17); anything not awaited or invalid is dropped. */
+  pcOpenResult(payload: string, retained = false): void {
+    let r;
+    try {
+      r = pcOpenResult.safeParse(JSON.parse(payload));
+    } catch {
+      return;
+    }
+    if (r.success && !retained) this.pcWaits.get(r.data.id)?.(r.data);
+  }
+
+  /** Sends one order to pc-agent and waits up to PC_REPLY_MS for its answer: null when the PC does not answer. */
+  private pcSend(what: { app: PcApp } | { url: string } | { key: MediaKey }, run: Run): Promise<PcOpenResult | null> {
+    const id = `${run.cmdId.replace(/[^\w.-]/g, '_').slice(0, 50)}.${++this.pcSeq}`;
+    return new Promise((resolve) => {
+      const end = (r: PcOpenResult | null) => (clearTimeout(timer), this.pcWaits.delete(id), resolve(r));
+      const timer = setTimeout(() => end(null), PC_REPLY_MS);
+      this.pcWaits.set(id, end);
+      this.deps.bus.pcOpen(what, id);
+    });
+  }
+
+  /** The owner's answer once pc-agent replied (or not) to an order about `name`. */
+  private async pcDo(what: { app: PcApp } | { url: string } | { key: MediaKey }, name: string, done: [string, string], run: Run): Promise<ToolResult> {
+    const r = await this.pcSend(what, run);
+    if (!r) {
+      this.log(`[open] no answer from pc-agent in ${PC_REPLY_MS / 1000} s`);
+      return { ok: true, text: L(run.lang, `Đã gửi lệnh nhưng máy tính chưa trả lời (có thể đang tắt hoặc chưa chạy pc-agent).`, 'Sent, but the PC has not answered (it may be off, or pc-agent is not running).') };
+    }
+    if (r.ok) return { ok: true, text: L(run.lang, ...done) };
+    this.log(`[open] pc-agent could not open ${name}: ${r.error ?? 'no reason'}`);
+    return { ok: false, text: L(run.lang, ...PC_WHY[r.error ?? 'failed'](name)) };
   }
 
   async handle(cmd: Command): Promise<Outcome> {
@@ -282,7 +340,10 @@ export class Agent {
     const query = run.trusted ? searchQuery(cmd.text) : null;
     if (query) return done(await this.runSearch(query, cmd, run));
     const mem = run.trusted && this.deps.memory ? parseMemoryCommand(cmd.text) : null;
-    let local = !run.trusted && !run.guest ? null : mem ? [mem] : routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    // lists and the owner's scenes, then a conversion (a guest may ask one): all local, before the device router
+    const mine = run.trusted ? (mem ?? this.lists.parse(cmd.text) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
+    const own = mine ?? (run.trusted || run.guest ? parseConvert(cmd.text) : null);
+    let local = !run.trusted && !run.guest ? null : own ? [own] : routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     if (!local && run.trusted && this.deps.assistant) {
       // "nhắc tôi 3 giờ chiều gọi mẹ": common forms need no AI; the rest goes to the LLM's add_reminder tool
       // "hẹn giờ 10 phút", "báo thức 6 giờ sáng mỗi ngày": a timer or an alarm is a reminder too
@@ -442,7 +503,7 @@ export class Agent {
     const personal = a ? { google: !!config.google, weather: !!config.weather } : undefined;
     // with outside content in play, physical tools are not even offered (recomputed: a tool result can taint the run)
     const tools = () =>
-      toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: !!this.search && !run.searched, camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
+      toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: !!this.search && !run.searched, scenes: this.deps.scenes?.map((s) => s.name), music: !!config.youtube || (!!this.search && !run.searched), camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
         (t) => !run.guest || GUEST_TOOLS.has(t.function.name as ToolName),
       );
     // the date and time, so the LLM can turn "Friday at 5" into a reminder time
@@ -516,7 +577,7 @@ export class Agent {
       if (plan && tcs.length > 1) this.think(chips, plan); // M25: the plan on the Think screen
       lastTexts = [];
       for (const tc of tcs) {
-        const parsed = parseToolCall(tc.function.name, tc.function.arguments, registry, ciRepos);
+        const parsed = parseToolCall(tc.function.name, tc.function.arguments, registry, ciRepos, this.deps.scenes?.map((s) => s.name));
         let result: ToolResult;
         if (parsed.ok) {
           calls.push(parsed.call);
@@ -577,6 +638,7 @@ export class Agent {
     }
     if (WRITE.has(c.name)) return this.write(c, run);
     if (c.name === 'open' || c.name === 'play_music' || c.name === 'media') return this.openPlay(c, run);
+    if (c.name === 'convert') return convert(c.args, this.fx, run.lang);
     if (c.name === 'look') return c.args.live ? this.watch(run) : this.look(c.args.question, run);
     if (c.name === 'web_search') {
       if (!this.search) return { ok: false, text: 'Web search is not set up.' };
@@ -732,38 +794,45 @@ export class Agent {
    * is found by the brain on youtube.com and only its video id reaches the screen. Its title is outside content.
    */
   private async openPlay(c: Extract<ToolCall, { name: 'open' | 'play_music' | 'media' }>, run: Run): Promise<ToolResult> {
-    const { bus } = this.deps;
     switch (c.name) {
       case 'open': {
         if ('app' in c.args) {
-          bus.pcOpen({ app: c.args.app });
-          return { ok: true, text: L(run.lang, `Đã gửi lệnh mở ${c.args.app} trên máy tính.`, `Asked the PC to open ${c.args.app}.`) };
+          const name = c.args.app[0]!.toUpperCase() + c.args.app.slice(1);
+          return this.pcDo({ app: c.args.app }, name, [`Đã mở ${name} trên máy tính.`, `Opened ${name} on the PC.`], run);
         }
         if (!run.confirmed && !knownSite(c.args.url)) {
           run.pending.push(c);
           return { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } };
         }
-        bus.pcOpen({ url: c.args.url });
         const host = hostOf(c.args.url);
-        return { ok: true, text: L(run.lang, `Đã mở ${host} trên máy tính.`, `Opened ${host} on the PC.`) };
+        return this.pcDo({ url: c.args.url }, host, [`Đã mở ${host} trên máy tính.`, `Opened ${host} on the PC.`], run);
       }
       case 'media':
         if (c.args.key === 'stop') {
           run.screen = { scene: 'media', ttl: 1, data: {} }; // a media scene without a video stops the player on every screen
           return { ok: true, text: L(run.lang, 'Đã dừng nhạc.', 'Music stopped.') };
         }
-        bus.pcOpen({ key: c.args.key });
-        return { ok: true, text: L(run.lang, 'Đã bấm phím trên máy tính.', 'Pressed the key on the PC.') };
+        return this.pcDo({ key: c.args.key }, c.args.key, ['Đã bấm phím trên máy tính.', 'Pressed the key on the PC.'], run);
       case 'play_music': {
-        if (!this.search) return { ok: false, text: L(run.lang, 'Chưa bật tìm web nên chưa tìm được bài: thêm TAVILY_API_KEY vào .env (README, mục M6).', 'Web search is not set up, so no song can be found: add TAVILY_API_KEY to .env (README, section M6).') };
-        if (run.searched) return { ok: false, text: 'Only one web search per question.' };
-        run.searched = true;
-        let video: { id: string; title: string } | undefined;
-        try {
-          const hits = await this.search.search(`${c.args.query} youtube`, run.cmdId, 5, ['youtube.com']);
-          video = hits.map((h) => ({ id: youtubeId(h.url), title: h.title })).find((v): v is { id: string; title: string } => v.id !== null);
-        } catch (e) {
-          return { ok: false, text: L(run.lang, `Không tìm được bài (${(e as Error).message}).`, `Could not search for the song (${(e as Error).message}).`) };
+        const yt = this.deps.config.youtube;
+        let video: { id: string; title: string } | null | undefined;
+        if (yt) {
+          try {
+            video = await youtubeVideo(yt, c.args.query);
+          } catch (e) {
+            this.log(`[music] ${(e as Error).message}${this.search ? ': trying the web search' : ''}`);
+          }
+        }
+        if (!video) {
+          if (!this.search) return { ok: false, text: L(run.lang, yt ? 'Không tìm được bài trên YouTube lúc này, thử lại sau nhé.' : 'Chưa tìm được bài: thêm YOUTUBE_API_KEY (hoặc TAVILY_API_KEY) vào .env (README, mục mở app và nhạc).', yt ? 'Could not find the song on YouTube right now, try again later.' : 'No song can be found: add YOUTUBE_API_KEY (or TAVILY_API_KEY) to .env (README, open and play).') };
+          if (run.searched) return { ok: false, text: 'Only one web search per question.' };
+          run.searched = true;
+          try {
+            const hits = await this.search.search(`${c.args.query} youtube`, run.cmdId, 5, ['youtube.com']);
+            video = hits.map((h) => ({ id: youtubeId(h.url), title: h.title })).find((v): v is { id: string; title: string } => v.id !== null);
+          } catch (e) {
+            return { ok: false, text: L(run.lang, `Không tìm được bài (${(e as Error).message}).`, `Could not search for the song (${(e as Error).message}).`) };
+          }
         }
         if (!video) return { ok: false, text: L(run.lang, `Không thấy "${clip(c.args.query, 60)}" trên YouTube, thử tên khác nhé.`, `No "${clip(c.args.query, 60)}" on YouTube, try another name.`) };
         const title = clip(video.title.replace(/\s*-\s*YouTube$/, ''), 120);
@@ -803,7 +872,7 @@ export class Agent {
         return { ok: true, text: clockText(c.args.what, this.now(), run.lang) };
       case 'help': {
         const d = this.deps;
-        const f = { assistant: !!a, weather: !!a && !!config.weather, google: !!a && !!config.google, search: !!this.search, vision: !!d.vision && !!config.tasks.vision, ci: !!d.ci, plants: plants(reg).length > 0, door: doors(reg).length > 0, locate: !!d.locator, guests: !!d.visitors, ear: !!d.ear, memory: !!d.memory, ai: !!config.tasks.router || !!config.localAi };
+        const f = { assistant: !!a, weather: !!a && !!config.weather, google: !!a && !!config.google, search: !!this.search, vision: !!d.vision && !!config.tasks.vision, ci: !!d.ci, plants: plants(reg).length > 0, door: doors(reg).length > 0, locate: !!d.locator, guests: !!d.visitors, ear: !!d.ear, memory: !!d.memory, scenes: !!d.scenes?.length, ai: !!config.tasks.router || !!config.localAi };
         return { ok: true, text: helpText(f, run.lang) };
       }
       case 'web_search':
@@ -885,7 +954,14 @@ export class Agent {
       case 'open':
       case 'play_music':
       case 'media':
+      case 'convert':
         return { ok: false, text: `${c.name} runs asynchronously` }; // handled by execAny
+      case 'list_add':
+        return this.lists.add(c.args.list, c.args.items, run.lang);
+      case 'list_show':
+        return { ok: true, text: this.lists.show(c.args.list, run.lang) };
+      case 'list_done':
+        return this.lists.done(c.args.list, c.args, run.lang);
       case 'system_status': {
         const p = reg.pi;
         const days = p?.uptimeS != null ? p.uptimeS / 86400 : null;
@@ -958,6 +1034,16 @@ export class Agent {
         return r;
       }
       case 'run_scene': {
+        const own = this.deps.scenes?.find((s) => s.name === c.args.name);
+        if (own) {
+          // each action is a set_device: offline and high-risk devices are handled there (Confirm); never the door or the pump
+          const done = own.then.map((x) => {
+            const d = reg.get(x.device);
+            if (!d || d.on === undefined || doors(reg).includes(d) || plants(reg).includes(d)) return L(run.lang, `${x.device}: không phải công tắc, bỏ qua`, `${x.device}: not a switch, skipped`);
+            return this.exec({ name: 'set_device', args: { device: d.key, on: x.on === 'toggle' ? !d.on : x.on } }, run).text;
+          });
+          return { ok: true, text: `${L(run.lang, 'Cảnh', 'Scene')} ${own.name}: ${done.join(', ')}` };
+        }
         if (c.args.name === 'sleep') {
           const lights = reg.switches().filter((d) => d.risk === 'low' && d.online);
           for (const d of lights) bus.setDevice(d.room, d.id, false);

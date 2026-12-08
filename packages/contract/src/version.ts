@@ -10,8 +10,9 @@
  * the plant waterer's and door lock's state fields, their `set` payloads and the device `event` topic (brief 0025);
  * v14 = the plant waterer's `hold_h`: no automatic watering for that many hours (M20, rain is coming);
  * v15 = the `mood` event: VEGAS's simulated mood, retained (M26); v16 = `system/pc_open` (open an app or page on the PC,
- * media keys) and the `media` scene (a YouTube video on the screen), brief 0031.
+ * media keys) and the `media` scene (a YouTube video on the screen), brief 0031; v17 = `pc_open.id` and
+ * `system/pc_open/result`: pc-agent says whether it opened it.
  */
-export const CONTRACT_VERSION = 16;
+export const CONTRACT_VERSION = 17;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

@@ -1,0 +1,24 @@
+# Your own scenes: say "chế độ xem phim", "bật chế độ ra khỏi nhà", "movie mode"… and VEGAS switches several devices at
+# once, with no internet and no AI. After editing: docker compose restart vega-brain (a scene with a mistake is skipped
+# and logged; the others still load).
+#
+#   name    what you call it (not "sleep" or "focus": those are built in)
+#   say     optional, other ways to say it (up to 10)
+#   then    a list of actions, as in rules.yaml: device: room/id, on: true | false | toggle
+#
+# Only lights, plugs and switches (devices that report `on`) are switched. A device that is not risk: low still waits
+# for your Confirm on screen. The door lock and the plant pump are never touched by a scene (docs/security.md).
+# Devices that do not exist (yet) are skipped and said in the answer.
+
+- name: xem phim
+  say: [movie mode, movie night, coi phim]
+  then:
+    - { device: livingroom/light, on: false }
+    - { device: hallway/light, on: false }
+
+- name: ra khỏi nhà
+  say: [đi ra ngoài, leaving home, leave home]
+  then:
+    - { device: livingroom/light, on: false }
+    - { device: hallway/light, on: false }
+    - { device: kitchen/plug, on: false } # risk: high in the simulator, so this one asks for your Confirm

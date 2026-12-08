@@ -2,6 +2,7 @@
  * Web search (Brief 0007, R1–R2). One provider for now, Tavily: it returns each page's main text with the result, so
  * the brain never fetches a web page itself. The monthly allowance is counted in SQLite and never exceeded.
  */
+import { YOUTUBE_ID } from '@vega/contract';
 import type { Config } from './config';
 import type { Store } from './store';
 
@@ -22,6 +23,29 @@ export class SearchError extends Error {
 }
 
 type Fetch = typeof fetch;
+
+/**
+ * The best video for a song on YouTube (brief 0031), with the YouTube Data API v3 `search.list`: music category, in
+ * Vietnam, embeddable (the screen plays it in an iframe). 100 of the free 10,000 daily quota units per call. Only an id
+ * that passes YOUTUBE_ID and a short title leave here; null when nothing matches.
+ */
+export async function youtubeVideo(cfg: NonNullable<Config['youtube']>, query: string, f: Fetch = fetch): Promise<{ id: string; title: string } | null> {
+  const q = new URLSearchParams({ part: 'snippet', type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', regionCode: 'VN', maxResults: '5', q: query.slice(0, 200), key: cfg.apiKey });
+  let res: Response;
+  try {
+    res = await f(`${cfg.apiUrl}/search?${q}`, { signal: AbortSignal.timeout(10_000) });
+  } catch (e) {
+    throw new SearchError('offline', `YouTube unreachable: ${(e as Error).name === 'TimeoutError' ? 'timeout' : (e as Error).message}`);
+  }
+  if (res.status === 400 || res.status === 401) throw new SearchError('auth', `YouTube ${res.status}: key rejected`);
+  if (res.status === 403) throw new SearchError('quota', 'YouTube 403: daily quota used up, or the API is not enabled for this key');
+  if (!res.ok) throw new SearchError('http', `YouTube ${res.status}`);
+  const j = (await res.json()) as { items?: { id?: { videoId?: unknown }; snippet?: { title?: unknown } }[] };
+  const hit = (j.items ?? []).find((i) => typeof i.id?.videoId === 'string' && YOUTUBE_ID.test(i.id.videoId));
+  if (!hit) return null;
+  const title = typeof hit.snippet?.title === 'string' ? hit.snippet.title.replace(/&(amp|quot|#39|lt|gt);/g, (_, e: string) => ({ amp: '&', quot: '"', '#39': "'", lt: '<', gt: '>' })[e]!) : '';
+  return { id: hit.id!.videoId as string, title: title.trim().slice(0, 120) || 'YouTube' };
+}
 
 export class WebSearch {
   constructor(

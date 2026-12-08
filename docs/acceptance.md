@@ -116,7 +116,33 @@ Cần linh kiện ở 0025 mục 4.
 | Thổi vào cảm biến CO₂ cho quá 1000 ppm; nói "bạn đang cảm thấy thế nào"; bật một đèn rồi hỏi lại; đặt `MOOD=off`, khởi động lại bộ não (0028 M26) | Quả cầu Idle chuyển vàng, nhịp nhanh; VEGAS nói đó là mô phỏng, đang lo vì CO₂; khi CO₂ hạ và vừa bật đèn thì xanh lá, "vui"; với `MOOD=off` quả cầu xanh dương thường và câu trả lời nói phần cảm xúc đang tắt | 0028 M26 |
 | Tối Chủ nhật 20:00 (M22) | Một tin trên màn và iPhone, dưới 600 ký tự, số khớp Console (Costs, Commands) | 0026 M22 |
 
-## 9. Sau khi xong
+## 8a. Danh sách, cảnh, quy đổi
+
+| Việc | Mong đợi | Ghi vào |
+|---|---|---|
+| Nói "thêm sữa, trứng vào danh sách mua", "danh sách mua sắm", "đã mua sữa"; "thêm việc gọi thợ điện", "việc cần làm", "xong việc 1" | Mỗi câu trả lời ngay, Think ghi `Local command · no AI call`; khởi động lại `vega-brain` rồi đọc lại danh sách: vẫn còn | README "Danh sách, cảnh, quy đổi" |
+| Có việc cần làm, đợi tóm tắt buổi sáng (hoặc nói "tóm tắt hôm nay") | Câu đọc có "N việc cần làm: …" | |
+| Sửa `infra/pi/scenes.yaml` cho đúng đèn, ổ cắm trong nhà; `docker compose restart vega-brain`; nói "chế độ xem phim", "chế độ ra khỏi nhà" | Log `[scenes] xem phim, ra khỏi nhà`; đèn `risk: low` đổi ngay, ổ cắm `risk: high` hiện thẻ Confirm; ghi thử `entry/door` vào một cảnh: cửa không mở, câu trả lời nói "không phải công tắc" | |
+| Nói "5 km bằng bao nhiêu dặm", "100 đô sang tiền Việt"; rút mạng Pi rồi hỏi lại tiền và đơn vị | 3,11 dặm; tiền có tỷ giá và giờ cập nhật; mất mạng: đơn vị vẫn trả lời, tiền dùng tỷ giá cũ (nói rõ) hoặc báo không lấy được tỷ giá | |
+
+## 9. Việc gộp sau 0029: giọng mới, mở và phát, tìm kiếm, việc hằng ngày (0030, 0031, #62, #63)
+
+Trên PC: `git pull`, khởi động lại pc-agent. Trên Pi 4: `sudo infra/pi/setup.sh` (URL kiosk `player=1`, ACL `agent` đọc
+`vega/system/pc_open` và ghi `vega/system/pc_open/result`), khởi động lại bộ não.
+
+| Việc | Mong đợi | Ghi vào |
+|---|---|---|
+| Nghe 5 câu bằng giọng mới, trên PC (`npm run vega`) và trên màn Pi: "chào buổi sáng", "phòng mấy độ", "hôm nay thứ mấy", "nhắc tôi uống nước lúc 3 giờ chiều", một câu có số và tên tiếng Anh. Mở DevTools, tab Network (0030 T3) | Giọng nữ `vi-VN-HoaiMyNeural` đọc tự nhiên, đúng dấu và số; mỗi câu là một `GET /voice/tts?…` trả 200 `audio/wav` từ bộ não. `docker stop vega-voice` rồi hỏi lại: Piper (hay giọng trình duyệt) đọc thay, không im lặng. Ghi nhận xét so với Piper | 0030 T3 |
+| Nói "mở spotify", "mở youtube" (0031 T6) | Spotify mở trên PC, VEGAS nói "Đã mở Spotify trên máy tính."; YouTube mở trong trình duyệt mặc định của PC, không có thẻ Confirm | 0031 T6 |
+| Nói "phát bài Nơi này có anh" khi PC đang mở dashboard, rồi "bài tiếp", "to lên", "dừng nhạc" (0031 T6) | Màn hiện cảnh **Media** đúng bài (có `YOUTUBE_API_KEY` thì log không có lượt Tavily); "bài tiếp" và "to lên" bấm phím media trên PC (âm lượng tăng ~10 %); "dừng nhạc" tắt nhạc trên mọi màn | 0031 T6 |
+| Nói "phát bài Lạc trôi" khi kiosk Pi đang chạy (0031 T6) | Kiosk Pi tự phát **có tiếng** qua loa của Pi, không cần bấm; nhạc vẫn chạy khi màn đổi cảnh | 0031 T6 |
+| Nói "mở zalo" (hoặc một app trong bảng mà PC chưa cài); tắt pc-agent rồi nói "mở notepad" (0031, contract v17) | App chưa cài: VEGAS nói "Máy tính chưa cài Zalo.", Windows không bật hộp lỗi hay Store. pc-agent tắt: sau khoảng 3 giây VEGAS nói "Đã gửi lệnh nhưng máy tính chưa trả lời …" | 0031 T6 |
+| Gõ "tìm kiếm máy lọc không khí xiaomi" (#62) | Khung chat hiện danh sách tối đa 8 trang, mỗi dòng `[n] Tiêu đề — đoạn trích` kèm link; không chip LLM, AI budget không đổi; "tìm điện thoại" vẫn là tìm điện thoại | #62 |
+| Nói "bạn làm được gì", "mấy giờ rồi" (#63) | Danh sách chỉ gồm việc đã cài (không có `TAVILY_API_KEY` thì không có tìm web); giờ đúng theo đồng hồ Pi, không chip LLM, giọng khách cũng hỏi được giờ | #63 |
+| Nói "hẹn giờ 10 phút", rồi "báo thức 6 giờ sáng mỗi ngày", "danh sách báo thức" (#63) | 10 phút sau VEGAS nói "Nhắc bạn: Hết giờ" trên màn và loa; danh sách có `06:00 mỗi ngày`; sáng hôm sau và hôm sau nữa đều reo lúc 06:00; "huỷ báo thức 2" xoá được | #63 |
+| Khởi động lại bộ não với `NTFY_URL` trống và `DOOR_ALARM=log`; gõ `/status` (#63) | Log khởi động có các dòng `[brain] warning: no phone alerts (NTFY_URL not set)`, `… door alarm only logged (DOOR_ALARM=log)`; `/status` liệt kê cùng các dòng đó. Đặt lại cấu hình thật, khởi động lại: các dòng đó biến mất | #63 |
+
+## 10. Sau khi xong
 
 - Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.
 - Mỗi brief đã ghi số đo: đổi dòng **Trạng thái** thành "Đã nghiệm thu (ngày)".
