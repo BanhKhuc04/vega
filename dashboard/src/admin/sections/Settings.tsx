@@ -100,7 +100,7 @@ function Line({ s, save }: { s: SettingRow; save: (key: string, value: unknown) 
   return (
     <Card padding={3}>
       <VStack gap={2}>
-        <div className="admin-between">
+        <div className="admin-row admin-between">
           <Text type="body" weight="semibold">
             {meta.label}
           </Text>

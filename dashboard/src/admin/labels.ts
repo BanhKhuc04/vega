@@ -13,4 +13,21 @@ export const SETTING: Record<string, { label: string; hint: string; unit?: strin
   TTS_VOICE_EN: { label: 'Giọng đọc tiếng Anh', hint: 'Tên giọng Azure, ví dụ en-US-AvaMultilingualNeural.' },
 };
 
+/** Names of the optional modules (brief 0034 S6), shared by Module and Nhật ký. */
+export const MODULE: Record<string, { label: string; hint: string }> = {
+  search: { label: 'Tìm web', hint: 'Tìm kiếm và nghiên cứu nhiều nguồn qua Tavily.' },
+  youtube: { label: 'YouTube', hint: 'Tìm và mở video, nhạc trên màn VEGAS.' },
+  tts: { label: 'Giọng Azure', hint: 'Giọng đọc tự nhiên; tắt thì dùng Piper trên Pi.' },
+  telegram: { label: 'Telegram', hint: 'Nhắn lệnh và nhận báo động qua bot riêng.' },
+  github: { label: 'GitHub', hint: 'CI, issue và pull request của các repo được phép.' },
+  google: { label: 'Google', hint: 'Lịch và Gmail (chỉ đọc).' },
+  weather: { label: 'Thời tiết', hint: 'Dự báo cho bản tin sáng, theo toạ độ nhà.' },
+  ollama: { label: 'AI cục bộ', hint: 'Mô hình chạy trên máy trong nhà qua Ollama, không tốn tiền.' },
+  zigbee: { label: 'Zigbee', hint: 'Thiết bị Zigbee qua Zigbee2MQTT trên Pi 3.' },
+  vision: { label: 'Camera', hint: 'Nhận đồ vật và tìm đồ (vega-vision).' },
+  plant: { label: 'Tưới cây', hint: 'Board ESP đo độ ẩm đất và bơm nước.' },
+  door: { label: 'Khoá cửa', hint: 'Board ESP vân tay; mở khoá luôn chờ Confirm.' },
+  ac: { label: 'Điều hoà', hint: 'Board ESP phát hồng ngoại.' },
+};
+
 export const OPTION: Record<string, string> = { log: 'Chỉ ghi log', on: 'Gửi thật', vi: 'Tiếng Việt', en: 'English' };

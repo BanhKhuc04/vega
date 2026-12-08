@@ -220,7 +220,7 @@ const PC_DONE = {
   shutdown: ['Đã gửi lệnh tắt máy tính: máy tắt sau 60 giây (gõ shutdown /a trên PC để huỷ).', 'Sent: the PC shuts down in 60 s (shutdown /a on the PC cancels).'],
 } as const;
 
-const NO_SEARCH = (lang: Lang) => L(lang, 'Chưa bật tìm web: thêm TAVILY_API_KEY vào .env (README, mục M6).', 'Web search is not set up: add TAVILY_API_KEY to .env (README, section M6).');
+const NO_SEARCH = (lang: Lang) => L(lang, 'Tìm web đang tắt: bật ở mục Module của trang quản trị, hoặc thêm TAVILY_API_KEY vào brain.env (README, mục M6).', 'Web search is off: turn it on under Modules on the admin page, or add TAVILY_API_KEY to brain.env (README, section M6).');
 
 /** "nghiên cứu …", "tìm hiểu …", "so sánh …", "research …", "/research …": the question, or null. */
 export function researchQuestion(text: string): string | null {
@@ -249,7 +249,14 @@ export class Agent {
   private budgetShown = '';
   private readonly limiter: RateLimiter;
   private pending: { calls: ToolCall[]; expires: number; remote: boolean } | null = null;
-  private readonly search: WebSearch | null;
+  private searchClient: WebSearch | null = null;
+  /** Web search (M6), looked up each time: the admin page turns the module on and off while running (brief 0034 M2). */
+  private get search(): WebSearch | null {
+    const c = this.deps.config.search;
+    if (!c) return null;
+    // turning the module on gives back the same settings object, so one client serves
+    return (this.searchClient ??= new WebSearch(c, this.deps.store, this.now));
+  }
   private readonly lists: Lists;
   private readonly fx: Fx;
   /** The PC model (M15), when LLM_LOCAL is set. */
@@ -265,7 +272,6 @@ export class Agent {
     this.log = deps.log ?? (() => {});
     this.now = deps.now ?? Date.now;
     this.limiter = new RateLimiter(() => deps.config.ratePerMin);
-    this.search = deps.config.search ? new WebSearch(deps.config.search, deps.store, this.now) : null;
     this.lists = new Lists(deps.store, this.now);
     this.fx = deps.fx ?? new Fx(fetch, this.now);
     this.pc = deps.config.localAi ? new Reachability(deps.config.providers[deps.config.localAi]!, this.now) : null;
