@@ -36,7 +36,8 @@ STATE_OFF='{"v":1,"online":false}'
 
 pub() { "${MQ[@]}" mosquitto_pub -u ops -P "$PASS" "$@"; }
 answer() { # id ok [error]
-  local body="{\"v\":1,\"ts\":\"$(iso)\",\"id\":\"$1\",\"ok\":$2"
+  local body
+  body="{\"v\":1,\"ts\":\"$(iso)\",\"id\":\"$1\",\"ok\":$2"
   [ -n "${3:-}" ] && body="$body,\"error\":\"$3\""
   pub -t vega/system/ops/result -m "$body}" || log "could not answer $1"
 }

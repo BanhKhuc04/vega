@@ -52,6 +52,7 @@ last | grep -q '"id":"a4","ok":false,"error":"stale"' || fail "stale order not r
 
 # anything not exactly a restart order: dropped without an answer
 answers=$(count answers)
+# shellcheck disable=SC2016 # the literal $(id) is the point: an injection attempt that must be dropped
 for bad in 'not json' '{"v":1,"ts":"2026-12-08T09:59:59Z","id":"x","action":"restart","service":"vega-ui; reboot"}' \
   '{"v":1,"ts":"2026-12-08T09:59:59Z","id":"x","action":"stop","service":"vega-ui"}' \
   '{"v":1,"ts":"2026-12-08T09:59:59Z","id":"x$(id)","action":"restart","service":"vega-ui"}' \
