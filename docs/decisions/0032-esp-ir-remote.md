@@ -3,15 +3,15 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-07, sửa 2026-12-08 |
-| **Trạng thái** | Chờ duyệt. Chủ dự án cho biết (2026-12-08): **điều hoà Daikin**. Chưa biết model, số máy, phòng. Tivi, quạt chưa nhắc tới nên để việc sau (mục 13). Chưa có firmware hay code bộ não: brief này chỉ chốt cách làm |
+| **Trạng thái** | Đã duyệt (2026-12-08). Chủ dự án chọn: **một điều hoà Daikin** ở phòng trọ (một phòng, `bedroom/ac`); "đi ngủ" **đặt điều hoà 26 độ**; "tắt hết" **tắt cả điều hoà**; điều khiển điều hoà **không cần Confirm**. Chưa biết model remote (bước học tự nhận ra). Tivi, quạt để việc sau (mục 13). Chưa chạy trên phần cứng thật |
 | **Dựa trên** | 0002 (M2: "IR qua Orange Pi hoặc ESP", chưa làm), 0021 (bỏ IR khỏi M2), 0025 (hai mạch ESP32, cấu trúc `firmware/`), 0026 M23 và 0027 R1 (nạp qua Wi-Fi), `docs/security.md` §2 và §3 |
 | **Sửa** | `docs/contract.md` lên bản kế tiếp (v17, hoặc số còn trống lúc làm; thêm, không phá cũ). Không đổi ACL Mosquitto |
 | **Nhánh** | `feat/esp-ir`, từ `main` |
 
 ## 1. Vấn đề
 
-Chủ dự án chọn **Wi-Fi + hồng ngoại** thay cho Zigbee cho các thiết bị cắm điện trong nhà. Thiết bị đầu tiên là **điều hoà
-Daikin**: nó đã có remote hồng ngoại, nên không cần thay hay lắp gì vào máy, chỉ cần một mạch "bấm remote hộ" mà VEGAS điều
+Chủ dự án chọn **Wi-Fi + hồng ngoại** thay cho Zigbee cho các thiết bị cắm điện trong nhà. Thiết bị đầu tiên là **một điều hoà
+Daikin** trong phòng trọ của chủ: nó đã có remote hồng ngoại, nên không cần thay hay lắp gì vào máy, chỉ cần một mạch "bấm remote hộ" mà VEGAS điều
 khiển được. 0002 đã hẹn IR ở M2 nhưng chưa làm; 0021 bỏ IR ra khỏi M2. Trong code hiện không có gì về IR.
 
 Muốn có: "bật điều hoà 26 độ", "tắt điều hoà", "điều hoà chế độ khô", "giảm điều hoà 1 độ". Mỗi lệnh gửi **đủ trạng thái** (bật/tắt,
@@ -61,7 +61,7 @@ Thư viện chạy với Arduino core 2.0.x mà `platform = espressif32@^6.9.0` 
 
 | # | Quyết định |
 |---|---|
-| IR1 | **Một mạch cho một điều hoà.** Tia hồng ngoại phản xạ trong phòng nhưng không qua tường. Mạch chính là thiết bị điều hoà trong hợp đồng: `vega/<room>/ac` (`kind: "esp32"`, Last Will như plant/door), nên `vega_net` không cần đổi. Nhà có điều hoà thứ hai ở phòng khác thì thêm một mạch giống hệt, chỉ khác cấu hình (id `ac2`) |
+| IR1 | **Đúng một mạch, một thiết bị: `vega/bedroom/ac`.** Chủ có một điều hoà trong một phòng trọ. Phòng là `bedroom`, cùng phòng với cảm biến `bedroom/env` và radar `bedroom/radar` đã có (bí danh "phòng ngủ"). Mạch chính là thiết bị điều hoà trong hợp đồng (`kind: "esp32"`, Last Will như plant/door), nên `vega_net` không cần đổi. Phòng thuê: **không khoan, không bắt vít**; mạch đặt trên kệ hay bàn, cắm cục sạc USB (mục 5) |
 | IR2 | **Điều khiển theo giao thức, gửi đủ trạng thái**: mạch báo `power`, `mode`, `target_c`, `fan_speed`. Lệnh `set` chỉ cần gửi một phần; mạch ghép với trạng thái cuối rồi dựng **đủ khung** bằng `IRac` theo giao thức đã học. `target_c` bị kẹp 16–30 ở cả hợp đồng và ESP. Không dùng `temp_c` (đã là nhiệt độ phòng đo được: "phòng ngủ bao nhiêu độ" không được đọc nhầm nhiệt độ đặt) và không dùng `on` (IR9) |
 | IR3 | **Các trường VEGAS không điều khiển** (đảo gió, Powerful, Econo, Comfort, hẹn giờ) lấy theo **lần bấm remote thật cuối cùng mạch nghe được**; chưa nghe lần nào thì để tắt. Lệnh của VEGAS không âm thầm tắt chế độ đảo gió chủ đã chọn bằng remote |
 | IR4 | **Quạt điều hoà**: `fan_speed` ∈ `auto`, `low`, `medium`, `high`; `IRac` đổi sang nấc Daikin (1–5, tự động). Nấc "Quiet" của Daikin không có trong bản này |
@@ -69,9 +69,9 @@ Thư viện chạy với Arduino core 2.0.x mà `platform = espressif32@^6.9.0` 
 | IR6 | **Học không được**: hết 15 s không có khung → `learn_failed: timeout`; khung vỡ (xa, nhiễu) → `noise`, nói "lại gần mạch hơn và bấm lại"; giao thức không phải Daikin mà thư viện biết, hay `DAIKIN200` → `unknown` |
 | IR7 | **Lối lùi khi `unknown`**: học **mã thô** cho vài lệnh hay dùng ("26 độ lạnh", "tắt"). Chỉ làm nếu T6 trên máy thật trả `unknown`: khả năng thấp với remote ARC/BRC trong bảng, nên không làm sẵn ở bản đầu (mục 13) |
 | IR8 | **Mắt thu nghe cả remote thật.** Ngoài lúc học, khung đúng giao thức đã lưu thì mạch cập nhật `state` theo khung đó: chủ dùng remote đổi sang 24 độ thì VEGAS biết, nếu mắt thu thấy được remote. Lúc mạch đang phát thì tạm dừng thu, để không tự nghe lệnh của mình |
-| IR9 | **Điều hoà không phải "công tắc"**: nó báo `power`, không báo `on`, như cửa và bơm ở 0025 E12. Vì vậy cảnh "đi ngủ", lệnh "tắt hết" và luật YAML hiện có **không chạm** vào điều hoà. Đổi điều đó là câu hỏi 3, 4 cho chủ dự án |
-| IR10 | **Rủi ro thấp, không cần Confirm** (đề xuất, chờ chủ duyệt: câu hỏi 5): điều hoà khai `risk: "low"`. Điều tệ nhất là máy chạy phí điện; điều hoà tự có bảo vệ. Nhưng tool điều hoà thuộc nhóm hành động (`PHYSICAL`): lượt có nội dung ngoài (mail, web, log CI, ảnh) không được gọi, giọng lạ (M12) cũng không (`docs/security.md` §3) |
-| IR11 | **Học remote chỉ qua bộ định tuyến cục bộ** (đề xuất, chờ chủ duyệt: câu hỏi 5), không đưa cho AI, như lệnh vân tay ở 0025 E9. Không nguy hiểm, nhưng không có lý do để nội dung bên ngoài ghi đè giao thức đã học |
+| IR9 | **Điều hoà không phải "công tắc"**: nó báo `power`, không báo `on`, nên luật YAML (`then: on`) và "bật hết" không chạm vào nó. Chủ chọn hai ngoại lệ, viết riêng trong bộ não: cảnh **"đi ngủ" đặt điều hoà lạnh 26 độ** (`power: true, mode: cool, target_c: 26`, bật lên nếu đang tắt), và **"tắt hết" tắt cả điều hoà** (`power: false`) |
+| IR10 | **Rủi ro thấp, không cần Confirm** (chủ duyệt 2026-12-08): điều hoà khai `risk: "low"`. Điều tệ nhất là máy chạy phí điện; điều hoà tự có bảo vệ. Nhưng tool điều hoà thuộc nhóm hành động (`PHYSICAL`): lượt có nội dung ngoài (mail, web, log CI, ảnh) không được gọi, giọng lạ (M12) cũng không (`docs/security.md` §3) |
+| IR11 | **Học remote chỉ qua bộ định tuyến cục bộ**, không đưa cho AI, như lệnh vân tay ở 0025 E9. Không nguy hiểm, nhưng không có lý do để nội dung bên ngoài ghi đè giao thức đã học |
 | IR12 | **ESP tự giới hạn**: mỗi khung cách nhau ≥ 1 s (lệnh dồn dập dễ bị dàn lạnh bỏ sót; con số kiểm lại ở T6), tối đa 10 khung mỗi phút; lệnh sai (`target_c` ngoài 16–30, chưa học giao thức) bị bỏ và ghi log. Lệnh lặp do lỗi không làm điều hoà kêu bíp liên tục |
 | IR13 | **Giao thức đã học nằm trong NVS của ESP** (thư viện `Preferences`), vài byte. Còn nguyên khi nạp lại firmware, cả qua Wi-Fi; chỉ mất khi xoá cả flash (`erase_flash`), lúc đó học lại mất 15 s. Không lưu trong SQLite của bộ não |
 
@@ -125,7 +125,9 @@ Không dùng chân khởi động (GPIO0, 2, 5, 12, 15) cho LED hay mắt thu. G
 
 - Đối diện dàn lạnh, trên cao (nóc tủ, kệ, ~1.5–2 m), **nhìn thẳng** được cửa sổ nhận IR của dàn lạnh (ô nhỏ cạnh đèn báo, thường
   ở góc phải mặt trước). Chĩa cả hai LED vào ô đó.
-- Tầm với dòng ~90 mA: ~8–10 m nhìn thẳng (ước tính, đo ở T6). Trong phòng ngủ thường dư.
+- Tầm với dòng ~90 mA: ~8–10 m nhìn thẳng (ước tính, đo ở T6). Một phòng trọ thường dư.
+- Phòng thuê: không khoan, không dán chặn lên tường. Đặt mạch trong hộp trên kệ, nóc tủ hay góc bàn, cắm cục sạc USB 5 V 1 A vào ổ
+  gần đó (dây USB dài 1.5–2 m nếu ổ điện xa). Dọn phòng đổi chỗ thì chỉ cần chĩa lại LED.
 - Mắt thu quay ra chỗ chủ hay cầm remote (để học, và để nghe remote thật ở IR8), tránh nắng chiếu thẳng và đèn compact.
 - Không đặt sau kính màu, sau rèm, trong tủ kín.
 
@@ -171,11 +173,13 @@ ACL không đổi: ESP dùng user `device` (ghi `state`, `meta`, `availability`,
   Mô tả tool liệt kê các điều hoà, như `water_plant` liệt kê cây. `home_state` và `list_devices` ghi "(lệnh cuối)" cạnh trạng
   thái thiết bị `oneway`.
 - **Bộ định tuyến cục bộ** (`brain/src/local.ts`): cụm điều hoà và "học remote" kiểm **trước** đường "bật/tắt <thiết bị>" chung,
-  như 0031 làm với "mở". "bật đèn", "mở cửa", "tắt hết" không đổi.
+  như 0031 làm với "mở". "bật đèn", "mở cửa" không đổi.
 - **Registry** (`brain/src/registry.ts`): nhận ra điều hoà theo trường nó báo (`power`, `target_c`) và `meta.oneway`, như cây và
   khoá cửa ở 0025.
-- **Cảnh "đi ngủ"** (`agent.ts`, `run_scene`), **"tắt hết"**, **luật YAML** (`brain/src/rules.ts`, `then` chỉ có `on`): không đổi,
-  nên không chạm điều hoà (IR9). Nếu chủ muốn khác (câu hỏi 3, 4) thì thêm ở T4.
+- **Cảnh "đi ngủ"** (`agent.ts`, `run_scene`): ngoài tắt đèn như cũ, gửi điều hoà online `power: true, mode: cool, target_c: 26`
+  (IR9). Câu trả lời ghi thêm "điều hoà 26 độ".
+- **"Tắt hết"** (`local.ts`): ngoài các công tắc, gửi `set_ac { power: false }` cho điều hoà. "Bật hết" không bật điều hoà.
+- **Luật YAML** (`brain/src/rules.ts`, `then` chỉ có `on`): không đổi, không chạm điều hoà.
 - **Câu trả lời một chiều**: "Đã gửi lệnh bật điều hoà phòng ngủ, lạnh 26 độ", không "điều hoà đã bật". Mạch offline thì "Mạch
   điều hoà phòng ngủ đang mất kết nối".
 - **`docs/security.md`**: mục mới "Hồng ngoại (brief 0032)": `set_ac` thuộc `PHYSICAL`; học chỉ cục bộ; ESP kẹp `target_c` và
@@ -191,7 +195,7 @@ Theo đúng khung của 0025 và M23:
 | `firmware/src/ir/main.cpp` | Phát (GPIO4) bằng `IRac`, thu (GPIO27, bộ đệm 1024, chờ 50 ms), NVS, xử lý `set`, gửi `state`/`meta`/`event`. Tạm dừng thu khi phát (IR8). Có thể build bỏ các giao thức không phải Daikin (cờ `-D` của thư viện) để firmware nhỏ và nạp OTA nhanh hơn |
 | `firmware/lib/logic/ir_logic.{h,cpp}` | **C++ thuần, không Arduino**: ghép trạng thái (kẹp 16–30, `delta`, giữ trường cũ, IR3), cửa sổ học 15 s, chọn giao thức hợp lệ (họ Daikin trừ `DAIKIN200`), giới hạn nhịp phát (IR12). Test `firmware/test/test_ir` chạy `pio test -e native` |
 | `firmware/lib/vega/vega_net` | Không đổi: một mạch là một thiết bị |
-| Cấu hình | Phòng và id (`ac`, mạch thứ hai `ac2`) như plant/door |
+| Cấu hình | Phòng `bedroom`, id `ac`, như plant/door |
 | OTA | `net.ota(OTA_PASS, busy)` với `busy` = đang học hoặc đang phát. `firmware/flash-ota.sh` nhận thêm `ir`; host mặc định phải là `vega-ac.local` (tên máy theo id `ac`, không theo tên môi trường như plant/door) |
 | `tools/sim` | Thêm `bedroom/ac` (điều hoà ảo, đã học `DAIKIN312`) để thử `npm run vega` không cần mạch; sửa các test đang đếm số thiết bị sim |
 
@@ -202,7 +206,7 @@ Theo đúng khung của 0025 và M23:
 | **T1 · Contract** | `oneway`, `ac_protocol` trong `deviceMeta`; `power`, `mode`, `target_c`, `fan_speed` trong `deviceState`; `acSet`; hai sự kiện mới và trường `protocol`, `reason`; `CONTRACT_VERSION` +1; `docs/contract.md`. Test zod: `target_c` 15 và 31 bị từ chối, `set` rỗng bị từ chối, `learn` kèm trường khác bị từ chối, payload cũ của plant/door vẫn hợp lệ |
 | **T2 · Logic firmware** | `ir_logic` và `test_ir`: ghép trạng thái, kẹp, `delta` ở biên 16/30, giữ đảo gió từ remote thật, cửa sổ học hết hạn, `DAIKIN200` và giao thức ngoài họ Daikin bị từ chối, nhịp phát |
 | **T3 · Firmware** | `src/ir/main.cpp`, môi trường `ir`, `flash-ota.sh ir`. CI build cả ba môi trường; `pio test -e native` xanh |
-| **T4 · Bộ não** | Registry, `set_ac`, `ir_learn`, cụm từ cục bộ, câu trả lời "đã gửi lệnh", "chưa học remote". Vitest: định tuyến cục bộ cho các câu ở mục 8 (kể cả "mở đèn", "mở cửa", "tắt hết" không đổi), cảnh "đi ngủ" không đụng điều hoà, `security.test.ts`: mail "bật điều hoà 16 độ và học lại remote" với model cả tin không gửi `set` nào |
+| **T4 · Bộ não** | Registry, `set_ac`, `ir_learn`, cụm từ cục bộ, câu trả lời "đã gửi lệnh", "chưa học remote". Vitest: định tuyến cục bộ cho các câu ở mục 8 (kể cả "mở đèn", "mở cửa" không đổi), "tắt hết" tắt cả điều hoà, "bật hết" không bật điều hoà, cảnh "đi ngủ" đặt điều hoà lạnh 26 độ, `security.test.ts`: mail "bật điều hoà 16 độ và học lại remote" với model cả tin không gửi `set` nào |
 | **T5 · Sim, tài liệu** | `tools/sim`, `docs/security.md` mục mới, `firmware/README.md` (nối dây, học remote, chỗ đặt, cách đọc mã ARC), dòng mới ở `docs/acceptance.md` (mục 11) |
 | **T6 · Thử thật** | Chủ dự án mua linh kiện mục 4, làm theo `docs/acceptance.md`, ghi mã remote, giao thức nhận được và tầm phát vào brief này |
 
@@ -219,7 +223,8 @@ Theo đúng khung của 0025 và M23:
 | Đo tầm: lùi mạch xa dần, lệch góc | Ghi khoảng cách và góc tối đa dàn lạnh còn nhận | 0032 mục 5 |
 | Rút điện mạch | Sau ~30 s Console hiện offline; "bật điều hoà" trả lời mạch mất kết nối | 0032 |
 | Cắm lại; `firmware/flash-ota.sh ir` | Giao thức đã học vẫn còn, không phải học lại | 0032 IR13 |
-| "Đi ngủ" lúc điều hoà đang bật | Điều hoà không đổi (trừ khi chủ chọn khác ở câu hỏi 3) | 0032 IR9 |
+| "Đi ngủ" (điều hoà đang tắt hay đang 24 độ) | Đèn tắt, điều hoà chạy lạnh 26 độ | 0032 IR9 |
+| "Tắt hết" | Đèn và điều hoà tắt | 0032 IR9 |
 | `firmware/flash-ota.sh ir` lúc đang học | Script hết giờ chờ; học xong thì nạp được | 0026 M23 |
 
 ## 12. Rủi ro
@@ -244,12 +249,11 @@ Theo đúng khung của 0025 và M23:
 - Lối lùi mã thô cho điều hoà không giải mã được (IR7).
 - Luật YAML cho điều hoà ("22:30 điều hoà 27 độ"), đo điện để biết trạng thái thật, nấc quạt Quiet, hẹn giờ của điều hoà.
 
-## 14. Câu hỏi cho chủ dự án
+## 14. Chủ dự án đã trả lời (2026-12-08)
 
-1. **Mã remote Daikin** (mặt sau hoặc trong nắp pin, dạng `ARC…`) và **model dàn lạnh** (nhãn cạnh bên dàn lạnh)? Không bắt buộc:
-   bước học tự nhận ra giao thức (IR5), nhưng có mã thì biết trước là chắc chạy.
-2. **Mấy máy Daikin, ở phòng nào?** Mỗi máy một mạch (IR1).
-3. **"Đi ngủ"** có đổi điều hoà không? Đề xuất mặc định: **không đụng** (IR9). Hay đặt về một nhiệt độ (vd. 27 độ)? *Chờ chủ trả lời.*
-4. **"Tắt hết"** có tắt điều hoà không? Đề xuất mặc định: **không** (IR9). *Chờ chủ trả lời.*
-5. Duyệt điều hoà **không cần Confirm** (IR10) và **học remote chỉ qua lệnh cục bộ** (IR11)? *Đề xuất mặc định, chờ chủ duyệt.*
-6. Không làm ở bước này: tivi, quạt, luật YAML cho điều hoà, đo điện, lối lùi mã thô (mục 13). Đồng ý? *Chờ chủ trả lời.*
+1. **Điều hoà**: Daikin, **một máy**, một phòng trọ → một mạch, `vega/bedroom/ac` (IR1). Mã remote (`ARC…`) chưa có: không bắt
+   buộc, bước học tự nhận ra giao thức (IR5). Có mã thì ghi vào đây ở T6.
+2. **"Đi ngủ"**: đặt điều hoà **lạnh 26 độ** (IR9).
+3. **"Tắt hết"**: **tắt cả điều hoà** (IR9).
+4. **Không cần Confirm** cho điều hoà (IR10). Tool vẫn thuộc `PHYSICAL`: nội dung ngoài không điều khiển được.
+5. Tivi, quạt, luật YAML cho điều hoà, đo điện, lối lùi mã thô: việc sau (mục 13).
