@@ -222,6 +222,8 @@ EOF
 
   say "Log book: the Pi 4 (Tailscale, TCP) and the router (LAN, UDP) into /var/log/remote"
   # replaces Debian's rsyslog.conf: this Pi's own logs stay in the RAM journal, so nothing local is written to the SD card
+  # Debian trixie's rsyslog package does not create it, and rsyslogd -N1 refuses the config without it
+  install -d -m 0700 /var/lib/rsyslog
   tmp="$(mktemp)"
   cat >"$tmp" <<EOF
 # managed by VEGA infra/pi3/setup.sh (brief 0017 O8): receives other machines' logs, writes nothing of this Pi's own
