@@ -146,32 +146,39 @@ sai số dưới 150 m) thành tâm vòng tròn nhà, lưu trong SQLite. Chưa �
 4. Hỏi "tôi đang ở đâu". Ra khỏi nhà vài phút thì header hiện **AWAY**. iPhone gửi vị trí thưa hơn khi app chạy nền, nên có thể trễ vài
    phút.
 
-## Pi 3: người gác và thông báo điện thoại (M10)
+## Pi 3: người gác (M10)
 
-Pi 3 đứng ngoài trông Pi 4 và giữ máy chủ thông báo **ntfy** (brief 0014). Pi 4 mất điện, treo hay rớt mạng quá 3 phút thì iPhone nhận
-một tin khẩn; Pi 4 lên lại thì có tin "đã trở lại". Bộ não trên Pi 4 cũng đẩy Alert qua đây: lỗi sức khoẻ của Pi luôn gửi, CI hỏng và lời
-nhắc chỉ gửi khi bạn **vắng nhà** (chip AWAY), Briefing 7:00 gửi nhẹ một dòng. Pi 3 im quá 5 phút thì màn VEGAS hiện Alert.
+Pi 3 đứng ngoài trông Pi 4 (brief 0014). Pi 4 mất điện, treo hay rớt mạng quá 3 phút thì Pi 3 **tự nhắn Telegram** một tin có chuông;
+Pi 4 lên lại thì có tin "đã trở lại" không chuông. Mọi thông báo khác do bộ não trên Pi 4 gửi thẳng lên Telegram (README, mục "Telegram",
+brief 0033). Pi 3 im quá 5 phút thì màn VEGAS hiện Alert.
 
 1. **Pi 4 trước:** `cd ~/vega && git pull && sudo ./infra/pi/setup.sh` (tạo user MQTT `watch`). Lấy mật khẩu của nó:
-   `grep MQTT_WATCH_PASS ~/vega/infra/pi/.env`.
+   `grep MQTT_WATCH_PASS ~/vega/infra/pi/.env`. Tạo bot Telegram và lấy chat id theo README, mục "Telegram".
 2. **Pi 3:** ghi **Pi OS Lite 64-bit** bằng Raspberry Pi Imager (bật SSH, nên cắm dây mạng và khác ổ điện với Pi 4), rồi:
    ```bash
    curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up --hostname=vega-watch
    sudo apt install -y git && git clone https://github.com/BanhKhuc04/vega.git ~/vega
    sudo ~/vega/infra/pi3/setup.sh
    ```
-   Script hỏi tên Pi 4 trong tailnet (mặc định `vega`), mật khẩu `MQTT_WATCH_PASS`, và mật khẩu bạn chọn cho tài khoản ntfy `phone`.
-3. Cuối script in **ba dòng `NTFY_…`**: dán vào `~/vega/infra/pi/brain.env` trên Pi 4 rồi `cd ~/vega/infra/pi && sudo docker compose up -d vega-brain`.
-   Ba dòng này là bí mật, đừng dán chỗ khác.
-4. **iPhone** (Tailscale đang bật): cài app **ntfy** từ App Store › Settings › Default server: `https://vega-watch.<tailnet>.ts.net` ›
-   Users: thêm user `phone` với mật khẩu ở bước 2 › Subscribe topic script đã in. Cho phép thông báo khi iOS hỏi. Script đã gửi sẵn một
-   tin thử "Pi 3 sẵn sàng".
+   Script hỏi tên Pi 4 trong tailnet (mặc định `vega`), mật khẩu `MQTT_WATCH_PASS`, **token bot** và **chat id** Telegram (cùng bot với
+   Pi 4). Chúng nằm trong `/etc/vega-watch.env` (root, `600`). Script gửi một tin thử "Pi 3 sẵn sàng" vào chat với bot.
+3. Cuối script in hai dòng `TELEGRAM_…`: đúng hai dòng này phải có trong `~/vega/infra/pi/brain.env` trên Pi 4.
 
 Kiểm tra: `systemctl list-timers vega-watch`, `journalctl -u vega-watch -n 20`, trang quản trị › Hôm nay › **Pi 3 watchdog**. Thử thật: rút điện
-Pi 4, đợi khoảng 4 phút, iPhone phải báo; cắm lại, có tin "đã trở lại". Cập nhật Pi 3: `cd ~/vega && git pull && sudo ./infra/pi3/setup.sh`.
+Pi 4, đợi khoảng 4 phút, Telegram phải báo; cắm lại, có tin "đã trở lại". Cập nhật Pi 3: `cd ~/vega && git pull && sudo ./infra/pi3/setup.sh`.
 
-Giới hạn: **mất điện hay mất internet cả nhà** thì Pi 3 cũng tắt hoặc không gửi được. iPhone báo tức thì nhờ ntfy chuyển một mã tin qua
-máy chủ ntfy.sh tới Apple; nội dung tin vẫn đi thẳng từ Pi 3 sang iPhone qua Tailscale.
+Giới hạn: **mất điện hay mất internet cả nhà** thì Pi 3 cũng tắt hoặc không gửi được (như ntfy trước đây: điện thoại ở ngoài cũng chỉ tới
+được nó qua internet nhà).
+
+### Chuyển từ ntfy sang Telegram (Pi 3 đã cài trước brief 0033)
+
+1. Tạo bot, lấy chat id, đặt hai dòng `TELEGRAM_…` vào `brain.env` trên Pi 4 (README, mục "Telegram"); **xoá ba dòng `NTFY_…`** ở đó, rồi
+   `cd ~/vega/infra/pi && sudo docker compose up -d vega-brain`.
+2. Pi 3: `cd ~/vega && git pull && sudo ./infra/pi3/setup.sh` (thêm `--ops` nếu đã cài trạm điều hành). Script hỏi token và chat id, rồi
+   tự **tắt ntfy** (`systemctl disable --now ntfy`, gỡ `tailscale serve` cổng 443) và xoá các dòng `NTFY_…` khỏi `/etc/vega-watch.env`.
+   Chưa chạy lại script thì `vega-watch` báo thiếu `TELEGRAM_BOT_TOKEN` và không gửi gì.
+3. Gỡ hẳn (tuỳ chọn): `sudo apt purge ntfy && sudo rm -rf /var/lib/ntfy /var/cache/ntfy /etc/ntfy /etc/apt/sources.list.d/ntfy.list`.
+   Trên iPhone xoá app ntfy. Trong Uptime Kuma thay thông báo ntfy bằng Telegram (mục dưới) và xoá monitor `ntfy`.
 
 ## Pi 3: trạm điều hành (P3.1)
 
@@ -181,7 +188,7 @@ nhà, **sổ log** giữ log của Pi 4 và router để đọc lại sau khi Pi
 1. **Pi 3:** `cd ~/vega && git pull && sudo ./infra/pi3/setup.sh --ops`. Lần đầu mất 5–15 phút để cài Uptime Kuma. Cuối script in các bước
    còn lại.
 2. **Uptime Kuma:** mở `https://vega-watch.<tailnet>.ts.net:8443` (Tailscale đang bật), tạo tài khoản. Settings › Notifications: thêm
-   loại **ntfy**, server `http://127.0.0.1:2586`, topic và access token script đã in, priority 4, bật "Default enabled". Settings ›
+   loại **Telegram** (có sẵn trong Uptime Kuma), Bot Token và Chat ID như trong `brain.env`, bấm Test, bật "Default enabled". Settings ›
    Monitor History: **30 ngày**.
 3. **Tailscale admin console** › Machines › `vega-watch` › Edit route settings: duyệt subnet route và "Use as exit node".
 4. **Pi 4:** ghi `LOG_HOST=<Tailscale IPv4 của Pi 3>` (script đã in) vào `~/vega/infra/pi/.env`, rồi `sudo ./infra/pi/setup.sh --no-kiosk`.
@@ -204,11 +211,10 @@ Keyword:
 | Pi 4 | Ping | Tailscale IP Pi 4 | | **Không**: người gác M10 đã báo |
 | Internet | Ping | `1.1.1.1` | | Không |
 | PC | Ping | Tailscale IP của PC | | Không |
-| ntfy | HTTP(s) | `http://127.0.0.1:2586/v1/health` | | Không |
 
-Với monitor "Không", bỏ chọn thông báo ntfy trong phần Notifications của monitor đó.
+Với monitor "Không", bỏ chọn thông báo Telegram trong phần Notifications của monitor đó.
 
-Kiểm tra: trên Pi 4 chạy `cd ~/vega/infra/pi && sudo docker compose stop vega-voice`. Trong 3 phút monitor `vega-voice` phải đỏ và iPhone
+Kiểm tra: trên Pi 4 chạy `cd ~/vega/infra/pi && sudo docker compose stop vega-voice`. Trong 3 phút monitor `vega-voice` phải đỏ và Telegram
 nhận tin; `sudo docker compose start vega-voice` thì xanh lại. Log của Pi 4: `sudo tail -f /var/log/remote/<tên Pi 4>.log` trên Pi 3. RAM:
 `systemctl status uptime-kuma` (dòng Memory), `free -m`.
 

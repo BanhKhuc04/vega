@@ -178,8 +178,8 @@ describe('HealthWatch: the Pi 3 watchdog and phone alerts (M10)', () => {
     fine(h);
     h.w.check();
     h.w.check();
-    expect(h.alerts.map((a) => a.title)).toEqual(['phone alerts failing']);
-    expect(h.w.summary()).toContain('phone alerts failing');
+    expect(h.alerts.map((a) => a.title)).toEqual(['Telegram alerts failing']);
+    expect(h.w.summary()).toContain('Telegram alerts failing');
     err = null;
     expect(h.w.problems()).toEqual([]);
   });

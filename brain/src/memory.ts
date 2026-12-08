@@ -126,12 +126,16 @@ export class Memory {
     return { ok: true, text: L(lang, `Đã nhớ #${row.id}: ${clip(text, 120)}${how}.`, `Remembered #${row.id}: ${clip(text, 120)}${how}.`) };
   }
 
-  /** "bạn nhớ gì về tôi": everything, private included, shown to the owner only (never through an AI). */
-  list(lang: Lang): string {
-    const rows = this.all();
+  /** "bạn nhớ gì về tôi": everything, private included, shown to the owner only (never through an AI); `remote` (Telegram) hides private items. */
+  list(lang: Lang, remote = false): string {
+    const all = this.all();
+    const rows = remote ? all.filter((r) => r.level !== 'private') : all;
+    const hidden = all.length - rows.length;
+    const more = hidden ? L(lang, ` (và ${hidden} điều riêng tư, xem trên màn)`, ` (and ${hidden} private, see the screen)`) : '';
+    if (!rows.length && hidden) return L(lang, `Mình chỉ nhớ ${hidden} điều riêng tư: xem trên màn hoặc trang quản trị.`, `I only remember ${hidden} private things: see the screen or the admin page.`);
     if (!rows.length) return L(lang, 'Mình chưa nhớ gì về bạn. Nói "nhớ là …" để dặn mình.', 'I do not remember anything about you yet. Say "remember that …".');
     const items = rows.map((r) => `#${r.id} ${clip(r.text, 80)}${r.level === 'private' ? ' 🔒' : ''}`);
-    return clip(L(lang, `Mình nhớ ${rows.length} điều: ${items.join(' · ')}`, `I remember ${rows.length} things: ${items.join(' · ')}`), 2000);
+    return clip(L(lang, `Mình nhớ ${rows.length} điều${more}: ${items.join(' · ')}`, `I remember ${rows.length} things${more}: ${items.join(' · ')}`), 2000);
   }
 
   forget(target: { id?: number; query?: string }, lang: Lang): { ok: boolean; text: string } {

@@ -1,4 +1,4 @@
-# VEGAS contract, revision 14
+# VEGAS contract, revision 18
 
 Source of truth: `packages/contract` (TypeScript + zod). This page is its human-readable form. If the two ever
 disagree, the code wins and this page is a bug.
@@ -31,8 +31,11 @@ disagree, the code wins and this page is a bug.
   on the PC, press a media key; new scene `media` (a YouTube video id and a title). Additive.
 - Revision **17** = `pc_open` gains an optional `id`; new topic `vega/system/pc_open/result` (not retained): pc-agent on
   Windows answers whether it opened it. Additive.
+- Revision **18** (brief 0032) = the infrared air conditioner: `state` gains `power`, `mode`, `target_c`, `fan_speed`; `meta`
+  gains `oneway` and `ac_protocol`; its `set` is `acSet`; `event` gains `learned` and `learn_failed` with `protocol` / `reason`.
+  Additive.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 17` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 18` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
@@ -121,6 +124,21 @@ Neither reports `on`, so no scene, "turn everything off" or automation rule ever
 `event` carries `ts` once the device has the time from NTP; a device keeps up to 8 events while offline and sends them on
 reconnect. The brain unlocks only after the owner confirmed on screen (the `alert` scene with `confirm`), whatever `risk`
 the device declares.
+
+### The air conditioner over infrared (v18, brief 0032)
+
+One ESP32 board (`firmware/src/ir`) is the device `vega/bedroom/ac`: it sends the owner's Daikin the full state over IR and
+learns which Daikin protocol the remote uses. IR is **one-way**: `meta.oneway: true` says the `state` is the last command
+(VEGAS's, or the real remote's when the board heard it), never read from the unit. It reports `power`, not `on`, so rules and
+"turn everything on" never touch it; the brain's sleep scene sets it to cool 26 °C and "turn everything off" turns it off
+(the owner's choice).
+
+| | |
+|---|---|
+| `meta` | `{ "v": 1, "kind": "esp32", "oneway": true, "ac_protocol": "DAIKIN312", "aliases": ["điều hoà", "máy lạnh"], "risk": "low" }`; `ac_protocol` (`[A-Z][A-Z0-9_]{0,19}`, an IRremoteESP8266 name) is missing until the remote is learned, and the board sends `meta` again once it is |
+| `state` | `{ "v": 1, "power": true, "mode": "cool", "target_c": 26, "fan_speed": "auto" }`; `mode` ∈ `cool heat dry fan auto`, `target_c` whole °C 16…30 (the setpoint: never `temp_c`, the room temperature), `fan_speed` ∈ `auto low medium high` |
+| `set` | `acSet`: any non-empty part of the state, `{ "v": 1, "power": true, "target_c": 25 }` (the board merges it with the last state and sends the full frame; swing and the rest stay as the real remote last set them); or `{ "v": 1, "learn": "protocol" }` alone: listen 15 s for a press of the remote. Both `.strict()` |
+| `event` | `{ "v": 1, "event": "learned", "protocol": "DAIKIN312" }`, `{ "v": 1, "event": "learn_failed", "reason": "timeout" }` (`reason` ∈ `timeout noise unknown`) |
 
 **`vega/desk/core/state`**: `{ "v": 1, "state": "listening", "mic": "on" }`, `state` ∈ `idle | listening | thinking | speaking | alert | sleep`.
 `mic` (optional, v5) ∈ `on | off | missing`: the voice agent's microphone (`off` = closed by the owner's hotkey, `missing` =

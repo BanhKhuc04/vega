@@ -146,10 +146,10 @@ describe('timers and alarms', () => {
 
 describe('startup warnings', () => {
   it('names what is silently off, in the log and in /status', async () => {
-    expect(offNotes(loadConfig({}))).toEqual(['no phone alerts (NTFY_URL not set)', 'no web search (TAVILY_API_KEY not set)', 'door alarm only logged (DOOR_ALARM=log)']);
-    const all = loadConfig({ NTFY_URL: 'https://ntfy.example.com', NTFY_TOKEN: 'tk_abcdefgh1234', NTFY_TOPIC: 'vega-alerts', TAVILY_API_KEY: 'tvly-test', DOOR_ALARM: 'on' });
+    expect(offNotes(loadConfig({}))).toEqual(['no Telegram (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set)', 'no web search (TAVILY_API_KEY not set)', 'door alarm only logged (DOOR_ALARM=log)']);
+    const all = loadConfig({ TELEGRAM_BOT_TOKEN: '123456789:AAHfakeTokenForTests_abcdefghijklmnop', TELEGRAM_CHAT_ID: '4242', TAVILY_API_KEY: 'tvly-test', DOOR_ALARM: 'on' });
     expect(offNotes(all)).toEqual([]);
     const t = makeAgent();
-    expect((await t.agent.handle(owner('/status'))).answer).toMatch(/no phone alerts \(NTFY_URL not set\) · no web search/);
+    expect((await t.agent.handle(owner('/status'))).answer).toMatch(/no Telegram \(TELEGRAM_BOT_TOKEN \/ TELEGRAM_CHAT_ID not set\) · no web search/);
   });
 });

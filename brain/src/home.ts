@@ -64,6 +64,8 @@ function state(d: Device): string {
     d.soilPct !== undefined && `soil ${Math.round(d.soilPct)}%`,
     d.watering && 'watering',
     d.tankEmpty && 'tank empty',
+    // the air conditioner (brief 0032): infrared is one-way, this is VEGAS's last command
+    d.power !== undefined && `${d.power ? `on ${d.mode ?? ''} ${d.targetC ?? '?'}°C`.replace('  ', ' ') : 'off'} (last command)`,
     !d.online && 'offline',
   ].filter(Boolean);
   return `${d.name ?? d.id}${parts.length ? ` (${parts.join(', ')})` : ''}`;
