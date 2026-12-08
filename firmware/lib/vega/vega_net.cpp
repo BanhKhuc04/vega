@@ -88,6 +88,10 @@ void VegaNet::state(const char* json) {
   if (mqtt_.connected()) mqtt_.publish(topic("state").c_str(), json, true);
 }
 
+void VegaNet::metaChanged() {
+  if (mqtt_.connected()) mqtt_.publish(topic("meta").c_str(), c_.meta, true);
+}
+
 void VegaNet::event(const char* fields) {
   char ts[32] = "";
   const time_t t = time(nullptr);

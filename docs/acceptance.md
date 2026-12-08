@@ -100,6 +100,25 @@ Cần linh kiện ở 0025 mục 4.
 | Nạp lần đầu có `OTA_PASS`, lần sau `firmware/flash-ota.sh plant` (M23) | Nạp được qua Wi-Fi; sai mật khẩu thì bị từ chối; đang tưới thì script hết giờ chờ | 0026 M23 |
 | Đổi `WIFI_SSID` trong `secrets.h` thành tên sai, `flash-ota.sh plant`, chờ 10 phút; trả lại tên đúng (0027 R1) | Log `[ota] running app0 (hoặc app1), new: ...`, 10 phút sau `back to the previous firmware`, mạch về bản cũ và vào lại MQTT. Nạp bản đúng: sau 2 phút có `new firmware kept`. Không thấy `new:` thì bootloader không hỗ trợ: ghi lại | 0027 R1 |
 
+## 7a. Mạch điều hoà hồng ngoại (brief 0032)
+
+Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn thẳng dàn lạnh, cắm cục sạc USB (phòng thuê: không khoan).
+
+| Việc | Mong đợi | Ghi vào |
+|---|---|---|
+| `pio run -e ir -t upload`, mạch vào Wi-Fi và MQTT | Console hiện `bedroom/ac` online; log `[ac] protocol not learned` | 0032 |
+| "Học remote điều hoà", bấm một nút remote Daikin trong 15 giây | VEGAS nói tên giao thức. Ghi mã remote (`ARC…`, mặt sau hoặc trong nắp pin) và giao thức; `unknown` thì ghi lại để tính lối lùi IR7 | 0032 mục 2 |
+| "Bật điều hoà 26 độ" từ chỗ ngồi thường ngày | Dàn lạnh kêu bíp, chạy lạnh 26 độ, đúng quạt | 0032 |
+| "Tắt điều hoà", "điều hoà chế độ khô", "tăng điều hoà 1 độ" ở 30 độ | Đúng; ở 30 độ vẫn là 30 | 0032 |
+| Bật đảo gió bằng remote thật, rồi "điều hoà 25 độ" | Điều hoà về 25 độ, đảo gió vẫn bật | 0032 IR3 |
+| Dùng remote thật đổi sang 24 độ (mắt thu thấy remote) | "Điều hoà đang mấy độ" trả lời 24 | 0032 IR8 |
+| Đo tầm: lùi mạch xa dần, lệch góc | Ghi khoảng cách và góc tối đa dàn lạnh còn nhận | 0032 mục 5 |
+| "Đi ngủ" (điều hoà đang tắt hay đang 24 độ) | Đèn tắt, điều hoà chạy lạnh 26 độ | 0032 IR9 |
+| "Tắt hết" | Đèn và điều hoà tắt | 0032 IR9 |
+| Rút điện mạch | Sau ~30 s Console hiện offline; "bật điều hoà" trả lời mạch mất kết nối | 0032 |
+| Cắm lại; nạp lần đầu có `OTA_PASS`, rồi `firmware/flash-ota.sh ir` | Giao thức đã học vẫn còn, không phải học lại; nạp qua Wi-Fi được (`vega-ac.local`) | 0032 IR13 |
+| `firmware/flash-ota.sh ir` lúc đang học | Script hết giờ chờ; học xong thì nạp được | 0026 M23 |
+
 ## 8. Lộ trình 0026 trên máy thật (M18–M22)
 
 | Việc | Mong đợi | Ghi vào |

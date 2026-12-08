@@ -1,5 +1,5 @@
 import { parseMessage } from '@vega/contract';
-import type { DeviceKind, Risk } from '@vega/contract';
+import type { AcMode, DeviceKind, FanSpeed, Risk } from '@vega/contract';
 
 export const METRICS = ['temp', 'humidity', 'co2'] as const;
 export type Metric = (typeof METRICS)[number];
@@ -27,6 +27,13 @@ export interface Device {
   tankEmpty?: boolean;
   locked?: boolean;
   lockout?: boolean;
+  // the infrared air conditioner (brief 0032): what VEGAS last sent, not read from the unit
+  power?: boolean;
+  mode?: AcMode;
+  targetC?: number;
+  fanSpeed?: FanSpeed;
+  /** The protocol the board learned from the remote; undefined = not learned yet. */
+  acProtocol?: string;
   /** The door's last unlock event: how, which finger, when. */
   lastUnlock?: { by: 'finger' | 'button' | 'remote' | null; finger: number | null; at: number };
   updated: number;
@@ -50,12 +57,12 @@ export class Registry {
     }
     if (!u || (u.type !== 'meta' && u.type !== 'availability' && u.type !== 'state' && u.type !== 'deviceEvent')) return false;
     const d = this.upsert(u.room, u.deviceId, now);
-    if (u.type === 'meta') Object.assign(d, { kind: u.kind, name: u.name, roomName: u.roomName, aliases: u.aliases, risk: u.risk });
+    if (u.type === 'meta') Object.assign(d, { kind: u.kind, name: u.name, roomName: u.roomName, aliases: u.aliases, risk: u.risk, acProtocol: u.acProtocol });
     else if (u.type === 'availability') d.online = u.online;
     else if (u.type === 'deviceEvent') {
       if (u.event === 'unlock') d.lastUnlock = { by: u.by, finger: u.finger, at: u.ts };
     } else {
-      for (const k of ['tempC', 'humidity', 'co2Ppm', 'presence', 'on', 'soilPct', 'watering', 'tankEmpty', 'locked', 'lockout'] as const) if (u[k] !== undefined) Object.assign(d, { [k]: u[k] });
+      for (const k of ['tempC', 'humidity', 'co2Ppm', 'presence', 'on', 'soilPct', 'watering', 'tankEmpty', 'locked', 'lockout', 'power', 'mode', 'targetC', 'fanSpeed'] as const) if (u[k] !== undefined) Object.assign(d, { [k]: u[k] });
       d.online = true; // a device that reports is alive, even if its retained `availability` has not arrived yet
     }
     return true;
@@ -99,5 +106,7 @@ export const roomLabel = (reg: Registry, room: string): string => reg.all().find
 /** The plant waterers and the door locks (brief 0025): known by what they report, like switches by `on`. */
 export const plants = (reg: Registry): Device[] => reg.all().filter((d) => d.soilPct !== undefined || d.watering !== undefined);
 export const doors = (reg: Registry): Device[] => reg.all().filter((d) => d.locked !== undefined);
+/** The infrared air conditioners (brief 0032): known by `power`. Not switches: rules and "bật hết" leave them alone. */
+export const acs = (reg: Registry): Device[] => reg.all().filter((d) => d.power !== undefined);
 /** Switches need confirmation unless they declare `risk: low`. */
 export const needsConfirm = (d: Device): boolean => d.risk !== 'low';

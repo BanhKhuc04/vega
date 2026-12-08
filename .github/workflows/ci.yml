@@ -148,10 +148,10 @@ jobs:
           key: pio-${{ hashFiles('firmware/platformio.ini') }}
       - run: pip install "platformio~=6.1"
       - run: cp include/secrets.example.h include/secrets.h
-      - name: Decision logic (plant waterer, door lock) on the runner, no board
+      - name: Decision logic (plant waterer, door lock, air conditioner) on the runner, no board
         run: pio test -e native
-      - name: Build both firmwares for the ESP32 DevKit (brief 0025)
-        run: pio run -e plant -e door
+      - name: Build the firmwares for the ESP32 DevKit (briefs 0025, 0032)
+        run: pio run -e plant -e door -e ir
 
   shell:
     runs-on: ubuntu-latest

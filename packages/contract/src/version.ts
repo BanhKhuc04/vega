@@ -11,8 +11,9 @@
  * v14 = the plant waterer's `hold_h`: no automatic watering for that many hours (M20, rain is coming);
  * v15 = the `mood` event: VEGAS's simulated mood, retained (M26); v16 = `system/pc_open` (open an app or page on the PC,
  * media keys) and the `media` scene (a YouTube video on the screen), brief 0031; v17 = `pc_open.id` and
- * `system/pc_open/result`: pc-agent says whether it opened it.
+ * `system/pc_open/result`: pc-agent says whether it opened it; v18 = the infrared air conditioner (brief 0032): state
+ * `power`, `mode`, `target_c`, `fan_speed`, meta `oneway`, `ac_protocol`, `acSet`, events `learned` and `learn_failed`.
  */
-export const CONTRACT_VERSION = 17;
+export const CONTRACT_VERSION = 18;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availability, coreState, deviceMeta, deviceState, doorSet, plantSet, relaySet } from '../src';
+import { acSet, availability, coreState, deviceEvent, deviceMeta, deviceState, doorSet, plantSet, relaySet } from '../src';
 
 const ok = (schema: { safeParse: (x: unknown) => { success: boolean } }, v: unknown) => schema.safeParse(v).success;
 
@@ -70,6 +70,27 @@ describe('plant waterer and door lock (v10)', () => {
   it('doorSet: unlock, enroll or delete a finger 1-127', () => {
     for (const m of [{ unlock: true }, { enroll: 1 }, { delete: 127 }]) expect(ok(doorSet, { v: 1, ...m })).toBe(true);
     for (const m of [{ unlock: false }, { enroll: 0 }, { delete: 128 }, {}]) expect(ok(doorSet, { v: 1, ...m })).toBe(false);
+  });
+});
+
+describe('the air conditioner (v18, brief 0032)', () => {
+  it('state: power, mode, a 16-30 setpoint, fan speed', () => {
+    expect(ok(deviceState, { v: 1, power: true, mode: 'cool', target_c: 26, fan_speed: 'auto' })).toBe(true);
+    for (const t of [15, 31, 25.5]) expect(ok(deviceState, { v: 1, target_c: t })).toBe(false);
+    expect(ok(deviceState, { v: 1, mode: 'turbo' })).toBe(false);
+  });
+  it('meta: oneway and the learned protocol', () => {
+    expect(ok(deviceMeta, { v: 1, kind: 'esp32', oneway: true, ac_protocol: 'DAIKIN312' })).toBe(true);
+    expect(ok(deviceMeta, { v: 1, kind: 'esp32', ac_protocol: 'daikin; rm -rf' })).toBe(false);
+  });
+  it('acSet: any non-empty part of the state, or learn alone', () => {
+    for (const m of [{ power: false }, { target_c: 16 }, { mode: 'dry', fan_speed: 'high' }, { power: true, mode: 'cool', target_c: 26 }, { learn: 'protocol' }]) expect(ok(acSet, { v: 1, ...m })).toBe(true);
+    for (const m of [{}, { target_c: 15 }, { target_c: 31 }, { learn: 'protocol', power: true }, { learn: 'button' }, { on: true }]) expect(ok(acSet, { v: 1, ...m })).toBe(false);
+  });
+  it('events: learned with a protocol, learn_failed with a reason', () => {
+    expect(ok(deviceEvent, { v: 1, event: 'learned', protocol: 'DAIKIN2' })).toBe(true);
+    expect(ok(deviceEvent, { v: 1, event: 'learn_failed', reason: 'noise' })).toBe(true);
+    expect(ok(deviceEvent, { v: 1, event: 'learn_failed', reason: 'bored' })).toBe(false);
   });
 });
 
