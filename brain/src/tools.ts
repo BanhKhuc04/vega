@@ -98,6 +98,11 @@ export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'loca
  * They only run on a direct command from the owner, never with outside content (mail, calendar, logs) in play.
  */
 export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'water_plant', 'unlock_door', 'finger', 'open', 'play_music', 'media']);
+/**
+ * Refused from Telegram (brief 0033 G8): the door and fingerprints (no one far away sees who stands there), the camera
+ * (looking into a home its owner is away from is looking at other people), the phone's position (no coordinate over Telegram).
+ */
+export const REMOTE_DENY: ReadonlySet<ToolName> = new Set(['unlock_door', 'finger', 'look', 'locate', 'set_home']);
 /** Write actions outside the home (M14): on top of PHYSICAL, every call waits for the owner's Confirm. */
 export const WRITE: ReadonlySet<ToolName> = new Set(['calendar_add', 'calendar_move', 'ci_rerun', 'pc_power']);
 

@@ -34,7 +34,7 @@ import type { Store } from './store';
 import { clip, fold, wrapExternal } from './text';
 import { youtubeId } from '@vega/contract';
 import type { SourceRef } from '@vega/contract';
-import { NO_HISTORY, PHYSICAL, WRITE, chipLabel, knownSite, parseToolCall, toolSpecs } from './tools';
+import { NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, knownSite, parseToolCall, toolSpecs } from './tools';
 import type { ToolCall, ToolName } from './tools';
 import { parseSeen, parseTeachCheck, teachCheckMessages, visionMessages } from './vision';
 import type { TeachCheck } from './vision';
@@ -55,6 +55,8 @@ export interface Command {
   external?: ExternalData[];
   /** pc-agent's check of the voice (M12): `unknown` may only ask what GUEST_TOOLS answer. No value = typed, or no check set up. */
   speaker?: 'owner' | 'unknown';
+  /** From the owner's Telegram (brief 0033): REMOTE_DENY tools are refused, private memory stays hidden, a card is confirmed only remotely. */
+  remote?: boolean;
 }
 /** What a voice that is not the owner's may ask (M12, brief 0023): readings only, nothing private, nothing that acts. */
 const GUEST_TOOLS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather', 'clock']);
@@ -86,6 +88,8 @@ interface Run {
   /** Said in a voice the agent did not recognise as the owner's: only GUEST_TOOLS run. */
   guest: boolean;
   confirmed: boolean;
+  /** From Telegram (brief 0033). */
+  remote: boolean;
   /** Language of the command, for the M4 answers. */
   lang: Lang;
   cmdId: string;
@@ -226,7 +230,7 @@ export class Agent {
   /** Day on which the BUDGET chip was shown (once a day). */
   private budgetShown = '';
   private readonly limiter: RateLimiter;
-  private pending: { calls: ToolCall[]; expires: number } | null = null;
+  private pending: { calls: ToolCall[]; expires: number; remote: boolean } | null = null;
   private readonly search: WebSearch | null;
   /** The PC model (M15), when LLM_LOCAL is set. */
   private readonly pc: Reachability | null;
@@ -246,7 +250,7 @@ export class Agent {
     const { config } = this.deps;
     const now = this.now();
     const guest = cmd.speaker === 'unknown';
-    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, lang: commandLang(cmd.text, config.lang), cmdId: cmd.id, sources: [], searched: false, localAi: false };
+    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, remote: !!cmd.remote, lang: commandLang(cmd.text, config.lang), cmdId: cmd.id, sources: [], searched: false, localAi: false };
     const done = (out: Outcome) => (this.answer(cmd, out, run), this.track(cmd, out, run), this.felt(out), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
@@ -256,8 +260,9 @@ export class Agent {
       return done({ answer: L(run.lang, `Quá nhiều lệnh: tối đa ${config.ratePerMin} lệnh mỗi phút. Thử lại sau ${rl.retryInS} giây.`, `Rate limit: at most ${config.ratePerMin} commands per minute. Try again in ${rl.retryInS} s.`), path: 'rejected', calls: [], llmCalls: 0 });
     }
 
-    // Any new command ends a pending confirmation; only a direct "yes" from the owner carries it out.
-    const pending = this.pending && this.pending.expires > now ? this.pending : null;
+    // Any new command ends a pending confirmation; only a direct "yes" from the owner, on the channel that raised it, carries it out
+    // (brief 0033 G7: a Telegram "yes" does not open what someone at home asked for, nor a screen "yes" what Telegram asked)
+    const pending = this.pending && this.pending.expires > now && this.pending.remote === run.remote ? this.pending : null;
     this.pending = null;
     const r = run.trusted ? reply(cmd.text) : null;
     // brief 0020 W6: a spoken "yes" from a voice that is not the owner's (M12 `speaker: unknown`) is not trusted, so it confirms nothing
@@ -310,7 +315,7 @@ export class Agent {
     }
     if (run.pending.length) {
       const what = run.pending.map((c) => this.describe(c)).join(', ');
-      this.pending = { calls: run.pending, expires: now + config.confirmTtlS * 1000 };
+      this.pending = { calls: run.pending, expires: now + config.confirmTtlS * 1000, remote: run.remote };
       run.screen = {
         scene: 'alert',
         ttl: config.confirmTtlS,
@@ -443,7 +448,7 @@ export class Agent {
     // with outside content in play, physical tools are not even offered (recomputed: a tool result can taint the run)
     const tools = () =>
       toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: !!this.search && !run.searched, camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
-        (t) => !run.guest || GUEST_TOOLS.has(t.function.name as ToolName),
+        (t) => (!run.guest || GUEST_TOOLS.has(t.function.name as ToolName)) && !(run.remote && REMOTE_DENY.has(t.function.name as ToolName)),
       );
     // the date and time, so the LLM can turn "Friday at 5" into a reminder time
     if (a) messages.splice(1, 0, { role: 'system', content: `Local time now: ${new Date(this.now()).toString()}.` });
@@ -570,6 +575,10 @@ export class Agent {
     if (run.guest && !GUEST_TOOLS.has(c.name)) {
       this.log(`[security] refused ${chipLabel(c)}: not the owner's voice`);
       return { ok: false, text: L(run.lang, 'Mình không nhận ra giọng chủ nhà: giọng khác chỉ được hỏi giờ, thời tiết và cảm biến.', "I do not recognise the owner's voice: other voices may only ask the time, the weather and the sensors.") };
+    }
+    if (run.remote && REMOTE_DENY.has(c.name)) {
+      this.log(`[security] refused ${chipLabel(c)}: not from Telegram`);
+      return { ok: false, text: L(run.lang, 'Lệnh này chỉ làm được ở nhà hoặc trên Console.', 'This can only be done at home or on the Console.') };
     }
     if (PHYSICAL.has(c.name) && !run.trusted) {
       this.log(`[security] refused ${chipLabel(c)}: not a direct command from the owner`);
@@ -823,9 +832,10 @@ export class Agent {
         return m.remember(c.args.text, run.lang, { ...(c.args.secret && { secret: true }), ...(c.args.pinned && { pinned: true }) });
       }
       case 'memory_list':
-        return this.deps.memory ? { ok: true, text: this.deps.memory.list(run.lang) } : { ok: false, text: L(run.lang, 'Chưa bật trí nhớ.', 'Memory is not set up.') };
+        return this.deps.memory ? { ok: true, text: this.deps.memory.list(run.lang, run.remote) } : { ok: false, text: L(run.lang, 'Chưa bật trí nhớ.', 'Memory is not set up.') };
       case 'recall': {
         const r = this.deps.memory?.all().find((x) => x.id === c.args.id);
+        if (r?.level === 'private' && run.remote) return { ok: false, text: L(run.lang, 'Điều đó riêng tư: xem trên màn hoặc Console.', 'That is private: see it on the screen or the Console.') };
         return r ? { ok: true, text: L(run.lang, `Bạn đã dặn: ${r.text}`, `You told me: ${r.text}`) } : { ok: false, text: L(run.lang, 'Mình không nhớ điều đó.', 'I do not remember that.') };
       }
       case 'forget': {

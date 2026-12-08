@@ -29,7 +29,9 @@ import { Registry, label } from './registry';
 import { Rules, parseRules } from './rules';
 import { Store } from './store';
 import { Suggester } from './suggest';
-import { voiceServer } from './voice';
+import { TelegramApi, TelegramBot } from './telegram';
+import type { Reply } from './telegram';
+import { speechToText, voiceServer } from './voice';
 import { FrameCache, SAMPLE_PHOTO, fileCamera, httpCamera } from './vision';
 import { fetchWeather } from './weather';
 import { Watering } from './watering';
@@ -98,8 +100,9 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const mood = new Mood({ on: cfg.mood, lang: cfg.lang, registry, publish: (s) => bus.mood(s), now }); // M26
   const presence = new Presence({ sources: () => presenceSources(registry, locator.atHome, now()), publish: (home) => (bus.presence(home), ear.onPresence(home), mood.presence(home)), log, now });
   const visitors = new Visitors();
-  const phone = cfg.phone ? new PhonePush({ config: cfg.phone, atHome: () => presence.home, log, ...(cfg.camera.seesDoor && { photo: () => vision.camera.capture() }) }) : null;
-  if (phone) log(`[phone] alerts through ntfy at ${cfg.phone!.url}`);
+  const tg = cfg.telegram ? new TelegramApi(cfg.telegram.token) : null;
+  const chatId = cfg.telegram?.chatId ?? null;
+  const phone = tg && chatId !== null ? new PhonePush({ api: tg, chatId, atHome: () => presence.home, log, ...(cfg.camera.seesDoor && { photo: () => vision.camera.capture() }) }) : null;
   assistant = new Assistant({
     bus,
     registry,
@@ -166,22 +169,26 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const lessons = new Lessons({ store, memory, config: cfg, chat: withAliases(opts.chat ?? httpChat, () => memory.aliases()), log, now }); // M25
   const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, mood, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
   const suggester = new Suggester({ store, registry, route: (text) => routeLocal(text, registry, { defaultRoom: cfg.defaultRoom }), notify: (s, label) => assistant!.notify(s, label), addRule: (r) => rules.rules.push(r), atHome: () => presence.home, lang: cfg.lang, log, now });
-  /** One owner command: the answer to a rule suggestion card (M16), else the agent. Resolves with that answer, or null. */
-  const handle = async (cmd: Command): Promise<string | null> => {
-    const a = suggester.answer(cmd.text);
-    if (a === null) return void (await agent.handle(cmd)), null;
+  /** One owner command: the answer to a rule suggestion card (M16, on the screen only), else the agent. Resolves with the answer. */
+  const handle = async (cmd: Command): Promise<Omit<Reply, 'id'>> => {
+    const a = cmd.remote ? null : suggester.answer(cmd.text);
+    if (a === null) return agent.handle(cmd);
     bus.result(cmd.id, a);
     bus.scene({ scene: 'idle', data: { caption: a.slice(0, 80) } });
-    return a;
+    return { answer: a };
   };
   const vh = cfg.voiceHttp;
-  /** A command as the owner, through the same queue as MQTT commands; resolves with the logged answer. */
-  const runCommand = (text: string): Promise<{ id: string; answer: string }> => {
-    const id = `console-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const done = queue.then(() => handle({ id, text, origin: 'owner' }));
+  /** A command as the owner (Console; Telegram = remote), through the same queue as MQTT commands; resolves with the answer. */
+  const runCommand = (text: string, remote = false): Promise<Reply> => {
+    const id = `${remote ? 'tg' : 'console'}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const done = queue.then(() => handle({ id, text, origin: 'owner', ...(remote && { remote }) }));
     queue = done.catch((e: unknown) => log(`[brain] command ${id} failed: ${(e as Error).stack ?? e}`));
-    return done.then((a) => ({ id, answer: a ?? store.lastCommands(20).find((c) => c.id === id)?.answer ?? '' }));
+    return done.then((o) => ({ id, answer: o.answer, ...(o.path && { path: o.path }), ...(o.sources && { sources: o.sources }) }));
   };
+  const bot = tg
+    ? new TelegramBot({ api: tg, chatId, command: (text) => runCommand(text, true), stt: cfg.stt ? (audio, mime) => speechToText({ config: cfg, store, log, onSpent: () => agent.publishUsage() }, audio, mime) : null, lang: cfg.lang, log })
+    : null;
+  if (tg) log(chatId === null ? '[telegram] listening only: TELEGRAM_CHAT_ID not set (the log names who writes to the bot)' : `[telegram] bot on for chat ${chatId}, alerts there`);
   const visionSet = cfg.dbPath === ':memory:' ? null : {
           dir: join(dbDir, 'vision-set'),
           capture: () => vision.camera.capture(),
@@ -189,7 +196,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
           teach: async () => (await vision.camera.teach?.()) ?? null,
           check: (jpeg: Buffer, label: string) => agent.checkTeachPhoto(jpeg, label),
         };
-  const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, command: runCommand, ...(opts.now && { now: opts.now }) };
+  const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
   const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), frames: vision.frames, api, ...(opts.now && { now: opts.now }) }) : null;
   // plugged / unplugged, for the CAM OFF chip (D9)
   let camPresent: boolean | null = null;
@@ -257,6 +264,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (!started) {
       started = true;
       assistant!.start();
+      bot?.start();
       if (ci) {
         log(`[ci] watching ${gh!.repos.join(', ')} every ${gh!.intervalMs / 1000} s`);
         ci.start(gh!.intervalMs);
@@ -319,6 +327,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       new Promise<void>((res) => {
         voice?.close();
         ci?.stop();
+        bot?.stop();
         assistant!.stop();
         if (piTimer) clearInterval(piTimer);
         if (camTimer) clearInterval(camTimer);
