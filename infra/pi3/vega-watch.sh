@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # The Pi 3 watchdog (brief 0014 P3-P4), run every minute by the vega-watch systemd timer that infra/pi3/setup.sh installs.
 # Reads the Pi 4's retained health report (vega/system/health, published every minute by infra/pi/health.sh). Missing or
-# older than STALE_S for FAILS runs in a row: one urgent ntfy push saying why. Back: one push "Pi 4 is back". Also beats on
+# older than STALE_S for FAILS runs in a row: one Telegram message (with sound) saying why. Back: one silent message "Pi 4
+# is back". The brain on the Pi 4 sends every other alert; this one cannot wait for it (brief 0033). Also beats on
 # vega/system/watch so the Pi 4 can tell when this Pi dies. Settings come from /etc/vega-watch.env (setup.sh writes it).
 set -uo pipefail
 
-: "${PI4_HOST:?}" "${MQTT_PASS:?}" "${NTFY_TOKEN:?}" "${NTFY_TOPIC:?}"
+: "${PI4_HOST:?}" "${MQTT_PASS:?}" "${TELEGRAM_BOT_TOKEN:?}" "${TELEGRAM_CHAT_ID:?}"
 MQTT_PORT="${MQTT_PORT:-1883}"
 MQTT_USER="${MQTT_USER:-watch}"
-NTFY_URL="${NTFY_URL:-http://127.0.0.1:2586}"
+TELEGRAM_API="${TELEGRAM_API:-https://api.telegram.org}"
 STATE_DIR="${STATE_DIR:-/var/lib/vega-watch}"
 STALE_S="${STALE_S:-180}"
 FAILS="${FAILS:-3}"
@@ -19,10 +20,10 @@ NOW="${NOW:-$(date +%s)}"
 mkdir -p "$STATE_DIR"
 mqtt=(-h "$PI4_HOST" -p "$MQTT_PORT" -u "$MQTT_USER" -P "$MQTT_PASS")
 
-# push <priority> <title> <message>: the texts are fixed strings below, no JSON escaping needed
+# push <silent: true|false> <text>: the URL holds the token, so it reaches curl on stdin (-K -), never its command line (ps)
 push() {
-  curl -fsS -m 10 -o /dev/null -H "Authorization: Bearer $NTFY_TOKEN" -H 'Content-Type: application/json' \
-    -d "{\"topic\":\"$NTFY_TOPIC\",\"priority\":$1,\"tags\":[\"$4\"],\"title\":\"$2\",\"message\":\"$3\"}" "$NTFY_URL"
+  printf 'url = "%s/bot%s/sendMessage"\n' "$TELEGRAM_API" "$TELEGRAM_BOT_TOKEN" |
+    curl -fsS -m 10 -o /dev/null -K - --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$2" -d "disable_notification=$1"
 }
 
 # 1. the Pi 4's last health report
@@ -37,7 +38,7 @@ timeout "$MQTT_TIMEOUT_S" mosquitto_pub "${mqtt[@]}" -r -t vega/system/watch -m 
 # 3. count failures, push once when the Pi 4 goes and once when it comes back
 fails="$(cat "$STATE_DIR/fails" 2>/dev/null || echo 0)"
 if [ "$ok" = 1 ]; then
-  if [ -f "$STATE_DIR/alerted" ] && push 3 'VEGAS: Pi 4 đã trở lại' 'Pi 4 gửi báo cáo sức khoẻ bình thường trở lại.' white_check_mark; then
+  if [ -f "$STATE_DIR/alerted" ] && push true $'✅ VEGAS: Pi 4 đã trở lại\nPi 4 gửi báo cáo sức khoẻ bình thường trở lại.'; then
     rm -f "$STATE_DIR/alerted"
     echo "pushed: Pi 4 back"
   fi
@@ -53,11 +54,11 @@ if [ "$fails" -ge "$FAILS" ] && [ ! -f "$STATE_DIR/alerted" ]; then
   else
     why='Pi 4 không trả lời: mất điện, treo, hoặc mất mạng. VEGAS ở nhà đang không chạy.'
   fi
-  if push 5 'VEGAS: Pi 4 mất liên lạc' "$why" rotating_light; then
+  if push false "🚨 VEGAS: Pi 4 mất liên lạc"$'\n'"$why"; then
     touch "$STATE_DIR/alerted"
     echo "pushed: Pi 4 down"
   else
-    echo "could not reach ntfy: will try again next minute" >&2
+    echo "could not reach Telegram: will try again next minute" >&2
   fi
 fi
 exit 0

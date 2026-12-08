@@ -58,12 +58,12 @@ expect() { grep -q "$1" "$W/out" || { echo "expected '$1' in:"; cat "$W/out"; ex
 # a Pi 3 with only P3.1 installed, healthy
 mkdir -p "$W/units"
 echo 0x0 >"$W/throttled"
-for u in vega-watch.timer ntfy uptime-kuma rsyslog; do printf 'active\n100\n' >"$W/units/$u"; done
+for u in vega-watch.timer uptime-kuma rsyslog; do printf 'active\n100\n' >"$W/units/$u"; done
 run pi3 || { cat "$W/out"; exit 1; }
 expect '^PASS  power: throttled=0x0'
-expect '^PASS  ntfy running'
+expect '^PASS  vega-watch.timer running'
 expect '^SKIP  zigbee2mqtt: not installed'
-expect '^PASS  RAM of the services: 300 MB of 600 MB'
+expect '^PASS  RAM of the services: 200 MB of 600 MB'
 expect '^PASS  MQTT to the Pi 4 (vega)'
 expect '^SKIP  DNS: AdGuard Home not installed'
 expect '^PASS  Uptime Kuma page: HTTP 302'
@@ -71,7 +71,7 @@ expect '^PASS  Uptime Kuma page: HTTP 302'
 # under-voltage, a stopped service, over the RAM cap, Pi 4 unreachable: each one fails, and the exit code says so
 echo 0x50005 >"$W/throttled"
 printf 'failed\n0\n' >"$W/units/rsyslog"
-printf 'active\n500\n' >"$W/units/zigbee2mqtt"
+printf 'active\n600\n' >"$W/units/zigbee2mqtt"
 touch "$W/pi4-down"
 if run pi3; then echo "expected exit 1"; cat "$W/out"; exit 1; fi
 expect '^FAIL  power: throttled=0x50005'

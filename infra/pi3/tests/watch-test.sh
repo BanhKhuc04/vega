@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# vega-watch.sh without a Pi (CI, brief 0014 DoD): mosquitto_sub, mosquitto_pub, tailscale and curl are fakes on PATH.
+# vega-watch.sh without a Pi (CI, brief 0014 DoD): mosquitto_sub, mosquitto_pub, tailscale and curl (Telegram) are fakes on PATH.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -23,8 +23,14 @@ cat >"$W/bin/tailscale" <<'EOF'
 EOF
 cat >"$W/bin/curl" <<'EOF'
 #!/usr/bin/env bash
-[ -f "$FAKE/ntfy-down" ] && exit 7
-while [ $# -gt 0 ]; do [ "$1" = -d ] && echo "$2" >>"$FAKE/pushes"; shift; done
+cat >>"$FAKE/stdin" # the -K - config: the URL with the token
+[ -f "$FAKE/tg-down" ] && exit 7
+line=""
+while [ $# -gt 0 ]; do
+  case "$1" in -d | --data-urlencode) line="$line $2" ;; esac
+  shift
+done
+printf '%s\n' "${line//$'\n'/ | }" >>"$FAKE/pushes"
 EOF
 chmod +x "$W/bin/"*
 
@@ -32,7 +38,7 @@ T0=$(date -d '2026-11-22T10:00:00Z' +%s)
 now=$T0
 report() { printf '{"v":1,"ts":"%s","services":[]}' "$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ)" >"$W/health"; }
 run() {
-  FAKE="$W" PATH="$W/bin:$PATH" PI4_HOST=vega MQTT_PASS=p NTFY_TOKEN=tk_test NTFY_TOPIC=vega-test STATE_DIR="$W/state" NOW="$now" MQTT_TIMEOUT_S=3 \
+  FAKE="$W" PATH="$W/bin:$PATH" PI4_HOST=vega MQTT_PASS=p TELEGRAM_BOT_TOKEN=123:tok_test TELEGRAM_CHAT_ID=4242 STATE_DIR="$W/state" NOW="$now" MQTT_TIMEOUT_S=3 \
     bash "$ROOT/infra/pi3/vega-watch.sh" >/dev/null 2>&1
   now=$((now + 60))
 }
@@ -55,10 +61,12 @@ report "$now"
 run
 [ "$(pushes)" = 0 ] || fail "pushed after only 2 misses"
 
-# 3 misses in a row, Pi 4 not answering: exactly one urgent push, saying it does not answer
+# 3 misses in a row, Pi 4 not answering: exactly one message with sound, to the owner's chat, saying it does not answer
 for _ in 1 2 3 4 5 6; do run; done
 [ "$(pushes)" = 1 ] || fail "expected one push for the outage, got $(pushes)"
-grep -q '"priority":5' "$W/pushes" || fail "outage not urgent"
+grep -q 'disable_notification=false' "$W/pushes" || fail "outage is silent"
+grep -q 'chat_id=4242' "$W/pushes" || fail "not sent to the owner's chat"
+grep -q 'url = "https://api.telegram.org/bot123:tok_test/sendMessage"' "$W/stdin" || fail "wrong Telegram URL"
 grep -q 'không trả lời' "$W/pushes" || fail "wrong cause"
 
 # back: exactly one more push
@@ -67,6 +75,7 @@ run
 run
 [ "$(pushes)" = 2 ] || fail "expected one 'back' push, got $(($(pushes) - 1))"
 tail -n1 "$W/pushes" | grep -q 'trở lại' || fail "no 'back' message"
+tail -n1 "$W/pushes" | grep -q 'disable_notification=true' || fail "'back' message rings"
 
 # MQTT stops but the Pi answers ping: the other cause; the broker being gone entirely counts as a miss too
 rm -f "$W/health"
@@ -74,15 +83,15 @@ touch "$W/ping-ok"
 for _ in 1 2 3; do run; done
 tail -n1 "$W/pushes" | grep -q 'còn trả lời mạng' || fail "wrong cause when the Pi answers ping"
 
-# ntfy down while the Pi 4 comes back: the 'back' push is retried next minute
+# Telegram unreachable while the Pi 4 comes back: the 'back' push is retried next minute
 report "$now"
-touch "$W/ntfy-down"
+touch "$W/tg-down"
 run
-rm -f "$W/ntfy-down"
+rm -f "$W/tg-down"
 before=$(pushes)
 report "$now"
 run
-[ "$(pushes)" = $((before + 1)) ] || fail "'back' push not retried after ntfy was down"
+[ "$(pushes)" = $((before + 1)) ] || fail "'back' push not retried after Telegram was down"
 
 # Pi 4 powered off: MQTT hangs instead of failing; each run must still end quickly and count a miss
 touch "$W/hang"
@@ -93,7 +102,7 @@ run
 [ "$(cat "$W/state/fails")" = $((before + 1)) ] || fail "a hanging MQTT call did not count as a miss"
 rm -f "$W/hang"
 
-# the token never ends up in a message
-if grep -q tk_test "$W/pushes"; then fail "token in a message"; fi
+# the token never ends up in a message nor on curl's command line (only in its stdin config)
+if grep -q tok_test "$W/pushes"; then fail "token on the command line or in a message"; fi
 
 echo "vega-watch: ok"
