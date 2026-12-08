@@ -34,8 +34,10 @@ disagree, the code wins and this page is a bug.
 - Revision **18** (brief 0032) = the infrared air conditioner: `state` gains `power`, `mode`, `target_c`, `fan_speed`; `meta`
   gains `oneway` and `ac_protocol`; its `set` is `acSet`; `event` gains `learned` and `learn_failed` with `protocol` / `reason`.
   Additive.
+- Revision **19** (brief 0034) = new topics `vega/system/ops` (brain → `infra/pi/ops.sh`), `vega/system/ops/result` and
+  `vega/system/ops/state`: restart one container of a fixed list from the admin page. Additive.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 18` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 19` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
@@ -74,6 +76,9 @@ disagree, the code wins and this page is a bug.
 | `vega/system/pc_power` | brain → pc-agent (v11), only after the owner confirmed | **no** | `pcPower`: `{v, ts, action: "lock" \| "sleep" \| "shutdown"}`. pc-agent drops a retained message, one whose `ts` is more than 30 s off, and runs it only on Windows. Only the `brain` user can write it (ACL) |
 | `vega/system/pc_open` | brain → pc-agent (v16, brief 0031), only on a direct command from the owner | **no** | `pcOpen`: exactly one of `{v, ts, app}` (`app` ∈ `PC_APPS`: a name, never a path), `{v, ts, url}` (https, no user or password, ≤ 500), `{v, ts, key}` (`key` ∈ `play_pause next prev vol_up vol_down mute`). pc-agent checks all of it again, drops a retained or stale (30 s) message, and runs it only on Windows. Only the `brain` user can write it (ACL). v17: optional `id` (`[\w.-]{1,64}`) |
 | `vega/system/pc_open/result` | pc-agent on Windows → brain (v17), for an order with an `id` | **no** | `pcOpenResult`: `{v, ts, id, ok, error?}`, `error` ∈ `not_installed failed stale invalid` (a fixed word, never text from the PC). The brain waits 3 s for it, then says the PC did not answer. Only the `agent` user writes it (ACL) |
+| `vega/system/ops` | brain → `infra/pi/ops.sh` (v19, brief 0034), only after the owner confirmed on the admin page | **no** | `opsOrder`: exactly `{"v":1,"ts":…,"id":…,"action":"restart","service":…}` in this key order (ops.sh matches the whole line), `service` ∈ `vega-brain vega-voice vega-vision vega-ui mosquitto`. ops.sh drops anything else, a message older than 30 s, and a second restart of one container within 60 s; it runs `docker compose restart` with the name from its own list. Only the `brain` user writes it (ACL) |
+| `vega/system/ops/result` | ops.sh → brain (v19) | **no** | `opsResult`: `{v, ts, id, ok, error?}`, `error` ∈ `unknown_service stale too_soon failed`. Only the `ops` user writes it |
+| `vega/system/ops/state` | ops.sh → brain (v19) | yes | `opsState`: `{v, online, services?}`; `online: false` is ops.sh's Last Will. Without it the admin page keeps its restart buttons off |
 | `vega/system/sound` | voice agent (pc-agent) → brain (v12) | no (stream) | `soundEvent`: `{v, ts, event, score}`, `event` ∈ `smoke_alarm \| doorbell \| knock \| glass_break \| water_running \| car_horn`, `score` 0..1 |
 | `vega/system/ear` | brain → voice agent (v12) | yes | `earMode`: `{v, ts, events: boolean}`: listen for sound events or not |
 | `owntracks/<user>/<device>` | OwnTracks app on the phone → brain (v8) | yes (app setting) | OwnTracks' own JSON; the brain reads `_type: "location"` (`lat`, `lon`, `acc`, `tst`, `inregions`) and ignores the rest |

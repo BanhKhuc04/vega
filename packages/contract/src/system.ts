@@ -195,6 +195,23 @@ export type PcOpenError = (typeof PC_OPEN_ERRORS)[number];
 export const pcOpenResult = z.object({ v, ts, id: z.string().regex(/^[\w.-]{1,64}$/), ok: z.boolean(), error: z.enum(PC_OPEN_ERRORS).optional() }).strict();
 export type PcOpenResult = z.infer<typeof pcOpenResult>;
 
+/**
+ * Brief 0034 O1–O3 (v19). `vega/system/ops`: the brain asks infra/pi/ops.sh to restart one container, only after the owner
+ * confirmed on the admin page. ops.sh matches the exact JSON the brain writes (keys in this order), so keep the order.
+ */
+export const OPS_SERVICES = ['vega-brain', 'vega-voice', 'vega-vision', 'vega-ui', 'mosquitto'] as const;
+export type OpsService = (typeof OPS_SERVICES)[number];
+const opsId = z.string().regex(/^[\w.-]{1,64}$/);
+export const opsOrder = z.object({ v, ts, id: opsId, action: z.literal('restart'), service: z.enum(OPS_SERVICES) }).strict();
+export type OpsOrder = z.infer<typeof opsOrder>;
+/** `vega/system/ops/result`: done, or a fixed word why not. */
+export const OPS_ERRORS = ['unknown_service', 'stale', 'too_soon', 'failed'] as const;
+export const opsResult = z.object({ v, ts, id: opsId, ok: z.boolean(), error: z.enum(OPS_ERRORS).optional() }).strict();
+export type OpsResult = z.infer<typeof opsResult>;
+/** `vega/system/ops/state` (retained): ops.sh is running and restarts these, or it stopped (its Last Will). */
+export const opsState = z.object({ v, online: z.boolean(), services: z.array(z.enum(OPS_SERVICES)).optional() }).strict();
+export type OpsState = z.infer<typeof opsState>;
+
 /** A location from OwnTracks (`owntracks/<user>/<device>`, `_type: location`): only the fields VEGA reads. */
 export const owntracksLocation = z.object({
   _type: z.literal('location'),

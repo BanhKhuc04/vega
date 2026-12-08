@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { SYSTEM_COMMAND, SYSTEM_PRESENCE, deviceTopic, eventTopic } from '@vega/contract';
+import { SYSTEM_COMMAND, SYSTEM_OPS, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PRESENCE, deviceTopic, eventTopic } from '@vega/contract';
 import { startBroker } from '../../tools/sim/src/broker';
 import type { Broker } from '../../tools/sim/src/broker';
 import { runSim } from '../../tools/sim/src/simlib';
@@ -301,6 +301,46 @@ test('0034 T5 Admin › Cài đặt: the budget applies at once, secrets only se
   await noSidewaysScroll(page, 'audit');
   await noSidewaysScroll(page, 'settings');
   await shot(page, 'admin/settings-phone');
+  expect(w.errors).toEqual([]);
+});
+
+test('0034 T6 Admin › Hệ thống: restart is locked without ops.sh; with it, asks first, sends the order, shows the answer, logs it', async ({ browser }) => {
+  const page = await context(browser);
+  const w = await watch(page);
+  await forwardApi(page);
+  await page.goto('/admin.html#system');
+  await expect(page.getByText('Chưa có trợ giúp ops.sh', { exact: false })).toBeVisible({ timeout: T(4000) });
+  await expect(row(page, 'vega-vision').getByRole('button', { name: 'Khởi động lại' })).toBeDisabled();
+  await expect(row(page, 'ban công')).toContainText('ESP8266');
+
+  // ops.sh, played here: says it runs, and answers each order
+  const orders: string[] = [];
+  spy.on('message', (t, m) => {
+    if (t !== SYSTEM_OPS) return;
+    orders.push(m.toString());
+    const id = (JSON.parse(m.toString()) as { id: string }).id;
+    spy.publish(SYSTEM_OPS_RESULT, JSON.stringify({ v: 1, ts: new Date().toISOString(), id, ok: true }));
+  });
+  await spy.publishAsync(SYSTEM_OPS_STATE, '{"v":1,"online":true}', { retain: true });
+  await page.reload();
+  const button = row(page, 'vega-vision').getByRole('button', { name: 'Khởi động lại' });
+  await expect(button).toBeEnabled({ timeout: T(4000) });
+  await button.click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('Camera và nhận đồ vật tạm dừng');
+  await page.waitForTimeout(400); // the dialog fades in: the screenshot only
+  await shot(page, 'admin/system-confirm');
+  await dialog.getByRole('button', { name: 'Khởi động lại' }).click();
+  await expect(toast(page, 'vega-vision đã khởi động lại.')).toBeVisible({ timeout: T(4000) });
+  expect(orders.map((o) => (JSON.parse(o) as { service: string }).service)).toEqual(['vega-vision']);
+  await shot(page, 'admin/system');
+
+  await nav(page, 'Nhật ký');
+  await expect(page.locator('tbody tr').first()).toContainText('vega-vision', { timeout: T(3000) });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await noSidewaysScroll(page, 'system');
+  await shot(page, 'admin/system-phone');
+  await spy.publishAsync(SYSTEM_OPS_STATE, '', { retain: true });
   expect(w.errors).toEqual([]);
 });
 

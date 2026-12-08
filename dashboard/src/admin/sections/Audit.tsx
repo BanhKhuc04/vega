@@ -4,14 +4,15 @@ import type { AuditRow } from '../api';
 import { OPTION, SETTING } from '../labels';
 import { DataTable, Empty, Loading, Note, Problem } from '../ui';
 
-const ACTION: Record<string, string> = { setting: 'Đổi cài đặt', 'setting.reset': 'Về brain.env', 'config.save': 'Lưu', 'config.restore': 'Khôi phục', 'reminder.move': 'Dời lời nhắc' };
+const ACTION: Record<string, string> = { setting: 'Đổi cài đặt', 'setting.reset': 'Về brain.env', 'config.save': 'Lưu', 'config.restore': 'Khôi phục', 'reminder.move': 'Dời lời nhắc', restart: 'Khởi động lại', 'restart.result': 'Kết quả khởi động lại' };
+const DONE: Record<string, string> = { asked: 'đã hỏi ops.sh', sent: 'đã gửi (không chờ trả lời)', ok: 'xong', too_soon: 'quá sớm', stale: 'quá trễ', failed: 'lỗi', unknown_service: 'tên lạ' };
 const FILE: Record<string, string> = { scenes: 'scenes.yaml', rules: 'rules.yaml' };
 
 /** How a value reads: clock times for a reminder, on/off for a switch, names for options. */
 function value(r: AuditRow, v: string | null): string {
   if (v === null) return '—';
   if (r.action === 'reminder.move' && /^\d+$/.test(v)) return time(Number(v));
-  return v === 'true' ? 'bật' : v === 'false' ? 'tắt' : (OPTION[v] ?? v);
+  return v === 'true' ? 'bật' : v === 'false' ? 'tắt' : (OPTION[v] ?? DONE[v] ?? v);
 }
 
 /** Nhật ký: every change made on the admin page (brief 0034 S7, B5): when, what, old → new. Never a secret. */

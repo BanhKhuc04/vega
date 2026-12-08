@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-08 |
-| **Trạng thái** | Đã duyệt (2026-12-08): như đề xuất, mọi câu hỏi mục 13 theo đề xuất. PR 1 (T1, T2) đã merge (#71). PR 2 (T3 cảnh & luật, T4 danh sách & nhắc) #72. PR thiết kế (bảng có tìm và sắp xếp, ngăn chi tiết, Ctrl+K, biểu đồ; A3 đo theo từng màn) #73. PR 3 (T5 cài đặt + nhật ký) trên nhánh; còn T6, T7 |
+| **Trạng thái** | Đã duyệt (2026-12-08): như đề xuất, mọi câu hỏi mục 13 theo đề xuất. PR 1 (T1, T2) đã merge (#71). PR 2 (T3 cảnh & luật, T4 danh sách & nhắc) #72. PR thiết kế (bảng có tìm và sắp xếp, ngăn chi tiết, Ctrl+K, biểu đồ; A3 đo theo từng màn) #73. PR 3 (T5 cài đặt + nhật ký) #74. PR 4 (T6 hệ thống + `ops.sh`) trên nhánh; còn T7 |
 | **Dựa trên** | 0013 (M8, Console B7–B9), 0003 (trần JS 300 KB gzip), `docs/security.md` §1, §3, §10, §10c; 0021 (luật Zigbee), 0031 + PR #67 (`scenes.yaml`) |
 | **Sửa** | 0013 B7: Console thuần TS được **thay** bằng trang Admin (React 19 + Astryx). 0003: trần 300 KB giữ cho màn VEGAS, trang Admin có trần riêng (A3) |
 | **Liên quan đang mở** | 0032 (điều hoà IR, PR #65), 0033 (Telegram thay ntfy): cả hai thành module ở mục 6; dễ đụng README, `config.ts`, `brain.env.example`, số contract |
@@ -62,7 +62,7 @@ và `pc_power`:
 |---|---|
 | O1 | **Người trợ giúp trên máy chủ** `infra/pi/ops.sh`, chạy bằng systemd (`vega-ops.service`, cài bởi `setup.sh`), user root như `health.sh` (cần docker). Nó nghe topic **`vega/system/ops`** qua `mosquitto_sub -u ops` (bỏ tin retained) và chỉ hiểu đúng một việc: `{"v":1,"ts":…,"id":…,"action":"restart","service":"<tên>"}` |
 | O2 | **Danh sách cố định trong script**: `vega-brain`, `vega-voice`, `vega-vision`, `vega-ui`, `mosquitto`. Tên khác, `ts` lệch quá 30 s, thiếu trường, JSON sai → bỏ, ghi journald. Lệnh chạy là `docker compose restart <tên>` với tên lấy từ danh sách (không bao giờ nội suy chuỗi từ tin nhắn). Tối đa 1 lần mỗi 60 s cho mỗi container |
-| O3 | **Kết quả** về `vega/system/ops/result {id, ok, error?}`. ACL: chỉ `brain` ghi `vega/system/ops`; user mới `ops` chỉ đọc `vega/system/ops`, chỉ ghi `.../result`. Contract +1 (hai topic). Chưa cài `ops.sh` thì nút khởi động lại bị khoá, kèm câu hướng dẫn |
+| O3 | **Kết quả** về `vega/system/ops/result {id, ok, error?}`. **Sửa (PR 4):** thêm topic thứ ba `vega/system/ops/state` (retained): `ops.sh` báo đang chạy lúc khởi động, broker xoá bằng Last Will khi nó dừng; nhờ vậy trang biết có helper hay không mà không phải đoán. ACL: chỉ `brain` ghi `vega/system/ops`; user mới `ops` chỉ đọc `vega/system/ops`, chỉ ghi `.../result`. Contract +1 (hai topic). Chưa cài `ops.sh` thì nút khởi động lại bị khoá, kèm câu hướng dẫn |
 | O4 | **Mọi lần khởi động lại phải xác nhận** bằng `AlertDialog` ghi đúng tên container và hậu quả ("VEGAS sẽ không nghe lệnh khoảng 20 s"), và ghi nhật ký quản trị. Lệnh tự nhiên ("khởi động lại vision") **không** được làm: chỉ nút trên trang, không có tool AI |
 | O5 | Pi 3 (Uptime Kuma, Zigbee2MQTT, DNS, tai vệ tinh) chỉ hiện trạng thái ở bước này; khởi động lại trên Pi 3 để sau |
 

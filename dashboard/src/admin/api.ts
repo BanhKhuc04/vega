@@ -140,3 +140,10 @@ export type SettingKind = { type: 'number'; min: number; max: number; step: numb
 export interface SettingRow { key: string; kind: SettingKind; live: boolean; value: unknown; running: unknown; source: 'default' | 'env' | 'page'; off: string | null }
 export interface SettingsInfo { settings: SettingRow[]; secrets: { key: string; set: boolean }[]; warnings: string[] }
 export interface AuditRow { id: number; ts: number; action: string; target: string; before: string | null; after: string | null }
+export interface SystemInfo {
+  now: number;
+  pi: Overview['pi'];
+  health: Overview['health'];
+  boards: { key: string; name: string; room: string; kind: string; online: boolean; updated: number }[];
+  ops: { ready: boolean; services: string[] };
+}

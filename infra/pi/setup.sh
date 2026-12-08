@@ -263,9 +263,9 @@ step_restore_db() {
   done
 }
 
-# Nightly backup at 03:30 and the health report every minute (M8)
+# Nightly backup at 03:30 and the health report every minute (M8); the ops helper that restarts a container (brief 0034 O1)
 step_timers() {
-  say "Timers: backup every night at 03:30, health report every minute"
+  say "Timers: backup every night at 03:30, health report every minute; ops helper"
   local changed=0
   if write_if_changed "$UNITS/vega-backup.service" 0644 <<UNIT; then changed=1; fi
 # managed by VEGA infra/pi/setup.sh
@@ -315,8 +315,26 @@ AccuracySec=5s
 [Install]
 WantedBy=timers.target
 UNIT
+  if write_if_changed "$UNITS/vega-ops.service" 0644 <<UNIT; then changed=1; fi
+# managed by VEGA infra/pi/setup.sh
+[Unit]
+Description=VEGA ops helper: restarts one container of a fixed list when the admin page asks (infra/pi/ops.sh)
+After=docker.service
+Requires=docker.service
+
+[Service]
+ExecStart=/bin/bash $HERE/ops.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+UNIT
   if [ "$changed" = 1 ]; then run systemctl daemon-reload; fi
   run systemctl enable --now vega-backup.timer vega-health.timer
+  # a new ops.sh or unit takes effect now
+  run systemctl enable vega-ops.service
+  run systemctl restart vega-ops.service
 }
 
 step_tailscale_ip() {
@@ -406,12 +424,12 @@ step_brain_env() {
 step_mosquitto_users() {
   say "Mosquitto users"
   if [ "$DRY" = 1 ]; then
-    echo "   [dry-run] would (re)build mosquitto/passwd for users brain, ui, device, health, phone, watch, agent, zigbee, ble from .env"
+    echo "   [dry-run] would (re)build mosquitto/passwd for users brain, ui, device, health, phone, watch, agent, zigbee, ble, ops from .env"
     return
   fi
   local pw="$HERE/mosquitto/passwd" user key
   : >"$pw"
-  for user in brain ui device health phone watch agent zigbee ble; do
+  for user in brain ui device health phone watch agent zigbee ble ops; do
     key="MQTT_$(printf '%s' "$user" | tr '[:lower:]' '[:upper:]')_PASS"
     docker run --rm -v "$HERE/mosquitto:/work" eclipse-mosquitto:2 \
       mosquitto_passwd -b /work/passwd "$user" "$(env_get "$key")"
@@ -424,7 +442,7 @@ step_mosquitto_users() {
 step_stack() {
   say "Starting the stack (the first build takes 10-20 minutes on a Pi)"
   run "${COMPOSE[@]}" up -d --build
-  # mosquitto reads passwd and acl only when it starts: new users (M8: health, phone; M10: watch; agent; M2: zigbee; P3.3: ble) need a restart
+  # mosquitto reads passwd and acl only when it starts: new users (M8: health, phone; M10: watch; agent; M2: zigbee; P3.3: ble; 0034: ops) need a restart
   run "${COMPOSE[@]}" restart mosquitto
 }
 

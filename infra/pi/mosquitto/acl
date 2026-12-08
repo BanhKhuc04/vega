@@ -30,6 +30,12 @@ user health
 topic write vega/system/health
 topic write vega/system/backup
 
+# infra/pi/ops.sh (brief 0034 O1–O3): reads the brain's restart orders, answers, says it is there. Only the brain writes the orders.
+user ops
+topic read vega/system/ops
+topic write vega/system/ops/result
+topic write vega/system/ops/state
+
 # the owner's phone, OwnTracks over Tailscale (M8): its own location, and commands the app may receive
 user phone
 topic write owntracks/vega/+

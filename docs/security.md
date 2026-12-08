@@ -178,7 +178,8 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   trên PC). Dữ liệu chưa mã hoá chỉ nằm trong thư mục tạm quyền `700`, xoá ngay sau khi xong. Bản trên Google Drive cũng là file đã mã
   hoá. Mất khoá bí mật là mất mọi backup: `setup.sh` in nó một lần, nhắc lưu, và tài liệu hướng dẫn thử giải mã ngay.
 - **Bộ não không có quyền vào Docker.** `health.sh` chạy trên máy (systemd) và chỉ báo trạng thái qua MQTT bằng user `health`, chỉ ghi
-  được hai topic của nó. Socket Docker tương đương quyền root nên không bao giờ được mount vào container nào.
+  được hai topic của nó. Socket Docker tương đương quyền root nên không bao giờ được mount vào container nào. Khởi động lại một
+  container từ trang quản trị cũng đi qua một script trên máy (`ops.sh`, §10e), không qua Docker từ bộ não.
 - **Trang quản trị** (`/admin`, brief 0034, thay Console) gọi `/api/*` của bộ não với `Authorization: Bearer <CONSOLE_TOKEN>` (so sánh
   thời gian cố định). Token nằm trong `/config.js` như mật khẩu MQTT `ui`: ai mở được trang (localhost, Tailscale) là dùng được trang
   quản trị. Chấp nhận được với một người dùng. Chi tiết: §10e.
@@ -379,6 +380,7 @@ lén được đường truyền.
 | Cài đặt bộ não | `GET/PUT /api/settings`: danh sách khoá **cố định** (`brain/src/settings.ts`) với cận chặt hơn `brain.env` (ngân sách ≤ $5/ngày, lệnh/phút 1–30, chờ Confirm 5–120 s, giọng đọc đúng mẫu tên giọng Azure vì nó vào SSML); khoá lạ hay ngoài khoảng `400`. Lưu trong SQLite (bảng `settings`, có trong backup), đè lên `brain.env`; giá trị đã lưu mà ra ngoài cận mới thì bị bỏ lúc khởi động. Confirm của khoá cửa và `pc_power`, quy tắc nội dung ngoài, ACL, trần 4 KB **không phải** cài đặt. Route ghi như route cấu hình (JSON, không cross-site); không tool AI nào gọi được | `brain/tests/api.test.ts` |
 | Bí mật | API chỉ trả tên khoá và `set: true/false`, không route nào nhận bí mật. Test gọi mọi route `GET` với bí mật giả trong cấu hình và kiểm không thấy giá trị nào (N5) | `brain/tests/api.test.ts` |
 | Nhật ký quản trị | Bảng `admin_audit` (giữ 1000 dòng, có trong backup): đổi cài đặt, lưu/khôi phục cảnh và luật (chỉ mã băm bản, không chép văn bản), dời lời nhắc. Không bao giờ ghi bí mật (không cài đặt nào là bí mật) | `brain/tests/api.test.ts`, `dashboard/e2e/m8.spec.ts` |
+| Khởi động lại container | Bộ não không có socket Docker. `infra/pi/ops.sh` (dịch vụ systemd `vega-ops`, root như `health.sh`) nghe `vega/system/ops` bằng user MQTT `ops` (ACL: chỉ đọc topic đó, chỉ ghi `.../result` và `.../state`; chỉ `brain` ghi lệnh). Nó khớp **nguyên dòng** JSON với một mẫu cứng, tên phải nằm trong danh sách 5 container của chính script, không bao giờ đưa chữ từ tin nhắn vào lệnh; tin cũ hơn 30 s, retained (`-R`), hay container vừa khởi động lại dưới 60 s đều bị từ chối. Trang luôn hỏi lại (`AlertDialog` ghi hậu quả), ghi Nhật ký; không có lệnh nói hay tool AI nào làm được. Chưa có `ops.sh` thì nút bị khoá. Lộ mật khẩu `brain` thì thêm được khả năng khởi động lại 5 container, không hơn | `infra/pi/tests/ops-test.sh`, `brain/tests/ops.test.ts`, `brain/tests/api.test.ts`, `dashboard/e2e/m8.spec.ts` |
 | Xem chi tiết chỉ đọc | `GET /api/command?id=`, `GET /api/device?key=`: đọc một lệnh (cùng các lần gọi AI và chi phí) hay một thiết bị (mọi trường registry, sự kiện cửa, cây). Thiết bị không gửi bí mật nào; lệnh chỉ là những gì đã ghi vào log | `brain/tests/api.test.ts` |
 
 ## 11. Việc còn lại

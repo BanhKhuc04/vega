@@ -26,6 +26,9 @@ import { MAX_CONFIG, checkConfig } from './config-files';
 import type { ConfigFiles, ConfigName } from './config-files';
 import { secrets } from './settings';
 import type { Settings } from './settings';
+import { OPS_SERVICES } from '@vega/contract';
+import { isOpsService } from './ops';
+import type { Ops } from './ops';
 
 const MAX_BODY = 4096;
 
@@ -53,6 +56,8 @@ export interface ApiDeps {
   configFiles?: ConfigFiles | null;
   /** Brief 0034 C1–C4: the brain settings the page may change; null = off. */
   settings?: Settings | null;
+  /** Brief 0034 O1–O4: restarts a container through infra/pi/ops.sh; null = off. */
+  ops?: Ops | null;
   /** Called after a setting changed: the usage chip shows a new budget, the mood turns off, at once. */
   onSetting?: () => void;
   /** Runs a command as the owner (the Console's two actions: cancel a reminder, switch a device) and returns the answer. */
@@ -291,6 +296,33 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         if (!r.ok) return json(res, 400, { error: r.error });
         d.onSetting?.();
         json(res, 200, r.row);
+      });
+    case 'GET /api/system': {
+      // the Pi, its containers, the Pi 3 watchdog, backup, the ESP boards, and whether ops.sh can restart a container (S5)
+      const boards = d.registry.all().filter((x) => x.kind && x.kind.startsWith('esp'));
+      return json(res, 200, {
+        now,
+        pi: d.registry.pi,
+        health: d.health?.snapshot() ?? null,
+        boards: boards.map((x) => ({ key: x.key, name: x.name ?? x.aliases[0] ?? x.id, room: x.roomName ?? x.room, kind: x.kind, online: x.online, updated: x.updated })),
+        ops: { ready: !!d.ops?.ready, services: d.ops?.state?.services ?? [...OPS_SERVICES] },
+      });
+    }
+    case 'POST /api/system/restart':
+      if (!d.ops) return json(res, 503, { error: 'off' });
+      if (!writable(req)) return json(res, 403, { error: 'forbidden' });
+      return void readJson(req).then(async (body) => {
+        const service = ((body ?? {}) as { service?: unknown }).service;
+        if (!isOpsService(service)) return json(res, 400, { error: `service must be one of ${OPS_SERVICES.join(', ')}` });
+        if (!d.ops!.ready) return json(res, 409, { error: 'ops.sh is not running on the Pi (setup.sh installs it)' });
+        // the brain itself, or the broker the answer would come through: nobody is left to hear it
+        const blind = service === 'vega-brain' || service === 'mosquitto';
+        d.store.audit(now, 'restart', service, null, blind ? 'sent' : 'asked');
+        const r = await d.ops!.restart(service, blind ? false : 45_000);
+        if (blind) return json(res, 202, { sent: true });
+        if (!r) return json(res, 504, { error: 'ops.sh did not answer in 45 s' });
+        d.store.audit((d.now ?? Date.now)(), 'restart.result', service, null, r.ok ? 'ok' : (r.error ?? 'failed'));
+        json(res, r.ok ? 200 : 409, r);
       });
     case 'GET /api/audit': {
       const limit = intParam(url.searchParams, 'limit', 200, 1, 1000);
