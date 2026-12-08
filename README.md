@@ -9,10 +9,10 @@ Trợ lý cá nhân chạy 24/7 trên hai Raspberry Pi, có màn hình FUI ở b
 | Phần | Máy | Làm gì | Hiện tại |
 |---|---|---|---|
 | **Bộ não** | Pi 4 | MQTT, `vega-brain`, giọng nói, camera, dashboard, trí nhớ | Mốc M0 đến M27 đã merge, CI xanh; nhiều mốc chưa chạy trên phần cứng thật |
-| **Hạ tầng** | Pi 3 | Gác Pi 4, ntfy; sắp tới: trạm điều hành, DNS, cổng Zigbee và Bluetooth, tai vệ tinh | P3.1 đến P3.4 code xong và đã merge, chưa nghiệm thu trên Pi 3 thật |
+| **Hạ tầng** | Pi 3 | Gác Pi 4 (báo qua Telegram); sắp tới: trạm điều hành, DNS, cổng Zigbee và Bluetooth, tai vệ tinh | P3.1 đến P3.4 code xong và đã merge, chưa nghiệm thu trên Pi 3 thật |
 
 Hiện tại (2026-12-07): mọi mốc tới **M27** đã merge vào `main` và qua CI: bộ não hiểu lệnh cục bộ trước, AI sau; giọng nói (nghe,
-đọc to bằng giọng nữ HoaiMy, "Hey Vegas"), camera và YOLO, trí nhớ, Google, GitHub, Console trên điện thoại, thông báo ntfy, Zigbee
+đọc to bằng giọng nữ HoaiMy, "Hey Vegas"), camera và YOLO, trí nhớ, Google, GitHub, Console trên điện thoại, Telegram (trò chuyện và thông báo), Zigbee
 và luật, ESP32. Phần Pi 3 (P3.1 đến P3.4) code xong. Phần lớn mới qua CI và thử trên PC, **chưa nghiệm thu trên phần cứng thật**
 (Pi, mic, USB Zigbee, ESP32). Lộ trình và lý do từng bước: `docs/decisions/` (0002 phương án 1.0, 0012, 0016, 0026–0028 lộ trình sau).
 Các mục bên dưới viết theo từng mốc, mốc nào thêm gì.
@@ -264,14 +264,40 @@ chạy video thật từ camera, khung và nhãn tiếng Việt bám theo đồ 
 - Trên PC (`npm run vega`): điện thoại giả đi bộ quanh nhà (ra khỏi nhà rồi về), Console dùng dữ liệu của bộ não dev, không có giám sát
   (chỉ chạy trên Pi, `HEALTH_WATCH=1`).
 
-### Người gác Pi 3 và thông báo điện thoại (M10)
+### Telegram: nói chuyện từ xa và thông báo (brief 0033)
 
-Một Pi 3 rảnh đứng ngoài trông Pi 4 và chạy **ntfy** (brief 0014). Cài: `docs/pi-setup.md`, mục "Pi 3".
+Nhắn bot Telegram của VEGAS như gõ thanh lệnh, từ bất cứ đâu, không cần Tailscale. Bot cũng là nơi nhận mọi thông báo (thay ntfy).
 
-- Pi 4 mất liên lạc quá 3 phút (mất điện, treo, rớt mạng, MQTT chết) thì iPhone nhận **một** tin khẩn có ghi nguyên nhân, lên lại thì có
-  tin "đã trở lại" (`infra/pi3/vega-watch.sh`, mỗi phút).
-- Bộ não đẩy Alert lên điện thoại: lỗi sức khoẻ của Pi luôn gửi; CI hỏng và lời nhắc chỉ gửi khi bạn **vắng nhà**; Briefing gửi nhẹ một
-  dòng. Không cấu hình `NTFY_URL` thì tắt (PC, CI).
+**Tạo bot (một lần):**
+
+1. Trong Telegram, nhắn **@BotFather** › `/newbot` › đặt tên (vd. `VEGAS`) và username (phải kết thúc bằng `bot`). BotFather trả về
+   **token** dạng `123456789:AA…`. Đây là mật khẩu của bot: chỉ dán vào `brain.env` và Pi 3, không gửi ai.
+2. Trên Pi 4, thêm `TELEGRAM_BOT_TOKEN=<token>` vào `~/vega/infra/pi/brain.env`, rồi `cd ~/vega/infra/pi && sudo docker compose up -d vega-brain`.
+3. Mở chat với bot, bấm **Start**, nhắn một câu bất kỳ. Bot chưa trả lời (chưa biết bạn là ai), nhưng log ghi id của bạn:
+   `sudo docker compose logs vega-brain | grep "ignored chat"` → `[telegram] ignored chat 123456789 …`.
+4. Thêm `TELEGRAM_CHAT_ID=123456789` vào `brain.env`, chạy lại lệnh ở bước 2. Nhắn "nhiệt độ phòng ngủ": bot trả lời.
+5. Pi 3 dùng **cùng bot** để báo khi Pi 4 chết: `sudo ./infra/pi3/setup.sh` hỏi token và chat id (`docs/pi-setup.md`, mục "Pi 3").
+
+**Dùng:**
+
+- Chữ và **tin nhắn thoại** (cần `STT_API_KEY`, cùng trần `STT_MAX_MIN_DAY`, tối đa 60 giây) đi cùng đường với thanh lệnh: cùng hàng
+  đợi, cùng giới hạn 10 lệnh/phút, câu trả lời kèm link nguồn.
+- Hành động cần xác nhận (tắt PC, thiết bị rủi ro cao, thêm lịch, chạy lại CI) hiện nút **Confirm / Cancel**, hạn 30 giây. Thẻ tạo từ
+  Telegram chỉ xác nhận được từ Telegram, thẻ trên màn chỉ từ màn.
+- **Không làm được từ Telegram:** mở cửa, thêm/xoá vân tay, camera, vị trí điện thoại ("Lệnh này chỉ làm được ở nhà hoặc trên Console").
+  Mục nhớ riêng tư không hiện trên Telegram.
+- Chỉ chat riêng của `TELEGRAM_CHAT_ID` được trả lời; người khác, nhóm, kênh bị bỏ qua (log ghi id một lần). Tin cũ hơn 60 giây không chạy.
+- **Thông báo:** lỗi sức khoẻ, báo động cửa luôn gửi và **có chuông**; CI hỏng, lời nhắc, cửa mở chỉ gửi khi bạn **vắng nhà**, không chuông;
+  Briefing và báo cáo tuần gửi không chuông. Báo động cửa kèm ảnh nếu `CAMERA_SEES_DOOR=1`.
+- Telegram đọc được mọi thứ đi qua bot (không mã hoá đầu cuối). Điều không muốn Telegram biết thì hỏi trên màn hay Console.
+- Cần internet ở nhà, như ntfy trước đây. Bộ não dev trên PC dùng **bot thứ hai**: một token chỉ được một nơi đọc tin (lỗi 409).
+
+### Người gác Pi 3 (M10)
+
+Một Pi 3 rảnh đứng ngoài trông Pi 4 (brief 0014). Cài: `docs/pi-setup.md`, mục "Pi 3".
+
+- Pi 4 mất liên lạc quá 3 phút (mất điện, treo, rớt mạng, MQTT chết) thì Pi 3 tự nhắn Telegram **một** tin có chuông ghi nguyên nhân, lên
+  lại thì có tin "đã trở lại" không chuông (`infra/pi3/vega-watch.sh`, mỗi phút).
 - Pi 3 im quá 5 phút thì màn VEGAS hiện Alert, Console › Hôm nay có ô **Pi 3 watchdog**.
 
 ### Trí nhớ, giữ bí mật với AI trên cloud (M9)
@@ -413,7 +439,7 @@ npm run compare                                # ảnh cạnh nhau với templat
 - `docs/decisions/0002-vega-product-plan-1.0.md`: phương án sản phẩm 1.0 (9 mốc)
 - `docs/decisions/0016-two-tracks-pi3-pi4.md`: chia hai phần, Pi 4 (bộ não) và Pi 3 (hạ tầng), các mốc P3.x
 - `docs/decisions/0015-m9-memory-private.md`: brief M9 (trí nhớ, mức bí mật, bí danh khi gửi AI)
-- `docs/decisions/0014-pi3-watch-m10.md`: brief M10 (Pi 3 làm người gác, thông báo điện thoại qua ntfy)
+- `docs/decisions/0014-pi3-watch-m10.md`: brief M10 (Pi 3 làm người gác, thông báo điện thoại qua ntfy; từ 0033 là Telegram)
 - `docs/decisions/0013-m8-phone-console-ops.md`: brief M8 (backup, giám sát, Console, Locate, PWA)
 - `docs/decisions/0012-roadmap-m9-m16.md`: lộ trình sau 1.0 (M9–M16)
 - `docs/decisions/0011-m7.1-live-vision.md`: brief M7.1 (camera trực tiếp, YOLO trên Pi)

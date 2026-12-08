@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-07 |
-| **Trạng thái** | Chờ duyệt |
+| **Trạng thái** | Đã duyệt (2026-12-08): G8 như đề xuất (cửa chưa lắp nên chưa cần mở từ xa), tắt PC từ xa có Confirm (G9), giấu trí nhớ riêng tư (G10), **Telegram thay hẳn ntfy** (G12, G14) |
 | **Dựa trên** | 0004 B7–B8 (ai được ra lệnh, xác nhận), 0014 (ntfy, "Telegram khoá theo ID người dùng"), 0020 (hành động ghi, thẻ Confirm), `docs/security.md` §1, §2, §9, §10a, §10b, §10c, §11 |
 | **Nhánh** | `claude/telegram-d964b9`, từ `main` |
 
@@ -31,17 +31,19 @@ cả khi Tailscale tắt, và bot Telegram không cần mở cổng nào trên P
 | G9 | **Từ xa vẫn làm được, vẫn Confirm như cũ:** đèn, quạt (`low`, làm ngay); thiết bị `high`, `pc_power`, thêm/dời lịch, chạy lại CI, mở URL lạ (thẻ Confirm → nút). Tưới cây, lời nhắc, tìm web, hỏi lịch, mail, CI, thời tiết, cảm biến: như gõ trên màn |
 | G10 | **Trí nhớ riêng tư không lên Telegram.** Lệnh từ xa hỏi trí nhớ ("bạn nhớ gì về tôi", "tôi dậy mấy giờ") chỉ thấy mục *thường*; mục *riêng tư* (§10b) chỉ hiện trên màn và Console, câu trả lời nói "và n mục riêng tư, xem trên màn" |
 | G11 | **Tin nhắn thoại:** có `STT_API_KEY` thì tải file `.ogg` (tối đa 1 MB, như `/voice/stt`) qua `getFile`, chạy `speechToText` (cùng trần `STT_MAX_MIN_DAY`, `BUDGET_USD_DAY`, cùng bộ lọc câu ảo), gửi lại "🎤 <chữ nghe được>" rồi xử lý như chữ. Không có key: "Chưa bật nghe giọng nói (STT_API_KEY), hãy gõ chữ." Âm thanh không xuống đĩa |
-| G12 | **Thông báo đi:** cùng chỗ với ntfy (`push` của `Assistant`), cùng luật trong `phone.ts` (`levelOf`: sức khoẻ, báo động luôn gửi; CI, lời nhắc, cửa chỉ khi vắng nhà; báo cáo tuần luôn gửi). Chỉ tiêu đề và dòng `error` ngắn như ntfy, không gửi màn trả lời. Ảnh cửa (`CAMERA_SEES_DOOR=1`) gửi bằng `sendPhoto`. `TELEGRAM_ALERTS=off` để chỉ dùng Telegram cho trò chuyện; ntfy vẫn chạy song song nếu có |
+| G12 | **Thông báo đi: Telegram thay ntfy.** `phone.ts` gửi lên chat của chủ thay cho ntfy, cùng luật (`levelOf`: sức khoẻ, báo động luôn gửi; CI, lời nhắc, cửa chỉ khi vắng nhà; briefing, báo cáo tuần). Khẩn **có chuông**, còn lại `disable_notification`. Chỉ tiêu đề và dòng `error` ngắn, không gửi màn trả lời. Ảnh cửa (`CAMERA_SEES_DOOR=1`) gửi bằng `sendPhoto`. `NTFY_*` bị bỏ |
+| G14 | **Ngoài bộ não cũng bỏ ntfy.** Pi 4 chết thì bộ não không gửi được gì, nên `infra/pi3/vega-watch.sh` tự gọi Bot API bằng `curl` (cùng bot; token trong `/etc/vega-watch.env` root `600`, đưa cho `curl` qua stdin để không hiện trong `ps`). Uptime Kuma dùng thông báo **Telegram có sẵn** của nó. `infra/pi3/setup.sh` không cài ntfy nữa, hỏi token và chat id, và tự tắt ntfy cũ (`systemctl disable --now ntfy`, gỡ `tailscale serve` cổng 443). `docs/pi-setup.md` có mục chuyển đổi cho Pi 3 đã cài |
 | G13 | **Bí mật:** token nằm trong URL của mọi lệnh gọi Telegram, nên mọi chuỗi lỗi đi qua một hàm che token trước khi ghi log (có test). Không ghi nội dung tin nhắn đến từ người lạ. Token và chat id chỉ trong `.env` / `brain.env` |
 
 ## 3. Việc
 
 | Việc | Xong khi |
 |---|---|
-| **T1 · Bộ não** | `telegram.ts` (polling, lọc chủ, nút, thoại, gửi thông báo), `config.ts` (`telegram`), `service.ts` (nối vào hàng đợi và `push`), `agent.ts` (`remote`: G7, G8, G10), `tools.ts` (`REMOTE_DENY`) |
-| **T2 · Test** | Vitest với Telegram giả (`brain/tests/faketelegram.ts`): người lạ bị bỏ, tin cũ bị bỏ, chữ → câu trả lời kèm nguồn, thẻ Confirm → nút → chạy; nút cũ, hết hạn, "có" trên màn không xác nhận thẻ Telegram; mở cửa, camera, vị trí bị từ chối từ xa; mục riêng tư không lên; thoại có/không STT; thông báo theo `levelOf`; token không bao giờ có trong log |
-| **T3 · Tài liệu** | README (tạo bot với @BotFather, lấy chat id), `.env.example`, `infra/pi/brain.env.example`, `docs/security.md` mục mới (thay dòng Telegram ở §11), một dòng trong `docs/acceptance.md` |
-| **T4 · Thử thật** | Chủ tạo bot, đặt hai biến trên Pi, nhắn "nhiệt độ phòng ngủ", "tắt máy tính" (bấm Confirm), "mở cửa" (bị từ chối), gửi một tin thoại |
+| **T1 · Bộ não** | `telegram.ts` (polling, lọc chủ, nút, thoại), `phone.ts` (thông báo qua Telegram), `config.ts` (`telegram` thay `phone`), `service.ts` (nối vào hàng đợi và `push`), `health.ts`, `agent.ts` (`remote`: G7, G8, G10), `tools.ts` (`REMOTE_DENY`), `memory.ts` |
+| **T2 · Test** | Vitest với Telegram giả (`brain/tests/faketelegram.ts`): người lạ bị bỏ, tin cũ bị bỏ, chữ → câu trả lời kèm nguồn, thẻ Confirm → nút → chạy; nút cũ, "có" trên màn không xác nhận thẻ Telegram; mở cửa, camera, vị trí bị từ chối từ xa; mục riêng tư không lên; thoại có/không STT; thông báo theo `levelOf` có/không chuông; token không bao giờ có trong log. `infra/pi3/tests/watch-test.sh` với `curl` giả |
+| **T3 · Pi 3** | `vega-watch.sh`, `setup.sh` (bỏ ntfy, tắt ntfy cũ), `infra/acceptance.sh`, CI |
+| **T4 · Tài liệu** | README (tạo bot với @BotFather, lấy chat id), `.env.example`, `infra/pi/brain.env.example`, `docs/pi-setup.md` (Pi 3, Uptime Kuma, chuyển đổi), `docs/security.md` §10a (thay ntfy, bỏ dòng Telegram ở §11), `docs/acceptance.md` |
+| **T5 · Thử thật** | Chủ tạo bot, đặt hai biến trên Pi 4 và Pi 3, nhắn "nhiệt độ phòng ngủ", "tắt máy tính" (bấm Confirm), "mở cửa" (bị từ chối), gửi một tin thoại; rút điện Pi 4 thì Pi 3 nhắn |
 
 ## 4. Rủi ro
 
@@ -51,11 +53,12 @@ cả khi Tailscale tắt, và bot Telegram không cần mở cổng nào trên P
    kẻ khác chỉ đọc được tin sắp tới và gửi tin *dưới tên bot*, không ra lệnh được (G3); thu hồi bằng `/revoke` ở @BotFather.
 3. **Một tài khoản, một máy chạy bot:** Telegram chỉ cho một nơi gọi `getUpdates`; chạy bộ não dev trên PC với cùng token thì hai bên
    giành nhau (lỗi 409, log một dòng). Dùng bot thứ hai cho dev.
-4. Chưa thử với Telegram thật: test dùng API giả.
+4. **Cần internet ở nhà.** Mất internet cả nhà thì cả bộ não lẫn Pi 3 đều không nhắn được, như ntfy trước đây (điện thoại ở ngoài cũng chỉ
+   tới được ntfy qua internet nhà, Tailscale). Không có ntfy.sh làm trung gian nữa, nhưng Telegram thấy nội dung tin (rủi ro 1).
+5. Chưa thử với Telegram thật: test dùng API giả.
 
-## 5. Câu hỏi cho chủ dự án
+## 5. Trả lời của chủ dự án (2026-12-08)
 
-1. Duyệt danh sách **từ chối từ xa** ở G8 (mở cửa, vân tay, camera, vị trí) và **vẫn cho với Confirm** ở G9 (thiết bị `high`, tắt PC,
-   lịch, CI)? Muốn chặt hơn (ví dụ tắt PC cũng cấm từ xa) hay lỏng hơn (mở cửa từ xa có Confirm)?
-2. G10: giấu mục nhớ riêng tư khỏi Telegram, đúng ý bạn?
-3. G12: thông báo đi cả ntfy lẫn Telegram (tắt bằng `TELEGRAM_ALERTS=off`), hay bạn muốn Telegram **thay** ntfy?
+1. Cửa chưa lắp nên chưa cần mở từ xa: G8 giữ nguyên (mở cửa, vân tay, camera, vị trí bị từ chối). Tắt PC từ xa thì cần: có Confirm (G9).
+2. Giấu mục nhớ riêng tư khỏi Telegram: đồng ý (G10).
+3. Chuyển hẳn sang Telegram, bỏ ntfy (G12, G14).
