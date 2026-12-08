@@ -219,7 +219,9 @@ describe('rules', () => {
   });
 });
 
-describe('a simulated Zigbee button turns the light on through the brain (0016 P3.3 DoD)', () => {
+// A real broker, sim and brain in one process: under the full suite one test takes 1-3 s and sometimes passes the 5 s default.
+// Each `wait` still fails on its own at 5 s, so a real hang shows as 'timeout waiting for condition', not as this timeout.
+describe('a simulated Zigbee button turns the light on through the brain (0016 P3.3 DoD)', { timeout: 15_000 }, () => {
   let broker: Broker;
   let sim: Sim;
   let brain: Brain;
