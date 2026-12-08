@@ -391,6 +391,8 @@ step_log_forward() {
     return
   fi
   run apt-get install -y --no-install-recommends rsyslog
+  # Debian trixie's rsyslog package does not create it, and rsyslogd -N1 refuses the config without it
+  run install -d -m 0700 /var/lib/rsyslog
   tmp="$(mktemp)"
   cat >"$tmp" <<EOF
 # managed by VEGA infra/pi/setup.sh (brief 0017 O9): forwards the journal to the Pi 3, writes nothing here

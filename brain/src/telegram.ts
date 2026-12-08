@@ -53,7 +53,14 @@ export class TelegramApi {
 
   private async fetch(url: string, init: RequestInit): Promise<Response> {
     try {
-      return await this.fetchImpl(url, init);
+      try {
+        return await this.fetchImpl(url, init);
+      } catch (e) {
+        // the call right after a 50 s long poll reuses a connection Telegram has closed and fails at once ("fetch failed"):
+        // one more try opens a new one. A timeout is not retried: its time is spent.
+        if ((e as Error).name === 'TimeoutError' || init.signal?.aborted) throw e;
+        return await this.fetchImpl(url, init);
+      }
     } catch (e) {
       // eslint-disable-next-line preserve-caught-error -- the cause's message holds the URL, so the token: never attached
       throw new Error((e as Error).name === 'TimeoutError' ? 'timeout' : this.hide((e as Error).message).slice(0, 80));
