@@ -462,8 +462,10 @@ step_kiosk() {
 # managed by VEGA infra/pi/setup.sh
 [Unit]
 Description=VEGA kiosk (Chromium in a Wayland kiosk compositor)
-After=docker.service network-online.target systemd-user-sessions.service
+After=docker.service network-online.target systemd-user-sessions.service getty@tty1.service
 Wants=network-online.target
+# the login prompt holds tty1: without this the kiosk waits for the terminal until its start times out, again and again
+Conflicts=getty@tty1.service
 
 [Service]
 User=$KIOSK_USER
