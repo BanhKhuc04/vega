@@ -1,5 +1,5 @@
 import { availability, cameraState, coreState, deviceEvent, deviceMeta, deviceState } from './device';
-import type { CoreStateMsg, DeviceEvent, DeviceKind, Risk } from './device';
+import type { AcMode, CoreStateMsg, DeviceEvent, DeviceKind, FanSpeed, Risk } from './device';
 import { parseScene } from './scene';
 import type { SceneMessage } from './scene';
 import { netStats, piStats, presenceState, systemCommand, systemEvent } from './system';
@@ -8,10 +8,10 @@ import { CAMERA_STATE, CORE_STATE, SYSTEM_COMMAND, SYSTEM_NET, SYSTEM_PI, SYSTEM
 
 /** One MQTT message, decoded and validated. */
 export type Update =
-  | { type: 'state'; room: string; deviceId: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean; on?: boolean; soilPct?: number; watering?: boolean; tankEmpty?: boolean; locked?: boolean; lockout?: boolean; ts: number }
-  | { type: 'deviceEvent'; room: string; deviceId: string; event: DeviceEvent['event']; by: NonNullable<DeviceEvent['by']> | null; finger: number | null; tries: number | null; ts: number }
+  | { type: 'state'; room: string; deviceId: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean; on?: boolean; soilPct?: number; watering?: boolean; tankEmpty?: boolean; locked?: boolean; lockout?: boolean; power?: boolean; mode?: AcMode; targetC?: number; fanSpeed?: FanSpeed; ts: number }
+  | { type: 'deviceEvent'; room: string; deviceId: string; event: DeviceEvent['event']; by: NonNullable<DeviceEvent['by']> | null; finger: number | null; tries: number | null; protocol?: string; reason?: NonNullable<DeviceEvent['reason']>; ts: number }
   | { type: 'availability'; room: string; deviceId: string; online: boolean }
-  | { type: 'meta'; room: string; deviceId: string; kind: DeviceKind; roomName: string | null; name: string | null; aliases: string[]; risk: Risk | null }
+  | { type: 'meta'; room: string; deviceId: string; kind: DeviceKind; roomName: string | null; name: string | null; aliases: string[]; risk: Risk | null; oneway?: boolean; acProtocol?: string }
   | { type: 'ci'; repo: string; failed: number; ts: number }
   | { type: 'nextEvent'; title: string; detail: string | null; at: number }
   | { type: 'co2Series'; room: string; values: number[]; thresholdPpm: number; maxPpm: number }
@@ -103,7 +103,7 @@ export function parseMessage(topic: string, payload: string, now: number = Date.
       const r = deviceMeta.safeParse(json(payload));
       if (!r.success) return null;
       const m = r.data;
-      return { type: 'meta', room: d.room, deviceId: d.deviceId, kind: m.kind, roomName: m.room_name ?? null, name: m.name ?? null, aliases: m.aliases ?? [], risk: m.risk ?? null };
+      return { type: 'meta', room: d.room, deviceId: d.deviceId, kind: m.kind, roomName: m.room_name ?? null, name: m.name ?? null, aliases: m.aliases ?? [], risk: m.risk ?? null, ...(m.oneway !== undefined && { oneway: m.oneway }), ...(m.ac_protocol && { acProtocol: m.ac_protocol }) };
     }
     if (d.leaf === 'state') {
       if (topic === CORE_STATE) {
@@ -131,6 +131,10 @@ export function parseMessage(topic: string, payload: string, now: number = Date.
         ...(s.tank_empty !== undefined && { tankEmpty: s.tank_empty }),
         ...(s.locked !== undefined && { locked: s.locked }),
         ...(s.lockout !== undefined && { lockout: s.lockout }),
+        ...(s.power !== undefined && { power: s.power }),
+        ...(s.mode !== undefined && { mode: s.mode }),
+        ...(s.target_c !== undefined && { targetC: s.target_c }),
+        ...(s.fan_speed !== undefined && { fanSpeed: s.fan_speed }),
         ts: t(s.ts, now),
       };
     }
@@ -138,7 +142,7 @@ export function parseMessage(topic: string, payload: string, now: number = Date.
       const r = deviceEvent.safeParse(json(payload));
       if (!r.success) return null;
       const e = r.data;
-      return { type: 'deviceEvent', room: d.room, deviceId: d.deviceId, event: e.event, by: e.by ?? null, finger: e.finger ?? null, tries: e.tries ?? null, ts: t(e.ts, now) };
+      return { type: 'deviceEvent', room: d.room, deviceId: d.deviceId, event: e.event, by: e.by ?? null, finger: e.finger ?? null, tries: e.tries ?? null, ...(e.protocol && { protocol: e.protocol }), ...(e.reason && { reason: e.reason }), ts: t(e.ts, now) };
     }
     return null; // `set` is device-bound, not for displays
   } catch {

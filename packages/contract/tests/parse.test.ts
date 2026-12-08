@@ -19,6 +19,9 @@ describe('parseMessage: valid input', () => {
     });
     expect(p('vega/entry/door/event', { v: 1, event: 'lockout', tries: 5 })).toMatchObject({ event: 'lockout', tries: 5, by: null, ts: NOW });
     expect(p('vega/entry/door/event', { v: 1, event: 'open_sesame' })).toBeNull();
+    expect(p('vega/bedroom/ac/event', { v: 1, event: 'learned', protocol: 'DAIKIN312' })).toMatchObject({ event: 'learned', protocol: 'DAIKIN312' });
+    expect(p('vega/bedroom/ac/state', { v: 1, power: true, mode: 'cool', target_c: 26, fan_speed: 'low' })).toEqual({ type: 'state', room: 'bedroom', deviceId: 'ac', power: true, mode: 'cool', targetC: 26, fanSpeed: 'low', ts: NOW });
+    expect(p('vega/bedroom/ac/meta', { v: 1, kind: 'esp32', oneway: true, ac_protocol: 'DAIKIN' })).toMatchObject({ oneway: true, acProtocol: 'DAIKIN' });
     expect(p('vega/entry/door/event', { v: 1, event: 'unlock', finger: 128 })).toBeNull();
     expect(p('vega/entry/door/set', { v: 1, unlock: true })).toBeNull(); // device-bound
   });

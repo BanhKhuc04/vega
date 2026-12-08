@@ -1,6 +1,6 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { PAYLOAD_VERSION, SYSTEM_EVENTS, SYSTEM_EVENTS_RETAINED, SYSTEM_NET, SYSTEM_PI, UI_SCENE, deviceTopic, doorSet, eventTopic, parseMessage, plantSet, relaySet } from '@vega/contract';
+import { PAYLOAD_VERSION, SYSTEM_EVENTS, SYSTEM_EVENTS_RETAINED, SYSTEM_NET, SYSTEM_PI, UI_SCENE, acSet, deviceTopic, doorSet, eventTopic, parseMessage, plantSet, relaySet } from '@vega/contract';
 import type { DeviceKind } from '@vega/contract';
 import { CO2_BY_HOUR, envAt, hourOf, presenceAt } from './model';
 
@@ -8,7 +8,7 @@ export interface DeviceDef {
   room: string;
   id: string;
   kind: DeviceKind;
-  role: 'env' | 'radar' | 'relay' | 'core' | 'plant' | 'door';
+  role: 'env' | 'radar' | 'relay' | 'core' | 'plant' | 'door' | 'ac';
   roomName?: string;
   /** Words the owner uses for it (the brain's device dictionary). */
   aliases?: string[];
@@ -25,10 +25,14 @@ export const DEVICES: readonly DeviceDef[] = [
   { room: 'balcony', id: 'env', kind: 'esp8266', role: 'env', roomName: 'Balcony', aliases: ['ban công', 'balcony', 'ngoài trời', 'outside'] },
   { room: 'desk', id: 'core', kind: 'esp32-s3', role: 'core', roomName: 'Desk' },
 ];
-/** The plant waterer and the door lock (brief 0025), as their firmware announces them. Only with `esp: true` (`npm run sim`). */
+/**
+ * The plant waterer and the door lock (brief 0025) and the infrared air conditioner (brief 0032), as their firmware announces
+ * them. Only with `esp: true` (`npm run sim`).
+ */
 export const ESP_DEVICES: readonly DeviceDef[] = [
   { room: 'balcony', id: 'plant', kind: 'esp32', role: 'plant', roomName: 'Balcony', aliases: ['cây', 'chậu cây', 'plant'] },
   { room: 'entry', id: 'door', kind: 'esp32', role: 'door', roomName: 'Entry', aliases: ['cửa chính', 'front door'], risk: 'high' },
+  { room: 'bedroom', id: 'ac', kind: 'esp32', role: 'ac', roomName: 'Bedroom', aliases: ['điều hoà', 'máy lạnh', 'máy điều hoà', 'air con'], risk: 'low' },
 ];
 export const deviceKey = (d: Pick<DeviceDef, 'room' | 'id'>) => `${d.room}/${d.id}`;
 
@@ -141,6 +145,8 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
   // the plant dries 1 % per tick and waters itself below 35 %; the door relocks 5 s after an unlock
   const plant = { soil: 40, until: 0, holdUntil: 0 };
   let doorOpenUntil = 0;
+  // the air conditioner: what it was last told (the remote is already learned in the sim)
+  let air: { power: boolean; mode: string; target_c: number; fan_speed: string } = { power: false, mode: 'cool', target_c: 26, fan_speed: 'auto' };
   let stopped = false;
 
   const pub = (c: MqttClient, topic: string, payload: string | object, retain = true) =>
@@ -151,7 +157,7 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
     const avail = deviceTopic(d.room, d.id, 'availability');
     const c = await connect(opts, `vega-sim-${tag}-${d.room}-${d.id}`, { topic: avail, payload: 'offline' });
     clients.set(key, c);
-    pub(c, deviceTopic(d.room, d.id, 'meta'), { v, kind: d.kind, ...(d.roomName && { room_name: d.roomName }), ...(d.aliases && { aliases: d.aliases }), ...(d.risk && { risk: d.risk }) });
+    pub(c, deviceTopic(d.room, d.id, 'meta'), { v, kind: d.kind, ...(d.roomName && { room_name: d.roomName }), ...(d.aliases && { aliases: d.aliases }), ...(d.risk && { risk: d.risk }), ...(d.role === 'ac' && { oneway: true, ac_protocol: 'DAIKIN312' }) });
     pub(c, avail, 'online');
     if (d.role === 'relay') {
       const set = deviceTopic(d.room, d.id, 'set');
@@ -168,6 +174,30 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
         } catch {
           log(`[sim] ${key}: ignored malformed set payload`);
         }
+      });
+    }
+    if (d.role === 'ac') {
+      const set = deviceTopic(d.room, d.id, 'set');
+      c.subscribe(set);
+      c.on('message', (topic, payload) => {
+        if (topic !== set) return;
+        let body: unknown;
+        try {
+          body = JSON.parse(payload.toString());
+        } catch {
+          return log(`[sim] ${key}: ignored malformed set payload`);
+        }
+        const r = acSet.safeParse(body);
+        if (!r.success) return log(`[sim] ${key}: ignored bad set payload`);
+        if ('learn' in r.data) {
+          // the real board waits for a press of the remote; the sim pretends a Daikin remote was pressed
+          setTimeout(() => pub(c, deviceTopic(d.room, d.id, 'event'), { v, ts: now().toISOString(), event: 'learned', protocol: 'DAIKIN312' }, false), 1000);
+          return log(`[sim] ${key} -> learning the remote`);
+        }
+        air = { ...air, ...r.data };
+        delete (air as { v?: number }).v;
+        log(`[sim] ${key} -> ${JSON.stringify(air)}`);
+        publishState(d);
       });
     }
     if (d.role === 'plant' || d.role === 'door') {
@@ -234,6 +264,8 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
       pub(c, topic, { v, ts: t.toISOString(), soil_pct: plant.soil, watering, tank_empty: false });
     } else if (d.role === 'door') {
       pub(c, topic, { v, ts: t.toISOString(), locked: t.getTime() >= doorOpenUntil, lockout: false });
+    } else if (d.role === 'ac') {
+      pub(c, topic, { v, ts: t.toISOString(), ...air });
     }
   }
 

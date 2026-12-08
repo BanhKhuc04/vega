@@ -29,7 +29,7 @@ Các mục bên dưới viết theo từng mốc, mốc nào thêm gì.
 | `infra` | compose cho dev và cho Pi (Mosquitto có mật khẩu + ACL, nginx), `setup.sh` |
 | `brain` | `vega-brain` (Node 22, TypeScript): sổ thiết bị, định tuyến cục bộ, cổng LLM + provider `mock`, SQLite (nhật ký lệnh, sổ chi phí), bảo mật lệnh, bench chọn nhà cung cấp AI |
 | `pc-agent` | chỗ giữ chỗ cho các mốc sau (M5) |
-| `firmware` | ESP32 (PlatformIO): tưới cây tự động và khóa cửa vân tay, brief 0025, cách nạp ở `firmware/README.md` |
+| `firmware` | ESP32 (PlatformIO): tưới cây tự động và khóa cửa vân tay (brief 0025), điều hoà Daikin qua hồng ngoại (brief 0032), cách nạp ở `firmware/README.md` |
 | `docs` | hợp đồng, hướng dẫn Pi, các Decision Brief |
 
 ## Chạy thử (PC)

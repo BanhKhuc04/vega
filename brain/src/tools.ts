@@ -1,8 +1,8 @@
-import { MEDIA_KEYS, PC_ACTIONS, PC_APPS, WATER_MAX_S, httpsUrl } from '@vega/contract';
-import type { MediaKey, PcAction, PcApp } from '@vega/contract';
+import { AC_MAX_C, AC_MIN_C, AC_MODES, FAN_SPEEDS, MEDIA_KEYS, PC_ACTIONS, PC_APPS, WATER_MAX_S, httpsUrl } from '@vega/contract';
+import type { AcMode, FanSpeed, MediaKey, PcAction, PcApp } from '@vega/contract';
 import type { Run as CiRun } from './github';
 import type { CalEvent } from './google';
-import { METRICS, label, plants } from './registry';
+import { METRICS, acs, label, plants } from './registry';
 import type { Metric, Registry } from './registry';
 import type { ToolSpec } from './llm';
 import { HISTORY_METRICS } from './history';
@@ -57,6 +57,10 @@ export type ToolCall =
   | { name: 'door_status'; args: Record<string, never> }
   | { name: 'unlock_door'; args: Record<string, never> }
   | { name: 'finger'; args: { op: 'enroll' | 'delete'; id: number } }
+  // the infrared air conditioner (brief 0032): no Confirm; learning the remote is a local command only, never offered to an AI
+  | { name: 'set_ac'; args: { device?: string; power?: boolean; mode?: AcMode; target_c?: number; fan_speed?: FanSpeed; delta?: number } }
+  | { name: 'ac_status'; args: Record<string, never> }
+  | { name: 'ir_learn'; args: { device?: string } }
   // write actions (M14, brief 0020): always held for the owner's Confirm. `event` and `run` are filled in by the brain when
   // the confirmation card is shown (never by the model), so what the owner confirms is exactly what runs.
   | { name: 'calendar_add'; args: { title: string; start: number; minutes: number } }
@@ -106,7 +110,7 @@ export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'loca
  * Tools that act: on the physical world (devices, scenes; a Focus holds notifications) or on the owner's reminders.
  * They only run on a direct command from the owner, never with outside content (mail, calendar, logs) in play.
  */
-export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'water_plant', 'unlock_door', 'finger', 'open', 'play_music', 'media', 'list_add', 'list_done']);
+export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'water_plant', 'unlock_door', 'finger', 'set_ac', 'ir_learn', 'open', 'play_music', 'media', 'list_add', 'list_done']);
 /** Write actions outside the home (M14): on top of PHYSICAL, every call waits for the owner's Confirm. */
 export const WRITE: ReadonlySet<ToolName> = new Set(['calendar_add', 'calendar_move', 'ci_rerun', 'pc_power']);
 
@@ -135,6 +139,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
   const sensorRooms = [...new Set(METRICS.flatMap((m) => reg.sensors(m).map((d) => d.room)))];
   const switches = reg.switches();
   const plantList = plants(reg);
+  const acList = acs(reg);
   const specs: ToolSpec[] = [
     fn('list_devices', 'List the devices in the home with their room, state and whether they are online.'),
     fn('home_state', "The whole home at once: who is home, every device by room with its state, what happened in the last hours (door opened and by whom, lights on and off, watering, alerts) the household's daily habits, and when the camera last saw each kind of object ('where is my phone'). Use it for questions that combine several facts ('who came home last night', 'what usually happens at 7', 'is everything ok at home'). `hours` back from now (default 24). It only reads: to switch something use the device tools.", {
@@ -158,6 +163,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
       hours: { type: 'integer', minimum: 1, maximum: 2160 },
     }, ['metric']),
   ];
+  if (acList.length) specs.push(fn('ac_status', "The air conditioner as VEGAS last set it (infrared is one-way: it is the last command, not read from the unit): on or off, mode, setpoint, fan."));
   if (plantList.length) specs.push(fn('plant_status', 'Soil moisture of the plants (%), whether one is being watered right now, and whether the water tank is empty.'));
   if (opts.ciRepos?.length) {
     specs.push(
@@ -216,8 +222,20 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
         }),
       );
     }
+    if (acList.length) {
+      specs.push(
+        fn('set_ac', `Set the air conditioner over infrared: any of power, mode, target_c (${AC_MIN_C}-${AC_MAX_C} °C), fan_speed; or delta to raise or lower the setpoint by 1-5 degrees. Air conditioners: ${acList.map((d) => `${d.key} (${label(d)})`).join(', ')}.`, {
+          device: { type: 'string', enum: acList.map((d) => d.key) },
+          power: { type: 'boolean' },
+          mode: { type: 'string', enum: [...AC_MODES] },
+          target_c: { type: 'integer', minimum: AC_MIN_C, maximum: AC_MAX_C },
+          fan_speed: { type: 'string', enum: [...FAN_SPEEDS] },
+          delta: { type: 'integer', minimum: -5, maximum: 5 },
+        }),
+      );
+    }
     specs.push(
-      fn('run_scene', `Run a home scene: sleep (lights off, sleep screen) or focus (focus timer that holds notifications)${opts.scenes?.length ? `, or one of the owner's scenes: ${opts.scenes.join(', ')}` : ''}.`, { name: { type: 'string', enum: [...SCENE_NAMES, ...(opts.scenes ?? [])] }, minutes: { type: 'integer', description: 'Focus length, 1-180 (default 25).' } }, ['name']),
+      fn('run_scene', `Run a home scene: sleep (lights off, the air conditioner to 26 °C, sleep screen) or focus (focus timer that holds notifications)${opts.scenes?.length ? `, or one of the owner's scenes: ${opts.scenes.join(', ')}` : ''}.`, { name: { type: 'string', enum: [...SCENE_NAMES, ...(opts.scenes ?? [])] }, minutes: { type: 'integer', description: 'Focus length, 1-180 (default 25).' } }, ['name']),
       fn('list_add', "Add items to the owner's shopping list (shop) or to-do list (todo).", { list: { type: 'string', enum: [...LIST_NAMES] }, items: { type: 'array', items: { type: 'string' }, description: 'Short, in the words of the owner, one per item.' } }, ['list', 'items']),
       fn('list_done', 'Cross an item off a list (bought, or done): by its number `n` from list_show, or by its words `item`.', { list: { type: 'string', enum: [...LIST_NAMES] }, n: { type: 'integer' }, item: { type: 'string' } }, ['list']),
       fn('pc_power', `Lock, put to sleep or shut down the owner's PC, only when the owner names the PC or computer.${confirm}`, { action: { type: 'string', enum: [...PC_ACTIONS] } }, ['action']),
@@ -257,7 +275,27 @@ export function parseToolCall(name: string, argsJson: string, reg: Registry, ciR
     case 'snooze':
     case 'focus_stop':
     case 'plant_status':
+    case 'ac_status':
       return { ok: true, call: { name, args: {} } };
+    case 'set_ac': {
+      if (a.device !== undefined && (typeof a.device !== 'string' || !acs(reg).some((d) => d.key === a.device))) return { ok: false, error: 'unknown air conditioner' };
+      if (a.power !== undefined && typeof a.power !== 'boolean') return { ok: false, error: 'power must be true or false' };
+      if (a.mode !== undefined && !(AC_MODES as readonly unknown[]).includes(a.mode)) return { ok: false, error: `mode must be one of ${AC_MODES.join(', ')}` };
+      if (a.fan_speed !== undefined && !(FAN_SPEEDS as readonly unknown[]).includes(a.fan_speed)) return { ok: false, error: `fan_speed must be one of ${FAN_SPEEDS.join(', ')}` };
+      if (a.target_c !== undefined && (!Number.isInteger(a.target_c) || (a.target_c as number) < AC_MIN_C || (a.target_c as number) > AC_MAX_C)) return { ok: false, error: `target_c must be ${AC_MIN_C}-${AC_MAX_C}` };
+      if (a.delta !== undefined && (!Number.isInteger(a.delta) || a.delta === 0 || Math.abs(a.delta as number) > 5)) return { ok: false, error: 'delta must be -5..5, not 0' };
+      if (a.target_c !== undefined && a.delta !== undefined) return { ok: false, error: 'give target_c or delta, not both' };
+      const args = {
+        ...(typeof a.device === 'string' && { device: a.device }),
+        ...(typeof a.power === 'boolean' && { power: a.power }),
+        ...(a.mode !== undefined && { mode: a.mode as AcMode }),
+        ...(typeof a.target_c === 'number' && { target_c: a.target_c }),
+        ...(a.fan_speed !== undefined && { fan_speed: a.fan_speed as FanSpeed }),
+        ...(typeof a.delta === 'number' && { delta: a.delta }),
+      };
+      if (Object.keys(args).every((k) => k === 'device')) return { ok: false, error: 'give at least one of power, mode, target_c, fan_speed, delta' };
+      return { ok: true, call: { name, args } };
+    }
     case 'home_state':
       if (a.hours !== undefined && (!Number.isInteger(a.hours) || (a.hours as number) < 1 || (a.hours as number) > 168)) return { ok: false, error: 'hours must be 1-168' };
       return { ok: true, call: { name, args: { ...(typeof a.hours === 'number' && { hours: a.hours }) } } };
@@ -393,6 +431,7 @@ export function chipLabel(c: ToolCall): string {
     : c.name === 'web_search' ? c.args.query
     : c.name === 'water_plant' ? `${c.args.device ?? ''} ${c.args.seconds ?? WATER_DEFAULT_S}s`.trim()
     : c.name === 'finger' ? `${c.args.op} #${c.args.id}`
+    : c.name === 'set_ac' ? [c.args.power === undefined ? '' : c.args.power ? 'on' : 'off', c.args.mode, c.args.target_c ?? (c.args.delta ? `${c.args.delta > 0 ? '+' : ''}${c.args.delta}` : ''), c.args.fan_speed].filter((x) => x !== undefined && x !== '').join(' ')
     : c.name === 'open' ? ('app' in c.args ? c.args.app : new URL(c.args.url).hostname)
     : c.name === 'play_music' ? c.args.query
     : c.name === 'media' ? c.args.key

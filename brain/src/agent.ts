@@ -25,13 +25,14 @@ import { feelingsQuestion } from './mood';
 import type { Mood } from './mood';
 import type { Aliases, Memory } from './memory';
 import { PENDING, espTool } from './esp';
+import { SLEEP_AC, acText, acTool, sendAc } from './ac';
 import { noPagesWhy, research } from './research';
 import { SearchError, WebSearch, hostOf, youtubeVideo } from './search';
 import type { SearchHit } from './search';
 import { parseAlarm, parseEvent, parseReminder, parseTimer } from './remind';
 import { HISTORY_FIELDS, summarize } from './history';
 import type { HistoryMetric } from './history';
-import { doors, label, needsConfirm, plants, roomLabel } from './registry';
+import { acs, doors, label, needsConfirm, plants, roomLabel } from './registry';
 import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
@@ -872,7 +873,7 @@ export class Agent {
         return { ok: true, text: clockText(c.args.what, this.now(), run.lang) };
       case 'help': {
         const d = this.deps;
-        const f = { assistant: !!a, weather: !!a && !!config.weather, google: !!a && !!config.google, search: !!this.search, vision: !!d.vision && !!config.tasks.vision, ci: !!d.ci, plants: plants(reg).length > 0, door: doors(reg).length > 0, locate: !!d.locator, guests: !!d.visitors, ear: !!d.ear, memory: !!d.memory, scenes: !!d.scenes?.length, ai: !!config.tasks.router || !!config.localAi };
+        const f = { assistant: !!a, weather: !!a && !!config.weather, google: !!a && !!config.google, search: !!this.search, vision: !!d.vision && !!config.tasks.vision, ci: !!d.ci, plants: plants(reg).length > 0, door: doors(reg).length > 0, ac: acs(reg).length > 0, locate: !!d.locator, guests: !!d.visitors, ear: !!d.ear, memory: !!d.memory, scenes: !!d.scenes?.length, ai: !!config.tasks.router || !!config.localAi };
         return { ok: true, text: helpText(f, run.lang) };
       }
       case 'web_search':
@@ -979,7 +980,7 @@ export class Agent {
       }
       case 'list_devices': {
         const devices = reg.all().map((d) => ({ device: d.key, name: label(d), online: d.online, on: d.on, tempC: d.tempC, humidity: d.humidity, co2Ppm: d.co2Ppm, presence: d.presence }));
-        const text = reg.all().map((d) => `${label(d)}${d.online ? '' : ' (offline)'}${d.on !== undefined ? `: ${d.on ? 'on' : 'off'}` : ''}`).join(', ');
+        const text = reg.all().map((d) => `${label(d)}${d.online ? '' : ' (offline)'}${d.on !== undefined ? `: ${d.on ? 'on' : 'off'}` : ''}${d.power !== undefined ? `: ${acText(d, 'en')} (last command)` : ''}`).join(', ');
         return { ok: true, text: text || 'No devices yet.', data: devices };
       }
       case 'home_state':
@@ -1033,6 +1034,10 @@ export class Agent {
         if (r.data === PENDING) run.pending.push(c);
         return r;
       }
+      case 'set_ac':
+      case 'ac_status':
+      case 'ir_learn':
+        return acTool(c, { reg, bus, lang: run.lang });
       case 'run_scene': {
         const own = this.deps.scenes?.find((s) => s.name === c.args.name);
         if (own) {
@@ -1047,8 +1052,10 @@ export class Agent {
         if (c.args.name === 'sleep') {
           const lights = reg.switches().filter((d) => d.risk === 'low' && d.online);
           for (const d of lights) bus.setDevice(d.room, d.id, false);
+          // the owner's choice (brief 0032 IR9): the air conditioner to cool 26 °C, switched on if it was off
+          const air = acs(reg).filter((d) => d.online && d.acProtocol).map((d) => sendAc(d, SLEEP_AC, bus, run.lang).text);
           run.screen = { scene: 'sleep', ttl: 900, data: { lightsOffSeconds: 0, dnd: true } };
-          return { ok: true, text: `Sleep scene: ${lights.length} light${lights.length === 1 ? '' : 's'} off` };
+          return { ok: true, text: [`Sleep scene: ${lights.length} light${lights.length === 1 ? '' : 's'} off`, ...air].join(' · ') };
         }
         const minutes = c.args.minutes ?? 25;
         if (!this.deps.assistant) {

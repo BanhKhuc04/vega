@@ -1,15 +1,16 @@
 # firmware/
 
-Firmware cho hai mạch ESP32 DevKit (ESP32-WROOM-32) của VEGAS, brief `docs/decisions/0025-esp-plant-fingerprint.md`
-(lý do chọn bo, danh sách linh kiện, sơ đồ nối dây, fail-safe/fail-secure).
+Firmware cho các mạch ESP32 DevKit (ESP32-WROOM-32) của VEGAS: tưới cây và khoá cửa ở brief `docs/decisions/0025-esp-plant-fingerprint.md`
+(lý do chọn bo, danh sách linh kiện, sơ đồ nối dây, fail-safe/fail-secure), điều hoà hồng ngoại ở `docs/decisions/0032-esp-ir-remote.md`.
 
 | Môi trường | Mạch | Topic |
 |---|---|---|
 | `plant` | Tưới cây: cảm biến độ ẩm đất điện dung, bơm 5 V qua MOSFET, phao báo cạn | `vega/balcony/plant/…` |
 | `door` | Khóa cửa vân tay: R503/AS608, chốt điện 12 V qua MOSFET, nút exit, nút đăng ký | `vega/entry/door/…` |
+| `ir` | Điều hoà Daikin qua hồng ngoại: 2 LED IR 940 nm qua S8050, mắt thu VS1838B/TSOP38238 | `vega/bedroom/ac/…` |
 | `native` | Chỉ test logic (`lib/logic`) trên máy, không cần mạch | |
 
-Payload theo `docs/contract.md` (bản 10). Logic quyết định (ngưỡng, trần thời gian bơm, khóa tạm, cửa sổ đăng ký) nằm ở
+Payload theo `docs/contract.md`. Logic quyết định (ngưỡng, trần thời gian bơm, khóa tạm, cửa sổ đăng ký) nằm ở
 `lib/logic`, C++ thuần; Wi-Fi/MQTT ở `lib/vega`; mỗi mạch một `src/<tên>/main.cpp`. Phòng, chân GPIO, ngưỡng và số hiệu
 chỉnh là hằng số ở đầu `main.cpp`.
 
@@ -70,6 +71,18 @@ Số `raw` sát 0 hoặc trên 4000 là dây lỏng: mạch không báo độ �
 4. Đặt tên trong `infra/pi/brain.env`: `FINGER_NAMES=1:Vanh,2:Mẹ`, rồi khởi động lại brain.
 
 Xoá: "xoá vân tay số 1" rồi bấm nút đăng ký. Số vân tay từ 1 tới 127.
+
+## Học remote điều hoà (`ir`)
+
+Nối dây và chỗ đặt: brief 0032 mục 5. Mạch nhìn thẳng ô nhận IR của dàn lạnh (góc phải mặt trước), trên kệ hay bàn.
+1. Nạp `pio run -e ir -t upload`. Log: `[ac] protocol not learned: say "học remote điều hoà"`.
+2. Nói "học remote điều hoà" (hoặc gửi `{"v":1,"learn":"protocol"}` tới `vega/bedroom/ac/set` bằng user `brain`). Đèn xanh trên bo nháy.
+3. Trong 15 giây, chĩa remote Daikin vào mắt thu, bấm một nút bất kỳ. VEGAS nói "Đã nhận remote điều hoà (DAIKIN…)".
+   Giao thức nằm trong NVS: nạp lại firmware không mất, chỉ mất khi xoá cả flash.
+4. Thử "bật điều hoà 26 độ". Log `[ac] sent on cool 26 C fan auto (DAIKIN…)`.
+
+`noise`: lại gần hơn, tránh đèn compact, bấm lại. `unknown`: remote không phải loại Daikin thư viện điều khiển được; ghi mã remote
+(`ARC…`, mặt sau hoặc trong nắp pin) vào brief 0032. Dùng remote thật bình thường: mạch nghe thấy thì cập nhật trạng thái theo.
 
 ## Kiểm tra trước khi lắp lên cửa
 

@@ -11,6 +11,7 @@ import type { Bus, SceneOut } from './bus';
 import { doors, label, plants } from './registry';
 import type { Device, Registry } from './registry';
 import { clip } from './text';
+import { acNotice } from './ac';
 import { WATER_DEFAULT_S } from './tools';
 import type { ToolCall } from './tools';
 
@@ -110,6 +111,9 @@ export function eventNotice(u: Extract<Update, { type: 'deviceEvent' }>, reg: Re
       return ok(L(lang, `đã xoá vân tay số ${u.finger}`, `finger #${u.finger} deleted`), at, L(lang, `Đã xoá vân tay số ${u.finger}.`, `Finger #${u.finger} deleted.`));
     case 'enroll_failed':
       return alert('door', 'enrolment failed', L(lang, `Chưa thêm được vân tay số ${u.finger}: thử lại, đặt ngón tay giống nhau cả hai lần.`, `Finger #${u.finger} was not enrolled: try again with the same finger both times.`));
+    case 'learned':
+    case 'learn_failed':
+      return acNotice(u, reg, lang);
     case 'tank_empty':
       return alert('plant', 'water tank empty', L(lang, `${name}: bình nước tưới cây đã cạn, đổ thêm nước nhé.`, `${name}: the water tank is empty, please refill it.`));
   }

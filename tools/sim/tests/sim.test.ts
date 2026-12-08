@@ -150,10 +150,10 @@ describe('virtual devices over a real (in-process) broker', () => {
     await wait(() => JSON.parse(last('vega/kitchen/plug/state')!).on === true);
   });
 
-  it('with `esp` (npm run sim): the plant waters on `set`, the door unlocks and reports events, all by the contract', async () => {
+  it('with `esp` (npm run sim): the plant waters on `set`, the door unlocks and reports events, the AC follows `set`, all by the contract', async () => {
     await sim.stop();
     sim = await runSim({ url: url(), intervalMs: 40, piIntervalMs: 60, esp: true });
-    expect(sim.deviceKeys).toHaveLength(8);
+    expect(sim.deviceKeys).toHaveLength(9);
     await wait(() => !!last('vega/balcony/plant/state') && !!last('vega/entry/door/state'));
     spy.publish(deviceTopic('balcony', 'plant', 'set'), JSON.stringify({ v: 1, water_s: 5 }));
     await wait(() => JSON.parse(last('vega/balcony/plant/state')!).watering === true);
@@ -161,6 +161,12 @@ describe('virtual devices over a real (in-process) broker', () => {
     await wait(() => JSON.parse(last('vega/entry/door/state')!).locked === false);
     sim.finger(3);
     await wait(() => last('vega/entry/door/event')?.includes('"finger":3') === true);
+    // the air conditioner (brief 0032): merges a partial set, learns the remote
+    spy.publish(deviceTopic('bedroom', 'ac', 'set'), JSON.stringify({ v: 1, power: true, target_c: 24 }));
+    await wait(() => JSON.parse(last('vega/bedroom/ac/state') ?? '{}').target_c === 24);
+    expect(JSON.parse(last('vega/bedroom/ac/state')!)).toMatchObject({ power: true, mode: 'cool', target_c: 24, fan_speed: 'auto' });
+    spy.publish(deviceTopic('bedroom', 'ac', 'set'), JSON.stringify({ v: 1, learn: 'protocol' }));
+    await wait(() => last('vega/bedroom/ac/event')?.includes('DAIKIN312') === true);
     for (const m of seen) {
       if (m.topic === UI_SCENE || m.topic.endsWith('/set')) continue;
       expect(parseMessage(m.topic, m.payload), `${m.topic} ${m.payload}`).not.toBeNull();

@@ -5,7 +5,17 @@ const v = z.literal(PAYLOAD_VERSION);
 const ts = z.iso.datetime({ offset: true }).optional();
 const num = z.number().finite();
 
-const STATE_FIELDS = ['temp_c', 'humidity', 'co2_ppm', 'presence', 'on', 'soil_pct', 'watering', 'tank_empty', 'locked', 'lockout'] as const;
+const STATE_FIELDS = ['temp_c', 'humidity', 'co2_ppm', 'presence', 'on', 'soil_pct', 'watering', 'tank_empty', 'locked', 'lockout', 'power', 'mode', 'target_c', 'fan_speed'] as const;
+/** v18 (brief 0032): the infrared air conditioner. `target_c` is the setpoint, never the room temperature (`temp_c`). */
+export const AC_MODES = ['cool', 'heat', 'dry', 'fan', 'auto'] as const;
+export type AcMode = (typeof AC_MODES)[number];
+export const FAN_SPEEDS = ['auto', 'low', 'medium', 'high'] as const;
+export type FanSpeed = (typeof FAN_SPEEDS)[number];
+export const AC_MIN_C = 16;
+export const AC_MAX_C = 30;
+const targetC = z.number().int().min(AC_MIN_C).max(AC_MAX_C);
+/** An IRremoteESP8266 protocol name the board learned from the remote, e.g. `DAIKIN312`. */
+const acProtocol = z.string().regex(/^[A-Z][A-Z0-9_]{0,19}$/);
 /** `vega/<room>/<device_id>/state`. Any subset of fields; at least one must be present. */
 export const deviceState = z
   .object({
@@ -22,6 +32,11 @@ export const deviceState = z
     tank_empty: z.boolean().optional(),
     locked: z.boolean().optional(),
     lockout: z.boolean().optional(),
+    // v18 (brief 0032): the air conditioner, as VEGAS last commanded it (IR is one-way). No `on`: rules and "bật hết" leave it alone.
+    power: z.boolean().optional(),
+    mode: z.enum(AC_MODES).optional(),
+    target_c: targetC.optional(),
+    fan_speed: z.enum(FAN_SPEEDS).optional(),
   })
   .refine((s) => STATE_FIELDS.some((k) => s[k] !== undefined), {
     message: 'state needs at least one reading',
@@ -49,6 +64,10 @@ export const deviceMeta = z.object({
   name: z.string().min(1).max(40).optional(),
   aliases: z.array(z.string().min(1).max(30)).max(8).optional(),
   risk: risk.optional(),
+  /** v18: `state` is the last command sent (infrared), not read from the device. */
+  oneway: z.boolean().optional(),
+  /** v18: the air conditioner's protocol, learned from its remote; missing = not learned yet. */
+  ac_protocol: acProtocol.optional(),
 });
 export type DeviceMeta = z.infer<typeof deviceMeta>;
 
@@ -80,10 +99,25 @@ const fingerId = z.number().int().min(1).max(127);
  */
 export const doorSet = z.union([z.object({ v, unlock: z.literal(true) }), z.object({ v, enroll: fingerId }), z.object({ v, delete: fingerId })]);
 
-export const DEVICE_EVENTS = ['unlock', 'lockout', 'enrolled', 'enroll_failed', 'deleted', 'tank_empty'] as const;
+/**
+ * `vega/<room>/<device_id>/set` of the air conditioner (v18, brief 0032): any non-empty part of the state (the board
+ * merges it with the last one and sends the full frame), or `learn` alone: listen 15 s for the remote and learn its protocol.
+ */
+export const acSet = z.union([
+  z.object({ v, learn: z.literal('protocol') }).strict(),
+  z
+    .object({ v, power: z.boolean().optional(), mode: z.enum(AC_MODES).optional(), target_c: targetC.optional(), fan_speed: z.enum(FAN_SPEEDS).optional() })
+    .strict()
+    .refine((s) => s.power !== undefined || s.mode !== undefined || s.target_c !== undefined || s.fan_speed !== undefined, { message: 'set needs at least one field' }),
+]);
+export type AcSet = z.infer<typeof acSet>;
+
+export const DEVICE_EVENTS = ['unlock', 'lockout', 'enrolled', 'enroll_failed', 'deleted', 'tank_empty', 'learned', 'learn_failed'] as const;
+export const LEARN_FAILURES = ['timeout', 'noise', 'unknown'] as const;
 /**
  * `vega/<room>/<device_id>/event` (v13, not retained): something that happened on a device. `by` and `finger` for
- * `unlock`; `finger` for `enrolled`, `enroll_failed`, `deleted`; `tries` for `lockout`. `ts` once the device knows the time.
+ * `unlock`; `finger` for `enrolled`, `enroll_failed`, `deleted`; `tries` for `lockout`; `protocol` for `learned` and `reason`
+ * for `learn_failed` (v18, the air conditioner). `ts` once the device knows the time.
  */
 export const deviceEvent = z.object({
   v,
@@ -92,6 +126,9 @@ export const deviceEvent = z.object({
   by: z.enum(['finger', 'button', 'remote']).optional(),
   finger: fingerId.optional(),
   tries: z.number().int().min(1).max(100).optional(),
+  /** v18: `learned`: the remote's protocol; `learn_failed`: why. */
+  protocol: acProtocol.optional(),
+  reason: z.enum(LEARN_FAILURES).optional(),
 });
 export type DeviceEvent = z.infer<typeof deviceEvent>;
 
