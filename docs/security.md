@@ -182,8 +182,8 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
 - **Trang quản trị** (`/admin`, brief 0034, thay Console) gọi `/api/*` của bộ não với `Authorization: Bearer <CONSOLE_TOKEN>` (so sánh
   thời gian cố định). Token nằm trong `/config.js` như mật khẩu MQTT `ui`: ai mở được trang (localhost, Tailscale) là dùng được trang
   quản trị. Chấp nhận được với một người dùng. Chi tiết: §10e.
-  API đọc SQLite; mọi hành động trên nhà đi qua cùng hàng đợi, bộ định tuyến và xác nhận như lệnh gõ trên màn. Thứ duy nhất nó ghi
-  thẳng là `scenes.yaml` / `rules.yaml` do chủ sửa (§10e). Không có lệnh shell, tham số được kiểm kiểu và độ dài, thân request tối đa
+  API đọc SQLite; mọi hành động trên nhà đi qua cùng hàng đợi, bộ định tuyến và xác nhận như lệnh gõ trên màn. Thứ nó ghi
+  thẳng là `scenes.yaml` / `rules.yaml` do chủ sửa và giờ của một lời nhắc đang chờ (hoãn, dời; không chạm thiết bị nào) (§10e). Không có lệnh shell, tham số được kiểm kiểu và độ dài, thân request tối đa
   4 KB (riêng `/api/config/` 160 KB).
 - **Vị trí điện thoại** là dữ liệu nhạy cảm: chỉ giữ **điểm mới nhất** (một dòng trong SQLite), không lịch sử, không ghi toạ độ vào log
   hay câu trả lời, không gửi cho model AI (lệnh "tôi đang ở đâu" chạy cục bộ). Toạ độ chỉ hiện trên màn Locate. User MQTT `phone` chỉ ghi
@@ -375,6 +375,8 @@ lén được đường truyền.
 | Sửa cảnh, luật an toàn | `scenes.yaml`, `rules.yaml` sửa trên trang nằm trong SQLite (bảng `config_files`, giữ 20 bản, có trong backup); file của repo vẫn gắn chỉ đọc và là bản gốc. Kiểm bằng đúng `parseScenes` / `parseRules` của lúc khởi động, không chạy hành động nào; có lỗi thì `422`, không ghi; `base` (mã băm bản đang sửa) khác bản hiện tại thì `409`. Ghi xong nạp lại nóng, mọi quy tắc cũ vẫn giữ: luật không bật/tắt thiết bị rủi ro cao, cảnh không chạm khoá cửa, bơm, thiết bị rủi ro cao vẫn chờ Confirm. Lưu, khôi phục, về bản gốc đều hỏi lại. `devices.yaml` chỉ xem (nó đặt topic Zigbee) | `brain/tests/config-files.test.ts`, `dashboard/e2e/m8.spec.ts` |
 | Route ghi cấu hình | Chỉ nhận `content-type: application/json` (trình duyệt phải preflight, mà không có header CORS nào) và từ chối `Sec-Fetch-Site: cross-site` (B3); văn bản tối đa 64 KB. Không tool AI nào gọi được route này: chỉ HTTP có token (B6) | `brain/tests/config-files.test.ts` |
 | Danh sách, nhắc | Thêm, gạch, huỷ trên trang là lệnh thường (`thêm … vào danh sách mua sắm`, `hẹn giờ …`), như khi nói | `dashboard/e2e/m8.spec.ts` |
+| Hoãn, dời lời nhắc | `POST /api/reminders/move {id, at}` ghi thẳng giờ mới của một lời nhắc **đang chờ** (không có lệnh nói tương ứng). Không vật lý; `id` và `at` phải là số nguyên, `at` trong tương lai và không quá 366 ngày, lời nhắc không còn chờ thì `404` | `brain/tests/api.test.ts`, `dashboard/e2e/m8.spec.ts` |
+| Xem chi tiết chỉ đọc | `GET /api/command?id=`, `GET /api/device?key=`: đọc một lệnh (cùng các lần gọi AI và chi phí) hay một thiết bị (mọi trường registry, sự kiện cửa, cây). Thiết bị không gửi bí mật nào; lệnh chỉ là những gì đã ghi vào log | `brain/tests/api.test.ts` |
 
 ## 11. Việc còn lại
 

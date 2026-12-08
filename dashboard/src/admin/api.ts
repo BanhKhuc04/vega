@@ -111,7 +111,7 @@ export interface Overview {
   reminders: number;
 }
 export interface Series { device: string; metric: string; points: [number, number][] }
-export interface DeviceRow { key: string; room: string; name: string; kind: string | null; online: boolean; updated: number; on?: boolean; risk?: string; phrase?: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean }
+export interface DeviceRow { key: string; room: string; name: string; kind: string | null; online: boolean; updated: number; on?: boolean; risk?: string; phrase?: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean; ac?: { power: boolean | null; mode: string | null; targetC: number | null; fanSpeed: string | null; learned: boolean } }
 export interface Reminder { id: number; at: number; text: string; daily: number }
 export interface Lists { shop: { id: number; text: string }[]; todo: { id: number; text: string }[] }
 export type ConfigName = 'scenes' | 'rules' | 'devices';
@@ -131,5 +131,7 @@ export interface Habit { key: string; text: string; at: string; days: number }
 export interface Learned { learning: boolean; objects: { label: string; parent: string | null; photos: number; used: number }[] }
 export interface VisionSet { teach: Record<string, number>; test: Record<string, number>; unclear?: Record<string, number>; learned?: Learned | null }
 export interface CommandRow { id: string; ts: number; text: string; origin: string; path: string; answer: string; tools: string[]; llmCalls: number }
-export interface Costs { budgetUsd: number; rows: { day: string; task: string; usd: number; calls: number }[] }
+export interface Costs { budgetUsd: number; rows: { day: string; task: string; usd: number; calls: number }[]; providers?: { provider: string; usd: number; calls: number }[] }
+export interface DeviceDetail { key: string; room: string; id: string; roomName: string | null; name: string | null; kind: string | null; aliases: string[]; risk: string | null; online: boolean; updated: number; on?: boolean; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean; power?: boolean; mode?: string; targetC?: number; fanSpeed?: string; acProtocol?: string; soilPct?: number; watering?: boolean; tankEmpty?: boolean; locked?: boolean; lockout?: boolean; events: { ts: number; event: string; by: string | null; finger: number | null }[] }
+export interface CommandDetail extends CommandRow { usage: { ts: number; task: string; provider: string; model: string; tokensIn: number; tokensOut: number; usd: number }[] }
 export interface Access { google: string[] | null; github: string[] | null; ai: Record<string, string | null>; speechToText: string | null; webSearch: boolean; cameraLastUsed: number | null; phone: { device: string; updated: number } | null }

@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
-import { api, time, useCommand, useLoad } from '../api';
+import { useToast } from '@astryxdesign/core/Toast';
+import { TimeInput } from '@astryxdesign/core/TimeInput';
+import type { ISOTimeString } from '@astryxdesign/core/TimeInput';
+import { Badge } from '@astryxdesign/core/Badge';
+import { api, errorText, post, time, useCommand, useLoad } from '../api';
 import type { Lists as ListData, Reminder } from '../api';
-import { Choice, Loading, Note, Problem, Rows, Title } from '../ui';
+import { Ago, Choice, DataTable, Detail, Facts, Loading, Note, Open, Problem, Rows, Title, useDetail } from '../ui';
 
 /**
  * Danh sách & nhắc (brief 0034 S3): the shopping and to-do lists, reminders, timers and alarms. Every change is a command,
@@ -44,6 +48,7 @@ export default function Lists() {
   const { data, error, reload } = useLoad(() => Promise.all([api<ListData>('/api/lists'), api<Reminder[]>('/api/reminders')]));
   const command = useCommand(reload);
   const [kind, setKind] = useState<keyof typeof KINDS>('remind');
+  const detail = useDetail<Reminder>();
   if (!data) return <Loading error={error} />;
   const [lists, reminders] = data;
   return (
@@ -67,20 +72,82 @@ export default function Lists() {
       ))}
 
       <Title>Nhắc, hẹn giờ, báo thức</Title>
-      <Rows
+      <DataTable
         label="Lời nhắc"
         idKey="id"
         data={reminders as (Reminder & Record<string, unknown>)[]}
         empty="Không có lời nhắc, hẹn giờ hay báo thức nào đang chờ."
+        search={(r) => r.text}
         columns={[
-          { key: 'at', header: 'Lúc', renderCell: (r) => `${time(r.at)}${r.daily ? ' · mỗi ngày' : ''}` },
-          { key: 'text', header: 'Việc', renderCell: (r) => <span className="admin-wrap">{r.text}</span> },
+          { key: 'text', header: 'Việc', sortable: true, renderCell: (r) => <Open label={r.text} onOpen={() => detail.open(r)} /> },
+          { key: 'at', header: 'Lúc', sortable: true, renderCell: (r) => `${time(r.at)}${r.daily ? ' · mỗi ngày' : ''}` },
+          { key: 'in', header: 'Còn', renderCell: (r) => <Ago ms={r.at} /> },
           { key: 'cancel', header: '', renderCell: (r) => <Button label="Huỷ" size="sm" variant="secondary" clickAction={() => command(`huỷ nhắc ${r.id}`)} /> },
         ]}
       />
+      <Detail title={detail.item ? detail.item.text : 'Lời nhắc'} isOpen={detail.isOpen} onClose={detail.close}>
+        {detail.item && <ReminderInfo key={detail.item.id} r={reminders.find((x) => x.id === detail.item!.id) ?? detail.item} gone={!reminders.some((x) => x.id === detail.item!.id)} reload={reload} cancel={() => command(`huỷ nhắc ${detail.item!.id}`)} />}
+      </Detail>
       <Choice label="Loại" value={kind} onChange={setKind} options={Object.entries(KINDS).map(([k, x]) => [k as keyof typeof KINDS, x.label])} />
       <Adder key={kind} label={`${KINDS[kind].label}: lúc nào, việc gì`} placeholder={KINDS[kind].placeholder} send={(t) => command(`${KINDS[kind].prefix} ${t}`)} />
       <Note>{`Gửi "${KINDS[kind].prefix} …" như khi bạn nói; câu trả lời của VEGAS hiện ở góc màn.`}</Note>
+    </>
+  );
+}
+
+/** One reminder, timer or alarm: when, whether daily; snooze it, move it to another clock time, or cancel it. */
+function ReminderInfo({ r, gone, reload, cancel }: { r: Reminder; gone: boolean; reload: () => void; cancel: () => Promise<void> }) {
+  const toast = useToast();
+  const [at, setAt] = useState<ISOTimeString | undefined>(undefined);
+  const move = async (to: number, said: string) => {
+    try {
+      await post('/api/reminders/move', { id: r.id, at: to });
+      toast({ body: `Đã dời sang ${time(to)}${said}.` });
+    } catch (e) {
+      toast({ body: errorText(e), type: 'error' });
+    }
+    reload();
+  };
+  /** The next time the clock shows HH:MM (today, else tomorrow). */
+  const next = (hhmm: string) => {
+    const d = new Date();
+    d.setHours(Number(hhmm.slice(0, 2)), Number(hhmm.slice(3, 5)), 0, 0);
+    if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  };
+  const base = Math.max(r.at, Date.now());
+  return (
+    <>
+      <div className="admin-row">
+        <Badge label={r.daily ? 'mỗi ngày' : 'một lần'} variant={r.daily ? 'info' : 'neutral'} />
+        {gone && <Badge label="đã chạy hoặc đã huỷ" variant="warning" />}
+      </div>
+      <Facts
+        items={[
+          ['Lúc', <span key="at">{`${time(r.at)} · `}<Ago ms={r.at} /></span>],
+          ['Lặp', r.daily ? 'mỗi ngày cùng giờ' : 'không'],
+          ['Mã', `#${r.id}`],
+        ]}
+      />
+      {!gone && (
+        <>
+          <Title>Hoãn</Title>
+          <div className="admin-row">
+            {([[10, '10 phút'], [60, '1 giờ'], [24 * 60, '1 ngày']] as const).map(([m, l]) => (
+              <Button key={m} label={`+ ${l}`} variant="secondary" clickAction={() => move(base + m * 60_000, '')} />
+            ))}
+          </div>
+          <Title>Đổi giờ</Title>
+          <div className="admin-row">
+            <TimeInput label="Giờ mới" placeholder="Chọn giờ" value={at} onChange={setAt} width={140} />
+            <Button label="Dời" isDisabled={!at} clickAction={() => move(next(at!), r.daily ? ', rồi mỗi ngày giờ đó' : '')} />
+          </div>
+          <Note>{r.daily ? 'Báo thức hằng ngày giữ giờ mới cho các ngày sau.' : 'Giờ đã qua hôm nay thì dời sang ngày mai.'}</Note>
+          <div className="admin-row">
+            <Button label="Huỷ lời nhắc" variant="destructive" clickAction={cancel} />
+          </div>
+        </>
+      )}
     </>
   );
 }

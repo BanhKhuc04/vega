@@ -217,6 +217,24 @@ export class Store {
     return (this.db.prepare('SELECT COUNT(*) AS n FROM llm_usage WHERE command_id = ?').get(commandId) as { n: number }).n;
   }
 
+  /** The AI calls one command made (admin page detail, brief 0034). */
+  usageFor(commandId: string): { ts: number; task: string; provider: string; model: string; tokensIn: number; tokensOut: number; usd: number }[] {
+    return this.db.prepare('SELECT ts, task, provider, model, tokens_in AS tokensIn, tokens_out AS tokensOut, usd FROM llm_usage WHERE command_id = ? ORDER BY ts').all(commandId) as never;
+  }
+
+  /** Spending per provider since `fromDay` (AI, speech to text, text to speech). */
+  costsByProvider(fromDay: string): { provider: string; usd: number; calls: number }[] {
+    return this.db
+      .prepare(
+        `SELECT provider, SUM(usd) AS usd, SUM(calls) AS calls FROM (
+           SELECT provider, usd, 1 AS calls FROM llm_usage WHERE day >= ?
+           UNION ALL SELECT provider, usd, 1 FROM stt_usage WHERE day >= ?
+           UNION ALL SELECT provider, usd, 1 FROM tts_usage WHERE day >= ?)
+         GROUP BY provider ORDER BY usd DESC`,
+      )
+      .all(fromDay, fromDay, fromDay) as never;
+  }
+
   lastCommands(limit = 20): CommandRow[] {
     const rows = this.db.prepare('SELECT id, ts, text, origin, path, answer, tools, llm_calls FROM commands ORDER BY ts DESC, rowid DESC LIMIT ?').all(limit) as (Omit<CommandRow, 'tools' | 'llmCalls'> & { tools: string; llm_calls: number })[];
     return rows.map(({ tools, llm_calls, ...r }) => ({ ...r, tools: JSON.parse(tools) as string[], llmCalls: llm_calls }));

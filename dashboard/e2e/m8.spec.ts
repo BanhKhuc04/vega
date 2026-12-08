@@ -105,6 +105,14 @@ test('0034 Admin: Today, devices (switch one), reminders (cancel one), commands,
   await expect.poll(() => last.get(deviceTopic('livingroom', 'light', 'state')) ?? '', { timeout: T(3000) }).toContain('"on":true');
   await expect(light).toBeChecked();
   await shot(page, 'admin/devices');
+  // a row opens the device drawer: every field, controls, the 24 h chart
+  await page.getByRole('main').getByRole('button', { name: 'đèn', exact: true }).click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer).toContainText('livingroom/light', { timeout: T(3000) });
+  await expect(drawer).toContainText('thấp: bật/tắt ngay', { timeout: T(3000) });
+  await shot(page, 'admin/device-drawer');
+  await drawer.getByRole('button', { name: 'Đóng' }).click();
+  await expect(drawer).toBeHidden();
 
   await nav(page, 'Danh sách & nhắc');
   await row(page, 'gọi mẹ').getByRole('button', { name: 'Huỷ' }).click();
@@ -113,17 +121,34 @@ test('0034 Admin: Today, devices (switch one), reminders (cancel one), commands,
 
   await nav(page, 'Lệnh');
   await expect(page.locator('tbody tr').first()).toContainText(`huỷ nhắc ${r.id}`, { timeout: T(3000) });
-  await page.getByRole('searchbox', { name: 'Lọc lệnh' }).fill('không có lệnh này');
-  await expect(page.getByText('Không có lệnh nào khớp.')).toBeVisible();
+  await page.locator('tbody tr').first().getByRole('button').first().click();
+  await expect(page.getByRole('dialog')).toContainText('cục bộ, không AI', { timeout: T(3000) });
+  await expect(page.getByRole('dialog')).toContainText('$0 (không gọi AI)', { timeout: T(3000) });
+  await shot(page, 'admin/command-drawer');
+  await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('searchbox', { name: 'Tìm trong lệnh' }).fill('không có lệnh này');
+  await expect(page.getByText('Không có dòng nào khớp.')).toBeVisible();
   await nav(page, 'Chi phí');
   await expect(page.getByRole('main')).toContainText('Không tiêu đồng AI', { timeout: T(3000) });
-  await nav(page, 'Quyền truy cập');
+  // with spending: the chart against the budget, per day, per feature, per provider
+  for (let d = 0; d < 5; d++) brain.store.logUsage({ ts: Date.now() - d * 86_400_000, commandId: `u${d}`, task: d % 2 ? 'chat' : 'router', provider: 'mock', model: 'm', tokensIn: 100, tokensOut: 50, usd: 0.01 * (d + 1) });
+  await page.reload();
+  await expect(page.getByRole('main')).toContainText('Theo nhà cung cấp', { timeout: T(4000) });
+  await shot(page, 'admin/costs');
+  // Ctrl+K: the command palette jumps to a section
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: 'Tìm mục hoặc thiết bị' }).fill('Quyền truy');
+  await expect(page.getByRole('option', { name: 'Mở Quyền truy cập' })).toBeVisible({ timeout: T(3000) });
+  await shot(page, 'admin/palette');
+  await page.getByRole('option', { name: 'Mở Quyền truy cập' }).click();
+  await expect(page).toHaveURL(/#access$/, { timeout: T(3000) });
   await expect(page.getByRole('main')).toContainText('Vị trí điện thoại', { timeout: T(3000) });
   await shot(page, 'admin/access');
 
   await page.setViewportSize({ width: 390, height: 800 });
-  for (const hash of ['today', 'devices', 'commands', 'access']) await noSidewaysScroll(page, hash);
-  await shot(page, 'admin/access-phone');
+  for (const hash of ['devices', 'commands', 'access', 'costs', 'today']) await noSidewaysScroll(page, hash);
+  await shot(page, 'admin/today-phone');
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
@@ -173,6 +198,13 @@ test('0034 Admin › Danh sách & nhắc: add an item and cross it off, add a ti
   await page.getByRole('textbox', { name: 'Hẹn giờ: lúc nào, việc gì' }).press('Enter');
   await expect(row(page, 'luộc trứng')).toBeVisible({ timeout: T(3000) });
   await shot(page, 'admin/lists');
+  // a reminder opens its drawer: snooze it 10 minutes
+  const egg = brain.store.pendingReminders().find((x) => x.text.includes('luộc trứng'))!;
+  await row(page, 'luộc trứng').getByRole('button').first().click();
+  await page.getByRole('dialog').getByRole('button', { name: '+ 10 phút' }).click();
+  await expect.poll(() => brain.store.pendingReminders().find((x) => x.id === egg.id)?.at, { timeout: T(3000) }).toBe(egg.at + 600_000);
+  await shot(page, 'admin/reminder-drawer');
+  await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
   await row(page, 'sữa tươi').getByRole('button', { name: 'Đã mua' }).click();
   await expect(row(page, 'sữa tươi')).toHaveCount(0, { timeout: T(3000) });
   expect(brain.store.listItems('shop')).toEqual([]);
