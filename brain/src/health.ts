@@ -123,7 +123,7 @@ export class HealthWatch {
     if (this.hotSince !== null && now - this.hotSince >= HOT_FOR) out.push({ key: 'hot', title: 'Pi too hot', detail: `The Pi has been at ${Math.round(this.tempC ?? HOT_C)} °C for ${ago(now - this.hotSince)}. Check its fan and airflow.` });
     if (this.watchAt !== null && now - this.watchAt > WATCH_STALE) out.push({ key: 'watch', title: 'Pi 3 watchdog silent', detail: `No heartbeat from the Pi 3 for ${ago(now - this.watchAt)}: nothing would tell your phone if this Pi went down.` });
     const phoneErr = this.d.phoneError?.() ?? null;
-    if (phoneErr) out.push({ key: 'phone', title: 'phone alerts failing', detail: `ntfy on the Pi 3 refused or did not answer (${phoneErr}).` });
+    if (phoneErr) out.push({ key: 'phone', title: 'Telegram alerts failing', detail: `Telegram refused or did not answer (${phoneErr}).` });
     const maxMs = this.d.backupMaxH * 60 * MIN;
     const b = this.backup;
     if (!b) {

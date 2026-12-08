@@ -192,25 +192,36 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   hàng loạt, có ghi nguồn theo chính sách của OSM.
 - **Service worker** chỉ cache vỏ trang tĩnh. `/api`, `/voice`, `/vision`, `/mqtt` và `/config.js` (chứa mật khẩu) luôn đi qua mạng.
 
-## 10a. Người gác Pi 3 và thông báo điện thoại (M10)
+## 10a. Telegram, người gác Pi 3 (M10, brief 0033)
 
-- **ntfy chỉ nghe trên `127.0.0.1` của Pi 3**, ra ngoài chỉ qua `tailscale serve` (HTTPS trong tailnet, không funnel). `auth-default-access:
-  deny-all`; tài khoản `vega` chỉ ghi được topic của VEGAS (bộ não và `vega-watch` dùng token `tk_…`), tài khoản `phone` chỉ đọc. Tên
-  topic ngẫu nhiên. Token nằm ở `/etc/vega-watch.env` (quyền `600`) trên Pi 3 và `brain.env` trên Pi 4, và đi theo backup đã mã hoá.
-- **ntfy.sh chuyển tiếp cho iPhone** (`upstream-base-url`): Apple chỉ đánh thức app qua máy chủ trung gian, nên ntfy.sh nhận mã tin và mã
-  băm của tên topic, **không nhận nội dung**. iPhone tải nội dung thẳng từ Pi 3 qua Tailscale.
-- **Tin gửi đi** chỉ là tiêu đề và dòng `error` ngắn của Alert (lỗi sức khoẻ, CI, nội dung lời nhắc). Màn trả lời (vị trí, lịch, mail)
-  không bao giờ được đẩy, nên không có toạ độ hay nội dung mail trên điện thoại. Có test kiểm điều này.
-- **Ảnh cửa (M21)**: chỉ khi `CAMERA_SEES_DOOR=1` và có báo động cửa lúc không ai ở nhà (khoá tạm vì quét sai, cửa mở từ bên trong).
-  Ảnh lưu trên Pi 3 một ngày (`attachment-expiry-duration`), điện thoại tải qua Tailscale; ntfy.sh không nhận ảnh. Không gửi cho AI.
+Từ brief 0033, thông báo và trò chuyện từ xa đi qua **một bot Telegram** (thay ntfy). Telegram là **nguồn từ xa qua bên thứ ba**: tin nhắn
+bot không mã hoá đầu cuối, Telegram đọc và lưu được mọi thứ đi qua.
+
+| Quy tắc | Cách làm | Kiểm chứng |
+|---|---|---|
+| Không mở cổng | Bộ não tự gọi `getUpdates` (long polling) ra `api.telegram.org`; không webhook, không `funnel` | |
+| Chỉ chủ | Chỉ chat riêng có `chat.id = from.id = TELEGRAM_CHAT_ID`. Người lạ, nhóm, kênh: bỏ, không trả lời, log ghi id **một lần** (không ghi nội dung). Chưa có chat id thì bot chỉ nghe | `brain/tests/telegram.test.ts` |
+| Không phát lại | Tin cũ hơn 60 giây bị bỏ (khởi động lại sau một ngày tắt không chạy lệnh cũ); `offset` báo lại nên mỗi tin chạy một lần | như trên |
+| Cùng đường với thanh lệnh | Cùng hàng đợi, cùng `Agent.handle`, cùng giới hạn 10 lệnh/phút (đếm chung với màn), cùng trần STT cho tin thoại; trả lời bằng chữ thường (không `parse_mode`) | như trên |
+| Từ chối từ xa | `REMOTE_DENY` (`brain/src/tools.ts`): mở cửa, vân tay, camera, vị trí điện thoại, đặt nhà. AI không được đưa các tool này; vẫn gọi thì bị từ chối, log `[security]` | như trên |
+| Xác nhận đúng kênh | Thẻ Confirm do lệnh Telegram tạo chỉ xác nhận được từ Telegram (nút hoặc "có"), thẻ trên màn chỉ từ màn. Nút chỉ có tác dụng với thẻ mới nhất, hạn 30 s như cũ. Tắt PC, thiết bị `high`, lịch, CI vẫn làm được từ xa sau Confirm | như trên |
+| Trí nhớ riêng tư | Lệnh từ xa chỉ thấy mục *thường*; mục *riêng tư* chỉ hiện trên màn và Console | như trên |
+| Token | Token nằm trong URL của mọi lệnh gọi Bot API, nên mọi lỗi đi qua hàm che token trước khi vào log. Chỉ trong `brain.env` (Pi 4) và `/etc/vega-watch.env` (Pi 3, root `600`); `vega-watch.sh` đưa URL cho `curl` qua stdin (`-K -`), không lên dòng lệnh (`ps`) | `telegram.test.ts`, `phone.test.ts`, `infra/pi3/tests/watch-test.sh` |
+| Thông báo đi | Chỉ tiêu đề và dòng `error` ngắn của Alert (lỗi sức khoẻ, CI, lời nhắc). Màn trả lời (vị trí, lịch, mail) không bao giờ được đẩy. Khẩn có chuông, còn lại `disable_notification` | `phone.test.ts` |
+| Ảnh cửa (M21) | Chỉ khi `CAMERA_SEES_DOOR=1` và có báo động cửa lúc vắng nhà: `sendPhoto`, Telegram giữ ảnh. Không gửi cho AI | `phone.test.ts` |
+
+- **Mất tài khoản Telegram** = người khác ra lệnh từ xa được (trong giới hạn trên). Bật mật khẩu bước 2 cho Telegram. Lộ **token bot** thì
+  người khác chỉ đọc được tin sắp tới và gửi tin dưới tên bot, không ra lệnh được (chat id do Telegram gán); thu hồi bằng `/revoke` ở @BotFather.
+- Câu trả lời của lệnh Telegram vẫn hiện trên màn trong nhà như lệnh từ Console.
+- Cần internet ở nhà (như ntfy: điện thoại ở ngoài cũng chỉ tới được ntfy qua internet nhà).
 - **User MQTT `watch`** chỉ đọc `vega/system/health` và chỉ ghi `vega/system/watch`. Lộ mật khẩu này thì người khác chỉ giả được nhịp tim
   (che việc Pi 3 chết) và đọc được tên container.
-- Pi 3 không giữ bí mật nào khác của VEGAS: không key AI, không token Google, không khoá backup.
+- Pi 3 không giữ bí mật nào khác của VEGAS ngoài token bot: không key AI, không token Google, không khoá backup.
 
 ### Trạm điều hành trên Pi 3 (P3.1, brief 0017)
 
 - **Uptime Kuma chỉ nghe `127.0.0.1:3001`**, ra ngoài qua `tailscale serve` cổng 8443 (tailnet, không funnel), có tài khoản riêng. Nó giữ
-  mật khẩu MQTT `watch` (chỉ đọc báo cáo sức khoẻ) và token ntfy của user `kuma` (chỉ ghi topic của VEGAS) trong SQLite tại
+  mật khẩu MQTT `watch` (chỉ đọc báo cáo sức khoẻ) và token bot Telegram (thông báo Telegram có sẵn của Uptime Kuma) trong SQLite tại
   `/var/lib/uptime-kuma`, chỉ user `kuma` và root đọc được. Chạy bằng user `kuma`, không phải root, trần RAM 300 MB.
 - **Cổng Tailscale:** Pi 3 quảng bá mạng LAN nhà và làm exit node; cả hai chỉ có tác dụng sau khi chủ duyệt trong trang quản trị Tailscale,
   và chỉ máy trong tailnet dùng được. Exit node chỉ bật tay trên điện thoại khi cần.
@@ -353,5 +364,4 @@ lén được đường truyền.
 
 - TLS cho MQTT ngoài Tailscale.
 - User MQTT và ACL riêng cho từng thiết bị (M2), để một ESP không tự khai `risk: low` thay cho thiết bị khác.
-- Telegram khoá theo ID người dùng, nếu ntfy trên iPhone không dùng được (brief 0014).
 - Báo cả khi mất điện hay mất internet cả nhà: cần một máy ngoài nhà (brief 0014, rủi ro 1).

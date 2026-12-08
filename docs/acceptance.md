@@ -26,14 +26,15 @@ sudo ~/vega/infra/acceptance.sh pi3     # trên Pi 3
 | Nói hoặc gõ "cho đèn sáng lên", "phòng mỹ độ" | Làm đúng, Think không có chip LLM | 0018 |
 | `npm run google-login` trên PC, chép `refresh_token` mới lên Pi; sửa token GitHub (Actions: Read and write) | "Thêm lịch họp 3 giờ chiều mai" hiện thẻ Confirm, bấm Confirm thì có sự kiện trên Google Calendar | 0020 |
 | "Khoá máy tính" | Thẻ Confirm, bấm thì PC khoá | 0020 |
+| Tạo bot, đặt `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID` trên Pi 4 và Pi 3, xoá `NTFY_…` (`docs/pi-setup.md`, "Chuyển từ ntfy sang Telegram"). Từ 4G, Tailscale tắt: nhắn bot "nhiệt độ phòng ngủ", "tắt máy tính" (bấm Confirm), "mở cửa", gửi một tin thoại; nhờ người khác nhắn bot; rút điện Pi 4 4 phút | Trả lời đúng; PC tắt sau Confirm; "mở cửa" bị từ chối ("chỉ làm được ở nhà hoặc trên Console"); tin thoại hiện "🎤 …" rồi chạy; người khác không được trả lời (log `ignored chat`); Pi 3 nhắn "Pi 4 mất liên lạc" có chuông; `systemctl is-active ntfy` trên Pi 3 là `inactive` | 0033 T5 |
 
 ## 2. Pi 3: P3.0 và P3.1 (trạm điều hành)
 
 | Việc | Mong đợi | Ghi vào |
 |---|---|---|
-| `sudo dpkg --configure -a`, rồi `sudo ~/vega/infra/pi3/setup.sh --ops`, rồi `acceptance.sh pi3` | `power: throttled=0x0`, `eth0` có địa chỉ, `ntfy`, `uptime-kuma`, `rsyslog`, `vega-watch.timer` chạy, MQTT tới Pi 4 nhận được health | 0016 P3.0 |
+| `sudo dpkg --configure -a`, rồi `sudo ~/vega/infra/pi3/setup.sh --ops`, rồi `acceptance.sh pi3` | `power: throttled=0x0`, `eth0` có địa chỉ, `uptime-kuma`, `rsyslog`, `vega-watch.timer` chạy, MQTT tới Pi 4 nhận được health | 0016 P3.0 |
 | Tạo các monitor trong Uptime Kuma theo 0017 | Trang xanh cho Pi 4, từng service, PC, router, internet | 0017 |
-| Trên Pi 4: `docker compose stop vega-voice` | Trong 3 phút monitor `vega-voice` đỏ và iPhone nhận **một** tin; bật lại thì xanh | 0017 mục 1, 5 |
+| Trên Pi 4: `docker compose stop vega-voice` | Trong 3 phút monitor `vega-voice` đỏ và Telegram nhận **một** tin; bật lại thì xanh | 0017 mục 1, 5 |
 | Duyệt route Tailscale; từ 4G mở `192.168.1.1` | Vào được trang router | 0017 mục 2 |
 | Đặt `LOG_HOST` trên Pi 4, rút điện Pi 4 | Vẫn đọc được 5 phút log cuối trong `/var/log/remote/` trên Pi 3 | 0017 mục 3 |
 | Sau 24 giờ: `acceptance.sh pi3` và `free -m` | Dòng RAM dưới 600 MB | 0017 mục 4 |
@@ -126,14 +127,14 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 | Sau một ngày chạy: hỏi "hôm qua phòng ngủ nóng nhất lúc nào"; mở Console, tab Devices (M18) | Câu trả lời khớp biểu đồ 24 giờ; `ls -l` file SQLite của bộ não tăng dưới 1 MB/ngày | 0026 M18 |
 | Console, tab **Plant & door**: bấm Water 5 s, rồi Unlock (M19) | Bơm chạy 5 s; Unlock hiện thẻ Confirm trên màn VEGAS, cửa chỉ mở sau khi bấm Confirm; lịch sử cửa có dòng mới | 0026 M19 |
 | Chậu ngoài ban công: đặt `PLANTS_OUTDOOR=balcony/plant`, chờ một ngày dự báo mưa (M20) | Log `[water] ... automatic watering paused, rain ..%`; hết mưa mà đất khô thì tưới lại | 0026 M20 |
-| Chạy lại `sudo ~/vega/infra/pi3/setup.sh` (ntfy nhận ảnh); đặt `CAMERA_SEES_DOOR=1` nếu camera thấy cửa; một tuần đầu xem log `[guard]` không có báo nhầm, rồi đặt `DOOR_ALARM=on`; ra khỏi nhà, nhờ người bấm nút exit (M21) | iPhone nhận tin **khẩn**, có ảnh nếu bật camera; vân tay người nhà thì tin thường có tên; nói "có khách" thì hết báo khẩn tới nửa đêm | 0026 M21 |
-| Console, tab **Plant & door**: bấm **Guests until midnight**, ra khỏi nhà, nhờ người bấm nút exit (0027 R2) | Nút đổi thành **Guests left**; iPhone nhận tin thường, không khẩn (log không có `[guard] would send`); bấm Guests left thì báo khẩn trở lại | 0027 R2 |
+| Đặt `CAMERA_SEES_DOOR=1` nếu camera thấy cửa; một tuần đầu xem log `[guard]` không có báo nhầm, rồi đặt `DOOR_ALARM=on`; ra khỏi nhà, nhờ người bấm nút exit (M21) | Telegram nhận tin **có chuông**, có ảnh nếu bật camera; vân tay người nhà thì tin thường có tên; nói "có khách" thì hết báo khẩn tới nửa đêm | 0026 M21 |
+| Console, tab **Plant & door**: bấm **Guests until midnight**, ra khỏi nhà, nhờ người bấm nút exit (0027 R2) | Nút đổi thành **Guests left**; Telegram nhận tin không chuông (log không có `[guard] would send`); bấm Guests left thì báo khẩn trở lại | 0027 R2 |
 | Sau hai tuần chạy: hỏi "tối qua ai về muộn nhất", "nhà mình thường tắt đèn lúc nào"; mở Console, tab Memory, mục Habits (0028 M24) | Trả lời khớp lịch sử cửa và công tắc; Habits có thói quen thật, bấm Remove thì mất và VEGAS không nhắc lại | 0028 M24 |
 | Rút điện một công tắc rồi bảo VEGAS bật nó; hôm sau xem log `[lessons]` và tab Memory sau một lần sửa VEGAS ("không, ý tôi là …") (0028 M25) | 5 giây sau VEGAS nói công tắc không phản hồi; 03:00 có dòng `[lessons]`, tab Memory có mục "Bài học: …", quên được | 0028 M25 |
 | Mở xem live có điện thoại trên bàn rồi đóng; hỏi "điện thoại tôi đâu rồi". Console, tab Memory, Teach objects: chụp 10 ảnh "để kiểm" cho "Điện thoại" và "Cốc", chép `vision-set/` về PC, chạy `python vision/eval.py vision-set` (0028 M27) | VEGAS nói giờ camera thấy điện thoại lần cuối; bảng found/false cho từng vật, ghi số vào 0028 | 0028 M27 |
 | Console, tab Memory, Teach objects: dạy 5 vật (cốc, điện thoại, chai nước, chìa khoá, ví), mỗi vật ảnh "để dạy" và 10 ảnh "để kiểm", bấm **Learn again**. Đặt từng vật trước camera, xem live. Trên Pi 4, từ thư mục repo: `docker run --rm -v "$PWD/vision:/src" -v brain-data:/d:ro --entrypoint python vega-vision /src/bench_embed.py /models/dinov2_vits14_int8.onnx --set /d/vision-set`; `docker stats --no-stream vega-vision` (0029 T4) | Live gọi đúng tên đã dạy (chìa khoá, ví cũng có khung); mỗi vật found ≥ 90 %, false ≤ 5 %; thời gian một vùng ảnh × 3 cộng YOLOX dưới 1 s; RAM của `vega-vision` thêm không quá 300 MB. Nếu chậm quá thì thử `mobilenetv3_large.onnx`. Ghi số vào 0029 mục 3 | 0029 T4 |
 | Thổi vào cảm biến CO₂ cho quá 1000 ppm; nói "bạn đang cảm thấy thế nào"; bật một đèn rồi hỏi lại; đặt `MOOD=off`, khởi động lại bộ não (0028 M26) | Quả cầu Idle chuyển vàng, nhịp nhanh; VEGAS nói đó là mô phỏng, đang lo vì CO₂; khi CO₂ hạ và vừa bật đèn thì xanh lá, "vui"; với `MOOD=off` quả cầu xanh dương thường và câu trả lời nói phần cảm xúc đang tắt | 0028 M26 |
-| Tối Chủ nhật 20:00 (M22) | Một tin trên màn và iPhone, dưới 600 ký tự, số khớp Console (Costs, Commands) | 0026 M22 |
+| Tối Chủ nhật 20:00 (M22) | Một tin trên màn và Telegram, dưới 600 ký tự, số khớp Console (Costs, Commands) | 0026 M22 |
 
 ## 8a. Danh sách, cảnh, quy đổi
 

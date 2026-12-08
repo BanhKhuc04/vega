@@ -31,11 +31,11 @@ pi3() {
   power
   if ip -4 -o addr show eth0 2>/dev/null | grep -q inet; then pass "wired network (eth0 has an address)"; else fail "no address on eth0 (P3.0: wired, not Wi-Fi)"; fi
   local u
-  for u in vega-watch.timer ntfy uptime-kuma rsyslog AdGuardHome zigbee2mqtt vega-ble.timer vega-ear; do unit "$u"; done
+  for u in vega-watch.timer uptime-kuma rsyslog AdGuardHome zigbee2mqtt vega-ble.timer vega-ear; do unit "$u"; done
 
   # RAM of the long-running services (timers only run for a moment), from systemd's memory accounting
   local total=0 m known=0
-  for u in ntfy uptime-kuma rsyslog AdGuardHome zigbee2mqtt vega-ear; do
+  for u in uptime-kuma rsyslog AdGuardHome zigbee2mqtt vega-ear; do
     m=$(systemctl show -p MemoryCurrent --value "$u" 2>/dev/null)
     case "$m" in '' | '[not set]' | 18446744073709551615) continue ;; esac
     total=$((total + m)) known=1

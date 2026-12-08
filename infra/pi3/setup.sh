@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up a Raspberry Pi 3 as VEGA's watchdog and phone-alert server (brief 0014). Safe to run again.
+# Sets up a Raspberry Pi 3 as VEGA's watchdog (brief 0014; alerts on Telegram since brief 0033). Safe to run again.
 #
 #   sudo ./infra/pi3/setup.sh
 #   sudo ./infra/pi3/setup.sh --ops    # also the ops station (brief 0017): Uptime Kuma, Tailscale gateway, log book
@@ -8,10 +8,9 @@
 #   sudo ./infra/pi3/setup.sh --ear    # pc-agent, "Hey Vegas" on this Pi with a USB mic (brief 0024 P3.4)
 #
 # Before: Raspberry Pi OS Lite 64-bit, Tailscale installed and logged in (`sudo tailscale up --hostname=vega-watch`), and
-# MQTT_WATCH_PASS from the Pi 4 (`grep MQTT_WATCH_PASS ~/vega/infra/pi/.env` there, after its setup.sh has run).
-# It installs ntfy (official apt repository), lets only Tailscale reach it over HTTPS (tailscale serve), creates the ntfy
-# accounts `vega` (write) and `phone` (read), and the vega-watch timer. At the end it prints the three lines for the Pi 4's
-# brain.env and what to type in the ntfy app on the phone. docs/pi-setup.md, section "Pi 3".
+# MQTT_WATCH_PASS from the Pi 4 (`grep MQTT_WATCH_PASS ~/vega/infra/pi/.env` there, after its setup.sh has run), and the
+# Telegram bot token and your chat id (README, "Telegram"). It installs the vega-watch timer, which messages you on Telegram
+# when the Pi 4 goes silent, and turns off the ntfy server an older version of this script set up. docs/pi-setup.md, "Pi 3".
 set -euo pipefail
 
 OPS=0 DNS=0 ZIGBEE=0 EAR=0
@@ -22,7 +21,7 @@ for arg in "$@"; do
     --zigbee) ZIGBEE=1 ;;
     --ear) EAR=1 ;;
     -h | --help)
-      sed -n '2,14p' "$0"
+      sed -n '2,13p' "$0"
       exit 0
       ;;
     *)
@@ -34,8 +33,6 @@ done
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONF=/etc/vega-watch.env
-NTFY_CONF=/etc/ntfy/server.yml
-NTFY_PORT=2586
 UNITS=/etc/systemd/system
 KUMA_VERSION=2.5.12
 KUMA_DIR=/opt/uptime-kuma
@@ -64,8 +61,6 @@ fi
 say() { printf '\n==> %s\n' "$*"; }
 # no pipe: under pipefail a missing file (first run) or a closed pipe would end the script
 conf_get() { [ -f "$CONF" ] || return 0; sed -n "/^$1=/{s///p;q}" "$CONF"; }
-# ntfy's CLI prints to stderr
-has_user() { local u; u="$(ntfy user list 2>&1 || true)"; [[ $u == *"user $1 "* ]]; }
 conf_set() {
   touch "$CONF"
   chmod 600 "$CONF"
@@ -98,14 +93,6 @@ write_if_changed() {
 say "Packages"
 apt-get update -y
 apt-get install -y ca-certificates curl openssl mosquitto-clients python3
-if ! command -v ntfy >/dev/null; then
-  # https://docs.ntfy.sh/install/ (Debian/Ubuntu repository)
-  mkdir -p /etc/apt/keyrings
-  curl -fsSL -o /etc/apt/keyrings/ntfy.gpg https://archive.ntfy.sh/apt/keyring.gpg
-  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/ntfy.gpg] https://archive.ntfy.sh/apt stable main" >/etc/apt/sources.list.d/ntfy.list
-  apt-get update -y
-  apt-get install -y ntfy
-fi
 
 say "Logs in RAM (this Pi writes almost nothing: the SD card lasts)"
 if write_if_changed /etc/systemd/journald.conf.d/vega.conf 0644 <<'EOF'; then systemctl restart systemd-journald; fi
@@ -131,48 +118,23 @@ fi
 ask_secret MQTT_PASS "MQTT_WATCH_PASS from the Pi 4's infra/pi/.env"
 mosquitto_sub -h "$(conf_get PI4_HOST)" -u watch -P "$(conf_get MQTT_PASS)" -t vega/system/health -C 1 -W 10 >/dev/null ||
   echo "   WARNING: could not read vega/system/health from the Pi 4 (name, password, or its setup.sh not run since M10)" >&2
-topic="$(conf_get NTFY_TOPIC)"
-if [ -z "$topic" ]; then
-  topic="vega-$(openssl rand -hex 8)"
-  conf_set NTFY_TOPIC "$topic"
+ask_secret TELEGRAM_BOT_TOKEN "Telegram bot token from @BotFather (README, section Telegram)"
+if [ -z "$(conf_get TELEGRAM_CHAT_ID)" ]; then
+  read -r -p "   Your Telegram chat id (digits; README, section Telegram): " chat
+  [[ $chat =~ ^[0-9]{1,15}$ ]] || { echo "   not a chat id: run again when you have it" >&2; exit 1; }
+  conf_set TELEGRAM_CHAT_ID "$chat"
 fi
-conf_set NTFY_URL "http://127.0.0.1:$NTFY_PORT"
+# tg <method> [curl args]: the token reaches curl on stdin, never its command line
+tg() { printf 'url = "https://api.telegram.org/bot%s/%s"\n' "$(conf_get TELEGRAM_BOT_TOKEN)" "$1" | curl -fsS -m 10 -o /dev/null -K - "${@:2}"; }
+tg getMe || echo "   WARNING: Telegram refused the bot token, or no internet: check TELEGRAM_BOT_TOKEN in $CONF" >&2
 
-say "ntfy: Tailscale only, accounts required, instant iPhone pushes through ntfy.sh (it sees message ids, not the text)"
-install -d -o ntfy -g ntfy /var/lib/ntfy /var/cache/ntfy
-if write_if_changed "$NTFY_CONF" 0644 <<EOF; then systemctl restart ntfy; fi
-# managed by VEGA infra/pi3/setup.sh
-base-url: "https://$NAME"
-listen-http: "127.0.0.1:$NTFY_PORT"
-behind-proxy: true
-auth-file: "/var/lib/ntfy/user.db"
-auth-default-access: "deny-all"
-cache-file: "/var/cache/ntfy/cache.db"
-upstream-base-url: "https://ntfy.sh"
-# M21: the door alarm carries a camera photo; kept on the Pi 3 for a day, never sent to ntfy.sh
-attachment-cache-dir: "/var/cache/ntfy/attachments"
-attachment-file-size-limit: "2M"
-attachment-total-size-limit: "100M"
-attachment-expiry-duration: "24h"
-EOF
-systemctl enable --now ntfy
-sleep 2
-if ! has_user vega; then
-  # the brain and vega-watch only use a token: this password is never needed
-  NTFY_PASSWORD="$(openssl rand -hex 24)" ntfy user add vega
+# brief 0033: Telegram replaced the ntfy server an older version of this script set up here
+if systemctl is-enabled --quiet ntfy 2>/dev/null; then
+  say "ntfy: turned off (alerts go to Telegram now; sudo apt purge ntfy removes it for good)"
+  systemctl disable --now ntfy
+  tailscale serve --https=443 off >/dev/null 2>&1 || true
 fi
-if ! has_user phone; then
-  echo "   Choose the password the ntfy app on your phone will use (account 'phone'):"
-  ntfy user add phone
-fi
-ntfy access vega "$topic" write-only >/dev/null
-ntfy access phone "$topic" read-only >/dev/null
-if [ -z "$(conf_get NTFY_TOKEN)" ]; then
-  token="$(ntfy token add --label=vega vega 2>&1 | grep -o 'tk_[A-Za-z0-9]*' | head -n1 || true)"
-  [ -n "$token" ] || { echo "   could not create an ntfy token: run 'sudo ntfy token add vega' and put it in $CONF as NTFY_TOKEN=" >&2; exit 1; }
-  conf_set NTFY_TOKEN "$token"
-fi
-tailscale serve --bg "http://127.0.0.1:$NTFY_PORT" >/dev/null || echo "   tailscale serve failed: turn on HTTPS Certificates in the Tailscale admin console (DNS page), then run again" >&2
+sed -i -e '/^NTFY_/d' -e '/^KUMA_NTFY_TOKEN=/d' "$CONF"
 
 say "vega-watch every minute"
 changed=0
@@ -180,7 +142,7 @@ if write_if_changed "$UNITS/vega-watch.service" 0644 <<EOF; then changed=1; fi
 # managed by VEGA infra/pi3/setup.sh
 [Unit]
 Description=VEGA watchdog: is the Pi 4 alive? (infra/pi3/vega-watch.sh)
-After=network-online.target tailscaled.service ntfy.service
+After=network-online.target tailscaled.service
 Wants=network-online.target
 
 [Service]
@@ -237,7 +199,7 @@ Environment=NODE_ENV=production UPTIME_KUMA_HOST=127.0.0.1 UPTIME_KUMA_PORT=$KUM
 ExecStart=/usr/bin/node server/server.js
 Restart=on-failure
 RestartSec=10
-# the Pi 3 RAM budget (brief 0016 T4): the watchdog and ntfy must keep running whatever Kuma does
+# the Pi 3 RAM budget (brief 0016 T4): the watchdog must keep running whatever Kuma does
 MemoryHigh=200M
 MemoryMax=300M
 
@@ -246,12 +208,6 @@ WantedBy=multi-user.target
 EOF
   systemctl enable --now uptime-kuma
   tailscale serve --bg --https="$KUMA_HTTPS" "http://127.0.0.1:$KUMA_PORT" >/dev/null || echo "   tailscale serve for Uptime Kuma failed" >&2
-  if ! has_user kuma; then NTFY_PASSWORD="$(openssl rand -hex 24)" ntfy user add kuma; fi
-  ntfy access kuma "$topic" write-only >/dev/null
-  if [ -z "$(conf_get KUMA_NTFY_TOKEN)" ]; then
-    token="$(ntfy token add --label=kuma kuma 2>&1 | grep -o 'tk_[A-Za-z0-9]*' | head -n1 || true)"
-    [ -n "$token" ] && conf_set KUMA_NTFY_TOKEN "$token"
-  fi
 
   say "Tailscale gateway: the home LAN from anywhere (subnet router) and an exit node"
   dev="$(ip -4 route show default | awk '{print $5; exit}')"
@@ -644,27 +600,23 @@ if [ "$EAR" = 1 ]; then
   setup_ear
 fi
 
-say "Test push"
-if curl -fsS -m 10 -o /dev/null -H "Authorization: Bearer $(conf_get NTFY_TOKEN)" -H 'Content-Type: application/json' \
-  -d "{\"topic\":\"$topic\",\"priority\":3,\"tags\":[\"wave\"],\"title\":\"VEGA: Pi 3 sẵn sàng\",\"message\":\"Người gác đang trông Pi 4.\"}" "http://127.0.0.1:$NTFY_PORT"; then
-  echo "   sent (your phone shows it once subscribed)"
+say "Test message"
+if tg sendMessage --data-urlencode "chat_id=$(conf_get TELEGRAM_CHAT_ID)" --data-urlencode $'text=👋 VEGAS: Pi 3 sẵn sàng\nNgười gác đang trông Pi 4.' -d disable_notification=true; then
+  echo "   sent: it shows in your chat with the bot"
 else
-  echo "   ntfy did not accept the test push: journalctl -u ntfy" >&2
+  echo "   Telegram did not accept the test message: check TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in $CONF, and that you pressed Start in the bot's chat" >&2
 fi
 
 cat <<EOF
 
-==> Done. Two things left:
+==> Done. One thing left:
 
-1. On the Pi 4, add these three lines to ~/vega/infra/pi/brain.env, then: cd ~/vega/infra/pi && sudo docker compose up -d vega-brain
-   (they are secret: do not paste them anywhere else)
+1. On the Pi 4, the same bot in ~/vega/infra/pi/brain.env (remove the old NTFY_ lines), then:
+   cd ~/vega/infra/pi && sudo docker compose up -d vega-brain
+   (secret: do not paste them anywhere else)
 
-NTFY_URL=https://$NAME
-NTFY_TOKEN=$(conf_get NTFY_TOKEN)
-NTFY_TOPIC=$topic
-
-2. On the iPhone (Tailscale on): App Store › ntfy › Settings › Default server: https://$NAME
-   Users › add: server https://$NAME, user phone, the password you chose. Then subscribe to the topic: $topic
+TELEGRAM_BOT_TOKEN=$(conf_get TELEGRAM_BOT_TOKEN)
+TELEGRAM_CHAT_ID=$(conf_get TELEGRAM_CHAT_ID)
 EOF
 
 if [ "$OPS" = 1 ]; then
@@ -672,13 +624,13 @@ if [ "$OPS" = 1 ]; then
 
 ==> Ops station (brief 0017). In a browser with Tailscale on:
 
-3. https://$NAME:$KUMA_HTTPS  create the Uptime Kuma account, then Settings > Notifications > Setup Notification:
-   type ntfy, server URL http://127.0.0.1:$NTFY_PORT, topic $topic, priority 4, access token $(conf_get KUMA_NTFY_TOKEN)
+2. https://$NAME:$KUMA_HTTPS  create the Uptime Kuma account, then Settings > Notifications > Setup Notification:
+   type Telegram, Bot Token and Chat ID as in line 1 above, "Default enabled" on (it replaces an old ntfy notification)
    Settings > Monitor History: 30 days. Monitors: docs/pi-setup.md, section "Pi 3: trạm điều hành (P3.1)".
 
-4. Tailscale admin console > Machines > vega-watch > Edit route settings: approve the subnet route and "Use as exit node".
+3. Tailscale admin console > Machines > vega-watch > Edit route settings: approve the subnet route and "Use as exit node".
 
-5. On the Pi 4: LOG_HOST=$(tailscale ip -4 | head -n1) in ~/vega/infra/pi/.env, then sudo ./infra/pi/setup.sh --no-kiosk
+4. On the Pi 4: LOG_HOST=$(tailscale ip -4 | head -n1) in ~/vega/infra/pi/.env, then sudo ./infra/pi/setup.sh --no-kiosk
 EOF2
 fi
 
@@ -716,7 +668,7 @@ fi
 if [ "$DNS$ZIGBEE$EAR" != 000 ]; then
   say "RAM (brief 0016 T4: after 24 hours, write these into the PR)"
   free -m
-  for u in ntfy uptime-kuma AdGuardHome zigbee2mqtt vega-ear; do
+  for u in uptime-kuma AdGuardHome zigbee2mqtt vega-ear; do
     m="$(systemctl show -p MemoryCurrent --value "$u" 2>/dev/null || true)"
     if [[ $m =~ ^[0-9]+$ ]]; then echo "   $u: $((m / 1048576)) MB"; fi
   done
