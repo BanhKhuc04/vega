@@ -114,6 +114,11 @@ test('0034 Admin: Today, devices (switch one), reminders (cancel one), commands,
   const drawer = page.getByRole('dialog');
   await expect(drawer).toContainText('livingroom/light', { timeout: T(3000) });
   await expect(drawer).toContainText('thấp: bật/tắt ngay', { timeout: T(3000) });
+  // the whole drawer is on screen, its close button included
+  await expect(drawer.getByRole('button', { name: 'Đóng' })).toBeInViewport({ ratio: 1 });
+  await page.waitForTimeout(400); // the drawer slides in
+  const box = (await drawer.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(1280 + 1);
   await shot(page, 'admin/device-drawer');
   await drawer.getByRole('button', { name: 'Đóng' }).click();
   await expect(drawer).toBeHidden();
@@ -311,6 +316,52 @@ test('0034 Admin: a wrong token shows how to fix it; the side menu becomes a dra
   await page.goto('/admin.html');
   await expect(page.getByText('Token quản trị sai', { exact: false })).toBeVisible({ timeout: T(4000) });
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Thiết bị', exact: true })).toBeHidden();
+});
+
+test('0034 Admin on a phone (460 px): the menu closes after a pick, table headers never break mid-word, names are whole, the drawer fits', async ({ browser }) => {
+  const page = await context(browser, { width: 460, height: 900 });
+  const w = await watch(page);
+  await forwardApi(page);
+  // 24 hours of readings for the balcony sensor, so its drawer has charts (the last route added wins)
+  const hours = Array.from({ length: 25 }, (_, i) => Date.now() - (24 - i) * 3_600_000);
+  const series = (metric: string, y: (i: number) => number) => ({ device: 'balcony/env', metric, points: hours.map((t, i) => [t, y(i)]) });
+  await page.route('**/api/history**', (r) => r.fulfill({ json: { series: [series('temp', (i) => 24 + Math.sin(i / 4) * 3), series('humidity', (i) => 55 + i), series('co2', (i) => 420 + i * 40)] } }));
+  await page.goto('/admin.html#today');
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await page.getByRole('link', { name: 'Thiết bị', exact: true }).click();
+  await expect(page).toHaveURL(/#devices$/);
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: T(2000) });
+  const table = page.getByRole('region', { name: 'Thiết bị' }).locator('table');
+  await expect(table.locator('tbody tr').first()).toBeVisible({ timeout: T(4000) });
+  // every header on one line, every device name shown whole
+  const broken = await table.evaluate((t) => {
+    // a second line starts at least half a line lower (a sort icon is only a pixel or two off the text)
+    const lines = (el: Element) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      const tops = [...r.getClientRects()].filter((x) => x.width > 1 && x.height > 1).map((x) => x.top);
+      return tops.length && Math.max(...tops) - Math.min(...tops) > 8 ? 2 : 1;
+    };
+    const cut = (el: HTMLElement) => [el, ...el.querySelectorAll<HTMLElement>('*')].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible');
+    return [...[...t.querySelectorAll('th')].filter((th) => lines(th) > 1).map((th) => `header ${th.textContent}`), ...[...t.querySelectorAll<HTMLElement>('tbody td:first-child')].filter(cut).map((td) => `name ${td.textContent}`)];
+  });
+  await shot(page, 'admin/devices-phone');
+  expect(broken).toEqual([]);
+  const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+  expect(sw).toBeLessThanOrEqual(iw);
+
+  // a sensor: its id, a risk badge, a chart
+  await table.getByRole('button', { name: 'ban công' }).click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer.locator('figure')).toHaveCount(3, { timeout: T(3000) });
+  await page.waitForTimeout(400); // the drawer slides in
+  const box = (await drawer.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(460 + 1);
+  const wide = await drawer.evaluate((d) => [...d.querySelectorAll<HTMLElement>('*')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).map((e) => `${e.tagName} ${(e.textContent ?? '').slice(0, 30)}`));
+  expect(wide).toEqual([]);
+  await shot(page, 'admin/device-drawer-phone');
+  expect(w.errors).toEqual([]);
 });
 
 test('M8 Locate: "tôi đang ở đâu" shows the phone on an OpenStreetMap map; walking away turns on AWAY', async ({ browser }) => {

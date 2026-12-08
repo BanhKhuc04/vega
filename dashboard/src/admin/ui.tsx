@@ -1,5 +1,5 @@
 /** Pieces shared by the admin sections, built from Astryx components (brief 0034; the design pass of PR 3). */
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -88,8 +88,11 @@ export function Rows<T extends Record<string, unknown>>({ data, columns, idKey, 
 /**
  * A table to work with: a search box (over `search(row)`), columns marked `sortable` sort on a header click, and the count.
  * Open a row's detail from a button in its first cell (see `Open`), so it works with the keyboard too.
+ * `phone` lists the columns kept below 640 px; the others are in the row's detail.
  */
-export function DataTable<T extends Record<string, unknown>>({ data, columns, idKey, label, empty, search, toolbar }: { data: T[]; columns: TableColumn<T>[]; idKey: keyof T & string; label: string; empty: string; search?: (row: T) => string; toolbar?: ReactNode }) {
+export function DataTable<T extends Record<string, unknown>>({ data, columns, idKey, label, empty, search, toolbar, phone }: { data: T[]; columns: TableColumn<T>[]; idKey: keyof T & string; label: string; empty: string; search?: (row: T) => string; toolbar?: ReactNode; phone?: string[] }) {
+  const narrow = usePhone();
+  const shown = narrow && phone ? columns.filter((c) => phone.includes(c.key)) : columns;
   const [q, setQ] = useState('');
   const f = q.trim().toLowerCase();
   const rows = f && search ? data.filter((r) => search(r).toLowerCase().includes(f)) : data;
@@ -105,14 +108,31 @@ export function DataTable<T extends Record<string, unknown>>({ data, columns, id
         </div>
       )}
       <div className="admin-scroll" role="region" aria-label={label} tabIndex={0}>
-        <Table data={sortedData} columns={columns} idKey={idKey} plugins={{ sort }} density="compact" dividers="rows" verticalAlign="middle" emptyState={<Text type="supporting">{f ? 'Không có dòng nào khớp.' : empty}</Text>} />
+        <Table data={sortedData} columns={shown} idKey={idKey} plugins={{ sort }} density="compact" dividers="rows" verticalAlign="middle" emptyState={<Text type="supporting">{f ? 'Không có dòng nào khớp.' : empty}</Text>} />
       </div>
     </VStack>
   );
 }
 
 /** The first cell of a row: its name, as a button that opens the detail. */
-export const Open = ({ label, onOpen }: { label: string; onOpen: () => void }) => <Button label={label} variant="ghost" size="sm" onClick={onOpen} />;
+export const Open = ({ label, onOpen }: { label: string; onOpen: () => void }) => (
+  <span className="admin-open">
+    <Button label={label} variant="ghost" size="sm" onClick={onOpen} />
+  </span>
+);
+
+const PHONE = '(max-width: 639px)';
+/** Whether the screen is phone-narrow (Astryx's own mobile width point). */
+function usePhone(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const q = matchMedia(PHONE);
+      q.addEventListener('change', changed);
+      return () => q.removeEventListener('change', changed);
+    },
+    () => matchMedia(PHONE).matches,
+  );
+}
 
 /** Which row's detail is open. The drawer stays mounted (it animates on `isOpen`), so the last item stays while it closes. */
 export function useDetail<T>(): { item: T | null; isOpen: boolean; open: (item: T) => void; close: () => void } {
@@ -123,8 +143,9 @@ export function useDetail<T>(): { item: T | null; isOpen: boolean; open: (item: 
 /** A side panel with everything about one thing; full width on a phone. */
 export function Detail({ title, isOpen, onClose, children }: { title: string; isOpen: boolean; onClose: () => void; children: ReactNode }) {
   return (
-    <Drawer isOpen={isOpen} onOpenChange={(o) => !o && onClose()} label={title} side="end" width={520} experimental={{ isFullWidthOnMobile: true }} padding={4}>
-      <VStack gap={4}>
+    <Drawer isOpen={isOpen} onOpenChange={(o) => !o && onClose()} label={title} side="end" width="min(520px, 100vw)" experimental={{ isFullWidthOnMobile: true }} padding={4}>
+      {/* never wider than the screen, whatever width point the drawer goes by; long ids and badges wrap */}
+      <VStack gap={4} className="admin-detail">
         <div className="admin-row admin-between">
           <Heading level={2}>{title}</Heading>
           <Button label="Đóng" variant="ghost" size="sm" onClick={onClose} />

@@ -32,8 +32,12 @@ const current = () => SECTIONS.find((s) => `#${s.id}` === location.hash) ?? SECT
 function App() {
   const [section, setSection] = useState(current);
   const [palette, setPalette] = useState<boolean | null>(null); // null: never opened yet
+  const [menu, setMenu] = useState(false); // the side menu, as a drawer on a phone: closes when a section is picked
   useEffect(() => {
-    const on = () => setSection(current());
+    const on = () => {
+      setSection(current());
+      setMenu(false);
+    };
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -53,6 +57,7 @@ function App() {
     <AppShell
       height="auto"
       contentPadding={4}
+      mobileNav={{ isOpen: menu, onOpenChange: setMenu }}
       sideNav={
         <SideNav header={<SideNavHeading heading="VEGAS" subheading="Quản trị" headingHref="#today" />} footer={<SideNavItem label="Về màn VEGAS" icon={House} href="/" />} aria-label="Các mục">
           {SECTIONS.map((s) => (
