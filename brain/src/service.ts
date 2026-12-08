@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_PC_OPEN_RESULT, SYSTEM_PI, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
+import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_OPEN_RESULT, SYSTEM_PI, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
 import { Agent, withAliases } from './agent';
 import { chat as httpChat } from './llm';
 import { Lessons } from './lessons';
@@ -30,6 +30,7 @@ import { Rules, parseRules } from './rules';
 import { parseScenes } from './scenes';
 import { ConfigFiles } from './config-files';
 import { Settings } from './settings';
+import { Ops } from './ops';
 import { Store } from './store';
 import { Suggester } from './suggest';
 import { TelegramApi, TelegramBot } from './telegram';
@@ -97,6 +98,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const g = cfg.google;
   const w = cfg.weather;
   const now = opts.now ?? Date.now;
+  // restarts a container through infra/pi/ops.sh on the host (brief 0034 O1)
+  const ops = new Ops({ publish: (t, m) => client.publish(t, m), now, log });
   // the admin page's settings over brain.env (brief 0034 C1): before anything reads the config
   const settings = new Settings({ config: cfg, store, now, log });
   const watering = new Watering({ registry, outdoor: cfg.plantsOutdoor, weather: w ? () => fetchWeather(w) : null, hold: (room, id, h) => bus.send(room, id, { hold_h: h }), log, now });
@@ -223,7 +226,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
           teach: async () => (await vision.camera.teach?.()) ?? null,
           check: (jpeg: Buffer, label: string) => agent.checkTeachPhoto(jpeg, label),
         };
-  const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, configFiles, settings, onSetting: () => (agent.publishUsage(), mood.republish()), command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
+  const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, configFiles, settings, ops, onSetting: () => (agent.publishUsage(), mood.republish()), command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
   const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), frames: vision.frames, api, ...(opts.now && { now: opts.now }) }) : null;
   // plugged / unplugged, for the CAM OFF chip (D9)
   let camPresent: boolean | null = null;
@@ -322,6 +325,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     }
     if (topic === SYSTEM_SOUND) return ear.onSound(payload.toString());
     if (topic === SYSTEM_PC_OPEN_RESULT) return agent.pcOpenResult(payload.toString(), packet.retain);
+    if (topic === SYSTEM_OPS_STATE) return ops.onState(payload.toString());
+    if (topic === SYSTEM_OPS_RESULT) return ops.onResult(payload.toString());
     if (topic.startsWith('zigbee2mqtt/')) return zigbee?.onMessage(topic, payload.toString(), packet.retain);
     if (topic !== SYSTEM_COMMAND) return onDevice(topic, payload.toString());
     let raw: unknown;

@@ -1,0 +1,102 @@
+import { Button } from '@astryxdesign/core/Button';
+import { useToast } from '@astryxdesign/core/Toast';
+import { Cpu, DatabaseBackup, HardDrive, HeartPulse, RotateCcw, Thermometer, Wrench } from 'lucide-react';
+import { ApiError, ago, api, errorText, post, useLoad } from '../api';
+import type { SystemInfo } from '../api';
+import { Ago, DataTable, Dot, Loading, Note, Problem, Stat, Stats, Title, useConfirm } from '../ui';
+import type { Tone } from '../ui';
+
+/** What each restart costs, said in the confirmation (brief 0034 O4). */
+const AFTER: Record<string, string> = {
+  'vega-brain': 'VEGAS không nghe lệnh khoảng 20 giây; trang này mất kết nối một lúc rồi tự nối lại.',
+  'vega-voice': 'Giọng đọc Piper tạm dừng khoảng 20 giây; VEGAS vẫn trả lời bằng chữ.',
+  'vega-vision': 'Camera và nhận đồ vật tạm dừng khoảng 30 giây.',
+  'vega-ui': 'Màn VEGAS và trang này tải lại, mất khoảng 10 giây.',
+  mosquitto: 'Mọi thiết bị, màn VEGAS và bộ não mất kết nối MQTT khoảng 10 giây rồi tự nối lại.',
+};
+const OPS_ERROR: Record<string, string> = { unknown_service: 'tên không có trong danh sách', stale: 'lệnh tới quá trễ', too_soon: 'vừa khởi động lại dưới 60 giây trước', failed: 'docker báo lỗi' };
+
+/** Hệ thống: the Pi 4, its containers (restart one through ops.sh), the Pi 3 watchdog, backup, the ESP boards (brief 0034 S5). */
+export default function System() {
+  const { data: s, error, reload } = useLoad(() => api<SystemInfo>('/api/system'), 15_000);
+  const toast = useToast();
+  const { dialog, ask } = useConfirm();
+  if (!s) return <Loading error={error} />;
+  const h = s.health;
+  const p = s.pi;
+  const b = h?.backup;
+  const health = (x: string): Tone => (x === 'unhealthy' ? 'error' : x === 'healthy' ? 'success' : 'neutral');
+  // every container health.sh reports, and those ops.sh may restart even when health.sh is not running here
+  const rows = [...(h?.services ?? [])];
+  for (const name of s.ops.services) if (!rows.some((r) => r.name === name)) rows.push({ name, state: '—', health: '—', restarts: 0 });
+  const restart = async (name: string) => {
+    if (!(await ask(`Khởi động lại ${name}?`, AFTER[name] ?? 'Container này dừng rồi chạy lại.', 'Khởi động lại'))) return;
+    try {
+      const r = await post<{ ok?: boolean; sent?: boolean }>('/api/system/restart', { service: name });
+      toast({ body: r.sent ? `Đã gửi lệnh khởi động lại ${name}.` : `${name} đã khởi động lại.` });
+    } catch (e) {
+      const why = e instanceof ApiError && typeof (e.body as { error?: unknown })?.error === 'string' ? OPS_ERROR[(e.body as { error: string }).error] : undefined;
+      toast({ body: why ? `${name}: không khởi động lại, ${why}.` : errorText(e), type: 'error' });
+    }
+    reload();
+  };
+  return (
+    <>
+      {error && <Problem error={error} />}
+      {!s.ops.ready && <Problem error="Chưa có trợ giúp ops.sh trên Pi: nút khởi động lại bị khoá. Chạy lại sudo infra/pi/setup.sh để cài dịch vụ vega-ops." />}
+      {h?.problems.map((x) => <Problem key={x.title + x.detail} error={`${x.title} · ${x.detail}`} />)}
+      <Stats>
+        <Stat label="Pi 4" icon={Thermometer} value={p?.tempC != null ? `${Math.round(p.tempC)} °C` : '—'} sub={p ? `CPU ${p.cpuPct ?? '—'}% · RAM ${p.memPct ?? '—'}%` : 'chưa có số đo'} tone={p?.tempC != null && p.tempC >= 75 ? 'warning' : undefined} {...(p?.memPct != null && { bar: { value: p.memPct, max: 100 } })} />
+        <Stat label="Thời gian chạy" icon={Cpu} value={p?.uptimeS != null ? `${Math.floor(p.uptimeS / 86400)} ngày ${Math.floor((p.uptimeS % 86400) / 3600)} giờ` : '—'} sub="từ lần khởi động Pi gần nhất" />
+        <Stat label="Ổ đĩa" icon={HardDrive} value={h?.diskFreePct != null ? `${Math.round(h.diskFreePct)}%` : '—'} sub="còn trống" tone={h?.diskFreePct != null && h.diskFreePct < 10 ? 'error' : undefined} {...(h?.diskFreePct != null && { bar: { value: 100 - h.diskFreePct, max: 100 } })} />
+        <Stat label="Pi 3 watchdog" icon={HeartPulse} value={h?.watchAt != null ? ago(h.watchAt, s.now) : '—'} sub={h?.watchAt != null ? 'nhịp tim gần nhất' : 'chưa cài'} tone={h?.watchAt == null ? 'neutral' : s.now - h.watchAt > 300_000 ? 'error' : 'success'} />
+        <Stat label="Backup" icon={DatabaseBackup} value={!h ? 'không ở máy này' : !b ? 'chưa có' : b.ok ? ago(Date.parse(b.ts), s.now) : 'lỗi'} sub={b ? (b.ok ? (b.offsite ? 'có cả bản ngoài Pi' : 'chỉ trên Pi') : (b.error ?? '')) : ''} tone={!h ? 'neutral' : !b || !b.ok || !b.offsite ? 'warning' : 'success'} />
+        <Stat label="Trợ giúp ops.sh" icon={Wrench} value={s.ops.ready ? 'sẵn sàng' : 'chưa chạy'} sub="khởi động lại container thay bộ não" tone={s.ops.ready ? 'success' : 'warning'} />
+      </Stats>
+
+      <Title>{`Container${h?.reportedAt ? ` · báo ${ago(h.reportedAt, s.now)}` : ''}`}</Title>
+      <DataTable
+        label="Container"
+        idKey="name"
+        data={rows}
+        empty="Không có container nào."
+        search={(r) => `${r.name} ${r.state} ${r.health}`}
+        columns={[
+          { key: 'name', header: 'Dịch vụ', sortable: true, renderCell: (r) => <code>{r.name}</code> },
+          { key: 'state', header: 'Trạng thái', sortable: true, renderCell: (r) => (r.state === '—' ? '—' : <Dot tone={r.state === 'running' ? 'success' : 'error'} label={r.state} />) },
+          { key: 'health', header: 'Sức khoẻ', sortable: true, renderCell: (r) => (r.health === '—' ? '—' : <Dot tone={health(r.health)} label={r.health} />) },
+          { key: 'restarts', header: 'Tự khởi động lại', align: 'end', sortable: true },
+          {
+            key: 'act',
+            header: '',
+            renderCell: (r) =>
+              s.ops.services.includes(r.name) ? (
+                // onClick, not clickAction: clickAction is a React transition, which would hold the dialog back until it ends
+                <Button label="Khởi động lại" size="sm" variant="secondary" icon={<RotateCcw size={14} aria-hidden="true" />} isDisabled={!s.ops.ready} onClick={() => void restart(r.name)} />
+              ) : null,
+          },
+        ]}
+      />
+      {!h && <Note>Báo cáo container (health.sh) chỉ chạy trên Pi; ở đây chỉ hiện các container ops.sh được phép khởi động lại.</Note>}
+
+      <Title>Board ESP</Title>
+      <DataTable
+        label="Board ESP"
+        idKey="key"
+        data={s.boards}
+        empty="Chưa có board ESP nào gửi meta."
+        search={(x) => `${x.name} ${x.room} ${x.key} ${x.kind}`}
+        columns={[
+          { key: 'name', header: 'Board', sortable: true },
+          { key: 'room', header: 'Phòng', sortable: true },
+          { key: 'kind', header: 'Loại', sortable: true, renderCell: (x) => x.kind.toUpperCase() },
+          { key: 'online', header: 'Online', sortable: true, renderCell: (x) => <Dot tone={x.online ? 'success' : 'error'} label={x.online ? 'có' : 'không'} /> },
+          { key: 'updated', header: 'Lần cuối báo', sortable: true, renderCell: (x) => <Ago ms={x.updated} /> },
+        ]}
+      />
+      <Note>Firmware chưa gửi phiên bản, RSSI hay thời gian chạy; nạp firmware qua mạng bằng firmware/flash-ota.sh. Pi 3 (Uptime Kuma, Zigbee2MQTT, DNS, tai vệ tinh) chỉ hiện nhịp tim watchdog ở đây.</Note>
+      <Note>Chỉ khởi động lại được 5 container cố định, mỗi container tối đa một lần mỗi phút, luôn hỏi lại trước; lệnh nói không làm được việc này. Mọi lần khởi động lại ghi vào Nhật ký.</Note>
+      {dialog}
+    </>
+  );
+}

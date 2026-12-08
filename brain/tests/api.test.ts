@@ -12,6 +12,7 @@ import { Store, dayOf } from '../src/store';
 import { voiceServer } from '../src/voice';
 import { simRegistry } from '../bench/registry';
 import { Settings } from '../src/settings';
+import { Ops } from '../src/ops';
 
 const TOKEN = 'console-token-0123456789';
 let server: Server | null = null;
@@ -31,17 +32,25 @@ async function start(env: Record<string, string> = { CONSOLE_TOKEN: TOKEN }) {
     health: null,
     locator,
     settings: new Settings({ config, store, now: Date.now, log: () => {} }),
+    // ops.sh is played by the test: it answers every order at once unless `opsAnswer` says otherwise
+    ops: new Ops({ publish: (_t, m) => setTimeout(() => opsReply(m), 5), now: Date.now, log: () => {} }),
     command: async (text) => {
       commands.push(text);
       return { id: 'c1', answer: `ok: ${text}` };
     },
+  };
+  const orders: string[] = [];
+  const opsReply = (m: string) => {
+    orders.push(m);
+    const id = (JSON.parse(m) as { id: string }).id;
+    api.ops!.onResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id, ok: true }));
   };
   server = voiceServer({ config, store, log: () => {}, onSpent: () => {}, api });
   await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const call = (path: string, init: RequestInit & { token?: string | null } = {}) =>
     fetch(`${base}${path}`, { ...init, headers: { ...(init.token !== null && { authorization: `Bearer ${init.token ?? TOKEN}` }), 'content-type': 'application/json' } });
-  return { call, store, commands, locator, presence, registry, api };
+  return { call, store, commands, locator, presence, registry, api, orders };
 }
 
 describe('authorized', () => {
@@ -170,6 +179,27 @@ describe('Console API', () => {
       const text = await (await call(path)).text();
       for (const v of [...Object.values(secret), TOKEN]) expect(text, path).not.toContain(v);
     }
+  });
+
+  it('brief 0034 T6: /api/system; a restart needs a known name and ops.sh running, waits for its answer, and is logged', async () => {
+    const { call, api, orders, registry } = await start();
+    registry.apply('vega/balcony/plant/meta', JSON.stringify({ v: 1, kind: 'esp32', room_name: 'Balcony', name: 'Plant' }));
+    const sys = (await (await call('/api/system')).json()) as { ops: { ready: boolean }; boards: { key: string }[] };
+    expect(sys.ops.ready).toBe(false);
+    expect(sys.boards.map((b) => b.key)).toContain('balcony/plant');
+    const restart = (service: unknown) => call('/api/system/restart', { method: 'POST', body: JSON.stringify({ service }) });
+    expect((await restart('vega-vision')).status).toBe(409);
+    api.ops!.onState('{"v":1,"online":true}');
+    for (const bad of ['vega-db', 'vega-ui; reboot', 1, null]) expect((await restart(bad)).status, String(bad)).toBe(400);
+    expect(orders).toEqual([]);
+    const r = await restart('vega-vision');
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ ok: true });
+    expect(JSON.parse(orders[0]!)).toMatchObject({ action: 'restart', service: 'vega-vision' });
+    // the brain restarting itself cannot wait for the answer
+    expect((await restart('vega-brain')).status).toBe(202);
+    const audit = (await (await call('/api/audit')).json()) as { action: string; target: string; after: string }[];
+    expect(audit.slice(0, 3).map((a) => `${a.action} ${a.target} ${a.after}`)).toEqual(['restart vega-brain sent', 'restart.result vega-vision ok', 'restart vega-vision asked']);
   });
 
   it('/api/home (M19): plant and door with the door history and finger names', async () => {
