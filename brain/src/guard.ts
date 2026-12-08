@@ -4,14 +4,15 @@ import { fold } from './text';
 export class RateLimiter {
   private hits: number[] = [];
   constructor(
-    private readonly max: number,
+    /** A function when the limit can change while running (the admin page's setting). */
+    private readonly max: number | (() => number),
     private readonly windowMs = 60_000,
   ) {}
 
   /** Records a command if allowed; otherwise returns the seconds until the next one would be. */
   take(now: number): { ok: true } | { ok: false; retryInS: number } {
     this.hits = this.hits.filter((t) => t > now - this.windowMs);
-    if (this.hits.length >= this.max) return { ok: false, retryInS: Math.max(1, Math.ceil((this.hits[0]! + this.windowMs - now) / 1000)) };
+    if (this.hits.length >= (typeof this.max === 'number' ? this.max : this.max())) return { ok: false, retryInS: Math.max(1, Math.ceil((this.hits[0]! + this.windowMs - now) / 1000)) };
     this.hits.push(now);
     return { ok: true };
   }

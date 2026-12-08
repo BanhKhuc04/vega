@@ -264,7 +264,7 @@ export class Agent {
     this.chat = withAliases(deps.chat ?? httpChat, () => deps.memory?.aliases() ?? null);
     this.log = deps.log ?? (() => {});
     this.now = deps.now ?? Date.now;
-    this.limiter = new RateLimiter(deps.config.ratePerMin);
+    this.limiter = new RateLimiter(() => deps.config.ratePerMin);
     this.search = deps.config.search ? new WebSearch(deps.config.search, deps.store, this.now) : null;
     this.lists = new Lists(deps.store, this.now);
     this.fx = deps.fx ?? new Fx(fetch, this.now);

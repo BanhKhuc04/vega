@@ -88,6 +88,15 @@ export interface ReadingRow {
   max: number;
 }
 
+export interface AuditRow {
+  id: number;
+  ts: number;
+  action: string;
+  target: string;
+  before: string | null;
+  after: string | null;
+}
+
 export interface ConfigVersion {
   id: number;
   text: string | null;
@@ -150,6 +159,8 @@ export class Store {
       CREATE INDEX IF NOT EXISTS device_events_ts ON device_events (device, ts);
       CREATE TABLE IF NOT EXISTS list_items (id INTEGER PRIMARY KEY AUTOINCREMENT, list TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS config_files (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, text TEXT, ts INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, ts INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS admin_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, before TEXT, after TEXT);
     `);
     // daily alarms: a database from before them gets the column here
     if (!(this.db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) this.db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
@@ -507,6 +518,25 @@ export class Store {
   }
   hiddenHabits(): Set<string> {
     return new Set((this.db.prepare('SELECT key FROM hidden_habits').all() as { key: string }[]).map((r) => r.key));
+  }
+
+  /** Settings saved on the admin page (brief 0034 C1): key → JSON value, over brain.env. */
+  settings(): Record<string, unknown> {
+    return Object.fromEntries((this.db.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[]).map((r) => [r.key, JSON.parse(r.value) as unknown]));
+  }
+  /** Saves one setting; `undefined` removes it (back to brain.env or the default). */
+  setSetting(key: string, value: unknown, ts: number): void {
+    if (value === undefined) this.db.prepare('DELETE FROM settings WHERE key = ?').run(key);
+    else this.db.prepare('INSERT OR REPLACE INTO settings (key, value, ts) VALUES (?, ?, ?)').run(key, JSON.stringify(value), ts);
+  }
+
+  /** One change made on the admin page (brief 0034 B5): never a secret; the newest 1000 stay. */
+  audit(ts: number, action: string, target: string, before: string | null, after: string | null): void {
+    this.db.prepare('INSERT INTO admin_audit (ts, action, target, before, after) VALUES (?, ?, ?, ?, ?)').run(ts, action, target, before, after);
+    this.db.prepare('DELETE FROM admin_audit WHERE id <= (SELECT id FROM admin_audit ORDER BY id DESC LIMIT 1 OFFSET 1000)').run();
+  }
+  auditLog(limit = 1000): AuditRow[] {
+    return this.db.prepare('SELECT id, ts, action, target, before, after FROM admin_audit ORDER BY id DESC LIMIT ?').all(limit) as unknown as AuditRow[];
   }
 
   close(): void {
