@@ -29,6 +29,7 @@ import type { Settings } from './settings';
 import { OPS_SERVICES } from '@vega/contract';
 import { isOpsService } from './ops';
 import type { Ops } from './ops';
+import type { Modules } from './modules';
 
 const MAX_BODY = 4096;
 
@@ -58,6 +59,8 @@ export interface ApiDeps {
   settings?: Settings | null;
   /** Brief 0034 O1–O4: restarts a container through infra/pi/ops.sh; null = off. */
   ops?: Ops | null;
+  /** Brief 0034 §6: optional features, on and off; null = off. */
+  modules?: Modules | null;
   /** Called after a setting changed: the usage chip shows a new budget, the mood turns off, at once. */
   onSetting?: () => void;
   /** Runs a command as the owner (the Console's two actions: cancel a reminder, switch a device) and returns the answer. */
@@ -285,7 +288,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       });
     case 'GET /api/settings':
       if (!d.settings) return json(res, 503, { error: 'off' });
-      return json(res, 200, { settings: d.settings.list(), secrets: secrets(d.config), warnings: d.config.warnings });
+      return json(res, 200, { settings: d.settings.list(), secrets: secrets(d.modules?.baseConfig() ?? d.config), warnings: d.config.warnings });
     case 'PUT /api/settings':
       if (!d.settings) return json(res, 503, { error: 'off' });
       if (!writable(req)) return json(res, 403, { error: 'forbidden' });
@@ -323,6 +326,24 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         if (!r) return json(res, 504, { error: 'ops.sh did not answer in 45 s' });
         d.store.audit((d.now ?? Date.now)(), 'restart.result', service, null, r.ok ? 'ok' : (r.error ?? 'failed'));
         json(res, r.ok ? 200 : 409, r);
+      });
+    case 'GET /api/modules':
+      if (!d.modules) return json(res, 503, { error: 'off' });
+      return json(res, 200, moduleRows(d));
+    case 'PUT /api/modules':
+      if (!d.modules) return json(res, 503, { error: 'off' });
+      if (!writable(req)) return json(res, 403, { error: 'forbidden' });
+      return void readJson(req).then((body) => {
+        const b = (body ?? {}) as { id?: unknown; enabled?: unknown; key?: unknown; value?: unknown };
+        if (typeof b.id !== 'string') return json(res, 400, { error: 'id is needed' });
+        const r =
+          typeof b.enabled === 'boolean'
+            ? d.modules!.setEnabled(b.id, b.enabled)
+            : typeof b.key === 'string' && (typeof b.value === 'string' || b.value === null)
+              ? d.modules!.setConfig(b.id, b.key, b.value)
+              : ({ ok: false, error: 'enabled (true or false), or key and value (a string, or null to remove it)' } as const);
+        if (!r.ok) return json(res, 400, { error: r.error });
+        json(res, 200, moduleRows(d).find((m) => m.id === b.id));
       });
     case 'GET /api/audit': {
       const limit = intParam(url.searchParams, 'limit', 200, 1, 1000);
@@ -369,6 +390,9 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
 
 /** A version in the audit log: the start of its hash. */
 const short = (hash: string) => `bản ${hash.slice(0, 8)}`;
+
+/** Every module with whether its secrets are set in brain.env (a module turned off still has them). */
+const moduleRows = (d: ApiDeps) => d.modules!.list(d.registry, d.health, Object.fromEntries(secrets(d.modules!.baseConfig()).map((x) => [x.key, x.set])));
 
 /** Writes of settings and config: JSON only (a browser must preflight it, and no CORS header is ever sent) and never from another site (B3). */
 const writable = (req: IncomingMessage) => /^application\/json\b/.test(req.headers['content-type'] ?? '') && req.headers['sec-fetch-site'] !== 'cross-site';

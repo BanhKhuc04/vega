@@ -1,4 +1,6 @@
 import { loadConfig, offNotes } from './config';
+import { withPageConfig } from './modules';
+import { Store } from './store';
 import { startBrain } from './service';
 
 try {
@@ -6,7 +8,10 @@ try {
 } catch {
   // no .env: settings come from the environment (compose, brain.env)
 }
-const cfg = loadConfig();
+// non-secret settings saved on the admin page (brief 0034 M3) go through the same checks as brain.env
+const db = new Store(process.env.BRAIN_DB || 'brain.db');
+const cfg = loadConfig(withPageConfig(process.env, db.settings()));
+db.close();
 const log = (msg: string) => console.log(`${new Date().toISOString()} ${msg}`);
 for (const w of cfg.warnings) log(`[brain] config: ${w}`);
 for (const w of offNotes(cfg)) log(`[brain] warning: ${w}`);

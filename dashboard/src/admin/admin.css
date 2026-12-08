@@ -20,3 +20,4 @@
 .admin-grid-wide {
   grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
 }
+.admin-pre { margin: 0; padding: var(--spacing-2, 8px); border-radius: var(--radius-container, 8px); background: var(--color-background-muted, rgba(127, 127, 127, 0.12)); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; }

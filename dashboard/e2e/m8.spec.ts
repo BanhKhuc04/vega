@@ -28,6 +28,8 @@ let sim: Sim;
 let brain: Brain;
 /** The brain's config: the admin page's settings change it in place. */
 let cfg: Config;
+/** What the brain was started with: a test may start it again with more. */
+let env: Record<string, string>;
 let spy: MqttClient;
 let port: number;
 /** The brain's clock runs this far ahead: the AWAY test jumps it past the 10 minutes presence waits (brief 0022). */
@@ -46,9 +48,8 @@ test.beforeEach(async () => {
   await spy.subscribeAsync('vega/#');
   // the phone walks: 4 fixes at home, then away, one fix every 400 ms
   sim = await runSim({ url, intervalMs: 60_000, piIntervalMs: 60_000, initialCi: 'none', sceneRule: false, phone: HOME, phoneIntervalMs: 400 });
-  cfg = loadConfig({ MQTT_URL: url, LLM_ROUTER: 'mock', BRAIN_DB: ':memory:', VOICE_PORT: '0', CONSOLE_TOKEN: TOKEN, HOME_LAT: String(HOME.lat), HOME_LON: String(HOME.lon) });
-  brain = startBrain(cfg, { now: () => Date.now() + skew });
-  port = (await brain.voicePort)!;
+  env = { MQTT_URL: url, LLM_ROUTER: 'mock', BRAIN_DB: ':memory:', VOICE_PORT: '0', CONSOLE_TOKEN: TOKEN, HOME_LAT: String(HOME.lat), HOME_LON: String(HOME.lon) };
+  await startTestBrain({});
   await expect.poll(() => brain.registry.switches().length, { timeout: 5000 }).toBe(2);
 });
 
@@ -59,6 +60,13 @@ test.afterEach(async () => {
   spy.end(true);
   await broker.close().catch(() => {});
 });
+
+/** Starts the brain with `extra` on top of the test's brain.env. */
+async function startTestBrain(extra: Record<string, string>): Promise<void> {
+  cfg = loadConfig({ ...env, ...extra });
+  brain = startBrain(cfg, { now: () => Date.now() + skew });
+  port = (await brain.voicePort)!;
+}
 
 async function context(browser: Browser, viewport = { width: 1280, height: 800 }): Promise<Page> {
   const ctx = await browser.newContext({ viewport });
@@ -341,6 +349,48 @@ test('0034 T6 Admin › Hệ thống: restart is locked without ops.sh; with it,
   await noSidewaysScroll(page, 'system');
   await shot(page, 'admin/system-phone');
   await spy.publishAsync(SYSTEM_OPS_STATE, '', { retain: true });
+  expect(w.errors).toEqual([]);
+});
+
+test('0034 T7 Admin › Module: web search off at once (VEGAS says so), on again; a setting waits for a restart; logged', async ({ browser }) => {
+  await brain.stop();
+  await startTestBrain({ TAVILY_API_KEY: 'tvly-e2e-not-a-real-key' });
+  const page = await context(browser);
+  const w = await watch(page);
+  await forwardApi(page);
+  await page.goto('/admin.html#modules');
+  const search = page.locator('[data-module="search"]');
+  await expect(search).toContainText('bật', { timeout: T(4000) });
+  await expect(page.getByText('TAVILY_API_KEY: đã đặt')).toBeVisible();
+  await expect(page.locator('[data-module="telegram"]')).toContainText('thiếu cấu hình');
+  await page.getByRole('switch', { name: 'Bật Tìm web' }).click();
+  await expect(toast(page, 'Tìm web: đã tắt.')).toBeVisible({ timeout: T(3000) });
+  expect(cfg.search).toBeNull();
+  // what VEGAS answers now, with no call to Tavily
+  const ask = async (text: string) => (await (await fetch(`http://127.0.0.1:${port}/api/command`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ text }) })).json()) as { answer: string };
+  expect((await ask('tìm kiếm cảm biến CO2')).answer).toContain('Tìm web đang tắt');
+  await page.getByRole('switch', { name: 'Bật Tìm web' }).click();
+  await expect(toast(page, 'Tìm web: đã bật.')).toBeVisible({ timeout: T(3000) });
+  expect(cfg.search).not.toBeNull();
+
+  // a non-secret setting: saved now, used from the next start
+  const lat = page.locator('[data-config="WEATHER_LAT"]');
+  await lat.getByRole('textbox').fill('21.03');
+  await lat.getByRole('button', { name: 'Lưu' }).click();
+  await expect(toast(page, 'WEATHER_LAT: đã lưu, áp dụng khi khởi động lại vega-brain.')).toBeVisible({ timeout: T(3000) });
+  await expect(page.getByText('Cần khởi động lại vega-brain: Thời tiết')).toBeVisible();
+  expect(cfg.weather).toBeNull();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, 'admin/modules');
+
+  await nav(page, 'Nhật ký');
+  await expect(row(page, 'Tìm web').first()).toContainText('tắt → bật', { timeout: T(3000) });
+  await expect(row(page, 'WEATHER_LAT')).toContainText('— → 21.03');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await noSidewaysScroll(page, 'modules');
+  await page.reload(); // without the toasts
+  await expect(search).toContainText('bật', { timeout: T(4000) });
+  await shot(page, 'admin/modules-phone');
   expect(w.errors).toEqual([]);
 });
 

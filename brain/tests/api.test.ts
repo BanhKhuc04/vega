@@ -13,6 +13,7 @@ import { voiceServer } from '../src/voice';
 import { simRegistry } from '../bench/registry';
 import { Settings } from '../src/settings';
 import { Ops } from '../src/ops';
+import { Modules } from '../src/modules';
 
 const TOKEN = 'console-token-0123456789';
 let server: Server | null = null;
@@ -32,6 +33,7 @@ async function start(env: Record<string, string> = { CONSOLE_TOKEN: TOKEN }) {
     health: null,
     locator,
     settings: new Settings({ config, store, now: Date.now, log: () => {} }),
+    modules: new Modules({ config, store, now: Date.now }),
     // ops.sh is played by the test: it answers every order at once unless `opsAnswer` says otherwise
     ops: new Ops({ publish: (_t, m) => setTimeout(() => opsReply(m), 5), now: Date.now, log: () => {} }),
     command: async (text) => {
@@ -175,7 +177,7 @@ describe('Console API', () => {
     const { call } = await start({ CONSOLE_TOKEN: TOKEN, ...secret, LLM_OPENAI_MODEL: 'gpt', LLM_OPENAI_PRICE_IN: '1', LLM_OPENAI_PRICE_OUT: '1', STT_USD_PER_HOUR: '0.04', AZURE_SPEECH_REGION: 'southeastasia', TTS_USD_PER_MCHARS: '0', GITHUB_REPOS: 'a/b', GOOGLE_CLIENT_ID: 'id' });
     const s = (await (await call('/api/settings')).json()) as { secrets: { key: string; set: boolean }[] };
     expect(s.secrets.filter((x) => x.set).map((x) => x.key)).toEqual(expect.arrayContaining(['LLM_OPENAI_API_KEY', 'STT_API_KEY', 'TAVILY_API_KEY', 'GITHUB_TOKEN', 'MQTT_PASS', 'TELEGRAM_BOT_TOKEN', 'AZURE_SPEECH_KEY', 'CONSOLE_TOKEN']));
-    for (const path of ['/api/overview', '/api/devices', '/api/settings', '/api/access', '/api/audit', '/api/commands', '/api/costs', '/api/reminders', '/api/lists', '/api/home', '/api/memory', '/api/config/scenes', '/api/config/rules']) {
+    for (const path of ['/api/overview', '/api/devices', '/api/settings', '/api/access', '/api/audit', '/api/modules', '/api/commands', '/api/costs', '/api/reminders', '/api/lists', '/api/home', '/api/memory', '/api/config/scenes', '/api/config/rules']) {
       const text = await (await call(path)).text();
       for (const v of [...Object.values(secret), TOKEN]) expect(text, path).not.toContain(v);
     }
@@ -200,6 +202,20 @@ describe('Console API', () => {
     expect((await restart('vega-brain')).status).toBe(202);
     const audit = (await (await call('/api/audit')).json()) as { action: string; target: string; after: string }[];
     expect(audit.slice(0, 3).map((a) => `${a.action} ${a.target} ${a.after}`)).toEqual(['restart vega-brain sent', 'restart.result vega-vision ok', 'restart vega-vision asked']);
+  });
+
+  it('brief 0034 T7: /api/modules lists every module; a switch or a setting with a bad shape is refused', async () => {
+    const { call, api } = await start({ CONSOLE_TOKEN: TOKEN, TAVILY_API_KEY: 'tvly-secret-0003' });
+    const list = (await (await call('/api/modules')).json()) as { id: string; state: string }[];
+    expect(list.map((m) => m.id)).toEqual(['search', 'youtube', 'tts', 'telegram', 'github', 'google', 'weather', 'ollama', 'zigbee', 'vision', 'plant', 'door', 'ac']);
+    const put = (body: object) => call('/api/modules', { method: 'PUT', body: JSON.stringify(body) });
+    for (const bad of [{}, { id: 'search' }, { id: 'search', enabled: 'no' }, { id: 'door', enabled: false }, { id: 'weather', key: 'WEATHER_LAT', value: 1 }, { id: 'weather', key: 'WEATHER_LAT', value: 'north' }]) expect((await put(bad)).status, JSON.stringify(bad)).toBe(400);
+    const r = await put({ id: 'search', enabled: false });
+    expect(await r.json()).toMatchObject({ id: 'search', state: 'off', secrets: [{ key: 'TAVILY_API_KEY', set: true }] });
+    expect(api.config.search).toBeNull();
+    // the key is still set in brain.env: Cài đặt keeps saying so
+    const s = (await (await call('/api/settings')).json()) as { secrets: { key: string; set: boolean }[] };
+    expect(s.secrets.find((x) => x.key === 'TAVILY_API_KEY')).toEqual({ key: 'TAVILY_API_KEY', set: true });
   });
 
   it('/api/home (M19): plant and door with the door history and finger names', async () => {

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-08 |
-| **Trạng thái** | Đã duyệt (2026-12-08): như đề xuất, mọi câu hỏi mục 13 theo đề xuất. PR 1 (T1, T2) đã merge (#71). PR 2 (T3 cảnh & luật, T4 danh sách & nhắc) #72. PR thiết kế (bảng có tìm và sắp xếp, ngăn chi tiết, Ctrl+K, biểu đồ; A3 đo theo từng màn) #73. PR 3 (T5 cài đặt + nhật ký) #74. PR 4 (T6 hệ thống + `ops.sh`) trên nhánh; còn T7 |
+| **Trạng thái** | Đã duyệt (2026-12-08): như đề xuất, mọi câu hỏi mục 13 theo đề xuất. PR 1 (T1, T2) đã merge (#71). PR 2 (T3 cảnh & luật, T4 danh sách & nhắc) #72. PR thiết kế (bảng có tìm và sắp xếp, ngăn chi tiết, Ctrl+K, biểu đồ; A3 đo theo từng màn) #73. PR 3 (T5 cài đặt + nhật ký) #74. PR 4 (T6 hệ thống + `ops.sh`) #75. PR 5 (T7 module) trên nhánh |
 | **Dựa trên** | 0013 (M8, Console B7–B9), 0003 (trần JS 300 KB gzip), `docs/security.md` §1, §3, §10, §10c; 0021 (luật Zigbee), 0031 + PR #67 (`scenes.yaml`) |
 | **Sửa** | 0013 B7: Console thuần TS được **thay** bằng trang Admin (React 19 + Astryx). 0003: trần 300 KB giữ cho màn VEGAS, trang Admin có trần riêng (A3) |
 | **Liên quan đang mở** | 0032 (điều hoà IR, PR #65), 0033 (Telegram thay ntfy): cả hai thành module ở mục 6; dễ đụng README, `config.ts`, `brain.env.example`, số contract |
@@ -94,6 +94,7 @@ tải gì từ ngoài, không "cài" code mới lúc chạy.
 | M2 | **Bật/tắt lưu trong SQLite** (`settings`, khoá `module.<id>`). Mặc định = có cấu hình thì bật (giữ đúng hành vi hiện nay). Tắt = bộ não không khởi động phần đó lúc chạy. Phần lớn module dựng một lần trong `service.ts`, nên **cần khởi động lại `vega-brain`**: trang nói rõ và có nút (qua O1–O4). Module nào bật/tắt nóng được (tìm web, YouTube, thời tiết, Ollama: chỉ là tra config lúc gọi) thì áp dụng ngay |
 | M3 | **Form hướng dẫn chỉ cho cấu hình không bí mật** (`GITHUB_REPOS`, `WEATHER_LAT/LON`, chat ID Telegram, `LLM_LOCAL` URL…), kiểm bằng zod như `config.ts`, lưu thành ghi đè trong `settings`. **Bí mật thì không nhập qua trang**: trang hiện đoạn `brain.env` mẫu trong `CodeBlock` để chép, và các bước (`nano infra/pi/brain.env`, rồi bấm khởi động lại) |
 | M4 | Phần cứng (board ESP) không bật/tắt từ trang: chỉ hiện trạng thái và hướng dẫn nạp firmware/ghép MQTT |
+| M5 | **Sửa (PR 5):** bật/tắt nóng là tìm web, YouTube và giọng Azure (tra config lúc dùng). Thời tiết và Ollama dựng một lần trong `service.ts` nên cần khởi động lại như Telegram, GitHub, Google, Zigbee. Camera chỉ hiện trạng thái (container `vega-vision`), như phần cứng. Giá trị không bí mật lưu thành `env.<KEY>` trong `settings` và `main.ts` gộp vào trước `loadConfig`, nên qua đúng kiểm tra của `brain.env`. Đoạn `brain.env` mẫu là một khối `<pre>` thay cho `CodeBlock` (giữ trần kích thước). Tắt một module không đổi "đã đặt" của khoá trong Cài đặt |
 
 ## 7. Cài đặt bộ não
 

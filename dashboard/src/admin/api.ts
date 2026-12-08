@@ -139,6 +139,7 @@ export interface Access { google: string[] | null; github: string[] | null; ai: 
 export type SettingKind = { type: 'number'; min: number; max: number; step: number } | { type: 'bool' } | { type: 'enum'; options: string[] } | { type: 'time' } | { type: 'voice' };
 export interface SettingRow { key: string; kind: SettingKind; live: boolean; value: unknown; running: unknown; source: 'default' | 'env' | 'page'; off: string | null }
 export interface SettingsInfo { settings: SettingRow[]; secrets: { key: string; set: boolean }[]; warnings: string[] }
+export interface ModuleRow { id: string; brief: string; state: 'on' | 'off' | 'missing' | 'error'; why: string | null; switchable: boolean; enabled: boolean; live: boolean; restart: boolean; secrets: { key: string; set: boolean }[]; config: { key: string; value: string | null; saved: string | null }[]; hardware: { total: number; online: number } | null }
 export interface AuditRow { id: number; ts: number; action: string; target: string; before: string | null; after: string | null }
 export interface SystemInfo {
   now: number;
