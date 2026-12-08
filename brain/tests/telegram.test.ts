@@ -4,7 +4,7 @@ import { loadConfig } from '../src/config';
 import { Memory } from '../src/memory';
 import { Registry } from '../src/registry';
 import { Store } from '../src/store';
-import { TelegramBot } from '../src/telegram';
+import { TelegramApi, TelegramBot } from '../src/telegram';
 import type { Reply } from '../src/telegram';
 import { SttFailed } from '../src/voice';
 import { OWNER, TOKEN, fakeTelegram } from './faketelegram';
@@ -140,6 +140,27 @@ describe('TelegramBot (fake Bot API)', () => {
       expect(e.message).toMatch(f === 401 ? /^HTTP 401 Unauthorized/ : /ECONNREFUSED/);
       expect(e.message).not.toContain(TOKEN.split(':')[1]);
     }
+  });
+
+  it('a connection Telegram closed fails once at once: the call is tried again and goes through; a timeout is not', async () => {
+    const urls: string[] = [];
+    let fails = 1;
+    const f = (async (url: string) => {
+      urls.push(url);
+      if (fails-- > 0) throw new TypeError('fetch failed');
+      return new Response(JSON.stringify({ ok: true, result: [] }));
+    }) as unknown as typeof fetch;
+    const api = new TelegramApi(TOKEN, f);
+    await expect(api.call('getUpdates')).resolves.toEqual([]);
+    expect(urls).toHaveLength(2);
+
+    let calls = 0;
+    const slow = (async () => {
+      calls++;
+      throw new DOMException('timed out', 'TimeoutError');
+    }) as unknown as typeof fetch;
+    await expect(new TelegramApi(TOKEN, slow).call('getUpdates')).rejects.toThrow('timeout');
+    expect(calls).toBe(1);
   });
 });
 
