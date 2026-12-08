@@ -20,3 +20,10 @@
 .admin-grid-wide {
   grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
 }
+/* a phone-narrow table scrolls sideways rather than breaking a header mid-word or cutting a name */
+.admin-scroll th { white-space: nowrap; }
+.admin-open, .admin-open * { white-space: nowrap; overflow: visible; text-overflow: clip; }
+.admin-open { display: inline-block; min-width: max-content; }
+.admin-detail { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.admin-detail code, .admin-detail span { white-space: normal; }
+.admin-chart { min-width: 0; grid-template-columns: minmax(0, 1fr); }
