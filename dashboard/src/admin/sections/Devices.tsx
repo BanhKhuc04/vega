@@ -47,6 +47,7 @@ export default function Devices() {
         data={list as (DeviceRow & Record<string, unknown>)[]}
         empty="Chưa có thiết bị nào."
         search={(d) => `${d.name} ${d.room} ${d.key} ${d.kind ?? ''}`}
+        phone={['name', 'on', 'online']}
         columns={[
           { key: 'name', header: 'Thiết bị', sortable: true, renderCell: (d) => <Open label={d.name} onOpen={() => detail.open(d)} /> },
           { key: 'room', header: 'Phòng', sortable: true },
