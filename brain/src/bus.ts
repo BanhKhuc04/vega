@@ -1,7 +1,10 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_OPEN, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_POWER, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcOpen, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
-import type { MediaKey, MoodName, PcAction, PcApp, SceneMessage, SourceRef } from '@vega/contract';
+import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, acSet, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_OPEN, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_POWER, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcOpen, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
+import type { AcMode, FanSpeed, MediaKey, MoodName, PcAction, PcApp, SceneMessage, SourceRef } from '@vega/contract';
+
+/** A command to the air conditioner (brief 0032): part of its state, or learn the remote's protocol. */
+export type AcCmd = { power?: boolean; mode?: AcMode; target_c?: number; fan_speed?: FanSpeed } | { learn: 'protocol' };
 
 /** A scene as the brain writes it: the envelope fields `v` and `ts` are added on publish. */
 export type SceneOut = SceneMessage extends infer S ? (S extends SceneMessage ? Omit<S, 'v' | 'ts'> : never) : never;
@@ -12,8 +15,8 @@ export interface Bus {
   /** The answer to a command; `speak` is read aloud instead of the text, `sources` are the links it cites, `localAi`: written by the PC model (M15). */
   result(id: string, text: string, extra?: { speak?: string; sources?: SourceRef[]; localAi?: boolean }): void;
   setDevice(room: string, id: string, on: boolean): void;
-  /** A command to the plant waterer or the door lock (brief 0025), on its `set` topic. */
-  send(room: string, id: string, cmd: { water_s: number } | { hold_h: number } | { unlock: true } | { enroll: number } | { delete: number }): void;
+  /** A command to the plant waterer or the door lock (brief 0025), or the air conditioner (brief 0032), on its `set` topic. */
+  send(room: string, id: string, cmd: { water_s: number } | { hold_h: number } | { unlock: true } | { enroll: number } | { delete: number } | AcCmd): void;
   /** Stats of the machine the brain runs on (the Pi). */
   pi(s: { cpuPct: number; memPct: number; tempC: number | null; uptimeS: number }): void;
   /** CI state for the screen's CI/CD row (retained). */
@@ -64,7 +67,7 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
       client.publish(deviceTopic(room, id, 'set'), JSON.stringify(relaySet.parse({ v, on })));
     },
     send(room, id, cmd) {
-      const msg = 'water_s' in cmd || 'hold_h' in cmd ? plantSet.parse({ v, ...cmd }) : doorSet.parse({ v, ...cmd });
+      const msg = 'water_s' in cmd || 'hold_h' in cmd ? plantSet.parse({ v, ...cmd }) : 'unlock' in cmd || 'enroll' in cmd || 'delete' in cmd ? doorSet.parse({ v, ...cmd }) : acSet.parse({ v, ...cmd });
       client.publish(deviceTopic(room, id, 'set'), JSON.stringify(msg));
     },
     pi(s) {

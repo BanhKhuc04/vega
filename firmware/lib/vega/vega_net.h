@@ -36,6 +36,8 @@ class VegaNet {
   }
   // Retained `state`.
   void state(const char* json);
+  // The `meta` JSON the config points at has changed (the air conditioner learned its remote): sends it again, retained.
+  void metaChanged();
   // Not retained `event`. `fields` are the JSON members after v and ts, e.g. "\"event\":\"tank_empty\"".
   // Kept (up to 8) while offline and sent on reconnect, with the time it happened once NTP has given the time.
   void event(const char* fields);

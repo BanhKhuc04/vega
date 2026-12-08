@@ -1,8 +1,9 @@
-import { WATER_MAX_S } from '@vega/contract';
-import type { MediaKey, PcApp } from '@vega/contract';
+import { AC_MAX_C, AC_MIN_C, WATER_MAX_S } from '@vega/contract';
+import type { AcMode, FanSpeed, MediaKey, PcApp } from '@vega/contract';
 import { L } from './assistant';
 import type { Lang } from './assistant';
 import { fold } from './text';
+import { acs } from './registry';
 import type { Metric, Registry } from './registry';
 import { SITES } from './tools';
 import type { SceneName, ToolCall } from './tools';
@@ -55,6 +56,28 @@ const FINGER: [('enroll' | 'delete'), string[]][] = [
   ['enroll', ['dang ky van tay', 'them van tay', 'enroll fingerprint', 'enroll finger', 'add fingerprint']],
   ['delete', ['xoa van tay', 'delete fingerprint', 'delete finger', 'remove fingerprint']],
 ];
+/** The air conditioner (brief 0032): its name in the clause, then what to set. Checked first: "lạnh", "mấy độ" are its words here. */
+const AC_NAMES = ['may dieu hoa', 'dieu hoa', 'may lanh', 'air conditioner', 'air con', 'aircon', 'the ac', 'ac'];
+const AC_LEARN = ['hoc lai remote', 'hoc remote', 'learn the remote', 'learn remote'];
+const AC_ASK = ['dang bao nhieu do', 'dang may do', 'bao nhieu do', 'may do', 'dang bat khong', 'co bat khong', 'bat chua', 'tat chua', 'trang thai', 'status'];
+const AC_UP = ['tang len', 'tang', 'warmer', 'up'];
+const AC_DOWN = ['giam xuong', 'giam', 'ha', 'cooler', 'down'];
+/** Fan speeds before modes: "quạt mạnh" is a speed, "chế độ quạt" a mode. */
+const AC_FAN: [FanSpeed, string[]][] = [
+  ['high', ['quat manh', 'gio manh', 'fan high', 'high fan']],
+  ['medium', ['quat trung binh', 'quat vua', 'gio vua', 'fan medium']],
+  ['low', ['quat nhe', 'quat yeu', 'gio nhe', 'fan low', 'low fan']],
+  ['auto', ['quat tu dong', 'gio tu dong', 'fan auto']],
+];
+const AC_MODE: [AcMode, string[]][] = [
+  ['cool', ['lam lanh', 'lanh', 'cooling', 'cool']],
+  ['heat', ['suoi am', 'suoi', 'heating', 'heat']],
+  ['dry', ['hut am', 'kho', 'dry']],
+  ['fan', ['chi quat', 'quat', 'fan only', 'fan']],
+  ['auto', ['tu dong', 'auto']],
+];
+const AC_TAIL = ['nhiet do', 'temperature', 'che do', 'mode', 'temp', 'len', 'xuong', 'muc', 'set', 'to', 'at'];
+
 /** Open and play (brief 0031). An app or a site is only opened with one of these verbs next to it. */
 const APPS: [PcApp, string[]][] = [
   ['chrome', ['google chrome', 'chrome', 'trinh duyet']],
@@ -191,13 +214,17 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
   const roomPhrases = new Map<string, string>();
   for (const d of reg.all()) {
     for (const n of [d.room, d.roomName ? fold(d.roomName) : '']) if (n) roomPhrases.set(n, d.room);
-    if (d.on === undefined) for (const a of d.aliases) roomPhrases.set(fold(a), d.room);
+    if (d.on === undefined && d.power === undefined) for (const a of d.aliases) roomPhrases.set(fold(a), d.room);
   }
   for (const d of switches) {
     for (const p of new Set([...d.aliases.map(fold), d.id, `${fold(d.roomName ?? d.room)} ${d.id}`])) {
       if (p) devicePhrases.set(p, [...(devicePhrases.get(p) ?? []), d.key]);
     }
   }
+  const airs = acs(reg);
+  const acPhrases = new Map<string, string | undefined>(airs.length ? AC_NAMES.map((n) => [n, undefined]) : []);
+  for (const d of airs) for (const a of d.aliases) acPhrases.set(fold(a), d.key);
+  const acKeys = [...acPhrases.keys()].sort(byLength);
   const deviceKeys = [...devicePhrases.keys()].sort(byLength);
   const roomKeys = [...roomPhrases.keys()].sort(byLength);
 
@@ -220,6 +247,43 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
     while (c.take(FILLER_PHRASES));
     let understood = false;
     let info = false; // only read something: trailing question words may go
+
+    const acName = c.take(acKeys);
+    if (acName) {
+      const roomPhrase = c.take(roomKeys);
+      const inRoom = roomPhrase ? airs.filter((d) => d.room === roomPhrases.get(roomPhrase)) : [];
+      if (roomPhrase && inRoom.length !== 1) return null;
+      const device = acPhrases.get(acName) ?? inRoom[0]?.key;
+      const dev = device ? { device } : {};
+      if (c.take(AC_LEARN)) {
+        calls.push({ name: 'ir_learn', args: dev });
+        understood = true;
+      } else {
+        const off = c.take(OFF) !== null;
+        const on = c.take(ON) !== null;
+        const up = c.take(AC_UP) !== null;
+        const down = c.take(AC_DOWN) !== null;
+        if ((on && off) || (up && down)) return null;
+        const n = c.takeRe(/ (?:len |xuong |to |o |muc )?(\d{1,2}) (?:do|c|degrees|degree) /) ?? c.takeRe(/ (?:to |len |xuong |muc )(\d{1,2}) /);
+        const fan = AC_FAN.find(([, p]) => c.take(p))?.[0];
+        const mode = AC_MODE.find(([, p]) => c.take(p))?.[0];
+        while (c.take(AC_TAIL));
+        if (!on && !off && !up && !down && !n && !fan && !mode) {
+          if (!c.take(AC_ASK)) return null;
+          calls.push({ name: 'ac_status', args: {} });
+          understood = info = true;
+        } else {
+          const k = n ? Number(n[1]) : 1;
+          if ((up || down) && (k < 1 || k > 5)) return null;
+          if (!up && !down && n && (k < AC_MIN_C || k > AC_MAX_C)) return null; // "điều hoà 10 độ": the AI can explain the range
+          const target_c = !up && !down && n ? k : undefined;
+          // "điều hoà 26 độ", "điều hoà chế độ khô": the owner wants it running at that
+          const power = off ? false : on || target_c !== undefined || mode !== undefined ? true : undefined;
+          calls.push({ name: 'set_ac', args: { ...dev, ...(power !== undefined && { power }), ...(mode && { mode }), ...(target_c !== undefined && { target_c }), ...((up || down) && { delta: up ? k : -k }), ...(fan && { fan_speed: fan }) } });
+          understood = true;
+        }
+      }
+    }
 
     // "mở spotify", "vào youtube": before INFO ("gmail" is also the mail question) and before the verb "mở" means "on"
     const app = c.take(appKeys);
@@ -319,8 +383,11 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
       let keys = devicePhrase ? devicePhrases.get(devicePhrase)! : all ? switches.map((d) => d.key) : (it ?? []);
       const roomPhrase = c.take(roomKeys);
       if (roomPhrase) keys = keys.filter((k) => reg.get(k)!.room === roomPhrases.get(roomPhrase));
-      if (keys.length === 0 || (keys.length > 1 && !all && !it)) return null; // nothing, or ambiguous: the LLM can ask
+      // "tắt hết" also turns the air conditioner off (the owner's choice, brief 0032 IR9); "bật hết" never turns it on
+      const air = all && !devicePhrase && want === false ? airs.filter((d) => !roomPhrase || d.room === roomPhrases.get(roomPhrase)) : [];
+      if ((keys.length === 0 && air.length === 0) || (keys.length > 1 && !all && !it)) return null; // nothing, or ambiguous: the LLM can ask
       for (const device of keys) calls.push({ name: 'set_device', args: { device, on: want } });
+      for (const d of air) calls.push({ name: 'set_ac', args: { device: d.key, power: false } });
       c.take(['thiet bi', 'devices', 'device']); // "tắt hết thiết bị"
       lastOn = want;
       understood = true;
@@ -353,7 +420,7 @@ export function clockText(what: 'time' | 'date', now: number, lang: Lang): strin
 }
 
 /** What is set up, for the help answer: only commands that work right now are listed. */
-export type HelpFeatures = Partial<Record<'scenes' | 'assistant' | 'weather' | 'google' | 'search' | 'vision' | 'ci' | 'plants' | 'door' | 'locate' | 'guests' | 'ear' | 'memory' | 'ai', boolean>>;
+export type HelpFeatures = Partial<Record<'scenes' | 'assistant' | 'weather' | 'google' | 'search' | 'vision' | 'ci' | 'plants' | 'door' | 'ac' | 'locate' | 'guests' | 'ear' | 'memory' | 'ai', boolean>>;
 const HELP: [keyof HelpFeatures | null, string, string][] = [
   [null, 'bật/tắt thiết bị ("bật đèn")', 'switch devices ("turn on the light")'],
   [null, 'đọc cảm biến ("phòng mấy độ")', 'read sensors ("how warm is it")'],
@@ -372,6 +439,7 @@ const HELP: [keyof HelpFeatures | null, string, string][] = [
   ['ci', 'build trên GitHub ("tình trạng build", "tại sao build lỗi")', 'GitHub builds ("build status", "why did the build fail")'],
   ['plants', 'tưới cây ("cây có cần tưới không")', 'water the plants ("does the plant need water")'],
   ['door', 'khoá cửa ("cửa đã khoá chưa")', 'the door lock ("is the door locked")'],
+  ['ac', 'điều hoà ("bật điều hoà 26 độ", "học remote điều hoà")', 'the air conditioner ("set the AC to 26", "learn the AC remote")'],
   ['locate', 'vị trí điện thoại ("tôi đang ở đâu")', 'where your phone is ("where am I")'],
   ['guests', 'chế độ có khách ("có khách")', 'guest mode ("guest mode on")'],
   ['ear', 'nghe âm thanh trong nhà ("bật nghe âm thanh")', 'listen for sounds at home ("listen for sounds")'],
