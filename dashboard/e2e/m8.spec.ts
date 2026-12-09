@@ -247,6 +247,12 @@ test('0034 Admin › Cảnh & luật: a scene with an error is not saved; a good
   await page.getByRole('button', { name: 'Kiểm tra' }).click();
   await expect(page.getByText(/^Dòng 1: scene 1 "xem phim"/)).toBeVisible({ timeout: T(3000) });
   await expect(save).toBeDisabled();
+  // brief 0035 T3: the error jumps to its line; the changed lines are listed before any save
+  await page.getByRole('button', { name: 'Tới dòng 1' }).click();
+  await expect(yaml).toBeFocused();
+  await expect(page.getByText('con trỏ ở dòng 1', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Thay đổi so với bản đang dùng/ })).toBeVisible();
+  await expect(page.getByLabel('Các dòng thay đổi')).toContainText('+   3      - { device: livingroom/light, on: maybe }');
 
   await yaml.fill('- name: xem phim\n  say: [movie night]\n  then:\n    - { device: livingroom/light, on: true }\n    - { device: garage/heater, on: true }\n');
   await page.getByRole('button', { name: 'Kiểm tra' }).click();

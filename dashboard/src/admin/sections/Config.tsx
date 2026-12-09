@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
@@ -6,6 +6,7 @@ import { TextArea } from '@astryxdesign/core/TextArea';
 import { useToast } from '@astryxdesign/core/Toast';
 import { ApiError, api, errorText, post, time, useCommand, useLoad } from '../api';
 import type { ConfigCheck, ConfigName, ConfigText, ConfigVersion, Touch } from '../api';
+import { lineDiff, lineRange } from '../diff';
 import { Choice, Loading, Note, Rows, Title, useConfirm } from '../ui';
 
 const FILE: Record<ConfigName, string> = { scenes: 'scenes.yaml', rules: 'rules.yaml', devices: 'devices.yaml' };
@@ -37,6 +38,9 @@ function Editor({ name }: { name: ConfigName }) {
   /** null: the text in use, unchanged */
   const [draft, setDraft] = useState<string | null>(null);
   const [check, setCheck] = useState<{ text: string; r: ConfigCheck } | null>(null);
+  /** where the caret is: line and column, 1-based */
+  const [caret, setCaret] = useState<[number, number] | null>(null);
+  const box = useRef<HTMLDivElement>(null);
   const editable = name !== 'devices';
   const used = data?.[0];
   // the dry run of the text in use, so its scenes and rules show at once
@@ -66,7 +70,11 @@ function Editor({ name }: { name: ConfigName }) {
       reload();
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
-      if (status === 409) toast({ body: 'Bản này vừa được lưu ở nơi khác (tab khác?). Chép phần bạn sửa ra, rồi tải lại trang.', type: 'error' });
+      if (status === 409) {
+        // keeps the draft and loads what is in use now: "Thay đổi" then shows what saving again would overwrite
+        toast({ body: 'Bản đang dùng vừa được lưu ở nơi khác (tab khác?). Đã tải bản đó, phần bạn sửa vẫn giữ: xem "Thay đổi" rồi lưu lại.', type: 'error' });
+        reload();
+      }
       else if (status === 422) setCheck({ text, r: ((e as ApiError).body as { check: ConfigCheck }).check });
       else toast({ body: errorText(e), type: 'error' });
     }
@@ -83,6 +91,25 @@ function Editor({ name }: { name: ConfigName }) {
     reload();
   };
 
+  const area = () => box.current?.querySelector('textarea') ?? null;
+  const where = () => {
+    const ta = area();
+    if (!ta) return;
+    const before = ta.value.slice(0, ta.selectionStart);
+    setCaret([before.split('\n').length, ta.selectionStart - before.lastIndexOf('\n')]);
+  };
+  /** "Tới dòng N": selects that line and scrolls it into the editor's view */
+  const goTo = (n: number) => {
+    const ta = area();
+    if (!ta) return;
+    const [from, to] = lineRange(ta.value, n);
+    ta.focus();
+    ta.setSelectionRange(from, to);
+    ta.scrollTop = Math.max(0, (n - 4) * (parseFloat(getComputedStyle(ta).lineHeight) || 18));
+    where();
+  };
+  const changes = changed ? lineDiff(c.text, text) : [];
+
   return (
     <>
       {dialog}
@@ -93,7 +120,7 @@ function Editor({ name }: { name: ConfigName }) {
             ? `Đang dùng bản sửa trên trang (lưu ${time(c.ts!)}). File của repo (${c.file ?? 'chưa đặt'}) là bản gốc.`
             : `Đang dùng file của repo (${c.file ?? `chưa đặt ${name === 'scenes' ? 'SCENES_FILE' : 'RULES_FILE'}: trống`}). Lưu ở đây thì bản sửa được dùng thay nó.`}
       </Note>
-      <div className="admin-mono">
+      <div className="admin-mono" ref={box} onKeyUp={where} onMouseUp={where}>
         <TextArea label={FILE[name]} value={text} onChange={editable ? setDraft : undefined} isReadOnly={!editable} rows={16} width="100%" hasSpellCheck={false} />
       </div>
       {editable && (
@@ -103,10 +130,24 @@ function Editor({ name }: { name: ConfigName }) {
           <Button label="Lưu" variant="primary" isDisabled={!changed || !checked || checked.errors.length > 0} onClick={() => void save()} />
           {changed && <Button label="Bỏ thay đổi" variant="secondary" onClick={() => setDraft(null)} />}
           <Note>{!changed ? 'Sửa văn bản rồi bấm Kiểm tra.' : !checked ? 'Bấm Kiểm tra trước khi lưu.' : checked.errors.length ? 'Sửa các lỗi rồi kiểm tra lại.' : 'Không có lỗi: lưu được.'}</Note>
+          <Note>{`${text.split('\n').length} dòng${caret ? ` · con trỏ ở dòng ${caret[0]}, cột ${caret[1]}` : ''}`}</Note>
         </div>
       )}
-      {checked?.errors.map((x) => <Banner key={x.text} status="error" title={x.line ? `Dòng ${x.line}: ${x.text}` : x.text} />)}
+      {checked?.errors.map((x) => (
+        <Banner key={x.text} status="error" title={x.line ? `Dòng ${x.line}: ${x.text}` : x.text} {...(x.line && { endContent: <Button label={`Tới dòng ${x.line}`} size="sm" variant="secondary" onClick={() => goTo(x.line!)} /> })} />
+      ))}
       {checked?.warnings.map((x) => <Banner key={x} status="warning" title={x} />)}
+      {changes.length > 0 && (
+        <>
+          <Title>{`Thay đổi so với bản đang dùng (${changes.filter((x) => x.kind === 'add').length} thêm, ${changes.filter((x) => x.kind === 'del').length} bỏ)`}</Title>
+          <pre className="admin-pre admin-diff" aria-label="Các dòng thay đổi">
+            {changes.slice(0, 200).map((x, i) => (
+              <span key={i} className={x.kind === 'add' ? 'admin-diff-add' : 'admin-diff-del'}>{`${x.kind === 'add' ? '+' : '−'} ${String(x.line).padStart(3)}  ${x.text}\n`}</span>
+            ))}
+            {changes.length > 200 ? `… và ${changes.length - 200} dòng nữa\n` : ''}
+          </pre>
+        </>
+      )}
       {checked && (
         <>
           <Title>{name === 'scenes' ? 'Mỗi cảnh làm gì' : 'Mỗi luật làm gì'}</Title>
