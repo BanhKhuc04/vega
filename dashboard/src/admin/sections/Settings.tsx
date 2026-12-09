@@ -1,4 +1,3 @@
-import { useRef, useState } from 'react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -11,7 +10,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { api, errorText, put, useLoad } from '../api';
 import type { SettingRow, SettingsInfo } from '../api';
 import { OPTION, SETTING } from '../labels';
-import { Choice, Clock, Loading, Note, Problem, Rows, Title } from '../ui';
+import { Choice, Clock, Loading, Note, Problem, RestartBrain, Rows, Title, useDraft } from '../ui';
 
 const GROUPS: [string, string[]][] = [
   ['AI và chi phí', ['BUDGET_USD_DAY', 'TASK_MAX_USD']],
@@ -38,9 +37,11 @@ export default function Settings() {
     reload();
   };
   const by = new Map(data.settings.map((s) => [s.key, s]));
+  const waiting = data.settings.filter((s) => !s.live && JSON.stringify(s.running) !== JSON.stringify(s.value)).map((s) => SETTING[s.key]?.label ?? s.key);
   return (
     <>
       {error && <Problem error={error} />}
+      <RestartBrain waiting={waiting} />
       {data.warnings.map((w) => (
         <Problem key={w} error={`Lúc khởi động bỏ qua: ${w}`} />
       ))}
@@ -74,13 +75,7 @@ export default function Settings() {
 
 /** One setting: name, where its value comes from, whether it applies now, and its control. */
 function Line({ s, save }: { s: SettingRow; save: (key: string, value: unknown) => Promise<void> }) {
-  const [draft, setDraftState] = useState<unknown>(s.value);
-  // the click on Lưu runs before React re-renders with the value the field committed on blur: read it from here
-  const latest = useRef<unknown>(s.value);
-  const setDraft = (v: unknown) => {
-    latest.current = v;
-    setDraftState(v);
-  };
+  const [draft, setDraft, latest] = useDraft<unknown>(s.value);
   const meta = SETTING[s.key] ?? { label: s.key, hint: '' };
   const changed = JSON.stringify(draft) !== JSON.stringify(s.value);
   const [src, tone] = SOURCE[s.source];

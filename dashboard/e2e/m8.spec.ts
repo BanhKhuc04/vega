@@ -98,7 +98,7 @@ async function noSidewaysScroll(page: Page, hash: string): Promise<void> {
   expect(sw, `#${hash} scrolls sideways`).toBeLessThanOrEqual(iw);
 }
 
-test('0034 Admin: Today, devices (switch one), reminders (cancel one), commands, costs, access; no sideways scroll at 390 px', async ({ browser }) => {
+test('0034 Admin: Today, devices (switch one), reminders (cancel one), commands, costs, modules; no sideways scroll at 390 px', async ({ browser }) => {
   const page = await context(browser);
   const w = await watch(page);
   await forwardApi(page);
@@ -155,16 +155,19 @@ test('0034 Admin: Today, devices (switch one), reminders (cancel one), commands,
   await shot(page, 'admin/costs');
   // Ctrl+K: the command palette jumps to a section
   await page.keyboard.press('Control+k');
-  await page.getByRole('combobox', { name: 'Tìm mục hoặc thiết bị' }).fill('Quyền truy');
-  await expect(page.getByRole('option', { name: 'Mở Quyền truy cập' })).toBeVisible({ timeout: T(3000) });
+  await page.getByRole('combobox', { name: 'Tìm mục hoặc thiết bị' }).fill('Modu');
+  await expect(page.getByRole('option', { name: 'Mở Module' })).toBeVisible({ timeout: T(3000) });
   await shot(page, 'admin/palette');
-  await page.getByRole('option', { name: 'Mở Quyền truy cập' }).click();
-  await expect(page).toHaveURL(/#access$/, { timeout: T(3000) });
+  await page.getByRole('option', { name: 'Mở Module' }).click();
+  await expect(page).toHaveURL(/#modules$/, { timeout: T(3000) });
+  // what was Quyền truy cập (brief 0035 T2) is the Đang dùng part of Module; an old #access link lands there
   await expect(page.getByRole('main')).toContainText('Vị trí điện thoại', { timeout: T(3000) });
-  await shot(page, 'admin/access');
+  await page.goto('/admin.html#access');
+  await expect(page.getByRole('main')).toContainText('Đang dùng', { timeout: T(3000) });
+  await shot(page, 'admin/modules-in-use');
 
   await page.setViewportSize({ width: 390, height: 800 });
-  for (const hash of ['devices', 'commands', 'access', 'costs', 'today']) await noSidewaysScroll(page, hash);
+  for (const hash of ['devices', 'commands', 'modules', 'costs', 'today']) await noSidewaysScroll(page, hash);
   await shot(page, 'admin/today-phone');
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
@@ -299,6 +302,13 @@ test('0034 T5 Admin › Cài đặt: the budget applies at once, secrets only se
   await expect.poll(() => cfg.briefingAt, { timeout: T(3000) }).toBe('06:45');
   await page.getByRole('switch', { name: 'Tâm trạng mô phỏng' }).click();
   await expect.poll(() => cfg.mood, { timeout: T(3000) }).toBe(false);
+  // a setting the brain reads only at start: the page says so and offers the restart (brief 0035 T2)
+  const lang = page.locator('[data-setting="VEGA_LANG"]');
+  await lang.getByRole('button', { name: 'English' }).click();
+  await lang.getByRole('button', { name: 'Lưu' }).click();
+  await expect(page.getByText('Cần khởi động lại vega-brain: Ngôn ngữ VEGAS tự nói')).toBeVisible({ timeout: T(3000) });
+  await lang.getByRole('button', { name: 'Về brain.env' }).click();
+  await expect(page.getByText('Cần khởi động lại vega-brain', { exact: false })).toBeHidden({ timeout: T(3000) });
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'admin/settings');
 
