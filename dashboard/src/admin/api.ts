@@ -105,6 +105,8 @@ export interface Overview {
     backup: { ts: string; ok: boolean; offsite: boolean; bytes?: number; error?: string } | null;
     diskFreePct: number | null;
     watchAt?: number | null;
+    /** The Pi 3's own health from its heartbeat (contract v20); null fields when its watchdog is older. */
+    watch?: { tempC: number | null; memPct: number | null; throttled: number | null } | null;
     problems: { title: string; detail: string }[];
   } | null;
   presence: { home: boolean | null; device: string; updated: number } | null;

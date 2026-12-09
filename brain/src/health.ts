@@ -5,7 +5,7 @@
  */
 import { statfsSync } from 'node:fs';
 import { backupState, systemHealth, watchBeat } from '@vega/contract';
-import type { BackupState, SystemHealth } from '@vega/contract';
+import type { BackupState, SystemHealth, WatchBeat } from '@vega/contract';
 import type { SceneOut } from './bus';
 
 const MIN = 60_000;
@@ -18,6 +18,8 @@ const DISK_MIN_PCT = 10;
 const HEALTH_STALE = 5 * MIN;
 /** The Pi 3 watchdog beats every minute (brief 0014 P4). */
 const WATCH_STALE = 5 * MIN;
+/** `vcgencmd get_throttled` bits 0 (under-voltage now) and 16 (under-voltage since boot). */
+const UNDER_VOLTAGE = 0x1 | 0x10000;
 
 export interface Problem {
   key: string;
@@ -55,6 +57,8 @@ export class HealthWatch {
   private tempC: number | null = null;
   /** Time of the watchdog's last beat (its own `ts`: a retained beat can be old); null = no Pi 3 watchdog installed. */
   private watchAt: number | null = null;
+  /** The Pi 3's own health from that beat (v20); fields a v9 watchdog does not send stay undefined. */
+  private watchBeat: WatchBeat | null = null;
   private active = new Map<string, Problem>();
   private readonly startedAt: number;
 
@@ -90,7 +94,10 @@ export class HealthWatch {
   /** `vega/system/watch`: the Pi 3 watchdog is alive. */
   onWatch(payload: string): boolean {
     const r = watchBeat.safeParse(parse(payload));
-    if (r.success) this.watchAt = Date.parse(r.data.ts);
+    if (r.success) {
+      this.watchAt = Date.parse(r.data.ts);
+      this.watchBeat = r.data;
+    }
     return r.success;
   }
 
@@ -122,6 +129,8 @@ export class HealthWatch {
     if (disk !== null && disk < DISK_MIN_PCT) out.push({ key: 'disk', title: 'disk almost full', detail: `${disk}% free on the Pi's disk.` });
     if (this.hotSince !== null && now - this.hotSince >= HOT_FOR) out.push({ key: 'hot', title: 'Pi too hot', detail: `The Pi has been at ${Math.round(this.tempC ?? HOT_C)} °C for ${ago(now - this.hotSince)}. Check its fan and airflow.` });
     if (this.watchAt !== null && now - this.watchAt > WATCH_STALE) out.push({ key: 'watch', title: 'Pi 3 watchdog silent', detail: `No heartbeat from the Pi 3 for ${ago(now - this.watchAt)}: nothing would tell your phone if this Pi went down.` });
+    else if (this.watchBeat?.throttled !== undefined && this.watchBeat.throttled & UNDER_VOLTAGE)
+      out.push({ key: 'watch-power', title: 'Pi 3 under-voltage', detail: `The Pi 3 ${this.watchBeat.throttled & 1 ? 'is short of power now' : 'was short of power since it booted'} (throttled=0x${this.watchBeat.throttled.toString(16)}). Give it a 5 V / 2.5 A supply: on too little power it drops off Wi-Fi.` });
     const phoneErr = this.d.phoneError?.() ?? null;
     if (phoneErr) out.push({ key: 'phone', title: 'Telegram alerts failing', detail: `Telegram refused or did not answer (${phoneErr}).` });
     const maxMs = this.d.backupMaxH * 60 * MIN;
@@ -152,8 +161,17 @@ export class HealthWatch {
   }
 
   /** For the Console: the latest reports as they came, plus the problems. */
-  snapshot(): { services: SystemHealth['services'] | null; reportedAt: number | null; backup: BackupState | null; diskFreePct: number | null; watchAt: number | null; problems: Problem[] } {
-    return { services: this.health?.msg.services ?? null, reportedAt: this.health?.at ?? null, backup: this.backup, diskFreePct: this.d.diskFreePct(), watchAt: this.watchAt, problems: this.problems() };
+  snapshot(): { services: SystemHealth['services'] | null; reportedAt: number | null; backup: BackupState | null; diskFreePct: number | null; watchAt: number | null; watch: { tempC: number | null; memPct: number | null; throttled: number | null } | null; problems: Problem[] } {
+    const w = this.watchBeat;
+    return {
+      services: this.health?.msg.services ?? null,
+      reportedAt: this.health?.at ?? null,
+      backup: this.backup,
+      diskFreePct: this.d.diskFreePct(),
+      watchAt: this.watchAt,
+      watch: w && { tempC: w.temp_c ?? null, memPct: w.mem_pct ?? null, throttled: w.throttled ?? null },
+      problems: this.problems(),
+    };
   }
 
   /** One line for `/status`. */
