@@ -16,6 +16,8 @@ export interface CommandRow {
   answer: string;
   tools: string[];
   llmCalls: number;
+  /** From the command arriving to its answer, ms (brief 0035 T4); null for rows logged before it was measured. */
+  ms?: number | null;
 }
 export interface Reminder {
   id: number;
@@ -164,12 +166,14 @@ export class Store {
     `);
     // daily alarms: a database from before them gets the column here
     if (!(this.db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) this.db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
+    // processing time (brief 0035 T4): older rows keep null
+    if (!(this.db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'ms')) this.db.exec('ALTER TABLE commands ADD COLUMN ms INTEGER');
   }
 
   logCommand(r: CommandRow): void {
     this.db
-      .prepare('INSERT INTO commands (id, ts, day, text, origin, path, answer, tools, llm_calls) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(r.id, r.ts, dayOf(r.ts), r.text, r.origin, r.path, r.answer, JSON.stringify(r.tools), r.llmCalls);
+      .prepare('INSERT INTO commands (id, ts, day, text, origin, path, answer, tools, llm_calls, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(r.id, r.ts, dayOf(r.ts), r.text, r.origin, r.path, r.answer, JSON.stringify(r.tools), r.llmCalls, r.ms ?? null);
   }
 
   logUsage(r: UsageRow): void {
@@ -247,7 +251,7 @@ export class Store {
   }
 
   lastCommands(limit = 20): CommandRow[] {
-    const rows = this.db.prepare('SELECT id, ts, text, origin, path, answer, tools, llm_calls FROM commands ORDER BY ts DESC, rowid DESC LIMIT ?').all(limit) as (Omit<CommandRow, 'tools' | 'llmCalls'> & { tools: string; llm_calls: number })[];
+    const rows = this.db.prepare('SELECT id, ts, text, origin, path, answer, tools, llm_calls, ms FROM commands ORDER BY ts DESC, rowid DESC LIMIT ?').all(limit) as (Omit<CommandRow, 'tools' | 'llmCalls'> & { tools: string; llm_calls: number })[];
     return rows.map(({ tools, llm_calls, ...r }) => ({ ...r, tools: JSON.parse(tools) as string[], llmCalls: llm_calls }));
   }
 

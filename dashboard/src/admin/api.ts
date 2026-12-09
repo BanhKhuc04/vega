@@ -133,7 +133,7 @@ export interface MemoryItem { id: number; kind: string; level: 'normal' | 'priva
 export interface Habit { key: string; text: string; at: string; days: number }
 export interface Learned { learning: boolean; objects: { label: string; parent: string | null; photos: number; used: number }[] }
 export interface VisionSet { teach: Record<string, number>; test: Record<string, number>; unclear?: Record<string, number>; learned?: Learned | null }
-export interface CommandRow { id: string; ts: number; text: string; origin: string; path: string; answer: string; tools: string[]; llmCalls: number }
+export interface CommandRow { id: string; ts: number; text: string; origin: string; path: string; answer: string; tools: string[]; llmCalls: number; ms?: number | null }
 export interface Costs { budgetUsd: number; rows: { day: string; task: string; usd: number; calls: number }[]; providers?: { provider: string; usd: number; calls: number }[] }
 export interface DeviceDetail { key: string; room: string; id: string; roomName: string | null; name: string | null; kind: string | null; aliases: string[]; risk: string | null; online: boolean; updated: number; on?: boolean; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean; power?: boolean; mode?: string; targetC?: number; fanSpeed?: string; acProtocol?: string; soilPct?: number; watering?: boolean; tankEmpty?: boolean; locked?: boolean; lockout?: boolean; events: { ts: number; event: string; by: string | null; finger: number | null }[] }
 export interface CommandDetail extends CommandRow { usage: { ts: number; task: string; provider: string; model: string; tokensIn: number; tokensOut: number; usd: number }[] }
