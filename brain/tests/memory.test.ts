@@ -98,6 +98,25 @@ describe('Aliases', () => {
 });
 
 describe('Memory', () => {
+  it("edit (brief 0035 T5): an event keeps its 30 days, a fact made an event gets them, an event made a fact is kept", () => {
+    const day = 86_400_000;
+    const now = { t: Date.parse('2026-11-22T08:00:00Z') };
+    const m = new Memory(new Store(':memory:'), () => now.t);
+    m.remember('hôm nay tôi chạy bộ 5 km', 'vi');
+    m.remember('tôi thích đèn vàng', 'vi');
+    const [run, light] = m.all();
+    expect(run!.expires).toBe(now.t + 30 * day);
+    now.t += 10 * day;
+    m.edit(run!.id, 'hôm nay tôi chạy bộ 6 km', 'vi');
+    m.edit(light!.id, 'hôm nay tôi thay đèn vàng', 'vi');
+    expect(m.all().map((r) => [r.kind, r.expires])).toEqual([
+      ['event', Date.parse('2026-11-22T08:00:00Z') + 30 * day],
+      ['event', now.t + 30 * day],
+    ]);
+    m.edit(run!.id, 'tôi thích chạy bộ', 'vi');
+    expect(m.all().find((r) => r.id === run!.id)).toMatchObject({ kind: 'fact', expires: null });
+  });
+
   it('relevant: normal items only, sharing a word, at most 5', () => {
     const now = { t: Date.parse('2026-11-22T08:00:00Z') };
     const m = new Memory(new Store(':memory:'), () => now.t);
