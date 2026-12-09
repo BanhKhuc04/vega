@@ -40,6 +40,7 @@ export type ToolCall =
   // local commands only, offline: the time or date, and what VEGAS can do with what is set up
   | { name: 'clock'; args: { what: 'time' | 'date' } }
   | { name: 'help'; args: Record<string, never> }
+  | { name: 'admin_link'; args: Record<string, never> } // where the admin page is (brief 0037)
   | { name: 'web_search'; args: { query: string } }
   | { name: 'look'; args: { question?: string; live?: boolean } } // live: the Vision screen's live video (M7.1), local command only
   | { name: 'locate'; args: Record<string, never> } // the phone's position (M8), local command only: coordinates never reach an AI

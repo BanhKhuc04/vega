@@ -75,6 +75,8 @@ export interface Config {
   health: { on: boolean; backupMaxH: number };
   /** Bearer token of the Console API `/api/*` (M8). null = the API answers 503. */
   consoleToken: string | null;
+  /** The admin page's address (brief 0037), for "trang quản trị ở đâu"; null = not known, the answer gives the path. */
+  adminUrl: string | null;
   /** Telegram (brief 0033): the owner's chat with VEGAS and its alerts. null = off (TELEGRAM_BOT_TOKEN unset). */
   telegram: TelegramConfig | null;
   /** Home for the phone's location (M8): OwnTracks regions that mean home, and a circle (HOME_LAT/LON, else the weather coordinates). */
@@ -378,6 +380,7 @@ export function loadConfig(env: Env = process.env): Config {
     voiceHttp: env.VOICE_PORT ? { host: env.VOICE_HOST?.trim() || '127.0.0.1', port: num(env.VOICE_PORT, 8091) } : null,
     health: { on: env.HEALTH_WATCH === '1', backupMaxH: num(env.BACKUP_ALERT_H, 36, 1) },
     consoleToken: consoleToken(env, warnings),
+    adminUrl: /^https?:\/\/\S+$/.test(env.ADMIN_URL?.trim() ?? '') ? env.ADMIN_URL!.trim() : null,
     telegram: telegram(env, warnings),
     home: home(env, warnings),
     fingers: fingers(env, warnings),

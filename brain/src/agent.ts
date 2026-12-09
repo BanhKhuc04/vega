@@ -14,7 +14,7 @@ import type { Locator } from './locate';
 import { RateLimiter, reply } from './guard';
 import { LlmUnavailable, Reachability, costUsd, chat as httpChat } from './llm';
 import type { ChatMessage, ChatOptions, ChatRequest, ChatResponse } from './llm';
-import { clockText, helpText, routeLocal } from './local';
+import { adminText, clockText, helpText, routeLocal } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
@@ -886,6 +886,8 @@ export class Agent {
         return a ? { ok: true, text: a.cancelReminder(c.args.id, run.lang) } : off();
       case 'snooze':
         return a ? { ok: true, text: a.snooze(run.lang) } : off();
+      case 'admin_link':
+        return { ok: true, text: adminText(config.adminUrl, run.lang) };
       case 'clock':
         return { ok: true, text: clockText(c.args.what, this.now(), run.lang) };
       case 'help': {
