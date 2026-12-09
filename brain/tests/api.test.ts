@@ -14,6 +14,7 @@ import { simRegistry } from '../bench/registry';
 import { Settings } from '../src/settings';
 import { Ops } from '../src/ops';
 import { Modules } from '../src/modules';
+import { Memory } from '../src/memory';
 
 const TOKEN = 'console-token-0123456789';
 let server: Server | null = null;
@@ -242,6 +243,33 @@ describe('Console API', () => {
     expect((await call('/api/habits/hide', { method: 'POST', body: JSON.stringify({ key: '' }) })).status).toBe(400);
     expect((await call('/api/habits/hide', { method: 'POST', body: JSON.stringify({ key: list[0]!.key }) })).status).toBe(200);
     expect(await (await call('/api/habits')).json()).toEqual([]);
+  });
+
+  it('PUT /api/memory (brief 0035 T5): new wording with the same checks as remembering; the audit hides private text', async () => {
+    const { call, api, store } = await start();
+    const put = (body: object) => call('/api/memory', { method: 'PUT', body: JSON.stringify(body) });
+    expect((await put({ id: 1, text: 'tôi dậy lúc 7 giờ' })).status).toBe(503);
+    const memory = new Memory(store);
+    api.memory = memory;
+    memory.remember('tôi dậy lúc 6 giờ', 'vi');
+    memory.remember('tôi thích cà phê đen', 'vi', { secret: true });
+    const [wake, coffee] = memory.all();
+    expect((await put({ id: wake!.id, text: '   ' })).status).toBe(400);
+    expect((await put({ id: wake!.id, text: 'x'.repeat(301) })).status).toBe(400);
+    expect((await put({ id: 999, text: 'tôi dậy lúc 7 giờ' })).status).toBe(404);
+    // a password never gets in by an edit either
+    expect((await put({ id: wake!.id, text: 'mật khẩu wifi là abc' })).status).toBe(400);
+    const r = await put({ id: wake!.id, text: 'tôi dậy lúc 7 giờ' });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ id: wake!.id, text: 'tôi dậy lúc 7 giờ', level: 'normal' });
+    expect(memory.all().find((m) => m.id === wake!.id)!.text).toBe('tôi dậy lúc 7 giờ');
+    // a private item stays private, and its text stays out of the audit
+    expect(await (await put({ id: coffee!.id, text: 'tôi thích trà' })).json()).toMatchObject({ level: 'private' });
+    const audit = (await (await call('/api/audit')).json()) as { action: string; target: string; before: string; after: string }[];
+    expect(audit.filter((a) => a.action === 'memory.edit').map((a) => [a.target, a.before, a.after])).toEqual([
+      [`#${coffee!.id}`, '(riêng tư)', '(riêng tư)'],
+      [`#${wake!.id}`, 'tôi dậy lúc 6 giờ', 'tôi dậy lúc 7 giờ'],
+    ]);
   });
 
   it('M27: photos to teach and test, kept per set and label; a label cannot leave its folder', async () => {

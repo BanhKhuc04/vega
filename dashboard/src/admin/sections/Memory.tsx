@@ -1,12 +1,41 @@
 import { useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
-import { api, time, useAction, useCommand, useLoad } from '../api';
+import { api, errorText, put, time, useAction, useCommand, useLoad } from '../api';
+import { useToast } from '@astryxdesign/core/Toast';
 import type { Habit, MemoryItem, VisionSet } from '../api';
 import { DataTable, Detail, Dot, Empty, Facts, Loading, Note, Open, Problem, Rows, Title, useConfirm, useDetail } from '../ui';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Text } from '@astryxdesign/core/Text';
 import { Brain } from 'lucide-react';
+
+/** New wording for an item (brief 0035 T5): the brain checks it like a new "nhớ là …" (no passwords; names get an alias). */
+function Reword({ id, text, reload }: { id: number; text: string; reload: () => void }) {
+  const toast = useToast();
+  const [draft, setDraft] = useState(text);
+  const next = draft.trim();
+  const save = async () => {
+    try {
+      const r = await put<{ level: string }>('/api/memory', { id, text: next });
+      toast({ body: `Đã sửa mục #${id}${r.level === 'private' ? ' (riêng tư)' : ''}.` });
+    } catch (e) {
+      toast({ body: errorText(e), type: 'error' });
+    }
+    reload();
+  };
+  return (
+    <form
+      className="admin-row"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (next && next !== text && next.length <= 300) void save();
+      }}
+    >
+      <TextInput label="Sửa nội dung" value={draft} onChange={setDraft} width="min(100%, 420px)" />
+      <Button label="Lưu" type="submit" variant={next && next !== text ? 'primary' : 'secondary'} isDisabled={!next || next === text || next.length > 300} />
+    </form>
+  );
+}
 
 const KIND: Record<string, string> = { fact: 'sự thật', person: 'người', preference: 'sở thích', routine: 'thói quen', event: 'sự kiện', lesson: 'bài học' };
 
@@ -95,7 +124,7 @@ export default function Memory() {
                   />
                 </div>
               )}
-              <Note>Sửa nội dung: nói lại "nhớ là …" rồi quên mục cũ.</Note>
+              {!gone && <Reword key={`${m.id}:${m.text}`} id={m.id} text={m.text} reload={reload} />}
             </>
           );
         })()}
