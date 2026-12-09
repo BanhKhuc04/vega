@@ -178,7 +178,7 @@ describe('Console API', () => {
     const { call } = await start({ CONSOLE_TOKEN: TOKEN, ...secret, LLM_OPENAI_MODEL: 'gpt', LLM_OPENAI_PRICE_IN: '1', LLM_OPENAI_PRICE_OUT: '1', STT_USD_PER_HOUR: '0.04', AZURE_SPEECH_REGION: 'southeastasia', TTS_USD_PER_MCHARS: '0', GITHUB_REPOS: 'a/b', GOOGLE_CLIENT_ID: 'id' });
     const s = (await (await call('/api/settings')).json()) as { secrets: { key: string; set: boolean }[] };
     expect(s.secrets.filter((x) => x.set).map((x) => x.key)).toEqual(expect.arrayContaining(['LLM_OPENAI_API_KEY', 'STT_API_KEY', 'TAVILY_API_KEY', 'GITHUB_TOKEN', 'MQTT_PASS', 'TELEGRAM_BOT_TOKEN', 'AZURE_SPEECH_KEY', 'CONSOLE_TOKEN']));
-    for (const path of ['/api/overview', '/api/devices', '/api/settings', '/api/access', '/api/audit', '/api/modules', '/api/commands', '/api/costs', '/api/reminders', '/api/lists', '/api/home', '/api/memory', '/api/config/scenes', '/api/config/rules']) {
+    for (const path of ['/api/overview', '/api/devices', '/api/settings', '/api/access', '/api/audit', '/api/alerts', '/api/modules', '/api/commands', '/api/costs', '/api/reminders', '/api/lists', '/api/home', '/api/memory', '/api/config/scenes', '/api/config/rules']) {
       const text = await (await call(path)).text();
       for (const v of [...Object.values(secret), TOKEN]) expect(text, path).not.toContain(v);
     }
@@ -232,6 +232,13 @@ describe('Console API', () => {
     expect(h.plants).toMatchObject([{ key: 'balcony/plant', soilPct: 34, tankEmpty: true }]);
     expect(h).toMatchObject({ guests: false });
     expect(h.doors).toMatchObject([{ key: 'entry/door', locked: true, events: [{ ts: 2, by: 'finger', finger: 3, who: 'Mẹ' }, { ts: 1, by: 'button', who: null }] }]);
+  });
+
+  it('/api/alerts (brief 0035 T6): the Telegram alerts kept by the store', async () => {
+    const { call, store } = await start();
+    expect(await (await call('/api/alerts')).json()).toEqual([]);
+    store.logAlert(Date.now(), 'urgent', 'Pi 3 under-voltage', true);
+    expect(await (await call('/api/alerts')).json()).toMatchObject([{ level: 'urgent', label: 'Pi 3 under-voltage', ok: true }]);
   });
 
   it('/api/habits (M24): lists the habits; hiding one needs a key', async () => {

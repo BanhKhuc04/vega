@@ -122,7 +122,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const visitors = new Visitors();
   const tg = cfg.telegram ? new TelegramApi(cfg.telegram.token) : null;
   const chatId = cfg.telegram?.chatId ?? null;
-  const phone = tg && chatId !== null ? new PhonePush({ api: tg, chatId, atHome: () => presence.home, log, ...(cfg.camera.seesDoor && { photo: () => vision.camera.capture() }) }) : null;
+  const phone = tg && chatId !== null ? new PhonePush({ api: tg, chatId, atHome: () => presence.home, log, sent: (level, label, ok) => store.logAlert(now(), level, label, ok), ...(cfg.camera.seesDoor && { photo: () => vision.camera.capture() }) }) : null;
   assistant = new Assistant({
     bus,
     registry,

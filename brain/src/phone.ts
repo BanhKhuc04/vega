@@ -15,6 +15,8 @@ export interface PhoneDeps {
   log(msg: string): void;
   /** A camera photo of the door for a `door-alarm-` push (M21, CAMERA_SEES_DOOR=1); null when it cannot take one. */
   photo?: () => Promise<Uint8Array | null>;
+  /** After each push that went to Telegram: its level, title and whether it got through (brief 0035 T6 history). */
+  sent?: (level: PushLevel, label: string, ok: boolean) => void;
 }
 
 export type PushLevel = 'urgent' | 'normal' | 'low';
@@ -53,9 +55,9 @@ export class PhonePush {
       form.append('caption', text);
       form.append('disable_notification', String(silent));
       form.append('photo', new Blob([new Uint8Array(photo)], { type: 'image/jpeg' }), 'door.jpg');
-      return this.send('sendPhoto', form);
-    }
-    await this.send('sendMessage', { chat_id: this.d.chatId, text, disable_notification: silent });
+      await this.send('sendPhoto', form);
+    } else await this.send('sendMessage', { chat_id: this.d.chatId, text, disable_notification: silent });
+    this.d.sent?.(level, clip(label, 80), this.error === null);
   }
 
   /**

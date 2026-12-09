@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-09 |
-| **Trạng thái** | Chủ dự án yêu cầu (2026-12-09): "lên plan làm lần lượt". Làm theo thứ tự mục 3, mỗi việc một PR. T1: #80. T2: Hôm nay còn 6 thẻ (một thẻ "Hệ thống" thay backup, ổ đĩa, Pi 3) và xu hướng; Quyền truy cập thành phần "Đang dùng" của Module, `#access` mở Module; `RestartBrain` và `useDraft` dùng chung cho Cài đặt và Module |
+| **Trạng thái** | Chủ dự án yêu cầu (2026-12-09): "lên plan làm lần lượt". Làm theo thứ tự mục 3, mỗi việc một PR. T1: #80. T2: Hôm nay còn 6 thẻ (một thẻ "Hệ thống" thay backup, ổ đĩa, Pi 3) và xu hướng; Quyền truy cập thành phần "Đang dùng" của Module, `#access` mở Module; `RestartBrain` và `useDraft` dùng chung cho Cài đặt và Module (#81). T3: #82. T4: #83 (lệnh cũ không có `ms`, hiện "—"). T5: #84 (chữ mới qua cùng kiểm tra như "nhớ là …"; mục riêng tư giữ riêng tư, Nhật ký ghi "(riêng tư)" thay nội dung). T6: #85 (chỉ ghi cảnh báo thật sự gửi đi; cảnh báo thường bị giữ lại khi ở nhà thì không có). Xong cả sáu |
 | **Dựa trên** | 0034 (trang Admin), 0014 (watchdog Pi 3), 0033 (Telegram), sự cố Pi 3 thiếu điện ngày 2026-12-09 |
 | **Sửa** | 0034 mục 3: bỏ mục "Quyền truy cập" (gộp vào Module); "Hôm nay" chỉ còn tóm tắt |
 

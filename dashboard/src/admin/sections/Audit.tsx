@@ -2,7 +2,7 @@ import { History } from 'lucide-react';
 import { api, time, useLoad } from '../api';
 import type { AuditRow } from '../api';
 import { MODULE, OPTION, SETTING } from '../labels';
-import { DataTable, Empty, Loading, Note, Problem } from '../ui';
+import { DataTable, Empty, Loading, Note, Problem, Title } from '../ui';
 
 const ACTION: Record<string, string> = { setting: 'Đổi cài đặt', 'setting.reset': 'Về brain.env', 'config.save': 'Lưu', 'config.restore': 'Khôi phục', 'reminder.move': 'Dời lời nhắc', restart: 'Khởi động lại', 'restart.result': 'Kết quả khởi động lại', module: 'Bật/tắt module', 'module.config': 'Cấu hình module', 'memory.edit': 'Sửa mục nhớ' };
 const DONE: Record<string, string> = { asked: 'đã hỏi ops.sh', sent: 'đã gửi (không chờ trả lời)', ok: 'xong', too_soon: 'quá sớm', stale: 'quá trễ', failed: 'lỗi', unknown_service: 'tên lạ' };
@@ -19,7 +19,13 @@ function value(r: AuditRow, v: string | null): string {
 export default function Audit() {
   const { data, error } = useLoad(() => api<AuditRow[]>('/api/audit?limit=1000'), 30_000);
   if (!data) return <Loading error={error} />;
-  if (!data.length) return <Empty title="Chưa có thay đổi nào" hint="Đổi cài đặt, bật tắt module, lưu cảnh hay luật, dời lời nhắc, sửa mục nhớ trên trang này đều được ghi ở đây." icon={History} />;
+  if (!data.length)
+    return (
+      <>
+        <Empty title="Chưa có thay đổi nào" hint="Đổi cài đặt, bật tắt module, lưu cảnh hay luật, dời lời nhắc, sửa mục nhớ trên trang này đều được ghi ở đây." icon={History} />
+        <Alerts />
+      </>
+    );
   const target = (r: AuditRow) => SETTING[r.target]?.label ?? (r.action === 'module' ? MODULE[r.target]?.label : undefined) ?? FILE[r.target] ?? r.target;
   return (
     <>
@@ -38,6 +44,37 @@ export default function Audit() {
         ]}
       />
       <Note>Giữ 1000 thay đổi gần nhất, có trong backup. Lệnh gửi từ trang (bật/tắt, tưới, huỷ nhắc) nằm ở mục Lệnh.</Note>
+      <Alerts />
+    </>
+  );
+}
+
+interface AlertRow { ts: number; level: string; label: string; ok: boolean }
+const LEVEL: Record<string, string> = { urgent: 'Khẩn (có chuông)', normal: 'Thường', low: 'Nhẹ' };
+
+/** Cảnh báo đã gửi (brief 0035 T6): what went to Telegram in the last 30 days, title only. */
+function Alerts() {
+  const { data, error } = useLoad(() => api<AlertRow[]>('/api/alerts'), 60_000);
+  return (
+    <>
+      <Title>Cảnh báo đã gửi</Title>
+      {!data ? (
+        <Loading error={error} />
+      ) : (
+        <DataTable
+          label="Cảnh báo đã gửi"
+          idKey="key"
+          data={data.map((a, i) => ({ ...a, key: `${a.ts}-${i}` }))}
+          empty="Chưa gửi cảnh báo nào qua Telegram trong 30 ngày qua."
+          columns={[
+            { key: 'ts', header: 'Lúc', sortable: true, renderCell: (a) => time(a.ts) },
+            { key: 'level', header: 'Mức', sortable: true, renderCell: (a) => LEVEL[a.level] ?? a.level },
+            { key: 'label', header: 'Cảnh báo', renderCell: (a) => <span className="admin-wrap">{a.label}</span> },
+            { key: 'ok', header: 'Kết quả', sortable: true, renderCell: (a) => (a.ok ? 'đã tới' : 'lỗi gửi') },
+          ]}
+        />
+      )}
+      <Note>Chỉ ghi tiêu đề và mức, không ghi nội dung. Giữ 30 ngày. Ở nhà, cảnh báo thường chỉ hiện trên màn nên không có ở đây.</Note>
     </>
   );
 }

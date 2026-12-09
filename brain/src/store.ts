@@ -162,6 +162,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS list_items (id INTEGER PRIMARY KEY AUTOINCREMENT, list TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS config_files (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, text TEXT, ts INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, ts INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS alerts (ts INTEGER NOT NULL, level TEXT NOT NULL, label TEXT NOT NULL, ok INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS admin_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, before TEXT, after TEXT);
     `);
     // daily alarms: a database from before them gets the column here
@@ -544,6 +545,15 @@ export class Store {
     this.db.prepare('INSERT INTO admin_audit (ts, action, target, before, after) VALUES (?, ?, ?, ?, ?)').run(ts, action, target, before, after);
     this.db.prepare('DELETE FROM admin_audit WHERE id <= (SELECT id FROM admin_audit ORDER BY id DESC LIMIT 1 OFFSET 1000)').run();
   }
+  /** One Telegram alert (brief 0035 T6): level and title only, never the message; kept 30 days. */
+  logAlert(ts: number, level: string, label: string, ok: boolean): void {
+    this.db.prepare('INSERT INTO alerts (ts, level, label, ok) VALUES (?, ?, ?, ?)').run(ts, level, label, ok ? 1 : 0);
+    this.db.prepare('DELETE FROM alerts WHERE ts < ?').run(ts - 30 * 86_400_000);
+  }
+  alerts(limit = 500): { ts: number; level: string; label: string; ok: boolean }[] {
+    return (this.db.prepare('SELECT ts, level, label, ok FROM alerts ORDER BY ts DESC, rowid DESC LIMIT ?').all(limit) as { ts: number; level: string; label: string; ok: number }[]).map((r) => ({ ...r, ok: r.ok === 1 }));
+  }
+
   auditLog(limit = 1000): AuditRow[] {
     return this.db.prepare('SELECT id, ts, action, target, before, after FROM admin_audit ORDER BY id DESC LIMIT ?').all(limit) as unknown as AuditRow[];
   }
