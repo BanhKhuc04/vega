@@ -139,7 +139,10 @@ export class Memory {
     if (!row) return { ok: false, text: L(lang, `Không có mục #${id}.`, `No item #${id}.`) };
     const level = levelOf(text, { secret: row.level === 'private' });
     if (level === 'refuse') return { ok: false, text: L(lang, 'Mình không nhớ mật khẩu, mã OTP, số thẻ, số tài khoản hay số giấy tờ.', 'I do not keep passwords, one-time codes, card, account or ID numbers.') };
-    const set = { text, kind: kindOf(text), level, ...this.named(text) };
+    const kind = kindOf(text);
+    // an event is forgotten after 30 days: an edited one keeps its date, one that becomes an event starts its 30 days now
+    const expires = kind !== 'event' || row.pinned ? null : row.kind === 'event' ? row.expires : this.now() + EVENT_DAYS * DAY;
+    const set = { text, kind, level, expires, ...this.named(text) };
     this.store.editMemory(id, set);
     return { ok: true, text: L(lang, `Đã sửa #${id}.`, `Edited #${id}.`), row: { ...row, ...set } };
   }
