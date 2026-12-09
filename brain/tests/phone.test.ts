@@ -30,6 +30,15 @@ describe('levelOf', () => {
 });
 
 describe('PhonePush (Telegram, brief 0033)', () => {
+  it('brief 0035 T6: each push that goes out is reported with its level, title and outcome; one held back at home is not', async () => {
+    const tg = fakeTelegram();
+    const got: [string, string, boolean][] = [];
+    const p = new PhonePush({ api: tg.api, chatId: OWNER, atHome: () => true, log: () => {}, sent: (l, label, ok) => got.push([l, label, ok]) });
+    await p.push(health, 'Health: Pi too hot');
+    await p.push(ciFail, 'CI: build failed'); // normal, at home: stays on the screen
+    expect(got).toEqual([['urgent', 'Health: Pi too hot', true]]);
+  });
+
   it('urgent: rings (no disable_notification), even when home; only the title and the short error', async () => {
     const x = phone(true);
     await x.p.push(health, 'Health: Pi too hot');

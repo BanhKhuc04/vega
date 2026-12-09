@@ -8,6 +8,20 @@ import { makeAgent } from './harness';
 const owner = (text: string, id: string) => ({ id, text, origin: 'owner' as const });
 
 describe('Store', () => {
+  it('Telegram alerts (brief 0035 T6): newest first, older than 30 days dropped', () => {
+    const s = new Store(':memory:');
+    const day = 86_400_000;
+    s.logAlert(1_000 * day, 'urgent', 'Pi 3 under-voltage', true);
+    s.logAlert(1_020 * day, 'normal', 'CI: build failed', false);
+    expect(s.alerts().map((a) => a.label)).toEqual(['CI: build failed', 'Pi 3 under-voltage']);
+    s.logAlert(1_031 * day, 'low', 'Morning briefing', true);
+    expect(s.alerts()).toEqual([
+      { ts: 1_031 * day, level: 'low', label: 'Morning briefing', ok: true },
+      { ts: 1_020 * day, level: 'normal', label: 'CI: build failed', ok: false },
+    ]);
+    s.close();
+  });
+
   it('keeps commands and LLM usage on disk, sums cost per local day', () => {
     const dir = mkdtempSync(join(tmpdir(), 'vega-brain-'));
     const path = join(dir, 'brain.db');

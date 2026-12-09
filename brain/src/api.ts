@@ -345,6 +345,9 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         if (!r.ok) return json(res, 400, { error: r.error });
         json(res, 200, moduleRows(d).find((m) => m.id === b.id));
       });
+    case 'GET /api/alerts':
+      // Telegram alerts of the last 30 days (brief 0035 T6)
+      return json(res, 200, d.store.alerts());
     case 'GET /api/audit': {
       const limit = intParam(url.searchParams, 'limit', 200, 1, 1000);
       if (limit === null) return json(res, 400, { error: 'limit must be 1-1000' });
