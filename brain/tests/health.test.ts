@@ -172,6 +172,25 @@ describe('HealthWatch: the Pi 3 watchdog and phone alerts (M10)', () => {
     expect(watch().w.onWatch('{"v":1}')).toBe(false);
   });
 
+  it("the Pi 3's own health (v20): under-voltage since boot is one Alert; a v9 beat has none of it", () => {
+    const h = watch();
+    fine(h);
+    expect(h.w.onWatch(beat(h.now()))).toBe(true);
+    expect(h.w.snapshot().watch).toEqual({ tempC: null, memPct: null, throttled: null });
+    h.w.onWatch(JSON.stringify({ v: 1, ts: new Date(h.now()).toISOString(), throttled: 0x50000, temp_c: 42.9, mem_pct: 31 }));
+    h.w.check();
+    h.w.check();
+    expect(h.alerts.map((a) => a.title)).toEqual(['Pi 3 under-voltage']);
+    expect(h.w.problems()[0]!.detail).toContain('since it booted');
+    expect(h.w.snapshot().watch).toEqual({ tempC: 42.9, memPct: 31, throttled: 0x50000 });
+    // throttling alone (bit 18) is not under-voltage
+    h.w.onWatch(JSON.stringify({ v: 1, ts: new Date(h.now()).toISOString(), throttled: 0x40000 }));
+    expect(h.w.problems()).toEqual([]);
+    h.w.onWatch(JSON.stringify({ v: 1, ts: new Date(h.now()).toISOString(), throttled: 1 }));
+    expect(h.w.problems()[0]!.detail).toContain('short of power now');
+    expect(h.w.onWatch(JSON.stringify({ v: 1, ts: new Date(h.now()).toISOString(), mem_pct: 140 }))).toBe(false);
+  });
+
   it('phone alerts failing: one Alert, listed in /status', () => {
     let err: string | null = 'HTTP 401';
     const h = watch({ phoneError: () => err });

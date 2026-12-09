@@ -151,8 +151,18 @@ export type BackupState = z.infer<typeof backupState>;
 export const presenceState = z.object({ v, ts, state: z.enum(['home', 'away']) });
 export type PresenceState = z.infer<typeof presenceState>;
 
-/** `vega/system/watch` (v9, retained): heartbeat of the Pi 3 watchdog, every minute (brief 0014 P4). */
-export const watchBeat = z.object({ v, ts });
+/**
+ * `vega/system/watch` (v9, retained): heartbeat of the Pi 3 watchdog, every minute (brief 0014 P4). v20 (brief 0035 T1):
+ * the Pi 3's own health, each optional: `throttled` is `vcgencmd get_throttled` as a number (bit 0 under-voltage now,
+ * bit 16 under-voltage since boot), `temp_c` the SoC temperature, `mem_pct` the memory in use.
+ */
+export const watchBeat = z.object({
+  v,
+  ts,
+  throttled: z.number().int().min(0).max(0xfffff).optional(),
+  temp_c: z.number().min(-40).max(150).optional(),
+  mem_pct: z.number().min(0).max(100).optional(),
+});
 export type WatchBeat = z.infer<typeof watchBeat>;
 
 /** `vega/system/pc_power` (v11, not retained): the brain asks pc-agent to lock, sleep or shut down the PC, after the owner confirmed (M14). */

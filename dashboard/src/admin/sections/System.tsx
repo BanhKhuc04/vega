@@ -16,6 +16,26 @@ const AFTER: Record<string, string> = {
 };
 const OPS_ERROR: Record<string, string> = { unknown_service: 'tên không có trong danh sách', stale: 'lệnh tới quá trễ', too_soon: 'vừa khởi động lại dưới 60 giây trước', failed: 'docker báo lỗi' };
 
+/** The Pi 3: when its watchdog last beat and, from contract v20, its temperature, memory and power (brief 0035 T1). */
+function Pi3({ h, now }: { h: SystemInfo['health']; now: number }) {
+  const w = h?.watch;
+  const t = w?.throttled ?? null;
+  // vcgencmd get_throttled: bit 0 under-voltage now, bit 16 since boot
+  const power = t === null ? null : t & 1 ? 'đang thiếu điện' : t & 0x10000 ? 'đã thiếu điện từ lúc khởi động' : 'đủ điện';
+  const parts = [w?.tempC != null && `${Math.round(w.tempC)} °C`, w?.memPct != null && `RAM ${w.memPct}%`, power].filter(Boolean);
+  const silent = h?.watchAt != null && now - h.watchAt > 300_000;
+  return (
+    <Stat
+      label="Pi 3"
+      icon={HeartPulse}
+      value={h?.watchAt != null ? ago(h.watchAt, now) : '—'}
+      sub={h?.watchAt == null ? 'watchdog chưa cài' : parts.length ? `nhịp tim · ${parts.join(' · ')}` : 'nhịp tim gần nhất'}
+      tone={h?.watchAt == null ? 'neutral' : silent ? 'error' : power && power !== 'đủ điện' ? 'warning' : 'success'}
+      {...(w?.memPct != null && { bar: { value: w.memPct, max: 100 } })}
+    />
+  );
+}
+
 /** Hệ thống: the Pi 4, its containers (restart one through ops.sh), the Pi 3 watchdog, backup, the ESP boards (brief 0034 S5). */
 export default function System() {
   const { data: s, error, reload } = useLoad(() => api<SystemInfo>('/api/system'), 15_000);
@@ -49,7 +69,7 @@ export default function System() {
         <Stat label="Pi 4" icon={Thermometer} value={p?.tempC != null ? `${Math.round(p.tempC)} °C` : '—'} sub={p ? `CPU ${p.cpuPct ?? '—'}% · RAM ${p.memPct ?? '—'}%` : 'chưa có số đo'} tone={p?.tempC != null && p.tempC >= 75 ? 'warning' : undefined} {...(p?.memPct != null && { bar: { value: p.memPct, max: 100 } })} />
         <Stat label="Thời gian chạy" icon={Cpu} value={p?.uptimeS != null ? `${Math.floor(p.uptimeS / 86400)} ngày ${Math.floor((p.uptimeS % 86400) / 3600)} giờ` : '—'} sub="từ lần khởi động Pi gần nhất" />
         <Stat label="Ổ đĩa" icon={HardDrive} value={h?.diskFreePct != null ? `${Math.round(h.diskFreePct)}%` : '—'} sub="còn trống" tone={h?.diskFreePct != null && h.diskFreePct < 10 ? 'error' : undefined} {...(h?.diskFreePct != null && { bar: { value: 100 - h.diskFreePct, max: 100 } })} />
-        <Stat label="Pi 3 watchdog" icon={HeartPulse} value={h?.watchAt != null ? ago(h.watchAt, s.now) : '—'} sub={h?.watchAt != null ? 'nhịp tim gần nhất' : 'chưa cài'} tone={h?.watchAt == null ? 'neutral' : s.now - h.watchAt > 300_000 ? 'error' : 'success'} />
+        <Pi3 h={h} now={s.now} />
         <Stat label="Backup" icon={DatabaseBackup} value={!h ? 'không ở máy này' : !b ? 'chưa có' : b.ok ? ago(Date.parse(b.ts), s.now) : 'lỗi'} sub={b ? (b.ok ? (b.offsite ? 'có cả bản ngoài Pi' : 'chỉ trên Pi') : (b.error ?? '')) : ''} tone={!h ? 'neutral' : !b || !b.ok || !b.offsite ? 'warning' : 'success'} />
         <Stat label="Trợ giúp ops.sh" icon={Wrench} value={s.ops.ready ? 'sẵn sàng' : 'chưa chạy'} sub="khởi động lại container thay bộ não" tone={s.ops.ready ? 'success' : 'warning'} />
       </Stats>

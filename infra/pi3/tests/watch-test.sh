@@ -32,13 +32,19 @@ while [ $# -gt 0 ]; do
 done
 printf '%s\n' "${line//$'\n'/ | }" >>"$FAKE/pushes"
 EOF
+cat >"$W/bin/vcgencmd" <<'EOF'
+#!/usr/bin/env bash
+echo "throttled=0x50000"
+EOF
 chmod +x "$W/bin/"*
+echo 42937 >"$W/thermal"
+printf 'MemTotal:         926000 kB\nMemFree:          400000 kB\nMemAvailable:     640000 kB\n' >"$W/meminfo"
 
 T0=$(date -d '2026-11-22T10:00:00Z' +%s)
 now=$T0
 report() { printf '{"v":1,"ts":"%s","services":[]}' "$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ)" >"$W/health"; }
 run() {
-  FAKE="$W" PATH="$W/bin:$PATH" PI4_HOST=vega MQTT_PASS=p TELEGRAM_BOT_TOKEN=123:tok_test TELEGRAM_CHAT_ID=4242 STATE_DIR="$W/state" NOW="$now" MQTT_TIMEOUT_S=3 \
+  FAKE="$W" PATH="$W/bin:$PATH" PI4_HOST=vega MQTT_PASS=p TELEGRAM_BOT_TOKEN=123:tok_test TELEGRAM_CHAT_ID=4242 STATE_DIR="$W/state" NOW="$now" MQTT_TIMEOUT_S=3 THERMAL_FILE="$W/thermal" MEMINFO_FILE="$W/meminfo" \
     bash "$ROOT/infra/pi3/vega-watch.sh" >/dev/null 2>&1
   now=$((now + 60))
 }
@@ -53,6 +59,8 @@ report "$now"
 run
 [ "$(pushes)" = 0 ] || fail "pushed while the Pi 4 is fine"
 grep -q '"ts":"2026-11-22T10:00:00Z"' "$W/beats" || fail "no heartbeat"
+# this Pi's own health (v20): 0x50000 = 327680, 42.937 °C, (926000 - 640000) / 926000 = 30 %
+grep -q '"throttled":327680,"temp_c":42.9,"mem_pct":30}' "$W/beats" || fail "no own health in the heartbeat: $(head -n1 "$W/beats")"
 
 # report stops: 1-2 misses then back = nothing; a report 2 minutes old is still fine
 run

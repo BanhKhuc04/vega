@@ -32,8 +32,14 @@ ts="$(printf '%s' "$msg" | sed -n 's/.*"ts":"\([^"]*\)".*/\1/p')"
 ok=0
 if [ -n "$ts" ] && t="$(date -d "$ts" +%s 2>/dev/null)" && [ $((NOW - t)) -le "$STALE_S" ]; then ok=1; fi
 
-# 2. heartbeat for the Pi 4 (fails quietly while the Pi 4 is down)
-timeout "$MQTT_TIMEOUT_S" mosquitto_pub "${mqtt[@]}" -r -t vega/system/watch -m "{\"v\":1,\"ts\":\"$(date -u -d "@$NOW" +%Y-%m-%dT%H:%M:%SZ)\"}" 2>/dev/null || true
+# 2. heartbeat for the Pi 4 (fails quietly while the Pi 4 is down), with this Pi's own health where it can tell (contract
+# v20): under-voltage drops a Pi 3 off Wi-Fi, so the Pi 4 should see it coming
+own=""
+if t="$(vcgencmd get_throttled 2>/dev/null)" && [[ "$t" =~ ^throttled=0x([0-9a-fA-F]+)$ ]]; then own+=",\"throttled\":$((16#${BASH_REMATCH[1]}))"; fi
+if c="$(cat "${THERMAL_FILE:-/sys/class/thermal/thermal_zone0/temp}" 2>/dev/null)" && [[ "$c" =~ ^[0-9]+$ ]]; then own+=",\"temp_c\":$(awk -v c="$c" 'BEGIN { printf "%.1f", c / 1000 }')"; fi
+m="$(awk '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 } END { if (t > 0) printf "%d", (t - a) * 100 / t }' "${MEMINFO_FILE:-/proc/meminfo}" 2>/dev/null)"
+[[ "$m" =~ ^[0-9]+$ ]] && own+=",\"mem_pct\":$m"
+timeout "$MQTT_TIMEOUT_S" mosquitto_pub "${mqtt[@]}" -r -t vega/system/watch -m "{\"v\":1,\"ts\":\"$(date -u -d "@$NOW" +%Y-%m-%dT%H:%M:%SZ)\"$own}" 2>/dev/null || true
 
 # 3. count failures, push once when the Pi 4 goes and once when it comes back
 fails="$(cat "$STATE_DIR/fails" 2>/dev/null || echo 0)"

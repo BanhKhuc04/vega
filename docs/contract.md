@@ -36,8 +36,10 @@ disagree, the code wins and this page is a bug.
   Additive.
 - Revision **19** (brief 0034) = new topics `vega/system/ops` (brain → `infra/pi/ops.sh`), `vega/system/ops/result` and
   `vega/system/ops/state`: restart one container of a fixed list from the admin page. Additive.
+- Revision **20** (brief 0035) = `vega/system/watch` gains the optional `throttled`, `temp_c`, `mem_pct`: the Pi 3's own
+  health (under-voltage, temperature, memory). Additive: a beat with only `{v, ts}` stays valid.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 19` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 20` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
@@ -72,7 +74,7 @@ disagree, the code wins and this page is a bug.
 | `vega/system/health` | `infra/pi/health.sh` → brain (v8), every minute | yes | `systemHealth`: `{v, ts, services: [{name, state, health, restarts}]}` |
 | `vega/system/backup` | `infra/pi/backup.sh` → brain (v8), each run | yes | `backupState`: `{v, ts, ok, bytes?, offsite, error?}` |
 | `vega/system/presence` | brain → all (v8; M16: from OwnTracks, the Pi 3 BLE scanner `vega/home/ble/state` and room sensors, brief 0022) | yes | `presenceState`: `{v, ts, state: "home" \| "away"}` |
-| `vega/system/watch` | `infra/pi3/vega-watch.sh` on the Pi 3 → brain (v9), every minute | yes | `watchBeat`: `{v, ts}` |
+| `vega/system/watch` | `infra/pi3/vega-watch.sh` on the Pi 3 → brain (v9), every minute | yes | `watchBeat`: `{v, ts}`, v20 + optional `throttled`, `temp_c`, `mem_pct` |
 | `vega/system/pc_power` | brain → pc-agent (v11), only after the owner confirmed | **no** | `pcPower`: `{v, ts, action: "lock" \| "sleep" \| "shutdown"}`. pc-agent drops a retained message, one whose `ts` is more than 30 s off, and runs it only on Windows. Only the `brain` user can write it (ACL) |
 | `vega/system/pc_open` | brain → pc-agent (v16, brief 0031), only on a direct command from the owner | **no** | `pcOpen`: exactly one of `{v, ts, app}` (`app` ∈ `PC_APPS`: a name, never a path), `{v, ts, url}` (https, no user or password, ≤ 500), `{v, ts, key}` (`key` ∈ `play_pause next prev vol_up vol_down mute`). pc-agent checks all of it again, drops a retained or stale (30 s) message, and runs it only on Windows. Only the `brain` user can write it (ACL). v17: optional `id` (`[\w.-]{1,64}`) |
 | `vega/system/pc_open/result` | pc-agent on Windows → brain (v17), for an order with an `id` | **no** | `pcOpenResult`: `{v, ts, id, ok, error?}`, `error` ∈ `not_installed failed stale invalid` (a fixed word, never text from the PC). The brain waits 3 s for it, then says the PC did not answer. Only the `agent` user writes it (ACL) |
