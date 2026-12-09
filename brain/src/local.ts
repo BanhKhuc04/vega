@@ -47,6 +47,9 @@ const CANCEL_REMINDER = ['huy loi nhac', 'xoa loi nhac', 'huy nhac nho', 'xoa nh
 /** The time and date, answered offline. "bây giờ" and "is it" are filler phrases, already gone. */
 const DATE = ['hom nay la ngay bao nhieu', 'hom nay ngay bao nhieu', 'hom nay la thu may', 'hom nay la ngay may', 'hom nay thu may', 'hom nay ngay may', 'ngay bao nhieu', 'today s date', 'todays date', 'what day', 'what date', 'the date', 'thu may', 'ngay may'];
 const TIME = ['may gio roi', 'what time', 'the time', 'may gio'];
+/** The admin page (brief 0037): "làm sao để tôi mở admin", "trang quản trị ở đâu". */
+const ADMIN = ['dia chi trang quan tri', 'trang quan tri o dau', 'mo trang quan tri', 'vao trang quan tri', 'trang quan tri', 'dia chi admin', 'admin o dau', 'mo admin', 'vao admin', 'trang admin', 'open the admin page', 'open admin', 'admin page', 'admin'];
+const HOW = ['lam sao de', 'lam the nao de', 'lam sao', 'cach', 'how do i', 'how to', 'where is', 'where s'];
 /** Words that may trail a question that only reads ("có mail gì mới không"); never taken next to a device command. */
 /** The plant waterer (brief 0025): "độ ẩm đất" before the room humidity. */
 const PLANT_ASK = ['cay co can tuoi khong', 'cay can tuoi khong', 'can tuoi cay khong', 'dat co kho khong', 'dat kho chua', 'do am dat', 'does the plant need water', 'is the soil dry', 'soil moisture'];
@@ -248,6 +251,13 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
     let understood = false;
     let info = false; // only read something: trailing question words may go
 
+    // where the admin page is (brief 0037), before devices: "mở admin" is not a device called "admin"
+    if (c.take(ADMIN)) {
+      c.take(HOW);
+      calls.push({ name: 'admin_link', args: {} });
+      understood = info = true;
+    }
+
     const acName = c.take(acKeys);
     if (acName) {
       const roomPhrase = c.take(roomKeys);
@@ -410,6 +420,13 @@ const WEEKDAY_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Fri
 const MONTH_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** "Bây giờ là 14:05." / "Hôm nay là thứ Năm, 19/11/2026.", from the brain's own clock (local time). */
+/** Where the admin page is (brief 0037): its address when the Pi gave ADMIN_URL, else the path on the screen's own server. */
+export function adminText(url: string | null, lang: Lang): string {
+  return url
+    ? L(lang, `Trang quản trị: ${url} (mở từ máy có Tailscale).`, `The admin page: ${url} (from a device on Tailscale).`)
+    : L(lang, 'Trang quản trị ở /admin.html, cùng địa chỉ với màn VEGAS.', 'The admin page is at /admin.html, on the same address as the VEGAS screen.');
+}
+
 export function clockText(what: 'time' | 'date', now: number, lang: Lang): string {
   const d = new Date(now);
   if (what === 'time') {
@@ -430,6 +447,7 @@ const HELP: [keyof HelpFeatures | null, string, string][] = [
   [null, 'danh sách mua sắm và việc cần làm ("thêm sữa vào danh sách mua", "việc cần làm", "xong việc 2")', 'a shopping list and a to-do list ("add milk to the shopping list", "my to-do list", "done task 2")'],
   [null, 'quy đổi đơn vị và tiền ("5 km bằng bao nhiêu dặm", "100 đô sang tiền Việt")', 'convert units and money ("5 km to miles", "100 USD to VND")'],
   [null, 'trạng thái hệ thống ("/status")', 'system status ("/status")'],
+  [null, 'địa chỉ trang quản trị ("trang quản trị ở đâu")', 'where the admin page is ("open admin")'],
   ['assistant', 'nhắc việc ("nhắc tôi 3 giờ chiều gọi mẹ"), hẹn giờ ("hẹn giờ 10 phút"), báo thức ("báo thức 6 giờ sáng mỗi ngày")', 'reminders ("remind me at 5pm to call mom"), timers ("set a timer for 10 minutes"), alarms ("alarm 6am daily")'],
   ['assistant', 'tóm tắt ngày ("tóm tắt hôm nay")', 'a daily briefing ("briefing")'],
   ['weather', 'thời tiết', 'the weather'],

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { Agent } from '../src/agent';
 import { Assistant } from '../src/assistant';
 import { loadConfig, offNotes } from '../src/config';
-import { clockText, helpText, routeLocal } from '../src/local';
+import { adminText, clockText, helpText, routeLocal } from '../src/local';
 import { parseAlarm, parseTimer } from '../src/remind';
 import { Store } from '../src/store';
 import { simRegistry } from '../bench/registry';
@@ -35,6 +35,18 @@ describe('help and clock: local, offline', () => {
     ['danh sách báo thức', [{ name: 'list_reminders', args: {} }]],
     ['huỷ hẹn giờ 3', [{ name: 'cancel_reminder', args: { id: 3 } }]],
   ])('%s', (text, calls) => expect(route(text)).toEqual(calls));
+
+  // brief 0037: the questions the owner really asked (Lệnh, 2026-12-09) were answered by the AI "send me the address"
+  it.each(['làm sao để tôi mở admin', 'trang quản trị vegas', 'trang quản trị ở đâu', 'mở trang quản trị', 'admin ở đâu', 'open the admin page'])('%s: the admin page, no AI', (text) =>
+    expect(route(text)).toEqual([{ name: 'admin_link', args: {} }]),
+  );
+
+  it('the admin page: its address when the Pi gives it, else the path', () => {
+    expect(adminText('http://100.87.86.18:8080/admin.html', 'vi')).toBe('Trang quản trị: http://100.87.86.18:8080/admin.html (mở từ máy có Tailscale).');
+    expect(adminText(null, 'en')).toBe('The admin page is at /admin.html, on the same address as the VEGAS screen.');
+    expect(loadConfig({ ADMIN_URL: 'http://100.87.86.18:8080/admin.html' }).adminUrl).toBe('http://100.87.86.18:8080/admin.html');
+    expect(loadConfig({ ADMIN_URL: 'javascript:alert(1)' }).adminUrl).toBeNull();
+  });
 
   it('a time inside another question is not the clock', () => {
     expect(route('tôi dậy mấy giờ')).toBeNull(); // the memory answers that
