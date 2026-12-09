@@ -98,6 +98,8 @@ interface Run {
   /** Language of the command, for the M4 answers. */
   lang: Lang;
   cmdId: string;
+  /** When the command arrived: the logged processing time runs from here (brief 0035 T4). */
+  startedAt: number;
   /** Web results the LLM saw this run (quick search, M6): at most one search per command. */
   sources: SourceRef[];
   searched: boolean;
@@ -315,7 +317,7 @@ export class Agent {
     const { config } = this.deps;
     const now = this.now();
     const guest = cmd.speaker === 'unknown';
-    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, remote: !!cmd.remote, lang: commandLang(cmd.text, config.lang), cmdId: cmd.id, sources: [], searched: false, localAi: false };
+    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, remote: !!cmd.remote, lang: commandLang(cmd.text, config.lang), cmdId: cmd.id, startedAt: this.now(), sources: [], searched: false, localAi: false };
     const done = (out: Outcome) => (this.answer(cmd, out, run), this.track(cmd, out, run), this.felt(out), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
@@ -1160,7 +1162,7 @@ export class Agent {
     // during Focus an answer goes to the chat and the Focus screen comes back
     this.deps.bus.scene(run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: { caption: clip(out.answer, 80) } });
     this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }) });
-    this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text: cmd.text, origin: run.guest ? 'guest' : cmd.origin, path: out.path, answer: out.answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls });
-    this.log(`[brain] ${cmd.id} ${out.path} (${out.llmCalls} LLM) "${cmd.text}" -> ${out.answer}`);
+    this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text: cmd.text, origin: run.guest ? 'guest' : cmd.origin, path: out.path, answer: out.answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls, ms: this.now() - run.startedAt });
+    this.log(`[brain] ${cmd.id} ${out.path} (${out.llmCalls} LLM, ${this.now() - run.startedAt} ms) "${cmd.text}" -> ${out.answer}`);
   }
 }
