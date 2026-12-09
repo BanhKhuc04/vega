@@ -1,15 +1,15 @@
 import { Card } from '@astryxdesign/core/Card';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
-import { Bell, Bot, Cpu, DatabaseBackup, HardDrive, HeartPulse, MapPin, Thermometer } from 'lucide-react';
+import { Bell, Bot, Cpu, HeartPulse, MapPin, Thermometer } from 'lucide-react';
 import { api, ago, usd, useLoad } from '../api';
 import type { Costs, Overview, Series } from '../api';
-import { DataTable, Dot, Loading, METRIC, Note, Problem, Spark, Stat, Stats, Title } from '../ui';
-import type { Tone } from '../ui';
+import { Loading, METRIC, Note, Problem, Spark, Stat, Stats, Title } from '../ui';
 
 const DAY = 86_400_000;
 
-/** Hôm nay: the Pi, AI spending, devices, reminders, presence, backup, disk, the Pi 3 watchdog, sensors, problems, containers. */
+/** Hôm nay: a summary (brief 0035 T2): the Pi, AI spending, devices, reminders, presence, one line for the system, sensor
+ * trends, and every problem. Containers, backup, disk and the Pi 3 in detail are on Hệ thống. */
 export default function Today() {
   const { data, error } = useLoad(
     () => Promise.all([api<Overview>('/api/overview'), api<{ series: Series[] }>('/api/history?hours=24').catch(() => ({ series: [] })), api<Costs>('/api/costs?days=7').catch(() => null)]),
@@ -19,7 +19,6 @@ export default function Today() {
   const [o, hist, costs] = data;
   const { health: h, pi: p } = o;
   const b = h?.backup;
-  const health = (x: string): Tone => (x === 'unhealthy' ? 'error' : x === 'healthy' ? 'success' : 'neutral');
   // AI spending per day of the last 7, oldest first, as a line
   const spent: Series = { device: 'ai', metric: 'usd', points: [] };
   for (let i = 6; i >= 0; i--) {
@@ -46,14 +45,12 @@ export default function Today() {
         <Stat label="Lời nhắc" icon={Bell} value={String(o.reminders)} sub="đang chờ (cả hẹn giờ, báo thức)" />
         <Stat label="Bạn" icon={MapPin} value={o.presence ? (o.presence.home === true ? 'ở nhà' : o.presence.home === false ? 'đi vắng' : 'có vị trí') : '—'} sub={o.presence ? o.presence.device : 'chưa có điện thoại (OwnTracks)'} at={o.presence?.updated ?? null} />
         <Stat
-          label="Backup"
-          icon={DatabaseBackup}
-          value={!h ? 'không ở máy này' : !b ? 'chưa có' : b.ok ? ago(Date.parse(b.ts), o.now) : 'lỗi'}
-          sub={b ? (b.ok ? (b.offsite ? 'có cả bản ngoài Pi' : 'chỉ trên Pi') : (b.error ?? '')) : ''}
-          tone={!h ? 'neutral' : !b || !b.ok || !b.offsite ? 'warning' : 'success'}
+          label="Hệ thống"
+          icon={HeartPulse}
+          value={!h ? '—' : h.problems.length ? `${h.problems.length} vấn đề` : 'ổn'}
+          sub={!h ? 'chỉ kiểm tra trên Pi' : [b ? (b.ok ? `backup ${ago(Date.parse(b.ts), o.now)}` : 'backup lỗi') : 'chưa có backup', h.diskFreePct != null && `ổ đĩa còn ${Math.round(h.diskFreePct)}%`, h.watchAt != null && `Pi 3 ${ago(h.watchAt, o.now)}`].filter(Boolean).join(' · ')}
+          tone={!h ? 'neutral' : h.problems.length ? 'error' : 'success'}
         />
-        <Stat label="Ổ đĩa" icon={HardDrive} value={h?.diskFreePct != null ? `${Math.round(h.diskFreePct)}%` : '—'} sub="còn trống" tone={h?.diskFreePct != null && h.diskFreePct < 10 ? 'error' : undefined} {...(h?.diskFreePct != null && { bar: { value: 100 - h.diskFreePct, max: 100 } })} />
-        <Stat label="Pi 3 watchdog" icon={HeartPulse} value={h?.watchAt != null ? ago(h.watchAt, o.now) : '—'} sub={h?.watchAt != null ? 'nhịp tim gần nhất' : 'chưa cài'} tone={h?.watchAt == null ? 'neutral' : o.now - h.watchAt > 300_000 ? 'error' : 'success'} />
       </Stats>
 
       <Title>Xu hướng</Title>
@@ -80,31 +77,6 @@ export default function Today() {
         ))}
       </div>
       {!sensors.length && <Note>Chưa có số đo cảm biến 24 giờ qua.</Note>}
-
-      {!h ? (
-        <Note>Kiểm tra sức khoẻ chỉ chạy trên Pi (HEALTH_WATCH=1): container, ổ đĩa, nhiệt độ, backup.</Note>
-      ) : (
-        <>
-          <Title>{`Container${h.reportedAt ? ` · báo ${ago(h.reportedAt, o.now)}` : ''}`}</Title>
-          {h.services ? (
-            <DataTable
-              label="Container"
-              idKey="name"
-              data={h.services}
-              empty="Không có container nào."
-              search={(s) => `${s.name} ${s.state} ${s.health}`}
-              columns={[
-                { key: 'name', header: 'Dịch vụ', sortable: true },
-                { key: 'state', header: 'Trạng thái', sortable: true, renderCell: (s) => <Dot tone={s.state === 'running' ? 'success' : 'error'} label={s.state} /> },
-                { key: 'health', header: 'Sức khoẻ', sortable: true, renderCell: (s) => <Dot tone={health(s.health)} label={s.health} /> },
-                { key: 'restarts', header: 'Khởi động lại', align: 'end', sortable: true },
-              ]}
-            />
-          ) : (
-            <Note>Chưa có báo cáo từ health.sh.</Note>
-          )}
-        </>
-      )}
     </>
   );
 }

@@ -1,5 +1,5 @@
 /** Pieces shared by the admin sections, built from Astryx components (brief 0034; the design pass of PR 3). */
-import { useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -19,7 +19,10 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Timestamp } from '@astryxdesign/core/Timestamp';
 import { VStack } from '@astryxdesign/core/VStack';
+import { useToast } from '@astryxdesign/core/Toast';
+import { RotateCcw } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { errorText, post } from './api';
 import type { Series } from './api';
 
 export type Tone = 'success' | 'warning' | 'error' | 'neutral';
@@ -255,6 +258,51 @@ export function useConfirm(): { dialog: ReactNode; ask: (title: string, descript
     dialog: <AlertDialog isOpen={q.open} onOpenChange={(open) => !open && close(false)} title={q.title} description={q.description} actionLabel={q.actionLabel} cancelLabel="Thôi" actionVariant="destructive" onAction={() => close(true)} />,
     ask: (title, description, actionLabel) => new Promise((done) => setQ({ title, description, actionLabel, done, open: true })),
   };
+}
+
+/**
+ * A field's draft plus a ref to its latest value: a click on Lưu runs before React re-renders with the value the field
+ * committed on blur, so the save reads the ref, not the state.
+ */
+export function useDraft<T>(initial: T): [T, (v: T) => void, { readonly current: T }] {
+  const [draft, setDraftState] = useState(initial);
+  const latest = useRef(initial);
+  return [
+    draft,
+    (v: T) => {
+      latest.current = v;
+      setDraftState(v);
+    },
+    latest,
+  ];
+}
+
+/** Saved changes vega-brain reads only when it starts (Cài đặt, Module): what waits, and a button that restarts it. */
+export function RestartBrain({ waiting }: { waiting: string[] }) {
+  const toast = useToast();
+  const { dialog, ask } = useConfirm();
+  if (!waiting.length) return null;
+  const restart = async () => {
+    // onClick, not clickAction: the dialog must open now, not after a transition
+    if (!(await ask('Khởi động lại vega-brain?', 'VEGAS không nghe lệnh khoảng 20 giây; trang này mất kết nối một lúc rồi tự nối lại.', 'Khởi động lại'))) return;
+    try {
+      await post('/api/system/restart', { service: 'vega-brain' });
+      toast({ body: 'Đã gửi lệnh khởi động lại vega-brain.' });
+    } catch (e) {
+      toast({ body: errorText(e), type: 'error' });
+    }
+  };
+  return (
+    <>
+      <Banner
+        status="warning"
+        title={`Cần khởi động lại vega-brain: ${waiting.join(', ')}`}
+        description="Các thay đổi này đã lưu, bộ não dùng chúng từ lần khởi động sau."
+        endContent={<Button label="Khởi động lại" size="sm" variant="secondary" icon={<RotateCcw size={14} aria-hidden="true" />} onClick={() => void restart()} />}
+      />
+      {dialog}
+    </>
+  );
 }
 
 /** Valid `HH:MM` (a leading 0 may be left out), padded; otherwise undefined. */

@@ -1,7 +1,7 @@
 /** The admin page's sections, in menu order; each loads only when opened (brief 0034 A3). */
 import { lazy } from 'react';
 import type { ComponentType } from 'react';
-import { Brain, Cpu, History, Server, KeyRound, LayoutDashboard, ListChecks, Puzzle, Sprout, Settings2, SquareTerminal, Wallet, Workflow } from 'lucide-react';
+import { Brain, Cpu, History, Server, LayoutDashboard, ListChecks, Puzzle, Sprout, Settings2, SquareTerminal, Wallet, Workflow } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export interface Section {
@@ -22,6 +22,5 @@ export const SECTIONS: Section[] = [
   { id: 'system', label: 'Hệ thống', icon: Server, page: lazy(() => import('./sections/System')) },
   { id: 'modules', label: 'Module', icon: Puzzle, page: lazy(() => import('./sections/Modules')) },
   { id: 'settings', label: 'Cài đặt', icon: Settings2, page: lazy(() => import('./sections/Settings')) },
-  { id: 'access', label: 'Quyền truy cập', icon: KeyRound, page: lazy(() => import('./sections/Access')) },
   { id: 'audit', label: 'Nhật ký', icon: History, page: lazy(() => import('./sections/Audit')) },
 ];

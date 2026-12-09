@@ -27,7 +27,8 @@ import { Loading } from './ui';
 // loaded on the first Ctrl+K, so it costs nothing until then
 const Palette = lazy(() => import('./palette'));
 
-const current = () => SECTIONS.find((s) => `#${s.id}` === location.hash) ?? SECTIONS[0]!;
+// #access was its own section until brief 0035 T2 folded it into Module
+const current = () => SECTIONS.find((s) => `#${s.id}` === (location.hash === '#access' ? '#modules' : location.hash)) ?? SECTIONS[0]!;
 
 function App() {
   const [section, setSection] = useState(current);
