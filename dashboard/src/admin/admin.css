@@ -21,6 +21,9 @@
   grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
 }
 .admin-pre { margin: 0; padding: var(--spacing-2, 8px); border-radius: var(--radius-container, 8px); background: var(--color-background-muted, rgba(127, 127, 127, 0.12)); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; }
+.admin-diff { max-height: 320px; overflow: auto; white-space: pre; }
+.admin-diff-add { color: var(--color-text-success, #2e7d32); }
+.admin-diff-del { color: var(--color-text-error, #c62828); }
 /* a phone-narrow table scrolls sideways rather than breaking a header mid-word or cutting a name */
 .admin-scroll th { white-space: nowrap; }
 .admin-open, .admin-open * { white-space: nowrap; overflow: visible; text-overflow: clip; }

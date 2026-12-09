@@ -8,6 +8,9 @@ import { Ago, Choice, DataTable, Detail, Empty, Facts, Loading, Note, Open, Prob
 
 const ORIGIN: Record<string, string> = { owner: 'chủ (màn, trang, Telegram)', external: 'nội dung bên ngoài (mail, log, web)', guest: 'khách' };
 type Filter = 'all' | 'local' | 'ai';
+/** From the command arriving to its answer (brief 0035 T4): "12 ms", "2,4 s", "15 s"; a dash for rows from before it was measured. */
+const took = (ms: number | null | undefined) =>
+  ms == null ? '—' : ms < 1000 ? `${ms} ms` : ms < 10_000 ? `${(ms / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} s` : `${Math.round(ms / 1000)} s`;
 
 /** Lệnh: the latest 500 commands; search, sort, filter local / AI; a row opens its path, tools, AI calls and cost. */
 export default function Commands() {
@@ -34,10 +37,11 @@ export default function Commands() {
           { key: 'text', header: 'Câu lệnh', sortable: true, renderCell: (c) => <Open label={c.text.length > 60 ? `${c.text.slice(0, 60)}…` : c.text} onOpen={() => detail.open(c)} /> },
           { key: 'path', header: 'Đường đi', sortable: true },
           { key: 'llmCalls', header: 'AI', align: 'end', sortable: true },
+          { key: 'ms', header: 'Thời gian', align: 'end', sortable: true, renderCell: (c) => took(c.ms) },
           { key: 'answer', header: 'Trả lời', renderCell: (c) => <span className="admin-wrap">{c.answer}</span> },
         ]}
       />
-      <Note>"AI" là số lần gọi AI của một lệnh; 0 là chạy cục bộ. Bấm câu lệnh để xem chi tiết.</Note>
+      <Note>"AI" là số lần gọi AI của một lệnh; 0 là chạy cục bộ. "Thời gian" tính từ lúc bộ não nhận lệnh tới lúc trả lời. Bấm câu lệnh để xem chi tiết.</Note>
       <Detail title="Chi tiết lệnh" isOpen={detail.isOpen} onClose={detail.close}>
         {detail.item && <CommandInfo key={detail.item.id} row={detail.item} />}
       </Detail>
@@ -65,7 +69,7 @@ function CommandInfo({ row }: { row: CommandRow }) {
           ['Đường đi', row.path],
           ['Công cụ đã gọi', row.tools.length ? <span key="tools" className="admin-row">{row.tools.map((t) => <Badge key={t} label={t} variant="neutral" />)}</span> : 'không'],
           ['Chi phí', d ? (d.usage.length ? usd(cost) : '$0 (không gọi AI)') : '…'],
-          ['Thời gian xử lý', 'không ghi (bộ não chưa đo)'],
+          ['Thời gian xử lý', row.ms != null ? took(row.ms) : 'không ghi (lệnh cũ, trước khi bộ não đo)'],
           ['Mã', <code key="id">{row.id}</code>],
         ]}
       />

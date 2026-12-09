@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { Store, dayOf } from '../src/store';
 import { makeAgent } from './harness';
 
@@ -35,8 +36,25 @@ describe('Store', () => {
     expect(again.spentUsd(dayOf(t0))).toBeCloseTo(0.01, 10);
     expect(again.spentUsd(dayOf(t0 + 120_000))).toBeCloseTo(0.02, 10);
     expect(again.llmCallsFor('a')).toBe(1);
-    expect(again.lastCommands()).toEqual([{ id: 'a', ts: t0, text: 'x', origin: 'owner', path: 'llm', answer: 'y', tools: ['list_devices'], llmCalls: 1 }]);
+    expect(again.lastCommands()).toEqual([{ id: 'a', ts: t0, text: 'x', origin: 'owner', path: 'llm', answer: 'y', tools: ['list_devices'], llmCalls: 1, ms: null }]);
     again.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('processing time (brief 0035 T4): a database from before it gets the column, its rows read as null', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vega-brain-'));
+    const path = join(dir, 'brain.db');
+    const old = new DatabaseSync(path);
+    old.exec(`CREATE TABLE commands (id TEXT NOT NULL, ts INTEGER NOT NULL, day TEXT NOT NULL, text TEXT NOT NULL, origin TEXT NOT NULL, path TEXT NOT NULL, answer TEXT NOT NULL, tools TEXT NOT NULL, llm_calls INTEGER NOT NULL);
+      INSERT INTO commands VALUES ('old', 1, '2026-12-01', 'bật đèn', 'owner', 'local', 'ok', '[]', 0);`);
+    old.close();
+    const s = new Store(path);
+    s.logCommand({ id: 'new', ts: 2, text: 'tắt đèn', origin: 'owner', path: 'local', answer: 'ok', tools: [], llmCalls: 0, ms: 37 });
+    expect(s.lastCommands().map((c) => [c.id, c.ms])).toEqual([
+      ['new', 37],
+      ['old', null],
+    ]);
+    s.close();
     rmSync(dir, { recursive: true, force: true });
   });
 });
@@ -47,6 +65,8 @@ describe('cost ledger and daily budget', () => {
     await t.agent.handle(owner('phòng mấy độ, bật đèn giúp', 'L-1'));
     await t.agent.handle(owner('với cái nóng thế này mình có nên mặc áo khoác không', 'Q-1'));
     expect(t.store.llmCallsFor('L-1')).toBe(0);
+    // every logged command carries how long it took (brief 0035 T4)
+    for (const c of t.store.lastCommands()) expect(c.ms).toBeGreaterThanOrEqual(0);
     expect(t.store.llmCallsFor('Q-1')).toBe(2);
     expect(t.store.spentUsd(dayOf(Date.now()))).toBeGreaterThan(0);
     // the screen gets today's totals after every LLM call

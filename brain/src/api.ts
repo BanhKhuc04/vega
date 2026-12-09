@@ -252,6 +252,21 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       const sent = d.store.memorySent();
       return json(res, 200, (d.memory?.all() ?? []).map((m) => ({ id: m.id, kind: m.kind, level: m.level, text: m.text, pinned: m.pinned, created: m.created, expires: m.expires, sent: sent.get(m.id) ?? { n: 0, last: null } })));
     }
+    case 'PUT /api/memory':
+      // brief 0035 T5: new wording for one item; the audit keeps a private item's text out
+      return void readJson(req).then((body) => {
+        const b = (body ?? {}) as { id?: unknown; text?: unknown };
+        const text = typeof b.text === 'string' ? b.text.trim() : '';
+        if (!Number.isInteger(b.id) || !text || text.length > 300) return json(res, 400, { error: 'id: an item number; text: 1-300 characters' });
+        if (!d.memory) return json(res, 503, { error: 'memory off' });
+        const before = d.memory.all().find((m) => m.id === b.id);
+        if (!before) return json(res, 404, { error: `no item #${String(b.id)}` });
+        const r = d.memory.edit(before.id, text, 'vi');
+        if (!r.ok || !r.row) return json(res, 400, { error: r.text });
+        const shown = (m: { level: string; text: string }) => (m.level === 'private' ? '(riêng tư)' : m.text.slice(0, 80));
+        d.store.audit(now, 'memory.edit', `#${before.id}`, shown(before), shown(r.row));
+        json(res, 200, { id: r.row.id, kind: r.row.kind, level: r.row.level, text: r.row.text });
+      });
     case 'GET /api/commands': {
       const limit = intParam(url.searchParams, 'limit', 100, 1, 500);
       if (limit === null) return json(res, 400, { error: 'limit must be 1-500' });
