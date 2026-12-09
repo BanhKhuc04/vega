@@ -40,7 +40,7 @@ Cần Node.js 22.
 
 ```bash
 npm ci
-npm run vega         # broker + thiết bị ảo + bộ não (đọc .env) + màn VEGAS, trong một tiến trình. Mở địa chỉ nó in ra
+npm run vega         # broker + thiết bị ảo (cả máy tưới, khoá cửa, điều hoà) + bộ não (đọc .env) + màn VEGAS, trong một tiến trình. Mở địa chỉ nó in ra
 ```
 
 Gõ vào ô **Ask VEGAS…** rồi Enter, hoặc **giữ nút mic** (hay phím Space khi ô nhập trống) để nói, thả ra để gửi. Chạm nhanh một
