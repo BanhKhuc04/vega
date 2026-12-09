@@ -7,6 +7,7 @@ import type { MoodName } from '@vega/contract';
 import { L } from './assistant';
 import type { Lang } from './assistant';
 import type { Registry } from './registry';
+import { fold } from './text';
 
 export interface MoodState {
   mood: MoodName;
@@ -49,17 +50,26 @@ export function feel(i: MoodInput): MoodState {
 
 const NAME: Record<MoodName, [string, string]> = { calm: ['bình thản', 'calm'], happy: ['vui', 'glad'], worried: ['lo', 'worried'], missing: ['nhớ chủ', 'missing you'] };
 
-/** The owner's tone in one command (M26 b). Accented words only. */
+/** The owner's tone in one command (M26 b). */
 export type Tone = 'tired' | 'annoyed' | 'glad';
 const TONES: [Tone, RegExp][] = [
   ['tired', /(?<!\p{L})(mệt|buồn ngủ|kiệt sức|đuối|tired|exhausted|sleepy)(?!\p{L})/u],
   ['annoyed', /(?<!\p{L})(bực|cáu|khó chịu|điên|chán|sao mãi|annoyed|angry|wtf)(?!\p{L})/u],
   ['glad', /(?<!\p{L})(vui quá|tuyệt|hay quá|yay|haha|hihi|great|awesome)(?!\p{L})/u],
 ];
-// shortcut: words without accents ("met qua") are not read, add them if the owner types that way
+// typed without accents: only phrases, because a lone word is ambiguous ("met" is also "mét", "dien" is "điện"; "hay qua" is also "hãy qua")
+const FOLDED: [Tone, RegExp][] = [
+  ['tired', /\b(met (qua|moi|lam|ghe|vai|roi)|buon ngu|kiet suc|duoi (qua|lam))\b/],
+  ['annoyed', /\b(buc (qua|minh|ghe|vai|thiet)|cau (qua|ghe)|kho chiu|chan (qua|ghe|vai)|sao mai)\b/],
+  ['glad', /\b(vui qua|tuyet (voi|qua|vay))\b/],
+];
 export function ownerTone(text: string): Tone | null {
   const t = text.normalize('NFC').toLowerCase();
-  return TONES.find(([, re]) => re.test(t))?.[0] ?? null;
+  const hit = TONES.find(([, re]) => re.test(t))?.[0];
+  if (hit) return hit;
+  if (/[\p{M}đ]/u.test(t.normalize('NFD'))) return null; // has accents: the accented list already decided
+  const f = fold(t);
+  return FOLDED.find(([, re]) => re.test(f))?.[0] ?? null;
 }
 
 const FEELINGS = [

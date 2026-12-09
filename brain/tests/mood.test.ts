@@ -42,6 +42,16 @@ describe('the owner tone and the feelings question', () => {
     expect(ownerTone('nhiệt độ phòng ngủ')).toBeNull();
   });
 
+  it('reads phrases typed without accents, not lone words that mean something else', () => {
+    expect(ownerTone('met qua, tat den di')).toBe('tired');
+    expect(ownerTone('sao mai khong bat vay, buc ghe')).toBe('annoyed');
+    expect(ownerTone('tuyet voi, cam on nhe')).toBe('glad');
+    expect(ownerTone('bat dien phong ngu')).toBeNull(); // "dien" is "điện"
+    expect(ownerTone('do 5 met')).toBeNull(); // "met" alone is also "mét"
+    expect(ownerTone('hay qua day')).toBeNull(); // "hãy qua đây", not "hay quá"
+    expect(ownerTone('mét quá')).toBeNull(); // accented text: only the accented list counts
+  });
+
   it('finds the questions about feelings', () => {
     for (const q of ['bạn có cảm xúc thật không', 'VEGAS có cảm xúc không?', 'bạn đang cảm thấy thế nào', 'do you really have feelings?', 'how are you feeling'])
       expect(feelingsQuestion(q), q).toBe(true);
