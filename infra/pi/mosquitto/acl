@@ -23,6 +23,8 @@ topic write vega/+/+/meta
 topic write vega/+/+/availability
 # door unlocks, lockouts, an empty water tank (brief 0025): reports only, nothing acts on them
 topic write vega/+/+/event
+# the board's own health: firmware, Wi-Fi signal, uptime (brief 0036)
+topic write vega/+/+/diag
 topic read vega/+/+/set
 
 # infra/pi/health.sh and backup.sh (M8): their two reports, nothing else

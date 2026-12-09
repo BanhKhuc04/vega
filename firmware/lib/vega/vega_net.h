@@ -44,11 +44,12 @@ class VegaNet {
 
  private:
   bool serve();
+  void diag();
   String topic(const char* leaf) const;
   VegaConfig c_;
   WiFiClient wifi_;
   PubSubClient mqtt_;
-  uint32_t lastTryMs_ = 0, backoffMs_ = 5000;
+  uint32_t lastTryMs_ = 0, backoffMs_ = 5000, diagMs_ = 0;
   bool tried_ = false;
   const char* otaPass_ = "";
   bool (*otaBusy_)() = nullptr;

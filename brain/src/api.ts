@@ -322,7 +322,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         now,
         pi: d.registry.pi,
         health: d.health?.snapshot() ?? null,
-        boards: boards.map((x) => ({ key: x.key, name: x.name ?? x.aliases[0] ?? x.id, room: x.roomName ?? x.room, kind: x.kind, online: x.online, updated: x.updated })),
+        boards: boards.map((x) => ({ key: x.key, name: x.name ?? x.aliases[0] ?? x.id, room: x.roomName ?? x.room, kind: x.kind, online: x.online, updated: x.updated, fw: x.fw ?? null, rssi: x.rssi ?? null, uptimeS: x.uptimeS ?? null })),
         ops: { ready: !!d.ops?.ready, services: d.ops?.state?.services ?? [...OPS_SERVICES] },
       });
     }

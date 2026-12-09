@@ -2,7 +2,14 @@
 
 #include <ArduinoOTA.h>
 #include <esp_ota_ops.h>
+#include <esp_timer.h>
 #include <time.h>
+
+#include "diag_logic.h"
+
+#ifndef VEGA_FW
+#define VEGA_FW "dev"  // platformio.ini sets it from the repo's commit (fw_version.py)
+#endif
 
 // Overrides the core's weak default: we decide whether a new firmware is kept, not the core at startup.
 extern "C" bool verifyRollbackLater() { return true; }
@@ -74,14 +81,23 @@ bool VegaNet::serve() {
     mqtt_.publish(avail.c_str(), "online", true);
     mqtt_.subscribe(topic("set").c_str());
     Serial.printf("[net] mqtt connected as %s\n", id.c_str());
+    diag();
   }
   mqtt_.loop();
+  if (millis() - diagMs_ >= 60000) diag();
   const String ev = topic("event");
   uint8_t sent = 0;
   while (sent < queued_ && mqtt_.publish(ev.c_str(), queue_[sent].c_str(), false)) sent++;
   for (uint8_t i = sent; i < queued_; i++) queue_[i - sent] = queue_[i];
   queued_ -= sent;
   return mqtt_.connected();
+}
+
+// Retained `diag` (brief 0036): firmware, Wi-Fi signal, seconds since boot (64-bit timer: no 49-day wrap like millis()).
+void VegaNet::diag() {
+  diagMs_ = millis();
+  char json[96];
+  if (vega::diagJson(json, sizeof json, VEGA_FW, WiFi.RSSI(), (uint32_t)(esp_timer_get_time() / 1000000))) mqtt_.publish(topic("diag").c_str(), json, true);
 }
 
 void VegaNet::state(const char* json) {

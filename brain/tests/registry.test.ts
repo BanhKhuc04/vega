@@ -22,6 +22,14 @@ describe('Registry', () => {
     expect(r.get('livingroom/light')).toMatchObject({ online: true, on: true });
   });
 
+  it("keeps an ESP board's diag (brief 0036) without touching its state", () => {
+    const r = simRegistry();
+    const on = r.get('livingroom/light')!.on;
+    r.apply('vega/livingroom/light/diag', JSON.stringify({ v: 1, fw: 'a1b2c3d', rssi: -70, uptime_s: 90 }));
+    expect(r.get('livingroom/light')).toMatchObject({ fw: 'a1b2c3d', rssi: -70, uptimeS: 90 });
+    expect(r.get('livingroom/light')!.on).toBe(on);
+  });
+
   it('ignores what is not a device message, or breaks the contract', () => {
     const r = new Registry();
     expect(r.apply('vega/system/pi', JSON.stringify({ v: 1, cpu_pct: 3 }))).toBe(true); // Pi stats are kept (for /status), not as a device

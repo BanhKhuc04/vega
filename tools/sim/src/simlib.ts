@@ -159,6 +159,8 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
     clients.set(key, c);
     pub(c, deviceTopic(d.room, d.id, 'meta'), { v, kind: d.kind, ...(d.roomName && { room_name: d.roomName }), ...(d.aliases && { aliases: d.aliases }), ...(d.risk && { risk: d.risk }), ...(d.role === 'ac' && { oneway: true, ac_protocol: 'DAIKIN312' }) });
     pub(c, avail, 'online');
+    // the ESP32 boards running firmware/ report their own health (brief 0036); the balcony is far from the router
+    if (d.kind === 'esp32') pub(c, deviceTopic(d.room, d.id, 'diag'), { v, fw: 'sim', rssi: d.room === 'balcony' ? -78 : d.room === 'entry' ? -70 : -58, uptime_s: Math.round(process.uptime()) });
     if (d.role === 'relay') {
       const set = deviceTopic(d.room, d.id, 'set');
       c.subscribe(set);

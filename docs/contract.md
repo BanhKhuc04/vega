@@ -38,8 +38,10 @@ disagree, the code wins and this page is a bug.
   `vega/system/ops/state`: restart one container of a fixed list from the admin page. Additive.
 - Revision **20** (brief 0035) = `vega/system/watch` gains the optional `throttled`, `temp_c`, `mem_pct`: the Pi 3's own
   health (under-voltage, temperature, memory). Additive: a beat with only `{v, ts}` stays valid.
+- Revision **21** (brief 0036) = the device topic `vega/<room>/<device_id>/diag`: an ESP board's firmware, Wi-Fi signal and
+  uptime, on connect and every minute. Additive: boards and brains from before simply have none.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 20` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 21` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
@@ -61,6 +63,7 @@ disagree, the code wins and this page is a bug.
 | `vega/<room>/<device_id>/state` | device → all | yes | `deviceState` |
 | `vega/<room>/<device_id>/meta` | device → all | yes | `deviceMeta` |
 | `vega/<room>/<device_id>/availability` | device → all (+ Last Will) | yes | `online` \| `offline` |
+| `vega/<room>/<device_id>/diag` | ESP board → brain (v21), on connect and every minute | yes | `deviceDiag`: `{v, fw, rssi, uptime_s}`: firmware (short commit), Wi-Fi signal in dBm, seconds since boot |
 | `vega/<room>/<device_id>/set` | brain → device (only the brain may write it, ACL) | no | `relaySet` (relays), `plantSet`, `doorSet` (v13) |
 | `vega/<room>/<device_id>/event` | device → brain (v13) | no | `deviceEvent`: something that happened (a door unlocked, a tank ran dry) |
 | `vega/desk/core/state` | desk core, voice agent (pc-agent) → all | yes | `coreState` |
@@ -295,6 +298,7 @@ The camera feed (`vision`) shows a real photo when the scene carries `frame` (M7
 |---|---|
 | `vega/+/+/meta`, `vega/+/+/state`, `vega/+/+/availability` (dựng sổ thiết bị) | `vega/<room>/<id>/set` (relay; tưới cây, mở cửa sau khi xác nhận, đăng ký vân tay: v13) |
 | `vega/+/+/event` (v13: cửa mở bằng vân tay, khóa tạm, bình nước cạn → đọc to, cảnh `alert`, điện thoại khi vắng nhà) | |
+| `vega/+/+/diag` (v21: firmware, sóng Wi-Fi, thời gian chạy của board ESP → bảng Board ESP trên trang quản trị) | |
 | `vega/system/command` (lệnh của chủ nhân) | `vega/ui/scene` (retained): cảnh `think` cho từng bước, rồi câu trả lời |
 | | `vega/system/events/command_result` (retained): câu trả lời đầy đủ, cùng `id` với lệnh |
 | | `vega/system/events/llm_usage` (retained): tổng chi phí AI hôm nay, sau mỗi lượt gọi |

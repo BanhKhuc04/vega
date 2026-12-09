@@ -25,6 +25,12 @@ describe('parseMessage: valid input', () => {
     expect(p('vega/entry/door/event', { v: 1, event: 'unlock', finger: 128 })).toBeNull();
     expect(p('vega/entry/door/set', { v: 1, unlock: true })).toBeNull(); // device-bound
   });
+  it("diag (v21, brief 0036): an ESP board's firmware, Wi-Fi signal and uptime; out-of-range values dropped", () => {
+    expect(p('vega/balcony/plant/diag', { v: 1, fw: 'a1b2c3d', rssi: -61, uptime_s: 3600 })).toEqual({ type: 'diag', room: 'balcony', deviceId: 'plant', fw: 'a1b2c3d', rssi: -61, uptimeS: 3600 });
+    expect(p('vega/balcony/plant/diag', { v: 1, fw: 'a1b2c3d', rssi: 5, uptime_s: 3600 })).toBeNull();
+    expect(p('vega/balcony/plant/diag', { v: 1, fw: '', rssi: -61, uptime_s: 3600 })).toBeNull();
+  });
+
   it('availability / meta / core', () => {
     expect(p('vega/bedroom/sensor/availability', 'offline')).toEqual({ type: 'availability', room: 'bedroom', deviceId: 'sensor', online: false });
     expect(p('vega/desk/core/meta', { v: 1, kind: 'esp32-s3', room_name: 'Desk' })).toEqual({ type: 'meta', room: 'desk', deviceId: 'core', kind: 'esp32-s3', roomName: 'Desk', name: null, aliases: [], risk: null });

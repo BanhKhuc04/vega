@@ -71,6 +71,18 @@ export const deviceMeta = z.object({
 });
 export type DeviceMeta = z.infer<typeof deviceMeta>;
 
+/**
+ * v21 (brief 0036): `vega/<room>/<device_id>/diag` (retained), an ESP board's own health on connect and every minute:
+ * its firmware (the repo's short commit, "dev" outside git), Wi-Fi signal in dBm, seconds since it booted.
+ */
+export const deviceDiag = z.object({
+  v,
+  fw: z.string().min(1).max(40),
+  rssi: z.number().int().min(-127).max(0),
+  uptime_s: z.number().int().min(0),
+});
+export type DeviceDiag = z.infer<typeof deviceDiag>;
+
 /** `vega/<room>/<device_id>/availability`: plain string so it can be an MQTT Last Will. */
 export const availability = z
   .string()
