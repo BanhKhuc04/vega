@@ -147,6 +147,6 @@ export interface SystemInfo {
   now: number;
   pi: Overview['pi'];
   health: Overview['health'];
-  boards: { key: string; name: string; room: string; kind: string; online: boolean; updated: number }[];
+  boards: { key: string; name: string; room: string; kind: string; online: boolean; updated: number; fw?: string | null; rssi?: number | null; uptimeS?: number | null }[];
   ops: { ready: boolean; services: string[] };
 }

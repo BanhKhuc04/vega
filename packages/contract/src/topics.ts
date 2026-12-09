@@ -62,8 +62,8 @@ export const RESERVED_ROOMS = ['system', 'ui'] as const;
 
 export const ID_PATTERN = /^[a-z0-9_-]+$/;
 /** `event` (v13): what happened on a device (a door unlocked, a tank ran dry), not retained. */
-export type DeviceLeaf = 'state' | 'set' | 'meta' | 'availability' | 'event';
-const LEAVES: readonly DeviceLeaf[] = ['state', 'set', 'meta', 'availability', 'event'];
+export type DeviceLeaf = 'state' | 'set' | 'meta' | 'availability' | 'event' | 'diag';
+const LEAVES: readonly DeviceLeaf[] = ['state', 'set', 'meta', 'availability', 'event', 'diag'];
 
 export function deviceTopic(room: string, deviceId: string, leaf: DeviceLeaf): string {
   return `${ROOT}/${room}/${deviceId}/${leaf}`;

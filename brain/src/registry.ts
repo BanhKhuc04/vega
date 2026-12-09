@@ -37,6 +37,10 @@ export interface Device {
   /** The door's last unlock event: how, which finger, when. */
   lastUnlock?: { by: 'finger' | 'button' | 'remote' | null; finger: number | null; at: number };
   updated: number;
+  /** An ESP board's own health (brief 0036, `diag`): firmware, Wi-Fi signal in dBm, seconds since boot. */
+  fw?: string;
+  rssi?: number;
+  uptimeS?: number;
 }
 
 /**
@@ -55,10 +59,11 @@ export class Registry {
       this.pi = { cpuPct: u.cpuPct, tempC: u.tempC, memPct: u.memPct, uptimeS: u.uptimeS };
       return true;
     }
-    if (!u || (u.type !== 'meta' && u.type !== 'availability' && u.type !== 'state' && u.type !== 'deviceEvent')) return false;
+    if (!u || (u.type !== 'meta' && u.type !== 'availability' && u.type !== 'state' && u.type !== 'deviceEvent' && u.type !== 'diag')) return false;
     const d = this.upsert(u.room, u.deviceId, now);
     if (u.type === 'meta') Object.assign(d, { kind: u.kind, name: u.name, roomName: u.roomName, aliases: u.aliases, risk: u.risk, acProtocol: u.acProtocol });
     else if (u.type === 'availability') d.online = u.online;
+    else if (u.type === 'diag') Object.assign(d, { fw: u.fw, rssi: u.rssi, uptimeS: u.uptimeS });
     else if (u.type === 'deviceEvent') {
       if (u.event === 'unlock') d.lastUnlock = { by: u.by, finger: u.finger, at: u.ts };
     } else {

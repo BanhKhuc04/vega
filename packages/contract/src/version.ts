@@ -14,8 +14,9 @@
  * `system/pc_open/result`: pc-agent says whether it opened it; v18 = the infrared air conditioner (brief 0032): state
  * `power`, `mode`, `target_c`, `fan_speed`, meta `oneway`, `ac_protocol`, `acSet`, events `learned` and `learn_failed`; v19 = `system/ops`, `system/ops/result`, `system/ops/state`: restart a container from
  * the admin page through infra/pi/ops.sh (brief 0034); v20 = `system/watch` gains `throttled`, `temp_c`, `mem_pct`: the
- * Pi 3's own health (brief 0035).
+ * Pi 3's own health (brief 0035); v21 = the device `diag` topic: an ESP board's firmware, Wi-Fi signal and uptime
+ * (brief 0036).
  */
-export const CONTRACT_VERSION = 20;
+export const CONTRACT_VERSION = 21;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

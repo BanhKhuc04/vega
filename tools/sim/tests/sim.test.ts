@@ -155,6 +155,8 @@ describe('virtual devices over a real (in-process) broker', () => {
     sim = await runSim({ url: url(), intervalMs: 40, piIntervalMs: 60, esp: true });
     expect(sim.deviceKeys).toHaveLength(9);
     await wait(() => !!last('vega/balcony/plant/state') && !!last('vega/entry/door/state'));
+    // brief 0036: each ESP32 board reports its firmware, Wi-Fi signal and uptime, retained
+    expect(parseMessage('vega/balcony/plant/diag', last('vega/balcony/plant/diag')!)).toMatchObject({ type: 'diag', fw: 'sim', rssi: -78 });
     spy.publish(deviceTopic('balcony', 'plant', 'set'), JSON.stringify({ v: 1, water_s: 5 }));
     await wait(() => JSON.parse(last('vega/balcony/plant/state')!).watering === true);
     spy.publish(deviceTopic('entry', 'door', 'set'), JSON.stringify({ v: 1, unlock: true }));

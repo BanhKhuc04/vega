@@ -1,4 +1,4 @@
-import { availability, cameraState, coreState, deviceEvent, deviceMeta, deviceState } from './device';
+import { availability, cameraState, coreState, deviceDiag, deviceEvent, deviceMeta, deviceState } from './device';
 import type { AcMode, CoreStateMsg, DeviceEvent, DeviceKind, FanSpeed, Risk } from './device';
 import { parseScene } from './scene';
 import type { SceneMessage } from './scene';
@@ -11,6 +11,7 @@ export type Update =
   | { type: 'state'; room: string; deviceId: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean; on?: boolean; soilPct?: number; watering?: boolean; tankEmpty?: boolean; locked?: boolean; lockout?: boolean; power?: boolean; mode?: AcMode; targetC?: number; fanSpeed?: FanSpeed; ts: number }
   | { type: 'deviceEvent'; room: string; deviceId: string; event: DeviceEvent['event']; by: NonNullable<DeviceEvent['by']> | null; finger: number | null; tries: number | null; protocol?: string; reason?: NonNullable<DeviceEvent['reason']>; ts: number }
   | { type: 'availability'; room: string; deviceId: string; online: boolean }
+  | { type: 'diag'; room: string; deviceId: string; fw: string; rssi: number; uptimeS: number }
   | { type: 'meta'; room: string; deviceId: string; kind: DeviceKind; roomName: string | null; name: string | null; aliases: string[]; risk: Risk | null; oneway?: boolean; acProtocol?: string }
   | { type: 'ci'; repo: string; failed: number; ts: number }
   | { type: 'nextEvent'; title: string; detail: string | null; at: number }
@@ -98,6 +99,10 @@ export function parseMessage(topic: string, payload: string, now: number = Date.
     if (d.leaf === 'availability') {
       const r = availability.safeParse(payload);
       return r.success ? { type: 'availability', room: d.room, deviceId: d.deviceId, online: r.data === 'online' } : null;
+    }
+    if (d.leaf === 'diag') {
+      const r = deviceDiag.safeParse(json(payload));
+      return r.success ? { type: 'diag', room: d.room, deviceId: d.deviceId, fw: r.data.fw, rssi: r.data.rssi, uptimeS: r.data.uptime_s } : null;
     }
     if (d.leaf === 'meta') {
       const r = deviceMeta.safeParse(json(payload));

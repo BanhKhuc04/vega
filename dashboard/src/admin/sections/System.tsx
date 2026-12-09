@@ -17,6 +17,9 @@ const AFTER: Record<string, string> = {
 const OPS_ERROR: Record<string, string> = { unknown_service: 'tên không có trong danh sách', stale: 'lệnh tới quá trễ', too_soon: 'vừa khởi động lại dưới 60 giây trước', failed: 'docker báo lỗi' };
 
 /** The Pi 3: when its watchdog last beat and, from contract v20, its temperature, memory and power (brief 0035 T1). */
+/** "3 ngày 4 giờ", "2 giờ 5 phút", "40 phút": how long a board has run since it booted (brief 0036). */
+const uptime = (s: number) => (s >= 86400 ? `${Math.floor(s / 86400)} ngày ${Math.floor((s % 86400) / 3600)} giờ` : s >= 3600 ? `${Math.floor(s / 3600)} giờ ${Math.floor((s % 3600) / 60)} phút` : `${Math.floor(s / 60)} phút`);
+
 function Pi3({ h, now }: { h: SystemInfo['health']; now: number }) {
   const w = h?.watch;
   const t = w?.throttled ?? null;
@@ -111,10 +114,13 @@ export default function System() {
           { key: 'room', header: 'Phòng', sortable: true },
           { key: 'kind', header: 'Loại', sortable: true, renderCell: (x) => x.kind.toUpperCase() },
           { key: 'online', header: 'Online', sortable: true, renderCell: (x) => <Dot tone={x.online ? 'success' : 'error'} label={x.online ? 'có' : 'không'} /> },
+          { key: 'rssi', header: 'Wi-Fi', align: 'end', sortable: true, renderCell: (x) => (x.rssi == null ? '—' : <Dot tone={x.rssi >= -67 ? 'success' : x.rssi >= -75 ? 'warning' : 'error'} label={`${x.rssi} dBm`} />) },
+          { key: 'uptimeS', header: 'Chạy được', align: 'end', sortable: true, renderCell: (x) => (x.uptimeS == null ? '—' : uptime(x.uptimeS)) },
+          { key: 'fw', header: 'Firmware', sortable: true, renderCell: (x) => x.fw ?? '—' },
           { key: 'updated', header: 'Lần cuối báo', sortable: true, renderCell: (x) => <Ago ms={x.updated} /> },
         ]}
       />
-      <Note>Firmware chưa gửi phiên bản, RSSI hay thời gian chạy; nạp firmware qua mạng bằng firmware/flash-ota.sh. Pi 3 (Uptime Kuma, Zigbee2MQTT, DNS, tai vệ tinh) chỉ hiện nhịp tim watchdog ở đây.</Note>
+      <Note>Wi-Fi: từ −67 dBm trở lên là tốt, dưới −75 dBm hay rớt mạng. Board nạp firmware trước brief 0036 hiện "—"; nạp lại qua mạng bằng firmware/flash-ota.sh. Pi 3 (Uptime Kuma, Zigbee2MQTT, DNS, tai vệ tinh) chỉ hiện nhịp tim watchdog ở đây.</Note>
       <Note>Chỉ khởi động lại được 5 container cố định, mỗi container tối đa một lần mỗi phút, luôn hỏi lại trước; lệnh nói không làm được việc này. Mọi lần khởi động lại ghi vào Nhật ký.</Note>
       {dialog}
     </>
