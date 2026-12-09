@@ -398,6 +398,11 @@ export class Store {
     return true;
   }
 
+  /** New wording of an item (brief 0035 T5), with the kind, level and names worked out from it. */
+  editMemory(id: number, set: Pick<MemoryRow, 'text' | 'kind' | 'level' | 'name' | 'alias'>): boolean {
+    return this.db.prepare('UPDATE memory SET text = ?, kind = ?, level = ?, name = ?, alias = ? WHERE id = ?').run(set.text, set.kind, set.level, set.name, set.alias, id).changes > 0;
+  }
+
   deleteMemory(id: number): boolean {
     this.db.prepare('DELETE FROM memory_sent WHERE memory_id = ?').run(id);
     return this.db.prepare('DELETE FROM memory WHERE id = ?').run(id).changes > 0;

@@ -112,18 +112,36 @@ export class Memory {
       return { ok: false, text: L(lang, 'Mình không nhớ mật khẩu, mã OTP, số thẻ, số tài khoản hay số giấy tờ. Hãy cất chúng trong trình quản lý mật khẩu.', 'I do not keep passwords, one-time codes, card, account or ID numbers. Keep them in a password manager.') };
     }
     const kind = kindOf(text);
-    const rows = this.all();
-    const known = new Map(new Aliases(rows).list().map(([n, a]) => [fold(n), a]));
+    const now = this.now();
+    const row = this.store.addMemory({ kind, level, text, ...this.named(text), pinned: !!opts.pinned, created: now, expires: kind === 'event' && !opts.pinned ? now + EVENT_DAYS * DAY : null });
+    const how = level === 'private' ? L(lang, ' (riêng tư: không gửi cho AI)', ' (private: never sent to an AI)') : '';
+    return { ok: true, text: L(lang, `Đã nhớ #${row.id}: ${clip(text, 120)}${how}.`, `Remembered #${row.id}: ${clip(text, 120)}${how}.`) };
+  }
+
+  /** The names `text` teaches and their aliases: a name already known keeps its alias, a new one gets the next free one. */
+  private named(text: string): { name: string | null; alias: string | null } {
+    const known = new Map(new Aliases(this.all()).list().map(([n, a]) => [fold(n), a]));
     const used = new Set(known.values());
     const found = namesIn(text).map((f) => {
       const alias = known.get(fold(f.name)) ?? nextAlias(f.type, used);
       used.add(alias);
       return { name: f.name, alias };
     });
-    const now = this.now();
-    const row = this.store.addMemory({ kind, level, text, name: found.length ? found.map((f) => f.name).join('\n') : null, alias: found.length ? found.map((f) => f.alias).join('\n') : null, pinned: !!opts.pinned, created: now, expires: kind === 'event' && !opts.pinned ? now + EVENT_DAYS * DAY : null });
-    const how = level === 'private' ? L(lang, ' (riêng tư: không gửi cho AI)', ' (private: never sent to an AI)') : '';
-    return { ok: true, text: L(lang, `Đã nhớ #${row.id}: ${clip(text, 120)}${how}.`, `Remembered #${row.id}: ${clip(text, 120)}${how}.`) };
+    return found.length ? { name: found.map((f) => f.name).join('\n'), alias: found.map((f) => f.alias).join('\n') } : { name: null, alias: null };
+  }
+
+  /**
+   * New wording for an item (brief 0035 T5, admin page): the same checks as remembering it, so no password gets in and a
+   * name gets its alias. A private item stays private; a normal one turns private when the new text says so.
+   */
+  edit(id: number, text: string, lang: Lang): { ok: boolean; text: string; row?: MemoryRow } {
+    const row = this.all().find((r) => r.id === id);
+    if (!row) return { ok: false, text: L(lang, `Không có mục #${id}.`, `No item #${id}.`) };
+    const level = levelOf(text, { secret: row.level === 'private' });
+    if (level === 'refuse') return { ok: false, text: L(lang, 'Mình không nhớ mật khẩu, mã OTP, số thẻ, số tài khoản hay số giấy tờ.', 'I do not keep passwords, one-time codes, card, account or ID numbers.') };
+    const set = { text, kind: kindOf(text), level, ...this.named(text) };
+    this.store.editMemory(id, set);
+    return { ok: true, text: L(lang, `Đã sửa #${id}.`, `Edited #${id}.`), row: { ...row, ...set } };
   }
 
   /** "bạn nhớ gì về tôi": everything, private included, shown to the owner only (never through an AI); `remote` (Telegram) hides private items. */

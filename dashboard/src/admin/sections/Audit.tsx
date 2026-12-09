@@ -4,7 +4,7 @@ import type { AuditRow } from '../api';
 import { MODULE, OPTION, SETTING } from '../labels';
 import { DataTable, Empty, Loading, Note, Problem } from '../ui';
 
-const ACTION: Record<string, string> = { setting: 'Đổi cài đặt', 'setting.reset': 'Về brain.env', 'config.save': 'Lưu', 'config.restore': 'Khôi phục', 'reminder.move': 'Dời lời nhắc', restart: 'Khởi động lại', 'restart.result': 'Kết quả khởi động lại', module: 'Bật/tắt module', 'module.config': 'Cấu hình module' };
+const ACTION: Record<string, string> = { setting: 'Đổi cài đặt', 'setting.reset': 'Về brain.env', 'config.save': 'Lưu', 'config.restore': 'Khôi phục', 'reminder.move': 'Dời lời nhắc', restart: 'Khởi động lại', 'restart.result': 'Kết quả khởi động lại', module: 'Bật/tắt module', 'module.config': 'Cấu hình module', 'memory.edit': 'Sửa mục nhớ' };
 const DONE: Record<string, string> = { asked: 'đã hỏi ops.sh', sent: 'đã gửi (không chờ trả lời)', ok: 'xong', too_soon: 'quá sớm', stale: 'quá trễ', failed: 'lỗi', unknown_service: 'tên lạ' };
 const FILE: Record<string, string> = { scenes: 'scenes.yaml', rules: 'rules.yaml' };
 
@@ -19,7 +19,7 @@ function value(r: AuditRow, v: string | null): string {
 export default function Audit() {
   const { data, error } = useLoad(() => api<AuditRow[]>('/api/audit?limit=1000'), 30_000);
   if (!data) return <Loading error={error} />;
-  if (!data.length) return <Empty title="Chưa có thay đổi nào" hint="Đổi cài đặt, bật tắt module, lưu cảnh hay luật, dời lời nhắc trên trang này đều được ghi ở đây." icon={History} />;
+  if (!data.length) return <Empty title="Chưa có thay đổi nào" hint="Đổi cài đặt, bật tắt module, lưu cảnh hay luật, dời lời nhắc, sửa mục nhớ trên trang này đều được ghi ở đây." icon={History} />;
   const target = (r: AuditRow) => SETTING[r.target]?.label ?? (r.action === 'module' ? MODULE[r.target]?.label : undefined) ?? FILE[r.target] ?? r.target;
   return (
     <>
