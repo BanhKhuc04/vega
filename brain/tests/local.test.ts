@@ -62,6 +62,16 @@ describe('routeLocal', () => {
     expect(routeLocal('bật đèn phòng ngủ', r, { defaultRoom: 'bedroom' })).toEqual([{ name: 'set_device', args: { device: 'bedroom/lamp', on: true } }]);
   });
 
+  it('a device id with _ or - is switched by its id, alone or after the room (the Devices page sends "bật <room> <id>")', () => {
+    const r = simRegistry();
+    for (const id of ['desk_lamp', 'plug-1']) {
+      r.apply(`vega/living_room/${id}/meta`, JSON.stringify({ v: 1, kind: 'esp8266', room_name: 'Living room', risk: 'low' }));
+      r.apply(`vega/living_room/${id}/state`, JSON.stringify({ v: 1, on: false }));
+    }
+    expect(routeLocal('bật living room desk_lamp', r, { defaultRoom: 'bedroom' })).toEqual([{ name: 'set_device', args: { device: 'living_room/desk_lamp', on: true } }]);
+    expect(routeLocal('tắt plug-1', r, { defaultRoom: 'bedroom' })).toEqual([{ name: 'set_device', args: { device: 'living_room/plug-1', on: false } }]);
+  });
+
   it('a new device is understood from its meta alone', () => {
     const r = simRegistry();
     r.apply('vega/bedroom/fan/meta', JSON.stringify({ v: 1, kind: 'esp8266', room_name: 'Bedroom', aliases: ['quạt', 'fan'], risk: 'low' }));

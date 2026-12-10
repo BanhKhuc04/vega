@@ -150,7 +150,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
           kind: x.kind,
           online: x.online,
           updated: x.updated,
-          ...(x.on !== undefined && { on: x.on, risk: x.risk ?? 'high', phrase: `${fold(x.roomName ?? x.room)} ${x.id}` }),
+          ...(x.on !== undefined && { on: x.on, risk: x.risk ?? 'high', phrase: `${fold(x.roomName ?? x.room)} ${fold(x.id)}` }),
           ...(x.tempC !== undefined && { tempC: x.tempC }),
           ...(x.humidity !== undefined && { humidity: x.humidity }),
           ...(x.co2Ppm !== undefined && { co2Ppm: x.co2Ppm }),
