@@ -56,6 +56,13 @@ describe('brief 0031 · open apps and pages on the PC, play music on the screen'
     expect(h.opened).toEqual([{ url: 'https://example.org/a' }]);
   });
 
+  it('a search page with spaces reaches pc-agent %-encoded, so pc-agent does not refuse it', async () => {
+    const h = makeAgent({ chat: script([{ name: 'open', args: { url: 'https://www.google.com/search?q=thời tiết hà nội' } }]) });
+    const out = await h.agent.handle(owner('mở google tìm thời tiết hà nội'));
+    if (out.path === 'confirm') await h.agent.handle(owner('có'));
+    expect(h.opened).toEqual([{ url: 'https://www.google.com/search?q=th%E1%BB%9Di%20ti%E1%BA%BFt%20h%C3%A0%20n%E1%BB%99i' }]);
+  });
+
   it('the model cannot open a path, an http page or a page behind a fake host', async () => {
     const h = makeAgent({
       chat: script([

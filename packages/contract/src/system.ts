@@ -180,8 +180,10 @@ export const PC_APPS = ['chrome', 'edge', 'firefox', 'spotify', 'vscode', 'notep
 export type PcApp = (typeof PC_APPS)[number];
 export const MEDIA_KEYS = ['play_pause', 'next', 'prev', 'vol_up', 'vol_down', 'mute'] as const;
 export type MediaKey = (typeof MEDIA_KEYS)[number];
-/** https only, no user or password in it (they could make "https://youtube.com@evil.com" read like YouTube). */
+/** https only, no user or password in it (they could make "https://youtube.com@evil.com" read like YouTube), no whitespace or
+ * control characters (pc-agent refuses them; the brain sends `new URL(x).href`, which encodes them). */
 export const httpsUrl = z.string().max(500).refine((s) => {
+  if (/[\s\p{Cc}]/u.test(s)) return false;
   try {
     const u = new URL(s);
     return u.protocol === 'https:' && !u.username && !u.password && u.hostname.includes('.');

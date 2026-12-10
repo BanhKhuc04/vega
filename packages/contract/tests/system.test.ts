@@ -84,6 +84,8 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(pcOpen, { v: 1, ts, url: 'http://example.com' })).toBe(false);
     expect(ok(pcOpen, { v: 1, ts, url: 'file:///C:/x.bat' })).toBe(false);
     expect(ok(pcOpen, { v: 1, ts, url: 'https://youtube.com@evil.example/' })).toBe(false);
+    expect(ok(pcOpen, { v: 1, ts, url: 'https://www.google.com/search?q=thời tiết' })).toBe(false); // pc-agent refuses whitespace
+    expect(ok(pcOpen, { v: 1, ts, url: 'https://www.google.com/search?q=th%E1%BB%9Di%20ti%E1%BA%BFt' })).toBe(true);
     expect(ok(pcOpen, { v: 1, ts, app: 'chrome', url: 'https://a.example/' })).toBe(false);
     expect(ok(pcOpen, { v: 1, app: 'chrome' })).toBe(false);
     expect(ok(pcOpen, { v: 1, ts, id: 'UI-1.1', app: 'chrome' })).toBe(true);
