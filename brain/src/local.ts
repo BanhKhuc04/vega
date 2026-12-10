@@ -247,6 +247,7 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
 
   const calls: ToolCall[] = [];
   let lastOn: boolean | null = null; // "bật đèn và ổ cắm": the second clause borrows the verb
+  let noAc = false;
   for (const raw of clauses) {
     const c = new Clause(raw);
     while (c.take(FILLER_PHRASES));
@@ -260,8 +261,15 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
       understood = info = true;
     }
 
-    // no air conditioner: "tắt điều hoà" gets "there is none" from ac_status, not the meaning router's list of every device
-    if (!airs.length && c.take(AC_NAMES)) return [{ name: 'ac_status', args: {} }];
+    // no air conditioner: a clause about it is noted (ac_status says there is none) instead of reaching the meaning router,
+    // which read "tắt điều hoà" as a request for the list of every device; the command's other clauses still run
+    if (!airs.length && c.take(AC_NAMES)) {
+      const on = c.take(ON) !== null;
+      const off = c.take(OFF) !== null;
+      if (on !== off) lastOn = on; // "tắt điều hoà và đèn": the light borrows the verb
+      noAc = true;
+      continue;
+    }
     const acName = c.take(acKeys);
     if (acName) {
       const roomPhrase = c.take(roomKeys);
@@ -416,6 +424,7 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
     if (c.rest().length > 0) return null;
     if (!understood) continue; // only filler ("Vegas ơi,")
   }
+  if (noAc) calls.push({ name: 'ac_status', args: {} });
   return calls.length > 0 ? calls : null;
 }
 

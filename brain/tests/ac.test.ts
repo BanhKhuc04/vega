@@ -29,6 +29,19 @@ describe('air conditioner over infrared (brief 0032)', () => {
     expect(t.sets).toEqual([]);
   });
 
+  it('no air conditioner, mixed command: the other actions still run, with the note', async () => {
+    const t = makeAgent();
+    const light = { name: 'set_device', args: { device: 'livingroom/light', on: false } };
+    const none = { name: 'ac_status', args: {} };
+    const route = (text: string) => routeLocal(text, t.registry, { defaultRoom: 'bedroom' });
+    expect(route('tắt đèn và tắt điều hoà')).toEqual([light, none]);
+    expect(route('tắt điều hoà và đèn')).toEqual([light, none]); // the light borrows the verb
+    const out = await t.agent.handle(owner('tắt đèn và tắt điều hoà'));
+    expect(out.path).toBe('local');
+    expect(out.answer).toMatch(/Chưa có điều hoà nào\.$/);
+    expect(t.sets).toEqual([{ device: 'livingroom/light', on: false }]);
+  });
+
   it('everyday Vietnamese and English commands, without an AI', () => {
     const t = agent();
     // the owner's own words for it (its aliases) name the device; generic English words leave it to the one there is
