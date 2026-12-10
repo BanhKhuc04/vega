@@ -33,11 +33,12 @@ persistence false
 EOF
 mosquitto -c "$W/mosquitto.conf" >"$W/broker.log" 2>&1 &
 echo $! >"$W/pid"
+up=0
 for _ in $(seq 50); do
-  mosquitto_sub -h 127.0.0.1 -p "$PORT" -u health -P "$PASS_HEALTH" -t x -C 1 -W 1 >/dev/null 2>&1 && break
-  [ $? = 27 ] && break # timed out waiting for a message: connected
+  if mosquitto_pub -h 127.0.0.1 -p "$PORT" -u health -P "$PASS_HEALTH" -t ready -m x 2>/dev/null; then up=1; break; fi
   sleep 0.1
 done
+[ "$up" = 1 ] || fail "the broker does not take the right password on the command line: $(cat "$W/broker.log")"
 
 # retained: the newest message on a topic, or nothing
 latest() { mosquitto_sub -h 127.0.0.1 -p "$PORT" -u health -P "$PASS_HEALTH" -t "$1" -C 1 -W 2 2>/dev/null || true; }
@@ -45,6 +46,16 @@ latest() { mosquitto_sub -h 127.0.0.1 -p "$PORT" -u health -P "$PASS_HEALTH" -t 
 # the broker refuses a client without the right password (so a pass below means the options file was used)
 if mosquitto_pub -h 127.0.0.1 -p "$PORT" -u ble -P wrong -t probe -m x 2>/dev/null; then fail "broker took a wrong password"; fi
 if mosquitto_pub -h 127.0.0.1 -p "$PORT" -u ble -t probe -m x 2>/dev/null; then fail "broker took no password"; fi
+
+# the mechanism itself, errors shown: the password only in $XDG_CONFIG_HOME/mosquitto_pub and _sub
+mkdir -m 700 "$W/opt"
+printf -- '-P %s\n' "$PASS_BLE" >"$W/opt/mosquitto_pub"
+XDG_CONFIG_HOME="$W/opt" mosquitto_pub -h 127.0.0.1 -p "$PORT" -u ble -r -t probe -m via-file >"$W/opt.log" 2>&1 ||
+  fail "mosquitto_pub did not use its options file: $(cat "$W/opt.log") | $(mosquitto_pub --help 2>&1 | head -n1)"
+[ "$(latest probe)" = via-file ] || fail "options-file publish not seen"
+printf -- '-P %s\n' "$PASS_HEALTH" >"$W/opt/mosquitto_sub"
+[ "$(XDG_CONFIG_HOME="$W/opt" mosquitto_sub -h 127.0.0.1 -p "$PORT" -u health -t probe -C 1 -W 2 2>&1)" = via-file ] ||
+  fail "mosquitto_sub did not use its options file"
 
 # --- vega-ble.sh: fake l2ping (the phone answers), real mosquitto_pub ---
 printf '#!/usr/bin/env bash\nexit 0\n' >"$W/bin/l2ping"
