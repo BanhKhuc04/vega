@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-10 |
-| **Trạng thái** | Đề xuất. Chủ dự án đồng ý hướng này trong chat (2026-12-10); chờ trả lời mục 6 |
+| **Trạng thái** | Đề xuất. Chủ dự án đồng ý hướng này trong chat (2026-12-10) và sẽ mua đủ đồ ở phần B cùng thẻ cho A5 (mục 7). Còn chờ câu 2 của mục 6 (journal Pi 3) |
 | **Dựa trên** | 0016 (P3.0, T5), 0026 (M17, `docs/acceptance.md`), 0028 mục 2 ("nghiệm thu 0026 trước"), 0013 (backup, dựng lại) |
 | **Sửa** | Không sửa quyết định cũ. Thêm một mục diễn tập khôi phục vào `docs/acceptance.md` |
 | **Nhánh** | `docs/brief-0037-acceptance-sprint`, từ `main` |
@@ -77,3 +77,21 @@ Chỉ khi phần A xong mới mở lại việc mới. Các việc nhỏ đã th
    `SystemMaxUse=16M`, `SyncIntervalSec=1m` (T5 cho phép log có xoay vòng và trần). Mất tối đa một phút cuối khi mất điện, đổi lại
    biết Pi 3 sập vì thiếu điện hay vì phần mềm. Hoặc giữ nguyên RAM và chờ B1.
 3. Có sẵn thẻ nhớ hay SSD trống để diễn tập khôi phục (A5) không?
+
+## 7. Chủ dự án trả lời (2026-12-10)
+
+Câu 1 và 3: **sẽ mua đủ đồ** của phần B và thẻ cho A5. Câu 2 (journal Pi 3) chưa trả lời: giữ RAM như hiện tại.
+
+Danh sách mua gộp, theo thứ tự phần B. Chi tiết, sơ đồ nối và lý do chọn ở brief gốc; giá là giá tham khảo trong brief gốc, kiểm
+lại khi mua. Chỗ ghi "—" là brief gốc chưa có giá.
+
+| Bước | Đồ | Brief gốc | Giá tham khảo |
+|---|---|---|---|
+| B1 | Nguồn **5V/2.5A** riêng cho Pi 3 (không dùng chung với Pi 4) và một dây mạng | 0016 P3.0 | — |
+| B2 | Mạch hồng ngoại điều hoà: ESP32-WROOM-32, 2 LED IR 940 nm (nên TSAL6200), S8050, điện trở 22 Ω / 470 Ω / 10 kΩ, tụ 100 µF, mắt thu VS1838B hoặc TSOP38238, cục sạc 5 V 1 A, board đục lỗ, hộp khoét lỗ | 0032 mục 4 | ~215 000–250 000 đ |
+| B3 | Mạch tưới: ESP32-WROOM-32, cảm biến đất **điện dung**, bơm chìm 5 V và ống, MOSFET D4184, diode 1N5819, 10 kΩ, tụ 470 µF, phao mực nước (nên có), nguồn 5 V 2 A, hộp kín nước | 0025 mục 4 | ~300 000 đ |
+| B4 | USB Zigbee coordinator (đề xuất SONOFF ZBDongle-P, CC2652P), dây nối USB 0,5–1 m, thiết bị Zigbee (nút bấm, cảm biến cửa) | 0024 mục 9 | — |
+| B5 | Mic USB **có công tắc tắt mic**, loa giắc 3,5 mm cho Pi 3 | 0024, 0023 | — |
+| A5 | Thẻ microSD hoặc SSD trống, dung lượng không nhỏ hơn thẻ đang chạy trên Pi 4 | 0013, `docs/pi-setup.md` | — |
+
+B2 và B3 dùng chung loại ESP32, điện trở 10 kΩ: mua một lần cho cả hai. Khoá vân tay (0025) chưa mua, cửa chưa lắp.
