@@ -38,8 +38,10 @@ chỉnh là hằng số ở đầu `main.cpp`.
 ## Nạp qua Wi-Fi (OTA, M23)
 
 Mạch đã lắp vào hộp thì không cần mở hộp cắm USB nữa.
-1. Đặt `OTA_PASS` trong `include/secrets.h`: một mật khẩu dài, ngẫu nhiên, riêng cho OTA (không dùng lại mật khẩu Wi-Fi hay MQTT).
-   Để `""` thì mạch không nhận nạp qua Wi-Fi.
+1. Đặt `OTA_PASS_PLANT`, `OTA_PASS_DOOR`, `OTA_PASS_AC` trong `include/secrets.h`: **mỗi mạch một mật khẩu riêng**, ít nhất
+   16 ký tự ngẫu nhiên (`openssl rand -hex 16`), không dùng lại mật khẩu Wi-Fi hay MQTT. Mạch tưới ngoài ban công ai cũng tháo
+   được và đọc được flash, nên nó không được mang mật khẩu nạp của khoá cửa. Để `""` thì mạch không nhận nạp qua Wi-Fi; mật khẩu
+   ngắn hơn 16 ký tự thì build báo lỗi. `secrets.h` cũ chỉ có một `OTA_PASS` cũng báo lỗi, tới khi tách thành ba.
 2. Nạp **lần đầu bằng USB** như trên. Log có `[ota] ready as vega-plant.local:3232` (hoặc `vega-door`).
 3. Các lần sau, từ PC trong mạng nhà: `firmware/flash-ota.sh plant` (hoặc `door`; thêm địa chỉ IP nếu `.local` không phân giải được).
    Script build lại bằng `secrets.h` của bạn rồi gửi qua cổng 3232.

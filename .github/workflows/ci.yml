@@ -91,6 +91,13 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/console.html)" = 301
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: cross-site' http://localhost:8080/config.js)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin' http://localhost:8080/config.js)" = 200
+      - name: DNS rebinding, a foreign Host name is refused; the Pi's own names still work
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example.com' http://localhost:8080/config.js)" = 421
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 100.87.86.18.nip.io:8080' http://localhost:8080/)" = 421
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 100.87.86.18:8080' http://localhost:8080/config.js)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: vega.tail1234.ts.net' http://localhost:8080/config.js)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: vega' http://localhost:8080/)" = 200
       - name: Image routes /voice/* without vega-voice or the brain (502, nginx still starts)
         run: |
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/voice/tts?text=hi&lang=en')" = 502

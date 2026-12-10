@@ -99,7 +99,7 @@ Cần linh kiện ở 0025 mục 4.
 | Đăng ký vân tay, mở cửa bằng vân tay | Chốt nhả, VEGAS đọc tên người mở | 0025 |
 | Sai vân tay nhiều lần | Khoá tạm, VEGAS báo | 0025 |
 | Tắt Pi 4 | Vân tay và nút exit vẫn mở được cửa (chậm tối đa ~3 giây lúc mạch thử nối lại MQTT) | 0025 |
-| Nạp lần đầu có `OTA_PASS`, lần sau `firmware/flash-ota.sh plant` (M23) | Nạp được qua Wi-Fi; sai mật khẩu thì bị từ chối; đang tưới thì script hết giờ chờ | 0026 M23 |
+| Nạp lần đầu có `OTA_PASS_PLANT` (riêng mạch này, ≥ 16 ký tự), lần sau `firmware/flash-ota.sh plant` (M23) | Nạp được qua Wi-Fi; sai mật khẩu thì bị từ chối; đang tưới thì script hết giờ chờ | 0026 M23 |
 | Đổi `WIFI_SSID` trong `secrets.h` thành tên sai, `flash-ota.sh plant`, chờ 10 phút; trả lại tên đúng (0027 R1) | Log `[ota] running app0 (hoặc app1), new: ...`, 10 phút sau `back to the previous firmware`, mạch về bản cũ và vào lại MQTT. Nạp bản đúng: sau 2 phút có `new firmware kept`. Không thấy `new:` thì bootloader không hỗ trợ: ghi lại | 0027 R1 |
 
 ## 7a. Mạch điều hoà hồng ngoại (brief 0032)
@@ -118,7 +118,7 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 | "Đi ngủ" (điều hoà đang tắt hay đang 24 độ) | Đèn tắt, điều hoà chạy lạnh 26 độ | 0032 IR9 |
 | "Tắt hết" | Đèn và điều hoà tắt | 0032 IR9 |
 | Rút điện mạch | Sau ~30 s trang quản trị hiện offline; "bật điều hoà" trả lời mạch mất kết nối | 0032 |
-| Cắm lại; nạp lần đầu có `OTA_PASS`, rồi `firmware/flash-ota.sh ir` | Giao thức đã học vẫn còn, không phải học lại; nạp qua Wi-Fi được (`vega-ac.local`) | 0032 IR13 |
+| Cắm lại; nạp lần đầu có `OTA_PASS_AC` (riêng mạch này, ≥ 16 ký tự), rồi `firmware/flash-ota.sh ir` | Giao thức đã học vẫn còn, không phải học lại; nạp qua Wi-Fi được (`vega-ac.local`) | 0032 IR13 |
 | `firmware/flash-ota.sh ir` lúc đang học | Script hết giờ chờ; học xong thì nạp được | 0026 M23 |
 
 ## 8. Lộ trình 0026 trên máy thật (M18–M22)
