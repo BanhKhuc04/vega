@@ -26,7 +26,8 @@ services:
     mem_limit: 64m
     logging: *journald
     healthcheck:
-      test: ["CMD-SHELL", "mosquitto_sub -h localhost -u brain -P \"$$MQTT_BRAIN_PASS\" -t '$$SYS/broker/uptime' -C 1 -W 3 || exit 1"]
+      # the password goes to an options file (printf is a shell builtin), never on a command line that ps on the Pi shows
+      test: ["CMD-SHELL", "d=$$(mktemp -d) && printf -- '-P %s\\n' \"$$MQTT_BRAIN_PASS\" >\"$$d/mosquitto_sub\" && XDG_CONFIG_HOME=\"$$d\" mosquitto_sub -h localhost -u brain -t '$$SYS/broker/uptime' -C 1 -W 3; r=$$?; rm -f \"$$d/mosquitto_sub\"; rmdir \"$$d\"; [ $$r = 0 ]"]
       interval: 30s
       timeout: 5s
       retries: 3
