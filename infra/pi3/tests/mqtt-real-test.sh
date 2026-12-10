@@ -31,7 +31,9 @@ allow_anonymous false
 password_file $W/passwd
 persistence false
 EOF
-mosquitto -c "$W/mosquitto.conf" >"$W/broker.log" 2>&1 &
+# a copy, so a distribution's AppArmor profile for /usr/sbin/mosquitto does not forbid the temp dir
+cp "$(command -v mosquitto)" "$W/mosquitto"
+"$W/mosquitto" -c "$W/mosquitto.conf" >"$W/broker.log" 2>&1 &
 echo $! >"$W/pid"
 up=0
 for _ in $(seq 50); do
