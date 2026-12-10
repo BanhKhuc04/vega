@@ -34,8 +34,8 @@ mạng) là điều kiện trước P3.2 trở đi.
 |---|---|---|
 | A1 | 0. Chuẩn bị (trừ nguồn Pi 3), chạy `acceptance.sh` trên cả hai Pi | Cả hai cần sudo. Ghi kết quả PASS/FAIL vào PR nghiệm thu |
 | A2 | 1. Pi 4: bench dưới 50 ms, lệnh cục bộ, Google, khoá PC, Telegram từ 4G | |
-| A3 | 2. Pi 3 trạm điều hành (trừ dòng "sau một tuần" `0x0`, chờ B1) | |
-| A4 | 8a và 9: danh sách, cảnh, quy đổi, giọng mới, mở và phát, tìm kiếm, hẹn giờ, báo thức | Chỉ cần PC và Pi 4 |
+| A3 | 2. Pi 3 trạm điều hành, trừ hai dòng chờ B1: dòng đầu (`throttled=0x0`, `eth0` có địa chỉ) và dòng "sau một tuần" `0x0` | Dòng đầu vẫn chạy để thấy service; phần nguồn và dây mạng đánh `[x]` sau B1 |
+| A4 | 8a và 9: danh sách, cảnh, quy đổi, giọng mới, mở và phát, tìm kiếm, hẹn giờ, báo thức | Cần PC và Pi 4. Riêng dòng "phát bài Lạc trôi khi kiosk Pi đang chạy" cần màn và loa trên Pi 4: chưa có thì để sau, không chặn phần A |
 | A5 | 9a. Diễn tập khôi phục (mục mới) | Cần một thẻ nhớ hay SSD trống. Không có thì làm ngay sau khi có |
 | A6 | 8, các dòng chỉ cần thời gian: M18 (sau một ngày), M22 (tối Chủ nhật), M26 (CO₂ nếu đã có cảm biến) | Để chạy song song với A2–A5 |
 | A7 | 6. AI cục bộ trên PC (Ollama) | Không bắt buộc cho phần A; làm nếu còn thời gian |
@@ -44,9 +44,9 @@ mạng) là điều kiện trước P3.2 trở đi.
 
 | Bước | Mua | Mở khoá mục |
 |---|---|---|
-| B1 | Nguồn 5V/2.5A và dây mạng cho Pi 3 (P3.0) | 0, 2 (dòng một tuần), rồi mới tới 3 (DNS) |
+| B1 | Nguồn 5V/2.5A và dây mạng cho Pi 3 (P3.0) | 0 (dòng nguồn), 2 (dòng đầu và dòng một tuần), rồi mới tới 3 (DNS) |
 | B2 | Linh kiện mạch hồng ngoại điều hoà (0032 mục 4) | 7a: dùng hằng ngày ở phòng trọ, không khoan |
-| B3 | Linh kiện mạch tưới (0025 mục 4) | 7 (phần tưới), 8 (M19, M20) |
+| B3 | Linh kiện mạch tưới (0025 mục 4) | 7 (phần tưới), 8 (M19 phần Tưới 5 s, M20). Phần Mở khoá của M19 chờ mạch khoá cửa |
 | B4 | USB Zigbee và thiết bị Zigbee | 4 |
 | B5 | Mic USB và loa cho Pi 3 | 5 |
 | — | Khoá vân tay | Để sau: cửa chưa lắp (0033 G8) |
@@ -58,7 +58,8 @@ Chỉ khi phần A xong mới mở lại việc mới. Các việc nhỏ đã th
 - **Bộ đo từ lệnh thật:** mỗi tuần lấy những câu thật đã đi qua AI mà bộ định tuyến cục bộ (M11) lẽ ra làm được, và những câu bị
   chủ sửa (M25), đưa vào `brain/bench/` và thêm mẫu cho M11. Nhanh hơn, tốn ít ngân sách AI hơn, bench sát cách chủ nói thật.
 - **Phiên bản đang chạy trên từng máy:** board ESP đã báo firmware (0036); Pi 4, Pi 3 và pc-agent chưa báo commit hay contract.
-  Một dòng trên trang Hệ thống giúp thấy ngay khi hai Pi lệch `main` (contract v21 cần cả hai cùng bản).
+  Một dòng trên trang Hệ thống giúp thấy ngay khi hai Pi lệch `main`. Lệch một bản contract vẫn chạy (trường mới là tuỳ chọn,
+  0035 R1), nhưng tính năng mới chỉ có khi cả hai cùng cập nhật.
 - **Luật YAML cho điều hoà** ("22:30 điều hoà 27 độ", 0032 mục 13), sau khi 7a đạt.
 - **README ngắn lại:** chuyển lịch sử từng mốc sang một file riêng, README giữ một trang.
 
@@ -92,6 +93,6 @@ lại khi mua. Chỗ ghi "—" là brief gốc chưa có giá.
 | B3 | Mạch tưới: ESP32-WROOM-32, cảm biến đất **điện dung**, bơm chìm 5 V và ống, MOSFET D4184, diode 1N5819, 10 kΩ, tụ 470 µF, phao mực nước (nên có), nguồn 5 V 2 A, hộp kín nước | 0025 mục 4 | ~300 000 đ |
 | B4 | USB Zigbee coordinator (đề xuất SONOFF ZBDongle-P, CC2652P), dây nối USB 0,5–1 m, thiết bị Zigbee (nút bấm, cảm biến cửa) | 0024 mục 9 | — |
 | B5 | Mic USB **có công tắc tắt mic**, loa giắc 3,5 mm cho Pi 3 | 0024, 0023 | — |
-| A5 | Thẻ microSD hoặc SSD trống, dung lượng không nhỏ hơn thẻ đang chạy trên Pi 4 | 0013, `docs/pi-setup.md` | — |
+| A5 | Thẻ microSD hoặc SSD trống, đủ cho Pi OS và các image Docker (32 GB trở lên). Dựng lại là cài mới rồi nạp backup, không chép nguyên thẻ, nên không cần lớn bằng thẻ cũ | 0013, `docs/pi-setup.md` | — |
 
 B2 và B3 dùng chung loại ESP32, điện trở 10 kΩ: mua một lần cho cả hai. Khoá vân tay (0025) chưa mua, cửa chưa lắp.
