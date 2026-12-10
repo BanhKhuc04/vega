@@ -354,6 +354,16 @@ describe('the command log keeps no private sentence (audit 2026-12-10)', () => {
     expect(words()).not.toMatch(/trà xanh|6 giờ/);
   });
 
+  it('forgetting a short item keeps device commands that share its words (they feed rule suggestions)', async () => {
+    const store = new Store(':memory:');
+    const t = makeAgent({ deps: { memory: new Memory(store), store } });
+    store.logCommand({ id: 'ac', ts: Date.now(), text: 'bật điều hoà 26 độ', origin: 'owner', path: 'local', answer: 'Điều hoà: bật, 26 độ', tools: ['set_ac on 26'], llmCalls: 0 });
+    await t.agent.handle(owner('nhớ là 26 độ'));
+    const id = store.memories(Date.now()).find((m) => m.text === '26 độ')!.id;
+    await t.agent.handle(owner(`quên mục ${id}`));
+    expect(store.lastCommands(20).map((r) => r.text)).toEqual(['(riêng tư)', 'bật điều hoà 26 độ']);
+  });
+
   it('commands older than 90 days are pruned with the readings', () => {
     const store = new Store(':memory:');
     const now = Date.parse('2026-12-10T08:00:00Z');

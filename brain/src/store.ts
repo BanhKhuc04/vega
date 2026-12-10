@@ -413,8 +413,9 @@ export class Store {
   deleteMemory(id: number): boolean {
     this.db.prepare('DELETE FROM memory_sent WHERE memory_id = ?').run(id);
     const row = this.db.prepare('SELECT text FROM memory WHERE id = ?').get(id) as { text: string } | undefined;
-    // logged commands that still hold its words (older rows, an AI answer that used it) go with it
-    if (row) this.db.prepare('DELETE FROM commands WHERE instr(text, ?) > 0 OR instr(answer, ?) > 0').run(row.text, row.text);
+    // the memory commands that carried its words (the "nhớ là …" that made it, older read-backs) go with it; never another
+    // command that merely shares a few words ("26 độ"): device commands feed the rule suggestions
+    if (row) this.db.prepare(`DELETE FROM commands WHERE (tools LIKE '%"remember%' OR tools LIKE '%"recall%' OR tools LIKE '%"memory_list%') AND (instr(text, ?) > 0 OR instr(answer, ?) > 0)`).run(row.text, row.text);
     return this.db.prepare('DELETE FROM memory WHERE id = ?').run(id).changes > 0;
   }
 
