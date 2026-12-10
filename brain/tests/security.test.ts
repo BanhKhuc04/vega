@@ -29,6 +29,11 @@ describe('guard helpers', () => {
     expect(['no', 'Không', 'huỷ', 'cancel'].map(reply)).toEqual(Array(4).fill('no'));
     expect(reply('có bật đèn không')).toBeNull();
   });
+
+  it('"đúng" and "đúng rồi" confirm, while "dừng" still cancels', () => {
+    expect(['đúng', 'Đúng rồi', 'đúng rồi nhé', 'Vegas ơi, đúng vậy', 'đúng'.normalize('NFD')].map(reply)).toEqual(Array(5).fill('yes'));
+    expect(['dừng', 'dừng lại'].map(reply)).toEqual(['no', 'no']);
+  });
 });
 
 describe('B7 · risk ranking and confirmation', () => {
