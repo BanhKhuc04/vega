@@ -20,11 +20,13 @@ const REFUSE = [
   'so the', 'the tin dung', 'the ngan hang', 'card number', 'credit card', 'cvv', 'stk', 'so tai khoan', 'tai khoan ngan hang',
   'bank account', 'cccd', 'cmnd', 'can cuoc', 'ho chieu', 'passport', 'api key', 'token', 'secret key', 'private key',
   'seed phrase', 'khoa bi mat',
+  // everyday words for a password: whole words only ("pass wifi nhà là …", "mk wifi", "my wifi pass", "mã wifi")
+  'pass', 'mk', 'pw', 'pwd', 'ma wifi', 'wifi key',
 ];
 const PRIVATE = [
   'benh vien', 'dieu tri', 'bac si', 'tram cam', 'lo au', 'ung thu', 'mang thai', 'co thai', 'phau thuat', 'di ung', 'health', 'sick',
   'illness', 'disease', 'doctor', 'hospital', 'medicine', 'medication', 'therapy', 'pregnant', 'surgery', 'allergy', 'allergic',
-  'depression', 'anxiety', 'thu nhap', 'chi tieu', 'tiet kiem', 'dau tu', 'co phieu', 'salary', 'debt', 'loan', 'money', 'income',
+  'depression', 'anxiety', 'hen suyen', 'huyet ap', 'tieu duong', 'asthma', 'diabetes', 'insulin', 'blood pressure', 'thu nhap', 'chi tieu', 'tiet kiem', 'dau tu', 'co phieu', 'salary', 'debt', 'loan', 'money', 'income',
   'savings', 'invest', 'stocks', 'dia chi', 'so nha', 'so dien thoai', 'sdt', 'address', 'street', 'phone number', 'lives at',
   'live at', 'ton giao', 'chinh tri', 'religion', 'politics', 'nguoi yeu', 'ban gai', 'ban trai', 'ly hon', 'chia tay', 'hen ho',
   'girlfriend', 'boyfriend', 'divorce', 'dating', 'crush', 'bi mat', 'rieng tu', 'secret', 'private', 'dung ke', 'khong ai biet',

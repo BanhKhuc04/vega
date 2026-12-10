@@ -17,6 +17,8 @@ describe('privacy: level of an item (T3–T4)', () => {
     'số thẻ 4111 1111 1111 1111', 'số tài khoản Vietcombank 0123456789', 'stk của tôi 0011223344', 'số CCCD 001203004567',
     'cmnd của tôi', 'hộ chiếu số B1234567', 'api key là sk-abc', 'my bank account is 12345678', 'credit card ends 4242',
     'token github là ghp_xxx', 'số điện thoại mẹ 0912345678',
+    'pass wifi nhà là hunter22', 'mk wifi là conmeo99', 'my wifi pass is hunter22', 'pwd của router là admin123', 'mã wifi là conmeo99',
+    'wifi key là abcdef', 'Pass: hunter22',
   ];
   const PRIVATE = [
     'mẹ tôi tên Lan', 'anh Tuấn là đồng nghiệp', 'tôi bị dị ứng hải sản', 'tôi đang điều trị ở bệnh viện K', 'lương tháng của tôi 30 triệu',
@@ -24,12 +26,13 @@ describe('privacy: level of an item (T3–T4)', () => {
     'bố tôi bị tiểu đường', 'my mother is called Mai', 'I take medication every night', 'my salary is low', 'I live at 5 Main street',
     'my girlfriend loves sushi', 'tôi bị trầm cảm', 'chị Hoa làm ở công ty Viettel', 'vợ tôi sinh nhật tháng 5', 'con mèo của bạn tôi tên Mun',
     'tôi đi khám răng thứ 7', 'tôi uống thuốc huyết áp', 'tôi đang tiết kiệm mua nhà', 'tôi đầu tư cổ phiếu', 'sếp tôi rất khó tính',
+    'tôi bị hen suyễn', 'tôi bị cao huyết áp', 'I have diabetes', 'tôi uống insulin mỗi sáng',
   ];
   const NORMAL = [
     'tôi thích đèn vàng', 'tôi dậy lúc 6 giờ', 'phòng làm việc là phòng ngủ 2', 'tôi thích nhiệt độ 26 độ', 'tôi uống cà phê đen',
     'tối thứ 6 tôi đá bóng', 'I like warm light', 'I wake up at 6', 'tôi làm lập trình viên', 'tôi thích nhạc lofi khi làm việc',
     'tắt đèn khi tôi đi ngủ', 'tôi hay quên tắt quạt', 'tôi học tiếng Nhật', 'tôi thích trời mát', 'my favourite colour is blue',
-    'tôi ngủ lúc 11 giờ tối', 'hôm nay tôi chạy bộ 5 km',
+    'tôi ngủ lúc 11 giờ tối', 'hôm nay tôi chạy bộ 5 km', 'tôi chơi bóng chuyền ở sân Passio', 'tôi thích ăn pasta',
   ];
   it.each(REFUSE)('refused: %s', (t) => expect(levelOf(t)).toBe('refuse'));
   it.each(PRIVATE)('private: %s', (t) => expect(levelOf(t)).toBe('private'));
