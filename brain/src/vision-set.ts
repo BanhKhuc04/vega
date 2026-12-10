@@ -12,8 +12,9 @@ export type VisionSetName = (typeof SETS)[number];
 /** A label is a folder name: letters, digits, spaces, - and _, 1-40 characters, so it cannot leave the set's folder. */
 export function safeLabel(s: unknown): string | null {
   if (typeof s !== 'string') return null;
-  const t = s.trim().replace(/\s+/g, ' ');
-  return /^[\p{L}\p{N}][\p{L}\p{N} _-]{0,39}$/u.test(t) ? t.normalize('NFC') : null;
+  // normalise first: decomposed marks (NFD, as some phones send) are not \p{L} and would be refused
+  const t = s.normalize('NFC').trim().replace(/\s+/g, ' ');
+  return /^[\p{L}\p{N}][\p{L}\p{N} _-]{0,39}$/u.test(t) ? t : null;
 }
 
 export function savePhoto(dir: string, set: VisionSetName, label: string, jpeg: Buffer, now: number): number {
