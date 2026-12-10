@@ -210,6 +210,14 @@ export interface LocalOptions {
   recent?: { devices: string[]; room: string | null };
 }
 
+/** A command to switch the air conditioner (its name and one on/off verb), never a question about one ("nên mua điều hoà hãng nào"). */
+function acCommand(text: string): boolean {
+  const c = new Clause(text);
+  if (c.take(AC_NAMES) === null) return false;
+  const on = c.take(ON) !== null;
+  return on !== (c.take(OFF) !== null);
+}
+
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
   const switches = reg.switches();
@@ -261,9 +269,10 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
       understood = info = true;
     }
 
-    // no air conditioner: a clause about it is noted (ac_status says there is none) instead of reaching the meaning router,
+    // no air conditioner: a command to switch it is noted (ac_status says there is none) instead of reaching the meaning router,
     // which read "tắt điều hoà" as a request for the list of every device; the command's other clauses still run
-    if (!airs.length && c.take(AC_NAMES)) {
+    if (!airs.length && acCommand(c.rest().join(' '))) {
+      c.take(AC_NAMES);
       const on = c.take(ON) !== null;
       const off = c.take(OFF) !== null;
       if (on !== off) lastOn = on; // "tắt điều hoà và đèn": the light borrows the verb
