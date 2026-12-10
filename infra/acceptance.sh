@@ -2,13 +2,23 @@
 # M17 (brief 0026): check on the real Pis what CI cannot. One line per check: PASS, FAIL or SKIP (not installed, or
 # cannot tell). Exit code 1 when anything failed. docs/acceptance.md says what to do with each FAIL.
 #   Pi 3:  sudo ~/vega/infra/acceptance.sh pi3   (sudo: the MQTT password of the watchdog is in a root-only file)
-#   Pi 4:  ~/vega/infra/acceptance.sh pi4
+#   Pi 4:  sudo ~/vega/infra/acceptance.sh pi4   (sudo: setup.sh makes .env root-only, and docker needs it unless you are
+#          in the docker group; without sudo every check that reads .env or calls docker fails)
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONF="${CONF:-/etc/vega-watch.env}"
 ENV_FILE="${ENV_FILE:-$HERE/pi/.env}"
 RAM_CAP_MB=600 # brief 0016 T4: everything the Pi 3 runs, together
+
+# MQTT passwords never go on a command line (`ps` shows it): they go in the clients' options files
+# ($XDG_CONFIG_HOME/mosquitto_sub, _pub), as in infra/pi3/vega-watch.sh
+XDG_CONFIG_HOME="$(mktemp -d)"
+export XDG_CONFIG_HOME
+trap 'rm -rf "$XDG_CONFIG_HOME"' EXIT
+# on the Pi 4 the client runs in the mosquitto container: the "-P <pass>" line comes in on stdin to an options file there
+# shellcheck disable=SC2016 # expanded by the container's sh
+PUB_IN_CONTAINER='XDG_CONFIG_HOME="$(mktemp -d)" && export XDG_CONFIG_HOME && trap "rm -rf \"$XDG_CONFIG_HOME\"" EXIT && cat >"$XDG_CONFIG_HOME/mosquitto_pub" && mosquitto_pub "$@"'
 
 fails=0
 pass() { echo "PASS  $*"; }
@@ -54,7 +64,8 @@ pi3() {
     local host pw
     host=$(sed -n 's/^PI4_HOST=//p' "$CONF" | head -n1)
     pw=$(sed -n 's/^MQTT_PASS=//p' "$CONF" | head -n1)
-    if mosquitto_sub -h "$host" -u watch -P "$pw" -t vega/system/health -C 1 -W 10 >/dev/null 2>&1; then
+    printf -- '-P %s\n' "$pw" >"$XDG_CONFIG_HOME/mosquitto_sub"
+    if mosquitto_sub -h "$host" -u watch -t vega/system/health -C 1 -W 10 >/dev/null 2>&1; then
       pass "MQTT to the Pi 4 ($host): health received"
     else
       fail "MQTT to the Pi 4 ($host): nothing within 10 s (Pi 4 down, wrong password, or ACL)"
@@ -103,7 +114,7 @@ pi4() {
   for u in brain ui plant door ac health phone watch agent zigbee ble; do
     pw=$(env_get "MQTT_$(printf '%s' "$u" | tr '[:lower:]' '[:upper:]')_PASS")
     if [ -z "$pw" ] || [ "$pw" = change-me ]; then skip "MQTT user $u: no password in .env"; continue; fi
-    if "${compose[@]}" exec -T mosquitto mosquitto_pub -h localhost -u "$u" -P "$pw" -t vega/acceptance -m ping >/dev/null 2>&1; then
+    if printf -- '-P %s\n' "$pw" | "${compose[@]}" exec -T mosquitto sh -c "$PUB_IN_CONTAINER" sh -h localhost -u "$u" -t vega/acceptance -m ping >/dev/null 2>&1; then
       pass "MQTT user $u logs in"
     else
       fail "MQTT user $u cannot log in (re-run infra/pi/setup.sh, then restart mosquitto)"

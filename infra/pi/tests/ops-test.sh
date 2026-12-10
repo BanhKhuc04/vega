@@ -12,15 +12,18 @@ cat >"$W/bin/docker-compose-fake" <<'EOF'
 echo "$*" >>"$FAKE/restarts"
 [ ! -f "$FAKE/fail" ]
 EOF
+# the MQTT password: in the options file mosquitto reads from $XDG_CONFIG_HOME, never on a command line (ps)
 cat >"$W/bin/mosquitto_pub" <<'EOF'
 #!/usr/bin/env bash
+case " $* " in *s3cret-ops*) echo "$0 $*" >>"$FAKE/leak" ;; esac
+grep -qx -- '-P s3cret-ops' "$XDG_CONFIG_HOME/mosquitto_pub" || echo "$0: no options file" >>"$FAKE/leak"
 while [ $# -gt 0 ]; do [ "$1" = -m ] && echo "$2" >>"$FAKE/answers"; shift; done
 EOF
 chmod +x "$W/bin/"*
 
 NOW=$(date -d '2026-12-08T10:00:00Z' +%s)
 send() {
-  FAKE="$W" PATH="$W/bin:$PATH" OPS_TEST=1 NOW="$NOW" STATE_DIR="$W/state" MQTT_OPS_PASS=p ENV_FILE=/dev/null \
+  FAKE="$W" PATH="$W/bin:$PATH" OPS_TEST=1 NOW="$NOW" STATE_DIR="$W/state" MQTT_OPS_PASS=s3cret-ops ENV_FILE=/dev/null \
     bash "$ROOT/infra/pi/ops.sh" --handle "$1" 2>/dev/null
 }
 order() { printf '{"v":1,"ts":"%s","id":"%s","action":"restart","service":"%s"}' "${3:-2026-12-08T09:59:58.000Z}" "$1" "$2"; }
@@ -67,4 +70,5 @@ touch "$W/fail"
 send "$(order a5 mosquitto)"
 last | grep -q '"id":"a5","ok":false,"error":"failed"' || fail "failure not answered"
 
+if [ -s "$W/leak" ]; then fail "the MQTT password on a command line, or no options file: $(cat "$W/leak")"; fi
 echo "ops.sh: all cases passed"
