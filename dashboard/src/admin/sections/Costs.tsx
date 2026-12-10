@@ -1,4 +1,5 @@
 import { ProgressBar } from '@astryxdesign/core/ProgressBar';
+import { Text } from '@astryxdesign/core/Text';
 import { CalendarDays, PiggyBank, TrendingUp, Wallet } from 'lucide-react';
 import { api, usd, useLoad } from '../api';
 import type { Costs as CostRows } from '../api';
@@ -32,7 +33,12 @@ export default function Costs() {
   // scaled to the dearest day, so small days still show; the budget line only when it fits on that scale
   const max = Math.max(top.total * 1.25, 1e-9);
   const line = budget <= max ? 60 - (budget / max) * 56 : null;
-  const chrono = [...list].reverse();
+  // every calendar day of the 30, so a gap of days without AI shows as a gap (rows hold only days with spending)
+  const chrono = Array.from({ length: 30 }, (_, i) => {
+    const day = new Date(Date.now() - (29 - i) * 86_400_000).toLocaleDateString('sv-SE');
+    return { day, total: days.get(day)?.total ?? 0 };
+  });
+  const dm = (day: string) => `${day.slice(8)}/${day.slice(5, 7)}`;
   return (
     <>
       {error && <Problem error={error} />}
@@ -44,14 +50,21 @@ export default function Costs() {
       </Stats>
 
       <Title>Từng ngày</Title>
-      <svg className="admin-bars" viewBox={`0 0 ${chrono.length * 10} 60`} width="100%" height="80" preserveAspectRatio="none" role="img" aria-label={`Chi phí ${chrono.length} ngày, cao nhất ${usd(top.total)}`}>
+      <svg className="admin-bars" viewBox={`0 0 ${chrono.length * 10} 60`} width="100%" height="80" preserveAspectRatio="none" role="img" aria-label={`Chi phí 30 ngày qua, ${list.length} ngày có chi, cao nhất ${usd(top.total)} ngày ${dm(top.day)}`}>
         {line !== null && <line x1="0" x2={chrono.length * 10} y1={line} y2={line} className="admin-bars-budget" vectorEffect="non-scaling-stroke" />}
         {chrono.map((d, i) => (
-          <rect key={d.day} x={i * 10 + 1.5} width="7" y={60 - (d.total / max) * 56} height={Math.max((d.total / max) * 56, 0.5)} className={d.total >= budget ? 'admin-bars-over' : undefined}>
-            <title>{`${d.day}: ${usd(d.total)}`}</title>
+          <rect key={d.day} x={i * 10 + 1.5} width="7" y={60 - (d.total / max) * 56} height={d.total ? Math.max((d.total / max) * 56, 0.5) : 0} className={d.total >= budget ? 'admin-bars-over' : undefined}>
+            <title>{`${dm(d.day)}: ${usd(d.total)}`}</title>
           </rect>
         ))}
       </svg>
+      <div className="admin-axis" aria-hidden="true">
+        {[chrono[0]!, chrono[15]!, chrono[29]!].map((d, i) => (
+          <Text key={d.day} type="supporting">
+            {i === 2 ? 'hôm nay' : dm(d.day)}
+          </Text>
+        ))}
+      </div>
       <DataTable
         label="Chi phí theo ngày"
         idKey="day"

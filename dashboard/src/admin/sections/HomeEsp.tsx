@@ -3,7 +3,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { ago, api, time, useCommand, useLoad } from '../api';
 import type { DoorEvent, Home, Series } from '../api';
-import { Loading, Note, Problem, Rows, Spark, Stat, Stats, Title, useConfirm } from '../ui';
+import { Chart, Loading, Note, Problem, Rows, Stat, Stats, Title, useConfirm } from '../ui';
 
 function doorEvent(e: DoorEvent): string {
   const finger = e.finger !== null ? (e.who ?? `vân tay #${e.finger}`) : '';
@@ -48,7 +48,7 @@ export default function HomeEsp() {
               <Stat label="Bồn nước" value={p.tankEmpty ? 'hết' : 'còn'} sub={p.tankEmpty ? 'đổ nước trước khi tưới' : undefined} tone={p.tankEmpty ? 'warning' : 'success'} />
               <Stat label="Bơm" value={p.watering ? 'đang tưới' : 'nghỉ'} />
             </Stats>
-            {s && s.points.length > 1 ? <Spark s={s} /> : <Note>Chưa có số đo độ ẩm 24 giờ qua.</Note>}
+            {s && s.points.length > 1 ? <Chart s={s} /> : <Note>Chưa có số đo độ ẩm 24 giờ qua.</Note>}
             <div className="admin-row">
               <NumberInput label="Số giây" value={secs} onChange={setSecs} min={1} max={120} isIntegerOnly units="s" width={140} />
               {/* shortcut: the command cannot name a plant, so the button is for a home with one waterer; ask by voice otherwise */}

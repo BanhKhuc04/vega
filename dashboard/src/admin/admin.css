@@ -1,5 +1,16 @@
 /* The few styles Astryx components do not cover; colours and spacing come from Astryx tokens. */
-.admin-scroll { overflow-x: auto; max-width: 100%; border-radius: var(--radius-container, 8px); }
+/* An Astryx table bleeds into its container's padding by --container-padding-inline-*, so cell text lines up with headings.
+   The scroller clipped that bleed (text cut on the left, a sideways scrollbar under every table): the scroller bleeds
+   out by the same amount and pads it back, so the table's bleed lands in the scroller's own padding. */
+.admin-scroll {
+  overflow-x: auto;
+  border-radius: var(--radius-container, 8px);
+  margin-inline: calc(-1 * var(--container-padding-inline-start, 0px)) calc(-1 * var(--container-padding-inline-end, 0px));
+  padding-inline: var(--container-padding-inline-start, 0px) var(--container-padding-inline-end, 0px);
+}
+/* the empty-state cell has no padding of its own */
+.admin-empty { display: block; padding-inline-start: var(--container-padding-inline-start, 0px); }
+.admin-axis { display: flex; justify-content: space-between; margin-top: calc(-1 * var(--spacing-2, 8px)); }
 .admin-scroll:focus-visible { outline: 2px solid var(--color-accent, currentColor); outline-offset: 2px; }
 .admin-stat { display: inline-flex; align-items: center; gap: var(--spacing-1, 4px); }
 .admin-spark { color: var(--color-accent, currentColor); display: inline-block; line-height: 0; }
