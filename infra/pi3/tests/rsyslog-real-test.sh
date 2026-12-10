@@ -21,9 +21,8 @@ fail() {
 # the heredoc of the "Log book" step, expanded as setup.sh expands it (the router is the default gateway: here 127.0.0.1)
 body="$(awk '/say "Log book/{f=1} f&&/cat >"\$tmp" <<EOF/{p=1;next} p&&/^EOF$/{exit} p' "$ROOT/infra/pi3/setup.sh")"
 [ -n "$body" ] || fail "no rsyslog config found in setup.sh"
-gw=127.0.0.1
-# shellcheck disable=SC2034 # used by the expanded heredoc
-lan=127.0.0.0/8
+# shellcheck disable=SC2034 # both used by the expanded heredoc
+gw=127.0.0.1 lan=127.0.0.0/8
 eval "cat <<EOF
 $body
 EOF" | sed -e "s|/var/log/remote|$W/remote|g" -e "s|/var/lib/rsyslog|$W/work|g" -e "s|port=\"514\"|port=\"$PORT\"|g" >"$W/rsyslog.conf"
@@ -65,7 +64,7 @@ send tcp 127.0.0.1 1 vega-pi4 fromtcp
 send tcp 127.0.0.1 1 ../../../tmp/x sneaky
 sleep 2
 
-ls -A "$W/remote" >"$W/files"
+find "$W/remote" -mindepth 1 -printf '%f\n' >"$W/files"
 [ -f "$W/remote/router-127.0.0.1.log" ] || fail "no router-127.0.0.1.log: $(cat "$W/files")"
 [ "$(grep -c 'hello' "$W/remote/router-127.0.0.1.log")" = 3 ] || fail "UDP lines missing from router-127.0.0.1.log"
 if grep -q 'evil\|etc\.log\|127\.0\.0\.2\|stranger' "$W/files"; then fail "a claimed hostname or another sender got a file: $(cat "$W/files")"; fi
@@ -80,4 +79,4 @@ sleep 2
 n="$(grep -c 'flood' "$W/remote/router-127.0.0.1.log" || true)"
 [ "$n" -le 200 ] && [ "$n" -gt 0 ] || fail "rate limit: $n of 2000 flood lines kept"
 
-echo "rsyslog-real: ok ($(ls -A "$W/remote" | tr '\n' ' '), flood kept $n of 2000; $("$W/rsyslogd" -v | head -n1))"
+echo "rsyslog-real: ok ($(find "$W/remote" -mindepth 1 -printf '%f '), flood kept $n of 2000; $("$W/rsyslogd" -v | head -n1))"
