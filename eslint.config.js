@@ -46,7 +46,14 @@ export default ts.config(
     files: ['dashboard/src/*.js'],
     rules: {
       'no-empty': 'off',
-      'no-restricted-syntax': 'off', // its innerHTML holds only the template's own markup and numbers
+      // its innerHTML holds only the template's own markup and numbers; a value spliced into HTML could be network text
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/] > TemplateLiteral.right[expressions.length>0]',
+          message: 'contract.md: network text goes in as text, never HTML. Build the element with DOM calls and textContent.',
+        },
+      ],
       'no-unused-vars': 'off',
       '@typescript-eslint/no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none' }],
       '@typescript-eslint/no-unused-expressions': 'off', // the template uses `cond && fn()`
