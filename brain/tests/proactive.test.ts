@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import mqtt from 'mqtt';
-import { deviceTopic } from '@vega/contract';
+import { deviceTopic, sceneMessage } from '@vega/contract';
 import type { SceneOut } from '../src/bus';
 import { Anomalies } from '../src/anomaly';
 import { routeLocal } from '../src/local';
@@ -125,6 +125,15 @@ describe('anomalies against the rolling normal', () => {
     s.feed('bedroom/env', 'co2', 920);
     s.feed('bedroom/env', 'co2', 2500);
     expect(s.alerts).toHaveLength(2);
+  });
+
+  it('a device with a long key still gets an Alert the contract accepts (scene id at most 64)', () => {
+    const s = make();
+    const key = 'living_room/scd41_co2_sensor_by_the_big_window_next_to_the_desk';
+    for (let i = 0; i < 40; i++) s.feed(key, 'co2', 900 + (i % 5) * 10);
+    s.feed(key, 'co2', 2500);
+    expect(s.alerts).toHaveLength(1);
+    expect(() => sceneMessage.parse({ v: 1, ts: new Date().toISOString(), ...s.alerts[0] })).not.toThrow();
   });
 
   it('nothing before the warm-up, and each series has its own normal', () => {
