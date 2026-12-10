@@ -521,7 +521,13 @@ export class Store {
   sawObjects(rows: readonly { label: string; ts: number }[], source: string): void {
     if (!rows.length) return;
     const up = this.db.prepare('INSERT INTO last_seen (label, ts, source) VALUES (?, ?, ?) ON CONFLICT(label) DO UPDATE SET ts = excluded.ts, source = excluded.source WHERE excluded.ts > last_seen.ts');
-    for (const r of rows) up.run(r.label, r.ts, source);
+    // "Cup" from a photo and "cup" from the camera are one object: keep the spelling stored first
+    const known = new Map((this.db.prepare('SELECT label FROM last_seen').all() as { label: string }[]).map((r) => [r.label.toLowerCase(), r.label]));
+    for (const r of rows) {
+      const label = known.get(r.label.toLowerCase()) ?? r.label;
+      known.set(r.label.toLowerCase(), label);
+      up.run(label, r.ts, source);
+    }
     this.db.prepare('DELETE FROM last_seen WHERE ts < ?').run(Math.max(...rows.map((r) => r.ts)) - SEEN_MS);
   }
   /** Newest first. */
