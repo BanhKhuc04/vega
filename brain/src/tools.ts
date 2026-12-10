@@ -123,7 +123,12 @@ export const WRITE: ReadonlySet<ToolName> = new Set(['calendar_add', 'calendar_m
 /** "2026-11-19T15:30" (local) or an ISO time with offset -> ms; NaN if neither. */
 export function parseWhen(s: string): number {
   const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2})?$/.exec(s.trim());
-  if (m) return new Date(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!).getTime();
+  if (m) {
+    const [y, mo, d, h, mi] = m.slice(1, 6).map(Number) as [number, number, number, number, number];
+    const t = new Date(y, mo - 1, d, h, mi);
+    // Date rolls over ("25:00" is tomorrow 01:00, "02-30" is in March): only a time that comes back unchanged is real
+    return t.getFullYear() === y && t.getMonth() === mo - 1 && t.getDate() === d && h <= 23 && mi <= 59 ? t.getTime() : NaN;
+  }
   return /(Z|[+-]\d{2}:?\d{2})$/.test(s.trim()) ? Date.parse(s) : NaN;
 }
 

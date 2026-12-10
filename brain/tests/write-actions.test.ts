@@ -10,6 +10,7 @@ import { Assistant } from '../src/assistant';
 import { mqttBus } from '../src/bus';
 import { loadConfig } from '../src/config';
 import { CiWatcher, GithubClient } from '../src/github';
+import { parseWhen } from '../src/tools';
 import { GoogleApi, GoogleAuth } from '../src/google';
 import { Store } from '../src/store';
 import { parseToolCall } from '../src/tools';
@@ -132,5 +133,13 @@ describe('M14 · write actions, each held for the owner to confirm (fake Google,
     const bus = mqttBus({ publish: (...args: unknown[]) => pubs.push(args) } as unknown as MqttClient, () => at(8));
     bus.pcPower('lock');
     expect(pubs).toEqual([[SYSTEM_PC_POWER, JSON.stringify({ v: 1, ts: new Date(at(8)).toISOString(), action: 'lock' })]]);
+  });
+});
+
+describe('tool times (add_reminder, calendar_add, calendar_move)', () => {
+  it('a local time that does not exist is refused, not rolled over', () => {
+    expect(parseWhen('2026-12-11T15:30')).toBe(new Date(2026, 11, 11, 15, 30).getTime());
+    expect(parseWhen('2028-02-29T10:00')).toBe(new Date(2028, 1, 29, 10, 0).getTime());
+    for (const bad of ['2026-12-11T25:00', '2026-12-11T10:60', '2026-02-30T10:00', '2026-13-01T10:00', '2026-12-00T10:00']) expect(parseWhen(bad), bad).toBeNaN();
   });
 });

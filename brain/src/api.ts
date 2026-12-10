@@ -91,25 +91,31 @@ function intParam(q: URLSearchParams, name: string, def: number, min: number, ma
   return n >= min && n <= max ? n : null;
 }
 
-function readJson(req: IncomingMessage, max = MAX_BODY): Promise<unknown> {
+/** The JSON body, or undefined when it is not JSON. Over `max` bytes it answers 413 itself and never resolves. */
+function readJson(req: IncomingMessage, res: ServerResponse, max = MAX_BODY): Promise<unknown> {
   return new Promise((resolve) => {
     let size = 0;
+    let over = false;
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => {
       size += c.length;
+      // read on and drop, so the client gets the answer instead of a reset connection; a client that keeps sending is cut off
+      if (over) return void (size > max + 1_000_000 && req.destroy());
       if (size > max) {
-        resolve(undefined);
-        req.destroy();
+        over = true;
+        chunks.length = 0;
+        json(res, 413, { error: `body too large (max ${max} bytes)` });
       } else chunks.push(c);
     });
     req.on('end', () => {
+      if (over) return;
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
       } catch {
         resolve(undefined);
       }
     });
-    req.on('error', () => resolve(undefined));
+    req.on('error', () => !over && resolve(undefined)); // after a 413 the answer is already out
   });
 }
 
@@ -197,7 +203,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       // M24: the habits the AI is told about; the owner removes a wrong one
       return json(res, 200, habits(d.store, d.registry, d.config.fingers, now));
     case 'POST /api/habits/hide':
-      return void readJson(req).then((body) => {
+      return void readJson(req, res).then((body) => {
         const key = (body as { key?: unknown } | undefined)?.key;
         if (typeof key !== 'string' || !key || key.length > 300) return json(res, 400, { error: 'key must be 1-300 characters' });
         d.store.hideHabit(key, now);
@@ -210,7 +216,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       return void (vs.teach?.() ?? Promise.resolve(null)).catch(() => null).then((learned) => json(res, 200, { ...setCounts(vs.dir), learned }));
     }
     case 'POST /api/vision/delete':
-      return void readJson(req).then((body) => {
+      return void readJson(req, res).then((body) => {
         const vs = d.visionSet;
         if (!vs) return json(res, 503, { error: 'off' });
         const b = (body ?? {}) as { label?: unknown; unclear?: unknown };
@@ -226,7 +232,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       return void vs.reload().then(() => json(res, 202, { ok: true }), () => json(res, 503, { error: 'vega-vision has no embedding model or does not answer' }));
     }
     case 'POST /api/vision/photo':
-      return void readJson(req).then(async (body) => {
+      return void readJson(req, res).then(async (body) => {
         const vs = d.visionSet;
         if (!vs) return json(res, 503, { error: 'off' });
         const b = (body ?? {}) as { label?: unknown; set?: unknown };
@@ -254,7 +260,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
     }
     case 'PUT /api/memory':
       // brief 0035 T5: new wording for one item; the audit keeps a private item's text out
-      return void readJson(req).then((body) => {
+      return void readJson(req, res).then((body) => {
         const b = (body ?? {}) as { id?: unknown; text?: unknown };
         const text = typeof b.text === 'string' ? b.text.trim() : '';
         if (!Number.isInteger(b.id) || !text || text.length > 300) return json(res, 400, { error: 'id: an item number; text: 1-300 characters' });
@@ -291,7 +297,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
     }
     case 'POST /api/reminders/move':
       // a reminder, timer or alarm at another time (a daily alarm keeps its new clock time); not physical, so no command
-      return void readJson(req).then((body) => {
+      return void readJson(req, res).then((body) => {
         const b = (body ?? {}) as { id?: unknown; at?: unknown };
         const at = b.at as number;
         if (!Number.isInteger(b.id) || !Number.isInteger(at) || at <= now || at > now + 366 * 86_400_000) return json(res, 400, { error: 'id and a future at (ms, within a year) are needed' });
@@ -307,7 +313,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
     case 'PUT /api/settings':
       if (!d.settings) return json(res, 503, { error: 'off' });
       if (!writable(req)) return json(res, 403, { error: 'forbidden' });
-      return void readJson(req).then((body) => {
+      return void readJson(req, res).then((body) => {
         const b = (body ?? {}) as { key?: unknown; value?: unknown };
         if (typeof b.key !== 'string' || !('value' in b)) return json(res, 400, { error: 'key and value are needed (value null: back to brain.env)' });
         const r = d.settings!.set(b.key, b.value === null ? undefined : b.value);
@@ -329,7 +335,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
     case 'POST /api/system/restart':
       if (!d.ops) return json(res, 503, { error: 'off' });
       if (!writable(req)) return json(res, 403, { error: 'forbidden' });
-      return void readJson(req).then(async (body) => {
+      return void readJson(req, res).then(async (body) => {
         const service = ((body ?? {}) as { service?: unknown }).service;
         if (!isOpsService(service)) return json(res, 400, { error: `service must be one of ${OPS_SERVICES.join(', ')}` });
         if (!d.ops!.ready) return json(res, 409, { error: 'ops.sh is not running on the Pi (setup.sh installs it)' });
@@ -348,7 +354,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
     case 'PUT /api/modules':
       if (!d.modules) return json(res, 503, { error: 'off' });
       if (!writable(req)) return json(res, 403, { error: 'forbidden' });
-      return void readJson(req).then((body) => {
+      return void readJson(req, res).then((body) => {
         const b = (body ?? {}) as { id?: unknown; enabled?: unknown; key?: unknown; value?: unknown };
         if (typeof b.id !== 'string') return json(res, 400, { error: 'id is needed' });
         const r =
@@ -382,7 +388,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       });
     }
     case 'POST /api/command':
-      return void readJson(req).then(async (body) => {
+      return void readJson(req, res).then(async (body) => {
         const text = (body as { text?: unknown } | undefined)?.text;
         if (typeof text !== 'string' || !text.trim() || text.length > 500) return json(res, 400, { error: 'text must be 1-500 characters' });
         try {
@@ -393,7 +399,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       });
     // the VEGA page open on the phone shares the browser's position (no OwnTracks needed); also usable from an iOS Shortcut
     case 'POST /api/location':
-      return void readJson(req).then((body) => {
+      return void readJson(req, res).then((body) => {
         const b = (body ?? {}) as { lat?: unknown; lon?: unknown; acc?: unknown };
         const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
         if (!num(b.lat, -90, 90) || !num(b.lon, -180, 180) || (b.acc !== undefined && !num(b.acc, 0, 100_000))) return json(res, 400, { error: 'lat, lon (and acc in metres) must be numbers' });
@@ -425,7 +431,7 @@ function configRoute(req: IncomingMessage, res: ServerResponse, d: ApiDeps, name
   if (!((req.method === 'POST' && (sub === 'check' || sub === 'restore')) || (req.method === 'PUT' && !sub))) return json(res, 404, { error: 'not found' });
   if (!writable(req)) return json(res, 403, { error: 'forbidden' });
   // JSON escapes make the body longer than the text; the text itself is capped at MAX_CONFIG
-  return void readJson(req, 2.5 * MAX_CONFIG).then((body) => {
+  return void readJson(req, res, 2.5 * MAX_CONFIG).then((body) => {
     const b = (body ?? {}) as { text?: unknown; base?: unknown; to?: unknown };
     if (sub === 'restore') {
       const to = b.to === 'repo' ? 'repo' : Number.isInteger(b.to) ? (b.to as number) : null;
