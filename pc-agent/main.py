@@ -323,6 +323,7 @@ def main():
     except ImportError:
         local = who = tag = None
         log("[agent] sherpa-onnx is not installed: no offline speech to text, voice check or sound events (README)")
+    who = ear.require_voice(who, os.environ.get("VOICE_REQUIRED") == "1", log)
     bus = Bus(cfg)
     listener = ear.EventListener(tag, ear.Events(), bus.sound, log) if tag else None
     bus.can_hear = listener is not None

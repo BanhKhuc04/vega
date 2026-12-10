@@ -144,6 +144,8 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   được `get_sensor` và `weather` (giờ thì AI đọc từ đồng hồ của bộ não). Không thiết bị, không cảnh, không xác nhận "có", không lời nhắc,
   không trí nhớ, không lịch, mail, vị trí, camera, tìm web; không đưa hội thoại trước hay trí nhớ vào AI. Lệnh ghi log với
   `origin: guest`. Kiểm tra giọng lỗi thì tính là `unknown`. Lệnh không có `speaker` (gõ tay, agent chưa đăng ký giọng) là chủ, như cũ.
+  Riêng tai trên Pi 3 (`VOICE_REQUIRED=1` trong `/etc/vega-ear.env`): mic này nghe cả phòng, cả TV lẫn khách, nên chưa đăng ký giọng
+  (hoặc thiếu `speaker.onnx`) thì mọi lệnh mang `speaker: "unknown"`, không hành động, không "có".
 - `speaker` là lời khai của agent: ai ghi được `vega/system/command` (user `ui`, `agent`) là khai được. Vì vậy nó chỉ **hạ** quyền, không
   thay xác nhận cho thiết bị rủi ro cao. Kiểm chứng: `brain/tests/ear.test.ts`, `brain/tests/service.test.ts`.
 - **Sự kiện âm thanh** (CED-tiny): **tắt mặc định**. Bộ não bật khi `vega/system/presence` là `away`, tắt khi `home`, hoặc theo lệnh
@@ -228,10 +230,11 @@ bot không mã hoá đầu cuối, Telegram đọc và lưu được mọi thứ
   `/var/lib/uptime-kuma`, chỉ user `kuma` và root đọc được. Chạy bằng user `kuma`, không phải root, trần RAM 300 MB.
 - **Cổng Tailscale:** Pi 3 quảng bá mạng LAN nhà và làm exit node; cả hai chỉ có tác dụng sau khi chủ duyệt trong trang quản trị Tailscale,
   và chỉ máy trong tailnet dùng được. Exit node chỉ bật tay trên điện thoại khi cần.
-- **Sổ log:** rsyslog trên Pi 3 nhận TCP 514 chỉ từ dải Tailscale `100.64.0.0/10` và UDP 514 chỉ từ LAN nhà (`$AllowedSender`). Log có
-  thể chứa câu lệnh, tên thiết bị hay vị trí, nên `/var/log/remote` chỉ root đọc (thư mục `0700`, file `0600`), tối đa 3 file × 20 MB
-  mỗi máy. Tên file lấy từ hostname người gửi, đã lọc (`secpath-replace`) để không ghi ra ngoài thư mục đó. Log đi qua Tailscale (mã hoá);
-  log router đi trong LAN, không mã hoá.
+- **Sổ log:** rsyslog trên Pi 3 nhận TCP 514 chỉ từ dải Tailscale `100.64.0.0/10` và UDP 514 chỉ từ IP của router (cổng mặc định, `$AllowedSender`),
+  tối đa 20 dòng/giây. Log có thể chứa câu lệnh, tên thiết bị hay vị trí, nên `/var/log/remote` chỉ root đọc (thư mục `0700`, file `0600`),
+  tối đa 3 file × 20 MB mỗi máy. Log TCP lấy tên file từ hostname người gửi, đã lọc (`secpath-replace`) để không ghi ra ngoài thư mục đó.
+  Log UDP lấy tên theo IP người gửi (`router-<ip>.log`), vì máy nào trong Wi-Fi chung cũng khai được hostname bất kỳ: đổi tên liên tục sẽ
+  thành vô số file và đầy thẻ. Log đi qua Tailscale (mã hoá); log router đi trong LAN, không mã hoá.
 
 ### DNS, Zigbee, dò iPhone, tai vệ tinh trên Pi 3 (P3.2–P3.4, brief 0024)
 
