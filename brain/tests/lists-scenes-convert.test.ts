@@ -116,6 +116,16 @@ describe("the owner's scenes", () => {
     expect(parseScenes('name: x').errors).toEqual(['the file must be a list of scenes']);
   });
 
+  it('a say phrase cannot take over a built-in scene', () => {
+    const r = parseScenes('- name: Ngủ ngon\n  say: ["đi ngủ", "Sleep"]\n  then: [{ device: living/lamp, on: false }]\n');
+    expect(r.scenes).toEqual([]);
+    expect(r.errors).toEqual(['scene 1 "Ngủ ngon": say.0 must not be empty or a built-in scene (sleep, focus); say.1 must not be empty or a built-in scene (sleep, focus)']);
+    expect(sceneCommand('đi ngủ', r.scenes)).toBeNull();
+    for (const say of ['good night', 'Goodnight', 'chúc ngủ ngon', 'pomodoro', 'deep work', 'bật chế độ tập trung', 'focus mode'])
+      expect(parseScenes(`- name: Mine\n  say: ["${say}"]\n  then: [{ device: a/b, on: true }]\n`).scenes, say).toEqual([]);
+    expect(parseScenes('- name: Mine\n  say: ["ngủ ngon nhé cả nhà"]\n  then: [{ device: a/b, on: true }]\n').scenes).toHaveLength(1);
+  });
+
   it('the example file loads', () => {
     const r = parseScenes(readFileSync(new URL('../../infra/pi/scenes.yaml', import.meta.url), 'utf8'));
     expect(r.errors).toEqual([]);
