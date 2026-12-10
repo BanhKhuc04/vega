@@ -10,7 +10,12 @@ const EVENT_PREFIX =
   /^\s*(?:(?:hey\s+)?vegas?\s*(?:ơi|oi)?\s*[,.]?\s*)?(?:(?:hãy|hay|làm ơn|lam on|please)\s+)?(?:(?:thêm|them|tạo|tao|đặt|dat)\s+(?:(?:một|mot)\s+)?(?:lịch|lich|sự kiện|su kien)|add\s+(?:an?\s+)?event)(?=\s|$)\s*/i;
 const END = String.raw`(?=$|[\s,.!?])`;
 const UNIT = String.raw`(phút|phut|ph|p|giờ|gio|tiếng|tieng|h|minutes?|mins?|hours?|hrs?)`;
-const REL = new RegExp(String.raw`(?:^|\s)(?:sau|trong|in|after)\s+(\d{1,4}|một|mot|an?|nửa|nua|half an?)\s*${UNIT}${END}(?:\s+(?:nữa|nua))?`, 'i');
+/** After an hour: "1 tiếng rưỡi", "1 hour 30 minutes" (two groups: rưỡi, minutes). */
+const EXTRA = String.raw`(?:\s+(rưỡi|ruoi)${END}|\s+(?:(?:and|và|va)\s+)?(\d{1,2})\s*(?:phút|phut|p|minutes?|mins?)${END})?`;
+const HOURS = /^(giờ|gio|tiếng|tieng|h|hours?|hrs?)$/i;
+/** Minutes of "rưỡi" or "30 phút" after an hour unit; null when they follow a minute unit ("10 phút rưỡi": not handled here). */
+const extraMin = (hours: boolean, ruoi?: string, mins?: string) => (!ruoi && !mins ? 0 : !hours ? null : ruoi ? 30 : Number(mins));
+const REL = new RegExp(String.raw`(?:^|\s)(?:sau|trong|in|after)\s+(\d{1,4}|một|mot|an?|nửa|nua|half an?)\s*${UNIT}${END}${EXTRA}(?:\s+(?:nữa|nua))?`, 'i');
 const PERIOD = String.raw`(sáng|sang|trưa|trua|chiều|chieu|tối|toi|đêm|dem|am|pm|a\.m\.|p\.m\.)`;
 const ABS = new RegExp(
   String.raw`(?:^|\s)((?:vào\s+|vao\s+)?(?:lúc|luc)\s+|at\s+)?(\d{1,2})(?:\s*(:|h|g|giờ|gio)\s*(\d{2}|rưỡi|ruoi)?)?(?:\s*(?:phút|phut))?(?:\s*${PERIOD})?(?:\s+(mai|nay))?${END}`,
@@ -61,8 +66,10 @@ export function parseReminder(input: string, now: number, prefix = PREFIX, fallb
   const rm = REL.exec(rest.toLowerCase());
   if (rm) {
     const n = wordNum(rm[1]!);
-    const hours = /^(giờ|gio|tiếng|tieng|h|hours?|hrs?)$/.test(rm[2]!);
-    if (n > 0) at = now + n * (hours ? 3_600_000 : 60_000);
+    const hours = HOURS.test(rm[2]!);
+    const extra = extraMin(hours, rm[3], rm[4]);
+    if (extra === null || extra > 59) return null;
+    if (n > 0) at = now + n * (hours ? 3_600_000 : 60_000) + extra * 60_000;
     cut(rm);
   } else {
     for (const am of rest.toLowerCase().matchAll(ABS)) {
@@ -107,7 +114,7 @@ export const parseEvent = (input: string, now: number) => parseReminder(input, n
 const HEY = String.raw`(?:(?:hey\s+)?vegas?\s*(?:ơi|oi)?\s*[,.]?\s*)?`;
 /** "hẹn giờ 10 phút", "hẹn giờ 1 tiếng luộc trứng", "set a timer for 5 minutes": a countdown, kept as a reminder. */
 const TIMER = new RegExp(
-  String.raw`^\s*${HEY}(?:(?:đặt|dat|set)\s+(?:(?:một|mot|an?)\s+)?)?(hẹn giờ|hen gio|bấm giờ|bam gio|timer)(?:\s+(?:for|trong))?\s+(\d{1,4})\s*${UNIT}${END}[\s,.:]*(?:(?:để|de|cho|for|to)\s+)?(.*)$`,
+  String.raw`^\s*${HEY}(?:(?:đặt|dat|set)\s+(?:(?:một|mot|an?)\s+)?)?(hẹn giờ|hen gio|bấm giờ|bam gio|timer)(?:\s+(?:for|trong))?\s+(\d{1,4})\s*${UNIT}${END}${EXTRA}[\s,.:]*(?:(?:để|de|cho|for|to)\s+)?(.*)$`,
   'i',
 );
 /** "báo thức 6 giờ sáng mỗi ngày", "đặt báo thức 6h30", "set an alarm for 7am daily", "wake me up at 6". */
@@ -118,14 +125,16 @@ const DAILY = /(?:^|\s)(?:mỗi ngày|moi ngay|hàng ngày|hằng ngày|hang nga
 export function parseTimer(input: string, now: number): { at: number; text: string } | undefined {
   const m = TIMER.exec(input.normalize('NFC').trim());
   if (!m) return undefined;
-  const [, word, n, unit, rest] = m;
-  const hours = /^(giờ|gio|tiếng|tieng|h|hours?|hrs?)$/i.test(unit!);
-  const minutes = Number(n) * (hours ? 60 : 1);
+  const [, word, n, unit, ruoi, mins, rest] = m;
+  const hours = HOURS.test(unit!);
+  const extra = extraMin(hours, ruoi, mins);
+  if (extra === null || extra > 59) return undefined;
+  const minutes = Number(n) * (hours ? 60 : 1) + extra;
   if (minutes < 1 || minutes > 24 * 60) return undefined;
   const vi = !/^timer$/i.test(word!);
   const name = rest!.replace(/(?:[\s,.!?]|nhé|nhe|nha|giúp|giup|please)+$/gi, '').trim();
   const done = vi ? 'Hết giờ' : "Time's up";
-  const text = name ? `${done}: ${name}` : `${done} (${n} ${vi ? (hours ? 'tiếng' : 'phút') : hours ? 'h' : 'min'})`;
+  const text = name ? `${done}: ${name}` : `${done} (${extra ? `${minutes} ${vi ? 'phút' : 'min'}` : `${n} ${vi ? (hours ? 'tiếng' : 'phút') : hours ? 'h' : 'min'}`})`;
   return { at: now + minutes * 60_000, text: text.slice(0, 200) };
 }
 

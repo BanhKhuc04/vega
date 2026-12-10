@@ -94,6 +94,9 @@ describe('timers and alarms', () => {
     expect(parseTimer('hẹn giờ 10 phút', NOW)).toEqual({ at: NOW + 10 * 60_000, text: 'Hết giờ (10 phút)' });
     expect(parseTimer('Vegas ơi, đặt hẹn giờ 1 tiếng luộc trứng nhé', NOW)).toEqual({ at: NOW + 3_600_000, text: 'Hết giờ: luộc trứng' });
     expect(parseTimer('set a timer for 5 minutes', NOW)).toEqual({ at: NOW + 5 * 60_000, text: "Time's up (5 min)" });
+    expect(parseTimer('hẹn giờ 1 tiếng rưỡi', NOW)).toEqual({ at: NOW + 90 * 60_000, text: 'Hết giờ (90 phút)' });
+    expect(parseTimer('set a timer for 1 hour 30 minutes to stretch', NOW)).toEqual({ at: NOW + 90 * 60_000, text: "Time's up: stretch" });
+    expect(parseTimer('hẹn giờ 10 phút rưỡi', NOW)).toBeUndefined(); // half a minute: not for the 15 s tick, the LLM answers
     expect(parseTimer('hẹn giờ 0 phút', NOW)).toBeUndefined();
     expect(parseTimer('hẹn giờ 2000 phút', NOW)).toBeUndefined();
     expect(parseTimer('bật đèn', NOW)).toBeUndefined();

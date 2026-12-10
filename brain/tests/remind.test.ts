@@ -11,6 +11,8 @@ describe('parseReminder', () => {
     expect(p('nhắc tôi sau 20 phút uống nước')).toEqual({ at: NOW + 20 * 60_000, text: 'uống nước' });
     expect(p('nhac toi sau 2 tieng goi lai')).toEqual({ at: NOW + 2 * 3_600_000, text: 'goi lai' });
     expect(p('remind me in 10 minutes to stretch')).toEqual({ at: NOW + 10 * 60_000, text: 'stretch' });
+    expect(p('nhắc tôi sau 1 tiếng rưỡi nữa uống thuốc')).toEqual({ at: NOW + 90 * 60_000, text: 'uống thuốc' });
+    expect(p('remind me in 2 hours and 15 minutes to call mom')).toEqual({ at: NOW + 135 * 60_000, text: 'call mom' });
     expect(p('remind me to stretch in an hour')).toEqual({ at: NOW + 3_600_000, text: 'stretch' });
     expect(p('Vegas ơi, nhắc mình trong nửa tiếng nữa tắt bếp nhé')).toEqual({ at: NOW + 30 * 60_000, text: 'tắt bếp' });
   });
