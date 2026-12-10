@@ -35,7 +35,10 @@ report() {
   [ "$DRY" = 1 ] && return 0
   local msg
   msg="{\"v\":1,\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"ok\":$1,\"bytes\":$2,\"offsite\":$3${4:+,\"error\":\"$4\"}}"
-  "${COMPOSE[@]}" exec -T mosquitto mosquitto_pub -u health -P "$(env_get MQTT_HEALTH_PASS)" -r -t vega/system/backup -m "$msg" ||
+  # the password goes in on stdin to an options file in the mosquitto container, never on a command line (as health.sh)
+  # shellcheck disable=SC2016 # expanded by the container's sh
+  printf -- '-P %s\n' "$(env_get MQTT_HEALTH_PASS)" |
+    "${COMPOSE[@]}" exec -T mosquitto sh -c 'XDG_CONFIG_HOME="$(mktemp -d)" && export XDG_CONFIG_HOME && trap "rm -rf \"$XDG_CONFIG_HOME\"" EXIT && cat >"$XDG_CONFIG_HOME/mosquitto_pub" && mosquitto_pub "$@"' sh -u health -r -t vega/system/backup -m "$msg" ||
     echo "could not report to MQTT" >&2
 }
 

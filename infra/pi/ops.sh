@@ -34,7 +34,12 @@ LIST="$(printf '"%s",' "${SERVICES[@]}")"
 STATE_ON="{\"v\":1,\"online\":true,\"services\":[${LIST%,}]}"
 STATE_OFF='{"v":1,"online":false}'
 
-pub() { "${MQ[@]}" mosquitto_pub -u ops -P "$PASS" "$@"; }
+# mq <client> <args>: the "-P <pass>" line goes in on stdin to the client's options file ($XDG_CONFIG_HOME/<client>) where it
+# runs (the mosquitto container; here in tests), never on a command line that `ps` shows (as in infra/pi3/vega-watch.sh)
+# shellcheck disable=SC2016 # expanded by that sh
+WITH_PASS='p="$1"; shift; XDG_CONFIG_HOME="$(mktemp -d)" && export XDG_CONFIG_HOME && trap "rm -rf \"$XDG_CONFIG_HOME\"" EXIT && cat >"$XDG_CONFIG_HOME/$p" && "$p" "$@"'
+mq() { printf -- '-P %s\n' "$PASS" | "${MQ[@]}" sh -c "$WITH_PASS" sh "$@"; }
+pub() { mq mosquitto_pub -u ops "$@"; }
 answer() { # id ok [error]
   local body
   body="{\"v\":1,\"ts\":\"$(iso)\",\"id\":\"$1\",\"ok\":$2"
@@ -81,7 +86,7 @@ fi
 
 pub -r -t vega/system/ops/state -m "$STATE_ON"
 # -R: no retained or stale messages, so an old order never runs after a reconnect
-"${MQ[@]}" mosquitto_sub -u ops -P "$PASS" -t vega/system/ops -R \
+mq mosquitto_sub -u ops -t vega/system/ops -R \
   --will-topic vega/system/ops/state --will-payload "$STATE_OFF" --will-retain |
   while IFS= read -r line; do handle "$line"; done
 # the subscriber ended (broker restarted): say so; systemd starts this script again
