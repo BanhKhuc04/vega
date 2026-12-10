@@ -43,6 +43,7 @@ jobs:
           PC_AGENT_PYTHON=python npx vitest run brain/tests/pc-agent.test.ts
       - name: Backup round trip (M8 backup.sh with age, no Pi)
         run: |
+          sudo apt-get update -qq
           sudo apt-get install -y age
           bash infra/pi/tests/backup-roundtrip.sh
           for f in infra/pi/setup.sh infra/pi/health.sh infra/pi/backup.sh infra/pi/ops.sh; do bash -n "$f"; done
@@ -191,6 +192,7 @@ jobs:
       - run: shellcheck -x infra/pi/setup.sh infra/pi/backup.sh infra/pi/health.sh infra/pi/ops.sh infra/pi/tests/ops-test.sh infra/pi/mini-screen/kiosk-mini.sh dashboard/docker/40-vega-config.sh infra/pi3/setup.sh infra/pi3/vega-watch.sh infra/pi3/tests/watch-test.sh infra/pi3/vega-ble.sh infra/pi3/tests/ble-test.sh infra/pi3/tests/mqtt-real-test.sh infra/pi3/tests/rsyslog-real-test.sh infra/acceptance.sh infra/tests/acceptance-test.sh firmware/flash-ota.sh
       - name: Mini screen overlay and knob service compile
         run: |
+          sudo apt-get update -qq
           sudo apt-get install -y -qq device-tree-compiler
           dtc -@ -q -I dts -O dtb -o /tmp/vega-ili9341.dtbo infra/pi/mini-screen/vega-ili9341.dts
           python3 -m py_compile infra/pi/mini-screen/knob.py
@@ -202,10 +204,12 @@ jobs:
         run: bash infra/pi3/tests/ble-test.sh
       - name: Pi 3 scripts against a real mosquitto with a password (no -P on the command line)
         run: |
+          sudo apt-get update -qq
           sudo apt-get install -y -qq mosquitto mosquitto-clients
           bash infra/pi3/tests/mqtt-real-test.sh
       - name: Pi 3 log book config in a real rsyslogd (router filed by address, rate limit)
         run: |
+          sudo apt-get update -qq
           sudo apt-get install -y -qq rsyslog
           bash infra/pi3/tests/rsyslog-real-test.sh
       - name: Acceptance checks (M17, fake systemctl, docker and MQTT)
