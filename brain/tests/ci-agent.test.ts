@@ -69,7 +69,9 @@ describe('Agent · CI (fake GitHub)', () => {
   it('"ci thế nào" answers locally, with the commit; no AI call', async () => {
     const t = makeAgent({ config: { github: github() }, deps: { ci } });
     const out = await t.agent.handle(owner('ci thế nào'));
-    expect(out).toMatchObject({ path: 'local', llmCalls: 0, answer: 'me/vega · ci failed (abcdef9 "feat: relay timeout" by khuc).' });
+    expect(out).toMatchObject({ path: 'local', llmCalls: 0, answer: 'me/vega · ci lỗi (abcdef9 "feat: relay timeout" bởi khuc).' });
+    const en = makeAgent({ config: { github: github(), lang: 'en' }, deps: { ci } });
+    expect((await en.agent.handle(owner('build status'))).answer).toBe('me/vega · ci failed (abcdef9 "feat: relay timeout" by khuc).');
   });
 
   it('a model that reads CI data and then tries to switch a device is refused (the run is tainted)', async () => {
@@ -99,6 +101,8 @@ describe('Agent · CI (fake GitHub)', () => {
 
   it('without CI configured it says how to set it up', async () => {
     const t = makeAgent({ env: { LLM_ROUTER: 'none' } });
-    expect((await t.agent.handle(owner('sao fail'))).answer).toMatch(/^CI watching is not set up/);
+    expect((await makeAgent({ env: { LLM_ROUTER: 'none' }, config: { lang: 'en' } }).agent.handle(owner('sao fail'))).answer).toMatch(/^CI watching is not set up/);
+    // answered with no AI in between, so in the language of the question
+    for (const text of ['tình trạng build', 'build thế nào']) expect(await t.agent.handle(owner(text))).toMatchObject({ path: 'local', answer: 'Chưa theo dõi CI: thêm GITHUB_TOKEN và GITHUB_REPOS.' });
   });
 });
