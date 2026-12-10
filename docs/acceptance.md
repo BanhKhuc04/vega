@@ -163,6 +163,16 @@ Trên PC: `git pull`, khởi động lại pc-agent. Trên Pi 4: `sudo infra/pi/
 | Nói "hẹn giờ 10 phút", rồi "báo thức 6 giờ sáng mỗi ngày", "danh sách báo thức" (#63) | 10 phút sau VEGAS nói "Nhắc bạn: Hết giờ" trên màn và loa; danh sách có `06:00 mỗi ngày`; sáng hôm sau và hôm sau nữa đều reo lúc 06:00; "huỷ báo thức 2" xoá được | #63 |
 | Khởi động lại bộ não với `NTFY_URL` trống và `DOOR_ALARM=log`; gõ `/status` (#63) | Log khởi động có các dòng `[brain] warning: no phone alerts (NTFY_URL not set)`, `… door alarm only logged (DOOR_ALARM=log)`; `/status` liệt kê cùng các dòng đó. Đặt lại cấu hình thật, khởi động lại: các dòng đó biến mất | #63 |
 
+## 9a. Diễn tập khôi phục (brief 0037)
+
+Cần một thẻ nhớ hay SSD trống. Thẻ cũ cất đi, không xoá: hỏng giữa chừng thì cắm lại là về như trước.
+
+| Việc | Mong đợi | Ghi vào |
+|---|---|---|
+| Trên PC: tải bản backup mới nhất (Google Drive hoặc `/var/backups/vega`), `age -d -i vega-backup-key.txt vega-….tar.gz.age \| tar -tzf -` | Liệt kê được `brain.db`, `.env`, `brain.env`, `google-token.json` | 0037 A5 |
+| Làm đủ 5 bước "Dựng lại từ đầu" trong `docs/pi-setup.md` lên thẻ mới (đổi tên máy cũ thành `vega-old` trong Tailscale trước) | Dưới 1 giờ; `/status` chạy, Nhắc và Trí nhớ còn mục cũ, "lịch hôm nay" không cần đăng nhập Google lại. Ghi thời gian thật vào bảng của `pi-setup.md` | 0037 A5, 0013 |
+| Cắm lại thẻ cũ (hoặc giữ thẻ mới nếu mọi thứ chạy), dọn máy thừa trong Tailscale | Chỉ còn một máy tên `vega` | 0037 A5 |
+
 ## 10. Sau khi xong
 
 - Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.
