@@ -121,6 +121,9 @@ describe("the owner's scenes", () => {
     expect(r.scenes).toEqual([]);
     expect(r.errors).toEqual(['scene 1 "Ngủ ngon": say.0 must not be empty or a built-in scene (sleep, focus); say.1 must not be empty or a built-in scene (sleep, focus)']);
     expect(sceneCommand('đi ngủ', r.scenes)).toBeNull();
+    for (const say of ['good night', 'Goodnight', 'chúc ngủ ngon', 'pomodoro', 'deep work', 'bật chế độ tập trung', 'focus mode'])
+      expect(parseScenes(`- name: Mine\n  say: ["${say}"]\n  then: [{ device: a/b, on: true }]\n`).scenes, say).toEqual([]);
+    expect(parseScenes('- name: Mine\n  say: ["ngủ ngon nhé cả nhà"]\n  then: [{ device: a/b, on: true }]\n').scenes).toHaveLength(1);
   });
 
   it('the example file loads', () => {

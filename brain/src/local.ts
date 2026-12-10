@@ -15,7 +15,8 @@ import type { SceneName, ToolCall } from './tools';
  * so "đừng bật đèn" or "bật đèn sau 5 phút" are never executed as "bật đèn".
  */
 
-const SCENES: [SceneName, string[]][] = [
+/** The built-in scenes and the folded phrases that run them (scenes.ts keeps the owner's scenes off these). */
+export const SCENES: [SceneName, string[]][] = [
   ['sleep', ['di ngu', 'ngu thoi', 'chuc ngu ngon', 'che do ngu', 'good night', 'goodnight', 'bedtime', 'go to sleep', 'sleep mode', 'sleep']],
   ['focus', ['che do tap trung', 'tap trung', 'focus mode', 'focus', 'pomodoro', 'deep work']],
 ];

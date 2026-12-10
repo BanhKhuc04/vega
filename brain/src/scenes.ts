@@ -6,13 +6,22 @@
  */
 import { parse } from 'yaml';
 import { z } from 'zod';
+import { SCENES } from './local';
 import { action } from './rules';
 import { fold } from './text';
 import type { ToolCall } from './tools';
 
-/** The built-in scenes keep their names. */
-const RESERVED = new Set(['sleep', 'focus', 'ngu', 'di ngu', 'tap trung']);
-const own = (n: string) => fold(n) !== '' && !RESERVED.has(fold(n));
+/** The built-in scenes keep their names and every phrase local.ts runs them with ("good night", "pomodoro", …). */
+const RESERVED = new Set(['ngu', ...SCENES.flatMap(([name, phrases]) => [name, ...phrases])]);
+/** A command as sceneCommand sees it: each step takes one more word off ("bật chế độ xem phim" → "xem phim"). */
+const STRIP = [/^(?:vegas?|hey vegas?) (?:oi )?/, /^(?:bat|kich hoat|chay|vao|chuyen sang|turn on|start|run|activate|switch to|enable) /, /^(?:che do|canh|kich ban|the|scene) /, / (?:nhe|di|thoi|please)$/, / (?:mode|scene)$/];
+function forms(text: string): string[] {
+  const out = [fold(text)];
+  for (const r of STRIP) out.push(out.at(-1)!.replace(r, ''));
+  return out;
+}
+// none of its forms may be a built-in phrase: scenes are matched before the built-ins
+const own = (n: string) => fold(n) !== '' && !forms(n).some((f) => RESERVED.has(f));
 const NOT_BUILT_IN = 'must not be empty or a built-in scene (sleep, focus)';
 export const scene = z
   .object({
@@ -52,9 +61,8 @@ export function parseScenes(text: string): { scenes: Scene[]; errors: string[] }
 
 /** "bật chế độ xem phim", "movie night mode": the scene it names, or null. The whole command must be the scene. */
 export function sceneCommand(text: string, scenes: readonly Scene[]): ToolCall | null {
-  // each step takes one more word off; "movie mode" may be the scene's own name
-  const said = [fold(text)];
-  for (const r of [/^(?:vegas?|hey vegas?) (?:oi )?/, /^(?:bat|kich hoat|chay|vao|chuyen sang|turn on|start|run|activate|switch to|enable) /, /^(?:che do|canh|kich ban|the|scene) /, / (?:nhe|di|thoi|please)$/, / (?:mode|scene)$/]) said.push(said.at(-1)!.replace(r, ''));
+  // "movie mode" may be the scene's own name
+  const said = forms(text);
   const s = scenes.find((x) => [x.name, ...(x.say ?? [])].some((p) => said.includes(fold(p))));
   return s ? { name: 'run_scene', args: { name: s.name } } : null;
 }
