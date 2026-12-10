@@ -51,6 +51,9 @@ class OpenerTest(unittest.TestCase):
             (order(app="chrome", url="https://a.example/"), False),
             (json.dumps({"v": 2, "ts": NOW.isoformat(), "app": "chrome"}), False),
             ("not json", False),
+            (order(app=["chrome"]), False),  # unhashable: must be "invalid", not a TypeError
+            (order(key={}), False),
+            (order(url=["https://a.example/"]), False),
         ]
         for payload, retained in bad:
             self.assertIsNone(self.go(payload, retained), payload)

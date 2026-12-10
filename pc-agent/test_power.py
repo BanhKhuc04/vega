@@ -34,8 +34,10 @@ class PowerTest(unittest.TestCase):
         self.assertIsNone(self.go(order("shutdown", v=2)))
         self.assertIsNone(self.go("not json"))
         self.assertIsNone(self.go(json.dumps({"v": 1, "action": "lock"})))
+        self.assertIsNone(self.go(order(["lock"])))  # unhashable: must be "invalid", not a TypeError
+        self.assertIsNone(self.go(order({"x": 1})))
         self.assertEqual(self.ran, [])
-        self.assertEqual(len(self.logs), 6)
+        self.assertEqual(len(self.logs), 8)
 
     def test_off_windows_nothing_runs(self):
         # pc-agent also runs on the Pi 3 (M12): "shut down the PC" must not shut the Pi down
