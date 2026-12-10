@@ -91,6 +91,13 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/console.html)" = 301
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: cross-site' http://localhost:8080/config.js)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin' http://localhost:8080/config.js)" = 200
+      - name: DNS rebinding, a foreign Host name is refused; the Pi's own names still work
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example.com' http://localhost:8080/config.js)" = 421
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 100.87.86.18.nip.io:8080' http://localhost:8080/)" = 421
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 100.87.86.18:8080' http://localhost:8080/config.js)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: vega.tail1234.ts.net' http://localhost:8080/config.js)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: vega' http://localhost:8080/)" = 200
       - name: Image routes /voice/* without vega-voice or the brain (502, nginx still starts)
         run: |
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/voice/tts?text=hi&lang=en')" = 502
@@ -159,13 +166,25 @@ jobs:
         run: pio test -e native
       - name: Build the firmwares for the ESP32 DevKit (briefs 0025, 0032)
         run: pio run -e plant -e door -e ir
+      - name: A shared OTA_PASS or a short board password stops the build (M23)
+        run: |
+          cp include/secrets.h /tmp/secrets.ok
+          { sed '/OTA_PASS_DOOR/d' /tmp/secrets.ok; echo '#define OTA_PASS "0123456789abcdef0"'; } >include/secrets.h
+          if pio run -e door >/tmp/shared.log 2>&1; then echo "built with one OTA_PASS for every board"; exit 1; fi
+          grep -q 'one OTA_PASS for every board' /tmp/shared.log
+          sed 's/^#define OTA_PASS_DOOR .*/#define OTA_PASS_DOOR "short"/' /tmp/secrets.ok >include/secrets.h
+          if pio run -e door >/tmp/short.log 2>&1; then echo "built with a 5-character OTA password"; exit 1; fi
+          grep -q 'at least 16 characters' /tmp/short.log
+          sed 's/^#define OTA_PASS_DOOR .*/#define OTA_PASS_DOOR "0123456789abcdef"/' /tmp/secrets.ok >include/secrets.h
+          pio run -e door
+          cp /tmp/secrets.ok include/secrets.h
 
   shell:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: bash -n infra/pi/setup.sh dashboard/docker/40-vega-config.sh
-      - run: shellcheck -x infra/pi/setup.sh infra/pi/backup.sh infra/pi/health.sh infra/pi/ops.sh infra/pi/tests/ops-test.sh infra/pi/mini-screen/kiosk-mini.sh dashboard/docker/40-vega-config.sh infra/pi3/setup.sh infra/pi3/vega-watch.sh infra/pi3/tests/watch-test.sh infra/pi3/vega-ble.sh infra/pi3/tests/ble-test.sh infra/acceptance.sh infra/tests/acceptance-test.sh firmware/flash-ota.sh
+      - run: shellcheck -x infra/pi/setup.sh infra/pi/backup.sh infra/pi/health.sh infra/pi/ops.sh infra/pi/tests/ops-test.sh infra/pi/mini-screen/kiosk-mini.sh dashboard/docker/40-vega-config.sh infra/pi3/setup.sh infra/pi3/vega-watch.sh infra/pi3/tests/watch-test.sh infra/pi3/vega-ble.sh infra/pi3/tests/ble-test.sh infra/pi3/tests/mqtt-real-test.sh infra/pi3/tests/rsyslog-real-test.sh infra/acceptance.sh infra/tests/acceptance-test.sh firmware/flash-ota.sh
       - name: Mini screen overlay and knob service compile
         run: |
           sudo apt-get install -y -qq device-tree-compiler
@@ -177,5 +196,13 @@ jobs:
         run: bash infra/pi3/tests/watch-test.sh
       - name: Pi 3 presence scanner (P3.3, fake l2ping and MQTT)
         run: bash infra/pi3/tests/ble-test.sh
+      - name: Pi 3 scripts against a real mosquitto with a password (no -P on the command line)
+        run: |
+          sudo apt-get install -y -qq mosquitto mosquitto-clients
+          bash infra/pi3/tests/mqtt-real-test.sh
+      - name: Pi 3 log book config in a real rsyslogd (router filed by address, rate limit)
+        run: |
+          sudo apt-get install -y -qq rsyslog
+          bash infra/pi3/tests/rsyslog-real-test.sh
       - name: Acceptance checks (M17, fake systemctl, docker and MQTT)
         run: bash infra/tests/acceptance-test.sh

@@ -11,5 +11,9 @@
 #define MQTT_PLANT_PASS "change-me"
 #define MQTT_DOOR_PASS "change-me"
 #define MQTT_AC_PASS "change-me"
-// firmware over Wi-Fi (M23, firmware/flash-ota.sh): a long random password of its own, "" = USB only
-#define OTA_PASS ""
+// firmware over Wi-Fi (M23, firmware/flash-ota.sh): one password per board, like MQTT, so the plant board on the balcony
+// (anyone can take it and read its flash) never carries the door lock's. At least 16 random characters, "" = USB only.
+// Make one with: openssl rand -hex 16
+#define OTA_PASS_PLANT ""
+#define OTA_PASS_DOOR ""
+#define OTA_PASS_AC ""

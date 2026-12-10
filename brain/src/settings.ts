@@ -140,6 +140,7 @@ export function secrets(c: Config): { key: string; set: boolean }[] {
     { key: 'GOOGLE_CLIENT_SECRET', set: !!c.google },
     { key: 'GOOGLE_REFRESH_TOKEN', set: !!c.google?.refreshToken },
     { key: 'TELEGRAM_BOT_TOKEN', set: !!c.telegram },
+    { key: 'TELEGRAM_CHAT_ID', set: c.telegram?.chatId != null },
     { key: 'MQTT_PASS', set: !!c.mqttPass },
     { key: 'CONSOLE_TOKEN', set: !!c.consoleToken },
   ];

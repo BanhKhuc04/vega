@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config';
-import { CiWatcher, GithubClient, ciEvent, ciScene, trimLog } from '../src/github';
+import { CiWatcher, GithubClient, LOG_MAX, ciEvent, ciScene, tailText, trimLog } from '../src/github';
 import type { CiState, Run } from '../src/github';
 import { parseScene } from '@vega/contract';
 import { fakeGithub } from './fakegithub';
@@ -138,5 +138,18 @@ describe('CiWatcher over a fake GitHub', () => {
     const storage = gh.seen.find((s) => s.path.startsWith('/storage/'))!;
     expect(storage.auth).toBeUndefined();
     expect(await make().explain()).toBeNull(); // nothing failing known
+  });
+
+  it('a runaway job log: only its end is kept, the error at the end is still found', async () => {
+    const w = make();
+    gh.setRuns('me/vega', [{ id: 8, workflow_id: 1, name: 'ci', conclusion: 'failure' }]);
+    gh.setLog(8, `${'spam spam spam spam\n'.repeat(250_000)}##[error]out of memory`); // 5 MB
+    await w.pollOnce();
+    expect((await w.explain())!.excerpt).toMatch(/##\[error\]out of memory$/);
+    const big = new Response(new Blob(['a'.repeat(3 * LOG_MAX), 'xyz']));
+    const kept = await tailText(big);
+    expect(kept.length).toBe(LOG_MAX);
+    expect(kept.endsWith('axyz')).toBe(true);
+    expect(await tailText(new Response('short'))).toBe('short');
   });
 });

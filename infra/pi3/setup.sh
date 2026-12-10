@@ -220,10 +220,11 @@ EOF
   tailscale set --advertise-routes="$lan" --advertise-exit-node
   echo "   advertising $lan and an exit node: approve both in the Tailscale admin console (Machines > vega-watch > Edit route settings)"
 
-  say "Log book: the Pi 4 (Tailscale, TCP) and the router (LAN, UDP) into /var/log/remote"
+  say "Log book: the Pi 4 (Tailscale, TCP) and the router (its own address only, UDP) into /var/log/remote"
   # replaces Debian's rsyslog.conf: this Pi's own logs stay in the RAM journal, so nothing local is written to the SD card
   # Debian trixie's rsyslog package does not create it, and rsyslogd -N1 refuses the config without it
   install -d -m 0700 /var/lib/rsyslog
+  gw="$(ip -4 route show default | awk '{print $3; exit}')"
   tmp="$(mktemp)"
   cat >"$tmp" <<EOF
 # managed by VEGA infra/pi3/setup.sh (brief 0017 O8): receives other machines' logs, writes nothing of this Pi's own
@@ -231,13 +232,20 @@ global(workDirectory="/var/lib/rsyslog")
 module(load="imtcp" MaxSessions="20")
 module(load="imudp")
 \$AllowedSender TCP, 127.0.0.1, 100.64.0.0/10
-\$AllowedSender UDP, 127.0.0.1, $lan
+\$AllowedSender UDP, 127.0.0.1, ${gw:-127.0.0.1}
 input(type="imtcp" port="514" ruleset="remote")
-input(type="imudp" port="514" ruleset="remote")
-# the sender names the file: secpath-replace keeps a forged hostname inside /var/log/remote
+# the router only, and at most 20 lines a second: under the 20 MB an hour that logrotate's hourly check cuts at
+input(type="imudp" port="514" ruleset="router" RateLimit.Interval="10" RateLimit.Burst="200")
+# TCP (the Pi 4 over Tailscale) names its file: secpath-replace keeps a forged hostname inside /var/log/remote
 template(name="vegaRemoteFile" type="string" string="/var/log/remote/%HOSTNAME:::secpath-replace%.log")
 ruleset(name="remote") {
   action(type="omfile" dynaFile="vegaRemoteFile" dynaFileCacheSize="10" dirCreateMode="0700" fileCreateMode="0600")
+}
+# UDP: any device on a shared Wi-Fi can send it and claim any hostname, so new names would mean new files without end and a
+# full SD card. Its file is named by the address it came from instead: one file, router-<ip>.log
+template(name="vegaRouterFile" type="string" string="/var/log/remote/router-%FROMHOST-IP%.log")
+ruleset(name="router") {
+  action(type="omfile" dynaFile="vegaRouterFile" dynaFileCacheSize="2" dirCreateMode="0700" fileCreateMode="0600")
 }
 EOF
   if rsyslogd -N1 -f "$tmp" >/dev/null 2>&1; then
@@ -558,6 +566,8 @@ VEGA_TTS_URL=https://$fqdn/voice/tts
 WAKE_MODEL=models/hey_vegas.onnx
 # no keyboard on this Pi: the switch on the mic closes it
 HOTKEY=
+# this mic hears the whole room (TV, guests): until enrol.py has run, every voice is a stranger (no actions, no "yes")
+VOICE_REQUIRED=1
 EOF
   case "$(aplay -l 2>/dev/null || true)" in
     *": Headphones ["*) spk=Headphones ;;
@@ -665,6 +675,8 @@ if [ "$EAR" = 1 ] && systemctl is-active --quiet vega-ear; then
   echo
   echo "==> Ear (brief 0024 P3.4): say \"Hey Vegas, ...\" near the mic and watch  journalctl -u vega-ear -f"
   echo "    Stop the PC's pc-agent when you sit next to this Pi, or both hear you and the command is sent twice."
+  [ -f "$EAR_DIR/app/models/owner_voice.json" ] ||
+    echo "    Until your voice is enrolled on this mic every voice counts as a stranger (no actions, no \"yes\"): put speaker.onnx (pc-agent/README.md) in $EAR_DIR/app/models, then  cd $EAR_DIR/app && sudo $EAR_DIR/venv/bin/python enrol.py && sudo systemctl restart vega-ear"
 fi
 
 if [ "$DNS$ZIGBEE$EAR" != 000 ]; then

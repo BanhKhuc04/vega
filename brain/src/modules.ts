@@ -46,7 +46,8 @@ export const MODULES: Def[] = [
   { id: 'search', field: 'search', live: true, brief: 'M6', secrets: ['TAVILY_API_KEY'] },
   { id: 'youtube', field: 'youtube', live: true, brief: '0031', secrets: ['YOUTUBE_API_KEY'] },
   { id: 'tts', field: 'tts', live: true, brief: '0030', secrets: ['AZURE_SPEECH_KEY'] },
-  { id: 'telegram', field: 'telegram', brief: '0033', secrets: ['TELEGRAM_BOT_TOKEN'], config: ['TELEGRAM_CHAT_ID'] },
+  // the chat id is who commands VEGAS from anywhere: brain.env only, so the admin token alone cannot hand the bot to a stranger
+  { id: 'telegram', field: 'telegram', brief: '0033', secrets: ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'] },
   { id: 'github', field: 'github', brief: 'M3', secrets: ['GITHUB_TOKEN'], config: ['GITHUB_REPOS'] },
   { id: 'google', field: 'google', brief: 'M4', secrets: ['GOOGLE_CLIENT_SECRET', 'GOOGLE_REFRESH_TOKEN'] },
   { id: 'weather', field: 'weather', brief: 'M4', config: ['WEATHER_LAT', 'WEATHER_LON'] },
@@ -60,7 +61,6 @@ export const MODULES: Def[] = [
 
 /** The non-secret keys the page may set, with the same rules as config.ts (a bad value would only be ignored there). */
 export const CONFIG_KEYS: Record<string, (v: string) => boolean> = {
-  TELEGRAM_CHAT_ID: (v) => /^\d{1,15}$/.test(v),
   GITHUB_REPOS: (v) => v.length <= 500 && v.split(',').every((r) => /^[\w.-]+\/[\w.-]+$/.test(r.trim())),
   WEATHER_LAT: (v) => v !== '' && Math.abs(Number(v)) <= 90,
   WEATHER_LON: (v) => v !== '' && Math.abs(Number(v)) <= 180,
@@ -79,8 +79,6 @@ export function withPageConfig(env: Record<string, string | undefined>, saved: R
 
 const shown = (c: Config, key: string): string | null => {
   switch (key) {
-    case 'TELEGRAM_CHAT_ID':
-      return c.telegram?.chatId != null ? String(c.telegram.chatId) : null;
     case 'GITHUB_REPOS':
       return c.github?.repos.join(',') ?? null;
     case 'WEATHER_LAT':

@@ -6,9 +6,13 @@
 
 #include "door_logic.h"
 #include "secrets.h"
-#ifndef OTA_PASS
-#define OTA_PASS ""  // a secrets.h from before M23: no firmware over Wi-Fi
+#if defined(OTA_PASS) && !defined(OTA_PASS_DOOR)
+#error "secrets.h has one OTA_PASS for every board: give each its own, OTA_PASS_DOOR here (firmware/include/secrets.example.h)"
 #endif
+#ifndef OTA_PASS_DOOR
+#define OTA_PASS_DOOR ""  // a secrets.h from before M23: no firmware over Wi-Fi
+#endif
+static_assert(sizeof(OTA_PASS_DOOR) == 1 || sizeof(OTA_PASS_DOOR) > 16, "OTA_PASS_DOOR: \"\" (USB only) or at least 16 characters");
 #include "vega_net.h"
 #ifndef MQTT_DOOR_PASS
 #error "secrets.h is from before one MQTT user per board: add MQTT_DOOR_PASS (firmware/include/secrets.example.h)"
@@ -164,7 +168,7 @@ void setup() {
   finger.begin(57600);
   sensorOk = finger.verifyPassword();
   Serial.printf("[door] fingerprint sensor %s\n", sensorOk ? "found" : "NOT found: check wiring (TX->GPIO16, RX->GPIO17)");
-  net.ota(OTA_PASS, [] { return door.open(); });  // M23
+  net.ota(OTA_PASS_DOOR, [] { return door.open(); });  // M23
   net.begin(onSet);
 }
 
