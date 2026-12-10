@@ -23,6 +23,18 @@ describe('Store', () => {
     s.close();
   });
 
+  it('the history query (by metric and time) and the command log (by time) use an index, not a scan of the table', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vega-brain-'));
+    const path = join(dir, 'brain.db');
+    new Store(path).close();
+    const db = new DatabaseSync(path);
+    const plan = (sql: string) => (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]).map((r) => r.detail).join(' | ');
+    expect(plan('SELECT device, metric, ts, avg, min, max FROM readings WHERE metric = 1 AND ts >= 1 AND ts < 2 ORDER BY ts')).toMatch(/USING INDEX readings_metric_ts/);
+    expect(plan('SELECT * FROM commands ORDER BY ts DESC LIMIT 20')).toMatch(/USING INDEX commands_ts/);
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it('keeps commands and LLM usage on disk, sums cost per local day', () => {
     const dir = mkdtempSync(join(tmpdir(), 'vega-brain-'));
     const path = join(dir, 'brain.db');

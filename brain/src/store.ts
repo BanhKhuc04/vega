@@ -155,6 +155,9 @@ export class Store {
         device TEXT NOT NULL, metric TEXT NOT NULL, ts INTEGER NOT NULL, avg REAL NOT NULL, min REAL NOT NULL, max REAL NOT NULL,
         PRIMARY KEY (device, metric, ts)
       ) WITHOUT ROWID;
+      -- readings() asks by metric and time (the history of every device), which the primary key cannot serve
+      CREATE INDEX IF NOT EXISTS readings_metric_ts ON readings (metric, ts);
+      CREATE INDEX IF NOT EXISTS commands_ts ON commands (ts);
       CREATE TABLE IF NOT EXISTS device_events (ts INTEGER NOT NULL, device TEXT NOT NULL, event TEXT NOT NULL, by TEXT, finger INTEGER);
       CREATE TABLE IF NOT EXISTS hidden_habits (key TEXT PRIMARY KEY, ts INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS last_seen (label TEXT PRIMARY KEY, ts INTEGER NOT NULL, source TEXT NOT NULL);
