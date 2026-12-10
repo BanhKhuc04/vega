@@ -23,6 +23,7 @@ const NO = new Set(['no', 'n', 'cancel', 'stop', 'khong', 'huy', 'thoi', 'dung',
 
 /** The owner's reply to a confirmation prompt. */
 export function reply(text: string): 'yes' | 'no' | null {
-  const t = fold(text).replace(/\b(vegas?|oi|nhe|nha|a)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  // "đúng" (right) and "dừng" (stop) both fold to "dung", so read "đúng" before the tones go; a bare "dung" stays a no.
+  const t = fold(text.normalize('NFC').toLowerCase().replace(/đúng( rồi| vậy| thế)?/g, 'yes')).replace(/\b(vegas?|oi|nhe|nha|a)\b/g, ' ').replace(/\s+/g, ' ').trim();
   return YES.has(t) ? 'yes' : NO.has(t) ? 'no' : null;
 }
