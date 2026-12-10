@@ -85,6 +85,14 @@ class Bus:
         self.c.loop_start()
 
     def on_message(self, _c, _u, msg):
+        # an exception here would end paho's network thread: one bad message must not stop pc-agent hearing MQTT
+        try:
+            return self.dispatch(msg)
+        except Exception as e:  # noqa: BLE001
+            log(f"[agent] dropped a message on {msg.topic}: {type(e).__name__}: {e}")
+            return None
+
+    def dispatch(self, msg):
         if msg.topic == power.TOPIC:
             return power.handle(msg.payload, msg.retain, log)
         if msg.topic == opener.TOPIC:

@@ -31,7 +31,7 @@ def action_of(payload, retained, now=None):
         action = msg["action"]
     except (ValueError, KeyError, TypeError, AttributeError):
         return None, "invalid"
-    if msg.get("v") != 1 or action not in COMMANDS:
+    if msg.get("v") != 1 or not isinstance(action, str) or action not in COMMANDS:
         return None, "invalid"
     if ts.tzinfo is None or abs(((now or datetime.now(timezone.utc)) - ts).total_seconds()) > MAX_AGE_S:
         return None, "stale"

@@ -66,7 +66,8 @@ def order_of(payload, retained, now=None):
     if msg.get("v") != 1 or len(what) != 1:
         return None, "invalid"
     kind, value = what[0], msg[what[0]]
-    if (kind == "app" and value not in APPS) or (kind == "key" and value not in KEYS) or (kind == "url" and not safe_url(value)):
+    # a JSON list or object is unhashable: `in` would raise TypeError outside any try
+    if not isinstance(value, str) or (kind == "app" and value not in APPS) or (kind == "key" and value not in KEYS) or (kind == "url" and not safe_url(value)):
         return None, "invalid"
     if ts.tzinfo is None or abs(((now or datetime.now(timezone.utc)) - ts).total_seconds()) > MAX_AGE_S:
         return None, "stale"
