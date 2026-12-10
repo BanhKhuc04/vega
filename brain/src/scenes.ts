@@ -12,11 +12,13 @@ import type { ToolCall } from './tools';
 
 /** The built-in scenes keep their names. */
 const RESERVED = new Set(['sleep', 'focus', 'ngu', 'di ngu', 'tap trung']);
+const own = (n: string) => fold(n) !== '' && !RESERVED.has(fold(n));
+const NOT_BUILT_IN = 'must not be empty or a built-in scene (sleep, focus)';
 export const scene = z
   .object({
-    name: z.string().min(1).max(40).refine((n) => fold(n) !== '' && !RESERVED.has(fold(n)), 'must not be empty or a built-in scene (sleep, focus)'),
-    /** Other ways to say it, e.g. "movie night". */
-    say: z.array(z.string().min(1).max(60)).max(10).optional(),
+    name: z.string().min(1).max(40).refine(own, NOT_BUILT_IN),
+    /** Other ways to say it, e.g. "movie night"; never a built-in scene's phrase (scenes are matched before the built-ins). */
+    say: z.array(z.string().min(1).max(60).refine(own, NOT_BUILT_IN)).max(10).optional(),
     then: z.array(action.omit({ for_min: true })).min(1).max(16),
   })
   .strict();
