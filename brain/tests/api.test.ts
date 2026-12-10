@@ -294,6 +294,11 @@ describe('Console API', () => {
       expect(reloads).toBe(1);
       expect(await (await call('/api/vision/set')).json()).toEqual({ teach: { 'Cốc của Vanh': 1 }, test: { 'Cốc của Vanh': 1 }, unclear: { 'Cốc của Vanh': 0 }, learned: null });
       expect(readdirSync(join(dir, 'teach', 'Cốc của Vanh'))[0]).toMatch(/^\d+\.jpg$/);
+      // a phone keyboard may send decomposed marks (NFD): same label, same folder
+      await new Promise((r) => setTimeout(r, 2)); // another photo time
+      expect(await (await photo({ label: 'Cốc của Vanh'.normalize('NFD'), set: 'teach' })).json()).toEqual({ label: 'Cốc của Vanh', n: 2 });
+      expect(readdirSync(join(dir, 'teach'))).toEqual(['Cốc của Vanh']);
+      expect((await photo({ label: '..'.normalize('NFD'), set: 'teach' })).status).toBe(400);
       api.visionSet = { dir, capture: async () => Promise.reject(new Error('unplugged')) };
       expect((await photo({ label: 'cốc', set: 'test' })).status).toBe(503);
     } finally {
