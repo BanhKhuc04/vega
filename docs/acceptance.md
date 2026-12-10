@@ -15,14 +15,14 @@ sudo ~/vega/infra/acceptance.sh pi4     # trên Pi 4: cần sudo để đọc in
 
 - [ ] Hai Pi cắm nguồn riêng (Pi 3: 5V/2.5A), cắm dây mạng.
 - [ ] Router giữ IP cố định cho cả hai Pi (DHCP reservation, `docs/pi-setup.md`); ESP32 nạp `MQTT_HOST` là IP của Pi 4.
-- [ ] Trên cả hai: `cd ~/vega && git pull`.
+- [x] Trên cả hai: `cd ~/vega && git pull`.
 - [ ] Trên PC: `git pull`, khởi động lại pc-agent.
 
 ## 1. Pi 4: cập nhật bộ não (M2, M11–M16)
 
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
-| [ ] | `infra/pi/setup.sh` (tạo user MQTT `zigbee`, `ble`), rồi `acceptance.sh pi4` | Mọi container `running`/`healthy`, không restart; mọi user MQTT có mật khẩu đều đăng nhập được | — |
+| [x] | `infra/pi/setup.sh` (tạo user MQTT `zigbee`, `ble`), rồi `acceptance.sh pi4` | Mọi container `running`/`healthy`, không restart; mọi user MQTT có mật khẩu đều đăng nhập được | — |
 | [ ] | Chạy `docker run --rm -v ~/vega:/repo -w /repo node:22 sh -c 'npm ci && npx tsx brain/bench/bench.ts --local'` | Cột "slowest" dưới **50 ms** | 0018 mục 4 và 5 |
 | [ ] | Nói hoặc gõ "cho đèn sáng lên", "phòng mỹ độ" | Làm đúng, Think không có chip LLM | 0018 |
 | [ ] | `npm run google-login` trên PC, chép `refresh_token` mới lên Pi; sửa token GitHub (Actions: Read and write) | "Thêm lịch họp 3 giờ chiều mai" hiện thẻ Confirm, bấm Confirm thì có sự kiện trên Google Calendar | 0020 |
