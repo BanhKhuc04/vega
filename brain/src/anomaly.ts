@@ -94,11 +94,12 @@ export class Anomalies {
     if (!gone.length) return;
     const names = gone.map(label);
     const list = names.length > 5 ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} more` : names.join(', ');
-    this.alert(`anomaly-offline-${gone.map((x) => x.key).join(',')}`.slice(0, 64), gone.length > 1 ? `${gone.length} devices offline` : `${names[0]} offline`, `${list}: offline for 10 minutes, usually online.`);
+    this.alert(`anomaly-offline-${gone.map((x) => x.key).join(',')}`, gone.length > 1 ? `${gone.length} devices offline` : `${names[0]} offline`, `${list}: offline for 10 minutes, usually online.`);
   }
 
   private alert(id: string, title: string, detail: string): void {
     this.d.log(`[anomaly] ${title}: ${detail}`);
-    this.d.notify({ scene: 'alert', ttl: 300, level: 'high', status: 'Unusual reading', id, data: { title: title.slice(0, 60), ref: 'vega · sensors', error: detail.slice(0, 300), note: 'Compared with the usual level of the last hours, not a fixed limit.' } }, title.slice(0, 80));
+    // the contract caps a scene id at 64; device keys have no length cap (ID_PATTERN)
+    this.d.notify({ scene: 'alert', ttl: 300, level: 'high', status: 'Unusual reading', id: id.slice(0, 64), data: { title: title.slice(0, 60), ref: 'vega · sensors', error: detail.slice(0, 300), note: 'Compared with the usual level of the last hours, not a fixed limit.' } }, title.slice(0, 80));
   }
 }
