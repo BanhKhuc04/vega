@@ -361,6 +361,14 @@ describe('Console API', () => {
     expect((await call('/api/command', { method: 'POST', body: '{nope' })).status).toBe(400);
   });
 
+  it('a body over the limit gets 413, not a dropped connection, and runs nothing', async () => {
+    const { call, commands } = await start();
+    const r = await call('/api/command', { method: 'POST', body: JSON.stringify({ text: 'x'.repeat(10_000) }) });
+    expect(r.status).toBe(413);
+    expect(await r.json()).toEqual({ error: 'body too large (max 4096 bytes)' });
+    expect(commands).toEqual([]);
+  });
+
   it('POST /api/location: the position of the phone page, home or away; bad numbers refused', async () => {
     const { call, locator, presence } = await start();
     const post = (body: unknown) => call('/api/location', { method: 'POST', body: JSON.stringify(body) });
