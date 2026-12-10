@@ -171,6 +171,22 @@ describe('rules at a time of day (M16)', () => {
     r.tick();
     expect(sets).toHaveLength(2);
   });
+
+  it('a toggle rule skips a device whose state is not known yet, then toggles once it is', () => {
+    const reg = new Registry();
+    reg.apply(deviceTopic('livingroom', 'light', 'meta'), JSON.stringify({ v: 1, kind: 'esp8266', risk: 'low' }));
+    reg.apply(deviceTopic('livingroom', 'light', 'availability'), 'online');
+    const sets: string[] = [];
+    const clock = { now: at(28, 7, 0) };
+    const { rules } = parseRules(`- { name: flip, when: { at: "07:00" }, then: { device: livingroom/light, on: toggle } }`);
+    const r = new Rules(rules, { registry: reg, setDevice: (room, id, on) => sets.push(`${room}/${id} ${on}`), log: () => {}, now: () => clock.now });
+    r.tick();
+    expect(sets).toEqual([]);
+    reg.apply(deviceTopic('livingroom', 'light', 'state'), JSON.stringify({ v: 1, on: true }));
+    clock.now = at(29, 7, 0);
+    r.tick();
+    expect(sets).toEqual(['livingroom/light false']);
+  });
 });
 
 describe('rule suggestions', () => {

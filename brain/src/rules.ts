@@ -125,6 +125,10 @@ export class Rules {
         this.d.log(`[rules] ${r.name}: ${a.device} is not risk: low, a rule cannot switch it`);
         continue;
       }
+      if (a.on === 'toggle' && dev.on === undefined) {
+        this.d.log(`[rules] ${r.name}: ${a.device} has no state yet, cannot toggle, skipped`);
+        continue;
+      }
       const on = a.on === 'toggle' ? !dev.on : a.on;
       this.d.setDevice(dev.room, dev.id, on);
       clearTimeout(this.timers.get(dev.key));
