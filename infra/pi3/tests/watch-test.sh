@@ -5,15 +5,21 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 W="$(mktemp -d)"
 trap 'rm -rf "$W"' EXIT
-mkdir -p "$W/bin" "$W/state"
+mkdir -p "$W/bin" "$W/state" "$W/tmp"
 
 cat >"$W/bin/mosquitto_sub" <<'EOF'
 #!/usr/bin/env bash
+# the MQTT password: in the options file mosquitto reads from $XDG_CONFIG_HOME, never on the command line (ps)
+case " $* " in *s3cret-mqtt*) echo "$0 $*" >>"$FAKE/leak" ;; esac
+grep -qx -- '-P s3cret-mqtt' "$XDG_CONFIG_HOME/$(basename "$0")" || echo "$0: no options file" >>"$FAKE/leak"
 [ -f "$FAKE/hang" ] && exec sleep 30
 [ -f "$FAKE/health" ] && cat "$FAKE/health" || exit 27
 EOF
 cat >"$W/bin/mosquitto_pub" <<'EOF'
 #!/usr/bin/env bash
+# the MQTT password: in the options file mosquitto reads from $XDG_CONFIG_HOME, never on the command line (ps)
+case " $* " in *s3cret-mqtt*) echo "$0 $*" >>"$FAKE/leak" ;; esac
+grep -qx -- '-P s3cret-mqtt' "$XDG_CONFIG_HOME/$(basename "$0")" || echo "$0: no options file" >>"$FAKE/leak"
 [ -f "$FAKE/hang" ] && exec sleep 30
 while [ $# -gt 0 ]; do [ "$1" = -m ] && echo "$2" >>"$FAKE/beats"; shift; done
 EOF
@@ -44,7 +50,7 @@ T0=$(date -d '2026-11-22T10:00:00Z' +%s)
 now=$T0
 report() { printf '{"v":1,"ts":"%s","services":[]}' "$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ)" >"$W/health"; }
 run() {
-  FAKE="$W" PATH="$W/bin:$PATH" PI4_HOST=vega MQTT_PASS=p TELEGRAM_BOT_TOKEN=123:tok_test TELEGRAM_CHAT_ID=4242 STATE_DIR="$W/state" NOW="$now" MQTT_TIMEOUT_S=3 THERMAL_FILE="$W/thermal" MEMINFO_FILE="$W/meminfo" \
+  FAKE="$W" TMPDIR="$W/tmp" PATH="$W/bin:$PATH" PI4_HOST=vega MQTT_PASS=s3cret-mqtt TELEGRAM_BOT_TOKEN=123:tok_test TELEGRAM_CHAT_ID=4242 STATE_DIR="$W/state" NOW="$now" MQTT_TIMEOUT_S=3 THERMAL_FILE="$W/thermal" MEMINFO_FILE="$W/meminfo" \
     bash "$ROOT/infra/pi3/vega-watch.sh" >/dev/null 2>&1
   now=$((now + 60))
 }
@@ -112,5 +118,8 @@ rm -f "$W/hang"
 
 # the token never ends up in a message nor on curl's command line (only in its stdin config)
 if grep -q tok_test "$W/pushes"; then fail "token on the command line or in a message"; fi
+
+[ ! -f "$W/leak" ] || fail "MQTT password: $(cat "$W/leak")"
+[ -z "$(ls -A "$W/tmp")" ] || fail "the options file was left behind: $(ls -A "$W/tmp")"
 
 echo "vega-watch: ok"

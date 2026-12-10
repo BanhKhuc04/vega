@@ -258,7 +258,9 @@ bot không mã hoá đầu cuối, Telegram đọc và lưu được mọi thứ
   được gửi lên `/voice/stt` của Pi 4 qua Tailscale. Chạy bằng user `vega-ear` (nhóm `audio`), mật khẩu ở `/etc/vega-ear.env` (root, `0600`).
   Pi 3 không có phím tắt mic: tắt mic thật bằng công tắc trên mic.
 - **Pi 3 vẫn không giữ key AI, token Google hay khoá backup.** Các mật khẩu MQTT nằm trong `/etc/vega-watch.env` (root, `0600`), mỗi service
-  chỉ nhận bản của mình. `mosquitto_pub` nhận mật khẩu trên dòng lệnh (như `vega-watch`), nên user khác trên Pi 3 có thể thấy trong `ps`.
+  chỉ nhận bản của mình. `vega-watch.sh` và `vega-ble.sh` đưa mật khẩu cho `mosquitto_sub`/`mosquitto_pub` qua file tuỳ chọn của chúng
+  (`$XDG_CONFIG_HOME/<chương trình>`, thư mục tạm `0700`, xoá khi script xong), không qua dòng lệnh: user khác trên Pi 3 (`kuma`,
+  `adguard`, `zigbee2mqtt`) đọc được dòng lệnh trong `ps`, và mật khẩu `ble` đủ để giả "chủ ở nhà" (test: `infra/pi3/tests`).
 
 ## 10b. Trí nhớ và AI trên cloud (M9)
 

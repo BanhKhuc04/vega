@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 W="$(mktemp -d)"
 trap 'rm -rf "$W"' EXIT
-mkdir -p "$W/bin" "$W/state"
+mkdir -p "$W/bin" "$W/state" "$W/tmp"
 
 cat >"$W/bin/l2ping" <<'EOF'
 #!/usr/bin/env bash
@@ -13,6 +13,9 @@ cat >"$W/bin/l2ping" <<'EOF'
 EOF
 cat >"$W/bin/mosquitto_pub" <<'EOF'
 #!/usr/bin/env bash
+# the MQTT password: in the options file mosquitto reads from $XDG_CONFIG_HOME, never on the command line (ps)
+case " $* " in *s3cret-mqtt*) echo "$0 $*" >>"$FAKE/leak" ;; esac
+grep -qx -- '-P s3cret-mqtt' "$XDG_CONFIG_HOME/$(basename "$0")" || echo "$0: no options file" >>"$FAKE/leak"
 [ -f "$FAKE/mqtt-down" ] && exit 5
 args="$*"
 while [ $# -gt 0 ]; do [ "$1" = -t ] && t="$2"; [ "$1" = -m ] && m="$2"; shift; done
@@ -23,7 +26,7 @@ chmod +x "$W/bin/"*
 
 now=$(date -d '2026-12-01T08:00:00Z' +%s)
 run() {
-  FAKE="$W" PATH="$W/bin:$PATH" PI4_HOST=vega MQTT_PASS=p BLE_ADDR=A1:B2:C3:D4:E5:F6 STATE_DIR="$W/state" NOW="$now" \
+  FAKE="$W" TMPDIR="$W/tmp" PATH="$W/bin:$PATH" PI4_HOST=vega MQTT_PASS=s3cret-mqtt BLE_ADDR=A1:B2:C3:D4:E5:F6 STATE_DIR="$W/state" NOW="$now" \
     bash "$ROOT/infra/pi3/vega-ble.sh" >/dev/null 2>&1
   now=$((now + 30))
 }
@@ -62,6 +65,9 @@ last | grep -q '"presence":true' || fail "nothing published after MQTT came back
 
 # everything retained, and the password never in a message
 if grep -q NOT-RETAINED "$W/pubs"; then fail "a message without -r"; fi
-if grep -q ' p$\|"p"' "$W/pubs"; then fail "password in a message"; fi
+if grep -q s3cret-mqtt "$W/pubs"; then fail "password in a message"; fi
+
+[ ! -f "$W/leak" ] || fail "MQTT password: $(cat "$W/leak")"
+[ -z "$(ls -A "$W/tmp")" ] || fail "the options file was left behind: $(ls -A "$W/tmp")"
 
 echo "vega-ble: ok"

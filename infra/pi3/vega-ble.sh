@@ -25,7 +25,12 @@ presence=true was=true
 [ "$before" -lt "$MISSES" ] || was=false
 [ "$presence" = "$was" ] || echo "presence $presence"
 
-mqtt=(-h "$PI4_HOST" -p "$MQTT_PORT" -u "$MQTT_USER" -P "$MQTT_PASS" -r)
+# the password goes through mosquitto_pub's options file, never its command line (see vega-watch.sh)
+XDG_CONFIG_HOME="$(mktemp -d)"
+export XDG_CONFIG_HOME
+trap 'rm -rf "$XDG_CONFIG_HOME"' EXIT
+printf -- '-P %s\n' "$MQTT_PASS" >"$XDG_CONFIG_HOME/mosquitto_pub"
+mqtt=(-h "$PI4_HOST" -p "$MQTT_PORT" -u "$MQTT_USER" -r)
 ts="$(date -u -d "@$NOW" +%Y-%m-%dT%H:%M:%SZ)"
 # every scan, so a stale ts tells the brain that this scanner is down (unknown, not away)
 if timeout "$MQTT_TIMEOUT_S" mosquitto_pub "${mqtt[@]}" -t vega/home/ble/state -m "{\"v\":1,\"ts\":\"$ts\",\"presence\":$presence}" 2>/dev/null; then

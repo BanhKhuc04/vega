@@ -18,7 +18,13 @@ MQTT_TIMEOUT_S="${MQTT_TIMEOUT_S:-15}"
 NOW="${NOW:-$(date +%s)}"
 
 mkdir -p "$STATE_DIR"
-mqtt=(-h "$PI4_HOST" -p "$MQTT_PORT" -u "$MQTT_USER" -P "$MQTT_PASS")
+# the password reaches mosquitto_sub/_pub through their options files ($XDG_CONFIG_HOME/<program>), written by the printf
+# builtin: never on a command line, which every user of this Pi (kuma, adguard, zigbee2mqtt) can read in /proc
+XDG_CONFIG_HOME="$(mktemp -d)"
+export XDG_CONFIG_HOME
+trap 'rm -rf "$XDG_CONFIG_HOME"' EXIT
+for p in mosquitto_sub mosquitto_pub; do printf -- '-P %s\n' "$MQTT_PASS" >"$XDG_CONFIG_HOME/$p"; done
+mqtt=(-h "$PI4_HOST" -p "$MQTT_PORT" -u "$MQTT_USER")
 
 # push <silent: true|false> <text>: the URL holds the token, so it reaches curl on stdin (-K -), never its command line (ps)
 push() {
