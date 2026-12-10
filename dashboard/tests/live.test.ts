@@ -52,6 +52,12 @@ describe('liveText', () => {
     expect(liveText({ ...sampleSnapshot(NOW), ci: { repo: 'me/vega', failed: 0, ts: NOW - 60_000 } }, NOW).ciSub).toBe('me/vega · 1 min ago');
     expect(liveText({ ...sampleSnapshot(NOW), ci: { repo: 'me/vega', failed: 0, ts: NOW - 6 * 60_000 } }, NOW).ciSub).toBe('me/vega · 6 min ago · stale');
   });
+  it('room readings older than 15 minutes show as no reading, and raise no CO₂ warning', () => {
+    const s = sampleSnapshot(NOW);
+    expect(liveText({ ...s, env: { ...s.env!, ts: NOW - 14 * 60_000 } }, NOW)).toMatchObject({ temp: '28.4', co2Warn: true });
+    const t = liveText({ ...s, env: { ...s.env!, ts: new Date(2026, 10, 18, 9, 5).getTime() } }, NOW);
+    expect(t).toMatchObject({ temp: '—', hum: '—', co2: '—', co2Warn: false, co2note: 'no reading since 09:05' });
+  });
   it('green CI, below threshold, away', () => {
     const s = { ...sampleSnapshot(NOW), ci: { repo: 'x', failed: 0, ts: NOW }, presence: false };
     s.env = { ...s.env!, co2Ppm: 640 };

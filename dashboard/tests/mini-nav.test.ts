@@ -72,4 +72,14 @@ describe('mini screen knob', () => {
     expect(inVi(0)).toBe('bây giờ');
     expect(inVi(125 * 60_000)).toBe('2 giờ 05 phút nữa');
   });
+
+  it('a sensor silent for 15 minutes shows no reading and no CO₂ warning', () => {
+    const snap = new MockSource().getSnapshot();
+    const now = snap.env!.ts;
+    const env = { ...snap.env!, co2Ppm: 5000 };
+    expect(pageView('home', { ...snap, env }, now)).toMatchObject({ warn: true });
+    const old = pageView('home', { ...snap, env }, now + 16 * 60_000);
+    expect(old).toMatchObject({ big: '--', warn: false });
+    expect(old.rows[1]).toEqual(['CO₂', '--']);
+  });
 });

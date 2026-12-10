@@ -56,6 +56,9 @@ export interface LiveText {
   sample: boolean;
 }
 
+/** Room sensors report every minute or so: 15 minutes without one means the sensor is gone. */
+export const ENV_STALE_MS = 15 * 60_000;
+
 /** $0.0012 for small amounts, $0.05 for round ones. */
 const usd = (n: number): string => `$${n >= 0.1 ? n.toFixed(2) : n.toFixed(4).replace(/0+$/, '').replace(/\.$/, '.00')}`;
 
@@ -66,12 +69,14 @@ export function liveText(s: Snapshot, now: number): LiveText {
 
   if (s.env) {
     out.roomName = s.env.roomName;
-    out.temp = s.env.tempC === null ? '—' : s.env.tempC.toFixed(1);
-    out.hum = s.env.humidity === null ? '—' : String(Math.round(s.env.humidity));
-    out.co2 = s.env.co2Ppm === null ? '—' : fmtInt(s.env.co2Ppm);
-    const warn = s.env.co2Ppm !== null && s.env.co2Ppm > s.co2Threshold;
+    // a dead sensor's last (retained) reading is not today's room: shown as no reading, with the time it stopped
+    const old = now - s.env.ts > ENV_STALE_MS;
+    out.temp = s.env.tempC === null || old ? '—' : s.env.tempC.toFixed(1);
+    out.hum = s.env.humidity === null || old ? '—' : String(Math.round(s.env.humidity));
+    out.co2 = s.env.co2Ppm === null || old ? '—' : fmtInt(s.env.co2Ppm);
+    const warn = !old && s.env.co2Ppm !== null && s.env.co2Ppm > s.co2Threshold;
     out.co2Warn = warn;
-    out.co2note = warn ? 'above threshold · open a window' : 'within range';
+    out.co2note = old ? `no reading since ${clock(s.env.ts)}` : warn ? 'above threshold · open a window' : 'within range';
     if (s.co2Spark.length) out.spark = s.co2Spark;
   } else missing.push(true);
 

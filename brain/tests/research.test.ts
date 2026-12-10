@@ -96,6 +96,9 @@ describe('Agent · research (fake Tavily)', () => {
     expect(out.llmCalls).toBe(2);
     expect(tv.seen.map((s) => s.query)).toEqual(['cảm biến CO2 rẻ ESP8266', 'cheap CO2 sensor ESP8266 comparison']);
     expect(t.store.searchesInMonth(Date.now())).toBe(2);
+    // counted, never kept: the words of a search do not stay in brain.db (nor its backups)
+    const kept = (t.store as unknown as { db: { prepare(q: string): { all(): { query: string }[] } } }).db.prepare('SELECT query FROM searches').all();
+    expect(kept.map((k) => k.query)).toEqual(['', '']);
     const r = t.results.at(-1)!;
     expect(r.text).toMatch(/^SCD40 is small and uses I2C at 3\.3 V \[1\]\[4\]\. MH-Z19B is the cheapest, about 15 USD \[2\]\. SenseAir S8 is the most stable \[3\]\. See\.\n5 nguồn \(4 trích dẫn\) · \$0\.\d{4}$/);
     // every page read is a link, cited or not

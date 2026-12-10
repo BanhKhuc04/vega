@@ -95,6 +95,13 @@ class VoiceTest(unittest.TestCase):
             vec["v"] = [1, 3]
             self.assertEqual(who(secs(1))[0], "unknown")
 
+    def test_voice_required_without_voiceprint_makes_everyone_a_stranger(self):
+        quiet = lambda m: None  # noqa: E731
+        self.assertIsNone(ear.require_voice(None, False, quiet))  # the PC: no voiceprint, no tag (brief 0023 E3)
+        self.assertEqual(ear.require_voice(None, True, quiet)(secs(1)), ("unknown", 0.0))  # the Pi 3's ear
+        enrolled = lambda a: ("owner", 0.9)  # noqa: E731
+        self.assertIs(ear.require_voice(enrolled, True, quiet), enrolled)
+
 
 class EventsTest(unittest.TestCase):
     def setUp(self):

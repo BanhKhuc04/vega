@@ -57,4 +57,13 @@ describe('Modules (brief 0034 M1–M4)', () => {
     m.setConfig('weather', 'WEATHER_LAT', null);
     expect(store.settings()['env.WEATHER_LAT']).toBeUndefined();
   });
+
+  it('the Telegram chat id comes from brain.env only: the admin token cannot hand the bot to another chat', () => {
+    const store = new Store(':memory:');
+    const m = new Modules({ config: loadConfig({}), store, now: Date.now });
+    expect(m.setConfig('telegram', 'TELEGRAM_CHAT_ID', '666').ok).toBe(false);
+    // a value saved by an older version is dropped at the next start
+    expect(withPageConfig({ TELEGRAM_CHAT_ID: '4242' }, { 'env.TELEGRAM_CHAT_ID': '666' }).TELEGRAM_CHAT_ID).toBe('4242');
+    expect(rows(m).telegram).toMatchObject({ config: [], secrets: [{ key: 'TELEGRAM_BOT_TOKEN', set: false }, { key: 'TELEGRAM_CHAT_ID', set: false }] });
+  });
 });

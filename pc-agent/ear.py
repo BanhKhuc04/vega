@@ -147,6 +147,16 @@ def load_voice(embed, log=print, path=VOICEPRINT):
     return who
 
 
+def require_voice(who, required, log=print):
+    """VOICE_REQUIRED=1 (the Pi 3's ear, set by infra/pi3/setup.sh): it hears the whole room, TV and guests included, so
+    without a voiceprint (or the speaker model) nobody is the owner: every command is tagged unknown and the brain refuses
+    actions and "yes". The PC's mic keeps brief 0023 E3: no voiceprint, no tag."""
+    if who or not required:
+        return who
+    log("[ear] VOICE_REQUIRED: no voiceprint, every voice counts as a stranger until python enrol.py")
+    return lambda _audio: ("unknown", 0.0)
+
+
 # --- sound events (M13) ---
 
 # AudioSet labels of CED (class_labels_indices.csv) -> the event they mean

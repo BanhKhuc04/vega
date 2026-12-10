@@ -1,5 +1,6 @@
 import type { SceneMessage } from '@vega/contract';
 import type { CoreState, Snapshot } from '../data/types';
+import { ENV_STALE_MS } from '../ui/live';
 
 /**
  * The small front screen (2.8" 320×240, no touch) driven by one rotary knob with a push button.
@@ -154,7 +155,8 @@ export interface PageView {
 export function pageView(page: Page, s: Snapshot, now: number): PageView {
   switch (page) {
     case 'home': {
-      const e = s.env;
+      // the same rule as the Idle screen: a sensor silent for 15 minutes shows no reading
+      const e = s.env && now - s.env.ts <= ENV_STALE_MS ? s.env : s.env && { ...s.env, tempC: null, humidity: null, co2Ppm: null };
       const co2 = e?.co2Ppm ?? null;
       return {
         title: e?.roomName ?? 'Phòng',

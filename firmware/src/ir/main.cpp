@@ -11,9 +11,13 @@
 
 #include "ir_logic.h"
 #include "secrets.h"
-#ifndef OTA_PASS
-#define OTA_PASS ""  // a secrets.h from before M23: no firmware over Wi-Fi
+#if defined(OTA_PASS) && !defined(OTA_PASS_AC)
+#error "secrets.h has one OTA_PASS for every board: give each its own, OTA_PASS_AC here (firmware/include/secrets.example.h)"
 #endif
+#ifndef OTA_PASS_AC
+#define OTA_PASS_AC ""  // a secrets.h from before M23: no firmware over Wi-Fi
+#endif
+static_assert(sizeof(OTA_PASS_AC) == 1 || sizeof(OTA_PASS_AC) > 16, "OTA_PASS_AC: \"\" (USB only) or at least 16 characters");
 #include "vega_net.h"
 #ifndef MQTT_AC_PASS
 #error "secrets.h is from before one MQTT user per board: add MQTT_AC_PASS (firmware/include/secrets.example.h)"
@@ -192,7 +196,7 @@ void setup() {
   Serial.printf("[ac] protocol %s\n", protocol.length() ? protocol.c_str() : "not learned: say \"học remote điều hoà\"");
   recv.setUnknownThreshold(12);
   recv.enableIRIn();
-  net.ota(OTA_PASS, [] { return learn.open() || wantSend; });  // M23
+  net.ota(OTA_PASS_AC, [] { return learn.open() || wantSend; });  // M23
   net.begin(onSet);
 }
 

@@ -63,7 +63,7 @@ export class WebSearch {
   /** `domains`: only pages of these sites (brief 0031: songs on youtube.com). */
   async search(query: string, commandId: string, max = 5, domains?: string[]): Promise<SearchHit[]> {
     if (this.left() <= 0) throw new SearchError('quota', `monthly web search limit reached (${this.cfg.maxMonth})`);
-    this.store.logSearch(this.now(), commandId, 'tavily', query.slice(0, 400)); // counted before the call: a timeout still used a credit
+    this.store.logSearch(this.now(), commandId, 'tavily'); // counted before the call: a timeout still used a credit
     let res: Response;
     try {
       res = await this.f(`${this.cfg.apiUrl}/search`, {

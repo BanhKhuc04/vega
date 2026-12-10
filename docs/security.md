@@ -93,6 +93,9 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   hay MQTT (có test).
 - **Bộ não không tự tải trang web nào**: phần chữ của trang do Tavily trả về. Vì vậy một kết quả tìm không thể dụ bộ não gọi tới địa
   chỉ trong mạng nhà (`http://192.168…`, `localhost`).
+- Câu tìm đi tới Tavily nhưng **không được giữ** trên Pi: bảng `searches` chỉ đếm số lần tìm trong tháng (cột `query` để trống, dữ liệu
+  cũ được xoá khi bộ não khởi động), nên không nằm trong `brain.db` hay bản backup.
+- Đọc log CI để giải thích build lỗi chỉ giữ 1 MB cuối của log (`LOG_MAX`), để một log khổng lồ không làm bộ não (160 MB) hết RAM.
 - Nội dung trang web là **dữ liệu ngoài**:
   - Lượt viết câu trả lời nhận các trang trong thẻ `<external source="web">` và **không có tool nào**.
   - Tra nhanh (`web_search` trong câu hỏi thường) đánh dấu lượt xử lý là nhiễm: từ đó không còn tool hành động (thiết bị, cảnh, lời nhắc).
@@ -144,6 +147,8 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   được `get_sensor` và `weather` (giờ thì AI đọc từ đồng hồ của bộ não). Không thiết bị, không cảnh, không xác nhận "có", không lời nhắc,
   không trí nhớ, không lịch, mail, vị trí, camera, tìm web; không đưa hội thoại trước hay trí nhớ vào AI. Lệnh ghi log với
   `origin: guest`. Kiểm tra giọng lỗi thì tính là `unknown`. Lệnh không có `speaker` (gõ tay, agent chưa đăng ký giọng) là chủ, như cũ.
+  Riêng tai trên Pi 3 (`VOICE_REQUIRED=1` trong `/etc/vega-ear.env`): mic này nghe cả phòng, cả TV lẫn khách, nên chưa đăng ký giọng
+  (hoặc thiếu `speaker.onnx`) thì mọi lệnh mang `speaker: "unknown"`, không hành động, không "có".
 - `speaker` là lời khai của agent: ai ghi được `vega/system/command` (user `ui`, `agent`) là khai được. Vì vậy nó chỉ **hạ** quyền, không
   thay xác nhận cho thiết bị rủi ro cao. Kiểm chứng: `brain/tests/ear.test.ts`, `brain/tests/service.test.ts`.
 - **Sự kiện âm thanh** (CED-tiny): **tắt mặc định**. Bộ não bật khi `vega/system/presence` là `away`, tắt khi `home`, hoặc theo lệnh
@@ -228,10 +233,11 @@ bot không mã hoá đầu cuối, Telegram đọc và lưu được mọi thứ
   `/var/lib/uptime-kuma`, chỉ user `kuma` và root đọc được. Chạy bằng user `kuma`, không phải root, trần RAM 300 MB.
 - **Cổng Tailscale:** Pi 3 quảng bá mạng LAN nhà và làm exit node; cả hai chỉ có tác dụng sau khi chủ duyệt trong trang quản trị Tailscale,
   và chỉ máy trong tailnet dùng được. Exit node chỉ bật tay trên điện thoại khi cần.
-- **Sổ log:** rsyslog trên Pi 3 nhận TCP 514 chỉ từ dải Tailscale `100.64.0.0/10` và UDP 514 chỉ từ LAN nhà (`$AllowedSender`). Log có
-  thể chứa câu lệnh, tên thiết bị hay vị trí, nên `/var/log/remote` chỉ root đọc (thư mục `0700`, file `0600`), tối đa 3 file × 20 MB
-  mỗi máy. Tên file lấy từ hostname người gửi, đã lọc (`secpath-replace`) để không ghi ra ngoài thư mục đó. Log đi qua Tailscale (mã hoá);
-  log router đi trong LAN, không mã hoá.
+- **Sổ log:** rsyslog trên Pi 3 nhận TCP 514 chỉ từ dải Tailscale `100.64.0.0/10` và UDP 514 chỉ từ IP của router (cổng mặc định, `$AllowedSender`),
+  tối đa 20 dòng/giây. Log có thể chứa câu lệnh, tên thiết bị hay vị trí, nên `/var/log/remote` chỉ root đọc (thư mục `0700`, file `0600`),
+  tối đa 3 file × 20 MB mỗi máy. Log TCP lấy tên file từ hostname người gửi, đã lọc (`secpath-replace`) để không ghi ra ngoài thư mục đó.
+  Log UDP lấy tên theo IP người gửi (`router-<ip>.log`), vì máy nào trong Wi-Fi chung cũng khai được hostname bất kỳ: đổi tên liên tục sẽ
+  thành vô số file và đầy thẻ. Log đi qua Tailscale (mã hoá); log router đi trong LAN, không mã hoá.
 
 ### DNS, Zigbee, dò iPhone, tai vệ tinh trên Pi 3 (P3.2–P3.4, brief 0024)
 
@@ -252,7 +258,9 @@ bot không mã hoá đầu cuối, Telegram đọc và lưu được mọi thứ
   được gửi lên `/voice/stt` của Pi 4 qua Tailscale. Chạy bằng user `vega-ear` (nhóm `audio`), mật khẩu ở `/etc/vega-ear.env` (root, `0600`).
   Pi 3 không có phím tắt mic: tắt mic thật bằng công tắc trên mic.
 - **Pi 3 vẫn không giữ key AI, token Google hay khoá backup.** Các mật khẩu MQTT nằm trong `/etc/vega-watch.env` (root, `0600`), mỗi service
-  chỉ nhận bản của mình. `mosquitto_pub` nhận mật khẩu trên dòng lệnh (như `vega-watch`), nên user khác trên Pi 3 có thể thấy trong `ps`.
+  chỉ nhận bản của mình. `vega-watch.sh` và `vega-ble.sh` đưa mật khẩu cho `mosquitto_sub`/`mosquitto_pub` qua file tuỳ chọn của chúng
+  (`$XDG_CONFIG_HOME/<chương trình>`, thư mục tạm `0700`, xoá khi script xong), không qua dòng lệnh: user khác trên Pi 3 (`kuma`,
+  `adguard`, `zigbee2mqtt`) đọc được dòng lệnh trong `ps`, và mật khẩu `ble` đủ để giả "chủ ở nhà" (test: `infra/pi3/tests`).
 
 ## 10b. Trí nhớ và AI trên cloud (M9)
 
@@ -272,7 +280,8 @@ rõ là không huấn luyện trên dữ liệu API. Vì vậy VEGAS coi **mọi
   chỉ được *đề xuất* (tối đa một lần mỗi cuộc nói chuyện), mục chỉ được ghi khi chủ bấm Confirm hoặc nói "yes". "Quên hết" và "quên chuyện …" (VEGAS đoán mục theo từ) cũng cần xác nhận.
 - **Hội thoại ngắn hạn** (6 lượt) chỉ ở RAM, mất sau 10 phút im lặng hoặc khi khởi động lại. Các lượt về trí nhớ, vị trí, mail,
   lịch, lời nhắc, CI và briefing không bao giờ vào lịch sử gửi AI: trong đó chúng sẽ lên AI như câu trả lời của chính nó, không bọc
-  `<external>`.
+  `<external>`. Câu mà luật riêng tư coi là riêng tư (sức khoẻ, tiền, người yêu…) cũng không vào lịch sử, kể cả khi Pi tự trả lời được
+  (`brain/tests/assistant.test.ts`: "nhắc tôi … đi khám bác sĩ" không lên AI ở lệnh sau).
 - **Tên trùng từ thường** (Mai, Nam, Hoa, An…) chỉ được đổi bí danh khi viết hoa như tên, để "ngày mai" không thành "ngày Người A".
   Gõ thường "mai" để chỉ người thì tên đó đi nguyên văn.
 - **Sổ gửi đi:** bảng `memory_sent` ghi mục nào đã kèm theo lệnh nào, gửi nhà cung cấp nào (không ghi nội dung). trang quản trị › Trí nhớ hiện "đã gửi

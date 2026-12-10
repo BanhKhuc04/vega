@@ -169,6 +169,8 @@ export class Store {
     if (!(this.db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) this.db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
     // processing time (brief 0035 T4): older rows keep null
     if (!(this.db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'ms')) this.db.exec('ALTER TABLE commands ADD COLUMN ms INTEGER');
+    // the words of a search are not kept (only the count is needed): older databases kept them, private ones included
+    this.db.exec("UPDATE searches SET query = '' WHERE query <> ''");
   }
 
   logCommand(r: CommandRow): void {
@@ -304,9 +306,9 @@ export class Store {
     }
   }
 
-  /** One web search, counted against the monthly allowance of the search provider. */
-  logSearch(ts: number, commandId: string, provider: string, query: string): void {
-    this.db.prepare('INSERT INTO searches (ts, month, command_id, provider, query) VALUES (?, ?, ?, ?, ?)').run(ts, dayOf(ts).slice(0, 7), commandId, provider, query);
+  /** One web search, counted against the monthly allowance of the search provider; what was searched is never kept. */
+  logSearch(ts: number, commandId: string, provider: string): void {
+    this.db.prepare("INSERT INTO searches (ts, month, command_id, provider, query) VALUES (?, ?, ?, ?, '')").run(ts, dayOf(ts).slice(0, 7), commandId, provider);
   }
 
   /** Web searches in the local month of `ts`. */
