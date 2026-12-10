@@ -4,7 +4,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_FILE="$HERE/.env"
+ENV_FILE="${ENV_FILE:-$HERE/.env}"
 COMPOSE=(docker compose -f "$HERE/docker-compose.yml" --env-file "$ENV_FILE")
 
 ids="$("${COMPOSE[@]}" ps -aq)"
@@ -15,4 +15,9 @@ if [ -n "$ids" ]; then
   services="$(docker inspect --format '{"name":"{{index .Config.Labels "com.docker.compose.service"}}","state":"{{.State.Status}}","health":"{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}","restarts":{{.RestartCount}}}' $ids | paste -sd, -)"
 fi
 msg="{\"v\":1,\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"services\":[${services}]}"
-"${COMPOSE[@]}" exec -T mosquitto mosquitto_pub -u health -P "$(sed -n 's/^MQTT_HEALTH_PASS=//p' "$ENV_FILE" | head -n1)" -r -t vega/system/health -m "$msg"
+# mosquitto_pub runs in the mosquitto container: the password goes in on stdin to its options file there
+# ($XDG_CONFIG_HOME/mosquitto_pub, as in infra/pi3/vega-watch.sh), never on a command line that `ps` shows
+# shellcheck disable=SC2016 # expanded by the container's sh
+PUB='XDG_CONFIG_HOME="$(mktemp -d)" && export XDG_CONFIG_HOME && trap "rm -rf \"$XDG_CONFIG_HOME\"" EXIT && cat >"$XDG_CONFIG_HOME/mosquitto_pub" && mosquitto_pub "$@"'
+printf -- '-P %s\n' "$(sed -n 's/^MQTT_HEALTH_PASS=//p' "$ENV_FILE" | head -n1)" |
+  "${COMPOSE[@]}" exec -T mosquitto sh -c "$PUB" sh -u health -r -t vega/system/health -m "$msg"
