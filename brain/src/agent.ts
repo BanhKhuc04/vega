@@ -223,6 +223,9 @@ const PC_DONE = {
   shutdown: ['Đã gửi lệnh tắt máy tính: máy tắt sau 60 giây (gõ shutdown /a trên PC để huỷ).', 'Sent: the PC shuts down in 60 s (shutdown /a on the PC cancels).'],
 } as const;
 
+/** Calls a local route can make that spend money: the vision model, web search (music falls back to it), the CI explanation (LLM). */
+const spends = (c: ToolCall) => c.name === 'web_search' || c.name === 'play_music' || c.name === 'ci_explain' || (c.name === 'look' && !c.args.live);
+
 const NO_SEARCH = (lang: Lang) => L(lang, 'Tìm web đang tắt: bật ở mục Module của trang quản trị, hoặc thêm TAVILY_API_KEY vào brain.env (README, mục M6).', 'Web search is off: turn it on under Modules on the admin page, or add TAVILY_API_KEY to brain.env (README, section M6).');
 
 /** "nghiên cứu …", "tìm hiểu …", "so sánh …", "research …", "/research …": the question, or null. */
@@ -322,7 +325,8 @@ export class Agent {
     const done = (out: Outcome) => (this.answer(cmd, out, run), this.track(cmd, out, run), this.felt(out), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
-    // the limit caps AI and web-search spend: taken only on those paths, so yes/no, local routes and admin-page clicks are free
+    // the limit caps what costs money (LLM, web search, vision): taken only on those paths, so yes/no and free local routes
+    // (admin-page device clicks, lists, offline device commands) are not counted
     const limited = () => {
       const rl = this.limiter.take(now);
       if (rl.ok) return null;
@@ -381,7 +385,7 @@ export class Agent {
     chips[0]!.state = 'done';
     if (question) return limited() ?? done(await this.runResearch(question, cmd, run));
     const explain = local?.find((c) => c.name === 'ci_explain');
-    const refused = !local || explain ? limited() : null;
+    const refused = !local || local.some(spends) ? limited() : null;
     if (refused) return refused;
     let out = local ? await this.runLocal(local.filter((c) => c !== explain), chips, run) : await this.runLlm(cmd, chips, run);
     if (explain) {
@@ -1100,6 +1104,11 @@ export class Agent {
   async checkTeachPhoto(jpeg: Buffer, label: string): Promise<TeachCheck | null> {
     const { config, store } = this.deps;
     if (!config.tasks.vision || store.spentUsd(dayOf(this.now())) >= config.budgetUsdDay) return null;
+    // a vision call like any other: past the rate limit the photo is kept unchecked
+    if (!this.limiter.take(this.now()).ok) {
+      this.log('[security] teach photo not checked: rate limit');
+      return null;
+    }
     const provider = config.providers[config.tasks.vision]!;
     try {
       const res = await this.chat(provider, { messages: teachCheckMessages(jpeg, label) }, { timeoutMs: config.llmTimeoutMs });

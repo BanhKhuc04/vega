@@ -9,9 +9,11 @@ import { loadConfig } from '../src/config';
 import { CiWatcher, GithubClient } from '../src/github';
 import { GoogleApi, GoogleAuth } from '../src/google';
 import { Store } from '../src/store';
+import { FrameCache } from '../src/vision';
 import { simRegistry } from '../bench/registry';
 import { fakeGithub } from './fakegithub';
 import { fakeGoogle } from './fakegoogle';
+import { fakeTavily } from './faketavily';
 import { makeAgent, recordingBus } from './harness';
 
 let seq = 0;
@@ -101,6 +103,70 @@ describe('B7 · rate limit', () => {
     expect(t.sets.length).toBe(1);
     now += 50_000;
     expect((await t.agent.handle(owner('kể chuyện khác'))).path).not.toBe('rejected');
+  });
+
+  describe('every path that spends money is counted; the 11th is refused before it spends', () => {
+    let tv: Awaited<ReturnType<typeof fakeTavily>>;
+    let gh: Awaited<ReturnType<typeof fakeGithub>>;
+    beforeEach(async () => {
+      tv = await fakeTavily();
+      tv.setDefault([{ title: 'Nơi Này Có Anh - YouTube', url: 'https://www.youtube.com/watch?v=FN7ALfpGxiI', content: 'video' }]);
+      gh = await fakeGithub();
+    });
+    afterEach(async () => {
+      await tv.close();
+      gh.close();
+    });
+
+    let chats = 0;
+    const chat: ChatFn = async () => (chats++, { message: { role: 'assistant', content: '{"ok": true}' }, usage: { in: 1, out: 1 } });
+    async function agentWith(clock: { now: number }) {
+      chats = 0;
+      const ci = new CiWatcher(new GithubClient({ token: gh.token, apiUrl: gh.apiUrl }), { repos: ['me/vega'], onState() {} });
+      gh.setRuns('me/vega', [{ id: 9, workflow_id: 1, name: 'ci', conclusion: 'failure', message: 'feat: relay', actor: 'khuc' }]);
+      gh.setLog(9, 'FAIL tests/relay.test.ts');
+      await ci.pollOnce();
+      const camera = { present: () => true, capture: async () => Buffer.from([0xff, 0xd8, 1, 0xff, 0xd9]) };
+      return makeAgent({
+        chat,
+        env: { ...tv.env, LLM_VISION: 'mock' },
+        config: { github: { token: gh.token, repos: ['me/vega'], apiUrl: gh.apiUrl, intervalMs: 60_000 } },
+        deps: { now: () => clock.now, ci, vision: { camera, frames: new FrameCache() } },
+      });
+    }
+    const spent = () => chats + tv.seen.length;
+
+    it.each([
+      ['web search', 'tìm kiếm giá RAM DDR5'],
+      ['research', 'nghiên cứu cảm biến CO2 rẻ nhất cho ESP8266'],
+      ['music (falls back to the web search)', 'phát bài Nơi này có anh'],
+      ['the camera (vision model)', 'nhìn xem'],
+      ['the CI explanation (LLM)', 'sao fail'],
+    ])('%s', async (_what, text) => {
+      const clock = { now: 7_000_000 };
+      const t = await agentWith(clock);
+      for (let i = 0; i < 10; i++) {
+        const before = spent();
+        expect((await t.agent.handle(owner(text))).path).not.toBe('rejected');
+        expect(spent()).toBeGreaterThan(before);
+        clock.now += 1000;
+      }
+      const before = spent();
+      expect((await t.agent.handle(owner(text))).path).toBe('rejected');
+      expect(spent()).toBe(before);
+      // free and local: still runs while the paid paths wait
+      expect((await t.agent.handle(owner('bật đèn'))).path).toBe('local');
+    });
+
+    it('the teach photo check (vision model, from the admin page): past the limit the photo is kept unchecked', async () => {
+      const clock = { now: 7_000_000 };
+      const t = await agentWith(clock);
+      for (let i = 0; i < 10; i++) expect(await t.agent.checkTeachPhoto(Buffer.from([0xff, 0xd8, 0xff, 0xd9]), 'Ví')).toEqual({ ok: true, why: '' });
+      expect(chats).toBe(10);
+      expect(await t.agent.checkTeachPhoto(Buffer.from([0xff, 0xd8, 0xff, 0xd9]), 'Ví')).toBeNull();
+      expect(chats).toBe(10);
+      expect((await t.agent.handle(owner('kể chuyện cười đi'))).path).toBe('rejected');
+    });
   });
 });
 
