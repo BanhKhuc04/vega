@@ -166,6 +166,18 @@ jobs:
         run: pio test -e native
       - name: Build the firmwares for the ESP32 DevKit (briefs 0025, 0032)
         run: pio run -e plant -e door -e ir
+      - name: A shared OTA_PASS or a short board password stops the build (M23)
+        run: |
+          cp include/secrets.h /tmp/secrets.ok
+          { sed '/OTA_PASS_DOOR/d' /tmp/secrets.ok; echo '#define OTA_PASS "0123456789abcdef0"'; } >include/secrets.h
+          if pio run -e door >/tmp/shared.log 2>&1; then echo "built with one OTA_PASS for every board"; exit 1; fi
+          grep -q 'one OTA_PASS for every board' /tmp/shared.log
+          sed 's/^#define OTA_PASS_DOOR .*/#define OTA_PASS_DOOR "short"/' /tmp/secrets.ok >include/secrets.h
+          if pio run -e door >/tmp/short.log 2>&1; then echo "built with a 5-character OTA password"; exit 1; fi
+          grep -q 'at least 16 characters' /tmp/short.log
+          sed 's/^#define OTA_PASS_DOOR .*/#define OTA_PASS_DOOR "0123456789abcdef"/' /tmp/secrets.ok >include/secrets.h
+          pio run -e door
+          cp /tmp/secrets.ok include/secrets.h
 
   shell:
     runs-on: ubuntu-latest
