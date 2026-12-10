@@ -42,6 +42,9 @@ import { pcOpenResult, youtubeId } from '@vega/contract';
 import type { MediaKey, PcApp, PcOpenError, PcOpenResult, SourceRef } from '@vega/contract';
 import { NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, knownSite, parseToolCall, toolSpecs } from './tools';
 import type { ToolCall, ToolName } from './tools';
+
+/** Memory tools whose answer holds an item's words. */
+const READ_BACK: ReadonlySet<ToolName> = new Set(['memory_list', 'recall', 'forget', 'forget_all']);
 import { parseSeen, parseTeachCheck, teachCheckMessages, visionMessages } from './vision';
 import type { TeachCheck } from './vision';
 import { homeState } from './home';
@@ -1168,7 +1171,8 @@ export class Agent {
     this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }) });
     // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in
     // SQLite (the admin page, backups) nor in the log; the owner still saw the answer on screen
-    const hide = levelOf(cmd.text) !== 'normal';
+    // and answers that read memory back or forget it: they would keep an item's words after "quên" (logged after the delete)
+    const hide = levelOf(cmd.text) !== 'normal' || out.calls.some((x) => READ_BACK.has(x.name));
     const text = hide ? HIDDEN : cmd.text;
     const answer = hide ? HIDDEN : out.answer;
     this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin: run.guest ? 'guest' : cmd.origin, path: out.path, answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls, ms: this.now() - run.startedAt });

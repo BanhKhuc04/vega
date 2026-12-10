@@ -412,13 +412,16 @@ export class Store {
 
   deleteMemory(id: number): boolean {
     this.db.prepare('DELETE FROM memory_sent WHERE memory_id = ?').run(id);
+    const row = this.db.prepare('SELECT text FROM memory WHERE id = ?').get(id) as { text: string } | undefined;
+    // logged commands that still hold its words (older rows, an AI answer that used it) go with it
+    if (row) this.db.prepare('DELETE FROM commands WHERE instr(text, ?) > 0 OR instr(answer, ?) > 0').run(row.text, row.text);
     return this.db.prepare('DELETE FROM memory WHERE id = ?').run(id).changes > 0;
   }
 
   clearMemory(): number {
     this.db.exec('DELETE FROM memory_sent');
     // "quên hết" also drops the logged commands that taught or read back a memory, so the words do not outlive it
-    this.db.exec(`DELETE FROM commands WHERE tools LIKE '%"remember%' OR tools LIKE '%"recall%'`);
+    this.db.exec(`DELETE FROM commands WHERE tools LIKE '%"remember%' OR tools LIKE '%"recall%' OR tools LIKE '%"memory_list%' OR tools LIKE '%"forget%'`);
     return Number(this.db.prepare('DELETE FROM memory').run().changes);
   }
 
