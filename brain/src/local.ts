@@ -260,6 +260,8 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
       understood = info = true;
     }
 
+    // no air conditioner: "tắt điều hoà" gets "there is none" from ac_status, not the meaning router's list of every device
+    if (!airs.length && c.take(AC_NAMES)) return [{ name: 'ac_status', args: {} }];
     const acName = c.take(acKeys);
     if (acName) {
       const roomPhrase = c.take(roomKeys);

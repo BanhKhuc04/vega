@@ -20,6 +20,15 @@ function agent(meta: object = { ac_protocol: 'DAIKIN312' }) {
 const route = (t: ReturnType<typeof agent>, text: string) => routeLocal(text, t.registry, { defaultRoom: 'bedroom' });
 
 describe('air conditioner over infrared (brief 0032)', () => {
+  it('no air conditioner: "tắt điều hoà" says there is none, not a list of every device', async () => {
+    const t = makeAgent();
+    for (const text of ['tắt điều hoà', 'điều hoà đang thế nào', 'turn off the air con']) {
+      expect(routeLocal(text, t.registry, { defaultRoom: 'bedroom' })).toEqual([{ name: 'ac_status', args: {} }]);
+    }
+    expect(await t.agent.handle(owner('tắt điều hoà'))).toMatchObject({ path: 'local', answer: 'Chưa có điều hoà nào.' });
+    expect(t.sets).toEqual([]);
+  });
+
   it('everyday Vietnamese and English commands, without an AI', () => {
     const t = agent();
     // the owner's own words for it (its aliases) name the device; generic English words leave it to the one there is
