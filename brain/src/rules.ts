@@ -100,8 +100,13 @@ export class Rules {
     const d = new Date((this.d.now ?? Date.now)());
     const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     const day = d.toDateString();
+    const seen = new Map<string, number>();
     for (const r of this.rules) {
-      const k = `${r.name} ${r.when.at}`;
+      // by name, so a re-saved rule does not fire twice; the count keeps two rules of one name and time apart
+      const base = `${r.name} ${r.when.at}`;
+      const n = (seen.get(base) ?? 0) + 1;
+      seen.set(base, n);
+      const k = `${base} #${n}`;
       if (r.when.at !== hhmm || this.fired.get(k) === day) continue;
       this.fired.set(k, day);
       this.run(r);

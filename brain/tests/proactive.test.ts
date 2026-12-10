@@ -151,6 +151,23 @@ describe('anomalies against the rolling normal', () => {
 });
 
 describe('rules at a time of day (M16)', () => {
+  it('two "at" rules with the same name and time both fire, once, also after the rules are saved again', () => {
+    const reg = simRegistry({});
+    const sets: string[] = [];
+    const clock = { now: at(28, 7, 0) + 10_000 };
+    const text = `
+- { name: Sáng, when: { at: "07:00" }, then: { device: livingroom/light, on: true } }
+- { name: Sáng, when: { at: "07:00" }, then: { device: livingroom/light, on: false } }
+`;
+    const r = new Rules(parseRules(text).rules, { registry: reg, setDevice: (room, id, on) => sets.push(`${room}/${id} ${on}`), log: () => {}, now: () => clock.now });
+    r.tick();
+    expect(sets).toEqual(['livingroom/light true', 'livingroom/light false']);
+    r.replace(parseRules(text).rules);
+    clock.now += 30_000;
+    r.tick();
+    expect(sets).toHaveLength(2);
+  });
+
   it('"at" rules fire once in their minute, every day; at and a device trigger do not mix', () => {
     const reg = simRegistry({});
     const sets: string[] = [];
