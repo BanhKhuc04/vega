@@ -29,7 +29,12 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (r.status === 401) throw new ApiError('Token quản trị sai. Chạy lại setup.sh trên Pi rồi tải lại trang.', 401);
   if (r.status === 503) throw new ApiError('Trang quản trị đang tắt: đặt CONSOLE_TOKEN trong infra/pi/.env (setup.sh làm sẵn), rồi khởi động lại stack.', 503);
   if (r.status === 502 || r.status === 504) throw new ApiError('Bộ não không trả lời (vega-brain dừng?).', r.status);
-  if (!r.ok) throw new ApiError(`Bộ não từ chối yêu cầu (HTTP ${r.status}).`, r.status, await r.json().catch(() => null));
+  if (!r.ok) {
+    // the brain says why in `{ error }`; shown as text (React, toasts), never as HTML
+    const body = (await r.json().catch(() => null)) as { error?: unknown } | null;
+    const why = typeof body?.error === 'string' && body.error ? `: ${body.error.replace(/\.$/, '')}` : '';
+    throw new ApiError(`Bộ não từ chối yêu cầu (HTTP ${r.status})${why}.`, r.status, body);
+  }
   return (await r.json()) as T;
 }
 
