@@ -322,11 +322,13 @@ export class Agent {
     const done = (out: Outcome) => (this.answer(cmd, out, run), this.track(cmd, out, run), this.felt(out), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
-    const rl = this.limiter.take(now);
-    if (!rl.ok) {
+    // the limit caps AI and web-search spend: taken only on those paths, so yes/no, local routes and admin-page clicks are free
+    const limited = () => {
+      const rl = this.limiter.take(now);
+      if (rl.ok) return null;
       this.log(`[security] ${cmd.id} rejected: rate limit`);
       return done({ answer: L(run.lang, `Quá nhiều lệnh: tối đa ${config.ratePerMin} lệnh mỗi phút. Thử lại sau ${rl.retryInS} giây.`, `Rate limit: at most ${config.ratePerMin} commands per minute. Try again in ${rl.retryInS} s.`), path: 'rejected', calls: [], llmCalls: 0 });
-    }
+    };
 
     // Any new command ends a pending confirmation; only a direct "yes" from the owner, on the channel that raised it, carries it out
     // (brief 0033 G7: a Telegram "yes" does not open what someone at home asked for, nor a screen "yes" what Telegram asked)
@@ -353,7 +355,7 @@ export class Agent {
     this.think(chips);
     // checked before the device router, so "search smart plug" lists pages instead of switching a plug
     const query = run.trusted ? searchQuery(cmd.text) : null;
-    if (query) return done(await this.runSearch(query, cmd, run));
+    if (query) return limited() ?? done(await this.runSearch(query, cmd, run));
     const mem = run.trusted && this.deps.memory ? parseMemoryCommand(cmd.text) : null;
     // lists and the owner's scenes, then a conversion (a guest may ask one): all local, before the device router
     const mine = run.trusted ? (mem ?? this.lists.parse(cmd.text) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
@@ -377,8 +379,10 @@ export class Agent {
     // said differently or misheard ("cho đèn sáng lên", "phòng mỹ độ"): understood by meaning, still no AI (M11)
     if (!local && !question && run.trusted) local = routeIntent(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     chips[0]!.state = 'done';
-    if (question) return done(await this.runResearch(question, cmd, run));
+    if (question) return limited() ?? done(await this.runResearch(question, cmd, run));
     const explain = local?.find((c) => c.name === 'ci_explain');
+    const refused = !local || explain ? limited() : null;
+    if (refused) return refused;
     let out = local ? await this.runLocal(local.filter((c) => c !== explain), chips, run) : await this.runLlm(cmd, chips, run);
     if (explain) {
       const x = await this.explainCi(cmd, chips, run);

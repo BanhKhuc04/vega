@@ -79,20 +79,28 @@ describe('B7 · risk ranking and confirmation', () => {
 });
 
 describe('B7 · rate limit', () => {
-  it('the 11th command within one minute is refused, with the reason', async () => {
+  it('the 11th AI command within one minute is refused, with the reason; local commands (admin clicks, offline) are not counted', async () => {
     let now = 5_000_000;
-    const t = makeAgent({ deps: { now: () => now } });
-    for (let i = 0; i < 10; i++) {
+    let chats = 0;
+    const t = makeAgent({ deps: { now: () => now }, chat: async () => (chats++, { message: { role: 'assistant', content: 'Ừ.' }, usage: { in: 1, out: 1 } }) });
+    for (let i = 0; i < 11; i++) {
       expect((await t.agent.handle(owner('phòng mấy độ'))).path).toBe('local');
       now += 1000;
     }
-    const eleventh = await t.agent.handle(owner('bật đèn'));
+    for (let i = 0; i < 10; i++) {
+      expect((await t.agent.handle(owner('kể chuyện cười đi'))).path).not.toBe('rejected');
+      now += 1000;
+    }
+    expect(chats).toBeGreaterThanOrEqual(10);
+    const eleventh = await t.agent.handle(owner('kể chuyện khác'));
     expect(eleventh).toMatchObject({ path: 'rejected', answer: 'Quá nhiều lệnh: tối đa 10 lệnh mỗi phút. Thử lại sau 50 giây.' });
-    expect(t.sets).toEqual([]);
     expect(t.results.at(-1)!.text).toMatch(/^Quá nhiều lệnh/);
     expect(t.scenes.at(-1)).toMatchObject({ scene: 'idle', data: { caption: expect.stringMatching(/^Quá nhiều lệnh/) } });
-    now += 50_000;
+    // a device command still runs while the AI is rate limited
     expect((await t.agent.handle(owner('bật đèn'))).path).toBe('local');
+    expect(t.sets.length).toBe(1);
+    now += 50_000;
+    expect((await t.agent.handle(owner('kể chuyện khác'))).path).not.toBe('rejected');
   });
 });
 
