@@ -10,6 +10,10 @@ Script `infra/pi/setup.sh` và `infra/pi/docker-compose.yml` được viết và
 - Raspberry Pi OS Lite **64-bit** (Bookworm), thẻ nhớ ≥ 16 GB (khuyến nghị SSD qua USB), Ethernet hoặc Wi-Fi, màn hình HDMI.
 - SSH vào Pi, `git clone` repo này (hoặc `rsync`).
 - Pi và PC cùng mạng LAN. **Không** forward cổng 1883, 9001, 8080 ra internet (chưa có TLS).
+- **Giữ IP cố định cho Pi 4 trong router** (DHCP reservation theo địa chỉ MAC, `ip link show eth0` hoặc `wlan0`). Các mạch ESP32
+  ghi cứng IP này (`MQTT_HOST` trong `firmware/include/secrets.h`): nếu router cấp IP khác sau một lần mất điện, cả ba mạch mất
+  kết nối tới bộ não cho tới khi nạp lại firmware (cửa vẫn mở bằng vân tay, nhưng VEGAS không còn biết trạng thái hay báo động).
+  Pi 3 cũng cần IP cố định khi làm DNS (P3.2).
 - **Tailscale** trên Pi và PC (khuyến nghị): từ M1, dashboard (8080) và WebSocket MQTT (9001) chỉ nghe ở `localhost` và địa chỉ
   Tailscale của Pi, không nghe ở LAN (`docs/security.md`). Cài Tailscale trước khi chạy `setup.sh` để script tự điền `TAILSCALE_IP`.
 
@@ -30,7 +34,7 @@ Các bước và nơi chỉnh:
 |---|---|
 | Docker | cài bằng script chính thức nếu chưa có; bật `docker.service` |
 | zram | `zram-tools`, zstd, 50% RAM (`/etc/default/zramswap`) |
-| Bí mật | tạo `infra/pi/.env` (quyền 600, **không commit**) với mật khẩu ngẫu nhiên cho 3 user MQTT |
+| Bí mật | tạo `infra/pi/.env` (quyền 600, **không commit**) với mật khẩu ngẫu nhiên cho mọi user MQTT (bảng dưới) và token trang quản trị |
 | Tailscale | điền `TAILSCALE_IP` trong `.env` bằng `tailscale ip -4` (trống = dashboard chỉ mở được trên chính Pi) |
 | Bộ não | tạo `infra/pi/brain.env` (quyền 600, **không commit**) từ `brain.env.example`: nhà cung cấp AI, trần chi phí ngày. Để `LLM_ROUTER=none` thì chỉ chạy lệnh cục bộ |
 | Mosquitto | `mosquitto/passwd` dựng lại từ `.env`; ACL ở `mosquitto/acl` |
@@ -48,7 +52,7 @@ Biến môi trường tùy chọn của script: `KIOSK_URL`, `KIOSK_USER` (mặc
 |---|---|---|
 | `brain` | đọc/ghi `vega/#` | bộ não (M1), công cụ `npm run sim` / `npm run scene` |
 | `ui` | đọc `vega/#`, ghi `vega/system/command` | dashboard. Mật khẩu này nằm trong `/config.js` nên ai mở được dashboard đều thấy: vì vậy nó không ghi được gì khác, và dashboard chỉ mở được qua `localhost`/Tailscale |
-| `device` | ghi `state`, `meta`, `availability`; đọc `set` | ESP. Từng thiết bị riêng có ở M2 |
+| `plant`, `door`, `ac` | mỗi user chỉ ghi `state`, `meta`, `availability`, `event`, `diag` và đọc `set` của mạch mang đúng id đó (`vega/+/<id>/…`) | ba mạch ESP32: tưới cây, khoá cửa, điều hoà. Mạch này bị lấy mất thì không giả được mạch khác |
 | `health` | chỉ ghi `vega/system/health`, `vega/system/backup` | `health.sh`, `backup.sh` (M8) |
 | `phone` | ghi `owntracks/vega/+`, đọc `owntracks/vega/+/cmd` | app OwnTracks trên điện thoại (M8) |
 | `watch` | đọc `vega/system/health`, ghi `vega/system/watch` | người gác trên Pi 3 (M10) |

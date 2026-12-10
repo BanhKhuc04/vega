@@ -20,9 +20,12 @@ chỉnh là hằng số ở đầu `main.cpp`.
 
 1. Cài [PlatformIO](https://platformio.org/install/cli) (`pip install platformio`, hoặc extension PlatformIO cho VS Code).
    Lần build đầu tải bộ công cụ ESP32 (vài trăm MB).
-2. `cp firmware/include/secrets.example.h firmware/include/secrets.h` rồi điền Wi-Fi (2.4 GHz), địa chỉ Pi, user `device`
-   và `MQTT_DEVICE_PASS` trong `infra/pi/.env`. File này không bao giờ vào git.
-3. Cập nhật ACL trên Pi để thiết bị được gửi sự kiện: `cd ~/vega && git pull && docker compose -f infra/pi/docker-compose.yml restart mosquitto`.
+2. `cp firmware/include/secrets.example.h firmware/include/secrets.h` rồi điền Wi-Fi (2.4 GHz), địa chỉ Pi 4 (IP đã giữ cố định
+   trong router, `docs/pi-setup.md`) và mật khẩu của từng mạch: `MQTT_PLANT_PASS`, `MQTT_DOOR_PASS`, `MQTT_AC_PASS` trong
+   `infra/pi/.env`. Mỗi mạch đăng nhập bằng user riêng mang tên id của nó (`plant`, `door`, `ac`), chỉ ghi được topic của
+   chính nó. File này không bao giờ vào git.
+3. Cập nhật user và ACL trên Pi: `cd ~/vega && git pull && sudo infra/pi/setup.sh` (thêm mật khẩu mới vào `.env`, dựng lại
+   `mosquitto/passwd`, khởi động lại mosquitto). Mạch đã nạp bằng user chung `device` cũ phải nạp lại với `secrets.h` mới.
 4. Cắm ESP32 bằng USB (driver CP2102 hoặc CH340 nếu Windows không nhận), rồi:
    ```bash
    cd firmware
@@ -51,7 +54,7 @@ vào MQTT liền 2 phút (`[ota] new firmware kept`). Không vào được trong
 tự về bản trước. Việc này cần bootloader có hỗ trợ rollback. Bootloader dựng sẵn của Arduino chưa chắc đã có: nếu log không bao
 giờ hiện chữ `new:`, nghĩa là bootloader không hỗ trợ. Khi đó bản lỗi vẫn phải cắm USB để nạp lại.
 
-Thử trên bàn không cần Pi: `npm run broker` trên PC, `MQTT_HOST` là IP của PC, `MQTT_USER ""`, `MQTT_PASS ""`.
+Thử trên bàn không cần Pi: `npm run broker` trên PC, `MQTT_HOST` là IP của PC, mật khẩu của mạch là `""` (không đăng nhập).
 
 ## Hiệu chỉnh cảm biến độ ẩm (bắt buộc)
 

@@ -309,3 +309,39 @@ describe('Agent with memory (M9)', () => {
     expect(store.memories(Date.now()).map((r) => r.text)).toEqual(['thích đèn vàng khi đọc sách']);
   });
 });
+
+describe('the command log keeps no private sentence (audit 2026-12-10)', () => {
+  it('a private or refused sentence is logged as "(riêng tư)", answer too; a normal one as said', async () => {
+    const store = new Store(':memory:');
+    const logged: string[] = [];
+    const t = makeAgent({ deps: { memory: new Memory(store), store, log: (m) => void logged.push(m) } });
+    await t.agent.handle(owner('nhớ là tôi bị tiểu đường'));
+    await t.agent.handle(owner('nhớ là mật khẩu wifi là hoa123'));
+    await t.agent.handle(owner('nhớ là tôi thích đèn vàng'));
+    const rows = store.lastCommands(10);
+    expect(rows.map((r) => r.text)).toEqual(['nhớ là tôi thích đèn vàng', '(riêng tư)', '(riêng tư)']);
+    expect(rows[1]!.answer).toBe('(riêng tư)');
+    expect(rows[2]!.answer).toBe('(riêng tư)');
+    expect(logged.join('\n')).not.toMatch(/tiểu đường|hoa123/);
+    // the memory itself still holds the private item, and refused the password
+    expect(store.memories(Date.now()).map((m) => [m.text, m.level])).toEqual([['tôi bị tiểu đường', 'private'], ['tôi thích đèn vàng', 'normal']]);
+  });
+
+  it('"quên hết" drops the logged commands that taught or read back a memory, and nothing else', async () => {
+    const store = new Store(':memory:');
+    const t = makeAgent({ deps: { memory: new Memory(store), store } });
+    await t.agent.handle(owner('nhớ là tôi dậy lúc 6 giờ'));
+    await t.agent.handle(owner('tôi dậy mấy giờ'));
+    await t.agent.handle(owner('bật đèn phòng khách'));
+    store.clearMemory();
+    expect(store.lastCommands(10).map((r) => r.text)).toEqual(['bật đèn phòng khách']);
+  });
+
+  it('commands older than 90 days are pruned with the readings', () => {
+    const store = new Store(':memory:');
+    const now = Date.parse('2026-12-10T08:00:00Z');
+    for (const [id, ts] of [['old', now - 91 * DAY], ['new', now - DAY]] as const) store.logCommand({ id, ts, text: id, origin: 'owner', path: 'local', answer: '', tools: [], llmCalls: 0 });
+    store.pruneReadings(now - 90 * DAY);
+    expect(store.lastCommands(10).map((r) => r.id)).toEqual(['new']);
+  });
+});

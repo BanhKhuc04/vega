@@ -4,6 +4,7 @@ import type { Bus, SceneOut } from './bus';
 import { offNotes } from './config';
 import type { Config, Provider } from './config';
 import { parseEarCommand } from './ear';
+import { HIDDEN, levelOf } from './privacy';
 import { parseGuestCommand } from './visitors';
 import type { Visitors } from './visitors';
 import type { Ear } from './ear';
@@ -1164,7 +1165,12 @@ export class Agent {
     // during Focus an answer goes to the chat and the Focus screen comes back
     this.deps.bus.scene(run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: { caption: clip(out.answer, 80) } });
     this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }) });
-    this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text: cmd.text, origin: run.guest ? 'guest' : cmd.origin, path: out.path, answer: out.answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls, ms: this.now() - run.startedAt });
-    this.log(`[brain] ${cmd.id} ${out.path} (${out.llmCalls} LLM, ${this.now() - run.startedAt} ms) "${cmd.text}" -> ${out.answer}`);
+    // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in
+    // SQLite (the admin page, backups) nor in the log; the owner still saw the answer on screen
+    const hide = levelOf(cmd.text) !== 'normal';
+    const text = hide ? HIDDEN : cmd.text;
+    const answer = hide ? HIDDEN : out.answer;
+    this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin: run.guest ? 'guest' : cmd.origin, path: out.path, answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls, ms: this.now() - run.startedAt });
+    this.log(`[brain] ${cmd.id} ${out.path} (${out.llmCalls} LLM, ${this.now() - run.startedAt} ms) "${text}" -> ${answer}`);
   }
 }

@@ -415,6 +415,8 @@ export class Store {
 
   clearMemory(): number {
     this.db.exec('DELETE FROM memory_sent');
+    // "quên hết" also drops the logged commands that taught or read back a memory, so the words do not outlive it
+    this.db.exec(`DELETE FROM commands WHERE tools LIKE '%"remember%' OR tools LIKE '%"recall%'`);
     return Number(this.db.prepare('DELETE FROM memory').run().changes);
   }
 
@@ -483,6 +485,8 @@ export class Store {
   pruneReadings(before: number): void {
     this.db.prepare('DELETE FROM readings WHERE ts < ?').run(before);
     this.db.prepare('DELETE FROM device_events WHERE ts < ?').run(before);
+    // the command log too: its readers look back a week at most (rule suggestions, the weekly summary)
+    this.db.prepare('DELETE FROM commands WHERE ts < ?').run(before);
   }
 
   /** A door or plant event (M19): the Console's door history, and M21, M22 read it. Kept 90 days, pruned with the readings. */

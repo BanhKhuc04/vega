@@ -13,6 +13,7 @@ import { costUsd } from './llm';
 import type { Memory } from './memory';
 import type { CommandRow, Store } from './store';
 import { dayOf } from './store';
+import { HIDDEN } from './privacy';
 import { fold } from './text';
 
 const DAY = 86_400_000;
@@ -80,7 +81,7 @@ export class Lessons {
     const { store, memory, config, log } = this.d;
     const lang: Lang = config.lang;
     // a private detail never goes to the AI, not even inside a correction
-    const pairs = findCorrections(store.lastCommands(300).filter((c) => c.ts >= now - DAY && c.origin === 'owner'))
+    const pairs = findCorrections(store.lastCommands(300).filter((c) => c.ts >= now - DAY && c.origin === 'owner' && c.text !== HIDDEN))
       .filter((p) => !memory.touchesPrivate(`${p.said} ${p.fix}`))
       .slice(-MAX_PAIRS);
     if (!pairs.length) return [];

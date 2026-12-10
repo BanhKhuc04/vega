@@ -16,16 +16,29 @@ user ui
 topic read vega/#
 topic write vega/system/command
 
-# ESP devices: report their own topics and receive commands. (Per-device users and ACLs arrive with M2.)
-user device
-topic write vega/+/+/state
-topic write vega/+/+/meta
-topic write vega/+/+/availability
-# door unlocks, lockouts, an empty water tank (brief 0025): reports only, nothing acts on them
-topic write vega/+/+/event
-# the board's own health: firmware, Wi-Fi signal, uptime (brief 0036)
-topic write vega/+/+/diag
-topic read vega/+/+/set
+# ESP boards (briefs 0025, 0032, 0036): one user per board, named after its id. Each reports only its own topics (in any
+# room) and reads only its own commands, so a board taken from the balcony cannot pose as the door lock.
+user plant
+topic write vega/+/plant/state
+topic write vega/+/plant/meta
+topic write vega/+/plant/availability
+topic write vega/+/plant/event
+topic write vega/+/plant/diag
+topic read vega/+/plant/set
+user door
+topic write vega/+/door/state
+topic write vega/+/door/meta
+topic write vega/+/door/availability
+topic write vega/+/door/event
+topic write vega/+/door/diag
+topic read vega/+/door/set
+user ac
+topic write vega/+/ac/state
+topic write vega/+/ac/meta
+topic write vega/+/ac/availability
+topic write vega/+/ac/event
+topic write vega/+/ac/diag
+topic read vega/+/ac/set
 
 # infra/pi/health.sh and backup.sh (M8): their two reports, nothing else
 user health

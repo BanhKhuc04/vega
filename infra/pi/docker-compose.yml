@@ -12,7 +12,7 @@ services:
     image: eclipse-mosquitto:2
     restart: unless-stopped
     ports:
-      # plain MQTT on the LAN, for ESP devices (user `device` cannot publish commands)
+      # plain MQTT on the LAN, for ESP devices (the board users cannot publish commands)
       - "${MQTT_PORT:-1883}:1883"
       # WebSocket for dashboards: localhost (kiosk) and Tailscale only, never the LAN (docs/security.md).
       # Without TAILSCALE_IP the second line binds 127.0.0.2, another loopback address: localhost only.
