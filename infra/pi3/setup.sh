@@ -116,8 +116,13 @@ if [ -z "$pi4" ]; then
   conf_set PI4_HOST "${pi4:-vega}"
 fi
 ask_secret MQTT_PASS "MQTT_WATCH_PASS from the Pi 4's infra/pi/.env"
-mosquitto_sub -h "$(conf_get PI4_HOST)" -u watch -P "$(conf_get MQTT_PASS)" -t vega/system/health -C 1 -W 10 >/dev/null ||
+# the password goes in mosquitto_sub's options file, never on its command line (ps), as in vega-watch.sh
+xdg="$(mktemp -d)"
+printf -- '-P %s\n' "$(conf_get MQTT_PASS)" >"$xdg/mosquitto_sub"
+XDG_CONFIG_HOME="$xdg" mosquitto_sub -h "$(conf_get PI4_HOST)" -u watch -t vega/system/health -C 1 -W 10 >/dev/null ||
   echo "   WARNING: could not read vega/system/health from the Pi 4 (name, password, or its setup.sh not run since M10)" >&2
+rm -f "$xdg/mosquitto_sub"
+rmdir "$xdg"
 ask_secret TELEGRAM_BOT_TOKEN "Telegram bot token from @BotFather (README, section Telegram)"
 if [ -z "$(conf_get TELEGRAM_CHAT_ID)" ]; then
   read -r -p "   Your Telegram chat id (digits; README, section Telegram): " chat
