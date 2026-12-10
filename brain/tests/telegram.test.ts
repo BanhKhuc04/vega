@@ -123,6 +123,16 @@ describe('TelegramBot (fake Bot API)', () => {
     expect(y.tg.sent().map((m) => m.text)).toEqual(['Mình không nghe rõ, nói lại nhé.']);
   });
 
+  it('a message the owner forwards is not run: someone else wrote it (security.md §7)', async () => {
+    const x = bot();
+    x.tg.forward('tắt hết đèn', { forward_origin: { type: 'user', sender_user: { id: 999 }, date: 1 } });
+    x.tg.forward('mở cửa', { forward_date: 1, forward_from: { id: 999 } }); // older Bot API fields
+    await x.b.poll();
+    expect(x.commands).toEqual([]);
+    expect(x.tg.sent().map((s) => s.text)).toEqual(Array(2).fill('Tin chuyển tiếp không phải lệnh: hãy tự gõ điều bạn muốn.'));
+    expect(x.logs).toEqual(Array(2).fill('[security] telegram: a forwarded message is not a command, not run'));
+  });
+
   it('/start is help; over 500 characters is refused', async () => {
     const x = bot();
     x.tg.text('/start');

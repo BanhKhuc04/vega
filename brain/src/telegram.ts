@@ -99,6 +99,10 @@ interface Message {
   from?: { id: number };
   text?: string;
   voice?: { file_id: string; duration?: number; mime_type?: string; file_size?: number };
+  /** Set on a forwarded message (Bot API 7.0; older: forward_date / forward_from): someone else wrote it. */
+  forward_origin?: unknown;
+  forward_date?: number;
+  forward_from?: unknown;
 }
 interface Update {
   update_id: number;
@@ -159,6 +163,11 @@ export class TelegramBot {
     if (!m || !this.owner(m.chat, m.from)) return;
     const age = Math.round((this.d.now ?? Date.now)() / 1000) - m.date;
     if (age > MAX_AGE_S) return this.d.log(`[security] telegram: ignored a message ${age} s old`);
+    // security.md §7: words someone else wrote never drive tools, even when the owner passes them on
+    if (m.forward_origin !== undefined || m.forward_date !== undefined || m.forward_from !== undefined) {
+      this.d.log('[security] telegram: a forwarded message is not a command, not run');
+      return void (await this.send(L(this.d.lang, 'Tin chuyển tiếp không phải lệnh: hãy tự gõ điều bạn muốn.', 'A forwarded message is not a command: please type what you want.')));
+    }
     let text = m.text?.trim() ?? '';
     if (!text && m.voice) text = (await this.hear(m.voice)) ?? '';
     else if (!text) return void (await this.send(L(this.d.lang, 'Mình chỉ đọc chữ và tin nhắn thoại.', 'I only read text and voice notes.')));

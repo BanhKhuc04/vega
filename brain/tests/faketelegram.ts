@@ -42,6 +42,8 @@ export function fakeTelegram() {
     text: (text: string, chat = OWNER, date?: number) => msg({ text }, chat, date),
     voice: (fileId: string, bytes: Uint8Array, duration = 3) => (files.set(`voice/${fileId}.oga`, bytes), msg({ voice: { file_id: fileId, duration, mime_type: 'audio/ogg', file_size: bytes.byteLength } })),
     sticker: () => msg({ sticker: { file_id: 'x' } }),
+    /** The owner forwards a message someone else wrote (`extra`: the forward fields). */
+    forward: (text: string, extra: Record<string, unknown>) => msg({ text, ...extra }),
     /** A button press on the message `messageId`. */
     press: (data: string, messageId: number, from = OWNER) => updates.push({ update_id: nextUpdate++, callback_query: { id: `cb${nextUpdate}`, from: { id: from }, data, message: { message_id: messageId, date: now(), chat: { id: from, type: 'private' } } } }),
     sent: () => calls.filter((c) => c.method === 'sendMessage').map((c) => c.body),
