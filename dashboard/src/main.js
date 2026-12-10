@@ -476,7 +476,8 @@ function streamLog() {
   logTimer = setInterval(() => {
     const [tg, msg] = LOG[i++ % LOG.length];
     const row = document.createElement('div');
-    row.innerHTML = `<span class="ts">${new Date().toLocaleTimeString('en-GB', { hour12: false })}</span><span class="tg">[${tg}]</span><span></span>`;
+    const span = (cls, text) => Object.assign(document.createElement('span'), { className: cls, textContent: text });
+    row.append(span('ts', new Date().toLocaleTimeString('en-GB', { hour12: false })), span('tg', `[${tg}]`), span('', '')); // tg comes from vega/ui/scene
     box.appendChild(row); typeText(row.lastChild, msg, 90); gsap.from(row, { opacity: 0, x: -10, duration: .3 });
     while (box.children.length > 6) box.firstChild.remove();
   }, 900);
