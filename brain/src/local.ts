@@ -217,11 +217,12 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
   const devicePhrases = new Map<string, string[]>();
   const roomPhrases = new Map<string, string>();
   for (const d of reg.all()) {
-    for (const n of [d.room, d.roomName ? fold(d.roomName) : '']) if (n) roomPhrases.set(n, d.room);
+    for (const n of [fold(d.room), d.roomName ? fold(d.roomName) : '']) if (n) roomPhrases.set(n, d.room);
     if (d.on === undefined && d.power === undefined) for (const a of d.aliases) roomPhrases.set(fold(a), d.room);
   }
   for (const d of switches) {
-    for (const p of new Set([...d.aliases.map(fold), d.id, `${fold(d.roomName ?? d.room)} ${d.id}`])) {
+    // ids may hold _ or - (contract ID_PATTERN); the command text is folded, which makes them spaces
+    for (const p of new Set([...d.aliases.map(fold), fold(d.id), `${fold(d.roomName ?? d.room)} ${fold(d.id)}`])) {
       if (p) devicePhrases.set(p, [...(devicePhrases.get(p) ?? []), d.key]);
     }
   }
