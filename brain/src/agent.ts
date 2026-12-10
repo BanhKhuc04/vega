@@ -226,6 +226,9 @@ const PC_DONE = {
   shutdown: ['Đã gửi lệnh tắt máy tính: máy tắt sau 60 giây (gõ shutdown /a trên PC để huỷ).', 'Sent: the PC shuts down in 60 s (shutdown /a on the PC cancels).'],
 } as const;
 
+/** Calls a local route can make that spend money: the vision model, web search (music falls back to it), the CI explanation (LLM). */
+const spends = (c: ToolCall) => c.name === 'web_search' || c.name === 'play_music' || c.name === 'ci_explain' || (c.name === 'look' && !c.args.live);
+
 const NO_SEARCH = (lang: Lang) => L(lang, 'Tìm web đang tắt: bật ở mục Module của trang quản trị, hoặc thêm TAVILY_API_KEY vào brain.env (README, mục M6).', 'Web search is off: turn it on under Modules on the admin page, or add TAVILY_API_KEY to brain.env (README, section M6).');
 
 /** "nghiên cứu …", "tìm hiểu …", "so sánh …", "research …", "/research …": the question, or null. */
@@ -325,11 +328,14 @@ export class Agent {
     const done = (out: Outcome) => (this.answer(cmd, out, run), this.track(cmd, out, run), this.felt(out), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
-    const rl = this.limiter.take(now);
-    if (!rl.ok) {
+    // the limit caps what costs money (LLM, web search, vision): taken only on those paths, so yes/no and free local routes
+    // (admin-page device clicks, lists, offline device commands) are not counted
+    const limited = () => {
+      const rl = this.limiter.take(now);
+      if (rl.ok) return null;
       this.log(`[security] ${cmd.id} rejected: rate limit`);
       return done({ answer: L(run.lang, `Quá nhiều lệnh: tối đa ${config.ratePerMin} lệnh mỗi phút. Thử lại sau ${rl.retryInS} giây.`, `Rate limit: at most ${config.ratePerMin} commands per minute. Try again in ${rl.retryInS} s.`), path: 'rejected', calls: [], llmCalls: 0 });
-    }
+    };
 
     // Any new command ends a pending confirmation; only a direct "yes" from the owner, on the channel that raised it, carries it out
     // (brief 0033 G7: a Telegram "yes" does not open what someone at home asked for, nor a screen "yes" what Telegram asked)
@@ -356,7 +362,7 @@ export class Agent {
     this.think(chips);
     // checked before the device router, so "search smart plug" lists pages instead of switching a plug
     const query = run.trusted ? searchQuery(cmd.text) : null;
-    if (query) return done(await this.runSearch(query, cmd, run));
+    if (query) return limited() ?? done(await this.runSearch(query, cmd, run));
     const mem = run.trusted && this.deps.memory ? parseMemoryCommand(cmd.text) : null;
     // lists and the owner's scenes, then a conversion (a guest may ask one): all local, before the device router
     const mine = run.trusted ? (mem ?? this.lists.parse(cmd.text) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
@@ -380,8 +386,10 @@ export class Agent {
     // said differently or misheard ("cho đèn sáng lên", "phòng mỹ độ"): understood by meaning, still no AI (M11)
     if (!local && !question && run.trusted) local = routeIntent(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     chips[0]!.state = 'done';
-    if (question) return done(await this.runResearch(question, cmd, run));
+    if (question) return limited() ?? done(await this.runResearch(question, cmd, run));
     const explain = local?.find((c) => c.name === 'ci_explain');
+    const refused = !local || local.some(spends) ? limited() : null;
+    if (refused) return refused;
     let out = local ? await this.runLocal(local.filter((c) => c !== explain), chips, run) : await this.runLlm(cmd, chips, run);
     if (explain) {
       const x = await this.explainCi(cmd, chips, run);
@@ -1099,6 +1107,11 @@ export class Agent {
   async checkTeachPhoto(jpeg: Buffer, label: string): Promise<TeachCheck | null> {
     const { config, store } = this.deps;
     if (!config.tasks.vision || store.spentUsd(dayOf(this.now())) >= config.budgetUsdDay) return null;
+    // a vision call like any other: past the rate limit the photo is kept unchecked
+    if (!this.limiter.take(this.now()).ok) {
+      this.log('[security] teach photo not checked: rate limit');
+      return null;
+    }
     const provider = config.providers[config.tasks.vision]!;
     try {
       const res = await this.chat(provider, { messages: teachCheckMessages(jpeg, label) }, { timeoutMs: config.llmTimeoutMs });
