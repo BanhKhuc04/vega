@@ -118,7 +118,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     publish: (s) => bus.mood(s),
     now,
   }); // M26
-  const presence = new Presence({ sources: () => presenceSources(registry, locator.atHome, now()), publish: (home) => (bus.presence(home), ear.onPresence(home), mood.presence(home)), log, now });
+  const presence = new Presence({ sources: () => presenceSources(registry, locator.atHome, now(), locator.latest?.ts ?? null), publish: (home) => (bus.presence(home), ear.onPresence(home), mood.presence(home)), log, now });
   const visitors = new Visitors();
   const tg = cfg.telegram ? new TelegramApi(cfg.telegram.token) : null;
   const chatId = cfg.telegram?.chatId ?? null;
