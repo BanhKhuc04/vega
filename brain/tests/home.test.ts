@@ -61,6 +61,17 @@ describe('home_state (M24)', () => {
     expect(store.lastSeen(0).map((s) => s.label)).not.toContain('laptop'); // pruned
   });
 
+  it('M27: an object label seen in another case is the same object', () => {
+    const { store } = setup();
+    store.sawObjects([{ label: 'Cup', ts: at(1, 8, 0) }], 'photo');
+    store.sawObjects([{ label: 'cup', ts: at(0, 9, 0) }, { label: 'ĐIỆN THOẠI', ts: at(0, 9, 5) }], 'camera');
+    store.sawObjects([{ label: 'Điện thoại', ts: at(0, 9, 10) }], 'photo');
+    expect(store.lastSeen(0)).toEqual([
+      { label: 'ĐIỆN THOẠI', ts: at(0, 9, 10), source: 'photo' },
+      { label: 'Cup', ts: at(0, 9, 0), source: 'camera' },
+    ]);
+  });
+
   it('eventsSince keeps the newest when there are too many, oldest first', () => {
     const { store } = setup();
     for (let i = 1; i <= 5; i++) store.addDeviceEvent(ev(i, 'livingroom/light', i % 2 ? 'on' : 'off'));
