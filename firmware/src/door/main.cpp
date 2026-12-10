@@ -10,6 +10,9 @@
 #define OTA_PASS ""  // a secrets.h from before M23: no firmware over Wi-Fi
 #endif
 #include "vega_net.h"
+#ifndef MQTT_DOOR_PASS
+#error "secrets.h is from before one MQTT user per board: add MQTT_DOOR_PASS (firmware/include/secrets.example.h)"
+#endif
 
 // --- this device (wiring: docs/decisions/0025-esp-plant-fingerprint.md, section 5) ---
 static const char* META = R"({"v":1,"kind":"esp32","room_name":"Entry","name":"Front door","aliases":["cửa chính","front door"],"risk":"high"})";
@@ -20,7 +23,7 @@ static const int FINGER_MAX = 127; // template ids 1..127 fit every AS608/R307/R
 // open 5 s; 5 failed matches in a row lock fingers out for 60 s; enrol/delete wait 30 s for the button
 static const vega::DoorConfig CFG = {5000, 5, 60000, 30000};
 
-static VegaNet net({WIFI_SSID, WIFI_PASS, MQTT_HOST, MQTT_PORT, MQTT_USER, MQTT_PASS, "entry", "door", META});
+static VegaNet net({WIFI_SSID, WIFI_PASS, MQTT_HOST, MQTT_PORT, "door", MQTT_DOOR_PASS, "entry", "door", META});
 static Adafruit_Fingerprint finger(&Serial2);  // UART2: RX GPIO16, TX GPIO17
 static vega::Door door(CFG);
 static bool sensorOk = false;

@@ -40,6 +40,9 @@ const EVENT_EXACT = ['vừa', 'đã'];
 /** Long digit runs are card, account, ID or phone numbers: never stored. */
 const DIGITS = /\d[\d .-]{7,}\d/;
 
+/** What the command log keeps instead of a sentence `levelOf` does not call normal. */
+export const HIDDEN = '(riêng tư)';
+
 export function levelOf(text: string, opts: { secret?: boolean } = {}): MemoryLevel | 'refuse' {
   const f = fold(text);
   if (has(f, REFUSE) || DIGITS.test(text)) return 'refuse';

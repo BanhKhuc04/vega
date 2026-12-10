@@ -1,13 +1,15 @@
-// Copy to secrets.h (git ignores it) and fill in. Both devices read it.
+// Copy to secrets.h (git ignores it) and fill in. Every board reads it.
 #pragma once
 
 #define WIFI_SSID "your-wifi"
 #define WIFI_PASS "your-wifi-password"
-// the Pi's address on the LAN; port 1883 (plain MQTT stays open on the LAN for the ESPs, docs/security.md)
+// the Pi 4's LAN address, kept fixed in the router (DHCP reservation, docs/pi-setup.md); port 1883 (plain MQTT stays open on the LAN for the ESPs, docs/security.md)
 #define MQTT_HOST "192.168.1.10"
 #define MQTT_PORT 1883
-// user `device` and MQTT_DEVICE_PASS from infra/pi/.env; "" and "" for the dev broker (npm run broker)
-#define MQTT_USER "device"
-#define MQTT_PASS "change-me"
+// each board logs in as its own user, named after its id (plant, door, ac), with MQTT_PLANT_PASS, MQTT_DOOR_PASS,
+// MQTT_AC_PASS from infra/pi/.env; "" for the dev broker (npm run broker), which then needs no login
+#define MQTT_PLANT_PASS "change-me"
+#define MQTT_DOOR_PASS "change-me"
+#define MQTT_AC_PASS "change-me"
 // firmware over Wi-Fi (M23, firmware/flash-ota.sh): a long random password of its own, "" = USB only
 #define OTA_PASS ""

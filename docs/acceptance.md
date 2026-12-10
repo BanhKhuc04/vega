@@ -14,6 +14,7 @@ sudo ~/vega/infra/acceptance.sh pi3     # trên Pi 3
 ## 0. Chuẩn bị
 
 - [ ] Hai Pi cắm nguồn riêng (Pi 3: 5V/2.5A), cắm dây mạng.
+- [ ] Router giữ IP cố định cho cả hai Pi (DHCP reservation, `docs/pi-setup.md`); ESP32 nạp `MQTT_HOST` là IP của Pi 4.
 - [ ] Trên cả hai: `cd ~/vega && git pull`.
 - [ ] Trên PC: `git pull`, khởi động lại pc-agent.
 

@@ -15,6 +15,9 @@
 #define OTA_PASS ""  // a secrets.h from before M23: no firmware over Wi-Fi
 #endif
 #include "vega_net.h"
+#ifndef MQTT_AC_PASS
+#error "secrets.h is from before one MQTT user per board: add MQTT_AC_PASS (firmware/include/secrets.example.h)"
+#endif
 
 // --- this device (wiring: docs/decisions/0032-esp-ir-remote.md, section 5) ---
 static const char* META_HEAD = R"({"v":1,"kind":"esp32","room_name":"Bedroom","name":"Điều hoà","aliases":["điều hoà","máy lạnh","máy điều hoà","air con"],"risk":"low","oneway":true)";
@@ -26,7 +29,7 @@ static const uint16_t RECV_BUFFER = 1024;
 static const uint8_t RECV_TIMEOUT_MS = 50;
 
 static char meta[360];
-static VegaNet net({WIFI_SSID, WIFI_PASS, MQTT_HOST, MQTT_PORT, MQTT_USER, MQTT_PASS, "bedroom", "ac", meta});
+static VegaNet net({WIFI_SSID, WIFI_PASS, MQTT_HOST, MQTT_PORT, "ac", MQTT_AC_PASS, "bedroom", "ac", meta});
 static IRac ac(PIN_IR_LED);
 static IRrecv recv(PIN_IR_RECV, RECV_BUFFER, RECV_TIMEOUT_MS, true);
 static decode_results heard;

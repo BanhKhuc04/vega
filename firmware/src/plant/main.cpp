@@ -9,6 +9,9 @@
 #define OTA_PASS ""  // a secrets.h from before M23: no firmware over Wi-Fi
 #endif
 #include "vega_net.h"
+#ifndef MQTT_PLANT_PASS
+#error "secrets.h is from before one MQTT user per board: add MQTT_PLANT_PASS (firmware/include/secrets.example.h)"
+#endif
 
 // --- this device (wiring: docs/decisions/0025-esp-plant-fingerprint.md, section 5) ---
 static const char* META = R"({"v":1,"kind":"esp32","room_name":"Balcony","name":"Plant","aliases":["cây","chậu cây","plant"]})";
@@ -22,7 +25,7 @@ static const int SOIL_WET_RAW = 1200;
 // below 35 % water 8 s; one run at most 30 s; automatic waterings 30 min apart; 120 s of pumping per day
 static const vega::PlantConfig CFG = {35, 8, 30, 30 * 60, 120};
 
-static VegaNet net({WIFI_SSID, WIFI_PASS, MQTT_HOST, MQTT_PORT, MQTT_USER, MQTT_PASS, "balcony", "plant", META});
+static VegaNet net({WIFI_SSID, WIFI_PASS, MQTT_HOST, MQTT_PORT, "plant", MQTT_PLANT_PASS, "balcony", "plant", META});
 static vega::Plant plant(CFG);
 static int soilPct = -1;
 static bool tankEmpty = false;

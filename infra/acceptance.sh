@@ -100,7 +100,7 @@ pi4() {
 
   # every MQTT user in .env can log in (a publish to a topic the ACL refuses is dropped, but the login itself is checked)
   local u pw
-  for u in brain ui device health phone watch agent zigbee ble; do
+  for u in brain ui plant door ac health phone watch agent zigbee ble; do
     pw=$(env_get "MQTT_$(printf '%s' "$u" | tr '[:lower:]' '[:upper:]')_PASS")
     if [ -z "$pw" ] || [ "$pw" = change-me ]; then skip "MQTT user $u: no password in .env"; continue; fi
     if "${compose[@]}" exec -T mosquitto mosquitto_pub -h localhost -u "$u" -P "$pw" -t vega/acceptance -m ping >/dev/null 2>&1; then

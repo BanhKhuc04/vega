@@ -1,8 +1,10 @@
+import { existsSync } from 'node:fs';
 import { defineConfig } from '@playwright/test';
 
-// In the cloud dev container Chromium is pre-installed; elsewhere (CI) leave CHROMIUM_PATH unset and
-// run `npx playwright install --with-deps chromium`.
-const executablePath = process.env.CHROMIUM_PATH || (process.env.CI ? undefined : '/opt/pw-browsers/chromium');
+// In the cloud dev container Chromium is pre-installed at /opt/pw-browsers; elsewhere (CI, a Windows or Mac PC) Playwright's
+// own, from `npx playwright install chromium`. CHROMIUM_PATH picks another.
+const CONTAINER = '/opt/pw-browsers/chromium';
+const executablePath = process.env.CHROMIUM_PATH || (!process.env.CI && existsSync(CONTAINER) ? CONTAINER : undefined);
 
 export default defineConfig({
   testDir: './e2e',

@@ -70,7 +70,7 @@ bool VegaNet::serve() {
     lastTryMs_ = now;
     const String avail = topic("availability");
     const String id = String("vega-") + c_.room + "-" + c_.id;
-    const bool auth = c_.user[0] != '\0';
+    const bool auth = c_.pass[0] != '\0';  // no password: the dev broker (npm run broker), no login
     if (!mqtt_.connect(id.c_str(), auth ? c_.user : nullptr, auth ? c_.pass : nullptr, avail.c_str(), 0, true, "offline")) {
       Serial.printf("[net] mqtt %s:%u refused or unreachable (state %d), retry in %lu s\n", c_.host, c_.port, mqtt_.state(), (unsigned long)(backoffMs_ / 1000));
       backoffMs_ = backoffMs_ >= 30000 ? 60000 : backoffMs_ * 2;

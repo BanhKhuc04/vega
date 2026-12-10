@@ -13,8 +13,8 @@ struct VegaConfig {
   const char* wifiPass;
   const char* host;
   uint16_t port;
-  const char* user;  // "" = broker without authentication (the dev broker)
-  const char* pass;
+  const char* user;  // the board's own MQTT user, named after its id (infra/pi/mosquitto/acl)
+  const char* pass;  // "" = broker without authentication (the dev broker)
   const char* room;
   const char* id;
   const char* meta;  // the full `meta` JSON
