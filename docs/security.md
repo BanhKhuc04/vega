@@ -93,6 +93,9 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   hay MQTT (có test).
 - **Bộ não không tự tải trang web nào**: phần chữ của trang do Tavily trả về. Vì vậy một kết quả tìm không thể dụ bộ não gọi tới địa
   chỉ trong mạng nhà (`http://192.168…`, `localhost`).
+- Câu tìm đi tới Tavily nhưng **không được giữ** trên Pi: bảng `searches` chỉ đếm số lần tìm trong tháng (cột `query` để trống, dữ liệu
+  cũ được xoá khi bộ não khởi động), nên không nằm trong `brain.db` hay bản backup.
+- Đọc log CI để giải thích build lỗi chỉ giữ 1 MB cuối của log (`LOG_MAX`), để một log khổng lồ không làm bộ não (160 MB) hết RAM.
 - Nội dung trang web là **dữ liệu ngoài**:
   - Lượt viết câu trả lời nhận các trang trong thẻ `<external source="web">` và **không có tool nào**.
   - Tra nhanh (`web_search` trong câu hỏi thường) đánh dấu lượt xử lý là nhiễm: từ đó không còn tool hành động (thiết bị, cảnh, lời nhắc).
@@ -275,7 +278,8 @@ rõ là không huấn luyện trên dữ liệu API. Vì vậy VEGAS coi **mọi
   chỉ được *đề xuất* (tối đa một lần mỗi cuộc nói chuyện), mục chỉ được ghi khi chủ bấm Confirm hoặc nói "yes". "Quên hết" và "quên chuyện …" (VEGAS đoán mục theo từ) cũng cần xác nhận.
 - **Hội thoại ngắn hạn** (6 lượt) chỉ ở RAM, mất sau 10 phút im lặng hoặc khi khởi động lại. Các lượt về trí nhớ, vị trí, mail,
   lịch, lời nhắc, CI và briefing không bao giờ vào lịch sử gửi AI: trong đó chúng sẽ lên AI như câu trả lời của chính nó, không bọc
-  `<external>`.
+  `<external>`. Câu mà luật riêng tư coi là riêng tư (sức khoẻ, tiền, người yêu…) cũng không vào lịch sử, kể cả khi Pi tự trả lời được
+  (`brain/tests/assistant.test.ts`: "nhắc tôi … đi khám bác sĩ" không lên AI ở lệnh sau).
 - **Tên trùng từ thường** (Mai, Nam, Hoa, An…) chỉ được đổi bí danh khi viết hoa như tên, để "ngày mai" không thành "ngày Người A".
   Gõ thường "mai" để chỉ người thì tên đó đi nguyên văn.
 - **Sổ gửi đi:** bảng `memory_sent` ghi mục nào đã kèm theo lệnh nào, gửi nhà cung cấp nào (không ghi nội dung). trang quản trị › Trí nhớ hiện "đã gửi

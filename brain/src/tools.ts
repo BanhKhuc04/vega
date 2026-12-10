@@ -105,7 +105,7 @@ export const MEMORY_TOOLS: ReadonlySet<ToolName> = new Set(['remember', 'memory_
  * whereabouts (locate) or outside content (mail, calendar, CI commit messages, the briefing that holds them). In the
  * history they would reach the AI unwrapped, as its own earlier answer, with physical tools still offered.
  */
-export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'locate', 'set_home', 'mail_list', 'calendar_list', 'list_reminders', 'briefing', 'ci_status', 'ci_explain', 'look', 'calendar_move', 'ci_rerun', 'door_status', 'play_music']);
+export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'locate', 'set_home', 'mail_list', 'calendar_list', 'add_reminder', 'cancel_reminder', 'list_reminders', 'briefing', 'ci_status', 'ci_explain', 'look', 'calendar_add', 'calendar_move', 'ci_rerun', 'door_status', 'play_music']);
 
 /**
  * Tools that act: on the physical world (devices, scenes; a Focus holds notifications) or on the owner's reminders.

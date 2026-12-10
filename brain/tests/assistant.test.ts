@@ -150,6 +150,19 @@ describe('Assistant (fake Google, fake clock)', () => {
     expect(a.said).toEqual([]); // the asking screen reads the answer; no second voice
   });
 
+  it('a reminder said on the Pi never reaches the AI through the conversation history', async () => {
+    const sent: string[] = [];
+    const recorder: ChatFn = async (_p, req) => (sent.push(JSON.stringify(req.messages)), { message: { role: 'assistant', content: 'Ok.' }, usage: { in: 1, out: 1 } });
+    t = at(14, 5);
+    const a = setup({ chat: recorder });
+    expect((await a.agent.handle(owner('nhắc tôi sau 1 phút đi khám bác sĩ'))).path).toBe('local');
+    expect((await a.agent.handle(owner('nhắc tôi sau 2 phút uống nước'))).path).toBe('local');
+    await a.agent.handle(owner('kể chuyện cười đi'));
+    expect(sent.length).toBe(1);
+    expect(sent[0]).not.toContain('bác sĩ');
+    expect(sent[0]).not.toContain('uống nước');
+  });
+
   it('reminders: parsed locally, fire on time with Snooze, survive a restart, snooze moves them 10 min', async () => {
     const db = join(dir, 'brain.db');
     t = at(14, 5);

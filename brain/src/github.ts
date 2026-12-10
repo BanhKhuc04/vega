@@ -81,11 +81,28 @@ export class GithubClient {
         throw new GithubError('offline', `log download failed: ${(e as Error).message}`);
       }
       if (!r2.ok) throw new GithubError('http', `log download ${r2.status}`);
-      return r2.text();
+      return tailText(r2);
     }
     if (!res.ok) this.fail(res, path);
-    return res.text();
+    return tailText(res);
   }
+}
+
+/** Bytes of a job log kept: `trimLog` reads only its end, and a runaway log can be far bigger than the brain's 160 MB. */
+export const LOG_MAX = 1 << 20;
+
+/** The last `max` bytes of a body, kept as it streams in (a character cut at the start shows as one replacement mark). */
+export async function tailText(res: Response, max = LOG_MAX): Promise<string> {
+  if (!res.body) return '';
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of res.body as unknown as AsyncIterable<Uint8Array>) {
+    chunks.push(Buffer.from(c));
+    size += c.length;
+    while (chunks.length > 1 && size - chunks[0]!.length >= max) size -= chunks.shift()!.length;
+  }
+  const all = Buffer.concat(chunks);
+  return all.subarray(Math.max(0, all.length - max)).toString('utf8');
 }
 
 export interface Run {
