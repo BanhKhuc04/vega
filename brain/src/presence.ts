@@ -17,14 +17,20 @@ export interface Sources {
   rooms: boolean[];
 }
 
-/** What each source says now; unknown and stale ones are left out. */
-export function presenceSources(registry: Registry, locatorHome: boolean | null, now: number): Sources {
-  const out: Sources = { phones: locatorHome === null ? [] : [locatorHome], rooms: [] };
+/**
+ * What each source says now; unknown and stale ones are left out. The phone's last position (`locatorTs`: when it was taken)
+ * is kept however old, since OwnTracks goes quiet while the phone sits still at home, but it gives way to a fresh BLE reading.
+ */
+export function presenceSources(registry: Registry, locatorHome: boolean | null, now: number, locatorTs: number | null = null): Sources {
+  const out: Sources = { phones: [], rooms: [] };
+  let bleFresh = false;
   for (const d of registry.all()) {
     // shortcut: freshness is when the message arrived, so a stale retained BLE state counts for 10 min after a restart
     if (d.presence === undefined || !d.online || now - d.updated > STALE) continue;
     (d.key === BLE_KEY ? out.phones : out.rooms).push(d.presence);
+    bleFresh ||= d.key === BLE_KEY;
   }
+  if (locatorHome !== null && !(bleFresh && locatorTs !== null && now - locatorTs > STALE)) out.phones.unshift(locatorHome);
   return out;
 }
 

@@ -90,6 +90,15 @@ describe('presence: home or away', () => {
     expect(presenceSources(reg, true, t0)).toEqual({ phones: [true, false], rooms: [true] });
     expect(presenceSources(reg, null, t0 + 11 * MIN)).toEqual({ phones: [], rooms: [] });
   });
+
+  it('an old phone position gives way to a fresh Bluetooth "away", but still counts when nothing fresher knows', () => {
+    const reg = new Registry();
+    const t0 = at(28, 12);
+    reg.apply(deviceTopic('home', 'ble', 'state'), '{"v":1,"presence":false}', t0 - 30_000);
+    expect(presenceSources(reg, true, t0, t0 - 3 * 60 * MIN)).toEqual({ phones: [false], rooms: [] });
+    expect(presenceSources(reg, true, t0, t0 - 5 * MIN)).toEqual({ phones: [true, false], rooms: [] }); // a recent fix still counts
+    expect(presenceSources(new Registry(), true, t0, t0 - 3 * 60 * MIN)).toEqual({ phones: [true], rooms: [] }); // OwnTracks quiet at home
+  });
 });
 
 describe('anomalies against the rolling normal', () => {
