@@ -36,7 +36,8 @@ function to24(h: number, period: string | null): number | null {
   return h === 12 ? 12 : h + 12; // chiều, tối, pm
 }
 
-const wordNum = (w: string) => (/^\d+$/.test(w) ? Number(w) : /^(một|mot|an?)$/.test(w) ? 1 : 0.5);
+// the regexes are case-insensitive, so "Một" arrives capitalised: anything not one of these is nửa / half (0.5)
+const wordNum = (w: string) => (/^\d+$/.test(w) ? Number(w) : /^(một|mot|an?)$/i.test(w) ? 1 : 0.5);
 
 /**
  * `undefined`: not a reminder request. `null`: a reminder request whose time is not understood (the LLM handles it).
