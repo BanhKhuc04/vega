@@ -213,6 +213,7 @@ const METRIC_TEXT: Record<Metric, (room: string, v: number) => string> = {
   co2: (r, v) => `${r} CO₂ ${Math.round(v)} ppm`,
 };
 const METRIC_NAME: Record<Metric, string> = { temp: 'temperature', humidity: 'humidity', co2: 'CO₂' };
+const METRIC_NAME_VI: Record<Metric, string> = { temp: 'nhiệt độ', humidity: 'độ ẩm', co2: 'CO₂' };
 const HISTORY_UNIT: Record<HistoryMetric, [string, string]> = { temp: ['temperature', '°C'], humidity: ['humidity', '%'], co2: ['CO₂', ' ppm'], soil: ['soil moisture', '%'] };
 const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 /** "Sat 29/11 15:00", for the confirmation card. */
@@ -481,15 +482,15 @@ export class Agent {
     const call: ToolCall = { name: 'ci_explain', args: {} };
     const ci = this.deps.ci;
     const fixed = (answer: string): Outcome => ({ answer, path: 'local', calls: [call], llmCalls: 0 });
-    if (!ci) return fixed('CI watching is not set up: add GITHUB_TOKEN and GITHUB_REPOS.');
-    if (!ci.latest()?.failing.length) return fixed(ci.latest() ? 'All watched builds are green.' : 'CI has not been checked yet.');
+    if (!ci) return fixed(L(run.lang, 'Chưa theo dõi CI: thêm GITHUB_TOKEN và GITHUB_REPOS.', 'CI watching is not set up: add GITHUB_TOKEN and GITHUB_REPOS.'));
+    if (!ci.latest()?.failing.length) return fixed(ci.latest() ? L(run.lang, 'Mọi build đang theo dõi đều xanh.', 'All watched builds are green.') : L(run.lang, 'Chưa kiểm tra CI lần nào.', 'CI has not been checked yet.'));
     chips.push({ label: 'ci_explain', state: 'run' });
     this.think(chips, 'Reading the build log');
     let x: Awaited<ReturnType<CiWatcher['explain']>>;
     try {
       x = await ci.explain();
     } catch (e) {
-      return fixed(`Could not read the build log (${(e as Error).message}).`);
+      return fixed(L(run.lang, `Không đọc được log build (${(e as Error).message}).`, `Could not read the build log (${(e as Error).message}).`));
     }
     chips.at(-1)!.state = 'done';
     if (!x) return fixed('All watched builds are green.');
@@ -696,8 +697,8 @@ export class Agent {
     if (a && c.name === 'weather' && this.now() - a.weatherAt > 30 * 60_000) await a.pollWeather();
     if (c.name === 'ci_explain') {
       const x = await this.deps.ci?.explain(c.args.repo).catch((e: Error) => ({ error: e.message }));
-      if (!x) return { ok: true, text: 'No failing build.' };
-      if ('error' in x) return { ok: false, text: `Could not read the build log (${x.error}).` };
+      if (!x) return { ok: true, text: L(run.lang, 'Không có build nào lỗi.', 'No failing build.') };
+      if ('error' in x) return { ok: false, text: L(run.lang, `Không đọc được log build (${x.error}).`, `Could not read the build log (${x.error}).`) };
       return { ok: true, text: `${x.run.repo} · ${x.run.workflow} failed${x.step ? ` at "${x.step}"` : ''} (${x.run.sha} ${x.run.message})\n${x.excerpt}`, external: 'ci-log' };
     }
     return this.exec(c, run);
@@ -971,12 +972,12 @@ export class Agent {
       case 'ci_status': {
         const ci = this.deps.ci;
         const st = ci?.latest();
-        if (!ci) return { ok: false, text: 'CI watching is not set up: add GITHUB_TOKEN and GITHUB_REPOS.' };
-        if (!st) return { ok: true, text: 'CI has not been checked yet.' };
+        if (!ci) return { ok: false, text: L(run.lang, 'Chưa theo dõi CI: thêm GITHUB_TOKEN và GITHUB_REPOS.', 'CI watching is not set up: add GITHUB_TOKEN and GITHUB_REPOS.') };
+        if (!st) return { ok: true, text: L(run.lang, 'Chưa kiểm tra CI lần nào.', 'CI has not been checked yet.') };
         const age = Math.round((this.now() - st.checkedAt) / 60_000);
-        const stale = age >= 5 ? ` (last checked ${age} min ago)` : '';
-        if (!st.failing.length) return { ok: true, text: `All builds green: ${st.passing.length} workflow${st.passing.length === 1 ? '' : 's'}${stale}.` };
-        const fails = st.failing.map((r) => `${r.repo} · ${r.workflow} failed (${r.sha} "${r.message}"${r.actor ? ` by ${r.actor}` : ''})`).join('; ');
+        const stale = age >= 5 ? L(run.lang, ` (kiểm tra lần cuối ${age} phút trước)`, ` (last checked ${age} min ago)`) : '';
+        if (!st.failing.length) return { ok: true, text: L(run.lang, `Mọi build đều xanh: ${st.passing.length} workflow${stale}.`, `All builds green: ${st.passing.length} workflow${st.passing.length === 1 ? '' : 's'}${stale}.`) };
+        const fails = st.failing.map((r) => L(run.lang, `${r.repo} · ${r.workflow} lỗi (${r.sha} "${r.message}"${r.actor ? ` bởi ${r.actor}` : ''})`, `${r.repo} · ${r.workflow} failed (${r.sha} "${r.message}"${r.actor ? ` by ${r.actor}` : ''})`)).join('; ');
         return { ok: true, text: `${fails}${stale}.`, external: 'github' };
       }
       case 'ci_explain':
@@ -1022,8 +1023,8 @@ export class Agent {
         const sensors = reg.sensors(c.args.metric, room).sort((a, b) => Number(b.online) - Number(a.online));
         const d = sensors[0];
         const v = d && reg.reading(d, c.args.metric);
-        if (!d || v === undefined) return { ok: false, text: `No ${METRIC_NAME[c.args.metric]} sensor in ${roomLabel(reg, room)}` };
-        const text = METRIC_TEXT[c.args.metric](roomLabel(reg, room), v) + (d.online ? '' : ' (sensor offline)');
+        if (!d || v === undefined) return { ok: false, text: L(run.lang, `Không có cảm biến ${METRIC_NAME_VI[c.args.metric]} ở ${roomLabel(reg, room)}`, `No ${METRIC_NAME[c.args.metric]} sensor in ${roomLabel(reg, room)}`) };
+        const text = METRIC_TEXT[c.args.metric](roomLabel(reg, room), v) + (d.online ? '' : L(run.lang, ' (cảm biến offline)', ' (sensor offline)'));
         return { ok: true, text, data: { room, metric: c.args.metric, value: v, online: d.online } };
       }
       case 'sensor_history': {
