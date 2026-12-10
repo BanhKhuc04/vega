@@ -343,7 +343,16 @@ export function parseToolCall(name: string, argsJson: string, reg: Registry, ciR
     case 'open':
       if ((a.app === undefined) === (a.url === undefined)) return { ok: false, error: 'give app or url' };
       if (a.app !== undefined) return (PC_APPS as readonly unknown[]).includes(a.app) ? { ok: true, call: { name, args: { app: a.app as PcApp } } } : { ok: false, error: `app must be one of ${PC_APPS.join(', ')}` };
-      return httpsUrl.safeParse(a.url).success ? { ok: true, call: { name, args: { url: a.url as string } } } : { ok: false, error: 'url must be https, without user or password' };
+    {
+      // a model writes "…/search?q=thời tiết": send what URL makes of it (spaces and accents %-encoded), which pc-agent accepts
+      let url: string | null = null;
+      try {
+        url = typeof a.url === 'string' ? new URL(a.url).href : null;
+      } catch {
+        /* not a URL */
+      }
+      return url !== null && httpsUrl.safeParse(url).success ? { ok: true, call: { name, args: { url } } } : { ok: false, error: 'url must be https, without user or password' };
+    }
     case 'play_music':
       if (typeof a.query !== 'string' || !a.query.trim() || a.query.length > 200) return { ok: false, error: 'query must be 1-200 characters' };
       return { ok: true, call: { name, args: { query: a.query.trim() } } };
