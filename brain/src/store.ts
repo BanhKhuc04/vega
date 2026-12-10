@@ -412,13 +412,17 @@ export class Store {
 
   deleteMemory(id: number): boolean {
     this.db.prepare('DELETE FROM memory_sent WHERE memory_id = ?').run(id);
+    const row = this.db.prepare('SELECT text FROM memory WHERE id = ?').get(id) as { text: string } | undefined;
+    // the memory commands that carried its words (the "nhớ là …" that made it, older read-backs) go with it; never another
+    // command that merely shares a few words ("26 độ"): device commands feed the rule suggestions
+    if (row) this.db.prepare(`DELETE FROM commands WHERE (tools LIKE '%"remember%' OR tools LIKE '%"recall%' OR tools LIKE '%"memory_list%') AND (instr(text, ?) > 0 OR instr(answer, ?) > 0)`).run(row.text, row.text);
     return this.db.prepare('DELETE FROM memory WHERE id = ?').run(id).changes > 0;
   }
 
   clearMemory(): number {
     this.db.exec('DELETE FROM memory_sent');
     // "quên hết" also drops the logged commands that taught or read back a memory, so the words do not outlive it
-    this.db.exec(`DELETE FROM commands WHERE tools LIKE '%"remember%' OR tools LIKE '%"recall%'`);
+    this.db.exec(`DELETE FROM commands WHERE tools LIKE '%"remember%' OR tools LIKE '%"recall%' OR tools LIKE '%"memory_list%' OR tools LIKE '%"forget%'`);
     return Number(this.db.prepare('DELETE FROM memory').run().changes);
   }
 
