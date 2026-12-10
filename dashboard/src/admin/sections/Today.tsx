@@ -4,7 +4,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { Bell, Bot, Cpu, HeartPulse, MapPin, Thermometer } from 'lucide-react';
 import { api, ago, usd, useLoad } from '../api';
 import type { Costs, Overview, Series } from '../api';
-import { Loading, METRIC, Note, Problem, Spark, Stat, Stats, Title } from '../ui';
+import { Loading, METRIC, Note, Problem, Spark, Stat, Stats, Title, UNIT } from '../ui';
 
 const DAY = 86_400_000;
 
@@ -69,7 +69,7 @@ export default function Today() {
             <VStack gap={1}>
               <Text type="supporting">{`${METRIC[s.metric]} · ${s.device}`}</Text>
               <Text type="large" weight="semibold" hasTabularNumbers>
-                {String(Math.round(s.points.at(-1)![1] * 10) / 10)}
+                {`${Math.round(s.points.at(-1)![1] * 10) / 10} ${UNIT[s.metric]}`}
               </Text>
               <Spark s={s} width={200} />
             </VStack>

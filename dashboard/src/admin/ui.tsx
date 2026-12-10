@@ -57,7 +57,8 @@ export function Stat({ label, value, sub, tone, icon: Icon, bar, at }: { label: 
   );
 }
 
-export const Stats = ({ children, min = 180 }: { children: ReactNode; min?: number }) => (
+// 150: two cards a row on a phone, not one long column
+export const Stats = ({ children, min = 150 }: { children: ReactNode; min?: number }) => (
   <Grid columns={{ minWidth: min }} gap={2}>
     {children}
   </Grid>
@@ -83,7 +84,7 @@ export const Dot = ({ tone, label }: { tone: Tone; label: string }) => (
 export function Rows<T extends Record<string, unknown>>({ data, columns, idKey, label, empty }: { data: T[]; columns: TableColumn<T>[]; idKey: keyof T & string; label: string; empty?: string }) {
   return (
     <div className="admin-scroll" role="region" aria-label={label} tabIndex={0}>
-      <Table data={data} columns={columns} idKey={idKey} density="compact" dividers="rows" verticalAlign="top" emptyState={empty ? <Text type="supporting">{empty}</Text> : false} />
+      <Table data={data} columns={columns} idKey={idKey} density="compact" dividers="rows" verticalAlign="top" emptyState={empty ? <Text type="supporting" className="admin-empty">{empty}</Text> : false} />
     </div>
   );
 }
@@ -111,7 +112,7 @@ export function DataTable<T extends Record<string, unknown>>({ data, columns, id
         </div>
       )}
       <div className="admin-scroll" role="region" aria-label={label} tabIndex={0}>
-        <Table data={sortedData} columns={shown} idKey={idKey} plugins={{ sort }} density="compact" dividers="rows" verticalAlign="middle" emptyState={<Text type="supporting">{f ? 'Không có dòng nào khớp.' : empty}</Text>} />
+        <Table data={sortedData} columns={shown} idKey={idKey} plugins={{ sort }} density="compact" dividers="rows" verticalAlign="middle" emptyState={<Text type="supporting" className="admin-empty">{f ? 'Không có dòng nào khớp.' : empty}</Text>} />
       </div>
     </VStack>
   );
@@ -126,7 +127,7 @@ export const Open = ({ label, onOpen }: { label: string; onOpen: () => void }) =
 
 const PHONE = '(max-width: 639px)';
 /** Whether the screen is phone-narrow (Astryx's own mobile width point). */
-function usePhone(): boolean {
+export function usePhone(): boolean {
   return useSyncExternalStore(
     (changed) => {
       const q = matchMedia(PHONE);
@@ -189,7 +190,7 @@ export function Spark({ s, width = 100 }: { s: Series; width?: number }) {
   );
 }
 
-const UNIT: Record<string, string> = { temp: '°C', humidity: '%', co2: 'ppm', soil: '%' };
+export const UNIT: Record<string, string> = { temp: '°C', humidity: '%', co2: 'ppm', soil: '%' };
 export const METRIC: Record<string, string> = { temp: 'Nhiệt độ', humidity: 'Độ ẩm', co2: 'CO₂', soil: 'Độ ẩm đất' };
 
 /** A larger line chart: lowest, highest and the latest value, and the time it spans. */
@@ -222,7 +223,7 @@ export function Loading({ error }: { error?: string }) {
     <Problem error={error} />
   ) : (
     <VStack gap={2}>
-      <Grid columns={{ minWidth: 180 }} gap={2}>
+      <Grid columns={{ minWidth: 150 }} gap={2}>
         {[0, 1, 2, 3].map((i) => (
           <Skeleton key={i} height={96} />
         ))}

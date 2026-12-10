@@ -22,7 +22,7 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
 import { House, Search } from 'lucide-react';
 import { SECTIONS } from './sections';
-import { Loading } from './ui';
+import { Loading, usePhone } from './ui';
 
 // loaded on the first Ctrl+K, so it costs nothing until then
 const Palette = lazy(() => import('./palette'));
@@ -33,6 +33,7 @@ const current = () => SECTIONS.find((s) => `#${s.id}` === (location.hash === '#a
 function App() {
   const [section, setSection] = useState(current);
   const [palette, setPalette] = useState<boolean | null>(null); // null: never opened yet
+  const phone = usePhone();
   const [menu, setMenu] = useState(false); // the side menu, as a drawer on a phone: closes when a section is picked
   useEffect(() => {
     const on = () => {
@@ -73,7 +74,7 @@ function App() {
             <BreadcrumbItem href="#today">Quản trị</BreadcrumbItem>
             <BreadcrumbItem isCurrent>{section.label}</BreadcrumbItem>
           </Breadcrumbs>
-          <Button label="Tìm nhanh · Ctrl K" icon={<Search size={16} aria-hidden="true" />} variant="secondary" size="sm" onClick={() => setPalette(true)} />
+          <Button label={phone ? 'Tìm' : 'Tìm nhanh · Ctrl K'} icon={<Search size={16} aria-hidden="true" />} variant="secondary" size="sm" onClick={() => setPalette(true)} />
         </div>
         <Heading level={1}>{section.label}</Heading>
         <Suspense fallback={<Loading />}>

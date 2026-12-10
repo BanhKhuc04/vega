@@ -38,7 +38,7 @@ export default function Commands() {
           { key: 'path', header: 'Đường đi', sortable: true },
           { key: 'llmCalls', header: 'AI', align: 'end', sortable: true },
           { key: 'ms', header: 'Thời gian', align: 'end', sortable: true, renderCell: (c) => took(c.ms) },
-          { key: 'answer', header: 'Trả lời', renderCell: (c) => <span className="admin-wrap">{c.answer}</span> },
+          { key: 'answer', header: 'Trả lời', renderCell: (c) => <span className="admin-wrap"><Text type="body" maxLines={2}>{c.answer}</Text></span> },
         ]}
       />
       <Note>"AI" là số lần gọi AI của một lệnh; 0 là chạy cục bộ. "Thời gian" tính từ lúc bộ não nhận lệnh tới lúc trả lời. Bấm câu lệnh để xem chi tiết.</Note>
