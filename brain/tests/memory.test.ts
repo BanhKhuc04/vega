@@ -22,9 +22,17 @@ describe('privacy: level of an item (T3–T4)', () => {
     // "pass", "mk", "pin" with an account or a value
     'pass facebook của tôi là conmeo99', 'mk gmail mới là abc', 'mk: 2468', 'mk của tôi abc123', 'pin thẻ ATM 1234', 'pin 0000',
     'pin điện thoại là 1357', 'pass zalo = hoa123', 'pass hunter22', 'pass đăng nhập laptop',
+    // letters-only passwords and short PINs (review on #127)
+    'pass abc', 'pass conmeo', 'mk conmeo', 'PASS CONMEO', 'mk của mình hoamai', 'nhớ giúp mk của mình hoamai', 'pass của tôi hoahong',
+    'pass mới conmeo', 'my pass hunter', 'remember my pass hunter', 'mk mới ab99', 'mk mới abc9', 'pass netflix meomeo', 'mk netflix conmeo',
+    'pass tiktok meomeo', 'mk camera conmeo', 'pass máy conmeo', 'pin của tôi 1234', 'pin két sắt 2580', 'PIN điện thoại 1357',
+    'mk khoá cửa 2580', 'pass két sắt 1234', 'ghi nhớ pin két 2580', 'pass lại: hoa123', 'mk thích 2468', 'pin hết 2580',
   ];
   // everyday uses of those words: a battery, "mình" in chat, selling on
-  const EVERYDAY = ['pin điện thoại của tôi thường hết lúc 5 giờ chiều', 'mk thích uống trà xanh buổi sáng', 'tôi định pass lại cái xe đạp cũ', 'mua pin AA cho điều khiển tivi'];
+  const EVERYDAY = [
+    'pin điện thoại của tôi thường hết lúc 5 giờ chiều', 'mk thích uống trà xanh buổi sáng', 'tôi định pass lại cái xe đạp cũ', 'mua pin AA cho điều khiển tivi',
+    'pin dự phòng để trong balo', 'mk đi chợ buổi sáng',
+  ];
   it.each(EVERYDAY)('not refused: %s', (t) => {
     expect(levelOf(t)).not.toBe('refuse');
     expect(new Memory(new Store(':memory:')).remember(t, 'vi').ok).toBe(true);

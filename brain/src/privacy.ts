@@ -20,29 +20,27 @@ const REFUSE = [
   'so the', 'the tin dung', 'the ngan hang', 'card number', 'credit card', 'cvv', 'stk', 'so tai khoan', 'tai khoan ngan hang',
   'bank account', 'cccd', 'cmnd', 'can cuoc', 'ho chieu', 'passport', 'api key', 'token', 'secret key', 'private key',
   'seed phrase', 'khoa bi mat',
-  // everyday words for a password: whole words only ("pwd của router", "mã wifi"); "pass", "mk", "pin" are SHORT_SECRET
+  // everyday words for a password: whole words only ("pwd của router", "mã wifi"); "pass", "mk", "pin": shortSecret()
   'pw', 'pwd', 'ma wifi', 'wifi key',
 ];
 /**
- * Words for a password or PIN that are also everyday words: "pin" is a battery, "mk" is "mình" in chat, "pass lại" is selling
- * on. They are a secret when the sentence shows an account or a value with them (SECRET_SIGN, ":" or "=", a number right
- * after, a word mixing letters and digits). When unsure this still refuses: "mk là sinh viên" is refused, a weaker answer
+ * "pass", "mk" and "pin" name a password or PIN, so a sentence with one is refused, except in the few everyday patterns below
+ * with no ":", "=" or digits that could be the secret: a battery ("pin điện thoại hết", "mua pin AA"), selling on ("pass lại
+ * cái xe"), "mk" as "mình" in chat before a common verb ("mk thích trà"). Anything else is refused: a weaker answer is better
  * than a leak.
  */
-const SHORT_SECRET = ['pass', 'mk', 'pin'];
-const SECRET_SIGN = [
-  'la', 'is', 'wifi', 'router', 'modem', 'email', 'mail', 'gmail', 'facebook', 'fb', 'zalo', 'instagram', 'icloud', 'apple id',
-  'atm', 'the', 'tai khoan', 'account', 'ngan hang', 'bank', 'code', 'dang nhap', 'login', 'may tinh', 'laptop', 'sim',
-];
+const BATTERY = ['het', 'sac', 'yeu', 'trau', 'du phong', 'aa', 'aaa', 'mah'];
+const MK_VERBS = new Set('thich di an uong muon nghi thay biet hoc lam ngu xem nghe yeu ghet can hay se vua da dang cung thuong rat khong chua'.split(' '));
 function shortSecret(text: string, f: string): boolean {
-  if (!has(f, SHORT_SECRET)) return false;
   const words = f.split(' ');
-  return (
-    has(f, SECRET_SIGN) ||
-    /[:=]/.test(text) ||
-    words.some((w, i) => SHORT_SECRET.includes(w) && /\d/.test(words[i + 1] ?? '')) ||
-    words.some((w) => w.length >= 5 && /\d/.test(w) && /[a-z]/.test(w))
-  );
+  const sign = /[:=]/.test(text);
+  return words.some((w, i) => {
+    const next = words[i + 1] ?? '';
+    if (w === 'pin') return sign || /\d{3,}/.test(f) || !has(words.slice(i + 1).join(' '), BATTERY);
+    if (w === 'pass') return sign || /\d/.test(f) || next !== 'lai';
+    if (w === 'mk') return sign || /\d/.test(f) || !MK_VERBS.has(next);
+    return false;
+  });
 }
 const PRIVATE = [
   'benh vien', 'dieu tri', 'bac si', 'tram cam', 'lo au', 'ung thu', 'mang thai', 'co thai', 'phau thuat', 'di ung', 'health', 'sick',
