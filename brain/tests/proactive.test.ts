@@ -222,6 +222,37 @@ describe('rules at a time of day (M16)', () => {
     r.tick();
     expect(sets).toEqual(['livingroom/light false']);
   });
+
+  it("a brain restarted inside a toggle rule's minute does not run it again: it would undo itself", () => {
+    const reg = simRegistry({});
+    const calls: boolean[] = [];
+    const { rules } = parseRules('- { name: flip, when: { at: "07:00" }, then: { device: livingroom/light, on: toggle } }');
+    const clock = { now: at(28, 6, 59) };
+    const deps = { registry: reg, setDevice: (room: string, id: string, on: boolean) => { calls.push(on); reg.apply(deviceTopic(room, id, 'state'), JSON.stringify({ v: 1, on })); }, log: () => {}, now: () => clock.now };
+    const first = new Rules(rules, deps); // started before 07:00
+    clock.now = at(28, 7) + 5_000;
+    first.tick();
+    expect(calls).toHaveLength(1);
+    clock.now = at(28, 7) + 40_000;
+    const restarted = new Rules(rules, deps); // vega-brain restarted (admin, ops.sh, a crash) inside the same minute
+    restarted.tick();
+    expect(calls).toHaveLength(1);
+    clock.now = at(29, 7) + 5_000;
+    restarted.tick(); // the next day as usual
+    expect(calls).toHaveLength(2);
+  });
+
+  it("a brain that boots inside an on/off rule's minute still runs it, once: the wake-up light is not lost", () => {
+    const reg = simRegistry({});
+    const sets: boolean[] = [];
+    const { rules } = parseRules('- { name: wake, when: { at: "07:00" }, then: { device: livingroom/light, on: true } }');
+    const clock = { now: at(28, 7) + 5_000 };
+    const r = new Rules(rules, { registry: reg, setDevice: (_room, _id, on) => sets.push(on), log: () => {}, now: () => clock.now }); // power back at 07:00:05
+    r.tick();
+    clock.now += 30_000;
+    r.tick();
+    expect(sets).toEqual([true]);
+  });
 });
 
 describe('rule suggestions', () => {
