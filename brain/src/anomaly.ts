@@ -1,11 +1,12 @@
 /**
  * Unusual readings (M16, brief 0022): CO₂, temperature and the Pi's temperature against their own rolling normal (a
  * time-weighted moving average and spread, no ML), and devices going offline that are normally online. One Alert when a
- * problem starts; it may come back only after the value returned to normal.
+ * problem starts; it may come back only after the value has been normal for 15 minutes (rearm.ts).
  */
 import type { SceneOut } from './bus';
 import type { Device } from './registry';
 import { label } from './registry';
+import { Rearm } from './rearm';
 
 export type Series = 'co2' | 'temp' | 'pi';
 const UNIT: Record<Series, string> = { co2: ' ppm', temp: ' °C', pi: ' °C' };
@@ -48,6 +49,7 @@ export interface AnomalyDeps {
 export class Anomalies {
   private readonly stats = new Map<string, Stat>();
   private readonly seen = new Map<string, Seen>();
+  private readonly rearm = new Rearm();
 
   constructor(private readonly d: AnomalyDeps) {}
 
@@ -63,7 +65,8 @@ export class Anomalies {
     this.stats.set(id, s);
     if (s.n >= WARMUP) {
       const off = Math.abs(x - s.mean) > Math.max(K * Math.sqrt(s.var), MIN_DELTA[series]);
-      if (off && !s.alert) this.alert(`anomaly-${id}`, `${NAME[series]} unusual`, `${what}: ${NAME[series]} ${Math.round(x)}${UNIT[series]}, usually about ${Math.round(s.mean)}${UNIT[series]}.`);
+      if (off && !s.alert && this.rearm.starts(id, now)) this.alert(`anomaly-${id}`, `${NAME[series]} unusual`, `${what}: ${NAME[series]} ${Math.round(x)}${UNIT[series]}, usually about ${Math.round(s.mean)}${UNIT[series]}.`);
+      if (!off && s.alert) this.rearm.ended(id, now);
       s.alert = off;
     }
     const a = s.n === 0 ? 1 : 1 - Math.exp(-(now - s.at) / TAU);
