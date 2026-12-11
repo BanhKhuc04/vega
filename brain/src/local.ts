@@ -239,11 +239,27 @@ export function negated(text: string): boolean {
 const CANCELS = new Set(['cancel_reminder', 'focus_stop']);
 
 /**
- * "is the light on", "đèn nào đang bật", "điều hoà có bật à": a question whether a thing is on, never an order to switch it.
- * Checked on the clause before its filler goes ("is", "có", "đang", "nào" are filler there).
+ * "is the light on", "the light is on", "đèn nào (đang) bật", "điều hoà có bật": a question whether a thing is on, never an
+ * order to switch it. Checked on the folded clause before its filler goes ("is", "có", "đang", "nào" are filler there).
+ * "bật đèn lên nào" stays an order: there "nào" comes after the verb.
  */
-const ASKS = / (?:dang|co) (?:bat|tat|mo) | (?:is|are|was|were) (?:the|it|my|all|any|everything) |^ (?:do|does|did) | (?:what|which) /;
-export const asks = (folded: string) => ASKS.test(` ${folded} `);
+const ASKS = new RegExp(
+  [
+    ' (?:dang|co) (?:bat|tat|mo) ',
+    ' nao (?:dang |co )?(?:bat|tat|mo) ',
+    ' (?:is|are|was|were) (?:the|it|my|all|any|everything) ',
+    ' (?:is|are|was|were) (?:still )?(?:turned |switched )?(?:on|off) ',
+    '^ (?:do|does|did) ',
+    ' (?:what|which) ',
+  ].join('|'),
+);
+/**
+ * A trailing "à" or "hả" asks ("đèn bật à", "điều hoà bật rồi hả"), also before "và" ("điều hoà bật à và đèn"). Read on the
+ * text as written: the polite "ạ" folds to the same "a", and "bật đèn ạ" is an order.
+ */
+const ENDS_ASKING = /\S\s+(?:à|hả)\s*$/u;
+export const asks = (folded: string, text = '') =>
+  ASKS.test(` ${folded} `) || text.normalize('NFC').toLowerCase().split(/[,;.!?\n]+|\s(?:và|and)\s/u).some((p) => ENDS_ASKING.test(p));
 
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
@@ -304,6 +320,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
     // no air conditioner: a command to switch it is noted (ac_status says there is none) instead of reaching the meaning router,
     // which read "tắt điều hoà" as a request for the list of every device; the command's other clauses still run
     if (!airs.length && acCommand(raw, roomKeys)) {
+      if (asks(raw, text)) return null; // "điều hoà đang bật và đèn": the light must not borrow a question's verb
       c.take(AC_NAMES);
       const on = c.take(ON) !== null;
       const off = c.take(OFF) !== null;
@@ -326,7 +343,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
         const on = c.take(ON) !== null;
         const up = c.take(AC_UP) !== null;
         const down = c.take(AC_DOWN) !== null;
-        if ((on && off) || (up && down) || ((on || off) && asks(raw))) return null;
+        if ((on && off) || (up && down) || ((on || off) && asks(raw, text))) return null;
         const n = c.takeRe(/ (?:len |xuong |to |o |muc )?(\d{1,2}) (?:do|c|degrees|degree) /) ?? c.takeRe(/ (?:to |len |xuong |muc )(\d{1,2}) /);
         const fan = AC_FAN.find(([, p]) => c.take(p))?.[0];
         const mode = AC_MODE.find(([, p]) => c.take(p))?.[0];
@@ -434,7 +451,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
     const all = c.take(ALL) !== null;
     const on = c.take(ON) !== null;
     const off = c.take(OFF) !== null;
-    if ((on && off) || ((on || off) && asks(raw))) return null;
+    if ((on && off) || ((on || off) && asks(raw, text))) return null;
     const devicePhrase = c.take(deviceKeys);
     // "tắt nó đi", or a bare "tắt luôn": what was just switched, if this clause names nothing else
     const recent = (opts.recent?.devices ?? []).filter((k) => switches.some((d) => d.key === k));

@@ -237,7 +237,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
       continue;
     }
     // a switch: the verb must be said and agree with the meaning, and never in a question ("đèn nào đang bật")
-    if (asks(p.s)) return null;
+    if (asks(p.s, text)) return null;
     const v = verb(p.s);
     const want = p.intent === 'on';
     if (v.on === v.off || v.on !== want) return null;

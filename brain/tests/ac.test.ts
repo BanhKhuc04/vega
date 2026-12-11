@@ -45,7 +45,7 @@ describe('air conditioner over infrared (brief 0032)', () => {
 
   it('a question whether the air conditioner is on never switches it', () => {
     const t = agent();
-    for (const text of ['điều hoà đang bật à', 'is the air con on', 'điều hoà có tắt à', 'máy lạnh nào đang bật']) {
+    for (const text of ['điều hoà đang bật à', 'is the air con on', 'điều hoà có tắt à', 'máy lạnh nào đang bật', 'điều hoà bật à', 'điều hoà bật rồi hả', 'máy lạnh nào bật', 'the air con is on']) {
       expect(JSON.stringify(route(t, text)), text).not.toContain('set_ac');
     }
     expect(route(t, 'bật điều hoà')).toEqual([{ name: 'set_ac', args: { device: 'bedroom/ac', power: true } }]);
