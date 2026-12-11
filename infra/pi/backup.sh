@@ -81,7 +81,12 @@ if [ -n "$RCONF" ] && [ -f "$RCONF" ]; then cp "$RCONF" "$TMP/infra/rclone.conf"
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 OUT="$BACKUP_DIR/vega-$(date +%Y%m%d-%H%M%S).tar.gz.age"
-tar -czf - -C "$TMP" . | age -r "$RECIPIENT" -o "$OUT.part" || fail "encryption failed"
+rm -f "$BACKUP_DIR"/vega-*.tar.gz.age.part # left by a power cut; rotation below only sees finished copies
+# a full disk stops age halfway: one cut-off .part a night would keep the disk full
+tar -czf - -C "$TMP" . | age -r "$RECIPIENT" -o "$OUT.part" || {
+  rm -f "$OUT.part"
+  fail "encryption failed"
+}
 mv "$OUT.part" "$OUT"
 BYTES="$(wc -c <"$OUT" | tr -d ' ')"
 
