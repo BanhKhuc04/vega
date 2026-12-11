@@ -279,6 +279,29 @@ describe('Console API', () => {
     ]);
   });
 
+  it('forgetting an item edited on the admin page takes its words out of the audit too; the row of the edit stays', async () => {
+    const { call, api, store } = await start();
+    const memory = new Memory(store);
+    api.memory = memory;
+    const put = (id: number, text: string) => call('/api/memory', { method: 'PUT', body: JSON.stringify({ id, text }) });
+    memory.remember('Lan thích hoa hồng, sinh nhật 3/5', 'vi');
+    memory.remember('tôi dậy lúc 6 giờ', 'vi');
+    const [lan, wake] = memory.all();
+    await put(lan!.id, 'Lan thích hoa cúc, sinh nhật 3/5');
+    await put(wake!.id, 'tôi dậy lúc 7 giờ');
+    memory.forget({ id: lan!.id }, 'vi');
+    const edits = () => store.auditLog().filter((a) => a.action === 'memory.edit').map((a) => [a.target, a.before, a.after]);
+    expect(edits()).toEqual([
+      [`#${wake!.id}`, 'tôi dậy lúc 6 giờ', 'tôi dậy lúc 7 giờ'], // another item keeps its wording
+      [`#${lan!.id}`, null, null],
+    ]);
+    store.clearMemory(); // "quên hết"
+    expect(edits()).toEqual([
+      [`#${wake!.id}`, null, null],
+      [`#${lan!.id}`, null, null],
+    ]);
+  });
+
   it('M27: photos to teach and test, kept per set and label; a label cannot leave its folder', async () => {
     const { call, api } = await start();
     expect(await (await call('/api/vision/set')).json()).toBeNull();
