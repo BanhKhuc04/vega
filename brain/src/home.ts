@@ -6,6 +6,7 @@ import type { Device, Registry } from './registry';
 import { SEEN_MS } from './store';
 import type { DeviceEventRow, Store } from './store';
 import { findRepeats } from './suggest';
+import { unknownFinger } from './esp';
 
 const HOUR = 3_600_000;
 export const HABIT_DAYS = 14;
@@ -29,7 +30,7 @@ export function eventText(e: DeviceEventRow, reg: Registry, fingers: Record<numb
   const n = name(reg.get(e.device), e.device);
   switch (e.event) {
     case 'unlock':
-      return e.by === 'finger' ? `${n} opened by ${(e.finger !== null && fingers[e.finger]) || `finger #${e.finger}`}` : e.by === 'button' ? `${n} opened from inside` : `${n} opened by VEGAS`;
+      return e.by === 'finger' ? `${n} opened by ${(e.finger !== null && fingers[e.finger]) || `${e.finger !== null && unknownFinger(e.finger) ? 'unknown ' : ''}finger #${e.finger}`}` : e.by === 'button' ? `${n} opened from inside` : `${n} opened by VEGAS`;
     case 'on':
     case 'off':
       return `${n} turned ${e.event}`;

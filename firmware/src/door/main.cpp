@@ -144,12 +144,14 @@ static void scan(uint32_t now) {
   lifted = false;
   if (finger.image2Tz() != FINGERPRINT_OK) return;  // a smudged or misplaced finger is not a failed attempt
   const uint8_t r = finger.fingerSearch();
+  // a template stored outside 1..FINGER_MAX (vendor tool, a previous owner) is not one of ours: it opens nothing
+  const bool ours = r == FINGERPRINT_OK && finger.fingerID >= 1 && finger.fingerID <= FINGER_MAX;
   char fields[64];
-  if (r == FINGERPRINT_OK && door.match(now)) {
+  if (ours && door.match(now)) {
     led(FINGERPRINT_LED_FLASHING, FINGERPRINT_LED_BLUE);
     snprintf(fields, sizeof fields, "\"event\":\"unlock\",\"by\":\"finger\",\"finger\":%u", finger.fingerID);
     net.event(fields);
-  } else if (r == FINGERPRINT_NOTFOUND) {
+  } else if (r == FINGERPRINT_NOTFOUND || (r == FINGERPRINT_OK && !ours)) {
     led(FINGERPRINT_LED_FLASHING, FINGERPRINT_LED_RED);
     Serial.printf("[door] no match (%u in a row)\n", door.tries() + 1);
     if (door.noMatch(now)) {

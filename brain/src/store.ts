@@ -445,6 +445,8 @@ export class Store {
     // the memory commands that carried its words (the "nhớ là …" that made it, older read-backs) go with it; never another
     // command that merely shares a few words ("26 độ"): device commands feed the rule suggestions
     if (row) this.db.prepare(`DELETE FROM commands WHERE (tools LIKE '%"remember%' OR tools LIKE '%"recall%' OR tools LIKE '%"memory_list%') AND (instr(text, ?) > 0 OR instr(answer, ?) > 0)`).run(row.text, row.text);
+    // an edit on the admin page audited its old and new wording: the row stays (who changed what, when), the words go
+    this.db.prepare(`UPDATE admin_audit SET before = NULL, after = NULL WHERE action = 'memory.edit' AND target = ?`).run(`#${id}`);
     return this.db.prepare('DELETE FROM memory WHERE id = ?').run(id).changes > 0;
   }
 
@@ -452,6 +454,7 @@ export class Store {
     this.db.exec('DELETE FROM memory_sent');
     // "quên hết" also drops the logged commands that taught or read back a memory, so the words do not outlive it
     this.db.exec(`DELETE FROM commands WHERE tools LIKE '%"remember%' OR tools LIKE '%"recall%' OR tools LIKE '%"memory_list%' OR tools LIKE '%"forget%'`);
+    this.db.exec(`UPDATE admin_audit SET before = NULL, after = NULL WHERE action = 'memory.edit'`);
     return Number(this.db.prepare('DELETE FROM memory').run().changes);
   }
 

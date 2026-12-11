@@ -118,7 +118,8 @@ Thẻ nhớ hỏng, mua Pi mới, hay chỉ muốn chắc backup dùng được.
 | 5 | Kiểm tra: `/status`, trang quản trị › Nhắc còn lời nhắc cũ, hỏi "lịch hôm nay" (Google không cần đăng nhập lại), trang quản trị › Hôm nay › Backup ghi "có cả bản ngoài Pi" sau lần backup kế tiếp | ~5 phút |
 
 `--restore` đặt lại `.env`, `brain.env`, `mosquitto/passwd` và cấu hình rclone (bản cũ giữ lại thành `*.before-restore`), nạp
-`brain.db` và `google-token.json` vào volume của bộ não trước khi nó chạy, rồi làm tiếp như một lần cài thường. Khoá backup cũ vẫn
+`brain.db` và `google-token.json` vào volume của bộ não trước khi nó chạy (chạy `--restore` lần nữa thì dừng bộ não trước, giữ
+`brain.db` đang dùng cùng `-wal`, `-shm` thành `brain.db.before-restore-<giờ>`), rồi làm tiếp như một lần cài thường. Khoá backup cũ vẫn
 dùng tiếp, bản sao lên Google Drive cũng chạy tiếp mà không cần `rclone config` lại. Xong thì xoá `vega-backup-key.txt` khỏi Pi.
 
 **Diễn tập (khi thẻ cũ vẫn tốt):** cài lên một thẻ hoặc SSD khác, cất thẻ cũ. Hỏng giữa chừng thì cắm lại thẻ cũ là về như trước.

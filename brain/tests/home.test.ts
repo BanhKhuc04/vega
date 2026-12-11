@@ -21,6 +21,7 @@ describe('home_state (M24)', () => {
     const { registry, fingers } = setup();
     expect(eventText(ev(1, 'entry/door', 'unlock', 'finger', 3), registry, fingers)).toBe('Entry Front door opened by Mẹ');
     expect(eventText(ev(1, 'entry/door', 'unlock', 'finger', 9), registry, fingers)).toBe('Entry Front door opened by finger #9');
+    expect(eventText(ev(1, 'entry/door', 'unlock', 'finger', 150), registry, fingers)).toBe('Entry Front door opened by unknown finger #150');
     expect(eventText(ev(1, 'entry/door', 'unlock', 'button'), registry, fingers)).toBe('Entry Front door opened from inside');
     expect(eventText(ev(1, 'livingroom/light', 'off'), registry, fingers)).toMatch(/light turned off$/);
     expect(eventText(ev(1, 'system/health', 'disk'), registry, fingers)).toBe('health alert: disk');

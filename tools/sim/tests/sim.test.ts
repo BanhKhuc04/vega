@@ -8,6 +8,9 @@ import { CO2_BY_HOUR, co2At, envAt, humidityAt, presenceAt, tempAt } from '../sr
 import { DEVICES, runSim } from '../src/simlib';
 import type { Sim } from '../src/simlib';
 import { buildPayload, parseArgs } from '../src/scene';
+import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 describe('model', () => {
   it('CO₂ follows the design curve: peak 1420 at 05:00, interpolates between hours, wraps', () => {
@@ -40,6 +43,26 @@ describe('model', () => {
     expect(lo.co2_ppm).toBeLessThan(hi.co2_ppm);
     expect(hi.co2_ppm - lo.co2_ppm).toBeLessThanOrEqual(31);
   });
+});
+
+describe('npm run scene, as a process (here from a folder with a space when the checkout has one)', () => {
+  const root = join(import.meta.dirname, '../../..');
+  const script = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts: { scene: string } }).scripts.scene.split(' ')[1]!;
+  const run = (args: string[]) =>
+    new Promise<{ code: number; out: string }>((res) => {
+      execFile(process.execPath, ['--import', 'tsx', script, ...args], { cwd: root, timeout: 20_000 }, (e, stdout, stderr) => res({ code: e ? Number(e.code ?? 1) : 0, out: stdout + stderr }));
+    });
+
+  it('a bad name is an error, exit 1; a good one is published', async () => {
+    expect(await run(['disco'])).toMatchObject({ code: 1, out: expect.stringMatching(/unknown scene/) });
+    const b = await startBroker({ port: 0, wsPort: -1 });
+    try {
+      const r = await run(['idle', '--url', `mqtt://127.0.0.1:${b.port}`]);
+      expect(r).toMatchObject({ code: 0, out: expect.stringMatching(/\[scene\] published "idle"/) });
+    } finally {
+      await b.close();
+    }
+  }, 30_000);
 });
 
 describe('scene CLI', () => {
