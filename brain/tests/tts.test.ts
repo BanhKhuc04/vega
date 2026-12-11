@@ -85,7 +85,7 @@ describe('textToSpeech', () => {
       }
       return new Response(new Uint8Array([1]), { status: 200, headers: { 'content-type': 'audio/mpeg' } });
     }) as unknown as typeof fetch;
-    const speak = textToSpeech({ config: loadConfig(env), store: new Store(':memory:'), log: () => {}, onSpent: () => {}, fetchImpl: f, now: () => t });
+    const speak = textToSpeech({ config: loadConfig(env), store: new Store(':memory:'), log: () => {}, onSpent: () => {}, fetchImpl: f, now: () => Date.UTC(2026, 11, 7, 3), mono: () => t });
     const azureCalls = () => calls.filter((u) => u.includes('microsoft.com')).length;
     for (const text of ['một', 'hai', 'ba']) expect(await speak(text, 'vi')).toMatchObject({ by: 'vega-voice' });
     expect(azureCalls()).toBe(1);
