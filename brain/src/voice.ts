@@ -161,6 +161,8 @@ export function voiceServer(d: VoiceDeps): Server {
   const speak = textToSpeech(d);
   return createServer((req, res) => {
     const [path, query] = (req.url ?? '').split('?') as [string, string | undefined];
+    // no token on these: another website open on a tailnet device must not spend the day's cloud voice or STT minutes
+    if (path.startsWith('/voice/') && req.headers['sec-fetch-site'] === 'cross-site') return json(res, 403, { error: 'cross_site' });
     if (path === '/voice/tts') {
       if (req.method !== 'GET') return json(res, 405, { error: 'method' });
       const q = new URLSearchParams(query ?? '');
