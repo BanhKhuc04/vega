@@ -149,9 +149,8 @@ describe('Rules.replace', () => {
   it('an `at` rule that already fired today does not fire again after the rules are replaced', () => {
     const reg = simRegistry();
     const set: boolean[] = [];
-    let now = new Date(2026, 11, 8, 21, 59).getTime();
+    const now = new Date(2026, 11, 8, 22, 0, 10).getTime();
     const rules = new Rules(parseRules('- name: n\n  when: { at: "22:00" }\n  then: { device: livingroom/light, on: true }\n').rules, { registry: reg, setDevice: (_r, _i, on) => set.push(on), log: () => {}, now: () => now });
-    now = new Date(2026, 11, 8, 22, 0, 10).getTime();
     rules.tick();
     rules.replace(parseRules('- name: n\n  when: { at: "22:00" }\n  then: { device: livingroom/light, on: true }\n').rules);
     rules.tick();

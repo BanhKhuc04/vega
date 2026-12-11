@@ -81,7 +81,8 @@ export class Rules {
     readonly rules: Rule[],
     private readonly d: RulesDeps,
   ) {
-    // a brain restarted inside a rule's minute may have run it already: skipping is safer than a toggle undoing itself
+    // a brain restarted inside a rule's minute may have run it already. A toggle would undo itself, so it waits for
+    // tomorrow; on/off runs again (twice is harmless, and a boot at 07:00:xx must not lose the wake-up light)
     this.tick(false);
   }
 
@@ -98,7 +99,7 @@ export class Rules {
     for (const r of this.rules) if (r.when.device === key && r.when[field] === value && (!r.when.between || inWindow(r.when.between, now))) this.run(r);
   }
 
-  /** Every 30 s: fires the `at` rules whose minute it is (`run` false: only marks them fired). */
+  /** Every 30 s: fires the `at` rules whose minute it is (`run` false: only marks the toggle rules fired, runs nothing). */
   tick(run = true): void {
     const d = new Date((this.d.now ?? Date.now)());
     const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -111,6 +112,7 @@ export class Rules {
       seen.set(base, n);
       const k = `${base} #${n}`;
       if (r.when.at !== hhmm || this.fired.get(k) === day) continue;
+      if (!run && ![r.then].flat().some((a) => a.on === 'toggle')) continue;
       this.fired.set(k, day);
       if (run) this.run(r);
     }
