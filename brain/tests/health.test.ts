@@ -54,6 +54,19 @@ describe('HealthWatch', () => {
     expect(h.alerts.map((a) => a.title)).toEqual(['vega-voice down', 'disk almost full', 'vega-voice down']);
   });
 
+  it('a different problem under the same key alerts at once: backup too old, cleared, then backup failed', () => {
+    const h = watch();
+    h.w.onBackup(h.backup());
+    h.tick(37 * 60 * MIN);
+    h.w.check();
+    h.w.onBackup(h.backup());
+    h.w.check();
+    h.tick(5 * MIN);
+    h.w.onBackup(h.backup(false));
+    h.w.check();
+    expect(h.alerts.map((a) => a.title).filter((t) => t.startsWith('backup'))).toEqual(['backup too old', 'backup failed']);
+  });
+
   it('all fine: no alert, a short /status line', () => {
     const h = watch();
     h.w.onHealth(h.services());

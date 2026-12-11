@@ -155,7 +155,7 @@ export class HealthWatch {
     const at = this.now();
     for (const p of now) {
       if (this.active.has(p.key)) continue;
-      const alert = this.rearm.starts(p.key, at);
+      const alert = this.rearm.starts(`${p.key}:${p.title}`, at); // one key covers several problems (backup: failed / too old)
       this.d.log(`[health] ${p.title}: ${p.detail}${alert ? '' : ' (back within 15 min of clearing: no new alert)'}`);
       if (!alert) continue;
       this.d.notify(
@@ -165,7 +165,7 @@ export class HealthWatch {
     }
     for (const key of this.active.keys())
       if (!now.some((p) => p.key === key)) {
-        this.rearm.ended(key, at);
+        this.rearm.ended(`${key}:${this.active.get(key)!.title}`, at);
         this.d.log(`[health] cleared: ${this.active.get(key)!.title}`);
       }
     this.active = new Map(now.map((p) => [p.key, p]));
