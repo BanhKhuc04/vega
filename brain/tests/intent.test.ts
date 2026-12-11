@@ -79,6 +79,12 @@ describe('routeIntent: never switches what was not asked', () => {
     'turn off everything besides the light',
     'turn everything off apart from the plug',
     'turn all off other than the plug',
+    // a cancel followed by "never mind" is no cancel
+    'huỷ nhắc 3, à thôi',
+    'hủy nhắc 3, à mà thôi',
+    'huỷ tập trung, à thôi',
+    'cancel reminder 3, never mind',
+    'tắt báo thức, à thôi',
   ])('negated or excepted: %s', (text) => {
     expect(routeLocal(text, reg, opts)).toBeNull();
     expect(route(text)).toBeNull();
@@ -88,6 +94,7 @@ describe('routeIntent: never switches what was not asked', () => {
     ['ngủ thôi', { name: 'run_scene', args: { name: 'sleep' } }],
     ['huỷ nhắc 3', { name: 'cancel_reminder', args: { id: 3 } }],
     ['huỷ tập trung', { name: 'focus_stop', args: {} }],
+    ['hủy nhắc 3', { name: 'cancel_reminder', args: { id: 3 } }], // the other accent placement
     ['cancel reminder 3', { name: 'cancel_reminder', args: { id: 3 } }],
     ['bật đèn', light(true)],
     ['turn off the light', light(false)],
