@@ -145,7 +145,7 @@ static void scan(uint32_t now) {
   if (finger.image2Tz() != FINGERPRINT_OK) return;  // a smudged or misplaced finger is not a failed attempt
   const uint8_t r = finger.fingerSearch();
   // a template stored outside 1..FINGER_MAX (vendor tool, a previous owner) is not one of ours: it opens nothing
-  const ours = r == FINGERPRINT_OK && finger.fingerID >= 1 && finger.fingerID <= FINGER_MAX;
+  const bool ours = r == FINGERPRINT_OK && finger.fingerID >= 1 && finger.fingerID <= FINGER_MAX;
   char fields[64];
   if (ours && door.match(now)) {
     led(FINGERPRINT_LED_FLASHING, FINGERPRINT_LED_BLUE);
