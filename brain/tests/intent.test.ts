@@ -153,6 +153,16 @@ describe('routeIntent: never switches what was not asked', () => {
     expect(routeLocal(text, reg, opts) ?? route(text)).toEqual([want]);
   });
 
+  // a list sentence the list parser missed is the LLM's, never "list the devices" (and never half done)
+  it.each(['xoá hết danh sách mua sắm', 'đừng thêm sữa vào danh sách', 'thêm sữa vào danh sách rồi bật đèn', 'add milk to the shopping list and turn on the light'])(
+    'the shopping list is not the devices: %s',
+    (text) => expect(route(text)).toBeNull(),
+  );
+
+  it.each(['danh sách thiết bị', 'list devices', 'show all devices', 'những gì đang bật', 'what is switched on'])('the devices are still listed: %s', (text) => {
+    expect(routeLocal(text, reg, opts) ?? route(text)).toEqual([{ name: 'list_devices', args: {} }]);
+  });
+
   it.each(['với cái nóng thế này mình có nên mặc áo khoác không', 'hôm qua nóng hơn hay hôm nay nóng hơn', 'tại sao phòng ngủ ẩm thế', 'ngoài ban công không khí có trong lành không'])(
     'more than today\'s value is the LLM\'s: %s',
     (text) => expect(route(text)).toBeNull(),

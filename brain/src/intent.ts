@@ -96,6 +96,10 @@ const BLOCK = new Set(
 // "âm lượng" (volume) reads close to "chất lượng (không khí)": a volume command is never a CO₂ reading
 const READ_BLOCK = ['am luong', 'volume', 'trong lanh', 'nen', 'hon', 'tai sao', 'vi sao', 'lam sao', 'hom qua', 'ngay mai', 'du bao', 'should', 'than', 'why', 'yesterday', 'tomorrow', 'forecast'];
 
+/** "xoá hết danh sách mua sắm", "thêm sữa vào danh sách": the shopping or to-do list, not the devices (the LLM has its tools). */
+const OTHER_LIST = ['danh sach', 'list', 'mua sam', 'di cho', 'viec can lam', 'shopping', 'grocery', 'todo', 'to do'];
+const DEVICE_WORDS = ['thiet bi', 'device', 'devices'];
+
 const has = (s: string, p: string) => p !== '' && ` ${s} `.includes(` ${p} `);
 const without = (s: string, phrases: readonly string[]) => phrases.reduce((t, p) => ` ${t} `.split(` ${p} `).join(' ').trim(), s);
 /** Names of things and places say which device or room, not what to do: the classifier never sees them. */
@@ -221,6 +225,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
       continue;
     }
     if (p.intent === 'list') {
+      if (OTHER_LIST.some((w) => has(p.s, w)) && !DEVICE_WORDS.some((w) => has(p.s, w))) return null;
       calls.push({ name: 'list_devices', args: {} });
       continue;
     }
