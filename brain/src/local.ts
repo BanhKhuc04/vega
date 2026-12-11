@@ -225,8 +225,26 @@ function acCommand(text: string, rooms: readonly string[]): boolean {
   return c.rest().length === 0;
 }
 
+/**
+ * "khỏi bật đèn" (no need), "tắt hết trừ ổ cắm" (except), "bật đèn đi, à thôi" (never mind), "huỷ" (cancel): anywhere in the
+ * command they turn it around, so neither offline router acts on it and the LLM reads it. Not a bare "thôi": "ngủ thôi".
+ */
+const NEGATE = ['ngoai tru', 'ma thoi', 'a thoi', 'khoi', 'tru', 'huy', 'nham', 'no need', 'never mind', 'nevermind', 'cancel', 'except', 'excluding', 'besides', 'apart from', 'other than'];
+/** Folded text with a negation; "but" only where it means except ("everything off but the plug"). */
+export function negated(text: string): boolean {
+  const f = ` ${fold(text)} `.replace(/ khoi dong /g, ' '); // "khởi động" (start) folds like "khỏi"
+  return NEGATE.some((w) => f.includes(` ${w} `)) || / (?:all|everything) (?:.* )?but /.test(f);
+}
+/** What "huỷ" or "cancel" asks for, so these still route: "huỷ nhắc 3", "huỷ tập trung". */
+const CANCELS = new Set(['cancel_reminder', 'focus_stop']);
+
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
+  const calls = route(text, reg, opts);
+  return calls && negated(text) && calls.some((c) => !CANCELS.has(c.name)) ? null : calls;
+}
+
+function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
   const switches = reg.switches();
   // phrase → device keys (switches); phrase → room (room names, ids, aliases of non-switch devices)
   const devicePhrases = new Map<string, string[]>();

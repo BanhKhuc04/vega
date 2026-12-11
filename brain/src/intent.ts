@@ -1,5 +1,5 @@
 import { fold } from './text';
-import { FILLERS, FILLER_PHRASES, IT, SPLIT } from './local';
+import { FILLERS, FILLER_PHRASES, IT, SPLIT, negated } from './local';
 import type { LocalOptions } from './local';
 import type { Metric, Registry } from './registry';
 import type { SceneName, ToolCall } from './tools';
@@ -191,7 +191,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
       const parts = seg.split(SPLIT).map((p) => p.trim()).filter(Boolean);
       return parts.map((s) => ({ s, alone: parts.length === 1, ...classify(s, [...devices.keys(), ...rooms.keys()]) }));
     });
-  if (pieces.length === 0) return null;
+  if (pieces.length === 0 || negated(text)) return null;
 
   const verb = (s: string) => {
     const t = without(s, ['bat dau', ...ALL]); // "bắt đầu" is not "bật", "tất cả" is not "tắt"

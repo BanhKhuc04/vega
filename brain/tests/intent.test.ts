@@ -57,6 +57,46 @@ describe('routeIntent: never switches what was not asked', () => {
     expect(route(text)).toBeNull();
   });
 
+  // "no need to", "except", "never mind" turn the command around: neither offline router may switch anything
+  it.each([
+    'khỏi bật đèn',
+    'thôi khỏi tắt đèn',
+    'khỏi tắt đèn phòng khách',
+    'bật đèn đi, à mà thôi',
+    'tắt hết đèn trừ phòng khách',
+    'tắt hết trừ ổ cắm bếp',
+    'tắt hết ngoại trừ ổ cắm bếp',
+    'turn everything off except the plug',
+    'bật đèn đi, à thôi', // "à", "thôi" are filler words: the local router used to act on it
+    'bật đèn, à huỷ',
+    'tắt nhầm đèn rồi',
+    'turn everything off but the plug',
+    'switch all off but the plug',
+    'turn on the light, never mind',
+    'no need to turn on the light',
+    'turn on the light, cancel that',
+    'turn everything off excluding the plug',
+    'turn off everything besides the light',
+    'turn everything off apart from the plug',
+    'turn all off other than the plug',
+  ])('negated or excepted: %s', (text) => {
+    expect(routeLocal(text, reg, opts)).toBeNull();
+    expect(route(text)).toBeNull();
+  });
+
+  it.each([
+    ['ngủ thôi', { name: 'run_scene', args: { name: 'sleep' } }],
+    ['huỷ nhắc 3', { name: 'cancel_reminder', args: { id: 3 } }],
+    ['huỷ tập trung', { name: 'focus_stop', args: {} }],
+    ['cancel reminder 3', { name: 'cancel_reminder', args: { id: 3 } }],
+    ['bật đèn', light(true)],
+    ['turn off the light', light(false)],
+    ['tắt đèn và tắt ổ cắm', light(false)],
+    ['khởi động zalo trên máy tính', { name: 'open', args: { app: 'zalo' } }],
+  ])('an ordinary command still routes: %s', (text, first) => {
+    expect((routeLocal(text, reg, opts) ?? route(text))?.[0]).toEqual(first);
+  });
+
   it.each(['với cái nóng thế này mình có nên mặc áo khoác không', 'hôm qua nóng hơn hay hôm nay nóng hơn', 'tại sao phòng ngủ ẩm thế', 'ngoài ban công không khí có trong lành không'])(
     'more than today\'s value is the LLM\'s: %s',
     (text) => expect(route(text)).toBeNull(),
