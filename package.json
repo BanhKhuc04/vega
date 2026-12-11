@@ -25,7 +25,7 @@
     "test:e2e": "npm run test:e2e -w dashboard",
     "size": "node scripts/check-size.mjs",
     "sim": "tsx tools/sim/src/sim.ts",
-    "scene": "tsx tools/sim/src/scene.ts",
+    "scene": "tsx tools/sim/src/scene-cli.ts",
     "broker": "tsx tools/sim/src/broker-cli.ts",
     "brain": "tsx brain/src/main.ts",
     "bench": "tsx brain/bench/bench.ts",
