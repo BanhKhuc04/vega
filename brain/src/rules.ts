@@ -80,7 +80,10 @@ export class Rules {
   constructor(
     readonly rules: Rule[],
     private readonly d: RulesDeps,
-  ) {}
+  ) {
+    // a brain restarted inside a rule's minute may have run it already: skipping is safer than a toggle undoing itself
+    this.tick(false);
+  }
 
   /** A device field as it is now. Fires the rules waiting for it when it changed (`action`: on every press). */
   feed(key: string, field: Trigger, value: string | boolean): void {
@@ -95,8 +98,8 @@ export class Rules {
     for (const r of this.rules) if (r.when.device === key && r.when[field] === value && (!r.when.between || inWindow(r.when.between, now))) this.run(r);
   }
 
-  /** Every 30 s: fires the `at` rules whose minute it is. */
-  tick(): void {
+  /** Every 30 s: fires the `at` rules whose minute it is (`run` false: only marks them fired). */
+  tick(run = true): void {
     const d = new Date((this.d.now ?? Date.now)());
     const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     const day = d.toDateString();
@@ -109,7 +112,7 @@ export class Rules {
       const k = `${base} #${n}`;
       if (r.when.at !== hhmm || this.fired.get(k) === day) continue;
       this.fired.set(k, day);
-      this.run(r);
+      if (run) this.run(r);
     }
   }
 

@@ -172,12 +172,13 @@ describe('rules at a time of day (M16)', () => {
   it('two "at" rules with the same name and time both fire, once, also after the rules are saved again', () => {
     const reg = simRegistry({});
     const sets: string[] = [];
-    const clock = { now: at(28, 7, 0) + 10_000 };
+    const clock = { now: at(28, 6, 59) };
     const text = `
 - { name: Sáng, when: { at: "07:00" }, then: { device: livingroom/light, on: true } }
 - { name: Sáng, when: { at: "07:00" }, then: { device: livingroom/light, on: false } }
 `;
     const r = new Rules(parseRules(text).rules, { registry: reg, setDevice: (room, id, on) => sets.push(`${room}/${id} ${on}`), log: () => {}, now: () => clock.now });
+    clock.now = at(28, 7, 0) + 10_000;
     r.tick();
     expect(sets).toEqual(['livingroom/light true', 'livingroom/light false']);
     r.replace(parseRules(text).rules);
@@ -221,6 +222,25 @@ describe('rules at a time of day (M16)', () => {
     clock.now = at(29, 7, 0);
     r.tick();
     expect(sets).toEqual(['livingroom/light false']);
+  });
+
+  it("a brain restarted inside a rule's minute does not run it again: a toggle would undo itself", () => {
+    const reg = simRegistry({});
+    const calls: boolean[] = [];
+    const { rules } = parseRules('- { name: flip, when: { at: "07:00" }, then: { device: livingroom/light, on: toggle } }');
+    const clock = { now: at(28, 6, 59) };
+    const deps = { registry: reg, setDevice: (room: string, id: string, on: boolean) => { calls.push(on); reg.apply(deviceTopic(room, id, 'state'), JSON.stringify({ v: 1, on })); }, log: () => {}, now: () => clock.now };
+    const first = new Rules(rules, deps); // started before 07:00
+    clock.now = at(28, 7) + 5_000;
+    first.tick();
+    expect(calls).toHaveLength(1);
+    clock.now = at(28, 7) + 40_000;
+    const restarted = new Rules(rules, deps); // vega-brain restarted (admin, ops.sh, a crash) inside the same minute
+    restarted.tick();
+    expect(calls).toHaveLength(1);
+    clock.now = at(29, 7) + 5_000;
+    restarted.tick(); // the next day as usual
+    expect(calls).toHaveLength(2);
   });
 });
 
