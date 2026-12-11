@@ -23,6 +23,12 @@ const ABS = new RegExp(
 );
 const DAY = new RegExp(String.raw`(?:^|\s)(ngày mai|ngay mai|tomorrow|hôm nay|hom nay|today|(?:${PERIOD.slice(1, -1)})\s+(?:mai|nay))${END}`, 'i');
 
+/** Day words this parser cannot place ("thứ hai", "ngày 25", "ngày kia", "7 giờ kém 15", "next week"): the LLM handles those. */
+const UNPLACED = new RegExp(
+  String.raw`(?:^|\s)(?:thứ\s*(?:hai|ba|tư|năm|sáu|bảy|[2-7])|thu\s*(?:hai|ba|tu|nam|sau|bay|[2-7])|chủ nhật|chu nhat|cn|ngày\s*(?:\d+|kia|mốt)|ngay\s*(?:\d+|kia|mot)|tuần|tuan|tháng|(?:kém|kem)\s+\d+|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|week|month)${END}`,
+  'i',
+);
+
 const MAX_AHEAD_MS = 366 * 86_400_000;
 
 /** 12-hour clock + period of the day → 24-hour hour, or null if impossible ("13 giờ sáng"). */
@@ -62,6 +68,7 @@ export function parseReminder(input: string, now: number, prefix = PREFIX, fallb
     if (!/ngày|ngay|hôm|hom|tomorrow|today/.test(p)) period = p;
     cut(dm);
   }
+  if (UNPLACED.test(rest)) return null;
 
   let at: number | null = null;
   const rm = REL.exec(rest.toLowerCase());
@@ -93,7 +100,7 @@ export function parseReminder(input: string, now: number, prefix = PREFIX, fallb
       if (at === null && !explicitDay) {
         const next = new Date(day);
         next.setDate(next.getDate() + 1);
-        at = on(next, hoursToTry[0]!);
+        at = on(next, hoursToTry.at(-1)!); // "3 giờ" said at 16:30 is 15:00 tomorrow, as it was 15:00 at 14:00, not 03:00
       }
       cut(am);
       break;
