@@ -22,7 +22,9 @@ describe('parseMessage: valid input', () => {
     expect(p('vega/bedroom/ac/event', { v: 1, event: 'learned', protocol: 'DAIKIN312' })).toMatchObject({ event: 'learned', protocol: 'DAIKIN312' });
     expect(p('vega/bedroom/ac/state', { v: 1, power: true, mode: 'cool', target_c: 26, fan_speed: 'low' })).toEqual({ type: 'state', room: 'bedroom', deviceId: 'ac', power: true, mode: 'cool', targetC: 26, fanSpeed: 'low', ts: NOW });
     expect(p('vega/bedroom/ac/meta', { v: 1, kind: 'esp32', oneway: true, ac_protocol: 'DAIKIN' })).toMatchObject({ oneway: true, acProtocol: 'DAIKIN' });
-    expect(p('vega/entry/door/event', { v: 1, event: 'unlock', finger: 128 })).toBeNull();
+    // v22: a slot VEGAS never enrols still opened the door (older firmware): kept, not dropped
+    for (const finger of [0, 128, 150, 999]) expect(p('vega/entry/door/event', { v: 1, event: 'unlock', by: 'finger', finger })).toMatchObject({ type: 'deviceEvent', finger });
+    expect(p('vega/entry/door/event', { v: 1, event: 'unlock', finger: 65536 })).toBeNull();
     expect(p('vega/entry/door/set', { v: 1, unlock: true })).toBeNull(); // device-bound
   });
   it("diag (v21, brief 0036): an ESP board's firmware, Wi-Fi signal and uptime; out-of-range values dropped", () => {

@@ -61,6 +61,15 @@ export class Presence {
     if (now - this.awaySince >= AWAY_AFTER) this.set(false);
   }
 
+  /**
+   * At start, the state this brain published before it restarted (retained `vega/system/presence`), so a crash, deploy or
+   * power cut while the owner is away does not turn the door alarm guard off for 10 minutes (finding 48). Only while
+   * nothing is known yet: the sources still decide from the next check on.
+   */
+  restore(home: boolean): void {
+    if (this.home === null) this.set(home);
+  }
+
   /** Re-sends the current state (after the broker reconnects). */
   republish(): void {
     if (this.home !== null) this.d.publish(this.home);

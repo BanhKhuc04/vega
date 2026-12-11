@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_OPEN_RESULT, SYSTEM_PI, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
+import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_OPEN_RESULT, SYSTEM_PI, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
 import { Agent, withAliases } from './agent';
 import { chat as httpChat } from './llm';
 import { Lessons } from './lessons';
@@ -311,6 +311,11 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (topic === SYSTEM_HEALTH) return void health?.onHealth(payload.toString());
     if (topic === SYSTEM_BACKUP) return void health?.onBackup(payload.toString());
     if (topic === SYSTEM_WATCH) return void health?.onWatch(payload.toString());
+    if (topic === SYSTEM_PRESENCE) {
+      // only the retained one from before a restart: a live one is this brain's own publish coming back
+      const u = packet.retain ? parseMessage(topic, payload.toString()) : null;
+      return void (u?.type === 'presence' && presence.restore(u.home));
+    }
     if (topic.startsWith('owntracks/')) return locator.onMessage(topic, payload.toString());
     if (topic.endsWith('/event')) {
       // a door unlocked, a tank ran dry (brief 0025): kept in the registry, said aloud, and on the phone while away

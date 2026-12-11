@@ -103,8 +103,14 @@ export const HOLD_MAX_H = 24;
  * for `hold_h` hours, 0 ends the pause (v14, M20: rain is coming). Asking for water still works during a pause.
  */
 export const plantSet = z.union([z.object({ v, water_s: z.number().int().min(0).max(WATER_MAX_S) }), z.object({ v, hold_h: z.number().int().min(0).max(HOLD_MAX_H) })]);
-/** Fingerprint template ids that fit every AS608/R307/R503 sensor. */
-const fingerId = z.number().int().min(1).max(127);
+/** Highest fingerprint template id VEGAS enrols: ids 1..127 fit every AS608/R307/R503 sensor. */
+export const FINGER_MAX = 127;
+const fingerId = z.number().int().min(1).max(FINGER_MAX);
+/**
+ * v22: any slot a sensor can hold (0..65535), in a device `event`. A finger stored outside 1..FINGER_MAX by another tool
+ * still matches on a board flashed before v22 and opens the door; the brain keeps that unlock as an unknown finger.
+ */
+const sensorSlot = z.number().int().min(0).max(65535);
 /**
  * `vega/<room>/<device_id>/set` of the fingerprint door lock (v13), one action per message. Only the brain may send it
  * (ACL), `unlock` only after the owner confirmed; `enroll` / `delete` only run once the button inside is pressed.
@@ -136,7 +142,7 @@ export const deviceEvent = z.object({
   ts,
   event: z.enum(DEVICE_EVENTS),
   by: z.enum(['finger', 'button', 'remote']).optional(),
-  finger: fingerId.optional(),
+  finger: sensorSlot.optional(),
   tries: z.number().int().min(1).max(100).optional(),
   /** v18: `learned`: the remote's protocol; `learn_failed`: why. */
   protocol: acProtocol.optional(),

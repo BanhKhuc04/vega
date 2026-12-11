@@ -3,6 +3,7 @@
  * Watering runs at once (the device caps it); unlocking is held for the owner's confirmation, whatever risk the device
  * declares; enrolling a finger only arms the device, which waits for the button inside.
  */
+import { FINGER_MAX } from '@vega/contract';
 import type { Update } from '@vega/contract';
 import { L } from './assistant';
 import type { Lang } from './assistant';
@@ -21,6 +22,8 @@ export const PENDING = { pending: true } as const;
 
 const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 const fingerName = (id: number, names: Record<number, string>, lang: Lang) => names[id] ?? L(lang, `vân tay số ${id}`, `finger #${id}`);
+/** A slot VEGAS never enrols: put there by another tool, it still opened the door on firmware from before v22. */
+export const unknownFinger = (id: number) => id < 1 || id > FINGER_MAX;
 
 function plantText(d: Device, lang: Lang): string {
   const parts = [
@@ -100,6 +103,8 @@ export function eventNotice(u: Extract<Update, { type: 'deviceEvent' }>, reg: Re
       if (guard && u.by === 'button')
         return alert('door-alarm', 'opened from inside', L(lang, `${name}: cửa được mở từ bên trong lúc ${at}, khi không ai ở nhà.`, `${name}: opened from inside at ${at} while nobody is home.`));
       if (u.by !== 'finger' || u.finger === null) return null;
+      if (unknownFinger(u.finger))
+        return alert(guard ? 'door-alarm' : 'door', 'unknown fingerprint', L(lang, `${name}: một vân tay lạ (ô số ${u.finger}, VEGAS không đăng ký ô này) mở cửa lúc ${at}. Xoá ô này khỏi cảm biến và nạp lại firmware cửa.`, `${name}: an unknown fingerprint (slot ${u.finger}, which VEGAS never enrols) opened the door at ${at}. Delete it from the sensor and reflash the door firmware.`));
       const who = fingerName(u.finger, names, lang);
       return ok(who, L(lang, `vân tay · ${at}`, `fingerprint · ${at}`), L(lang, `${name}: ${who} mở cửa lúc ${at}.`, `${name}: ${who} opened the door at ${at}.`));
     }
