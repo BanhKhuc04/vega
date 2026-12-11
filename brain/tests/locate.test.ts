@@ -108,12 +108,16 @@ describe('"đây là nhà"', () => {
     expect(t.l.setHomeHere('en').text).toMatch(/^No fresh position/);
   });
 
-  it('in the agent: a local command, no AI call', async () => {
+  it('in the agent: a local command, no AI call, saved only after the owner confirms (finding 62)', async () => {
     const t = locator();
     t.l.onMessage('owntracks/vega/phone', fix(21.05, 105.86, Date.now()));
     const a = makeAgent({ deps: { locator: t.l } });
-    await a.agent.handle({ id: 'h1', text: 'đây là nhà', origin: 'owner' });
+    const out = await a.agent.handle({ id: 'h1', text: 'đây là nhà', origin: 'owner' });
     expect(a.llm.calls).toBe(0);
-    expect(a.results[0]!.text).toMatch(/^Đã lưu đây là nhà/);
+    expect(out).toMatchObject({ path: 'confirm', answer: expect.stringContaining('lưu vị trí hiện tại của điện thoại làm nhà') });
+    expect(t.store.savedHome()).toBeNull();
+    const yes = await a.agent.handle({ id: 'h2', text: 'có', origin: 'owner' });
+    expect(yes.answer).toMatch(/^Đã lưu đây là nhà/);
+    expect(t.store.savedHome()).not.toBeNull();
   });
 });
