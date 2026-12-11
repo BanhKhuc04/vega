@@ -84,6 +84,8 @@ const CONTEXT_READ_SCORE = 0.8;
 const ON = ['turn on', 'switch on', 'sang len', 'bat', 'mo', 'on']; // "cho đèn sáng lên"; "sáng quá" is only a remark
 const OFF = ['turn off', 'switch off', 'tat', 'ngat', 'off'];
 const ALL = ['tat ca', 'moi thu', 'everything', 'het', 'all'];
+/** Leaving a scene ("tắt chế độ ngủ", "huỷ chế độ tập trung"): never start it here. */
+const STOP = ['ket thuc', 'tat', 'huy', 'thoat', 'bo', 'ngung', 'stop', 'cancel', 'end', 'exit', 'off', 'turn off', 'quit', 'pause', 'disable', 'deactivate', 'leave', 'finish', 'done'];
 /** Words that change what a switch command means: never act on them here. */
 const BLOCK = new Set(
   'khong dung chua chang neu khi sau luc truoc gio phut giay tieng mai dont not never if when after before until at minute minutes hour hours tomorrow tonight is are was were did does'.split(' '),
@@ -184,6 +186,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
 
   // a comma-separated piece may be context ("trời tối rồi, bật đèn lên"); pieces joined by "và", "rồi" are all requests
   const pieces = text
+    .replace(/n['’]t(?=\s|$)/gi, 'nt') // "don't" folds to "don t", which would hide the "dont" in BLOCK
     .split(/[,;.!?\n]+/)
     .map(fold)
     .filter(Boolean)
@@ -227,6 +230,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     const rest = m ? ` ${p.s} `.replace(m[0], ' ') : p.s;
     if (/\d/.test(rest) || without(rest, ['bay gio', 'co2']).split(' ').some((w) => BLOCK.has(w))) return null;
     if (p.intent === 'sleep' || p.intent === 'focus') {
+      if (STOP.some((w) => has(p.s, w))) return null;
       const minutes = m ? Number(m[1]) * (/^(tieng|gio|hours|hour|h)$/.test(m[2]!) ? 60 : 1) : undefined;
       if (minutes !== undefined && (minutes < 1 || minutes > 180)) return null;
       calls.push({ name: 'run_scene', args: { name: p.intent, ...(minutes && { minutes }) } });

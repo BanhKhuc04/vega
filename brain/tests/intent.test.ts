@@ -123,6 +123,17 @@ describe('routeIntent: never switches what was not asked', () => {
     expect(routeIntent('tắt ổ cắm phòng ngủ giúp mình nha', r, opts)).toEqual([{ name: 'set_device', args: { device: 'bedroom/plug', on: false } }]);
   });
 
+  it('leaving a scene never starts it: "tắt chế độ ngủ" is not "go to sleep"', () => {
+    for (const t of ['tắt chế độ ngủ', 'huỷ chế độ ngủ', 'thoát chế độ ngủ', 'bỏ chế độ ngủ', 'tắt chế độ học', 'tắt chế độ tập trung', 'huỷ chế độ tập trung', 'turn off sleep mode', 'cancel focus mode', 'ngừng tập trung', 'ngưng chế độ tập trung', 'disable sleep mode', 'pause focus mode', 'leave focus mode', 'done focusing']) {
+      expect(route(t)).toBeNull();
+    }
+    expect(route('chuẩn bị đi ngủ thôi')).toEqual([{ name: 'run_scene', args: { name: 'sleep' } }]);
+  });
+
+  it('"don\'t" with either apostrophe is a negation', () => {
+    for (const t of ["don't turn on the light", 'don’t turn on the light', "please don't switch off the plug in the kitchen"]) expect(route(t)).toBeNull();
+  });
+
   it('"nó" is the device just talked about', () => {
     expect(routeIntent('ừ tắt nó giùm luôn đi', reg, { ...opts, recent: { devices: ['livingroom/light'], room: null } })).toEqual([light(false)]);
   });
