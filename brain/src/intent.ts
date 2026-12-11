@@ -1,5 +1,5 @@
 import { fold } from './text';
-import { FILLERS, FILLER_PHRASES, IT, SPLIT, negated } from './local';
+import { FILLERS, FILLER_PHRASES, IT, SPLIT, asks, negated } from './local';
 import type { LocalOptions } from './local';
 import type { Metric, Registry } from './registry';
 import type { SceneName, ToolCall } from './tools';
@@ -236,7 +236,8 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
       calls.push({ name: 'run_scene', args: { name: p.intent, ...(minutes && { minutes }) } });
       continue;
     }
-    // a switch: the verb must be said and agree with the meaning
+    // a switch: the verb must be said and agree with the meaning, and never in a question ("đèn nào đang bật")
+    if (asks(p.s, text)) return null;
     const v = verb(p.s);
     const want = p.intent === 'on';
     if (v.on === v.off || v.on !== want) return null;

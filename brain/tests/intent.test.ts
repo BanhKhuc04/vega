@@ -97,6 +97,55 @@ describe('routeIntent: never switches what was not asked', () => {
     expect((routeLocal(text, reg, opts) ?? route(text))?.[0]).toEqual(first);
   });
 
+  // a question about a switch reads its state or goes to the LLM: neither offline router may switch on it
+  it.each([
+    'is the light on',
+    'is the light off',
+    'is the plug on?',
+    'vega, is the light on',
+    'is the light on and the plug off',
+    'đèn nào đang bật',
+    'đèn đang bật à',
+    'đèn có tắt à',
+    'đèn có bật không',
+    'does the light turn on',
+    'which light is on',
+    // a trailing "à"/"hả", read on the text as written
+    'đèn bật à',
+    'đèn bật rồi à',
+    'đèn vẫn bật à',
+    'ổ cắm bếp bật à',
+    'đèn tắt hả',
+    'đèn bật à?',
+    // "nào" before the verb, "is on" after the device
+    'đèn nào bật',
+    'the light is on',
+    'light is on',
+    'the plug is off?',
+    // no air conditioner here: the light must not borrow the verb of a question about one
+    'điều hoà đang bật và đèn',
+    'điều hoà có bật và đèn',
+    'điều hoà nào bật và đèn',
+    'điều hoà bật à và đèn',
+    'is the ac on and the light',
+  ])('a question never switches: %s', (text) => {
+    expect(JSON.stringify(routeLocal(text, reg, opts))).not.toContain('set_device');
+    expect(JSON.stringify(route(text))).not.toContain('set_device');
+  });
+
+  it.each([
+    ['bật đèn lên nào', light(true)], // "nào" here only softens the order
+    ['tắt đèn nào', light(false)],
+    ['bật đèn ạ', light(true)], // the polite "ạ" folds like "à" but is no question
+    ['à, bật đèn', light(true)],
+    ['turn the light on, it is dark', light(true)],
+    ['turn the light on', light(true)],
+    ['bật đèn', light(true)],
+    ['tắt ổ cắm bếp', plug(false)],
+  ])('an order still switches: %s', (text, want) => {
+    expect(routeLocal(text, reg, opts) ?? route(text)).toEqual([want]);
+  });
+
   it.each(['với cái nóng thế này mình có nên mặc áo khoác không', 'hôm qua nóng hơn hay hôm nay nóng hơn', 'tại sao phòng ngủ ẩm thế', 'ngoài ban công không khí có trong lành không'])(
     'more than today\'s value is the LLM\'s: %s',
     (text) => expect(route(text)).toBeNull(),
