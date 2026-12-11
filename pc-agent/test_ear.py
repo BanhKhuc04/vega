@@ -209,6 +209,16 @@ class EventsTest(unittest.TestCase):
         self.feed({})
         self.assertEqual(len(self.feed(alarm, 3)), 1)
 
+    def test_an_alarm_that_never_stops_alerts_every_cooldown(self):
+        fired = self.feed({"Fire alarm": 0.9}, 600)  # 10 minutes, one window a second
+        self.assertEqual(len(fired), 5)  # at 2 s, then every 120 s
+
+    def test_a_beep_inside_the_cooldown_does_not_hide_the_real_alarm(self):
+        alarm = {"Fire alarm": 0.9}
+        self.assertEqual(len(self.feed(alarm, 5)), 1)  # a test press
+        self.feed({}, 55)
+        self.assertEqual(len(self.feed(alarm, 340)), 3)  # rings for good from 60 s: reported at 122 s, 242 s, 362 s
+
     def test_every_watched_label_maps_to_a_known_event(self):
         self.assertEqual(set(ear.LABELS.values()), set(ear.NEED))
         self.assertEqual(set(ear.NEED), {"smoke_alarm", "doorbell", "knock", "glass_break", "water_running", "car_horn"})  # contract SOUND_EVENTS

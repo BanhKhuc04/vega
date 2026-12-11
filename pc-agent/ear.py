@@ -184,8 +184,8 @@ COOLDOWN_S = 120  # an alarm that keeps ringing is one Alert every 2 minutes, no
 
 
 class Events:
-    """Turns per-window scores into events: one counts once its score stays >= MIN_SCORE for NEED windows in a row, once
-    per run, and again only after COOLDOWN_S."""
+    """Turns per-window scores into events: one counts once its score stays >= MIN_SCORE for NEED windows in a row, and
+    while it goes on, again every COOLDOWN_S. A short sound inside the cooldown only delays the next count."""
 
     def __init__(self, min_score=MIN_SCORE, cooldown_s=COOLDOWN_S, clock=time.monotonic):
         self.min, self.cooldown, self.clock = min_score, cooldown_s, clock
@@ -201,7 +201,7 @@ class Events:
         out, now = [], self.clock()
         for e, p in best.items():
             self.run[e] = self.run[e] + 1 if p >= self.min else 0
-            if self.run[e] == NEED[e] and now - self.last.get(e, -math.inf) >= self.cooldown:
+            if self.run[e] >= NEED[e] and now - self.last.get(e, -math.inf) >= self.cooldown:
                 self.last[e] = now
                 out.append((e, p))
         return out
