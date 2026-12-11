@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { routeIntent } from '../src/intent';
 import { routeLocal } from '../src/local';
 import { simRegistry } from '../bench/registry';
+import { makeAgent } from './harness';
 
 const reg = simRegistry();
 const opts = { defaultRoom: 'bedroom' };
@@ -60,6 +61,15 @@ describe('routeIntent: never switches what was not asked', () => {
     'more than today\'s value is the LLM\'s: %s',
     (text) => expect(route(text)).toBeNull(),
   );
+
+  it.each(['âm lượng 50', 'âm lượng', 'chỉnh âm lượng xuống 20', 'volume 50'])('volume is not air quality: %s', (text) => {
+    expect(route(text)).toBeNull();
+  });
+
+  it('an owner who says "âm lượng 50" does not get the bedroom CO₂ back', async () => {
+    const out = await makeAgent().agent.handle({ id: 'v1', text: 'âm lượng 50', origin: 'owner' });
+    expect(out.answer).not.toContain('CO₂');
+  });
 
   it('feeling sleepy is not "go to sleep"', () => {
     expect(route('buồn ngủ quá')).toBeNull();
