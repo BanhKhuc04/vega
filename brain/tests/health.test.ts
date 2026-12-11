@@ -112,6 +112,19 @@ describe('HealthWatch', () => {
     expect(none.w.problems().map((p) => p.title)).toEqual(['no backup']);
   });
 
+  it('an offsite copy that fails is an Alert; no remote configured is not', () => {
+    const h = watch();
+    h.w.onHealth(h.services());
+    h.w.onBackup(JSON.stringify({ v: 1, ts: new Date(h.now()).toISOString(), ok: true, offsite: false, bytes: 1234 }));
+    h.w.check();
+    expect(h.alerts).toEqual([]); // no RCLONE_REMOTE: nothing to report
+    h.w.onBackup(JSON.stringify({ v: 1, ts: new Date(h.now()).toISOString(), ok: true, offsite: false, bytes: 1234, error: 'offsite copy failed: rclone missing, its token expired or the remote is full' }));
+    h.w.check();
+    expect(h.alerts.map((a) => a.title)).toEqual(['offsite backup failing']);
+    h.w.check();
+    expect(h.alerts).toHaveLength(1); // once, not every check
+  });
+
   it('ignores payloads outside the contract', () => {
     const h = watch();
     expect(h.w.onHealth('{"v":1,"services":"x"}')).toBe(false);
