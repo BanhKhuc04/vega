@@ -46,6 +46,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y age
           bash infra/pi/tests/backup-roundtrip.sh
+          bash infra/pi/tests/restore-test.sh
           for f in infra/pi/setup.sh infra/pi/health.sh infra/pi/backup.sh infra/pi/ops.sh; do bash -n "$f"; done
       - name: Provider bench (mock only, no API keys in CI)
         run: npm run bench -- --provider mock
@@ -189,7 +190,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash -n infra/pi/setup.sh dashboard/docker/40-vega-config.sh
-      - run: shellcheck -x infra/pi/setup.sh infra/pi/backup.sh infra/pi/health.sh infra/pi/ops.sh infra/pi/tests/ops-test.sh infra/pi/tests/kiosk-test.sh infra/pi/mini-screen/kiosk-mini.sh dashboard/docker/40-vega-config.sh infra/pi3/setup.sh infra/pi3/vega-watch.sh infra/pi3/tests/watch-test.sh infra/pi3/vega-ble.sh infra/pi3/tests/ble-test.sh infra/pi3/tests/mqtt-real-test.sh infra/pi3/tests/rsyslog-real-test.sh infra/acceptance.sh infra/tests/acceptance-test.sh infra/tests/health-test.sh infra/tests/mqtt-pass-argv-test.sh firmware/flash-ota.sh
+      - run: shellcheck -x infra/pi/setup.sh infra/pi/backup.sh infra/pi/health.sh infra/pi/ops.sh infra/pi/tests/ops-test.sh infra/pi/tests/kiosk-test.sh infra/pi/tests/restore-test.sh infra/pi/mini-screen/kiosk-mini.sh dashboard/docker/40-vega-config.sh infra/pi3/setup.sh infra/pi3/vega-watch.sh infra/pi3/tests/watch-test.sh infra/pi3/vega-ble.sh infra/pi3/tests/ble-test.sh infra/pi3/tests/mqtt-real-test.sh infra/pi3/tests/rsyslog-real-test.sh infra/acceptance.sh infra/tests/acceptance-test.sh infra/tests/health-test.sh infra/tests/mqtt-pass-argv-test.sh firmware/flash-ota.sh
       - name: Mini screen overlay and knob service compile
         run: |
           sudo apt-get update -qq

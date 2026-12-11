@@ -254,6 +254,13 @@ step_restore_db() {
   local f
   "${COMPOSE[@]}" build vega-brain
   "${COMPOSE[@]}" create vega-brain
+  if [ -f "$RESTORED/brain.db" ]; then
+    # a second --restore finds the brain running from the first: copied under it, its old -wal would be read over the
+    # restored file (SQLite does not check that a WAL belongs to it). Stop it, keep the current db, drop the WAL.
+    "${COMPOSE[@]}" stop vega-brain
+    "${COMPOSE[@]}" run --rm --no-deps --entrypoint sh vega-brain -c \
+      'cd /data && if [ -f brain.db ]; then mv brain.db brain.db.before-restore; fi; rm -f brain.db-wal brain.db-shm'
+  fi
   for f in brain.db google-token.json; do
     [ -f "$RESTORED/$f" ] || continue
     chown 1000:1000 "$RESTORED/$f" # the brain runs as node (uid 1000)
