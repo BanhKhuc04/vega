@@ -261,19 +261,33 @@ def make_analyze(model_path, embed_model=None, set_dir=None, threshold=0.6):
     return analyze, matcher
 
 
+_learn_lock = threading.Lock()
+_learn = {"running": False, "again": False}
+
+
 def relearn(matcher):
-    """Read the teach photos again in a thread, unless that is already running. False when it was."""
-    if matcher.status()["learning"]:
-        return False
+    """Read the teach photos again in a thread. While a pass runs, one more is queued after it, since a photo saved or
+    deleted meanwhile may have been listed too early. False when it was queued rather than started."""
+    with _learn_lock:
+        if _learn["running"]:
+            _learn["again"] = True
+            return False
+        _learn["running"] = True
 
     def run():
-        try:
-            t = time.monotonic()
-            info = matcher.learn()
-            names = ", ".join("%s (%d/%d)" % (o["label"], o["used"], o["photos"]) for o in info) or "none"
-            log(f"taught objects: {names} in {time.monotonic() - t:.1f} s")
-        except Exception as e:  # noqa: BLE001 - a broken photo must never kill the service
-            log(f"learning failed: {e}")
+        while True:
+            try:
+                t = time.monotonic()
+                info = matcher.learn()
+                names = ", ".join("%s (%d/%d)" % (o["label"], o["used"], o["photos"]) for o in info) or "none"
+                log(f"taught objects: {names} in {time.monotonic() - t:.1f} s")
+            except Exception as e:  # noqa: BLE001 - a broken photo must never kill the service
+                log(f"learning failed: {e}")
+            with _learn_lock:
+                if not _learn["again"]:
+                    _learn["running"] = False
+                    return
+                _learn["again"] = False
 
     threading.Thread(target=run, daemon=True).start()
     return True
