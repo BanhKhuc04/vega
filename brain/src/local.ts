@@ -210,12 +210,15 @@ export interface LocalOptions {
   recent?: { devices: string[]; room: string | null };
 }
 
-/** A command to switch the air conditioner (its name and one on/off verb), never a question about one ("nên mua điều hoà hãng nào"). */
+/**
+ * A command to switch the air conditioner: its name, one on/off verb and nothing else. Never a question about one
+ * ("nên mua điều hoà hãng nào"), and never a negation ("đừng tắt điều hoà"), which goes to the LLM like any other.
+ */
 function acCommand(text: string): boolean {
   const c = new Clause(text);
   if (c.take(AC_NAMES) === null) return false;
   const on = c.take(ON) !== null;
-  return on !== (c.take(OFF) !== null);
+  return on !== (c.take(OFF) !== null) && c.rest().length === 0;
 }
 
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */

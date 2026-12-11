@@ -52,6 +52,15 @@ describe('air conditioner over infrared (brief 0032)', () => {
     expect(t.sets).toEqual([{ device: 'livingroom/light', on: false }]);
   });
 
+  it('no air conditioner, negation: "đừng tắt điều hoà và đèn" switches nothing locally', async () => {
+    const t = makeAgent();
+    for (const text of ['đừng tắt điều hoà và đèn', 'đừng tắt điều hoà', 'không bật máy lạnh']) {
+      expect(routeLocal(text, t.registry, { defaultRoom: 'bedroom' })).toBeNull();
+    }
+    await t.agent.handle(owner('đừng tắt điều hoà và đèn'));
+    expect(t.sets).toEqual([]);
+  });
+
   it('everyday Vietnamese and English commands, without an AI', () => {
     const t = agent();
     // the owner's own words for it (its aliases) name the device; generic English words leave it to the one there is
