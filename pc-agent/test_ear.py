@@ -213,6 +213,12 @@ class EventsTest(unittest.TestCase):
         fired = self.feed({"Fire alarm": 0.9}, 600)  # 10 minutes, one window a second
         self.assertEqual(len(fired), 5)  # at 2 s, then every 120 s
 
+    def test_a_running_tap_alerts_every_30_minutes_not_every_2(self):
+        water = {"Water tap, faucet": 0.6}
+        self.assertEqual(len(self.feed(water, 30 * 60)), 1)  # at 59 s; the next is due at 30:59
+        self.assertEqual(len(self.feed(water, 60)), 1)  # 31 minutes: the second, at 30:59
+        self.assertEqual(ear.Events().cooldown["smoke_alarm"], ear.COOLDOWN_S)  # alarms keep the 2 minutes
+
     def test_a_beep_inside_the_cooldown_does_not_hide_the_real_alarm(self):
         alarm = {"Fire alarm": 0.9}
         self.assertEqual(len(self.feed(alarm, 5)), 1)  # a test press
