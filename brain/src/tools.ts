@@ -3,7 +3,6 @@ import type { AcMode, FanSpeed, MediaKey, PcAction, PcApp } from '@vega/contract
 import type { Run as CiRun } from './github';
 import type { CalEvent } from './google';
 import { METRICS, acs, label, plants } from './registry';
-import type { Device } from './registry';
 import type { Metric, Registry } from './registry';
 import type { ToolSpec } from './llm';
 import { HISTORY_METRICS } from './history';
@@ -122,19 +121,6 @@ export const REMOTE_DENY: ReadonlySet<ToolName> = new Set(['unlock_door', 'finge
 export const WRITE: ReadonlySet<ToolName> = new Set(['calendar_add', 'calendar_move', 'ci_rerun', 'pc_power']);
 
 /** "2026-11-19T15:30" (local) or an ISO time with offset -> ms; NaN if neither. */
-/**
- * A device's name and room come from its own meta, which any holder of that device's MQTT password may write (finding 49):
- * in the AI's tool descriptions only plain words, at most 30 characters, never punctuation an instruction would need.
- */
-export const aiLabel = (d: Device): string =>
-  label(d)
-    .normalize('NFC')
-    .replace(/[^\p{L}\p{N} -]+/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 30)
-    .trim();
-
 export function parseWhen(s: string): number {
   const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2})?$/.exec(s.trim());
   if (m) {
@@ -233,7 +219,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
   if (opts.physical !== false) {
     if (switches.length) {
       specs.push(
-        fn('set_device', `Switch a device on or off. Devices: ${switches.map((d) => `${d.key} (${aiLabel(d)})`).join(', ')}.`, {
+        fn('set_device', `Switch a device on or off. Devices: ${switches.map((d) => `${d.key} (${label(d)})`).join(', ')}.`, {
           device: { type: 'string', enum: switches.map((d) => d.key) },
           on: { type: 'boolean' },
         }, ['device', 'on']),
@@ -241,7 +227,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
     }
     if (plantList.length) {
       specs.push(
-        fn('water_plant', `Water a plant now. The plant also waters itself when its soil is dry. Plants: ${plantList.map((d) => `${d.key} (${aiLabel(d)})`).join(', ')}.`, {
+        fn('water_plant', `Water a plant now. The plant also waters itself when its soil is dry. Plants: ${plantList.map((d) => `${d.key} (${label(d)})`).join(', ')}.`, {
           device: { type: 'string', enum: plantList.map((d) => d.key) },
           seconds: { type: 'integer', description: `Seconds of pumping, 1-${WATER_MAX_S} (default ${WATER_DEFAULT_S}).` },
         }),
@@ -249,7 +235,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
     }
     if (acList.length) {
       specs.push(
-        fn('set_ac', `Set the air conditioner over infrared: any of power, mode, target_c (${AC_MIN_C}-${AC_MAX_C} °C), fan_speed; or delta to raise or lower the setpoint by 1-5 degrees. Air conditioners: ${acList.map((d) => `${d.key} (${aiLabel(d)})`).join(', ')}.`, {
+        fn('set_ac', `Set the air conditioner over infrared: any of power, mode, target_c (${AC_MIN_C}-${AC_MAX_C} °C), fan_speed; or delta to raise or lower the setpoint by 1-5 degrees. Air conditioners: ${acList.map((d) => `${d.key} (${label(d)})`).join(', ')}.`, {
           device: { type: 'string', enum: acList.map((d) => d.key) },
           power: { type: 'boolean' },
           mode: { type: 'string', enum: [...AC_MODES] },
