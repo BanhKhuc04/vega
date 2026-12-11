@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseEvent, parseReminder } from '../src/remind';
+import { parseAlarm, parseEvent, parseReminder } from '../src/remind';
 
 // Thursday 19 Nov 2026, 14:05 local time
 const NOW = new Date(2026, 10, 19, 14, 5).getTime();
@@ -63,6 +63,10 @@ describe('parseReminder', () => {
 
   it('an hour without a period, past both readings today: the afternoon one tomorrow, not 3 a.m.', () => {
     expect(parseReminder('nhắc tôi 3 giờ gọi mẹ', at(19, 16, 30))).toEqual({ at: at(20, 15), text: 'gọi mẹ' });
+    // 6–11 o'clock said late at night stays the morning: an alarm at 23:30 for "6 giờ" rings at 06:00
+    expect(parseReminder('nhắc tôi 6 giờ dậy', at(19, 23, 30))).toEqual({ at: at(20, 6), text: 'dậy' });
+    expect(parseAlarm('đặt báo thức 6 giờ', at(19, 23, 30))).toEqual({ at: at(20, 6), text: 'Báo thức' });
+    expect(parseAlarm('wake me up at 6', at(19, 23, 30))).toMatchObject({ at: at(20, 6) });
   });
 
   it('no text left → "Reminder"', () => {

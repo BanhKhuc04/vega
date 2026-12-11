@@ -100,7 +100,8 @@ export function parseReminder(input: string, now: number, prefix = PREFIX, fallb
       if (at === null && !explicitDay) {
         const next = new Date(day);
         next.setDate(next.getDate() + 1);
-        at = on(next, hoursToTry.at(-1)!); // "3 giờ" said at 16:30 is 15:00 tomorrow, as it was 15:00 at 14:00, not 03:00
+        // "3 giờ" said at 16:30 is 15:00 tomorrow, not 03:00; "6 giờ" said at 23:30 stays 06:00 (an alarm, a morning)
+        at = on(next, h >= 1 && h <= 5 ? hoursToTry.at(-1)! : h);
       }
       cut(am);
       break;
