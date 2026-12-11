@@ -56,6 +56,21 @@ describe('routeIntent: never switches what was not asked', () => {
     expect(route(text)).toBeNull();
   });
 
+  // "no need to", "except", "never mind" turn the command around: neither offline router may switch anything
+  it.each([
+    'khỏi bật đèn',
+    'thôi khỏi tắt đèn',
+    'khỏi tắt đèn phòng khách',
+    'bật đèn đi, à mà thôi',
+    'tắt hết đèn trừ phòng khách',
+    'tắt hết trừ ổ cắm bếp',
+    'tắt hết ngoại trừ ổ cắm bếp',
+    'turn everything off except the plug',
+  ])('negated or excepted: %s', (text) => {
+    expect(routeLocal(text, reg, opts)).toBeNull();
+    expect(route(text)).toBeNull();
+  });
+
   it.each(['với cái nóng thế này mình có nên mặc áo khoác không', 'hôm qua nóng hơn hay hôm nay nóng hơn', 'tại sao phòng ngủ ẩm thế', 'ngoài ban công không khí có trong lành không'])(
     'more than today\'s value is the LLM\'s: %s',
     (text) => expect(route(text)).toBeNull(),

@@ -88,6 +88,11 @@ const ALL = ['tat ca', 'moi thu', 'everything', 'het', 'all'];
 const BLOCK = new Set(
   'khong dung chua chang neu khi sau luc truoc gio phut giay tieng mai dont not never if when after before until at minute minutes hour hours tomorrow tonight is are was were did does'.split(' '),
 );
+/**
+ * "khỏi bật đèn" (no need), "tắt hết trừ ổ cắm" (except), "bật đèn đi, à mà thôi" (never mind): anywhere in the command,
+ * even in a piece read as a remark, they turn it around, so the whole command is the LLM's. Not a bare "thôi": "ngủ thôi".
+ */
+const NEGATE = ['ngoai tru', 'ma thoi', 'khoi', 'tru', 'except'];
 
 /** A read here gives today's value only: advice, comparison, cause, past and future are the LLM's ("có nên mặc áo khoác"). */
 // "trong lành" (fresh) folds to the same letters as "lạnh" (cold): the classifier cannot tell them apart
@@ -190,7 +195,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
       const parts = seg.split(SPLIT).map((p) => p.trim()).filter(Boolean);
       return parts.map((s) => ({ s, alone: parts.length === 1, ...classify(s, [...devices.keys(), ...rooms.keys()]) }));
     });
-  if (pieces.length === 0) return null;
+  if (pieces.length === 0 || pieces.some((p) => NEGATE.some((w) => has(p.s, w)))) return null;
 
   const verb = (s: string) => {
     const t = without(s, ['bat dau', ...ALL]); // "bắt đầu" is not "bật", "tất cả" is not "tắt"
