@@ -7,6 +7,7 @@ import { statfsSync } from 'node:fs';
 import { backupState, systemHealth, watchBeat } from '@vega/contract';
 import type { BackupState, SystemHealth, WatchBeat } from '@vega/contract';
 import type { SceneOut } from './bus';
+import { Rearm } from './rearm';
 
 const MIN = 60_000;
 const RESTART_WINDOW = 10 * MIN;
@@ -60,6 +61,7 @@ export class HealthWatch {
   /** The Pi 3's own health from that beat (v20); fields a v9 watchdog does not send stay undefined. */
   private watchBeat: WatchBeat | null = null;
   private active = new Map<string, Problem>();
+  private readonly rearm = new Rearm();
   private readonly startedAt: number;
 
   constructor(private readonly d: HealthDeps) {
@@ -147,18 +149,25 @@ export class HealthWatch {
     return out;
   }
 
-  /** Compares with the last check: one Alert per new problem, a log line per cleared one. */
+  /** Compares with the last check: one Alert per new problem (not again until it has been clear 15 minutes), a log line per cleared one. */
   check(): void {
     const now = this.problems();
+    const at = this.now();
     for (const p of now) {
       if (this.active.has(p.key)) continue;
-      this.d.log(`[health] ${p.title}: ${p.detail}`);
+      const alert = this.rearm.starts(p.key, at);
+      this.d.log(`[health] ${p.title}: ${p.detail}${alert ? '' : ' (back within 15 min of clearing: no new alert)'}`);
+      if (!alert) continue;
       this.d.notify(
         { scene: 'alert', ttl: 300, level: 'high', status: 'System health', id: `health-${p.key}`, data: { title: p.title.slice(0, 60), ref: 'vega · pi', error: p.detail.slice(0, 300), note: 'Say "/status" for the whole picture, or open the admin page (/admin).' } },
         `Health: ${p.title}`.slice(0, 80),
       );
     }
-    for (const key of this.active.keys()) if (!now.some((p) => p.key === key)) this.d.log(`[health] cleared: ${this.active.get(key)!.title}`);
+    for (const key of this.active.keys())
+      if (!now.some((p) => p.key === key)) {
+        this.rearm.ended(key, at);
+        this.d.log(`[health] cleared: ${this.active.get(key)!.title}`);
+      }
     this.active = new Map(now.map((p) => [p.key, p]));
   }
 

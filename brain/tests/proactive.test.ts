@@ -114,7 +114,7 @@ describe('anomalies against the rolling normal', () => {
   }
   const text = (s: SceneOut) => (s.scene === 'alert' ? `${s.data?.title} | ${s.data?.error}` : '');
 
-  it('a CO₂ jump far from the usual level raises one Alert; it may come back after the value returned', () => {
+  it('a CO₂ jump far from the usual level raises one Alert; it may come back once the value has been normal 15 minutes', () => {
     const s = make();
     for (let i = 0; i < 60; i++) s.feed('bedroom/env', 'co2', 900 + (i % 5) * 10);
     expect(s.alerts).toEqual([]);
@@ -123,8 +123,21 @@ describe('anomalies against the rolling normal', () => {
     s.feed('bedroom/env', 'co2', 2450);
     expect(s.alerts.map(text)).toEqual([expect.stringMatching(/CO₂ unusual \| Bedroom env: CO₂ 2400 ppm, usually about 9\d\d ppm/)]);
     s.feed('bedroom/env', 'co2', 920);
+    s.feed('bedroom/env', 'co2', 2500); // back after 1 minute: the same problem, no new push
+    expect(s.alerts).toHaveLength(1);
+    for (let i = 0; i < 15; i++) s.feed('bedroom/env', 'co2', 920);
     s.feed('bedroom/env', 'co2', 2500);
     expect(s.alerts).toHaveLength(2);
+  });
+
+  it('a flapping sensor (finding 50): 20 minutes of 1400/800 is one Alert, and another sensor still alerts at once', () => {
+    const s = make();
+    for (let i = 0; i < 40; i++) s.feed('kitchen/env', 'co2', 800 + (i % 3) * 5);
+    for (let i = 0; i < 40; i++) s.feed('bedroom/env', 'co2', 800 + (i % 3) * 5);
+    for (let i = 0; i < 20; i++) s.feed('bedroom/env', 'co2', i % 2 ? 800 : 1400);
+    expect(s.alerts).toHaveLength(1);
+    s.feed('kitchen/env', 'co2', 1400);
+    expect(s.alerts.map((x) => x.id)).toEqual(['anomaly-bedroom/env co2', 'anomaly-kitchen/env co2']);
   });
 
   it('a device with a long key still gets an Alert the contract accepts (scene id at most 64)', () => {
