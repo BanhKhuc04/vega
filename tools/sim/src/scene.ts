@@ -96,15 +96,3 @@ export async function publishScene(a: SceneArgs, payload: string): Promise<void>
   });
   await new Promise<void>((res) => c.end(false, {}, () => res()));
 }
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-  try {
-    const a = parseArgs(process.argv.slice(2));
-    const payload = buildPayload(a);
-    await publishScene(a, payload);
-    console.log(`[scene] published "${a.name}" to ${a.url} (${UI_SCENE}, retained, ${payload.length} bytes)`);
-  } catch (e) {
-    console.error(`[scene] ${(e as Error).message}`);
-    process.exit(1);
-  }
-}
