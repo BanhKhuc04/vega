@@ -109,8 +109,10 @@ def main():
     print(f"\nchủ: {len(own)} câu, điểm thấp nhất {min(own):.3f}, trung bình {np.mean(own):.3f}")
     print(f"giọng khác: {len(theirs)} câu, điểm cao nhất {max(theirs):.3f}")
     print(f"ngưỡng {t:.3f}: chủ bị từ chối {refused}/{len(own)}, giọng khác lọt {let_in}/{len(theirs)}")
-    if let_in:
-        print("CẢNH BÁO: có giọng khác vượt ngưỡng. Thu lại ở chỗ yên tĩnh, gần mic hơn, hoặc thêm câu.")
+    if let_in:  # pick_threshold never allows it; checked here too, since a saved file is what the agent trusts
+        sys.exit("Có giọng khác vượt ngưỡng: chưa ghi gì. Thu lại ở chỗ yên tĩnh, gần mic hơn, hoặc thêm câu.")
+    if refused * 2 > len(own):
+        print("CẢNH BÁO: hơn nửa số câu của bạn dưới ngưỡng. Thu lại ở chỗ yên tĩnh, gần mic hơn, hoặc thêm câu.")
     with open(ear.VOICEPRINT, "w", encoding="utf-8") as f:
         json.dump(
             {

@@ -82,6 +82,37 @@ class VoiceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             ear.pick_threshold([0.7], [])
 
+    def test_threshold_never_lets_another_voice_in(self):
+        # two quiet owner sentences below one other voice: refusing them is the price, never letting that voice in
+        t = ear.pick_threshold([0.60, 0.61, 0.90, 0.92, 0.95], [0.615, 0.30])
+        self.assertGreaterEqual(t, 0.615 + ear.MARGIN)
+        self.assertAlmostEqual(t, (0.615 + 0.90) / 2)
+        # an owner sentence just above another voice: the cut keeps the margin, not the midpoint
+        t = ear.pick_threshold([0.64, 0.80, 0.85], [0.61])  # midpoint 0.625 would sit only 0.015 above it
+        self.assertAlmostEqual(t, 0.61 + ear.MARGIN)
+        # every other voice above every owner sentence: still above them all
+        self.assertGreater(ear.pick_threshold([0.3, 0.4], [0.5, 0.9]), 0.9)
+
+
+class EnrolTest(unittest.TestCase):
+    def test_nothing_saved_when_another_voice_would_pass(self):
+        import sys
+        from unittest import mock
+
+        import enrol
+
+        voices = {1: [1.0, 0.0], 2: [0.9, 0.1], 3: [0.95, 0.05], 4: [1.0, 0.05], 5: [0.98, 0.0], 9: [0.0, 1.0]}
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "owner_voice.json")
+            with mock.patch.object(sys, "argv", ["enrol.py", "--owner", "o", "--others", "x"]), mock.patch.object(
+                ear, "speaker_model", return_value=lambda a: np.array(voices[int(a[0])], dtype=np.float32)
+            ), mock.patch.object(enrol, "wavs", side_effect=lambda folder: [np.array([k]) for k in ([1, 2, 3, 4, 5] if folder == "o" else [9])]), mock.patch.object(
+                ear, "pick_threshold", return_value=-1.0  # a cut that lets the other voice in
+            ), mock.patch.object(ear, "VOICEPRINT", path), mock.patch("builtins.print"):
+                with self.assertRaises(SystemExit):
+                    enrol.main()
+            self.assertFalse(os.path.exists(path))
+
     def test_load_voice_owner_or_unknown(self):
         self.assertIsNone(ear.load_voice(lambda a: [1, 0], log=lambda m: None, path="nope.json"))
         with tempfile.TemporaryDirectory() as d:

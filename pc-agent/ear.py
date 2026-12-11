@@ -101,14 +101,19 @@ def own_scores(embeddings):
     return [float(unit(e) @ voiceprint(embeddings[:i] + embeddings[i + 1 :])) for i, e in enumerate(embeddings)]
 
 
+MARGIN = 0.02  # the cut sits at least this far above every other voice: a near miss today may pass on another day
+
+
 def pick_threshold(owner, others):
-    """The cut with the fewest mistakes (owner refused + another voice let in); on a tie the higher, safer one.
-    Candidates sit halfway between neighbouring scores, so no measured score lies exactly on the cut."""
+    """The cut that lets no other voice in, at least MARGIN above the highest of them, and refuses the fewest owner
+    sentences; on a tie the higher, safer one. Another voice passing as the owner may switch devices and confirm cards, so it
+    is never traded for an owner sentence asked again. Candidates sit halfway between neighbouring scores."""
     if not owner or not others:
         raise ValueError("need scores of the owner and of other voices")
     s = sorted(set(owner) | set(others))
-    cuts = [s[0] - 1e-3] + [(a + b) / 2 for a, b in zip(s, s[1:])] + [s[-1] + 1e-3]
-    return min(cuts, key=lambda t: (sum(x < t for x in owner) + sum(x >= t for x in others), -t))
+    floor = max(others) + MARGIN
+    cuts = [max(c, floor) for c in [(a + b) / 2 for a, b in zip(s, s[1:])] + [s[-1] + 1e-3]]
+    return min(cuts, key=lambda t: (sum(x >= t for x in others), sum(x < t for x in owner), -t))
 
 
 def speaker_model(log=print, threads=1):
