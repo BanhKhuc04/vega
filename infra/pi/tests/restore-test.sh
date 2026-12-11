@@ -20,6 +20,7 @@ node -e '
   for (let i = 1; i <= 3; i++) d.prepare("INSERT INTO reminders (text) VALUES (?)").run("old " + i);
   d.exec("VACUUM INTO \x27" + backup + "\x27");
   d.exec("DELETE FROM reminders");
+  d.prepare("INSERT INTO reminders (text) VALUES (?)").run("today"); // committed, but only in the -wal
   process.exit(0); // no close: no checkpoint
 ' "$W/data/brain.db" "$W/restored/brain.db"
 [ -f "$W/data/brain.db-wal" ] || {
@@ -46,12 +47,37 @@ fail() {
   exit 1
 }
 
+count() { node -e 'const { DatabaseSync } = require("node:sqlite"); console.log(new DatabaseSync(process.argv[1]).prepare("SELECT group_concat(text) AS t FROM reminders").get().t ?? "")' "$1"; }
+
 step_restore_db >/dev/null
-n="$(node -e 'const { DatabaseSync } = require("node:sqlite"); console.log(new DatabaseSync(process.argv[1]).prepare("SELECT COUNT(*) AS n FROM reminders").get().n)' "$W/data/brain.db")"
-[ "$n" = 3 ] || fail "restored brain.db shows $n reminders, expected the backup's 3 (an old brain.db-wal was read over it)"
-[ -f "$W/data/brain.db.before-restore" ] || fail "the brain.db it replaced was not kept"
+[ "$(count "$W/data/brain.db")" = "old 1,old 2,old 3" ] || fail "restored brain.db shows '$(count "$W/data/brain.db")', expected the backup's 3 (an old brain.db-wal was read over it)"
 stop="$(grep -n '^stop vega-brain' "$W/ran" | cut -d: -f1)"
 cp="$(grep -n '^cp .*brain.db' "$W/ran" | cut -d: -f1)"
 if [ -z "$stop" ] || [ "$stop" -gt "$cp" ]; then fail "the brain was not stopped before the copy: $(cat "$W/ran")"; fi
+# 1. the db it replaced is kept with its -wal: the row committed only there is still in it
+kept=("$W"/data/brain.db.before-restore-*[0-9])
+[ "${#kept[@]}" = 1 ] && [ -f "${kept[0]}" ] || fail "expected one kept brain.db.before-restore-<time>: $(ls "$W/data")"
+[ -f "${kept[0]}-wal" ] || fail "the kept db lost its -wal"
+[ "$(count "${kept[0]}")" = today ] || fail "the kept db shows '$(count "${kept[0]}")', expected the row only its -wal held"
+
+# 2. a third run keeps the second run's copy too
+sleep 1.1 # names carry the second
+step_restore_db >/dev/null
+kept=("$W"/data/brain.db.before-restore-*[0-9])
+[ "${#kept[@]}" = 2 ] || fail "a later run overwrote an earlier kept copy: $(ls "$W/data")"
+
+# 3. a move that fails stops before the copy: the live db stays as it was
+printf '#!/bin/sh\nexit 1\n' >"$W/bin/mv"
+chmod +x "$W/bin/mv"
+before="$(cksum <"$W/data/brain.db")"
+: >"$W/ran"
+set +e
+(step_restore_db) >/dev/null 2>&1
+rc=$?
+set -e
+rm -f "$W/bin/mv"
+[ "$rc" != 0 ] || fail "a failed move did not stop setup.sh"
+if grep -q '^cp ' "$W/ran"; then fail "brain.db was copied over the live db after a failed move"; fi
+[ "$(cksum <"$W/data/brain.db")" = "$before" ] || fail "the live brain.db changed after a failed move"
 
 echo "restore-test: ok"
