@@ -21,6 +21,8 @@ export interface TtsDeps {
   log: (msg: string) => void;
   onSpent(): void;
   now?: () => number;
+  /** Monotonic ms for the cloud voice's pause: a wall-clock jump (NTP, a Pi booting without RTC) must not stretch or skip it. */
+  mono?: () => number;
   fetchImpl?: typeof fetch;
 }
 
@@ -46,6 +48,7 @@ export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promi
   const cache = new Map<string, Uint8Array>();
   const f = d.fetchImpl ?? fetch;
   const now = d.now ?? Date.now;
+  const mono = d.mono ?? (() => performance.now());
   let cloudDown = -Infinity; // when the cloud voice last failed
 
   async function cloud(text: string, lang: TtsLang): Promise<Uint8Array | null> {
@@ -54,7 +57,7 @@ export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promi
     const key = `${lang}|${text}`;
     const hit = cache.get(key);
     if (hit) return hit;
-    if (now() - cloudDown < CLOUD_RETRY_MS) return null;
+    if (mono() - cloudDown < CLOUD_RETRY_MS) return null;
     const day = dayOf(now());
     if (d.store.spentUsd(day) >= d.config.budgetUsdDay) return d.log('[voice] cloud voice off: daily AI budget reached'), null;
     if (d.store.ttsCharsOn(day) + text.length > c.maxCharsDay) return d.log(`[voice] cloud voice off: ${c.maxCharsDay} characters today reached`), null;
@@ -67,7 +70,7 @@ export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promi
       cache.set(key, wav);
       return wav;
     } catch (e) {
-      cloudDown = now();
+      cloudDown = mono();
       d.log(`[voice] cloud voice failed, Piper reads for ${CLOUD_RETRY_MS / 60_000} min: ${(e as Error).name === 'TimeoutError' ? 'timeout' : (e as Error).message.replaceAll(c.key, '***')}`);
       return null;
     }
