@@ -40,7 +40,7 @@ import type { Store } from './store';
 import { clip, fold, wrapExternal } from './text';
 import { pcOpenResult, youtubeId } from '@vega/contract';
 import type { MediaKey, PcApp, PcOpenError, PcOpenResult, SourceRef } from '@vega/contract';
-import { NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, knownSite, parseToolCall, toolSpecs } from './tools';
+import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, knownSite, parseToolCall, toolSpecs } from './tools';
 import type { ToolCall, ToolName } from './tools';
 
 /** Memory tools whose answer holds an item's words. */
@@ -1190,6 +1190,9 @@ export class Agent {
     const text = hide ? HIDDEN : cmd.text;
     const answer = hide ? HIDDEN : out.answer;
     this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin: run.guest ? 'guest' : cmd.origin, path: out.path, answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls, ms: this.now() - run.startedAt });
-    this.log(`[brain] ${cmd.id} ${out.path} (${out.llmCalls} LLM, ${this.now() - run.startedAt} ms) "${text}" -> ${answer}`);
+    // stdout reaches docker's log and the Pi 3's log book, which "quên" cannot clean: a memory command's words stay out of it
+    // (SQLite keeps the "nhớ là …" row: deleteMemory removes it with the item)
+    const quiet = (s: string) => (!hide && out.calls.some((x) => MEMORY_TOOLS.has(x.name)) ? `<${s.length} chars>` : s);
+    this.log(`[brain] ${cmd.id} ${out.path} (${out.llmCalls} LLM, ${this.now() - run.startedAt} ms) "${quiet(text)}" -> ${quiet(answer)}`);
   }
 }
