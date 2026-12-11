@@ -49,7 +49,7 @@ const wordNum = (w: string) => (/^\d+$/.test(w) ? Number(w) : /^(một|mot|an?)$
  * `undefined`: not a reminder request. `null`: a reminder request whose time is not understood (the LLM handles it).
  * `at` is always in the future and at most a year ahead.
  */
-export function parseReminder(input: string, now: number, prefix = PREFIX, fallback = 'Reminder'): { at: number; text: string } | null | undefined {
+export function parseReminder(input: string, now: number, prefix = PREFIX, fallback = 'Reminder', morning = false): { at: number; text: string } | null | undefined {
   const s = input.normalize('NFC').trim();
   const pre = prefix.exec(s);
   if (!pre) return undefined;
@@ -100,8 +100,8 @@ export function parseReminder(input: string, now: number, prefix = PREFIX, fallb
       if (at === null && !explicitDay) {
         const next = new Date(day);
         next.setDate(next.getDate() + 1);
-        // "3 giờ" said at 16:30 is 15:00 tomorrow, not 03:00; "6 giờ" said at 23:30 stays 06:00 (an alarm, a morning)
-        at = on(next, h >= 1 && h <= 5 ? hoursToTry.at(-1)! : h);
+        // "3 giờ" said at 16:30 is 15:00 tomorrow, not 03:00; "6 giờ" at 23:30 stays 06:00, and an alarm always keeps the morning
+        at = on(next, !morning && h >= 1 && h <= 5 ? hoursToTry.at(-1)! : h);
       }
       cut(am);
       break;
@@ -151,6 +151,6 @@ export function parseTimer(input: string, now: number): { at: number; text: stri
 export function parseAlarm(input: string, now: number): { at: number; text: string; daily?: true } | null | undefined {
   const s = input.normalize('NFC');
   const daily = DAILY.test(s);
-  const r = parseReminder(s.replace(DAILY, ' '), now, ALARM_PREFIX, /báo thức|bao thuc/i.test(s) ? 'Báo thức' : 'Alarm');
+  const r = parseReminder(s.replace(DAILY, ' '), now, ALARM_PREFIX, /báo thức|bao thuc/i.test(s) ? 'Báo thức' : 'Alarm', true);
   return r && daily ? { ...r, daily: true } : r;
 }

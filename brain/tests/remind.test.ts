@@ -67,6 +67,9 @@ describe('parseReminder', () => {
     expect(parseReminder('nhắc tôi 6 giờ dậy', at(19, 23, 30))).toEqual({ at: at(20, 6), text: 'dậy' });
     expect(parseAlarm('đặt báo thức 6 giờ', at(19, 23, 30))).toEqual({ at: at(20, 6), text: 'Báo thức' });
     expect(parseAlarm('wake me up at 6', at(19, 23, 30))).toMatchObject({ at: at(20, 6) });
+    // an alarm keeps the morning for 1–5 o'clock too: "wake me up at 5" at 23:00 rings at 05:00
+    expect(parseAlarm('wake me up at 5', at(19, 23))).toMatchObject({ at: at(20, 5) });
+    expect(parseAlarm('đặt báo thức 4 giờ 30', at(19, 22))).toMatchObject({ at: at(20, 4, 30) });
   });
 
   it('no text left → "Reminder"', () => {
