@@ -46,6 +46,9 @@ import { ZIGBEE_SUBSCRIPTIONS, Zigbee, parseBook } from './zigbee';
 /** A command older than this (or retained) is a replay, not the owner speaking now. */
 const MAX_AGE_MS = 30_000;
 
+/** The Zigbee keys saved by the last run (finding 52); anything that is not a valid room/id is dropped. */
+const zigbeeKeys = (v: unknown): string[] => (Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string' && parseDeviceTopic(`vega/${k}/meta`) !== null) : []);
+
 export interface Brain {
   registry: Registry;
   store: Store;
@@ -154,7 +157,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const created = createdRules();
   const rules = new Rules([...readYaml(cfg.rulesFile, 'rules', parseRules, store.configFile('rules')?.text ?? null).rules, ...created], { registry, setDevice: (room, id, on) => bus.setDevice(room, id, on), log, now });
   const zigbee = cfg.devicesFile
-    ? new Zigbee({ devices: readYaml(cfg.devicesFile, 'zigbee', parseBook).devices, publish: (topic, payload, retain) => client.publish(topic, payload, { retain }), onEvent: (key, field, value) => rules.feed(key, field, value), log, ...(opts.now && { now: opts.now }) })
+    ? new Zigbee({ devices: readYaml(cfg.devicesFile, 'zigbee', parseBook).devices, lastKeys: zigbeeKeys(store.settings()['zigbee.keys']), saveKeys: (keys) => store.setSetting('zigbee.keys', keys, now()), publish: (topic, payload, retain) => client.publish(topic, payload, { retain }), onEvent: (key, field, value) => rules.feed(key, field, value), log, ...(opts.now && { now: opts.now }) })
     : null;
   if (rules.rules.length) log(`[rules] ${rules.rules.length} rules (${created.length} created from suggestions)`);
   const scenes = readYaml(cfg.scenesFile, 'scenes', parseScenes, store.configFile('scenes')?.text ?? null).scenes;
