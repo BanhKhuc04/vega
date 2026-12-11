@@ -122,4 +122,23 @@ describe('GET /voice/tts', () => {
       server.close();
     }
   });
+
+  it('another website cannot spend the cloud voice: Sec-Fetch-Site cross-site is 403, the dashboard (same-origin) is served', async () => {
+    const config = loadConfig({ AZURE_SPEECH_KEY: 'k', AZURE_SPEECH_REGION: 'southeastasia', TTS_USD_PER_MCHARS: '16', BRAIN_DB: ':memory:' });
+    const azure: string[] = [];
+    const fetchImpl = (async (url: string) => (azure.push(url), new Response(new Uint8Array([82, 73, 70, 70]), { status: 200 }))) as unknown as typeof fetch;
+    const server = voiceServer({ config, store: new Store(':memory:'), log: () => {}, onSpent: () => {}, fetchImpl });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/voice`;
+    try {
+      // what <audio src="http://vega-pi:8080/voice/tts?…"> on any website sends from a browser on the tailnet
+      const r = await fetch(`${base}/tts?text=${'a'.repeat(500)}&lang=en`, { headers: { 'sec-fetch-site': 'cross-site', 'sec-fetch-dest': 'audio' } });
+      expect({ status: r.status, azure: azure.length }).toEqual({ status: 403, azure: 0 });
+      expect((await fetch(`${base}/stt`, { method: 'POST', headers: { 'sec-fetch-site': 'cross-site', 'content-type': 'audio/webm' }, body: new Uint8Array(10) })).status).toBe(403);
+      expect((await fetch(`${base}/tts?text=hi&lang=en`, { headers: { 'sec-fetch-site': 'same-origin' } })).status).toBe(200);
+      expect(azure).toHaveLength(1);
+    } finally {
+      server.close();
+    }
+  });
 });
