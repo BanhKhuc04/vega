@@ -91,6 +91,18 @@ const BLOCK = new Set(
   'khong dung chua chang neu khi sau luc truoc gio phut giay tieng mai dont not never if when after before until at minute minutes hour hours tomorrow tonight is are was were did does'.split(' '),
 );
 
+/**
+ * What already happened, a fault, or a who/how/where question (finding 61): "tôi vừa bật đèn", "đèn tự tắt", "the light
+ * keeps turning on", "how do I turn on the light", "tôi ngủ dậy rồi", "can't sleep". No switch or scene acts on them here.
+ * Folded, "ngủ dậy" is "ngủ đây" ("tôi đi ngủ đây"): "tôi ngủ dậy rồi" is caught by its "rồi" instead.
+ */
+const PAST = [
+  'vua', 'da', 'tu', 'thuc day', 'mat ngu', 'ngu trua', 'kho', 'ai', 'sao', 'o dau',
+  'how', 'who', 'why', 'where', 'turned', 'switched', 'keeps', 'keep', 'kept', 'itself', 'cant', 'cannot', 'need', 'needs',
+];
+/** "học bài xong", "tôi học xong rồi": a segment that ends in rồi / xong is done, not to do (mid-sentence they join requests). */
+const done = (seg: string) => PAST.some((w) => has(seg, w)) || / (?:roi|xong)$/.test(` ${seg}`);
+
 /** A read here gives today's value only: advice, comparison, cause, past and future are the LLM's ("có nên mặc áo khoác"). */
 // "trong lành" (fresh) folds to the same letters as "lạnh" (cold): the classifier cannot tell them apart
 // "âm lượng" (volume) reads close to "chất lượng (không khí)": a volume command is never a CO₂ reading
@@ -196,7 +208,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     .filter(Boolean)
     .flatMap((seg) => {
       const parts = seg.split(SPLIT).map((p) => p.trim()).filter(Boolean);
-      return parts.map((s) => ({ s, alone: parts.length === 1, ...classify(s, [...devices.keys(), ...rooms.keys()]) }));
+      return parts.map((s) => ({ s, seg, alone: parts.length === 1, ...classify(s, [...devices.keys(), ...rooms.keys()]) }));
     });
   if (pieces.length === 0 || negated(text)) return null;
 
@@ -229,7 +241,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
       calls.push({ name: 'list_devices', args: {} });
       continue;
     }
-    if (p.score < ACT_SCORE) return null;
+    if (p.score < ACT_SCORE || done(p.seg)) return null;
     // "học bài 25 phút": the length is the one number a scene may carry
     const m = p.intent === 'focus' ? / (\d{1,3}) (phut|p|minutes|minute|mins|min|tieng|gio|hours|hour|h)(?= )/.exec(` ${p.s} `) : null;
     const rest = m ? ` ${p.s} `.replace(m[0], ' ') : p.s;

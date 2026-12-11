@@ -196,6 +196,20 @@ describe('routeIntent: never switches what was not asked', () => {
     expect(route('chuẩn bị đi ngủ thôi')).toEqual([{ name: 'run_scene', args: { name: 'sleep' } }]);
   });
 
+  it('what already happened, a fault or a who/how question is never acted on (finding 61)', () => {
+    for (const t of [
+      'tôi vừa bật đèn', 'ai tắt đèn vậy', 'đèn tự tắt', 'đèn vừa tắt', 'I turned off the light', 'the light turned off by itself', 'the light keeps turning on',
+      'how do I turn on the light', 'tôi vừa tắt ổ cắm', 'tôi ngủ dậy rồi', 'tôi mất ngủ', "can't sleep", 'ngủ trưa', 'khó tập trung quá', 'học bài xong', 'tôi học xong rồi',
+      'tập trung ở đâu', 'i need to sleep',
+    ]) {
+      expect(route(t), t).toBeNull();
+    }
+    // a joining "rồi" and a remark that ends in "rồi" still work; "đây" folds like "dậy"
+    expect(route('tắt đèn rồi đi ngủ')).toEqual([light(false), { name: 'run_scene', args: { name: 'sleep' } }]);
+    expect(route('trời tối rồi, bật đèn lên')).toEqual([light(true)]);
+    expect(route('tôi đi ngủ đây')).toEqual([{ name: 'run_scene', args: { name: 'sleep' } }]);
+  });
+
   it('"don\'t" with either apostrophe is a negation', () => {
     for (const t of ["don't turn on the light", 'don’t turn on the light', "please don't switch off the plug in the kitchen"]) expect(route(t)).toBeNull();
   });
