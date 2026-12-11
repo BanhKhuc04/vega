@@ -85,7 +85,7 @@ const ON = ['turn on', 'switch on', 'sang len', 'bat', 'mo', 'on']; // "cho đè
 const OFF = ['turn off', 'switch off', 'tat', 'ngat', 'off'];
 const ALL = ['tat ca', 'moi thu', 'everything', 'het', 'all'];
 /** Leaving a scene ("tắt chế độ ngủ", "huỷ chế độ tập trung"): never start it here. */
-const STOP = ['ket thuc', 'tat', 'huy', 'thoat', 'bo', 'stop', 'cancel', 'end', 'exit', 'off', 'turn off', 'quit'];
+const STOP = ['ket thuc', 'tat', 'huy', 'thoat', 'bo', 'ngung', 'stop', 'cancel', 'end', 'exit', 'off', 'turn off', 'quit', 'pause', 'disable', 'deactivate', 'leave', 'finish', 'done'];
 /** Words that change what a switch command means: never act on them here. */
 const BLOCK = new Set(
   'khong dung chua chang neu khi sau luc truoc gio phut giay tieng mai dont not never if when after before until at minute minutes hour hours tomorrow tonight is are was were did does'.split(' '),
