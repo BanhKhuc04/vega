@@ -238,6 +238,13 @@ export function negated(text: string): boolean {
 /** What "huỷ" or "cancel" asks for, so these still route: "huỷ nhắc 3", "huỷ tập trung". */
 const CANCELS = new Set(['cancel_reminder', 'focus_stop']);
 
+/**
+ * "is the light on", "đèn nào đang bật", "điều hoà có bật à": a question whether a thing is on, never an order to switch it.
+ * Checked on the clause before its filler goes ("is", "có", "đang", "nào" are filler there).
+ */
+const ASKS = / (?:dang|co) (?:bat|tat|mo) | (?:is|are|was|were) (?:the|it|my|all|any|everything) |^ (?:do|does|did) | (?:what|which) /;
+export const asks = (folded: string) => ASKS.test(` ${folded} `);
+
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
   const calls = route(text, reg, opts);
@@ -319,7 +326,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
         const on = c.take(ON) !== null;
         const up = c.take(AC_UP) !== null;
         const down = c.take(AC_DOWN) !== null;
-        if ((on && off) || (up && down)) return null;
+        if ((on && off) || (up && down) || ((on || off) && asks(raw))) return null;
         const n = c.takeRe(/ (?:len |xuong |to |o |muc )?(\d{1,2}) (?:do|c|degrees|degree) /) ?? c.takeRe(/ (?:to |len |xuong |muc )(\d{1,2}) /);
         const fan = AC_FAN.find(([, p]) => c.take(p))?.[0];
         const mode = AC_MODE.find(([, p]) => c.take(p))?.[0];
@@ -427,7 +434,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
     const all = c.take(ALL) !== null;
     const on = c.take(ON) !== null;
     const off = c.take(OFF) !== null;
-    if (on && off) return null;
+    if ((on && off) || ((on || off) && asks(raw))) return null;
     const devicePhrase = c.take(deviceKeys);
     // "tắt nó đi", or a bare "tắt luôn": what was just switched, if this clause names nothing else
     const recent = (opts.recent?.devices ?? []).filter((k) => switches.some((d) => d.key === k));

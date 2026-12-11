@@ -97,6 +97,33 @@ describe('routeIntent: never switches what was not asked', () => {
     expect((routeLocal(text, reg, opts) ?? route(text))?.[0]).toEqual(first);
   });
 
+  // a question about a switch reads its state or goes to the LLM: neither offline router may switch on it
+  it.each([
+    'is the light on',
+    'is the light off',
+    'is the plug on?',
+    'vega, is the light on',
+    'is the light on and the plug off',
+    'đèn nào đang bật',
+    'đèn đang bật à',
+    'đèn có tắt à',
+    'đèn có bật không',
+    'does the light turn on',
+    'which light is on',
+  ])('a question never switches: %s', (text) => {
+    expect(JSON.stringify(routeLocal(text, reg, opts))).not.toContain('set_device');
+    expect(JSON.stringify(route(text))).not.toContain('set_device');
+  });
+
+  it.each([
+    ['bật đèn lên nào', light(true)], // "nào" here only softens the order
+    ['turn the light on', light(true)],
+    ['bật đèn', light(true)],
+    ['tắt ổ cắm bếp', plug(false)],
+  ])('an order still switches: %s', (text, want) => {
+    expect(routeLocal(text, reg, opts) ?? route(text)).toEqual([want]);
+  });
+
   it.each(['với cái nóng thế này mình có nên mặc áo khoác không', 'hôm qua nóng hơn hay hôm nay nóng hơn', 'tại sao phòng ngủ ẩm thế', 'ngoài ban công không khí có trong lành không'])(
     'more than today\'s value is the LLM\'s: %s',
     (text) => expect(route(text)).toBeNull(),

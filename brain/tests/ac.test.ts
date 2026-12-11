@@ -43,6 +43,14 @@ describe('air conditioner over infrared (brief 0032)', () => {
     }
   });
 
+  it('a question whether the air conditioner is on never switches it', () => {
+    const t = agent();
+    for (const text of ['điều hoà đang bật à', 'is the air con on', 'điều hoà có tắt à', 'máy lạnh nào đang bật']) {
+      expect(JSON.stringify(route(t, text)), text).not.toContain('set_ac');
+    }
+    expect(route(t, 'bật điều hoà')).toEqual([{ name: 'set_ac', args: { device: 'bedroom/ac', power: true } }]);
+  });
+
   it('no air conditioner: a question about one is not a command, so it gets no "there is none" note', async () => {
     const t = makeAgent();
     for (const text of ['nên mua điều hoà hãng nào', 'điều hoà loại nào tiết kiệm điện']) {
