@@ -142,6 +142,8 @@ export class HealthWatch {
     } else if (now - Date.parse(b.ts) > maxMs) {
       out.push({ key: 'backup', title: 'backup too old', detail: `Last backup ${ago(now - Date.parse(b.ts))} ago.` });
     }
+    // the backup itself worked, but the copy off the Pi did not: the only copy is on the SD card
+    if (b?.ok && b.error) out.push({ key: 'backup-offsite', title: 'offsite backup failing', detail: `The backup stayed on the Pi only: ${b.error}.` });
     return out;
   }
 

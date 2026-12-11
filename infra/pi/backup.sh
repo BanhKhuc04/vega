@@ -91,14 +91,17 @@ ls -1t "$BACKUP_DIR"/vega-*.tar.gz.age 2>/dev/null | tail -n +"$((KEEP + 1))" | 
 
 # 5. one copy off the Pi
 OFFSITE=false
+OFFSITE_ERR=""
 if [ "$DRY" = 0 ] && [ -n "$REMOTE" ]; then
   if command -v rclone >/dev/null && rclone copy "$OUT" "$REMOTE"; then
     OFFSITE=true
     rclone delete "$REMOTE" --min-age "${KEEP}d" --include 'vega-*.tar.gz.age' >/dev/null 2>&1 || true
   else
     echo "offsite copy to $REMOTE failed (rclone missing or not configured)" >&2
+    # reported so the brain alerts: a remote that is set but fails is not the same as no remote (no $REMOTE: it goes into JSON as is)
+    OFFSITE_ERR="offsite copy failed: rclone missing, its token expired or the remote is full"
   fi
 fi
 
-report true "$BYTES" "$OFFSITE" ""
+report true "$BYTES" "$OFFSITE" "$OFFSITE_ERR"
 echo "backup: $OUT ($BYTES bytes, offsite: $OFFSITE)"
