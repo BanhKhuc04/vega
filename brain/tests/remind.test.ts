@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseReminder } from '../src/remind';
+import { parseAlarm, parseEvent, parseReminder } from '../src/remind';
 
 // Thursday 19 Nov 2026, 14:05 local time
 const NOW = new Date(2026, 10, 19, 14, 5).getTime();
@@ -46,6 +46,30 @@ describe('parseReminder', () => {
     expect(p('nhắc tôi hôm nay lúc 9 giờ sáng')).toBeNull(); // already past, and "today" was said
     expect(p('phòng mấy độ')).toBeUndefined();
     expect(p('bật đèn')).toBeUndefined();
+  });
+
+  it('a day this parser cannot place goes to the LLM instead of the wrong day', () => {
+    for (const s of [
+      'nhắc tôi thứ hai 9 giờ sáng nộp báo cáo',
+      'nhắc tôi chủ nhật đi chợ lúc 8 giờ',
+      'nhắc tôi ngày 25 lúc 9 giờ trả tiền nhà',
+      'nhắc tôi 9 giờ sáng ngày kia đi khám',
+      'nhắc tôi 7 giờ kém 15 tối nay họp',
+      'remind me on monday at 9am to pay rent',
+    ]) expect(p(s)).toBeNull();
+    expect(parseEvent('thêm lịch họp thứ hai 9 giờ sáng', NOW)).toBeNull();
+    expect(p('nhắc tôi 3 giờ chiều mua kem')).toEqual({ at: at(19, 15), text: 'mua kem' }); // "kem" (ice cream) is not "kém"
+  });
+
+  it('an hour without a period, past both readings today: the afternoon one tomorrow, not 3 a.m.', () => {
+    expect(parseReminder('nhắc tôi 3 giờ gọi mẹ', at(19, 16, 30))).toEqual({ at: at(20, 15), text: 'gọi mẹ' });
+    // 6–11 o'clock said late at night stays the morning: an alarm at 23:30 for "6 giờ" rings at 06:00
+    expect(parseReminder('nhắc tôi 6 giờ dậy', at(19, 23, 30))).toEqual({ at: at(20, 6), text: 'dậy' });
+    expect(parseAlarm('đặt báo thức 6 giờ', at(19, 23, 30))).toEqual({ at: at(20, 6), text: 'Báo thức' });
+    expect(parseAlarm('wake me up at 6', at(19, 23, 30))).toMatchObject({ at: at(20, 6) });
+    // an alarm keeps the morning for 1–5 o'clock too: "wake me up at 5" at 23:00 rings at 05:00
+    expect(parseAlarm('wake me up at 5', at(19, 23))).toMatchObject({ at: at(20, 5) });
+    expect(parseAlarm('đặt báo thức 4 giờ 30', at(19, 22))).toMatchObject({ at: at(20, 4, 30) });
   });
 
   it('no text left → "Reminder"', () => {

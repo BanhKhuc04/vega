@@ -23,6 +23,12 @@ const ABS = new RegExp(
 );
 const DAY = new RegExp(String.raw`(?:^|\s)(ngày mai|ngay mai|tomorrow|hôm nay|hom nay|today|(?:${PERIOD.slice(1, -1)})\s+(?:mai|nay))${END}`, 'i');
 
+/** Day words this parser cannot place ("thứ hai", "ngày 25", "ngày kia", "7 giờ kém 15", "next week"): the LLM handles those. */
+const UNPLACED = new RegExp(
+  String.raw`(?:^|\s)(?:thứ\s*(?:hai|ba|tư|năm|sáu|bảy|[2-7])|thu\s*(?:hai|ba|tu|nam|sau|bay|[2-7])|chủ nhật|chu nhat|cn|ngày\s*(?:\d+|kia|mốt)|ngay\s*(?:\d+|kia|mot)|tuần|tuan|tháng|(?:kém|kem)\s+\d+|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|week|month)${END}`,
+  'i',
+);
+
 const MAX_AHEAD_MS = 366 * 86_400_000;
 
 /** 12-hour clock + period of the day → 24-hour hour, or null if impossible ("13 giờ sáng"). */
@@ -43,7 +49,7 @@ const wordNum = (w: string) => (/^\d+$/.test(w) ? Number(w) : /^(một|mot|an?)$
  * `undefined`: not a reminder request. `null`: a reminder request whose time is not understood (the LLM handles it).
  * `at` is always in the future and at most a year ahead.
  */
-export function parseReminder(input: string, now: number, prefix = PREFIX, fallback = 'Reminder'): { at: number; text: string } | null | undefined {
+export function parseReminder(input: string, now: number, prefix = PREFIX, fallback = 'Reminder', morning = false): { at: number; text: string } | null | undefined {
   const s = input.normalize('NFC').trim();
   const pre = prefix.exec(s);
   if (!pre) return undefined;
@@ -62,6 +68,7 @@ export function parseReminder(input: string, now: number, prefix = PREFIX, fallb
     if (!/ngày|ngay|hôm|hom|tomorrow|today/.test(p)) period = p;
     cut(dm);
   }
+  if (UNPLACED.test(rest)) return null;
 
   let at: number | null = null;
   const rm = REL.exec(rest.toLowerCase());
@@ -93,7 +100,8 @@ export function parseReminder(input: string, now: number, prefix = PREFIX, fallb
       if (at === null && !explicitDay) {
         const next = new Date(day);
         next.setDate(next.getDate() + 1);
-        at = on(next, hoursToTry[0]!);
+        // "3 giờ" said at 16:30 is 15:00 tomorrow, not 03:00; "6 giờ" at 23:30 stays 06:00, and an alarm always keeps the morning
+        at = on(next, !morning && h >= 1 && h <= 5 ? hoursToTry.at(-1)! : h);
       }
       cut(am);
       break;
@@ -143,6 +151,6 @@ export function parseTimer(input: string, now: number): { at: number; text: stri
 export function parseAlarm(input: string, now: number): { at: number; text: string; daily?: true } | null | undefined {
   const s = input.normalize('NFC');
   const daily = DAILY.test(s);
-  const r = parseReminder(s.replace(DAILY, ' '), now, ALARM_PREFIX, /báo thức|bao thuc/i.test(s) ? 'Báo thức' : 'Alarm');
+  const r = parseReminder(s.replace(DAILY, ' '), now, ALARM_PREFIX, /báo thức|bao thuc/i.test(s) ? 'Báo thức' : 'Alarm', true);
   return r && daily ? { ...r, daily: true } : r;
 }
