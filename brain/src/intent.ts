@@ -86,6 +86,15 @@ const OFF = ['turn off', 'switch off', 'tat', 'ngat', 'off'];
 const ALL = ['tat ca', 'moi thu', 'everything', 'het', 'all'];
 /** Leaving a scene ("tắt chế độ ngủ", "huỷ chế độ tập trung"): never start it here. */
 const STOP = ['ket thuc', 'tat', 'huy', 'thoat', 'bo', 'ngung', 'stop', 'cancel', 'end', 'exit', 'off', 'turn off', 'quit', 'pause', 'disable', 'deactivate', 'leave', 'finish', 'done'];
+/**
+ * A scene runs only when its own word is said (finding 59): the classifier alone puts "chế độ khô", "tôi đi làm đây" and
+ * "game mode" next to "chế độ ngủ" / "focus mode". "học", "làm việc" and "study" alone are too wide ("đi học", "làm việc
+ * nhà", "study abroad"): those go to the LLM.
+ */
+const SCENE_WORDS: Record<'sleep' | 'focus', string[]> = {
+  sleep: ['ngu', 'sleep', 'bed', 'good night'],
+  focus: ['tap trung', 'focus', 'focusing', 'pomodoro', 'deep work', 'hoc bai', 'lam viec sau', 'concentrate'],
+};
 /** Words that change what a switch command means: never act on them here. */
 const BLOCK = new Set(
   'khong dung chua chang neu khi sau luc truoc gio phut giay tieng mai dont not never if when after before until at minute minutes hour hours tomorrow tonight is are was were did does'.split(' '),
@@ -235,7 +244,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     const rest = m ? ` ${p.s} `.replace(m[0], ' ') : p.s;
     if (/\d/.test(rest) || without(rest, ['bay gio', 'co2']).split(' ').some((w) => BLOCK.has(w))) return null;
     if (p.intent === 'sleep' || p.intent === 'focus') {
-      if (STOP.some((w) => has(p.s, w))) return null;
+      if (STOP.some((w) => has(p.s, w)) || !SCENE_WORDS[p.intent].some((w) => has(p.s, w))) return null;
       const minutes = m ? Number(m[1]) * (/^(tieng|gio|hours|hour|h)$/.test(m[2]!) ? 60 : 1) : undefined;
       if (minutes !== undefined && (minutes < 1 || minutes > 180)) return null;
       calls.push({ name: 'run_scene', args: { name: p.intent, ...(minutes && { minutes }) } });

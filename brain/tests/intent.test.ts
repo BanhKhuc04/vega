@@ -196,6 +196,21 @@ describe('routeIntent: never switches what was not asked', () => {
     expect(route('chuẩn bị đi ngủ thôi')).toEqual([{ name: 'run_scene', args: { name: 'sleep' } }]);
   });
 
+  it('a scene needs its own word (finding 59): modes, leaving, meals, greetings and "X mode" go to the LLM', () => {
+    for (const t of [
+      // r9: the AC's modes and other "chế độ …", leaving for work, other "… mode"
+      'chế độ khô', 'chế độ mát', 'chế độ sưởi', 'chế độ xem phim', 'chế độ khách', 'chế độ tiết kiệm', 'tôi đi làm đây', 'movie mode', 'fan mode',
+      // r10: greetings, meals, going out, "bắt đầu X", too-wide study and work words
+      'good morning', 'dậy thôi', 'chúc ngon miệng', 'time for dinner', 'tôi đi ăn đây', 'tôi đi tắm đây', 'tôi đi chơi đây', 'i am going out', 'i am going to work',
+      'chế độ máy bay', 'chế độ ban đêm', 'bắt đầu ăn', 'bắt đầu nấu cơm', 'bắt đầu chơi game', 'start cooking', 'i need to eat', 'làm việc nhà', 'đi học', 'game mode', 'study abroad',
+    ]) {
+      expect(route(t), t).toBeNull();
+    }
+    const scene = (name: string) => [{ name: 'run_scene', args: { name } }];
+    for (const t of ['chế độ ngủ', 'tôi đi ngủ đây', 'chúc ngủ ngon', 'good night', 'time for bed', 'sleep mode on']) expect(route(t), t).toEqual(scene('sleep'));
+    for (const t of ['focus mode', 'vào chế độ tập trung', 'mở pomodoro', 'let me concentrate', 'deep work time', 'start focusing']) expect(route(t), t).toEqual(scene('focus'));
+  });
+
   it('"don\'t" with either apostrophe is a negation', () => {
     for (const t of ["don't turn on the light", 'don’t turn on the light', "please don't switch off the plug in the kitchen"]) expect(route(t)).toBeNull();
   });
