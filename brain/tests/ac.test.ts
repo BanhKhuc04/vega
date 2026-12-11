@@ -20,6 +20,47 @@ function agent(meta: object = { ac_protocol: 'DAIKIN312' }) {
 const route = (t: ReturnType<typeof agent>, text: string) => routeLocal(text, t.registry, { defaultRoom: 'bedroom' });
 
 describe('air conditioner over infrared (brief 0032)', () => {
+  it('no air conditioner: "tắt điều hoà" says there is none, not a list of every device', async () => {
+    const t = makeAgent();
+    for (const text of ['tắt điều hoà', 'bật máy lạnh', 'turn off the air con']) {
+      expect(routeLocal(text, t.registry, { defaultRoom: 'bedroom' })).toEqual([{ name: 'ac_status', args: {} }]);
+    }
+    expect(await t.agent.handle(owner('tắt điều hoà'))).toMatchObject({ path: 'local', answer: 'Chưa có điều hoà nào.' });
+    expect(t.sets).toEqual([]);
+  });
+
+  it('no air conditioner: a question about one is not a command, so it gets no "there is none" note', async () => {
+    const t = makeAgent();
+    for (const text of ['nên mua điều hoà hãng nào', 'điều hoà loại nào tiết kiệm điện']) {
+      expect(routeLocal(text, t.registry, { defaultRoom: 'bedroom' }) ?? []).not.toContainEqual({ name: 'ac_status', args: {} });
+      const out = await t.agent.handle(owner(text));
+      expect(out.calls.map((x) => x.name)).not.toContain('ac_status');
+      expect(out.answer).not.toMatch(/Chưa có điều hoà/);
+    }
+  });
+
+  it('no air conditioner, mixed command: the other actions still run, with the note', async () => {
+    const t = makeAgent();
+    const light = { name: 'set_device', args: { device: 'livingroom/light', on: false } };
+    const none = { name: 'ac_status', args: {} };
+    const route = (text: string) => routeLocal(text, t.registry, { defaultRoom: 'bedroom' });
+    expect(route('tắt đèn và tắt điều hoà')).toEqual([light, none]);
+    expect(route('tắt điều hoà và đèn')).toEqual([light, none]); // the light borrows the verb
+    const out = await t.agent.handle(owner('tắt đèn và tắt điều hoà'));
+    expect(out.path).toBe('local');
+    expect(out.answer).toMatch(/Chưa có điều hoà nào\.$/);
+    expect(t.sets).toEqual([{ device: 'livingroom/light', on: false }]);
+  });
+
+  it('no air conditioner, negation: "đừng tắt điều hoà và đèn" switches nothing locally', async () => {
+    const t = makeAgent();
+    for (const text of ['đừng tắt điều hoà và đèn', 'đừng tắt điều hoà', 'không bật máy lạnh']) {
+      expect(routeLocal(text, t.registry, { defaultRoom: 'bedroom' })).toBeNull();
+    }
+    await t.agent.handle(owner('đừng tắt điều hoà và đèn'));
+    expect(t.sets).toEqual([]);
+  });
+
   it('everyday Vietnamese and English commands, without an AI', () => {
     const t = agent();
     // the owner's own words for it (its aliases) name the device; generic English words leave it to the one there is

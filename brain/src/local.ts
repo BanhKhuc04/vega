@@ -210,6 +210,17 @@ export interface LocalOptions {
   recent?: { devices: string[]; room: string | null };
 }
 
+/**
+ * A command to switch the air conditioner: its name, one on/off verb and nothing else. Never a question about one
+ * ("nên mua điều hoà hãng nào"), and never a negation ("đừng tắt điều hoà"), which goes to the LLM like any other.
+ */
+function acCommand(text: string): boolean {
+  const c = new Clause(text);
+  if (c.take(AC_NAMES) === null) return false;
+  const on = c.take(ON) !== null;
+  return on !== (c.take(OFF) !== null) && c.rest().length === 0;
+}
+
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
   const switches = reg.switches();
@@ -247,6 +258,7 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
 
   const calls: ToolCall[] = [];
   let lastOn: boolean | null = null; // "bật đèn và ổ cắm": the second clause borrows the verb
+  let noAc = false;
   for (const raw of clauses) {
     const c = new Clause(raw);
     while (c.take(FILLER_PHRASES));
@@ -260,6 +272,16 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
       understood = info = true;
     }
 
+    // no air conditioner: a command to switch it is noted (ac_status says there is none) instead of reaching the meaning router,
+    // which read "tắt điều hoà" as a request for the list of every device; the command's other clauses still run
+    if (!airs.length && acCommand(c.rest().join(' '))) {
+      c.take(AC_NAMES);
+      const on = c.take(ON) !== null;
+      const off = c.take(OFF) !== null;
+      if (on !== off) lastOn = on; // "tắt điều hoà và đèn": the light borrows the verb
+      noAc = true;
+      continue;
+    }
     const acName = c.take(acKeys);
     if (acName) {
       const roomPhrase = c.take(roomKeys);
@@ -414,6 +436,7 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
     if (c.rest().length > 0) return null;
     if (!understood) continue; // only filler ("Vegas ơi,")
   }
+  if (noAc) calls.push({ name: 'ac_status', args: {} });
   return calls.length > 0 ? calls : null;
 }
 
