@@ -204,7 +204,9 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const suggester = new Suggester({ store, registry, route: (text) => routeLocal(text, registry, { defaultRoom: cfg.defaultRoom }), notify: (s, label) => assistant!.notify(s, label), addRule: (r) => rules.rules.push(r), atHome: () => presence.home, lang: cfg.lang, log, now });
   /** One owner command: the answer to a rule suggestion card (M16, on the screen only), else the agent. Resolves with the answer. */
   const handle = async (cmd: Command): Promise<Omit<Reply, 'id'>> => {
-    const a = cmd.remote ? null : suggester.answer(cmd.text);
+    // only the owner at home answers the card: a voice that is not the owner's confirms nothing (brief 0020 W6), like in the agent
+    const owner = cmd.origin === 'owner' && !cmd.external?.length && cmd.speaker !== 'unknown';
+    const a = cmd.remote || !owner ? null : suggester.answer(cmd.text);
     if (a === null) return agent.handle(cmd);
     bus.result(cmd.id, a);
     bus.scene({ scene: 'idle', data: { caption: a.slice(0, 80) } });

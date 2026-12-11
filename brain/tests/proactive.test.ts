@@ -353,4 +353,32 @@ describe('the brain over a broker: a suggestion card and the owner pressing Conf
       await broker.close();
     }
   });
+
+  it('an unknown voice saying "yes" after the card creates no rule (brief 0020 W6)', async () => {
+    const broker = await startBroker({ port: 0, wsPort: -1 });
+    const url = `mqtt://127.0.0.1:${broker.port}`;
+    const spy = mqtt.connect(url, { reconnectPeriod: 0 });
+    const brain = startBrain(loadConfig({ MQTT_URL: url, BRAIN_DB: ':memory:', VEGA_LANG: 'en' }), { now: () => at(28, 10) });
+    try {
+      await new Promise<void>((r) => spy.once('connect', () => r()));
+      const last = new Map<string, string>();
+      spy.on('message', (t, p) => last.set(t, p.toString()));
+      await spy.subscribeAsync(['vega/#']);
+      spy.publish(deviceTopic('livingroom', 'light', 'meta'), JSON.stringify({ v: 1, kind: 'other', aliases: ['đèn'], risk: 'low' }), { retain: true });
+      spy.publish(deviceTopic('livingroom', 'light', 'state'), JSON.stringify({ v: 1, on: false }), { retain: true });
+      await wait(() => brain.registry.get('livingroom/light')?.on === false);
+      for (const d of [23, 24, 25, 26, 27]) brain.store.logCommand({ id: `UI-${d}`, ts: at(d, 7), text: 'bật đèn', origin: 'owner', path: 'local', answer: '', tools: [], llmCalls: 0 });
+      brain.suggester.tick();
+      await wait(() => (last.get('vega/ui/scene') ?? '').includes('rule suggestion'));
+      spy.publish('vega/system/command', JSON.stringify({ v: 1, id: 'UI-yes', text: 'yes', via: 'voice', speaker: 'unknown', ts: new Date().toISOString() }));
+      await wait(() => (last.get('vega/system/events/command_result') ?? '').includes('UI-yes'));
+      await brain.idle();
+      expect(brain.rules.rules.some((r) => r.name.startsWith('VEGA: '))).toBe(false); // brief 0020 W6: an unknown voice confirms nothing
+      expect(brain.store.rulesYaml()).toHaveLength(0);
+    } finally {
+      await brain.stop();
+      spy.end(true);
+      await broker.close();
+    }
+  });
 });
