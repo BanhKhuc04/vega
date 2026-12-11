@@ -19,7 +19,16 @@ describe('privacy: level of an item (T3–T4)', () => {
     'token github là ghp_xxx', 'số điện thoại mẹ 0912345678',
     'pass wifi nhà là hunter22', 'mk wifi là conmeo99', 'my wifi pass is hunter22', 'pwd của router là admin123', 'mã wifi là conmeo99',
     'wifi key là abcdef', 'Pass: hunter22',
+    // "pass", "mk", "pin" with an account or a value
+    'pass facebook của tôi là conmeo99', 'mk gmail mới là abc', 'mk: 2468', 'mk của tôi abc123', 'pin thẻ ATM 1234', 'pin 0000',
+    'pin điện thoại là 1357', 'pass zalo = hoa123', 'pass hunter22', 'pass đăng nhập laptop',
   ];
+  // everyday uses of those words: a battery, "mình" in chat, selling on
+  const EVERYDAY = ['pin điện thoại của tôi thường hết lúc 5 giờ chiều', 'mk thích uống trà xanh buổi sáng', 'tôi định pass lại cái xe đạp cũ', 'mua pin AA cho điều khiển tivi'];
+  it.each(EVERYDAY)('not refused: %s', (t) => {
+    expect(levelOf(t)).not.toBe('refuse');
+    expect(new Memory(new Store(':memory:')).remember(t, 'vi').ok).toBe(true);
+  });
   const PRIVATE = [
     'mẹ tôi tên Lan', 'anh Tuấn là đồng nghiệp', 'tôi bị dị ứng hải sản', 'tôi đang điều trị ở bệnh viện K', 'lương tháng của tôi 30 triệu',
     'tôi nợ ngân hàng', 'địa chỉ nhà tôi là 12 Lý Thường Kiệt', 'tôi theo đạo Phật', 'người yêu tôi thích hoa hồng', 'tôi vừa chia tay',

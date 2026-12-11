@@ -16,13 +16,34 @@ const hasExact = (text: string, words: readonly string[]) => {
 };
 
 const REFUSE = [
-  'mat khau', 'mat ma', 'password', 'passwords', 'passcode', 'otp', 'ma otp', 'ma xac thuc', 'ma xac nhan', 'ma pin', 'pin',
+  'mat khau', 'mat ma', 'password', 'passwords', 'passcode', 'otp', 'ma otp', 'ma xac thuc', 'ma xac nhan', 'ma pin',
   'so the', 'the tin dung', 'the ngan hang', 'card number', 'credit card', 'cvv', 'stk', 'so tai khoan', 'tai khoan ngan hang',
   'bank account', 'cccd', 'cmnd', 'can cuoc', 'ho chieu', 'passport', 'api key', 'token', 'secret key', 'private key',
   'seed phrase', 'khoa bi mat',
-  // everyday words for a password: whole words only ("pass wifi nhà là …", "mk wifi", "my wifi pass", "mã wifi")
-  'pass', 'mk', 'pw', 'pwd', 'ma wifi', 'wifi key',
+  // everyday words for a password: whole words only ("pwd của router", "mã wifi"); "pass", "mk", "pin" are SHORT_SECRET
+  'pw', 'pwd', 'ma wifi', 'wifi key',
 ];
+/**
+ * Words for a password or PIN that are also everyday words: "pin" is a battery, "mk" is "mình" in chat, "pass lại" is selling
+ * on. They are a secret when the sentence shows an account or a value with them (SECRET_SIGN, ":" or "=", a number right
+ * after, a word mixing letters and digits). When unsure this still refuses: "mk là sinh viên" is refused, a weaker answer
+ * than a leak.
+ */
+const SHORT_SECRET = ['pass', 'mk', 'pin'];
+const SECRET_SIGN = [
+  'la', 'is', 'wifi', 'router', 'modem', 'email', 'mail', 'gmail', 'facebook', 'fb', 'zalo', 'instagram', 'icloud', 'apple id',
+  'atm', 'the', 'tai khoan', 'account', 'ngan hang', 'bank', 'code', 'dang nhap', 'login', 'may tinh', 'laptop', 'sim',
+];
+function shortSecret(text: string, f: string): boolean {
+  if (!has(f, SHORT_SECRET)) return false;
+  const words = f.split(' ');
+  return (
+    has(f, SECRET_SIGN) ||
+    /[:=]/.test(text) ||
+    words.some((w, i) => SHORT_SECRET.includes(w) && /\d/.test(words[i + 1] ?? '')) ||
+    words.some((w) => w.length >= 5 && /\d/.test(w) && /[a-z]/.test(w))
+  );
+}
 const PRIVATE = [
   'benh vien', 'dieu tri', 'bac si', 'tram cam', 'lo au', 'ung thu', 'mang thai', 'co thai', 'phau thuat', 'di ung', 'health', 'sick',
   'illness', 'disease', 'doctor', 'hospital', 'medicine', 'medication', 'therapy', 'pregnant', 'surgery', 'allergy', 'allergic',
@@ -47,7 +68,7 @@ export const HIDDEN = '(riêng tư)';
 
 export function levelOf(text: string, opts: { secret?: boolean } = {}): MemoryLevel | 'refuse' {
   const f = fold(text);
-  if (has(f, REFUSE) || DIGITS.test(text)) return 'refuse';
+  if (has(f, REFUSE) || shortSecret(text, f) || DIGITS.test(text)) return 'refuse';
   if (opts.secret || has(f, PRIVATE) || hasExact(text, PRIVATE_EXACT) || kindOf(text) === 'person') return 'private';
   return 'normal';
 }
