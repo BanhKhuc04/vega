@@ -66,9 +66,12 @@ for _ in 1 2; do
   if PATH="$W/full:$PATH" backup 2>/dev/null; then fail "backed up although age failed"; fi
 done
 if ls "$W"/out/*.part >/dev/null 2>&1; then fail "a failed backup left a cut-off .part file"; fi
-touch "$W/out/vega-20261211-033000.tar.gz.age.part"
+touch -d '2 hours ago' "$W/out/vega-20261211-033000.tar.gz.age.part"
+touch "$W/out/vega-20261211-153000.tar.gz.age.part" # another run still writing it
 backup
-if ls "$W"/out/*.part >/dev/null 2>&1; then fail "a .part left by a power cut was not removed"; fi
+[ ! -e "$W/out/vega-20261211-033000.tar.gz.age.part" ] || fail "a .part left by a power cut was not removed"
+[ -e "$W/out/vega-20261211-153000.tar.gz.age.part" ] || fail "removed the .part of a backup still running"
+rm "$W/out/vega-20261211-153000.tar.gz.age.part"
 
 # no recipient: refuses, writes nothing
 sed -i 's/^AGE_RECIPIENT=.*/AGE_RECIPIENT=/' "$W/pi/.env"

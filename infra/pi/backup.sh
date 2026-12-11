@@ -81,7 +81,8 @@ if [ -n "$RCONF" ] && [ -f "$RCONF" ]; then cp "$RCONF" "$TMP/infra/rclone.conf"
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 OUT="$BACKUP_DIR/vega-$(date +%Y%m%d-%H%M%S).tar.gz.age"
-rm -f "$BACKUP_DIR"/vega-*.tar.gz.age.part # left by a power cut; rotation below only sees finished copies
+# left by a power cut (rotation below only sees finished copies); an hour old, so a run still writing keeps its own
+find "$BACKUP_DIR" -maxdepth 1 -name 'vega-*.tar.gz.age.part' -mmin +60 -delete
 # a full disk stops age halfway: one cut-off .part a night would keep the disk full
 tar -czf - -C "$TMP" . | age -r "$RECIPIENT" -o "$OUT.part" || {
   rm -f "$OUT.part"
