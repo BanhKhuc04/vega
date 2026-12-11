@@ -41,4 +41,11 @@ out="$(step_kiosk)"
 ! grep -q 'restart vega-kiosk' "$W/ran" || fail "a stopped kiosk was restarted"
 grep -q 'sudo reboot' <<<"$out" || fail "no reboot hint for a stopped kiosk"
 
+# --mini-screen: the SPI driver loads only after a reboot, so a running HDMI kiosk is left alone
+touch "$W/active"
+rm -f "$W/ran"
+out="$(MINI=1 step_kiosk)"
+! grep -q 'restart vega-kiosk' "$W/ran" || fail "the mini-screen kiosk was restarted before the reboot"
+grep -q 'sudo reboot' <<<"$out" || fail "no reboot hint with --mini-screen"
+
 echo "kiosk-test: ok"

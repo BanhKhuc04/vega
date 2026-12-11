@@ -26,7 +26,7 @@ sudo ./infra/pi/setup.sh             # cài Docker, zram, tạo mật khẩu, b�
 sudo reboot                          # kiosk lên sau khi khởi động lại
 ```
 
-Chạy lại `setup.sh` sau khi cập nhật code: nếu kiosk đang chạy, script khởi động lại `vega-kiosk.service` để màn hình nạp bản dashboard mới.
+Chạy lại `setup.sh` sau khi cập nhật code: nếu kiosk đang chạy (không có `--mini-screen`), script khởi động lại `vega-kiosk.service` để màn hình nạp bản dashboard mới.
 
 `setup.sh` chạy lại được nhiều lần (idempotent): chỉ làm bước còn thiếu, giữ nguyên `.env` đã có.
 
