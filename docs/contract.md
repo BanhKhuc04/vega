@@ -40,8 +40,11 @@ disagree, the code wins and this page is a bug.
   health (under-voltage, temperature, memory). Additive: a beat with only `{v, ts}` stays valid.
 - Revision **21** (brief 0036) = the device topic `vega/<room>/<device_id>/diag`: an ESP board's firmware, Wi-Fi signal and
   uptime, on connect and every minute. Additive: boards and brains from before simply have none.
+- Revision **22** = a device `event`'s `finger` may be any sensor slot 0…65535 (was 1…127): a finger stored in a slot VEGAS
+  never enrols still opened the door on older firmware, and its unlock was dropped. The brain shows it as an unknown finger.
+  `doorSet` still takes 1…127 only. Additive.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 21` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 22` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
@@ -129,7 +132,7 @@ Neither reports `on`, so no scene, "turn everything off" or automation rule ever
 |---|---|---|
 | `state` | `{ "v": 1, "soil_pct": 34, "watering": false, "tank_empty": false }`; `soil_pct` 0…100, left out while the sensor reads nonsense; `tank_empty` only with a float switch | `{ "v": 1, "locked": true, "lockout": false }`; `lockout` = fingers ignored for 60 s after 5 failed tries |
 | `set` | `plantSet`: `{ "v": 1, "water_s": 8 }`, whole seconds 0…30, `0` stops; `{ "v": 1, "hold_h": 3 }` (v14): no automatic watering for 3 hours (0…24, `0` ends it), asking for water still works. The device also caps every run at 30 s and 120 s a day, and never pumps from an empty tank | `doorSet`, one action per message: `{ "v": 1, "unlock": true }` (open 5 s), `{ "v": 1, "enroll": 3 }`, `{ "v": 1, "delete": 3 }` (finger 1…127; runs only once the enrol button inside is pressed within 30 s) |
-| `event` | `{ "v": 1, "event": "tank_empty" }` | `{ "v": 1, "ts": "…", "event": "unlock", "by": "finger", "finger": 3 }` (`by` ∈ `finger | button | remote`), `{ "event": "lockout", "tries": 5 }`, `{ "event": "enrolled" | "enroll_failed" | "deleted", "finger": 3 }` |
+| `event` | `{ "v": 1, "event": "tank_empty" }` | `{ "v": 1, "ts": "…", "event": "unlock", "by": "finger", "finger": 3 }` (`by` ∈ `finger | button | remote`), `{ "event": "lockout", "tries": 5 }`, `{ "event": "enrolled" | "enroll_failed" | "deleted", "finger": 3 }`; `finger` 0…65535 (v22), a slot outside 1…127 is an unknown finger |
 
 `event` carries `ts` once the device has the time from NTP; a device keeps up to 8 events while offline and sends them on
 reconnect. The brain unlocks only after the owner confirmed on screen (the `alert` scene with `confirm`), whatever `risk`
