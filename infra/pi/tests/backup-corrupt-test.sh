@@ -8,6 +8,7 @@ W="$(mktemp -d)"
 trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/pi" "$W/out" "$W/bin"
 printf 'AGE_RECIPIENT=age1test\n' >"$W/pi/.env"
+# shellcheck disable=SC2016 # the fake age's own $1 and $out
 printf '#!/usr/bin/env bash\nwhile [ $# -gt 0 ]; do if [ "$1" = -o ]; then out="$2"; fi; shift; done\ncat >"$out"\n' >"$W/bin/age"
 chmod +x "$W/bin/age"
 node -e 'new (require("node:sqlite").DatabaseSync)(process.argv[1]).exec("CREATE TABLE t (x)")' "$W/brain.db"
