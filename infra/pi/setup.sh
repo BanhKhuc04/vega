@@ -430,15 +430,21 @@ step_mosquitto_users() {
     return
   fi
   local pw="$HERE/mosquitto/passwd" user key
-  : >"$pw"
+  # built aside and swapped in whole: a run that stops halfway (full disk, docker restarting, Ctrl-C) must not leave the
+  # live file with only the first users, which locks the rest out at the next mosquitto start
+  (
+    umask 077
+    : >"$pw.new"
+  )
   for user in brain ui plant door ac health phone watch agent zigbee ble ops; do
     key="MQTT_$(printf '%s' "$user" | tr '[:lower:]' '[:upper:]')_PASS"
     docker run --rm -v "$HERE/mosquitto:/work" eclipse-mosquitto:2 \
-      mosquitto_passwd -b /work/passwd "$user" "$(env_get "$key")"
+      mosquitto_passwd -b /work/passwd.new "$user" "$(env_get "$key")"
   done
-  # the container runs mosquitto as uid 1883
-  chown 1883:1883 "$pw" "$HERE/mosquitto/acl" 2>/dev/null || true
-  chmod 640 "$pw"
+  # the container runs mosquitto as uid 1883; step_stack restarts it, so it reads the new file
+  chown 1883:1883 "$pw.new" "$HERE/mosquitto/acl" 2>/dev/null || true
+  chmod 640 "$pw.new"
+  mv -f "$pw.new" "$pw"
 }
 
 step_stack() {
