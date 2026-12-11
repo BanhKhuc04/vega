@@ -122,6 +122,15 @@ describe('device events (brief 0025)', () => {
     expect(levelOf(ev({ event: 'lockout', tries: 5 })!.scene)).toBe('normal'); // someone home, or guests today
   });
 
+  it('a finger in a slot VEGAS never enrols (0, >127) opening the door is an alert, urgent while nobody is home', () => {
+    for (const finger of [0, 150]) {
+      const n = ev({ event: 'unlock', by: 'finger', finger })!;
+      expect(n.scene).toMatchObject({ scene: 'alert', data: { title: 'unknown fingerprint' } });
+      expect(n.speech).toContain(`vân tay lạ (ô số ${finger}`);
+      expect(levelOf(ev({ event: 'unlock', by: 'finger', finger }, true)!.scene)).toBe('urgent');
+    }
+  });
+
   it('a finger unlock is said with the name and reaches the phone while away; the exit button is not news', () => {
     const n = ev({ event: 'unlock', by: 'finger', finger: 3 })!;
     expect(n.speech).toMatch(/^Entry Front door: Mẹ mở cửa lúc \d\d:02\.$/);
