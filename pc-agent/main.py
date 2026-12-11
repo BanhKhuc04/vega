@@ -78,11 +78,29 @@ class Bus:
         self.wanted = False  # sound events, as the brain says on EAR
         self.can_hear = False  # set by main() once the sound model is loaded
         self.connected = threading.Event()
-        self.c.on_connect = lambda c, *_: (c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0)]), self.publish_core(), self.connected.set(), log(f"[agent] connected to {cfg.mqtt_url}"))
+        self.url, self.refused = cfg.mqtt_url, None
+        self.c.on_connect = self.on_connect
+        self.c.on_disconnect = self.on_disconnect
         self.c.on_message = self.on_message
         self.c.reconnect_delay_set(1, 10)
         self.c.connect_async(u.hostname, u.port or (443 if u.scheme == "wss" else 80 if ws else 1883))
         self.c.loop_start()
+
+    def on_connect(self, c, _u, _f, rc, _p=None):
+        # paho calls this for every CONNACK, a refused login too, then drops the link and retries every 1-10 s
+        if rc.is_failure:
+            if str(rc) != self.refused:  # once per reason, not on every retry
+                self.refused = str(rc)
+                log(f"[agent] MQTT refused the connection to {self.url}: {rc} (check MQTT_USER and MQTT_PASS)")
+            return
+        self.refused = None
+        c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0)])
+        self.publish_core()
+        self.connected.set()
+        log(f"[agent] connected to {self.url}")
+
+    def on_disconnect(self, *_):
+        self.connected.clear()
 
     def on_message(self, _c, _u, msg):
         # an exception here would end paho's network thread: one bad message must not stop pc-agent hearing MQTT
