@@ -181,14 +181,18 @@ LABELS = {
 NEED = {"smoke_alarm": 3, "doorbell": 2, "knock": 2, "glass_break": 2, "water_running": 60, "car_horn": 2}
 MIN_SCORE = 0.3  # brief 0023: to tune on the test recordings and one week of listening (0012 M13: at most 1 false alarm a day)
 COOLDOWN_S = 120  # an alarm that keeps ringing is one Alert every 2 minutes, not one a second
+# a tap left running is no emergency: each event is a phone push, so one every 30 minutes, not 15 in that time
+LONG_COOLDOWN_S = {"water_running": 30 * 60}
 
 
 class Events:
     """Turns per-window scores into events: one counts once its score stays >= MIN_SCORE for NEED windows in a row, and
-    while it goes on, again every COOLDOWN_S. A short sound inside the cooldown only delays the next count."""
+    while it goes on, again every COOLDOWN_S (LONG_COOLDOWN_S for running water). A short sound inside the cooldown only
+    delays the next count."""
 
     def __init__(self, min_score=MIN_SCORE, cooldown_s=COOLDOWN_S, clock=time.monotonic):
-        self.min, self.cooldown, self.clock = min_score, cooldown_s, clock
+        self.min, self.clock = min_score, clock
+        self.cooldown = {e: LONG_COOLDOWN_S.get(e, cooldown_s) for e in NEED}
         self.run = dict.fromkeys(NEED, 0)
         self.last = {}
 
@@ -201,7 +205,7 @@ class Events:
         out, now = [], self.clock()
         for e, p in best.items():
             self.run[e] = self.run[e] + 1 if p >= self.min else 0
-            if self.run[e] >= NEED[e] and now - self.last.get(e, -math.inf) >= self.cooldown:
+            if self.run[e] >= NEED[e] and now - self.last.get(e, -math.inf) >= self.cooldown[e]:
                 self.last[e] = now
                 out.append((e, p))
         return out
