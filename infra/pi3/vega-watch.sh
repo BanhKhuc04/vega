@@ -13,6 +13,7 @@ TELEGRAM_API="${TELEGRAM_API:-https://api.telegram.org}"
 STATE_DIR="${STATE_DIR:-/var/lib/vega-watch}"
 STALE_S="${STALE_S:-180}"
 FAILS="${FAILS:-3}"
+BRAIN_FAILS="${BRAIN_FAILS:-2}"
 # a powered-off Pi 4 leaves the MQTT connect hanging for minutes (-W does not cover it): cap every call
 MQTT_TIMEOUT_S="${MQTT_TIMEOUT_S:-15}"
 NOW="${NOW:-$(date +%s)}"
@@ -47,7 +48,42 @@ m="$(awk '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 } END { if (t > 0) p
 [[ "$m" =~ ^[0-9]+$ ]] && own+=",\"mem_pct\":$m"
 timeout "$MQTT_TIMEOUT_S" mosquitto_pub "${mqtt[@]}" -r -t vega/system/watch -m "{\"v\":1,\"ts\":\"$(date -u -d "@$NOW" +%Y-%m-%dT%H:%M:%SZ)\"$own}" 2>/dev/null || true
 
-# 3. count failures, push once when the Pi 4 goes and once when it comes back
+# 3. the brain sends every other alert, so a brain that is down or crash-looping (a corrupt brain.db) while health.sh keeps
+# reporting fresh can only be told from here. Bad = not running, unhealthy, or restarted since the last run; BRAIN_FAILS
+# runs in a row: one push with sound, then one silent push when it runs again. A stale report is step 4's alert instead.
+b="$(printf '%s' "$msg" | grep -o '{"name":"vega-brain"[^}]*}' | head -n1)"
+if [ "$ok" = 1 ] && [ -n "$b" ]; then
+  state="$(sed -n 's/.*"state":"\([^"]*\)".*/\1/p' <<<"$b")"
+  health="$(sed -n 's/.*"health":"\([^"]*\)".*/\1/p' <<<"$b")"
+  restarts="$(sed -n 's/.*"restarts":\([0-9]*\).*/\1/p' <<<"$b")"
+  restarts="${restarts:-0}"
+  last="$(cat "$STATE_DIR/brain_restarts" 2>/dev/null || echo "$restarts")"
+  [[ "$last" =~ ^[0-9]+$ ]] || last="$restarts"
+  echo "$restarts" >"$STATE_DIR/brain_restarts"
+  # a redeploy makes a new container with 0 restarts: fewer counts as fine
+  if [ "$state" = running ] && [ "$health" != unhealthy ] && [ "$restarts" -le "$last" ]; then
+    if [ -f "$STATE_DIR/brain_alerted" ] && push true $'✅ VEGAS: bộ não chạy lại\nvega-brain chạy bình thường, cảnh báo đã hoạt động trở lại.'; then
+      rm -f "$STATE_DIR/brain_alerted"
+      echo "pushed: brain back"
+    fi
+    echo 0 >"$STATE_DIR/brain_fails"
+  else
+    bfails=$(($(cat "$STATE_DIR/brain_fails" 2>/dev/null || echo 0) + 1))
+    echo "$bfails" >"$STATE_DIR/brain_fails"
+    echo "vega-brain $state/$health, $restarts restarts ($bfails/$BRAIN_FAILS)"
+    if [ "$bfails" -ge "$BRAIN_FAILS" ] && [ ! -f "$STATE_DIR/brain_alerted" ]; then
+      why="vega-brain đang $state, đã khởi động lại $restarts lần. Cửa, báo khói, nhắc việc và mọi cảnh báo khác đang tắt. Xem log: docker compose logs vega-brain. Nếu brain.db hỏng: setup.sh --restore."
+      if push false "🚨 VEGAS: bộ não không chạy"$'\n'"$why"; then
+        touch "$STATE_DIR/brain_alerted"
+        echo "pushed: brain down"
+      else
+        echo "could not reach Telegram: will try again next minute" >&2
+      fi
+    fi
+  fi
+fi
+
+# 4. count failures, push once when the Pi 4 goes and once when it comes back
 fails="$(cat "$STATE_DIR/fails" 2>/dev/null || echo 0)"
 if [ "$ok" = 1 ]; then
   if [ -f "$STATE_DIR/alerted" ] && push true $'✅ VEGAS: Pi 4 đã trở lại\nPi 4 gửi báo cáo sức khoẻ bình thường trở lại.'; then

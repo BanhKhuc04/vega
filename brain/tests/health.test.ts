@@ -5,7 +5,7 @@ import { HealthWatch, ago } from '../src/health';
 const MIN = 60_000;
 const T0 = Date.parse('2026-11-21T10:00:00Z');
 
-function watch(opts: { disk?: number | null; backupMaxH?: number; phoneError?: () => string | null } = {}) {
+function watch(opts: { disk?: number | null; backupMaxH?: number; phoneError?: () => string | null; dbCorrupt?: () => string | null } = {}) {
   let now = T0;
   const alerts: { title: string; label: string }[] = [];
   const logs: string[] = [];
@@ -20,6 +20,7 @@ function watch(opts: { disk?: number | null; backupMaxH?: number; phoneError?: (
     log: (m) => logs.push(m),
     diskFreePct: () => disk.pct,
     ...(opts.phoneError && { phoneError: opts.phoneError }),
+    ...(opts.dbCorrupt && { dbCorrupt: opts.dbCorrupt }),
     now: () => now,
   });
   const at = (iso: number) => new Date(iso).toISOString();
@@ -30,6 +31,17 @@ function watch(opts: { disk?: number | null; backupMaxH?: number; phoneError?: (
 }
 
 describe('HealthWatch', () => {
+  it('a corrupt brain.db moved aside at start: one Alert that names the file and the restore', () => {
+    const h = watch({ dbCorrupt: () => '/data/brain.db.corrupt-20261212T021530' });
+    h.w.onHealth(h.services());
+    h.w.onBackup(h.backup());
+    h.w.check();
+    h.w.check();
+    expect(h.alerts.map((a) => a.title)).toEqual(['brain.db was corrupt']);
+    expect(h.w.problems()[0]!.detail).toContain('brain.db.corrupt-20261212T021530');
+    expect(h.w.problems()[0]!.detail).toContain('setup.sh --restore');
+  });
+
   it('all fine: no alert, a short /status line', () => {
     const h = watch();
     h.w.onHealth(h.services());

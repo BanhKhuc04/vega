@@ -116,6 +116,42 @@ run
 [ "$(cat "$W/state/fails")" = $((before + 1)) ] || fail "a hanging MQTT call did not count as a miss"
 rm -f "$W/hang"
 
+# the brain crash-loops (a corrupt brain.db) while health.sh keeps reporting fresh: the brain cannot alert, so this does
+brain() { printf '{"v":1,"ts":"%s","services":[{"name":"vega-brain","state":"%s","health":"%s","restarts":%d},{"name":"mosquitto","state":"running","health":"none","restarts":0}]}' "$(date -u -d "@$now" +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$3" >"$W/health"; }
+before=$(pushes)
+brain running none 0
+run
+brain restarting none 3 # one bad minute (a restart, a redeploy) is not an outage
+run
+brain running none 3
+run
+[ "$(pushes)" = "$before" ] || fail "pushed for one bad minute of the brain"
+for i in 2 3 4 5 6 7 8 9 10; do
+  brain restarting none $((i * 3))
+  run
+done
+[ "$(pushes)" = $((before + 1)) ] || fail "vega-brain restarting for 9 minutes: expected one push, got $(($(pushes) - before))"
+tail -n1 "$W/pushes" | grep -q 'bộ não không chạy' || fail "wrong brain message: $(tail -n1 "$W/pushes")"
+tail -n1 "$W/pushes" | grep -q 'disable_notification=false' || fail "brain down is silent"
+# up again but between restarts ("running" with a higher count) is still a crash loop: no 'back'
+brain running none 33
+run
+[ "$(pushes)" = $((before + 1)) ] || fail "'back' while the brain was still restarting"
+brain running none 33
+run
+[ "$(pushes)" = $((before + 2)) ] || fail "no 'back' push when the brain runs again"
+tail -n1 "$W/pushes" | grep -q 'bộ não chạy lại' || fail "no 'brain back' message"
+tail -n1 "$W/pushes" | grep -q 'disable_notification=true' || fail "'brain back' rings"
+# unhealthy counts too; a redeploy (a new container, restarts back to 0) does not
+before=$(pushes)
+brain running none 0
+run
+[ "$(pushes)" = "$before" ] || fail "a redeploy (restarts back to 0) counted as a restart"
+brain running unhealthy 0
+run
+run
+[ "$(pushes)" = $((before + 1)) ] || fail "an unhealthy brain for 2 minutes: no push"
+
 # the token never ends up in a message nor on curl's command line (only in its stdin config)
 if grep -q tok_test "$W/pushes"; then fail "token on the command line or in a message"; fi
 

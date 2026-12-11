@@ -74,6 +74,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const log = opts.log ?? (() => {});
   const registry = new Registry();
   const store = new Store(cfg.dbPath);
+  if (store.corruptMovedTo) log(`[store] ${cfg.dbPath} was corrupt: moved to ${store.corruptMovedTo}, started with an empty database`);
   const history = new History(store);
   const client = connect(cfg.mqttUrl, { ...(cfg.mqttUser && { username: cfg.mqttUser }), ...(cfg.mqttPass && { password: cfg.mqttPass }) });
   let queue: Promise<unknown> = Promise.resolve(); // one command at a time, in arrival order
@@ -190,7 +191,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (m.temp_c !== undefined) anomalies.reading(d.key, 'temp', label(d), m.temp_c);
   };
   const health = cfg.health.on
-    ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => (store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null }), assistant!.notify(s, label)), log, diskFreePct: () => diskFreeOf(dbDir), phoneError: () => phone?.error ?? null, ...(opts.now && { now: opts.now }) })
+    ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => (store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null }), assistant!.notify(s, label)), log, diskFreePct: () => diskFreeOf(dbDir), phoneError: () => phone?.error ?? null, dbCorrupt: () => store.corruptMovedTo, ...(opts.now && { now: opts.now }) })
     : null;
   let healthTimer: ReturnType<typeof setInterval> | null = null;
   let autoTimer: ReturnType<typeof setInterval> | null = null;
