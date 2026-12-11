@@ -73,6 +73,31 @@ describe('textToSpeech', () => {
     }
   });
 
+  it('Azure down: one wait, then Piper straight away for 5 minutes, then Azure again', async () => {
+    let t = Date.UTC(2026, 11, 7, 3);
+    let azure: number | 'timeout' = 'timeout';
+    const calls: string[] = [];
+    const f = (async (url: string) => {
+      calls.push(url);
+      if (url.includes('microsoft.com')) {
+        if (azure === 'timeout') throw Object.assign(new Error('t'), { name: 'TimeoutError' });
+        return new Response(WAV, { status: 200 });
+      }
+      return new Response(new Uint8Array([1]), { status: 200, headers: { 'content-type': 'audio/mpeg' } });
+    }) as unknown as typeof fetch;
+    const speak = textToSpeech({ config: loadConfig(env), store: new Store(':memory:'), log: () => {}, onSpent: () => {}, fetchImpl: f, now: () => t });
+    const azureCalls = () => calls.filter((u) => u.includes('microsoft.com')).length;
+    for (const text of ['một', 'hai', 'ba']) expect(await speak(text, 'vi')).toMatchObject({ by: 'vega-voice' });
+    expect(azureCalls()).toBe(1);
+    t += 4 * 60_000;
+    await speak('bốn', 'vi');
+    expect(azureCalls()).toBe(1);
+    t += 2 * 60_000;
+    azure = 200;
+    expect(await speak('năm', 'vi')).toMatchObject({ by: 'azure' });
+    expect(azureCalls()).toBe(2);
+  });
+
   it('daily characters or budget used up: Piper; nothing configured: null', async () => {
     const t = setup({ ...env, TTS_MAX_CHARS_DAY: '10' });
     expect((await t.speak('một câu dài hơn mười ký tự', 'vi'))?.by).toBe('vega-voice');

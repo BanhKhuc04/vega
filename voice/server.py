@@ -13,6 +13,7 @@ import json
 import os
 import re
 import threading
+import time
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -29,6 +30,8 @@ EDGE_VOICES = {
     "en": os.environ.get("VOICE_EDGE_EN", "en-US-AvaMultilingualNeural"),
 }
 ENGINE = os.environ.get("VOICE_ENGINE", "edge")
+# after edge-tts fails, Piper reads for this long before edge is tried again: a hung network costs one timeout, not one per answer
+EDGE_RETRY_S = 300
 CLOCK = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
 
 
@@ -67,20 +70,27 @@ def edge_speak(text, lang, timeout=10.0):  # usually < 1.5 s; the first connecti
 class Speaker:
     """Loads each voice on first use (saves RAM when one language is never spoken) and synthesizes one text at a time."""
 
-    def __init__(self, loader=piper_loader, edge=None, log=print):
+    def __init__(self, loader=piper_loader, edge=None, log=print, clock=time.monotonic):
         self.loader = loader
         self.edge = edge
         self.log = log
+        self.clock = clock
+        self.edge_down = None  # when edge-tts last failed
         self.voices = {}
         self.lock = threading.Lock()  # one synthesis at a time: a Pi has little CPU and RAM to spare
 
     def audio(self, text, lang):
         """(bytes, content type): the natural voice when there is one and it answers, else Piper."""
-        if self.edge:
+        if self.edge and (self.edge_down is None or self.clock() - self.edge_down >= EDGE_RETRY_S):
             try:
-                return self.edge(text, lang), "audio/mpeg"
+                audio = self.edge(text, lang)
+                if self.edge_down is not None:
+                    self.log("edge-tts answers again")
+                self.edge_down = None
+                return audio, "audio/mpeg"
             except Exception as e:  # any failure falls back to Piper
-                self.log(f"edge-tts failed ({lang}), Piper reads it: {type(e).__name__} {e}")
+                self.edge_down = self.clock()
+                self.log(f"edge-tts failed ({lang}), Piper reads for {EDGE_RETRY_S // 60} min: {type(e).__name__} {e}")
         return self.wav(text, lang), "audio/wav"
 
     def wav(self, text, lang):

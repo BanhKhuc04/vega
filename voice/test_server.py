@@ -103,6 +103,37 @@ class EdgeTest(unittest.TestCase):
         self.assertTrue(body.startswith(b"RIFF"))
         self.assertIn("TimeoutError", logs[0])
 
+    def test_edge_down_costs_one_timeout_not_one_per_answer(self):
+        calls = []
+
+        def hung(text, lang):  # a black-holed route: in production each try waits the whole 10 s timeout
+            calls.append(text)
+            raise TimeoutError("timed out")
+
+        s = Speaker(lambda lang: FakeVoice(lang), edge=hung, log=lambda m: None)
+        for _ in range(3):
+            self.assertEqual(s.audio("Đèn phòng khách đã bật.", "vi")[1], "audio/wav")
+        self.assertEqual(len(calls), 1)  # one timeout, then Piper straight away
+
+    def test_edge_is_tried_again_after_five_minutes(self):
+        calls, now = [], [1000.0]
+
+        def hung(text, lang):
+            calls.append(now[0])
+            raise TimeoutError("timed out")
+
+        s = Speaker(lambda lang: FakeVoice(lang), edge=hung, log=lambda m: None, clock=lambda: now[0])
+        s.audio("Xin chào", "vi")
+        now[0] += 299
+        s.audio("Xin chào", "vi")
+        self.assertEqual(len(calls), 1)
+        now[0] += 2
+        s.edge = lambda text, lang: b"ID3mp3"
+        self.assertEqual(s.audio("Xin chào", "vi"), (b"ID3mp3", "audio/mpeg"))  # tried again, and back
+        s.edge = hung
+        s.audio("Xin chào", "vi")
+        self.assertEqual(len(calls), 2)  # a fresh failure after it came back is tried at once
+
 
 class SpokenTest(unittest.TestCase):
     def test_vietnamese_clock_in_words(self):

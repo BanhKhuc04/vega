@@ -10,6 +10,8 @@ import type { Store } from './store';
 /** Longest text read in one request (vega-voice and the dashboard use the same). */
 export const TTS_MAX_CHARS = 500;
 const CACHE_SIZE = 200;
+/** After the cloud voice fails, Piper reads for this long before it is tried again: one wait while it is down, not one per answer. */
+const CLOUD_RETRY_MS = 5 * 60_000;
 
 export type TtsLang = 'vi' | 'en';
 
@@ -44,6 +46,7 @@ export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promi
   const cache = new Map<string, Uint8Array>();
   const f = d.fetchImpl ?? fetch;
   const now = d.now ?? Date.now;
+  let cloudDown = -Infinity; // when the cloud voice last failed
 
   async function cloud(text: string, lang: TtsLang): Promise<Uint8Array | null> {
     const c = d.config.tts;
@@ -51,18 +54,21 @@ export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promi
     const key = `${lang}|${text}`;
     const hit = cache.get(key);
     if (hit) return hit;
+    if (now() - cloudDown < CLOUD_RETRY_MS) return null;
     const day = dayOf(now());
     if (d.store.spentUsd(day) >= d.config.budgetUsdDay) return d.log('[voice] cloud voice off: daily AI budget reached'), null;
     if (d.store.ttsCharsOn(day) + text.length > c.maxCharsDay) return d.log(`[voice] cloud voice off: ${c.maxCharsDay} characters today reached`), null;
     try {
       const wav = await azureSpeak(c, text, lang, f);
+      cloudDown = -Infinity;
       d.store.logTts(now(), 'azure', c.voices[lang], text.length, (text.length / 1e6) * c.usdPerMChars);
       d.onSpent();
       if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value!);
       cache.set(key, wav);
       return wav;
     } catch (e) {
-      d.log(`[voice] cloud voice failed, Piper reads it: ${(e as Error).name === 'TimeoutError' ? 'timeout' : (e as Error).message.replaceAll(c.key, '***')}`);
+      cloudDown = now();
+      d.log(`[voice] cloud voice failed, Piper reads for ${CLOUD_RETRY_MS / 60_000} min: ${(e as Error).name === 'TimeoutError' ? 'timeout' : (e as Error).message.replaceAll(c.key, '***')}`);
       return null;
     }
   }
