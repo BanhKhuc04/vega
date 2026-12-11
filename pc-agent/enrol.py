@@ -12,6 +12,7 @@ models/speaker.onnx (README). Run it again to re-enrol; the agent reads the file
 import argparse
 import glob
 import json
+import math
 import os
 import queue
 import sys
@@ -104,14 +105,22 @@ def main():
     vp = ear.voiceprint(mine)
     own = ear.own_scores(mine)
     theirs = [float(ear.unit(embed(a)) @ vp) for a in others]
+    # every way out below leaves a working owner_voice.json as it was: a failed enrolment must not lock the owner out
+    if not theirs:
+        sys.exit("Không có giọng khác để so: chưa ghi gì. Cài VieNeu-TTS (pip install vieneu) hoặc dùng --others DIR.")
+    if not all(math.isfinite(s) for s in own + theirs):
+        sys.exit("Có câu không chấm được (thu trống hoặc im lặng?): chưa ghi gì. Thu lại.")
     t = ear.pick_threshold(own, theirs)
     refused, let_in = sum(s < t for s in own), sum(s >= t for s in theirs)
     print(f"\nchủ: {len(own)} câu, điểm thấp nhất {min(own):.3f}, trung bình {np.mean(own):.3f}")
     print(f"giọng khác: {len(theirs)} câu, điểm cao nhất {max(theirs):.3f}")
     print(f"ngưỡng {t:.3f}: chủ bị từ chối {refused}/{len(own)}, giọng khác lọt {let_in}/{len(theirs)}")
-    if let_in:
-        print("CẢNH BÁO: có giọng khác vượt ngưỡng. Thu lại ở chỗ yên tĩnh, gần mic hơn, hoặc thêm câu.")
-    with open(ear.VOICEPRINT, "w", encoding="utf-8") as f:
+    if not math.isfinite(t) or let_in:  # pick_threshold never lets a voice in; checked here too, the saved file is what the agent trusts
+        sys.exit("Có giọng khác vượt ngưỡng: chưa ghi gì. Thu lại ở chỗ yên tĩnh, gần mic hơn, hoặc thêm câu.")
+    if refused * 2 > len(own):
+        sys.exit("Hơn nửa số câu của bạn dưới ngưỡng, agent sẽ không nhận ra bạn: chưa ghi gì. Thu lại ở chỗ yên tĩnh, gần mic hơn.")
+    tmp = ear.VOICEPRINT + ".tmp"  # written whole, then swapped in: a crash never leaves a cut-off file
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(
             {
                 "model": os.path.basename(ear.SPEAKER_MODEL),
@@ -124,6 +133,7 @@ def main():
             },
             f,
         )
+    os.replace(tmp, ear.VOICEPRINT)
     print(f"đã ghi {ear.VOICEPRINT}: khởi động lại agent để dùng")
 
 
