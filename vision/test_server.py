@@ -9,7 +9,8 @@ from http.server import ThreadingHTTPServer
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from server import Camera, Live, make_handler, split_jpegs
+import server
+from server import Camera, Live, make_handler, relearn, split_jpegs
 
 
 def jpeg(n):
@@ -191,6 +192,33 @@ class TeachHttpTest(unittest.TestCase):
         with urlopen(base + "/teach", timeout=5) as r:
             body = json.load(r)
         self.assertEqual((body["enabled"], body["objects"][0]["label"]), (True, "Cốc của tôi"))
+
+    def test_a_reload_asked_while_learning_runs_one_more_pass(self):
+        gate, started, calls = threading.Event(), threading.Event(), []
+
+        class SlowMatcher(FakeMatcher):
+            def learn(self):
+                calls.append(1)
+                started.set()
+                gate.wait(5)  # learning takes seconds on the Pi
+                return []
+
+        m = SlowMatcher()
+        self.assertTrue(relearn(m))
+        self.assertTrue(started.wait(5))
+        self.assertFalse(relearn(m))  # a new teach photo saved meanwhile: queued
+        self.assertFalse(relearn(m))  # and another: still one more pass, not two
+        gate.set()
+        for _ in range(100):
+            if not server._learn["running"]:
+                break
+            time.sleep(0.02)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(relearn(m))  # idle again: starts at once
+        for _ in range(100):
+            if not server._learn["running"]:
+                break
+            time.sleep(0.02)
 
     def test_without_the_embedding_model(self):
         base = self.serve(None)

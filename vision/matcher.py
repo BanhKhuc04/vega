@@ -88,7 +88,10 @@ class Matcher:
         try:
             for label in sorted(os.listdir(root)) if os.path.isdir(root) else []:
                 folder = os.path.join(root, label)
-                files = set(os.listdir(folder))
+                try:
+                    files = set(os.listdir(folder))
+                except OSError:  # deleted while we read (the next reload sees it gone), or not a folder: the others still count
+                    continue
                 # <time>.unclear: the vision model found the object missing or unclear on that photo (brief 0029 T3)
                 names = sorted(f for f in files if f.endswith(".jpg") and f[:-4] + ".unclear" not in files)
                 imgs = [cv2.imdecode(np.fromfile(os.path.join(folder, f), np.uint8), cv2.IMREAD_REDUCED_COLOR_2) for f in names]

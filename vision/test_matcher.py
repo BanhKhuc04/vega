@@ -69,6 +69,13 @@ class Learn(unittest.TestCase):
         clock.t = 1.0
         self.assertEqual(m.relabel(image(GREEN, 90, 90), []), [])
 
+    def test_a_label_that_is_not_a_folder_does_not_drop_the_others(self):
+        save(self.dir, "Cốc của tôi", image(RED), 2)
+        save(self.dir, "Đũa", image(BLUE), 2)
+        open(os.path.join(self.dir, "teach", "Bút"), "wb").close()  # as a folder deleted while learn() lists it: listdir raises
+        info = Matcher(lambda img: [CUP], mean_colour, self.dir).learn()
+        self.assertEqual([o["label"] for o in info], ["Cốc của tôi", "Đũa"])
+
     def test_unclear_photos_are_skipped(self):
         save(self.dir, "Cốc đỏ", image(RED), 3)
         open(os.path.join(self.dir, "teach", "Cốc đỏ", "1.unclear"), "w").write("blurred")
