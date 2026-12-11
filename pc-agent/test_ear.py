@@ -95,23 +95,61 @@ class VoiceTest(unittest.TestCase):
 
 
 class EnrolTest(unittest.TestCase):
-    def test_nothing_saved_when_another_voice_would_pass(self):
+    """enrol.main() with a fake model: the owner's scores and the other voices' scores are given; a working file stays put."""
+
+    def run_enrol(self, own, theirs, threshold=None):
         import sys
         from unittest import mock
 
         import enrol
 
-        voices = {1: [1.0, 0.0], 2: [0.9, 0.1], 3: [0.95, 0.05], 4: [1.0, 0.05], 5: [0.98, 0.0], 9: [0.0, 1.0]}
+        vecs = {100 + i: [s, max(0.0, 1 - s * s) ** 0.5] for i, s in enumerate(theirs)}  # cosine s against the voiceprint [1, 0]
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "owner_voice.json")
-            with mock.patch.object(sys, "argv", ["enrol.py", "--owner", "o", "--others", "x"]), mock.patch.object(
-                ear, "speaker_model", return_value=lambda a: np.array(voices[int(a[0])], dtype=np.float32)
-            ), mock.patch.object(enrol, "wavs", side_effect=lambda folder: [np.array([k]) for k in ([1, 2, 3, 4, 5] if folder == "o" else [9])]), mock.patch.object(
-                ear, "pick_threshold", return_value=-1.0  # a cut that lets the other voice in
-            ), mock.patch.object(ear, "VOICEPRINT", path), mock.patch("builtins.print"):
-                with self.assertRaises(SystemExit):
-                    enrol.main()
-            self.assertFalse(os.path.exists(path))
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("working")
+            patches = [
+                mock.patch.object(sys, "argv", ["enrol.py", "--owner", "o", "--others", "x"]),
+                mock.patch.object(ear, "speaker_model", return_value=lambda a: np.array(vecs.get(int(a[0]), [1.0, 0.0]), dtype=np.float32)),
+                mock.patch.object(enrol, "wavs", side_effect=lambda folder: [np.array([k]) for k in (range(len(own)) if folder == "o" else vecs)]),
+                mock.patch.object(ear, "voiceprint", return_value=np.array([1.0, 0.0], dtype=np.float32)),
+                mock.patch.object(ear, "own_scores", return_value=own),
+                mock.patch.object(ear, "VOICEPRINT", path),
+                mock.patch("builtins.print"),
+            ]
+            if threshold is not None:
+                patches.append(mock.patch.object(ear, "pick_threshold", return_value=threshold))
+            for p in patches:
+                p.start()
+            try:
+                enrol.main()
+                exited = False
+            except SystemExit:
+                exited = True
+            finally:
+                for p in patches:
+                    p.stop()
+            with open(path, encoding="utf-8") as f:
+                kept = f.read() == "working"
+            return exited, kept, os.listdir(d)
+
+    def test_nothing_saved_when_another_voice_would_pass(self):
+        self.assertEqual(self.run_enrol([0.8, 0.82, 0.85, 0.9, 0.91], [0.3], threshold=0.2)[:2], (True, True))
+
+    def test_nothing_saved_when_most_owner_sentences_are_refused(self):
+        # owner 0.30-0.35 under other voices at 0.40/0.42: the cut lands above them and refuses every owner sentence
+        self.assertEqual(self.run_enrol([0.30, 0.31, 0.32, 0.34, 0.35], [0.40, 0.42])[:2], (True, True))
+
+    def test_nothing_saved_for_a_score_that_is_not_a_number(self):
+        self.assertEqual(self.run_enrol([float("nan"), 0.8, 0.82, 0.85, 0.9], [0.3])[:2], (True, True))
+        self.assertEqual(self.run_enrol([0.8, 0.82, 0.85, 0.9, 0.91], [0.3], threshold=float("nan"))[:2], (True, True))
+
+    def test_no_other_voice_is_a_clean_exit(self):
+        self.assertEqual(self.run_enrol([0.8, 0.82, 0.85, 0.9, 0.91], [])[:2], (True, True))
+
+    def test_a_good_enrolment_replaces_the_file_whole(self):
+        exited, kept, files = self.run_enrol([0.8, 0.82, 0.85, 0.9, 0.91], [0.3, 0.4])
+        self.assertEqual((exited, kept, files), (False, False, ["owner_voice.json"]))  # no .tmp left behind
 
     def test_load_voice_owner_or_unknown(self):
         self.assertIsNone(ear.load_voice(lambda a: [1, 0], log=lambda m: None, path="nope.json"))
