@@ -50,6 +50,29 @@ done
 left="$(ls "$W"/out/vega-*.tar.gz.age | wc -l | tr -d ' ')"
 [ "$left" = 2 ] || fail "expected 2 backups after pruning, got $left"
 
+# a full disk: age stops halfway; no cut-off .part stays, and one left by a power cut goes with the next run
+mkdir -p "$W/full"
+cat >"$W/full/age" <<'AGE'
+#!/usr/bin/env bash
+while [ $# -gt 0 ]; do if [ "$1" = -o ]; then out="$2"; fi; shift; done
+head -c 4096 /dev/zero >"$out"
+cat >/dev/null
+echo "age: write: no space left on device" >&2
+exit 1
+AGE
+chmod +x "$W/full/age"
+for _ in 1 2; do
+  sleep 1.1
+  if PATH="$W/full:$PATH" backup 2>/dev/null; then fail "backed up although age failed"; fi
+done
+if ls "$W"/out/*.part >/dev/null 2>&1; then fail "a failed backup left a cut-off .part file"; fi
+touch -d '2 hours ago' "$W/out/vega-20261211-033000.tar.gz.age.part"
+touch "$W/out/vega-20261211-153000.tar.gz.age.part" # another run still writing it
+backup
+[ ! -e "$W/out/vega-20261211-033000.tar.gz.age.part" ] || fail "a .part left by a power cut was not removed"
+[ -e "$W/out/vega-20261211-153000.tar.gz.age.part" ] || fail "removed the .part of a backup still running"
+rm "$W/out/vega-20261211-153000.tar.gz.age.part"
+
 # no recipient: refuses, writes nothing
 sed -i 's/^AGE_RECIPIENT=.*/AGE_RECIPIENT=/' "$W/pi/.env"
 if backup 2>/dev/null; then fail "backed up without AGE_RECIPIENT"; fi
