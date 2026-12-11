@@ -211,14 +211,18 @@ export interface LocalOptions {
 }
 
 /**
- * A command to switch the air conditioner: its name, one on/off verb and nothing else. Never a question about one
- * ("nên mua điều hoà hãng nào"), and never a negation ("đừng tắt điều hoà"), which goes to the LLM like any other.
+ * A command to switch the air conditioner: its name, one on/off verb, maybe a room ("tắt điều hoà phòng ngủ") and nothing
+ * else. Never a question about one ("nên mua điều hoà hãng nào"), and never a negation ("đừng tắt điều hoà"), which goes to
+ * the LLM like any other. `text` is the clause as said: "phòng" is filler, so without it "phòng ngủ" would not be found.
  */
-function acCommand(text: string): boolean {
+function acCommand(text: string, rooms: readonly string[]): boolean {
   const c = new Clause(text);
+  while (c.take(FILLER_PHRASES)); // "làm ơn" is not the verb "on"
   if (c.take(AC_NAMES) === null) return false;
   const on = c.take(ON) !== null;
-  return on !== (c.take(OFF) !== null) && c.rest().length === 0;
+  if (on === (c.take(OFF) !== null)) return false;
+  c.take(rooms);
+  return c.rest().length === 0;
 }
 
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
@@ -274,7 +278,7 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
 
     // no air conditioner: a command to switch it is noted (ac_status says there is none) instead of reaching the meaning router,
     // which read "tắt điều hoà" as a request for the list of every device; the command's other clauses still run
-    if (!airs.length && acCommand(c.rest().join(' '))) {
+    if (!airs.length && acCommand(raw, roomKeys)) {
       c.take(AC_NAMES);
       const on = c.take(ON) !== null;
       const off = c.take(OFF) !== null;

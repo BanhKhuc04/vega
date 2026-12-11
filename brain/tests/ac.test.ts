@@ -29,6 +29,20 @@ describe('air conditioner over infrared (brief 0032)', () => {
     expect(t.sets).toEqual([]);
   });
 
+  it('no air conditioner: a command naming a room ("tắt điều hoà phòng ngủ") still says there is none', async () => {
+    const t = makeAgent();
+    const r = (text: string) => routeLocal(text, t.registry, { defaultRoom: 'bedroom' });
+    for (const text of ['tắt điều hoà phòng ngủ', 'làm ơn bật máy lạnh ở phòng ngủ nhé', 'turn off the bedroom air con']) {
+      expect(r(text), text).toEqual([{ name: 'ac_status', args: {} }]);
+    }
+    expect(await t.agent.handle(owner('tắt điều hoà phòng ngủ'))).toMatchObject({ path: 'local', answer: 'Chưa có điều hoà nào.' });
+    expect(t.sets).toEqual([]);
+    // a negation, or a word that is no room of this home, is still the LLM's
+    for (const text of ['đừng tắt điều hoà phòng ngủ', 'tắt điều hoà phòng tắm', 'tắt điều hoà phòng ngủ lúc 11 giờ']) {
+      expect(r(text)?.some((c) => c.name === 'ac_status'), text).toBeFalsy();
+    }
+  });
+
   it('no air conditioner: a question about one is not a command, so it gets no "there is none" note', async () => {
     const t = makeAgent();
     for (const text of ['nên mua điều hoà hãng nào', 'điều hoà loại nào tiết kiệm điện']) {
