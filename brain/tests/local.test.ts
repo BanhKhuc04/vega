@@ -128,3 +128,22 @@ describe('open and play (brief 0031)', () => {
     expect(route('tạm dừng tập trung') ?? []).not.toContainEqual({ name: 'media', args: { key: 'play_pause' } });
   });
 });
+
+describe('routeLocal: question and filler words around an action (finding 62)', () => {
+  const door = () => {
+    const r = simRegistry();
+    r.apply('vega/entry/door/meta', JSON.stringify({ v: 1, kind: 'esp32', room_name: 'Entry', aliases: ['cửa chính', 'front door'], risk: 'high' }));
+    r.apply('vega/entry/door/state', JSON.stringify({ v: 1, locked: true }));
+    return r;
+  };
+  const names = (t: string) => (routeLocal(t, door(), { defaultRoom: 'bedroom' }) ?? []).map((c) => c.name);
+  it.each(['không mở cửa', 'mở cửa không', 'mở cửa sao', 'mở cửa phòng', 'mở cửa trong', 'i open the door', 'đây là nhà không', 'nhà ở đây không', 'nhà tôi ở đây sao', 'chế độ ngủ là gì', 'đi ngủ là gì', 'focus là gì', 'mấy giờ đi ngủ'])(
+    '"%s" neither unlocks, saves home nor runs a scene',
+    (t) => expect(names(t).filter((n) => ['unlock_door', 'set_home', 'run_scene'].includes(n))).toEqual([]),
+  );
+  it('the commands themselves, with polite words, still work; reads keep their trailing question words', () => {
+    for (const [t, n] of [['mở cửa', 'unlock_door'], ['vega ơi mở cửa giúp mình nhé', 'unlock_door'], ['đây là nhà', 'set_home'], ['đi ngủ', 'run_scene'], ['đi ngủ thôi', 'run_scene'], ['cửa khoá chưa', 'door_status'], ['có mail gì mới không', 'mail_list'], ['mấy giờ rồi', 'clock']]) {
+      expect(names(t!), t).toEqual([n]);
+    }
+  });
+});

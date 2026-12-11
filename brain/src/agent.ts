@@ -644,6 +644,8 @@ export class Agent {
         return L(lang, `dời "${clip(c.args.event!.title, 80)}" từ ${when(c.args.event!.start)} sang ${when(c.args.to)}`, `move "${clip(c.args.event!.title, 80)}" from ${when(c.args.event!.start)} to ${when(c.args.to)}`);
       case 'ci_rerun':
         return L(lang, 'chạy lại các job lỗi của', 're-run the failed jobs of') + ` ${c.args.run!.repo} · ${c.args.run!.workflow} (${c.args.run!.sha})`;
+      case 'set_home':
+        return L(lang, 'lưu vị trí hiện tại của điện thoại làm nhà', "save the phone's current position as home");
       case 'pc_power':
         return L(lang, { lock: 'khoá máy tính', sleep: 'cho máy tính ngủ', shutdown: 'tắt máy tính' }[c.args.action], { lock: 'lock the PC', sleep: 'put the PC to sleep', shutdown: 'shut down the PC' }[c.args.action]);
       case 'open':
@@ -954,6 +956,8 @@ export class Agent {
       case 'set_home': {
         const loc = this.deps.locator;
         if (!loc) return { ok: false, text: L(run.lang, 'Chưa bật định vị.', 'Location is not set up.') };
+        // it moves home (presence, the away guard, the door alarm) to wherever the phone is: the owner confirms (finding 62)
+        if (!run.confirmed) return (run.pending.push(c), { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } });
         return loc.setHomeHere(run.lang);
       }
       case 'locate': {
