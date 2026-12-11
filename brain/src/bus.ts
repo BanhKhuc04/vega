@@ -42,7 +42,7 @@ export interface Bus {
 }
 
 /** Topics the brain listens to. */
-export const BRAIN_SUBSCRIPTIONS = ['vega/+/+/meta', 'vega/+/+/state', 'vega/+/+/availability', 'vega/+/+/event', 'vega/+/+/diag', SYSTEM_PI, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_BACKUP, SYSTEM_WATCH, SYSTEM_SOUND, SYSTEM_PC_OPEN_RESULT, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, OWNTRACKS];
+export const BRAIN_SUBSCRIPTIONS = ['vega/+/+/meta', 'vega/+/+/state', 'vega/+/+/availability', 'vega/+/+/event', 'vega/+/+/diag', SYSTEM_PI, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_BACKUP, SYSTEM_WATCH, SYSTEM_SOUND, SYSTEM_PC_OPEN_RESULT, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PRESENCE, OWNTRACKS];
 
 export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
   const v = PAYLOAD_VERSION;

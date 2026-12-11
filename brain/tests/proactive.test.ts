@@ -69,6 +69,25 @@ describe('presence: home or away', () => {
     expect(s.sent).toEqual([true, false]);
   });
 
+  it('after a restart (finding 48): the state published before it holds at once, until the sources say otherwise', () => {
+    const s = make({ phones: [false], rooms: [] }); // the restored OwnTracks point, or the BLE scanner not seeing the phone
+    s.p.check(); // the first check at connect, before the retained message arrives
+    s.p.restore(false);
+    expect(s.p.home).toBe(false); // the door alarm guard is on at once, not after 10 minutes
+    s.clock.now += 5 * MIN;
+    s.p.check();
+    expect(s.sent).toEqual([false]);
+    s.p.restore(true); // only while nothing is known: a later retained or echoed state changes nothing
+    expect(s.p.home).toBe(false);
+    s.src.phones = [true]; // home again: at once, as always
+    s.p.check();
+    expect(s.sent).toEqual([false, true]);
+    const fresh = make({ phones: [true], rooms: [] });
+    fresh.p.check();
+    fresh.p.restore(false); // the sources already answered: the old state does not win
+    expect(fresh.sent).toEqual([true]);
+  });
+
   it('an empty room alone is not an empty house: without a phone source nothing changes', () => {
     const s = make({ phones: [], rooms: [false] });
     s.p.check();
@@ -355,6 +374,23 @@ describe('rule suggestions', () => {
 });
 
 describe('the brain over a broker: a suggestion card and the owner pressing Confirm', () => {
+  it('a restart while the owner is away (finding 48): the retained presence makes the brain away at once', async () => {
+    const broker = await startBroker({ port: 0, wsPort: -1 });
+    const url = `mqtt://127.0.0.1:${broker.port}`;
+    const spy = mqtt.connect(url, { reconnectPeriod: 0 });
+    await new Promise<void>((r) => spy.once('connect', () => r()));
+    // what the brain published before it went down
+    await spy.publishAsync('vega/system/presence', JSON.stringify({ v: 1, ts: new Date(at(28, 9)).toISOString(), state: 'away' }), { retain: true });
+    const brain = startBrain(loadConfig({ MQTT_URL: url, BRAIN_DB: ':memory:', VEGA_LANG: 'en' }), { now: () => at(28, 10) });
+    try {
+      await wait(() => brain.presence.home === false);
+    } finally {
+      await brain.stop();
+      spy.end(true);
+      await broker.close();
+    }
+  });
+
   it('"yes" after the card creates the rule, answers on command_result and never reaches the agent', async () => {
     const broker = await startBroker({ port: 0, wsPort: -1 });
     const url = `mqtt://127.0.0.1:${broker.port}`;
