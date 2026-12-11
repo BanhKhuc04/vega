@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { localDay } from '@vega/contract';
 
@@ -7,6 +8,25 @@ export const SEEN_MS = 7 * 86_400_000;
 
 /** Local calendar day, `YYYY-MM-DD` (the daily budget resets at local midnight; set TZ in the container). */
 export const dayOf = localDay;
+
+/**
+ * Copies of a corrupt database the brain moved aside at start (finding 53), newest first. Read from the disk, not kept
+ * in memory: main.ts opens a Store of its own before the service's, and a restart must not forget them. A restore
+ * (setup.sh --restore) renames them, which ends the health problem and lets backups run again.
+ */
+export function corruptCopies(path: string): string[] {
+  if (path === ':memory:') return [];
+  const pre = `${basename(path)}.corrupt-`;
+  try {
+    return readdirSync(dirname(path))
+      .filter((f) => f.startsWith(pre) && !/-(?:wal|shm)$/.test(f))
+      .sort()
+      .reverse()
+      .map((f) => join(dirname(path), f));
+  } catch {
+    return [];
+  }
+}
 
 const SQLITE_CORRUPT = 11;
 const SQLITE_NOTADB = 26;

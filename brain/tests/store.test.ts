@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { Store, dayOf } from '../src/store';
+import { Store, corruptCopies, dayOf } from '../src/store';
 import { makeAgent } from './harness';
 
 const owner = (text: string, id: string) => ({ id, text, origin: 'owner' as const });
@@ -26,6 +26,9 @@ describe('Store', () => {
     // a good database is left alone
     const again = new Store(path);
     expect(again.corruptMovedTo).toBeNull();
+    // main.ts opens a Store first, so the service's Store finds the db fine: the copy on disk is what health reads
+    expect(corruptCopies(path)).toEqual([to]);
+    expect(corruptCopies(':memory:')).toEqual([]);
     expect(again.alerts().map((a) => a.label)).toEqual(['works']);
     again.close();
     // any other error at open is not a corrupt file: nothing is moved, the brain still stops

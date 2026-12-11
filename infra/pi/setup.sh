@@ -262,7 +262,7 @@ step_restore_db() {
     "${COMPOSE[@]}" stop vega-brain
     # shellcheck disable=SC2016 # $t and $x belong to the container's sh
     "${COMPOSE[@]}" run --rm --no-deps --entrypoint sh vega-brain -c \
-      'set -e; cd /data; t=$(date +%Y%m%d-%H%M%S); if [ -f brain.db ]; then mv brain.db brain.db.before-restore-$t; for x in wal shm; do if [ -f brain.db-$x ]; then mv brain.db-$x brain.db.before-restore-$t-$x; fi; done; else rm -f brain.db-wal brain.db-shm; fi' ||
+      'set -e; cd /data; t=$(date +%Y%m%d-%H%M%S); if [ -f brain.db ]; then mv brain.db brain.db.before-restore-$t; for x in wal shm; do if [ -f brain.db-$x ]; then mv brain.db-$x brain.db.before-restore-$t-$x; fi; done; else rm -f brain.db-wal brain.db-shm; fi; for c in brain.db.corrupt-*; do if [ -e "$c" ]; then mv "$c" "brain.db.before-restore-$t-${c#brain.db.}"; fi; done' ||
       {
         echo "   could not set the current brain.db aside: nothing restored, the brain's db is untouched" >&2
         exit 1
