@@ -488,7 +488,13 @@ UNIT
   fi
   run systemctl enable vega-kiosk.service
   run systemctl set-default graphical.target
-  echo "   reboot to start the kiosk:  sudo reboot"
+  # a running kiosk keeps the dashboard it loaded at boot, so after a rebuild of vega-ui it must restart to show the new one;
+  # not with --mini-screen: before the reboot that loads the SPI driver, the switch from HDMI would leave a blank screen
+  if [ "$MINI" = 0 ] && systemctl is-active --quiet vega-kiosk.service; then
+    run systemctl restart vega-kiosk.service
+  else
+    echo "   reboot to start the kiosk:  sudo reboot"
+  fi
 }
 
 # The 2.8" ILI9341 SPI screen and the EC11 knob of the homeserver box (docs/mini-screen.md, files in mini-screen/)
