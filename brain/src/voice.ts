@@ -170,7 +170,7 @@ export function voiceServer(d: VoiceDeps): Server {
       const lang = q.get('lang');
       if (!text || text.length > TTS_MAX_CHARS || (lang !== 'vi' && lang !== 'en')) return json(res, 400, { error: 'bad_request' });
       void speak(text, lang).then((r) => {
-        if (!r) return json(res, 503, { error: 'off' });
+        if (!r || r === 'private') return json(res, 503, { error: r ?? 'off' });
         res.writeHead(200, { 'content-type': r.type, 'content-length': r.audio.byteLength, 'cache-control': 'no-store', 'x-voice': r.by });
         res.end(r.audio);
       }).catch((e: unknown) => {

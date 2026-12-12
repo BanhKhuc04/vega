@@ -339,10 +339,11 @@ export class Agent {
       return done({ answer: L(run.lang, `Quá nhiều lệnh: tối đa ${config.ratePerMin} lệnh mỗi phút. Thử lại sau ${rl.retryInS} giây.`, `Rate limit: at most ${config.ratePerMin} commands per minute. Try again in ${rl.retryInS} s.`), path: 'rejected', calls: [], llmCalls: 0 });
     };
 
-    // Any new command ends a pending confirmation; only a direct "yes" from the owner, on the channel that raised it, carries it out
-    // (brief 0033 G7: a Telegram "yes" does not open what someone at home asked for, nor a screen "yes" what Telegram asked)
+    // A new command from whoever could have answered the card (the owner, on its channel) ends it; only their direct "yes"
+    // carries it out (brief 0033 G7: a Telegram "yes" does not open what someone at home asked for, nor a screen "yes" what
+    // Telegram asked). A guest's question or the other channel's command leaves it to expire (finding 70).
     const pending = this.pending && this.pending.expires > now && this.pending.remote === run.remote ? this.pending : null;
-    this.pending = null;
+    if (run.trusted && (!this.pending || this.pending.remote === run.remote)) this.pending = null;
     const r = run.trusted ? reply(cmd.text) : null;
     // brief 0020 W6: a spoken "yes" from a voice that is not the owner's (M12 `speaker: unknown`) is not trusted, so it confirms nothing
     if (r === 'yes' && pending) {
