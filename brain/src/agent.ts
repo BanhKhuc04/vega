@@ -540,6 +540,9 @@ export class Agent {
     // the date and time, so the LLM can turn "Friday at 5" into a reminder time
     if (a) messages.splice(1, 0, { role: 'system', content: `Local time now: ${new Date(this.now()).toString()}.` });
     let lastTexts: string[] = [];
+    // what every turn did, never reset (lastTexts is per tool batch): the "Đã làm" of an exit that stops the task early
+    // must also name the reminder made two turns before. Successful calls only, and no outside text (search results)
+    const doneTexts: string[] = [];
     let taskUsd = 0;
     const memoSentTo = new Set<string>();
     void this.pc?.up(); // M15: probe the PC now, while the cloud picks the tools
@@ -553,7 +556,7 @@ export class Agent {
       // M25: a multi-step task has its own ceiling, inside the daily budget
       if (turn > 0 && taskUsd >= config.taskMaxUsd) {
         this.log(`[brain] task ceiling reached ($${taskUsd.toFixed(4)} of $${config.taskMaxUsd}) for ${cmd.id}`);
-        const done = lastTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${lastTexts.join(' · ')}.` : '';
+        const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
         return { answer: clip(L(run.lang, `Dừng: việc này đã dùng $${taskUsd.toFixed(3)} AI, chạm trần $${config.taskMaxUsd} cho một việc (TASK_MAX_USD).`, `Stopped: this task used $${taskUsd.toFixed(3)} of AI, the ceiling for one task is $${config.taskMaxUsd} (TASK_MAX_USD).`) + done, 500), path: 'budget', calls, llmCalls };
       }
       if (!local && overBudget()) {
@@ -588,9 +591,11 @@ export class Agent {
           turn--;
           continue;
         }
+        // a tool already ran (finding 69): say what, and never "try again", or a retry repeats it (a second reminder, the light back)
+        const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
         return offline
-          ? { answer: L(run.lang, 'Mất kết nối AI. Lệnh thiết bị vẫn chạy.', 'Offline: AI is unreachable. Device commands still work.'), path: 'offline', calls, llmCalls }
-          : { answer: L(run.lang, 'AI bị lỗi, thử lại sau nhé.', 'AI error, please try again later.'), path: 'error', calls, llmCalls };
+          ? { answer: clip(L(run.lang, 'Mất kết nối AI. Lệnh thiết bị vẫn chạy.', 'Offline: AI is unreachable. Device commands still work.') + done, 500), path: 'offline', calls, llmCalls }
+          : { answer: clip(done ? L(run.lang, 'AI bị lỗi giữa chừng.', 'AI error partway through.') + done : L(run.lang, 'AI bị lỗi, thử lại sau nhé.', 'AI error, please try again later.'), 500), path: 'error', calls, llmCalls };
       }
       llmCalls++;
       run.localAi = local;
@@ -618,6 +623,7 @@ export class Agent {
           chips.at(-1)!.state = 'done';
         } else result = { ok: false, text: parsed.error };
         lastTexts.push(result.text);
+        if (result.ok && !result.external) doneTexts.push(result.text);
         if (result.external) {
           run.trusted = false; // outside text is now in the conversation: no physical tool from here on
           result = { ...result, text: wrapExternal({ source: result.external, content: result.text }) };

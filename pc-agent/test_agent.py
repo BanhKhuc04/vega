@@ -286,5 +286,63 @@ class HttpTest(unittest.TestCase):
         self.assertIsNone(get_tts("http://127.0.0.1:1/voice/tts", "hi", "en", timeout=2))
 
 
+class PrivacyLog(unittest.TestCase):
+    """Finding 77: what was said and answered never reaches agent.log, which rotates instead of growing forever."""
+
+    def test_no_words_in_the_log(self):
+        import contextlib
+
+        import main
+
+        lines, out = [], io.StringIO()
+        r = Rig(text="nhớ là mình bị tiểu đường type 2", answer={"result": "Mình nhớ 1 điều: #1 mình bị tiểu đường type 2 🔒"})
+        r.agent.log = lines.append
+        speak = main.make_speak(main.Config(), None)
+
+        def speak_logged(t):
+            with contextlib.redirect_stdout(out):
+                speak(t)
+
+        r.agent.speak = speak_logged
+        r.feed(frames(QUIET, 1), frames(WAKE, 0.08), frames(QUIET, 0.3), frames(SPEECH, 1.2), frames(QUIET, 0.8))
+        logged = "\n".join(lines) + "\n" + out.getvalue()
+        self.assertIn("[agent] heard: 32 chars", logged)
+        self.assertIn("[agent] VEGAS: answered", logged)
+        self.assertNotIn("tiểu đường", logged)
+
+    def test_the_log_rotates(self):
+        import os
+        import tempfile
+
+        import main
+
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "agent.log")
+            w = main.RotatingLog(path, max_bytes=200, backups=2)
+            for i in range(50):
+                print(f"line {i:02d} " + "x" * 20, file=w)
+            w.h.close()
+            self.assertEqual(sorted(os.listdir(d)), ["agent.log", "agent.log.1", "agent.log.2"])
+            self.assertLessEqual(os.path.getsize(path), 200)
+            with open(path, encoding="utf-8") as f:
+                self.assertIn("line 49", f.read())
+
+
+class RotatingLogErrors(unittest.TestCase):
+    def test_a_failed_rollover_never_raises(self):
+        import os
+        import tempfile
+        from unittest import mock
+
+        import main
+
+        with tempfile.TemporaryDirectory() as d:
+            w = main.RotatingLog(os.path.join(d, "agent.log"), max_bytes=50, backups=2)
+            with mock.patch("os.rename", side_effect=PermissionError("in use")), mock.patch("sys.stderr", w):
+                for i in range(20):
+                    print(f"line {i:02d} " + "x" * 20, file=w)  # each one would roll over, and the rename fails
+            w.h.close()
+
+
 if __name__ == "__main__":
     unittest.main()

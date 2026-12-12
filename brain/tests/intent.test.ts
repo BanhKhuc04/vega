@@ -202,7 +202,7 @@ describe('routeIntent: never switches what was not asked', () => {
       'chế độ khô', 'chế độ mát', 'chế độ sưởi', 'chế độ xem phim', 'chế độ khách', 'chế độ tiết kiệm', 'tôi đi làm đây', 'movie mode', 'fan mode',
       // r10: greetings, meals, going out, "bắt đầu X", too-wide study and work words
       'good morning', 'dậy thôi', 'chúc ngon miệng', 'time for dinner', 'tôi đi ăn đây', 'tôi đi tắm đây', 'tôi đi chơi đây', 'i am going out', 'i am going to work',
-      'chế độ máy bay', 'chế độ ban đêm', 'bắt đầu ăn', 'bắt đầu nấu cơm', 'bắt đầu chơi game', 'start cooking', 'i need to eat', 'làm việc nhà', 'đi học', 'game mode', 'study abroad',
+      'chế độ máy bay', 'chế độ ban đêm', 'bắt đầu ăn', 'bắt đầu nấu cơm', 'bắt đầu chơi game', 'start cooking', 'i need to eat', 'làm việc nhà', 'bắt đầu làm việc nhà', 'đi học', 'game mode', 'study abroad',
     ]) {
       expect(route(t), t).toBeNull();
     }

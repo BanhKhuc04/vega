@@ -38,7 +38,7 @@ def transcribe(audio, local, cloud, log=print):
     if local and len(audio) <= LONG_S * RATE:
         t = time.perf_counter()
         text, conf = local(audio)
-        log(f"[ear] local speech to text {time.perf_counter() - t:.2f} s, confidence {conf:.2f}: {text!r}")
+        log(f"[ear] local speech to text {time.perf_counter() - t:.2f} s, confidence {conf:.2f}: {len(text)} chars")
         if text and conf >= MIN_CONF:
             return text, "local"
     try:
