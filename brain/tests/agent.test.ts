@@ -81,6 +81,35 @@ describe('Agent · LLM path (mock)', () => {
     expect(l).toMatchObject({ path: 'local', answer: 'Living room light on' });
   });
 
+  it('the AI fails after a tool ran (finding 69): the answer says what was done, and no "try again"', async () => {
+    for (const kind of ['offline', 'error'] as const) {
+      const s = script([{ name: 'set_device', args: { device: 'livingroom/light', on: true } }]);
+      let n = 0;
+      const flaky: ChatFn = async (p, req, o) => {
+        if (++n === 2) throw new LlmUnavailable(kind, 'p: timeout');
+        return s(p, req, o);
+      };
+      const t = makeAgent({ chat: flaky });
+      const out = await t.agent.handle(owner('viết giúp mình một bài thơ ngắn', `O-${kind}`));
+      expect(t.sets).toHaveLength(1);
+      expect(out.answer, kind).toMatch(/Đã làm: Living room light on\.$/);
+      expect(out.answer, kind).not.toMatch(/thử lại/);
+    }
+  });
+
+  it('what an earlier turn did is still named when the AI fails later (review of #171)', async () => {
+    const s = script([{ name: 'set_device', args: { device: 'livingroom/light', on: true } }], [{ name: 'get_sensor', args: { room: 'bedroom', metric: 'temp' } }], [{ name: 'nope', args: {} }]);
+    let n = 0;
+    const flaky: ChatFn = async (p, req, o) => {
+      if (++n === 3) throw new LlmUnavailable('error', 'p: timeout');
+      return s(p, req, o);
+    };
+    const t = makeAgent({ chat: flaky });
+    const out = await t.agent.handle(owner('viết giúp mình một bài thơ về căn phòng', 'O-3'));
+    expect(out.path).toBe('error');
+    expect(out.answer).toBe('AI bị lỗi giữa chừng. Đã làm: Living room light on · Bedroom 27.4°C.');
+  });
+
   it('a guest or the other channel leaves the owner\'s card alone; the owner\'s own next command ends it (finding 70)', async () => {
     const t = makeAgent({ chat: script() });
     expect((await t.agent.handle(owner('tắt ổ cắm bếp', 'K-1'))).path).toBe('confirm');

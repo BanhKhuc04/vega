@@ -476,7 +476,16 @@ export class Store {
     const row = this.db.prepare('SELECT text FROM memory WHERE id = ?').get(id) as { text: string } | undefined;
     // the memory commands that carried its words (the "nhớ là …" that made it, older read-backs) go with it; never another
     // command that merely shares a few words ("26 độ"): device commands feed the rule suggestions
-    if (row) this.db.prepare(`DELETE FROM commands WHERE (tools LIKE '%"remember%' OR tools LIKE '%"recall%' OR tools LIKE '%"memory_list%') AND (instr(text, ?) > 0 OR instr(answer, ?) > 0)`).run(row.text, row.text);
+    // (44c) but not the "nhớ là …" of a more specific item that holds these words ("họp" leaving keeps "nhớ là họp nhóm
+    // thứ hai"); a shorter one inside them protects nothing ("sinh nhật mẹ 5/3" leaving takes its line though "mẹ" stays);
+    // a read-back that lists both still goes: there the words are only in the answer
+    if (row)
+      this.db
+        .prepare(
+          `DELETE FROM commands WHERE (tools LIKE '%"remember%' OR tools LIKE '%"recall%' OR tools LIKE '%"memory_list%') AND (instr(text, ?) > 0 OR instr(answer, ?) > 0)
+             AND NOT EXISTS (SELECT 1 FROM memory m WHERE m.id <> ? AND instr(m.text, ?) > 0 AND instr(commands.text, m.text) > 0)`,
+        )
+        .run(row.text, row.text, id, row.text);
     // an edit on the admin page audited its old and new wording: the row stays (who changed what, when), the words go
     this.db.prepare(`UPDATE admin_audit SET before = NULL, after = NULL WHERE action = 'memory.edit' AND target = ?`).run(`#${id}`);
     return this.db.prepare('DELETE FROM memory WHERE id = ?').run(id).changes > 0;

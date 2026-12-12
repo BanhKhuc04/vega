@@ -70,7 +70,9 @@ if [ "$MINI" = 1 ]; then
 else
   KIOSK_URL="${KIOSK_URL:-http://localhost:8080/?quality=css&player=1}" # player: music plays here by itself (brief 0031)
 fi
-KIOSK_USER="${KIOSK_USER:-${SUDO_USER:-pi}}"
+# the kiosk's Chromium loads third-party pages (YouTube embeds, map tiles): its own system user, no sudo, no docker group
+# (finding 74). Never the admin who ran sudo: on Raspberry Pi OS that user has passwordless sudo, one step from root.
+KIOSK_USER="${KIOSK_USER:-vega-kiosk}"
 
 say() { printf '\n==> %s\n' "$*"; }
 run() {
@@ -466,19 +468,33 @@ step_mosquitto_users() {
   local pw="$HERE/mosquitto/passwd" user key
   # built aside and swapped in whole: a run that stops halfway (full disk, docker restarting, Ctrl-C) must not leave the
   # live file with only the first users, which locks the rest out at the next mosquitto start
-  (
-    umask 077
-    : >"$pw.new"
-  )
+  # the passwords go in through a 0600 file that mosquitto_passwd -U hashes in place, never on its command line (-b), which
+  # ps shows to every local user (finding 73b); printf is a builtin, so they are on no command line here either
+  # -U reads "user:password" lines: a ':' in a password would cut it short, and the client could no longer sign in
   for user in brain ui plant door ac health phone watch agent zigbee ble ops; do
     key="MQTT_$(printf '%s' "$user" | tr '[:lower:]' '[:upper:]')_PASS"
-    docker run --rm -v "$HERE/mosquitto:/work" eclipse-mosquitto:2 \
-      mosquitto_passwd -b /work/passwd.new "$user" "$(env_get "$key")"
+    case "$(env_get "$key")" in
+      "" | *:*) echo "   $key in .env must be set and must not contain ':'" >&2; return 1 ;;
+    esac
   done
+  trap 'rm -f "$pw.new"' INT TERM
+  (
+    umask 077
+    for user in brain ui plant door ac health phone watch agent zigbee ble ops; do
+      key="MQTT_$(printf '%s' "$user" | tr '[:lower:]' '[:upper:]')_PASS"
+      printf '%s:%s\n' "$user" "$(env_get "$key")"
+    done >"$pw.new"
+  )
+  if ! docker run --rm -v "$HERE/mosquitto:/work" eclipse-mosquitto:2 mosquitto_passwd -U /work/passwd.new; then
+    rm -f "$pw.new" # the plain passwords: never left on disk
+    trap - INT TERM
+    return 1
+  fi
   # the container runs mosquitto as uid 1883; step_stack restarts it, so it reads the new file
   chown 1883:1883 "$pw.new" "$HERE/mosquitto/acl" 2>/dev/null || true
   chmod 640 "$pw.new"
   mv -f "$pw.new" "$pw"
+  trap - INT TERM
 }
 
 step_stack() {
@@ -499,7 +515,22 @@ step_kiosk() {
     chromium='chromium-browser'
   fi
   run apt-get install -y --no-install-recommends cage "$chromium" seatd
-  run usermod -aG video,render,input,seat "$KIOSK_USER" || true
+  # a re-run moves an existing kiosk to this user: the unit below changes, so it is reloaded and restarted
+  if ! id -u "$KIOSK_USER" >/dev/null 2>&1; then
+    run useradd --system --create-home --home-dir "/var/lib/$KIOSK_USER" --shell /usr/sbin/nologin "$KIOSK_USER"
+  fi
+  if id -nG "$KIOSK_USER" 2>/dev/null | grep -qwE 'sudo|docker|adm'; then
+    echo "   warning: KIOSK_USER=$KIOSK_USER is in sudo/docker/adm: the kiosk's browser could reach root. Unset KIOSK_USER for vega-kiosk."
+  fi
+  # only the groups this system has: one missing name (no "seat" before seatd made it) fails the whole usermod
+  local g found=()
+  for g in video render input audio seat _seatd; do
+    if getent group "$g" >/dev/null; then found+=("$g"); fi
+  done
+  if [ "${#found[@]}" -gt 0 ]; then run usermod -aG "$(IFS=,; echo "${found[*]}")" "$KIOSK_USER" || true; fi
+  # %U in a system unit is the manager's uid (0), not User='s: the runtime dir is written with the kiosk user's own uid
+  local uid
+  uid="$(id -u "$KIOSK_USER" 2>/dev/null || echo "%U")"
   local browser="/usr/bin/$chromium --kiosk --ozone-platform=wayland --noerrdialogs --disable-infobars --incognito --no-first-run --disable-session-crashed-bubble --overscroll-history-navigation=0 --autoplay-policy=no-user-gesture-required"
   local start="/usr/bin/cage -s -- $browser"
   # the SPI screen: software drawing at 320x240, on that panel only (mini-screen/kiosk-mini.sh)
@@ -519,7 +550,7 @@ PAMName=login
 TTYPath=/dev/tty1
 StandardInput=tty
 StandardOutput=journal
-Environment=XDG_RUNTIME_DIR=/run/user/%U
+Environment=XDG_RUNTIME_DIR=/run/user/$uid
 ExecStartPre=/bin/sh -c 'until curl -fs ${KIOSK_URL%%\?*} >/dev/null; do sleep 2; done'
 ExecStart=$start "$KIOSK_URL"
 Restart=always

@@ -269,7 +269,7 @@ class Agent:
             if not text:
                 self.log("[agent] heard nothing")
                 return
-            self.log(f"[agent] heard: {text}")
+            self.log(f"[agent] heard: {len(text)} chars")  # never the words (finding 77): a private sentence stays off disk
             r = self.ask(text, self.speaker(audio))
             if r is None:
                 return self.say_problem("no_answer")

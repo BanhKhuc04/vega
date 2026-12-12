@@ -9,6 +9,30 @@ import { makeAgent } from './harness';
 const owner = (text: string, id: string) => ({ id, text, origin: 'owner' as const });
 
 describe('Store', () => {
+  it('forgetting one item keeps the "nhớ là" line of another item that holds its words (finding 44c)', () => {
+    const s = new Store(':memory:');
+    const item = (text: string) => s.addMemory({ kind: 'event', level: 'normal', text, name: null, alias: null, pinned: false, created: 1, expires: null });
+    const short = item('họp');
+    item('họp nhóm thứ hai');
+    const log = (id: string, text: string, answer: string, tools: string[]) => s.logCommand({ id, ts: 50, text, origin: 'owner', path: 'llm', answer, tools, llmCalls: 1 });
+    log('UI-1', 'nhớ là họp', 'Đã nhớ', ['remember']);
+    log('UI-2', 'nhớ là họp nhóm thứ hai', 'Đã nhớ', ['remember']);
+    log('UI-3', 'mình nhớ gì', 'họp · họp nhóm thứ hai', ['memory_list']);
+    s.deleteMemory(short.id);
+    expect(s.lastCommands(10).map((c) => c.id)).toEqual(['UI-2']);
+    // the reverse: forgetting the longer item takes its own line, though the shorter "họp" is in it (review of #174)
+    const s2 = new Store(':memory:');
+    const add = (text: string) => s2.addMemory({ kind: 'event', level: 'normal', text, name: null, alias: null, pinned: false, created: 1, expires: null });
+    add('họp');
+    const long = add('họp nhóm thứ hai');
+    s2.logCommand({ id: 'UI-1', ts: 50, text: 'nhớ là họp', origin: 'owner', path: 'llm', answer: 'Đã nhớ', tools: ['remember'], llmCalls: 1 });
+    s2.logCommand({ id: 'UI-2', ts: 50, text: 'nhớ là họp nhóm thứ hai', origin: 'owner', path: 'llm', answer: 'Đã nhớ', tools: ['remember'], llmCalls: 1 });
+    s2.deleteMemory(long.id);
+    expect(s2.lastCommands(10).map((c) => c.id)).toEqual(['UI-1']);
+    s2.close();
+    s.close();
+  });
+
   it('moving a reminder that already fired does not re-arm it (finding 67)', () => {
     const s = new Store(':memory:');
     const r = s.addReminder(100, 'uống thuốc', 1);
