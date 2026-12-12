@@ -21,7 +21,7 @@ export const MODULE: Record<string, { label: string; hint: string }> = {
   telegram: { label: 'Telegram', hint: 'Nhắn lệnh và nhận báo động qua bot riêng.' },
   github: { label: 'GitHub', hint: 'CI, issue và pull request của các repo được phép.' },
   google: { label: 'Google', hint: 'Lịch và Gmail (chỉ đọc).' },
-  weather: { label: 'Thời tiết', hint: 'Dự báo cho bản tin sáng, theo toạ độ nhà.' },
+  weather: { label: 'Thời tiết', hint: 'Dự báo cho bản tin sáng. Toạ độ này chỉ cho thời tiết, không phải vị trí nhà ("đây là nhà").' },
   ollama: { label: 'AI cục bộ', hint: 'Mô hình chạy trên máy trong nhà qua Ollama, không tốn tiền.' },
   zigbee: { label: 'Zigbee', hint: 'Thiết bị Zigbee qua Zigbee2MQTT trên Pi 3.' },
   vision: { label: 'Camera', hint: 'Nhận đồ vật và tìm đồ (vega-vision).' },

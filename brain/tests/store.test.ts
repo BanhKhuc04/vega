@@ -9,6 +9,17 @@ import { makeAgent } from './harness';
 const owner = (text: string, id: string) => ({ id, text, origin: 'owner' as const });
 
 describe('Store', () => {
+  it('moving a reminder that already fired does not re-arm it (finding 67)', () => {
+    const s = new Store(':memory:');
+    const r = s.addReminder(100, 'uống thuốc', 1);
+    expect(s.moveReminder(r.id, 500)).toBe(true);
+    expect(s.pendingReminders().map((x) => x.at)).toEqual([500]);
+    s.cancelReminder(r.id); // stands in for the reminder firing: done = 1
+    expect(s.moveReminder(r.id, 900)).toBe(false);
+    expect(s.pendingReminders()).toEqual([]);
+    s.close();
+  });
+
   it('an event item that expires on its own (44b): its words leave the command log and the audit, as with "quên"', () => {
     const s = new Store(':memory:');
     const item = (text: string, expires: number | null, pinned = false) => s.addMemory({ kind: 'event', level: 'normal', text, name: null, alias: null, pinned, created: 1, expires });

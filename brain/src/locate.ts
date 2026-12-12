@@ -46,7 +46,7 @@ const HOME_FIX_MAX_ACC = 150;
 export class Locator {
   private last: Location | null;
   private home: boolean | null = null;
-  /** The home circle: saved with "đây là nhà", else HOME_LAT / HOME_LON (or the weather coordinates). */
+  /** The home circle: saved with "đây là nhà", else HOME_LAT / HOME_LON (never the weather coordinates). */
   private circle: { lat: number; lon: number; radiusM: number } | null;
 
   constructor(private readonly d: LocatorDeps) {

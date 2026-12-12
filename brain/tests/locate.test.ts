@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseScene } from '@vega/contract';
+import { loadConfig } from '../src/config';
 import { Locator, distanceM } from '../src/locate';
 import { Store } from '../src/store';
 import { makeAgent } from './harness';
@@ -27,6 +28,16 @@ describe('Locator', () => {
     const saved = new Store(':memory:');
     saved.saveHome(21.0285, 105.8542);
     expect(locator(saved, null).logs).toEqual([]);
+  });
+
+  it('the weather coordinates are never home (finding 65): rounded, they put a house at home ~745 m outside its circle', () => {
+    const cfg = loadConfig({ WEATHER_LAT: '21.03', WEATHER_LON: '105.85' }); // README's example, rounded to 2 decimals
+    expect(cfg.home).toBeNull();
+    expect(cfg.weather).not.toBeNull();
+    const t = locator(new Store(':memory:'), cfg.home);
+    t.l.onMessage('owntracks/vega/phone', fix(21.0349, 105.8549, T0)); // the house: rounds to 21.03 / 105.85
+    expect(t.presence).toEqual([]); // unknown, not "away"
+    expect(loadConfig({ HOME_LAT: '21.0349', HOME_LON: '105.8549', WEATHER_LAT: '21.03', WEATHER_LON: '105.85' }).home).toEqual({ lat: 21.0349, lon: 105.8549, radiusM: 150 });
   });
 
   it('home inside the circle, away outside; presence only on a change', () => {
