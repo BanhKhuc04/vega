@@ -623,7 +623,7 @@ export class Agent {
           chips.at(-1)!.state = 'done';
         } else result = { ok: false, text: parsed.error };
         lastTexts.push(result.text);
-        if (result.ok && !result.external) doneTexts.push(result.text);
+        if (result.ok && !result.external && (result.data as { pending?: boolean } | undefined)?.pending !== true) doneTexts.push(result.text); // a held call is not done
         if (result.external) {
           run.trusted = false; // outside text is now in the conversation: no physical tool from here on
           result = { ...result, text: wrapExternal({ source: result.external, content: result.text }) };
