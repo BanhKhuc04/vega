@@ -48,13 +48,17 @@ export async function orbAtRest(page: Page): Promise<void> {
       () =>
         new Promise<boolean>((done) => {
           const at = () => (/translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(document.getElementById('orbLabel')?.style.transform ?? '') ?? []).slice(1).map(Number);
-          const [x0 = 0, y0 = 0] = at();
+          // the alert scene's glitch shakes the orb (and the wordmark pinned to it) while #wm has .glitch: those frames are skipped
+          const glitching = () => document.getElementById('wm')?.classList.contains('glitch') ?? false;
+          let x0: number | undefined, y0 = 0;
           const end = performance.now() + 300;
           const moved = () => {
+            if (glitching()) return false;
             const [x = 0, y = 0] = at();
+            if (x0 === undefined) [x0, y0] = [x, y];
             return Math.abs(x - x0) > 6 || Math.abs(y - y0) > 6;
           };
-          const frame = () => (moved() ? done(false) : performance.now() >= end ? done(true) : requestAnimationFrame(frame));
+          const frame = () => (moved() ? done(false) : performance.now() >= end && x0 !== undefined ? done(true) : requestAnimationFrame(frame));
           requestAnimationFrame(frame);
         }),
     );
