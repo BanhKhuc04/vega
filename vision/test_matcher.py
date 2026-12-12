@@ -90,6 +90,19 @@ class Learn(unittest.TestCase):
         self.assertEqual(m.learn(), [{"label": "Me", "parent": None, "photos": 3, "used": 0, "reason": "people are not learned (decision 0029 §5)"}])
         self.assertEqual(m.relabel(image(BLUE), [person]), [person])
 
+    def test_person_photos_mixed_with_empty_ones_never_teach_the_person(self):
+        # review of #190: 3 person-only photos + 4 where nothing is detected; only the empty ones are learned (whole frame)
+        person = {"label": "Người", "box": [0.2, 0.1, 0.6, 0.85], "conf": 0.9}
+        save(self.dir, "Me", image(BLUE), 3)
+        for i in range(4):
+            cv2.imencode(".jpg", image(GREEN, 240, 320))[1].tofile(os.path.join(self.dir, "teach", "Me", f"e{i}.jpg"))
+        m = Matcher(lambda img: [person] if img[0, 0, 0] > 128 else [], mean_colour, self.dir)
+        self.assertEqual(m.learn(), [{"label": "Me", "parent": None, "photos": 7, "used": 4}])
+        clock = Clock()
+        m.clock = clock
+        clock.t = 100.0
+        self.assertEqual([o["label"] for o in m.relabel(image(BLUE), [person])], ["Người"])  # a blue frame: never "Me"
+
     def test_a_thing_held_by_a_person_is_learned_as_the_thing(self):
         person = {"label": "Người", "box": [0.0, 0.0, 1.0, 1.0], "conf": 0.9}  # the biggest box: the person holding it
         save(self.dir, "Cốc của mẹ", image(RED), 3)

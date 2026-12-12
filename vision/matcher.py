@@ -107,16 +107,18 @@ class Matcher:
                 things = [[o for o in objs if o["label"] != PERSON] for _, objs in found]
                 kinds = Counter(max(objs, key=lambda o: o["box"][2] * o["box"][3])["label"] for objs in things if objs)
                 parent = kinds.most_common(1)[0][0] if kinds and kinds.most_common(1)[0][1] * 2 >= len(imgs) else None
-                people = sum(1 for (_, objs), rest in zip(found, things) if not rest and any(o["label"] == PERSON for o in objs))
-                if parent is None and imgs and people * 2 >= len(imgs):
-                    info.append({"label": label, "parent": None, "photos": len(imgs), "used": 0, "reason": PEOPLE_NOT_LEARNED})
-                    continue
-                vecs = []
+                vecs, people = [], 0
                 for img, objs in found:
+                    # the whole frame is learned only from photos with no person in it: mixed with empty photos, person-only
+                    # ones would still teach a person (review of #190)
+                    if parent is None and any(o["label"] == PERSON for o in objs):
+                        people += 1
+                        continue
                     region = img if parent is None else (crop(img, largest(objs, parent)["box"]) if largest(objs, parent) else None)
                     if region is not None:
                         vecs.append(self.embed(region))
-                info.append({"label": label, "parent": parent, "photos": len(imgs), "used": len(vecs)})
+                row = {"label": label, "parent": parent, "photos": len(imgs), "used": len(vecs)}
+                info.append({**row, "reason": PEOPLE_NOT_LEARNED} if people and not vecs else row)
                 if vecs:
                     labels, old = by_parent.get(parent, ([], []))
                     by_parent[parent] = (labels + [label] * len(vecs), old + vecs)
