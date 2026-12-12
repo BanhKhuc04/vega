@@ -165,6 +165,33 @@ describe('a device that left devices.yaml (finding 52)', () => {
   });
 });
 
+describe('the ghost clean-up never removes what it should not (review of #154)', () => {
+  const run = (yaml: string, lastKeys: string[]) => {
+    const book = parseBook(yaml);
+    const out = { cleared: [] as string[], saved: null as string[] | null, logs: [] as string[] };
+    const z = new Zigbee({ devices: book.devices, errors: book.errors, publish: (t, p, r) => void (r && !p && out.cleared.push(t)), onEvent: () => {}, log: (m) => out.logs.push(m), lastKeys, saveKeys: (k) => (out.saved = k) });
+    z.announce();
+    return { ...out, errors: book.errors };
+  };
+  const LAMP = 'Lamp: { room: hallway, id: lamp, kind: light }\n';
+
+  it('an ESP board id is never cleared, even if a saved list holds it', () => {
+    const r = run(LAMP, ['balcony/plant', 'entry/door', 'bedroom/ac', 'hallway/light']);
+    expect(r.cleared).toEqual(['vega/hallway/light/meta', 'vega/hallway/light/state', 'vega/hallway/light/availability']);
+    expect(r.saved).toEqual(['hallway/lamp']);
+  });
+
+  it('a book with an error, or no device left while the last run had some: nothing cleared, the saved list unchanged', () => {
+    const typo = run(LAMP + 'Plug: { room: kitchen, id: plug, kind: plugg }\n', ['hallway/lamp', 'kitchen/plug']);
+    expect(typo.errors).toHaveLength(1);
+    expect([typo.cleared, typo.saved]).toEqual([[], null]);
+    const empty = run('', ['hallway/lamp', 'kitchen/plug']); // a missing or emptied devices.yaml
+    expect([empty.cleared, empty.saved]).toEqual([[], null]);
+    expect(empty.logs).toContain('[zigbee] devices.yaml has errors or no devices: old retained topics kept, the saved key list unchanged');
+    expect(run('', []).saved).toEqual([]); // nothing before, nothing now: fine
+  });
+});
+
 describe('rules', () => {
   const at = (h: number, m = 0) => new Date(2026, 10, 28, h, m).getTime();
   function setup(yaml: string, now = at(12)) {

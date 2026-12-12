@@ -18,6 +18,11 @@ export type ZigbeeKind = (typeof ZIGBEE_KINDS)[number];
 const ACTUATORS: ReadonlySet<ZigbeeKind> = new Set(['light', 'plug', 'switch']);
 
 const slug = z.string().regex(ID_PATTERN, 'lowercase letters, digits, _ or -');
+/**
+ * The ESP boards' own ids (their MQTT users write vega/+/<id>/…, infra/pi/mosquitto/acl): a saved key with one is never
+ * cleared, whatever the book says, since the board's own retained meta may sit there.
+ */
+export const ESP_IDS: readonly string[] = ['plant', 'door', 'ac'];
 const entry = deviceMeta
   .pick({ room_name: true, name: true, aliases: true, risk: true })
   .extend({ room: slug.refine((r) => !(RESERVED_ROOMS as readonly string[]).includes(r), 'reserved room'), id: slug, kind: z.enum(ZIGBEE_KINDS) })
@@ -76,6 +81,8 @@ export interface ZigbeeDeps {
   /** The keys announced by the last run, and where to keep this run's (finding 52): a key that left devices.yaml is cleared. */
   lastKeys?: string[];
   saveKeys?(keys: string[]): void;
+  /** The book's errors: with any, or with no device left while the last run had some, nothing is cleared or saved. */
+  errors?: readonly string[];
 }
 
 /** `{"state":"online"}` (Zigbee2MQTT 2.x) or the plain string (older). */
@@ -96,12 +103,16 @@ export class Zigbee {
   private readonly unknown = new Set<string>();
   /** Keys of the last run no longer in devices.yaml (renamed, moved or removed). */
   private readonly gone: Set<string>;
+  private readonly trusted: boolean;
   private cleared = false;
 
   constructor(private readonly d: ZigbeeDeps) {
     this.byName = new Map(d.devices.map((x) => [x.name, x]));
     this.byKey = new Map(d.devices.map((x) => [`${x.room}/${x.id}`, x]));
-    this.gone = new Set((d.lastKeys ?? []).filter((k) => !this.byKey.has(k)));
+    const last = d.lastKeys ?? [];
+    // a typo in devices.yaml or a missing file must not wipe every device's retained topics
+    this.trusted = !d.errors?.length && (this.byKey.size > 0 || last.length === 0);
+    this.gone = new Set(this.trusted ? last.filter((k) => !this.byKey.has(k) && !ESP_IDS.includes(k.split('/')[1]!)) : []);
   }
 
   /**
@@ -115,7 +126,8 @@ export class Zigbee {
         for (const leaf of ['meta', 'state', 'availability'] as const) this.d.publish(deviceTopic(room, id, leaf), '', true);
         this.d.log(`[zigbee] ${k} is no longer in devices.yaml: its retained meta, state and availability cleared`);
       }
-      this.d.saveKeys?.([...this.byKey.keys()]);
+      if (this.trusted) this.d.saveKeys?.([...this.byKey.keys()]);
+      else if (this.d.lastKeys?.length) this.d.log('[zigbee] devices.yaml has errors or no devices: old retained topics kept, the saved key list unchanged');
       this.cleared = true;
     }
     for (const x of this.byName.values()) {
