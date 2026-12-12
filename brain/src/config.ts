@@ -79,7 +79,10 @@ export interface Config {
   adminUrl: string | null;
   /** Telegram (brief 0033): the owner's chat with VEGAS and its alerts. null = off (TELEGRAM_BOT_TOKEN unset). */
   telegram: TelegramConfig | null;
-  /** Home for the phone's location (M8): OwnTracks regions that mean home, and a circle (HOME_LAT/LON, else the weather coordinates). */
+  /**
+   * Home for the phone's location (M8): OwnTracks regions that mean home, and a circle from HOME_LAT/LON only. Never the
+   * weather coordinates (finding 65): rounded for a forecast they can be ~750 m off, outside a 150 m circle.
+   */
   home: { lat: number; lon: number; radiusM: number } | null;
   homeRegions: string[];
   /** Names of the door lock's fingerprint ids (brief 0025), from FINGER_NAMES="1:Vanh,2:Mẹ". Private: brain.env, never the repo. */
@@ -205,8 +208,8 @@ function telegram(env: Env, warnings: string[]): Config['telegram'] {
 }
 
 function home(env: Env, warnings: string[]): Config['home'] {
-  const [la, lo] = env.HOME_LAT || env.HOME_LON ? [env.HOME_LAT, env.HOME_LON] : [env.WEATHER_LAT, env.WEATHER_LON];
-  if (!la && !lo) return null;
+  const [la, lo] = [env.HOME_LAT, env.HOME_LON];
+  if (!la && !lo) return null; // no circle: presence from OwnTracks regions and BLE, or "đây là nhà" sets one
   const lat = Number(la);
   const lon = Number(lo);
   if (!la || !lo || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return warnings.push('HOME_LAT / HOME_LON must be numbers: no home circle for the phone'), null;
