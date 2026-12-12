@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { SCENE_NAMES, noHorizontalScroll, settle, shot, textOverlaps, watch } from './helpers';
+import { SCENE_NAMES, noHorizontalScroll, orbAtRest, settle, shot, textOverlaps, watch } from './helpers';
 
 /** Scenes are no longer on screen buttons (the brain picks them); `#hash` still switches them for development. */
 const dockTo = async (page: Page, name: string) => {
@@ -22,6 +22,7 @@ for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']] as const) {
     for (const name of SCENE_NAMES) {
       await dockTo(page, name);
       await settle(page);
+      await orbAtRest(page);
       await noHorizontalScroll(page);
       await shot(page, `m0/${tag}-${name}`);
     }
@@ -36,7 +37,8 @@ test('390px: no text drawn over other text in any of the 12 scenes', async ({ pa
   const problems: Record<string, string[]> = {};
   for (const name of SCENE_NAMES) {
     await dockTo(page, name);
-    await settle(page, 2600);
+    await settle(page, 2600); // the panels' own entrance; the wordmark's flight is waited for below
+    await orbAtRest(page);
     const o = await textOverlaps(page);
     if (o.length) problems[name] = o;
   }
@@ -49,7 +51,8 @@ test('1440px: no text drawn over other text in any of the 12 scenes', async ({ p
   const problems: Record<string, string[]> = {};
   for (const name of SCENE_NAMES) {
     await dockTo(page, name);
-    await settle(page, 2600);
+    await settle(page, 2600); // the panels' own entrance; the wordmark's flight is waited for below
+    await orbAtRest(page);
     const o = await textOverlaps(page);
     if (o.length) problems[name] = o;
   }

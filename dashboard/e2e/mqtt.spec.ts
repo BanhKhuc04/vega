@@ -9,7 +9,7 @@ import type { Broker } from '../../tools/sim/src/broker';
 import { runSim } from '../../tools/sim/src/simlib';
 import type { Sim } from '../../tools/sim/src/simlib';
 import { buildPayload, parseArgs } from '../../tools/sim/src/scene';
-import { SCENE_NAMES, T, noHorizontalScroll, settle, shot, textOverlaps, watch } from './helpers';
+import { SCENE_NAMES, T, noHorizontalScroll, orbAtRest, settle, shot, textOverlaps, watch } from './helpers';
 import type { Watch } from './helpers';
 
 /**
@@ -217,6 +217,7 @@ for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']] as const) {
       spy.publish(UI_SCENE, payload, { retain: true });
       await expect.poll(() => mode(page), { timeout: T(1000), intervals: [25] }).toBe(name);
       await settle(page, 2600);
+      await orbAtRest(page); // finding 63: not mid-flight after a runner stall
       await noHorizontalScroll(page);
       const o = await textOverlaps(page);
       if (o.length) problems[name] = o;

@@ -325,7 +325,7 @@ function frame(nowMs) {
     if (glitch <= 0 && Math.random() < .035) glitch = .08 + Math.random() * .12;
     if (glitch > 0) { glitch -= dt; jx = (Math.random() - .5) * .12 * S.s; jy = (Math.random() - .5) * .06 * S.s; gk = 1.5 + Math.random(); }
   } else glitch = 0;
-  wm.classList.toggle('glitch', glitch > 0);
+  wm.classList.toggle('glitch', jx !== 0 || jy !== 0); // the frames the orb is shaken, the last one included (e2e orbAtRest skips them)
 
   const base = baseScale(), K = clamp(S.s / base, 0, 1);
   coreU.uTime.value = t * speed;
