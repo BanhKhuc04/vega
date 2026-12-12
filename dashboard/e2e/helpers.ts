@@ -36,6 +36,26 @@ export async function settle(page: Page, ms = 2800): Promise<void> {
   await page.waitForTimeout(ms);
 }
 
+/**
+ * Waits until the VEGAS wordmark stops moving: #orbLabel's transform unchanged over every frame for 300 ms (finding 63).
+ * After a main-thread stall, a fixed sleep alone can measure it mid-flight across another panel. Two frames are not
+ * enough: the flight eases in (expo.inOut), moving under 0.05 px a frame at first, which rounds to the same transform.
+ */
+export async function orbAtRest(page: Page): Promise<void> {
+  const still = () =>
+    page.evaluate(
+      () =>
+        new Promise<boolean>((done) => {
+          const at = () => document.getElementById('orbLabel')?.style.transform ?? '';
+          const before = at();
+          const end = performance.now() + 300;
+          const frame = () => (at() !== before ? done(false) : performance.now() >= end ? done(true) : requestAnimationFrame(frame));
+          requestAnimationFrame(frame);
+        }),
+    );
+  await expect.poll(still, { message: '#orbLabel never came to rest', timeout: 10_000, intervals: [0] }).toBe(true);
+}
+
 export async function shot(page: Page, name: string, dir = SHOT_DIR): Promise<void> {
   if (!shoot) return;
   mkdirSync(dir, { recursive: true });
