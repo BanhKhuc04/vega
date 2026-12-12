@@ -105,9 +105,9 @@ const done = (seg: string) => PAST.some((w) => has(seg, w)) || / (?:roi|xong)$/.
 
 /**
  * Later, not now (finding 57): phrases, since "tối" alone is also "tôi". Not a bare "night" or "morning": "good night" is
- * the Sleep scene. The LLM (or the reminder parser) takes these.
+ * the Sleep scene, and not a bare "nữa": "bật thêm đèn nữa" is "one more", now. The LLM (or the reminder parser) takes these.
  */
-const LATER = ['toi nay', 'sang nay', 'trua nay', 'lat nua', 'ti nua', 'chut nua', 'nua', 'later', 'soon', 'in a bit', 'this evening', 'this afternoon', 'this morning', 'evening', 'afternoon'];
+const LATER = ['toi nay', 'sang nay', 'trua nay', 'chieu nay', 'dem nay', 'lat nua', 'ti nua', 'chut nua', 'later', 'soon', 'in a bit', 'this evening', 'this afternoon', 'this morning', 'evening', 'afternoon'];
 
 /** A read here gives today's value only: advice, comparison, cause, past and future are the LLM's ("có nên mặc áo khoác"). */
 // "trong lành" (fresh) folds to the same letters as "lạnh" (cold): the classifier cannot tell them apart

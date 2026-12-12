@@ -215,11 +215,12 @@ describe('routeIntent: never switches what was not asked', () => {
   });
 
   it('later, not now (finding 57): the time is the LLM\'s or the reminder\'s, never a switch now', () => {
-    for (const t of ['bật đèn tối nay', 'bat den toi nay', 'bật đèn tí nữa', 'tắt đèn lát nữa', 'turn off the light later', 'turn on the light soon', 'turn off the light in a bit', 'turn the lamp on this evening']) {
+    for (const t of ['bật đèn tối nay', 'bat den toi nay', 'bật đèn tí nữa', 'tắt đèn lát nữa', 'turn off the light later', 'turn on the light soon', 'turn off the light in a bit', 'turn the lamp on this evening', 'tập trung chiều nay', 'đi ngủ đêm nay']) {
       expect(route(t), t).toBeNull();
     }
     expect(route('good night')).toEqual([{ name: 'run_scene', args: { name: 'sleep' } }]);
     expect(route('cho đèn sáng lên')).toEqual([light(true)]);
+    expect(route('bật đèn nữa')).toEqual([light(true)]); // "nữa" alone is "too", now
   });
 
   it('"nó" is the device just talked about', () => {
