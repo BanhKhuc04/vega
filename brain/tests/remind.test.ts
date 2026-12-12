@@ -59,6 +59,8 @@ describe('parseReminder', () => {
     ]) expect(p(s)).toBeNull();
     expect(parseEvent('thêm lịch họp thứ hai 9 giờ sáng', NOW)).toBeNull();
     expect(p('nhắc tôi 3 giờ chiều mua kem')).toEqual({ at: at(19, 15), text: 'mua kem' }); // "kem" (ice cream) is not "kém"
+    expect(p('nhắc tôi 3 giờ chiều mua kem dâu')).toEqual({ at: at(19, 15), text: 'mua kem dâu' }); // nor before a word (92)
+    expect(p('nhắc tôi lúc 8 giờ ăn 1/2 quả bưởi')).toBeNull(); // shortcut: any d/m is a date (91); a fraction costs one LLM call
   });
 
   it('an hour without a period, past both readings today: the afternoon one tomorrow, not 3 a.m.', () => {
