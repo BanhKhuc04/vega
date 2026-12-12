@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { WATER_MAX_S } from '@vega/contract';
 import { Button } from '@astryxdesign/core/Button';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { ago, api, time, useCommand, useLoad } from '../api';
@@ -50,7 +51,7 @@ export default function HomeEsp() {
             </Stats>
             {s && s.points.length > 1 ? <Chart s={s} /> : <Note>Chưa có số đo độ ẩm 24 giờ qua.</Note>}
             <div className="admin-row">
-              <NumberInput label="Số giây" value={secs} onChange={setSecs} min={1} max={120} isIntegerOnly units="s" width={140} />
+              <NumberInput label="Số giây" value={secs} onChange={setSecs} min={1} max={WATER_MAX_S} isIntegerOnly units="s" width={140} />
               {/* shortcut: the command cannot name a plant, so the button is for a home with one waterer; ask by voice otherwise */}
               <Button label="Tưới" isDisabled={!p.online || p.tankEmpty || p.watering || h.plants.length > 1} clickAction={() => command(`tưới cây ${secs} giây`)} />
             </div>
