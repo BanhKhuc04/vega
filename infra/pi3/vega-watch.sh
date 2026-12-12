@@ -14,6 +14,8 @@ STATE_DIR="${STATE_DIR:-/var/lib/vega-watch}"
 STALE_S="${STALE_S:-180}"
 FAILS="${FAILS:-3}"
 BRAIN_FAILS="${BRAIN_FAILS:-2}"
+# a Pi 4 that flaps (down 3 min, up 1, …) pushes once: no new "down" until it has been back REARM_S (the brain's 15 min)
+REARM_S="${REARM_S:-900}"
 # a powered-off Pi 4 leaves the MQTT connect hanging for minutes (-W does not cover it): cap every call
 MQTT_TIMEOUT_S="${MQTT_TIMEOUT_S:-15}"
 NOW="${NOW:-$(date +%s)}"
@@ -85,9 +87,12 @@ fi
 
 # 4. count failures, push once when the Pi 4 goes and once when it comes back
 fails="$(cat "$STATE_DIR/fails" 2>/dev/null || echo 0)"
+back_at="$(cat "$STATE_DIR/back_at" 2>/dev/null || echo 0)"
+[[ "$back_at" =~ ^[0-9]+$ ]] || back_at=0
 if [ "$ok" = 1 ]; then
   if [ -f "$STATE_DIR/alerted" ] && push true $'✅ VEGAS: Pi 4 đã trở lại\nPi 4 gửi báo cáo sức khoẻ bình thường trở lại.'; then
     rm -f "$STATE_DIR/alerted"
+    echo "$NOW" >"$STATE_DIR/back_at"
     echo "pushed: Pi 4 back"
   fi
   echo 0 >"$STATE_DIR/fails"
@@ -96,7 +101,10 @@ fi
 fails=$((fails + 1))
 echo "$fails" >"$STATE_DIR/fails"
 echo "Pi 4 health report missing or old ($fails/$FAILS)"
-if [ "$fails" -ge "$FAILS" ] && [ ! -f "$STATE_DIR/alerted" ]; then
+if [ "$fails" -ge "$FAILS" ] && [ ! -f "$STATE_DIR/alerted" ] && [ $((NOW - back_at)) -lt "$REARM_S" ]; then
+  # still down REARM_S after the "back" push: this branch stops matching and the push below goes out then
+  echo "Pi 4 down again within $((REARM_S / 60)) min of coming back: no new push yet"
+elif [ "$fails" -ge "$FAILS" ] && [ ! -f "$STATE_DIR/alerted" ]; then
   if tailscale ping -c 1 --timeout 5s "$PI4_HOST" >/dev/null 2>&1; then
     why='Pi 4 còn trả lời mạng, nhưng MQTT hoặc báo cáo sức khoẻ đã ngừng. Mở Console hoặc SSH vào Pi 4 để xem.'
   else
