@@ -107,7 +107,7 @@ export class Registry {
 
 /**
  * A device writes its own meta, and any holder of that board's MQTT password can (finding 49): names, rooms and aliases
- * reach the AI in tool descriptions and tool results, so they keep plain words only, at most 30 characters each, never the
+ * reach the AI in tool descriptions and tool results, so they keep plain words only, at most 40 characters each (the contract's cap), never the
  * punctuation an instruction needs (":", quotes, <>, new lines). Vietnamese letters stay. Cleaned once here, so every
  * tool result built from the registry (list_devices, history, set_device...) gets the clean form too.
  */
@@ -117,7 +117,7 @@ export function plain(s: string | null | undefined): string | null {
     .replace(/[^\p{L}\p{M}\p{N} .'()/-]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 30)
+    .slice(0, 40)
     .trim();
   return t || null;
 }
