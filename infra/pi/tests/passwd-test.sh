@@ -58,4 +58,13 @@ if grep -q ':old$' "$W/mosquitto/passwd"; then fail "a full run kept old lines";
 if grep -q s3cret "$W/argv"; then fail "a password on docker's command line: $(grep s3cret "$W/argv" | head -n1)"; fi
 if grep -q s3cret "$W/mosquitto/passwd"; then fail "a plain password in passwd"; fi
 
+# a ':' cuts a password short in -U's "user:password" lines: refused before anything is written
+cp "$W/mosquitto/passwd" "$W/before"
+sed -i 's/^MQTT_UI_PASS=.*/MQTT_UI_PASS=a:b/' "$W/.env"
+: >"$W/argv"
+if step_mosquitto_users >/dev/null 2>&1; then fail "a password with ':' was accepted"; fi
+cmp -s "$W/mosquitto/passwd" "$W/before" || fail "a refused run changed passwd"
+[ ! -e "$W/mosquitto/passwd.new" ] || fail "a refused run wrote passwd.new"
+[ ! -s "$W/argv" ] || fail "a refused run still ran docker"
+
 echo "passwd-test: ok"
