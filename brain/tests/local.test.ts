@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { routeIntent } from '../src/intent';
 import { routeLocal } from '../src/local';
 import { fold, clip } from '../src/text';
 import { simRegistry } from '../bench/registry';
@@ -126,6 +127,13 @@ describe('open and play (brief 0031)', () => {
     expect(route('phát bài')).toBeNull();
     expect(route('tôi thích phát bài hát')).toBeNull(); // words before the verb that are not filler
     expect(route('tạm dừng tập trung') ?? []).not.toContainEqual({ name: 'media', args: { key: 'play_pause' } });
+  });
+});
+
+describe('plural "lights" (finding 64)', () => {
+  it.each([['lights off', false], ['turn off the lights', false], ['lights on', true], ['turn on the lights', true], ['turn the lamps off', false]] as const)('%s', (t, on) => {
+    const o = { defaultRoom: 'bedroom' };
+    expect(routeLocal(t, reg, o) ?? routeIntent(t, reg, o)).toEqual([{ name: 'set_device', args: { device: 'livingroom/light', on } }]);
   });
 });
 

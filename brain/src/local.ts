@@ -283,6 +283,9 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
   return negated(text, cancels ? ['huy', 'cancel'] : []) ? null : calls;
 }
 
+/** "lights off", "turn on the lamps" (finding 64): an English device word also in the plural; several devices keep the all/ambiguity rules. */
+export const withPlurals = (phrases: string[]) => phrases.flatMap((p) => (/(?:^| )(?:light|lamp|plug|socket|fan)$/.test(p) ? [p, `${p}s`] : [p]));
+
 function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
   const switches = reg.switches();
   // phrase → device keys (switches); phrase → room (room names, ids, aliases of non-switch devices)
@@ -294,7 +297,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
   }
   for (const d of switches) {
     // ids may hold _ or - (contract ID_PATTERN); the command text is folded, which makes them spaces
-    for (const p of new Set([...d.aliases.map(fold), fold(d.id), `${fold(d.roomName ?? d.room)} ${fold(d.id)}`])) {
+    for (const p of new Set(withPlurals([...d.aliases.map(fold), fold(d.id), `${fold(d.roomName ?? d.room)} ${fold(d.id)}`]))) {
       if (p) devicePhrases.set(p, [...(devicePhrases.get(p) ?? []), d.key]);
     }
   }
