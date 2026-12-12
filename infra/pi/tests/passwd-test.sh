@@ -73,7 +73,7 @@ for bad in 'a:b' 'ab$cdef12' '"quoted pass"' "'single'" 'x #y' 'with space' 'bac
 done
 # every character the rule allows still goes through
 sed -i '/^MQTT_UI_PASS=/d' "$W/.env"
-printf 'MQTT_UI_PASS=%s\n' 'Az09._~+-' >>"$W/.env"
-step_mosquitto_users >/dev/null 2>&1 || fail "a password of letters, digits and . _ ~ + - was refused"
+printf 'MQTT_UI_PASS=%s\n' 'Az09._~+-/=@!%' >>"$W/.env"
+step_mosquitto_users >/dev/null 2>&1 || fail "a password of letters, digits and . _ ~ + - / = @ ! % was refused"
 
 echo "passwd-test: ok"

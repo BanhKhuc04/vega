@@ -476,7 +476,8 @@ step_mosquitto_users() {
   for user in brain ui plant door ac health phone watch agent zigbee ble ops; do
     key="MQTT_$(printf '%s' "$user" | tr '[:lower:]' '[:upper:]')_PASS"
     case "$(env_get "$key")" in
-      "" | *[!A-Za-z0-9._~+-]*) echo "   $key in .env must be set, with only letters, digits and . _ ~ + - (no \$, quotes, spaces or ':')" >&2; return 1 ;;
+      # / = @ ! % are safe in compose's dotenv, systemd's EnvironmentFile and -U's lines: base64-style passwords keep working
+      "" | *[!A-Za-z0-9._~+/=@!%-]*) echo "   $key in .env must be set, with only letters, digits and . _ ~ + / = @ ! % - (no \$, quotes, spaces, # or ':')" >&2; return 1 ;;
     esac
   done
   trap 'rm -f "$pw.new"' INT TERM
