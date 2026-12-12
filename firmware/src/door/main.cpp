@@ -47,7 +47,25 @@ struct Button {
     return low;
   }
 };
-static Button exitBtn(PIN_EXIT), enrolBtn(PIN_ENROL);
+static Button enrolBtn(PIN_ENROL);
+
+// The exit button has its own task (finding 76, decision 0025 E8): loop() can sit up to 3 s in an MQTT connect while the
+// broker is down, and a 100-300 ms press there was never seen. This task samples every 10 ms, needs 3 LOW samples in a row
+// (a spike on the button wire from the strike is not a press), powers the strike at once, and leaves the timer and the
+// event to service().
+static volatile bool exitPending = false;
+static void exitTask(void*) {
+  uint8_t low = 0;
+  for (;;) {
+    low = digitalRead(PIN_EXIT) == LOW ? (low < 4 ? low + 1 : 4) : 0;
+    if (low == 3) {
+      // once per press: low goes on to 4 and stays there until the button is released
+      exitPending = true;
+      digitalWrite(PIN_LOCK, HIGH);
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
 
 static void onSet(char*, uint8_t* payload, unsigned int len) {
   JsonDocument doc;
@@ -72,12 +90,13 @@ static void service(uint32_t now) {
   static bool wasOpen = false, wasLockedOut = false, wasOnline = false;
   static uint32_t lastPub = 0;
   const bool online = net.loop();
-  if (exitBtn.pressed(now)) {
+  if (exitPending) {
+    exitPending = false;
     door.unlock(now);
     net.event("\"event\":\"unlock\",\"by\":\"button\"");
   }
   const bool open = door.tick(now);
-  digitalWrite(PIN_LOCK, open ? HIGH : LOW);
+  digitalWrite(PIN_LOCK, open || exitPending ? HIGH : LOW);  // a press that came in just now is not undone before it is counted
   if (open != wasOpen || door.lockedOut() != wasLockedOut || (online && !wasOnline) || now - lastPub >= 60000) dirty = true;
   wasOpen = open;
   wasLockedOut = door.lockedOut();
@@ -171,6 +190,7 @@ void setup() {
   sensorOk = finger.verifyPassword();
   Serial.printf("[door] fingerprint sensor %s\n", sensorOk ? "found" : "NOT found: check wiring (TX->GPIO16, RX->GPIO17)");
   net.ota(OTA_PASS_DOOR, [] { return door.open(); });  // M23
+  xTaskCreatePinnedToCore(exitTask, "exit", 2048, nullptr, 2, nullptr, ARDUINO_RUNNING_CORE);  // before the network can block
   net.begin(onSet);
 }
 
