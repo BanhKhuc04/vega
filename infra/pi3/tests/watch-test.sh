@@ -91,6 +91,24 @@ run
 tail -n1 "$W/pushes" | grep -q 'trở lại' || fail "no 'back' message"
 tail -n1 "$W/pushes" | grep -q 'disable_notification=true' || fail "'back' message rings"
 
+# flapping (down 3+ min, up 1 min, as an undervolted Pi does): no new push until it has been back 15 min
+before=$(pushes)
+for _ in 1 2 3; do
+  rm -f "$W/health"
+  for _ in 1 2 3; do run; done
+  report "$now"
+  run
+done
+[ "$(pushes)" = "$before" ] || fail "a flapping Pi 4 pushed $(($(pushes) - before)) more times within 15 min of 'back'"
+# down for good: once 15 min have passed since 'back', the outage is pushed (and then its 'back' too)
+rm -f "$W/health"
+for _ in 1 2 3 4 5 6 7 8 9 10; do run; done
+[ "$(pushes)" = $((before + 1)) ] || fail "a Pi 4 still down 15 min after 'back': expected one push, got $(($(pushes) - before))"
+report "$now"
+run
+[ "$(pushes)" = $((before + 2)) ] || fail "no 'back' after the late outage push"
+now=$((now + 15 * 60))
+
 # MQTT stops but the Pi answers ping: the other cause; the broker being gone entirely counts as a miss too
 rm -f "$W/health"
 touch "$W/ping-ok"
