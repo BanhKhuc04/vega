@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Voice, langOf, pickVoice } from '../src/ui/speech';
 import type { ListenHandlers, SpeechWindow } from '../src/ui/speech';
 
@@ -172,6 +172,36 @@ describe('Voice', () => {
       expect(f.asked).toHaveLength(1);
       const g = piperWindow(() => new Response('', { status: 502 }), []);
       expect(await new Voice(g.win).speak('hi')).toBe(true);
+    });
+
+    it('private text the Pi could not read (finding 71): silent, never the browser voice, and the Pi is still asked next time', async () => {
+      let first = true;
+      const f = piperWindow(() => (first ? ((first = false), new Response(JSON.stringify({ error: 'private' }), { status: 503, headers: { 'content-type': 'application/json' } })) : wav()));
+      const v = new Voice(f.win);
+      expect(await v.speak('Uống thuốc huyết áp lúc 8 giờ.')).toBe(true);
+      expect(f.spoken).toEqual([]);
+      await v.speak('Phòng ngủ 25 độ.');
+      expect(f.asked).toHaveLength(2);
+      expect(f.played).toEqual(['blob:1']);
+    });
+
+    it('after a failure the Pi is asked again a minute later (a brain restart, finding 71)', async () => {
+      vi.useFakeTimers();
+      try {
+        let down = true;
+        const f = piperWindow(() => (down ? new Response('', { status: 502 }) : wav()));
+        const v = new Voice(f.win);
+        await v.speak('Phòng ngủ 25 độ.');
+        await v.speak('Phòng ngủ 26 độ.');
+        expect(f.asked).toHaveLength(1); // off for now
+        down = false;
+        vi.advanceTimersByTime(61_000);
+        await v.speak('Phòng ngủ 27 độ.');
+        expect(f.asked).toHaveLength(2);
+        expect(f.played).toEqual(['blob:1']);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('text over 500 characters is cut before it is sent', async () => {

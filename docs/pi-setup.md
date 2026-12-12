@@ -139,8 +139,8 @@ chính), cho phép **Vị trí** khi iPhone hay Android hỏi. Trang đang mở 
 **AWAY** chỉ đổi khi bạn mở VEGAS trên điện thoại. Muốn theo dõi cả lúc không mở trang thì dùng OwnTracks bên dưới.
 
 **Đặt nhà:** khi đang ở nhà, mở VEGAS trên điện thoại rồi nói hoặc gõ **"đây là nhà"**: vị trí điện thoại vừa gửi (mới hơn 10 phút,
-sai số dưới 150 m) thành tâm vòng tròn nhà, lưu trong SQLite. Chưa đặt thì dùng `HOME_LAT` / `HOME_LON` trong `brain.env`, rồi tới toạ
-độ thời tiết. Bán kính: `HOME_RADIUS_M` (mặc định 150 m).
+sai số dưới 150 m) thành tâm vòng tròn nhà, lưu trong SQLite. Chưa đặt thì dùng `HOME_LAT` / `HOME_LON` trong `brain.env`; không bao giờ
+dùng toạ độ thời tiết (thường làm tròn, lệch tới ~750 m). Chưa có cả hai thì vị trí điện thoại không cho biết ở nhà hay đi vắng. Bán kính: `HOME_RADIUS_M` (mặc định 150 m).
 
 ### OwnTracks (theo dõi cả khi không mở trang)
 
@@ -149,7 +149,7 @@ sai số dưới 150 m) thành tâm vòng tròn nhà, lưu trong SQLite. Chưa �
    Port `1883`, TLS **tắt** (Tailscale đã mã hoá), Username `phone`, Password = `MQTT_PHONE_PASS` trong `infra/pi/.env`, User ID `vega`,
    Device ID tuỳ đặt (vd. `phone`).
 3. *Regions*: thêm vùng tên **Nhà** quanh nhà (bán kính ~100 m). Không có vùng thì bộ não dùng vòng tròn `HOME_LAT` / `HOME_LON` /
-   `HOME_RADIUS_M` (mặc định 150 m) trong `brain.env`, hoặc toạ độ thời tiết.
+   `HOME_RADIUS_M` (mặc định 150 m) trong `brain.env`, hoặc nhà lưu bằng "đây là nhà".
 4. Hỏi "tôi đang ở đâu". Ra khỏi nhà vài phút thì header hiện **AWAY**. iPhone gửi vị trí thưa hơn khi app chạy nền, nên có thể trễ vài
    phút.
 

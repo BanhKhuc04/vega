@@ -110,6 +110,18 @@ describe('Agent · LLM path (mock)', () => {
     expect(out.answer).toBe('AI bị lỗi giữa chừng. Đã làm: Living room light on · Bedroom 27.4°C.');
   });
 
+  it('a guest or the other channel leaves the owner\'s card alone; the owner\'s own next command ends it (finding 70)', async () => {
+    const t = makeAgent({ chat: script() });
+    expect((await t.agent.handle(owner('tắt ổ cắm bếp', 'K-1'))).path).toBe('confirm');
+    await t.agent.handle({ id: 'G-1', text: 'mấy giờ rồi', origin: 'owner' as const, speaker: 'unknown' as const });
+    await t.agent.handle({ id: 'T-1', text: 'mấy giờ rồi', origin: 'owner' as const, remote: true });
+    expect((await t.agent.handle({ id: 'T-2', text: 'có', origin: 'owner' as const, remote: true })).path).toBe('cancelled'); // not Telegram's card
+    expect((await t.agent.handle(owner('có', 'K-2'))).path).toBe('confirmed');
+    expect((await t.agent.handle(owner('tắt ổ cắm bếp', 'K-3'))).path).toBe('confirm');
+    await t.agent.handle(owner('mấy giờ rồi', 'K-4'));
+    expect((await t.agent.handle(owner('có', 'K-5'))).path).toBe('cancelled');
+  });
+
   it('without an AI provider only local commands work, and it says so', async () => {
     const t = makeAgent({ env: { LLM_ROUTER: 'none' } });
     expect(await t.agent.handle(owner('kể chuyện cười'))).toMatchObject({ path: 'no_llm', llmCalls: 0 });
