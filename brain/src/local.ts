@@ -150,6 +150,15 @@ function routePlay(text: string): ToolCall[] | null {
   return null;
 }
 
+/**
+ * INFO entries that act (finding 62): question words after them are never dropped ("mở cửa không?" asks, it does not order),
+ * and the door and home ones take no leftover word but a polite one ("mở cửa phòng" is another door, "nhà ở đây không" asks).
+ */
+const INFO_ACTS = new Set(['unlock_door', 'set_home', 'snooze', 'focus_stop']);
+const STRICT = new Set(['unlock_door', 'set_home']);
+const POLITE = new Set('vega vegas oi hey hi ok please pls giup cho minh toi em anh nhe nha ne voi di thoi luon ngay a ah xin hay'.split(' '));
+/** "chế độ ngủ là gì", "mấy giờ đi ngủ", "what is focus": a question about a scene or an action, never an order to run it. */
+const QUESTION = / (?:la gi|what is|what s|whats|may gio|khi nao|bao gio|when) /;
 const INFO_TAIL = ['moi khong', 'chua doc', 'khong', 'moi', 'nao', 'ra sao', 'sao', 'for me', 'my', 'any', 'do i have', 'have', 'i'];
 
 const METRICS: [Metric, string[]][] = [
@@ -194,6 +203,10 @@ class Clause {
     const m = re.exec(this.s);
     if (m) this.s = ` ${`${this.s.slice(0, m.index)} ${this.s.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim()} `;
     return m;
+  }
+  /** Every word left, filler included. */
+  words(): string[] {
+    return this.s.split(' ').filter(Boolean);
   }
   /** Words that are left and are not filler. */
   rest(): string[] {
@@ -308,6 +321,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
   let lastOn: boolean | null = null; // "bật đèn và ổ cắm": the second clause borrows the verb
   let noAc = false;
   for (const raw of clauses) {
+    const start = calls.length;
     const c = new Clause(raw);
     while (c.take(FILLER_PHRASES));
     let understood = false;
@@ -387,7 +401,8 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
     for (const [call, phrases] of INFO) {
       if (c.take(phrases)) {
         calls.push(call);
-        understood = info = true;
+        understood = true;
+        if (!INFO_ACTS.has(call.name)) info = true;
       }
     }
     if (c.take(PLANT_ASK)) {
@@ -483,6 +498,9 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
 
     if (info && !calls.some((x) => x.name === 'set_device')) while (c.take(INFO_TAIL));
     if (c.rest().length > 0) return null;
+    const mine = calls.slice(start).map((x) => x.name);
+    if (mine.some((n) => STRICT.has(n)) && !c.words().every((w) => POLITE.has(w))) return null;
+    if (mine.some((n) => n === 'run_scene' || STRICT.has(n)) && QUESTION.test(` ${raw} `)) return null;
     if (!understood) continue; // only filler ("Vegas ơi,")
   }
   if (noAc) calls.push({ name: 'ac_status', args: {} });
