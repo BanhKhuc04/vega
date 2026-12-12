@@ -4,6 +4,7 @@
 #   sudo ./infra/pi/setup.sh               # Docker, zram, secrets, stack, Chromium kiosk
 #   sudo ./infra/pi/setup.sh --no-kiosk    # everything except the kiosk
 #   sudo ./infra/pi/setup.sh --mini-screen # kiosk on the 2.8" SPI screen with the rotary knob (docs/mini-screen.md)
+#   sudo ./infra/pi/setup.sh --hdmi        # back from the mini screen to HDMI (a plain re-run keeps the screen in use)
 #   ./infra/pi/setup.sh --dry-run          # print what would be done, change nothing
 #   sudo ./infra/pi/setup.sh --restore vega-YYYYMMDD-HHMMSS.tar.gz.age   # rebuild from a backup (M8, docs/pi-setup.md)
 #
@@ -13,6 +14,7 @@ set -euo pipefail
 DRY=0
 KIOSK=1
 MINI=0
+HDMI=0
 RESTORE=""
 want_restore=0
 for arg in "$@"; do
@@ -25,9 +27,10 @@ for arg in "$@"; do
     --dry-run) DRY=1 ;;
     --no-kiosk) KIOSK=0 ;;
     --mini-screen) MINI=1 ;;
+    --hdmi) HDMI=1 ;;
     --restore) want_restore=1 ;;
     -h | --help)
-      sed -n '2,10p' "$0"
+      sed -n '2,11p' "$0"
       exit 0
       ;;
     *)
@@ -41,6 +44,23 @@ if [ "$want_restore" = 1 ] || { [ -n "$RESTORE" ] && [ ! -f "$RESTORE" ]; }; the
   exit 2
 fi
 if [ -n "$RESTORE" ]; then RESTORE="$(cd "$(dirname "$RESTORE")" && pwd)/$(basename "$RESTORE")"; fi
+
+if [ "$MINI" = 1 ] && [ "$HDMI" = 1 ]; then
+  echo "--mini-screen and --hdmi: pick one" >&2
+  exit 2
+fi
+KIOSK_UNIT=/etc/systemd/system/vega-kiosk.service
+# The plain re-run the docs ask for after `git pull` keeps the screen the kiosk already drives (finding 73): without this
+# it would put the full dashboard on the 320x240 SPI panel and restart into it. --hdmi switches back on purpose.
+KEPT=0 # the mini screen was already set up: its driver is loaded, so the kiosk may restart and no reboot is needed
+keep_screen() {
+  if [ "$KIOSK" = 1 ] && [ "$MINI" = 0 ] && [ "$HDMI" = 0 ] && grep -qs vega-kiosk-mini "$KIOSK_UNIT"; then
+    MINI=1
+    KEPT=1
+    echo "   the kiosk is on the mini screen: keeping it (--hdmi to switch back to HDMI)"
+  fi
+}
+keep_screen
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="$HERE/.env"
@@ -446,19 +466,33 @@ step_mosquitto_users() {
   local pw="$HERE/mosquitto/passwd" user key
   # built aside and swapped in whole: a run that stops halfway (full disk, docker restarting, Ctrl-C) must not leave the
   # live file with only the first users, which locks the rest out at the next mosquitto start
-  (
-    umask 077
-    : >"$pw.new"
-  )
+  # the passwords go in through a 0600 file that mosquitto_passwd -U hashes in place, never on its command line (-b), which
+  # ps shows to every local user (finding 73b); printf is a builtin, so they are on no command line here either
+  # -U reads "user:password" lines: a ':' in a password would cut it short, and the client could no longer sign in
   for user in brain ui plant door ac health phone watch agent zigbee ble ops; do
     key="MQTT_$(printf '%s' "$user" | tr '[:lower:]' '[:upper:]')_PASS"
-    docker run --rm -v "$HERE/mosquitto:/work" eclipse-mosquitto:2 \
-      mosquitto_passwd -b /work/passwd.new "$user" "$(env_get "$key")"
+    case "$(env_get "$key")" in
+      "" | *:*) echo "   $key in .env must be set and must not contain ':'" >&2; return 1 ;;
+    esac
   done
+  trap 'rm -f "$pw.new"' INT TERM
+  (
+    umask 077
+    for user in brain ui plant door ac health phone watch agent zigbee ble ops; do
+      key="MQTT_$(printf '%s' "$user" | tr '[:lower:]' '[:upper:]')_PASS"
+      printf '%s:%s\n' "$user" "$(env_get "$key")"
+    done >"$pw.new"
+  )
+  if ! docker run --rm -v "$HERE/mosquitto:/work" eclipse-mosquitto:2 mosquitto_passwd -U /work/passwd.new; then
+    rm -f "$pw.new" # the plain passwords: never left on disk
+    trap - INT TERM
+    return 1
+  fi
   # the container runs mosquitto as uid 1883; step_stack restarts it, so it reads the new file
   chown 1883:1883 "$pw.new" "$HERE/mosquitto/acl" 2>/dev/null || true
   chmod 640 "$pw.new"
   mv -f "$pw.new" "$pw"
+  trap - INT TERM
 }
 
 step_stack() {
@@ -466,6 +500,10 @@ step_stack() {
   run "${COMPOSE[@]}" up -d --build
   # mosquitto reads passwd and acl only when it starts: new users (M8: health, phone; M10: watch; agent; M2: zigbee; P3.3: ble; 0034: ops) need a restart
   run "${COMPOSE[@]}" restart mosquitto
+  # each rebuild leaves the replaced image untagged, and build cache grows: the SD card fills over months (finding 75).
+  # Only untagged images and cache older than a week, so the next build stays fast and nothing in use goes.
+  run docker image prune -f >/dev/null || true
+  run docker builder prune -f --filter until=168h >/dev/null || true
 }
 
 step_kiosk() {
@@ -480,7 +518,7 @@ step_kiosk() {
   local start="/usr/bin/cage -s -- $browser"
   # the SPI screen: software drawing at 320x240, on that panel only (mini-screen/kiosk-mini.sh)
   if [ "$MINI" = 1 ]; then start="/usr/local/bin/vega-kiosk-mini $browser --disable-gpu --force-device-scale-factor=1"; fi
-  if write_if_changed /etc/systemd/system/vega-kiosk.service 0644 <<UNIT; then
+  if write_if_changed "$KIOSK_UNIT" 0644 <<UNIT; then
 # managed by VEGA infra/pi/setup.sh
 [Unit]
 Description=VEGA kiosk (Chromium in a Wayland kiosk compositor)
@@ -510,9 +548,9 @@ UNIT
   run systemctl set-default graphical.target
   # a running kiosk keeps the dashboard it loaded at boot, so after a rebuild of vega-ui it must restart to show the new one;
   # not with --mini-screen: before the reboot that loads the SPI driver, the switch from HDMI would leave a blank screen
-  if [ "$MINI" = 0 ] && systemctl is-active --quiet vega-kiosk.service; then
+  if { [ "$MINI" = 0 ] || [ "$KEPT" = 1 ]; } && systemctl is-active --quiet vega-kiosk.service; then
     run systemctl restart vega-kiosk.service
-  else
+  elif [ "$KEPT" = 0 ]; then
     echo "   reboot to start the kiosk:  sudo reboot"
   fi
 }
@@ -551,7 +589,7 @@ UNIT
     run systemctl daemon-reload
   fi
   run systemctl enable vega-knob.service
-  echo "   reboot to load the display overlay:  sudo reboot"
+  if [ "$KEPT" = 0 ]; then echo "   reboot to load the display overlay:  sudo reboot"; fi
 }
 
 need_root "$@"

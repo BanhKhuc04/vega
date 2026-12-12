@@ -42,6 +42,10 @@ export interface SpeechWindow {
   URL?: Pick<typeof URL, 'createObjectURL' | 'revokeObjectURL'>;
 }
 
+/** After the Pi's voice fails, it is asked again this much later (finding 71): a brain restart must not send private answers
+ * to the browser's voices, often cloud ones, for the rest of the visit. */
+const PI_RETRY_MS = 60_000;
+
 /** Longest text sent to `/voice/tts` (vega-voice refuses more). */
 const TTS_MAX = 500;
 
@@ -56,8 +60,9 @@ export class Voice {
   readonly canListen: boolean;
   private rec: Recognition | null = null;
   private on: boolean;
-  /** Piper behind `/voice/tts`: unknown until first tried, off for the rest of the visit once it fails. */
+  /** Piper behind `/voice/tts`: unknown until first tried; off for PI_RETRY_MS after a failure, for good without fetch. */
   private tts: 'unknown' | 'on' | 'off';
+  private offAt = 0;
   private audio: HTMLAudioElement | null = null;
   /** Bumped by every speak/stop, so a slow answer from Piper never talks over a newer one. */
   private seq = 0;
@@ -106,7 +111,8 @@ export class Voice {
     if (!this.enabled || !text.trim()) return true;
     this.stop();
     const seq = this.seq;
-    if (this.tts !== 'off' && (await this.piper(text.slice(0, TTS_MAX), seq))) return true;
+    const tryPi = this.tts !== 'off' || (this.offAt > 0 && Date.now() - this.offAt >= PI_RETRY_MS);
+    if (tryPi && (await this.piper(text.slice(0, TTS_MAX), seq))) return true;
     if (seq !== this.seq) return true; // something newer took over while Piper was asked
     return this.browserSpeak(text);
   }
@@ -117,12 +123,14 @@ export class Voice {
     let blob: Blob;
     try {
       const r = await this.win.fetch!(`/voice/tts?text=${encodeURIComponent(text)}&lang=${langOf(text).slice(0, 2)}`);
+      // private text the Pi could not read (finding 71): silent for this answer, never the browser's (often cloud) voices
+      if (r.status === 503 && ((await r.clone().json().catch(() => null)) as { error?: string } | null)?.error === 'private') return true;
       // a dev server answers unknown paths with index.html: only audio counts
       if (!r.ok || !/^audio\//.test(r.headers.get('content-type') ?? '')) throw new Error(`HTTP ${r.status}`);
       blob = await r.blob();
     } catch {
-      // shortcut: one failure turns Piper off until the page is reloaded (a restarting container is not retried)
       this.tts = 'off';
+      this.offAt = Date.now();
       return false;
     }
     this.tts = 'on';

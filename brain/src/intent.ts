@@ -1,5 +1,5 @@
 import { fold } from './text';
-import { FILLERS, FILLER_PHRASES, IT, SPLIT, asks, negated, withPlurals } from './local';
+import { FILLERS, FILLER_PHRASES, IT, QUESTION, SPLIT, asks, dropOpener, negated, withPlurals } from './local';
 import type { LocalOptions } from './local';
 import type { Metric, Registry } from './registry';
 import type { SceneName, ToolCall } from './tools';
@@ -107,10 +107,10 @@ const BLOCK = new Set(
  */
 const PAST = [
   'vua', 'da', 'tu', 'thuc day', 'mat ngu', 'ngu trua', 'kho', 'ai', 'sao', 'o dau',
-  'how', 'who', 'why', 'where', 'turned', 'switched', 'keeps', 'keep', 'kept', 'itself', 'cant', 'cannot', 'need', 'needs',
+  'how', 'who', 'why', 'where', 'turned', 'switched', 'keeps', 'keep', 'kept', 'itself', 'cant', 'cannot',
 ];
 /** "học bài xong", "tôi học xong rồi": a segment that ends in rồi / xong is done, not to do (mid-sentence they join requests). */
-const done = (seg: string) => PAST.some((w) => has(seg, w)) || / (?:roi|xong)$/.test(` ${seg}`);
+const done = (seg: string) => PAST.some((w) => has(seg, w)) || / (?:roi|xong)$/.test(` ${seg}`) || QUESTION.test(` ${seg} `);
 
 /**
  * Later, not now (finding 57): phrases, since "tối" alone is also "tôi". Not a bare "night" or "morning": "good night" is
@@ -233,7 +233,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
   }
 
   // a comma-separated piece may be context ("trời tối rồi, bật đèn lên"); pieces joined by "và", "rồi" are all requests
-  const pieces = text
+  const pieces = dropOpener(text)
     .replace(/n['’]t(?=\s|$)/gi, 'nt') // "don't" folds to "don t", which would hide the "dont" in BLOCK
     .split(/[,;.!?\n]+/)
     .map(fold)
@@ -245,7 +245,8 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
   if (pieces.length === 0 || negated(text)) return null;
 
   const verb = (s: string) => {
-    const t = without(s, ['bat dau', ...ALL]); // "bắt đầu" is not "bật", "tất cả" is not "tắt"
+    // "bắt đầu" is not "bật", "tất cả" is not "tắt", and "làm ơn" folds to "lam on": not the English "on"
+    const t = without(s, ['bat dau', ...FILLER_PHRASES, ...ALL]);
     return { on: ON.some((p) => has(t, p)), off: OFF.some((p) => has(t, p)) };
   };
   const acts = (p: (typeof pieces)[number]) => !['none', 'list', 'temp', 'humidity', 'co2'].includes(p.intent) && p.score >= ACT_SCORE;
