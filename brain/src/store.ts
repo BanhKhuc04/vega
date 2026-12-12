@@ -1,3 +1,5 @@
+import { copyFileSync, existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { localDay } from '@vega/contract';
 
@@ -6,6 +8,28 @@ export const SEEN_MS = 7 * 86_400_000;
 
 /** Local calendar day, `YYYY-MM-DD` (the daily budget resets at local midnight; set TZ in the container). */
 export const dayOf = localDay;
+
+/**
+ * Copies of a corrupt database the brain moved aside at start (finding 53), newest first. Read from the disk, not kept
+ * in memory: main.ts opens a Store of its own before the service's, and a restart must not forget them. A restore
+ * (setup.sh --restore) renames them, which ends the health problem and lets backups run again.
+ */
+export function corruptCopies(path: string): string[] {
+  if (path === ':memory:') return [];
+  const pre = `${basename(path)}.corrupt-`;
+  try {
+    return readdirSync(dirname(path))
+      .filter((f) => f.startsWith(pre) && !/-(?:wal|shm)$/.test(f))
+      .sort()
+      .reverse()
+      .map((f) => join(dirname(path), f));
+  } catch {
+    return [];
+  }
+}
+
+const SQLITE_CORRUPT = 11;
+const SQLITE_NOTADB = 26;
 
 export interface CommandRow {
   id: string;
@@ -108,8 +132,30 @@ export interface ConfigVersion {
 /** Command log and LLM cost ledger in SQLite (`node:sqlite`, built into Node: no extra dependency). */
 export class Store {
   private readonly db: DatabaseSync;
-  constructor(path: string) {
+  /** Where a corrupt database found at start was moved (finding 53); null when it opened fine. */
+  readonly corruptMovedTo: string | null = null;
+  constructor(path: string, now: () => number = Date.now) {
     this.db = new DatabaseSync(path);
+    try {
+      this.init();
+    } catch (e) {
+      // a power cut that broke brain.db must not crash-loop the brain (which sends every alert): keep the file for a
+      // restore or a look, start empty, and let the health check say so
+      const code = ((e as { errcode?: number }).errcode ?? 0) & 0xff;
+      if (path === ':memory:' || (code !== SQLITE_CORRUPT && code !== SQLITE_NOTADB)) throw e;
+      const to = `${path}.corrupt-${new Date(now()).toISOString().replace(/[-:]/g, '').slice(0, 15)}`;
+      // closing deletes the WAL and its index: copied first, so the kept copy is whole
+      for (const x of ['-wal', '-shm']) if (existsSync(path + x)) copyFileSync(path + x, to + x);
+      this.db.close();
+      renameSync(path, to);
+      for (const x of ['-wal', '-shm']) rmSync(path + x, { force: true });
+      this.corruptMovedTo = to;
+      this.db = new DatabaseSync(path);
+      this.init();
+    }
+  }
+
+  private init(): void {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS commands (

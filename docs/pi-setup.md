@@ -172,7 +172,11 @@ brief 0033). Pi 3 im quá 5 phút thì màn VEGAS hiện Alert.
 3. Cuối script in hai dòng `TELEGRAM_…`: đúng hai dòng này phải có trong `~/vega/infra/pi/brain.env` trên Pi 4.
 
 Kiểm tra: `systemctl list-timers vega-watch`, `journalctl -u vega-watch -n 20`, trang quản trị › Hôm nay › **Pi 3 watchdog**. Thử thật: rút điện
-Pi 4, đợi khoảng 4 phút, Telegram phải báo; cắm lại, có tin "đã trở lại". Cập nhật Pi 3: `cd ~/vega && git pull && sudo ./infra/pi3/setup.sh`.
+Pi 4, đợi khoảng 4 phút, Telegram phải báo; cắm lại, có tin "đã trở lại". Pi 3 cũng báo "bộ não không chạy" khi báo cáo sức
+khoẻ cho thấy `vega-brain` không chạy, unhealthy hoặc khởi động lại 2 phút liền (bộ não gửi mọi cảnh báo khác nên không tự báo
+được). Nếu `brain.db` hỏng, bộ não chuyển nó sang `brain.db.corrupt-<giờ>`, chạy với db trống và báo "brain.db was corrupt";
+sao lưu hằng đêm dừng lại (báo "backup failed") để giữ các bản tốt. Khôi phục bằng `setup.sh --restore`: file hỏng thành
+`brain.db.before-restore-<giờ>-corrupt-…`, cảnh báo tắt và sao lưu chạy lại. Cập nhật Pi 3: `cd ~/vega && git pull && sudo ./infra/pi3/setup.sh`.
 
 Giới hạn: **mất điện hay mất internet cả nhà** thì Pi 3 cũng tắt hoặc không gửi được (như ntfy trước đây: điện thoại ở ngoài cũng chỉ tới
 được nó qua internet nhà).
