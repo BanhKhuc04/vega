@@ -79,9 +79,9 @@ class Speaker:
         self.voices = {}
         self.lock = threading.Lock()  # one synthesis at a time: a Pi has little CPU and RAM to spare
 
-    def audio(self, text, lang):
-        """(bytes, content type): the natural voice when there is one and it answers, else Piper."""
-        if self.edge and (self.edge_down is None or self.clock() - self.edge_down >= EDGE_RETRY_S):
+    def audio(self, text, lang, local=False):
+        """(bytes, content type): the natural voice when there is one and it answers, else Piper. local: private text, Piper only."""
+        if self.edge and not local and (self.edge_down is None or self.clock() - self.edge_down >= EDGE_RETRY_S):
             try:
                 audio = self.edge(text, lang)
                 if self.edge_down is not None:
@@ -143,7 +143,7 @@ def make_handler(speaker):
             except ValueError as e:
                 return self.error(400, str(e))
             try:
-                audio, ctype = speaker.audio(text, lang)
+                audio, ctype = speaker.audio(text, lang, parse_qs(url.query).get("local") == ["1"])
             except Exception as e:  # a missing or broken voice file: say so, keep serving
                 self.log_message("synthesis failed (%s): %s", lang, e)
                 return self.error(500, "synthesis failed")

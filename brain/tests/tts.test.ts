@@ -4,6 +4,7 @@ import { Store, dayOf } from '../src/store';
 import type { AddressInfo } from 'node:net';
 import { textToSpeech } from '../src/tts';
 import { voiceServer } from '../src/voice';
+import { Memory } from '../src/memory';
 
 const KEY = 'azure_secret_key';
 const env = { AZURE_SPEECH_KEY: KEY, AZURE_SPEECH_REGION: 'southeastasia', TTS_USD_PER_MCHARS: '16', VOICE_TTS_URL: 'http://piper:5002/', BRAIN_DB: ':memory:' };
@@ -140,5 +141,22 @@ describe('GET /voice/tts', () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe('private text never leaves the Pi (finding 71)', () => {
+  it('a private item listed, a sensitive topic or a 🔒: no Azure, and vega-voice is told local=1 (Piper, not edge-tts)', async () => {
+    const t = setup();
+    const m = new Memory(t.store, () => Date.UTC(2026, 11, 7, 3));
+    m.remember('em gái tên Lan học lớp 5', 'vi', { secret: true });
+    for (const text of [m.list('vi'), 'Mai 8 giờ: uống thuốc huyết áp', 'Anh nói: em gái tên Lan học lớp 5.']) {
+      t.seen.length = 0;
+      expect((await t.speak(text, 'vi'))!.by, text).toBe('vega-voice');
+      expect(t.seen.map((s) => s.url).join(' '), text).not.toContain('microsoft.com');
+      expect(t.seen[0]!.url, text).toContain('&local=1');
+      expect(t.seen.map((s) => s.body ?? '').join(''), text).not.toContain('Lan');
+    }
+    t.seen.length = 0;
+    expect((await t.speak('Đèn phòng khách đã bật.', 'vi'))!.by).toBe('azure'); // everyday answers keep the cloud voice
   });
 });
