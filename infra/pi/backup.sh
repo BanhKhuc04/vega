@@ -57,6 +57,17 @@ chmod 700 "$TMP"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/infra/mosquitto"
 
+# 0. a brain that moved a corrupt brain.db aside runs on an empty one (finding 53): backing that up would rotate every
+#    good backup out, here and offsite. Failing keeps them, and "backup failed" alerts, until setup.sh --restore.
+corrupt=""
+if [ -n "${BRAIN_DB_FILE:-}" ]; then
+  for f in "$BRAIN_DB_FILE".corrupt-*; do if [ -e "$f" ]; then corrupt="$f"; fi; done
+else
+  # shellcheck disable=SC2016 # $BRAIN_DB is the container's
+  corrupt="$("${COMPOSE[@]}" exec -T vega-brain sh -c 'for f in "$BRAIN_DB".corrupt-*; do if [ -e "$f" ]; then echo "$f"; fi; done' | tail -n 1 || true)"
+fi
+[ -z "$corrupt" ] || fail "brain.db was corrupt ($(basename "$corrupt")): old backups kept until setup.sh --restore"
+
 # 1. the database, consistent while the brain writes (node:sqlite, built into the brain's Node)
 if [ -n "${BRAIN_DB_FILE:-}" ]; then
   node -e 'const {DatabaseSync}=require("node:sqlite");new DatabaseSync(process.argv[1]).exec("VACUUM INTO \x27"+process.argv[2].replace(/\x27/g,"\x27\x27")+"\x27")' "$BRAIN_DB_FILE" "$TMP/brain.db" ||

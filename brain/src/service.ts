@@ -32,7 +32,7 @@ import { ConfigFiles } from './config-files';
 import { Settings } from './settings';
 import { Ops } from './ops';
 import { Modules } from './modules';
-import { Store } from './store';
+import { Store, corruptCopies } from './store';
 import { Suggester } from './suggest';
 import { TelegramApi, TelegramBot } from './telegram';
 import type { Reply } from './telegram';
@@ -45,6 +45,9 @@ import { ZIGBEE_SUBSCRIPTIONS, Zigbee, parseBook } from './zigbee';
 
 /** A command older than this (or retained) is a replay, not the owner speaking now. */
 const MAX_AGE_MS = 30_000;
+
+/** The Zigbee keys saved by the last run (finding 52); anything that is not a valid room/id is dropped. */
+const zigbeeKeys = (v: unknown): string[] => (Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string' && parseDeviceTopic(`vega/${k}/meta`) !== null) : []);
 
 export interface Brain {
   registry: Registry;
@@ -74,6 +77,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const log = opts.log ?? (() => {});
   const registry = new Registry();
   const store = new Store(cfg.dbPath);
+  const corrupt = corruptCopies(cfg.dbPath)[0];
+  if (corrupt) log(`[store] ${cfg.dbPath} was corrupt and is kept as ${corrupt}: running on an empty database until setup.sh --restore`);
   const history = new History(store);
   const client = connect(cfg.mqttUrl, { ...(cfg.mqttUser && { username: cfg.mqttUser }), ...(cfg.mqttPass && { password: cfg.mqttPass }) });
   let queue: Promise<unknown> = Promise.resolve(); // one command at a time, in arrival order
@@ -153,8 +158,9 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const createdRules = () => store.rulesYaml().flatMap((y) => parseRules(y).rules);
   const created = createdRules();
   const rules = new Rules([...readYaml(cfg.rulesFile, 'rules', parseRules, store.configFile('rules')?.text ?? null).rules, ...created], { registry, setDevice: (room, id, on) => bus.setDevice(room, id, on), log, now });
-  const zigbee = cfg.devicesFile
-    ? new Zigbee({ devices: readYaml(cfg.devicesFile, 'zigbee', parseBook).devices, publish: (topic, payload, retain) => client.publish(topic, payload, { retain }), onEvent: (key, field, value) => rules.feed(key, field, value), log, ...(opts.now && { now: opts.now }) })
+  const book = cfg.devicesFile ? readYaml(cfg.devicesFile, 'zigbee', parseBook) : null;
+  const zigbee = book
+    ? new Zigbee({ devices: book.devices, errors: book.errors, lastKeys: zigbeeKeys(store.settings()['zigbee.keys']), saveKeys: (keys) => store.setSetting('zigbee.keys', keys, now()), publish: (topic, payload, retain) => client.publish(topic, payload, { retain }), onEvent: (key, field, value) => rules.feed(key, field, value), log, ...(opts.now && { now: opts.now }) })
     : null;
   if (rules.rules.length) log(`[rules] ${rules.rules.length} rules (${created.length} created from suggestions)`);
   const scenes = readYaml(cfg.scenesFile, 'scenes', parseScenes, store.configFile('scenes')?.text ?? null).scenes;
@@ -190,7 +196,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (m.temp_c !== undefined) anomalies.reading(d.key, 'temp', label(d), m.temp_c);
   };
   const health = cfg.health.on
-    ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => (store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null }), assistant!.notify(s, label)), log, diskFreePct: () => diskFreeOf(dbDir), phoneError: () => phone?.error ?? null, ...(opts.now && { now: opts.now }) })
+    ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => (store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null }), assistant!.notify(s, label)), log, diskFreePct: () => diskFreeOf(dbDir), phoneError: () => phone?.error ?? null, dbCorrupt: () => corruptCopies(cfg.dbPath)[0] ?? null, ...(opts.now && { now: opts.now }) })
     : null;
   let healthTimer: ReturnType<typeof setInterval> | null = null;
   let autoTimer: ReturnType<typeof setInterval> | null = null;

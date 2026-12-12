@@ -4,6 +4,7 @@
  * starts and is logged when it clears; `/status` and the Console list what is wrong now. The brain never touches Docker.
  */
 import { statfsSync } from 'node:fs';
+import { basename } from 'node:path';
 import { backupState, systemHealth, watchBeat } from '@vega/contract';
 import type { BackupState, SystemHealth, WatchBeat } from '@vega/contract';
 import type { SceneOut } from './bus';
@@ -37,6 +38,8 @@ export interface HealthDeps {
   diskFreePct(): number | null;
   /** The last failure of phone alerts (M10), null when fine or off. */
   phoneError?: () => string | null;
+  /** Where a corrupt brain.db was moved at start, null when it opened fine. */
+  dbCorrupt?: () => string | null;
   now?: () => number;
 }
 
@@ -133,6 +136,8 @@ export class HealthWatch {
     if (this.watchAt !== null && now - this.watchAt > WATCH_STALE) out.push({ key: 'watch', title: 'Pi 3 watchdog silent', detail: `No heartbeat from the Pi 3 for ${ago(now - this.watchAt)}: nothing would tell your phone if this Pi went down.` });
     else if (this.watchBeat?.throttled !== undefined && this.watchBeat.throttled & UNDER_VOLTAGE)
       out.push({ key: 'watch-power', title: 'Pi 3 under-voltage', detail: `The Pi 3 ${this.watchBeat.throttled & 1 ? 'is short of power now' : 'was short of power since it booted'} (throttled=0x${this.watchBeat.throttled.toString(16)}). Give it a 5 V / 2.5 A supply: on too little power it drops off Wi-Fi.` });
+    const moved = this.d.dbCorrupt?.() ?? null;
+    if (moved) out.push({ key: 'db-corrupt', title: 'brain.db was corrupt', detail: `The brain runs on an empty database; the broken one is kept as ${basename(moved)}. Nightly backups stop until a restore, so the good ones are kept: setup.sh --restore.` });
     const phoneErr = this.d.phoneError?.() ?? null;
     if (phoneErr) out.push({ key: 'phone', title: 'Telegram alerts failing', detail: `Telegram refused or did not answer (${phoneErr}).` });
     const maxMs = this.d.backupMaxH * 60 * MIN;

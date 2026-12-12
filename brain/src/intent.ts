@@ -86,6 +86,15 @@ const OFF = ['turn off', 'switch off', 'tat', 'ngat', 'off'];
 const ALL = ['tat ca', 'moi thu', 'everything', 'het', 'all'];
 /** Leaving a scene ("tắt chế độ ngủ", "huỷ chế độ tập trung"): never start it here. */
 const STOP = ['ket thuc', 'tat', 'huy', 'thoat', 'bo', 'ngung', 'stop', 'cancel', 'end', 'exit', 'off', 'turn off', 'quit', 'pause', 'disable', 'deactivate', 'leave', 'finish', 'done'];
+/**
+ * A scene runs only when its own word is said (finding 59): the classifier alone puts "chế độ khô", "tôi đi làm đây" and
+ * "game mode" next to "chế độ ngủ" / "focus mode". "học", "làm việc" and "study" alone are too wide ("đi học", "làm việc
+ * nhà", "study abroad"): those go to the LLM.
+ */
+const SCENE_WORDS: Record<'sleep' | 'focus', string[]> = {
+  sleep: ['ngu', 'sleep', 'bed', 'good night'],
+  focus: ['tap trung', 'focus', 'focusing', 'pomodoro', 'deep work', 'hoc bai', 'lam viec sau', 'concentrate'],
+};
 /** Words that change what a switch command means: never act on them here. */
 const BLOCK = new Set(
   'khong dung chua chang neu khi sau luc truoc gio phut giay tieng mai dont not never if when after before until at minute minutes hour hours tomorrow tonight is are was were did does'.split(' '),
@@ -117,6 +126,22 @@ const READ_BLOCK = ['am luong', 'volume', 'trong lanh', 'nen', 'hon', 'tai sao',
 /** "xoá hết danh sách mua sắm", "thêm sữa vào danh sách": the shopping or to-do list, not the devices (the LLM has its tools). */
 const OTHER_LIST = ['danh sach', 'list', 'mua sam', 'di cho', 'viec can lam', 'shopping', 'grocery', 'todo', 'to do'];
 const DEVICE_WORDS = ['thiet bi', 'device', 'devices'];
+
+/**
+ * Room words people say for rooms whose meta name is English ("bếp" for Kitchen, finding 58), used only when the home has
+ * that room: "bật đèn bếp" then looks for a kitchen light (there is none: the LLM), not any light.
+ */
+const ROOM_WORDS: Record<string, string[]> = {
+  kitchen: ['nha bep', 'bep'],
+  bedroom: ['phong ngu'],
+  livingroom: ['phong khach'],
+  balcony: ['ban cong'],
+  bathroom: ['nha tam', 'phong tam', 'nha ve sinh'],
+};
+/** Words a switch command may hold besides the device and the room: fillers, verbs and the words of the on/off examples. */
+let vocab: Set<string> | null = null;
+const switchVocab = () =>
+  (vocab ??= new Set([...FILLERS, ...'u uh ok okay gium dum for me my up chut ti'.split(' '), ...[...FILLER_PHRASES, ...ON, ...OFF, ...ALL, ...IT, ...EXAMPLES.on, ...EXAMPLES.off].flatMap((x) => fold(x).split(' '))]));
 
 const has = (s: string, p: string) => p !== '' && ` ${s} `.includes(` ${p} `);
 const without = (s: string, phrases: readonly string[]) => phrases.reduce((t, p) => ` ${t} `.split(` ${p} `).join(' ').trim(), s);
@@ -199,6 +224,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
   for (const d of reg.all()) {
     for (const n of [d.room, d.roomName ? fold(d.roomName) : '']) if (n) rooms.set(n, [d.room]);
     if (d.on === undefined) for (const a of d.aliases) rooms.set(fold(a), [d.room]);
+    for (const w of ROOM_WORDS[d.room] ?? []) if (!rooms.has(w)) rooms.set(w, [d.room]);
   }
   for (const d of switches) {
     for (const p of new Set([...d.aliases.map(fold), d.id, `${fold(d.roomName ?? d.room)} ${d.id}`])) {
@@ -253,7 +279,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     const rest = m ? ` ${p.s} `.replace(m[0], ' ') : p.s;
     if (/\d/.test(rest) || without(rest, ['bay gio', 'co2']).split(' ').some((w) => BLOCK.has(w)) || LATER.some((w) => has(rest, w))) return null;
     if (p.intent === 'sleep' || p.intent === 'focus') {
-      if (STOP.some((w) => has(p.s, w))) return null;
+      if (STOP.some((w) => has(p.s, w)) || !SCENE_WORDS[p.intent].some((w) => has(p.s, w))) return null;
       const minutes = m ? Number(m[1]) * (/^(tieng|gio|hours|hour|h)$/.test(m[2]!) ? 60 : 1) : undefined;
       if (minutes !== undefined && (minutes < 1 || minutes > 180)) return null;
       calls.push({ name: 'run_scene', args: { name: p.intent, ...(minutes && { minutes }) } });
@@ -270,6 +296,9 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     if (keys.length === 0) keys = all ? switches.map((d) => d.key) : IT.some((w) => has(p.s, w)) ? recent : [];
     if (room) keys = keys.filter((k) => reg.get(k)!.room === room); // "phòng ngủ tối quá, bật đèn": not the living room's
     if (keys.length === 0 || (keys.length > 1 && !all)) return null;
+    // "tắt đèn pin", "bật đèn xe", "tắt đèn nhà tắm": another thing or a room this home does not have (finding 58)
+    const names = [...devices.keys(), ...rooms.keys()].sort((a, b) => b.length - a.length);
+    if (without(p.s, names).split(' ').some((w) => w && !switchVocab().has(w))) return null;
     for (const device of keys) calls.push({ name: 'set_device', args: { device, on: want } });
   }
   return calls.length > 0 ? calls : null;

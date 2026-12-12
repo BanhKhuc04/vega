@@ -1,4 +1,4 @@
-import { parseMessage } from '@vega/contract';
+import { parseDeviceTopic, parseMessage } from '@vega/contract';
 import type { AcMode, DeviceKind, FanSpeed, Risk } from '@vega/contract';
 
 export const METRICS = ['temp', 'humidity', 'co2'] as const;
@@ -54,6 +54,8 @@ export class Registry {
 
   /** Feeds one MQTT message; returns true if it changed a device. */
   apply(topic: string, payload: string, now = Date.now()): boolean {
+    // an emptied retained meta: the device is gone (zigbee.ts clears one that left devices.yaml)
+    if (payload === '' && parseDeviceTopic(topic)?.leaf === 'meta') return this.devices.delete(topic.split('/').slice(1, 3).join('/'));
     const u = parseMessage(topic, payload, now);
     if (u?.type === 'pi') {
       this.pi = { cpuPct: u.cpuPct, tempC: u.tempC, memPct: u.memPct, uptimeS: u.uptimeS };
@@ -61,7 +63,7 @@ export class Registry {
     }
     if (!u || (u.type !== 'meta' && u.type !== 'availability' && u.type !== 'state' && u.type !== 'deviceEvent' && u.type !== 'diag')) return false;
     const d = this.upsert(u.room, u.deviceId, now);
-    if (u.type === 'meta') Object.assign(d, { kind: u.kind, name: u.name, roomName: u.roomName, aliases: u.aliases, risk: u.risk, acProtocol: u.acProtocol });
+    if (u.type === 'meta') Object.assign(d, { kind: u.kind, name: plain(u.name), roomName: plain(u.roomName), aliases: u.aliases.map(plain).filter((a): a is string => a !== null), risk: u.risk, acProtocol: u.acProtocol });
     else if (u.type === 'availability') d.online = u.online;
     else if (u.type === 'diag') Object.assign(d, { fw: u.fw, rssi: u.rssi, uptimeS: u.uptimeS });
     else if (u.type === 'deviceEvent') {
@@ -103,6 +105,23 @@ export class Registry {
   reading(d: Device, metric: Metric): number | undefined {
     return d[FIELD[metric]];
   }
+}
+
+/**
+ * A device writes its own meta, and any holder of that board's MQTT password can (finding 49): names, rooms and aliases
+ * reach the AI in tool descriptions and tool results, so they keep plain words only, at most 40 characters each (the contract's cap), never the
+ * punctuation an instruction needs (":", quotes, <>, new lines). Vietnamese letters stay. Cleaned once here, so every
+ * tool result built from the registry (list_devices, history, set_device...) gets the clean form too.
+ */
+export function plain(s: string | null | undefined): string | null {
+  const t = (s ?? '')
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{M}\p{N} .'()/-]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40)
+    .trim();
+  return t || null;
 }
 
 /** "Living room light" */
