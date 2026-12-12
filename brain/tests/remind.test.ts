@@ -76,3 +76,42 @@ describe('parseReminder', () => {
     expect(p('nhắc tôi sau 5 phút')).toEqual({ at: NOW + 5 * 60_000, text: 'Reminder' });
   });
 });
+
+describe('parts of the day and a leading "mai" (findings 54-56)', () => {
+  const SAT = new Date(2026, 11, 12, 16, 30).getTime(); // Saturday 12 Dec 2026, 16:30
+  const on = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
+
+  it.each([
+    ['báo thức 6h30', on(13, 6, 30)],
+    ['đặt báo thức lúc 7 giờ', on(13, 7)],
+    ['wake me up at 6:30', on(13, 6, 30)],
+    ['báo thức 7 giờ tối', on(12, 19)], // a period still counts
+  ])('54: alarm "%s" at 16:30 is the next morning, not this evening', (text, want) => {
+    expect(parseAlarm(text, SAT)?.at).toBe(want);
+  });
+
+  it('54: a daily alarm set in the afternoon keeps the morning hour', () => {
+    expect(parseAlarm('báo thức 6 giờ mỗi ngày', SAT)).toEqual({ at: on(13, 6), text: 'Báo thức', daily: true });
+  });
+
+  it.each([
+    ['remind me tomorrow evening at 8 to call mom', on(13, 20)],
+    ['remind me at 7:30 tomorrow evening to call mom', on(13, 19, 30)],
+    ['remind me at 8 tomorrow night to call mom', on(13, 20)],
+    ['remind me at 8 tonight to call mom', on(12, 20)],
+    ['remind me tomorrow morning at 7 to call mom', on(13, 7)],
+    ['remind me this evening at 9 to call mom', on(12, 21)],
+  ])('55: "%s"', (text, want) => {
+    expect(parseReminder(text, SAT)).toEqual({ at: want, text: 'call mom' });
+  });
+
+  it.each([
+    ['nhắc tôi mai 6 giờ gọi mẹ', on(13, 6), 'gọi mẹ'],
+    ['nhac toi mai 8h di kham benh', on(13, 8), 'di kham benh'],
+    ['nhắc tôi mai lúc 7 giờ đi chợ', on(13, 7), 'đi chợ'],
+    ['nhắc tôi 6 giờ tối mua hoa mai', on(12, 18), 'mua hoa mai'], // "mai" after the time is a word of the text
+    ['nhắc tôi Mai 6 giờ đến', on(12, 18), 'Mai đến'], // capitalised: a person called Mai
+  ])('56: "%s"', (text, want, what) => {
+    expect(parseReminder(text, SAT)).toEqual({ at: want, text: what });
+  });
+});
