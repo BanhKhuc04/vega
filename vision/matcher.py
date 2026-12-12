@@ -63,6 +63,13 @@ def tiles(n=3):
     return [[i / n, j / n, 1 / n, 1 / n] for j in range(n) for i in range(n)]
 
 
+# decision 0029 §5: people are never learned or told apart. A person is never a parent kind (teaching "Me" would rename
+# every person on screen and in /seen), a teach set that shows mostly people is not learned, and a person box is never
+# relabelled (finding 90)
+PERSON = "Người"
+PEOPLE_NOT_LEARNED = "people are not learned (decision 0029 §5)"
+
+
 def largest(objects, label):
     boxes = [o for o in objects if o["label"] == label]
     return max(boxes, key=lambda o: o["box"][2] * o["box"][3]) if boxes else None
@@ -97,8 +104,13 @@ class Matcher:
                 imgs = [cv2.imdecode(np.fromfile(os.path.join(folder, f), np.uint8), cv2.IMREAD_REDUCED_COLOR_2) for f in names]
                 imgs = [i for i in imgs if i is not None]
                 found = [(img, self.detect(img)) for img in imgs]
-                kinds = Counter(max(objs, key=lambda o: o["box"][2] * o["box"][3])["label"] for _, objs in found if objs)
+                things = [[o for o in objs if o["label"] != PERSON] for _, objs in found]
+                kinds = Counter(max(objs, key=lambda o: o["box"][2] * o["box"][3])["label"] for objs in things if objs)
                 parent = kinds.most_common(1)[0][0] if kinds and kinds.most_common(1)[0][1] * 2 >= len(imgs) else None
+                people = sum(1 for (_, objs), rest in zip(found, things) if not rest and any(o["label"] == PERSON for o in objs))
+                if parent is None and imgs and people * 2 >= len(imgs):
+                    info.append({"label": label, "parent": None, "photos": len(imgs), "used": 0, "reason": PEOPLE_NOT_LEARNED})
+                    continue
                 vecs = []
                 for img, objs in found:
                     region = img if parent is None else (crop(img, largest(objs, parent)["box"]) if largest(objs, parent) else None)
@@ -128,7 +140,7 @@ class Matcher:
         if not taught:
             return objects
         out = [dict(o) for o in objects]
-        for o in sorted((o for o in out if o["label"] in taught), key=lambda o: -o["box"][2] * o["box"][3])[:MAX_CROPS]:
+        for o in sorted((o for o in out if o["label"] in taught and o["label"] != PERSON), key=lambda o: -o["box"][2] * o["box"][3])[:MAX_CROPS]:
             region = crop(bgr, o["box"])
             hit = self.best(o["label"], region) if region is not None else None
             if hit:

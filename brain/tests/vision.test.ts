@@ -46,6 +46,7 @@ describe('teach photo check (brief 0029 T3)', () => {
   it('the object name goes in the instructions, the photo as an image part', () => {
     const m = teachCheckMessages(JPEG, 'Cốc của tôi');
     expect(m[0]!.content).toContain('"Cốc của tôi"');
+    expect(m[0]!.content).toContain('ok: false when the photo is mainly of a person'); // finding 90
     expect(m[1]!.content).toEqual([{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${JPEG.toString('base64')}` } }]);
   });
   it('Agent.checkTeachPhoto: logs its own task (not the camera daily photos); null without a model or budget', async () => {
@@ -59,9 +60,10 @@ describe('teach photo check (brief 0029 T3)', () => {
     expect(await down.agent.checkTeachPhoto(JPEG, 'Ví')).toBeNull();
   });
   it('httpCamera.teach: what vega-vision learned; null without its model; bad entries dropped', async () => {
-    const body = JSON.stringify({ enabled: true, learning: false, objects: [{ label: 'Cốc của tôi', parent: 'Cốc', photos: 30, used: 28 }, { label: 'Ví', parent: null, photos: 5, used: 5 }, { label: 1 }] });
+    const me = { label: 'Me', parent: null, photos: 3, used: 0, reason: 'people are not learned (decision 0029 §5)' };
+    const body = JSON.stringify({ enabled: true, learning: false, objects: [{ label: 'Cốc của tôi', parent: 'Cốc', photos: 30, used: 28 }, { label: 'Ví', parent: null, photos: 5, used: 5 }, { label: 1 }, me] });
     const f = (async () => new Response(body, { status: 200 })) as typeof fetch;
-    expect(await httpCamera('/x', 'http://v', f).teach!()).toEqual({ learning: false, objects: [{ label: 'Cốc của tôi', parent: 'Cốc', photos: 30, used: 28 }, { label: 'Ví', parent: null, photos: 5, used: 5 }] });
+    expect(await httpCamera('/x', 'http://v', f).teach!()).toEqual({ learning: false, objects: [{ label: 'Cốc của tôi', parent: 'Cốc', photos: 30, used: 28 }, { label: 'Ví', parent: null, photos: 5, used: 5 }, me] });
     expect(await httpCamera('/x', 'http://v', (async () => new Response('{"enabled": false}')) as typeof fetch).teach!()).toBeNull();
   });
 });
