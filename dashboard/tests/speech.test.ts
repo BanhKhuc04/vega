@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Voice, langOf, pickVoice } from '../src/ui/speech';
 import type { ListenHandlers, SpeechWindow } from '../src/ui/speech';
 
@@ -183,6 +183,25 @@ describe('Voice', () => {
       await v.speak('Phòng ngủ 25 độ.');
       expect(f.asked).toHaveLength(2);
       expect(f.played).toEqual(['blob:1']);
+    });
+
+    it('after a failure the Pi is asked again a minute later (a brain restart, finding 71)', async () => {
+      vi.useFakeTimers();
+      try {
+        let down = true;
+        const f = piperWindow(() => (down ? new Response('', { status: 502 }) : wav()));
+        const v = new Voice(f.win);
+        await v.speak('Phòng ngủ 25 độ.');
+        await v.speak('Phòng ngủ 26 độ.');
+        expect(f.asked).toHaveLength(1); // off for now
+        down = false;
+        vi.advanceTimersByTime(61_000);
+        await v.speak('Phòng ngủ 27 độ.');
+        expect(f.asked).toHaveLength(2);
+        expect(f.played).toEqual(['blob:1']);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('text over 500 characters is cut before it is sent', async () => {
