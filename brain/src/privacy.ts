@@ -45,6 +45,10 @@ const DIGITS = /\d[\d .-]{7,}\d/;
 /** What the command log keeps instead of a sentence `levelOf` does not call normal. */
 export const HIDDEN = '(riêng tư)';
 
+/** Health, money, address, beliefs or relationships: read aloud on the Pi only (finding 71). Narrower than levelOf, which also
+ * calls every sentence with a person in it private, and VEGAS's own answers say "anh"/"em" all the time. */
+export const sensitive = (text: string) => has(fold(text), PRIVATE) || hasExact(text, PRIVATE_EXACT);
+
 export function levelOf(text: string, opts: { secret?: boolean } = {}): MemoryLevel | 'refuse' {
   const f = fold(text);
   if (has(f, REFUSE) || DIGITS.test(text)) return 'refuse';

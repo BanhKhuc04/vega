@@ -303,7 +303,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         if (!Number.isInteger(b.id) || !Number.isInteger(at) || at <= now || at > now + 366 * 86_400_000) return json(res, 400, { error: 'id and a future at (ms, within a year) are needed' });
         const r = d.store.pendingReminders().find((x) => x.id === b.id);
         if (!r) return json(res, 404, { error: 'no such reminder waiting' });
-        d.store.rescheduleReminder(r.id, at);
+        if (!d.store.moveReminder(r.id, at)) return json(res, 409, { error: 'the reminder already fired' });
         d.store.audit(now, 'reminder.move', `#${r.id} ${r.text}`, String(r.at), String(at));
         json(res, 200, { ok: true });
       });
