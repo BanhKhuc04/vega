@@ -396,6 +396,11 @@ export class Store {
     this.db.prepare('UPDATE reminders SET at = ?, done = 0 WHERE id = ?').run(at, id);
   }
 
+  /** Moves a reminder still waiting; false if it fired meanwhile (finding 67): re-arming it would fire it twice. */
+  moveReminder(id: number, at: number): boolean {
+    return this.db.prepare('UPDATE reminders SET at = ? WHERE id = ? AND done = 0').run(at, id).changes > 0;
+  }
+
   /** Cancels a pending reminder; false if there is none with that id. */
   cancelReminder(id: number): boolean {
     return Number(this.db.prepare('DELETE FROM reminders WHERE id = ? AND done = 0').run(id).changes) > 0;
