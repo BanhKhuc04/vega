@@ -10,6 +10,7 @@ events (brief 0023) switch on by themselves when their models are in models/ (RE
 import argparse
 import io
 import json
+import logging.handlers
 import os
 import queue
 import sys
@@ -252,7 +253,7 @@ def make_speak(cfg, play_wav, local=None):
     def speak(text):
         if not text.strip():
             return
-        log(f"[agent] VEGAS: {text}")
+        log(f"[agent] VEGAS: answered, {len(text)} chars")  # never the words (finding 77)
         if not play_wav:
             return
         if "say" in local:
@@ -330,9 +331,24 @@ def wav_frames(path):
         yield a[i : i + FRAME]
 
 
+class RotatingLog:
+    """stdout and stderr under pythonw: agent.log, kept to 1 MB x 3 (finding 77) instead of growing forever."""
+
+    def __init__(self, path, max_bytes=1_000_000, backups=3):
+        self.h = logging.handlers.RotatingFileHandler(path, maxBytes=max_bytes, backupCount=backups, encoding="utf-8")
+
+    def write(self, s):
+        if s.strip():
+            self.h.emit(logging.makeLogRecord({"msg": s.rstrip("\n")}))
+        return len(s)
+
+    def flush(self):
+        self.h.flush()
+
+
 def main():
     if sys.stdout is None:  # pythonw (the sign-in task): no console, so the log goes to a file
-        sys.stdout = sys.stderr = open(os.path.join(HERE, "agent.log"), "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = RotatingLog(os.path.join(HERE, "agent.log"))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--wav", help="16 kHz mono WAV instead of the microphone; stops after one answer")
     args = ap.parse_args()
