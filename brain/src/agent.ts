@@ -259,7 +259,8 @@ export class Agent {
   /** Day on which the BUDGET chip was shown (once a day). */
   private budgetShown = '';
   private readonly limiter: RateLimiter;
-  private pending: { calls: ToolCall[]; expires: number; remote: boolean } | null = null;
+  /** The open confirmation card per channel (remote = Telegram): one channel's card never replaces the other's (70b). */
+  private readonly pending = new Map<boolean, { calls: ToolCall[]; expires: number }>();
   private searchClient: WebSearch | null = null;
   /** Web search (M6), looked up each time: the admin page turns the module on and off while running (brief 0034 M2). */
   private get search(): WebSearch | null {
@@ -342,8 +343,9 @@ export class Agent {
     // A new command from whoever could have answered the card (the owner, on its channel) ends it; only their direct "yes"
     // carries it out (brief 0033 G7: a Telegram "yes" does not open what someone at home asked for, nor a screen "yes" what
     // Telegram asked). A guest's question or the other channel's command leaves it to expire (finding 70).
-    const pending = this.pending && this.pending.expires > now && this.pending.remote === run.remote ? this.pending : null;
-    if (run.trusted && (!this.pending || this.pending.remote === run.remote)) this.pending = null;
+    const card = this.pending.get(run.remote);
+    const pending = card && card.expires > now ? card : null;
+    if (run.trusted) this.pending.delete(run.remote);
     const r = run.trusted ? reply(cmd.text) : null;
     // brief 0020 W6: a spoken "yes" from a voice that is not the owner's (M12 `speaker: unknown`) is not trusted, so it confirms nothing
     if (r === 'yes' && pending) {
@@ -400,7 +402,7 @@ export class Agent {
     }
     if (run.pending.length) {
       const what = run.pending.map((c) => this.describe(c)).join(', ');
-      this.pending = { calls: run.pending, expires: this.now() + config.confirmTtlS * 1000, remote: run.remote };
+      this.pending.set(run.remote, { calls: run.pending, expires: this.now() + config.confirmTtlS * 1000 });
       run.screen = {
         scene: 'alert',
         ttl: config.confirmTtlS,

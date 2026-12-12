@@ -221,8 +221,13 @@ describe('remote commands in the agent (brief 0033 G7, G8, G10)', () => {
     expect(await t.agent.handle(cmd('có'))).toMatchObject({ path: 'cancelled', answer: 'Không có gì để xác nhận.' });
     expect(t.power).toEqual([]);
     expect(await t.agent.handle(cmd('tắt máy tính'))).toMatchObject({ path: 'confirm' });
-    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'cancelled' });
-    expect(t.power).toEqual([]);
+    // 70b: the screen's card sits beside Telegram's; each channel's "có" confirms only its own
+    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'confirmed' });
+    expect(t.power).toEqual(['shutdown']);
+    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'cancelled', answer: 'Không có gì để xác nhận.' });
+    expect(t.power).toEqual(['shutdown']);
+    expect(await t.agent.handle(cmd('có'))).toMatchObject({ path: 'confirmed' });
+    expect(t.power).toEqual(['shutdown', 'shutdown']);
   });
 
   it('pc_power from Telegram runs on the Telegram "có"', async () => {

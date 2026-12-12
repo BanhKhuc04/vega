@@ -93,6 +93,16 @@ describe('Agent · LLM path (mock)', () => {
     expect((await t.agent.handle(owner('có', 'K-5'))).path).toBe('cancelled');
   });
 
+  it('a card on Telegram does not replace the screen\'s open card, and each "có" confirms its own (finding 70b)', async () => {
+    const t = makeAgent({ chat: script() });
+    expect((await t.agent.handle(owner('tắt ổ cắm bếp', 'K-1'))).path).toBe('confirm');
+    expect((await t.agent.handle({ id: 'T-1', text: 'bật ổ cắm bếp', origin: 'owner' as const, remote: true })).path).toBe('confirm');
+    const screen = await t.agent.handle(owner('có', 'K-2'));
+    expect([screen.path, screen.calls]).toEqual(['confirmed', [{ name: 'set_device', args: { device: 'kitchen/plug', on: false } }]]);
+    const tg = await t.agent.handle({ id: 'T-2', text: 'có', origin: 'owner' as const, remote: true });
+    expect([tg.path, tg.calls]).toEqual(['confirmed', [{ name: 'set_device', args: { device: 'kitchen/plug', on: true } }]]);
+  });
+
   it('without an AI provider only local commands work, and it says so', async () => {
     const t = makeAgent({ env: { LLM_ROUTER: 'none' } });
     expect(await t.agent.handle(owner('kể chuyện cười'))).toMatchObject({ path: 'no_llm', llmCalls: 0 });
