@@ -97,6 +97,19 @@ describe('Agent · LLM path (mock)', () => {
     }
   });
 
+  it('what an earlier turn did is still named when the AI fails later (review of #171)', async () => {
+    const s = script([{ name: 'set_device', args: { device: 'livingroom/light', on: true } }], [{ name: 'get_sensor', args: { room: 'bedroom', metric: 'temp' } }], [{ name: 'nope', args: {} }]);
+    let n = 0;
+    const flaky: ChatFn = async (p, req, o) => {
+      if (++n === 3) throw new LlmUnavailable('error', 'p: timeout');
+      return s(p, req, o);
+    };
+    const t = makeAgent({ chat: flaky });
+    const out = await t.agent.handle(owner('viết giúp mình một bài thơ về căn phòng', 'O-3'));
+    expect(out.path).toBe('error');
+    expect(out.answer).toBe('AI bị lỗi giữa chừng. Đã làm: Living room light on · Bedroom 27.4°C.');
+  });
+
   it('without an AI provider only local commands work, and it says so', async () => {
     const t = makeAgent({ env: { LLM_ROUTER: 'none' } });
     expect(await t.agent.handle(owner('kể chuyện cười'))).toMatchObject({ path: 'no_llm', llmCalls: 0 });
