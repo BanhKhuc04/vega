@@ -127,6 +127,71 @@ describe('Zigbee2MQTT ↔ contract', () => {
   });
 });
 
+describe('a device that left devices.yaml (finding 52)', () => {
+  it('renamed hallway/light → hallway/lamp: the old retained topics are emptied, no ghost, and a set for it is logged', () => {
+    const retained = new Map<string, string>(); // mosquitto: an empty retained payload deletes the topic
+    const sent: string[] = [];
+    const logs: string[] = [];
+    let saved: string[] = [];
+    const publish = (topic: string, payload: string, retain: boolean) => (retain ? (payload ? retained.set(topic, payload) : retained.delete(topic)) : sent.push(topic));
+    const run = (yaml: string) => new Zigbee({ devices: parseBook(yaml).devices, publish, onEvent: () => {}, log: (m) => logs.push(m), lastKeys: saved, saveKeys: (k) => (saved = k) });
+    const before = run('Hallway light: { room: hallway, id: light, kind: light, risk: low }\n');
+    before.announce();
+    before.onMessage('zigbee2mqtt/Hallway light', JSON.stringify({ state: 'OFF' }));
+    before.onMessage('zigbee2mqtt/Hallway light/availability', JSON.stringify({ state: 'online' }));
+    expect(saved).toEqual(['hallway/light']);
+    // the brain that was running gets the retained ghost first, then the emptied meta
+    const live = new Registry();
+    for (const [t, p] of retained) live.apply(t, p);
+    const after = run('Hallway light: { room: hallway, id: lamp, kind: light, risk: low }\n');
+    after.announce();
+    after.onMessage('zigbee2mqtt/Hallway light', JSON.stringify({ state: 'OFF' }));
+    live.apply(deviceTopic('hallway', 'light', 'meta'), '');
+    expect(live.get('hallway/light')).toBeUndefined();
+    expect([...retained.keys()].filter((t) => t.includes('/light/'))).toEqual([]);
+    const fresh = new Registry(); // a brain started after the clean-up
+    for (const [t, p] of retained) fresh.apply(t, p);
+    expect(fresh.all().map((d) => d.key)).toEqual(['hallway/lamp']);
+    expect(saved).toEqual(['hallway/lamp']);
+    after.onSet('hallway', 'light', JSON.stringify({ v: 1, on: true }));
+    after.onSet('kitchen', 'door', JSON.stringify({ v: 1, on: true })); // an ESP's set: not Zigbee's business, no log
+    expect(sent).toEqual([]);
+    expect(logs.filter((l) => l.includes('hallway/light'))).toEqual([
+      '[zigbee] hallway/light is no longer in devices.yaml: its retained meta, state and availability cleared',
+      '[zigbee] set for hallway/light: not in devices.yaml any more, not sent',
+    ]);
+    after.announce(); // a reconnect: cleared once only
+    expect(logs.filter((l) => l.includes('cleared'))).toHaveLength(1);
+  });
+});
+
+describe('the ghost clean-up never removes what it should not (review of #154)', () => {
+  const run = (yaml: string, lastKeys: string[]) => {
+    const book = parseBook(yaml);
+    const out = { cleared: [] as string[], saved: null as string[] | null, logs: [] as string[] };
+    const z = new Zigbee({ devices: book.devices, errors: book.errors, publish: (t, p, r) => void (r && !p && out.cleared.push(t)), onEvent: () => {}, log: (m) => out.logs.push(m), lastKeys, saveKeys: (k) => (out.saved = k) });
+    z.announce();
+    return { ...out, errors: book.errors };
+  };
+  const LAMP = 'Lamp: { room: hallway, id: lamp, kind: light }\n';
+
+  it('an ESP board id is never cleared, even if a saved list holds it', () => {
+    const r = run(LAMP, ['balcony/plant', 'entry/door', 'bedroom/ac', 'hallway/light']);
+    expect(r.cleared).toEqual(['vega/hallway/light/meta', 'vega/hallway/light/state', 'vega/hallway/light/availability']);
+    expect(r.saved).toEqual(['hallway/lamp']);
+  });
+
+  it('a book with an error, or no device left while the last run had some: nothing cleared, the saved list unchanged', () => {
+    const typo = run(LAMP + 'Plug: { room: kitchen, id: plug, kind: plugg }\n', ['hallway/lamp', 'kitchen/plug']);
+    expect(typo.errors).toHaveLength(1);
+    expect([typo.cleared, typo.saved]).toEqual([[], null]);
+    const empty = run('', ['hallway/lamp', 'kitchen/plug']); // a missing or emptied devices.yaml
+    expect([empty.cleared, empty.saved]).toEqual([[], null]);
+    expect(empty.logs).toContain('[zigbee] devices.yaml has errors or no devices: old retained topics kept, the saved key list unchanged');
+    expect(run('', []).saved).toEqual([]); // nothing before, nothing now: fine
+  });
+});
+
 describe('rules', () => {
   const at = (h: number, m = 0) => new Date(2026, 10, 28, h, m).getTime();
   function setup(yaml: string, now = at(12)) {

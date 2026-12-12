@@ -1,4 +1,4 @@
-import { parseMessage } from '@vega/contract';
+import { parseDeviceTopic, parseMessage } from '@vega/contract';
 import type { AcMode, DeviceKind, FanSpeed, Risk } from '@vega/contract';
 
 export const METRICS = ['temp', 'humidity', 'co2'] as const;
@@ -54,6 +54,8 @@ export class Registry {
 
   /** Feeds one MQTT message; returns true if it changed a device. */
   apply(topic: string, payload: string, now = Date.now()): boolean {
+    // an emptied retained meta: the device is gone (zigbee.ts clears one that left devices.yaml)
+    if (payload === '' && parseDeviceTopic(topic)?.leaf === 'meta') return this.devices.delete(topic.split('/').slice(1, 3).join('/'));
     const u = parseMessage(topic, payload, now);
     if (u?.type === 'pi') {
       this.pi = { cpuPct: u.cpuPct, tempC: u.tempC, memPct: u.memPct, uptimeS: u.uptimeS };
