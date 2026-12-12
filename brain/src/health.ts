@@ -159,7 +159,13 @@ export class HealthWatch {
     const now = this.problems();
     const at = this.now();
     for (const p of now) {
-      if (this.active.has(p.key)) continue;
+      const was = this.active.get(p.key);
+      if (was?.title === p.title) continue;
+      // same key, new problem ("backup too old" → "backup failed", finding 51b): the old one ends, the new one is new
+      if (was) {
+        this.rearm.ended(`${p.key}:${was.title}`, at);
+        this.d.log(`[health] cleared: ${was.title}`);
+      }
       const alert = this.rearm.starts(`${p.key}:${p.title}`, at); // one key covers several problems (backup: failed / too old)
       this.d.log(`[health] ${p.title}: ${p.detail}${alert ? '' : ' (back within 15 min of clearing: no new alert)'}`);
       if (!alert) continue;
