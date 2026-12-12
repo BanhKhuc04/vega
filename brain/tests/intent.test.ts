@@ -214,6 +214,14 @@ describe('routeIntent: never switches what was not asked', () => {
     for (const t of ["don't turn on the light", 'don’t turn on the light', "please don't switch off the plug in the kitchen"]) expect(route(t)).toBeNull();
   });
 
+  it('later, not now (finding 57): the time is the LLM\'s or the reminder\'s, never a switch now', () => {
+    for (const t of ['bật đèn tối nay', 'bat den toi nay', 'bật đèn tí nữa', 'tắt đèn lát nữa', 'turn off the light later', 'turn on the light soon', 'turn off the light in a bit', 'turn the lamp on this evening']) {
+      expect(route(t), t).toBeNull();
+    }
+    expect(route('good night')).toEqual([{ name: 'run_scene', args: { name: 'sleep' } }]);
+    expect(route('cho đèn sáng lên')).toEqual([light(true)]);
+  });
+
   it('"nó" is the device just talked about', () => {
     expect(routeIntent('ừ tắt nó giùm luôn đi', reg, { ...opts, recent: { devices: ['livingroom/light'], room: null } })).toEqual([light(false)]);
   });

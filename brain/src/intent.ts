@@ -103,6 +103,12 @@ const PAST = [
 /** "học bài xong", "tôi học xong rồi": a segment that ends in rồi / xong is done, not to do (mid-sentence they join requests). */
 const done = (seg: string) => PAST.some((w) => has(seg, w)) || / (?:roi|xong)$/.test(` ${seg}`);
 
+/**
+ * Later, not now (finding 57): phrases, since "tối" alone is also "tôi". Not a bare "night" or "morning": "good night" is
+ * the Sleep scene. The LLM (or the reminder parser) takes these.
+ */
+const LATER = ['toi nay', 'sang nay', 'trua nay', 'lat nua', 'ti nua', 'chut nua', 'nua', 'later', 'soon', 'in a bit', 'this evening', 'this afternoon', 'this morning', 'evening', 'afternoon'];
+
 /** A read here gives today's value only: advice, comparison, cause, past and future are the LLM's ("có nên mặc áo khoác"). */
 // "trong lành" (fresh) folds to the same letters as "lạnh" (cold): the classifier cannot tell them apart
 // "âm lượng" (volume) reads close to "chất lượng (không khí)": a volume command is never a CO₂ reading
@@ -245,7 +251,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     // "học bài 25 phút": the length is the one number a scene may carry
     const m = p.intent === 'focus' ? / (\d{1,3}) (phut|p|minutes|minute|mins|min|tieng|gio|hours|hour|h)(?= )/.exec(` ${p.s} `) : null;
     const rest = m ? ` ${p.s} `.replace(m[0], ' ') : p.s;
-    if (/\d/.test(rest) || without(rest, ['bay gio', 'co2']).split(' ').some((w) => BLOCK.has(w))) return null;
+    if (/\d/.test(rest) || without(rest, ['bay gio', 'co2']).split(' ').some((w) => BLOCK.has(w)) || LATER.some((w) => has(rest, w))) return null;
     if (p.intent === 'sleep' || p.intent === 'focus') {
       if (STOP.some((w) => has(p.s, w))) return null;
       const minutes = m ? Number(m[1]) * (/^(tieng|gio|hours|hour|h)$/.test(m[2]!) ? 60 : 1) : undefined;
