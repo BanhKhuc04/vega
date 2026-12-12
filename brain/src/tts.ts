@@ -4,6 +4,7 @@
  * `GET /voice/tts?text=…&lang=vi|en` and plays the WAV, whichever voice made it.
  */
 import type { Config, TtsConfig } from './config';
+import { sensitive } from './privacy';
 import { dayOf } from './store';
 import type { Store } from './store';
 
@@ -44,7 +45,7 @@ export async function azureSpeak(c: TtsConfig, text: string, lang: TtsLang, fetc
 }
 
 /** Speaks through the cloud voice, then Piper. Same text twice is served from memory, so it is paid once. */
-export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promise<{ audio: Uint8Array; type: string; by: string } | null> {
+export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promise<{ audio: Uint8Array; type: string; by: string } | 'private' | null> {
   const cache = new Map<string, Uint8Array>();
   const f = d.fetchImpl ?? fetch;
   const now = d.now ?? Date.now;
@@ -77,10 +78,10 @@ export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promi
   }
 
   /** vega-voice: edge-tts (MP3) or Piper (WAV), whichever answered there. */
-  async function voice(text: string, lang: TtsLang): Promise<{ audio: Uint8Array; type: string } | null> {
+  async function voice(text: string, lang: TtsLang, local: boolean): Promise<{ audio: Uint8Array; type: string } | null> {
     if (!d.config.piperUrl) return null;
     try {
-      const res = await f(`${d.config.piperUrl}/voice/tts?text=${encodeURIComponent(text)}&lang=${lang}`, { signal: AbortSignal.timeout(15_000) });
+      const res = await f(`${d.config.piperUrl}/voice/tts?text=${encodeURIComponent(text)}&lang=${lang}${local ? '&local=1' : ''}`, { signal: AbortSignal.timeout(15_000) });
       const type = res.headers.get('content-type') ?? '';
       if (!res.ok || !/^audio\//.test(type)) throw new Error(`HTTP ${res.status}`);
       return { audio: new Uint8Array(await res.arrayBuffer()), type };
@@ -90,10 +91,19 @@ export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promi
     }
   }
 
+  /** Private text never leaves the Pi (finding 71): a 🔒 item, a private memory quoted, or a sensitive topic. Piper reads it. */
+  function local(text: string): boolean {
+    if (text.includes('🔒') || sensitive(text)) return true;
+    const t = text.toLowerCase();
+    // shortcut: a private item is caught when quoted (its first 30 characters); an AI paraphrase without a sensitive word is not
+    return d.store.privateMemoryTexts().some((m) => t.includes(m.slice(0, 30).toLowerCase()));
+  }
+
   return async (text, lang) => {
-    const wav = await cloud(text, lang);
+    const own = local(text);
+    const wav = own ? null : await cloud(text, lang);
     if (wav) return { audio: wav, type: 'audio/wav', by: 'azure' };
-    const v = await voice(text, lang);
-    return v ? { ...v, by: 'vega-voice' } : null;
+    const v = await voice(text, lang, own);
+    return v ? { ...v, by: 'vega-voice' } : own ? 'private' : null; // 'private': the page must not fall back to the browser's (often cloud) voices
   };
 }

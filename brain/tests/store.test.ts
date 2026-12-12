@@ -9,6 +9,24 @@ import { makeAgent } from './harness';
 const owner = (text: string, id: string) => ({ id, text, origin: 'owner' as const });
 
 describe('Store', () => {
+  it('an event item that expires on its own (44b): its words leave the command log and the audit, as with "quên"', () => {
+    const s = new Store(':memory:');
+    const item = (text: string, expires: number | null, pinned = false) => s.addMemory({ kind: 'event', level: 'normal', text, name: null, alias: null, pinned, created: 1, expires });
+    const old = item('họp với Lan thứ sáu', 100);
+    const kept = item('đi khám răng thứ hai', 100, true); // pinned: never expires
+    const log = (id: string, text: string, tools: string[]) => s.logCommand({ id, ts: 50, text, origin: 'owner', path: 'local', answer: '', tools, llmCalls: 0 });
+    log('UI-1', 'nhớ là họp với Lan thứ sáu', ['remember']);
+    log('UI-2', 'bật đèn', ['set_device']);
+    s.audit(60, 'memory.edit', `#${old.id}`, 'họp với Lan thứ năm', 'họp với Lan thứ sáu');
+    s.logMemorySent(70, 'UI-3', 'openai', [old.id]);
+    expect(s.memories(99).map((m) => m.id)).toEqual([old.id, kept.id]);
+    expect(s.memories(101).map((m) => m.id)).toEqual([kept.id]);
+    expect(s.lastCommands(10).map((c) => c.id)).toEqual(['UI-2']);
+    expect(s.auditLog().map((a) => [a.target, a.before, a.after])).toEqual([[`#${old.id}`, null, null]]);
+    expect(s.memorySent().has(old.id)).toBe(false);
+    s.close();
+  });
+
   it('a corrupt brain.db at start (finding 53): moved aside with its WAL, the brain starts on an empty one', () => {
     const dir = mkdtempSync(join(tmpdir(), 'vega-brain-'));
     const path = join(dir, 'brain.db');

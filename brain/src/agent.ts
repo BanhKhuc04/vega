@@ -399,7 +399,7 @@ export class Agent {
     }
     if (run.pending.length) {
       const what = run.pending.map((c) => this.describe(c)).join(', ');
-      this.pending = { calls: run.pending, expires: now + config.confirmTtlS * 1000, remote: run.remote };
+      this.pending = { calls: run.pending, expires: this.now() + config.confirmTtlS * 1000, remote: run.remote };
       run.screen = {
         scene: 'alert',
         ttl: config.confirmTtlS,

@@ -100,8 +100,9 @@ export function parseReminder(input: string, now: number, prefix = PREFIX, fallb
       }
       const day = new Date(now);
       day.setDate(day.getDate() + dayOffset);
-      // "lúc 3" at 14:00 means 15:00: without a period, try the afternoon hour too; an alarm without one is the morning
-      const hoursToTry = p || h >= 12 || morning ? [h] : [h, h + 12];
+      // "lúc 3" at 14:00 means 15:00: without a period, try the afternoon hour too; an alarm without one is the morning,
+      // and "0h" is midnight, never noon
+      const hoursToTry = p || h >= 12 || h === 0 || morning ? [h] : [h, h + 12];
       const on = (d: Date, hr: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), hr, min).getTime();
       at = hoursToTry.map((hr) => on(day, hr)).find((t) => t > now) ?? null;
       if (at === null && !explicitDay) {

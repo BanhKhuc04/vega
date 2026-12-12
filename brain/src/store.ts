@@ -441,9 +441,16 @@ export class Store {
     return { ...m, id: Number(r.lastInsertRowid) };
   }
 
+  /** The text of every private item, read only (the voice checks it before a cloud voice reads an answer, finding 71). */
+  privateMemoryTexts(): string[] {
+    return (this.db.prepare("SELECT text FROM memory WHERE level = 'private'").all() as { text: string }[]).map((r) => r.text);
+  }
+
   /** Every item, oldest first, after dropping what has expired. */
   memories(now: number): MemoryRow[] {
-    this.db.prepare('DELETE FROM memory WHERE expires IS NOT NULL AND expires <= ? AND pinned = 0').run(now);
+    // an event item that expires on its own goes the way a "quên" does: its words leave the command log and the audit too (44b)
+    const gone = this.db.prepare('SELECT id FROM memory WHERE expires IS NOT NULL AND expires <= ? AND pinned = 0').all(now) as { id: number }[];
+    for (const { id } of gone) this.deleteMemory(id);
     return (this.db.prepare('SELECT * FROM memory ORDER BY id').all() as (Omit<MemoryRow, 'pinned'> & { pinned: number })[]).map((r) => ({ ...r, pinned: r.pinned === 1 }));
   }
 

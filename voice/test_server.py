@@ -103,6 +103,12 @@ class EdgeTest(unittest.TestCase):
         self.assertTrue(body.startswith(b"RIFF"))
         self.assertIn("TimeoutError", logs[0])
 
+    def test_private_text_is_read_by_piper_only(self):
+        called = []
+        s = Speaker(lambda lang: FakeVoice(lang), edge=lambda text, lang: called.append(text) or b"ID3mp3", log=lambda m: None)
+        self.assertEqual(s.audio("riêng tư", "vi", local=True)[1], "audio/wav")
+        self.assertEqual(called, [])
+
     def test_edge_down_costs_one_timeout_not_one_per_answer(self):
         calls = []
 
