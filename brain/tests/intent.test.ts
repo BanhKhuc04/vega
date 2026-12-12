@@ -214,6 +214,16 @@ describe('routeIntent: never switches what was not asked', () => {
     for (const t of ["don't turn on the light", 'don’t turn on the light', "please don't switch off the plug in the kitchen"]) expect(route(t)).toBeNull();
   });
 
+  it('another thing named "đèn …", or a room this home lacks, is not the device (finding 58)', () => {
+    // "bật đèn phòng làm việc" ran Focus, not a light: the scene words of finding 59 stop it
+    for (const t of ['bật đèn bếp', 'bật đèn trong bếp', 'tắt đèn nhà tắm', 'turn on the bathroom light', 'turn on the garage light', 'tắt đèn pin', 'bật đèn xe', 'tắt đèn đường', 'mở đèn flash']) {
+      expect(route(t), t).toBeNull();
+    }
+    // the kitchen is "Kitchen" in its meta: "bếp" still finds it, for the device that is there
+    expect(route('tắt giùm cái ổ cắm trong bếp nha')).toEqual([plug(false)]);
+    expect(route('làm ơn mở đèn phòng khách lên giùm')).toEqual([light(true)]);
+  });
+
   it('"nó" is the device just talked about', () => {
     expect(routeIntent('ừ tắt nó giùm luôn đi', reg, { ...opts, recent: { devices: ['livingroom/light'], room: null } })).toEqual([light(false)]);
   });
