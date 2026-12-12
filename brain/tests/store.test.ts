@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Store, corruptCopies, dayOf } from '../src/store';
+import { Memory } from '../src/memory';
 import { makeAgent } from './harness';
 
 const owner = (text: string, id: string) => ({ id, text, origin: 'owner' as const });
@@ -149,6 +150,35 @@ describe('Store', () => {
     ]);
     s.close();
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('an item edited on the admin page, then forgotten (finding 87)', () => {
+  const owner = (text: string, id: string) => ({ id, text, origin: 'owner' as const });
+  it('leaves neither wording in the command log', async () => {
+    const store = new Store(':memory:');
+    const memory = new Memory(store);
+    const t = makeAgent({ deps: { memory, store } });
+    await t.agent.handle(owner('nhớ là Lan thích hoa hồng', 'E-1'));
+    await t.agent.handle(owner('bật đèn phòng khách', 'E-2'));
+    const [row] = memory.all();
+    store.editMemory(row!.id, { text: 'Lan thích hoa cúc', kind: row!.kind, level: row!.level, name: row!.name, alias: row!.alias, expires: row!.expires });
+    expect(store.lastCommands(10).map((c) => c.id)).toEqual(['E-2']); // the old wording went with the edit
+    expect(memory.forget({ id: row!.id }, 'vi').ok).toBe(true);
+    expect(store.lastCommands(10).filter((c) => /Lan/.test(`${c.text} ${c.answer}`))).toEqual([]);
+    expect(store.lastCommands(10).map((c) => c.id)).toEqual(['E-2']);
+    store.close();
+  });
+
+  it('an edit that keeps the wording (only the level changed) keeps its "nhớ là" line', async () => {
+    const store = new Store(':memory:');
+    const memory = new Memory(store);
+    const t = makeAgent({ deps: { memory, store } });
+    await t.agent.handle(owner('nhớ là Lan thích hoa hồng', 'E-1'));
+    const [row] = memory.all();
+    store.editMemory(row!.id, { text: row!.text, kind: row!.kind, level: 'private', name: row!.name, alias: row!.alias, expires: row!.expires });
+    expect(store.lastCommands(10).map((c) => c.id)).toEqual(['E-1']);
+    store.close();
   });
 });
 
