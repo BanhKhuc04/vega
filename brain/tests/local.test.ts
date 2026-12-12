@@ -146,4 +146,11 @@ describe('routeLocal: question and filler words around an action (finding 62)', 
       expect(names(t!), t).toEqual([n]);
     }
   });
+  it('62b: "now", "ra", "giùm", "hoãn báo thức" and "bật chế độ ngủ" stay local; leaving a scene does not', () => {
+    for (const [t, n] of [['open the door now', 'unlock_door'], ['mở cửa ra', 'unlock_door'], ['mở cửa giùm', 'unlock_door'], ['hoãn báo thức', 'snooze'], ['hoãn chuông', 'snooze'], ['bật chế độ ngủ', 'run_scene'], ['vào chế độ tập trung', 'run_scene']]) {
+      expect(names(t!), t).toEqual([n]);
+    }
+    expect(names('tắt chế độ ngủ')).toEqual([]);
+    expect(names('bật chế độ ngủ là gì')).toEqual([]);
+  });
 });

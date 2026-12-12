@@ -38,7 +38,7 @@ const INFO: [ToolCall, string[]][] = [
   // "what can you do" reads "what do": "can you" is a filler phrase, gone before this
   [{ name: 'help', args: {} }, ['ban lam duoc nhung gi', 'ban co the lam gi', 'ban lam duoc gi', 'lam duoc nhung gi', 'co the lam gi', 'lam duoc gi', 'tro giup', 'huong dan', 'what do', 'help']],
   [{ name: 'list_reminders', args: {} }, ['danh sach nhac nho', 'danh sach bao thuc', 'danh sach hen gio', 'nhac nho cua toi', 'bao thuc cua toi', 'hen gio cua toi', 'nhung loi nhac', 'loi nhac', 'nhac nho', 'my reminders', 'list reminders', 'list my reminders', 'reminders', 'my alarms', 'list alarms', 'alarms', 'my timers', 'list timers', 'timers']],
-  [{ name: 'snooze', args: {} }, ['nhac lai sau', 'hoan nhac', 'snooze']],
+  [{ name: 'snooze', args: {} }, ['nhac lai sau', 'hoan bao thuc', 'hoan chuong', 'hoan nhac', 'snooze']],
   [{ name: 'focus_stop', args: {} }, ['dung tap trung', 'ket thuc tap trung', 'huy tap trung', 'thoi tap trung', 'stop focusing', 'stop focus', 'end focus']],
   [{ name: 'mail_list', args: {} }, ['mail chua doc', 'thu chua doc', 'email moi', 'mail moi', 'thu moi', 'hop thu', 'unread emails', 'unread email', 'unread mail', 'new emails', 'new email', 'new mail', 'any mail', 'inbox', 'emails', 'email', 'mail', 'gmail']],
   [{ name: 'weather', args: {} }, ['du bao thoi tiet', 'thoi tiet', 'du bao', 'troi co mua khong', 'co mua khong', 'troi mua', 'weather forecast', 'weather', 'forecast', 'will it rain', 'is it raining']],
@@ -156,7 +156,9 @@ function routePlay(text: string): ToolCall[] | null {
  */
 const INFO_ACTS = new Set(['unlock_door', 'set_home', 'snooze', 'focus_stop']);
 const STRICT = new Set(['unlock_door', 'set_home']);
-const POLITE = new Set('vega vegas oi hey hi ok please pls giup cho minh toi em anh nhe nha ne voi di thoi luon ngay a ah xin hay'.split(' '));
+const POLITE = new Set('vega vegas oi hey hi ok please pls giup gium dum cho minh toi em anh nhe nha ne voi di thoi luon ngay now ra a ah xin hay'.split(' '));
+/** The verb that may lead a scene (finding 62b); "tắt chế độ ngủ" stays the LLM's. */
+const SCENE_START = ['turn on', 'bat', 'mo', 'vao', 'start'];
 /** "chế độ ngủ là gì", "mấy giờ đi ngủ", "what is focus": a question about a scene or an action, never an order to run it. */
 const QUESTION = / (?:la gi|what is|what s|whats|may gio|khi nao|bao gio|when) /;
 const INFO_TAIL = ['moi khong', 'chua doc', 'khong', 'moi', 'nao', 'ra sao', 'sao', 'for me', 'my', 'any', 'do i have', 'have', 'i'];
@@ -403,6 +405,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
         calls.push(call);
         understood = true;
         if (!INFO_ACTS.has(call.name)) info = true;
+        if (STRICT.has(call.name)) while (c.take(['ra', 'gium', 'dum'])); // "mở cửa ra", "mở cửa giùm": not fillers elsewhere
       }
     }
     if (c.take(PLANT_ASK)) {
@@ -449,6 +452,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
 
     for (const [name, phrases] of SCENES) {
       if (c.take(phrases)) {
+        c.take(SCENE_START); // "bật chế độ ngủ", "vào chế độ tập trung": starting it is what a scene does
         // "tập trung 45 phút", "focus for 1 hour"
         const d = name === 'focus' ? c.takeRe(/ (?:trong |for )?(\d{1,3}) (phut|p|minutes|minute|mins|min|tieng|gio|hours|hour|h) /) : null;
         const minutes = d ? Number(d[1]) * (/^(tieng|gio|hours|hour|h)$/.test(d[2]!) ? 60 : 1) : undefined;
