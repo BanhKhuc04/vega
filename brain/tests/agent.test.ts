@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LlmUnavailable } from '../src/llm';
 import { chipLabel } from '../src/tools';
-import { makeAgent } from './harness';
+import { makeAgent, script } from './harness';
+import type { ChatFn } from '../src/agent';
 
 const owner = (text: string, id = 'UI-1') => ({ id, text, origin: 'owner' as const });
 
@@ -84,5 +85,17 @@ describe('Agent · LLM path (mock)', () => {
     const t = makeAgent({ env: { LLM_ROUTER: 'none' } });
     expect(await t.agent.handle(owner('kể chuyện cười'))).toMatchObject({ path: 'no_llm', llmCalls: 0 });
     expect(t.llm.calls).toBe(0);
+  });
+});
+
+describe('the Confirm window starts when the card is shown (finding 68)', () => {
+  it('a 31 s AI turn, then "có" 2 s after the card: confirmed', async () => {
+    let t = 1_700_000_000_000;
+    const s = script([{ name: 'set_device', args: { device: 'kitchen/plug', on: false } }]);
+    const slow: ChatFn = async (p, req, o) => ((t += 31_000), s(p, req, o));
+    const a = makeAgent({ chat: slow, deps: { now: () => t } });
+    expect((await a.agent.handle({ id: 'C-1', text: 'lo cái ổ cắm bếp giúp mình, mình sợ quên', origin: 'owner' })).path).toBe('confirm');
+    t += 2_000;
+    expect((await a.agent.handle({ id: 'C-2', text: 'có', origin: 'owner' })).path).toBe('confirmed');
   });
 });
