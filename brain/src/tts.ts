@@ -45,7 +45,7 @@ export async function azureSpeak(c: TtsConfig, text: string, lang: TtsLang, fetc
 }
 
 /** Speaks through the cloud voice, then Piper. Same text twice is served from memory, so it is paid once. */
-export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promise<{ audio: Uint8Array; type: string; by: string } | null> {
+export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promise<{ audio: Uint8Array; type: string; by: string } | 'private' | null> {
   const cache = new Map<string, Uint8Array>();
   const f = d.fetchImpl ?? fetch;
   const now = d.now ?? Date.now;
@@ -96,7 +96,7 @@ export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promi
     if (text.includes('🔒') || sensitive(text)) return true;
     const t = text.toLowerCase();
     // shortcut: a private item is caught when quoted (its first 30 characters); an AI paraphrase without a sensitive word is not
-    return d.store.memories(now()).some((m) => m.level === 'private' && t.includes(m.text.slice(0, 30).toLowerCase()));
+    return d.store.privateMemoryTexts().some((m) => t.includes(m.slice(0, 30).toLowerCase()));
   }
 
   return async (text, lang) => {
@@ -104,6 +104,6 @@ export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promi
     const wav = own ? null : await cloud(text, lang);
     if (wav) return { audio: wav, type: 'audio/wav', by: 'azure' };
     const v = await voice(text, lang, own);
-    return v ? { ...v, by: 'vega-voice' } : null;
+    return v ? { ...v, by: 'vega-voice' } : own ? 'private' : null; // 'private': the page must not fall back to the browser's (often cloud) voices
   };
 }

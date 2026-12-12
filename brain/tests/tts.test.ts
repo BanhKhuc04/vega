@@ -101,10 +101,10 @@ describe('textToSpeech', () => {
 
   it('daily characters or budget used up: Piper; nothing configured: null', async () => {
     const t = setup({ ...env, TTS_MAX_CHARS_DAY: '10' });
-    expect((await t.speak('một câu dài hơn mười ký tự', 'vi'))?.by).toBe('vega-voice');
+    expect(await t.speak('một câu dài hơn mười ký tự', 'vi')).toMatchObject({ by: 'vega-voice' });
     const b = setup({ ...env, BUDGET_USD_DAY: '0.01' });
     b.store.logStt(Date.UTC(2026, 11, 7, 3), 'groq', 'w', 1, 0.02);
-    expect((await b.speak('hi', 'en'))?.by).toBe('vega-voice');
+    expect(await b.speak('hi', 'en')).toMatchObject({ by: 'vega-voice' });
     expect(await setup({ BRAIN_DB: ':memory:' }).speak('hi', 'en')).toBeNull();
   });
 });
@@ -151,12 +151,16 @@ describe('private text never leaves the Pi (finding 71)', () => {
     m.remember('em gái tên Lan học lớp 5', 'vi', { secret: true });
     for (const text of [m.list('vi'), 'Mai 8 giờ: uống thuốc huyết áp', 'Anh nói: em gái tên Lan học lớp 5.']) {
       t.seen.length = 0;
-      expect((await t.speak(text, 'vi'))!.by, text).toBe('vega-voice');
+      expect(await t.speak(text, 'vi'), text).toMatchObject({ by: 'vega-voice' });
       expect(t.seen.map((s) => s.url).join(' '), text).not.toContain('microsoft.com');
       expect(t.seen[0]!.url, text).toContain('&local=1');
       expect(t.seen.map((s) => s.body ?? '').join(''), text).not.toContain('Lan');
     }
     t.seen.length = 0;
-    expect((await t.speak('Đèn phòng khách đã bật.', 'vi'))!.by).toBe('azure'); // everyday answers keep the cloud voice
+    expect(await t.speak('Đèn phòng khách đã bật.', 'vi')).toMatchObject({ by: 'azure' }); // everyday answers keep the cloud voice
+    // no Piper to read it: 'private', so the page stays silent instead of using the browser's (often cloud) voices
+    const noPiper = setup({ ...env, VOICE_TTS_URL: '' });
+    expect(await noPiper.speak('uống thuốc huyết áp', 'vi')).toBe('private');
+    expect(noPiper.seen).toEqual([]);
   });
 });

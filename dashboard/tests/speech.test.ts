@@ -174,6 +174,17 @@ describe('Voice', () => {
       expect(await new Voice(g.win).speak('hi')).toBe(true);
     });
 
+    it('private text the Pi could not read (finding 71): silent, never the browser voice, and the Pi is still asked next time', async () => {
+      let first = true;
+      const f = piperWindow(() => (first ? ((first = false), new Response(JSON.stringify({ error: 'private' }), { status: 503, headers: { 'content-type': 'application/json' } })) : wav()));
+      const v = new Voice(f.win);
+      expect(await v.speak('Uống thuốc huyết áp lúc 8 giờ.')).toBe(true);
+      expect(f.spoken).toEqual([]);
+      await v.speak('Phòng ngủ 25 độ.');
+      expect(f.asked).toHaveLength(2);
+      expect(f.played).toEqual(['blob:1']);
+    });
+
     it('text over 500 characters is cut before it is sent', async () => {
       const f = piperWindow(wav);
       await new Voice(f.win).speak('a'.repeat(800));

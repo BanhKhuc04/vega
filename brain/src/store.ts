@@ -441,6 +441,11 @@ export class Store {
     return { ...m, id: Number(r.lastInsertRowid) };
   }
 
+  /** The text of every private item, read only (the voice checks it before a cloud voice reads an answer, finding 71). */
+  privateMemoryTexts(): string[] {
+    return (this.db.prepare("SELECT text FROM memory WHERE level = 'private'").all() as { text: string }[]).map((r) => r.text);
+  }
+
   /** Every item, oldest first, after dropping what has expired. */
   memories(now: number): MemoryRow[] {
     this.db.prepare('DELETE FROM memory WHERE expires IS NOT NULL AND expires <= ? AND pinned = 0').run(now);

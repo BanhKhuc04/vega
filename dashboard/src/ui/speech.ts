@@ -117,6 +117,8 @@ export class Voice {
     let blob: Blob;
     try {
       const r = await this.win.fetch!(`/voice/tts?text=${encodeURIComponent(text)}&lang=${langOf(text).slice(0, 2)}`);
+      // private text the Pi could not read (finding 71): silent for this answer, never the browser's (often cloud) voices
+      if (r.status === 503 && ((await r.clone().json().catch(() => null)) as { error?: string } | null)?.error === 'private') return true;
       // a dev server answers unknown paths with index.html: only audio counts
       if (!r.ok || !/^audio\//.test(r.headers.get('content-type') ?? '')) throw new Error(`HTTP ${r.status}`);
       blob = await r.blob();
