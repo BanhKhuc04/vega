@@ -24,7 +24,7 @@ write_if_changed() {
   return 1
 }
 # read by the eval'd step_kiosk
-export MINI=0 KIOSK_URL=http://localhost:8080/ KIOSK_USER=pi KIOSK_UNIT=/etc/systemd/system/vega-kiosk.service
+export MINI=0 KIOSK_URL=http://localhost:8080/ KIOSK_USER=pi KIOSK_UNIT=/etc/systemd/system/vega-kiosk.service KEPT=0
 PATH="$W/bin:$PATH"
 
 fail() {
@@ -51,14 +51,27 @@ grep -q 'sudo reboot' <<<"$out" || fail "no reboot hint with --mini-screen"
 
 # finding 73: a plain re-run keeps a mini-screen kiosk on the mini screen; --hdmi switches back
 eval "$(sed -n '/^keep_screen() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
+# shellcheck disable=SC2034 # KIOSK and HDMI are read by the eval'd keep_screen
+KIOSK=1 HDMI=0 KEPT=0
 KIOSK_UNIT="$W/vega-kiosk.service"
 echo 'ExecStart=/usr/local/bin/vega-kiosk-mini /usr/bin/chromium' >"$KIOSK_UNIT"
 MINI=0 HDMI=0
 keep_screen >/dev/null
 [ "$MINI" = 1 ] || fail "a plain re-run turned the mini-screen kiosk back into the HDMI one"
+# and the kept mini kiosk restarts into the rebuilt dashboard, with no reboot hint
+touch "$W/active"
+: >"$W/ran"
+out="$(step_kiosk)"
+grep -qx 'systemctl restart vega-kiosk.service' "$W/ran" || fail "a kept mini kiosk was not restarted: $(cat "$W/ran")"
+case "$out" in *reboot*) fail "a kept mini kiosk asked for a reboot: $out" ;; esac
+KEPT=0
 MINI=0 HDMI=1
 keep_screen >/dev/null
 [ "$MINI" = 0 ] || fail "--hdmi did not switch back"
+MINI=0 HDMI=0 KIOSK=0
+keep_screen >/dev/null
+[ "$MINI" = 0 ] || fail "--no-kiosk still set up the mini screen"
+KIOSK=1
 echo 'ExecStart=/usr/bin/cage -s -- /usr/bin/chromium' >"$KIOSK_UNIT"
 MINI=0 HDMI=0
 keep_screen >/dev/null

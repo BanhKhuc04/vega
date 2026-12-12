@@ -52,9 +52,11 @@ fi
 KIOSK_UNIT=/etc/systemd/system/vega-kiosk.service
 # The plain re-run the docs ask for after `git pull` keeps the screen the kiosk already drives (finding 73): without this
 # it would put the full dashboard on the 320x240 SPI panel and restart into it. --hdmi switches back on purpose.
+KEPT=0 # the mini screen was already set up: its driver is loaded, so the kiosk may restart and no reboot is needed
 keep_screen() {
-  if [ "$MINI" = 0 ] && [ "$HDMI" = 0 ] && grep -qs vega-kiosk-mini "$KIOSK_UNIT"; then
+  if [ "$KIOSK" = 1 ] && [ "$MINI" = 0 ] && [ "$HDMI" = 0 ] && grep -qs vega-kiosk-mini "$KIOSK_UNIT"; then
     MINI=1
+    KEPT=1
     echo "   the kiosk is on the mini screen: keeping it (--hdmi to switch back to HDMI)"
   fi
 }
@@ -532,9 +534,9 @@ UNIT
   run systemctl set-default graphical.target
   # a running kiosk keeps the dashboard it loaded at boot, so after a rebuild of vega-ui it must restart to show the new one;
   # not with --mini-screen: before the reboot that loads the SPI driver, the switch from HDMI would leave a blank screen
-  if [ "$MINI" = 0 ] && systemctl is-active --quiet vega-kiosk.service; then
+  if { [ "$MINI" = 0 ] || [ "$KEPT" = 1 ]; } && systemctl is-active --quiet vega-kiosk.service; then
     run systemctl restart vega-kiosk.service
-  else
+  elif [ "$KEPT" = 0 ]; then
     echo "   reboot to start the kiosk:  sudo reboot"
   fi
 }
@@ -573,7 +575,7 @@ UNIT
     run systemctl daemon-reload
   fi
   run systemctl enable vega-knob.service
-  echo "   reboot to load the display overlay:  sudo reboot"
+  if [ "$KEPT" = 0 ]; then echo "   reboot to load the display overlay:  sudo reboot"; fi
 }
 
 need_root "$@"
