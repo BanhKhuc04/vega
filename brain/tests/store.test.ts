@@ -9,6 +9,20 @@ import { makeAgent } from './harness';
 const owner = (text: string, id: string) => ({ id, text, origin: 'owner' as const });
 
 describe('Store', () => {
+  it('forgetting one item keeps the "nhớ là" line of another item that holds its words (finding 44c)', () => {
+    const s = new Store(':memory:');
+    const item = (text: string) => s.addMemory({ kind: 'event', level: 'normal', text, name: null, alias: null, pinned: false, created: 1, expires: null });
+    const short = item('họp');
+    item('họp nhóm thứ hai');
+    const log = (id: string, text: string, answer: string, tools: string[]) => s.logCommand({ id, ts: 50, text, origin: 'owner', path: 'llm', answer, tools, llmCalls: 1 });
+    log('UI-1', 'nhớ là họp', 'Đã nhớ', ['remember']);
+    log('UI-2', 'nhớ là họp nhóm thứ hai', 'Đã nhớ', ['remember']);
+    log('UI-3', 'mình nhớ gì', 'họp · họp nhóm thứ hai', ['memory_list']);
+    s.deleteMemory(short.id);
+    expect(s.lastCommands(10).map((c) => c.id)).toEqual(['UI-2']);
+    s.close();
+  });
+
   it('an event item that expires on its own (44b): its words leave the command log and the audit, as with "quên"', () => {
     const s = new Store(':memory:');
     const item = (text: string, expires: number | null, pinned = false) => s.addMemory({ kind: 'event', level: 'normal', text, name: null, alias: null, pinned, created: 1, expires });
