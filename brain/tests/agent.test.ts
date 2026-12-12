@@ -103,6 +103,20 @@ describe('Agent · LLM path (mock)', () => {
     expect([tg.path, tg.calls]).toEqual(['confirmed', [{ name: 'set_device', args: { device: 'kitchen/plug', on: true } }]]);
   });
 
+  it('a Telegram card or answer never covers the home card on the kiosk: Confirm there fires what it shows (review of #182)', async () => {
+    const t = makeAgent({ chat: script() });
+    await t.agent.handle(owner('tắt ổ cắm bếp', 'K-1'));
+    const homeCard = t.scenes.at(-1);
+    expect(homeCard).toMatchObject({ scene: 'alert', data: { confirm: true } });
+    expect((await t.agent.handle({ id: 'T-1', text: 'bật ổ cắm bếp', origin: 'owner' as const, remote: true })).path).toBe('confirm');
+    expect((await t.agent.handle({ id: 'T-2', text: 'bật đèn phòng khách', origin: 'owner' as const, remote: true })).path).toBe('local');
+    expect(t.scenes.at(-1)).toEqual(homeCard);
+    // once the home card is answered, Telegram runs show on the kiosk again
+    await t.agent.handle(owner('có', 'K-2'));
+    await t.agent.handle({ id: 'T-3', text: 'tắt đèn phòng khách', origin: 'owner' as const, remote: true });
+    expect(t.scenes.at(-1)).not.toEqual(homeCard);
+  });
+
   it('without an AI provider only local commands work, and it says so', async () => {
     const t = makeAgent({ env: { LLM_ROUTER: 'none' } });
     expect(await t.agent.handle(owner('kể chuyện cười'))).toMatchObject({ path: 'no_llm', llmCalls: 0 });
