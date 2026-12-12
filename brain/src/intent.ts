@@ -1,5 +1,5 @@
 import { fold } from './text';
-import { FILLERS, FILLER_PHRASES, IT, QUESTION, SPLIT, asks, dropOpener, negated } from './local';
+import { FILLERS, FILLER_PHRASES, IT, QUESTION, SPLIT, asks, dropOpener, negated, withPlurals } from './local';
 import type { LocalOptions } from './local';
 import type { Metric, Registry } from './registry';
 import type { SceneName, ToolCall } from './tools';
@@ -227,7 +227,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     for (const w of ROOM_WORDS[d.room] ?? []) if (!rooms.has(w)) rooms.set(w, [d.room]);
   }
   for (const d of switches) {
-    for (const p of new Set([...d.aliases.map(fold), d.id, `${fold(d.roomName ?? d.room)} ${d.id}`])) {
+    for (const p of new Set(withPlurals([...d.aliases.map(fold), d.id, `${fold(d.roomName ?? d.room)} ${d.id}`]))) {
       if (p) devices.set(p, [...new Set([...(devices.get(p) ?? []), d.key])]);
     }
   }

@@ -127,6 +127,42 @@ describe('Zigbee2MQTT ↔ contract', () => {
   });
 });
 
+describe('a stale retained "online" after the bridge\'s Last Will (finding 80)', () => {
+  it('keeps the device offline until the bridge is back', () => {
+    const b = bridge(BOOK);
+    b.z.onMessage('zigbee2mqtt/bridge/state', '{"state":"online"}');
+    b.z.onMessage('zigbee2mqtt/Lamp/availability', '{"state":"online"}');
+    b.z.onMessage('zigbee2mqtt/bridge/state', '{"state":"offline"}');
+    expect(b.last(deviceTopic('hallway', 'light', 'availability'))!.payload).toBe('offline');
+    b.z.onMessage('zigbee2mqtt/Lamp/availability', '{"state":"online"}', true); // retained, delivered after the Will
+    b.z.onMessage('zigbee2mqtt/Lamp', '{"state":"ON"}', true);
+    expect(b.last(deviceTopic('hallway', 'light', 'availability'))!.payload).toBe('offline');
+    b.z.onMessage('zigbee2mqtt/bridge/state', '{"state":"online"}');
+    b.z.onMessage('zigbee2mqtt/Lamp/availability', '{"state":"online"}');
+    expect(b.last(deviceTopic('hallway', 'light', 'availability'))!.payload).toBe('online');
+  });
+});
+
+describe('a device "online" held while the bridge was offline (review of #183)', () => {
+  it('comes back when the bridge does, even if Zigbee2MQTT does not repeat it', () => {
+    const b = bridge(BOOK);
+    b.z.onMessage('zigbee2mqtt/bridge/state', '{"state":"offline"}');
+    b.z.onMessage('zigbee2mqtt/Lamp/availability', '{"state":"online"}', true); // retained, before the bridge's own
+    expect(b.last(deviceTopic('hallway', 'light', 'availability'))!.payload).toBe('offline');
+    b.z.onMessage('zigbee2mqtt/bridge/state', '{"state":"online"}', true);
+    expect(b.last(deviceTopic('hallway', 'light', 'availability'))!.payload).toBe('online');
+  });
+
+  it('a device that said "offline" since is not brought back', () => {
+    const b = bridge(BOOK);
+    b.z.onMessage('zigbee2mqtt/bridge/state', '{"state":"offline"}');
+    b.z.onMessage('zigbee2mqtt/Lamp/availability', '{"state":"online"}', true);
+    b.z.onMessage('zigbee2mqtt/Lamp/availability', '{"state":"offline"}');
+    b.z.onMessage('zigbee2mqtt/bridge/state', '{"state":"online"}');
+    expect(b.last(deviceTopic('hallway', 'light', 'availability'))!.payload).toBe('offline');
+  });
+});
+
 describe('a device that left devices.yaml (finding 52)', () => {
   it('renamed hallway/light → hallway/lamp: the old retained topics are emptied, no ghost, and a set for it is logged', () => {
     const retained = new Map<string, string>(); // mosquitto: an empty retained payload deletes the topic

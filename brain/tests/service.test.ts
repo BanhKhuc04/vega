@@ -19,7 +19,9 @@ const wait = async (cond: () => boolean, ms = 5000) => {
   }
 };
 
-describe('brain service over a real (in-process) broker with the simulator', () => {
+// finding 81: a test chains several waits of up to 5 s each (the door test restarts the sim and starts a second brain), so
+// vitest's default 5 s cut it off under load before any wait could report; as in zigbee.test, 15 s per test
+describe('brain service over a real (in-process) broker with the simulator', { timeout: 15_000 }, () => {
   let broker: Broker;
   let sim: Sim;
   let brain: Brain;
