@@ -24,7 +24,7 @@ write_if_changed() {
   return 1
 }
 # read by the eval'd step_kiosk
-export MINI=0 KIOSK_URL=http://localhost:8080/ KIOSK_USER=pi KIOSK_UNIT=/etc/systemd/system/vega-kiosk.service KEPT=0
+export MINI=0 KIOSK_URL=http://localhost:8080/ KIOSK_USER=pi KIOSK_UNIT=/etc/systemd/system/vega-kiosk.service KEPT=0 KIOSK=1 HDMI=0
 PATH="$W/bin:$PATH"
 
 fail() {
@@ -51,8 +51,6 @@ grep -q 'sudo reboot' <<<"$out" || fail "no reboot hint with --mini-screen"
 
 # finding 73: a plain re-run keeps a mini-screen kiosk on the mini screen; --hdmi switches back
 eval "$(sed -n '/^keep_screen() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
-# shellcheck disable=SC2034 # KIOSK and HDMI are read by the eval'd keep_screen
-KIOSK=1 HDMI=0 KEPT=0
 KIOSK_UNIT="$W/vega-kiosk.service"
 echo 'ExecStart=/usr/local/bin/vega-kiosk-mini /usr/bin/chromium' >"$KIOSK_UNIT"
 MINI=0 HDMI=0
