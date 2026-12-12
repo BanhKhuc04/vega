@@ -259,7 +259,8 @@ export class Agent {
   /** Day on which the BUDGET chip was shown (once a day). */
   private budgetShown = '';
   private readonly limiter: RateLimiter;
-  private pending: { calls: ToolCall[]; expires: number; remote: boolean } | null = null;
+  /** The open confirmation card per channel (remote = Telegram): one channel's card never replaces the other's (70b). */
+  private readonly pending = new Map<boolean, { calls: ToolCall[]; expires: number }>();
   private searchClient: WebSearch | null = null;
   /** Web search (M6), looked up each time: the admin page turns the module on and off while running (brief 0034 M2). */
   private get search(): WebSearch | null {
@@ -342,15 +343,16 @@ export class Agent {
     // A new command from whoever could have answered the card (the owner, on its channel) ends it; only their direct "yes"
     // carries it out (brief 0033 G7: a Telegram "yes" does not open what someone at home asked for, nor a screen "yes" what
     // Telegram asked). A guest's question or the other channel's command leaves it to expire (finding 70).
-    const pending = this.pending && this.pending.expires > now && this.pending.remote === run.remote ? this.pending : null;
-    if (run.trusted && (!this.pending || this.pending.remote === run.remote)) this.pending = null;
+    const card = this.pending.get(run.remote);
+    const pending = card && card.expires > now ? card : null;
+    if (run.trusted) this.pending.delete(run.remote);
     const r = run.trusted ? reply(cmd.text) : null;
     // brief 0020 W6: a spoken "yes" from a voice that is not the owner's (M12 `speaker: unknown`) is not trusted, so it confirms nothing
     if (r === 'yes' && pending) {
       run.confirmed = true;
       const texts: string[] = [];
       for (const c of pending.calls) texts.push((await this.execAny(c, run)).text);
-      this.think([{ label: 'Confirmed', state: 'done' }, ...pending.calls.map((c): Chip => ({ label: chipLabel(c), state: 'done' }))]);
+      this.think(run, [{ label: 'Confirmed', state: 'done' }, ...pending.calls.map((c): Chip => ({ label: chipLabel(c), state: 'done' }))]);
       return done({ answer: texts.join(' · '), path: 'confirmed', calls: pending.calls, llmCalls: 0 });
     }
     if (r) return done({ answer: pending ? L(run.lang, 'Đã huỷ.', 'Cancelled.') : L(run.lang, 'Không có gì để xác nhận.', 'Nothing to confirm.'), path: 'cancelled', calls: [], llmCalls: 0 });
@@ -362,7 +364,7 @@ export class Agent {
     if (feelingsQuestion(cmd.text)) return done({ answer: this.deps.mood?.honest(run.lang) ?? L(run.lang, 'Không. Mình không có cảm xúc.', 'No. I have no feelings.'), path: 'local', calls: [], llmCalls: 0 });
 
     const chips: Chip[] = [{ label: 'Parse intent', state: 'run' }];
-    this.think(chips);
+    this.think(run, chips);
     // checked before the device router, so "search smart plug" lists pages instead of switching a plug
     const query = run.trusted ? searchQuery(cmd.text) : null;
     if (query) return limited() ?? done(await this.runSearch(query, cmd, run));
@@ -400,7 +402,7 @@ export class Agent {
     }
     if (run.pending.length) {
       const what = run.pending.map((c) => this.describe(c)).join(', ');
-      this.pending = { calls: run.pending, expires: this.now() + config.confirmTtlS * 1000, remote: run.remote };
+      this.pending.set(run.remote, { calls: run.pending, expires: this.now() + config.confirmTtlS * 1000 });
       run.screen = {
         scene: 'alert',
         ttl: config.confirmTtlS,
@@ -456,7 +458,7 @@ export class Agent {
       search: this.search,
       chat: this.chat,
       now: this.now,
-      scene: (s) => this.deps.bus.scene(s),
+      scene: (s) => this.show(run, s),
       publishUsage: () => this.publishUsage(),
       log: this.log,
     });
@@ -471,7 +473,7 @@ export class Agent {
       texts.push((await this.execAny(c, run)).text);
       chips.push({ label: chipLabel(c), state: 'done' });
     }
-    this.think(chips, 'Local command · no AI call');
+    this.think(run, chips, 'Local command · no AI call');
     return { answer: texts.join(' · '), path: 'local', calls, llmCalls: 0 };
   }
 
@@ -487,7 +489,7 @@ export class Agent {
     if (!ci) return fixed(L(run.lang, 'Chưa theo dõi CI: thêm GITHUB_TOKEN và GITHUB_REPOS.', 'CI watching is not set up: add GITHUB_TOKEN and GITHUB_REPOS.'));
     if (!ci.latest()?.failing.length) return fixed(ci.latest() ? L(run.lang, 'Mọi build đang theo dõi đều xanh.', 'All watched builds are green.') : L(run.lang, 'Chưa kiểm tra CI lần nào.', 'CI has not been checked yet.'));
     chips.push({ label: 'ci_explain', state: 'run' });
-    this.think(chips, 'Reading the build log');
+    this.think(run, chips, 'Reading the build log');
     let x: Awaited<ReturnType<CiWatcher['explain']>>;
     try {
       x = await ci.explain();
@@ -562,13 +564,13 @@ export class Agent {
         if (this.budgetShown !== day) {
           this.budgetShown = day;
           chips.push({ label: 'BUDGET', state: 'wait' });
-          this.think(chips, `Daily AI budget of $${config.budgetUsdDay} reached · local commands only`);
+          this.think(run, chips, `Daily AI budget of $${config.budgetUsdDay} reached · local commands only`);
         }
         this.log(`[brain] daily AI budget reached ($${store.spentUsd(day).toFixed(4)} of $${config.budgetUsdDay})`);
         return { answer: lastTexts.length ? lastTexts.join(' · ') : L(run.lang, 'Hết ngân sách AI hôm nay: chỉ chạy lệnh cục bộ.', 'Daily AI budget reached: local commands only.'), path: 'budget', calls, llmCalls };
       }
       chips.push({ label: `LLM ${provider.model}`.slice(0, 40), state: 'run' });
-      this.think(chips);
+      this.think(run, chips);
       let res: ChatResponse;
       // the ledger (T10): which items left the Pi with this command and to whom (router and chat can differ), never their text
       if (memo.length && !memoSentTo.has(provider.name)) {
@@ -581,7 +583,7 @@ export class Agent {
         const offline = e instanceof LlmUnavailable && e.kind === 'offline';
         this.log(`[brain] LLM ${offline ? 'offline' : 'error'}: ${(e as Error).message}`);
         chips.at(-1)!.state = 'wait';
-        this.think(chips);
+        this.think(run, chips);
         // M15 (L6): the PC went off (today's behaviour from here), or no internet while the PC is on: this turn again
         if (local || (offline && (await this.pc?.up()))) {
           if (local) this.pc!.down();
@@ -603,12 +605,12 @@ export class Agent {
       chips.at(-1)!.state = 'done';
       const tcs = res.message.tool_calls ?? [];
       if (tcs.length === 0) {
-        this.think(chips);
+        this.think(run, chips);
         return { answer: (res.message.content?.trim() || lastTexts.join(' · ') || 'Done.') + privateNote, path: 'llm', calls, llmCalls, ...(run.sources.length && { sources: run.sources }) };
       }
       messages.push(res.message);
       const plan = res.message.content?.trim();
-      if (plan && tcs.length > 1) this.think(chips, plan); // M25: the plan on the Think screen
+      if (plan && tcs.length > 1) this.think(run, chips, plan); // M25: the plan on the Think screen
       lastTexts = [];
       for (const tc of tcs) {
         const parsed = parseToolCall(tc.function.name, tc.function.arguments, registry, ciRepos, this.deps.scenes?.map((s) => s.name));
@@ -616,19 +618,19 @@ export class Agent {
         if (parsed.ok) {
           calls.push(parsed.call);
           chips.push({ label: chipLabel(parsed.call), state: 'run' });
-          this.think(chips);
+          this.think(run, chips);
           result = await this.execAny(parsed.call, run);
           chips.at(-1)!.state = 'done';
         } else result = { ok: false, text: parsed.error };
         lastTexts.push(result.text);
-        if (result.ok && !result.external) doneTexts.push(result.text);
+        if (result.ok && !result.external && (result.data as { pending?: boolean } | undefined)?.pending !== true) doneTexts.push(result.text); // a held call is not done
         if (result.external) {
           run.trusted = false; // outside text is now in the conversation: no physical tool from here on
           result = { ...result, text: wrapExternal({ source: result.external, content: result.text }) };
         }
         messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(result) });
       }
-      this.think(chips);
+      this.think(run, chips);
     }
     return { answer: lastTexts.join(' · ') || 'Done.', path: 'llm', calls, llmCalls };
   }
@@ -1166,8 +1168,15 @@ export class Agent {
     else if (out.calls.length && ['local', 'llm', 'confirmed'].includes(out.path)) this.deps.mood?.outcome(true);
   }
 
-  private think(chips: Chip[], plan?: string): void {
-    this.deps.bus.scene({ scene: 'think', ttl: 30, data: { chips: chips.slice(-6).map((c) => ({ ...c })), ...(plan && { plan: clip(plan, 200) }) } });
+  /** The kiosk scene for a run, except that a Telegram run never covers the home card: Confirm or "có" at home fires what
+   * the home card asked, so that card must stay on screen until it is answered or expires (review of #182). */
+  private show(run: Run, s: Parameters<Bus['scene']>[0]): void {
+    if (run.remote && (this.pending.get(false)?.expires ?? 0) > this.now()) return;
+    this.deps.bus.scene(s);
+  }
+
+  private think(run: Run, chips: Chip[], plan?: string): void {
+    this.show(run, { scene: 'think', ttl: 30, data: { chips: chips.slice(-6).map((c) => ({ ...c })), ...(plan && { plan: clip(plan, 200) }) } });
   }
 
   /** The answer goes to the Idle caption (unless a scene takes the screen) and to `command_result`. */
@@ -1193,7 +1202,7 @@ export class Agent {
 
   private answer(cmd: Command, out: Outcome, run: Run): void {
     // during Focus an answer goes to the chat and the Focus screen comes back
-    this.deps.bus.scene(run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: { caption: clip(out.answer, 80) } });
+    this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: { caption: clip(out.answer, 80) } });
     this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }) });
     // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in
     // SQLite (the admin page, backups) nor in the log; the owner still saw the answer on screen
