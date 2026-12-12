@@ -42,6 +42,43 @@ describe('HealthWatch', () => {
     expect(h.w.problems()[0]!.detail).toContain('setup.sh --restore');
   });
 
+  it('a flapping healthcheck (finding 51): one urgent Alert, again only after 15 minutes clear; a new problem at once', () => {
+    const h = watch();
+    h.w.onBackup(h.backup());
+    const voice = (health: string) => JSON.stringify({ v: 1, ts: new Date(h.now()).toISOString(), services: [{ name: 'vega-voice', state: 'running', health, restarts: 0 }] });
+    for (let i = 0; i < 20; i++) {
+      h.tick(MIN);
+      h.w.onHealth(voice(i % 2 ? 'healthy' : 'unhealthy'));
+      h.w.check();
+    }
+    expect(h.alerts.map((a) => a.title)).toEqual(['vega-voice down']);
+    expect(h.logs.filter((l) => l.includes('no new alert'))).toHaveLength(9);
+    h.disk.pct = 5; // a different problem while voice is still flapping: alerts at once
+    h.w.check();
+    expect(h.alerts.map((a) => a.title)).toEqual(['vega-voice down', 'disk almost full']);
+    for (let i = 0; i < 15; i++) {
+      h.tick(MIN);
+      h.w.onHealth(voice('healthy'));
+      h.w.check();
+    }
+    h.w.onHealth(voice('unhealthy'));
+    h.w.check();
+    expect(h.alerts.map((a) => a.title)).toEqual(['vega-voice down', 'disk almost full', 'vega-voice down']);
+  });
+
+  it('a different problem under the same key alerts at once: backup too old, cleared, then backup failed', () => {
+    const h = watch();
+    h.w.onBackup(h.backup());
+    h.tick(37 * 60 * MIN);
+    h.w.check();
+    h.w.onBackup(h.backup());
+    h.w.check();
+    h.tick(5 * MIN);
+    h.w.onBackup(h.backup(false));
+    h.w.check();
+    expect(h.alerts.map((a) => a.title).filter((t) => t.startsWith('backup'))).toEqual(['backup too old', 'backup failed']);
+  });
+
   it('all fine: no alert, a short /status line', () => {
     const h = watch();
     h.w.onHealth(h.services());
