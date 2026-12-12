@@ -37,19 +37,24 @@ export async function settle(page: Page, ms = 2800): Promise<void> {
 }
 
 /**
- * Waits until the VEGAS wordmark stops moving: #orbLabel's transform unchanged over every frame for 300 ms (finding 63).
- * After a main-thread stall, a fixed sleep alone can measure it mid-flight across another panel. Two frames are not
- * enough: the flight eases in (expo.inOut), moving under 0.05 px a frame at first, which rounds to the same transform.
+ * Waits until the VEGAS wordmark stops moving: #orbLabel stays within 6 px of where it was over every frame for 300 ms
+ * (finding 63). After a main-thread stall, a fixed sleep alone can measure it mid-flight across another panel. Two frames
+ * are not enough: the flight eases in (expo.inOut), under 0.05 px a frame at first. Not exact strings either: the alert
+ * scene's glitch shakes it about ±3 px for as long as it shows.
  */
 export async function orbAtRest(page: Page): Promise<void> {
   const still = () =>
     page.evaluate(
       () =>
         new Promise<boolean>((done) => {
-          const at = () => document.getElementById('orbLabel')?.style.transform ?? '';
-          const before = at();
+          const at = () => (/translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(document.getElementById('orbLabel')?.style.transform ?? '') ?? []).slice(1).map(Number);
+          const [x0 = 0, y0 = 0] = at();
           const end = performance.now() + 300;
-          const frame = () => (at() !== before ? done(false) : performance.now() >= end ? done(true) : requestAnimationFrame(frame));
+          const moved = () => {
+            const [x = 0, y = 0] = at();
+            return Math.abs(x - x0) > 6 || Math.abs(y - y0) > 6;
+          };
+          const frame = () => (moved() ? done(false) : performance.now() >= end ? done(true) : requestAnimationFrame(frame));
           requestAnimationFrame(frame);
         }),
     );
