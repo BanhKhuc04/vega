@@ -13,13 +13,20 @@ cat >"$W/bin/systemctl" <<EOF
 [ "\$1" = is-active ] && [ -f "$W/active" ]
 EOF
 printf '#!/usr/bin/env bash\n' >"$W/bin/apt-cache"
-# id -u <user> succeeds when $W/users/<user> exists; id -nG <user> prints its contents (the groups)
+# id -u <user> prints 1001 when $W/users/<user> exists; id -nG <user> prints its contents (the groups)
 cat >"$W/bin/id" <<FAKE
 #!/usr/bin/env bash
 [ -f "$W/users/\${2:-}" ] || exit 1
 [ "\$1" = -nG ] && cat "$W/users/\$2"
+[ "\$1" = -u ] && echo 1001
 exit 0
 FAKE
+# getent group <name> succeeds for the names in $W/groups
+cat >"$W/bin/getent" <<FAKE
+#!/usr/bin/env bash
+grep -qx "\$2" "$W/groups"
+FAKE
+printf '%s\n' video render input audio seat >"$W/groups"
 mkdir -p "$W/users"
 echo pi >"$W/users/pi"
 chmod +x "$W/bin/"*
@@ -29,7 +36,7 @@ eval "$(sed -n '/^step_kiosk() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
 say() { :; }
 run() { echo "$*" >>"$W/ran"; }
 write_if_changed() {
-  cat >/dev/null
+  cat >"$W/unit"
   return 1
 }
 # read by the eval'd step_kiosk
@@ -68,13 +75,20 @@ rm -f "$W/ran"
   step_kiosk >/dev/null
 )
 grep -qx 'useradd --system --create-home --home-dir /var/lib/vega-kiosk --shell /usr/sbin/nologin vega-kiosk' "$W/ran" || fail "vega-kiosk not created: $(cat "$W/ran")"
-grep -qx 'usermod -aG video,render,input,seat vega-kiosk' "$W/ran" || fail "vega-kiosk not given the screen groups"
+grep -qx 'usermod -aG video,render,input,audio,seat vega-kiosk' "$W/ran" || fail "vega-kiosk not given the screen groups: $(cat "$W/ran")"
 ! grep -q 'docker\|sudo' "$W/ran" || fail "the kiosk user got docker or sudo"
 # a re-run: the user exists, so it is not created again
 echo vega-kiosk >"$W/users/vega-kiosk"
 rm -f "$W/ran"
 KIOSK_USER=vega-kiosk step_kiosk >/dev/null
 ! grep -q useradd "$W/ran" || fail "vega-kiosk created twice"
+grep -qx 'Environment=XDG_RUNTIME_DIR=/run/user/1001' "$W/unit" || fail "the runtime dir is not the kiosk user's: $(grep XDG "$W/unit")"
+# a system without the "seat" group (seatd not set up yet): the other groups are still added
+printf '%s\n' video render input _seatd >"$W/groups"
+rm -f "$W/ran"
+KIOSK_USER=vega-kiosk step_kiosk >/dev/null
+grep -qx 'usermod -aG video,render,input,_seatd vega-kiosk' "$W/ran" || fail "a missing group dropped the others: $(cat "$W/ran")"
+printf '%s\n' video render input audio seat >"$W/groups"
 # an admin account set by hand: warned
 echo "admin adm sudo video" >"$W/users/admin"
 out="$(KIOSK_USER='admin' step_kiosk)"

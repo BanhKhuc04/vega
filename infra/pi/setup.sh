@@ -508,7 +508,15 @@ step_kiosk() {
   if id -nG "$KIOSK_USER" 2>/dev/null | grep -qwE 'sudo|docker|adm'; then
     echo "   warning: KIOSK_USER=$KIOSK_USER is in sudo/docker/adm: the kiosk's browser could reach root. Unset KIOSK_USER for vega-kiosk."
   fi
-  run usermod -aG video,render,input,seat "$KIOSK_USER" || true
+  # only the groups this system has: one missing name (no "seat" before seatd made it) fails the whole usermod
+  local g found=()
+  for g in video render input audio seat _seatd; do
+    if getent group "$g" >/dev/null; then found+=("$g"); fi
+  done
+  if [ "${#found[@]}" -gt 0 ]; then run usermod -aG "$(IFS=,; echo "${found[*]}")" "$KIOSK_USER" || true; fi
+  # %U in a system unit is the manager's uid (0), not User='s: the runtime dir is written with the kiosk user's own uid
+  local uid
+  uid="$(id -u "$KIOSK_USER" 2>/dev/null || echo "%U")"
   local browser="/usr/bin/$chromium --kiosk --ozone-platform=wayland --noerrdialogs --disable-infobars --incognito --no-first-run --disable-session-crashed-bubble --overscroll-history-navigation=0 --autoplay-policy=no-user-gesture-required"
   local start="/usr/bin/cage -s -- $browser"
   # the SPI screen: software drawing at 320x240, on that panel only (mini-screen/kiosk-mini.sh)
@@ -528,7 +536,7 @@ PAMName=login
 TTYPath=/dev/tty1
 StandardInput=tty
 StandardOutput=journal
-Environment=XDG_RUNTIME_DIR=/run/user/%U
+Environment=XDG_RUNTIME_DIR=/run/user/$uid
 ExecStartPre=/bin/sh -c 'until curl -fs ${KIOSK_URL%%\?*} >/dev/null; do sleep 2; done'
 ExecStart=$start "$KIOSK_URL"
 Restart=always
