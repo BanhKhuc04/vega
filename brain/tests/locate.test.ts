@@ -21,6 +21,14 @@ describe('Locator', () => {
     expect(Math.round(distanceM(HOME, { lat: 21.0375, lon: 105.8542 }))).toBe(1001);
   });
 
+  it('no home circle: one startup line says how to set it; none once there is one (review of #172)', () => {
+    expect(locator(new Store(':memory:'), null).logs).toEqual([expect.stringMatching(/^\[locate\] no home circle: say "đây là nhà" at home .* region named Nhà \/ Home$/)]);
+    expect(locator().logs).toEqual([]);
+    const saved = new Store(':memory:');
+    saved.saveHome(21.0285, 105.8542);
+    expect(locator(saved, null).logs).toEqual([]);
+  });
+
   it('home inside the circle, away outside; presence only on a change', () => {
     const t = locator();
     t.l.onMessage('owntracks/vega/phone', fix(21.0286, 105.8543, T0));

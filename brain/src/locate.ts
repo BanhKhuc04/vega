@@ -52,6 +52,13 @@ export class Locator {
   constructor(private readonly d: LocatorDeps) {
     const saved = d.store.savedHome();
     this.circle = saved ? { ...saved, radiusM: d.home?.radiusM ?? 150 } : d.home;
+    // the phone then tells home only inside an OwnTracks region named like HOME_REGIONS: say how to fix it, once at start
+    if (!this.circle)
+      d.log(
+        d.homeRegions.length
+          ? `[locate] no home circle: say "đây là nhà" at home (or set HOME_LAT / HOME_LON); until then the phone reads home only inside an OwnTracks region named ${d.homeRegions.join(' / ')}`
+          : '[locate] no home circle and no HOME_REGIONS: the phone cannot tell home from away; say "đây là nhà" at home (or set HOME_LAT / HOME_LON)',
+      );
     this.last = d.store.lastLocation();
     if (this.last) this.home = this.isHome(this.last);
   }
@@ -134,7 +141,7 @@ export class Locator {
       : km !== null ? L(lang, `Bạn đang cách nhà ${kmText}${region ? `, ở ${region}` : ''} (${upd}).`, `You are ${kmText} from home${region ? `, at ${region}` : ''} (${upd}).`)
       : L(lang, `Đã có vị trí điện thoại (${upd}), xem trên màn Locate.`, `Phone located (${upd}), see the Locate screen.`);
     const coord = `${Math.abs(l.lat).toFixed(4)}° ${l.lat >= 0 ? 'N' : 'S'} · ${Math.abs(l.lon).toFixed(4)}° ${l.lon >= 0 ? 'E' : 'W'}`;
-    const steps = [km !== null ? `${kmText} from home` : 'home not set (HOME_LAT / HOME_LON)', l.accM !== null ? `accuracy ±${Math.round(l.accM)} m` : 'accuracy unknown', `updated ${since} ago`, ...(l.regions.length ? [`in ${l.regions.join(', ')}`.slice(0, 80)] : [])];
+    const steps = [km !== null ? `${kmText} from home` : 'home not set: say "đây là nhà" (or HOME_LAT / HOME_LON)', l.accM !== null ? `accuracy ±${Math.round(l.accM)} m` : 'accuracy unknown', `updated ${since} ago`, ...(l.regions.length ? [`in ${l.regions.join(', ')}`.slice(0, 80)] : [])];
     const scene: SceneOut = {
       scene: 'locate',
       ttl: 120,
