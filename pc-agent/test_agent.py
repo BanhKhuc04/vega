@@ -328,5 +328,21 @@ class PrivacyLog(unittest.TestCase):
                 self.assertIn("line 49", f.read())
 
 
+class RotatingLogErrors(unittest.TestCase):
+    def test_a_failed_rollover_never_raises(self):
+        import os
+        import tempfile
+        from unittest import mock
+
+        import main
+
+        with tempfile.TemporaryDirectory() as d:
+            w = main.RotatingLog(os.path.join(d, "agent.log"), max_bytes=50, backups=2)
+            with mock.patch("os.rename", side_effect=PermissionError("in use")), mock.patch("sys.stderr", w):
+                for i in range(20):
+                    print(f"line {i:02d} " + "x" * 20, file=w)  # each one would roll over, and the rename fails
+            w.h.close()
+
+
 if __name__ == "__main__":
     unittest.main()

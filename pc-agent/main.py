@@ -336,10 +336,13 @@ class RotatingLog:
 
     def __init__(self, path, max_bytes=1_000_000, backups=3):
         self.h = logging.handlers.RotatingFileHandler(path, maxBytes=max_bytes, backupCount=backups, encoding="utf-8")
+        # its own error report goes to sys.stderr, which is this object: a failed rollover (another handle on agent.log on
+        # Windows: a second agent, antivirus, the indexer) would recurse until RecursionError. A lost line is fine.
+        self.h.handleError = lambda record: None
 
     def write(self, s):
         if s.strip():
-            self.h.emit(logging.makeLogRecord({"msg": s.rstrip("\n")}))
+            self.h.handle(logging.makeLogRecord({"msg": s.rstrip("\n")}))  # handle() takes the lock: several threads print
         return len(s)
 
     def flush(self):
