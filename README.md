@@ -106,7 +106,7 @@ Briefing) hiện trong khung chat và được đọc to trên **mọi** màn đ
    ```bash
    GOOGLE_CLIENT_ID=....apps.googleusercontent.com
    GOOGLE_CLIENT_SECRET=GOCSPX-...
-   WEATHER_LAT=21.03          # tuỳ chọn, làm tròn 2 chữ số là đủ
+   WEATHER_LAT=21.03          # tuỳ chọn, chỉ cho dự báo (làm tròn được); nhà là "đây là nhà" hoặc HOME_LAT / HOME_LON
    WEATHER_LON=105.85
    ```
 4. `npm run google-login`: trình duyệt mở trang Google, bạn đồng ý quyền xem và sửa sự kiện lịch (M14) và **chỉ đọc** Gmail. Token được lưu vào `google-token.json`
