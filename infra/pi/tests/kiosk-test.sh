@@ -24,7 +24,7 @@ write_if_changed() {
   return 1
 }
 # read by the eval'd step_kiosk
-export MINI=0 KIOSK_URL=http://localhost:8080/ KIOSK_USER=pi
+export MINI=0 KIOSK_URL=http://localhost:8080/ KIOSK_USER=pi KIOSK_UNIT=/etc/systemd/system/vega-kiosk.service
 PATH="$W/bin:$PATH"
 
 fail() {
@@ -47,5 +47,24 @@ rm -f "$W/ran"
 out="$(MINI=1 step_kiosk)"
 ! grep -q 'restart vega-kiosk' "$W/ran" || fail "the mini-screen kiosk was restarted before the reboot"
 grep -q 'sudo reboot' <<<"$out" || fail "no reboot hint with --mini-screen"
+
+
+# finding 73: a plain re-run keeps a mini-screen kiosk on the mini screen; --hdmi switches back
+eval "$(sed -n '/^keep_screen() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
+KIOSK_UNIT="$W/vega-kiosk.service"
+echo 'ExecStart=/usr/local/bin/vega-kiosk-mini /usr/bin/chromium' >"$KIOSK_UNIT"
+MINI=0 HDMI=0
+keep_screen >/dev/null
+[ "$MINI" = 1 ] || fail "a plain re-run turned the mini-screen kiosk back into the HDMI one"
+MINI=0 HDMI=1
+keep_screen >/dev/null
+[ "$MINI" = 0 ] || fail "--hdmi did not switch back"
+echo 'ExecStart=/usr/bin/cage -s -- /usr/bin/chromium' >"$KIOSK_UNIT"
+MINI=0 HDMI=0
+keep_screen >/dev/null
+[ "$MINI" = 0 ] || fail "an HDMI kiosk was moved to the mini screen"
+rm -f "$KIOSK_UNIT"
+keep_screen >/dev/null
+[ "$MINI" = 0 ] || fail "a first install was put on the mini screen"
 
 echo "kiosk-test: ok"

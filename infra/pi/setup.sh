@@ -4,6 +4,7 @@
 #   sudo ./infra/pi/setup.sh               # Docker, zram, secrets, stack, Chromium kiosk
 #   sudo ./infra/pi/setup.sh --no-kiosk    # everything except the kiosk
 #   sudo ./infra/pi/setup.sh --mini-screen # kiosk on the 2.8" SPI screen with the rotary knob (docs/mini-screen.md)
+#   sudo ./infra/pi/setup.sh --hdmi        # back from the mini screen to HDMI (a plain re-run keeps the screen in use)
 #   ./infra/pi/setup.sh --dry-run          # print what would be done, change nothing
 #   sudo ./infra/pi/setup.sh --restore vega-YYYYMMDD-HHMMSS.tar.gz.age   # rebuild from a backup (M8, docs/pi-setup.md)
 #
@@ -13,6 +14,7 @@ set -euo pipefail
 DRY=0
 KIOSK=1
 MINI=0
+HDMI=0
 RESTORE=""
 want_restore=0
 for arg in "$@"; do
@@ -25,9 +27,10 @@ for arg in "$@"; do
     --dry-run) DRY=1 ;;
     --no-kiosk) KIOSK=0 ;;
     --mini-screen) MINI=1 ;;
+    --hdmi) HDMI=1 ;;
     --restore) want_restore=1 ;;
     -h | --help)
-      sed -n '2,10p' "$0"
+      sed -n '2,11p' "$0"
       exit 0
       ;;
     *)
@@ -41,6 +44,21 @@ if [ "$want_restore" = 1 ] || { [ -n "$RESTORE" ] && [ ! -f "$RESTORE" ]; }; the
   exit 2
 fi
 if [ -n "$RESTORE" ]; then RESTORE="$(cd "$(dirname "$RESTORE")" && pwd)/$(basename "$RESTORE")"; fi
+
+if [ "$MINI" = 1 ] && [ "$HDMI" = 1 ]; then
+  echo "--mini-screen and --hdmi: pick one" >&2
+  exit 2
+fi
+KIOSK_UNIT=/etc/systemd/system/vega-kiosk.service
+# The plain re-run the docs ask for after `git pull` keeps the screen the kiosk already drives (finding 73): without this
+# it would put the full dashboard on the 320x240 SPI panel and restart into it. --hdmi switches back on purpose.
+keep_screen() {
+  if [ "$MINI" = 0 ] && [ "$HDMI" = 0 ] && grep -qs vega-kiosk-mini "$KIOSK_UNIT"; then
+    MINI=1
+    echo "   the kiosk is on the mini screen: keeping it (--hdmi to switch back to HDMI)"
+  fi
+}
+keep_screen
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="$HERE/.env"
@@ -466,6 +484,10 @@ step_stack() {
   run "${COMPOSE[@]}" up -d --build
   # mosquitto reads passwd and acl only when it starts: new users (M8: health, phone; M10: watch; agent; M2: zigbee; P3.3: ble; 0034: ops) need a restart
   run "${COMPOSE[@]}" restart mosquitto
+  # each rebuild leaves the replaced image untagged, and build cache grows: the SD card fills over months (finding 75).
+  # Only untagged images and cache older than a week, so the next build stays fast and nothing in use goes.
+  run docker image prune -f >/dev/null || true
+  run docker builder prune -f --filter until=168h >/dev/null || true
 }
 
 step_kiosk() {
@@ -480,7 +502,7 @@ step_kiosk() {
   local start="/usr/bin/cage -s -- $browser"
   # the SPI screen: software drawing at 320x240, on that panel only (mini-screen/kiosk-mini.sh)
   if [ "$MINI" = 1 ]; then start="/usr/local/bin/vega-kiosk-mini $browser --disable-gpu --force-device-scale-factor=1"; fi
-  if write_if_changed /etc/systemd/system/vega-kiosk.service 0644 <<UNIT; then
+  if write_if_changed "$KIOSK_UNIT" 0644 <<UNIT; then
 # managed by VEGA infra/pi/setup.sh
 [Unit]
 Description=VEGA kiosk (Chromium in a Wayland kiosk compositor)

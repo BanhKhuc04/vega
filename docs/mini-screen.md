@@ -67,5 +67,6 @@ Lệnh này thêm vào hệ thống:
 | Xoay ngược chiều | Đổi chỗ hai dây A và B, hoặc đặt `Environment=VEGA_KNOB_PINS=27,17,22` trong `vega-knob.service` |
 | Xoay không ăn | `journalctl -u vega-knob -n 20`; thử `sudo evtest` và chọn thiết bị `vega-knob` |
 
-Muốn quay lại màn HDMI: `sudo ./infra/pi/setup.sh` (không có `--mini-screen`) sẽ viết lại kiosk về trang chính, rồi xoá
+Chạy lại `sudo ./infra/pi/setup.sh` sau `git pull` (không cờ) vẫn giữ kiosk trên màn nhỏ. Muốn quay lại màn HDMI:
+`sudo ./infra/pi/setup.sh --hdmi` sẽ viết lại kiosk về trang chính, rồi xoá
 dòng `dtoverlay=vega-ili9341` trong `config.txt` và `sudo systemctl disable --now vega-knob`.
