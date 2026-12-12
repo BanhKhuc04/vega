@@ -245,7 +245,8 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
   if (pieces.length === 0 || negated(text)) return null;
 
   const verb = (s: string) => {
-    const t = without(s, ['bat dau', ...ALL]); // "bắt đầu" is not "bật", "tất cả" is not "tắt"
+    // "bắt đầu" is not "bật", "tất cả" is not "tắt", and "làm ơn" folds to "lam on": not the English "on"
+    const t = without(s, ['bat dau', ...FILLER_PHRASES, ...ALL]);
     return { on: ON.some((p) => has(t, p)), off: OFF.some((p) => has(t, p)) };
   };
   const acts = (p: (typeof pieces)[number]) => !['none', 'list', 'temp', 'humidity', 'co2'].includes(p.intent) && p.score >= ACT_SCORE;
