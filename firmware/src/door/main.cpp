@@ -52,16 +52,21 @@ static Button enrolBtn(PIN_ENROL);
 // The exit button has its own task (finding 76, decision 0025 E8): loop() can sit up to 3 s in an MQTT connect while the
 // broker is down, and a 100-300 ms press there was never seen. This task samples every 10 ms, needs 3 LOW samples in a row
 // (a spike on the button wire from the strike is not a press), powers the strike at once, and leaves the timer and the
-// event to service().
+// event to service(). Once per press: re-armed only after 5 HIGH samples in a row, so a contact that chatters is one press.
 static volatile bool exitPending = false;
 static void exitTask(void*) {
-  uint8_t low = 0;
+  uint8_t low = 0, high = 5;
   for (;;) {
-    low = digitalRead(PIN_EXIT) == LOW ? (low < 4 ? low + 1 : 4) : 0;
-    if (low == 3) {
-      // once per press: low goes on to 4 and stays there until the button is released
-      exitPending = true;
-      digitalWrite(PIN_LOCK, HIGH);
+    if (digitalRead(PIN_EXIT) == LOW) {
+      high = 0;
+      if (low < 3 && ++low == 3) {
+        exitPending = true;
+        digitalWrite(PIN_LOCK, HIGH);
+      }
+    } else if (low < 3) {
+      low = 0;  // not a press yet: idle spikes never add up
+    } else if (high < 5 && ++high == 5) {
+      low = 0;
     }
     vTaskDelay(pdMS_TO_TICKS(10));
   }
@@ -89,12 +94,12 @@ static void led(uint8_t mode, uint8_t color) { finger.LEDcontrol(mode, 100, colo
 static void service(uint32_t now) {
   static bool wasOpen = false, wasLockedOut = false, wasOnline = false;
   static uint32_t lastPub = 0;
-  const bool online = net.loop();
-  if (exitPending) {
+  if (exitPending) {  // before net.loop(), which can block: the timer starts with the press
     exitPending = false;
     door.unlock(now);
     net.event("\"event\":\"unlock\",\"by\":\"button\"");
   }
+  const bool online = net.loop();
   const bool open = door.tick(now);
   digitalWrite(PIN_LOCK, open || exitPending ? HIGH : LOW);  // a press that came in just now is not undone before it is counted
   if (open != wasOpen || door.lockedOut() != wasLockedOut || (online && !wasOnline) || now - lastPub >= 60000) dirty = true;
