@@ -130,6 +130,13 @@ describe('open and play (brief 0031)', () => {
   });
 });
 
+describe('plural "lights" (finding 64)', () => {
+  it.each([['lights off', false], ['turn off the lights', false], ['lights on', true], ['turn on the lights', true], ['turn the lamps off', false]] as const)('%s', (t, on) => {
+    const o = { defaultRoom: 'bedroom' };
+    expect(routeLocal(t, reg, o) ?? routeIntent(t, reg, o)).toEqual([{ name: 'set_device', args: { device: 'livingroom/light', on } }]);
+  });
+});
+
 describe('routeLocal: question and filler words around an action (finding 62)', () => {
   const door = () => {
     const r = simRegistry();
