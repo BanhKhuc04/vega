@@ -58,13 +58,22 @@ if grep -q ':old$' "$W/mosquitto/passwd"; then fail "a full run kept old lines";
 if grep -q s3cret "$W/argv"; then fail "a password on docker's command line: $(grep s3cret "$W/argv" | head -n1)"; fi
 if grep -q s3cret "$W/mosquitto/passwd"; then fail "a plain password in passwd"; fi
 
-# a ':' cuts a password short in -U's "user:password" lines: refused before anything is written
+# a ':' cuts a password short in -U's "user:password" lines, and compose's dotenv reads $, quotes and " #" differently
+# from mosquitto_passwd (finding 88): refused before anything is written
 cp "$W/mosquitto/passwd" "$W/before"
-sed -i 's/^MQTT_UI_PASS=.*/MQTT_UI_PASS=a:b/' "$W/.env"
-: >"$W/argv"
-if step_mosquitto_users >/dev/null 2>&1; then fail "a password with ':' was accepted"; fi
-cmp -s "$W/mosquitto/passwd" "$W/before" || fail "a refused run changed passwd"
-[ ! -e "$W/mosquitto/passwd.new" ] || fail "a refused run wrote passwd.new"
-[ ! -s "$W/argv" ] || fail "a refused run still ran docker"
+# shellcheck disable=SC2016 # the $ is the point: a literal dollar in the password
+for bad in 'a:b' 'ab$cdef12' '"quoted pass"' "'single'" 'x #y' 'with space' 'back\slash' 'semi;colon'; do
+  sed -i '/^MQTT_UI_PASS=/d' "$W/.env"
+  printf 'MQTT_UI_PASS=%s\n' "$bad" >>"$W/.env"
+  : >"$W/argv"
+  if step_mosquitto_users >/dev/null 2>&1; then fail "the password [$bad] was accepted"; fi
+  cmp -s "$W/mosquitto/passwd" "$W/before" || fail "a refused run changed passwd ([$bad])"
+  [ ! -e "$W/mosquitto/passwd.new" ] || fail "a refused run wrote passwd.new ([$bad])"
+  [ ! -s "$W/argv" ] || fail "a refused run still ran docker ([$bad])"
+done
+# every character the rule allows still goes through
+sed -i '/^MQTT_UI_PASS=/d' "$W/.env"
+printf 'MQTT_UI_PASS=%s\n' 'Az09._~+-' >>"$W/.env"
+step_mosquitto_users >/dev/null 2>&1 || fail "a password of letters, digits and . _ ~ + - was refused"
 
 echo "passwd-test: ok"

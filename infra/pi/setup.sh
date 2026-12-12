@@ -470,11 +470,13 @@ step_mosquitto_users() {
   # live file with only the first users, which locks the rest out at the next mosquitto start
   # the passwords go in through a 0600 file that mosquitto_passwd -U hashes in place, never on its command line (-b), which
   # ps shows to every local user (finding 73b); printf is a builtin, so they are on no command line here either
-  # -U reads "user:password" lines: a ':' in a password would cut it short, and the client could no longer sign in
+  # -U reads "user:password" lines: a ':' in a password would cut it short, and the client could no longer sign in. And
+  # docker compose reads the same .env with dotenv rules ($ interpolated, quotes removed, " #" a comment), as do the Pi 3's
+  # EnvironmentFiles and the healthcheck's -P options file (split on spaces): only characters every reader keeps (finding 88)
   for user in brain ui plant door ac health phone watch agent zigbee ble ops; do
     key="MQTT_$(printf '%s' "$user" | tr '[:lower:]' '[:upper:]')_PASS"
     case "$(env_get "$key")" in
-      "" | *:*) echo "   $key in .env must be set and must not contain ':'" >&2; return 1 ;;
+      "" | *[!A-Za-z0-9._~+-]*) echo "   $key in .env must be set, with only letters, digits and . _ ~ + - (no \$, quotes, spaces or ':')" >&2; return 1 ;;
     esac
   done
   trap 'rm -f "$pw.new"' INT TERM
