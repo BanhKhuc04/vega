@@ -585,9 +585,11 @@ export class Agent {
           turn--;
           continue;
         }
+        // a tool already ran (finding 69): say what, and never "try again", or a retry repeats it (a second reminder, the light back)
+        const done = lastTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${lastTexts.join(' · ')}.` : '';
         return offline
-          ? { answer: L(run.lang, 'Mất kết nối AI. Lệnh thiết bị vẫn chạy.', 'Offline: AI is unreachable. Device commands still work.'), path: 'offline', calls, llmCalls }
-          : { answer: L(run.lang, 'AI bị lỗi, thử lại sau nhé.', 'AI error, please try again later.'), path: 'error', calls, llmCalls };
+          ? { answer: clip(L(run.lang, 'Mất kết nối AI. Lệnh thiết bị vẫn chạy.', 'Offline: AI is unreachable. Device commands still work.') + done, 500), path: 'offline', calls, llmCalls }
+          : { answer: clip(done ? L(run.lang, 'AI bị lỗi giữa chừng.', 'AI error partway through.') + done : L(run.lang, 'AI bị lỗi, thử lại sau nhé.', 'AI error, please try again later.'), 500), path: 'error', calls, llmCalls };
       }
       llmCalls++;
       run.localAi = local;

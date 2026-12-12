@@ -81,6 +81,22 @@ describe('Agent · LLM path (mock)', () => {
     expect(l).toMatchObject({ path: 'local', answer: 'Living room light on' });
   });
 
+  it('the AI fails after a tool ran (finding 69): the answer says what was done, and no "try again"', async () => {
+    for (const kind of ['offline', 'error'] as const) {
+      const s = script([{ name: 'set_device', args: { device: 'livingroom/light', on: true } }]);
+      let n = 0;
+      const flaky: ChatFn = async (p, req, o) => {
+        if (++n === 2) throw new LlmUnavailable(kind, 'p: timeout');
+        return s(p, req, o);
+      };
+      const t = makeAgent({ chat: flaky });
+      const out = await t.agent.handle(owner('viết giúp mình một bài thơ ngắn', `O-${kind}`));
+      expect(t.sets).toHaveLength(1);
+      expect(out.answer, kind).toMatch(/Đã làm: Living room light on\.$/);
+      expect(out.answer, kind).not.toMatch(/thử lại/);
+    }
+  });
+
   it('without an AI provider only local commands work, and it says so', async () => {
     const t = makeAgent({ env: { LLM_ROUTER: 'none' } });
     expect(await t.agent.handle(owner('kể chuyện cười'))).toMatchObject({ path: 'no_llm', llmCalls: 0 });
