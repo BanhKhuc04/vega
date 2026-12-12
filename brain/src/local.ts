@@ -18,7 +18,7 @@ import type { SceneName, ToolCall } from './tools';
 /** The built-in scenes and the folded phrases that run them (scenes.ts keeps the owner's scenes off these). */
 export const SCENES: [SceneName, string[]][] = [
   ['sleep', ['di ngu', 'ngu thoi', 'chuc ngu ngon', 'che do ngu', 'good night', 'goodnight', 'bedtime', 'go to sleep', 'sleep mode', 'sleep']],
-  ['focus', ['che do tap trung', 'tap trung', 'focus mode', 'focus', 'pomodoro', 'deep work']],
+  ['focus', ['che do tap trung', 'che do lam viec', 'che do hoc', 'bat dau lam viec', 'bat dau hoc', 'tap trung', 'focus mode', 'focus', 'pomodoro', 'deep work']],
 ];
 const CI: [('ci_explain' | 'ci_status' | 'system_status'), string[]][] = [
   ['ci_explain', ['tai sao build loi', 'vi sao build loi', 'sao build loi', 'tai sao ci fail', 'vi sao ci fail', 'tai sao fail', 'vi sao fail', 'sao lai fail', 'sao fail', 'giai thich loi build', 'giai thich loi', 'why did the build fail', 'why did ci fail', 'why did it fail', 'explain the error', 'explain the failure']],
@@ -159,8 +159,14 @@ const STRICT = new Set(['unlock_door', 'set_home']);
 const POLITE = new Set('vega vegas oi hey hi ok please pls giup gium dum cho minh toi em anh nhe nha ne voi di thoi luon ngay now ra a ah xin hay'.split(' '));
 /** The verb that may lead a scene (finding 62b); "tắt chế độ ngủ" stays the LLM's. */
 const SCENE_START = ['turn on', 'bat', 'mo', 'vao', 'start'];
-/** "chế độ ngủ là gì", "mấy giờ đi ngủ", "what is focus": a question about a scene or an action, never an order to run it. */
-const QUESTION = / (?:la gi|what is|what s|whats|may gio|khi nao|bao gio|when) /;
+/**
+ * "chế độ ngủ là gì", "pomodoro để làm gì", "tắt đèn là gì", "mấy giờ đi ngủ", "what does focus do": a question about a
+ * scene or an action, never an order to run it (findings 62, 72). Both routers check it on clauses that would act;
+ * sensor reads keep "là", "có", "gì" as fillers ("nhiệt độ là bao nhiêu").
+ */
+export const QUESTION = / (?:la gi|la cai gi|nghia la gi|de lam gi|lam gi|co gi|the nao|ra sao|hoat dong|what is|what does|what s|whats|may gio|khi nao|bao gio|when) /;
+/** "dạ tắt đèn giúp em", "vâng, bật đèn": a polite opener, written with its marks ("dạ" folds to "da", which is also "đã"). */
+export const dropOpener = (text: string) => text.normalize('NFC').replace(/^\s*(?:dạ|vâng)(?=[\s,.!]|$)[\s,.!]*/iu, '');
 const INFO_TAIL = ['moi khong', 'chua doc', 'khong', 'moi', 'nao', 'ra sao', 'sao', 'for me', 'my', 'any', 'do i have', 'have', 'i'];
 
 const METRICS: [Metric, string[]][] = [
@@ -312,7 +318,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
   const appKeys = [...APP_PHRASES.keys()].sort(byLength);
   const siteKeys = [...SITE_PHRASES.keys()].sort(byLength);
 
-  const clauses = text
+  const clauses = dropOpener(text)
     .split(/[,;.!?\n]+/)
     .flatMap((part) => fold(part).split(SPLIT))
     .map((c) => c.trim())
@@ -504,7 +510,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
     if (c.rest().length > 0) return null;
     const mine = calls.slice(start).map((x) => x.name);
     if (mine.some((n) => STRICT.has(n)) && !c.words().every((w) => POLITE.has(w))) return null;
-    if (mine.some((n) => n === 'run_scene' || STRICT.has(n)) && QUESTION.test(` ${raw} `)) return null;
+    if (mine.some((n) => n === 'run_scene' || n === 'set_device' || STRICT.has(n)) && QUESTION.test(` ${raw} `)) return null;
     if (!understood) continue; // only filler ("Vegas ơi,")
   }
   if (noAc) calls.push({ name: 'ac_status', args: {} });

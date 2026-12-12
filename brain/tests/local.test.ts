@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { routeIntent } from '../src/intent';
 import { routeLocal } from '../src/local';
 import { fold, clip } from '../src/text';
 import { simRegistry } from '../bench/registry';
@@ -151,6 +152,16 @@ describe('routeLocal: question and filler words around an action (finding 62)', 
       expect(names(t!), t).toEqual([n]);
     }
     expect(names('tắt chế độ ngủ')).toEqual([]);
+  });
+  it('61b, 72: a leading "dạ"/"vâng" is polite; "là gì", "để làm gì", "có gì" next to an action is a question', () => {
+    const both = (t: string) => (routeLocal(t, door(), { defaultRoom: 'bedroom' }) ?? routeIntent(t, door(), { defaultRoom: 'bedroom' }) ?? []).map((c) => c.name);
+    for (const t of ['dạ tắt đèn giúp em', 'Dạ, cho đèn sáng lên', 'vâng bật đèn', 'chế độ làm việc', 'chế độ học', 'bắt đầu học', 'bắt đầu làm việc', 'i need to focus']) {
+      expect(both(t), t).not.toEqual([]);
+    }
+    for (const t of ['chế độ ngủ là gì', 'chế độ ngủ nghĩa là gì', 'chế độ ngủ để làm gì', 'chế độ ngủ làm gì', 'chế độ ngủ hoạt động thế nào', 'chế độ ngủ có gì', 'pomodoro là gì', 'pomodoro là cái gì', 'chế độ tập trung là gì', 'focus mode là gì', 'tắt đèn là gì', 'what does focus mode do', 'đã tắt đèn rồi']) {
+      expect(both(t), t).toEqual([]);
+    }
+    expect(names('nhiệt độ là bao nhiêu')).toEqual(['get_sensor']); // reads keep "là" as a filler
     expect(names('bật chế độ ngủ là gì')).toEqual([]);
   });
 });
