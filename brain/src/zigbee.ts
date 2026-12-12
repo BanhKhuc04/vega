@@ -100,6 +100,11 @@ export class Zigbee {
   private readonly byName: Map<string, ZigbeeDevice>;
   private readonly byKey: Map<string, ZigbeeDevice>;
   private readonly online = new Map<string, boolean>();
+  /** The bridge's last word (bridge/state): false after its Last Will, null before it said anything. */
+  private bridge: boolean | null = null;
+  /** Devices whose "online" came while the bridge was offline: on the brain's own reconnect a retained device topic can
+   * arrive before the retained bridge/state=online, and a sleepy sensor would stay offline for hours (review of #183). */
+  private readonly held = new Set<ZigbeeDevice>();
   private readonly unknown = new Set<string>();
   /** Keys of the last run no longer in devices.yaml (renamed, moved or removed). */
   private readonly gone: Set<string>;
@@ -141,7 +146,13 @@ export class Zigbee {
     const rest = topic.slice(PREFIX.length);
     if (rest === 'bridge/state') {
       // the bridge's Last Will: the Pi 3 or Zigbee2MQTT is gone, so is every Zigbee device
-      if (stateOf(payload) === 'offline') for (const x of this.byName.values()) this.setOnline(x, false);
+      const st = stateOf(payload);
+      if (st) this.bridge = st === 'online';
+      if (st === 'offline') for (const x of this.byName.values()) this.setOnline(x, false);
+      if (st === 'online') {
+        for (const x of this.held) this.setOnline(x, true);
+        this.held.clear();
+      }
       return;
     }
     const avail = rest.endsWith('/availability');
@@ -199,6 +210,13 @@ export class Zigbee {
   }
 
   private setOnline(x: ZigbeeDevice, online: boolean): void {
+    // finding 80: a device's "online" stays retained after the bridge died; delivered after the Will (a subscribe, a
+    // reconnect) it must not bring the device back while the bridge is gone
+    if (online && this.bridge === false) {
+      this.held.add(x);
+      return;
+    }
+    if (!online) this.held.delete(x);
     if (this.online.get(x.name) === online) return;
     this.online.set(x.name, online);
     this.d.publish(deviceTopic(x.room, x.id, 'availability'), online ? 'online' : 'offline', true);
