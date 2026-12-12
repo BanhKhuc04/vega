@@ -1,14 +1,60 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { Store, dayOf } from '../src/store';
+import { Store, corruptCopies, dayOf } from '../src/store';
 import { makeAgent } from './harness';
 
 const owner = (text: string, id: string) => ({ id, text, origin: 'owner' as const });
 
 describe('Store', () => {
+  it('an event item that expires on its own (44b): its words leave the command log and the audit, as with "quên"', () => {
+    const s = new Store(':memory:');
+    const item = (text: string, expires: number | null, pinned = false) => s.addMemory({ kind: 'event', level: 'normal', text, name: null, alias: null, pinned, created: 1, expires });
+    const old = item('họp với Lan thứ sáu', 100);
+    const kept = item('đi khám răng thứ hai', 100, true); // pinned: never expires
+    const log = (id: string, text: string, tools: string[]) => s.logCommand({ id, ts: 50, text, origin: 'owner', path: 'local', answer: '', tools, llmCalls: 0 });
+    log('UI-1', 'nhớ là họp với Lan thứ sáu', ['remember']);
+    log('UI-2', 'bật đèn', ['set_device']);
+    s.audit(60, 'memory.edit', `#${old.id}`, 'họp với Lan thứ năm', 'họp với Lan thứ sáu');
+    s.logMemorySent(70, 'UI-3', 'openai', [old.id]);
+    expect(s.memories(99).map((m) => m.id)).toEqual([old.id, kept.id]);
+    expect(s.memories(101).map((m) => m.id)).toEqual([kept.id]);
+    expect(s.lastCommands(10).map((c) => c.id)).toEqual(['UI-2']);
+    expect(s.auditLog().map((a) => [a.target, a.before, a.after])).toEqual([[`#${old.id}`, null, null]]);
+    expect(s.memorySent().has(old.id)).toBe(false);
+    s.close();
+  });
+
+  it('a corrupt brain.db at start (finding 53): moved aside with its WAL, the brain starts on an empty one', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vega-brain-'));
+    const path = join(dir, 'brain.db');
+    const junk = Buffer.alloc(8192, 0x41); // an SD card that lost a sector
+    writeFileSync(path, junk);
+    writeFileSync(`${path}-wal`, 'wal');
+    const s = new Store(path, () => Date.parse('2026-12-12T02:15:30Z'));
+    const to = join(dir, 'brain.db.corrupt-20261212T021530');
+    expect(s.corruptMovedTo).toBe(to);
+    expect(readFileSync(to)).toEqual(junk);
+    expect(readFileSync(`${to}-wal`, 'utf8')).toBe('wal');
+    s.logAlert(1, 'low', 'works', true);
+    expect(s.alerts().map((a) => a.label)).toEqual(['works']);
+    s.close();
+    // a good database is left alone
+    const again = new Store(path);
+    expect(again.corruptMovedTo).toBeNull();
+    // main.ts opens a Store first, so the service's Store finds the db fine: the copy on disk is what health reads
+    expect(corruptCopies(path)).toEqual([to]);
+    expect(corruptCopies(':memory:')).toEqual([]);
+    expect(again.alerts().map((a) => a.label)).toEqual(['works']);
+    again.close();
+    // any other error at open is not a corrupt file: nothing is moved, the brain still stops
+    expect(() => new Store(dir)).toThrow();
+    expect(existsSync(dir)).toBe(true);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it('Telegram alerts (brief 0035 T6): newest first, older than 30 days dropped', () => {
     const s = new Store(':memory:');
     const day = 86_400_000;

@@ -66,6 +66,13 @@ step_restore_db >/dev/null
 kept=("$W"/data/brain.db.before-restore-*[0-9])
 [ "${#kept[@]}" = 2 ] || fail "a later run overwrote an earlier kept copy: $(ls "$W/data")"
 
+# 4. a corrupt db the brain moved aside (finding 53) is kept like the others, so its health problem and the held backups end
+touch "$W/data/brain.db.corrupt-20261212T021530" "$W/data/brain.db.corrupt-20261212T021530-wal"
+sleep 1.1
+step_restore_db >/dev/null
+if ls "$W"/data/brain.db.corrupt-* >/dev/null 2>&1; then fail "a restore left brain.db.corrupt-*: $(ls "$W/data")"; fi
+ls "$W"/data/brain.db.before-restore-*-corrupt-20261212T021530-wal >/dev/null 2>&1 || fail "the corrupt copy was not kept with its -wal: $(ls "$W/data")"
+
 # 3. a move that fails stops before the copy: the live db stays as it was
 printf '#!/bin/sh\nexit 1\n' >"$W/bin/mv"
 chmod +x "$W/bin/mv"

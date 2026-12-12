@@ -21,7 +21,14 @@ const ABS = new RegExp(
   String.raw`(?:^|\s)((?:vào\s+|vao\s+)?(?:lúc|luc)\s+|at\s+)?(\d{1,2})(?:\s*(:|h|g|giờ|gio)\s*(\d{2}|rưỡi|ruoi)?)?(?:\s*(?:phút|phut))?(?:\s*${PERIOD})?(?:\s+(mai|nay))?${END}`,
   'gi',
 );
-const DAY = new RegExp(String.raw`(?:^|\s)(ngày mai|ngay mai|tomorrow|hôm nay|hom nay|today|(?:${PERIOD.slice(1, -1)})\s+(?:mai|nay))${END}`, 'i');
+/** English parts of the day, as the Vietnamese period to24 understands (finding 55): "tomorrow night at 8" is 20:00. */
+const EN_PERIOD: Record<string, string> = { morning: 'sáng', afternoon: 'chiều', evening: 'tối', night: 'đêm', tonight: 'đêm' };
+const DAY = new RegExp(
+  String.raw`(?:^|\s)((?:tomorrow|this)\s+(?:morning|afternoon|evening|night)|tonight|ngày mai|ngay mai|tomorrow|hôm nay|hom nay|today|(?:${PERIOD.slice(1, -1)})\s+(?:mai|nay))${END}`,
+  'i',
+);
+/** A bare lowercase "mai" right after "nhắc tôi" and before a time ("nhắc tôi mai 6 giờ gọi mẹ", finding 56); elsewhere, or as "Mai", it may be a name or "hoa mai". */
+const LEAD_MAI = /^(mai)\s+(?=(?:(?:vào|vao)\s+)?(?:(?:lúc|luc)\s+)?\d)/;
 
 /** Day words this parser cannot place ("thứ hai", "ngày 25", "ngày kia", "7 giờ kém 15", "next week"): the LLM handles those. */
 const UNPLACED = new RegExp(
@@ -59,13 +66,13 @@ export function parseReminder(input: string, now: number, prefix = PREFIX, fallb
   let dayOffset = 0;
   let explicitDay = false;
   let period: string | null = null;
-  const dm = DAY.exec(rest.toLowerCase());
+  const dm = DAY.exec(rest.toLowerCase()) ?? LEAD_MAI.exec(rest);
   if (dm) {
     const w = dm[1]!;
     if (/mai|tomorrow/.test(w)) dayOffset = 1;
     explicitDay = true;
-    const p = w.split(/\s+/)[0]!;
-    if (!/ngày|ngay|hôm|hom|tomorrow|today/.test(p)) period = p;
+    const pod = w.split(/\s+/).find((x) => x in EN_PERIOD || new RegExp(`^${PERIOD}$`).test(x));
+    if (pod) period = EN_PERIOD[pod] ?? pod;
     cut(dm);
   }
   if (UNPLACED.test(rest)) return null;
@@ -93,8 +100,8 @@ export function parseReminder(input: string, now: number, prefix = PREFIX, fallb
       }
       const day = new Date(now);
       day.setDate(day.getDate() + dayOffset);
-      // "lúc 3" at 14:00 means 15:00: without a period, try the afternoon hour too
-      const hoursToTry = p || h >= 12 ? [h] : [h, h + 12];
+      // "lúc 3" at 14:00 means 15:00: without a period, try the afternoon hour too; an alarm without one is the morning
+      const hoursToTry = p || h >= 12 || morning ? [h] : [h, h + 12];
       const on = (d: Date, hr: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), hr, min).getTime();
       at = hoursToTry.map((hr) => on(day, hr)).find((t) => t > now) ?? null;
       if (at === null && !explicitDay) {

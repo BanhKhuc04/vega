@@ -196,6 +196,21 @@ describe('routeIntent: never switches what was not asked', () => {
     expect(route('chuẩn bị đi ngủ thôi')).toEqual([{ name: 'run_scene', args: { name: 'sleep' } }]);
   });
 
+  it('a scene needs its own word (finding 59): modes, leaving, meals, greetings and "X mode" go to the LLM', () => {
+    for (const t of [
+      // r9: the AC's modes and other "chế độ …", leaving for work, other "… mode"
+      'chế độ khô', 'chế độ mát', 'chế độ sưởi', 'chế độ xem phim', 'chế độ khách', 'chế độ tiết kiệm', 'tôi đi làm đây', 'movie mode', 'fan mode',
+      // r10: greetings, meals, going out, "bắt đầu X", too-wide study and work words
+      'good morning', 'dậy thôi', 'chúc ngon miệng', 'time for dinner', 'tôi đi ăn đây', 'tôi đi tắm đây', 'tôi đi chơi đây', 'i am going out', 'i am going to work',
+      'chế độ máy bay', 'chế độ ban đêm', 'bắt đầu ăn', 'bắt đầu nấu cơm', 'bắt đầu chơi game', 'start cooking', 'i need to eat', 'làm việc nhà', 'đi học', 'game mode', 'study abroad',
+    ]) {
+      expect(route(t), t).toBeNull();
+    }
+    const scene = (name: string) => [{ name: 'run_scene', args: { name } }];
+    for (const t of ['chế độ ngủ', 'tôi đi ngủ đây', 'chúc ngủ ngon', 'good night', 'time for bed', 'sleep mode on']) expect(route(t), t).toEqual(scene('sleep'));
+    for (const t of ['focus mode', 'vào chế độ tập trung', 'mở pomodoro', 'let me concentrate', 'deep work time', 'start focusing']) expect(route(t), t).toEqual(scene('focus'));
+  });
+
   it('what already happened, a fault or a who/how question is never acted on (finding 61)', () => {
     for (const t of [
       'tôi vừa bật đèn', 'ai tắt đèn vậy', 'đèn tự tắt', 'đèn vừa tắt', 'I turned off the light', 'the light turned off by itself', 'the light keeps turning on',
@@ -212,6 +227,24 @@ describe('routeIntent: never switches what was not asked', () => {
 
   it('"don\'t" with either apostrophe is a negation', () => {
     for (const t of ["don't turn on the light", 'don’t turn on the light', "please don't switch off the plug in the kitchen"]) expect(route(t)).toBeNull();
+  });
+
+  it('later, not now (finding 57): the time is the LLM\'s or the reminder\'s, never a switch now', () => {
+    for (const t of ['bật đèn tối nay', 'bat den toi nay', 'bật đèn tí nữa', 'tắt đèn lát nữa', 'turn off the light later', 'turn on the light soon', 'turn off the light in a bit', 'turn the lamp on this evening', 'tập trung chiều nay', 'đi ngủ đêm nay']) {
+      expect(route(t), t).toBeNull();
+    }
+    expect(route('good night')).toEqual([{ name: 'run_scene', args: { name: 'sleep' } }]);
+    expect(route('cho đèn sáng lên')).toEqual([light(true)]);
+  });
+
+  it('another thing named "đèn …", or a room this home lacks, is not the device (finding 58)', () => {
+    // "bật đèn phòng làm việc" ran Focus, not a light: the scene words of finding 59 stop it
+    for (const t of ['bật đèn bếp', 'bật đèn trong bếp', 'tắt đèn nhà tắm', 'turn on the bathroom light', 'turn on the garage light', 'tắt đèn pin', 'bật đèn xe', 'tắt đèn đường', 'mở đèn flash']) {
+      expect(route(t), t).toBeNull();
+    }
+    // the kitchen is "Kitchen" in its meta: "bếp" still finds it, for the device that is there
+    expect(route('tắt giùm cái ổ cắm trong bếp nha')).toEqual([plug(false)]);
+    expect(route('làm ơn mở đèn phòng khách lên giùm')).toEqual([light(true)]);
   });
 
   it('"nó" is the device just talked about', () => {
