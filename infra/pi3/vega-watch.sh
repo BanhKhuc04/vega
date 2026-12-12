@@ -89,6 +89,8 @@ fi
 fails="$(cat "$STATE_DIR/fails" 2>/dev/null || echo 0)"
 back_at="$(cat "$STATE_DIR/back_at" 2>/dev/null || echo 0)"
 [[ "$back_at" =~ ^[0-9]+$ ]] || back_at=0
+# a clock behind the "back" push (Pi 3 rebooted on fake-hwclock, NTP not synced yet) must not hold a real outage
+[ "$NOW" -ge "$back_at" ] || back_at=0
 if [ "$ok" = 1 ]; then
   if [ -f "$STATE_DIR/alerted" ] && push true $'✅ VEGAS: Pi 4 đã trở lại\nPi 4 gửi báo cáo sức khoẻ bình thường trở lại.'; then
     rm -f "$STATE_DIR/alerted"
