@@ -458,7 +458,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
 
     for (const [name, phrases] of SCENES) {
       // "bắt đầu làm việc nhà" is the housework: "nhà" folds to the particle "nha" (marks kept here, unlike "nhà"/"nha")
-      if (name === 'focus' && /việc nhà/iu.test(text)) continue;
+      if (name === 'focus' && /việc nhà/iu.test(text.normalize('NFC'))) continue;
       if (c.take(phrases)) {
         c.take(SCENE_START); // "bật chế độ ngủ", "vào chế độ tập trung": starting it is what a scene does
         // "tập trung 45 phút", "focus for 1 hour"
