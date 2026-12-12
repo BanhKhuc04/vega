@@ -110,6 +110,7 @@ describe('parts of the day and a leading "mai" (findings 54-56)', () => {
     ['nhac toi mai 8h di kham benh', on(13, 8), 'di kham benh'],
     ['nhắc tôi mai lúc 7 giờ đi chợ', on(13, 7), 'đi chợ'],
     ['nhắc tôi 6 giờ tối mua hoa mai', on(12, 18), 'mua hoa mai'], // "mai" after the time is a word of the text
+    ['nhắc tôi Mai 6 giờ đến', on(12, 18), 'Mai đến'], // capitalised: a person called Mai
   ])('56: "%s"', (text, want, what) => {
     expect(parseReminder(text, SAT)).toEqual({ at: want, text: what });
   });

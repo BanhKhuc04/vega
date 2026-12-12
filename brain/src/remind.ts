@@ -27,8 +27,8 @@ const DAY = new RegExp(
   String.raw`(?:^|\s)((?:tomorrow|this)\s+(?:morning|afternoon|evening|night)|tonight|ngày mai|ngay mai|tomorrow|hôm nay|hom nay|today|(?:${PERIOD.slice(1, -1)})\s+(?:mai|nay))${END}`,
   'i',
 );
-/** A bare "mai" right after "nhắc tôi" and before a time ("nhắc tôi mai 6 giờ gọi mẹ", finding 56); elsewhere it may be a name or "hoa mai". */
-const LEAD_MAI = /^(mai)\s+(?=(?:(?:vào|vao)\s+)?(?:(?:lúc|luc)\s+)?\d)/i;
+/** A bare lowercase "mai" right after "nhắc tôi" and before a time ("nhắc tôi mai 6 giờ gọi mẹ", finding 56); elsewhere, or as "Mai", it may be a name or "hoa mai". */
+const LEAD_MAI = /^(mai)\s+(?=(?:(?:vào|vao)\s+)?(?:(?:lúc|luc)\s+)?\d)/;
 
 /** Day words this parser cannot place ("thứ hai", "ngày 25", "ngày kia", "7 giờ kém 15", "next week"): the LLM handles those. */
 const UNPLACED = new RegExp(
@@ -66,7 +66,7 @@ export function parseReminder(input: string, now: number, prefix = PREFIX, fallb
   let dayOffset = 0;
   let explicitDay = false;
   let period: string | null = null;
-  const dm = DAY.exec(rest.toLowerCase()) ?? LEAD_MAI.exec(rest.toLowerCase());
+  const dm = DAY.exec(rest.toLowerCase()) ?? LEAD_MAI.exec(rest);
   if (dm) {
     const w = dm[1]!;
     if (/mai|tomorrow/.test(w)) dayOffset = 1;
