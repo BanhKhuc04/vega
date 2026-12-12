@@ -22,6 +22,14 @@ describe('Locator', () => {
     expect(Math.round(distanceM(HOME, { lat: 21.0375, lon: 105.8542 }))).toBe(1001);
   });
 
+  it('no home circle: one startup line says how to set it; none once there is one (review of #172)', () => {
+    expect(locator(new Store(':memory:'), null).logs).toEqual([expect.stringMatching(/^\[locate\] no home circle: say "đây là nhà" at home .* region named Nhà \/ Home$/)]);
+    expect(locator().logs).toEqual([]);
+    const saved = new Store(':memory:');
+    saved.saveHome(21.0285, 105.8542);
+    expect(locator(saved, null).logs).toEqual([]);
+  });
+
   it('the weather coordinates are never home (finding 65): rounded, they put a house at home ~745 m outside its circle', () => {
     const cfg = loadConfig({ WEATHER_LAT: '21.03', WEATHER_LON: '105.85' }); // README's example, rounded to 2 decimals
     expect(cfg.home).toBeNull();
