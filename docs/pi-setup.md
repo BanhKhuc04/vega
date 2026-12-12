@@ -44,7 +44,9 @@ Các bước và nơi chỉnh:
 | HTTPS | `tailscale serve --bg http://127.0.0.1:8080`: trang có `https://<tên-máy>.<tailnet>.ts.net`, để trình duyệt cho dùng mic (M5). Cần bật **MagicDNS** và **HTTPS Certificates** trong trang quản trị Tailscale trước; thiếu thì script báo và đi tiếp |
 | Kiosk | `cage` + Chromium, unit `vega-kiosk.service`, mở `http://localhost:8080/?quality=css&player=1` (`player`: nhạc tự phát ở màn này, brief 0031) |
 
-Biến môi trường tùy chọn của script: `KIOSK_URL`, `KIOSK_USER` (mặc định user đang chạy `sudo`, hoặc `pi`).
+Biến môi trường tùy chọn của script: `KIOSK_URL`, `KIOSK_USER` (mặc định `vega-kiosk`, một user hệ thống riêng
+không có sudo, không thuộc nhóm docker, script tự tạo). Đừng đặt nó là tài khoản quản trị: trên Raspberry Pi OS user đầu tiên có
+sudo không cần mật khẩu, nên trình duyệt kiosk (tải YouTube, bản đồ) chạy bằng user đó chỉ cách quyền root một bước.
 `--no-kiosk` bỏ qua phần kiosk. `--mini-screen` thay màn HDMI bằng màn SPI 2.8" và nút xoay của hộp homeserver
 (trang `/mini`, nối dây và sửa lỗi: `docs/mini-screen.md`).
 

@@ -50,7 +50,9 @@ if [ "$MINI" = 1 ]; then
 else
   KIOSK_URL="${KIOSK_URL:-http://localhost:8080/?quality=css&player=1}" # player: music plays here by itself (brief 0031)
 fi
-KIOSK_USER="${KIOSK_USER:-${SUDO_USER:-pi}}"
+# the kiosk's Chromium loads third-party pages (YouTube embeds, map tiles): its own system user, no sudo, no docker group
+# (finding 74). Never the admin who ran sudo: on Raspberry Pi OS that user has passwordless sudo, one step from root.
+KIOSK_USER="${KIOSK_USER:-vega-kiosk}"
 
 say() { printf '\n==> %s\n' "$*"; }
 run() {
@@ -475,6 +477,13 @@ step_kiosk() {
     chromium='chromium-browser'
   fi
   run apt-get install -y --no-install-recommends cage "$chromium" seatd
+  # a re-run moves an existing kiosk to this user: the unit below changes, so it is reloaded and restarted
+  if ! id -u "$KIOSK_USER" >/dev/null 2>&1; then
+    run useradd --system --create-home --home-dir "/var/lib/$KIOSK_USER" --shell /usr/sbin/nologin "$KIOSK_USER"
+  fi
+  if id -nG "$KIOSK_USER" 2>/dev/null | grep -qwE 'sudo|docker|adm'; then
+    echo "   warning: KIOSK_USER=$KIOSK_USER is in sudo/docker/adm: the kiosk's browser could reach root. Unset KIOSK_USER for vega-kiosk."
+  fi
   run usermod -aG video,render,input,seat "$KIOSK_USER" || true
   local browser="/usr/bin/$chromium --kiosk --ozone-platform=wayland --noerrdialogs --disable-infobars --incognito --no-first-run --disable-session-crashed-bubble --overscroll-history-navigation=0 --autoplay-policy=no-user-gesture-required"
   local start="/usr/bin/cage -s -- $browser"

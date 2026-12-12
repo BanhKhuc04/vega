@@ -13,6 +13,15 @@ cat >"$W/bin/systemctl" <<EOF
 [ "\$1" = is-active ] && [ -f "$W/active" ]
 EOF
 printf '#!/usr/bin/env bash\n' >"$W/bin/apt-cache"
+# id -u <user> succeeds when $W/users/<user> exists; id -nG <user> prints its contents (the groups)
+cat >"$W/bin/id" <<FAKE
+#!/usr/bin/env bash
+[ -f "$W/users/\${2:-}" ] || exit 1
+[ "\$1" = -nG ] && cat "$W/users/\$2"
+exit 0
+FAKE
+mkdir -p "$W/users"
+echo pi >"$W/users/pi"
 chmod +x "$W/bin/"*
 
 # only the step under test, with the script's helpers replaced by recorders
@@ -47,5 +56,28 @@ rm -f "$W/ran"
 out="$(MINI=1 step_kiosk)"
 ! grep -q 'restart vega-kiosk' "$W/ran" || fail "the mini-screen kiosk was restarted before the reboot"
 grep -q 'sudo reboot' <<<"$out" || fail "no reboot hint with --mini-screen"
+
+# finding 74: by default the kiosk runs as its own system user, created on the first run, never the sudo user
+rm -f "$W/ran"
+(
+  unset KIOSK_USER
+  # shellcheck disable=SC2034 # read by the eval'd default line
+  SUDO_USER='admin'
+  eval "$(grep -E '^KIOSK_USER=' "$ROOT/infra/pi/setup.sh")"
+  [ "$KIOSK_USER" = vega-kiosk ] || fail "default KIOSK_USER is $KIOSK_USER"
+  step_kiosk >/dev/null
+)
+grep -qx 'useradd --system --create-home --home-dir /var/lib/vega-kiosk --shell /usr/sbin/nologin vega-kiosk' "$W/ran" || fail "vega-kiosk not created: $(cat "$W/ran")"
+grep -qx 'usermod -aG video,render,input,seat vega-kiosk' "$W/ran" || fail "vega-kiosk not given the screen groups"
+! grep -q 'docker\|sudo' "$W/ran" || fail "the kiosk user got docker or sudo"
+# a re-run: the user exists, so it is not created again
+echo vega-kiosk >"$W/users/vega-kiosk"
+rm -f "$W/ran"
+KIOSK_USER=vega-kiosk step_kiosk >/dev/null
+! grep -q useradd "$W/ran" || fail "vega-kiosk created twice"
+# an admin account set by hand: warned
+echo "admin adm sudo video" >"$W/users/admin"
+out="$(KIOSK_USER='admin' step_kiosk)"
+grep -q 'warning: KIOSK_USER=admin' <<<"$out" || fail "no warning for an admin KIOSK_USER"
 
 echo "kiosk-test: ok"
