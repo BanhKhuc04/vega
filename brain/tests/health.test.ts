@@ -79,6 +79,18 @@ describe('HealthWatch', () => {
     expect(h.alerts.map((a) => a.title).filter((t) => t.startsWith('backup'))).toEqual(['backup too old', 'backup failed']);
   });
 
+  it('a problem that changes title without clearing alerts again (finding 51b): backup too old, then failed', () => {
+    const h = watch();
+    h.w.onBackup(h.backup());
+    h.tick(37 * 60 * MIN);
+    h.w.check();
+    h.w.onBackup(h.backup(false, h.now() - 37 * 60 * MIN)); // still old, and now failed too
+    h.w.check();
+    h.w.check(); // the same problem: no repeat
+    expect(h.alerts.map((a) => a.title).filter((t) => t.startsWith('backup'))).toEqual(['backup too old', 'backup failed']);
+    expect(h.logs).toContain('[health] cleared: backup too old');
+  });
+
   it('all fine: no alert, a short /status line', () => {
     const h = watch();
     h.w.onHealth(h.services());
