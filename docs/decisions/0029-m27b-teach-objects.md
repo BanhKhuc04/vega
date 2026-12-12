@@ -138,7 +138,7 @@ camera thường thấy vật (bài học của T2). E2e `dashboard/e2e/m27b.spe
 | Việc | Lý do |
 |---|---|
 | Train lại YOLOX | Chủ dự án chọn cách so ảnh mẫu (0028 mục 7) |
-| Nhận diện khuôn mặt, nhận người | Như 0026 mục 6 và 0028 mục 5: dữ liệu nhạy cảm |
+| Nhận diện khuôn mặt, nhận người | Như 0026 mục 6 và 0028 mục 5: dữ liệu nhạy cảm. `matcher.learn()` không bao giờ lấy "Người" làm loại cha, không học cả khung hình từ ảnh có người, và `relabel()` không đổi tên khung "Người" (finding 90). Một ảnh cận mặt mà bộ dò không thấy gì thì chỉ bị chặn bởi bước kiểm ảnh dạy của model nhìn, khi đã cài `LLM_VISION` |
 | Camera tự chụp định kỳ để tìm đồ | `SIGHT_EVERY_S` giữ tắt (0028 mục 7). VEGAS chỉ nhớ vật thấy lúc camera đang chạy |
 | Phân biệt hai vật giống hệt nhau | Hai cái cốc cùng mẫu cho vector gần như nhau. Brief nói thẳng điều này, Console cũng ghi chú |
 
