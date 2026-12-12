@@ -396,6 +396,11 @@ export class Store {
     this.db.prepare('UPDATE reminders SET at = ?, done = 0 WHERE id = ?').run(at, id);
   }
 
+  /** Moves a reminder still waiting; false if it fired meanwhile (finding 67): re-arming it would fire it twice. */
+  moveReminder(id: number, at: number): boolean {
+    return this.db.prepare('UPDATE reminders SET at = ? WHERE id = ? AND done = 0').run(at, id).changes > 0;
+  }
+
   /** Cancels a pending reminder; false if there is none with that id. */
   cancelReminder(id: number): boolean {
     return Number(this.db.prepare('DELETE FROM reminders WHERE id = ? AND done = 0').run(id).changes) > 0;
@@ -441,6 +446,11 @@ export class Store {
     return { ...m, id: Number(r.lastInsertRowid) };
   }
 
+  /** The text of every private item, read only (the voice checks it before a cloud voice reads an answer, finding 71). */
+  privateMemoryTexts(): string[] {
+    return (this.db.prepare("SELECT text FROM memory WHERE level = 'private'").all() as { text: string }[]).map((r) => r.text);
+  }
+
   /** Every item, oldest first, after dropping what has expired. */
   memories(now: number): MemoryRow[] {
     // an event item that expires on its own goes the way a "quên" does: its words leave the command log and the audit too (44b)
@@ -466,15 +476,16 @@ export class Store {
     const row = this.db.prepare('SELECT text FROM memory WHERE id = ?').get(id) as { text: string } | undefined;
     // the memory commands that carried its words (the "nhớ là …" that made it, older read-backs) go with it; never another
     // command that merely shares a few words ("26 độ"): device commands feed the rule suggestions
-    // (44c) but not the "nhớ là …" of another item that holds these words ("họp" leaving keeps "nhớ là họp nhóm thứ hai");
+    // (44c) but not the "nhớ là …" of a more specific item that holds these words ("họp" leaving keeps "nhớ là họp nhóm
+    // thứ hai"); a shorter one inside them protects nothing ("sinh nhật mẹ 5/3" leaving takes its line though "mẹ" stays);
     // a read-back that lists both still goes: there the words are only in the answer
     if (row)
       this.db
         .prepare(
           `DELETE FROM commands WHERE (tools LIKE '%"remember%' OR tools LIKE '%"recall%' OR tools LIKE '%"memory_list%') AND (instr(text, ?) > 0 OR instr(answer, ?) > 0)
-             AND NOT EXISTS (SELECT 1 FROM memory m WHERE m.id <> ? AND instr(commands.text, m.text) > 0)`,
+             AND NOT EXISTS (SELECT 1 FROM memory m WHERE m.id <> ? AND instr(m.text, ?) > 0 AND instr(commands.text, m.text) > 0)`,
         )
-        .run(row.text, row.text, id);
+        .run(row.text, row.text, id, row.text);
     // an edit on the admin page audited its old and new wording: the row stays (who changed what, when), the words go
     this.db.prepare(`UPDATE admin_audit SET before = NULL, after = NULL WHERE action = 'memory.edit' AND target = ?`).run(`#${id}`);
     return this.db.prepare('DELETE FROM memory WHERE id = ?').run(id).changes > 0;

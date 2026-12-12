@@ -20,6 +20,27 @@ describe('Store', () => {
     log('UI-3', 'mình nhớ gì', 'họp · họp nhóm thứ hai', ['memory_list']);
     s.deleteMemory(short.id);
     expect(s.lastCommands(10).map((c) => c.id)).toEqual(['UI-2']);
+    // the reverse: forgetting the longer item takes its own line, though the shorter "họp" is in it (review of #174)
+    const s2 = new Store(':memory:');
+    const add = (text: string) => s2.addMemory({ kind: 'event', level: 'normal', text, name: null, alias: null, pinned: false, created: 1, expires: null });
+    add('họp');
+    const long = add('họp nhóm thứ hai');
+    s2.logCommand({ id: 'UI-1', ts: 50, text: 'nhớ là họp', origin: 'owner', path: 'llm', answer: 'Đã nhớ', tools: ['remember'], llmCalls: 1 });
+    s2.logCommand({ id: 'UI-2', ts: 50, text: 'nhớ là họp nhóm thứ hai', origin: 'owner', path: 'llm', answer: 'Đã nhớ', tools: ['remember'], llmCalls: 1 });
+    s2.deleteMemory(long.id);
+    expect(s2.lastCommands(10).map((c) => c.id)).toEqual(['UI-1']);
+    s2.close();
+    s.close();
+  });
+
+  it('moving a reminder that already fired does not re-arm it (finding 67)', () => {
+    const s = new Store(':memory:');
+    const r = s.addReminder(100, 'uống thuốc', 1);
+    expect(s.moveReminder(r.id, 500)).toBe(true);
+    expect(s.pendingReminders().map((x) => x.at)).toEqual([500]);
+    s.cancelReminder(r.id); // stands in for the reminder firing: done = 1
+    expect(s.moveReminder(r.id, 900)).toBe(false);
+    expect(s.pendingReminders()).toEqual([]);
     s.close();
   });
 

@@ -107,8 +107,12 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
 
 ## 8. Giọng nói (M5)
 
-- **Đọc to không rời Pi.** `vega-voice` (Piper) chạy offline, không có cổng trên máy chủ; chỉ nginx của `vega-ui` gọi được nó qua mạng
-  Docker. Log truy cập của `/voice/tts` bị tắt (ở nginx lẫn `vega-voice`), vì URL chứa câu VEGAS nói. Chữ tối đa 500 ký tự, `lang` chỉ
+- **Câu riêng tư được đọc to ngay trên Pi.** Từ brief 0030, câu thường được đọc bằng giọng đám mây của Microsoft: Azure khi có
+  `AZURE_SPEECH_KEY`, nếu không thì edge-tts trong `vega-voice`. Câu có mục ghi nhớ riêng tư (dấu 🔒 hoặc trích nguyên văn mục đó) hay
+  chủ đề nhạy cảm (sức khoẻ, tiền, địa chỉ, tôn giáo, chuyện tình cảm; danh sách `sensitive` trong `brain/src/privacy.ts`) chỉ được đọc
+  bằng Piper, chạy offline (`brain/src/tts.ts`, `&local=1` tới `vega-voice`; test trong `brain/tests/tts.test.ts`). Câu AI viết lại một
+  mục riêng tư mà không có từ nhạy cảm thì không bắt được. `vega-voice` không có cổng trên máy chủ; chỉ nginx của `vega-ui` gọi được
+  nó qua mạng Docker. Log truy cập của `/voice/tts` bị tắt (ở nginx lẫn `vega-voice`), vì URL chứa câu VEGAS nói. Chữ tối đa 500 ký tự, `lang` chỉ
   nhận `vi` hoặc `en`.
 - **Âm thanh lời bạn nói được gửi tới nhà cung cấp STT** (mặc định Groq), chỉ khi bạn giữ hoặc chạm nút mic. Không có chế độ nghe
   liên tục. Bộ não không lưu âm thanh; SQLite chỉ ghi số giây và số tiền của mỗi lần nghe (bảng `stt_usage`).
