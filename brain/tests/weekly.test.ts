@@ -48,4 +48,18 @@ describe('weekly report (M22)', () => {
     expect(sent[0]!.speech).toMatch(/^AI cost \$0\.42; 85% of commands needed no AI/);
     expect(levelOf(sent[0]!.scene)).toBe('low');
   });
+
+  it('a brain restarted after 20:00 on Sunday does not send it again; next Sunday it does (finding 103)', () => {
+    let t = SUNDAY_20 + 3_600_000;
+    const store = fakeWeek();
+    const sent: string[] = [];
+    const weekly = () => new Weekly({ store, notify: (_s, _l, speech) => sent.push(speech), log: () => {}, lang: 'en', now: () => t });
+    weekly().tick();
+    weekly().tick(); // three deploys that evening
+    weekly().tick();
+    expect(sent).toHaveLength(1);
+    t += 7 * 86_400_000;
+    weekly().tick();
+    expect(sent).toHaveLength(2);
+  });
 });
