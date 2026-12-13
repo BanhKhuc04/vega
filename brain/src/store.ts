@@ -129,11 +129,26 @@ export interface ConfigVersion {
   ts: number;
 }
 
+/** `PRAGMA quick_check`: null when "ok", else what it found (or the error it threw). Reads every page once. */
+function quickCheck(db: DatabaseSync): string | null {
+  try {
+    const rows = db.prepare('PRAGMA quick_check').all() as { quick_check: string }[];
+    return rows[0]?.quick_check === 'ok' ? null : rows.map((r) => r.quick_check).join('; ').slice(0, 200);
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
 /** Command log and LLM cost ledger in SQLite (`node:sqlite`, built into Node: no extra dependency). */
 export class Store {
   private readonly db: DatabaseSync;
   /** Where a corrupt database found at start was moved (finding 53); null when it opened fine. */
   readonly corruptMovedTo: string | null = null;
+  /**
+   * What `PRAGMA quick_check` found at start when it is not "ok" (finding 109): a broken page past the header opens fine and
+   * fails later, so it is not moved aside (most of it still reads, the backups are older); health says to restore. null = ok.
+   */
+  readonly damaged: string | null = null;
   constructor(path: string, now: () => number = Date.now) {
     this.db = new DatabaseSync(path);
     try {
@@ -153,6 +168,7 @@ export class Store {
       this.db = new DatabaseSync(path);
       this.init();
     }
+    if (path !== ':memory:') this.damaged = quickCheck(this.db);
   }
 
   private init(): void {

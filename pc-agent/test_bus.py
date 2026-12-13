@@ -44,6 +44,31 @@ class BusTest(unittest.TestCase):
         finally:
             main.log = old
 
+    def test_a_command_that_never_left_says_not_sent_at_once(self):
+        # finding 107: MQTT down, so the brain never got it; "may still be working" would be wrong
+        for info in [
+            SimpleNamespace(rc=4, wait_for_publish=lambda t: self.fail("no wait after a failed publish"), is_published=lambda: False),  # MQTT_ERR_NO_CONN
+            SimpleNamespace(rc=0, wait_for_publish=lambda t: False, is_published=lambda: False),  # queued, never written
+            SimpleNamespace(rc=0, wait_for_publish=lambda t: (_ for _ in ()).throw(RuntimeError("lost")), is_published=lambda: False),
+        ]:
+            bus = main.Bus.__new__(main.Bus)
+            bus.lock, bus.waiting = threading.Lock(), {}
+            bus.c = SimpleNamespace(publish=lambda *a, info=info, **k: info)
+            old, main.log = main.log, lambda m: None
+            try:
+                with self.assertRaises(main.SttError) as e:
+                    bus.ask("thêm trứng vào danh sách", timeout=0.05)
+            finally:
+                main.log = old
+            self.assertEqual(e.exception.code, "not_sent")
+            self.assertEqual(bus.waiting, {})
+
+    def test_a_sent_command_waits_for_its_answer(self):
+        bus = main.Bus.__new__(main.Bus)
+        bus.lock, bus.waiting = threading.Lock(), {}
+        bus.c = SimpleNamespace(publish=lambda *a, **k: SimpleNamespace(rc=0, wait_for_publish=lambda t: True, is_published=lambda: True))
+        self.assertIsNone(bus.ask("phòng mấy độ", timeout=0.05))  # sent, no answer in time: the finding 100 line
+
 
 if __name__ == "__main__":
     unittest.main()
