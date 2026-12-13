@@ -18,7 +18,7 @@ import { startBrain } from '../src/service';
 
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
-const wait = async (cond: () => boolean, ms = 5000) => {
+const wait = async (cond: () => boolean, ms = 15_000) => { // finding 106: under the 20 s test timeout, so the wait reports first
   const t0 = Date.now();
   while (!cond()) {
     if (Date.now() - t0 > ms) throw new Error('timeout waiting for condition');

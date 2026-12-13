@@ -322,13 +322,13 @@ describe('rules', () => {
 
 // A real broker, sim and brain in one process: under the full suite one test takes 1-3 s and sometimes passes the 5 s default.
 // Each `wait` still fails on its own at 5 s, so a real hang shows as 'timeout waiting for condition', not as this timeout.
-describe('a simulated Zigbee button turns the light on through the brain (0016 P3.3 DoD)', { timeout: 15_000 }, () => {
+describe('a simulated Zigbee button turns the light on through the brain (0016 P3.3 DoD)', () => {
   let broker: Broker;
   let sim: Sim;
   let brain: Brain;
   let spy: MqttClient;
   const last = new Map<string, string>();
-  const wait = async (cond: () => boolean, ms = 5000) => {
+  const wait = async (cond: () => boolean, ms = 15_000) => { // finding 106: under the 20 s test timeout, so the wait reports first
     const t0 = Date.now();
     while (!cond()) {
       if (Date.now() - t0 > ms) throw new Error('timeout waiting for condition');
@@ -376,6 +376,6 @@ describe('a simulated Zigbee button turns the light on through the brain (0016 P
     await sim.killDevice('zigbee2mqtt');
     // one message per device, in book order: wait for the last as well as the first. The broker sends the Last Will only
     // once it notices the dropped link, which took over 5 s on a loaded CI runner: 12 s here, inside the suite's 15 s
-    await wait(() => last.get(deviceTopic('hallway', 'light', 'availability')) === 'offline' && last.get(deviceTopic('kitchen', 'climate', 'availability')) === 'offline', 12_000);
+    await wait(() => last.get(deviceTopic('hallway', 'light', 'availability')) === 'offline' && last.get(deviceTopic('kitchen', 'climate', 'availability')) === 'offline');
   });
 });
