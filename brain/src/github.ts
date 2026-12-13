@@ -151,6 +151,8 @@ export class CiWatcher {
   private pausedUntil = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private busy = false;
+  /** The last error per repo, logged once until it changes or the repo answers again (finding 101). */
+  private readonly failures = new Map<string, string>();
   private readonly log: (msg: string) => void;
   private readonly now: () => number;
 
@@ -214,6 +216,7 @@ export class CiWatcher {
         try {
           runs.push(...(await this.repoRuns(repo)));
           reached = true;
+          if (this.failures.delete(repo)) this.log(`[ci] ${repo}: reachable again`);
         } catch (e) {
           const err = e as GithubError;
           if (err.kind === 'auth' || err.kind === 'rate') {
@@ -221,7 +224,8 @@ export class CiWatcher {
             this.log(`[ci] ${err.message}; pausing 10 min`);
             return;
           }
-          this.log(`[ci] ${repo}: ${err.message}`);
+          if (this.failures.get(repo) !== err.message) this.log(`[ci] ${repo}: ${err.message}`);
+          this.failures.set(repo, err.message);
           runs.push(...(prev ? [...prev.failing, ...prev.passing].filter((r) => r.repo === repo) : []));
         }
       }
