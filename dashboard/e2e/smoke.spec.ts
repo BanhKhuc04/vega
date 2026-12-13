@@ -11,6 +11,7 @@ const dockTo = async (page: Page, name: string) => {
 
 for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']] as const) {
   test(`SIM mode: all 12 scenes switch via #hash, no console errors, no external requests @${tag}`, async ({ page }) => {
+    test.slow(); // quality=full in software WebGL on CI: a scene can take seconds per frame, and orbAtRest waits for drawn frames
     const wt = await watch(page);
     await page.setViewportSize({ width: w, height: h });
     await page.goto('/?quality=full');
