@@ -68,13 +68,21 @@ else
 fi
 [ -z "$corrupt" ] || fail "brain.db was corrupt ($(basename "$corrupt")): old backups kept until setup.sh --restore"
 
-# 1. the database, consistent while the brain writes (node:sqlite, built into the brain's Node)
+# 1. the database, consistent while the brain writes (node:sqlite, built into the brain's Node). A broken page first
+#    (finding 109): quick_check exits 3, and backing it up would rotate the good backups out, as in step 0.
+# shellcheck disable=SC2016 # JavaScript, not shell
+VACUUM='const {DatabaseSync}=require("node:sqlite");const db=new DatabaseSync(process.argv[1]);let ok=false;try{ok=db.prepare("PRAGMA quick_check").get().quick_check==="ok"}catch{}if(!ok)process.exit(3);require("node:fs").rmSync(process.argv[2],{force:true});db.exec("VACUUM INTO \x27"+process.argv[2].replace(/\x27/g,"\x27\x27")+"\x27")'
+rc=0
 if [ -n "${BRAIN_DB_FILE:-}" ]; then
-  node -e 'const {DatabaseSync}=require("node:sqlite");new DatabaseSync(process.argv[1]).exec("VACUUM INTO \x27"+process.argv[2].replace(/\x27/g,"\x27\x27")+"\x27")' "$BRAIN_DB_FILE" "$TMP/brain.db" ||
-    fail "could not copy $BRAIN_DB_FILE"
+  node -e "$VACUUM" "$BRAIN_DB_FILE" "$TMP/brain.db" || rc=$?
+  [ "$rc" = 3 ] || [ "$rc" = 0 ] || fail "could not copy $BRAIN_DB_FILE"
 else
-  "${COMPOSE[@]}" exec -T vega-brain node -e 'const fs=require("node:fs");fs.rmSync("/data/.backup.db",{force:true});new (require("node:sqlite").DatabaseSync)(process.env.BRAIN_DB).exec("VACUUM INTO \x27/data/.backup.db\x27")' ||
-    fail "VACUUM INTO failed in vega-brain"
+  # shellcheck disable=SC2016 # $BRAIN_DB is the container's
+  "${COMPOSE[@]}" exec -T vega-brain sh -c 'exec node -e "$0" "$BRAIN_DB" /data/.backup.db' "$VACUUM" || rc=$?
+  [ "$rc" = 3 ] || [ "$rc" = 0 ] || fail "VACUUM INTO failed in vega-brain"
+fi
+[ "$rc" != 3 ] || fail "brain.db is corrupt (quick_check failed): old backups kept until setup.sh --restore"
+if [ -z "${BRAIN_DB_FILE:-}" ]; then
   "${COMPOSE[@]}" cp vega-brain:/data/.backup.db "$TMP/brain.db" >/dev/null || fail "could not copy brain.db out of vega-brain"
   "${COMPOSE[@]}" exec -T vega-brain rm -f /data/.backup.db || true
   "${COMPOSE[@]}" cp vega-brain:/data/google-token.json "$TMP/google-token.json" >/dev/null 2>&1 || true

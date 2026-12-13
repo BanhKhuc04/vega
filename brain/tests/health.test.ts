@@ -5,7 +5,7 @@ import { HealthWatch, ago } from '../src/health';
 const MIN = 60_000;
 const T0 = Date.parse('2026-11-21T10:00:00Z');
 
-function watch(opts: { disk?: number | null; backupMaxH?: number; phoneError?: () => string | null; dbCorrupt?: () => string | null } = {}) {
+function watch(opts: { disk?: number | null; backupMaxH?: number; phoneError?: () => string | null; dbCorrupt?: () => string | null; dbDamaged?: () => string | null } = {}) {
   let now = T0;
   const alerts: { title: string; label: string }[] = [];
   const logs: string[] = [];
@@ -21,6 +21,7 @@ function watch(opts: { disk?: number | null; backupMaxH?: number; phoneError?: (
     diskFreePct: () => disk.pct,
     ...(opts.phoneError && { phoneError: opts.phoneError }),
     ...(opts.dbCorrupt && { dbCorrupt: opts.dbCorrupt }),
+    ...(opts.dbDamaged && { dbDamaged: opts.dbDamaged }),
     now: () => now,
   });
   const at = (iso: number) => new Date(iso).toISOString();
@@ -40,6 +41,17 @@ describe('HealthWatch', () => {
     expect(h.alerts.map((a) => a.title)).toEqual(['brain.db was corrupt']);
     expect(h.w.problems()[0]!.detail).toContain('brain.db.corrupt-20261212T021530');
     expect(h.w.problems()[0]!.detail).toContain('setup.sh --restore');
+  });
+
+  it('a brain.db that fails quick_check at start (finding 109): one Alert that says it is corrupt and to restore', () => {
+    const h = watch({ dbDamaged: () => 'database disk image is malformed' });
+    h.w.onHealth(h.services());
+    h.w.onBackup(h.backup());
+    h.w.check();
+    h.w.check();
+    expect(h.alerts.map((a) => a.title)).toEqual(['brain.db is corrupt']);
+    expect(h.w.problems()[0]!.detail).toContain('database disk image is malformed');
+    expect(h.w.problems()[0]!.detail).toContain('run setup.sh --restore');
   });
 
   it('a flapping healthcheck (finding 51): one urgent Alert, again only after 15 minutes clear; a new problem at once', () => {
