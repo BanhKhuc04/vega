@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
 import { SYSTEM_COMMAND, SYSTEM_EAR, SYSTEM_SOUND, deviceTopic, eventTopic } from '@vega/contract';
@@ -140,5 +143,63 @@ describe('brain service over a real (in-process) broker with the simulator', () 
     spy.publish(SYSTEM_SOUND, JSON.stringify({ v: 1, ts: new Date().toISOString(), event: 'doorbell', score: 0.8 }));
     await wait(() => scenes.some((s) => s.scene === 'alert'));
     expect(scenes.find((s) => s.scene === 'alert')).toMatchObject({ data: { title: 'sound event', error: 'Có tiếng chuông cửa' } });
+  });
+});
+
+// finding 108: a full disk (SQLITE_FULL on every write; WAL appends on each one) during the brain's own bookkeeping
+describe('a full disk does not take the brain down', { timeout: 30_000 }, () => {
+  it('a light change and a door event cannot be written: logged once, the command still answers, nothing uncaught, stop() resolves', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vega-full-'));
+    const broker = await startBroker({ port: 0, wsPort: -1 });
+    const url = `mqtt://127.0.0.1:${broker.port}`;
+    const spy = mqtt.connect(url, { reconnectPeriod: 0 });
+    await new Promise<void>((r) => spy.once('connect', () => r()));
+    const results: string[] = [];
+    const alerts: string[] = [];
+    spy.on('message', (t, p) => {
+      if (t === eventTopic('command_result')) results.push(p.toString());
+      if (t === 'vega/ui/scene' && p.length && (JSON.parse(p.toString()) as { scene: string }).scene === 'alert') alerts.push(p.toString());
+    });
+    await spy.subscribeAsync(['vega/#']);
+    const sim = await runSim({ url, intervalMs: 60_000, piIntervalMs: 60_000, esp: true });
+    const logs: string[] = [];
+    const brain = startBrain(loadConfig({ MQTT_URL: url, LLM_ROUTER: 'mock', BRAIN_DB: join(dir, 'brain.db'), HEALTH_WATCH: '1' }), { log: (m) => logs.push(m) });
+    const uncaught: string[] = [];
+    const onErr = (e: Error) => uncaught.push(e.message);
+    const listeners = process.listeners('uncaughtException');
+    process.removeAllListeners('uncaughtException'); // vitest's own would fail the whole run: record instead
+    process.on('uncaughtException', onErr);
+    let stopped: unknown;
+    try {
+      await wait(() => brain.registry.get('entry/door')?.locked === true && brain.registry.get('livingroom/light')?.on !== undefined, 10_000);
+      const db = (brain.store as unknown as { db: { prepare(s: string): { run(...a: unknown[]): unknown } } }).db;
+      const prepare = db.prepare.bind(db);
+      db.prepare = (sql: string) => {
+        const st = prepare(sql);
+        if (!/^\s*(INSERT|UPDATE|DELETE)/i.test(sql)) return st;
+        return new Proxy(st, { get: (t, k) => (k === 'run' ? () => { throw Object.assign(new Error('database or disk is full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 }); } : (t as never)[k]) });
+      };
+      const wasOn = brain.registry.get('livingroom/light')!.on;
+      spy.publish(SYSTEM_COMMAND, JSON.stringify({ v: 1, id: 'UI-F1', text: wasOn ? 'tắt đèn phòng khách' : 'bật đèn phòng khách', ts: new Date().toISOString() }));
+      await wait(() => results.some((r) => r.includes('UI-F1')) && brain.registry.get('livingroom/light')!.on !== wasOn, 10_000);
+      sim.finger(3); // the lock reports a finger: a device event written from the MQTT handler
+      await wait(() => logs.some((l) => l.startsWith('[esp] entry/door')), 10_000);
+      expect(uncaught).toEqual([]);
+      expect(logs.filter((l) => l.includes('database or disk is full')).length).toBeGreaterThan(0);
+      expect(logs.filter((l) => l === '[brain] device events: database or disk is full (still running)')).toHaveLength(1); // once, not per event
+      // the 60 s health check (review of #206): its event cannot be written, but the alert still goes out and nothing throws
+      brain.health!.onHealth(JSON.stringify({ v: 1, ts: new Date().toISOString(), services: [{ name: 'vega-voice', state: 'exited', health: 'none', restarts: 0 }] }));
+      expect(() => brain.health!.check()).not.toThrow();
+      await wait(() => alerts.some((a) => a.includes('vega-voice')), 10_000);
+    } finally {
+      stopped = await Promise.race([brain.stop().then(() => 'stopped'), new Promise((r) => setTimeout(() => r('pending'), 5000))]);
+      await sim.stop();
+      spy.end(true);
+      await broker.close();
+      process.off('uncaughtException', onErr);
+      for (const l of listeners) process.on('uncaughtException', l);
+    }
+    expect(stopped).toBe('stopped');
+    expect(uncaught).toEqual([]);
   });
 });
