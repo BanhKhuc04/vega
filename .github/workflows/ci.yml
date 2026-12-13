@@ -98,6 +98,17 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/console.html)" = 301
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: cross-site' http://localhost:8080/config.js)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin' http://localhost:8080/config.js)" = 200
+          # finding 111: another tailnet host (Uptime Kuma, AdGuard on pi3.<tailnet>.ts.net) is same-site, not same-origin
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-site' http://localhost:8080/config.js)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/config.js)" = 200
+      - name: MQTT WebSocket only from a page on the same host (finding 111)
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: vega.tail1234.ts.net' -H 'Origin: https://pi3.tail1234.ts.net' http://localhost:8080/mqtt)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' http://localhost:8080/mqtt)" = 403
+          # allowed through to mosquitto, which does not exist here: 502
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: vega.tail1234.ts.net' -H 'Origin: https://vega.tail1234.ts.net' http://localhost:8080/mqtt)" = 502
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://localhost:8080' http://localhost:8080/mqtt)" = 502
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/mqtt)" = 502
       - name: DNS rebinding, a foreign Host name is refused; the Pi's own names still work
         run: |
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example.com' http://localhost:8080/config.js)" = 421
