@@ -624,16 +624,16 @@ else
   echo "   Telegram did not accept the test message: check TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in $CONF, and that you pressed Start in the bot's chat" >&2
 fi
 
+# the bot token and chat id are never printed (terminal scrollback, finding 94): the hint names the file. It shows on every
+# run: it is the only place that tells the Pi 4 to take them (its setup.sh never asks), and a working MQTT proves nothing
 cat <<EOF
 
 ==> Done. One thing left:
 
-1. On the Pi 4, the same bot in ~/vega/infra/pi/brain.env (remove the old NTFY_ lines), then:
+1. On the Pi 4, the same bot in ~/vega/infra/pi/brain.env (remove the old NTFY_ lines): copy the TELEGRAM_BOT_TOKEN and
+   TELEGRAM_CHAT_ID lines from $CONF on this Pi (sudo grep TELEGRAM_ $CONF), then:
    cd ~/vega/infra/pi && sudo docker compose up -d vega-brain
    (secret: do not paste them anywhere else)
-
-TELEGRAM_BOT_TOKEN=$(conf_get TELEGRAM_BOT_TOKEN)
-TELEGRAM_CHAT_ID=$(conf_get TELEGRAM_CHAT_ID)
 EOF
 
 if [ "$OPS" = 1 ]; then
@@ -642,7 +642,7 @@ if [ "$OPS" = 1 ]; then
 ==> Ops station (brief 0017). In a browser with Tailscale on:
 
 2. https://$NAME:$KUMA_HTTPS  create the Uptime Kuma account, then Settings > Notifications > Setup Notification:
-   type Telegram, Bot Token and Chat ID as in line 1 above, "Default enabled" on (it replaces an old ntfy notification)
+   type Telegram, Bot Token and Chat ID from $CONF on this Pi (sudo grep TELEGRAM_ $CONF), "Default enabled" on (it replaces an old ntfy notification)
    Settings > Monitor History: 30 days. Monitors: docs/pi-setup.md, section "Pi 3: trạm điều hành (P3.1)".
 
 3. Tailscale admin console > Machines > vega-watch > Edit route settings: approve the subnet route and "Use as exit node".

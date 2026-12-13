@@ -171,7 +171,8 @@ brief 0033). Pi 3 im quá 5 phút thì màn VEGAS hiện Alert.
    ```
    Script hỏi tên Pi 4 trong tailnet (mặc định `vega`), mật khẩu `MQTT_WATCH_PASS`, **token bot** và **chat id** Telegram (cùng bot với
    Pi 4). Chúng nằm trong `/etc/vega-watch.env` (root, `600`). Script gửi một tin thử "Pi 3 sẵn sàng" vào chat với bot.
-3. Cuối script in hai dòng `TELEGRAM_…`: đúng hai dòng này phải có trong `~/vega/infra/pi/brain.env` trên Pi 4.
+3. Cuối script nhắc chép hai dòng `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID` sang `~/vega/infra/pi/brain.env` trên Pi 4. Script không in
+   giá trị (chúng sẽ nằm lại trong lịch sử terminal): xem chúng bằng `sudo grep TELEGRAM_ /etc/vega-watch.env` trên Pi 3.
 
 Kiểm tra: `systemctl list-timers vega-watch`, `journalctl -u vega-watch -n 20`, trang quản trị › Hôm nay › **Pi 3 watchdog**. Thử thật: rút điện
 Pi 4, đợi khoảng 4 phút, Telegram phải báo; cắm lại, có tin "đã trở lại". Pi 3 cũng báo "bộ não không chạy" khi báo cáo sức
