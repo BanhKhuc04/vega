@@ -26,7 +26,7 @@ import numpy as np
 import ear
 import opener
 import power
-from agent import FRAME, RATE, Agent, Config, Robot, get_tts, lang_of, load_env_file, post_stt, to_wav
+from agent import FRAME, RATE, Agent, Config, Robot, SttError, get_tts, lang_of, load_env_file, post_stt, to_wav
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COMMAND = "vega/system/command"
@@ -150,7 +150,17 @@ class Bus:
         with self.lock:
             self.waiting[cid] = (done, out)
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice", **({"speaker": speaker} if speaker else {})}, ensure_ascii=False))
+        info = self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice", **({"speaker": speaker} if speaker else {})}, ensure_ascii=False))
+        try:
+            sent = info.rc == 0 and (info.wait_for_publish(2) or info.is_published())
+        except (RuntimeError, ValueError):  # paho: the publish failed, or the link dropped while waiting
+            sent = False
+        if not sent:
+            # not "the brain may still act" (finding 100): it never got the command, so the owner may say it again (finding 107)
+            with self.lock:
+                self.waiting.pop(cid, None)
+            log(f"[agent] command not sent (MQTT rc {info.rc})")
+            raise SttError("not_sent")  # the agent says PROBLEM["not_sent"], as for a failed hearing
         ok = done.wait(timeout)
         with self.lock:
             self.waiting.pop(cid, None)

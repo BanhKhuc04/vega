@@ -154,6 +154,11 @@ class AgentTest(unittest.TestCase):
         r = Rig(answer=None)
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
         self.assertEqual(r.spoken, [PROBLEM["no_answer"]])
+        r = Rig()
+        r.agent.ask = lambda t, s: (_ for _ in ()).throw(SttError("not_sent"))  # finding 107: the publish failed
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
+        self.assertEqual(r.spoken, [PROBLEM["not_sent"]])
+        self.assertNotIn("Đừng nhắc lại", PROBLEM["not_sent"])
         # the brain may still act after the wait (finding 100): never "not answering", always "do not repeat"
         self.assertNotIn("không trả lời", PROBLEM["no_answer"])
         self.assertIn("Đừng nhắc lại", PROBLEM["no_answer"])
