@@ -23,22 +23,15 @@ describe('surviving (finding 108)', () => {
     ]);
   });
 
-  it('a place that works again is forgotten: full, ok, full logs two lines, sync and async alike', async () => {
+  it('the same failure is logged again after an hour, also across successes in between; never every tick (review of #209)', () => {
     const logs: string[] = [];
-    const survive = surviving((m) => logs.push(m));
-    const full = () => {
-      throw new Error('database or disk is full');
-    };
-    for (const f of [full, full, () => 1, full]) survive('history', f);
-    for (const f of [() => Promise.reject(new Error('database or disk is full')), () => Promise.resolve(), () => Promise.reject(new Error('database or disk is full'))]) {
-      survive('reminders', f);
-      await new Promise((r) => setTimeout(r, 0));
-    }
-    expect(logs).toEqual([
-      '[brain] history: database or disk is full (still running)',
-      '[brain] history: database or disk is full (still running)',
-      '[brain] reminders: database or disk is full (still running)',
-      '[brain] reminders: database or disk is full (still running)',
-    ]);
+    let t = 0;
+    const survive = surviving((m) => logs.push(m), () => t);
+    // history.tick writes only when a 5-min bucket closes: it succeeds on the ticks between
+    for (; t < 2 * 3_600_000; t += 30_000)
+      survive('history', () => {
+        if (t % 300_000 === 0) throw new Error('database or disk is full');
+      });
+    expect(logs).toEqual(Array(2).fill('[brain] history: database or disk is full (still running)')); // at 0 and at 1 h
   });
 });

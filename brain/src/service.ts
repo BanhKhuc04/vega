@@ -78,7 +78,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const log = opts.log ?? (() => {});
   const registry = new Registry();
   const store = new Store(cfg.dbPath);
-  const survive = surviving(log); // finding 108: a full disk must not crash-loop the brain
+  const survive = surviving(log, opts.now); // finding 108: a full disk must not crash-loop the brain
   const corrupt = corruptCopies(cfg.dbPath)[0];
   if (corrupt) log(`[store] ${cfg.dbPath} was corrupt and is kept as ${corrupt}: running on an empty database until setup.sh --restore`);
   const history = new History(store);

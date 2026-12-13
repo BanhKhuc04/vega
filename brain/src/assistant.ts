@@ -79,7 +79,7 @@ export class Assistant {
   constructor(private readonly deps: AssistantDeps) {
     this.now = deps.now ?? Date.now;
     this.log = deps.log ?? (() => {});
-    this.survive = surviving(this.log);
+    this.survive = surviving(this.log, this.now);
     this.later = deps.later ?? ((fn, ms) => void setTimeout(fn, ms));
     // started after today's briefing time: no catching up (G6)
     if (this.now() >= this.briefingTime(this.now())) this.briefedDay = new Date(this.now()).toDateString();
