@@ -80,6 +80,45 @@ describe('TelegramBot (fake Bot API)', () => {
     expect(logs).toEqual([]);
   });
 
+  it('a message sent during a slow command comes in the next round: still not "too old"; after a failed round, judged against now (review of #200)', async () => {
+    const tg = fakeTelegram();
+    let now = Date.now();
+    const logs: string[] = [];
+    const commands: string[] = [];
+    const b = new TelegramBot({
+      api: tg.api,
+      chatId: OWNER,
+      command: async (text) => {
+        commands.push(text);
+        if (text.startsWith('nghiên cứu')) {
+          tg.text('tắt đèn phòng khách', OWNER, Math.round(now / 1000) + 2); // typed while this runs: the next getUpdates brings it
+          now += 65_000;
+        }
+        return { id: `tg-${commands.length}`, answer: `ok: ${text}` };
+      },
+      stt: null,
+      lang: 'vi',
+      log: (m) => logs.push(m),
+      now: () => now,
+    });
+    tg.text('nghiên cứu giá điện mặt trời', OWNER, Math.round(now / 1000));
+    await b.poll();
+    expect(commands).toEqual(['nghiên cứu giá điện mặt trời']);
+    await b.poll();
+    expect(commands).toEqual(['nghiên cứu giá điện mặt trời', 'tắt đèn phòng khách']);
+    expect(logs).toEqual([]);
+
+    // Telegram down for an hour: what was typed before it is old by the time it comes
+    tg.text('bật đèn', OWNER, Math.round(now / 1000));
+    tg.setFail('down');
+    await expect(b.poll()).rejects.toThrow();
+    tg.setFail(null);
+    now += 3_600_000;
+    await b.poll();
+    expect(commands).toHaveLength(2);
+    expect(logs).toEqual([expect.stringMatching(/^\[security\] telegram: ignored a message 3600 s old$/)]);
+  });
+
   it('no chat id yet: listens only, the log names who wrote so the owner finds their id', async () => {
     const x = bot({ chatId: null });
     x.tg.text('xin chào');
