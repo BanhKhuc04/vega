@@ -13,11 +13,11 @@ const ciFail: SceneOut = { scene: 'alert', ttl: 300, status: 'CI failed', data: 
 const briefing = { scene: 'briefing', ttl: 60, status: 'Morning briefing', data: {} } as unknown as SceneOut;
 const answer = { scene: 'locate', ttl: 30, data: { target: { lat: 21.02, lon: 105.85 } } } as unknown as SceneOut;
 
-function phone(home: boolean | null, photo?: () => Promise<Uint8Array | null>) {
+function phone(home: boolean | null, photo?: () => Promise<Uint8Array | null>, clock = { now: new Date(2026, 11, 13, 2, 14).getTime() }) {
   const tg = fakeTelegram();
   const logs: string[] = [];
-  const p = new PhonePush({ api: tg.api, chatId: OWNER, atHome: () => home, log: (m) => logs.push(m), ...(photo && { photo }) });
-  return { p, tg, logs, sent: () => tg.calls.filter((c) => c.method !== 'getMe') };
+  const p = new PhonePush({ api: tg.api, chatId: OWNER, atHome: () => home, log: (m) => logs.push(m), now: () => clock.now, ...(photo && { photo }) });
+  return { p, tg, logs, clock, sent: () => tg.calls.filter((c) => c.method !== 'getMe') };
 }
 
 describe('levelOf', () => {
@@ -45,11 +45,16 @@ describe('PhonePush (Telegram, brief 0033)', () => {
     expect(x.sent()).toEqual([{ method: 'sendMessage', url: expect.any(String), body: { chat_id: OWNER, text: '🚨 Health: Pi too hot\nThe Pi has been at 82 °C for 3 min.', disable_notification: false } }]);
   });
 
-  it('a door alarm (M21) goes with the camera photo; no photo = plain message', async () => {
+  it('a door alarm (M21) rings with its text first, then the camera photo follows silently; no photo = the text alone (finding 102)', async () => {
     const alarm: SceneOut = { scene: 'alert', ttl: 120, id: 'door-alarm-entry-door-lockout-1', data: { title: 'fingerprint lockout', ref: 'Entry Front door', error: 'Cửa: 5 lần quét sai' } };
-    const x = phone(true, async () => new Uint8Array([0xff, 0xd8, 0xff]));
-    await x.p.push(alarm, 'Entry Front door: fingerprint lockout');
-    expect(x.sent()).toMatchObject([{ method: 'sendPhoto', body: { chat_id: String(OWNER), caption: '🚨 Entry Front door: fingerprint lockout\nCửa: 5 lần quét sai', disable_notification: 'false', photo: '<file>' } }]);
+    let shoot = () => {};
+    const x = phone(true, () => new Promise((ok) => (shoot = () => ok(new Uint8Array([0xff, 0xd8, 0xff])))));
+    const pushed = x.p.push(alarm, 'Entry Front door: fingerprint lockout');
+    await new Promise((r) => setTimeout(r, 10)); // the camera is still taking its photo
+    expect(x.sent()).toMatchObject([{ method: 'sendMessage', body: { chat_id: OWNER, text: '🚨 Entry Front door: fingerprint lockout\nCửa: 5 lần quét sai', disable_notification: false } }]);
+    shoot();
+    await pushed;
+    expect(x.sent()[1]).toMatchObject({ method: 'sendPhoto', body: { chat_id: String(OWNER), caption: '📷 Entry Front door: fingerprint lockout', disable_notification: 'true', photo: '<file>' } });
     const y = phone(false, async () => null);
     await y.p.push(alarm, 'Entry Front door: fingerprint lockout');
     expect(y.sent()).toMatchObject([{ method: 'sendMessage', body: { text: '🚨 Entry Front door: fingerprint lockout\nCửa: 5 lần quét sai' } }]);
@@ -100,13 +105,44 @@ describe('PhonePush (Telegram, brief 0033)', () => {
     await x.p.recheck();
     expect(x.tg.calls).toEqual([]);
     x.tg.setFail('down');
-    await x.p.push(health, 'a');
+    await x.p.push(ciFail, 'a'); // not urgent: never re-sent
     expect(x.p.error).toMatch(/ECONNREFUSED/);
     expect(x.p.error).not.toContain(TOKEN);
     x.tg.setFail(null);
     await x.p.recheck();
     expect(x.p.error).toBeNull();
     expect(x.tg.calls.map((c) => c.method)).toEqual(['getMe']);
+  });
+
+  it('an urgent push that failed goes out once Telegram answers again, marked late, once; only the newest (finding 98)', async () => {
+    const door: SceneOut = { scene: 'alert', ttl: 120, id: 'door-alarm-1', data: { error: 'Cửa chính mở lúc 02:14, không ai ở nhà' } };
+    const x = phone(false);
+    x.tg.setFail('down');
+    await x.p.push(health, 'Health: Pi too hot');
+    await x.p.push(door, 'Door alarm');
+    await x.p.recheck(); // still down
+    x.tg.setFail(null);
+    x.clock.now += 120_000;
+    await x.p.recheck();
+    await x.p.recheck();
+    expect(x.sent()).toEqual([{ method: 'sendMessage', url: expect.any(String), body: { chat_id: OWNER, text: '🚨 Door alarm\nCửa chính mở lúc 02:14, không ai ở nhà\n(gửi lại, lúc 02:14)', disable_notification: false } }]);
+  });
+
+  it('a failed urgent push older than an hour is dropped; a later urgent success drops it too', async () => {
+    const x = phone(false);
+    x.tg.setFail('down');
+    await x.p.push(health, 'a');
+    x.tg.setFail(null);
+    x.clock.now += 3_600_001;
+    await x.p.recheck();
+    expect(x.sent()).toEqual([]);
+    const y = phone(false);
+    y.tg.setFail('down');
+    await y.p.push(health, 'a');
+    y.tg.setFail(null);
+    await y.p.push(health, 'b');
+    await y.p.recheck();
+    expect(y.sent().map((c) => c.body.text)).toEqual(['🚨 b\nThe Pi has been at 82 °C for 3 min.']);
   });
 });
 
