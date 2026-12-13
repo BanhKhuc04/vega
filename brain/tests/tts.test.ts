@@ -136,6 +136,8 @@ describe('GET /voice/tts', () => {
       const r = await fetch(`${base}/tts?text=${'a'.repeat(500)}&lang=en`, { headers: { 'sec-fetch-site': 'cross-site', 'sec-fetch-dest': 'audio' } });
       expect({ status: r.status, azure: azure.length }).toEqual({ status: 403, azure: 0 });
       expect((await fetch(`${base}/stt`, { method: 'POST', headers: { 'sec-fetch-site': 'cross-site', 'content-type': 'audio/webm' }, body: new Uint8Array(10) })).status).toBe(403);
+      // finding 111: another host of the same tailnet (*.ts.net is a public suffix, so it is "same-site") is refused too
+      expect((await fetch(`${base}/tts?text=hi&lang=en`, { headers: { 'sec-fetch-site': 'same-site' } })).status).toBe(403);
       expect((await fetch(`${base}/tts?text=hi&lang=en`, { headers: { 'sec-fetch-site': 'same-origin' } })).status).toBe(200);
       expect(azure).toHaveLength(1);
     } finally {
