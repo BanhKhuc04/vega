@@ -56,7 +56,7 @@ describe('reminder properties (seeded)', () => {
   });
 
   for (const day of BROKEN_DAYS) {
-    it.fails(`finding 91: "${day}" goes to the LLM too`, () => {
+    it(`finding 91: "${day}" goes to the LLM too`, () => {
       expect(dayLeaks([day], 0xdab1, 60)).toEqual([]);
     });
   }
@@ -81,7 +81,7 @@ describe('reminder properties (seeded)', () => {
   });
 
   for (const kem of BROKEN_KEM) {
-    it.fails(`finding 92: "kém ${kem[0]}" is never H:00`, () => {
+    it(`finding 92: "kém ${kem[0]}" is never H:00`, () => {
       expect(kemWrong([kem], 0xdab3, 60)).toEqual([]);
     });
   }

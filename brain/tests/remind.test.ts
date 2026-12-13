@@ -55,10 +55,14 @@ describe('parseReminder', () => {
       'nhắc tôi ngày 25 lúc 9 giờ trả tiền nhà',
       'nhắc tôi 9 giờ sáng ngày kia đi khám',
       'nhắc tôi 7 giờ kém 15 tối nay họp',
+      'nhắc tôi 7 giờ kém mười lăm họp', // finding 92
+      'nhắc tôi 8 giờ ngày 25/12/2026 mua quà', // finding 91
+      'nhắc tôi mùng 5 lúc 9 giờ đi chùa',
       'remind me on monday at 9am to pay rent',
     ]) expect(p(s)).toBeNull();
     expect(parseEvent('thêm lịch họp thứ hai 9 giờ sáng', NOW)).toBeNull();
     expect(p('nhắc tôi 3 giờ chiều mua kem')).toEqual({ at: at(19, 15), text: 'mua kem' }); // "kem" (ice cream) is not "kém"
+    expect(p('nhắc tôi 3 giờ chiều mua kem dâu')).toEqual({ at: at(19, 15), text: 'mua kem dâu' });
   });
 
   it('an hour without a period, past both readings today: the afternoon one tomorrow, not 3 a.m.', () => {
