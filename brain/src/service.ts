@@ -77,6 +77,24 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const log = opts.log ?? (() => {});
   const registry = new Registry();
   const store = new Store(cfg.dbPath);
+  let fault: string | null = null;
+  /**
+   * The brain's own bookkeeping, outside the command queue (MQTT handlers, timers): a full disk or a broken page throws on
+   * every write, and an uncaught throw would restart-loop the brain (finding 108). Logged once per message; the house runs on.
+   */
+  const survive = (where: string, f: () => unknown): void => {
+    const fail = (e: unknown) => {
+      const m = `${where}: ${(e as Error).message}`;
+      if (m !== fault) log(`[brain] ${m} (still running)`);
+      fault = m;
+    };
+    try {
+      const r = f();
+      if (r instanceof Promise) r.catch(fail);
+    } catch (e) {
+      fail(e);
+    }
+  };
   const corrupt = corruptCopies(cfg.dbPath)[0];
   if (corrupt) log(`[store] ${cfg.dbPath} was corrupt and is kept as ${corrupt}: running on an empty database until setup.sh --restore`);
   const history = new History(store);
@@ -127,7 +145,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const visitors = new Visitors();
   const tg = cfg.telegram ? new TelegramApi(cfg.telegram.token) : null;
   const chatId = cfg.telegram?.chatId ?? null;
-  const phone = tg && chatId !== null ? new PhonePush({ api: tg, chatId, atHome: () => presence.home, log, sent: (level, label, ok) => store.logAlert(now(), level, label, ok), ...(cfg.camera.seesDoor && { photo: () => vision.camera.capture() }) }) : null;
+  const phone = tg && chatId !== null ? new PhonePush({ api: tg, chatId, atHome: () => presence.home, log, sent: (level, label, ok) => survive('alert log', () => store.logAlert(now(), level, label, ok)), ...(cfg.camera.seesDoor && { photo: () => vision.camera.capture() }) }) : null;
   assistant = new Assistant({
     bus,
     registry,
@@ -186,9 +204,9 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (topic === SYSTEM_PI && registry.pi?.tempC != null) anomalies.reading('pi', 'pi', 'Pi', registry.pi.tempC);
     if (t?.leaf !== 'state') return;
     const d = registry.get(`${t.room}/${t.deviceId}`)!;
-    if (d.watering && !wasWatering) store.addDeviceEvent({ ts: now(), device: d.key, event: 'watered', by: null, finger: null }); // M22 counts them
+    if (d.watering && !wasWatering) survive('device events', () => store.addDeviceEvent({ ts: now(), device: d.key, event: 'watered', by: null, finger: null })); // M22 counts them
     // M24: switches on and off, by VEGAS or by hand, for the home's history and habits (not the first state after a restart)
-    if (d.on !== undefined && wasOn !== undefined && d.on !== wasOn) store.addDeviceEvent({ ts: now(), device: d.key, event: d.on ? 'on' : 'off', by: null, finger: null });
+    if (d.on !== undefined && wasOn !== undefined && d.on !== wasOn) survive('device events', () => store.addDeviceEvent({ ts: now(), device: d.key, event: d.on ? 'on' : 'off', by: null, finger: null }));
     for (const f of ['presence', 'on'] as const) if (d[f] !== undefined) rules.feed(d.key, f, d[f]);
     if (d.presence !== undefined) presence.check();
     const m = JSON.parse(payload) as { co2_ppm?: number; temp_c?: number }; // valid: the registry just accepted it
@@ -285,18 +303,19 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     presence.republish(); // a reconnected broker may have lost the retained state
     mood.republish();
     presence.check();
+    // each on its own: one that cannot write (a full disk) must not stop the others, watering above all
     autoTimer ??= setInterval(() => {
-      rules.tick();
-      presence.check();
-      anomalies.tick(registry.all());
-      suggester.tick();
-      history.tick(registry.all(), now());
-      void watering.tick();
-      weekly.tick();
-      void lessons.tick();
-      mood.tick();
+      survive('rules', () => rules.tick());
+      survive('presence', () => presence.check());
+      survive('anomalies', () => anomalies.tick(registry.all()));
+      survive('suggestions', () => suggester.tick());
+      survive('history', () => history.tick(registry.all(), now()));
+      survive('watering', () => watering.tick());
+      survive('weekly', () => weekly.tick());
+      survive('lessons', () => lessons.tick());
+      survive('mood', () => mood.tick());
       // M27: what the Pi's detector saw (only while the camera runs, unless SIGHT_EVERY_S is set on vega-vision)
-      void vision.camera.seen?.().then((rows) => store.sawObjects(rows, 'camera'), () => {});
+      survive('sightings', () => vision.camera.seen?.().then((rows) => store.sawObjects(rows, 'camera'), () => {}));
     }, 30_000);
     if (health && !healthTimer)
       healthTimer = setInterval(() => {
@@ -314,7 +333,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     }
   });
   client.on('error', (e) => log(`[brain] mqtt error: ${e.message}`));
-  client.on('message', (topic, payload, packet) => {
+  const onMessage = (topic: string, payload: Buffer, packet: { retain: boolean }) => {
     if (topic === SYSTEM_HEALTH) return void health?.onHealth(payload.toString());
     if (topic === SYSTEM_BACKUP) return void health?.onBackup(payload.toString());
     if (topic === SYSTEM_WATCH) return void health?.onWatch(payload.toString());
@@ -329,7 +348,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       const u = parseMessage(topic, payload.toString());
       if (u?.type !== 'deviceEvent' || packet.retain) return;
       registry.apply(topic, payload.toString());
-      store.addDeviceEvent({ ts: u.ts, device: `${u.room}/${u.deviceId}`, event: u.event, by: u.by, finger: u.finger });
+      survive('device events', () => store.addDeviceEvent({ ts: u.ts, device: `${u.room}/${u.deviceId}`, event: u.event, by: u.by, finger: u.finger })); // the alarm below goes even unlogged
       const guard = presence.home === false && !visitors.active(now());
       if (guard && cfg.doorAlarm === 'log') {
         // 0026 risk 2: a week of this log first, to see whether presence (M16) would have raised false alarms
@@ -359,7 +378,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (!(Math.abs(age) <= MAX_AGE_MS)) return log(`[security] ignored stale command ${r.data.id} (${Math.round(age / 1000)} s old)`);
     const cmd: Command = { id: r.data.id, text: r.data.text, origin: 'owner', receivedAt: now(), ...(r.data.speaker && { speaker: r.data.speaker }) };
     queue = queue.then(() => handle(cmd)).catch((e: unknown) => log(`[brain] command ${cmd.id} failed: ${(e as Error).stack ?? e}`));
-  });
+  };
+  client.on('message', (topic, payload, packet) => survive('mqtt', () => onMessage(topic, payload, packet)));
 
   return {
     registry,
@@ -385,7 +405,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
         if (autoTimer) clearInterval(autoTimer);
         if (healthTimer) clearInterval(healthTimer);
         client.end(false, {}, () => {
-          history.flush();
+          survive('history', () => history.flush()); // stop() still resolves on a full disk
           store.close();
           res();
         });
