@@ -52,20 +52,24 @@ export async function orbAtRest(page: Page): Promise<void> {
           // the alert scene's glitch shakes the orb (and the wordmark pinned to it) while #wm has .glitch: those frames are skipped
           const glitching = () => document.getElementById('wm')?.classList.contains('glitch') ?? false;
           // sampled on a timer, not requestAnimationFrame: under load a frame can take seconds, and a wait tied to frames never returned
-          let x0: number | undefined, y0 = 0, samples = 0;
+          // and only called still once frames were drawn: with none, every sample reads the same frozen transform, mid-flight too
+          let x0: number | undefined, y0 = 0, samples = 0, frames = 0, live = true;
+          const drawn = () => { frames++; if (live) requestAnimationFrame(drawn); };
+          requestAnimationFrame(drawn);
           const start = performance.now(), end = start + 300;
+          const finish = (r: string) => { live = false; done(r); };
           const frame = () => {
             samples++;
             if (!glitching()) {
               const [x = 0, y = 0] = at();
               if (x0 === undefined) [x0, y0] = [x, y];
               else if (Math.abs(x - x0) > 6 || Math.abs(y - y0) > 6) {
-                done(`${location.hash} moved ${(x - x0).toFixed(1)},${(y - y0).toFixed(1)} px in ${Math.round(performance.now() - start)} ms`);
+                finish(`${location.hash} moved ${(x - x0).toFixed(1)},${(y - y0).toFixed(1)} px in ${Math.round(performance.now() - start)} ms`);
                 return;
               }
             }
-            if (performance.now() >= end && x0 !== undefined) done('rest');
-            else if (performance.now() - start > 3000) done(`${location.hash} glitching for 3 s (${samples} samples)`);
+            if (performance.now() >= end && x0 !== undefined && frames >= 3) finish('rest');
+            else if (performance.now() - start > 3000) finish(`${location.hash} not settled in 3 s (${frames} frames, ${samples} samples, glitch ${glitching()})`);
             else setTimeout(frame, 50);
           };
           frame();
