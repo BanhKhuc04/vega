@@ -110,6 +110,31 @@ describe('Agent · LLM path (mock)', () => {
     expect(out.answer).toBe('AI bị lỗi giữa chừng. Đã làm: Living room light on · Bedroom 27.4°C.');
   });
 
+  it('a confirmation card still names what already ran: light on, plug held, then the AI fails (finding 69b)', async () => {
+    const s = script([{ name: 'set_device', args: { device: 'livingroom/light', on: true } }], [{ name: 'set_device', args: { device: 'kitchen/plug', on: false } }], [{ name: 'nope', args: {} }]);
+    let n = 0;
+    const flaky: ChatFn = async (p, req, o) => {
+      if (++n === 3) throw new LlmUnavailable('error', 'p: timeout');
+      return s(p, req, o);
+    };
+    const t = makeAgent({ chat: flaky });
+    const out = await t.agent.handle(owner('viết giúp mình một bài thơ về căn phòng', 'O-5'));
+    expect(out.path).toBe('confirm');
+    expect(out.answer).toBe('Đã làm: Living room light on. Xác nhận: tắt Kitchen plug? Trả lời "có" trong 30 giây.');
+  });
+
+  it('a local command that runs one thing and holds another names both (finding 69b)', async () => {
+    const t = makeAgent({ chat: script() });
+    const out = await t.agent.handle(owner('bật đèn phòng khách và tắt ổ cắm bếp', 'O-6'));
+    expect(out.path).toBe('confirm');
+    expect(out.answer).toBe('Đã làm: Living room light on. Xác nhận: tắt Kitchen plug? Trả lời "có" trong 30 giây.');
+  });
+
+  it('a card with nothing done before it is just the question', async () => {
+    const t = makeAgent({ chat: script() });
+    expect((await t.agent.handle(owner('tắt ổ cắm bếp', 'O-7'))).answer).toBe('Xác nhận: tắt Kitchen plug? Trả lời "có" trong 30 giây.');
+  });
+
   it('a guest or the other channel leaves the owner\'s card alone; the owner\'s own next command ends it (finding 70)', async () => {
     const t = makeAgent({ chat: script() });
     expect((await t.agent.handle(owner('tắt ổ cắm bếp', 'K-1'))).path).toBe('confirm');

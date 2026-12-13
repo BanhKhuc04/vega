@@ -99,6 +99,9 @@ interface Run {
   confirmed: boolean;
   /** From Telegram (brief 0033). */
   remote: boolean;
+  /** What this run's tools did (ok, not outside content, not held): named under a confirmation card, which replaces the
+   * answer (finding 69b), and by the LLM loop's early exits (finding 69). */
+  done: string[];
   /** Language of the command, for the M4 answers. */
   lang: Lang;
   cmdId: string;
@@ -327,7 +330,7 @@ export class Agent {
     const { config } = this.deps;
     const now = this.now();
     const guest = cmd.speaker === 'unknown';
-    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, remote: !!cmd.remote, lang: commandLang(cmd.text, config.lang), cmdId: cmd.id, startedAt: this.now(), sources: [], searched: false, localAi: false };
+    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, remote: !!cmd.remote, lang: commandLang(cmd.text, config.lang), cmdId: cmd.id, startedAt: this.now(), sources: [], searched: false, localAi: false, done: [] };
     const done = (out: Outcome) => (this.answer(cmd, out, run), this.track(cmd, out, run), this.felt(out), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
@@ -416,7 +419,9 @@ export class Agent {
         },
       };
       const said = run.pending.map((c) => this.describe(c, run.lang)).join(', ');
-      out = { ...out, path: 'confirm', answer: clip(L(run.lang, `Xác nhận: ${said}? Trả lời "có" trong ${config.confirmTtlS} giây.`, `Confirm: ${said}? Reply "yes" within ${config.confirmTtlS} s.`), 200) };
+      // the card replaces the answer: what already ran (a light switched on before the AI stopped) is still named (69b)
+      const did = run.done.length ? `${L(run.lang, 'Đã làm', 'Done')}: ${clip(run.done.join(' · '), 150)}. ` : '';
+      out = { ...out, path: 'confirm', answer: did + clip(L(run.lang, `Xác nhận: ${said}? Trả lời "có" trong ${config.confirmTtlS} giây.`, `Confirm: ${said}? Reply "yes" within ${config.confirmTtlS} s.`), 200) };
     }
     return done(out);
   }
@@ -470,7 +475,9 @@ export class Agent {
     chips.push({ label: 'Local match', state: 'done' });
     const texts: string[] = [];
     for (const c of calls) {
-      texts.push((await this.execAny(c, run)).text);
+      const result = await this.execAny(c, run);
+      texts.push(result.text);
+      if (result.ok && !result.external && (result.data as { pending?: boolean } | undefined)?.pending !== true) run.done.push(result.text);
       chips.push({ label: chipLabel(c), state: 'done' });
     }
     this.think(run, chips, 'Local command · no AI call');
@@ -542,7 +549,7 @@ export class Agent {
     let lastTexts: string[] = [];
     // what every turn did, never reset (lastTexts is per tool batch): the "Đã làm" of an exit that stops the task early
     // must also name the reminder made two turns before. Successful calls only, and no outside text (search results)
-    const doneTexts: string[] = [];
+    const doneTexts = run.done;
     let taskUsd = 0;
     const memoSentTo = new Set<string>();
     void this.pc?.up(); // M15: probe the PC now, while the cloud picks the tools
