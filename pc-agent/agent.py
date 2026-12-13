@@ -104,7 +104,8 @@ PROBLEM = {
     "offline": "Mất mạng, chưa nghe được.",
     "provider": "Dịch vụ nhận dạng không trả lời, thử lại sau nhé.",
     "unreachable": "Không nối được tới bộ não.",
-    "no_answer": "Bộ não không trả lời.",
+    # one brain command may take minutes (6 AI turns, a queue): it may still act, so the owner must not say it again (finding 100)
+    "no_answer": "Bộ não chưa trả lời, có thể vẫn đang làm. Đừng nhắc lại, kết quả sẽ hiện trên màn hình.",
 }
 
 

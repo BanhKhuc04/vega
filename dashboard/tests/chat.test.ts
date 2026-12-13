@@ -70,11 +70,11 @@ describe('Chat', () => {
     expect(lines()).toEqual(['msg you fail | Youbật đèn', 'msg sys | VEGASNot sent — not connected. Try again when the header shows LIVE.']);
   });
 
-  it('says when no answer came within 30 s, and still shows a late one', () => {
+  it('says when no answer came within 30 s, not to send it again (the brain may still act, finding 100), and still shows a late one', () => {
     const c = make();
     c.submit('phòng mấy độ');
     vi.advanceTimersByTime(30_001);
-    expect(lines().at(-1)).toBe('msg sys | VEGASNo answer — is the brain running?');
+    expect(lines().at(-1)).toBe('msg sys | VEGASNo answer yet — it may still be working. Do not send it again; the answer shows here when it comes.');
     expect(c.result('UI-1', 'Bedroom 25.0°C')).toBe(true);
     expect(lines().at(-1)).toBe('msg vega | VEGASBedroom 25.0°C');
   });
