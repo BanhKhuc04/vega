@@ -114,35 +114,78 @@ describe('PhonePush (Telegram, brief 0033)', () => {
     expect(x.tg.calls.map((c) => c.method)).toEqual(['getMe']);
   });
 
-  it('an urgent push that failed goes out once Telegram answers again, marked late, once; only the newest (finding 98)', async () => {
+  it('each urgent push that failed goes out once Telegram answers again, marked late, once per title (finding 98)', async () => {
     const door: SceneOut = { scene: 'alert', ttl: 120, id: 'door-alarm-1', data: { error: 'Cửa chính mở lúc 02:14, không ai ở nhà' } };
     const x = phone(false);
     x.tg.setFail('down');
     await x.p.push(health, 'Health: Pi too hot');
     await x.p.push(door, 'Door alarm');
+    await x.p.push(door, 'Door alarm'); // the same alarm again: one copy
     await x.p.recheck(); // still down
     x.tg.setFail(null);
     x.clock.now += 120_000;
     await x.p.recheck();
     await x.p.recheck();
-    expect(x.sent()).toEqual([{ method: 'sendMessage', url: expect.any(String), body: { chat_id: OWNER, text: '🚨 Door alarm\nCửa chính mở lúc 02:14, không ai ở nhà\n(gửi lại, lúc 02:14)', disable_notification: false } }]);
+    expect(x.sent().map((c) => c.body)).toEqual([
+      { chat_id: OWNER, text: '🚨 Health: Pi too hot\nThe Pi has been at 82 °C for 3 min.\n(gửi lại, lúc 02:14)', disable_notification: false },
+      { chat_id: OWNER, text: '🚨 Door alarm\nCửa chính mở lúc 02:14, không ai ở nhà\n(gửi lại, lúc 02:14)', disable_notification: false },
+    ]);
   });
 
-  it('a failed urgent push older than an hour is dropped; a later urgent success drops it too', async () => {
+  it('a door alarm that failed is still re-sent after another alarm gets through; its own later success, or an hour, drops it (review of #198)', async () => {
+    const door: SceneOut = { scene: 'alert', ttl: 120, id: 'door-alarm-1', data: { error: 'Cửa chính mở lúc 02:14' } };
     const x = phone(false);
     x.tg.setFail('down');
-    await x.p.push(health, 'a');
+    await x.p.push(door, 'Door alarm');
     x.tg.setFail(null);
-    x.clock.now += 3_600_001;
+    await x.p.push(health, 'Health: Pi too hot');
     await x.p.recheck();
-    expect(x.sent()).toEqual([]);
+    expect(x.sent().map((c) => c.body.text)).toEqual(['🚨 Health: Pi too hot\nThe Pi has been at 82 °C for 3 min.', '🚨 Door alarm\nCửa chính mở lúc 02:14\n(gửi lại, lúc 02:14)']);
     const y = phone(false);
     y.tg.setFail('down');
-    await y.p.push(health, 'a');
+    await y.p.push(door, 'Door alarm');
     y.tg.setFail(null);
-    await y.p.push(health, 'b');
+    await y.p.push(door, 'Door alarm');
     await y.p.recheck();
-    expect(y.sent().map((c) => c.body.text)).toEqual(['🚨 b\nThe Pi has been at 82 °C for 3 min.']);
+    expect(y.sent()).toHaveLength(1); // it got through itself: nothing to re-send
+    const z = phone(false);
+    z.tg.setFail('down');
+    await z.p.push(door, 'Door alarm');
+    z.tg.setFail(null);
+    z.clock.now += 3_600_001;
+    await z.p.recheck();
+    expect(z.sent()).toEqual([]);
+  });
+
+  it('an alarm that fails while recheck re-sends another is kept, and goes out on the next recheck (review of #198)', async () => {
+    const sent: string[] = [];
+    let down = true;
+    let open: (() => void) | undefined;
+    const api = {
+      call: async (method: string, body: Record<string, unknown>) => {
+        const text = String(body.text ?? '');
+        if (text.includes('gửi lại') && !open) {
+          await new Promise<void>((r) => (open = r)); // the first re-send is slow: it got through before Telegram went down again
+          sent.push(text);
+          return {};
+        }
+        if (down) throw new Error('timeout');
+        if (method === 'sendMessage') sent.push(text);
+        return {};
+      },
+    } as never;
+    const p = new PhonePush({ api, chatId: OWNER, atHome: () => false, log: () => {}, now: () => new Date(2026, 11, 13, 2, 14).getTime() });
+    await p.push({ scene: 'alert', id: 'door-alarm-1', data: { error: 'Cửa chính mở' } } as SceneOut, 'Door alarm');
+    down = false;
+    const first = p.recheck();
+    while (!open) await new Promise((r) => setTimeout(r, 0));
+    down = true;
+    await p.push(health, 'Health: Pi too hot');
+    open();
+    await first;
+    down = false;
+    await p.recheck();
+    expect(sent).toEqual(['🚨 Door alarm\nCửa chính mở\n(gửi lại, lúc 02:14)', '🚨 Health: Pi too hot\nThe Pi has been at 82 °C for 3 min.\n(gửi lại, lúc 02:14)']);
   });
 });
 
