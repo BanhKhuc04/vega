@@ -117,6 +117,8 @@ export class TelegramBot {
   private readonly ignored = new Set<number>();
   private stopped = false;
   private failure: string | null = null;
+  /** When the previous getUpdates returned; unset at start and after a failed one, where every message is judged against now. */
+  private prevAt: number | undefined;
 
   constructor(private readonly d: BotDeps) {}
 
@@ -149,19 +151,30 @@ export class TelegramBot {
 
   /** One `getUpdates` round; the updates are handled in order, each acknowledged by the next offset. */
   async poll(timeoutS = 0): Promise<void> {
-    const ups = await this.d.api.call<Update[]>('getUpdates', { offset: this.offset, timeout: timeoutS, allowed_updates: ['message', 'callback_query'] }, (timeoutS + 10) * 1000);
+    let ups: Update[];
+    try {
+      ups = await this.d.api.call<Update[]>('getUpdates', { offset: this.offset, timeout: timeoutS, allowed_updates: ['message', 'callback_query'] }, (timeoutS + 10) * 1000);
+    } catch (e) {
+      this.prevAt = undefined; // after an outage a message may be hours old: judged against now, as after a restart
+      throw e;
+    }
+    // a message's age counts to when the bot could first have read it, the previous round's return: the commands of that
+    // round, or of the ones before it in this round, may run for a minute (finding 97)
+    const now = (this.d.now ?? Date.now)();
+    const at = Math.min(now, this.prevAt ?? now);
+    this.prevAt = now;
     for (const u of ups) {
       this.offset = u.update_id + 1;
-      await this.onUpdate(u).catch((e: unknown) => this.d.log(`[telegram] update ${u.update_id} failed: ${this.d.api.hide((e as Error).message)}`));
+      await this.onUpdate(u, at).catch((e: unknown) => this.d.log(`[telegram] update ${u.update_id} failed: ${this.d.api.hide((e as Error).message)}`));
     }
   }
 
-  private async onUpdate(u: Update): Promise<void> {
+  private async onUpdate(u: Update, at: number): Promise<void> {
     const q = u.callback_query;
     if (q) return this.onButton(q);
     const m = u.message;
     if (!m || !this.owner(m.chat, m.from)) return;
-    const age = Math.round((this.d.now ?? Date.now)() / 1000) - m.date;
+    const age = Math.round(at / 1000) - m.date;
     if (age > MAX_AGE_S) return this.d.log(`[security] telegram: ignored a message ${age} s old`);
     // security.md §7: words someone else wrote never drive tools, even when the owner passes them on
     if (m.forward_origin !== undefined || m.forward_date !== undefined || m.forward_from !== undefined) {
