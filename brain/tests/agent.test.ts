@@ -135,6 +135,38 @@ describe('Agent · LLM path (mock)', () => {
     expect((await t.agent.handle(owner('tắt ổ cắm bếp', 'O-7'))).answer).toBe('Xác nhận: tắt Kitchen plug? Trả lời "có" trong 30 giây.');
   });
 
+  it('a guest at home never covers the owner\'s open card on the kiosk (finding 84)', async () => {
+    const t = makeAgent({ chat: script() });
+    await t.agent.handle(owner('tắt ổ cắm bếp', 'K-1'));
+    const homeCard = t.scenes.at(-1);
+    await t.agent.handle({ id: 'G-1', text: 'mấy giờ rồi', origin: 'owner' as const, speaker: 'unknown' as const });
+    expect(t.scenes.at(-1)).toEqual(homeCard);
+    expect((await t.agent.handle(owner('có', 'K-2'))).path).toBe('confirmed');
+  });
+
+  it('the turn limit and the daily budget name what ran, not the last batch (finding 86)', async () => {
+    const add = { name: 'list_add' as const, args: { list: 'shop', items: ['trứng'] } };
+    const light = { name: 'set_device' as const, args: { device: 'livingroom/light', on: true } };
+    const show = { name: 'list_show' as const, args: { list: 'todo' } };
+    const t = makeAgent({ chat: script([add], [light], [show], [show], [show], [show], [show]) });
+    const out = await t.agent.handle(owner('viết giúp mình một bài thơ ngắn', 'M-1'));
+    expect(out.answer).toMatch(/^Dừng: quá nhiều bước\. Đã làm: .*trứng.* · Living room light on · /);
+
+    const s = script([add], [light], [show]);
+    let n = 0;
+    let spend = () => {};
+    const costly: ChatFn = async (p, req, o) => {
+      const r = await s(p, req, o);
+      if (++n === 2) spend();
+      return r;
+    };
+    const b = makeAgent({ chat: costly });
+    spend = () => b.store.logUsage({ ts: Date.now(), commandId: 'x', task: 'chat', provider: 'mock', model: 'm', tokensIn: 1, tokensOut: 1, usd: 99 });
+    const over = await b.agent.handle(owner('viết giúp mình một bài thơ ngắn', 'B-1'));
+    expect(over.path).toBe('budget');
+    expect(over.answer).toMatch(/^Hết ngân sách AI hôm nay: chỉ chạy lệnh cục bộ\. Đã làm: .*trứng.* · Living room light on\.$/);
+  });
+
   it('a guest or the other channel leaves the owner\'s card alone; the owner\'s own next command ends it (finding 70)', async () => {
     const t = makeAgent({ chat: script() });
     expect((await t.agent.handle(owner('tắt ổ cắm bếp', 'K-1'))).path).toBe('confirm');
