@@ -66,6 +66,8 @@ export interface Command {
   speaker?: 'owner' | 'unknown';
   /** From the owner's Telegram (brief 0033): REMOTE_DENY tools are refused, private memory stays hidden, a card is confirmed only remotely. */
   remote?: boolean;
+  /** When the brain took it in, before the queue (finding 99): a "yes" said in time confirms even if it waits behind a slow command. No value = now. */
+  receivedAt?: number;
 }
 /** What a voice that is not the owner's may ask (M12, brief 0023): readings only, nothing private, nothing that acts. */
 const GUEST_TOOLS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather', 'clock', 'convert']);
@@ -351,7 +353,7 @@ export class Agent {
     // carries it out (brief 0033 G7: a Telegram "yes" does not open what someone at home asked for, nor a screen "yes" what
     // Telegram asked). A guest's question or the other channel's command leaves it to expire (finding 70).
     const card = this.pending.get(run.remote);
-    const pending = card && card.expires > now ? card : null;
+    const pending = card && card.expires > Math.min(cmd.receivedAt ?? now, now) ? card : null;
     if (run.trusted) this.pending.delete(run.remote);
     const r = run.trusted ? reply(cmd.text) : null;
     // brief 0020 W6: a spoken "yes" from a voice that is not the owner's (M12 `speaker: unknown`) is not trusted, so it confirms nothing

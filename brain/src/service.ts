@@ -222,7 +222,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   /** A command as the owner (Console; Telegram = remote), through the same queue as MQTT commands; resolves with the answer. */
   const runCommand = (text: string, remote = false): Promise<Reply> => {
     const id = `${remote ? 'tg' : 'console'}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const done = queue.then(() => handle({ id, text, origin: 'owner', ...(remote && { remote }) }));
+    const cmd: Command = { id, text, origin: 'owner', receivedAt: now(), ...(remote && { remote }) };
+    const done = queue.then(() => handle(cmd));
     queue = done.catch((e: unknown) => log(`[brain] command ${id} failed: ${(e as Error).stack ?? e}`));
     return done.then((o) => ({ id, answer: o.answer, ...(o.path && { path: o.path }), ...(o.sources && { sources: o.sources }) }));
   };
@@ -356,7 +357,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (packet.retain) return log(`[security] ignored retained command ${r.data.id}`);
     const age = Date.now() - Date.parse(r.data.ts);
     if (!(Math.abs(age) <= MAX_AGE_MS)) return log(`[security] ignored stale command ${r.data.id} (${Math.round(age / 1000)} s old)`);
-    const cmd = { id: r.data.id, text: r.data.text, origin: 'owner' as const, ...(r.data.speaker && { speaker: r.data.speaker }) };
+    const cmd: Command = { id: r.data.id, text: r.data.text, origin: 'owner', receivedAt: now(), ...(r.data.speaker && { speaker: r.data.speaker }) };
     queue = queue.then(() => handle(cmd)).catch((e: unknown) => log(`[brain] command ${cmd.id} failed: ${(e as Error).stack ?? e}`));
   });
 
