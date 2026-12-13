@@ -106,6 +106,8 @@ PROBLEM = {
     "unreachable": "Không nối được tới bộ não.",
     # one brain command may take minutes (6 AI turns, a queue): it may still act, so the owner must not say it again (finding 100)
     "no_answer": "Bộ não chưa trả lời, có thể vẫn đang làm. Đừng nhắc lại, kết quả sẽ hiện trên màn hình.",
+    # the command never left this PC (MQTT down): nothing can run it, so saying it again is safe (finding 107)
+    "not_sent": "Chưa gửi được tới bộ não, bạn nói lại sau nhé.",
 }
 
 
