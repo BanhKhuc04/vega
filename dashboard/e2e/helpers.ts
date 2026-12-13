@@ -68,14 +68,14 @@ export async function orbAtRest(page: Page): Promise<void> {
                 return;
               }
             }
-            if (performance.now() >= end && x0 !== undefined && frames >= 3) finish('rest');
-            else if (performance.now() - start > 3000) finish(`${location.hash} not settled in 3 s (${frames} frames, ${samples} samples, glitch ${glitching()})`);
+            if (performance.now() >= end && x0 !== undefined && frames >= 2) finish('rest');
+            else if (performance.now() - start > 8000) finish(`${location.hash} not settled in 8 s (${frames} frames, ${samples} samples, glitch ${glitching()})`);
             else setTimeout(frame, 50);
           };
           frame();
         }),
     );
-  await expect.poll(still, { message: '#orbLabel never came to rest', timeout: 20_000, intervals: [0] }).toBe('rest'); // CI draws 1440 px in software at a few fps
+  await expect.poll(still, { message: '#orbLabel never came to rest', timeout: 30_000, intervals: [0] }).toBe('rest'); // CI draws 1440 px in software: at focus, at times no frame in 3 s
 }
 
 export async function shot(page: Page, name: string, dir = SHOT_DIR): Promise<void> {
