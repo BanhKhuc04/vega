@@ -30,9 +30,14 @@ const DAY = new RegExp(
 /** A bare lowercase "mai" right after "nhắc tôi" and before a time ("nhắc tôi mai 6 giờ gọi mẹ", finding 56); elsewhere, or as "Mai", it may be a name or "hoa mai". */
 const LEAD_MAI = /^(mai)\s+(?=(?:(?:vào|vao)\s+)?(?:(?:lúc|luc)\s+)?\d)/;
 
-/** Day words this parser cannot place ("thứ hai", "ngày 25", "ngày kia", "7 giờ kém 15", "next week"): the LLM handles those. */
+/**
+ * Day words this parser cannot place ("thứ hai", "ngày 25", "25/12", "25-12", "mùng 5", "rằm", "Dec 25", "giáng sinh",
+ * "ngày kia", "7 giờ kém 15", "kém mười lăm", "thiếu 15", "next week"): the LLM handles those (findings 91, 92). Unaccented
+ * "kem"/"thieu" only before a number ("mua kem dâu" is ice cream), "rằm" only accented, and "may" only next to a day number
+ * ("may giat" is a washing machine).
+ */
 const UNPLACED = new RegExp(
-  String.raw`(?:^|\s)(?:thứ\s*(?:hai|ba|tư|năm|sáu|bảy|[2-7])|thu\s*(?:hai|ba|tu|nam|sau|bay|[2-7])|chủ nhật|chu nhat|cn|ngày\s*(?:\d+|kia|mốt)|ngay\s*(?:\d+|kia|mot)|tuần|tuan|tháng|(?:kém|kem)\s+\d+|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|week|month)${END}`,
+  String.raw`(?:^|\s)(?:thứ\s*(?:hai|ba|tư|năm|sáu|bảy|[2-7])|thu\s*(?:hai|ba|tu|nam|sau|bay|[2-7])|chủ nhật|chu nhat|cn|ngày\s*(?:\d+|kia|mốt)|ngay\s*(?:\d+|kia|mot)|tuần|tuan|tháng|\d{1,2}\s*[\/.-]\s*\d{1,2}(?:\s*[\/.-]\s*\d{2,4})?|(?:mùng|mồng|mung|mong)\s*\d+|tết|tet|rằm|giáng sinh|giang sinh|noel|christmas|xmas|january|february|march|april|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|\d{1,2}\s+may|may\s+\d{1,2}|(?:kém|thiếu)\s+\S+|(?:kem|thieu)\s+(?:\d+|nam|muoi|mot khac)|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|week|month)${END}`,
   'i',
 );
 
