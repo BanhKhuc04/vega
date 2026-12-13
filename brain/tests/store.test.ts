@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -63,6 +63,22 @@ describe('Store', () => {
     s.close();
   });
 
+  it('a broken data page past the header (finding 109): opens, is not moved aside, and quick_check names it at start', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vega-brain-'));
+    const path = join(dir, 'brain.db');
+    const s = new Store(path);
+    expect(s.damaged).toBeNull();
+    for (let i = 0; i < 400; i++) s.logCommand({ id: `UI-${i}`, ts: Date.now() - i * 60_000, text: `bật đèn ${i} `.repeat(8), origin: 'owner', path: 'local', answer: 'ok '.repeat(20), tools: ['set_device'], llmCalls: 0, ms: 5 });
+    s.close(); // checkpointed into brain.db
+    const fd = openSync(path, 'r+');
+    writeSync(fd, Buffer.alloc(4096, 0xa5), 0, 4096, Math.floor(statSync(path).size / 4096 / 2) * 4096); // SD bit rot in one page
+    closeSync(fd);
+    const again = new Store(path);
+    expect(again.corruptMovedTo).toBeNull(); // most of it still reads, and the backups are older: kept in place
+    expect(again.damaged).toMatch(/malformed|corrupt|page|tree/i);
+    again.close();
+  });
+
   it('a corrupt brain.db at start (finding 53): moved aside with its WAL, the brain starts on an empty one', () => {
     const dir = mkdtempSync(join(tmpdir(), 'vega-brain-'));
     const path = join(dir, 'brain.db');
@@ -80,6 +96,7 @@ describe('Store', () => {
     // a good database is left alone
     const again = new Store(path);
     expect(again.corruptMovedTo).toBeNull();
+    expect(again.damaged).toBeNull();
     // main.ts opens a Store first, so the service's Store finds the db fine: the copy on disk is what health reads
     expect(corruptCopies(path)).toEqual([to]);
     expect(corruptCopies(':memory:')).toEqual([]);
