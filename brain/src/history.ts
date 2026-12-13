@@ -11,6 +11,8 @@ export type HistoryMetric = keyof typeof HISTORY_FIELDS;
 export const HISTORY_METRICS = Object.keys(HISTORY_FIELDS) as HistoryMetric[];
 export const BUCKET_MS = 5 * 60_000;
 export const KEEP_MS = 90 * 86_400_000;
+/** The AI, speech and search ledgers (finding 110): the cost page looks back 366 days at most. */
+export const LEDGER_KEEP_MS = 400 * 86_400_000;
 
 interface Open {
   ts: number;
@@ -57,7 +59,7 @@ export class History {
     const day = Math.floor(now / 86_400_000);
     if (day !== this.prunedDay) {
       this.prunedDay = day;
-      this.store.pruneReadings(now - KEEP_MS);
+      this.store.pruneReadings(now - KEEP_MS, now - LEDGER_KEEP_MS);
     }
   }
 

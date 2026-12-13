@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ChatFn } from '../src/agent';
 import { Aliases, Memory, parseMemoryCommand } from '../src/memory';
 import { kindOf, levelOf, namesIn } from '../src/privacy';
-import { Store } from '../src/store';
+import type { DatabaseSync } from 'node:sqlite';
+import { Store, dayOf } from '../src/store';
 import { loadConfig } from '../src/config';
 import type { Locator } from '../src/locate';
 import { makeAgent } from './harness';
@@ -385,7 +386,28 @@ describe('the command log keeps no private sentence (audit 2026-12-10)', () => {
     const store = new Store(':memory:');
     const now = Date.parse('2026-12-10T08:00:00Z');
     for (const [id, ts] of [['old', now - 91 * DAY], ['new', now - DAY]] as const) store.logCommand({ id, ts, text: id, origin: 'owner', path: 'local', answer: '', tools: [], llmCalls: 0 });
-    store.pruneReadings(now - 90 * DAY);
+    store.pruneReadings(now - 90 * DAY, now - 400 * DAY);
     expect(store.lastCommands(10).map((r) => r.id)).toEqual(['new']);
+  });
+
+  it('the AI, speech and search ledgers go after 400 days; memory_sent after 90, keeping each item\'s last send (finding 110)', () => {
+    const store = new Store(':memory:');
+    const now = Date.parse('2026-12-10T08:00:00Z');
+    for (const ts of [now - 401 * DAY, now - 300 * DAY, now - DAY]) {
+      store.logUsage({ ts, commandId: `C-${ts}`, task: 'router', provider: 'p', model: 'm', tokensIn: 1, tokensOut: 1, usd: 0.01 });
+      store.logStt(ts, 'p', 'm', 1, 0.01);
+      store.logTts(ts, 'p', 'v', 10, 0.01);
+      store.logSearch(ts, `C-${ts}`, 'p');
+    }
+    store.logMemorySent(now - 200 * DAY, 'A-1', 'p', [1]);
+    store.logMemorySent(now - 150 * DAY, 'A-2', 'p', [1]); // item 1: last sent 150 days ago
+    store.logMemorySent(now - 120 * DAY, 'B-1', 'p', [2]);
+    store.logMemorySent(now - 100 * DAY, 'B-2', 'p', [2]);
+    store.logMemorySent(now - DAY, 'B-3', 'p', [2]);
+    store.pruneReadings(now - 90 * DAY, now - 400 * DAY);
+    const count = (t: string) => ((store as unknown as { db: DatabaseSync }).db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n;
+    expect(['llm_usage', 'stt_usage', 'tts_usage', 'searches'].map(count)).toEqual([2, 2, 2, 2]);
+    expect(store.costsSince(dayOf(now - 365 * DAY)).reduce((s, r) => s + r.usd, 0)).toBeCloseTo(0.06); // the cost page's year is whole
+    expect(store.memorySent()).toEqual(new Map([[1, { n: 1, last: now - 150 * DAY }], [2, { n: 1, last: now - DAY }]]));
   });
 });
