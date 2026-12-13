@@ -75,7 +75,7 @@ export class Chat {
       if (!p) return;
       p.timer = null;
       p.line.classList.remove('wait');
-      this.add('sys', 'VEGAS', 'No answer — is the brain running?');
+      this.add('sys', 'VEGAS', 'No answer yet — it may still be working. Do not send it again; the answer shows here when it comes.'); // finding 100
     }, this.timeoutMs);
     this.pending.set(id, { line, timer });
     return id;

@@ -154,6 +154,9 @@ class AgentTest(unittest.TestCase):
         r = Rig(answer=None)
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
         self.assertEqual(r.spoken, [PROBLEM["no_answer"]])
+        # the brain may still act after the wait (finding 100): never "not answering", always "do not repeat"
+        self.assertNotIn("không trả lời", PROBLEM["no_answer"])
+        self.assertIn("Đừng nhắc lại", PROBLEM["no_answer"])
 
     def test_empty_transcript_goes_back_to_idle(self):
         r = Rig(text="")
