@@ -62,18 +62,18 @@ export interface WeeklyDeps {
   now?: () => number;
 }
 
-export class Weekly {
-  // shortcut: kept in memory, so a brain restarted on Sunday evening after 20:00 sends it again; fine for a weekly note
-  private sentDay = '';
+/** The day the last report went out, in the store's settings (like zigbee.keys): a brain restarted after 20:00 on Sunday does not send it again (finding 103). */
+const SENT_KEY = 'weekly.sentDay';
 
+export class Weekly {
   constructor(private readonly d: WeeklyDeps) {}
 
   /** On the brain's tick: once on Sunday from 20:00. */
   tick(): void {
     const now = (this.d.now ?? Date.now)();
     const t = new Date(now);
-    if (t.getDay() !== REPORT_DAY || t.getHours() < REPORT_HOUR || this.sentDay === dayOf(now)) return;
-    this.sentDay = dayOf(now);
+    if (t.getDay() !== REPORT_DAY || t.getHours() < REPORT_HOUR || this.d.store.settings()[SENT_KEY] === dayOf(now)) return;
+    this.d.store.setSetting(SENT_KEY, dayOf(now), now);
     const lines = weeklyLines(weekStats(this.d.store, now), this.d.lang);
     const text = lines.join(' ').slice(0, 600);
     this.d.log(`[weekly] ${text}`);
