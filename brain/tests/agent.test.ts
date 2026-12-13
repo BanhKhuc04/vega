@@ -220,4 +220,26 @@ describe('the Confirm window starts when the card is shown (finding 68)', () => 
     t += 2_000;
     expect((await a.agent.handle({ id: 'C-2', text: 'có', origin: 'owner' })).path).toBe('confirmed');
   });
+
+  it('a "có" said in time but queued behind a 34 s Telegram command still confirms; one said late does not (finding 99)', async () => {
+    let now = 1_700_000_000_000;
+    const s = script([{ name: 'list_add', args: { list: 'shop', items: ['trứng'] } }]);
+    let slow = false;
+    const chat: ChatFn = async (p, req, o) => (slow && (now += 17_000), s(p, req, o));
+    const t = makeAgent({ chat, deps: { now: () => now } });
+    const t0 = now;
+    expect((await t.agent.handle({ id: 'K-1', text: 'tắt ổ cắm bếp', origin: 'owner', receivedAt: now })).path).toBe('confirm');
+    now += 2_000;
+    slow = true;
+    await t.agent.handle({ id: 'T-1', text: 'viết giúp mình một bài thơ ngắn', origin: 'owner', remote: true, receivedAt: now }); // the service queue runs one at a time
+    expect(now - t0).toBeGreaterThan(30_000); // past CONFIRM_TTL_S
+    // said at t0+5, handed over by the queue only now
+    expect((await t.agent.handle({ id: 'K-2', text: 'có', origin: 'owner', receivedAt: t0 + 5_000 })).path).toBe('confirmed');
+    expect(t.sets.at(-1)).toEqual({ device: 'kitchen/plug', on: false });
+
+    expect((await t.agent.handle({ id: 'K-3', text: 'tắt ổ cắm bếp', origin: 'owner', receivedAt: now })).path).toBe('confirm');
+    const shown = now;
+    now += 40_000;
+    expect((await t.agent.handle({ id: 'K-4', text: 'có', origin: 'owner', receivedAt: shown + 31_000 })).path).not.toBe('confirmed');
+  });
 });
