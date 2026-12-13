@@ -26,6 +26,11 @@ const POLITE: ((c: string) => string)[] = [
   (c) => `${c} đi nhé`,
   (c) => `làm ơn ${c}`,
   (c) => `vega ơi ${c}`,
+  // round 16 (finding 89): more openers and trailers people say
+  (c) => `dạ vâng ${c}`,
+  (c) => `ừm ${c}`,
+  (c) => `${c} hộ mình`,
+  (c) => `${c} giùm`,
 ];
 /** Case, punctuation and spacing never change the result. */
 const NOISE: ((c: string) => string)[] = [(c) => c.toUpperCase(), (c) => `${c}.`, (c) => `${c}!`, (c) => `  ${c.replaceAll(' ', '  ')}  `, (c) => `Vegas, ${c}`];
@@ -62,6 +67,13 @@ describe('routing properties (findings 57-62)', () => {
   it('the past, someone else, a later time or a "don\'t" never switches anything', () => {
     const wrong: string[] = [];
     for (const c of SWITCHES) for (const [why, f] of NEVER) if (acts(f(c))) wrong.push(`${why}: ${f(c)}`);
+    expect(wrong).toEqual([]);
+  });
+
+  it('a question about a command never runs it, a scene included (round 16, finding 85)', () => {
+    const ASK: ((c: string) => string)[] = [(c) => `${c} hả`, (c) => `${c} à`, (c) => `cách ${c}`, (c) => `${c} bằng cách nào`, (c) => `${c} là gì`, (c) => `làm sao để ${c}`];
+    const wrong: string[] = [];
+    for (const c of COMMANDS) for (const f of ASK) if (acts(f(c))) wrong.push(f(c));
     expect(wrong).toEqual([]);
   });
 

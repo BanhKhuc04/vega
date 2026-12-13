@@ -1,5 +1,5 @@
 import { fold } from './text';
-import { FILLERS, FILLER_PHRASES, IT, QUESTION, SPLIT, asks, dropOpener, negated, withPlurals } from './local';
+import { FILLERS, FILLER_PHRASES, IT, QUESTION, SPLIT, acting, asks, asksBack, dropOpener, negated, withPlurals } from './local';
 import type { LocalOptions } from './local';
 import type { Metric, Registry } from './registry';
 import type { SceneName, ToolCall } from './tools';
@@ -302,5 +302,5 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     if (without(p.s, names).split(' ').some((w) => w && !switchVocab().has(w))) return null;
     for (const device of keys) calls.push({ name: 'set_device', args: { device, on: want } });
   }
-  return calls.length > 0 ? calls : null;
+  return calls.length > 0 && !(asksBack(text) && acting(calls)) ? calls : null;
 }
