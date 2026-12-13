@@ -12,6 +12,7 @@ const TIME = ['lúc 8 giờ', '8 giờ sáng', '3 giờ chiều', 'lúc 7h30', '
 /** Days only the LLM can place, and that it gets today: weekdays, "ngày N", "ngày kia/mốt", weeks, months, English days. */
 const DAYS = [
   'ngày 25/12', '25/12', 'hôm 20/1', '1/6', 'mùng 5', 'mồng 1', 'mùng 10 tết',
+  '25-12', '25.12', 'rằm', 'rằm tháng giêng', 'Dec 25', '25 December', 'May 1', 'giáng sinh', 'noel',
   'thứ hai', 'thứ 3', 'Thứ Tư', 'thứ năm', 'thứ sáu', 'thứ bảy', 'chủ nhật', 'Chủ Nhật', 'cn',
   'ngày 25', 'ngày 3', 'ngày kia', 'ngày mốt', 'tuần sau', 'tháng sau', 'cuối tuần',
   'monday', 'next friday', 'on sunday',
