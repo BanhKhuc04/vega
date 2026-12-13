@@ -468,27 +468,33 @@ export class Store {
 
   /** New wording of an item (brief 0035 T5), with the kind, level and names worked out from it. */
   editMemory(id: number, set: Pick<MemoryRow, 'text' | 'kind' | 'level' | 'name' | 'alias' | 'expires'>): boolean {
+    // the old wording's "nhớ là …" would outlive a later "quên", which only finds the new one (finding 87)
+    const old = this.db.prepare('SELECT text FROM memory WHERE id = ?').get(id) as { text: string } | undefined;
+    if (old && old.text !== set.text) this.dropMemoryCommands(id, old.text);
     return this.db.prepare('UPDATE memory SET text = ?, kind = ?, level = ?, name = ?, alias = ?, expires = ? WHERE id = ?').run(set.text, set.kind, set.level, set.name, set.alias, set.expires, id).changes > 0;
   }
 
   deleteMemory(id: number): boolean {
     this.db.prepare('DELETE FROM memory_sent WHERE memory_id = ?').run(id);
     const row = this.db.prepare('SELECT text FROM memory WHERE id = ?').get(id) as { text: string } | undefined;
+    if (row) this.dropMemoryCommands(id, row.text);
+    // an edit on the admin page audited its old and new wording: the row stays (who changed what, when), the words go
+    this.db.prepare(`UPDATE admin_audit SET before = NULL, after = NULL WHERE action = 'memory.edit' AND target = ?`).run(`#${id}`);
+    return this.db.prepare('DELETE FROM memory WHERE id = ?').run(id).changes > 0;
+  }
+
+  private dropMemoryCommands(id: number, text: string): void {
     // the memory commands that carried its words (the "nhớ là …" that made it, older read-backs) go with it; never another
     // command that merely shares a few words ("26 độ"): device commands feed the rule suggestions
     // (44c) but not the "nhớ là …" of a more specific item that holds these words ("họp" leaving keeps "nhớ là họp nhóm
     // thứ hai"); a shorter one inside them protects nothing ("sinh nhật mẹ 5/3" leaving takes its line though "mẹ" stays);
     // a read-back that lists both still goes: there the words are only in the answer
-    if (row)
-      this.db
-        .prepare(
-          `DELETE FROM commands WHERE (tools LIKE '%"remember%' OR tools LIKE '%"recall%' OR tools LIKE '%"memory_list%') AND (instr(text, ?) > 0 OR instr(answer, ?) > 0)
-             AND NOT EXISTS (SELECT 1 FROM memory m WHERE m.id <> ? AND instr(m.text, ?) > 0 AND instr(commands.text, m.text) > 0)`,
-        )
-        .run(row.text, row.text, id, row.text);
-    // an edit on the admin page audited its old and new wording: the row stays (who changed what, when), the words go
-    this.db.prepare(`UPDATE admin_audit SET before = NULL, after = NULL WHERE action = 'memory.edit' AND target = ?`).run(`#${id}`);
-    return this.db.prepare('DELETE FROM memory WHERE id = ?').run(id).changes > 0;
+    this.db
+      .prepare(
+        `DELETE FROM commands WHERE (tools LIKE '%"remember%' OR tools LIKE '%"recall%' OR tools LIKE '%"memory_list%') AND (instr(text, ?) > 0 OR instr(answer, ?) > 0)
+           AND NOT EXISTS (SELECT 1 FROM memory m WHERE m.id <> ? AND instr(m.text, ?) > 0 AND instr(commands.text, m.text) > 0)`,
+      )
+      .run(text, text, id, text);
   }
 
   clearMemory(): number {
