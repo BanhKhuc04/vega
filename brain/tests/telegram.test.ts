@@ -54,6 +54,32 @@ describe('TelegramBot (fake Bot API)', () => {
     expect(x.logs.join(' ')).not.toMatch(/đèn|cửa/);
   });
 
+  it('a message sent while a slow command ran is not "too old": its age counts to when the bot read it (finding 97)', async () => {
+    const tg = fakeTelegram();
+    let now = Date.now();
+    const logs: string[] = [];
+    const commands: string[] = [];
+    const b = new TelegramBot({
+      api: tg.api,
+      chatId: OWNER,
+      command: async (text) => {
+        commands.push(text);
+        if (text.startsWith('nghiên cứu')) now += 65_000; // the queue is busy this long (research allows 45 s per LLM call)
+        return { id: `tg-${commands.length}`, answer: `ok: ${text}` };
+      },
+      stt: null,
+      lang: 'vi',
+      log: (m) => logs.push(m),
+      now: () => now,
+    });
+    const t = Math.round(now / 1000);
+    tg.text('nghiên cứu giá điện mặt trời', OWNER, t);
+    tg.text('tắt đèn phòng khách', OWNER, t + 2);
+    await b.poll();
+    expect(commands).toEqual(['nghiên cứu giá điện mặt trời', 'tắt đèn phòng khách']);
+    expect(logs).toEqual([]);
+  });
+
   it('no chat id yet: listens only, the log names who wrote so the owner finds their id', async () => {
     const x = bot({ chatId: null });
     x.tg.text('xin chào');
