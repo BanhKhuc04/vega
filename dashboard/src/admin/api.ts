@@ -136,7 +136,7 @@ export interface Home {
 }
 export interface MemoryItem { id: number; kind: string; level: 'normal' | 'private'; text: string; pinned: boolean; created: number; expires: number | null; sent: { n: number; last: number | null } }
 export interface Habit { key: string; text: string; at: string; days: number }
-export interface Learned { learning: boolean; objects: { label: string; parent: string | null; photos: number; used: number }[] }
+export interface Learned { learning: boolean; objects: { label: string; parent: string | null; photos: number; used: number; reason?: string }[] }
 export interface VisionSet { teach: Record<string, number>; test: Record<string, number>; unclear?: Record<string, number>; learned?: Learned | null }
 export interface CommandRow { id: string; ts: number; text: string; origin: string; path: string; answer: string; tools: string[]; llmCalls: number; ms?: number | null }
 export interface Costs { budgetUsd: number; rows: { day: string; task: string; usd: number; calls: number }[]; providers?: { provider: string; usd: number; calls: number }[] }
