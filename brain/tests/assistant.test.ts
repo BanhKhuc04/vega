@@ -92,6 +92,25 @@ describe('Assistant (fake Google, fake clock)', () => {
   }
   const sceneNames = (s: SceneMessage[]) => s.map((x) => x.scene).filter((n) => n !== 'think');
 
+  it('a full disk: its own timers log once instead of an unhandled rejection that would kill the brain (finding 108)', async () => {
+    const store = new Store(':memory:');
+    store.addReminder(t - 60_000, 'uống thuốc', t - 3_600_000); // due: the 15 s tick marks it done, a write
+    const db = (store as unknown as { db: { prepare(s: string): { run(...a: unknown[]): unknown } } }).db;
+    const prepare = db.prepare.bind(db);
+    db.prepare = (sql: string) => {
+      const st = prepare(sql);
+      if (!/^\s*(INSERT|UPDATE|DELETE)/i.test(sql)) return st;
+      return new Proxy(st, { get: (x, k) => (k === 'run' ? () => { throw new Error('database or disk is full'); } : (x as never)[k]) });
+    };
+    const logs: string[] = [];
+    const config = loadConfig({ LLM_ROUTER: 'mock' });
+    const a = new Assistant({ bus: recordingBus().bus, registry: simRegistry(), store, config, google: null, now: () => t, log: (m) => logs.push(m) });
+    a.start();
+    await new Promise((r) => setTimeout(r, 20));
+    a.stop();
+    expect(logs).toContain('[brain] reminders: database or disk is full (still running)');
+  });
+
   it('calendar and mail answer locally, 0 AI calls; Gmail is read with metadata only; next event goes to Idle', async () => {
     const a = setup();
     t = at(8);

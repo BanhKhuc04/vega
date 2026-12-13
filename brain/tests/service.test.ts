@@ -153,11 +153,15 @@ describe('a full disk does not take the brain down', { timeout: 30_000 }, () => 
     const spy = mqtt.connect(url, { reconnectPeriod: 0 });
     await new Promise<void>((r) => spy.once('connect', () => r()));
     const results: string[] = [];
-    spy.on('message', (t, p) => t === eventTopic('command_result') && results.push(p.toString()));
+    const alerts: string[] = [];
+    spy.on('message', (t, p) => {
+      if (t === eventTopic('command_result')) results.push(p.toString());
+      if (t === 'vega/ui/scene' && p.length && (JSON.parse(p.toString()) as { scene: string }).scene === 'alert') alerts.push(p.toString());
+    });
     await spy.subscribeAsync(['vega/#']);
     const sim = await runSim({ url, intervalMs: 60_000, piIntervalMs: 60_000, esp: true });
     const logs: string[] = [];
-    const brain = startBrain(loadConfig({ MQTT_URL: url, LLM_ROUTER: 'mock', BRAIN_DB: join(dir, 'brain.db') }), { log: (m) => logs.push(m) });
+    const brain = startBrain(loadConfig({ MQTT_URL: url, LLM_ROUTER: 'mock', BRAIN_DB: join(dir, 'brain.db'), HEALTH_WATCH: '1' }), { log: (m) => logs.push(m) });
     const uncaught: string[] = [];
     const onErr = (e: Error) => uncaught.push(e.message);
     const listeners = process.listeners('uncaughtException');
@@ -181,6 +185,10 @@ describe('a full disk does not take the brain down', { timeout: 30_000 }, () => 
       expect(uncaught).toEqual([]);
       expect(logs.filter((l) => l.includes('database or disk is full')).length).toBeGreaterThan(0);
       expect(logs.filter((l) => l === '[brain] device events: database or disk is full (still running)')).toHaveLength(1); // once, not per event
+      // the 60 s health check (review of #206): its event cannot be written, but the alert still goes out and nothing throws
+      brain.health!.onHealth(JSON.stringify({ v: 1, ts: new Date().toISOString(), services: [{ name: 'vega-voice', state: 'exited', health: 'none', restarts: 0 }] }));
+      expect(() => brain.health!.check()).not.toThrow();
+      await wait(() => alerts.some((a) => a.includes('vega-voice')), 10_000);
     } finally {
       stopped = await Promise.race([brain.stop().then(() => 'stopped'), new Promise((r) => setTimeout(() => r('pending'), 5000))]);
       await sim.stop();

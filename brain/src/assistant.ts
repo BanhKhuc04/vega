@@ -11,6 +11,7 @@ import { roomLabel } from './registry';
 import type { Registry } from './registry';
 import type { Reminder, Store } from './store';
 import { clip, fold } from './text';
+import { surviving } from './survive';
 import { weatherText } from './weather';
 import type { Weather } from './weather';
 
@@ -72,10 +73,13 @@ export class Assistant {
   private readonly now: () => number;
   private readonly log: (msg: string) => void;
   private readonly later: (fn: () => void, ms: number) => void;
+  /** Its own timers write too (a reminder marked done): a full disk is logged, never an unhandled rejection (finding 108). */
+  private readonly survive: (where: string, f: () => unknown) => void;
 
   constructor(private readonly deps: AssistantDeps) {
     this.now = deps.now ?? Date.now;
     this.log = deps.log ?? (() => {});
+    this.survive = surviving(this.log);
     this.later = deps.later ?? ((fn, ms) => void setTimeout(fn, ms));
     // started after today's briefing time: no catching up (G6)
     if (this.now() >= this.briefingTime(this.now())) this.briefedDay = new Date(this.now()).toDateString();
@@ -86,17 +90,17 @@ export class Assistant {
   }
 
   start(): void {
-    const every = (ms: number, fn: () => unknown) => {
-      void fn();
-      this.timers.push(setInterval(() => void fn(), ms));
+    const every = (ms: number, where: string, fn: () => unknown) => {
+      this.survive(where, fn);
+      this.timers.push(setInterval(() => this.survive(where, fn), ms));
     };
-    every(15_000, () => this.tick());
+    every(15_000, 'reminders', () => this.tick());
     if (this.deps.google) {
       if (!this.deps.google.auth.hasLogin()) this.log('[google] not signed in: run "npm run google-login" to see calendar and mail');
-      every(5 * MIN, () => this.pollCalendar());
-      every(10 * MIN, () => this.pollMail());
+      every(5 * MIN, 'calendar', () => this.pollCalendar());
+      every(10 * MIN, 'mail', () => this.pollMail());
     }
-    if (this.deps.weather) every(30 * MIN, () => this.pollWeather());
+    if (this.deps.weather) every(30 * MIN, 'weather', () => this.pollWeather());
   }
 
   stop(): void {
@@ -340,11 +344,15 @@ export class Assistant {
       ? L(lang, `Hết giờ tập trung. Có ${held.length} thông báo đang chờ.`, `Focus done. ${plural(held.length, 'notification')} waiting.`)
       : L(lang, 'Hết giờ tập trung.', 'Focus done.');
     if (held.length) {
-      this.later(() => {
-        if (this.focus) return void this.focus.held.push(...held); // a new Focus started meanwhile
-        const speech = held.map((h) => h.speech).filter(Boolean).join(' · ');
-        this.show(held.at(-1)!.scene, speech ? clip(speech, 300) : undefined);
-      }, 10_000);
+      this.later(
+        () =>
+          this.survive('focus', () => {
+            if (this.focus) return void this.focus.held.push(...held); // a new Focus started meanwhile
+            const speech = held.map((h) => h.speech).filter(Boolean).join(' · ');
+            this.show(held.at(-1)!.scene, speech ? clip(speech, 300) : undefined);
+          }),
+        10_000,
+      );
     }
     return { scene, text };
   }

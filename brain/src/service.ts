@@ -33,6 +33,7 @@ import { Settings } from './settings';
 import { Ops } from './ops';
 import { Modules } from './modules';
 import { Store, corruptCopies } from './store';
+import { surviving } from './survive';
 import { Suggester } from './suggest';
 import { TelegramApi, TelegramBot } from './telegram';
 import type { Reply } from './telegram';
@@ -77,24 +78,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const log = opts.log ?? (() => {});
   const registry = new Registry();
   const store = new Store(cfg.dbPath);
-  let fault: string | null = null;
-  /**
-   * The brain's own bookkeeping, outside the command queue (MQTT handlers, timers): a full disk or a broken page throws on
-   * every write, and an uncaught throw would restart-loop the brain (finding 108). Logged once per message; the house runs on.
-   */
-  const survive = (where: string, f: () => unknown): void => {
-    const fail = (e: unknown) => {
-      const m = `${where}: ${(e as Error).message}`;
-      if (m !== fault) log(`[brain] ${m} (still running)`);
-      fault = m;
-    };
-    try {
-      const r = f();
-      if (r instanceof Promise) r.catch(fail);
-    } catch (e) {
-      fail(e);
-    }
-  };
+  const survive = surviving(log); // finding 108: a full disk must not crash-loop the brain
   const corrupt = corruptCopies(cfg.dbPath)[0];
   if (corrupt) log(`[store] ${cfg.dbPath} was corrupt and is kept as ${corrupt}: running on an empty database until setup.sh --restore`);
   const history = new History(store);
@@ -214,7 +198,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (m.temp_c !== undefined) anomalies.reading(d.key, 'temp', label(d), m.temp_c);
   };
   const health = cfg.health.on
-    ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => (store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null }), assistant!.notify(s, label)), log, diskFreePct: () => diskFreeOf(dbDir), phoneError: () => phone?.error ?? null, dbCorrupt: () => corruptCopies(cfg.dbPath)[0] ?? null, ...(opts.now && { now: opts.now }) })
+    ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => (survive('device events', () => store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null })), assistant!.notify(s, label)), log, diskFreePct: () => diskFreeOf(dbDir), phoneError: () => phone?.error ?? null, dbCorrupt: () => corruptCopies(cfg.dbPath)[0] ?? null, ...(opts.now && { now: opts.now }) })
     : null;
   let healthTimer: ReturnType<typeof setInterval> | null = null;
   let autoTimer: ReturnType<typeof setInterval> | null = null;
@@ -319,8 +303,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     }, 30_000);
     if (health && !healthTimer)
       healthTimer = setInterval(() => {
-        void phone?.recheck();
-        health.check();
+        survive('phone', () => phone?.recheck());
+        survive('health', () => health.check());
       }, 60_000);
     if (!started) {
       started = true;
