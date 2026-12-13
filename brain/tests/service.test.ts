@@ -73,7 +73,7 @@ describe('brain service over a real (in-process) broker with the simulator', { t
     sim = await runSim({ url: `mqtt://127.0.0.1:${broker.port}`, intervalMs: 60_000, piIntervalMs: 60_000, esp: true });
     const b2 = startBrain(loadConfig({ MQTT_URL: `mqtt://127.0.0.1:${broker.port}`, LLM_ROUTER: 'mock', BRAIN_DB: ':memory:', FINGER_NAMES: '3:Mẹ' }));
     try {
-      await wait(() => b2.registry.get('entry/door')?.locked === true);
+      await wait(() => b2.registry.get('entry/door')?.locked === true, 12_000); // a sim restart and a second brain start first (finding 93)
       cmd('UI-D1', 'mở cửa');
       await wait(() => JSON.parse(result() ?? '{}').id === 'UI-D1');
       expect(last.get(deviceTopic('entry', 'door', 'set'))).toBeUndefined(); // nothing before the owner confirms

@@ -164,9 +164,13 @@ const SCENE_START = ['turn on', 'bat', 'mo', 'vao', 'start'];
  * scene or an action, never an order to run it (findings 62, 72). Both routers check it on clauses that would act;
  * sensor reads keep "là", "có", "gì" as fillers ("nhiệt độ là bao nhiêu").
  */
-export const QUESTION = / (?:la gi|la cai gi|nghia la gi|de lam gi|lam gi|co gi|the nao|ra sao|hoat dong|what is|what does|what s|whats|may gio|khi nao|bao gio|when) /;
+export const QUESTION = / (?:la gi|la cai gi|nghia la gi|de lam gi|lam gi|co gi|the nao|ra sao|hoat dong|what is|what does|what s|whats|may gio|khi nao|bao gio|when|cach|bang cach nao|lam sao) /;
+/** "chế độ ngủ hả", "…à?" (finding 85): asked back, with its marks ("à" folds like the polite "ạ"). */
+export const asksBack = (text: string) => /(?:^|\s)(?:hả|à|hở|hử)[\s?!.]*$/u.test(text.normalize('NFC').toLowerCase());
+/** Calls that change something: a question never runs them. */
+export const acting = (calls: readonly ToolCall[]) => calls.some((x) => x.name === 'run_scene' || x.name === 'set_device' || STRICT.has(x.name));
 /** "dạ tắt đèn giúp em", "vâng, bật đèn": a polite opener, written with its marks ("dạ" folds to "da", which is also "đã"). */
-export const dropOpener = (text: string) => text.normalize('NFC').replace(/^\s*(?:dạ|vâng)(?=[\s,.!]|$)[\s,.!]*/iu, '');
+export const dropOpener = (text: string) => text.normalize('NFC').replace(/^\s*(?:(?:dạ|vâng|ừm|ừ)(?=[\s,.!]|$)[\s,.!]*)+/iu, ''); // "dạ vâng", "ừm" (89)
 const INFO_TAIL = ['moi khong', 'chua doc', 'khong', 'moi', 'nao', 'ra sao', 'sao', 'for me', 'my', 'any', 'do i have', 'have', 'i'];
 
 const METRICS: [Metric, string[]][] = [
@@ -179,9 +183,9 @@ const ON = ['turn on', 'switch on', 'bat', 'mo', 'on'];
 const OFF = ['turn off', 'switch off', 'tat', 'off'];
 const LIST = ['danh sach thiet bi', 'nhung thiet bi nao', 'thiet bi nao', 'thiet bi', 'list devices', 'list the devices', 'devices'];
 /** Multi-word fillers go first so "làm ơn" never reads as the English verb "on". */
-export const FILLER_PHRASES = ['lam on', 'giup minh', 'giup toi', 'giup em', 'cho minh', 'cho toi', 'cho em', 'can you', 'could you', 'bay gio', 'hien tai', 'the nao', 'what is', 'is it'];
+export const FILLER_PHRASES = ['lam on', 'ho minh', 'giup minh', 'giup toi', 'giup em', 'cho minh', 'cho toi', 'cho em', 'can you', 'could you', 'bay gio', 'hien tai', 'the nao', 'what is', 'is it'];
 export const FILLERS = new Set(
-  'vega vegas oi hey hi ok please pls giup cho minh toi em anh nhe nha ne voi vay a ah hay xin di thoi luon ngay nao the la co dang duoc cai chiec phong room what whats s it is in of an now right o trong cua bao nhieu gi'.split(' '),
+  'vega vegas oi hey hi ok please pls giup gium dum cho minh toi em anh nhe nha ne voi vay a ah hay xin di thoi luon ngay nao the la co dang duoc cai chiec phong room what whats s it is in of an now right o trong cua bao nhieu gi'.split(' '),
 );
 export const SPLIT = / (?:va|roi|sau do|xong|and|then) /;
 /** "tắt nó đi", "bật cái đó lên": the device(s) just talked about (M9). Folded, so "nó" is "no". */
@@ -288,7 +292,7 @@ export function routeLocal(text: string, reg: Registry, opts: LocalOptions): Too
   if (!calls) return null;
   // a cancel says "huỷ"/"cancel" itself; any other negation ("huỷ nhắc 3, à thôi") still leaves it to the LLM
   const cancels = calls.every((c) => CANCELS.has(c.name));
-  return negated(text, cancels ? ['huy', 'cancel'] : []) ? null : calls;
+  return negated(text, cancels ? ['huy', 'cancel'] : []) || (asksBack(text) && acting(calls)) ? null : calls;
 }
 
 /** "lights off", "turn on the lamps" (finding 64): an English device word also in the plural; several devices keep the all/ambiguity rules. */

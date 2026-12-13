@@ -43,26 +43,39 @@ export async function settle(page: Page, ms = 2800): Promise<void> {
  * scene's glitch shakes it about ±3 px for as long as it shows.
  */
 export async function orbAtRest(page: Page): Promise<void> {
+  // resolves 'rest', or what it saw instead, so a timeout names the scene and how far the wordmark moved
   const still = () =>
     page.evaluate(
       () =>
-        new Promise<boolean>((done) => {
+        new Promise<string>((done) => {
           const at = () => (/translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(document.getElementById('orbLabel')?.style.transform ?? '') ?? []).slice(1).map(Number);
           // the alert scene's glitch shakes the orb (and the wordmark pinned to it) while #wm has .glitch: those frames are skipped
           const glitching = () => document.getElementById('wm')?.classList.contains('glitch') ?? false;
-          let x0: number | undefined, y0 = 0;
-          const end = performance.now() + 300;
-          const moved = () => {
-            if (glitching()) return false;
-            const [x = 0, y = 0] = at();
-            if (x0 === undefined) [x0, y0] = [x, y];
-            return Math.abs(x - x0) > 6 || Math.abs(y - y0) > 6;
+          // sampled on a timer, not requestAnimationFrame: under load a frame can take seconds, and a wait tied to frames never returned
+          // and only called still once frames were drawn: with none, every sample reads the same frozen transform, mid-flight too
+          let x0: number | undefined, y0 = 0, samples = 0, frames = 0, live = true;
+          const drawn = () => { frames++; if (live) requestAnimationFrame(drawn); };
+          requestAnimationFrame(drawn);
+          const start = performance.now(), end = start + 300;
+          const finish = (r: string) => { live = false; done(r); };
+          const frame = () => {
+            samples++;
+            if (!glitching()) {
+              const [x = 0, y = 0] = at();
+              if (x0 === undefined) [x0, y0] = [x, y];
+              else if (Math.abs(x - x0) > 6 || Math.abs(y - y0) > 6) {
+                finish(`${location.hash} moved ${(x - x0).toFixed(1)},${(y - y0).toFixed(1)} px in ${Math.round(performance.now() - start)} ms`);
+                return;
+              }
+            }
+            if (performance.now() >= end && x0 !== undefined && frames >= 2) finish('rest');
+            else if (performance.now() - start > 8000) finish(`${location.hash} not settled in 8 s (${frames} frames, ${samples} samples, glitch ${glitching()})`);
+            else setTimeout(frame, 50);
           };
-          const frame = () => (moved() ? done(false) : performance.now() >= end && x0 !== undefined ? done(true) : requestAnimationFrame(frame));
-          requestAnimationFrame(frame);
+          frame();
         }),
     );
-  await expect.poll(still, { message: '#orbLabel never came to rest', timeout: 10_000, intervals: [0] }).toBe(true);
+  await expect.poll(still, { message: '#orbLabel never came to rest', timeout: 30_000, intervals: [0] }).toBe('rest'); // CI draws 1440 px in software: at focus, at times no frame in 3 s
 }
 
 export async function shot(page: Page, name: string, dir = SHOT_DIR): Promise<void> {
