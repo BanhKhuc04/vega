@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ChatFn } from '../src/agent';
 import { Aliases, Memory, parseMemoryCommand } from '../src/memory';
 import { kindOf, levelOf, namesIn } from '../src/privacy';
-import { Store } from '../src/store';
+import type { DatabaseSync } from 'node:sqlite';
+import { Store, dayOf } from '../src/store';
 import { loadConfig } from '../src/config';
 import type { Locator } from '../src/locate';
 import { makeAgent } from './harness';
@@ -385,7 +386,26 @@ describe('the command log keeps no private sentence (audit 2026-12-10)', () => {
     const store = new Store(':memory:');
     const now = Date.parse('2026-12-10T08:00:00Z');
     for (const [id, ts] of [['old', now - 91 * DAY], ['new', now - DAY]] as const) store.logCommand({ id, ts, text: id, origin: 'owner', path: 'local', answer: '', tools: [], llmCalls: 0 });
-    store.pruneReadings(now - 90 * DAY);
+    store.pruneReadings(now - 90 * DAY, now - 400 * DAY);
     expect(store.lastCommands(10).map((r) => r.id)).toEqual(['new']);
+  });
+
+  it('the AI, speech and search ledgers go after 400 days; memory_sent stays, so "sent N times" is still right (finding 110)', () => {
+    const store = new Store(':memory:');
+    const now = Date.parse('2026-12-10T08:00:00Z');
+    for (const ts of [now - 401 * DAY, now - 300 * DAY, now - DAY]) {
+      store.logUsage({ ts, commandId: `C-${ts}`, task: 'router', provider: 'p', model: 'm', tokensIn: 1, tokensOut: 1, usd: 0.01 });
+      store.logStt(ts, 'p', 'm', 1, 0.01);
+      store.logTts(ts, 'p', 'v', 10, 0.01);
+      store.logSearch(ts, `C-${ts}`, 'p');
+    }
+    for (let i = 0; i < 50; i++) store.logMemorySent(now - (200 - i) * DAY, `A-${i}`, 'p', [1]); // item 1: 50 times, 200-151 days ago
+    store.logMemorySent(now - 10 * DAY, 'A-50', 'p', [1]);
+    store.logMemorySent(now - 120 * DAY, 'B-1', 'p', [2]);
+    store.pruneReadings(now - 90 * DAY, now - 400 * DAY);
+    const count = (t: string) => ((store as unknown as { db: DatabaseSync }).db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n;
+    expect(['llm_usage', 'stt_usage', 'tts_usage', 'searches'].map(count)).toEqual([2, 2, 2, 2]);
+    expect(store.costsSince(dayOf(now - 365 * DAY)).reduce((s, r) => s + r.usd, 0)).toBeCloseTo(0.06); // the cost page's year is whole
+    expect(store.memorySent()).toEqual(new Map([[1, { n: 51, last: now - 10 * DAY }], [2, { n: 1, last: now - 120 * DAY }]])); // review of #208
   });
 });

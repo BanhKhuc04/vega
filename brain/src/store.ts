@@ -583,11 +583,17 @@ export class Store {
       .all(metric, from, to) as unknown as ReadingRow[];
     return devices ? rows.filter((r) => devices.includes(r.device)) : rows;
   }
-  pruneReadings(before: number): void {
+  /** Daily: readings, device events and commands before `before`; the cost ledgers before `ledgersBefore`. */
+  pruneReadings(before: number, ledgersBefore: number): void {
     this.db.prepare('DELETE FROM readings WHERE ts < ?').run(before);
     this.db.prepare('DELETE FROM device_events WHERE ts < ?').run(before);
     // the command log too: its readers look back a week at most (rule suggestions, the weekly summary)
     this.db.prepare('DELETE FROM commands WHERE ts < ?').run(before);
+    // finding 110: the ledgers' readers look back a year at most (the cost page 366 days, today's budget, this month's
+    // searches; per command only while the command is kept)
+    for (const t of ['llm_usage', 'stt_usage', 'tts_usage', 'searches']) this.db.prepare(`DELETE FROM ${t} WHERE ts < ?`).run(ledgersBefore);
+    // not memory_sent: the Memory page shows how many times each item was ever sent, and its rows go with the item
+    // (forget, forget all); one small row per item per AI command that carried it
   }
 
   /** A door or plant event (M19): the Console's door history, and M21, M22 read it. Kept 90 days, pruned with the readings. */
