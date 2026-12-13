@@ -2,6 +2,10 @@ import { loadConfig, offNotes } from './config';
 import { withPageConfig } from './modules';
 import { Store } from './store';
 import { startBrain } from './service';
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
+
+// Node 22 gives each address 250 ms to connect; from the Pi, Telegram takes 247-268 ms, so fetch failed with ETIMEDOUT about half the time
+setDefaultAutoSelectFamilyAttemptTimeout(2000);
 
 try {
   process.loadEnvFile(); // `.env` in the working directory, if any; never overrides the real environment
