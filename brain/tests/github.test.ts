@@ -114,6 +114,22 @@ describe('CiWatcher over a fake GitHub', () => {
     gh = await fakeGithub(); // for afterEach
   });
 
+  it('an hour offline is logged once, and once when GitHub answers again (finding 101)', async () => {
+    let down = true;
+    const real = fetch;
+    const f = (async (...a: Parameters<typeof fetch>) => {
+      if (down) throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+      return real(...a);
+    }) as typeof fetch;
+    const w = new CiWatcher(new GithubClient({ token: gh.token, apiUrl: gh.apiUrl }, f), { repos: ['me/vega'], onState: () => {}, log: (m) => logs.push(m), now: () => now });
+    for (let i = 0; i < 60; i++, now += 60_000) await w.pollOnce();
+    expect(logs).toEqual([expect.stringMatching(/^\[ci\] me\/vega: GitHub unreachable/)]);
+    down = false;
+    await w.pollOnce();
+    await w.pollOnce();
+    expect(logs).toEqual([expect.stringMatching(/unreachable/), '[ci] me/vega: reachable again']);
+  });
+
   it('a rejected token is reported once and polling pauses for 10 minutes; the token never shows up in messages', async () => {
     const w = make('wrong-token');
     await w.pollOnce();
