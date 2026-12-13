@@ -22,4 +22,23 @@ describe('surviving (finding 108)', () => {
       '[brain] history: database disk image is malformed (still running)',
     ]);
   });
+
+  it('a place that works again is forgotten: full, ok, full logs two lines, sync and async alike', async () => {
+    const logs: string[] = [];
+    const survive = surviving((m) => logs.push(m));
+    const full = () => {
+      throw new Error('database or disk is full');
+    };
+    for (const f of [full, full, () => 1, full]) survive('history', f);
+    for (const f of [() => Promise.reject(new Error('database or disk is full')), () => Promise.resolve(), () => Promise.reject(new Error('database or disk is full'))]) {
+      survive('reminders', f);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    expect(logs).toEqual([
+      '[brain] history: database or disk is full (still running)',
+      '[brain] history: database or disk is full (still running)',
+      '[brain] reminders: database or disk is full (still running)',
+      '[brain] reminders: database or disk is full (still running)',
+    ]);
+  });
 });
