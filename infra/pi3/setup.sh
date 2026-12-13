@@ -119,11 +119,8 @@ ask_secret MQTT_PASS "MQTT_WATCH_PASS from the Pi 4's infra/pi/.env"
 # the password goes in mosquitto_sub's options file, never on its command line (ps), as in vega-watch.sh
 xdg="$(mktemp -d)"
 printf -- '-P %s\n' "$(conf_get MQTT_PASS)" >"$xdg/mosquitto_sub"
-pi4_ok=1
-XDG_CONFIG_HOME="$xdg" mosquitto_sub -h "$(conf_get PI4_HOST)" -u watch -t vega/system/health -C 1 -W 10 >/dev/null || {
-  pi4_ok=0
+XDG_CONFIG_HOME="$xdg" mosquitto_sub -h "$(conf_get PI4_HOST)" -u watch -t vega/system/health -C 1 -W 10 >/dev/null ||
   echo "   WARNING: could not read vega/system/health from the Pi 4 (name, password, or its setup.sh not run since M10)" >&2
-}
 rm -f "$xdg/mosquitto_sub"
 rmdir "$xdg"
 ask_secret TELEGRAM_BOT_TOKEN "Telegram bot token from @BotFather (README, section Telegram)"
@@ -627,10 +624,9 @@ else
   echo "   Telegram did not accept the test message: check TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in $CONF, and that you pressed Start in the bot's chat" >&2
 fi
 
-# the bot token and chat id are never printed (terminal scrollback, finding 94): the hint names the file, and only when
-# the Pi 4 could not be read, i.e. may not be set up with them yet
-if [ "$pi4_ok" = 0 ]; then
-  cat <<EOF
+# the bot token and chat id are never printed (terminal scrollback, finding 94): the hint names the file. It shows on every
+# run: it is the only place that tells the Pi 4 to take them (its setup.sh never asks), and a working MQTT proves nothing
+cat <<EOF
 
 ==> Done. One thing left:
 
@@ -639,10 +635,6 @@ if [ "$pi4_ok" = 0 ]; then
    cd ~/vega/infra/pi && sudo docker compose up -d vega-brain
    (secret: do not paste them anywhere else)
 EOF
-else
-  echo
-  echo "==> Done."
-fi
 
 if [ "$OPS" = 1 ]; then
   cat <<EOF2
