@@ -14,7 +14,7 @@ import { startBrain } from '../src/service';
 import { fakeGithub } from './fakegithub';
 import type { Brain } from '../src/service';
 
-const wait = async (cond: () => boolean, ms = 5000) => {
+const wait = async (cond: () => boolean, ms = 15_000) => { // finding 106: under the 20 s test timeout, so the wait reports first
   const t0 = Date.now();
   while (!cond()) {
     if (Date.now() - t0 > ms) throw new Error('timeout waiting for condition');
@@ -22,14 +22,14 @@ const wait = async (cond: () => boolean, ms = 5000) => {
   }
 };
 
-// finding 81: a test chains several waits of up to 5 s each (the door test restarts the sim and starts a second brain), so
-// vitest's default 5 s cut it off under load before any wait could report; as in zigbee.test, 15 s per test
-describe('brain service over a real (in-process) broker with the simulator', { timeout: 15_000 }, () => {
+// findings 81, 105: the per-test timeout is 20 s in vitest.config.ts
+describe('brain service over a real (in-process) broker with the simulator', () => {
   let broker: Broker;
   let sim: Sim;
   let brain: Brain;
   let spy: MqttClient;
   const last = new Map<string, string>();
+  const announces: string[] = []; // finding 104: two brains announce; `last` keeps only whichever landed second
   const scenes: { scene: string; data?: Record<string, unknown> }[] = [];
   const cmd = (id: string, text: string, opts: { ts?: string; retain?: boolean } = {}) =>
     spy.publish(SYSTEM_COMMAND, JSON.stringify({ v: 1, id, text, ts: opts.ts ?? new Date().toISOString() }), { retain: opts.retain ?? false });
@@ -38,12 +38,14 @@ describe('brain service over a real (in-process) broker with the simulator', { t
   beforeEach(async () => {
     last.clear();
     scenes.length = 0;
+    announces.length = 0;
     broker = await startBroker({ port: 0, wsPort: -1 });
     const url = `mqtt://127.0.0.1:${broker.port}`;
     spy = mqtt.connect(url, { reconnectPeriod: 0 });
     await new Promise<void>((r) => spy.once('connect', () => r()));
     spy.on('message', (t, p) => {
       last.set(t, p.toString());
+      if (t === eventTopic('announce')) announces.push(p.toString());
       if (t === 'vega/ui/scene' && p.length) scenes.push(JSON.parse(p.toString()));
     });
     await spy.subscribeAsync(['vega/#']);
@@ -76,14 +78,14 @@ describe('brain service over a real (in-process) broker with the simulator', { t
     sim = await runSim({ url: `mqtt://127.0.0.1:${broker.port}`, intervalMs: 60_000, piIntervalMs: 60_000, esp: true });
     const b2 = startBrain(loadConfig({ MQTT_URL: `mqtt://127.0.0.1:${broker.port}`, LLM_ROUTER: 'mock', BRAIN_DB: ':memory:', FINGER_NAMES: '3:Mẹ' }));
     try {
-      await wait(() => b2.registry.get('entry/door')?.locked === true, 12_000); // a sim restart and a second brain start first (finding 93)
+      await wait(() => b2.registry.get('entry/door')?.locked === true); // a sim restart and a second brain start first (finding 93)
       cmd('UI-D1', 'mở cửa');
       await wait(() => JSON.parse(result() ?? '{}').id === 'UI-D1');
       expect(last.get(deviceTopic('entry', 'door', 'set'))).toBeUndefined(); // nothing before the owner confirms
       cmd('UI-D2', 'yes');
       await wait(() => b2.registry.get('entry/door')?.locked === false);
       sim.finger(3);
-      await wait(() => last.get(eventTopic('announce'))?.includes('Mẹ mở cửa') === true);
+      await wait(() => announces.some((a) => a.includes('Mẹ mở cửa')));
     } finally {
       await b2.stop();
     }
