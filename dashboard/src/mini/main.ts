@@ -1,12 +1,16 @@
-import '@fontsource/jetbrains-mono/latin-500.css';
-import '@fontsource/jetbrains-mono/vietnamese-500.css';
-import '@fontsource/jetbrains-mono/latin-700.css';
-import '@fontsource/jetbrains-mono/vietnamese-700.css';
+import '@fontsource/inter/latin-300.css';
+import '@fontsource/inter/vietnamese-300.css';
+import '@fontsource/inter/latin-400.css';
+import '@fontsource/inter/vietnamese-400.css';
+import '@fontsource/inter/latin-600.css';
+import '@fontsource/inter/vietnamese-600.css';
 import { sceneExpiresAt } from '@vega/contract';
 import type { SceneMessage } from '@vega/contract';
 import { createDataSource } from '../data/datasource';
 import { ACTIONS, PAGES, initialNav, keyOf, pageView, promptOf, sceneText, step, tap } from './nav';
 import type { Key, NavState } from './nav';
+import { chip } from './icons';
+import type { IconName } from './icons';
 
 /** Paints the small front screen (mini.html). Text only through textContent: scene data comes from the network. */
 const source = createDataSource();
@@ -25,6 +29,41 @@ let sceneUntil: number | null = null;
 let toast = '';
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 const mine = new Set<string>();
+
+// icon and colour of each reading and quick command (iOS system colours); a reminder's title gets the bell
+const ROW_ICON: Record<string, [IconName, string]> = {
+  'Độ ẩm': ['droplet', '#32ade6'],
+  'CO₂': ['cloud', '#ff9500'],
+  'Có người': ['user', '#5856d6'],
+  VEGAS: ['ring', '#007aff'],
+  CPU: ['cpu', '#ff9500'],
+  RAM: ['db', '#af52de'],
+  'Chạy được': ['clock', '#8e8e93'],
+  Mạng: ['wifi', '#007aff'],
+  'AI hôm nay': ['sparkles', '#ff2d55'],
+  'CI lỗi': ['alert', '#ff3b30'],
+};
+const ACTION_ICON: Record<string, [IconName, string]> = {
+  briefing: ['sun', '#ff9500'],
+  'xem camera': ['camera', '#34c759'],
+  'tập trung 25 phút': ['target', '#5856d6'],
+  'dừng tập trung': ['stop', '#8e8e93'],
+  'chế độ ngủ': ['moon', '#5e5ce6'],
+};
+const SCENE_ICON: Partial<Record<SceneMessage['scene'], [IconName, string]>> = {
+  listen: ['mic', '#007aff'],
+  think: ['sparkles', '#af52de'],
+  research: ['search', '#007aff'],
+  locate: ['pin', '#ff3b30'],
+  vision: ['camera', '#34c759'],
+  briefing: ['sun', '#ff9500'],
+  focus: ['target', '#5856d6'],
+  alert: ['alert', '#ff3b30'],
+  success: ['check', '#34c759'],
+  sleep: ['moon', '#5e5ce6'],
+  media: ['music', '#ff2d55'],
+};
+$('toast').prepend(chip('ring', '#007aff'));
 
 function showToast(text: string, ms = 8000): void {
   toast = text;
@@ -55,18 +94,29 @@ function paint(): void {
   const page = PAGES[nav.page]!;
   const v = pageView(page, s, now);
   $('title').textContent = v.title;
-  const big = $('big');
-  big.textContent = v.big;
-  big.classList.toggle('warn', !!v.warn);
+  $('app').dataset.page = page;
+  const deg = /^(.*)(°C)$/.exec(v.big); // a small unit beside a big reading
+  $('big').replaceChildren(...(deg ? [deg[1]!, el('small', deg[2])] : v.big ? [v.big] : []));
+  const pill = $('pill');
+  pill.hidden = !v.warn;
+  pill.textContent = page === 'home' ? 'CO₂ cao' : 'Nóng';
   const body = $('body');
   body.replaceChildren();
   if (page === 'actions') {
-    ACTIONS.forEach((a, i) => body.append(el('li', a.label, nav.inList && i === nav.item ? 'sel' : '', i)));
-    body.append(el('li', nav.inList ? 'Xoay để chọn · nhấn để gửi · giữ để thoát' : 'Nhấn để mở · chạm một lệnh để gửi', 'hint'));
+    ACTIONS.forEach((a, i) => {
+      const li = el('li', '', nav.inList && i === nav.item ? 'sel' : '', i);
+      li.append(chip(...(ACTION_ICON[a.command] ?? (['ring', '#007aff'] as const))), el('span', a.label));
+      body.append(li);
+    });
+    body.append(el('li', nav.inList ? 'Xoay để chọn · nhấn để gửi · giữ để thoát' : 'Chạm một lệnh để gửi · giữ để quay lại', 'hint'));
   } else {
     for (const [k, val] of v.rows) {
-      const li = el('li');
-      li.append(el('span', k), el('b', val));
+      const on = k === 'Có người' && val === 'có';
+      const warn = (k === 'CO₂' && !!v.warn) || k === 'CI lỗi';
+      const li = el('li', '', on ? 'on' : warn ? 'warn' : '');
+      const text = el('div');
+      text.append(el('span', k), el('b', val));
+      li.append(chip(...(ROW_ICON[k] ?? (['bell', '#ff3b30'] as const))), text);
       body.append(li);
     }
   }
@@ -76,6 +126,7 @@ function paint(): void {
   sc.hidden = !scene || scene.scene === 'idle';
   if (scene && !sc.hidden) {
     const t = sceneText(scene);
+    $('sIcon').replaceChildren(chip(...(SCENE_ICON[scene.scene] ?? (['ring', '#007aff'] as const))));
     $('sLabel').textContent = t.label;
     $('sLine').textContent = t.line;
     sc.dataset.scene = scene.scene;
@@ -90,7 +141,7 @@ function paint(): void {
 
   const tt = $('toast');
   tt.hidden = !toast;
-  tt.textContent = toast;
+  $('toastText').textContent = toast;
 }
 
 function act(next: (s: NavState) => { state: NavState; send: string | null }): void {

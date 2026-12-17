@@ -14,6 +14,7 @@
     "@astryxdesign/core": "0.7.20",
     "@astryxdesign/theme-neutral": "0.7.20",
     "@fontsource/chakra-petch": "^5.3.0",
+    "@fontsource/inter": "^5.3.2",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/michroma": "^5.3.0",
     "@stylexjs/stylex": "0.19.2",
