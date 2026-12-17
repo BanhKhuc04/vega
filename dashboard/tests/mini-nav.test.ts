@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseScene } from '@vega/contract';
 import type { SceneMessage } from '@vega/contract';
-import { ACTIONS, PAGES, initialNav, inVi, keyOf, pageView, promptOf, sceneText, step } from '../src/mini/nav';
+import { ACTIONS, PAGES, initialNav, inVi, keyOf, pageView, promptOf, sceneText, step, tap } from '../src/mini/nav';
 import type { Key, NavState } from '../src/mini/nav';
 import { MockSource } from '../src/data/mock-source';
 
@@ -81,5 +81,18 @@ describe('mini screen knob', () => {
     const old = pageView('home', { ...snap, env }, now + 16 * 60_000);
     expect(old).toMatchObject({ big: '--', warn: false });
     expect(old.rows[1]).toEqual(['CO₂', '--']);
+  });
+
+  it('touch: a tap picks the command or answer under it, a side tap turns, nothing else sends', () => {
+    const actions = { ...initialNav(), page: PAGES.indexOf('actions') };
+    expect(tap(actions, { index: 2 }).send).toBe(ACTIONS[2]!.command);
+    expect(tap(initialNav(), { side: 1 }).state.page).toBe(1);
+    expect(tap(initialNav(), { side: -1 }).state.page).toBe(PAGES.length - 1);
+    expect(tap(initialNav(), { index: 0 })).toEqual({ state: initialNav(), send: null }); // no list on the home page
+    expect(tap({ ...actions, inList: true }, { side: 1 }).state).toEqual({ ...actions, inList: true });
+    const prompt = promptOf(scene({ scene: 'alert', data: { title: 'Tắt PC?', confirm: true } }))!;
+    const asked = { ...initialNav(), prompt };
+    expect(tap(asked, { index: 1 })).toEqual({ state: { ...asked, prompt: null, choice: 0 }, send: 'yes' });
+    expect(tap(asked, { side: 1 })).toEqual({ state: asked, send: null }); // a stray tap never answers
   });
 });

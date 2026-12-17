@@ -2,9 +2,10 @@
 /plugin/;
 
 /*
- * VEGA mini screen (docs/mini-screen.md): a 2.8" ILI9341 SPI module (red board, 320x240, no touch) on SPI0 CE0,
+ * VEGA mini screen (docs/mini-screen.md): a 2.8" ILI9341 SPI module (red board, 320x240) on SPI0 CE0,
  * driven as a DRM display by the kernel's tiny mi0283qt driver (an ILI9341 panel).
  * DC = GPIO25, RESET = GPIO24, backlight = GPIO18. Built and enabled by `infra/pi/setup.sh --mini-screen`.
+ * Its XPT2046 touch chip (SPI0 CE1) uses the stock ads7846 overlay, added to config.txt by the same script.
  * Upside down? Change rotation to 270 (or 90 <-> 270), rebuild with the setup script, reboot.
  */
 / {

@@ -5,16 +5,17 @@ import '@fontsource/jetbrains-mono/vietnamese-700.css';
 import { sceneExpiresAt } from '@vega/contract';
 import type { SceneMessage } from '@vega/contract';
 import { createDataSource } from '../data/datasource';
-import { ACTIONS, PAGES, initialNav, keyOf, pageView, promptOf, sceneText, step } from './nav';
-import type { Key } from './nav';
+import { ACTIONS, PAGES, initialNav, keyOf, pageView, promptOf, sceneText, step, tap } from './nav';
+import type { Key, NavState } from './nav';
 
 /** Paints the small front screen (mini.html). Text only through textContent: scene data comes from the network. */
 const source = createDataSource();
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const el = (tag: string, text = '', cls = '') => {
+const el = (tag: string, text = '', cls = '', i?: number) => {
   const e = document.createElement(tag);
   e.textContent = text;
   if (cls) e.className = cls;
+  if (i !== undefined) e.dataset.i = String(i); // a touch target: see the pointer handlers
   return e;
 };
 
@@ -60,8 +61,8 @@ function paint(): void {
   const body = $('body');
   body.replaceChildren();
   if (page === 'actions') {
-    ACTIONS.forEach((a, i) => body.append(el('li', a.label, nav.inList && i === nav.item ? 'sel' : '')));
-    body.append(el('li', nav.inList ? 'Xoay để chọn · nhấn để gửi · giữ để thoát' : 'Nhấn để mở', 'hint'));
+    ACTIONS.forEach((a, i) => body.append(el('li', a.label, nav.inList && i === nav.item ? 'sel' : '', i)));
+    body.append(el('li', nav.inList ? 'Xoay để chọn · nhấn để gửi · giữ để thoát' : 'Nhấn để mở · chạm một lệnh để gửi', 'hint'));
   } else {
     for (const [k, val] of v.rows) {
       const li = el('li');
@@ -84,7 +85,7 @@ function paint(): void {
   pr.hidden = !nav.prompt;
   if (nav.prompt) {
     $('pTitle').textContent = nav.prompt.title;
-    $('pChoices').replaceChildren(...nav.prompt.choices.map((c, i) => el('li', c.label, i === nav.choice ? 'sel' : '')));
+    $('pChoices').replaceChildren(...nav.prompt.choices.map((c, i) => el('li', c.label, i === nav.choice ? 'sel' : '', i)));
   }
 
   const tt = $('toast');
@@ -92,19 +93,20 @@ function paint(): void {
   tt.textContent = toast;
 }
 
-function press(key: Key): void {
-  // a scene on screen (not a question): any press goes back to the pages
+function act(next: (s: NavState) => { state: NavState; send: string | null }): void {
+  // a scene on screen (not a question): any press or tap goes back to the pages
   if (!nav.prompt && scene && scene.scene !== 'idle') {
     scene = null;
     return paint();
   }
   const asked = !!nav.prompt;
-  const r = step(nav, key);
+  const r = next(nav);
   nav = r.state;
   if (asked && !nav.prompt) scene = null; // answered (or dismissed): back to the pages, not to the alert card
   if (r.send) send(r.send);
   paint();
 }
+const press = (key: Key) => act((s) => step(s, key));
 
 document.addEventListener('keydown', (e) => {
   const k = keyOf(e.key);
@@ -125,6 +127,27 @@ document.addEventListener(
   },
   { passive: false },
 );
+
+// touch (and a mouse on a PC): swipe = turn, hold 0.6 s = back, tap = pick what is under the finger
+let down: { x: number; y: number; t: number } | null = null;
+document.addEventListener('pointerdown', (e) => {
+  down = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+});
+document.addEventListener('pointercancel', () => {
+  down = null;
+});
+document.addEventListener('pointerup', (e) => {
+  if (!down) return;
+  const dx = e.clientX - down.x;
+  const dy = e.clientY - down.y;
+  const held = e.timeStamp - down.t;
+  down = null;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) return press(dx < 0 ? 'down' : 'up');
+  if (held >= 600) return press('back');
+  const hit = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-i]') : null;
+  act((s) => tap(s, hit ? { index: Number(hit.dataset.i) } : { side: e.clientX < innerWidth / 2 ? -1 : 1 }));
+});
+document.addEventListener('contextmenu', (e) => e.preventDefault()); // a long press on touch opens it otherwise
 
 source.subscribe(() => paint());
 source.onScene((sc) => {

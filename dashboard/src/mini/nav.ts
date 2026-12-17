@@ -3,8 +3,9 @@ import type { CoreState, Snapshot } from '../data/types';
 import { ENV_STALE_MS } from '../ui/live';
 
 /**
- * The small front screen (2.8" 320×240, no touch) driven by one rotary knob with a push button.
+ * The small front screen (2.8" 320×240, resistive touch) driven by one rotary knob with a push button, or by touch.
  * The knob arrives as keys (infra/pi/knob.py): turn = ArrowDown / ArrowUp, press = Enter, long press = Escape.
+ * Touch: a swipe turns, a hold goes back (both as keys), a tap goes through `tap` below.
  * Everything here is pure so it runs in tests; mini/main.ts only paints it.
  */
 export type Key = 'up' | 'down' | 'enter' | 'back';
@@ -70,6 +71,17 @@ export function step(s: NavState, key: Key, actions: readonly Action[] = ACTIONS
   if (key === 'enter' && PAGES[s.page] === 'actions') return { state: { ...s, inList: true, item: 0 }, send: null };
   if (key === 'back') return { state: { ...s, page: 0 }, send: null };
   return { state: s, send: null };
+}
+
+/** A tap: on a listed choice or quick command (its index), or elsewhere on the left (-1) or right (1) half. */
+export type Tap = { index: number } | { side: -1 | 1 };
+
+/** A tapped choice or command is picked and sent at once; a side tap turns the page (not inside a list or question). */
+export function tap(s: NavState, t: Tap, actions: readonly Action[] = ACTIONS): { state: NavState; send: string | null } {
+  if (s.prompt) return 'index' in t ? step({ ...s, choice: t.index }, 'enter', actions) : { state: s, send: null };
+  if ('index' in t) return PAGES[s.page] === 'actions' ? step({ ...s, inList: true, item: t.index }, 'enter', actions) : { state: s, send: null };
+  if (s.inList) return { state: s, send: null };
+  return step(s, t.side > 0 ? 'down' : 'up', actions);
 }
 
 /** The question an alert scene asks, or null. Cancel is listed first so a stray press never confirms. */

@@ -589,6 +589,22 @@ step_mini_screen() {
       printf '\n# VEGA mini screen (infra/pi/setup.sh --mini-screen)\n[all]\ndtparam=spi=on\ndtoverlay=vega-ili9341\n' >>"$boot/config.txt"
     fi
   fi
+  # the XPT2046 touch chip on the same module: SPI0 CE1, pen IRQ on GPIO23 (a box set up before touch gets the line too)
+  local touch='dtoverlay=ads7846,cs=1,penirq=23,penirq_pull=2,speed=50000,xohms=150,pmax=255,xmin=200,xmax=3900,ymin=200,ymax=3900'
+  if ! grep -q '^dtoverlay=ads7846' "$boot/config.txt"; then
+    if [ "$DRY" = 1 ]; then
+      printf '   [dry-run] would add %s to %s\n' "$touch" "$boot/config.txt"
+    else
+      printf '\n# VEGA mini screen touch (infra/pi/setup.sh --mini-screen)\n[all]\n%s\n' "$touch" >>"$boot/config.txt"
+    fi
+  fi
+  # turns the raw touch axes to match rotation = <90> of the display (docs/mini-screen.md lists the other matrices)
+  if write_if_changed /etc/udev/rules.d/99-vega-touch.rules 0644 <<'RULE'; then
+# managed by VEGA infra/pi/setup.sh
+ACTION=="add|change", KERNEL=="event[0-9]*", ATTRS{name}=="ADS7846 Touchscreen", ENV{LIBINPUT_CALIBRATION_MATRIX}="0 -1 1 1 0 0"
+RULE
+    run udevadm control --reload
+  fi
   run install -m 0755 "$HERE/mini-screen/knob.py" /usr/local/bin/vega-knob
   run install -m 0755 "$HERE/mini-screen/kiosk-mini.sh" /usr/local/bin/vega-kiosk-mini
   if write_if_changed /etc/systemd/system/vega-knob.service 0644 <<'UNIT'; then
