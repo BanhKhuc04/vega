@@ -534,7 +534,7 @@ step_kiosk() {
   # %U in a system unit is the manager's uid (0), not User='s: the runtime dir is written with the kiosk user's own uid
   local uid
   uid="$(id -u "$KIOSK_USER" 2>/dev/null || echo "%U")"
-  local browser="/usr/bin/$chromium --kiosk --ozone-platform=wayland --noerrdialogs --disable-infobars --incognito --no-first-run --disable-session-crashed-bubble --overscroll-history-navigation=0 --autoplay-policy=no-user-gesture-required"
+  local browser="/usr/bin/$chromium --kiosk --ozone-platform=wayland --noerrdialogs --disable-infobars --incognito --no-first-run --disable-session-crashed-bubble --disable-features=Translate --overscroll-history-navigation=0 --autoplay-policy=no-user-gesture-required"
   local start="/usr/bin/cage -s -- $browser"
   # the SPI screen: software drawing at 320x240, on that panel only (mini-screen/kiosk-mini.sh)
   if [ "$MINI" = 1 ]; then start="/usr/local/bin/vega-kiosk-mini $browser --disable-gpu --force-device-scale-factor=1"; fi
@@ -576,12 +576,30 @@ UNIT
 }
 
 # The 2.8" ILI9341 SPI screen and the EC11 knob of the homeserver box (docs/mini-screen.md, files in mini-screen/)
+# panel-mipi-dbi firmware (github.com/notro/panel-mipi-dbi): "MIPI DBI", 7 NULs, version 1, then per command
+# its byte, its parameter count, its parameters (command 0x00 is a delay in ms). Input: mini-screen/vega-ili9341.txt
+mipi_dbi_fw() {
+  printf 'MIPI DBI\0\0\0\0\0\0\0\1'
+  sed 's/#.*//' "$1" | while read -r cmd args; do
+    [ -n "$cmd" ] || continue
+    # shellcheck disable=SC2086 # split the parameters on purpose
+    set -- $args
+    printf "\\x${cmd#0x}\\x$(printf %02x $#)"
+    for a; do printf "\\x${a#0x}"; done
+  done
+}
+
 step_mini_screen() {
   say "Mini screen: 2.8\" SPI display + rotary knob"
   run apt-get install -y --no-install-recommends device-tree-compiler python3-gpiozero python3-lgpio python3-evdev
   local boot=/boot/firmware
   [ -d "$boot" ] || boot=/boot
   run dtc -@ -q -I dts -O dtb -o "$boot/overlays/vega-ili9341.dtbo" "$HERE/mini-screen/vega-ili9341.dts"
+  if [ "$DRY" = 1 ]; then
+    echo "   [dry-run] would write /lib/firmware/vega-ili9341.bin from mini-screen/vega-ili9341.txt"
+  else
+    mipi_dbi_fw "$HERE/mini-screen/vega-ili9341.txt" >/lib/firmware/vega-ili9341.bin
+  fi
   if ! grep -qx 'dtoverlay=vega-ili9341' "$boot/config.txt"; then
     if [ "$DRY" = 1 ]; then
       printf '   [dry-run] would add dtparam=spi=on and dtoverlay=vega-ili9341 to %s\n' "$boot/config.txt"
@@ -598,7 +616,7 @@ step_mini_screen() {
       printf '\n# VEGA mini screen touch (infra/pi/setup.sh --mini-screen)\n[all]\n%s\n' "$touch" >>"$boot/config.txt"
     fi
   fi
-  # turns the raw touch axes to match rotation = <90> of the display (docs/mini-screen.md lists the other matrices)
+  # turns the raw touch axes to match the landscape display (docs/mini-screen.md lists the other matrices)
   if write_if_changed /etc/udev/rules.d/99-vega-touch.rules 0644 <<'RULE'; then
 # managed by VEGA infra/pi/setup.sh
 ACTION=="add|change", KERNEL=="event[0-9]*", ATTRS{name}=="ADS7846 Touchscreen", ENV{LIBINPUT_CALIBRATION_MATRIX}="0 -1 1 1 0 0"

@@ -2,11 +2,12 @@
 /plugin/;
 
 /*
- * VEGA mini screen (docs/mini-screen.md): a 2.8" ILI9341 SPI module (red board, 320x240) on SPI0 CE0,
- * driven as a DRM display by the kernel's tiny mi0283qt driver (an ILI9341 panel).
+ * VEGA mini screen (docs/mini-screen.md): a 2.8" SPI module (red board, 240x320, 14 pins) on SPI0 CE0. Its controller
+ * is an ST7789 although such boards are sold as ILI9341 (the name of these files dates from then).
+ * Driven as a DRM display by the kernel's generic panel-mipi-dbi driver, landscape 320x240 with the pin header on the right.
+ * The driver sends the init commands in /lib/firmware/vega-ili9341.bin, built from vega-ili9341.txt (scan direction there).
  * DC = GPIO25, RESET = GPIO24, backlight = GPIO18. Built and enabled by `infra/pi/setup.sh --mini-screen`.
  * Its XPT2046 touch chip (SPI0 CE1) uses the stock ads7846 overlay, added to config.txt by the same script.
- * Upside down? Change rotation to 270 (or 90 <-> 270), rebuild with the setup script, reboot.
  */
 / {
 	compatible = "brcm,bcm2835";
@@ -32,13 +33,27 @@
 			#size-cells = <0>;
 
 			display@0 {
-				compatible = "multi-inno,mi0283qt";
+				compatible = "vega-ili9341", "panel-mipi-dbi-spi";
 				reg = <0>;
 				spi-max-frequency = <32000000>;
-				rotation = <90>;
+				write-only;
+				width-mm = <58>;
+				height-mm = <43>;
 				dc-gpios = <&gpio 25 0>;
 				reset-gpios = <&gpio 24 0>;
 				backlight = <&vega_backlight>;
+
+				panel-timing {
+					hactive = <320>;
+					vactive = <240>;
+					hback-porch = <0>;
+					vback-porch = <0>;
+					clock-frequency = <0>;
+					hfront-porch = <0>;
+					hsync-len = <0>;
+					vfront-porch = <0>;
+					vsync-len = <0>;
+				};
 			};
 		};
 	};

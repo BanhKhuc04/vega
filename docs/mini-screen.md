@@ -1,6 +1,6 @@
 # Màn nhỏ 2.8" và nút xoay (hộp homeserver)
 
-Mặt trước hộp homeserver (`homeserver-rack`) có một màn TFT 2.8" SPI ILI9341 320×240 cảm ứng điện trở (chip XPT2046) và
+Mặt trước hộp homeserver (`homeserver-rack`) có một màn TFT 2.8" SPI 320×240 (chip ST7789) cảm ứng điện trở (chip XPT2046) và
 một nút xoay EC11 có nhấn. Pi 4 mở trang `/mini` (`dashboard/mini.html`) trên màn này ở chế độ kiosk. Dùng núm, cảm ứng
 hoặc cả hai đều được.
 
@@ -27,7 +27,7 @@ chuột thay cho cảm ứng.
 
 ## Nối dây (số chân BCM, chân vật lý trong ngoặc)
 
-| Màn ILI9341 | Pi 4 |
+| Màn 2.8" | Pi 4 |
 |---|---|
 | VCC | 3.3V (1) |
 | GND | GND (6) |
@@ -67,9 +67,11 @@ sudo reboot
 
 Lệnh này thêm vào hệ thống:
 - Overlay `vega-ili9341` (`infra/pi/mini-screen/vega-ili9341.dts`) và hai dòng `dtparam=spi=on`, `dtoverlay=vega-ili9341`
-  vào `/boot/firmware/config.txt`. Màn chạy bằng driver DRM `mi0283qt` có sẵn trong kernel (panel ILI9341).
+  vào `/boot/firmware/config.txt`. Màn chạy bằng driver DRM chung `panel-mipi-dbi` có sẵn trong kernel, với lệnh khởi tạo
+  trong `mini-screen/vega-ili9341.txt` (setup dịch thành `/lib/firmware/vega-ili9341.bin`). Chip điều khiển của module là
+  **ST7789** (nhãn hộp ghi "7789") dù loại bo đỏ này hay được bán là ILI9341; lệnh khởi tạo ILI9341 làm vỡ hình.
 - Dòng `dtoverlay=ads7846,cs=1,penirq=23,…` cho cảm ứng (driver `ads7846` có sẵn trong kernel), và luật udev
-  `/etc/udev/rules.d/99-vega-touch.rules` xoay trục cảm ứng cho khớp `rotation = <90>` của màn. Máy đã cài màn từ trước
+  `/etc/udev/rules.d/99-vega-touch.rules` xoay trục cảm ứng cho khớp màn nằm ngang. Máy đã cài màn từ trước
   chỉ cần chạy lại lệnh trên để thêm hai thứ này.
 - Dịch vụ `vega-knob` (`mini-screen/knob.py`): đọc nút xoay qua GPIO rồi giả lập phím mũi tên, Enter, Esc qua `/dev/uinput`.
 - Kiosk mở `http://localhost:8080/mini` qua `vega-kiosk-mini` (`mini-screen/kiosk-mini.sh`). Script này chỉ vẽ lên màn SPI,
@@ -77,14 +79,16 @@ Lệnh này thêm vào hệ thống:
 
 ## Kiểm tra và sửa lỗi
 
-**Chưa thử trên phần cứng thật.** Lần cài đầu tiên do bạn chạy. Nếu có trục trặc:
+Màn đã chạy trên phần cứng thật (17/12/2026, module đỏ ST7789). Cảm ứng và nút xoay chưa thử. Nếu có trục trặc:
 
 | Triệu chứng | Kiểm tra |
 |---|---|
-| Màn trắng hoặc đen | `ls /sys/class/drm/` phải có một card dùng driver `mi0283qt` (`readlink -f /sys/class/drm/card*/device/driver`). Không có: kiểm tra dây CS, DC, RESET và `dmesg \| grep -i mi0283` |
-| Hình ngược hoặc lệch | Sửa `rotation = <90>` thành `<270>` trong file `.dts`, chạy lại setup, reboot |
-| Màu sai (xanh và đỏ đổi chỗ) | Module này có thể dùng thứ tự RGB khác. Báo lại để chuyển sang driver `panel-mipi-dbi` có cấu hình riêng |
-| Kiosk không lên | `journalctl -u vega-kiosk -n 50`. Dòng "no mi0283qt display found" nghĩa là overlay chưa nạp |
+| Màn tối hẳn | Đèn nền chỉ bật khi driver đã nạp: chạy setup và reboot trước. Sau đó vẫn tối: kiểm tra dây LED, VCC, GND |
+| Màn trắng hoặc không có hình | `dmesg \| grep -i panel-mipi-dbi` phải có dòng `Initialized`. Không có: kiểm tra dây CS, DC, RESET, và `/lib/firmware/vega-ili9341.bin` có tồn tại |
+| Hình vỡ, sọc, chữ nát | Lệnh khởi tạo không khớp chip. Xem nhãn hộp: file `vega-ili9341.txt` viết cho ST7789 |
+| Hình lật hoặc ngược | Sửa số sau `0x36` trong `vega-ili9341.txt`: `0x60` là mặc định (ngang, hàng chân bên phải); lộn ngược: `0xa0`; lật trên–dưới: `0x20`; lật trái–phải: `0xe0`. Chạy lại setup, reboot |
+| Màu sai (xanh và đỏ đổi chỗ) | Cộng thêm `0x08` vào số sau `0x36` (ví dụ `0x68`). Màu bị âm bản: thêm dòng `0x21` ngay trước dòng `0x29` |
+| Kiosk không lên | `journalctl -u vega-kiosk -n 50`. Dòng "no panel-mipi-dbi display found" nghĩa là overlay chưa nạp |
 | Chạm không ăn | `sudo evtest` phải có thiết bị `ADS7846 Touchscreen`, và chạm vào thì hiện số. Không có thiết bị: dòng `dtoverlay=ads7846` chưa nạp. Có thiết bị nhưng không có số: kiểm tra T_CS, T_DO, T_IRQ |
 | Chạm lệch chỗ (chạm trái mà nhận phải, hoặc trên/dưới) | Thử lần lượt các ma trận dưới đây trong `/etc/udev/rules.d/99-vega-touch.rules`, sau mỗi lần chạy `sudo udevadm trigger` rồi `sudo systemctl restart vega-kiosk` |
 | Chạm đúng chiều nhưng hụt gần mép | Chỉnh `xmin`, `xmax`, `ymin`, `ymax` trong dòng `dtoverlay=ads7846` của `config.txt` (đọc số thật ở góc màn bằng `sudo evtest`), rồi reboot |
@@ -95,8 +99,8 @@ Ma trận cảm ứng (giá trị `LIBINPUT_CALIBRATION_MATRIX`), thử theo th�
 
 | Ma trận | Khi nào |
 |---|---|
-| `0 -1 1 1 0 0` | Mặc định, cho `rotation = <90>` |
-| `0 1 0 -1 0 1` | Mọi hướng chạm đều ngược: thường đúng cho `rotation = <270>` |
+| `0 -1 1 1 0 0` | Mặc định |
+| `0 1 0 -1 0 1` | Mọi hướng chạm đều ngược |
 | `0 1 0 1 0 0` | Chỉ trái/phải bị ngược |
 | `0 -1 1 -1 0 1` | Chỉ trên/dưới bị ngược |
 | `1 0 0 0 1 0`, rồi `-1 0 1 0 1 0`, `1 0 0 0 -1 1`, `-1 0 1 0 -1 1` | Vuốt ngang mà màn hiểu thành dọc (trục bị tráo) |
