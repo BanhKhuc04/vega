@@ -129,6 +129,15 @@ class Screen(unittest.TestCase):
         self.assertAlmostEqual(a * rx + b * ry + c, 160)
         self.assertAlmostEqual(d * rx + e * ry + f, 120)
 
+    def test_calibration_fits_a_bent_panel(self):
+        # five real taps on the box's panel (19/12/2026): three crosses alone left the far corner 33 px off
+        pts = ((32, 32), (288, 32), (288, 208), (32, 208), (160, 120))
+        raws = ((624, 536), (753, 3295), (3098, 3611), (3344, 627), (1869, 2084))
+        a, b, c, d, e, f = v.calibration(pts, raws)
+        for (x, y), (rx, ry) in zip(pts, raws):
+            self.assertLess(abs(a * rx + b * ry + c - x), 11)
+            self.assertLess(abs(d * rx + e * ry + f - y), 11)
+
     def test_every_screen_draws_and_quick_commands_are_targets(self):
         st, now = v.sample()
         for page in range(len(m.PAGES)):

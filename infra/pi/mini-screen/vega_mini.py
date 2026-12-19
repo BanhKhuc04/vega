@@ -5,7 +5,7 @@ topics as the dashboard). The pages and their rules are in mini_model.py; this f
 The look follows dashboard/mini.html (blue sky, white tiles); the icons are read from dashboard/src/mini/icons.ts.
 
     vega_mini.py               run (the vega-mini service, infra/pi/setup.sh --mini-screen)
-    vega_mini.py --calibrate   tap three crosses, save the touch calibration (stop the service first)
+    vega_mini.py --calibrate   tap five crosses, save the touch calibration (stop the service first)
     vega_mini.py --png FILE    draw one sample frame to a PNG, no screen needed
 Environment: VEGA_MQTT_HOST, VEGA_MQTT_PORT, VEGA_MQTT_USER, VEGA_MQTT_PASS, VEGA_ROOM, VEGA_FB, VEGA_TOUCH_CAL.
 """
@@ -692,9 +692,14 @@ def solve3(rows, rhs):
 
 
 def calibration(points, raws):
-    """The affine matrix [a, b, c, d, e, f] that takes the raw taps to the screen points (sx = a*rx + b*ry + c, ...)."""
+    """The affine matrix [a, b, c, d, e, f] that takes the raw taps to the screen points (sx = a*rx + b*ry + c, ...),
+    fitted by least squares: the 2.8" panel is not quite linear, so taps beyond three average its bends out."""
     rows = [[rx, ry, 1] for rx, ry in raws]
-    return solve3(rows, [p[0] for p in points]) + solve3(rows, [p[1] for p in points])
+    ata = [[sum(r[i] * r[j] for r in rows) for j in range(3)] for i in range(3)]
+
+    def fit(target):
+        return solve3(ata, [sum(r[i] * t for r, t in zip(rows, target)) for i in range(3)])
+    return fit([p[0] for p in points]) + fit([p[1] for p in points])
 
 
 def calibrate() -> None:
@@ -705,14 +710,14 @@ def calibrate() -> None:
     touch = next((t for _, t in inputs.devs.values() if t), None)
     if not touch:
         sys.exit("vega-mini: no touch chip found")
-    points = ((32, 32), (288, 32), (32, 208))
+    points = ((32, 32), (288, 32), (288, 208), (32, 208), (160, 120))  # corners and centre
     raws = []
     for k, (px, py) in enumerate(points):
         img = gradient(W * S, H * S, WALL).copy()
         d = ImageDraw.Draw(img, "RGBA")
         d.line([(px - 12) * S, py * S, (px + 12) * S, py * S], fill=INK, width=S * 2)
         d.line([px * S, (py - 12) * S, px * S, (py + 12) * S], fill=INK, width=S * 2)
-        text(d, 160, 130, f"Chạm vào dấu + ({k + 1}/3)", 15, 600, INK, "mm")
+        text(d, 160, 80, f"Chạm vào dấu + ({k + 1}/{len(points)})", 15, 600, INK, "mm")
         screen.show(img.reduce(S))
         g = None
         while not g:

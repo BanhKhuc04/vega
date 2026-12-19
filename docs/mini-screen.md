@@ -85,7 +85,7 @@ Máy từng chạy màn nhỏ bằng kiosk Chromium (trước bản này) chỉ 
 
 ## Căn cảm ứng
 
-Lần đầu (hoặc khi chạm lệch chỗ), căn bằng ba lần chạm:
+Lần đầu (hoặc khi chạm lệch chỗ), căn bằng năm lần chạm:
 
 ```bash
 sudo systemctl stop vega-mini
@@ -93,8 +93,10 @@ sudo -u vega-kiosk python3 /usr/local/lib/vega-mini/vega_mini.py --calibrate
 sudo systemctl start vega-mini
 ```
 
-Màn hiện lần lượt ba dấu **+** (trên trái, trên phải, dưới trái): chạm đúng tâm từng dấu, bằng đầu bút hoặc móng tay.
-Kết quả lưu ở `/var/lib/vega-mini/touch.json`, chạy lại setup không ghi đè.
+Màn hiện lần lượt năm dấu **+** (bốn góc rồi giữa màn): chạm đúng tâm từng dấu, bằng đầu bút hoặc móng tay.
+Kết quả lưu ở `/var/lib/vega-mini/touch.json`, chạy lại setup không ghi đè. Trên module đỏ của hộp, trục cảm ứng bị
+tráo so với màn (chạm ngang thì chip báo dọc) và tấm cảm ứng hơi cong: chưa căn thì chạm trúng sai ô, căn năm điểm thì
+lệch còn khoảng 10 px (đo 19/12/2026), đủ cho các ô và nút trên màn.
 
 ## Kiểm tra và sửa lỗi
 
