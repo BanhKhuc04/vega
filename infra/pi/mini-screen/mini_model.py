@@ -1,0 +1,316 @@
+"""Pure part of vega-mini (the program that draws the 2.8" front screen): MQTT messages -> state, knob and touch ->
+navigation, state -> what each page shows. A port of dashboard/src/mini/nav.ts and the parts of dashboard/src/data it
+needs; no I/O here, so it runs in tests (test_mini.py). The contract itself is packages/contract (docs/contract.md).
+"""
+
+import json
+import math
+import re
+import time
+import unicodedata
+from dataclasses import dataclass, field, replace
+from datetime import datetime
+
+PAYLOAD_VERSION = 1
+PAGES = ("home", "system", "next", "actions")
+# quick commands: plain sentences the brain already understands when typed
+ACTIONS = (
+    ("Bản tin sáng", "briefing"),
+    ("Xem camera", "xem camera"),
+    ("Tập trung 25 phút", "tập trung 25 phút"),
+    ("Dừng tập trung", "dừng tập trung"),
+    ("Chế độ ngủ", "chế độ ngủ"),
+)
+SCENES = ("idle", "listen", "think", "research", "locate", "vision", "briefing", "focus", "alert", "success", "sleep", "media")
+SCENE_LABEL = {
+    "idle": "Sẵn sàng", "listen": "Đang nghe", "think": "Đang suy nghĩ", "research": "Đang tìm hiểu", "locate": "Định vị",
+    "vision": "Camera", "briefing": "Bản tin", "focus": "Tập trung", "alert": "Cảnh báo", "success": "Xong",
+    "sleep": "Chế độ ngủ", "media": "Đang phát nhạc",
+}
+CORE_LABEL = {"idle": "Sẵn sàng", "listening": "Đang nghe", "thinking": "Đang suy nghĩ", "speaking": "Đang nói", "alert": "Cảnh báo", "sleep": "Đang ngủ"}
+ENV_STALE_S = 15 * 60  # the same rule as the Idle screen: a sensor silent for 15 minutes shows no reading
+ID = re.compile(r"^[a-z0-9_-]+$")
+
+
+# --- state ------------------------------------------------------------------------------------------------------------
+
+@dataclass
+class State:
+    room: str = "bedroom"  # the room whose readings the home page shows (VEGA_ROOM)
+    conn: str = "offline"  # live | reconnecting | offline
+    room_names: dict = field(default_factory=dict)
+    env: dict | None = None  # room_name, temp, hum, co2, ts
+    co2_threshold: float = 1000
+    presence: bool | None = None
+    core: str = "idle"
+    pi: dict | None = None  # cpu, temp, mem, uptime
+    net: float | None = None  # latency ms
+    ai: dict | None = None  # spent, budget
+    ci: dict | None = None  # repo, failed
+    next: dict | None = None  # title, detail, at (epoch s)
+
+
+def text(v, limit: int) -> str | None:
+    """A string from the network, NFC (Vietnamese marks as one glyph) and cut to the contract's length; else None."""
+    if not isinstance(v, str) or not v.strip():
+        return None
+    return unicodedata.normalize("NFC", v.strip())[:limit]
+
+
+def num(v, lo: float = -math.inf, hi: float = math.inf) -> float | None:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not lo <= v <= hi:
+        return None
+    return float(v)
+
+
+def when(iso, fallback: float) -> float:
+    if isinstance(iso, str):
+        try:
+            return datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            pass
+    return fallback
+
+
+def payload(raw: bytes):
+    try:
+        d = json.loads(raw)
+    except (ValueError, UnicodeDecodeError):
+        return None
+    # every JSON payload of the contract carries v; another value is ignored
+    return d if isinstance(d, dict) and d.get("v") == PAYLOAD_VERSION else None
+
+
+def scene_of(d: dict) -> dict | None:
+    """The fields of a `vega/ui/scene` message the small screen uses, checked; None if it is not a scene."""
+    if d.get("scene") not in SCENES:
+        return None
+    data = d.get("data") if isinstance(d.get("data"), dict) else {}
+    ttl = d.get("ttl")
+    return {
+        "scene": d["scene"],
+        "status": text(d.get("status"), 60),
+        "ttl": ttl if isinstance(ttl, int) and not isinstance(ttl, bool) and 1 <= ttl <= 86_400 else None,
+        "ts": d.get("ts"),
+        "data": {
+            "transcript": text(data.get("transcript"), 300), "plan": text(data.get("plan"), 200),
+            "title": text(data.get("title"), 120), "error": text(data.get("error"), 300), "note": text(data.get("note"), 160),
+            "minutes": data.get("minutes") if isinstance(data.get("minutes"), int) and 1 <= data["minutes"] <= 180 else None,
+            "confirm": data.get("confirm") is True, "snooze": data.get("snooze") is True,
+        },
+    }
+
+
+def scene_expires(scene: dict, now: float) -> float | None:
+    """Epoch s at which a scene goes back to idle, or None if it never does (`ttl` counted from `ts`, else arrival)."""
+    if scene["ttl"] is None:
+        return None
+    return when(scene["ts"], now) + scene["ttl"]
+
+
+def apply(s: State, topic: str, raw: bytes, now: float):
+    """Applies one MQTT message to `s` in place. Returns what is not state: ("scene", scene), ("result", id, text),
+    ("announce", text), or None. Anything outside the contract is dropped, never raised."""
+    if topic == "vega/ui/scene":
+        d = payload(raw) if raw else None
+        sc = scene_of(d) if d else None
+        return ("scene", sc) if sc else None
+    d = payload(raw) if topic != "vega/system/command" and not topic.endswith("/availability") else None
+    if d is None:
+        return None
+    if topic == "vega/system/events" or (topic.startswith("vega/system/events/") and topic.count("/") == 3):
+        t = d.get("type")
+        if t == "command_result" and text(d.get("id"), 64) and isinstance(d.get("result"), str):
+            return ("result", d["id"], text(d["result"], 2000) or "")
+        if t == "announce" and text(d.get("text"), 300):
+            return ("announce", text(d["text"], 300))
+        if t == "ci" and text(d.get("repo"), 80) and isinstance(d.get("failed"), int):
+            s.ci = {"repo": text(d["repo"], 80), "failed": d["failed"]}
+        elif t == "next_event" and text(d.get("title"), 80) and isinstance(d.get("at"), str):
+            s.next = {"title": text(d["title"], 80), "detail": text(d.get("detail"), 80), "at": when(d["at"], now)}
+        elif t == "co2_series" and num(d.get("threshold_ppm"), 1) is not None:
+            s.co2_threshold = num(d["threshold_ppm"])
+        elif t == "llm_usage" and num(d.get("spent_usd"), 0) is not None and num(d.get("budget_usd"), 0) is not None:
+            s.ai = {"spent": d["spent_usd"], "budget": d["budget_usd"]}
+        return None
+    if topic == "vega/system/pi":
+        s.pi = {"cpu": num(d.get("cpu_pct"), 0, 100), "temp": num(d.get("temp_c"), -50, 150),
+                "mem": num(d.get("mem_pct"), 0, 100), "uptime": num(d.get("uptime_s"), 0)}
+        return None
+    if topic == "vega/system/net":
+        s.net = num(d.get("latency_ms"), 0)
+        return None
+    if topic == "vega/desk/core/state":
+        if d.get("state") in CORE_LABEL:
+            s.core = d["state"]
+        return None
+    p = topic.split("/")
+    if len(p) != 4 or p[0] != "vega" or p[1] in ("system", "ui") or not ID.match(p[1]) or not ID.match(p[2]):
+        return None
+    room, leaf = p[1], p[3]
+    if leaf == "meta" and text(d.get("room_name"), 40):
+        s.room_names[room] = text(d["room_name"], 40)
+        if s.env and room == s.room:
+            s.env["room_name"] = s.room_names[room]
+    elif leaf == "state" and room == s.room:
+        # field by field, so partial states from separate sensors do not erase each other
+        t, h, c = num(d.get("temp_c"), -50, 150), num(d.get("humidity"), 0, 100), num(d.get("co2_ppm"), 0, 100_000)
+        if t is not None or h is not None or c is not None:
+            prev = s.env or {}
+            s.env = {
+                "room_name": s.room_names.get(room) or prev.get("room_name"),
+                "temp": t if t is not None else prev.get("temp"),
+                "hum": h if h is not None else prev.get("hum"),
+                "co2": c if c is not None else prev.get("co2"),
+                "ts": when(d.get("ts"), now),
+            }
+        if isinstance(d.get("presence"), bool):
+            s.presence = d["presence"]
+    return None
+
+
+# --- navigation (knob, keys and touch) ---------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Nav:
+    page: int = 0
+    in_list: bool = False
+    item: int = 0
+    prompt: tuple | None = None  # (title, ((label, command or None), ...))
+    choice: int = 0
+
+
+def step(s: Nav, key: str) -> tuple[Nav, str | None]:
+    """One knob event (up, down, enter, back). Returns the new state and a command to send, or None.
+    A question from the brain always comes first."""
+    d = 1 if key == "down" else -1 if key == "up" else 0
+    if s.prompt:
+        choices = s.prompt[1]
+        if d:
+            return replace(s, choice=(s.choice + d) % len(choices)), None
+        send = choices[s.choice][1] if key == "enter" else None
+        return replace(s, prompt=None, choice=0), send
+    if s.in_list:
+        if d:
+            return replace(s, item=(s.item + d) % len(ACTIONS)), None
+        send = ACTIONS[s.item][1] if key == "enter" else None
+        return replace(s, in_list=False), send
+    if d:
+        return replace(s, page=(s.page + d) % len(PAGES)), None
+    if key == "enter" and PAGES[s.page] == "actions":
+        return replace(s, in_list=True, item=0), None
+    if key == "back":
+        return replace(s, page=0), None
+    return s, None
+
+
+def tap(s: Nav, index: int | None = None, side: int = 1) -> tuple[Nav, str | None]:
+    """A tap on a listed choice or quick command (its index), or elsewhere on the left (-1) or right (1) half.
+    A tapped choice or command is sent at once; a side tap turns the page (not inside a list or question)."""
+    if s.prompt:
+        return step(replace(s, choice=index), "enter") if index is not None else (s, None)
+    if index is not None:
+        return step(replace(s, in_list=True, item=index), "enter") if PAGES[s.page] == "actions" else (s, None)
+    if s.in_list:
+        return s, None
+    return step(s, "down" if side > 0 else "up")
+
+
+def prompt_of(scene: dict) -> tuple | None:
+    """The question an alert scene asks, or None. Cancel is listed first so a stray press never confirms."""
+    if scene["scene"] != "alert":
+        return None
+    d = scene["data"]
+    title = d["title"] or d["note"] or "Xác nhận"
+    if d["confirm"]:
+        return title, (("Huỷ", "no"), ("Đồng ý", "yes"))
+    if d["snooze"]:
+        return title, (("Đã xem", None), ("Báo lại 10 phút", "snooze"))
+    return None
+
+
+def scene_text(scene: dict) -> tuple[str, str]:
+    """Heading and one line for a scene on the small screen."""
+    d, name = scene["data"], scene["scene"]
+    line = {
+        "listen": d["transcript"] or "…",
+        "think": d["plan"] or "",
+        "research": d["title"] or "",
+        "focus": f"{d['minutes']} phút" if d["minutes"] else "",
+        "alert": d["title"] or d["error"] or d["note"] or "",
+        "success": d["title"] or "",
+    }.get(name, scene["status"] or "")
+    return SCENE_LABEL[name], line
+
+
+# --- what each page shows ------------------------------------------------------------------------------------------------
+
+def rnd(v: float) -> int:
+    return math.floor(v + 0.5)  # as JavaScript's Math.round, not Python's round-half-even
+
+
+def pct(v) -> str:
+    return "--" if v is None else f"{rnd(v)}%"
+
+
+def deg(v) -> str:
+    return "--" if v is None else f"{v:.1f}°C"
+
+
+def in_vi(s: float) -> str:
+    if s <= 0:
+        return "bây giờ"
+    m = int(s // 60)
+    return f"{m // 60} giờ {m % 60:02d} phút nữa" if m >= 60 else f"{m} phút nữa"
+
+
+def uptime_vi(s: float) -> str:
+    h = int(s // 3600)
+    return f"{h // 24} ngày {h % 24} giờ" if h >= 24 else f"{h} giờ {int(s % 3600 // 60)} phút"
+
+
+@dataclass
+class PageView:
+    title: str
+    big: str  # one big figure (or short text) under the title
+    rows: list  # (label, value)
+    warn: bool = False
+
+
+def page_view(page: str, s: State, now: float) -> PageView:
+    if page == "home":
+        e = s.env or {}
+        fresh = bool(e) and now - e["ts"] <= ENV_STALE_S
+        co2 = e.get("co2") if fresh else None
+        return PageView(
+            title=e.get("room_name") or s.room_names.get(s.room) or "Phòng",
+            big=deg(e.get("temp") if fresh else None),
+            warn=co2 is not None and co2 >= s.co2_threshold,
+            rows=[
+                ("Độ ẩm", pct(e.get("hum") if fresh else None)),
+                ("CO₂", "--" if co2 is None else f"{rnd(co2)} ppm"),
+                ("Có người", "--" if s.presence is None else "có" if s.presence else "không"),
+                ("VEGAS", CORE_LABEL[s.core]),
+            ],
+        )
+    if page == "system":
+        p = s.pi or {}
+        rows = [
+            ("CPU", pct(p.get("cpu"))),
+            ("RAM", pct(p.get("mem"))),
+            ("Chạy được", uptime_vi(p["uptime"]) if p.get("uptime") else "--"),
+            ("Mạng", "--" if s.net is None else f"{rnd(s.net)} ms"),
+        ]
+        if s.ai:
+            rows.append(("AI hôm nay", f"${s.ai['spent']:.2f} / ${s.ai['budget']:.2f}"))
+        if s.ci and s.ci["failed"] > 0:
+            rows.append(("CI lỗi", f"{s.ci['failed']} · {s.ci['repo']}"))
+        return PageView("Pi 4", deg(p.get("temp")), rows, (p.get("temp") or 0) >= 75)
+    if page == "next":
+        n = s.next
+        if n:
+            t = time.localtime(n["at"])
+            at = f"lúc {t.tm_hour:02d}:{t.tm_min:02d}" + (f" · {n['detail']}" if n["detail"] else "")
+            return PageView("Việc tiếp theo", in_vi(n["at"] - now), [(at, n["title"])])  # the title is the bold line
+        return PageView("Việc tiếp theo", "Trống", [("Không có lời nhắc nào", "")])
+    return PageView("Lệnh nhanh", "", [])

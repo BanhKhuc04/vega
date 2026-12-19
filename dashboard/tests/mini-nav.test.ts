@@ -69,6 +69,8 @@ describe('mini screen knob', () => {
     const now = Date.now();
     for (const p of PAGES) expect(pageView(p, snap, now).title).toBeTruthy();
     expect(pageView('next', { ...snap, next: null }, now).big).toBe('Trống');
+    const at = new Date(2026, 11, 19, 16, 30).getTime();
+    expect(pageView('next', { ...snap, next: { title: 'Họp', detail: 'B204', at } }, at).rows).toEqual([['lúc 16:30 · B204', 'Họp']]);
     expect(inVi(0)).toBe('bây giờ');
     expect(inVi(125 * 60_000)).toBe('2 giờ 05 phút nữa');
   });

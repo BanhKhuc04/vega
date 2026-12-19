@@ -115,7 +115,10 @@ function paint(): void {
       const warn = (k === 'CO₂' && !!v.warn) || k === 'CI lỗi';
       const li = el('li', '', on ? 'on' : warn ? 'warn' : '');
       const text = el('div');
-      text.append(el('span', k), el('b', val));
+      const num = /^(\d[\d.,]*)\s?(%|ppm|ms)$/.exec(val); // a reading drawn big with its unit small
+      const b = num ? el('b', num[1], 'num') : el('b', val);
+      if (num) b.append(el('small', num[2]));
+      text.append(el('span', k), b);
       li.append(chip(...(ROW_ICON[k] ?? (['bell', '#ff3b30'] as const))), text);
       body.append(li);
     }
@@ -123,7 +126,7 @@ function paint(): void {
   $('dots').replaceChildren(...PAGES.map((_, i) => el('i', '', i === nav.page ? 'on' : '')));
 
   const sc = $('scene');
-  sc.hidden = !scene || scene.scene === 'idle';
+  sc.hidden = !scene || scene.scene === 'idle' || !!nav.prompt; // a question shows over the dimmed page, not its scene
   if (scene && !sc.hidden) {
     const t = sceneText(scene);
     $('sIcon').replaceChildren(chip(...(SCENE_ICON[scene.scene] ?? (['ring', '#007aff'] as const))));

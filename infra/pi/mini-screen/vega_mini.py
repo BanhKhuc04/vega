@@ -1,0 +1,763 @@
+#!/usr/bin/env python3
+"""VEGA mini: draws the VEGAS front screen straight onto the 2.8" SPI panel (/dev/fb0, 320x240 RGB565), no browser.
+Reads the knob (keys from vega-knob) and the XPT2046 touch chip with evdev, the house over MQTT (user `ui`, the same
+topics as the dashboard). The pages and their rules are in mini_model.py; this file only draws and does the I/O.
+The look follows dashboard/mini.html (blue sky, white tiles); the icons are read from dashboard/src/mini/icons.ts.
+
+    vega_mini.py               run (the vega-mini service, infra/pi/setup.sh --mini-screen)
+    vega_mini.py --calibrate   tap three crosses, save the touch calibration (stop the service first)
+    vega_mini.py --png FILE    draw one sample frame to a PNG, no screen needed
+Environment: VEGA_MQTT_HOST, VEGA_MQTT_PORT, VEGA_MQTT_USER, VEGA_MQTT_PASS, VEGA_ROOM, VEGA_FB, VEGA_TOUCH_CAL.
+"""
+
+import functools
+import io
+import json
+import os
+import queue
+import re
+import select
+import sys
+import time
+from dataclasses import replace
+
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+
+import mini_model as m
+
+W, H, S = 320, 240, 2  # drawn at twice the size and scaled down: PIL draws shapes without anti-aliasing
+WHITE, INK, ACCENT = (255, 255, 255), (15, 31, 61), (29, 107, 255)
+WARN, CONN = (217, 115, 13), {"live": (48, 209, 88), "reconnecting": (217, 115, 13), "offline": (255, 69, 58)}
+SKY = ((29, 92, 245), (63, 134, 255))
+WALL = ((0, (42, 100, 246)), (0.38, (91, 141, 255)), (0.72, (201, 219, 255)), (1, (238, 244, 255)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+INTER = "/usr/share/fonts/opentype/inter/"
+DEJAVU = "/usr/share/fonts/truetype/dejavu/DejaVuSans"
+WEIGHT = {300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold"}
+ROW_ICON = {"Độ ẩm": "droplet", "CO₂": "cloud", "Có người": "user", "VEGAS": "ring", "CPU": "cpu", "RAM": "db",
+            "Chạy được": "clock", "Mạng": "wifi", "AI hôm nay": "sparkles", "CI lỗi": "alert"}
+ACTION_ICON = {"briefing": "sun", "xem camera": "camera", "tập trung 25 phút": "target", "dừng tập trung": "stop", "chế độ ngủ": "moon"}
+SCENE_ICON = {"listen": "mic", "think": "sparkles", "research": "search", "locate": "pin", "vision": "camera", "briefing": "sun",
+              "focus": "target", "alert": "alert", "success": "check", "sleep": "moon", "media": "music"}
+SWIPE_PX, HOLD_S = 40, 0.6
+NUM = re.compile(r"^(\d[\d.,]*)\s?(%|ppm|ms)$")  # a reading drawn big with its unit small (58 %, 1180 ppm)
+
+
+def load_icons() -> dict:
+    for path in (os.path.join(HERE, "icons.ts"), os.path.join(HERE, "../../../dashboard/src/mini/icons.ts")):
+        try:
+            src = open(path, encoding="utf-8").read()
+        except OSError:
+            continue
+        block = src[src.index("ICONS = {"):src.index("} as const")]
+        return dict(re.findall(r"(\w+):\s*'([^']+)'", block))
+    return {}
+
+
+ICONS = load_icons()
+
+
+# --- drawing helpers (coordinates in screen pixels; everything is multiplied by S here) -----------------------------
+
+@functools.cache
+def font(size: float, weight: int = 400, display: bool = False):
+    name = f"{'InterDisplay' if display else 'Inter'}-{WEIGHT[weight]}.otf"
+    for path in (INTER + name, DEJAVU + ("-Bold.ttf" if weight >= 600 else ".ttf")):
+        try:
+            return ImageFont.truetype(path, round(size * S))
+        except OSError:
+            pass
+    return ImageFont.load_default(round(size * S))
+
+
+def width(f, s: str) -> float:
+    return f.getlength(s) / S
+
+
+def fit(f, s: str, w: float) -> str:
+    """`s` cut with an ellipsis to `w` pixels."""
+    if width(f, s) <= w:
+        return s
+    while s and width(f, s + "…") > w:
+        s = s[:-1]
+    return s.rstrip() + "…"
+
+
+def wrap(f, s: str, w: float, lines: int) -> list:
+    """`s` broken on spaces into at most `lines` lines of `w` pixels; the last one ends with an ellipsis if cut."""
+    words, out = s.split(), []
+    i = 0
+    while i < len(words) and len(out) < lines:
+        if len(out) == lines - 1:  # the last line takes the rest
+            out.append(fit(f, " ".join(words[i:]), w))
+            break
+        cur = words[i]
+        i += 1
+        while i < len(words) and width(f, f"{cur} {words[i]}") <= w:
+            cur = f"{cur} {words[i]}"
+            i += 1
+        out.append(fit(f, cur, w))
+    return out
+
+
+def text(d, x, y, s, size, weight=400, fill=INK, anchor="ls", display=False):
+    d.text((x * S, y * S), s, font=font(size, weight, display), fill=fill, anchor=anchor)
+
+
+def box(x0, y0, x1, y1):
+    return [round(x0 * S), round(y0 * S), round(x1 * S) - 1, round(y1 * S) - 1]
+
+
+@functools.cache
+def gradient(w: int, h: int, stops: tuple) -> Image.Image:
+    """A top-to-bottom gradient of w x h real pixels through `stops` ((position 0..1, colour), ...)."""
+    col = Image.new("RGB", (1, h))
+    for y in range(h):
+        t = y / max(h - 1, 1)
+        for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
+            if t <= p1:
+                k = (t - p0) / (p1 - p0)
+                col.putpixel((0, y), tuple(round(a + (b - a) * k) for a, b in zip(c0, c1)))
+                break
+    return col.resize((w, h))
+
+
+@functools.cache
+def sky(w: int, h: int) -> Image.Image:
+    """The blue of cards and scenes, w x h real pixels: the sky gradient with a soft light in the top-right corner."""
+    img = gradient(w, h, ((0, SKY[0]), (1, SKY[1]))).copy()
+    glow, r = Image.new("L", (w, h)), max(w, h) * 0.6
+    ImageDraw.Draw(glow).ellipse([w - r, -r, w + r, r], fill=72)
+    img.paste(WHITE, (0, 0), glow.filter(ImageFilter.GaussianBlur(r / 2)))
+    return img
+
+
+def rounded(img, b, r, fill):
+    """A rounded box filled with a colour (RGBA blends) or, for SKY, the blue of cards."""
+    x0, y0, x1, y1 = box(*b)
+    if isinstance(fill[0], tuple):
+        mask = Image.new("L", (x1 - x0 + 1, y1 - y0 + 1))
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, mask.width - 1, mask.height - 1], r * S, fill=255)
+        img.paste(sky(mask.width, mask.height), (x0, y0), mask)
+    else:
+        ImageDraw.Draw(img, "RGBA").rounded_rectangle([x0, y0, x1, y1], r * S, fill=fill)
+
+
+def shadow(img, boxes, alpha=0.15):
+    """The soft blue shadow under cards (CSS 0 2px 8px)."""
+    mask = Image.new("L", img.size)
+    d = ImageDraw.Draw(mask)
+    for b, r in boxes:
+        x0, y0, x1, y1 = box(b[0], b[1] + 2, b[2], b[3] + 2)
+        d.rounded_rectangle([x0, y0, x1, y1], r * S, fill=round(255 * alpha))
+    img.paste((20, 50, 120), (0, 0), mask.filter(ImageFilter.GaussianBlur(4 * S)))
+
+
+@functools.cache
+def icon_mask(name: str, px: float):
+    """Alpha mask of one icon (24-unit grid, 2px round stroke) at px pixels, or None without cairosvg or the icon."""
+    try:
+        import cairosvg
+    except ImportError:
+        return None
+    if name not in ICONS:
+        return None
+    size = round(px * S)
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="{size}" height="{size}"><path d="{ICONS[name]}" '
+           'fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svg.encode()))).getchannel("A")
+
+
+def icon(img, name, x, y, px, color):
+    mask = icon_mask(name, px)
+    if mask:
+        img.paste(color, (round(x * S), round(y * S)), mask)
+
+
+# --- the screen ------------------------------------------------------------------------------------------------------
+
+def render(st: m.State, nav: m.Nav, scene, toast: str, now: float):
+    """One frame (320x240 RGB) and its touch targets: [((x0, y0, x1, y1), index), ...] for the listed choices."""
+    img = gradient(W * S, H * S, WALL).copy()
+    d = ImageDraw.Draw(img, "RGBA")
+    hits = []
+    page = m.PAGES[nav.page]
+    v = m.page_view(page, st, now)
+
+    # header: clock on the left, VEGAS and the connection dot on the right
+    t = time.localtime(now)
+    text(d, 12, 15, f"{t.tm_hour:02d}:{t.tm_min:02d}", 12, 600, WHITE, "lm")
+    d.ellipse(box(302, 12, 308, 18), fill=CONN.get(st.conn, CONN["offline"]))
+    text(d, 297, 15, "VEGAS", 10, 600, (255, 255, 255, 190), "rm")
+
+    # big card (home, next) or strip (system) in solid blue, tiles in white
+    if page in ("home", "next"):
+        top, body, cols = (12, 28, 136, 222), (142, 28, 308, 222), 2
+    elif page == "system":
+        top, body, cols = (12, 28, 308, 62), (12, 68, 308, 222), 3
+    else:
+        top, body, cols = None, (12, 52, 308, 204), 3
+    items = list(enumerate(m.ACTIONS)) if page == "actions" else list(enumerate(v.rows))
+    n = len(items)
+    rows = -(-n // cols)
+    tw = (body[2] - body[0] - 6 * (cols - 1)) / cols
+    th = (body[3] - body[1] - 6 * (rows - 1)) / rows
+    tiles = []
+    for i, it in items:
+        x0 = body[0] + (i % cols) * (tw + 6)
+        y0 = body[1] + (i // cols) * (th + 6)
+        tiles.append((i, it, (x0, y0, body[2] if n == 1 else x0 + tw, y0 + th)))
+    shadow(img, ([(top, 18 if page != "system" else 14)] if top else []) + [(b, 14) for _, _, b in tiles])
+
+    pill = ("CO₂ cao" if page == "home" else "Nóng") if v.warn else ""
+    if page == "actions":
+        text(d, 12, 28, v.title, 15, 600, WHITE, "la")
+    elif page == "system":
+        rounded(img, top, 14, SKY)
+        text(d, 24, 45, v.title, 11, 500, (255, 255, 255, 204), "lm")
+        x = 296
+        if pill:
+            x = pill_at(d, x, 45, pill) - 6
+        big_at(d, x, 53, v.big, 22, 11, 8, "right")
+    else:
+        rounded(img, top, 18, SKY)
+        text(d, 24, 49, fit(font(11, 500), v.title, 100), 11, 500, (255, 255, 255, 204))
+        y = 212
+        if pill:
+            pill_at(d, 24, y - 9, pill, "left")
+            y -= 24
+        if page == "next":
+            lines = wrap(font(24, 300, True), v.big, 100, 3)
+            for k, line in enumerate(reversed(lines)):
+                text(d, 24, y - 4 - k * 25, line, 24, 300, WHITE, display=True)
+        else:
+            big_at(d, 24, y - 8, v.big, 46, 16, 22, "left")
+
+    for i, it, b in tiles:
+        if page == "actions":
+            label, command = it
+            sel = nav.in_list and i == nav.item
+            rounded(img, b, 14, SKY if sel else (255, 255, 255, 204))
+            if not sel:
+                d.rounded_rectangle(box(*b), 14 * S, outline=(255, 255, 255, 230), width=S)
+            ink = WHITE if sel else INK
+            icon(img, ACTION_ICON.get(command, "ring"), b[0] + 9, b[1] + 8, 18, WHITE if sel else ACCENT)
+            lines = wrap(font(12, 600), label, b[2] - b[0] - 18, 2)
+            for k, line in enumerate(reversed(lines)):
+                text(d, b[0] + 9, b[3] - 9 - k * 14, line, 12, 600, ink)
+            hits.append((b, i))
+            continue
+        label, value = it
+        on = label == "Có người" and value == "có"
+        warn = (label == "CO₂" and v.warn) or label == "CI lỗi"
+        rounded(img, b, 14, SKY if on else (255, 255, 255, 204))
+        if not on:
+            d.rounded_rectangle(box(*b), 14 * S, outline=(255, 255, 255, 230), width=S)
+        small = page == "system"
+        ink = WHITE if on else WARN if warn else INK
+        icon(img, ROW_ICON.get(label, "bell"), b[0] + 9, b[1] + (6 if small else 8), 15 if small else 18, ink if on or warn else ACCENT)
+        bottom = b[3] - (5 if small else 7)
+        inner = b[2] - b[0] - 18
+        text(d, b[0] + 9, bottom - 3, fit(font(10, 500), label, inner), 10, 500, (255, 255, 255, 190) if on else (*INK, 140))
+        num = NUM.match(value)
+        f, fu = font(20, 300, True), font(10, 500)
+        if num and width(f, num[1]) + 2 + width(fu, num[2]) <= inner:
+            text(d, b[0] + 9, bottom - 15, num[1], 20, 300, ink, display=True)
+            text(d, b[0] + 11 + width(f, num[1]), bottom - 15, num[2], 10, 500, ink)
+        elif value:
+            text(d, b[0] + 9, bottom - 15, fit(font(13, 600), value, inner), 13, 600, ink)
+
+    if page == "actions":
+        hint = "Xoay để chọn · nhấn để gửi · giữ để thoát" if nav.in_list else "Chạm một lệnh để gửi · giữ để quay lại"
+        text(d, 160, 216, hint, 10, 500, (*INK, 140), "ms")
+
+    # page dots
+    for i in range(len(m.PAGES)):
+        x = 160 - 19 + i * 11
+        d.ellipse(box(x, 228, x + 5, 233), fill=ACCENT if i == nav.page else (*INK, 51))
+
+    if scene and scene["scene"] != "idle" and not nav.prompt:  # a question shows over the dimmed page, not its scene
+        draw_scene(img, scene)
+    if nav.prompt:
+        hits = draw_prompt(img, nav)
+    if toast:
+        draw_toast(img, toast)
+    return img.reduce(S), hits
+
+
+def big_at(d, x, y, big, size, unit_size, raise_px, align):
+    """A reading with its unit small and raised (23.5 °C), its baseline at y."""
+    num, unit = (big[:-2], big[-2:]) if big.endswith("°C") else (big, "")
+    f, fu = font(size, 300, True), font(unit_size, 400)
+    total = width(f, num) + (1 + width(fu, unit) if unit else 0)
+    x0 = x - total if align == "right" else x
+    text(d, x0, y, num, size, 300, WHITE, display=True)
+    if unit:
+        text(d, x0 + width(f, num) + 1, y - raise_px, unit, unit_size, 400, WHITE)
+
+
+def pill_at(d, x, y, s, align="right"):
+    """The orange warning pill, vertically centred on y; returns its left edge."""
+    w = width(font(10, 600), s) + 14
+    x0 = x - w if align == "right" else x
+    d.rounded_rectangle(box(x0, y - 9, x0 + w, y + 9), 9 * S, fill=(255, 179, 64))
+    text(d, x0 + 7, y, s, 10, 600, (61, 35, 0), "lm")
+    return x0
+
+
+def draw_scene(img, scene):
+    img.paste(sky(W * S, H * S), (0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    label, line = m.scene_text(scene)
+    lines = wrap(font(13), line, 288, 4) if line else []
+    h = 64 + 6 + 24 + (6 + len(lines) * 16 if lines else 0)
+    y = (H - h) / 2
+    d.ellipse(box(116, y - 12, 204, y + 76), fill=(255, 255, 255, 31))
+    d.ellipse(box(126, y - 2, 194, y + 66), fill=(255, 255, 255, 77))
+    d.ellipse(box(128, y, 192, y + 64), fill=WHITE)
+    icon(img, SCENE_ICON.get(scene["scene"], "ring"), 145, y + 17, 30, ACCENT)
+    text(d, 160, y + 70, label, 20, 600, WHITE, "ma")
+    for k, s in enumerate(lines):
+        text(d, 160, y + 100 + k * 16, s, 13, 400, (255, 255, 255, 204), "ma")
+
+
+def draw_prompt(img, nav):
+    """The brain's question: a white alert over the dimmed page. Returns the choices' touch targets."""
+    d = ImageDraw.Draw(img, "RGBA")
+    d.rectangle([0, 0, W * S, H * S], fill=(*INK, 89))
+    title, choices = nav.prompt
+    lines = wrap(font(16, 600), title, 220, 3)
+    h = 16 + len(lines) * 19 + 14 + 41
+    y = (H - h) / 2
+    shadow(img, [((36, y, 284, y + h), 18)], 0.25)
+    rounded(img, (36, y, 284, y + h), 18, (255, 255, 255, 252))
+    for k, s in enumerate(lines):
+        text(d, 160, y + 16 + k * 19, s, 16, 600, INK, "ma")
+    yc = y + h - 41
+    d.line([36 * S, yc * S, 284 * S, yc * S], fill=(*INK, 31), width=S)
+    cw = 248 / len(choices)
+    hits = []
+    for i, (label, _) in enumerate(choices):
+        x0 = 36 + i * cw
+        if i == nav.choice:
+            sel = Image.new("L", img.size)
+            ImageDraw.Draw(sel).rounded_rectangle(box(36, y, 284, y + h), 18 * S, fill=255)
+            cell = Image.new("L", img.size)
+            ImageDraw.Draw(cell).rectangle(box(x0, yc + 1, x0 + cw, y + h), fill=31)
+            img.paste(ACCENT, (0, 0), ImageChops.multiply(sel, cell))  # the cell, clipped to the alert's round corners
+        if i:
+            d.line([x0 * S, yc * S, x0 * S, (y + h) * S], fill=(*INK, 31), width=S)
+        text(d, x0 + cw / 2, yc + 20.5, fit(font(16, 600 if i == 0 else 400), label, cw - 12), 16, 600 if i == 0 else 400, ACCENT, "mm")
+        hits.append(((x0, yc, x0 + cw, y + h), i))
+    return hits
+
+
+def draw_toast(img, s):
+    d = ImageDraw.Draw(img, "RGBA")
+    lines = wrap(font(13, 500), s, 252, 4)
+    h = 16 + max(24, 12 + len(lines) * 16)
+    shadow(img, [((8, 8, 312, 8 + h), 16)], 0.2)
+    rounded(img, (8, 8, 312, 8 + h), 16, (255, 255, 255, 252))
+    cy = 8 + h / 2
+    rounded(img, (16, cy - 12, 40, cy + 12), 7, (0, 122, 255))
+    icon(img, "ring", 20.5, cy - 7.5, 15, WHITE)
+    ty = cy - (12 + len(lines) * 16) / 2
+    text(d, 48, ty, "VEGAS", 10, 600, (*INK, 140), "la")
+    for k, line in enumerate(lines):
+        text(d, 48, ty + 12 + k * 16, line, 13, 500, INK, "la")
+
+
+# --- framebuffer ---------------------------------------------------------------------------------------------------
+
+LUT_HI_R = [v & 0xF8 for v in range(256)]
+LUT_HI_G = [v >> 5 for v in range(256)]
+LUT_LO_G = [(v << 3) & 0xE0 for v in range(256)]
+LUT_LO_B = [v >> 3 for v in range(256)]
+
+
+def rgb565(img: Image.Image) -> bytes:
+    """Little-endian RGB565, the format of the panel-mipi-dbi framebuffer, without numpy (the bits never overlap)."""
+    r, g, b = img.split()
+    hi = ImageChops.add(r.point(LUT_HI_R), g.point(LUT_HI_G))
+    lo = ImageChops.add(g.point(LUT_LO_G), b.point(LUT_LO_B))
+    return Image.merge("LA", (lo, hi)).tobytes()
+
+
+def find_fb() -> str:
+    """The SPI panel's framebuffer (HDMI may hold another one), else /dev/fb0."""
+    for n in range(4):
+        try:
+            if "mipi" in open(f"/sys/class/graphics/fb{n}/name").read():
+                return f"/dev/fb{n}"
+        except OSError:
+            pass
+    return "/dev/fb0"
+
+
+class Screen:
+    def __init__(self, path: str):
+        self.fd = os.open(path, os.O_RDWR)
+        name = os.path.basename(path)
+        self.stride = int(open(f"/sys/class/graphics/{name}/stride").read())
+        self.last = b""
+
+    def show(self, img: Image.Image) -> None:
+        data = rgb565(img)
+        if data == self.last:
+            return
+        self.last = data
+        if self.stride != W * 2:  # rows padded by the driver
+            data = b"".join(data[y * W * 2:(y + 1) * W * 2].ljust(self.stride, b"\0") for y in range(H))
+        os.pwrite(self.fd, data, 0)
+
+
+# --- touch ---------------------------------------------------------------------------------------------------------
+
+class Touch:
+    """Raw XPT2046 samples -> screen pixels through an affine calibration, and one gesture per press."""
+
+    def __init__(self, dev, cal_path: str):
+        from evdev import ecodes as e
+        self.e, self.dev = e, dev
+        self.matrix = None
+        try:
+            self.matrix = json.load(open(cal_path))["matrix"]
+        except (OSError, ValueError, KeyError):
+            ax, ay = dev.absinfo(e.ABS_X), dev.absinfo(e.ABS_Y)  # uncalibrated: the axes as they come
+            self.matrix = [W / (ax.max - ax.min), 0, -ax.min * W / (ax.max - ax.min), 0, H / (ay.max - ay.min), -ay.min * H / (ay.max - ay.min)]
+        self.rx = self.ry = 0
+        self.pressed = False
+        self.samples = []
+        self.t0 = 0.0
+
+    def to_screen(self, rx, ry):
+        a, b, c, d, e, f = self.matrix
+        return a * rx + b * ry + c, d * rx + e * ry + f
+
+    def feed(self, ev):
+        """Returns (first, last, mean, held s) in raw units when the finger lifts, else None."""
+        e = self.e
+        if ev.type == e.EV_ABS and ev.code == e.ABS_X:
+            self.rx = ev.value
+        elif ev.type == e.EV_ABS and ev.code == e.ABS_Y:
+            self.ry = ev.value
+        elif ev.type == e.EV_KEY and ev.code == e.BTN_TOUCH:
+            self.pressed = ev.value == 1
+            if self.pressed:
+                self.samples, self.t0 = [], ev.timestamp()
+            elif self.samples:
+                n = len(self.samples)
+                mean = (sum(p[0] for p in self.samples) / n, sum(p[1] for p in self.samples) / n)
+                return self.samples[0], self.samples[-1], mean, ev.timestamp() - self.t0
+        elif ev.type == e.EV_SYN and self.pressed:
+            self.samples.append((self.rx, self.ry))
+        return None
+
+
+KEYS = {"KEY_DOWN": "down", "KEY_RIGHT": "down", "KEY_UP": "up", "KEY_LEFT": "up", "KEY_ENTER": "enter", "KEY_KPENTER": "enter",
+        "KEY_SPACE": "enter", "KEY_ESC": "back", "KEY_BACKSPACE": "back"}
+
+
+class Inputs:
+    """The touch chip and every keyboard (the knob is one, from vega-knob); devices that appear later are picked up."""
+
+    def __init__(self, cal_path: str):
+        self.cal_path = cal_path
+        self.devs = {}  # path -> (device, Touch or None)
+        self.scanned = 0.0
+
+    def scan(self, now: float) -> None:
+        from evdev import InputDevice, ecodes as e, list_devices
+        self.scanned = now
+        for path in list_devices():
+            if path in self.devs:
+                continue
+            try:
+                dev = InputDevice(path)
+            except OSError:
+                continue
+            keys = dev.capabilities().get(e.EV_KEY, [])
+            if e.BTN_TOUCH in keys and e.EV_ABS in dev.capabilities():
+                self.devs[path] = (dev, Touch(dev, self.cal_path))
+                print(f"vega-mini: touch {dev.name} ({path})", flush=True)
+            elif e.KEY_ENTER in keys:
+                self.devs[path] = (dev, None)
+                print(f"vega-mini: keys {dev.name} ({path})", flush=True)
+            else:
+                dev.close()
+
+    def fds(self):
+        return {dev.fd: path for path, (dev, _) in self.devs.items()}
+
+    def read(self, path):
+        """Yields ("key", name) and ("touch", gesture) from one device that is ready; drops it if it went away."""
+        from evdev import ecodes as e
+        dev, touch = self.devs[path]
+        try:
+            events = list(dev.read())
+        except (BlockingIOError, OSError) as err:
+            if not isinstance(err, BlockingIOError):
+                del self.devs[path]
+            return
+        for ev in events:
+            if touch:
+                g = touch.feed(ev)
+                if g:
+                    yield "touch", (touch, g)
+            elif ev.type == e.EV_KEY and ev.value == 1:
+                name = e.KEY.get(ev.code)
+                key = KEYS.get(name if isinstance(name, str) else "")
+                if key:
+                    yield "key", key
+
+
+# --- the program -----------------------------------------------------------------------------------------------------
+
+class App:
+    def __init__(self, room: str, publish):
+        self.st = m.State(room=room)
+        self.nav = m.Nav()
+        self.scene = None
+        self.scene_until = None
+        self.toast, self.toast_until = "", 0.0
+        self.mine = set()
+        self.publish = publish  # (text) -> command id, or None when not connected
+        self.hits = []
+
+    def show_toast(self, s: str, secs: float, now: float):
+        self.toast, self.toast_until = s, now + secs
+
+    def send(self, cmd: str, now: float):
+        cid = self.publish(cmd)
+        if cid:
+            self.mine.add(cid)
+        self.show_toast(f"Đã gửi: {cmd}" if cid else "Không gửi được: mất kết nối", 4 if cid else 6, now)
+
+    def act(self, nxt, now: float):
+        # a scene on screen (not a question): any press or tap goes back to the pages
+        if not self.nav.prompt and self.scene and self.scene["scene"] != "idle":
+            self.scene = None
+            return
+        asked = bool(self.nav.prompt)
+        self.nav, cmd = nxt(self.nav)
+        if asked and not self.nav.prompt:
+            self.scene = None  # answered (or dismissed): back to the pages, not to the alert card
+        if cmd:
+            self.send(cmd, now)
+
+    def key(self, k: str, now: float):
+        self.act(lambda s: m.step(s, k), now)
+
+    def gesture(self, touch: Touch, g, now: float):
+        """Swipe = turn, hold 0.6 s = back, tap = what is under the finger (else the left or right half)."""
+        first, last, mean, held = g
+        (x0, y0), (x1, y1) = touch.to_screen(*first), touch.to_screen(*last)
+        dx, dy = x1 - x0, y1 - y0
+        if abs(dx) > SWIPE_PX and abs(dx) > abs(dy):
+            return self.key("down" if dx < 0 else "up", now)
+        if held >= HOLD_S:
+            return self.key("back", now)
+        x, y = touch.to_screen(*mean)
+        hit = next((i for (b, i) in self.hits if b[0] <= x <= b[2] and b[1] <= y <= b[3]), None)
+        self.act(lambda s: m.tap(s, index=hit, side=-1 if x < W / 2 else 1), now)
+
+    def message(self, topic: str, raw: bytes, now: float):
+        ev = m.apply(self.st, topic, raw, now)
+        if not ev:
+            return
+        if ev[0] == "scene":
+            sc = ev[1]
+            until = m.scene_expires(sc, now)
+            if until is not None and until <= now:
+                return
+            self.scene, self.scene_until = sc, until
+            self.nav = replace(self.nav, prompt=m.prompt_of(sc), choice=0)
+        elif ev[0] == "result" and ev[1] in self.mine:
+            self.mine.discard(ev[1])
+            self.show_toast(ev[2], 8, now)
+        elif ev[0] == "announce":
+            self.show_toast(ev[1], 15, now)
+
+    def frame(self, now: float):
+        if self.scene and self.scene_until is not None and self.scene_until <= now:
+            self.scene = None
+            self.nav = replace(self.nav, prompt=None, choice=0)  # the brain stopped waiting for the answer
+        if self.toast and self.toast_until <= now:
+            self.toast = ""
+        img, self.hits = render(self.st, self.nav, self.scene, self.toast, now)
+        return img
+
+    def next_wake(self, now: float) -> float:
+        """The next moment the picture changes by itself: the clock's minute, a toast or scene running out."""
+        t = (now // 60 + 1) * 60
+        for u in (self.toast_until if self.toast else None, self.scene_until if self.scene else None):
+            if u is not None and u > now:
+                t = min(t, u)
+        return t
+
+
+def mqtt_client(q: queue.Queue, wake: int):
+    import paho.mqtt.client as mqtt
+    c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="vega-mini")
+    c.username_pw_set(os.environ.get("VEGA_MQTT_USER", "ui"), os.environ.get("VEGA_MQTT_PASS", ""))
+    c.reconnect_delay_set(1, 30)
+    subs = ["vega/+/+/state", "vega/+/+/meta", "vega/system/events", "vega/system/events/+", "vega/system/pi", "vega/system/net", "vega/ui/scene"]
+
+    def put(item):
+        q.put(item)
+        os.write(wake, b"x")
+
+    def on_connect(client, _ud, _flags, rc, _props):
+        if rc == 0:
+            client.subscribe([(t, 0) for t in subs])
+            put(("conn", "live"))
+        else:
+            print(f"vega-mini: MQTT refused: {rc}", flush=True)
+
+    c.on_connect = on_connect
+    c.on_disconnect = lambda *_: put(("conn", "down"))
+    c.on_message = lambda _c, _ud, msg: put(("msg", msg.topic, msg.payload))
+    c.connect_async(os.environ.get("VEGA_MQTT_HOST", "localhost"), int(os.environ.get("VEGA_MQTT_PORT", "1883")), keepalive=30)
+    c.loop_start()
+    return c
+
+
+def run() -> None:
+    screen = Screen(os.environ.get("VEGA_FB") or find_fb())
+    inputs = Inputs(os.environ.get("VEGA_TOUCH_CAL", "/var/lib/vega-mini/touch.json"))
+    q, (wake_r, wake_w) = queue.Queue(), os.pipe()
+    os.set_blocking(wake_r, False)
+    seq = [0]
+    connected = [False]
+    client = None
+
+    def publish(cmd: str):
+        if not connected[0]:
+            return None
+        ms = int(time.time() * 1000)
+        cid = f"MINI-{ms:x}-{seq[0]}"
+        seq[0] += 1
+        ts = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(ms / 1000)) + f".{ms % 1000:03d}Z"
+        client.publish("vega/system/command", json.dumps({"v": m.PAYLOAD_VERSION, "id": cid, "text": cmd, "ts": ts}, ensure_ascii=False))
+        return cid
+
+    app = App(os.environ.get("VEGA_ROOM", "bedroom"), publish)
+    client = mqtt_client(q, wake_w)
+    ever = False
+    screen.show(app.frame(time.time()))
+    while True:
+        now = time.time()
+        if now - inputs.scanned > 10:
+            inputs.scan(now)
+        fds = inputs.fds()
+        ready, _, _ = select.select([wake_r, *fds], [], [], max(0.0, min(app.next_wake(now), inputs.scanned + 10) - now))
+        now = time.time()
+        for fd in ready:
+            if fd == wake_r:
+                try:
+                    os.read(wake_r, 4096)
+                except BlockingIOError:
+                    pass
+                continue
+            for kind, ev in inputs.read(fds[fd]):
+                if kind == "key":
+                    app.key(ev, now)
+                else:
+                    app.gesture(*ev, now)
+        while not q.empty():
+            item = q.get()
+            if item[0] == "conn":
+                connected[0] = item[1] == "live"
+                ever = ever or connected[0]
+                app.st.conn = "live" if connected[0] else "reconnecting" if ever else "offline"
+            else:
+                try:
+                    app.message(item[1], item[2], now)
+                except Exception as err:  # one odd message must not take the screen down
+                    print(f"vega-mini: dropped a message on {item[1]}: {err!r}", flush=True)
+        screen.show(app.frame(now))
+
+
+# --- calibration -----------------------------------------------------------------------------------------------------
+
+def solve3(rows, rhs):
+    """Cramer's rule for a 3x3 system."""
+    def det(a):
+        return (a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+                + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]))
+    dt = det(rows)
+    if abs(dt) < 1e-6:
+        raise ValueError("the taps are on one line")
+    return [det([[rhs[i] if j == k else rows[i][j] for j in range(3)] for i in range(3)]) / dt for k in range(3)]
+
+
+def calibration(points, raws):
+    """The affine matrix [a, b, c, d, e, f] that takes the raw taps to the screen points (sx = a*rx + b*ry + c, ...)."""
+    rows = [[rx, ry, 1] for rx, ry in raws]
+    return solve3(rows, [p[0] for p in points]) + solve3(rows, [p[1] for p in points])
+
+
+def calibrate() -> None:
+    screen = Screen(os.environ.get("VEGA_FB") or find_fb())
+    path = os.environ.get("VEGA_TOUCH_CAL", "/var/lib/vega-mini/touch.json")
+    inputs = Inputs("/nonexistent")
+    inputs.scan(time.time())
+    touch = next((t for _, t in inputs.devs.values() if t), None)
+    if not touch:
+        sys.exit("vega-mini: no touch chip found")
+    points = ((32, 32), (288, 32), (32, 208))
+    raws = []
+    for k, (px, py) in enumerate(points):
+        img = gradient(W * S, H * S, WALL).copy()
+        d = ImageDraw.Draw(img, "RGBA")
+        d.line([(px - 12) * S, py * S, (px + 12) * S, py * S], fill=INK, width=S * 2)
+        d.line([px * S, (py - 12) * S, px * S, (py + 12) * S], fill=INK, width=S * 2)
+        text(d, 160, 130, f"Chạm vào dấu + ({k + 1}/3)", 15, 600, INK, "mm")
+        screen.show(img.reduce(S))
+        g = None
+        while not g:
+            select.select([touch.dev.fd], [], [])
+            for ev in touch.dev.read():
+                g = g or touch.feed(ev)
+        raws.append(g[2])
+        print(f"vega-mini: target {px},{py} raw {g[2][0]:.0f},{g[2][1]:.0f}", flush=True)
+    matrix = calibration(points, raws)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump({"matrix": matrix}, f)
+    img = gradient(W * S, H * S, WALL).copy()
+    text(ImageDraw.Draw(img, "RGBA"), 160, 120, "Đã lưu. Khởi động lại vega-mini.", 14, 600, INK, "mm")
+    screen.show(img.reduce(S))
+    print(f"vega-mini: saved {path}: {matrix}", flush=True)
+
+
+def sample() -> tuple:
+    """A filled-in state for --png and the tests."""
+    now = time.time()
+    st = m.State(room="bedroom", conn="live")
+    for topic, d in (
+        ("vega/bedroom/env/meta", {"kind": "env", "room_name": "Phòng ngủ"}),
+        ("vega/bedroom/env/state", {"temp_c": 26.4, "humidity": 58, "co2_ppm": 1180}),
+        ("vega/bedroom/radar/state", {"presence": True}),
+        ("vega/system/pi", {"cpu_pct": 23, "temp_c": 52.3, "mem_pct": 41, "uptime_s": 200_000}),
+        ("vega/system/net", {"latency_ms": 18}),
+        ("vega/system/events/llm_usage", {"type": "llm_usage", "day": "2026-12-17", "spent_usd": 0.42, "budget_usd": 2, "calls": 9, "tokens_in": 1, "tokens_out": 1}),
+    ):
+        m.apply(st, topic, json.dumps({"v": 1, **d}).encode(), now)
+    return st, now
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--calibrate"]:
+        calibrate()
+    elif sys.argv[1:2] == ["--png"]:  # --png FILE [0-3 | prompt | scene | toast]
+        st, now = sample()
+        what = sys.argv[3] if len(sys.argv) > 3 else "0"
+        alert = m.scene_of({"scene": "alert", "data": {"title": "Mở khoá cửa chính?", "confirm": True}})
+        listen = m.scene_of({"scene": "listen", "data": {"transcript": "Bật đèn phòng ngủ và tắt quạt"}})
+        nav = m.Nav(page=int(what)) if what.isdigit() else m.Nav(prompt=m.prompt_of(alert)) if what == "prompt" else m.Nav()
+        scene = alert if what == "prompt" else listen if what == "scene" else None
+        toast = "Đã gửi: tập trung 25 phút. VEGAS sẽ nhắc khi hết giờ." if what == "toast" else ""
+        render(st, nav, scene, toast, now)[0].save(sys.argv[2])
+    else:
+        run()

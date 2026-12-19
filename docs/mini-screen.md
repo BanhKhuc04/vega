@@ -1,8 +1,10 @@
 # Màn nhỏ 2.8" và nút xoay (hộp homeserver)
 
 Mặt trước hộp homeserver (`homeserver-rack`) có một màn TFT 2.8" SPI 320×240 (chip ST7789) cảm ứng điện trở (chip XPT2046) và
-một nút xoay EC11 có nhấn. Pi 4 mở trang `/mini` (`dashboard/mini.html`) trên màn này ở chế độ kiosk. Dùng núm, cảm ứng
-hoặc cả hai đều được.
+một nút xoay EC11 có nhấn. Pi 4 vẽ màn này bằng chương trình riêng `vega-mini` (`infra/pi/mini-screen/vega_mini.py`):
+Python vẽ thẳng vào framebuffer, không dùng trình duyệt. Chương trình nhẹ (vài chục MB RAM, gần như không tốn CPU khi màn đứng
+yên), lên hình vài giây sau khi khởi động, không có con trỏ chuột hay hộp thoại nào chen vào. Dùng núm, cảm ứng hoặc cả hai đều
+được.
 
 | Thao tác | Tác dụng |
 |---|---|
@@ -20,10 +22,13 @@ hoặc cả hai đều được.
 
 Khi brain hỏi xác nhận (cảnh `alert` có `confirm`), màn hiện hai lựa chọn **Huỷ / Đồng ý** và mặc định chọn Huỷ, nên lỡ tay
 nhấn cũng không xác nhận. Lời nhắc (`snooze`) cho chọn **Đã xem / Báo lại 10 phút**. Câu trả lời của brain và lời nhắc hiện
-thành dòng thông báo ở cuối màn.
+thành dòng thông báo ở đầu màn.
 
-Trên PC, mở `http://localhost:5173/mini.html` (`npm run dev` hoặc `npm run vega`) và dùng phím mũi tên, Enter, Esc thay cho núm;
-chuột thay cho cảm ứng.
+Giao diện giống trang `/mini` của dashboard (`dashboard/mini.html`, nền xanh trắng), và trang đó vẫn còn để xem thử trên PC:
+mở `http://localhost:5173/mini.html` (`npm run dev` hoặc `npm run vega`), dùng phím mũi tên, Enter, Esc thay cho núm, chuột
+thay cho cảm ứng. Hai bản viết riêng (TypeScript và Python): sửa trang nào thì sửa cả bên kia. Xem trước ảnh của
+chương trình mà không cần màn: `python3 infra/pi/mini-screen/vega_mini.py --png anh.png 0` (0–3 là bốn trang; `prompt`,
+`scene`, `toast` là hộp hỏi, cảnh và thông báo).
 
 ## Nối dây (số chân BCM, chân vật lý trong ngoặc)
 
@@ -70,16 +75,30 @@ Lệnh này thêm vào hệ thống:
   vào `/boot/firmware/config.txt`. Màn chạy bằng driver DRM chung `panel-mipi-dbi` có sẵn trong kernel, với lệnh khởi tạo
   trong `mini-screen/vega-ili9341.txt` (setup dịch thành `/lib/firmware/vega-ili9341.bin`). Chip điều khiển của module là
   **ST7789** (nhãn hộp ghi "7789") dù loại bo đỏ này hay được bán là ILI9341; lệnh khởi tạo ILI9341 làm vỡ hình.
-- Dòng `dtoverlay=ads7846,cs=1,penirq=23,…` cho cảm ứng (driver `ads7846` có sẵn trong kernel), và luật udev
-  `/etc/udev/rules.d/99-vega-touch.rules` xoay trục cảm ứng cho khớp màn nằm ngang. Máy đã cài màn từ trước
-  chỉ cần chạy lại lệnh trên để thêm hai thứ này.
+- Dòng `dtoverlay=ads7846,cs=1,penirq=23,…` cho cảm ứng (driver `ads7846` có sẵn trong kernel).
 - Dịch vụ `vega-knob` (`mini-screen/knob.py`): đọc nút xoay qua GPIO rồi giả lập phím mũi tên, Enter, Esc qua `/dev/uinput`.
-- Kiosk mở `http://localhost:8080/mini` qua `vega-kiosk-mini` (`mini-screen/kiosk-mini.sh`). Script này chỉ vẽ lên màn SPI,
-  vẽ bằng phần mềm (pixman), nên cổng HDMI vẫn trống.
+- Dịch vụ `vega-mini` (chạy bằng user `vega-kiosk`, file trong `/usr/local/lib/vega-mini/`): vẽ màn, đọc cảm ứng và núm,
+  nhận dữ liệu qua MQTT bằng user `ui` (mật khẩu chép từ `infra/pi/.env` vào `/etc/vega/mini.env`). Khi chạy, nó tắt chữ của
+  console trên màn nhỏ; dừng dịch vụ thì console hiện lại. Kiosk Chromium (`vega-kiosk`) bị tắt: hai cái không chạy cùng lúc.
+
+Máy từng chạy màn nhỏ bằng kiosk Chromium (trước bản này) chỉ cần `git pull` rồi chạy lại lệnh setup, không cần reboot.
+
+## Căn cảm ứng
+
+Lần đầu (hoặc khi chạm lệch chỗ), căn bằng ba lần chạm:
+
+```bash
+sudo systemctl stop vega-mini
+sudo -u vega-kiosk python3 /usr/local/lib/vega-mini/vega_mini.py --calibrate
+sudo systemctl start vega-mini
+```
+
+Màn hiện lần lượt ba dấu **+** (trên trái, trên phải, dưới trái): chạm đúng tâm từng dấu, bằng đầu bút hoặc móng tay.
+Kết quả lưu ở `/var/lib/vega-mini/touch.json`, chạy lại setup không ghi đè.
 
 ## Kiểm tra và sửa lỗi
 
-Màn đã chạy trên phần cứng thật (17/12/2026, module đỏ ST7789). Cảm ứng và nút xoay chưa thử. Nếu có trục trặc:
+Màn đã chạy trên phần cứng thật (17/12/2026, module đỏ ST7789). Nút xoay chưa thử. Nếu có trục trặc:
 
 | Triệu chứng | Kiểm tra |
 |---|---|
@@ -88,25 +107,13 @@ Màn đã chạy trên phần cứng thật (17/12/2026, module đỏ ST7789). C
 | Hình vỡ, sọc, chữ nát | Lệnh khởi tạo không khớp chip. Xem nhãn hộp: file `vega-ili9341.txt` viết cho ST7789 |
 | Hình lật hoặc ngược | Sửa số sau `0x36` trong `vega-ili9341.txt`: `0x60` là mặc định (ngang, hàng chân bên phải); lộn ngược: `0xa0`; lật trên–dưới: `0x20`; lật trái–phải: `0xe0`. Chạy lại setup, reboot |
 | Màu sai (xanh và đỏ đổi chỗ) | Cộng thêm `0x08` vào số sau `0x36` (ví dụ `0x68`). Màu bị âm bản: thêm dòng `0x21` ngay trước dòng `0x29` |
-| Kiosk không lên | `journalctl -u vega-kiosk -n 50`. Dòng "no panel-mipi-dbi display found" nghĩa là overlay chưa nạp |
-| Chạm không ăn | `sudo evtest` phải có thiết bị `ADS7846 Touchscreen`, và chạm vào thì hiện số. Không có thiết bị: dòng `dtoverlay=ads7846` chưa nạp. Có thiết bị nhưng không có số: kiểm tra T_CS, T_DO, T_IRQ |
-| Chạm lệch chỗ (chạm trái mà nhận phải, hoặc trên/dưới) | Thử lần lượt các ma trận dưới đây trong `/etc/udev/rules.d/99-vega-touch.rules`, sau mỗi lần chạy `sudo udevadm trigger` rồi `sudo systemctl restart vega-kiosk` |
-| Chạm đúng chiều nhưng hụt gần mép | Chỉnh `xmin`, `xmax`, `ymin`, `ymax` trong dòng `dtoverlay=ads7846` của `config.txt` (đọc số thật ở góc màn bằng `sudo evtest`), rồi reboot |
+| Màn đứng ở hình cũ hoặc hiện chữ console | `systemctl status vega-mini` và `journalctl -u vega-mini -n 50` |
+| Chấm cạnh chữ VEGAS màu đỏ hoặc cam | Không kết nối được MQTT: `docker ps` xem `mosquitto` có chạy, và `/etc/vega/mini.env` có mật khẩu (chạy lại setup) |
+| Chạm không ăn | `journalctl -u vega-mini` phải có dòng `touch ADS7846 Touchscreen`. Không có: dòng `dtoverlay=ads7846` chưa nạp, hoặc kiểm tra T_CS, T_DO, T_IRQ |
+| Chạm lệch chỗ | Căn cảm ứng (mục trên) |
 | Xoay ngược chiều | Đổi chỗ hai dây A và B, hoặc đặt `Environment=VEGA_KNOB_PINS=27,17,22` trong `vega-knob.service` |
 | Xoay không ăn | `journalctl -u vega-knob -n 20`; thử `sudo evtest` và chọn thiết bị `vega-knob` |
 
-Ma trận cảm ứng (giá trị `LIBINPUT_CALIBRATION_MATRIX`), thử theo thứ tự:
-
-| Ma trận | Khi nào |
-|---|---|
-| `0 -1 1 1 0 0` | Mặc định |
-| `0 1 0 -1 0 1` | Mọi hướng chạm đều ngược |
-| `0 1 0 1 0 0` | Chỉ trái/phải bị ngược |
-| `0 -1 1 -1 0 1` | Chỉ trên/dưới bị ngược |
-| `1 0 0 0 1 0`, rồi `-1 0 1 0 1 0`, `1 0 0 0 -1 1`, `-1 0 1 0 -1 1` | Vuốt ngang mà màn hiểu thành dọc (trục bị tráo) |
-
-Chạy lại `setup.sh` sẽ ghi lại ma trận mặc định. Đã chọn được ma trận đúng thì báo lại để sửa luôn trong `setup.sh`.
-
-Chạy lại `sudo ./infra/pi/setup.sh` sau `git pull` (không cờ) vẫn giữ kiosk trên màn nhỏ. Muốn quay lại màn HDMI:
-`sudo ./infra/pi/setup.sh --hdmi` sẽ viết lại kiosk về trang chính, rồi xoá
+Chạy lại `sudo ./infra/pi/setup.sh` sau `git pull` (không cờ) vẫn giữ màn nhỏ. Muốn quay lại màn HDMI:
+`sudo ./infra/pi/setup.sh --hdmi` sẽ tắt `vega-mini` và dựng lại kiosk Chromium trên HDMI, rồi xoá
 dòng `dtoverlay=vega-ili9341` trong `config.txt` và `sudo systemctl disable --now vega-knob`.

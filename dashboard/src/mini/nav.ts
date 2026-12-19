@@ -194,10 +194,12 @@ export function pageView(page: Page, s: Snapshot, now: number): PageView {
       if (s.ci && s.ci.failed > 0) rows.push(['CI lỗi', `${s.ci.failed} · ${s.ci.repo}`]);
       return { title: 'Pi 4', big: deg(p?.tempC), warn: (p?.tempC ?? 0) >= 75, rows };
     }
-    case 'next':
-      return s.next
-        ? { title: 'Việc tiếp theo', big: inVi(s.next.at - now), rows: [[s.next.title, s.next.detail ?? '']] }
-        : { title: 'Việc tiếp theo', big: 'Trống', rows: [['Không có lời nhắc nào', '']] };
+    case 'next': {
+      if (!s.next) return { title: 'Việc tiếp theo', big: 'Trống', rows: [['Không có lời nhắc nào', '']] };
+      const d = new Date(s.next.at);
+      const at = `lúc ${n2(d.getHours())}:${n2(d.getMinutes())}${s.next.detail ? ` · ${s.next.detail}` : ''}`;
+      return { title: 'Việc tiếp theo', big: inVi(s.next.at - now), rows: [[at, s.next.title]] }; // the title is the bold line
+    }
     case 'actions':
       return { title: 'Lệnh nhanh', big: '', rows: [] };
   }

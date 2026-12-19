@@ -3,7 +3,7 @@
 #
 #   sudo ./infra/pi/setup.sh               # Docker, zram, secrets, stack, Chromium kiosk
 #   sudo ./infra/pi/setup.sh --no-kiosk    # everything except the kiosk
-#   sudo ./infra/pi/setup.sh --mini-screen # kiosk on the 2.8" SPI screen with the rotary knob (docs/mini-screen.md)
+#   sudo ./infra/pi/setup.sh --mini-screen # the 2.8" SPI screen and the knob, drawn by vega-mini (docs/mini-screen.md)
 #   sudo ./infra/pi/setup.sh --hdmi        # back from the mini screen to HDMI (a plain re-run keeps the screen in use)
 #   ./infra/pi/setup.sh --dry-run          # print what would be done, change nothing
 #   sudo ./infra/pi/setup.sh --restore vega-YYYYMMDD-HHMMSS.tar.gz.age   # rebuild from a backup (M8, docs/pi-setup.md)
@@ -50,14 +50,16 @@ if [ "$MINI" = 1 ] && [ "$HDMI" = 1 ]; then
   exit 2
 fi
 KIOSK_UNIT=/etc/systemd/system/vega-kiosk.service
-# The plain re-run the docs ask for after `git pull` keeps the screen the kiosk already drives (finding 73): without this
-# it would put the full dashboard on the 320x240 SPI panel and restart into it. --hdmi switches back on purpose.
-KEPT=0 # the mini screen was already set up: its driver is loaded, so the kiosk may restart and no reboot is needed
+MINI_UNIT=/etc/systemd/system/vega-mini.service
+# The plain re-run the docs ask for after `git pull` keeps the screen in use (finding 73): without this it would turn the
+# mini screen off and start the HDMI kiosk. --hdmi switches back on purpose. A box from before vega-mini ran the mini page
+# in the kiosk (vega-kiosk-mini): it counts as a mini screen too.
+KEPT=0 # the mini screen was already set up: its driver is loaded, so vega-mini may start and no reboot is needed
 keep_screen() {
-  if [ "$KIOSK" = 1 ] && [ "$MINI" = 0 ] && [ "$HDMI" = 0 ] && grep -qs vega-kiosk-mini "$KIOSK_UNIT"; then
+  if [ "$KIOSK" = 1 ] && [ "$MINI" = 0 ] && [ "$HDMI" = 0 ] && { [ -f "$MINI_UNIT" ] || grep -qs vega-kiosk-mini "$KIOSK_UNIT"; }; then
     MINI=1
     KEPT=1
-    echo "   the kiosk is on the mini screen: keeping it (--hdmi to switch back to HDMI)"
+    echo "   the mini screen is in use: keeping it (--hdmi to switch back to HDMI)"
   fi
 }
 keep_screen
@@ -65,13 +67,10 @@ keep_screen
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="$HERE/.env"
 COMPOSE=(docker compose -f "$HERE/docker-compose.yml" --env-file "$ENV_FILE")
-if [ "$MINI" = 1 ]; then
-  KIOSK_URL="${KIOSK_URL:-http://localhost:8080/mini}"
-else
-  KIOSK_URL="${KIOSK_URL:-http://localhost:8080/?quality=css&player=1}" # player: music plays here by itself (brief 0031)
-fi
+KIOSK_URL="${KIOSK_URL:-http://localhost:8080/?quality=css&player=1}" # player: music plays here by itself (brief 0031)
 # the kiosk's Chromium loads third-party pages (YouTube embeds, map tiles): its own system user, no sudo, no docker group
 # (finding 74). Never the admin who ran sudo: on Raspberry Pi OS that user has passwordless sudo, one step from root.
+# vega-mini runs as the same user: it needs the same screen and input groups and nothing more.
 KIOSK_USER="${KIOSK_USER:-vega-kiosk}"
 
 say() { printf '\n==> %s\n' "$*"; }
@@ -511,14 +510,9 @@ step_stack() {
   run docker builder prune -f --filter until=168h >/dev/null || true
 }
 
-step_kiosk() {
-  say "Chromium kiosk -> $KIOSK_URL"
-  local chromium=chromium
-  if ! apt-cache show chromium >/dev/null 2>&1 && apt-cache show chromium-browser >/dev/null 2>&1; then
-    chromium='chromium-browser'
-  fi
-  run apt-get install -y --no-install-recommends cage "$chromium" seatd
-  # a re-run moves an existing kiosk to this user: the unit below changes, so it is reloaded and restarted
+# the kiosk's (and vega-mini's) own system user, in the screen and input groups
+kiosk_user() {
+  # a re-run moves an existing kiosk to this user: its unit changes, so it is reloaded and restarted
   if ! id -u "$KIOSK_USER" >/dev/null 2>&1; then
     run useradd --system --create-home --home-dir "/var/lib/$KIOSK_USER" --shell /usr/sbin/nologin "$KIOSK_USER"
   fi
@@ -531,13 +525,26 @@ step_kiosk() {
     if getent group "$g" >/dev/null; then found+=("$g"); fi
   done
   if [ "${#found[@]}" -gt 0 ]; then run usermod -aG "$(IFS=,; echo "${found[*]}")" "$KIOSK_USER" || true; fi
+}
+
+step_kiosk() {
+  say "Chromium kiosk -> $KIOSK_URL"
+  local chromium=chromium
+  if ! apt-cache show chromium >/dev/null 2>&1 && apt-cache show chromium-browser >/dev/null 2>&1; then
+    chromium='chromium-browser'
+  fi
+  run apt-get install -y --no-install-recommends cage "$chromium" seatd
+  kiosk_user
+  # --hdmi: the mini screen's program stops for good (it would hold the panel and fight the kiosk for tty1)
+  if [ -f "$MINI_UNIT" ]; then
+    run systemctl disable --now vega-mini.service || true
+    run rm -f "$MINI_UNIT"
+  fi
   # %U in a system unit is the manager's uid (0), not User='s: the runtime dir is written with the kiosk user's own uid
   local uid
   uid="$(id -u "$KIOSK_USER" 2>/dev/null || echo "%U")"
   local browser="/usr/bin/$chromium --kiosk --ozone-platform=wayland --noerrdialogs --disable-infobars --incognito --no-first-run --disable-session-crashed-bubble --disable-features=Translate --overscroll-history-navigation=0 --autoplay-policy=no-user-gesture-required"
   local start="/usr/bin/cage -s -- $browser"
-  # the SPI screen: software drawing at 320x240, on that panel only (mini-screen/kiosk-mini.sh)
-  if [ "$MINI" = 1 ]; then start="/usr/local/bin/vega-kiosk-mini $browser --disable-gpu --force-device-scale-factor=1"; fi
   if write_if_changed "$KIOSK_UNIT" 0644 <<UNIT; then
 # managed by VEGA infra/pi/setup.sh
 [Unit]
@@ -566,16 +573,16 @@ UNIT
   fi
   run systemctl enable vega-kiosk.service
   run systemctl set-default graphical.target
-  # a running kiosk keeps the dashboard it loaded at boot, so after a rebuild of vega-ui it must restart to show the new one;
-  # not with --mini-screen: before the reboot that loads the SPI driver, the switch from HDMI would leave a blank screen
-  if { [ "$MINI" = 0 ] || [ "$KEPT" = 1 ]; } && systemctl is-active --quiet vega-kiosk.service; then
+  # a running kiosk keeps the dashboard it loaded at boot, so after a rebuild of vega-ui it must restart to show the new one
+  if systemctl is-active --quiet vega-kiosk.service; then
     run systemctl restart vega-kiosk.service
-  elif [ "$KEPT" = 0 ]; then
+  else
     echo "   reboot to start the kiosk:  sudo reboot"
   fi
 }
 
-# The 2.8" ILI9341 SPI screen and the EC11 knob of the homeserver box (docs/mini-screen.md, files in mini-screen/)
+# The 2.8" SPI screen (an ST7789 sold as ILI9341) and the EC11 knob of the homeserver box (docs/mini-screen.md, files in
+# mini-screen/). vega-mini draws it straight into the framebuffer: no browser, so no window-size limits or pointer.
 # panel-mipi-dbi firmware (github.com/notro/panel-mipi-dbi): "MIPI DBI", 7 NULs, version 1, then per command
 # its byte, its parameter count, its parameters (command 0x00 is a delay in ms). Input: mini-screen/vega-ili9341.txt
 mipi_dbi_fw() {
@@ -591,7 +598,8 @@ mipi_dbi_fw() {
 
 step_mini_screen() {
   say "Mini screen: 2.8\" SPI display + rotary knob"
-  run apt-get install -y --no-install-recommends device-tree-compiler python3-gpiozero python3-lgpio python3-evdev
+  run apt-get install -y --no-install-recommends device-tree-compiler python3-gpiozero python3-lgpio python3-evdev \
+    python3-pil python3-paho-mqtt python3-cairosvg fonts-inter
   local boot=/boot/firmware
   [ -d "$boot" ] || boot=/boot
   run dtc -@ -q -I dts -O dtb -o "$boot/overlays/vega-ili9341.dtbo" "$HERE/mini-screen/vega-ili9341.dts"
@@ -616,15 +624,9 @@ step_mini_screen() {
       printf '\n# VEGA mini screen touch (infra/pi/setup.sh --mini-screen)\n[all]\n%s\n' "$touch" >>"$boot/config.txt"
     fi
   fi
-  # turns the raw touch axes to match the landscape display (docs/mini-screen.md lists the other matrices)
-  if write_if_changed /etc/udev/rules.d/99-vega-touch.rules 0644 <<'RULE'; then
-# managed by VEGA infra/pi/setup.sh
-ACTION=="add|change", KERNEL=="event[0-9]*", ATTRS{name}=="ADS7846 Touchscreen", ENV{LIBINPUT_CALIBRATION_MATRIX}="0 -1 1 1 0 0"
-RULE
-    run udevadm control --reload
-  fi
+  # the browser kiosk of the mini screen before vega-mini: its launcher and touch matrix are not used any more
+  run rm -f /usr/local/bin/vega-kiosk-mini /etc/udev/rules.d/99-vega-touch.rules
   run install -m 0755 "$HERE/mini-screen/knob.py" /usr/local/bin/vega-knob
-  run install -m 0755 "$HERE/mini-screen/kiosk-mini.sh" /usr/local/bin/vega-kiosk-mini
   if write_if_changed /etc/systemd/system/vega-knob.service 0644 <<'UNIT'; then
 # managed by VEGA infra/pi/setup.sh
 [Unit]
@@ -643,7 +645,53 @@ UNIT
     run systemctl daemon-reload
   fi
   run systemctl enable vega-knob.service
-  if [ "$KEPT" = 0 ]; then echo "   reboot to load the display overlay:  sudo reboot"; fi
+
+  kiosk_user
+  run install -d -m 0755 /usr/local/lib/vega-mini
+  run install -m 0644 "$HERE/mini-screen/vega_mini.py" "$HERE/mini-screen/mini_model.py" "$HERE/../../dashboard/src/mini/icons.ts" /usr/local/lib/vega-mini/
+  # MQTT as the read-only dashboard user `ui` (it may also send typed commands), over the LAN port on this box
+  run install -d -m 0755 /etc/vega
+  if write_if_changed /etc/vega/mini.env 0640 <<ENV; then
+# managed by VEGA infra/pi/setup.sh
+VEGA_MQTT_PORT=$(env_get MQTT_PORT | grep . || echo 1883)
+VEGA_MQTT_PASS=$(env_get MQTT_UI_PASS)
+VEGA_ROOM=$(env_get VEGA_ROOM | grep . || echo bedroom)
+ENV
+    run chgrp "$KIOSK_USER" /etc/vega/mini.env
+  fi
+  # the text console draws on the same framebuffer (a blinking cursor in a corner): off while vega-mini runs.
+  # $$ is a plain $ for systemd, which would read $c as one of its own variables
+  fbcon() { echo "for c in /sys/class/vtconsole/vtcon*; do grep -q 'frame buffer' \$\$c/name && echo $1 >\$\$c/bind; done; true"; }
+  if write_if_changed "$MINI_UNIT" 0644 <<UNIT; then
+# managed by VEGA infra/pi/setup.sh
+[Unit]
+Description=VEGA mini screen (draws the 2.8" SPI panel, reads touch and the knob)
+After=network-online.target docker.service
+Wants=network-online.target
+Conflicts=vega-kiosk.service
+
+[Service]
+User=$KIOSK_USER
+EnvironmentFile=/etc/vega/mini.env
+StateDirectory=vega-mini
+ExecStartPre=+/bin/sh -c "$(fbcon 0)"
+ExecStart=/usr/bin/python3 /usr/local/lib/vega-mini/vega_mini.py
+ExecStopPost=+/bin/sh -c "$(fbcon 1)"
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    run systemctl daemon-reload
+  fi
+  run systemctl enable vega-mini.service
+  if [ -f "$KIOSK_UNIT" ]; then run systemctl disable --now vega-kiosk.service || true; fi
+  if [ "$KEPT" = 1 ] || grep -qs panel-mipi-dbi /sys/class/graphics/fb*/name; then
+    run systemctl restart vega-mini.service # the panel is up: show the new program (and its new files) now
+  else
+    echo "   reboot to load the display overlay:  sudo reboot"
+  fi
 }
 
 need_root "$@"
@@ -662,6 +710,9 @@ step_log_forward
 step_stack
 step_timers
 step_tailscale_serve
-if [ "$MINI" = 1 ]; then step_mini_screen; fi
-if [ "$KIOSK" = 1 ]; then step_kiosk; fi
+if [ "$MINI" = 1 ]; then
+  step_mini_screen
+elif [ "$KIOSK" = 1 ]; then
+  step_kiosk
+fi
 say "Done. Dashboard: http://$( [ -f "$ENV_FILE" ] && [ -n "$(env_get TAILSCALE_IP)" ] && env_get TAILSCALE_IP || echo localhost ):$( [ -f "$ENV_FILE" ] && env_get UI_PORT || echo 8080 )/"

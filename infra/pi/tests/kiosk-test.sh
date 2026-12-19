@@ -32,6 +32,7 @@ echo pi >"$W/users/pi"
 chmod +x "$W/bin/"*
 
 # only the step under test, with the script's helpers replaced by recorders
+eval "$(sed -n '/^kiosk_user() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
 eval "$(sed -n '/^step_kiosk() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
 say() { :; }
 run() { echo "$*" >>"$W/ran"; }
@@ -40,7 +41,7 @@ write_if_changed() {
   return 1
 }
 # read by the eval'd step_kiosk
-export MINI=0 KIOSK_URL=http://localhost:8080/ KIOSK_USER=pi KIOSK_UNIT=/etc/systemd/system/vega-kiosk.service KEPT=0 KIOSK=1 HDMI=0
+export MINI=0 KIOSK_URL=http://localhost:8080/ KIOSK_USER=pi KIOSK_UNIT=/etc/systemd/system/vega-kiosk.service MINI_UNIT="$W/vega-mini.service" KEPT=0 KIOSK=1 HDMI=0
 PATH="$W/bin:$PATH"
 
 fail() {
@@ -57,12 +58,13 @@ out="$(step_kiosk)"
 ! grep -q 'restart vega-kiosk' "$W/ran" || fail "a stopped kiosk was restarted"
 grep -q 'sudo reboot' <<<"$out" || fail "no reboot hint for a stopped kiosk"
 
-# --mini-screen: the SPI driver loads only after a reboot, so a running HDMI kiosk is left alone
-touch "$W/active"
+# --hdmi on a box with the mini screen: vega-mini is stopped for good before the HDMI kiosk takes tty1
+touch "$MINI_UNIT"
 rm -f "$W/ran"
-out="$(MINI=1 step_kiosk)"
-! grep -q 'restart vega-kiosk' "$W/ran" || fail "the mini-screen kiosk was restarted before the reboot"
-grep -q 'sudo reboot' <<<"$out" || fail "no reboot hint with --mini-screen"
+step_kiosk >/dev/null
+grep -qx 'systemctl disable --now vega-mini.service' "$W/ran" || fail "--hdmi left vega-mini running: $(cat "$W/ran")"
+grep -qx "rm -f $MINI_UNIT" "$W/ran" || fail "--hdmi left the vega-mini unit, so the next re-run goes back to the mini screen"
+rm -f "$MINI_UNIT"
 
 # finding 74: by default the kiosk runs as its own system user, created on the first run, never the sudo user
 rm -f "$W/ran"
@@ -94,19 +96,19 @@ echo "admin adm sudo video" >"$W/users/admin"
 out="$(KIOSK_USER='admin' step_kiosk)"
 grep -q 'warning: KIOSK_USER=admin' <<<"$out" || fail "no warning for an admin KIOSK_USER"
 
-# finding 73: a plain re-run keeps a mini-screen kiosk on the mini screen; --hdmi switches back
+# finding 73: a plain re-run keeps the mini screen (vega-mini, or the browser kiosk of older boxes); --hdmi switches back
 eval "$(sed -n '/^keep_screen() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
 KIOSK_UNIT="$W/vega-kiosk.service"
+touch "$MINI_UNIT"
+MINI=0 HDMI=0
+keep_screen >/dev/null
+[ "$MINI" = 1 ] || fail "a plain re-run turned the mini screen off"
+[ "$KEPT" = 1 ] || fail "a kept mini screen was not marked as kept (it would ask for a reboot)"
+rm -f "$MINI_UNIT"
 echo 'ExecStart=/usr/local/bin/vega-kiosk-mini /usr/bin/chromium' >"$KIOSK_UNIT"
 MINI=0 HDMI=0
 keep_screen >/dev/null
-[ "$MINI" = 1 ] || fail "a plain re-run turned the mini-screen kiosk back into the HDMI one"
-# and the kept mini kiosk restarts into the rebuilt dashboard, with no reboot hint
-touch "$W/active"
-: >"$W/ran"
-out="$(step_kiosk)"
-grep -qx 'systemctl restart vega-kiosk.service' "$W/ran" || fail "a kept mini kiosk was not restarted: $(cat "$W/ran")"
-case "$out" in *reboot*) fail "a kept mini kiosk asked for a reboot: $out" ;; esac
+[ "$MINI" = 1 ] || fail "a plain re-run turned the old mini-screen kiosk back into the HDMI one"
 KEPT=0
 MINI=0 HDMI=1
 keep_screen >/dev/null
