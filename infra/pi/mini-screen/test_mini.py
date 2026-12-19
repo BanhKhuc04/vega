@@ -158,8 +158,10 @@ class Screen(unittest.TestCase):
         self.assertEqual((sent, app.nav.prompt, app.scene), (["yes"], None, None))
         app.message("vega/system/events", json.dumps({"v": 1, "type": "command_result", "id": "MINI-1", "result": "Đang tắt PC"}).encode(), 2)
         self.assertEqual(app.toast, "Đang tắt PC")
+        app.press(touch, (200, 100))  # the finger shows as soon as it is down
+        self.assertEqual(app.frame(3).getpixel((200, 100)), v.render(app.st, app.nav, None, app.toast, 3, (200, 100))[0].getpixel((200, 100)))
         app.gesture(touch, ((200, 100), (100, 104), (150, 102), 0.2), 3)  # swipe left = next page
-        self.assertEqual(app.nav.page, 1)
+        self.assertEqual((app.nav.page, app.finger), (1, None))
         self.assertEqual(app.next_wake(3), 10)  # the reply's toast runs out before the clock's minute
 
 

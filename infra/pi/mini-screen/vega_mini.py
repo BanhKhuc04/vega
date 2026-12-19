@@ -176,8 +176,9 @@ def icon(img, name, x, y, px, color):
 
 # --- the screen ------------------------------------------------------------------------------------------------------
 
-def render(st: m.State, nav: m.Nav, scene, toast: str, now: float):
-    """One frame (320x240 RGB) and its touch targets: [((x0, y0, x1, y1), index), ...] for the listed choices."""
+def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
+    """One frame (320x240 RGB) and its touch targets: [((x0, y0, x1, y1), index), ...] for the listed choices.
+    `finger` (x, y): a finger is down there, shown at once although the tap acts when it lifts."""
     img = gradient(W * S, H * S, WALL).copy()
     d = ImageDraw.Draw(img, "RGBA")
     hits = []
@@ -282,6 +283,9 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float):
         hits = draw_prompt(img, nav)
     if toast:
         draw_toast(img, toast)
+    if finger:
+        x, y = finger
+        ImageDraw.Draw(img, "RGBA").ellipse(box(x - 16, y - 16, x + 16, y + 16), fill=(*ACCENT, 70), outline=(*ACCENT, 230), width=2 * S)
     return img.reduce(S), hits
 
 
@@ -429,6 +433,7 @@ class Touch:
         self.pressed = False
         self.samples = []
         self.t0 = 0.0
+        self.fresh = False  # the first sample of a press, not yet reported
 
     def to_screen(self, rx, ry):
         a, b, c, d, e, f = self.matrix
@@ -450,6 +455,7 @@ class Touch:
                 mean = (sum(p[0] for p in self.samples) / n, sum(p[1] for p in self.samples) / n)
                 return self.samples[0], self.samples[-1], mean, ev.timestamp() - self.t0
         elif ev.type == e.EV_SYN and self.pressed:
+            self.fresh = self.fresh or not self.samples
             self.samples.append((self.rx, self.ry))
         return None
 
@@ -490,7 +496,8 @@ class Inputs:
         return {dev.fd: path for path, (dev, _) in self.devs.items()}
 
     def read(self, path):
-        """Yields ("key", name) and ("touch", gesture) from one device that is ready; drops it if it went away."""
+        """Yields ("key", name), ("press", (touch, raw)) and ("touch", (touch, gesture)) from one device that is ready;
+        drops it if it went away."""
         from evdev import ecodes as e
         dev, touch = self.devs[path]
         try:
@@ -502,6 +509,9 @@ class Inputs:
         for ev in events:
             if touch:
                 g = touch.feed(ev)
+                if touch.fresh:
+                    touch.fresh = False
+                    yield "press", (touch, touch.samples[0])
                 if g:
                     yield "touch", (touch, g)
             elif ev.type == e.EV_KEY and ev.value == 1:
@@ -523,6 +533,7 @@ class App:
         self.mine = set()
         self.publish = publish  # (text) -> command id, or None when not connected
         self.hits = []
+        self.finger = None  # where a finger is down, in screen pixels
 
     def show_toast(self, s: str, secs: float, now: float):
         self.toast, self.toast_until = s, now + secs
@@ -548,8 +559,12 @@ class App:
     def key(self, k: str, now: float):
         self.act(lambda s: m.step(s, k), now)
 
+    def press(self, touch: Touch, raw):
+        self.finger = touch.to_screen(*raw)
+
     def gesture(self, touch: Touch, g, now: float):
         """Swipe = turn, hold 0.6 s = back, tap = what is under the finger (else the left or right half)."""
+        self.finger = None
         first, last, mean, held = g
         (x0, y0), (x1, y1) = touch.to_screen(*first), touch.to_screen(*last)
         dx, dy = x1 - x0, y1 - y0
@@ -584,7 +599,7 @@ class App:
             self.nav = replace(self.nav, prompt=None, choice=0)  # the brain stopped waiting for the answer
         if self.toast and self.toast_until <= now:
             self.toast = ""
-        img, self.hits = render(self.st, self.nav, self.scene, self.toast, now)
+        img, self.hits = render(self.st, self.nav, self.scene, self.toast, now, self.finger)
         return img
 
     def next_wake(self, now: float) -> float:
@@ -652,6 +667,8 @@ def run() -> None:
         fds = inputs.fds()
         ready, _, _ = select.select([wake_r, *fds], [], [], max(0.0, min(app.next_wake(now), inputs.scanned + 10) - now))
         now = time.time()
+        # a finger on the chip sends ~60 samples a second: draw only when something changed, so the lift is never late
+        changed = not ready or wake_r in ready
         for fd in ready:
             if fd == wake_r:
                 try:
@@ -660,8 +677,11 @@ def run() -> None:
                     pass
                 continue
             for kind, ev in inputs.read(fds[fd]):
+                changed = True
                 if kind == "key":
                     app.key(ev, now)
+                elif kind == "press":
+                    app.press(*ev)
                 else:
                     app.gesture(*ev, now)
         while not q.empty():
@@ -675,7 +695,8 @@ def run() -> None:
                     app.message(item[1], item[2], now)
                 except Exception as err:  # one odd message must not take the screen down
                     print(f"vega-mini: dropped a message on {item[1]}: {err!r}", flush=True)
-        screen.show(app.frame(now))
+        if changed:
+            screen.show(app.frame(now))
 
 
 # --- calibration -----------------------------------------------------------------------------------------------------
