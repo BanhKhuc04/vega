@@ -148,9 +148,10 @@ export function inVi(ms: number): string {
   return h ? `${h} giờ ${n2(min % 60)} phút nữa` : `${min} phút nữa`;
 }
 
+/** Short enough for a third of the 320 px screen: 50 phút, 31 giờ, 5 ngày. */
 export function uptimeVi(s: number): string {
   const h = Math.floor(s / 3600);
-  return h >= 24 ? `${Math.floor(h / 24)} ngày ${h % 24} giờ` : `${h} giờ ${Math.floor((s % 3600) / 60)} phút`;
+  return h >= 48 ? `${Math.floor(h / 24)} ngày` : h ? `${h} giờ` : `${Math.floor(s / 60)} phút`;
 }
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? '--' : `${Math.round(v)}%`);
@@ -190,7 +191,7 @@ export function pageView(page: Page, s: Snapshot, now: number): PageView {
         ['Chạy được', p?.uptimeS ? uptimeVi(p.uptimeS) : '--'],
         ['Mạng', s.net ? `${Math.round(s.net.latencyMs)} ms` : '--'],
       ];
-      if (s.ai) rows.push(['AI hôm nay', `$${s.ai.spentUsd.toFixed(2)} / $${s.ai.budgetUsd.toFixed(2)}`]);
+      if (s.ai) rows.push(['AI hôm nay', `$${s.ai.spentUsd.toFixed(2)} / $${Math.round(s.ai.budgetUsd * 100) / 100}`]);
       if (s.ci && s.ci.failed > 0) rows.push(['CI lỗi', `${s.ci.failed} · ${s.ci.repo}`]);
       return { title: 'Pi 4', big: deg(p?.tempC), warn: (p?.tempC ?? 0) >= 75, rows };
     }

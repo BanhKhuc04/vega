@@ -265,8 +265,9 @@ def in_vi(s: float) -> str:
 
 
 def uptime_vi(s: float) -> str:
+    """Short enough for a third of the 320 px screen: 50 phút, 31 giờ, 5 ngày."""
     h = int(s // 3600)
-    return f"{h // 24} ngày {h % 24} giờ" if h >= 24 else f"{h} giờ {int(s % 3600 // 60)} phút"
+    return f"{h // 24} ngày" if h >= 48 else f"{h} giờ" if h else f"{int(s // 60)} phút"
 
 
 @dataclass
@@ -302,7 +303,7 @@ def page_view(page: str, s: State, now: float) -> PageView:
             ("Mạng", "--" if s.net is None else f"{rnd(s.net)} ms"),
         ]
         if s.ai:
-            rows.append(("AI hôm nay", f"${s.ai['spent']:.2f} / ${s.ai['budget']:.2f}"))
+            rows.append(("AI hôm nay", f"${s.ai['spent']:.2f} / ${round(s.ai['budget'], 2):g}"))
         if s.ci and s.ci["failed"] > 0:
             rows.append(("CI lỗi", f"{s.ci['failed']} · {s.ci['repo']}"))
         return PageView("Pi 4", deg(p.get("temp")), rows, (p.get("temp") or 0) >= 75)

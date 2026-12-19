@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseScene } from '@vega/contract';
 import type { SceneMessage } from '@vega/contract';
-import { ACTIONS, PAGES, initialNav, inVi, keyOf, pageView, promptOf, sceneText, step, tap } from '../src/mini/nav';
+import { ACTIONS, PAGES, initialNav, inVi, keyOf, pageView, promptOf, sceneText, step, tap, uptimeVi } from '../src/mini/nav';
 import type { Key, NavState } from '../src/mini/nav';
 import { MockSource } from '../src/data/mock-source';
 
@@ -73,6 +73,7 @@ describe('mini screen knob', () => {
     expect(pageView('next', { ...snap, next: { title: 'Họp', detail: 'B204', at } }, at).rows).toEqual([['lúc 16:30 · B204', 'Họp']]);
     expect(inVi(0)).toBe('bây giờ');
     expect(inVi(125 * 60_000)).toBe('2 giờ 05 phút nữa');
+    expect([3000, 3600 * 31, 3600 * 24 * 5 + 99].map(uptimeVi)).toEqual(['50 phút', '31 giờ', '5 ngày']);
   });
 
   it('a sensor silent for 15 minutes shows no reading and no CO₂ warning', () => {
