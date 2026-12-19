@@ -390,9 +390,26 @@ LUT_LO_G = [(v << 3) & 0xE0 for v in range(256)]
 LUT_LO_B = [v >> 3 for v in range(256)]
 
 
+@functools.cache
+def dither(w: int, h: int) -> tuple:
+    """4x4 ordered-dither offsets for the 5-bit (red, blue) and 6-bit (green) channels, w x h: without them the
+    panel's 16-bit colour shows a soft gradient (the white hero card) as bands."""
+    bayer = (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
+    out = []
+    for div in (2, 4):  # 0..7 below a 5-bit step of 8, 0..3 below a 6-bit step of 4
+        tile, full = Image.new("L", (4, 4)), Image.new("L", (w, h))
+        tile.putdata([v // div for v in bayer])
+        for y in range(0, h, 4):
+            for x in range(0, w, 4):
+                full.paste(tile, (x, y))
+        out.append(full)
+    return tuple(out)
+
+
 def rgb565(img: Image.Image) -> bytes:
     """Little-endian RGB565, the format of the panel-mipi-dbi framebuffer, without numpy (the bits never overlap)."""
-    r, g, b = img.split()
+    d5, d6 = dither(*img.size)
+    r, g, b = (ImageChops.add(c, d) for c, d in zip(img.split(), (d5, d6, d5)))
     hi = ImageChops.add(r.point(LUT_HI_R), g.point(LUT_HI_G))
     lo = ImageChops.add(g.point(LUT_LO_G), b.point(LUT_LO_B))
     return Image.merge("LA", (lo, hi)).tobytes()

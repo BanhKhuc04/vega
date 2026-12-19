@@ -97,7 +97,7 @@ class Messages(unittest.TestCase):
         m.apply(s, "vega/system/events/llm_usage", msg(type="llm_usage", spent_usd=0.5, budget_usd=2), 0)
         m.apply(s, "vega/system/events/next_event", msg(type="next_event", title="Họp", at="1970-01-01T02:05:00Z"), 0)
         rows = dict(m.page_view("system", s, 0).rows)
-        self.assertEqual((rows["CI lỗi"], rows["AI hôm nay"]), ("2 · vega", "$0.50 / $2"))
+        self.assertEqual((rows["CI lỗi"], rows["AI hôm nay"]), ("2 · vega", "$0.50/2"))
         self.assertEqual([m.uptime_vi(x) for x in (3000, 3600 * 31, 3600 * 24 * 5 + 99)], ["50 phút", "31 giờ", "5 ngày"])
         self.assertEqual(m.page_view("next", s, 0).big, "2 giờ 05 phút nữa")
         label, title = m.page_view("next", s, 0).rows[0]
@@ -119,6 +119,9 @@ class Screen(unittest.TestCase):
         img.putpixel((0, 0), (255, 0, 0))
         img.putpixel((1, 0), (0, 255, 255))
         self.assertEqual(v.rgb565(img), (0xF800).to_bytes(2, "little") + (0x07FF).to_bytes(2, "little"))
+        # a shade between two 5-bit steps comes out as a mix of both, not one flat band
+        grey = v.rgb565(Image.new("RGB", (4, 4), (4, 4, 4)))
+        self.assertEqual(len(set(grey[i:i + 2] for i in range(0, len(grey), 2))), 2)
 
     def test_calibration_round_trip(self):
         def raw_of(x, y):  # a panel with swapped and mirrored axes

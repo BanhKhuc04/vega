@@ -191,7 +191,7 @@ export function pageView(page: Page, s: Snapshot, now: number): PageView {
         ['Chạy được', p?.uptimeS ? uptimeVi(p.uptimeS) : '--'],
         ['Mạng', s.net ? `${Math.round(s.net.latencyMs)} ms` : '--'],
       ];
-      if (s.ai) rows.push(['AI hôm nay', `$${s.ai.spentUsd.toFixed(2)} / $${Math.round(s.ai.budgetUsd * 100) / 100}`]);
+      if (s.ai) rows.push(['AI hôm nay', `$${s.ai.spentUsd.toFixed(2)}/${Math.round(s.ai.budgetUsd * 100) / 100}`]); // fits a third of the screen
       if (s.ci && s.ci.failed > 0) rows.push(['CI lỗi', `${s.ci.failed} · ${s.ci.repo}`]);
       return { title: 'Pi 4', big: deg(p?.tempC), warn: (p?.tempC ?? 0) >= 75, rows };
     }
