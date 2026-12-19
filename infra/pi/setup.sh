@@ -599,7 +599,7 @@ mipi_dbi_fw() {
 step_mini_screen() {
   say "Mini screen: 2.8\" SPI display + rotary knob"
   run apt-get install -y --no-install-recommends device-tree-compiler python3-gpiozero python3-lgpio python3-evdev \
-    python3-pil python3-paho-mqtt python3-cairosvg fonts-inter
+    python3-pil python3-paho-mqtt python3-cairosvg fonts-manrope
   local boot=/boot/firmware
   [ -d "$boot" ] || boot=/boot
   run dtc -@ -q -I dts -O dtb -o "$boot/overlays/vega-ili9341.dtbo" "$HERE/mini-screen/vega-ili9341.dts"

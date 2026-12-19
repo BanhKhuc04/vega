@@ -2,7 +2,7 @@
 """VEGA mini: draws the VEGAS front screen straight onto the 2.8" SPI panel (/dev/fb0, 320x240 RGB565), no browser.
 Reads the knob (keys from vega-knob) and the XPT2046 touch chip with evdev, the house over MQTT (user `ui`, the same
 topics as the dashboard). The pages and their rules are in mini_model.py; this file only draws and does the I/O.
-The look follows dashboard/mini.html (blue sky, white tiles); the icons are read from dashboard/src/mini/icons.ts.
+The look follows dashboard/mini.html (Mono: black, a white hero card); the icons are read from dashboard/src/mini/icons.ts.
 
     vega_mini.py               run (the vega-mini service, infra/pi/setup.sh --mini-screen)
     vega_mini.py --calibrate   tap five crosses, save the touch calibration (stop the service first)
@@ -27,11 +27,22 @@ import mini_model as m
 
 W, H, S = 320, 240, 2  # drawn at twice the size and scaled down: PIL draws shapes without anti-aliasing
 WHITE, INK, ACCENT = (255, 255, 255), (15, 31, 61), (29, 107, 255)
-WARN, CONN = (217, 115, 13), {"live": (48, 209, 88), "reconnecting": (217, 115, 13), "offline": (255, 69, 58)}
-SKY = ((29, 92, 245), (63, 134, 255))
-WALL = ((0, (42, 100, 246)), (0.38, (91, 141, 255)), (0.72, (201, 219, 255)), (1, (238, 244, 255)))
+CONN = {"live": (48, 209, 88), "reconnecting": (217, 115, 13), "offline": (255, 69, 58)}
+# every colour of the screen, by role (dashboard/mini.html uses the same ones): Mono, black with a white hero card
+P = {
+    "wall": ((0, (16, 16, 17)), (1, (0, 0, 0))),  # the backdrop, also behind scenes
+    "head": (245, 245, 245), "head_dim": (245, 245, 245, 140),  # clock, VEGAS and the quick commands title
+    "hero": ((250, 250, 250), (224, 224, 226)), "glow": (WHITE, 0),  # big card and anything on; its corner light
+    "hero_ink": (12, 12, 14), "hero_dim": (12, 12, 14, 150),
+    "tile": (255, 255, 255, 16), "line": (255, 255, 255, 24), "ink": (245, 245, 245), "dim": (245, 245, 245, 115),
+    "icon": (245, 245, 245), "accent": (245, 245, 245), "dot": (255, 255, 255, 45),
+    "warn": (255, 159, 10), "pill": ((255, 159, 10), (40, 20, 0)),
+    "shadow": ((0, 0, 0), 2.0), "scrim": (0, 0, 0, 160), "sheet": (30, 30, 32, 252), "sep": (255, 255, 255, 28),
+    "disc": WHITE,  # the round badge of a scene
+}
+SKY = P["hero"]  # passed to rounded(): fills with sky(), the hero colour
 HERE = os.path.dirname(os.path.abspath(__file__))
-INTER = "/usr/share/fonts/opentype/inter/"
+MANROPE = "/usr/share/fonts/truetype/manrope/Manrope-"  # fonts-manrope: has the Vietnamese marks and the ₂ of CO₂
 DEJAVU = "/usr/share/fonts/truetype/dejavu/DejaVuSans"
 WEIGHT = {300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold"}
 ROW_ICON = {"Độ ẩm": "droplet", "CO₂": "cloud", "Có người": "user", "VEGAS": "ring", "CPU": "cpu", "RAM": "db",
@@ -61,8 +72,8 @@ ICONS = load_icons()
 
 @functools.cache
 def font(size: float, weight: int = 400, display: bool = False):
-    name = f"{'InterDisplay' if display else 'Inter'}-{WEIGHT[weight]}.otf"
-    for path in (INTER + name, DEJAVU + ("-Bold.ttf" if weight >= 600 else ".ttf")):
+    name = "ExtraLight" if display else WEIGHT[weight]  # display: the large readings, thinner
+    for path in (f"{MANROPE}{name}.ttf", DEJAVU + ("-Bold.ttf" if weight >= 600 else ".ttf")):
         try:
             return ImageFont.truetype(path, round(size * S))
         except OSError:
@@ -125,15 +136,15 @@ def gradient(w: int, h: int, stops: tuple) -> Image.Image:
 @functools.cache
 def sky(w: int, h: int) -> Image.Image:
     """The blue of cards and scenes, w x h real pixels: the sky gradient with a soft light in the top-right corner."""
-    img = gradient(w, h, ((0, SKY[0]), (1, SKY[1]))).copy()
+    img = gradient(w, h, ((0, P["hero"][0]), (1, P["hero"][1]))).copy()
     glow, r = Image.new("L", (w, h)), max(w, h) * 0.6
-    ImageDraw.Draw(glow).ellipse([w - r, -r, w + r, r], fill=72)
-    img.paste(WHITE, (0, 0), glow.filter(ImageFilter.GaussianBlur(r / 2)))
+    ImageDraw.Draw(glow).ellipse([w - r, -r, w + r, r], fill=P["glow"][1])
+    img.paste(P["glow"][0], (0, 0), glow.filter(ImageFilter.GaussianBlur(r / 2)))
     return img
 
 
 def rounded(img, b, r, fill):
-    """A rounded box filled with a colour (RGBA blends) or, for SKY, the blue of cards."""
+    """A rounded box filled with a colour (RGBA blends) or, for SKY, the hero colour of cards."""
     x0, y0, x1, y1 = box(*b)
     if isinstance(fill[0], tuple):
         mask = Image.new("L", (x1 - x0 + 1, y1 - y0 + 1))
@@ -144,13 +155,13 @@ def rounded(img, b, r, fill):
 
 
 def shadow(img, boxes, alpha=0.15):
-    """The soft blue shadow under cards (CSS 0 2px 8px)."""
+    """The soft shadow under cards (CSS 0 2px 8px)."""
     mask = Image.new("L", img.size)
     d = ImageDraw.Draw(mask)
     for b, r in boxes:
         x0, y0, x1, y1 = box(b[0], b[1] + 2, b[2], b[3] + 2)
-        d.rounded_rectangle([x0, y0, x1, y1], r * S, fill=round(255 * alpha))
-    img.paste((20, 50, 120), (0, 0), mask.filter(ImageFilter.GaussianBlur(4 * S)))
+        d.rounded_rectangle([x0, y0, x1, y1], r * S, fill=min(255, round(255 * alpha * P["shadow"][1])))
+    img.paste(P["shadow"][0], (0, 0), mask.filter(ImageFilter.GaussianBlur(4 * S)))
 
 
 @functools.cache
@@ -179,7 +190,7 @@ def icon(img, name, x, y, px, color):
 def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
     """One frame (320x240 RGB) and its touch targets: [((x0, y0, x1, y1), index), ...] for the listed choices.
     `finger` (x, y): a finger is down there, shown at once although the tap acts when it lifts."""
-    img = gradient(W * S, H * S, WALL).copy()
+    img = gradient(W * S, H * S, P["wall"]).copy()
     d = ImageDraw.Draw(img, "RGBA")
     hits = []
     page = m.PAGES[nav.page]
@@ -187,9 +198,9 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
 
     # header: clock on the left, VEGAS and the connection dot on the right
     t = time.localtime(now)
-    text(d, 12, 15, f"{t.tm_hour:02d}:{t.tm_min:02d}", 12, 600, WHITE, "lm")
+    text(d, 12, 15, f"{t.tm_hour:02d}:{t.tm_min:02d}", 12, 600, P["head"], "lm")
     d.ellipse(box(302, 12, 308, 18), fill=CONN.get(st.conn, CONN["offline"]))
-    text(d, 297, 15, "VEGAS", 10, 600, (255, 255, 255, 190), "rm")
+    text(d, 297, 15, "VEGAS", 10, 600, P["head_dim"], "rm")
 
     # big card (home, next) or strip (system) in solid blue, tiles in white
     if page in ("home", "next"):
@@ -212,17 +223,17 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
 
     pill = ("CO₂ cao" if page == "home" else "Nóng") if v.warn else ""
     if page == "actions":
-        text(d, 12, 28, v.title, 15, 600, WHITE, "la")
+        text(d, 12, 28, v.title, 15, 600, P["head"], "la")
     elif page == "system":
         rounded(img, top, 14, SKY)
-        text(d, 24, 45, v.title, 11, 500, (255, 255, 255, 204), "lm")
+        text(d, 24, 45, v.title, 11, 500, P["hero_dim"], "lm")
         x = 296
         if pill:
             x = pill_at(d, x, 45, pill) - 6
         big_at(d, x, 53, v.big, 22, 11, 8, "right")
     else:
         rounded(img, top, 18, SKY)
-        text(d, 24, 49, fit(font(11, 500), v.title, 100), 11, 500, (255, 255, 255, 204))
+        text(d, 24, 49, fit(font(11, 500), v.title, 100), 11, 500, P["hero_dim"])
         y = 212
         if pill:
             pill_at(d, 24, y - 9, pill, "left")
@@ -230,7 +241,7 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
         if page == "next":
             lines = wrap(font(24, 300, True), v.big, 100, 3)
             for k, line in enumerate(reversed(lines)):
-                text(d, 24, y - 4 - k * 25, line, 24, 300, WHITE, display=True)
+                text(d, 24, y - 4 - k * 25, line, 24, 300, P["hero_ink"], display=True)
         else:
             big_at(d, 24, y - 8, v.big, 46, 16, 22, "left")
 
@@ -238,11 +249,11 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
         if page == "actions":
             label, command = it
             sel = nav.in_list and i == nav.item
-            rounded(img, b, 14, SKY if sel else (255, 255, 255, 204))
+            rounded(img, b, 14, SKY if sel else P["tile"])
             if not sel:
-                d.rounded_rectangle(box(*b), 14 * S, outline=(255, 255, 255, 230), width=S)
-            ink = WHITE if sel else INK
-            icon(img, ACTION_ICON.get(command, "ring"), b[0] + 9, b[1] + 8, 18, WHITE if sel else ACCENT)
+                d.rounded_rectangle(box(*b), 14 * S, outline=P["line"], width=S)
+            ink = P["hero_ink"] if sel else P["ink"]
+            icon(img, ACTION_ICON.get(command, "ring"), b[0] + 9, b[1] + 8, 18, P["hero_ink"] if sel else P["icon"])
             lines = wrap(font(12, 600), label, b[2] - b[0] - 18, 2)
             for k, line in enumerate(reversed(lines)):
                 text(d, b[0] + 9, b[3] - 9 - k * 14, line, 12, 600, ink)
@@ -251,15 +262,15 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
         label, value = it
         on = label == "Có người" and value == "có"
         warn = (label == "CO₂" and v.warn) or label == "CI lỗi"
-        rounded(img, b, 14, SKY if on else (255, 255, 255, 204))
+        rounded(img, b, 14, SKY if on else P["tile"])
         if not on:
-            d.rounded_rectangle(box(*b), 14 * S, outline=(255, 255, 255, 230), width=S)
+            d.rounded_rectangle(box(*b), 14 * S, outline=P["line"], width=S)
         small = page == "system"
-        ink = WHITE if on else WARN if warn else INK
-        icon(img, ROW_ICON.get(label, "bell"), b[0] + 9, b[1] + (6 if small else 8), 15 if small else 18, ink if on or warn else ACCENT)
+        ink = P["hero_ink"] if on else P["warn"] if warn else P["ink"]
+        icon(img, ROW_ICON.get(label, "bell"), b[0] + 9, b[1] + (6 if small else 8), 15 if small else 18, ink if on or warn else P["icon"])
         bottom = b[3] - (5 if small else 7)
         inner = b[2] - b[0] - 18
-        text(d, b[0] + 9, bottom - 3, fit(font(10, 500), label, inner), 10, 500, (255, 255, 255, 190) if on else (*INK, 140))
+        text(d, b[0] + 9, bottom - 3, fit(font(10, 500), label, inner), 10, 500, P["hero_dim"] if on else P["dim"])
         num = NUM.match(value)
         f, fu = font(20, 300, True), font(10, 500)
         if num and width(f, num[1]) + 2 + width(fu, num[2]) <= inner:
@@ -270,12 +281,12 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
 
     if page == "actions":
         hint = "Xoay để chọn · nhấn để gửi · giữ để thoát" if nav.in_list else "Chạm một lệnh để gửi · giữ để quay lại"
-        text(d, 160, 216, hint, 10, 500, (*INK, 140), "ms")
+        text(d, 160, 216, hint, 10, 500, P["dim"], "ms")
 
     # page dots
     for i in range(len(m.PAGES)):
         x = 160 - 19 + i * 11
-        d.ellipse(box(x, 228, x + 5, 233), fill=ACCENT if i == nav.page else (*INK, 51))
+        d.ellipse(box(x, 228, x + 5, 233), fill=P["accent"] if i == nav.page else P["dot"])
 
     if scene and scene["scene"] != "idle" and not nav.prompt:  # a question shows over the dimmed page, not its scene
         draw_scene(img, scene)
@@ -285,7 +296,7 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
         draw_toast(img, toast)
     if finger:
         x, y = finger
-        ImageDraw.Draw(img, "RGBA").ellipse(box(x - 16, y - 16, x + 16, y + 16), fill=(*ACCENT, 70), outline=(*ACCENT, 230), width=2 * S)
+        ImageDraw.Draw(img, "RGBA").ellipse(box(x - 16, y - 16, x + 16, y + 16), fill=(*P["accent"], 70), outline=(*P["accent"], 230), width=2 * S)
     return img.reduce(S), hits
 
 
@@ -295,50 +306,50 @@ def big_at(d, x, y, big, size, unit_size, raise_px, align):
     f, fu = font(size, 300, True), font(unit_size, 400)
     total = width(f, num) + (1 + width(fu, unit) if unit else 0)
     x0 = x - total if align == "right" else x
-    text(d, x0, y, num, size, 300, WHITE, display=True)
+    text(d, x0, y, num, size, 300, P["hero_ink"], display=True)
     if unit:
-        text(d, x0 + width(f, num) + 1, y - raise_px, unit, unit_size, 400, WHITE)
+        text(d, x0 + width(f, num) + 1, y - raise_px, unit, unit_size, 400, P["hero_ink"])
 
 
 def pill_at(d, x, y, s, align="right"):
     """The orange warning pill, vertically centred on y; returns its left edge."""
     w = width(font(10, 600), s) + 14
     x0 = x - w if align == "right" else x
-    d.rounded_rectangle(box(x0, y - 9, x0 + w, y + 9), 9 * S, fill=(255, 179, 64))
-    text(d, x0 + 7, y, s, 10, 600, (61, 35, 0), "lm")
+    d.rounded_rectangle(box(x0, y - 9, x0 + w, y + 9), 9 * S, fill=P["pill"][0])
+    text(d, x0 + 7, y, s, 10, 600, P["pill"][1], "lm")
     return x0
 
 
 def draw_scene(img, scene):
-    img.paste(sky(W * S, H * S), (0, 0))
+    img.paste(gradient(W * S, H * S, P["wall"]), (0, 0))  # dark at night: a scene can stay on for hours
     d = ImageDraw.Draw(img, "RGBA")
     label, line = m.scene_text(scene)
     lines = wrap(font(13), line, 288, 4) if line else []
     h = 64 + 6 + 24 + (6 + len(lines) * 16 if lines else 0)
     y = (H - h) / 2
-    d.ellipse(box(116, y - 12, 204, y + 76), fill=(255, 255, 255, 31))
-    d.ellipse(box(126, y - 2, 194, y + 66), fill=(255, 255, 255, 77))
-    d.ellipse(box(128, y, 192, y + 64), fill=WHITE)
-    icon(img, SCENE_ICON.get(scene["scene"], "ring"), 145, y + 17, 30, ACCENT)
-    text(d, 160, y + 70, label, 20, 600, WHITE, "ma")
+    d.ellipse(box(116, y - 12, 204, y + 76), fill=(*P["disc"], 31))
+    d.ellipse(box(126, y - 2, 194, y + 66), fill=(*P["disc"], 77))
+    d.ellipse(box(128, y, 192, y + 64), fill=P["disc"])
+    icon(img, SCENE_ICON.get(scene["scene"], "ring"), 145, y + 17, 30, P["wall"][-1][1])
+    text(d, 160, y + 70, label, 20, 600, P["ink"], "ma")
     for k, s in enumerate(lines):
-        text(d, 160, y + 100 + k * 16, s, 13, 400, (255, 255, 255, 204), "ma")
+        text(d, 160, y + 100 + k * 16, s, 13, 400, P["dim"], "ma")
 
 
 def draw_prompt(img, nav):
     """The brain's question: a white alert over the dimmed page. Returns the choices' touch targets."""
     d = ImageDraw.Draw(img, "RGBA")
-    d.rectangle([0, 0, W * S, H * S], fill=(*INK, 89))
+    d.rectangle([0, 0, W * S, H * S], fill=P["scrim"])
     title, choices = nav.prompt
     lines = wrap(font(16, 600), title, 220, 3)
     h = 16 + len(lines) * 19 + 14 + 41
     y = (H - h) / 2
     shadow(img, [((36, y, 284, y + h), 18)], 0.25)
-    rounded(img, (36, y, 284, y + h), 18, (255, 255, 255, 252))
+    rounded(img, (36, y, 284, y + h), 18, P["sheet"])
     for k, s in enumerate(lines):
-        text(d, 160, y + 16 + k * 19, s, 16, 600, INK, "ma")
+        text(d, 160, y + 16 + k * 19, s, 16, 600, P["ink"], "ma")
     yc = y + h - 41
-    d.line([36 * S, yc * S, 284 * S, yc * S], fill=(*INK, 31), width=S)
+    d.line([36 * S, yc * S, 284 * S, yc * S], fill=P["sep"], width=S)
     cw = 248 / len(choices)
     hits = []
     for i, (label, _) in enumerate(choices):
@@ -348,10 +359,10 @@ def draw_prompt(img, nav):
             ImageDraw.Draw(sel).rounded_rectangle(box(36, y, 284, y + h), 18 * S, fill=255)
             cell = Image.new("L", img.size)
             ImageDraw.Draw(cell).rectangle(box(x0, yc + 1, x0 + cw, y + h), fill=31)
-            img.paste(ACCENT, (0, 0), ImageChops.multiply(sel, cell))  # the cell, clipped to the alert's round corners
+            img.paste(P["accent"], (0, 0), ImageChops.multiply(sel, cell))  # the cell, clipped to the alert's round corners
         if i:
-            d.line([x0 * S, yc * S, x0 * S, (y + h) * S], fill=(*INK, 31), width=S)
-        text(d, x0 + cw / 2, yc + 20.5, fit(font(16, 600 if i == 0 else 400), label, cw - 12), 16, 600 if i == 0 else 400, ACCENT, "mm")
+            d.line([x0 * S, yc * S, x0 * S, (y + h) * S], fill=P["sep"], width=S)
+        text(d, x0 + cw / 2, yc + 20.5, fit(font(16, 600 if i == 0 else 400), label, cw - 12), 16, 600 if i == 0 else 400, P["accent"], "mm")
         hits.append(((x0, yc, x0 + cw, y + h), i))
     return hits
 
@@ -361,14 +372,14 @@ def draw_toast(img, s):
     lines = wrap(font(13, 500), s, 252, 4)
     h = 16 + max(24, 12 + len(lines) * 16)
     shadow(img, [((8, 8, 312, 8 + h), 16)], 0.2)
-    rounded(img, (8, 8, 312, 8 + h), 16, (255, 255, 255, 252))
+    rounded(img, (8, 8, 312, 8 + h), 16, P["sheet"])
     cy = 8 + h / 2
-    rounded(img, (16, cy - 12, 40, cy + 12), 7, (0, 122, 255))
-    icon(img, "ring", 20.5, cy - 7.5, 15, WHITE)
+    rounded(img, (16, cy - 12, 40, cy + 12), 7, P["accent"])
+    icon(img, "ring", 20.5, cy - 7.5, 15, P["sheet"][:3])
     ty = cy - (12 + len(lines) * 16) / 2
-    text(d, 48, ty, "VEGAS", 10, 600, (*INK, 140), "la")
+    text(d, 48, ty, "VEGAS", 10, 600, P["dim"], "la")
     for k, line in enumerate(lines):
-        text(d, 48, ty + 12 + k * 16, line, 13, 500, INK, "la")
+        text(d, 48, ty + 12 + k * 16, line, 13, 500, P["ink"], "la")
 
 
 # --- framebuffer ---------------------------------------------------------------------------------------------------
@@ -734,11 +745,11 @@ def calibrate() -> None:
     points = ((32, 32), (288, 32), (288, 208), (32, 208), (160, 120))  # corners and centre
     raws = []
     for k, (px, py) in enumerate(points):
-        img = gradient(W * S, H * S, WALL).copy()
+        img = gradient(W * S, H * S, P["wall"]).copy()
         d = ImageDraw.Draw(img, "RGBA")
-        d.line([(px - 12) * S, py * S, (px + 12) * S, py * S], fill=INK, width=S * 2)
-        d.line([px * S, (py - 12) * S, px * S, (py + 12) * S], fill=INK, width=S * 2)
-        text(d, 160, 80, f"Chạm vào dấu + ({k + 1}/{len(points)})", 15, 600, INK, "mm")
+        d.line([(px - 12) * S, py * S, (px + 12) * S, py * S], fill=P["ink"], width=S * 2)
+        d.line([px * S, (py - 12) * S, px * S, (py + 12) * S], fill=P["ink"], width=S * 2)
+        text(d, 160, 80, f"Chạm vào dấu + ({k + 1}/{len(points)})", 15, 600, P["ink"], "mm")
         screen.show(img.reduce(S))
         g = None
         while not g:
@@ -751,8 +762,8 @@ def calibrate() -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
         json.dump({"matrix": matrix}, f)
-    img = gradient(W * S, H * S, WALL).copy()
-    text(ImageDraw.Draw(img, "RGBA"), 160, 120, "Đã lưu. Khởi động lại vega-mini.", 14, 600, INK, "mm")
+    img = gradient(W * S, H * S, P["wall"]).copy()
+    text(ImageDraw.Draw(img, "RGBA"), 160, 120, "Đã lưu. Khởi động lại vega-mini.", 14, 600, P["ink"], "mm")
     screen.show(img.reduce(S))
     print(f"vega-mini: saved {path}: {matrix}", flush=True)
 

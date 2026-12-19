@@ -1,9 +1,11 @@
-import '@fontsource/inter/latin-300.css';
-import '@fontsource/inter/vietnamese-300.css';
-import '@fontsource/inter/latin-400.css';
-import '@fontsource/inter/vietnamese-400.css';
-import '@fontsource/inter/latin-600.css';
-import '@fontsource/inter/vietnamese-600.css';
+import '@fontsource/manrope/latin-200.css';
+import '@fontsource/manrope/vietnamese-200.css';
+import '@fontsource/manrope/latin-400.css';
+import '@fontsource/manrope/vietnamese-400.css';
+import '@fontsource/manrope/latin-500.css';
+import '@fontsource/manrope/vietnamese-500.css';
+import '@fontsource/manrope/latin-600.css';
+import '@fontsource/manrope/vietnamese-600.css';
 import { sceneExpiresAt } from '@vega/contract';
 import type { SceneMessage } from '@vega/contract';
 import { createDataSource } from '../data/datasource';
@@ -63,7 +65,7 @@ const SCENE_ICON: Partial<Record<SceneMessage['scene'], [IconName, string]>> = {
   sleep: ['moon', '#5e5ce6'],
   media: ['music', '#ff2d55'],
 };
-$('toast').prepend(chip('ring', '#007aff'));
+$('toast').prepend(chip('ring', '#f5f5f5'));
 
 function showToast(text: string, ms = 8000): void {
   toast = text;
