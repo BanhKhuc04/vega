@@ -30,6 +30,19 @@ let scene: SceneMessage | null = null;
 let sceneUntil: number | null = null;
 let toast = '';
 let shownPage = nav.page; // to slide the next page in from the side it was turned to
+// a minute with no key or touch: the intro, then the ambient clock (as vega_mini.py); a key or touch only wakes it
+const IDLE_MS = 60_000;
+const WEEKDAY = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+let lastInput = Date.now();
+let ambient = false;
+let swallow = false; // a touch that only woke the screen: its lift does nothing either
+function wake(): boolean {
+  lastInput = Date.now();
+  if (!ambient) return false;
+  ambient = false;
+  paint();
+  return true;
+}
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 const mine = new Set<string>();
 
@@ -90,7 +103,16 @@ function paint(): void {
     scene = null;
     nav = { ...nav, prompt: null, choice: 0 }; // the brain stopped waiting for the answer
   }
+  const busy = !!nav.prompt || !!toast || (!!scene && scene.scene !== 'idle');
+  if (busy || now - lastInput < IDLE_MS) ambient = false;
+  else if (!ambient) {
+    ambient = true;
+    nav = initialNav(); // it wakes on the home page
+  }
   const d = new Date(now);
+  $('ambient').hidden = !ambient;
+  $('aClock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  $('aDate').textContent = `${WEEKDAY[d.getDay()]}, ${d.getDate()} tháng ${d.getMonth() + 1}`;
   $('clock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   $('conn').dataset.state = s.conn;
 
@@ -177,7 +199,7 @@ document.addEventListener('keydown', (e) => {
   const k = keyOf(e.key);
   if (!k || e.repeat) return;
   e.preventDefault();
-  press(k);
+  if (!wake()) press(k);
 });
 // a knob set up as a mouse wheel instead of keys works too
 let wheel = 0;
@@ -185,6 +207,7 @@ document.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
+    if (wake()) return;
     wheel += e.deltaY;
     if (Math.abs(wheel) < 40) return;
     press(wheel > 0 ? 'down' : 'up');
@@ -197,12 +220,18 @@ document.addEventListener(
 let down: { x: number; y: number; t: number } | null = null;
 document.addEventListener('pointerdown', (e) => {
   down = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+  swallow = wake() || swallow;
 });
 document.addEventListener('pointercancel', () => {
   down = null;
 });
 document.addEventListener('pointerup', (e) => {
   if (!down) return;
+  if (swallow) {
+    swallow = false;
+    down = null;
+    return;
+  }
   const dx = e.clientX - down.x;
   const dy = e.clientY - down.y;
   const held = e.timeStamp - down.t;
@@ -235,4 +264,4 @@ source.onAnnounce((text) => {
 });
 source.start();
 paint();
-setInterval(paint, 15_000); // clock and "25 phút nữa" keep moving
+setInterval(paint, 5_000); // clock and "25 phút nữa" keep moving; the ambient screen starts within 5 s of its minute

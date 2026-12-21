@@ -100,6 +100,33 @@
   #scene:is([data-scene="listen"], [data-scene="think"], [data-scene="research"]) #sIcon .chip { animation: ripple 1.4s ease-out infinite; }
   @keyframes ripple { from { box-shadow: 0 0 0 2px rgba(255, 255, 255, .3), 0 0 0 12px rgba(255, 255, 255, .12), 0 0 0 0 rgba(255, 255, 255, .59); }
                       to { box-shadow: 0 0 0 2px rgba(255, 255, 255, .3), 0 0 0 12px rgba(255, 255, 255, .12), 0 0 0 28px rgba(255, 255, 255, 0); } }
+  /* ambient (vega_mini.py draw_intro / draw_ambient): a minute untouched, the ring draws itself, a dot lands, VEGAS
+     closes up, it all fades, and a big clock settles over two soft lights drifting slowly */
+  #ambient { position: absolute; inset: 0; z-index: 5; background: var(--wall); overflow: hidden; }
+  #ambient .glow { position: absolute; left: 160px; top: 120px; width: 184px; height: 184px; margin: -92px; border-radius: 50%;
+                   background: radial-gradient(closest-side, rgba(245, 245, 245, .14), transparent);
+                   animation: drift 47s ease-in-out infinite alternate, show .8s 2.6s both; }
+  #ambient .glow + .glow { width: 136px; height: 136px; margin: -68px; animation-duration: 61s, .8s; animation-delay: -20s, 2.6s; }
+  @keyframes drift { 0% { transform: translate(-90px, 30px); } 33% { transform: translate(60px, -50px); }
+                     66% { transform: translate(90px, 40px); } 100% { transform: translate(-40px, -30px); } }
+  #ambient .intro { position: absolute; inset: 0; animation: hide .6s 2s both; }
+  #ambient svg { position: absolute; left: 130px; top: 56px; width: 60px; height: 60px; transform: rotate(-90deg); }
+  #ambient circle { fill: none; stroke: var(--ink); stroke-width: 2; stroke-dasharray: 100; animation: draw 1s cubic-bezier(.33, 1, .68, 1) both; }
+  #ambient .intro b { position: absolute; left: 153px; top: 79px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink);
+                      animation: pop .4s .8s cubic-bezier(.33, 1, .68, 1) both; }
+  #ambient .mark { position: absolute; inset: 136px 0 auto; text-align: center; font-size: 22px; font-weight: 600; letter-spacing: 4px;
+                   animation: close 1s .6s cubic-bezier(.33, 1, .68, 1) both; }
+  #ambient .tag { position: absolute; inset: 168px 0 auto; text-align: center; font-size: 11px; font-weight: 500; color: var(--dim);
+                  animation: show .6s 1.2s both; }
+  #ambient .face { position: absolute; inset: 0; text-align: center; animation: show .8s 2.6s both; }
+  #aClock { margin-top: 52px; font-size: 76px; font-weight: 200; line-height: 1; letter-spacing: -1px; }
+  #aDate { margin-top: 8px; font-size: 13px; font-weight: 500; color: rgba(245, 245, 245, .55); }
+  #ambient .foot { position: absolute; inset: auto 0 12px; font-size: 9px; font-weight: 600; letter-spacing: 4px; color: rgba(245, 245, 245, .35); }
+  @keyframes draw { from { stroke-dashoffset: 100; } }
+  @keyframes pop { from { transform: scale(0); } }
+  @keyframes close { from { letter-spacing: 18px; opacity: 0; } }
+  @keyframes show { from { opacity: 0; } }
+  @keyframes hide { to { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   #sIcon .chip svg { width: 30px; height: 30px; }
   #sLabel { font-size: 20px; font-weight: 600; margin-top: 4px; }
@@ -132,6 +159,12 @@
   <div id="dots" aria-hidden="true"></div>
   <section id="scene" class="over" hidden aria-live="polite"><div id="sIcon"></div><div id="sLabel"></div><div id="sLine"></div></section>
   <section id="prompt" class="over" hidden aria-live="assertive"><div class="alert"><div id="pTitle"></div><ul id="pChoices"></ul></div></section>
+  <section id="ambient" hidden aria-hidden="true">
+    <i class="glow"></i><i class="glow"></i>
+    <div class="intro"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="28" pathLength="100"/></svg><b></b>
+      <div class="mark">VEGAS</div><div class="tag">trợ lý của ngôi nhà</div></div>
+    <div class="face"><div id="aClock"></div><div id="aDate"></div><div class="foot">VEGAS</div></div>
+  </section>
   <div id="toast" hidden role="status"><div><small>VEGAS</small><span id="toastText"></span></div></div>
 </div>
 <script type="module" src="/src/mini/main.ts"></script>

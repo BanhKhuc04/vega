@@ -20,6 +20,10 @@ yên), lên hình vài giây sau khi khởi động, không có con trỏ chuộ
 | Chạm **Huỷ** / **Đồng ý** trong hộp hỏi | Trả lời. Chạm chỗ khác trong hộp hỏi không làm gì |
 | Giữ 0.6 giây rồi nhả | Quay lại, như giữ núm |
 
+Một phút không ai chạm hay xoay (và không có cảnh, hộp hỏi hay thông báo), màn chạy đoạn giới thiệu VEGAS khoảng 2,6 giây
+rồi chuyển sang đồng hồ lớn với hai đốm sáng trôi chậm phía sau. Lần chạm hoặc xoay đầu tiên chỉ đánh thức màn về trang
+chính, không làm gì khác. Thông báo, hộp hỏi hay cảnh của brain luôn hiện đè lên chế độ chờ.
+
 Khi brain hỏi xác nhận (cảnh `alert` có `confirm`), màn hiện hai lựa chọn **Huỷ / Đồng ý** và mặc định chọn Huỷ, nên lỡ tay
 nhấn cũng không xác nhận. Lời nhắc (`snooze`) cho chọn **Đã xem / Báo lại 10 phút**. Câu trả lời của brain và lời nhắc hiện
 thành dòng thông báo ở đầu màn.

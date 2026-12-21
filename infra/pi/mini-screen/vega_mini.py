@@ -13,6 +13,7 @@ Environment: VEGA_MQTT_HOST, VEGA_MQTT_PORT, VEGA_MQTT_USER, VEGA_MQTT_PASS, VEG
 import functools
 import io
 import json
+import math
 import os
 import queue
 import re
@@ -53,6 +54,8 @@ SCENE_ICON = {"listen": "mic", "think": "sparkles", "research": "search", "locat
 SWIPE_PX, HOLD_S = 40, 0.6
 PULSE = {"listen", "think", "research"}  # scenes of VEGAS at work: a ring keeps rippling out of the badge
 SLIDE_S, FADE_S, PULSE_S = 0.24, 0.18, 1.4  # a page turn, a scene or alert or toast coming or going, one ripple
+IDLE_S, INTRO_S, AMBIENT_IN_S = 60, 2.6, 0.8  # a minute with no key or touch: the VEGAS intro, then the ambient clock
+WEEKDAY = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật")
 NUM = re.compile(r"^(\d[\d.,]*)\s?(%|ppm|ms)$")  # a reading drawn big with its unit small (58 %, 1180 ppm)
 
 
@@ -469,6 +472,80 @@ def animate(screen, old: Image.Image, new: Image.Image, motion: int) -> None:
     screen.show(new)
 
 
+# --- ambient: what the screen does when nobody uses it --------------------------------------------------------------
+
+def ease(t: float) -> float:
+    """0..1 eased out (fast, then settling); t is clamped."""
+    t = min(max(t, 0.0), 1.0)
+    return 1 - (1 - t) ** 3
+
+
+def spaced(d, cx, y, s, size, weight, fill, track):
+    """`s` centred on cx with `track` px between letters (a wordmark)."""
+    f = font(size, weight)
+    ws = [width(f, c) for c in s]
+    x = cx - (sum(ws) + track * (len(s) - 1)) / 2
+    for c, w in zip(s, ws):
+        text(d, x, y, c, size, weight, fill)
+        x += w + track
+
+
+def draw_intro(k: float) -> Image.Image:
+    """The intro, k seconds in: a ring draws itself, a dot lands in it, VEGAS closes up below, all fades away."""
+    img, mask = gradient(W * S, H * S, P["wall"]).copy(), Image.new("L", (W * S, H * S))
+    d, out = ImageDraw.Draw(mask), 1 - ease((k - 2.0) / 0.6)
+    a = ease(k / 1.0)
+    if a > 0:
+        d.arc(box(132, 58, 188, 114), -90, -90 + 360 * a, fill=round(255 * out), width=2 * S)
+        t = math.radians(-90 + 360 * a)
+        x, y = 160 + 28 * math.cos(t), 86 + 28 * math.sin(t)
+        d.ellipse(box(x - 3, y - 3, x + 3, y + 3), fill=round(255 * out * (1 - ease((k - 0.9) / 0.3))))  # the pen's tip
+    r = 7 * ease((k - 0.8) / 0.4)
+    if r > 0.5:
+        d.ellipse(box(160 - r, 86 - r, 160 + r, 86 + r), fill=round(255 * out))
+    b = ease((k - 0.6) / 1.0)
+    spaced(d, 160, 158, "VEGAS", 22, 600, round(255 * b * out), 4 + 14 * (1 - b))
+    spaced(d, 160, 180, "trợ lý của ngôi nhà", 11, 500, round(115 * ease((k - 1.2) / 0.6) * out), 1)
+    img.paste(P["ink"], (0, 0), mask)
+    return img.reduce(S)
+
+
+@functools.cache
+def glow_sprite(r: int, alpha: int) -> Image.Image:
+    """A soft round light of radius r px, 4r wide, for the ambient backdrop."""
+    g = Image.new("L", (4 * r, 4 * r))
+    ImageDraw.Draw(g).ellipse((r, r, 3 * r, 3 * r), fill=alpha)
+    return g.filter(ImageFilter.GaussianBlur(r / 2))
+
+
+@functools.lru_cache(maxsize=2)
+def ambient_face(hhmm: str, date: str) -> Image.Image:
+    """The still part of the ambient screen (clock, date, wordmark) as a 320x240 mask, drawn at 2x and reduced."""
+    mask = Image.new("L", (W * S, H * S))
+    d = ImageDraw.Draw(mask)
+    text(d, 160, 128, hhmm, 76, 300, 255, "ms", display=True)
+    text(d, 160, 156, date, 13, 500, 140, "ms")
+    spaced(d, 160, 222, "VEGAS", 9, 600, 90, 4)
+    return mask.reduce(S)
+
+
+GLOWS = ((47, 90, 50, 46, 36, 0.0), (61, 110, 60, 34, 28, 2.1))  # period s, x and y reach, radius, brightness, phase
+
+
+def draw_ambient(now: float, k: float = 1.0) -> Image.Image:
+    """A big clock and the date over two soft lights drifting slowly; k (0..1) fades it in. Cheap: drawn at 1x
+    from a cached face, so ~5 frames a second cost a few ms each."""
+    img, k = gradient(W, H, P["wall"]).copy(), min(k, 1.0)
+    for period, rx, ry, r, a, ph in GLOWS:
+        t = now / period * 2 * math.pi + ph
+        x, y = 160 + rx * math.sin(t), 120 + ry * math.sin(1.37 * t + 1)
+        img.paste(P["ink"], (round(x - 2 * r), round(y - 2 * r)), glow_sprite(r, round(a * k)))
+    lt = time.localtime(now)
+    face = ambient_face(f"{lt.tm_hour:02d}:{lt.tm_min:02d}", f"{WEEKDAY[lt.tm_wday]}, {lt.tm_mday} tháng {lt.tm_mon}")
+    img.paste(P["ink"], (0, 0), face if k >= 1 else face.point(lambda v: round(v * k)))
+    return img
+
+
 # --- touch ---------------------------------------------------------------------------------------------------------
 
 class Touch:
@@ -590,6 +667,9 @@ class App:
         self.finger = None  # where a finger is down, in screen pixels
         self.view = None  # what is on screen, to tell how the next frame comes in
         self.motion = None  # set by frame(): None (just draw), 0 (fade), +1 / -1 (page slides in from right / left)
+        self.last_input = None  # the last key or touch, for the ambient screen
+        self.ambient_from = None  # when the intro started, while nobody uses the screen
+        self.swallow = False  # a touch that only woke the screen: its lift does nothing either
 
     def show_toast(self, s: str, secs: float, now: float):
         self.toast, self.toast_until = s, now + secs
@@ -612,15 +692,28 @@ class App:
         if cmd:
             self.send(cmd, now)
 
-    def key(self, k: str, now: float):
-        self.act(lambda s: m.step(s, k), now)
+    def wake(self, now: float) -> bool:
+        """Any key or touch restarts the idle minute. True when it only woke the screen and must do nothing else."""
+        was = self.ambient_from is not None
+        self.last_input, self.ambient_from = now, None
+        return was
 
-    def press(self, touch: Touch, raw):
-        self.finger = touch.to_screen(*raw)
+    def key(self, k: str, now: float):
+        if not self.wake(now):
+            self.act(lambda s: m.step(s, k), now)
+
+    def press(self, touch: Touch, raw, now: float):
+        if self.wake(now):
+            self.swallow = True
+        else:
+            self.finger = touch.to_screen(*raw)
 
     def gesture(self, touch: Touch, g, now: float):
         """Swipe = turn, hold 0.6 s = back, tap = what is under the finger (else the left or right half)."""
         self.finger = None
+        if self.wake(now) or self.swallow:
+            self.swallow = False
+            return
         first, last, mean, held = g
         (x0, y0), (x1, y1) = touch.to_screen(*first), touch.to_screen(*last)
         dx, dy = x1 - x0, y1 - y0
@@ -655,9 +748,21 @@ class App:
             self.nav = replace(self.nav, prompt=None, choice=0)  # the brain stopped waiting for the answer
         if self.toast and self.toast_until <= now:
             self.toast = ""
-        img, self.hits = render(self.st, self.nav, self.scene, self.toast, now, self.finger)
-        shown = self.scene["scene"] if self.scene and not self.nav.prompt else None
-        view = (self.nav.page, shown, bool(self.nav.prompt), bool(self.toast))
+        if self.last_input is None:
+            self.last_input = now
+        busy = self.nav.prompt or self.toast or (self.scene and self.scene["scene"] != "idle")
+        if busy or now - self.last_input < IDLE_S:
+            self.ambient_from = None  # an announcement, a question or a scene comes first; after it the intro plays again
+        elif self.ambient_from is None:
+            self.ambient_from, self.nav = now, m.Nav()  # it wakes on the home page
+        if self.ambient_from is not None:
+            k = now - self.ambient_from
+            img, self.hits = draw_intro(k) if k < INTRO_S else draw_ambient(now, (k - INTRO_S) / AMBIENT_IN_S), []
+            view = (0, "ambient", False, False)
+        else:
+            img, self.hits = render(self.st, self.nav, self.scene, self.toast, now, self.finger)
+            shown = self.scene["scene"] if self.scene and not self.nav.prompt else None
+            view = (self.nav.page, shown, bool(self.nav.prompt), bool(self.toast))
         old, self.view, self.motion = self.view, view, None
         if old and old[1:] != view[1:]:
             self.motion = 0
@@ -668,7 +773,11 @@ class App:
 
     def next_wake(self, now: float) -> float:
         """The next moment the picture changes by itself: the clock's minute, a toast or scene running out, a ripple."""
+        if self.ambient_from is not None:  # ~25 frames a second through the intro, then ~5 for the drifting lights
+            return now + (0.04 if now - self.ambient_from < INTRO_S + AMBIENT_IN_S else 0.2)
         t = (now // 60 + 1) * 60
+        if self.last_input is not None and self.last_input + IDLE_S > now:
+            t = min(t, self.last_input + IDLE_S)
         if self.scene and self.scene["scene"] in PULSE and not self.nav.prompt:
             t = now + 0.08
         for u in (self.toast_until if self.toast else None, self.scene_until if self.scene else None):
@@ -748,7 +857,7 @@ def run() -> None:
                 if kind == "key":
                     app.key(ev, now)
                 elif kind == "press":
-                    app.press(*ev)
+                    app.press(*ev, now)
                 else:
                     app.gesture(*ev, now)
         while not q.empty():

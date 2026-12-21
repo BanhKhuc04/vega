@@ -161,7 +161,7 @@ class Screen(unittest.TestCase):
         self.assertEqual((sent, app.nav.prompt, app.scene), (["yes"], None, None))
         app.message("vega/system/events", json.dumps({"v": 1, "type": "command_result", "id": "MINI-1", "result": "Đang tắt PC"}).encode(), 2)
         self.assertEqual(app.toast, "Đang tắt PC")
-        app.press(touch, (200, 100))  # the finger shows as soon as it is down
+        app.press(touch, (200, 100), 3)  # the finger shows as soon as it is down
         self.assertEqual(app.frame(3).getpixel((200, 100)), v.render(app.st, app.nav, None, app.toast, 3, (200, 100))[0].getpixel((200, 100)))
         app.gesture(touch, ((200, 100), (100, 104), (150, 102), 0.2), 3)  # swipe left = next page
         self.assertEqual((app.nav.page, app.finger), (1, None))
@@ -174,6 +174,21 @@ class Screen(unittest.TestCase):
         app.message("vega/ui/scene", json.dumps({"v": 1, "scene": "listen", "data": {"transcript": "bật đèn"}}).encode(), 3)
         app.frame(3)
         self.assertEqual((app.motion, app.next_wake(3)), (0, 3.08))  # fades in, then ripples
+        # a minute untouched: the intro, then the ambient clock; the knob or a touch only wakes it
+        app.key("down", 4)
+        app.frame(4)
+        app.frame(64)
+        self.assertEqual((app.motion, app.nav.page, app.next_wake(64)), (0, 0, 64.04))
+        app.frame(70)
+        self.assertAlmostEqual(app.next_wake(70), 70.2)
+        app.key("down", 71)
+        app.frame(71)
+        self.assertEqual((app.nav.page, app.motion, app.ambient_from), (0, 0, None))
+        app.frame(131)
+        app.press(touch, (300, 120), 132)
+        app.gesture(touch, ((300, 120), (300, 120), (300, 120), 0.1), 132)  # a tap on the right half would turn
+        self.assertEqual((app.nav.page, app.finger, app.last_input), (0, None, 132))
+        self.assertEqual(v.draw_intro(1.5).size, v.draw_ambient(0).size)
         from PIL import Image
         black, white = Image.new("RGB", (v.W, v.H)), Image.new("RGB", (v.W, v.H), (255, 255, 255))
         start, half = v.tween(black, white, 1, 0), v.tween(black, white, 1, 0.5)
