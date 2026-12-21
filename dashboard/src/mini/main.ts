@@ -29,6 +29,7 @@ let nav = initialNav();
 let scene: SceneMessage | null = null;
 let sceneUntil: number | null = null;
 let toast = '';
+let shownPage = nav.page; // to slide the next page in from the side it was turned to
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 const mine = new Set<string>();
 
@@ -96,7 +97,15 @@ function paint(): void {
   const page = PAGES[nav.page]!;
   const v = pageView(page, s, now);
   $('title').textContent = v.title;
-  $('app').dataset.page = page;
+  const app = $('app');
+  app.dataset.page = page;
+  if (nav.page !== shownPage) {
+    const n = PAGES.length;
+    delete app.dataset.slide;
+    void app.offsetWidth; // restart the animation when pages turn quickly
+    app.dataset.slide = (nav.page - shownPage + n) % n <= n / 2 ? 'next' : 'prev';
+    shownPage = nav.page;
+  }
   const deg = /^(.*)(°C)$/.exec(v.big); // a small unit beside a big reading
   $('big').replaceChildren(...(deg ? [deg[1]!, el('small', deg[2])] : v.big ? [v.big] : []));
   const pill = $('pill');

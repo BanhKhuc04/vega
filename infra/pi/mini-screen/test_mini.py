@@ -166,6 +166,19 @@ class Screen(unittest.TestCase):
         app.gesture(touch, ((200, 100), (100, 104), (150, 102), 0.2), 3)  # swipe left = next page
         self.assertEqual((app.nav.page, app.finger), (1, None))
         self.assertEqual(app.next_wake(3), 10)  # the reply's toast runs out before the clock's minute
+        app.frame(3)
+        self.assertEqual(app.motion, 1)  # the next page slides in from the right
+        app.key("up", 3)
+        app.frame(3)
+        self.assertEqual(app.motion, -1)  # back a page: from the left
+        app.message("vega/ui/scene", json.dumps({"v": 1, "scene": "listen", "data": {"transcript": "bật đèn"}}).encode(), 3)
+        app.frame(3)
+        self.assertEqual((app.motion, app.next_wake(3)), (0, 3.08))  # fades in, then ripples
+        from PIL import Image
+        black, white = Image.new("RGB", (v.W, v.H)), Image.new("RGB", (v.W, v.H), (255, 255, 255))
+        start, half = v.tween(black, white, 1, 0), v.tween(black, white, 1, 0.5)
+        self.assertEqual((start.getpixel((5, 100)), start.getpixel((5, 5))), ((0, 0, 0), (255, 255, 255)))  # header not slid
+        self.assertEqual((half.getpixel((150, 100)), half.getpixel((170, 100))), ((0, 0, 0), (255, 255, 255)))
 
 
 if __name__ == "__main__":

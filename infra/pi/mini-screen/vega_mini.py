@@ -51,6 +51,8 @@ ACTION_ICON = {"briefing": "sun", "xem camera": "camera", "tập trung 25 phút"
 SCENE_ICON = {"listen": "mic", "think": "sparkles", "research": "search", "locate": "pin", "vision": "camera", "briefing": "sun",
               "focus": "target", "alert": "alert", "success": "check", "sleep": "moon", "media": "music"}
 SWIPE_PX, HOLD_S = 40, 0.6
+PULSE = {"listen", "think", "research"}  # scenes of VEGAS at work: a ring keeps rippling out of the badge
+SLIDE_S, FADE_S, PULSE_S = 0.24, 0.18, 1.4  # a page turn, a scene or alert or toast coming or going, one ripple
 NUM = re.compile(r"^(\d[\d.,]*)\s?(%|ppm|ms)$")  # a reading drawn big with its unit small (58 %, 1180 ppm)
 
 
@@ -289,7 +291,7 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
         d.ellipse(box(x, 228, x + 5, 233), fill=P["accent"] if i == nav.page else P["dot"])
 
     if scene and scene["scene"] != "idle" and not nav.prompt:  # a question shows over the dimmed page, not its scene
-        draw_scene(img, scene)
+        draw_scene(img, scene, now)
     if nav.prompt:
         hits = draw_prompt(img, nav)
     if toast:
@@ -320,7 +322,7 @@ def pill_at(d, x, y, s, align="right"):
     return x0
 
 
-def draw_scene(img, scene):
+def draw_scene(img, scene, now=0.0):
     img.paste(gradient(W * S, H * S, P["wall"]), (0, 0))  # dark at night: a scene can stay on for hours
     d = ImageDraw.Draw(img, "RGBA")
     label, line = m.scene_text(scene)
@@ -329,6 +331,10 @@ def draw_scene(img, scene):
     y = (H - h) / 2
     d.ellipse(box(116, y - 12, 204, y + 76), fill=(*P["disc"], 31))
     d.ellipse(box(126, y - 2, 194, y + 66), fill=(*P["disc"], 77))
+    if scene["scene"] in PULSE:
+        k = now % PULSE_S / PULSE_S
+        r = 32 + 28 * (1 - (1 - k) ** 2)
+        d.ellipse(box(160 - r, y + 32 - r, 160 + r, y + 32 + r), outline=(*P["disc"], round(150 * (1 - k))), width=2 * S)
     d.ellipse(box(128, y, 192, y + 64), fill=P["disc"])
     icon(img, SCENE_ICON.get(scene["scene"], "ring"), 145, y + 17, 30, P["wall"][-1][1])
     text(d, 160, y + 70, label, 20, 600, P["ink"], "ma")
@@ -441,6 +447,26 @@ class Screen:
         if self.stride != W * 2:  # rows padded by the driver
             data = b"".join(data[y * W * 2:(y + 1) * W * 2].ljust(self.stride, b"\0") for y in range(H))
         os.pwrite(self.fd, data, 0)
+
+
+def tween(old: Image.Image, new: Image.Image, motion: int, t: float) -> Image.Image:
+    """The frame at t (0..1, eased) of a change. motion +1 / -1: the page body slides in from the right / left
+    (the header and dots stay put); 0: a cross-fade."""
+    if not motion:
+        return Image.blend(old, new, t)
+    out, band = new.copy(), (0, 24, W, 224)
+    x = round(W * t) * motion
+    out.paste(old.crop(band), (-x, 24))
+    out.paste(new.crop(band), (W * motion - x, 24))
+    return out
+
+
+def animate(screen, old: Image.Image, new: Image.Image, motion: int) -> None:
+    """Plays a change on the panel, as many frames as it takes (~45 ms each over SPI) in a fixed time."""
+    start, dur = time.monotonic(), SLIDE_S if motion else FADE_S
+    while (t := (time.monotonic() - start) / dur) < 1:
+        screen.show(tween(old, new, motion, 1 - (1 - t) ** 3))
+    screen.show(new)
 
 
 # --- touch ---------------------------------------------------------------------------------------------------------
@@ -562,6 +588,8 @@ class App:
         self.publish = publish  # (text) -> command id, or None when not connected
         self.hits = []
         self.finger = None  # where a finger is down, in screen pixels
+        self.view = None  # what is on screen, to tell how the next frame comes in
+        self.motion = None  # set by frame(): None (just draw), 0 (fade), +1 / -1 (page slides in from right / left)
 
     def show_toast(self, s: str, secs: float, now: float):
         self.toast, self.toast_until = s, now + secs
@@ -628,11 +656,21 @@ class App:
         if self.toast and self.toast_until <= now:
             self.toast = ""
         img, self.hits = render(self.st, self.nav, self.scene, self.toast, now, self.finger)
+        shown = self.scene["scene"] if self.scene and not self.nav.prompt else None
+        view = (self.nav.page, shown, bool(self.nav.prompt), bool(self.toast))
+        old, self.view, self.motion = self.view, view, None
+        if old and old[1:] != view[1:]:
+            self.motion = 0
+        elif old and old[0] != view[0]:
+            n = len(m.PAGES)
+            self.motion = 1 if (view[0] - old[0]) % n <= n // 2 else -1
         return img
 
     def next_wake(self, now: float) -> float:
-        """The next moment the picture changes by itself: the clock's minute, a toast or scene running out."""
+        """The next moment the picture changes by itself: the clock's minute, a toast or scene running out, a ripple."""
         t = (now // 60 + 1) * 60
+        if self.scene and self.scene["scene"] in PULSE and not self.nav.prompt:
+            t = now + 0.08
         for u in (self.toast_until if self.toast else None, self.scene_until if self.scene else None):
             if u is not None and u > now:
                 t = min(t, u)
@@ -687,7 +725,8 @@ def run() -> None:
     app = App(os.environ.get("VEGA_ROOM", "bedroom"), publish)
     client = mqtt_client(q, wake_w)
     ever = False
-    screen.show(app.frame(time.time()))
+    shown = app.frame(time.time())
+    screen.show(shown)
     while True:
         now = time.time()
         if now - inputs.scanned > 10:
@@ -724,7 +763,12 @@ def run() -> None:
                 except Exception as err:  # one odd message must not take the screen down
                     print(f"vega-mini: dropped a message on {item[1]}: {err!r}", flush=True)
         if changed:
-            screen.show(app.frame(now))
+            img = app.frame(now)
+            if app.motion is None:
+                screen.show(img)
+            else:
+                animate(screen, shown, img, app.motion)
+            shown = img
 
 
 # --- calibration -----------------------------------------------------------------------------------------------------
