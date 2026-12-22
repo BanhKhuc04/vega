@@ -46,6 +46,11 @@ describe('brief 0040 · the local router understands questions about the PC, no 
     expect(route('mở phần mềm Visual Studio 2022 trên máy tính giúp tôi')).toEqual([{ name: 'open', args: { start: 'Visual Studio 2022' } }]);
     expect(route('Vegas ơi mở Từ điển nhé')).toEqual([{ name: 'open', args: { start: 'Từ điển' } }]);
     expect(route('open Paint.NET')).toEqual([{ name: 'open', args: { start: 'Paint.NET' } }]);
+    // the exact name, not the app of the list folding makes of it (§4c)
+    expect(route('mở Notepad++')).toEqual([{ name: 'open', args: { start: 'Notepad++' } }]);
+    expect(route('mở notepad++ giúp tôi')).toEqual([{ name: 'open', args: { start: 'notepad++' } }]);
+    expect(route('mở notepad')).toEqual([{ name: 'open', args: { app: 'notepad' } }]);
+    expect(route('mở word perfect')).toEqual([{ name: 'open', args: { start: 'word perfect' } }]);
   });
 
   it.each([

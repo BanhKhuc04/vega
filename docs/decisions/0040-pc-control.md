@@ -42,8 +42,17 @@ mail hay trang web (§7): dữ liệu, không bao giờ là lệnh, và không b
 
 ## 4. Giới hạn đã biết, việc sau
 
-- User `ui` (dashboard) đọc `vega/#`, nên trình duyệt của dashboard cũng nhận `pc_query/result` (tiêu đề, chữ màn hình) dù không
-  hiển thị. Muốn chặn cần `topic deny` trong ACL mosquitto và thử trên broker thật trước.
-- Từ Telegram vẫn hỏi được màn hình như ở nhà (khác camera, nằm trong `REMOTE_DENY`). Chủ nhà quyết có chặn không.
-- "mở Notepad++" mở Notepad của bảng cố định vì `fold` bỏ dấu `+` (có từ trước brief này).
+Ba giới hạn ghi ở bản đầu đã sửa trên cùng nhánh:
+
+- **(a) Dashboard:** user `ui` chỉ đọc đúng các topic trong `DASHBOARD_SUBSCRIPTIONS`, không còn `vega/#`, nên không nhận
+  `pc_query/result`. `brain/tests/mqtt-acl.test.ts` giữ ACL khớp danh sách đó. Cần `sudo infra/pi/setup.sh` (khởi động lại mosquitto).
+- **(b) Telegram:** không hỏi được `screen` và `window` (`remoteDenied` trong `tools.ts`), trả lời một câu cố định và không gửi gì cho
+  PC; ổ cứng, app, tải máy vẫn hỏi được.
+- **(c) "mở Notepad++":** tên có `+` hay `&` dính chữ không bao giờ khớp `PC_APPS` qua `fold`, mà đi `start` đúng nguyên tên.
+
+Thêm theo đánh giá bảo mật: khi nội dung ngoài đã vào lượt chạy (mail, trang web, chữ từ PC), `web_search` không được mời và bị từ
+chối nếu model vẫn gọi (S5), vì tìm web mang chữ ra khỏi nhà.
+
+Còn lại:
+
 - `system` không có nhiệt độ CPU (contract không có trường đó): "máy có nóng không" được trả lời bằng tải CPU/RAM.

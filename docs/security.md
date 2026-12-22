@@ -338,7 +338,7 @@ hành động thật trên máy của chủ, nên giữ đúng quy tắc §3:
 Trên broker dev không mật khẩu, máy nào nối được cũng gửi được `pc_open`, nhưng vẫn chỉ mở được app trong bảng và trang https.
 Một tiếng "có" từ TV vẫn xác nhận được thẻ URL (như §10c).
 
-## 10c″. Hỏi máy tính, mở phần mềm theo tên (brief 0040, contract v23)
+## 10c‴. Hỏi máy tính, mở phần mềm theo tên (brief 0040, contract v23)
 
 "Ổ C còn bao nhiêu", "máy đang mở những app nào", "đọc màn hình", "mở Photoshop". Chữ từ PC (tên app, tiêu đề, chữ trên màn) là
 nội dung ngoài như mail hay trang web (§7):
@@ -351,9 +351,8 @@ nội dung ngoài như mail hay trang web (§7):
 | Không giữ lại | Câu trả lời `window`, `screen` ghi `(riêng tư)` trong SQLite và log; `pc_query` không vào lịch sử hội thoại (`NO_HISTORY`), không có đường tới trí nhớ. Ảnh màn hình không bao giờ rời PC: OCR làm trên PC | `pc-query.test.ts` |
 | Payload sai bị bỏ | `pcQueryResult` `.strict()`: đúng một trường dữ liệu khi `ok`, không trường lạ, chuỗi có giới hạn, `error` là từ cố định. Sai, retained, `id` không ai chờ: bỏ như không trả lời | `system.test.ts`, `pc-query.test.ts` |
 | Không phát lại | `pc_query` không retained; pc-agent bỏ lệnh quá 30 s. Chỉ `brain` ghi, `agent` chỉ đọc lệnh và ghi kết quả (ACL) | phía pc-agent |
-
-**Giới hạn đã biết:** user `ui` đọc `vega/#` nên dashboard nhận cả `pc_query/result`; từ Telegram vẫn hỏi được màn hình
-(brief 0040 §4).
+| Không rò qua dashboard hay Telegram | User `ui` chỉ đọc các topic dashboard đăng ký, không có `pc_query/result`. Từ Telegram không hỏi được `screen`, `window` | `mqtt-acl.test.ts`, `pc-query.test.ts` |
+| Không rò qua tìm web | Khi nội dung ngoài đã vào lượt (mail, trang, chữ từ PC), `web_search` không được mời và bị từ chối nếu model vẫn gọi | `security.test.ts` (S5) |
 
 ## 10c″. Danh sách, cảnh của chủ, quy đổi
 

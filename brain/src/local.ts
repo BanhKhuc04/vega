@@ -358,6 +358,9 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
   const play = routePlay(text);
   if (play) return play;
   const appKeys = [...APP_PHRASES.keys()].sort(byLength);
+  // "Notepad++", "AT&T": folding drops the + and &, which would make them an app of the list; a name like that is never
+  // one of PC_APPS, so it goes to pc-agent by its exact name (routeStart) instead
+  const exactName = /[\p{L}\p{N}][+&]|[+&][\p{L}\p{N}]/u.test(text);
   const siteKeys = [...SITE_PHRASES.keys()].sort(byLength);
 
   const clauses = dropOpener(text)
@@ -443,7 +446,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
     }
 
     // "mở spotify", "vào youtube": before INFO ("gmail" is also the mail question) and before the verb "mở" means "on"
-    const app = c.take(appKeys);
+    const app = exactName ? null : c.take(appKeys);
     const site = app ? null : c.take(siteKeys);
     if (app || site) {
       if (!c.take(OPEN)) return null; // "spotify thế nào": not an order to open
