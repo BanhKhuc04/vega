@@ -125,22 +125,30 @@ class OpenerTest(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         self.addCleanup(__import__("shutil").rmtree, tmp)
         files = ["user/Zalo.lnk", "user/Visual Studio Code/Visual Studio Code.lnk", "common/Visual Studio 2022.lnk", "common/Word.lnk",
-                 "common/Wordpad Classic.lnk", "common/Tiếng Việt Đẹp.lnk", "common/Uninstall Steam.lnk", "common/Gỡ bỏ Zalo.lnk", "common/Steam Remove Tool.lnk", "common/Steam/Steam.url", "common/cmd.exe"]
+                 "common/Wordpad Classic.lnk", "common/Tiếng Việt Đẹp.lnk", "common/Uninstall Steam.lnk", "common/Gỡ bỏ Zalo.lnk", "common/Steam Remove Tool.lnk", "common/Steam/Steam.url", "common/cmd.exe",
+                 "common/Administrative Tools/services.lnk", "common/Windows Tools/Disk Cleanup.lnk", "user/System Tools/Registry.lnk", "common/Windows Tools.lnk",
+                 "common/PowerPoint.lnk", "common/PowerShell.lnk", "common/Spotify/Spotify.lnk"]
         for f in files:
             os.makedirs(os.path.dirname(os.path.join(tmp, f)), exist_ok=True)
             open(os.path.join(tmp, f), "w").close()
         return [os.path.join(tmp, "user"), os.path.join(tmp, "common")]
 
-    def test_start_finds_a_shortcut_by_name_exact_first_then_prefix(self):
+    def test_start_finds_a_shortcut_by_its_whole_name_or_one_sure_prefix(self):
         m = self.menus()
         name = lambda n: os.path.basename(shortcut(n, m) or "")  # noqa: E731
         self.assertEqual(name("zalo"), "Zalo.lnk")
         self.assertEqual(name("ZALÔ"), "Zalo.lnk")  # case and accents
-        self.assertEqual(name("word"), "Word.lnk")  # exact beats the prefix of "Wordpad Classic"
-        self.assertEqual(name("wordp"), "Wordpad Classic.lnk")
-        self.assertEqual(name("visual studio"), "Visual Studio Code.lnk")  # the shortest prefix; a tie goes to the user's own folder
-        self.assertEqual(name("visual studio 2"), "Visual Studio 2022.lnk")
+        self.assertEqual(name("word"), "Word.lnk")  # the whole name beats the prefix of "Wordpad Classic"
+        self.assertEqual(name("wordp"), "Wordpad Classic.lnk")  # 3+ letters and only one name starts so
+        self.assertEqual(name("spot"), "Spotify.lnk")
         self.assertEqual(name("tieng viet dep"), "Tiếng Việt Đẹp.lnk")
+        self.assertEqual(name("powerpoint"), "PowerPoint.lnk")
+        for none in ("visual studio", "power", "vi"):  # two names start so, or too short to be sure: never a guess
+            self.assertEqual(name(none), "", none)
+        for none in ("z", "s", "d", "p", "wo", "zal"[:2]):  # 1-2 letters open nothing but a whole name
+            self.assertEqual(name(none), "", none)
+        for none in ("services", "serv", "disk cleanup", "registry", "windows tools"):  # system-tool folders are never searched
+            self.assertEqual(name(none), "", none)
         for none in ("steam", "uninstall", "go bo", "gỡ bỏ zalo", "cmd", "cmd.exe", "chrome", " ", "."):  # only .lnk, never an uninstaller
             self.assertEqual(name(none), "", none)
 
@@ -167,7 +175,10 @@ class OpenerTest(unittest.TestCase):
         menus = [os.path.join(tmp, "user"), os.path.join(tmp, "common")]
         for d in menus:
             os.makedirs(os.path.join(d, "Old"))
-        put = lambda rel, data: open(os.path.join(tmp, rel), "wb").write(data)  # noqa: E731
+        def put(rel, data):
+            with open(os.path.join(tmp, rel), "wb") as f:
+                f.write(data)
+
         put("user/Old/Zalo.lnk", lnk(os.path.join(tmp, "gone", "Zalo.exe")))  # the user's copy points nowhere
         put("common/Zalo.lnk", lnk(alive, unicode=False, idlist=False))
         put("common/Anki.lnk", lnk(os.path.join(tmp, "gone.exe")))

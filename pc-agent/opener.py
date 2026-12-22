@@ -45,6 +45,8 @@ APPS = {
 # virtual-key codes of the media keys; a volume key is pressed 5 times (one press is 2 %)
 # a Start Menu name with one of these (accents out) is an uninstaller, never started
 UNINSTALL = ("uninstall", "uninst", "remove", "go cai dat", "go bo", "deinstall")
+# Start Menu folders of system tools (services, disk tools, registry...): never searched, nor their own shortcuts
+SKIP_DIRS = {"administrative tools", "windows administrative tools", "windows tools", "system tools", "windows system"}
 KEYS = {"play_pause": (0xB3, 1), "next": (0xB0, 1), "prev": (0xB1, 1), "vol_up": (0xAF, 5), "vol_down": (0xAE, 5), "mute": (0xAD, 1)}
 
 
@@ -98,25 +100,47 @@ def wide(data, at):
     return data[at:end].decode("utf-16-le")
 
 
-def shortcut(name, menus):
-    """The Start Menu .lnk named `name` (case and accents ignored), else the shortest whose name starts with it; None if
-    none. Uninstallers are never picked, nor a shortcut whose program is gone (Windows would show a "Problem with
-    Shortcut" box): among two of one name, the one that still works wins."""
-    want, found = plain(name), []
+def pick(name, items):
+    """The value of the item named `name` (case and accents ignored); else, for a name of 3 letters or more, of the one item
+    whose name starts with it, if exactly one name does (several: None, never a guess: "s" must not open Services).
+    `items` are (name, value) in order of preference: the first of two with one name wins."""
+    want = plain(name)
     if not want:
         return None
+    named = [(plain(n), v) for n, v in items]
+    exact = [v for n, v in named if n == want]
+    if exact:
+        return exact[0]
+    if len(want) < 3:
+        return None
+    starts = {n for n, _ in named if n.startswith(want)}
+    return next(v for n, v in named if n in starts) if len(starts) == 1 else None
+
+
+def skipped(name):
+    n = plain(name)
+    return n in SKIP_DIRS or any(w in n for w in UNINSTALL)
+
+
+def shortcut(name, menus):
+    """The Start Menu .lnk for `name` by pick()'s rule. Never in a system-tools folder, never an uninstaller, never one whose
+    program is gone (Windows would show a "Problem with Shortcut" box): of two with one name, the one that still works,
+    then the user's own folder."""
+    items = []
     for i, menu in enumerate(menus):
-        for root, _dirs, files in os.walk(menu):
+        for root, dirs, files in os.walk(menu):
+            dirs[:] = [d for d in dirs if plain(d) not in SKIP_DIRS]
             for f in files:
-                n = plain(f[:-4])
-                if f.lower().endswith(".lnk") and n.startswith(want) and not any(w in n for w in UNINSTALL):
+                if f.lower().endswith(".lnk") and not skipped(f[:-4]):
                     path = os.path.join(root, f)
-                    found.append((n != want, len(n), i, path.count(os.sep), path))
-    for *_, path in sorted(found):
-        target = lnk_target(path)
-        if target is None or os.path.exists(target):
-            return path
-    return None
+                    items.append(((i, path.count(os.sep), path), f[:-4], path))
+    return pick(name, [(n, p) for _, n, p in sorted(items) if alive(p)])
+
+
+def alive(lnk):
+    """False only when the shortcut's program is known to be gone (a shortcut without LinkInfo cannot be checked)."""
+    target = lnk_target(lnk)
+    return target is None or os.path.exists(target)
 
 
 def safe_url(url):
