@@ -37,8 +37,10 @@ class Denied(Exception):
 
 
 def clean(s, n):
-    """No control or format characters (a newline becomes a space, runs of spaces one), at most n UTF-16 units."""
-    s = " ".join("".join(" " if unicodedata.category(c)[0] == "C" else c for c in str(s)).split())
+    """No control or format characters, at most n UTF-16 units, a surrogate pair never split. A control character (a
+    newline, a tab) becomes a space, then runs of spaces one; the invisible rest (bidi overrides, joiners, lone surrogates,
+    private use) goes, so a word stays whole."""
+    s = " ".join("".join((" " if unicodedata.category(c) == "Cc" else "") if unicodedata.category(c)[0] == "C" else c for c in str(s)).split())
     units = 0
     for i, c in enumerate(s):
         units += 2 if ord(c) > 0xFFFF else 1

@@ -58,11 +58,36 @@ def check_shape(t, what, data):
 
 class CleanTest(unittest.TestCase):
     def test_control_characters_out_and_cut_in_utf16_units(self):
-        self.assertEqual(clean("a\x00b\nc\td\u202ee\x1b[31m", 50), "a b c d e [31m")  # \u202e: a right-to-left override
+        self.assertEqual(clean("a\x00b\nc\td\u202ee\x1b[31m", 50), "a b c de [31m")  # \u202e: a right-to-left override
         self.assertEqual(clean("  Tiếng   Việt  ", 50), "Tiếng Việt")
         self.assertEqual(clean("ab😀cd", 3), "ab")  # the emoji is 2 units: it would make 4
         self.assertEqual(clean("ab😀cd", 4), "ab😀")
         self.assertEqual(clean("x" * 5000, 3000), "x" * 3000)
+
+    def test_emoji_rtl_and_broken_surrogates(self):
+        self.assertEqual(clean("\u202eexe.txt\u202c \u200fשלום\u200e", 50), "exe.txt שלום")  # bidi overrides and marks out
+        self.assertEqual(clean("a\ud800b\udfffc", 50), "abc")  # lone surrogates (a broken title) go
+        self.assertEqual(clean("bad\ud83d", 50), "bad")  # half an emoji (a lone surrogate) never reaches JSON
+        for n in range(1, 12):  # a pair is never split, whatever the limit
+            out = clean("😀" * 10, n)
+            self.assertEqual(units(out), n - n % 2)
+            out.encode("utf-8")  # strict: raises on a lone surrogate
+        self.assertEqual(clean("👨‍👩‍👧 family", 60), "👨👩👧 family")  # the joiners (format characters) go, the faces stay
+
+    def test_the_json_is_always_valid_and_within_limits(self):
+        import main
+
+        out = []
+        bus = main.Bus.__new__(main.Bus)
+        bus.c = mock.Mock(publish=lambda topic, body, **k: out.append(body))
+        nasty = "\x00\x1b[2J\u202e😀\ud800\"'\\<script>\n" * 40
+        data = {"window": {"app": clean(nasty, 60), "title": clean(nasty, 200)}}
+        bus.query_result("Q-1", None, data)
+        body = out[0]
+        self.assertTrue(body.isascii())  # escaped: no raw control or invalid byte on the wire
+        r = json.loads(body)
+        self.assertEqual(r["window"], data["window"])
+        check_shape(self, "window", r["window"])
 
 
 class RequestTest(unittest.TestCase):
