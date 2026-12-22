@@ -220,6 +220,25 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
     }
   });
 
+  it('through the cloud AI loop: the PC AI\'s summary is the answer and never goes back to the cloud model', async () => {
+    const o = await fakeOllama();
+    try {
+      const cloud: string[] = [];
+      const tools = script([{ name: 'pc_query', args: { what: 'screen' } }]);
+      const h = makeAgent({
+        env: o.env,
+        chat: async (p, req, opts) => (p.name === 'ollama' ? { message: { role: 'assistant', content: 'Bạn đang đọc mail của Lan.' }, usage: { in: 1, out: 1 } } : (cloud.push(JSON.stringify(req.messages)), tools(p, req, opts))),
+      });
+      h.pcq.reply = () => ({ ok: true, screen: SCREEN });
+      const out = await h.agent.handle(owner('xem giúp mình trên PC đang có chuyện gì'));
+      expect(out.answer).toBe('Bạn đang đọc mail của Lan.');
+      expect(cloud).toHaveLength(1);
+      expect(cloud.join('\n')).not.toContain('mail của Lan');
+    } finally {
+      await o.close();
+    }
+  });
+
   it('with PC_SCREEN_CLOUD=1: one call with no tool, the screen wrapped as data; the answer and the title are kept out of the log', async () => {
     const logs: string[] = [];
     const reqs: { tools?: unknown[]; messages: { role: string; content: unknown }[] }[] = [];
@@ -317,10 +336,13 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
     const h = makeAgent({ chat, deps: { log: (s: string) => logs.push(s) } });
     h.pcq.reply = () => ({ ok: true, ...data });
     const out = await h.agent.handle(owner('xem máy tính giúp mình'));
-    const tool = chat.reqs.flatMap((r) => r.messages).find((m) => m.role === 'tool')!.content as string;
-    expect(tool).toContain('<external source=\\"pc\\">');
     expect(out.calls.map((c) => c.name)).toEqual(['pc_query']);
-    expect(chat.reqs[1]!.tools ?? []).toEqual([]); // no tool after it, physical or not
+    if (what === 'screen') expect(chat.reqs).toHaveLength(1); // the screen's answer ends the turn: nothing of it goes back to the model
+    else {
+      const tool = chat.reqs.flatMap((r) => r.messages).find((m) => m.role === 'tool')!.content as string;
+      expect(tool).toContain('<external source=\\"pc\\">');
+      expect(chat.reqs[1]!.tools ?? []).toEqual([]); // no tool after it, physical or not
+    }
     // the turn never enters the conversation history: the next command's AI request holds none of the PC's words
     await h.agent.handle(owner('cảm ơn, còn gì nữa không'));
     const later = JSON.stringify(chat.reqs.at(-1)!.messages);
