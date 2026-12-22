@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { makeAgent, script } from './harness';
+import { commandLang } from '../src/agent';
 import { routeLocal } from '../src/local';
 import { HIDDEN } from '../src/privacy';
 import { simRegistry } from '../bench/registry';
@@ -28,6 +29,11 @@ describe('brief 0040 · the local router understands questions about the PC, no 
     ['is the pc slow', 'system'],
     ['tình trạng máy tính', 'system'],
   ])('%s → %s', (text, what) => expect(route(text)).toEqual([{ name: 'pc_query', args: { what } }]));
+
+  it('English questions with no other English word are answered in English; plain Vietnamese stays Vietnamese', () => {
+    for (const t of ['pc status', 'cpu usage', 'running apps', 'disk space', 'check disks', 'active window', 'open WinRAR', 'launch Anki']) expect(commandLang(t, 'vi'), t).toBe('en');
+    for (const t of ['kiểm tra ổ cứng', 'mở WinRAR', 'mo den phong ngu', 'ram may con bao nhieu']) expect(commandLang(t, 'vi'), t).toBe('vi');
+  });
 
   it('one drive: "ổ C còn bao nhiêu"', () => {
     expect(route('ổ C còn bao nhiêu')).toEqual([{ name: 'pc_query', args: { what: 'disks', drive: 'C' } }]);
