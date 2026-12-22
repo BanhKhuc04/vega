@@ -30,7 +30,7 @@ trên Windows trả lời (agent trên Pi 3 im lặng). Cần ACL mới trên Pi
 vega/system/pc_open/result` cho user `agent`).
 
 **Quản lý máy tính (contract v23):** bộ não hỏi trên `vega/system/pc_query` (`what`: `disks`, `apps`, `window`, `screen`,
-`system`), agent trả lời trên `vega/system/pc_query/result` (`query.py`):
+`system`, `space`), agent trả lời trên `vega/system/pc_query/result` (`query.py`):
 
 | `what` | Trả về |
 |---|---|
@@ -39,6 +39,7 @@ vega/system/pc_open/result` cho user `agent`).
 | `window` | App và tiêu đề của cửa sổ đang ở trước |
 | `screen` | App, tiêu đề và chữ trên cửa sổ đang ở trước, đọc bằng OCR của Windows **ngay trên PC**, chỉ chụp chính cửa sổ đó (`PrintWindow`: thông báo hay cửa sổ nổi đè lên không bị chụp): ảnh chỉ nằm trong RAM, không ghi ra đĩa, không gửi đi; chỉ chữ được gửi |
 | `system` | CPU %, RAM %, số giờ đã bật máy, pin % và cắm sạc (khi máy có pin) |
+| `space` (v24) | Ổ cố định đầy nhất: tối đa 15 thư mục (hoặc file lớn ở gốc ổ như `hiberfil.sys`) chiếm chỗ nhiều nhất, GB: các thư mục cấp 1 của ổ, thư mục người dùng và các thư mục cấp 1 của nó, và các thư mục hay phình (`AppData\Local`, `Temp`, `Downloads`, `Packages`, `Windows\Temp`, `SoftwareDistribution`, `WinSxS`). Chỉ đọc. Không đi qua junction hay symlink, bỏ qua thư mục không có quyền, file OneDrive chỉ trên mây tính 0. Các thư mục được đo xen kẽ nhau; sau 5 giây trả phần đã đo với `partial:true` (số là mức tối thiểu), việc đo chạy tiếp ở nền tới 60 giây và được dùng lại 5 phút, nên hỏi lại sau ít phút sẽ đủ hơn. Thư mục lồng nhau được tính cả trong thư mục cha (`C:\Users` gồm cả `C:\Users\bạn`) |
 
 `window` và `screen` trả `denied` khi màn đang khoá, khi app ở trước (tên, exe hoặc tiêu đề) có một chữ trong `PC_SCREEN_DENY` (mặc định các
 trình quản lý mật khẩu: 1Password, Bitwarden, KeePass, LastPass…), hoặc khi `PC_SCREEN=off` trong `.env` (tiêu đề cửa sổ cũng có thể

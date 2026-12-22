@@ -46,6 +46,16 @@ def check_shape(t, what, data):
             t.assertGreater(len(a["name"]), 0)
             t.assertIsInstance(a["mem_mb"], int)
         t.assertEqual([a["mem_mb"] for a in data], sorted((a["mem_mb"] for a in data), reverse=True))
+    elif what == "space":
+        t.assertEqual(set(data), {"drive", "items", "partial"})
+        t.assertRegex(data["drive"], r"^[A-Z]:$")
+        t.assertIsInstance(data["partial"], bool)
+        t.assertLessEqual(len(data["items"]), 15)
+        for i in data["items"]:
+            t.assertEqual(set(i), {"path", "gb"})
+            text(i["path"], 120)
+            t.assertTrue(isinstance(i["gb"], (int, float)) and i["gb"] >= 0)
+        t.assertEqual([i["gb"] for i in data["items"]], sorted((i["gb"] for i in data["items"]), reverse=True))
     elif what == "system":
         t.assertTrue(0 <= data["cpu_pct"] <= 100 and 0 <= data["mem_pct"] <= 100 and data["uptime_h"] >= 0)
         t.assertEqual("battery_pct" in data, "plugged" in data)
@@ -328,8 +338,94 @@ class DiskHealthTest(unittest.TestCase):
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows only")
+class SpaceTest(unittest.TestCase):
+    def tree(self):
+        """root/ with big (3 MiB), user/ (AppData/Local/Temp 1 MiB, Downloads 2 MiB), a file at the root, and links."""
+        import shutil
+        import tempfile
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+
+        def put(rel, mib):
+            path = os.path.join(root, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.truncate(mib * 2**20)
+
+        put("big/a/b/c.bin", 3)
+        put("user/AppData/Local/Temp/t.bin", 1)
+        put("user/Downloads/d.bin", 2)
+        put("user/note.txt", 0)
+        put("pagefile.sys", 1)
+        os.makedirs(os.path.join(root, "empty"))
+        try:  # a link back into big: never walked, or big would count twice
+            os.symlink(os.path.join(root, "big"), os.path.join(root, "user", "link"), target_is_directory=True)
+        except OSError:
+            pass
+        env = {"USERPROFILE": os.path.join(root, "user"), "LOCALAPPDATA": os.path.join(root, "user", "AppData", "Local"),
+               "TEMP": os.path.join(root, "user", "AppData", "Local", "Temp"), "SystemRoot": os.path.join(os.sep, "nowhere")}
+        return root, env
+
+    def test_each_folder_once_with_its_nested_ones_and_never_through_a_link(self):
+        root, env = self.tree()
+        dirs, files = query.space_targets(root, env, file_min=2**20)
+        w = query.Walk("C:", dirs, files)
+        w.run(10)
+        out = w.snapshot()
+        check_shape(self, "space", out)
+        self.assertFalse(out["partial"])
+        self.assertEqual([i["path"] for i in out["items"]][:2], [os.path.join(root, "big"), os.path.join(root, "user")])
+        mib = {os.path.relpath(p, root): b // 2**20 for p, b in w.sizes().items()}
+        self.assertEqual(mib, {"big": 3, "user": 3, os.path.join("user", "Downloads"): 2, os.path.join("user", "AppData"): 1,
+                               os.path.join("user", "AppData", "Local"): 1, os.path.join("user", "AppData", "Local", "Temp"): 1, "pagefile.sys": 1, "empty": 0})
+        self.assertNotIn(os.path.join("user", "link"), [os.path.relpath(d, root) for d in dirs])
+
+    def test_out_of_time_it_says_partial_and_keeps_what_it_has(self):
+        root, env = self.tree()
+        w = query.Walk("C:", *query.space_targets(root, env, file_min=2**20))
+        w.run(0)
+        out = w.snapshot()
+        self.assertTrue(out["partial"])
+        check_shape(self, "space", out)
+        w.todo = {d: [os.path.join(root, "gone")] for d in w.dirs}  # a folder deleted meanwhile, or not ours to read
+        w.run(1)
+        self.assertFalse(w.snapshot()["partial"])
+
+    def test_one_walk_serves_several_questions_and_a_fresh_one_comes_later(self):
+        root, env = self.tree()
+        self.addCleanup(query.SPACE.update, walk=None)
+        query.SPACE["walk"] = None
+        first = query.space(env, wait=5, keep=300, pick=lambda: root)
+        self.assertFalse(first["partial"])
+        walk = query.SPACE["walk"]
+        query.space(env, pick=lambda: root)
+        self.assertIs(query.SPACE["walk"], walk)  # kept a while
+        walk.ended -= 301
+        query.space(env, pick=lambda: root)
+        self.assertIsNot(query.SPACE["walk"], walk)
+
+        query.SPACE["walk"] = None
+        gate = threading.Event()
+        slow = query.Walk("C:", [root])
+        slow.step = lambda d: gate.wait(5) and slow.todo[d].clear()
+        with mock.patch.object(query, "Walk", lambda *a: slow):
+            t = time.monotonic()
+            out = query.space(env, wait=0.2, pick=lambda: root)
+            self.assertLess(time.monotonic() - t, 1)  # the answer does not wait for the walk past its time
+            self.assertTrue(out["partial"])
+        gate.set()
+        slow.done.wait(5)
+
+
 class OnThisMachineTest(unittest.TestCase):
     """The real probes, read-only: the shapes the Pi's schema expects."""
+
+    def test_space(self):
+        t = time.monotonic()
+        data = query.space(dict(os.environ))
+        self.assertLess(time.monotonic() - t, query.LIMIT_S["space"])
+        check_shape(self, "space", data)
+        self.assertTrue(data["items"])
 
     def test_disks_apps_window_system(self):
         for what in ("disks", "apps", "window", "system"):

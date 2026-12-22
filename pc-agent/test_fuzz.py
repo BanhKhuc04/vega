@@ -16,6 +16,7 @@ ROUNDS = 3000
 OK_DATA = {
     "disks": [], "apps": [], "window": {"app": "", "title": ""},
     "screen": {"app": "", "title": "", "text": ""}, "system": {"cpu_pct": 1.0, "mem_pct": 1.0, "uptime_h": 1.0},
+    "space": {"drive": "C:", "items": [], "partial": False},
 }
 
 

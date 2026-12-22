@@ -21,12 +21,12 @@ from opener import MAX_AGE_S, POWERSHELL, order_id, windir
 
 TOPIC = "vega/system/pc_query"
 RESULT_TOPIC = "vega/system/pc_query/result"
-WHATS = ("disks", "apps", "window", "screen", "system")
+WHATS = ("disks", "apps", "window", "screen", "system", "space")
 KEYS = {"v", "ts", "id", "what"}
 # never read the screen of these (matched in the app's name, its exe and the window title, case ignored); PC_SCREEN_DENY overrides
 DENY = "1Password,Bitwarden,KeePass,LastPass,Dashlane,Enpass,NordPass,Proton Pass,RoboForm"
 # seconds a probe may take before the answer is "failed": the brain waits 8 s for screen, 5 s for the others
-LIMIT_S = {"screen": 6.0}
+LIMIT_S = {"screen": 6.0, "space": 7.0}
 DEFAULT_LIMIT_S = 4.0
 # probes still running (stuck on a dead network drive, a hung window...): past this many, new questions fail at once
 RUNNING = threading.BoundedSemaphore(4)
@@ -568,6 +568,140 @@ def disks(_env):
     return out
 
 
+SPACE_WAIT_S = 5.0  # the answer waits this long for the walk, then sends what it has ("partial")
+SPACE_WALK_S = 60.0  # the walk goes on in the background this long, for the next question
+SPACE_KEEP_S = 300  # a finished walk is reused this long
+SPACE_FILE_MIN = 2**30 // 10  # files at the drive's root shown from 0.1 GB (pagefile.sys, hiberfil.sys)
+SPACE = {"walk": None}
+SPACE_LOCK = threading.Lock()
+LINKS = (0xA0000003, 0xA000000C)  # IO_REPARSE_TAG_MOUNT_POINT (a junction), IO_REPARSE_TAG_SYMLINK
+NOT_HERE = 0x1000 | 0x40000 | 0x400000  # FILE_ATTRIBUTE_OFFLINE, RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS: a OneDrive file in the cloud
+
+
+class Walk:
+    """The sizes of some folders, walked in turn one folder listing at a time, so each gets its share of the time. A folder
+    that is itself one of them is left to its own walk, then added to its nearest walked parent. Never through a junction or
+    a symlink; unreadable folders are skipped; files only in the cloud count nothing."""
+
+    def __init__(self, drive, dirs, files=()):
+        self.drive, self.files, self.started, self.ended = drive, list(files), time.monotonic(), None
+        self.dirs = list(dict.fromkeys(os.path.normpath(d) for d in dirs))
+        self.key = {d.casefold() for d in self.dirs}
+        self.own = {d: 0 for d in self.dirs}
+        self.todo = {d: [d] for d in self.dirs}
+        self.done = threading.Event()
+
+    def run(self, budget):
+        end = time.monotonic() + budget
+        try:
+            while time.monotonic() < end:
+                busy = [d for d in self.dirs if self.todo[d]]
+                if not busy:
+                    break
+                for d in busy:
+                    self.step(d)
+        finally:
+            self.ended = time.monotonic()
+            self.done.set()
+
+    def step(self, d):
+        try:
+            with os.scandir(self.todo[d].pop()) as entries:
+                for e in entries:
+                    try:
+                        st = e.stat(follow_symlinks=False)
+                        if e.is_symlink() or getattr(st, "st_reparse_tag", 0) in LINKS:
+                            continue
+                        if e.is_dir(follow_symlinks=False):
+                            if e.path.casefold() not in self.key:
+                                self.todo[d].append(e.path)
+                        elif not getattr(st, "st_file_attributes", 0) & NOT_HERE:
+                            self.own[d] += st.st_size
+                    except OSError:
+                        continue
+        except OSError:  # no right to list it, or gone meanwhile
+            pass
+
+    def snapshot(self):
+        partial = any(self.todo[d] for d in self.dirs)
+        sizes = sorted(self.sizes().items(), key=lambda kv: (-kv[1], kv[0]))[:15]
+        return {"drive": self.drive, "items": [{"path": clean(p, 120), "gb": round(b / 2**30, 2)} for p, b in sizes], "partial": partial}
+
+    def sizes(self):
+        """{path: bytes so far} of the folders and the files."""
+        total = dict(self.own)
+        by_key = {d.casefold(): d for d in self.dirs}
+        for d in sorted(self.dirs, key=lambda p: -p.count(os.sep)):  # the deepest first, so each is added once, whole
+            here, up = d, os.path.dirname(d)
+            while up != here and up.casefold() not in by_key:
+                here, up = up, os.path.dirname(up)
+            if up != here:
+                total[by_key[up.casefold()]] += total[d]
+        return {**total, **dict(self.files)}
+
+
+def space_targets(root, env, file_min=SPACE_FILE_MIN):
+    """The folders to size on the drive `root`: its first level, the user's folder and its first level, and the folders that
+    tend to swell; plus the big files at the root. Only real folders (no junction, no symlink) on that drive."""
+    dirs, files = [], []
+
+    def first_level(path):
+        try:
+            with os.scandir(path) as entries:
+                for e in entries:
+                    try:
+                        st = e.stat(follow_symlinks=False)
+                        if e.is_symlink() or getattr(st, "st_reparse_tag", 0) in LINKS:
+                            continue
+                        if e.is_dir(follow_symlinks=False):
+                            dirs.append(e.path)
+                        elif path == root and st.st_size >= file_min:
+                            files.append((e.path, st.st_size))
+                    except OSError:
+                        continue
+        except OSError:
+            pass
+
+    first_level(root)
+    home, local, windows = env.get("USERPROFILE", ""), env.get("LOCALAPPDATA", ""), env.get("SystemRoot", "")
+    if home:
+        dirs.append(home)
+        first_level(home)
+    swell = [local, env.get("TEMP", ""), env.get("APPDATA", ""), home and os.path.join(home, "Downloads"),
+             local and os.path.join(local, "Packages"), local and os.path.join(local, "Temp"),
+             windows and os.path.join(windows, "Temp"), windows and os.path.join(windows, "SoftwareDistribution"), windows and os.path.join(windows, "WinSxS")]
+    dirs += [d for d in swell if d]
+    on_drive = os.path.normpath(root).casefold().rstrip(os.sep) + os.sep
+    real = [d for d in dirs if (os.path.normpath(d).casefold() + os.sep).startswith(on_drive) and os.path.isdir(d) and not os.path.islink(d)
+            and getattr(os.lstat(d), "st_reparse_tag", 0) not in LINKS]
+    return real, files
+
+
+def fullest():
+    """The root of the fixed drive with the least room left, in share of its size."""
+    a = api()
+    fixed = [r for r in roots() if a["GetDriveTypeW"](r) == 3]  # DRIVE_FIXED: never a network drive that could hang
+    sizes = [(r, drive(r)) for r in fixed]
+    used = [(1 - d[3] / d[2], r) for r, d in sizes if d]
+    if not used:
+        raise OSError("no fixed drive")
+    return max(used)[1]
+
+
+def space(env, wait=SPACE_WAIT_S, keep=SPACE_KEEP_S, walk_s=SPACE_WALK_S, pick=None):
+    """The biggest folders of the fullest fixed drive. A walk takes longer than one answer can wait: it goes on in the
+    background and its sizes so far are sent ("partial"); a question a little later gets the same walk, further on."""
+    with SPACE_LOCK:
+        w = SPACE["walk"]
+        if w is None or (w.done.is_set() and time.monotonic() - w.ended > keep):
+            root = (pick or fullest)()
+            w = Walk(root[:2], *space_targets(root, env))
+            SPACE["walk"] = w
+            threading.Thread(target=w.run, args=(walk_s,), daemon=True).start()
+    w.done.wait(max(0.0, wait - (time.monotonic() - w.started)))
+    return w.snapshot()
+
+
 def system(_env, wait=0.5):
     a = api()
     W, byref = a["W"], a["byref"]
@@ -595,4 +729,4 @@ def system(_env, wait=0.5):
     return out
 
 
-PROBES = {"disks": disks, "apps": apps, "window": window, "screen": screen, "system": system}
+PROBES = {"disks": disks, "apps": apps, "window": window, "screen": screen, "system": system, "space": space}
