@@ -9,6 +9,7 @@ import functools
 import json
 import os
 import sys
+import threading
 from datetime import datetime, timezone
 
 import query
@@ -19,6 +20,7 @@ CLOSE_RESULT = "vega/system/pc_close/result"
 VOLUME_TOPIC = "vega/system/pc_volume"
 VOLUME_RESULT = "vega/system/pc_volume/result"
 LIMIT_S = 4.0
+RUNNING = threading.BoundedSemaphore(4)  # orders of their own, never refused because questions (space: 5 s) are running
 # Windows' own programs (the stem of the exe, lower case): their windows are never closed, whatever name they go by
 SYSTEM = {"explorer", "dwm", "winlogon", "csrss", "lsass", "services", "svchost", "smss", "wininit", "fontdrvhost", "sihost",
           "taskhostw", "ctfmon", "searchhost", "searchapp", "searchui", "startmenuexperiencehost", "shellexperiencehost",
@@ -77,7 +79,7 @@ def run(payload, retained, log, reply, fields, act, name, platform=None, limit=L
             reply(oid, value)
         return None
     try:
-        query.within(lambda _env: act(field, value), None, limit)
+        query.within(lambda _env: act(field, value), None, limit, RUNNING)
     except Answer as e:
         log(f"[{name}] {value}: {e}")
         reply(oid, str(e))

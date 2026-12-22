@@ -70,6 +70,16 @@ class HandleTest(unittest.TestCase):
         self.assertLess(time.monotonic() - t, 1)
         self.assertEqual(self.replies, [("C-1", "failed")])
 
+    def test_running_questions_never_refuse_an_order(self):
+        held = [query_pool.acquire(blocking=False) for query_pool in [control.query.RUNNING] * 4]
+        try:
+            self.assertTrue(all(held))
+            self.close(order(id="C-1", app="Notepad"))
+        finally:
+            for _ in held:
+                control.query.RUNNING.release()
+        self.assertEqual(self.replies, [("C-1", None)])
+
     def test_volume(self):
         def go(payload):
             return control.handle_volume(payload, False, self.logs.append, lambda *r: self.replies.append(r), platform="win32",

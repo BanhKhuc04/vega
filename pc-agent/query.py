@@ -74,10 +74,11 @@ def request_of(payload, retained, now=None):
     return msg["what"], ""
 
 
-def within(fn, env, limit):
+def within(fn, env, limit, pool=None):
     """fn(env) in its own thread, at most `limit` seconds. Windows calls cannot be cancelled: a late probe finishes
-    in the background, its answer dropped, and holds one of the RUNNING places until then."""
-    if not RUNNING.acquire(blocking=False):
+    in the background, its answer dropped, and holds one of the places of `pool` (RUNNING) until then."""
+    pool = pool or RUNNING
+    if not pool.acquire(blocking=False):
         raise TimeoutError("too many questions still running")
     box = {}
 
@@ -87,7 +88,7 @@ def within(fn, env, limit):
         except BaseException as e:  # noqa: BLE001 - handed to the waiting thread
             box["error"] = e
         finally:
-            RUNNING.release()
+            pool.release()
 
     t = threading.Thread(target=work, daemon=True)
     t.start()
