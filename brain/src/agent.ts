@@ -653,7 +653,7 @@ export class Agent {
       lastTexts = [];
       // this turn was asked with no tool offered (PC text in play): a tool call the model returns anyway never runs
       const sealed = run.sealed;
-      let screenSaid: string | null = null;
+      let privateSaid: string | null = null;
       for (const tc of tcs) {
         const parsed = parseToolCall(tc.function.name, tc.function.arguments, registry, ciRepos, this.deps.scenes?.map((s) => s.name));
         let result: ToolResult;
@@ -670,7 +670,7 @@ export class Agent {
         lastTexts.push(result.text);
         if (result.ok && !result.external && (result.data as { pending?: boolean } | undefined)?.pending !== true) doneTexts.push(result.text); // a held call is not done
         if (parsed.ok && parsed.call.name === 'pc_query') run.sealed = true; // PC text may hold anything: no tool at all from here on
-        if (parsed.ok && parsed.call.name === 'pc_query' && parsed.call.args.what === 'screen' && result.ok) screenSaid = result.text;
+        if (parsed.ok && pcPrivate(parsed.call) && result.ok) privateSaid = result.text;
         if (result.external) {
           run.trusted = false; // outside text is now in the conversation: no physical tool from here on
           result = { ...result, text: wrapExternal({ source: result.external, content: result.text }) };
@@ -678,8 +678,9 @@ export class Agent {
         messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(result) });
       }
       this.think(run, chips);
-      // the screen's summary is the answer: another turn would hand what the PC's AI read on screen to the cloud model
-      if (screenSaid !== null) return { answer: [...doneTexts, screenSaid].join(' · ') + privateNote, path: 'llm', calls, llmCalls };
+      // the open apps, the window in front, the screen's summary: the brain's own sentence is the answer, and another turn
+      // would hand them to the model (the cloud, unless the PC's AI runs this loop)
+      if (privateSaid !== null) return { answer: [...doneTexts, privateSaid].join(' · ') + privateNote, path: 'llm', calls, llmCalls };
     }
     const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
     return { answer: clip(L(run.lang, 'Dừng: quá nhiều bước.', 'Stopped: too many steps.') + done, 500), path: 'llm', calls, llmCalls };
