@@ -567,7 +567,7 @@ export class Agent {
     const personal = a ? { google: !!config.google, weather: !!config.weather } : undefined;
     // with outside content in play, physical tools are not even offered (recomputed: a tool result can taint the run)
     const tools = () =>
-      run.sealed ? [] : toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: !!this.search && !run.searched, scenes: this.deps.scenes?.map((s) => s.name), music: !!config.youtube || (!!this.search && !run.searched), camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
+      run.sealed ? [] : toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: run.trusted && !!this.search && !run.searched, scenes: this.deps.scenes?.map((s) => s.name), music: !!config.youtube || (!!this.search && !run.searched), camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
         (t) => (!run.guest || GUEST_TOOLS.has(t.function.name as ToolName)) && !(run.remote && REMOTE_DENY.has(t.function.name as ToolName)),
       );
     // the date and time, so the LLM can turn "Friday at 5" into a reminder time
@@ -728,6 +728,11 @@ export class Agent {
     if (c.name === 'look') return c.args.live ? this.watch(run) : this.look(c.args.question, run);
     if (c.name === 'web_search') {
       if (!this.search) return { ok: false, text: 'Web search is not set up.' };
+      // outside text (mail, a page, the PC's screen) in play: a search would carry its words out of the home (S5)
+      if (!run.trusted) {
+        this.log('[security] refused web_search: outside content in play');
+        return { ok: false, text: 'Refused: no web search once outside content is in play.' };
+      }
       if (run.searched) return { ok: false, text: 'Only one web search per question.' };
       run.searched = true;
       try {
