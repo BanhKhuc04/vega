@@ -166,6 +166,20 @@ Trên PC: `git pull`, khởi động lại pc-agent. Trên Pi 4: `sudo infra/pi/
 | [ ] | Nói "hẹn giờ 10 phút", rồi "báo thức 6 giờ sáng mỗi ngày", "danh sách báo thức" (#63) | 10 phút sau VEGAS nói "Nhắc bạn: Hết giờ" trên màn và loa; danh sách có `06:00 mỗi ngày`; sáng hôm sau và hôm sau nữa đều reo lúc 06:00; "huỷ báo thức 2" xoá được | #63 |
 | [ ] | Khởi động lại bộ não với `NTFY_URL` trống và `DOOR_ALARM=log`; gõ `/status` (#63) | Log khởi động có các dòng `[brain] warning: no phone alerts (NTFY_URL not set)`, `… door alarm only logged (DOOR_ALARM=log)`; `/status` liệt kê cùng các dòng đó. Đặt lại cấu hình thật, khởi động lại: các dòng đó biến mất | #63 |
 
+## 9b. Máy tính, vòng B (brief 0041, contract v24)
+
+Sau khi cả hai nhánh đã triển khai (Pi: `sudo infra/pi/setup.sh` cho ACL mới và `VEGA_COMMIT`; PC: pc-agent mới).
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | Mở trang quản trị, mục Hệ thống; tắt task "VEGAS pc-agent" trên PC rồi tải lại trang (0041 B9) | Ô "Phiên bản Pi 4" đúng commit `git log -1` trên Pi và contract v24; ô "Máy tính" online với host, phiên bản agent, contract v24. Tắt pc-agent: offline, "lần cuối thấy vừa xong" | 0041 B9 |
+| [ ] | Tắt pc-agent, nói "kiểm tra ổ cứng", "khoá máy tính", "đóng Chrome" (0041 B2) | Ngay lập tức (không chờ 5 giây) "Máy tính đang tắt hoặc chưa chạy VEGAS."; không hiện thẻ Confirm | 0041 B2 |
+| [ ] | Nói "thư mục nào nặng nhất", "ổ C đầy vì gì" (0041 B3) | Tối đa 5 thư mục kèm GB, đúng với File Explorer; trang Lệnh ghi `(riêng tư)` | 0041 B3 |
+| [ ] | Mở Chrome và Spotify; nói "đóng Chrome" rồi "có", "close Spotify" rồi "có"; nhắn bot Telegram "đóng Zalo" (0041 B4) | Thẻ Confirm "đóng Chrome trên máy tính", bấm thì Chrome đóng, VEGAS nói "Đã đóng Chrome trên máy tính."; Telegram trả lời "chỉ làm được ở nhà hoặc trên trang quản trị" | 0041 B4 |
+| [ ] | Nói "âm lượng 30", "tắt tiếng", "bật tiếng" (0041 B5) | Âm lượng Windows về 30 %, rồi tắt tiếng, rồi bật lại; không thẻ Confirm | 0041 B5 |
+| [ ] | Với `LLM_ROUTER=none`: nói "khoá máy tính", "mở cảnh xem phim" (0041 B6, B7) | Thẻ Confirm "khoá máy tính"; cảnh "xem phim" chạy như "bật chế độ xem phim" | 0041 B6, B7 |
+| [ ] | `docker compose restart vega-voice`, đợi 30 giây, rồi hỏi một câu trên màn Pi (0041 B10) | Câu đầu tiên được đọc (Network: `GET /voice/tts` 200), không 503; log vega-voice có "Piper voice (vi) loaded" | 0041 B10 |
+
 ## 9a. Diễn tập khôi phục (brief 0037)
 
 Cần một thẻ nhớ hay SSD trống. Thẻ cũ cất đi, không xoá: hỏng giữa chừng thì cắm lại là về như trước.
