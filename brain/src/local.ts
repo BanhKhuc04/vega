@@ -128,7 +128,7 @@ const PC_TAIL = ['tren may tinh', 'cua may tinh', 'tren may', 'cua may', 'may ti
  */
 const START_VERB = /^(?:(?:vegas?\s+ơi|hey\s+vegas?|vegas?)[\s,]+)?(?:mở ứng dụng|mở phần mềm|mở chương trình|mở app|khởi động|mở|open|launch)\s+(.+)$/iu;
 const START_TAIL = /(?:\s+(?:trên máy tính|trên máy|trên pc|on the computer|on my pc|on the pc|lên|ra|giúp tôi|giúp mình|giúp em|giùm|dùm|cho tôi|cho mình|đi|nhé|nha|với|please))+$/iu;
-const NOT_APP = ['den', 'quat', 'o cam', 'dieu hoa', 'may lanh', 'cua', 'cua so', 'rem', 'tivi', 'tv', 'nhac', 'bai', 'video', 'trang', 'web', 'camera', 'may', 'khoa', 'lai', 'the', 'light', 'lights', 'lamp', 'fan', 'plug', 'door', 'window', 'music', 'song', 'page', 'computer', 'pc', 'timer'];
+const NOT_APP = ['den', 'quat', 'o cam', 'dieu hoa', 'may lanh', 'cua', 'cua so', 'rem', 'tivi', 'tv', 'nhac', 'bai', 'video', 'trang', 'web', 'camera', 'may', 'khoa', 'lai', 'the', 'light', 'lights', 'lamp', 'fan', 'plug', 'door', 'window', 'music', 'song', 'page', 'computer', 'pc', 'timer', 'canh', 'lich', 'danh sach', 'bao thuc', 'nhac nho', 'hen gio'];
 export function routeStart(text: string, reg: Registry): ToolCall[] | null {
   const m = START_VERB.exec(text.normalize('NFC').trim().replace(/[.!]+$/, ''));
   if (!m) return null;

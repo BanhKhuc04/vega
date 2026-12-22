@@ -7,6 +7,8 @@ import { mqttBus } from '../src/bus';
 import type { MqttClient } from 'mqtt';
 import { simRegistry } from '../bench/registry';
 import { fakeOllama } from './fakeollama';
+import { readFileSync } from 'node:fs';
+import { parseScenes } from '../src/scenes';
 
 let seq = 0;
 const owner = (text: string) => ({ id: `UI-${++seq}`, text, origin: 'owner' as const });
@@ -338,6 +340,25 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
     await ai.agent.handle(owner('mở giúp mình phần mềm ph'));
     expect([...h.opened, ...ai.opened]).toEqual([]);
     expect(routeNoAi('mở x')).toBeNull(); // 1 letter: not even a name (contract START_NAME)
+  });
+
+  it.each(['mở cảnh xem phim', 'mở cảnh ngủ', 'mở lịch', 'mở danh sách mua sắm', 'mở báo thức', 'mở nhắc nhở', 'mở hẹn giờ'])(
+    'with no AI, through the whole chain (real scenes and lists): "%s" never reaches the PC as a program name',
+    async (text) => {
+      const scenes = parseScenes(readFileSync(new URL('../../infra/pi/scenes.yaml', import.meta.url), 'utf8')).scenes;
+      const h = makeAgent({ env: { LLM_ROUTER: 'none' }, deps: { scenes } });
+      await h.agent.handle(owner('thêm sữa vào danh sách mua sắm'));
+      await h.agent.handle(owner(text));
+      expect(h.opened).toEqual([]);
+    },
+  );
+
+  it('with no AI, a real scene still runs by its name ("bật chế độ xem phim"), never as a program', async () => {
+    const scenes = parseScenes(readFileSync(new URL('../../infra/pi/scenes.yaml', import.meta.url), 'utf8')).scenes;
+    const h = makeAgent({ env: { LLM_ROUTER: 'none' }, deps: { scenes } });
+    const out = await h.agent.handle(owner("bật chế độ xem phim"));
+    expect(out.calls.map((c) => c.name)).toEqual(['run_scene']);
+    expect(h.opened).toEqual([]);
   });
 
   it('with an AI, "mở <tên>" goes to the AI, which knows "mở lịch" or "mở cảnh xem phim" is not a program', async () => {
