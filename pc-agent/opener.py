@@ -126,9 +126,14 @@ def skipped(name):
 
 
 def shortcut(name, menus):
-    """The Start Menu .lnk for `name` by pick()'s rule. Never in a system-tools folder, never an uninstaller, never one whose
-    program is gone (Windows would show a "Problem with Shortcut" box): of two with one name, the one that still works,
-    then the user's own folder."""
+    """The Start Menu .lnk for `name` by pick()'s rule."""
+    return pick(name, shortcuts(menus))
+
+
+def shortcuts(menus):
+    """(name, path) of the Start Menu .lnk files, in order of preference. Never in a system-tools folder, never an
+    uninstaller, never one whose program is gone (Windows would show a "Problem with Shortcut" box): of two with one name,
+    the one that still works, then the user's own folder."""
     items = []
     for i, menu in enumerate(menus):
         for root, dirs, files in os.walk(menu):
@@ -137,7 +142,7 @@ def shortcut(name, menus):
                 if f.lower().endswith(".lnk") and not skipped(f[:-4]):
                     path = os.path.join(root, f)
                     items.append(((i, path.count(os.sep), path), f[:-4], path))
-    return pick(name, [(n, p) for _, n, p in sorted(items) if alive(p)])
+    return [(n, p) for _, n, p in sorted(items) if alive(p)]
 
 
 def alive(lnk):
@@ -163,10 +168,11 @@ def store_apps(run=subprocess.run, ttl=600):
         try:
             out = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", STORE_PS], capture_output=True, timeout=4, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         except (OSError, subprocess.SubprocessError):
-            return []
+            return c["apps"]  # the last list that worked, if any: a slow PowerShell must not make Notepad "not installed"
         apps = [(n.strip(), a.strip()) for n, _, a in (line.partition("\t") for line in (out or b"").decode("utf-8", "replace").splitlines()) if APP_ID.fullmatch(a.strip())]
-        if apps:
-            c.update(at=time.monotonic(), apps=apps)
+        if not apps:
+            return c["apps"]
+        c.update(at=time.monotonic(), apps=apps)
         return apps
 
 
@@ -276,9 +282,11 @@ def handle(payload, retained, log, start=None, key=None, platform=sys.platform, 
     target = (env.get(f"PC_APP_{value.upper()}") or APPS[value]) if kind == "app" else value
     app_id = None
     if kind == "start":
-        target = shortcut(value, start_menus(env) if menus is None else menus)
-        if not target:  # no .lnk: a Store app, by the same rule
-            app_id = pick(value, [(n, a) for n, a in (store or store_apps)() if APP_ID.fullmatch(a) and not skipped(n)])
+        items = [(n, ("lnk", p)) for n, p in shortcuts(start_menus(env) if menus is None else menus)]
+        if not any(plain(n) == plain(value) for n, _ in items):  # no .lnk of that whole name: the Store apps join, by one rule
+            items += [(n, ("app", a)) for n, a in (store or store_apps)() if APP_ID.fullmatch(a) and not skipped(n)]
+        how, hit = pick(value, items) or (None, None)
+        target, app_id = (hit, None) if how == "lnk" else (None, hit)
         if not target and not app_id:
             log(f"[open] no Start Menu shortcut or Store app named '{value}'")
             answer("not_installed")

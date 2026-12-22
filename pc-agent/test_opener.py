@@ -230,11 +230,13 @@ class OpenerTest(unittest.TestCase):
         self.go(order(id="T-3", start="calc"), menus=m, store=store)  # a prefix only one name has
         self.go(order(id="T-4", start="pai"), menus=m, store=store)  # Paint and Paint 3D: an exact name, else none
         self.go(order(id="T-5", start="paint"), menus=m, store=store)
+        self.go(order(id="U-1", start="powerp"), menus=m, store=store + [("PowerPoint Viewer", "Ms.Ppv_1234567890abc!App")])  # one prefix, two sources: no guess
+        self.go(order(id="U-2", start="wordpad"), menus=m, store=store + [("WordPad", "Ms.WordPad_1234567890abc!App")])  # a whole Store name beats a .lnk prefix
         for i, none in enumerate(("uninstall foo", "evil", "evil2", "office", "no")):  # never an uninstaller or a path or a command
             self.go(order(id=f"T-{6 + i}", start=none), menus=m, store=store)
         self.assertEqual(self.started, [os.path.join(m[0], "Zalo.lnk")])
-        self.assertEqual(self.launched, ["Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "Microsoft.Paint_8wekyb3d8bbwe!App"])
-        self.assertEqual([r[1] for r in self.replies], [None, None, None, "not_installed", None] + ["not_installed"] * 5)
+        self.assertEqual(self.launched, ["Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "Microsoft.Paint_8wekyb3d8bbwe!App", "Ms.WordPad_1234567890abc!App"])
+        self.assertEqual([r[1] for r in self.replies], [None, None, None, "not_installed", None, "not_installed", None] + ["not_installed"] * 5)
 
     def test_store_apps_reads_get_startapps_without_a_window_and_keeps_only_app_ids(self):
         import subprocess
@@ -263,6 +265,9 @@ class OpenerTest(unittest.TestCase):
         self.assertEqual(store_apps(slow), [])
         self.assertEqual(store_apps(lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError())), [])
         self.assertIsNone(STORE_CACHE["at"])  # a failure is not kept
+        STORE_CACHE.update(at=-1e9, apps=[("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")])  # long expired
+        self.assertEqual(store_apps(slow), [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")])  # the last list that worked
+        self.assertEqual(store_apps(lambda cmd, **k: subprocess.CompletedProcess(cmd, 0, b"", b"")), [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")])
 
         spawned = []
         open_store("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", spawn=lambda a, **k: spawned.append((a, k)), env={"SystemRoot": "C:\\Windows"})
