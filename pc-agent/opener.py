@@ -10,6 +10,7 @@ An order with an `id` gets an answer on `vega/system/pc_open/result` (contract v
 """
 
 import json
+import ntpath
 import os
 import re
 import shutil
@@ -27,6 +28,14 @@ RESULT_TOPIC = "vega/system/pc_open/result"
 ORDER_ID = re.compile(r"[\w.-]{1,64}", re.ASCII)
 MAX_AGE_S = 30
 # name (same list as PC_APPS in packages/contract/src/system.ts) -> what Windows opens: a URI, or a program known to App Paths.
+def windir(*parts, env=os.environ):
+    """A program of Windows by its full path. By a bare name, CreateProcess and ShellExecute look in python.exe's folder and
+    the current one before System32, so a planted powershell.exe there would run instead."""
+    return ntpath.join(env.get("SystemRoot") or r"C:\Windows", *parts)
+
+
+POWERSHELL = ("System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+
 # PC_APP_<NAME> in pc-agent/.env overrides one, e.g. PC_APP_ZALO=C:\Users\me\AppData\Local\Programs\Zalo\Zalo.exe
 APPS = {
     "chrome": "chrome.exe",
@@ -34,9 +43,9 @@ APPS = {
     "firefox": "firefox.exe",
     "spotify": "spotify:",
     "vscode": "vscode://",
-    "notepad": "notepad.exe",
+    "notepad": windir("System32", "notepad.exe"),
     "calculator": "calculator:",
-    "explorer": "explorer.exe",
+    "explorer": windir("explorer.exe"),
     "settings": "ms-settings:",
     "terminal": "wt.exe",
     "word": "winword.exe",
@@ -166,7 +175,7 @@ def store_apps(run=subprocess.run, ttl=600):
         if c["at"] is not None and time.monotonic() - c["at"] < ttl:
             return c["apps"]
         try:
-            out = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", STORE_PS], capture_output=True, timeout=4, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+            out = run([windir(*POWERSHELL), "-NoProfile", "-NonInteractive", "-Command", STORE_PS], capture_output=True, timeout=4, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         except (OSError, subprocess.SubprocessError):
             return c["apps"]  # the last list that worked, if any: a slow PowerShell must not make Notepad "not installed"
         apps = [(n.strip(), a.strip()) for n, _, a in (line.partition("\t") for line in (out or b"").decode("utf-8", "replace").splitlines()) if APP_ID.fullmatch(a.strip())]
@@ -180,7 +189,7 @@ def open_store(app_id, spawn=subprocess.Popen, env=os.environ):
     """Explorer opens the Store app as the Start menu would; an argument list, no shell, and an ID of the strict form only."""
     if not APP_ID.fullmatch(app_id):
         raise ValueError("not a Store app ID")
-    spawn([os.path.join(env.get("SystemRoot", r"C:\Windows"), "explorer.exe"), "shell:AppsFolder\\" + app_id], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    spawn([windir("explorer.exe", env=env), "shell:AppsFolder\\" + app_id], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 def safe_url(url):

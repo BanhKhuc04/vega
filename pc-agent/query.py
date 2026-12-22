@@ -17,7 +17,7 @@ import time
 import unicodedata
 from datetime import datetime, timezone
 
-from opener import MAX_AGE_S, order_id
+from opener import MAX_AGE_S, POWERSHELL, order_id, windir
 
 TOPIC = "vega/system/pc_query"
 RESULT_TOPIC = "vega/system/pc_query/result"
@@ -492,7 +492,7 @@ HEALTH = {"healthy": "ok", "warning": "warning", "unhealthy": "bad"}
 def disk_health(run=subprocess.run):
     """{"C": "ok", ...}; {} when PowerShell or the Storage module is not there (every drive is then "unknown")."""
     try:
-        out = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", HEALTH_PS], capture_output=True, text=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
+        out = run([windir(*POWERSHELL), "-NoProfile", "-NonInteractive", "-Command", HEALTH_PS], capture_output=True, text=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
     except (OSError, subprocess.SubprocessError):
         return {}
     return {line[0].upper(): HEALTH.get(line[2:].strip().lower(), "unknown") for line in out.splitlines() if len(line) > 2 and line[1] == "=" and line[0].isalpha()}

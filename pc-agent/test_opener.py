@@ -254,7 +254,7 @@ class OpenerTest(unittest.TestCase):
         self.assertEqual(store_apps(run), store_apps(run))
         self.assertEqual(len(calls), 1)  # kept, not asked again
         cmd, k = calls[0]
-        self.assertEqual(cmd[0], "powershell")
+        self.assertTrue(cmd[0].lower().endswith("\\powershell.exe"), cmd[0])
         self.assertNotIn("shell", k)
         self.assertEqual((k["timeout"], k["creationflags"]), (4, getattr(subprocess, "CREATE_NO_WINDOW", 0)))
 
@@ -271,11 +271,33 @@ class OpenerTest(unittest.TestCase):
 
         spawned = []
         open_store("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", spawn=lambda a, **k: spawned.append((a, k)), env={"SystemRoot": "C:\\Windows"})
-        self.assertEqual(spawned, [([os.path.join("C:\\Windows", "explorer.exe"), "shell:AppsFolder\\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"],
+        self.assertEqual(spawned, [(["C:\\Windows\\explorer.exe", "shell:AppsFolder\\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"],
                                     {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)})])
         for bad in ("C:\\x.exe", "a_1234567890abc!App & calc", "a_1234567890abc!App\n", ""):
             self.assertRaises(ValueError, open_store, bad, spawn=spawned.append)
         self.assertEqual(len(spawned), 1)
+
+    def test_windows_programs_are_run_by_their_full_path(self):
+        import ntpath
+        import subprocess
+
+        import power
+        import query
+        from opener import STORE_CACHE, store_apps
+        self.addCleanup(STORE_CACHE.update, at=None, apps=[])
+        ran = []
+        run = lambda cmd, **k: ran.append(cmd[0]) or subprocess.CompletedProcess(cmd, 0, b"", b"")  # noqa: E731
+        STORE_CACHE.update(at=None, apps=[])
+        store_apps(run)
+        query.disk_health(lambda cmd, **k: ran.append(cmd[0]) or subprocess.CompletedProcess(cmd, 0, "", ""))
+        ran += [c[0] for c in power.COMMANDS.values()] + [APPS["notepad"], APPS["explorer"]]
+        root = os.environ.get("SystemRoot") or "C:\\Windows"
+        self.assertEqual(len(ran), 7)
+        for exe in ran:  # never a bare name that CreateProcess would look for next to python.exe or in the current folder
+            self.assertTrue(ntpath.isabs(exe) and exe.lower().startswith(root.lower() + "\\") and exe.lower().endswith(".exe"), exe)
+            if sys.platform == "win32":
+                self.assertTrue(os.path.isfile(exe), exe)
+        self.assertEqual(ran[0].lower(), ntpath.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe").lower())
 
     def test_store_apps_of_this_machine(self):
         if sys.platform != "win32":
