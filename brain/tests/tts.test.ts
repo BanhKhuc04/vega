@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { loadConfig } from '../src/config';
 import { Store, dayOf } from '../src/store';
 import type { AddressInfo } from 'node:net';
-import { textToSpeech } from '../src/tts';
+import { VOICE_WAIT_MS, textToSpeech } from '../src/tts';
 import { voiceServer } from '../src/voice';
 import { Memory } from '../src/memory';
 
@@ -143,6 +144,16 @@ describe('GET /voice/tts', () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe('the first answer after a start is read, not a 503 (brief 0041)', () => {
+  it('the brain waits for edge-tts to time out and Piper to read; the cloud voice and that wait fit in nginx\'s 30 s', () => {
+    const edge = Number(/^EDGE_TIMEOUT_S = (\d+)$/m.exec(readFileSync(new URL('../../voice/server.py', import.meta.url), 'utf8'))![1]);
+    const nginx = Number(/location = \/voice\/tts \{[^}]*proxy_read_timeout (\d+)s/.exec(readFileSync(new URL('../../dashboard/docker/nginx.conf', import.meta.url), 'utf8'))![1]);
+    const PIPER_MS = 8000; // a short answer read by a warm Piper voice on a Pi 4, with room to spare
+    expect(edge * 1000 + PIPER_MS).toBeLessThanOrEqual(VOICE_WAIT_MS);
+    expect(4000 + VOICE_WAIT_MS).toBeLessThan(nginx * 1000); // Azure's 4 s first, when it has a key
   });
 });
 

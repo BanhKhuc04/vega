@@ -8,6 +8,9 @@ import { sensitive } from './privacy';
 import { dayOf } from './store';
 import type { Store } from './store';
 
+/** How long the brain waits for vega-voice: edge-tts's timeout (EDGE_TIMEOUT_S in voice/server.py), then Piper reading,
+ * must fit, or the first answer after a start is a 503 though vega-voice read it (nginx gives /voice/tts 30 s). */
+export const VOICE_WAIT_MS = 22_000;
 /** Longest text read in one request (vega-voice and the dashboard use the same). */
 export const TTS_MAX_CHARS = 500;
 const CACHE_SIZE = 200;
@@ -83,7 +86,7 @@ export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promi
   async function voice(text: string, lang: TtsLang, local: boolean): Promise<{ audio: Uint8Array; type: string } | null> {
     if (!d.config.piperUrl) return null;
     try {
-      const res = await f(`${d.config.piperUrl}/voice/tts?text=${encodeURIComponent(text)}&lang=${lang}${local ? '&local=1' : ''}`, { signal: AbortSignal.timeout(15_000) });
+      const res = await f(`${d.config.piperUrl}/voice/tts?text=${encodeURIComponent(text)}&lang=${lang}${local ? '&local=1' : ''}`, { signal: AbortSignal.timeout(VOICE_WAIT_MS) });
       const type = res.headers.get('content-type') ?? '';
       if (!res.ok || !/^audio\//.test(type)) throw new Error(`HTTP ${res.status}`);
       return { audio: new Uint8Array(await res.arrayBuffer()), type };

@@ -32,6 +32,8 @@ EDGE_VOICES = {
 ENGINE = os.environ.get("VOICE_ENGINE", "edge")
 # after edge-tts fails, Piper reads for this long before edge is tried again: a hung network costs one timeout, not one per answer
 EDGE_RETRY_S = 300
+# the brain waits VOICE_WAIT_MS (brain/src/tts.ts) for an answer: edge-tts's timeout plus Piper's reading must fit in it
+EDGE_TIMEOUT_S = 10
 CLOCK = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
 
 
@@ -48,7 +50,7 @@ def piper_loader(lang):
     return PiperVoice.load(os.path.join(VOICE_DIR, VOICES[lang] + ".onnx"))
 
 
-def edge_speak(text, lang, timeout=10.0):  # usually < 1.5 s; the first connection took 7 s on the PC
+def edge_speak(text, lang, timeout=EDGE_TIMEOUT_S):  # usually < 1.5 s; the first connection took 7 s on the PC
     """MP3 of `text` in Microsoft's natural voice. Raises on any failure (offline, blocked, protocol changed)."""
     import asyncio
 
@@ -93,13 +95,29 @@ class Speaker:
                 self.log(f"edge-tts failed ({lang}), Piper reads for {EDGE_RETRY_S // 60} min: {type(e).__name__} {e}")
         return self.wav(text, lang), "audio/wav"
 
-    def wav(self, text, lang):
+    def voice(self, lang):
         with self.lock:
             if lang not in self.voices:
                 self.voices[lang] = self.loader(lang)
+            return self.voices[lang]
+
+    def warm(self, lang="vi"):
+        """At start, in the background: load Piper's voice and edge-tts's modules, so the first answer is not the one that
+        waits for edge-tts to time out and then for the voice to load (it took longer than the brain waits: a 503)."""
+        try:
+            if self.edge:
+                import edge_tts  # noqa: F401  (its import alone takes seconds on a Pi)
+            self.voice(lang)
+            self.log(f"Piper voice ({lang}) loaded")
+        except Exception as e:  # the first answer will say what is wrong
+            self.log(f"warming up failed: {type(e).__name__} {e}")
+
+    def wav(self, text, lang):
+        voice = self.voice(lang)
+        with self.lock:
             buf = io.BytesIO()
             with wave.open(buf, "wb") as w:
-                self.voices[lang].synthesize_wav(spoken(text, lang), w)
+                voice.synthesize_wav(spoken(text, lang), w)
             return buf.getvalue()
 
 
@@ -160,7 +178,9 @@ def make_handler(speaker):
 def main():
     port = int(os.environ.get("PORT", "5002"))
     edge = edge_speak if ENGINE == "edge" else None
-    srv = ThreadingHTTPServer(("0.0.0.0", port), make_handler(Speaker(edge=edge, log=lambda m: print(m, flush=True))))
+    speaker = Speaker(edge=edge, log=lambda m: print(m, flush=True))
+    threading.Thread(target=speaker.warm, daemon=True).start()
+    srv = ThreadingHTTPServer(("0.0.0.0", port), make_handler(speaker))
     first = f"edge-tts {EDGE_VOICES['vi']}, {EDGE_VOICES['en']}, then " if edge else ""
     print(f"vega-voice on :{port} (voices {first}{VOICES['vi']}, {VOICES['en']})", flush=True)
     srv.serve_forever()
