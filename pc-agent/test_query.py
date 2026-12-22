@@ -169,10 +169,11 @@ class HandleTest(unittest.TestCase):
 class ScreenTest(unittest.TestCase):
     """The screen probe's gates, with Windows faked: nothing is captured here."""
 
-    def run_screen(self, env=None, is_locked=False, app="Notepad", title="note.txt", text="hello"):
+    def run_screen(self, env=None, is_locked=False, app="Notepad", title="note.txt", text="hello", is_hung=False, minimized=False):
         grabbed = []
         with mock.patch.object(query, "locked", lambda: is_locked), mock.patch.object(query, "front", lambda: (1, app, rf"C:\Apps\{app}.exe", title)), \
-                mock.patch.object(query, "grab", lambda h: grabbed.append(h) or (32, 32, b"\0" * 4096)), mock.patch.object(query, "ocr", lambda w, h, p: text):
+                mock.patch.object(query, "hung", lambda h: is_hung), mock.patch.object(query, "ocr", lambda w, h, p: text), \
+                mock.patch.object(query, "grab", lambda h: grabbed.append(h) or (None if minimized else (32, 32, b"\0" * 4096))):
             try:
                 return query.screen(env or {}), grabbed
             except Denied as e:
@@ -191,6 +192,18 @@ class ScreenTest(unittest.TestCase):
         check_shape(self, "screen", out)
         self.assertTrue(out["text"].startswith("dòng 1 dòng 2 xxx"))
         self.assertEqual(units(out["text"]), 3000)
+
+    def test_a_hung_window_fails_and_a_minimized_one_has_no_text(self):
+        with self.assertRaises(OSError):
+            self.run_screen(is_hung=True)
+        out, grabbed = self.run_screen(minimized=True, text="never read")
+        self.assertEqual((out["text"], grabbed), ("", [1]))
+
+    def test_a_huge_window_is_scaled_down_for_the_ocr(self):
+        self.assertEqual(query.fit(1920, 1080), (1920, 1080))  # never up
+        self.assertEqual(query.fit(11520, 2160), (4096, 768))  # three 4K monitors
+        self.assertEqual(query.fit(16384, 16384), (4096, 4096))
+        self.assertEqual(query.fit(20000, 16), (4096, 3))
 
     def test_an_empty_deny_list_reads_every_app(self):
         out, _ = self.run_screen(env={"PC_SCREEN_DENY": "", "PC_SCREEN": "on"}, app="Bitwarden")
@@ -289,8 +302,15 @@ class OnThisMachineTest(unittest.TestCase):
             import winrt.windows.media.ocr  # noqa: F401
         except ImportError:
             self.skipTest("winrt not installed (pip install -r pc-agent/requirements.txt)")
-        try:
-            check_shape(self, "screen", query.screen({}))
+        import builtins
+        import io
+
+        def no_disk(*a, **k):
+            raise AssertionError("the screen probe touched a file")
+
+        try:  # the picture stays in memory: no file is opened while reading the screen
+            with mock.patch.object(builtins, "open", no_disk), mock.patch.object(io, "open", no_disk), mock.patch.object(os, "open", no_disk):
+                check_shape(self, "screen", query.screen({}))
         except Denied:
             pass  # locked, or a password manager in front: also right
 

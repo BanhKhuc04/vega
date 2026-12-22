@@ -196,6 +196,10 @@ def api():
         CreateCompatibleBitmap=fn(g, "CreateCompatibleBitmap", W.HBITMAP, W.HDC, ctypes.c_int, ctypes.c_int),
         SelectObject=fn(g, "SelectObject", W.HGDIOBJ, W.HDC, W.HGDIOBJ),
         PrintWindow=fn(u, "PrintWindow", W.BOOL, W.HWND, W.HDC, W.UINT),
+        IsIconic=fn(u, "IsIconic", W.BOOL, W.HWND),
+        IsHungAppWindow=fn(u, "IsHungAppWindow", W.BOOL, W.HWND),
+        SetStretchBltMode=fn(g, "SetStretchBltMode", ctypes.c_int, W.HDC, ctypes.c_int),
+        StretchBlt=fn(g, "StretchBlt", W.BOOL, W.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, W.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, W.DWORD),
         GetDIBits=fn(g, "GetDIBits", ctypes.c_int, W.HDC, W.HBITMAP, W.UINT, W.UINT, P, POINTER(BIH), W.UINT),
         DeleteObject=fn(g, "DeleteObject", W.BOOL, W.HGDIOBJ),
         DeleteDC=fn(g, "DeleteDC", W.BOOL, W.HDC),
@@ -368,33 +372,58 @@ def locked():
         a["CloseDesktop"](h)
 
 
-def grab(hwnd, limit=10000):
-    """(width, height, BGRA bytes) of the window alone, in memory only; None if it has no size. PrintWindow draws the window
-    itself, so a toast or an always-on-top window over it (a password manager's) is not in the picture."""
+RAW_MAX = 16384  # pixels a side drawn at most (a window larger than any desktop is cut there)
+OCR_MAX = 4096  # longest side given to the OCR (its own limit is 10000): a wider picture is scaled down first
+
+
+def fit(w, h, side=None):
+    """(w, h) scaled down to fit `side` (OCR_MAX) on its longest side, never up."""
+    k = min(1.0, (side or OCR_MAX) / max(w, h))
+    return max(1, round(w * k)), max(1, round(h * k))
+
+
+def grab(hwnd):
+    """(width, height, BGRA bytes) of the window alone, in memory only; None if it is minimized or has no size. PrintWindow
+    draws the window itself wherever it is (another monitor, partly off screen) and nothing else, so a toast or an
+    always-on-top window over it (a password manager's) is not in the picture."""
     a = api()
     ct, byref = a["ctypes"], a["byref"]
-    old = a["SetThreadDpiAwarenessContext"](-4)  # per-monitor v2: real pixels on a scaled screen
+    if a["IsIconic"](hwnd):
+        return None
+    old = a["SetThreadDpiAwarenessContext"](-4)  # per-monitor v2: real pixels whatever the monitor's scale
     try:
         r = a["W"].RECT()
         a["GetWindowRect"](hwnd, byref(r))  # PrintWindow draws the whole window rectangle, invisible borders included
-        w, h = min(r.right - r.left, limit), min(r.bottom - r.top, limit)
-        if w < 16 or h < 16:
+        w0, h0 = min(r.right - r.left, RAW_MAX), min(r.bottom - r.top, RAW_MAX)
+        if w0 < 16 or h0 < 16:
             return None
+        w, h = fit(w0, h0)
         screen = a["GetDC"](None)
-        mem = a["CreateCompatibleDC"](screen)
-        bmp = a["CreateCompatibleBitmap"](screen, w, h)
-        prev = a["SelectObject"](mem, bmp)
+        dcs, bmps, olds = [], [], []
         try:
-            if not a["PrintWindow"](hwnd, mem, 2):  # PW_RENDERFULLCONTENT: GPU-drawn windows (browsers) too
+            for bw, bh in [(w0, h0)] + ([(w, h)] if (w, h) != (w0, h0) else []):
+                dcs.append(a["CreateCompatibleDC"](screen))
+                bmps.append(a["CreateCompatibleBitmap"](screen, bw, bh))
+                if not dcs[-1] or not bmps[-1]:
+                    raise OSError("no memory for the picture")
+                olds.append(a["SelectObject"](dcs[-1], bmps[-1]))
+            if not a["PrintWindow"](hwnd, dcs[0], 2):  # PW_RENDERFULLCONTENT: GPU-drawn windows (browsers) too
                 raise OSError("PrintWindow")
+            if len(dcs) == 2:
+                a["SetStretchBltMode"](dcs[1], 4)  # HALFTONE: text stays readable when scaled down
+                a["StretchBlt"](dcs[1], 0, 0, w, h, dcs[0], 0, 0, w0, h0, 0x00CC0020)  # SRCCOPY
             bih = a["BIH"](biSize=ct.sizeof(a["BIH"]), biWidth=w, biHeight=-h, biPlanes=1, biBitCount=32)  # top-down BGRA
             pixels = ct.create_string_buffer(w * h * 4)
-            if a["GetDIBits"](mem, bmp, 0, h, pixels, byref(bih), 0) != h:
+            if a["GetDIBits"](dcs[-1], bmps[-1], 0, h, pixels, byref(bih), 0) != h:
                 raise OSError("GetDIBits")
         finally:
-            a["SelectObject"](mem, prev)
-            a["DeleteObject"](bmp)
-            a["DeleteDC"](mem)
+            for dc, bmp, prev in zip(dcs, bmps, olds + [None] * (len(dcs) - len(olds))):
+                if prev:
+                    a["SelectObject"](dc, prev)
+                if bmp:
+                    a["DeleteObject"](bmp)
+                if dc:
+                    a["DeleteDC"](dc)
             a["ReleaseDC"](None, screen)
         return w, h, pixels
     finally:
@@ -422,6 +451,10 @@ def ocr(w, h, pixels):
         bmp.close()
 
 
+def hung(hwnd):
+    return bool(api()["IsHungAppWindow"](hwnd))
+
+
 def screen(env):
     if env.get("PC_SCREEN", "on").strip().lower() == "off":
         raise Denied("PC_SCREEN=off")
@@ -434,8 +467,10 @@ def screen(env):
     seen = f"{app}\n{os.path.basename(path)}\n{title}".lower()
     if any(w in seen for w in deny):
         raise Denied("an app of PC_SCREEN_DENY")
+    if hung(hwnd):  # PrintWindow would wait for a window that does not paint
+        raise OSError("the window in front is not responding")
     shot = grab(hwnd)
-    text = ocr(*shot) if shot else ""
+    text = ocr(*shot) if shot else ""  # minimized: nothing on screen to read
     del shot  # the picture lives only here, for the OCR
     return {"app": clean(app or os.path.basename(path), 60), "title": clean(title, 200), "text": clean(text, 3000)}
 
