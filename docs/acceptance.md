@@ -121,6 +121,20 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 | [ ] | Cắm lại; nạp lần đầu có `OTA_PASS_AC` (riêng mạch này, ≥ 16 ký tự), rồi `firmware/flash-ota.sh ir` | Giao thức đã học vẫn còn, không phải học lại; nạp qua Wi-Fi được (`vega-ac.local`) | 0032 IR13 |
 | [ ] | `firmware/flash-ota.sh ir` lúc đang học | Script hết giờ chờ; học xong thì nạp được | 0026 M23 |
 
+## 7b. Mạch ở mạng mới, Pi 4 bền hơn (brief 0042)
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | Trên Pi 4: `sudo infra/pi/setup.sh`; từ PC `ping vega.local` | Pi trả lời từ IP LAN hiện tại (`192.168.0.243`) | 0042 2.1 |
+| [ ] | Nạp USB từng mạch với `MQTT_HOST "vega.local"` và Wi-Fi phòng trọ | Log `[net] vega.local is 192.168.…`, rồi `[net] mqtt connected as …`; ba thiết bị online trong trang quản trị | 0042 2.1 |
+| [ ] | Đổi IP của Pi (gia hạn DHCP hoặc khởi động lại router), chờ mạch nối lại | Mạch tự vào lại MQTT với IP mới, không nạp lại | 0042 2.1 |
+| [ ] | Một mạch có `PORTAL_PASS`: tắt router hơn 60 giây | Thấy điểm phát `VEGAS-<id>`; vào bằng mật khẩu đó, `http://192.168.4.1` hiện tên Wi-Fi và host, ô mật khẩu trống | 0042 2.2 |
+| [ ] | Trên trang: nhập host `bad host` hoặc mật khẩu 5 ký tự | Trang báo lỗi, không lưu | 0042 2.2 |
+| [ ] | Nhập Wi-Fi đúng, để trống mật khẩu, bấm Lưu | Mạch khởi động lại và vào MQTT; nạp lại firmware bằng `flash-ota.sh` vẫn giữ giá trị đã lưu | 0042 2.2 |
+| [ ] | Bật router lại sau khi trang đã mở, không ai vào trang | Sau tối đa 5 phút trang tắt, mạch tự vào Wi-Fi cũ | 0042 2.2 |
+| [ ] | `sudo reboot` Pi 4, rồi `journalctl -b -u docker` và `systemctl status systemd-time-wait-sync` | Docker bắt đầu sau khi giờ đã đồng bộ; log container đầu tiên có giờ đúng | 0042 2.3 |
+| [ ] | `journalctl --disk-usage`; `systemctl list-timers vega-prune.timer` | Journal ≤ 100 MB; timer có lần chạy kế tiếp vào Chủ nhật | 0042 2.3 |
+
 ## 8. Lộ trình 0026 trên máy thật (M18–M22)
 
 | Đạt | Việc | Mong đợi | Ghi vào |
