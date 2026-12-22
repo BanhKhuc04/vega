@@ -21,7 +21,9 @@ vega/system/pc_power` cho user `agent`).
 **Mở app, trang web, phím media (brief 0031):** "mở spotify", "mở youtube", "bài tiếp" → bộ não gửi `vega/system/pc_open`, agent
 chạy nó (`opener.py`). App chỉ là tên trong bảng `APPS` của `opener.py` (giống `PC_APPS` của contract), không bao giờ là đường dẫn
 từ tin nhắn; trang chỉ `https://`. Đổi đường dẫn một app bằng `PC_APP_<TÊN>` trong `.env`, ví dụ
-`PC_APP_ZALO=C:\Users\bạn\AppData\Local\Programs\Zalo\Zalo.exe` (mặc định dùng URI `zalo:`, tuỳ bản Zalo có đăng ký hay không).
+`PC_APP_ZALO=C:\Users\bạn\AppData\Local\Programs\Zalo\Zalo.exe` (mặc định dùng URI `zalo:`, tuỳ bản Zalo có đăng ký hay không). Chương trình Windows (PowerShell, explorer, notepad…)
+chạy bằng đường dẫn đầy đủ dưới `%SystemRoot%`; app chỉ có tên (`chrome.exe`, `wt.exe`…) được đổi ra đường dẫn đầy đủ từ App Paths
+hoặc một thư mục PATH viết đầy đủ trước khi mở, không bao giờ tìm trong thư mục hiện tại.
 Agent trả lời trên `vega/system/pc_open/result` (contract v17): mở được, app chưa cài (kiểm registry trước, nên Windows không bật
 hộp lỗi hay Store), mở lỗi, lệnh cũ. Bộ não nói lại câu đó; không nghe gì sau 3 giây thì nói "máy tính chưa trả lời". Chỉ agent
 trên Windows trả lời (agent trên Pi 3 im lặng). Cần ACL mới trên Pi (`topic read vega/system/pc_open` và `topic write
@@ -56,7 +58,7 @@ tìm tên đó trong các shortcut `.lnk` của Start Menu (`%APPDATA%\Microsoft
 lấy tên bắt đầu bằng nó nếu chỉ đúng một tên như vậy (`vis` → Visual Studio Code; `power` khi có cả PowerPoint và PowerShell → không
 đoán, trả `not_installed`; `s` không bao giờ mở Services). Thư mục công cụ hệ thống (Administrative Tools, Windows Tools, System
 Tools…) không bao giờ được tìm. Không có `.lnk` nào đúng cả tên thì app Store (Notepad, Calculator, Photos… của Windows 11) trong
-`Get-StartApps` (không hiện console, hạn 4 s; đọc một lần khi agent kết nối, rồi làm mới ở nền khoảng 8 phút một lần, lỗi thì giữ danh sách cũ: lệnh mở không bao giờ chờ PowerShell, trừ lần đầu khi chưa có danh sách) được xét chung một luật với `.lnk`, chỉ nhận AppID đúng mẫu app đóng gói
+`Get-StartApps` (không hiện console; đọc một lần khi agent kết nối và làm mới ở nền khoảng 8 phút một lần, hạn 30 s vì PowerShell lúc mới đăng nhập có khi mất 8–15 s; lỗi thì giữ danh sách cũ: lệnh mở không bao giờ chờ PowerShell, trừ lần đầu khi chưa có danh sách, tối đa 4 s) được xét chung một luật với `.lnk`, chỉ nhận AppID đúng mẫu app đóng gói
 (`Tên_mã13kýtự!App`), rồi mở bằng `explorer.exe shell:AppsFolder\<AppID>` (danh sách đối số, không qua shell). Chuỗi trong
 tin nhắn không bao giờ được chạy như đường dẫn hay lệnh; shortcut gỡ cài đặt (tên có `Uninstall`, `Remove`, `Gỡ bỏ`, `Gỡ cài đặt`…) không bao giờ được chọn, cả shortcut trỏ tới chương trình đã bị xoá (agent đọc đích trong file `.lnk`, Windows sẽ không bật hộp
 "Problem with Shortcut"); hai shortcut trùng tên thì chọn cái còn dùng được. Không thấy thì

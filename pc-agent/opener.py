@@ -13,7 +13,6 @@ import json
 import ntpath
 import os
 import re
-import shutil
 import struct
 import subprocess
 import sys
@@ -167,10 +166,10 @@ STORE_CACHE = {"at": None, "apps": [], "tried": None}  # at: when the list last 
 STORE_FETCH = threading.Lock()  # one Get-StartApps at a time
 
 
-def fetch_store(run):
-    """Runs Get-StartApps once (no console, 4 s at most) and keeps its list if it gave one; a failure keeps the old list."""
+def fetch_store(run, limit):
+    """Runs Get-StartApps once (no console, `limit` s at most) and keeps its list if it gave one; a failure keeps the old list."""
     try:
-        out = run([windir(*POWERSHELL), "-NoProfile", "-NonInteractive", "-Command", STORE_PS], capture_output=True, timeout=4, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        out = run([windir(*POWERSHELL), "-NoProfile", "-NonInteractive", "-Command", STORE_PS], capture_output=True, timeout=limit, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     except (OSError, subprocess.SubprocessError):
         out = b""
     apps = [(n.strip(), a.strip()) for n, _, a in (line.partition("\t") for line in (out or b"").decode("utf-8", "replace").splitlines()) if APP_ID.fullmatch(a.strip())]
@@ -180,25 +179,39 @@ def fetch_store(run):
         STORE_CACHE.update(at=now, apps=apps)
 
 
+BACKGROUND_S = 30  # a cold PowerShell (right after logon) took 8-15 s here; nobody waits for these
+
+
 def fetch_in_background(run):
     try:
-        fetch_store(run)
+        fetch_store(run, BACKGROUND_S)
     finally:
         STORE_FETCH.release()
 
 
-def store_apps(run=subprocess.run, ttl=600, early=120, retry=60):
+def warm_store(run=subprocess.run):
+    """The first list, when the agent connects."""
+    with STORE_FETCH:
+        fetch_store(run, BACKGROUND_S)
+
+
+def store_apps(run=subprocess.run, ttl=600, early=120, retry=60, wait=4):
     """(name, AppID) of the Store apps of the Start menu (Windows 11's Notepad, Calculator, Photos have no .lnk), from
     Get-StartApps (~2 s). Only packaged-app IDs: never a path or a command. A start order only reads the list: it is renewed
     in the background from 2 minutes before it is 10 minutes old, and an old list is kept while PowerShell fails. Only the
-    very first call, with no list yet, waits for PowerShell, and after a failure not again for a minute."""
+    very first call, with no list yet, waits for PowerShell (`wait` s at most, also for the fetch begun at connect), and
+    after a failure not again for a minute."""
     c, now = STORE_CACHE, time.monotonic()
     tried_long_ago = c["tried"] is None or now - c["tried"] >= retry
     if c["at"] is None:
-        if tried_long_ago:
-            with STORE_FETCH:  # calls at the same moment wait for the one PowerShell
-                if c["at"] is None and (c["tried"] is None or time.monotonic() - c["tried"] >= retry):
-                    fetch_store(run)
+        if tried_long_ago and STORE_FETCH.acquire(blocking=False):
+            try:
+                if c["at"] is None:
+                    fetch_store(run, wait)
+            finally:
+                STORE_FETCH.release()
+        elif STORE_FETCH.acquire(timeout=wait):  # one is running (the one at connect): its list, if it comes in time
+            STORE_FETCH.release()
     elif now - c["at"] >= ttl - early and tried_long_ago and STORE_FETCH.acquire(blocking=False):
         try:
             threading.Thread(target=fetch_in_background, args=(run,), daemon=True).start()  # it releases STORE_FETCH
@@ -255,22 +268,41 @@ def order_id(payload):
     return oid if isinstance(oid, str) and ORDER_ID.fullmatch(oid) else None
 
 
-def installed(target):
-    """Is there something Windows can open for this target? Asked first so a missing app is an answer, not a Windows error
-    or Store dialog. A URI ("zalo:") needs its scheme registered (UWP apps too); a path must exist; a program name
-    must be on PATH or in App Paths."""
+SCHEME = re.compile(r"([a-z][a-z0-9+.-]+):", re.I)  # 2+ letters: "C:\..." is a path
+
+
+def bare(target):
+    """A program by its name alone ("chrome.exe"): neither a URI nor a path."""
+    return not SCHEME.match(target) and "\\" not in target and "/" not in target
+
+
+def program(name, env=os.environ):
+    """The full path of a program named in APPS: its App Paths entry (HKCU, then HKLM), else a folder of PATH written as a
+    full path. Never the current folder nor a relative one, where Windows would look first for a bare name. None if none."""
     import winreg
 
-    m = re.match(r"([a-z][a-z0-9+.-]+):", target, re.I)  # 2+ letters: "C:\..." is a path
-    if m:
-        keys = [(winreg.HKEY_CLASSES_ROOT, m.group(1), "URL Protocol")]
-    elif "\\" in target or "/" in target:
-        return os.path.exists(target)
-    elif shutil.which(target):
-        return True
-    else:
-        app_paths = r"Software\Microsoft\Windows\CurrentVersion\App Paths" + "\\" + target
-        keys = [(winreg.HKEY_CURRENT_USER, app_paths, None), (winreg.HKEY_LOCAL_MACHINE, app_paths, None)]
+    key = r"Software\Microsoft\Windows\CurrentVersion\App Paths" + "\\" + name
+    found = []
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                found.append(os.path.expandvars(str(winreg.QueryValueEx(k, None)[0]).strip().strip('"')))
+        except OSError:
+            pass
+    found += [ntpath.join(d.strip().strip('"'), name) for d in env.get("PATH", "").split(";")]
+    return next((p for p in found if ntpath.splitdrive(p)[0] and ntpath.isabs(p) and os.path.isfile(p)), None)
+
+
+def installed(target):
+    """Is there something Windows can open for this target? Asked first so a missing app is an answer, not a Windows error
+    or Store dialog. A URI ("zalo:") needs its scheme registered (UWP apps too); a path must exist; a bare name is never
+    opened (program() turns it into a path first)."""
+    import winreg
+
+    m = SCHEME.match(target)
+    if not m:
+        return not bare(target) and os.path.exists(target)
+    keys = [(winreg.HKEY_CLASSES_ROOT, m.group(1), "URL Protocol")]
     for root, key, value in keys:
         try:
             with winreg.OpenKey(root, key) as k:
@@ -291,7 +323,7 @@ def press(key):
         ctypes.windll.user32.keybd_event(vk, 0, 2, 0)  # KEYEVENTF_KEYUP
 
 
-def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None, menus=None, store=None, launch=None):
+def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None, menus=None, store=None, launch=None, where=None):
     """Runs the order if it passes every check; returns (kind, value) run, or None. On Windows, an order with an `id` is
     answered with reply(id, error): error None (opened) or not_installed / failed / stale / invalid. Never a retained one,
     and never off Windows: the Pi 3's agent sees the same orders and must not answer for the PC."""
@@ -322,7 +354,9 @@ def handle(payload, retained, log, start=None, key=None, platform=sys.platform, 
             log(f"[open] no Start Menu shortcut or Store app named '{value}'")
             answer("not_installed")
             return None
-    if kind == "app" and not (found or installed)(target):
+    if kind == "app" and bare(target):  # chrome.exe -> its full path, so no chrome.exe of the current folder is run
+        target = (where or program)(target) or target
+    if kind == "app" and (bare(target) or not (found or installed)(target)):
         log(f"[open] {value} is not installed here ({target}); PC_APP_{value.upper()} in .env points it elsewhere")
         answer("not_installed")
         return None

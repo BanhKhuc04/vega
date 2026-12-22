@@ -109,7 +109,7 @@ class FuzzTest(unittest.TestCase):
             started, pressed, replies = [], [], []
             opener.handle(payload, retained, lambda m: None, start=started.append, key=pressed.append, platform="win32", env={},
                           reply=lambda *r: replies.append(r), found=lambda t: True, menus=[tmp],
-                          store=lambda: [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"), ("Evil", "cmd.exe")], launch=started.append)
+                          store=lambda: [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"), ("Evil", "cmd.exe")], launch=started.append, where=lambda n: None)
             for target in started:  # only a fixed app, an https page, or a shortcut found in the Start Menu
                 self.assertTrue(target in opener.APPS.values() or target == lnk or opener.safe_url(target) or target == "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", target)
             self.assertTrue(all(k in opener.KEYS for k in pressed))

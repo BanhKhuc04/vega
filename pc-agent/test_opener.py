@@ -49,9 +49,9 @@ class OpenerTest(unittest.TestCase):
     def setUp(self):
         self.started, self.pressed, self.logs, self.replies, self.launched = [], [], [], [], []
 
-    def go(self, payload, retained=False, platform="win32", env=None, found=lambda _: True, start=None, menus=(), store=()):
+    def go(self, payload, retained=False, platform="win32", env=None, found=lambda _: True, start=None, menus=(), store=(), where=lambda n: "C:\\Apps\\" + n):
         return handle(payload, retained, self.logs.append, start=start or self.started.append, key=self.pressed.append, platform=platform, env=env or {}, reply=lambda *r: self.replies.append(r), found=found, menus=menus,
-                      store=lambda: list(store), launch=self.launched.append)
+                      store=lambda: list(store), launch=self.launched.append, where=where)
 
     def test_an_app_a_page_and_a_key_run(self):
         self.assertEqual(self.go(order(app="spotify")), ("app", "spotify"))
@@ -122,11 +122,39 @@ class OpenerTest(unittest.TestCase):
     def test_the_install_check_on_this_machine(self):
         if sys.platform != "win32":
             self.skipTest("Windows only")
-        self.assertTrue(installed("notepad.exe"))
+        self.assertTrue(installed(APPS["notepad"]))
+        self.assertFalse(installed("notepad.exe"))  # a bare name is never opened as it is
         self.assertTrue(installed("ms-settings:"))
         self.assertFalse(installed("vega-no-such-scheme:"))
         self.assertFalse(installed("vega-no-such-program.exe"))
         self.assertFalse(installed("C:/vega/no/such.exe"))
+
+    def test_a_program_named_alone_is_opened_by_its_full_path(self):
+        self.go(order(id="P-1", app="chrome"))
+        self.go(order(id="P-2", app="chrome"), where=lambda n: None)  # in no App Paths entry and no full-path folder of PATH
+        self.go(order(id="P-3", app="chrome"), where=lambda n: n)  # never handed back bare
+        self.go(order(id="P-4", app="zalo"), env={"PC_APP_ZALO": "zalo.exe"})  # .env may name one alone too
+        self.assertEqual(self.started, ["C:\\Apps\\chrome.exe", "C:\\Apps\\zalo.exe"])
+        self.assertEqual([r[1] for r in self.replies], [None, "not_installed", "not_installed", None])
+
+    def test_program_never_looks_in_the_current_folder(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows only (App Paths)")
+        from opener import program
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, tmp)
+        for d in ("here", "bin", "tools"):
+            os.makedirs(os.path.join(tmp, d))
+            open(os.path.join(tmp, d, "vega-tool.exe"), "wb").close()
+        old = os.getcwd()
+        os.chdir(os.path.join(tmp, "here"))
+        self.addCleanup(os.chdir, old)
+        self.assertIsNone(program("vega-tool.exe", env={"PATH": ".;bin;;" + os.path.join("here")}))  # only folders given relative
+        tools = os.path.join(tmp, "tools")
+        self.assertEqual(program("vega-tool.exe", env={"PATH": '.;"' + tools + '"'}), os.path.join(tools, "vega-tool.exe"))
+        found = [program(n) for n in ("chrome.exe", "msedge.exe", "wt.exe", "winword.exe", "excel.exe", "firefox.exe")]
+        self.assertTrue(any(found), found)  # this PC has Edge at least, through App Paths
+        self.assertTrue(all(os.path.isabs(p) and os.path.isfile(p) for p in found if p), found)
 
     def menus(self):
         """Two fake Start Menu folders (user, ProgramData) with empty .lnk files: nothing is ever started from them."""
@@ -339,6 +367,21 @@ class OpenerTest(unittest.TestCase):
         self.assertEqual((store_apps(broken), len(calls)), ([], 1))
         self.assertIsNone(STORE_CACHE["at"])
 
+        gate.clear()
+        calls.clear()
+        reset_store()
+        warm = threading.Thread(target=opener.warm_store, args=(slow,))  # the fetch at connect, slow (30 s allowed)
+        warm.start()
+        while not calls:
+            time.sleep(0.01)
+        t = time.monotonic()
+        self.assertEqual(store_apps(broken, wait=0.2), [])  # an order waits for it a little, never runs a second one
+        self.assertLess(time.monotonic() - t, 1)
+        self.assertEqual(len(calls), 1)
+        gate.set()
+        warm.join(5)
+        self.assertEqual((store_apps(broken), len(calls)), (paint, 1))
+
     def test_windows_programs_are_run_by_their_full_path(self):
         import ntpath
         import subprocess
@@ -367,7 +410,7 @@ class OpenerTest(unittest.TestCase):
         from opener import APP_ID, store_apps
         self.addCleanup(reset_store)
         reset_store()
-        apps = store_apps(lambda cmd, **k: __import__("subprocess").run(cmd, **{**k, "timeout": 15}))  # a cold PowerShell may take longer here
+        apps = store_apps(lambda cmd, **k: __import__("subprocess").run(cmd, **{**k, "timeout": 60}))  # a cold PowerShell took 8-15 s here
         self.assertTrue(apps and all(APP_ID.fullmatch(a) for _, a in apps), apps)
         self.assertTrue(pick("notepad", apps) or pick("calculator", apps), apps)  # nothing is opened
 
