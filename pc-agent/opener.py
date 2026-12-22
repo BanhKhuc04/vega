@@ -14,7 +14,10 @@ import os
 import re
 import shutil
 import struct
+import subprocess
 import sys
+import threading
+import time
 import unicodedata
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
@@ -143,6 +146,37 @@ def alive(lnk):
     return target is None or os.path.exists(target)
 
 
+# a packaged (Store) app's ID: Name_PublisherHash!App, e.g. Microsoft.WindowsNotepad_8wekyb3d8bbwe!App; never a path
+APP_ID = re.compile(r"[A-Za-z0-9.-]{1,100}_[a-z0-9]{13}![A-Za-z0-9._-]{1,100}", re.ASCII)
+STORE_PS = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | % { $_.Name + [char]9 + $_.AppID }"
+STORE_CACHE = {"at": None, "apps": []}
+STORE_LOCK = threading.Lock()
+
+
+def store_apps(run=subprocess.run, ttl=600):
+    """(name, AppID) of the Store apps of the Start menu (Windows 11's Notepad, Calculator, Photos have no .lnk), from
+    Get-StartApps (~2 s, so kept 10 minutes; a failure is not kept). Only packaged-app IDs: never a path or a command."""
+    with STORE_LOCK:
+        c = STORE_CACHE
+        if c["at"] is not None and time.monotonic() - c["at"] < ttl:
+            return c["apps"]
+        try:
+            out = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", STORE_PS], capture_output=True, timeout=4, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+        apps = [(n.strip(), a.strip()) for n, _, a in (line.partition("\t") for line in (out or b"").decode("utf-8", "replace").splitlines()) if APP_ID.fullmatch(a.strip())]
+        if apps:
+            c.update(at=time.monotonic(), apps=apps)
+        return apps
+
+
+def open_store(app_id, spawn=subprocess.Popen, env=os.environ):
+    """Explorer opens the Store app as the Start menu would; an argument list, no shell, and an ID of the strict form only."""
+    if not APP_ID.fullmatch(app_id):
+        raise ValueError("not a Store app ID")
+    spawn([os.path.join(env.get("SystemRoot", r"C:\Windows"), "explorer.exe"), "shell:AppsFolder\\" + app_id], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
 def safe_url(url):
     """https, a host with a dot, no user or password, no spaces or control characters, at most 500 characters."""
     if not isinstance(url, str) or len(url) > 500 or any(c.isspace() or ord(c) < 32 for c in url):
@@ -220,7 +254,7 @@ def press(key):
         ctypes.windll.user32.keybd_event(vk, 0, 2, 0)  # KEYEVENTF_KEYUP
 
 
-def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None, menus=None):
+def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None, menus=None, store=None, launch=None):
     """Runs the order if it passes every check; returns (kind, value) run, or None. On Windows, an order with an `id` is
     answered with reply(id, error): error None (opened) or not_installed / failed / stale / invalid. Never a retained one,
     and never off Windows: the Pi 3's agent sees the same orders and must not answer for the PC."""
@@ -240,10 +274,13 @@ def handle(payload, retained, log, start=None, key=None, platform=sys.platform, 
         return None
     log(f"[open] {kind} {value}")
     target = (env.get(f"PC_APP_{value.upper()}") or APPS[value]) if kind == "app" else value
+    app_id = None
     if kind == "start":
         target = shortcut(value, start_menus(env) if menus is None else menus)
-        if not target:
-            log(f"[open] no Start Menu shortcut named '{value}'")
+        if not target:  # no .lnk: a Store app, by the same rule
+            app_id = pick(value, [(n, a) for n, a in (store or store_apps)() if APP_ID.fullmatch(a) and not skipped(n)])
+        if not target and not app_id:
+            log(f"[open] no Start Menu shortcut or Store app named '{value}'")
             answer("not_installed")
             return None
     if kind == "app" and not (found or installed)(target):
@@ -253,6 +290,8 @@ def handle(payload, retained, log, start=None, key=None, platform=sys.platform, 
     try:
         if kind == "key":
             (key or press)(value)
+        elif app_id:
+            (launch or open_store)(app_id)
         else:
             (start or os.startfile)(target)
     except OSError as e:

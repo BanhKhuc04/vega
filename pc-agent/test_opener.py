@@ -10,7 +10,7 @@ import unicodedata
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from opener import APPS, KEYS, handle, installed, lnk_target, order_of, shortcut, start_menus
+from opener import APPS, KEYS, handle, installed, lnk_target, order_of, pick, shortcut, start_menus
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = datetime(2026, 12, 7, 9, 30, tzinfo=timezone.utc)
@@ -40,10 +40,11 @@ def order(age_s=0, **what):
 
 class OpenerTest(unittest.TestCase):
     def setUp(self):
-        self.started, self.pressed, self.logs, self.replies = [], [], [], []
+        self.started, self.pressed, self.logs, self.replies, self.launched = [], [], [], [], []
 
-    def go(self, payload, retained=False, platform="win32", env=None, found=lambda _: True, start=None, menus=()):
-        return handle(payload, retained, self.logs.append, start=start or self.started.append, key=self.pressed.append, platform=platform, env=env or {}, reply=lambda *r: self.replies.append(r), found=found, menus=menus)
+    def go(self, payload, retained=False, platform="win32", env=None, found=lambda _: True, start=None, menus=(), store=()):
+        return handle(payload, retained, self.logs.append, start=start or self.started.append, key=self.pressed.append, platform=platform, env=env or {}, reply=lambda *r: self.replies.append(r), found=found, menus=menus,
+                      store=lambda: list(store), launch=self.launched.append)
 
     def test_an_app_a_page_and_a_key_run(self):
         self.assertEqual(self.go(order(app="spotify")), ("app", "spotify"))
@@ -217,6 +218,69 @@ class OpenerTest(unittest.TestCase):
             self.assertEqual(self.go(order(start="Zalo & calc"), menus=m), None)
             self.assertEqual(self.go(order(start="Zalo"), menus=m), ("start", "Zalo"))
         self.assertEqual(self.started, [os.path.join(m[0], "Zalo.lnk")])  # the shortcut file itself, handed to Windows as a double-click would
+
+    def test_a_store_app_with_no_shortcut_opens_by_its_app_id(self):
+        store = [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"), ("Calculator", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"),
+                 ("Paint", "Microsoft.Paint_8wekyb3d8bbwe!App"), ("Paint 3D", "Microsoft.MSPaint_8wekyb3d8bbwe!Microsoft.MSPaint"),
+                 ("Zalo", "Zalo.Store_1234567890abc!App"), ("Uninstall Foo", "Foo.App_1234567890abc!App"),
+                 ("Evil", "C:\\Windows\\System32\\cmd.exe"), ("Evil2", "x_1234567890abc!App & calc"), ("Office", "Microsoft.Office.WINWORD.EXE.15")]
+        m = self.menus()
+        self.go(order(id="T-1", start="Zalo"), menus=m, store=store)  # a shortcut wins over a Store app
+        self.go(order(id="T-2", start="notepad"), menus=m, store=store)
+        self.go(order(id="T-3", start="calc"), menus=m, store=store)  # a prefix only one name has
+        self.go(order(id="T-4", start="pai"), menus=m, store=store)  # Paint and Paint 3D: an exact name, else none
+        self.go(order(id="T-5", start="paint"), menus=m, store=store)
+        for i, none in enumerate(("uninstall foo", "evil", "evil2", "office", "no")):  # never an uninstaller or a path or a command
+            self.go(order(id=f"T-{6 + i}", start=none), menus=m, store=store)
+        self.assertEqual(self.started, [os.path.join(m[0], "Zalo.lnk")])
+        self.assertEqual(self.launched, ["Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "Microsoft.Paint_8wekyb3d8bbwe!App"])
+        self.assertEqual([r[1] for r in self.replies], [None, None, None, "not_installed", None] + ["not_installed"] * 5)
+
+    def test_store_apps_reads_get_startapps_without_a_window_and_keeps_only_app_ids(self):
+        import subprocess
+        from opener import STORE_CACHE, open_store, store_apps
+        self.addCleanup(STORE_CACHE.update, at=None, apps=[])
+        calls = []
+        out = "Notepad\tMicrosoft.WindowsNotepad_8wekyb3d8bbwe!App\r\n7-Zip\t{6D809377-6AF0-444B-8957-A3773F02200E}\\7-Zip\\7zFM.exe\r\nbroken line\r\nTừ điển\tVi.Dict_abcdefghijklm!App\r\n\tA.B_abcdefghijklm!App & calc\r\n"
+
+        def run(cmd, **k):
+            calls.append((cmd, k))
+            return subprocess.CompletedProcess(cmd, 0, out.encode("utf-8"), b"")
+
+        STORE_CACHE.update(at=None, apps=[])
+        self.assertEqual(store_apps(run), [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"), ("Từ điển", "Vi.Dict_abcdefghijklm!App")])
+        self.assertEqual(store_apps(run), store_apps(run))
+        self.assertEqual(len(calls), 1)  # kept, not asked again
+        cmd, k = calls[0]
+        self.assertEqual(cmd[0], "powershell")
+        self.assertNotIn("shell", k)
+        self.assertEqual((k["timeout"], k["creationflags"]), (4, getattr(subprocess, "CREATE_NO_WINDOW", 0)))
+
+        def slow(cmd, **k):
+            raise subprocess.TimeoutExpired(cmd, 4)
+
+        STORE_CACHE.update(at=None, apps=[])
+        self.assertEqual(store_apps(slow), [])
+        self.assertEqual(store_apps(lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError())), [])
+        self.assertIsNone(STORE_CACHE["at"])  # a failure is not kept
+
+        spawned = []
+        open_store("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", spawn=lambda a, **k: spawned.append((a, k)), env={"SystemRoot": "C:\\Windows"})
+        self.assertEqual(spawned, [([os.path.join("C:\\Windows", "explorer.exe"), "shell:AppsFolder\\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"],
+                                    {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)})])
+        for bad in ("C:\\x.exe", "a_1234567890abc!App & calc", "a_1234567890abc!App\n", ""):
+            self.assertRaises(ValueError, open_store, bad, spawn=spawned.append)
+        self.assertEqual(len(spawned), 1)
+
+    def test_store_apps_of_this_machine(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows only")
+        from opener import APP_ID, STORE_CACHE, store_apps
+        self.addCleanup(STORE_CACHE.update, at=None, apps=[])
+        STORE_CACHE.update(at=None, apps=[])
+        apps = store_apps(lambda cmd, **k: __import__("subprocess").run(cmd, **{**k, "timeout": 15}))  # a cold PowerShell may take longer here
+        self.assertTrue(apps and all(APP_ID.fullmatch(a) for _, a in apps), apps)
+        self.assertTrue(pick("notepad", apps) or pick("calculator", apps), apps)  # nothing is opened
 
     def test_start_menus_of_this_machine(self):
         if sys.platform != "win32":
