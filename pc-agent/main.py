@@ -118,7 +118,8 @@ class Bus:
         if msg.topic == power.TOPIC:
             return power.handle(msg.payload, msg.retain, log)
         if msg.topic == opener.TOPIC:
-            return opener.handle(msg.payload, msg.retain, log, reply=self.open_result)
+            # off paho's thread too: Windows may take its time to open a program, and MQTT must keep flowing meanwhile
+            return threading.Thread(target=opener.handle, args=(msg.payload, msg.retain, log), kwargs={"reply": self.open_result}, daemon=True).start()
         if msg.topic == query.TOPIC:
             # off paho's network thread: disk health and OCR take seconds, and MQTT must keep flowing meanwhile
             return threading.Thread(target=query.handle, args=(msg.payload, msg.retain, log, self.query_result), daemon=True).start()

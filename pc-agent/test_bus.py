@@ -70,6 +70,22 @@ class BusTest(unittest.TestCase):
         self.assertIsNone(bus.ask("phòng mấy độ", timeout=0.05))  # sent, no answer in time: the finding 100 line
 
 
+    def test_an_open_order_never_holds_the_mqtt_thread(self):
+        import time
+        from unittest import mock
+
+        import opener
+
+        bus = main.Bus.__new__(main.Bus)
+        bus.c, gate, done = SimpleNamespace(publish=lambda *a, **k: None), threading.Event(), threading.Event()
+        slow = lambda *a, **k: gate.wait(5) and done.set()  # noqa: E731
+        with mock.patch.object(opener, "handle", slow):
+            start = time.monotonic()
+            bus.on_message(None, None, SimpleNamespace(topic=opener.TOPIC, payload=b"{}", retain=False))
+            self.assertLess(time.monotonic() - start, 0.1)
+            gate.set()
+            self.assertTrue(done.wait(2))
+
     def test_a_slow_question_never_holds_the_mqtt_thread(self):
         import json
         import sys

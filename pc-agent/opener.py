@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import sys
 import unicodedata
 from datetime import datetime, timezone
@@ -62,19 +63,60 @@ def start_menus(env=os.environ):
     return [os.path.join(env[k], "Microsoft", "Windows", "Start Menu", "Programs") for k in ("APPDATA", "PROGRAMDATA") if env.get(k)]
 
 
+def lnk_target(path):
+    """The local file a .lnk points to, from its LinkInfo (MS-SHLLINK 2.3), or None when it has none (a Store app, an
+    advertised Office shortcut, a network path) or cannot be read. Only read, never followed or run."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read(1 << 16)
+        size, flags = struct.unpack_from("<I", data, 0)[0], struct.unpack_from("<I", data, 0x14)[0]
+        if size != 0x4C or not flags & 0x2:  # HasLinkInfo
+            return None
+        at = 0x4C + (2 + struct.unpack_from("<H", data, 0x4C)[0] if flags & 0x1 else 0)  # skip the LinkTargetIDList
+        hsize, info, _vol, base, _net, suffix = struct.unpack_from("<6I", data, at + 4)
+        if not info & 0x1:  # VolumeIDAndLocalBasePath
+            return None
+        if hsize >= 0x24:
+            ubase, usuffix = struct.unpack_from("<2I", data, at + 0x1C)
+            return wide(data, at + ubase) + wide(data, at + usuffix)
+        code = "mbcs" if sys.platform == "win32" else "latin-1"
+        return narrow(data, at + base).decode(code, "replace") + narrow(data, at + suffix).decode(code, "replace")
+    except (OSError, struct.error, IndexError, UnicodeDecodeError):
+        return None
+
+
+def narrow(data, at):
+    return data[at:data.index(b"\0", at)]
+
+
+def wide(data, at):
+    end = at
+    while data[end:end + 2] != b"\0\0":
+        end += 2
+        if end >= len(data):
+            raise IndexError("no end")
+    return data[at:end].decode("utf-16-le")
+
+
 def shortcut(name, menus):
     """The Start Menu .lnk named `name` (case and accents ignored), else the shortest whose name starts with it; None if
-    none. Uninstallers are never picked."""
+    none. Uninstallers are never picked, nor a shortcut whose program is gone (Windows would show a "Problem with
+    Shortcut" box): among two of one name, the one that still works wins."""
     want, found = plain(name), []
     if not want:
         return None
-    for menu in menus:
+    for i, menu in enumerate(menus):
         for root, _dirs, files in os.walk(menu):
             for f in files:
                 n = plain(f[:-4])
                 if f.lower().endswith(".lnk") and n.startswith(want) and not any(w in n for w in UNINSTALL):
-                    found.append((n != want, len(n), n, os.path.join(root, f)))
-    return min(found)[3] if found else None
+                    path = os.path.join(root, f)
+                    found.append((n != want, len(n), i, path.count(os.sep), path))
+    for *_, path in sorted(found):
+        target = lnk_target(path)
+        if target is None or os.path.exists(target):
+            return path
+    return None
 
 
 def safe_url(url):

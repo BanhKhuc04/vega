@@ -3,15 +3,34 @@
 import json
 import os
 import re
+import struct
 import sys
 import tempfile
+import unicodedata
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from opener import APPS, KEYS, handle, installed, order_of, shortcut, start_menus
+from opener import APPS, KEYS, handle, installed, lnk_target, order_of, shortcut, start_menus
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = datetime(2026, 12, 7, 9, 30, tzinfo=timezone.utc)
+
+
+def lnk(target, unicode=True, idlist=True):
+    """A minimal .lnk (MS-SHLLINK) whose LinkInfo points to `target`: what the parser reads, nothing more."""
+    flags = 0x2 | (0x1 if idlist else 0) | 0x80  # HasLinkInfo, HasLinkTargetIDList, IsUnicode
+    out = struct.pack("<I", 0x4C) + b"\0" * 16 + struct.pack("<I", flags) + b"\0" * (0x4C - 24)
+    if idlist:
+        out += struct.pack("<H", 4) + b"\xAB\xCD\0\0"
+    vol = struct.pack("<IIII", 0x11, 3, 1234, 0x10) + b"\0"
+    hsize = 0x24 if unicode else 0x1C
+    ansi = (b"" if unicode else target.encode("ascii")) + b"\0"
+    base = hsize + len(vol)
+    tail = ansi + b"\0" + ((target.encode("utf-16-le") + b"\0\0" + b"\0\0") if unicode else b"")
+    offsets = [hsize, base, 0, base + len(ansi)] + ([base + len(ansi) + 1, base + len(ansi) + 1 + len(target) * 2 + 2] if unicode else [])
+    head = struct.pack("<" + "I" * (3 + len(offsets)), 0, hsize, 0x1, *offsets)
+    info = head + vol + tail
+    return out + struct.pack("<I", len(info)) + info[4:]
 
 
 def order(age_s=0, **what):
@@ -119,7 +138,8 @@ class OpenerTest(unittest.TestCase):
         self.assertEqual(name("ZALÔ"), "Zalo.lnk")  # case and accents
         self.assertEqual(name("word"), "Word.lnk")  # exact beats the prefix of "Wordpad Classic"
         self.assertEqual(name("wordp"), "Wordpad Classic.lnk")
-        self.assertEqual(name("visual studio"), "Visual Studio 2022.lnk")  # the shortest of the prefixes
+        self.assertEqual(name("visual studio"), "Visual Studio Code.lnk")  # the shortest prefix; a tie goes to the user's own folder
+        self.assertEqual(name("visual studio 2"), "Visual Studio 2022.lnk")
         self.assertEqual(name("tieng viet dep"), "Tiếng Việt Đẹp.lnk")
         for none in ("steam", "uninstall", "go bo", "gỡ bỏ zalo", "cmd", "cmd.exe", "chrome", " ", "."):  # only .lnk, never an uninstaller
             self.assertEqual(name(none), "", none)
@@ -139,6 +159,47 @@ class OpenerTest(unittest.TestCase):
         self.assertEqual(self.started, [os.path.join(m[0], "Zalo.lnk")])
         self.assertEqual([r[1] for r in self.replies], [None, "not_installed", "not_installed", "invalid", "invalid", "invalid", "invalid", "invalid", "invalid", "stale"])
 
+    def test_a_shortcut_to_a_program_that_is_gone_is_never_opened(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, tmp)
+        alive = os.path.join(tmp, "app.exe")
+        open(alive, "wb").close()
+        menus = [os.path.join(tmp, "user"), os.path.join(tmp, "common")]
+        for d in menus:
+            os.makedirs(os.path.join(d, "Old"))
+        put = lambda rel, data: open(os.path.join(tmp, rel), "wb").write(data)  # noqa: E731
+        put("user/Old/Zalo.lnk", lnk(os.path.join(tmp, "gone", "Zalo.exe")))  # the user's copy points nowhere
+        put("common/Zalo.lnk", lnk(alive, unicode=False, idlist=False))
+        put("common/Anki.lnk", lnk(os.path.join(tmp, "gone.exe")))
+        nfd = unicodedata.normalize("NFD", "Từ Điển Việt.lnk")  # a name as some installers write it, accents apart
+        put(os.path.join("common", nfd), lnk(alive))
+        put("common/Store App.lnk", struct.pack("<I", 0x4C) + b"\0" * 72)  # no LinkInfo: cannot tell, kept
+
+        self.assertEqual(lnk_target(os.path.join(tmp, "common", "Zalo.lnk")), alive)
+        self.assertEqual(lnk_target(os.path.join(tmp, "user", "Old", "Zalo.lnk")), os.path.join(tmp, "gone", "Zalo.exe"))
+        self.assertIsNone(lnk_target(os.path.join(tmp, "common", "Store App.lnk")))
+        self.assertIsNone(lnk_target(os.path.join(tmp, "nothing.lnk")))
+        self.assertEqual(shortcut("zalo", menus), os.path.join(tmp, "common", "Zalo.lnk"))  # two of one name: the one that works
+        self.assertIsNone(shortcut("anki", menus))
+        self.assertEqual(shortcut("tu dien viet", menus), os.path.join(tmp, "common", nfd))
+        self.assertEqual(shortcut("TỪ ĐIỂN", menus), os.path.join(tmp, "common", nfd))
+        self.assertEqual(shortcut("store app", menus), os.path.join(tmp, "common", "Store App.lnk"))
+        self.go(order(id="S-1", start="Anki"), menus=menus)
+        self.assertEqual((self.started, self.replies), ([], [("S-1", "not_installed")]))
+
+    def test_start_never_goes_through_a_command_shell(self):
+        import subprocess
+        from unittest import mock
+
+        def no_shell(*a, **k):
+            raise AssertionError("a process was started for a start order")
+
+        m = self.menus()
+        with mock.patch.object(subprocess, "Popen", no_shell), mock.patch.object(subprocess, "run", no_shell), mock.patch.object(os, "system", no_shell):
+            self.assertEqual(self.go(order(start="Zalo & calc"), menus=m), None)
+            self.assertEqual(self.go(order(start="Zalo"), menus=m), ("start", "Zalo"))
+        self.assertEqual(self.started, [os.path.join(m[0], "Zalo.lnk")])  # the shortcut file itself, handed to Windows as a double-click would
+
     def test_start_menus_of_this_machine(self):
         if sys.platform != "win32":
             self.skipTest("Windows only")
@@ -146,6 +207,8 @@ class OpenerTest(unittest.TestCase):
         self.assertEqual(len(menus), 2)
         self.assertTrue(all(os.path.isdir(d) for d in menus), menus)
         self.assertIsNone(shortcut("vega no such program", menus))
+        targets = [lnk_target(os.path.join(r, f)) for d in menus for r, _, fs in os.walk(d) for f in fs if f.lower().endswith(".lnk")]
+        self.assertTrue(any(t and os.path.isabs(t) and os.path.exists(t) for t in targets))  # the parser reads real shortcuts
 
     def test_the_clock_both_ways(self):
         ts = lambda s: (NOW + timedelta(seconds=s)).isoformat()  # noqa: E731
