@@ -56,3 +56,16 @@ chối nếu model vẫn gọi (S5), vì tìm web mang chữ ra khỏi nhà.
 Còn lại:
 
 - `system` không có nhiệt độ CPU (contract không có trường đó): "máy có nóng không" được trả lời bằng tải CPU/RAM.
+
+## Triển khai
+
+Chủ nhà làm, theo thứ tự (không tự merge):
+
+1. Merge `feat/mini-touch` vào `main`.
+2. Merge nhánh Pi 4 (`claude/pc-control-pi4-71978b`: contract v23, bộ não, ACL, sim, tài liệu).
+3. Merge nhánh PC (`claude/pc-control-agent-9c0972`: `pc-agent/`).
+4. Trên Pi 4: `cd ~/vega && git pull && sudo infra/pi/setup.sh` (dựng lại bộ não, khởi động lại mosquitto với ACL mới). Muốn
+   AI cloud tóm tắt màn hình khi AI trên PC tắt: thêm `PC_SCREEN_CLOUD=1` vào `brain.env` (mặc định tắt).
+5. Trên PC: `git pull`, cài lại `pip install -r pc-agent/requirements.txt` (thêm các gói `winrt-*` cho OCR), cài gói OCR tiếng
+   Việt của Windows (`Language.OCR~~~vi-VN~0.0.1.0`, README của pc-agent), rồi khởi động lại task "VEGAS pc-agent".
+6. Thử các dòng 0040 trong `docs/acceptance.md`, đánh `[x]` khi đạt.
