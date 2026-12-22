@@ -19,7 +19,8 @@ CLOSE_TOPIC = "vega/system/pc_close"
 CLOSE_RESULT = "vega/system/pc_close/result"
 VOLUME_TOPIC = "vega/system/pc_volume"
 VOLUME_RESULT = "vega/system/pc_volume/result"
-LIMIT_S = 4.0
+LIMIT_S = 4.0  # the brain waits 5 s for pc_close/result
+VOLUME_LIMIT_S = 2.5  # and 3 s for pc_volume/result: a hung Core Audio answers failed before it gives up
 RUNNING = threading.BoundedSemaphore(4)  # orders of their own, never refused because questions (space: 5 s) are running
 # Windows' own programs (the stem of the exe, lower case): their windows are never closed, whatever name they go by
 SYSTEM = {"explorer", "dwm", "winlogon", "csrss", "lsass", "services", "svchost", "smss", "wininit", "fontdrvhost", "sihost",
@@ -210,4 +211,4 @@ def volume(level=None, mute=None):
 
 
 def handle_volume(payload, retained, log, reply, platform=None, set_volume=None):
-    return run(payload, retained, log, reply, VOLUME_FIELDS, lambda f, v: (set_volume or volume)(**{f: int(v) if f == "level" else v}), "volume", platform)
+    return run(payload, retained, log, reply, VOLUME_FIELDS, lambda f, v: (set_volume or volume)(**{f: int(v) if f == "level" else v}), "volume", platform, VOLUME_LIMIT_S)

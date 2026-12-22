@@ -67,6 +67,8 @@ class HandleTest(unittest.TestCase):
         t = time.monotonic()
         control.run(order(id="C-1", app="Notepad"), False, self.logs.append, lambda *r: self.replies.append(r), control.CLOSE_FIELDS,
                     lambda f, v: time.sleep(2), "close", platform="win32", limit=0.2)
+        self.assertLess(control.LIMIT_S, 5)  # answered before the brain stops waiting (5 s close, 3 s volume)
+        self.assertLess(control.VOLUME_LIMIT_S, 3)
         self.assertLess(time.monotonic() - t, 1)
         self.assertEqual(self.replies, [("C-1", "failed")])
 

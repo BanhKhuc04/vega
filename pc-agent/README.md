@@ -80,7 +80,7 @@ chương trình hệ thống (explorer, dwm, winlogon, csrss, lsass, services, s
 Không có cửa sổ nào khớp: `not_running`; app chạy quyền quản trị (Windows không cho gửi tin) hay quá 4 giây: `failed`. Trả lời
 trên `vega/system/pc_close/result`. `vega/system/pc_volume` `{"v","ts","id","level":0–100}` hoặc `{"v","ts","id","mute":bool}`
 đặt âm lượng master của loa mặc định qua Windows Core Audio (ctypes, không cần thư viện mới); trả lời trên
-`vega/system/pc_volume/result` (`failed`, `stale`, `invalid`). Cả hai bỏ lệnh retained, cũ hơn 30 giây, sai dạng, và chỉ agent trên
+`vega/system/pc_volume/result` (`failed` nếu quá 2,5 giây, vì bộ não chỉ chờ 3 giây; `stale`, `invalid`). Cả hai bỏ lệnh retained, cũ hơn 30 giây, sai dạng, và chỉ agent trên
 Windows trả lời. ACL: `topic read vega/system/pc_close`, `topic write vega/system/pc_close/result`, `topic read
 vega/system/pc_volume`, `topic write vega/system/pc_volume/result`.
 
