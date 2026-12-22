@@ -81,7 +81,7 @@ def lnk_target(path):
             return wide(data, at + ubase) + wide(data, at + usuffix)
         code = "mbcs" if sys.platform == "win32" else "latin-1"
         return narrow(data, at + base).decode(code, "replace") + narrow(data, at + suffix).decode(code, "replace")
-    except (OSError, struct.error, IndexError, UnicodeDecodeError):
+    except (OSError, struct.error, IndexError, ValueError):  # ValueError: a path with no end (a damaged file)
         return None
 
 

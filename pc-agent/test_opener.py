@@ -179,6 +179,13 @@ class OpenerTest(unittest.TestCase):
         self.assertEqual(lnk_target(os.path.join(tmp, "user", "Old", "Zalo.lnk")), os.path.join(tmp, "gone", "Zalo.exe"))
         self.assertIsNone(lnk_target(os.path.join(tmp, "common", "Store App.lnk")))
         self.assertIsNone(lnk_target(os.path.join(tmp, "nothing.lnk")))
+        whole = lnk(alive, unicode=False, idlist=False)
+        for cut in range(0, len(whole), 3):  # a half-written shortcut never raises: it is just "cannot tell"
+            put("common/Broken.lnk", whole[:cut])
+            self.assertIn(lnk_target(os.path.join(tmp, "common", "Broken.lnk")), (None, alive))
+        put("common/Broken.lnk", whole.rstrip(b"\0"))  # the ANSI path without its NUL
+        self.assertIsNone(lnk_target(os.path.join(tmp, "common", "Broken.lnk")))
+        os.remove(os.path.join(tmp, "common", "Broken.lnk"))
         self.assertEqual(shortcut("zalo", menus), os.path.join(tmp, "common", "Zalo.lnk"))  # two of one name: the one that works
         self.assertIsNone(shortcut("anki", menus))
         self.assertEqual(shortcut("tu dien viet", menus), os.path.join(tmp, "common", nfd))
