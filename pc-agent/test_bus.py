@@ -39,6 +39,7 @@ class BusTest(unittest.TestCase):
             bus.on_connect(client, None, None, SimpleNamespace(is_failure=False), None)
             self.assertTrue(bus.connected.is_set())
             self.assertEqual(len(subs), 1)
+            self.assertIn((main.query.TOPIC, 1), subs[0])  # questions at QoS 1, as the brain sends them
             bus.on_disconnect(client, None, None, None, None)
             self.assertFalse(bus.connected.is_set())  # a lost link is not connected either
         finally:
