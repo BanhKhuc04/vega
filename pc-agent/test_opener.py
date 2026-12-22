@@ -172,8 +172,12 @@ class OpenerTest(unittest.TestCase):
         self.go(order(id="S-8", start="Zalo", app="zalo"), menus=m)
         self.go(order(id="S-9", start="Zalo\n"), menus=m)
         self.go(order(id="S-10", start="Zalo", age_s=31), menus=m)
+        self.go(order(id="S-11", start="Z"), menus=m)  # the contract's {2,60}: one letter is not a name
+        self.go(order(id="S-12", start="Zé"), menus=m)
+        self.go(order(id="S-13", start="x" * 60), menus=m)
         self.assertEqual(self.started, [os.path.join(m[0], "Zalo.lnk")])
-        self.assertEqual([r[1] for r in self.replies], [None, "not_installed", "not_installed", "invalid", "invalid", "invalid", "invalid", "invalid", "invalid", "stale"])
+        self.assertEqual([r[1] for r in self.replies], [None, "not_installed", "not_installed", "invalid", "invalid", "invalid", "invalid", "invalid", "invalid", "stale",
+                                                       "invalid", "not_installed", "not_installed"])
 
     def test_a_shortcut_to_a_program_that_is_gone_is_never_opened(self):
         tmp = tempfile.mkdtemp()

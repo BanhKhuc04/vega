@@ -50,7 +50,7 @@ agent trên Windows trả lời; câu hỏi không có `id` hợp lệ thì khô
 cửa sổ lớn hơn 4096 px được thu nhỏ trước khi OCR. Đo trên PC này: `window` và `apps` dưới 20 ms, `screen` 0,1–0,4 giây, `system`
 0,5 giây (đo CPU trong 0,5 giây), `disks` dưới 20 ms (1,5 giây cho câu đầu tiên ngay khi agent vừa khởi động).
 
-**Mở phần mềm bất kỳ (v23):** `vega/system/pc_open` nhận thêm `{"start": "<tên>"}` (chữ, số, cách, `._+&'-`, tối đa 60). Agent chỉ
+**Mở phần mềm bất kỳ (v23):** `vega/system/pc_open` nhận thêm `{"start": "<tên>"}` (chữ, số, cách, `._+&'-`, từ 2 tới 60 ký tự). Agent chỉ
 tìm tên đó trong các shortcut `.lnk` của Start Menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs` và
 `%ProgramData%\...\Programs`), không phân biệt hoa thường và dấu: khớp đúng cả tên trước; không có thì, với tên từ 3 chữ trở lên,
 lấy tên bắt đầu bằng nó nếu chỉ đúng một tên như vậy (`vis` → Visual Studio Code; `power` khi có cả PowerPoint và PowerShell → không

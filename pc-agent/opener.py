@@ -63,8 +63,8 @@ KEYS = {"play_pause": (0xB3, 1), "next": (0xB0, 1), "prev": (0xB1, 1), "vol_up":
 
 
 def start_name(name):
-    """The contract's ^[\\p{L}\\p{N} ._+&'-]{1,60}$ (code points, as a /u regex counts them)."""
-    return isinstance(name, str) and 1 <= len(name) <= 60 and all(unicodedata.category(c)[0] in "LN" or c in " ._+&'-" for c in name)
+    """The contract's START_NAME ^[\\p{L}\\p{N} ._+&'-]{2,60}$ (code points, as a /u regex counts them)."""
+    return isinstance(name, str) and 2 <= len(name) <= 60 and all(unicodedata.category(c)[0] in "LN" or c in " ._+&'-" for c in name)
 
 
 def plain(s):
