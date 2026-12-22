@@ -26,6 +26,7 @@ export function recordingBus() {
   const power: string[] = [];
   const opened: Record<string, string>[] = [];
   const openIds: string[] = [];
+  const queries: string[] = [];
   const bus: Bus = {
     scene(s) {
       const r = parseScene({ v: 1, ...s });
@@ -46,9 +47,10 @@ export function recordingBus() {
     ear: (events) => ear.push(events),
     pcPower: (action) => power.push(action),
     pcOpen: (what, id) => (opened.push(what), id && openIds.push(id)),
+    pcQuery: (what) => queries.push(what),
   };
   const thinks = () => scenes.filter((s): s is Extract<SceneMessage, { scene: 'think' }> => s.scene === 'think');
-  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds };
+  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries };
 }
 
 export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps> } = {}) {
@@ -70,7 +72,15 @@ export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; c
     const r = pc.reply(what);
     if (r && id) queueMicrotask(() => agent.pcOpenResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id, ...r })));
   };
-  return { agent, registry, config, llm, store, pc, ...rec };
+  /** What pc-agent answers to a question (brief 0040): the payload's fields after {v, ts, id}; null = no answer. */
+  const pcq: { reply: (what: string) => Record<string, unknown> | null } = { reply: () => null };
+  const pcQuery = rec.bus.pcQuery;
+  rec.bus.pcQuery = (what, id) => {
+    pcQuery(what, id);
+    const r = pcq.reply(what);
+    if (r) queueMicrotask(() => agent.pcQueryResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id, ...r })));
+  };
+  return { agent, registry, config, llm, store, pc, pcq, ...rec };
 }
 
 /** A model that calls the given tools, one list per turn, then answers "done"; it keeps every request it got. */

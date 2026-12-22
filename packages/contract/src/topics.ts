@@ -29,6 +29,10 @@ export const SYSTEM_PC_POWER = 'vega/system/pc_power';
 export const SYSTEM_PC_OPEN = 'vega/system/pc_open';
 /** v17, not retained: pc-agent's answer to a `pc_open` order (opened, or why not), matched by the order's `id`. */
 export const SYSTEM_PC_OPEN_RESULT = 'vega/system/pc_open/result';
+/** v23, not retained: ask pc-agent about the PC (disks, apps, the window in front, its text, load), from the brain. */
+export const SYSTEM_PC_QUERY = 'vega/system/pc_query';
+/** v23, not retained: pc-agent's answer to a `pc_query`, matched by the order's `id`. */
+export const SYSTEM_PC_QUERY_RESULT = 'vega/system/pc_query/result';
 /**
  * Brief 0034 (v19): restart one container of a fixed list, from the brain to infra/pi/ops.sh (not retained: a replay must never
  * run); its answer (not retained); and whether ops.sh is running (retained, the broker clears it with ops.sh's Last Will).

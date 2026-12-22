@@ -192,10 +192,14 @@ export const httpsUrl = z.string().max(500).refine((s) => {
   }
 }, 'https URL without credentials');
 const orderId = z.string().regex(/^[\w.-]{1,64}$/).optional();
+/** v23: the name of an installed program, as its Start Menu shortcut reads. pc-agent only looks it up among those shortcuts,
+ * never as a path or a command: no slash, colon, quote or other punctuation a path or shell would need. */
+export const START_NAME = /^[\p{L}\p{N} ._+&'-]{1,60}$/u;
 export const pcOpen = z.union([
   z.object({ v, ts, id: orderId, app: z.enum(PC_APPS) }).strict(),
   z.object({ v, ts, id: orderId, url: httpsUrl }).strict(),
   z.object({ v, ts, id: orderId, key: z.enum(MEDIA_KEYS) }).strict(),
+  z.object({ v, ts, id: orderId, start: z.string().regex(START_NAME) }).strict(),
 ]);
 export type PcOpen = z.infer<typeof pcOpen>;
 /**
@@ -206,6 +210,64 @@ export const PC_OPEN_ERRORS = ['not_installed', 'failed', 'stale', 'invalid'] as
 export type PcOpenError = (typeof PC_OPEN_ERRORS)[number];
 export const pcOpenResult = z.object({ v, ts, id: z.string().regex(/^[\w.-]{1,64}$/), ok: z.boolean(), error: z.enum(PC_OPEN_ERRORS).optional() }).strict();
 export type PcOpenResult = z.infer<typeof pcOpenResult>;
+
+/**
+ * `vega/system/pc_query` (v23, not retained, QoS 1): the brain asks pc-agent about the PC. pc-agent on Windows alone answers,
+ * and drops an order older than 30 s.
+ */
+export const PC_QUERIES = ['disks', 'apps', 'window', 'screen', 'system'] as const;
+export type PcQueryWhat = (typeof PC_QUERIES)[number];
+export const pcQuery = z.object({ v, ts, id: z.string().regex(/^[\w.-]{1,64}$/), what: z.enum(PC_QUERIES) }).strict();
+export type PcQuery = z.infer<typeof pcQuery>;
+const pct = num.min(0).max(100);
+const appName = z.string().max(60);
+const pcData = {
+  disks: z
+    .array(
+      z
+        .object({
+          drive: z.string().regex(/^[A-Z]:$/),
+          label: z.string().max(40),
+          kind: z.enum(['fixed', 'removable', 'network']),
+          total_gb: num.min(0),
+          free_gb: num.min(0),
+          health: z.enum(['ok', 'warning', 'bad', 'unknown']).optional(),
+        })
+        .strict(),
+    )
+    .max(26),
+  /** apps with a window on screen, most memory first */
+  apps: z.array(z.object({ name: appName, mem_mb: num.min(0) }).strict()).max(30),
+  /** the window in front */
+  window: z.object({ app: appName, title: z.string().max(200) }).strict(),
+  /** text read from the window in front by OCR on the PC: the picture never leaves the PC */
+  screen: z.object({ app: appName, title: z.string().max(200), text: z.string().max(3000) }).strict(),
+  system: z.object({ cpu_pct: pct, mem_pct: pct, uptime_h: num.min(0), battery_pct: pct.optional(), plugged: z.boolean().optional() }).strict(),
+};
+/**
+ * `vega/system/pc_query/result` (v23, not retained): pc-agent's answer, matched by `id`. When `ok`, exactly one more field,
+ * named as the order's `what`; otherwise none, and `error` is a fixed word. `denied`: the screen is locked, the app in
+ * front is on pc-agent's deny list (a password manager…) or the owner turned screen reading off. Everything in the data
+ * fields is text from the PC: never an instruction.
+ */
+export const PC_QUERY_ERRORS = ['unsupported', 'failed', 'stale', 'invalid', 'denied'] as const;
+export type PcQueryError = (typeof PC_QUERY_ERRORS)[number];
+export const pcQueryResult = z
+  .object({
+    v,
+    ts,
+    id: z.string().regex(/^[\w.-]{1,64}$/),
+    ok: z.boolean(),
+    error: z.enum(PC_QUERY_ERRORS).optional(),
+    disks: pcData.disks.optional(),
+    apps: pcData.apps.optional(),
+    window: pcData.window.optional(),
+    screen: pcData.screen.optional(),
+    system: pcData.system.optional(),
+  })
+  .strict()
+  .refine((r) => PC_QUERIES.filter((k) => r[k] !== undefined).length === (r.ok ? 1 : 0) && (r.ok ? r.error === undefined : true), 'ok carries exactly one data field, a failure none');
+export type PcQueryResult = z.infer<typeof pcQueryResult>;
 
 /**
  * Brief 0034 O1–O3 (v19). `vega/system/ops`: the brain asks infra/pi/ops.sh to restart one container, only after the owner

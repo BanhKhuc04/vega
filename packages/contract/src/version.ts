@@ -16,8 +16,9 @@
  * the admin page through infra/pi/ops.sh (brief 0034); v20 = `system/watch` gains `throttled`, `temp_c`, `mem_pct`: the
  * Pi 3's own health (brief 0035); v21 = the device `diag` topic: an ESP board's firmware, Wi-Fi signal and uptime
  * (brief 0036); v22 = a device `event`'s `finger` may be any sensor slot 0…65535, so an unlock by a finger VEGAS did
- * not enrol is kept, not dropped (finding 43).
+ * not enrol is kept, not dropped (finding 43); v23 = `system/pc_query` and `system/pc_query/result` (disks, apps, the
+ * window in front, its text read on the PC, load) and `pc_open.start`: any installed program by its Start Menu name.
  */
-export const CONTRACT_VERSION = 22;
+export const CONTRACT_VERSION = 23;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

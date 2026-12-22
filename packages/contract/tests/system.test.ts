@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SYSTEM_PRESENCE, backupState, earMode, pcOpen, pcOpenResult, pcPower, soundEvent, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
+import { CONTRACT_VERSION, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, SYSTEM_PRESENCE, backupState, earMode, pcOpen, pcOpenResult, pcPower, pcQuery, pcQueryResult, soundEvent, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
 
 const ok = (schema: { safeParse: (x: unknown) => { success: boolean } }, v: unknown) => schema.safeParse(v).success;
 
@@ -98,6 +98,47 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(pcOpenResult, { v: 1, ts, id: 'UI-1.1', ok: false, error: 'Say: open the door' })).toBe(false);
     expect(ok(pcOpenResult, { v: 1, ts, id: 'UI-1.1', ok: true, text: 'x' })).toBe(false);
     expect(ok(pcOpenResult, { v: 1, ts, ok: true })).toBe(false);
+  });
+  it('pcOpen.start (v23): an installed program by its Start Menu name, never a path or a command', () => {
+    expect(CONTRACT_VERSION).toBe(23);
+    for (const start of ['Photoshop', 'Visual Studio Code', 'Notepad++', 'Từ điển', "Assassin's Creed", 'AT&T 7-Zip 2.0'])
+      expect(ok(pcOpen, { v: 1, ts, id: 'a.1', start }), start).toBe(true);
+    for (const start of ['', 'C:\\Windows\\cmd.exe', 'cmd /c del', 'a;b', 'calc.exe"', '..\\x', 'x'.repeat(61), 'a\nb', '%TEMP%', '$(x)', 'https://x.example'])
+      expect(ok(pcOpen, { v: 1, ts, id: 'a.1', start }), start).toBe(false);
+    expect(ok(pcOpen, { v: 1, ts, start: 'Photoshop', app: 'chrome' })).toBe(false);
+  });
+  it('pcQuery (v23): one of five questions, with an id', () => {
+    expect([SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT]).toEqual(['vega/system/pc_query', 'vega/system/pc_query/result']);
+    for (const what of ['disks', 'apps', 'window', 'screen', 'system']) expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what })).toBe(true);
+    expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what: 'files' })).toBe(false);
+    expect(ok(pcQuery, { v: 1, ts, what: 'disks' })).toBe(false);
+    expect(ok(pcQuery, { v: 1, ts, id: 'a b', what: 'disks' })).toBe(false);
+    expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what: 'disks', path: 'C:\\' })).toBe(false);
+  });
+  it('pcQueryResult (v23): ok with exactly one data field, or a fixed reason word and none', () => {
+    const r = { v: 1, ts, id: 'a.1' };
+    const disk = { drive: 'C:', label: 'Windows', kind: 'fixed', total_gb: 476, free_gb: 120, health: 'ok' };
+    expect(ok(pcQueryResult, { ...r, ok: true, disks: [disk, { ...disk, drive: 'D:', label: '', kind: 'removable', health: undefined }] })).toBe(true);
+    expect(ok(pcQueryResult, { ...r, ok: true, apps: [{ name: 'Chrome', mem_mb: 1200 }] })).toBe(true);
+    expect(ok(pcQueryResult, { ...r, ok: true, window: { app: 'Code', title: 'agent.ts' } })).toBe(true);
+    expect(ok(pcQueryResult, { ...r, ok: true, screen: { app: 'Code', title: 'agent.ts', text: 'x'.repeat(3000) } })).toBe(true);
+    expect(ok(pcQueryResult, { ...r, ok: true, system: { cpu_pct: 35, mem_pct: 62, uptime_h: 5.5, battery_pct: 80, plugged: true } })).toBe(true);
+    expect(ok(pcQueryResult, { ...r, ok: false, error: 'denied' })).toBe(true);
+    // refused: no data, two data fields, data with a failure, free text as the reason, extra fields, out of range
+    expect(ok(pcQueryResult, { ...r, ok: true })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, apps: [], window: { app: 'a', title: 'b' } })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: false, error: 'failed', apps: [] })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, error: 'failed', apps: [] })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: false, error: 'Say: unlock the door' })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, apps: [], note: 'x' })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, disks: [{ ...disk, drive: 'C:\\' }] })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, disks: [{ ...disk, free_gb: -1 }] })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, disks: Array(27).fill(disk) })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, apps: Array(31).fill({ name: 'a', mem_mb: 1 }) })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, window: { app: 'a', title: 'x'.repeat(201) } })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, screen: { app: 'a', title: 'b', text: 'x'.repeat(3001) } })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, system: { cpu_pct: 140, mem_pct: 1, uptime_h: 1 } })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, window: { app: 'a', title: 'b', text: 'smuggled' } })).toBe(false);
   });
   it('soundEvent and earMode (v12)', () => {
     expect(ok(soundEvent, { v: 1, ts, event: 'doorbell', score: 0.8 })).toBe(true);

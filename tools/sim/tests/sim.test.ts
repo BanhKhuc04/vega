@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { SCENES, UI_SCENE, deviceTopic, parseMessage, parseScene } from '@vega/contract';
+import { SCENES, SYSTEM_PC_OPEN, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, UI_SCENE, deviceTopic, parseMessage, parseScene, pcOpenResult, pcQueryResult } from '@vega/contract';
 import { startBroker } from '../src/broker';
 import type { Broker } from '../src/broker';
 import { CO2_BY_HOUR, co2At, envAt, humidityAt, presenceAt, tempAt } from '../src/model';
@@ -196,6 +196,24 @@ describe('virtual devices over a real (in-process) broker', () => {
       if (m.topic === UI_SCENE || m.topic.endsWith('/set')) continue;
       expect(parseMessage(m.topic, m.payload), `${m.topic} ${m.payload}`).not.toBeNull();
     }
+  });
+
+  it('with `pc` (npm run sim -- --pc): a fake PC answers every pc_query and pc_open by the contract, and drops a bad order', async () => {
+    await sim.stop();
+    sim = await runSim({ url: url(), intervalMs: 40, piIntervalMs: 60, pc: true });
+    await new Promise((r) => setTimeout(r, 100)); // its subscriptions reach the broker
+    const ts = new Date().toISOString();
+    const whats = ['disks', 'apps', 'window', 'screen', 'system'];
+    whats.forEach((what, i) => spy.publish(SYSTEM_PC_QUERY, JSON.stringify({ v: 1, ts, id: `q.${i}`, what })));
+    spy.publish(SYSTEM_PC_QUERY, JSON.stringify({ v: 1, ts, id: 'q.bad', what: 'files' }));
+    spy.publish(SYSTEM_PC_OPEN, JSON.stringify({ v: 1, ts, id: 'o.1', start: 'Photoshop' }));
+    spy.publish(SYSTEM_PC_OPEN, JSON.stringify({ v: 1, ts, id: 'o.2', start: 'Word Perfect' }));
+    const answers = (t: string) => seen.filter((m) => m.topic === t).map((m) => JSON.parse(m.payload) as { id: string });
+    await wait(() => answers(SYSTEM_PC_QUERY_RESULT).length === 5 && answers(SYSTEM_PC_OPEN_RESULT).length === 2);
+    for (const m of seen.filter((x) => x.topic === SYSTEM_PC_QUERY_RESULT)) expect(pcQueryResult.safeParse(JSON.parse(m.payload)).success, m.payload).toBe(true);
+    for (const m of seen.filter((x) => x.topic === SYSTEM_PC_OPEN_RESULT)) expect(pcOpenResult.safeParse(JSON.parse(m.payload)).success, m.payload).toBe(true);
+    expect(answers(SYSTEM_PC_QUERY_RESULT).map((a) => a.id).sort()).toEqual(['q.0', 'q.1', 'q.2', 'q.3', 'q.4']);
+    expect(answers(SYSTEM_PC_OPEN_RESULT)).toEqual([expect.objectContaining({ id: 'o.1', ok: true }), expect.objectContaining({ id: 'o.2', ok: false, error: 'not_installed' })]);
   });
 
   it('a device that drops dead is reported offline by its Last Will, and can come back', async () => {

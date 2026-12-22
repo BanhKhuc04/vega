@@ -75,6 +75,9 @@ topic read vega/system/pc_power
 topic read vega/system/pc_open
 # ... and says whether it opened it (v17): ok, or a fixed reason word
 topic write vega/system/pc_open/result
+# ... and answers the brain's questions about the PC (brief 0040, v23): disks, apps, the window in front, its text, load
+topic read vega/system/pc_query
+topic write vega/system/pc_query/result
 
 # Zigbee2MQTT on the Pi 3 (M2, brief 0021, P3.3): publishes its devices, receives the brain's commands
 user zigbee

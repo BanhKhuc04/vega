@@ -38,8 +38,9 @@ import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
 import { clip, fold, wrapExternal } from './text';
-import { pcOpenResult, youtubeId } from '@vega/contract';
-import type { MediaKey, PcApp, PcOpenError, PcOpenResult, SourceRef } from '@vega/contract';
+import { pcOpenResult, pcQueryResult, youtubeId } from '@vega/contract';
+import type { MediaKey, PcApp, PcOpenError, PcOpenResult, PcQueryResult, SourceRef } from '@vega/contract';
+import { PC_SILENT, pcQueryText, pcQueryWhy, screenMessages, screenPlain } from './pc';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, knownSite, parseToolCall, toolSpecs } from './tools';
 import type { ToolCall, ToolName } from './tools';
 
@@ -117,6 +118,8 @@ interface Run {
   searched: boolean;
   /** The last AI call of this run went to the PC model (M15): the screen shows LOCAL AI. */
   localAi: boolean;
+  /** Text from the PC is in the conversation (brief 0040): the LLM gets no tool from here on, not even a reading one. */
+  sealed?: boolean;
 }
 interface Chip {
   label: string;
@@ -164,6 +167,9 @@ const MAX_TURNS = 6;
 const VERIFY_MS = 5000;
 /** Brief 0031: how long the brain waits for pc-agent to say it opened an app, a page or pressed a key. */
 const PC_REPLY_MS = 3000;
+/** Brief 0040: how long the brain waits for pc-agent's answer to a question (OCR of the screen takes longer), or to find a program by name. */
+const PC_QUERY_MS = 5000;
+const PC_SCREEN_MS = 8000;
 /** Why pc-agent did not open `x` (contract v17: a fixed word, never text from the PC). */
 const PC_WHY: Record<PcOpenError, (x: string) => [string, string]> = {
   not_installed: (x) => [`Máy tính chưa cài ${x}.`, `${x} is not installed on the PC.`],
@@ -284,6 +290,8 @@ export class Agent {
   private cloudDownUntil = 0;
   /** pc_open orders waiting for pc-agent's answer (brief 0031), by id. */
   private readonly pcWaits = new Map<string, (r: PcOpenResult) => void>();
+  /** pc_query questions waiting for pc-agent's answer (brief 0040), by id. */
+  private readonly queryWaits = new Map<string, (r: PcQueryResult) => void>();
   private pcSeq = 0;
   /** The conversation so far (T7): turns for the AI, and the devices and room just talked about, for "nó", "phòng đó". */
   private convo: { turns: { user: string; answer: string }[]; devices: string[]; room: string | null; at: number; suggested: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
@@ -308,22 +316,34 @@ export class Agent {
     if (r.success && !retained) this.pcWaits.get(r.data.id)?.(r.data);
   }
 
-  /** Sends one order to pc-agent and waits up to PC_REPLY_MS for its answer: null when the PC does not answer. */
-  private pcSend(what: { app: PcApp } | { url: string } | { key: MediaKey }, run: Run): Promise<PcOpenResult | null> {
+  /** pc-agent's answer on `vega/system/pc_query/result` (contract v23); anything not awaited, retained or invalid is dropped. */
+  pcQueryResult(payload: string, retained = false): void {
+    let r;
+    try {
+      r = pcQueryResult.safeParse(JSON.parse(payload));
+    } catch {
+      return;
+    }
+    if (r.success && !retained) this.queryWaits.get(r.data.id)?.(r.data);
+  }
+
+  /** Sends one message to pc-agent with a fresh id and waits up to `ms` for the answer with that id: null when none comes. */
+  private pcAwait<T>(waits: Map<string, (r: T) => void>, ms: number, run: Run, send: (id: string) => void): Promise<T | null> {
     const id = `${run.cmdId.replace(/[^\w.-]/g, '_').slice(0, 50)}.${++this.pcSeq}`;
     return new Promise((resolve) => {
-      const end = (r: PcOpenResult | null) => (clearTimeout(timer), this.pcWaits.delete(id), resolve(r));
-      const timer = setTimeout(() => end(null), PC_REPLY_MS);
-      this.pcWaits.set(id, end);
-      this.deps.bus.pcOpen(what, id);
+      const end = (r: T | null) => (clearTimeout(timer), waits.delete(id), resolve(r));
+      const timer = setTimeout(() => end(null), ms);
+      waits.set(id, end);
+      send(id);
     });
   }
 
   /** The owner's answer once pc-agent replied (or not) to an order about `name`. */
-  private async pcDo(what: { app: PcApp } | { url: string } | { key: MediaKey }, name: string, done: [string, string], run: Run): Promise<ToolResult> {
-    const r = await this.pcSend(what, run);
+  private async pcDo(what: { app: PcApp } | { url: string } | { key: MediaKey } | { start: string }, name: string, done: [string, string], run: Run): Promise<ToolResult> {
+    const ms = 'start' in what ? PC_QUERY_MS : PC_REPLY_MS; // finding a program among the Start Menu shortcuts takes longer
+    const r = await this.pcAwait(this.pcWaits, ms, run, (id) => this.deps.bus.pcOpen(what, id));
     if (!r) {
-      this.log(`[open] no answer from pc-agent in ${PC_REPLY_MS / 1000} s`);
+      this.log(`[open] no answer from pc-agent in ${ms / 1000} s`);
       return { ok: true, text: L(run.lang, `Đã gửi lệnh nhưng máy tính chưa trả lời (có thể đang tắt hoặc chưa chạy pc-agent).`, 'Sent, but the PC has not answered (it may be off, or pc-agent is not running).') };
     }
     if (r.ok) return { ok: true, text: L(run.lang, ...done) };
@@ -547,7 +567,7 @@ export class Agent {
     const personal = a ? { google: !!config.google, weather: !!config.weather } : undefined;
     // with outside content in play, physical tools are not even offered (recomputed: a tool result can taint the run)
     const tools = () =>
-      toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: !!this.search && !run.searched, scenes: this.deps.scenes?.map((s) => s.name), music: !!config.youtube || (!!this.search && !run.searched), camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
+      run.sealed ? [] : toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: !!this.search && !run.searched, scenes: this.deps.scenes?.map((s) => s.name), music: !!config.youtube || (!!this.search && !run.searched), camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
         (t) => (!run.guest || GUEST_TOOLS.has(t.function.name as ToolName)) && !(run.remote && REMOTE_DENY.has(t.function.name as ToolName)),
       );
     // the date and time, so the LLM can turn "Friday at 5" into a reminder time
@@ -639,6 +659,7 @@ export class Agent {
         } else result = { ok: false, text: parsed.error };
         lastTexts.push(result.text);
         if (result.ok && !result.external && (result.data as { pending?: boolean } | undefined)?.pending !== true) doneTexts.push(result.text); // a held call is not done
+        if (parsed.ok && parsed.call.name === 'pc_query') run.sealed = true; // PC text may hold anything: no tool at all from here on
         if (result.external) {
           run.trusted = false; // outside text is now in the conversation: no physical tool from here on
           result = { ...result, text: wrapExternal({ source: result.external, content: result.text }) };
@@ -675,7 +696,7 @@ export class Agent {
       case 'pc_power':
         return L(lang, { lock: 'khoá máy tính', sleep: 'cho máy tính ngủ', shutdown: 'tắt máy tính' }[c.args.action], { lock: 'lock the PC', sleep: 'put the PC to sleep', shutdown: 'shut down the PC' }[c.args.action]);
       case 'open':
-        return 'url' in c.args ? L(lang, `mở ${clip(c.args.url, 200)} trên máy tính`, `open ${clip(c.args.url, 200)} on the PC`) : L(lang, `mở ${c.args.app} trên máy tính`, `open ${c.args.app} on the PC`);
+        return 'url' in c.args ? L(lang, `mở ${clip(c.args.url, 200)} trên máy tính`, `open ${clip(c.args.url, 200)} on the PC`) : L(lang, `mở ${'app' in c.args ? c.args.app : c.args.start} trên máy tính`, `open ${'app' in c.args ? c.args.app : c.args.start} on the PC`);
       default:
         return chipLabel(c);
     }
@@ -697,6 +718,7 @@ export class Agent {
     }
     if (WRITE.has(c.name)) return this.write(c, run);
     if (c.name === 'open' || c.name === 'play_music' || c.name === 'media') return this.openPlay(c, run);
+    if (c.name === 'pc_query') return this.pcQuery(c, run);
     if (c.name === 'convert') return convert(c.args, this.fx, run.lang);
     if (c.name === 'look') return c.args.live ? this.watch(run) : this.look(c.args.question, run);
     if (c.name === 'web_search') {
@@ -849,6 +871,50 @@ export class Agent {
   }
 
   /**
+   * Asks pc-agent about the PC (brief 0040) and answers with the brain's own sentence. Only for a direct command of the
+   * owner. The answer is PC text (names, titles, the screen), so it comes back as outside content: the LLM loop seals
+   * itself after it. The screen's text is summed up by an AI with no tool, wrapped as data; without an AI (none set, over
+   * budget, offline) only the app and the title are said. Nothing from the PC is logged here.
+   */
+  private async pcQuery(c: Extract<ToolCall, { name: 'pc_query' }>, run: Run): Promise<ToolResult> {
+    if (!run.trusted) return { ok: false, text: 'Refused: questions about the PC need a direct command from the owner.' };
+    const { what } = c.args;
+    const r = await this.pcAwait(this.queryWaits, what === 'screen' ? PC_SCREEN_MS : PC_QUERY_MS, run, (id) => this.deps.bus.pcQuery(what, id));
+    if (!r) {
+      this.log(`[pc] no answer to ${what} from pc-agent`);
+      return { ok: false, text: PC_SILENT(run.lang) };
+    }
+    if (!r.ok || r[what] === undefined) {
+      this.log(`[pc] ${what}: ${r.ok ? 'an answer to another question' : (r.error ?? 'no reason')}`);
+      return { ok: false, text: pcQueryWhy(r.ok ? 'failed' : r.error, what, run.lang) };
+    }
+    const text = what === 'screen' ? await this.screenSummary(r.screen!, run) : pcQueryText(what, r, run.lang, c.args.drive);
+    return { ok: true, text, external: 'pc' };
+  }
+
+  /** One tool-less AI call that says what the owner is doing; the PC model first (the text stays home), else the cloud chat model. */
+  private async screenSummary(s: NonNullable<PcQueryResult['screen']>, run: Run): Promise<string> {
+    const { config, store } = this.deps;
+    const plain = screenPlain(s, run.lang);
+    if (!s.text.trim()) return plain;
+    const local = !!(await this.pc?.up());
+    const name = local ? config.localAi : store.spentUsd(dayOf(this.now())) < config.budgetUsdDay ? config.tasks.chat : null;
+    if (!name) return plain;
+    const provider = config.providers[name]!;
+    try {
+      const res = await this.chat(provider, { messages: screenMessages(s, run.lang) }, { timeoutMs: config.llmTimeoutMs });
+      store.logUsage({ ts: this.now(), commandId: run.cmdId, task: 'chat', provider: provider.name, model: provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(provider, res.usage) });
+      this.publishUsage();
+      run.localAi = local;
+      const said = res.message.content?.trim();
+      return said ? clip(said, 300) : plain;
+    } catch (e) {
+      this.log(`[pc] screen summary failed: ${(e as Error).message}`);
+      return plain;
+    }
+  }
+
+  /**
    * Open and play (brief 0031). Apps are names of a fixed list; a page not in SITES waits for the owner's Confirm; a song
    * is found by the brain on youtube.com and only its video id reaches the screen. Its title is outside content.
    */
@@ -859,6 +925,7 @@ export class Agent {
           const name = c.args.app[0]!.toUpperCase() + c.args.app.slice(1);
           return this.pcDo({ app: c.args.app }, name, [`Đã mở ${name} trên máy tính.`, `Opened ${name} on the PC.`], run);
         }
+        if ('start' in c.args) return this.pcDo({ start: c.args.start }, c.args.start, [`Đã mở ${c.args.start} trên máy tính.`, `Opened ${c.args.start} on the PC.`], run);
         if (!run.confirmed && !knownSite(c.args.url)) {
           run.pending.push(c);
           return { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } };
@@ -1019,6 +1086,7 @@ export class Agent {
       case 'play_music':
       case 'media':
       case 'convert':
+      case 'pc_query':
         return { ok: false, text: `${c.name} runs asynchronously` }; // handled by execAny
       case 'list_add':
         return this.lists.add(c.args.list, c.args.items, run.lang);
@@ -1225,7 +1293,8 @@ export class Agent {
     // and answers that read memory back or forget it: they would keep an item's words after "quên" (logged after the delete)
     const hide = levelOf(cmd.text) !== 'normal' || out.calls.some((x) => READ_BACK.has(x.name));
     const text = hide ? HIDDEN : cmd.text;
-    const answer = hide ? HIDDEN : out.answer;
+    // brief 0040: a window title or what is on the screen is never kept (SQLite, the admin page, backups, docker's log)
+    const answer = hide || out.calls.some((x) => x.name === 'pc_query' && (x.args.what === 'window' || x.args.what === 'screen')) ? HIDDEN : out.answer;
     this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin: run.guest ? 'guest' : cmd.origin, path: out.path, answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls, ms: this.now() - run.startedAt });
     // stdout reaches docker's log and the Pi 3's log book, which "quên" cannot clean: a memory command's words stay out of it
     // (SQLite keeps the "nhớ là …" row: deleteMemory removes it with the item)
