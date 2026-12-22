@@ -52,6 +52,8 @@ export function appsText(apps: Data['apps'], lang: Lang): string {
 
 export function windowText(w: Data['window'], lang: Lang): string {
   const title = clip(w.title, 120);
+  // pc-agent sends both empty when nothing is in front (the desktop, everything minimised)
+  if (!title && !clip(w.app, 60)) return L(lang, 'Không có cửa sổ nào đang mở trên máy tính.', 'No window is open on the PC.');
   const app = clip(w.app, 60) || L(lang, 'một app', 'an app');
   return title ? L(lang, `Cửa sổ đang ở trước: ${app}, "${title}".`, `In front: ${app}, "${title}".`) : L(lang, `Cửa sổ đang ở trước: ${app}.`, `In front: ${app}.`);
 }

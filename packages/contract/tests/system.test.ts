@@ -124,6 +124,9 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(pcQueryResult, { ...r, ok: true, screen: { app: 'Code', title: 'agent.ts', text: 'x'.repeat(3000) } })).toBe(true);
     expect(ok(pcQueryResult, { ...r, ok: true, system: { cpu_pct: 35, mem_pct: 62, uptime_h: 5.5, battery_pct: 80, plugged: true } })).toBe(true);
     expect(ok(pcQueryResult, { ...r, ok: false, error: 'denied' })).toBe(true);
+    // nothing in front: pc-agent sends empty strings, a valid answer
+    expect(ok(pcQueryResult, { ...r, ok: true, window: { app: '', title: '' } })).toBe(true);
+    expect(ok(pcQueryResult, { ...r, ok: true, screen: { app: '', title: '', text: '' } })).toBe(true);
     // refused: no data, two data fields, data with a failure, free text as the reason, extra fields, out of range
     expect(ok(pcQueryResult, { ...r, ok: true })).toBe(false);
     expect(ok(pcQueryResult, { ...r, ok: true, apps: [], window: { app: 'a', title: 'b' } })).toBe(false);

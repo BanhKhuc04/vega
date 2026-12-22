@@ -89,6 +89,14 @@ describe('brief 0040 · the brain asks pc-agent and answers in its own words', (
     expect(h.llm.calls).toBe(0);
   });
 
+  it('nothing in front (empty app and title): "no window", not a dropped answer, for the window and the screen', async () => {
+    const h = makeAgent({ env: { LLM_ROUTER: 'none' } });
+    h.pcq.reply = (what) => (what === 'window' ? { ok: true, window: { app: '', title: '' } } : { ok: true, screen: { app: '', title: '', text: '' } });
+    expect((await h.agent.handle(owner('cửa sổ nào đang mở'))).answer).toBe('Không có cửa sổ nào đang mở trên máy tính.');
+    expect((await h.agent.handle(owner('đọc màn hình'))).answer).toBe('Không có cửa sổ nào đang mở trên máy tính.');
+    expect((await h.agent.handle(owner('what window is open'))).answer).toBe('No window is open on the PC.');
+  });
+
   it('denied, unsupported, failed: fixed sentences; an answer to another question counts as failed', async () => {
     const h = makeAgent();
     h.pcq.reply = () => ({ ok: false, error: 'denied' });
