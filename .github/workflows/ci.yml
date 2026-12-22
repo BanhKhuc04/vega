@@ -31,7 +31,7 @@ jobs:
           python-version: "3.12"
       - name: vega-mini, the mini screen's program (drawing with Pillow, no Pi)
         run: |
-          pip install pillow==12.3.0
+          pip install "pillow>=13,<14"  # 12.3.0 has known CVEs (brief 0042)
           python3 -m unittest discover infra/pi/mini-screen
       - name: vega-voice unit tests (fake voice, no Piper)
         run: python3 -m unittest discover voice
