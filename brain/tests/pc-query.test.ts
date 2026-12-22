@@ -327,6 +327,15 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
     expect(h.llm.calls).toBe(0);
   });
 
+  it('a name under 3 letters is never sent: "Tên phần mềm ngắn quá", by the local router or the AI alike', async () => {
+    const h = makeAgent({ env: { LLM_ROUTER: 'none' } });
+    expect((await h.agent.handle(owner('mở QQ'))).answer).toBe('Tên phần mềm ngắn quá: nói đủ tên, ít nhất 3 chữ.');
+    const ai = makeAgent({ chat: script([{ name: 'open', args: { start: 'ph' } }]) });
+    await ai.agent.handle(owner('mở giúp mình phần mềm ph'));
+    expect([...h.opened, ...ai.opened]).toEqual([]);
+    expect(routeNoAi('mở x')).toBeNull(); // 1 letter: not even a name (contract START_NAME)
+  });
+
   it('with an AI, "mở <tên>" goes to the AI, which knows "mở lịch" or "mở cảnh xem phim" is not a program', async () => {
     for (const t of ['mở lịch', 'mở cảnh xem phim', 'open my mail', 'mở thời tiết']) {
       const h = makeAgent();

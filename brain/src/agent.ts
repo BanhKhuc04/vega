@@ -170,6 +170,8 @@ const PC_REPLY_MS = 3000;
 /** Brief 0040: how long the brain waits for pc-agent's answer to a question (OCR of the screen takes longer), or to find a program by name. */
 const PC_QUERY_MS = 5000;
 const PC_SCREEN_MS = 8000;
+/** The shortest program name the brain sends in `start` (brief 0040). */
+const START_MIN = 3;
 /** Why pc-agent did not open `x` (contract v17: a fixed word, never text from the PC). */
 const PC_WHY: Record<PcOpenError, (x: string) => [string, string]> = {
   not_installed: (x) => [`Máy tính chưa cài ${x}.`, `${x} is not installed on the PC.`],
@@ -938,7 +940,11 @@ export class Agent {
           const name = c.args.app[0]!.toUpperCase() + c.args.app.slice(1);
           return this.pcDo({ app: c.args.app }, name, [`Đã mở ${name} trên máy tính.`, `Opened ${name} on the PC.`], run);
         }
-        if ('start' in c.args) return this.pcDo({ start: c.args.start }, c.args.start, [`Đã mở ${c.args.start} trên máy tính.`, `Opened ${c.args.start} on the PC.`], run);
+        if ('start' in c.args) {
+          // pc-agent takes a prefix of 3 or more as one program: "mở ph" must not open whichever starts with it (contract v23)
+          if ([...c.args.start].length < START_MIN) return { ok: false, text: L(run.lang, 'Tên phần mềm ngắn quá: nói đủ tên, ít nhất 3 chữ.', 'That program name is too short: say at least 3 letters.') };
+          return this.pcDo({ start: c.args.start }, c.args.start, [`Đã mở ${c.args.start} trên máy tính.`, `Opened ${c.args.start} on the PC.`], run);
+        }
         if (!run.confirmed && !knownSite(c.args.url)) {
           run.pending.push(c);
           return { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } };

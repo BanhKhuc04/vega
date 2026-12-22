@@ -356,7 +356,7 @@ export function parseToolCall(name: string, argsJson: string, reg: Registry, ciR
       return { ok: true, call: { name, args: { what: a.what as PcQueryWhat } } };
     case 'open':
       if ([a.app, a.url, a.start].filter((x) => x !== undefined).length !== 1) return { ok: false, error: 'give one of app, start, url' };
-      if (a.start !== undefined) return typeof a.start === 'string' && START_NAME.test(a.start.trim()) ? { ok: true, call: { name, args: { start: a.start.trim() } } } : { ok: false, error: "start must be a program name: letters, digits, spaces, . _ + & ' - (at most 60)" };
+      if (a.start !== undefined) return typeof a.start === 'string' && START_NAME.test(a.start.trim()) ? { ok: true, call: { name, args: { start: a.start.trim() } } } : { ok: false, error: "start must be a program name: letters, digits, spaces, . _ + & ' - (2 to 60)" };
       if (a.app !== undefined) return (PC_APPS as readonly unknown[]).includes(a.app) ? { ok: true, call: { name, args: { app: a.app as PcApp } } } : { ok: false, error: `app must be one of ${PC_APPS.join(', ')}` };
     {
       // a model writes "…/search?q=thời tiết": send what URL makes of it (spaces and accents %-encoded), which pc-agent accepts

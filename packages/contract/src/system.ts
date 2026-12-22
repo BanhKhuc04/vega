@@ -193,8 +193,9 @@ export const httpsUrl = z.string().max(500).refine((s) => {
 }, 'https URL without credentials');
 const orderId = z.string().regex(/^[\w.-]{1,64}$/).optional();
 /** v23: the name of an installed program, as its Start Menu shortcut reads. pc-agent only looks it up among those shortcuts,
- * never as a path or a command: no slash, colon, quote or other punctuation a path or shell would need. */
-export const START_NAME = /^[\p{L}\p{N} ._+&'-]{1,60}$/u;
+ * never as a path or a command: no slash, colon, quote or other punctuation a path or shell would need. At least 2 characters
+ * (the brain sends at least 3): pc-agent matches the whole name, or a prefix of 3 or more that matches one shortcut only. */
+export const START_NAME = /^[\p{L}\p{N} ._+&'-]{2,60}$/u;
 export const pcOpen = z.union([
   z.object({ v, ts, id: orderId, app: z.enum(PC_APPS) }).strict(),
   z.object({ v, ts, id: orderId, url: httpsUrl }).strict(),

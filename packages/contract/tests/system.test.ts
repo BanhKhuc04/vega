@@ -101,9 +101,9 @@ describe('M8: health, backup, presence, OwnTracks', () => {
   });
   it('pcOpen.start (v23): an installed program by its Start Menu name, never a path or a command', () => {
     expect(CONTRACT_VERSION).toBe(23);
-    for (const start of ['Photoshop', 'Visual Studio Code', 'Notepad++', 'Từ điển', "Assassin's Creed", 'AT&T 7-Zip 2.0'])
+    for (const start of ['QQ', 'Photoshop', 'Visual Studio Code', 'Notepad++', 'Từ điển', "Assassin's Creed", 'AT&T 7-Zip 2.0'])
       expect(ok(pcOpen, { v: 1, ts, id: 'a.1', start }), start).toBe(true);
-    for (const start of ['', 'C:\\Windows\\cmd.exe', 'cmd /c del', 'a;b', 'calc.exe"', '..\\x', 'x'.repeat(61), 'a\nb', '%TEMP%', '$(x)', 'https://x.example'])
+    for (const start of ['', 'x', 'C:\\Windows\\cmd.exe', 'cmd /c del', 'a;b', 'calc.exe"', '..\\x', 'x'.repeat(61), 'a\nb', '%TEMP%', '$(x)', 'https://x.example'])
       expect(ok(pcOpen, { v: 1, ts, id: 'a.1', start }), start).toBe(false);
     expect(ok(pcOpen, { v: 1, ts, start: 'Photoshop', app: 'chrome' })).toBe(false);
   });
