@@ -25,6 +25,11 @@ WHATS = ("disks", "apps", "window", "screen", "system")
 KEYS = {"v", "ts", "id", "what"}
 # never read the screen of these (matched in the app's name, its exe and the window title, case ignored); PC_SCREEN_DENY overrides
 DENY = "1Password,Bitwarden,KeePass,LastPass,Dashlane,Enpass,NordPass,Proton Pass,RoboForm"
+# seconds a probe may take before the answer is "failed": the brain waits 8 s for screen, 5 s for the others
+LIMIT_S = {"screen": 6.0}
+DEFAULT_LIMIT_S = 4.0
+# probes still running (stuck on a dead network drive, a hung window...): past this many, new questions fail at once
+RUNNING = threading.BoundedSemaphore(4)
 
 
 class Denied(Exception):
@@ -67,11 +72,36 @@ def request_of(payload, retained, now=None):
     return msg["what"], ""
 
 
-def handle(payload, retained, log, reply, platform=sys.platform, env=os.environ, probes=None):
+def within(fn, env, limit):
+    """fn(env) in its own thread, at most `limit` seconds. Windows calls cannot be cancelled: a late probe finishes
+    in the background, its answer dropped, and holds one of the RUNNING places until then."""
+    if not RUNNING.acquire(blocking=False):
+        raise TimeoutError("too many questions still running")
+    box = {}
+
+    def work():
+        try:
+            box["data"] = fn(env)
+        except BaseException as e:  # noqa: BLE001 - handed to the waiting thread
+            box["error"] = e
+        finally:
+            RUNNING.release()
+
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(limit)
+    if t.is_alive():
+        raise TimeoutError(f"no answer in {limit} s")
+    if "error" in box:
+        raise box["error"]
+    return box["data"]
+
+
+def handle(payload, retained, log, reply, platform=None, env=os.environ, probes=None, limits=None):
     """Answers with reply(id, error, data): error None and data {what: ...}, or stale / invalid / denied / failed. Returns what
     was answered, or None. Never a retained request, never one without an id, and never off Windows: the Pi 3's agent sees
-    the same requests and must not answer for the PC."""
-    if platform != "win32":
+    the same requests and must not answer for the PC. A probe that takes too long (LIMIT_S) is answered "failed"."""
+    if (platform or sys.platform) != "win32":
         return None
     what, why = request_of(payload, retained)
     oid = None if retained else order_id(payload)
@@ -81,7 +111,7 @@ def handle(payload, retained, log, reply, platform=sys.platform, env=os.environ,
             reply(oid, why, None)
         return None
     try:
-        data = (probes or PROBES)[what](env)
+        data = within((probes or PROBES)[what], env, (limits or LIMIT_S).get(what, DEFAULT_LIMIT_S))
     except Denied as e:
         log(f"[query] {what} denied: {e}")
         reply(oid, "denied", None)

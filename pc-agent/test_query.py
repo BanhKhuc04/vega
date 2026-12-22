@@ -2,6 +2,8 @@
 
 import json
 import sys
+import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
@@ -109,8 +111,8 @@ class HandleTest(unittest.TestCase):
             return result
         return run
 
-    def go(self, payload, retained=False, platform="win32", **probes):
-        return handle(payload, retained, self.logs.append, lambda *r: self.replies.append(r), platform=platform, env={}, probes=probes)
+    def go(self, payload, retained=False, platform="win32", limits=None, **probes):
+        return handle(payload, retained, self.logs.append, lambda *r: self.replies.append(r), platform=platform, env={}, probes=probes, limits=limits)
 
     def test_an_answer_carries_one_field_named_as_what(self):
         self.assertEqual(self.go(req(what="window"), window=self.probe("window", {"app": "Zalo", "title": "Chat"})), "window")
@@ -130,6 +132,33 @@ class HandleTest(unittest.TestCase):
         self.assertIsNone(self.go(req(what="screen", id="a b"), screen=screen))  # nobody waits: the screen is not read
         self.assertIsNone(self.go(req(what="screen"), platform="linux", screen=screen))  # the Pi 3's agent
         self.assertEqual((self.replies, self.ran), ([], []))
+
+    def test_a_slow_probe_is_failed_in_time_and_its_late_answer_dropped(self):
+        gate = threading.Event()
+
+        def stuck(env):
+            gate.wait(5)
+            return [{"drive": "Z:"}]
+
+        start = time.monotonic()
+        self.go(req(what="disks"), disks=stuck, limits={"disks": 0.2})
+        self.assertLess(time.monotonic() - start, 1)
+        gate.set()
+        time.sleep(0.05)
+        self.assertEqual(self.replies, [("PCQ-1.1", "failed", None)])  # once, and never the late data
+
+    def test_stuck_probes_do_not_pile_up(self):
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+        stuck = lambda env: gate.wait(5)  # noqa: E731
+        for i in range(6):
+            self.go(req(what="disks", id=f"Q{i}"), disks=stuck, limits={"disks": 0.05})
+        self.assertEqual([r[1] for r in self.replies], ["failed"] * 6)
+        self.assertIn("too many", self.logs[-1])  # the 5th and 6th never started a thread
+        gate.set()
+        time.sleep(0.1)
+        self.go(req(what="window"), window=lambda env: {"app": "", "title": ""})  # places are free again
+        self.assertIsNone(self.replies[-1][1])
 
     def test_the_log_never_holds_what_the_screen_said(self):
         self.go(req(what="screen"), screen=self.probe("screen", {"app": "Mail", "title": "Lương tháng 12", "text": "mật khẩu ngân hàng"}))

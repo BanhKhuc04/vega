@@ -70,5 +70,38 @@ class BusTest(unittest.TestCase):
         self.assertIsNone(bus.ask("phòng mấy độ", timeout=0.05))  # sent, no answer in time: the finding 100 line
 
 
+    def test_a_slow_question_never_holds_the_mqtt_thread(self):
+        import json
+        import sys
+        import time
+        from datetime import datetime, timezone
+        from unittest import mock
+
+        import query
+
+        bus = main.Bus.__new__(main.Bus)
+        out, gate = [], threading.Event()
+        bus.c = SimpleNamespace(publish=lambda topic, body, **k: out.append((topic, json.loads(body))))
+        slow = lambda env: gate.wait(5) and {"cpu_pct": 1.0, "mem_pct": 2.0, "uptime_h": 3.0}  # noqa: E731
+        ts = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        payload = json.dumps({"v": 1, "ts": ts, "id": "Q-1", "what": "system"}).encode()
+        old, main.log = main.log, lambda m: None
+        try:
+            with mock.patch.dict(query.PROBES, {"system": slow}), mock.patch.object(sys, "platform", "win32"):
+                start = time.monotonic()
+                bus.on_message(None, None, SimpleNamespace(topic=query.TOPIC, payload=payload, retain=False))
+                self.assertLess(time.monotonic() - start, 0.1)  # back to paho at once: power and open orders still flow
+                self.assertEqual(out, [])
+                gate.set()
+                for _ in range(100):
+                    if out:
+                        break
+                    time.sleep(0.02)
+        finally:
+            main.log = old
+        self.assertEqual(out[0][0], query.RESULT_TOPIC)
+        self.assertEqual({k: out[0][1][k] for k in ("id", "ok")}, {"id": "Q-1", "ok": True})
+
+
 if __name__ == "__main__":
     unittest.main()
