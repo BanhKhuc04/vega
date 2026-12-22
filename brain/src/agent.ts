@@ -242,8 +242,8 @@ const PC_DONE = {
   shutdown: ['Đã gửi lệnh tắt máy tính: máy tắt sau 60 giây (gõ shutdown /a trên PC để huỷ).', 'Sent: the PC shuts down in 60 s (shutdown /a on the PC cancels).'],
 } as const;
 
-/** Calls a local route can make that spend money: the vision model, web search (music falls back to it), the CI explanation (LLM). */
-const spends = (c: ToolCall) => c.name === 'web_search' || c.name === 'play_music' || c.name === 'ci_explain' || (c.name === 'look' && !c.args.live);
+/** Calls a local route can make that spend money: the vision model, web search (music falls back to it), the CI explanation (LLM), the screen's summary (LLM). */
+const spends = (c: ToolCall) => c.name === 'web_search' || c.name === 'play_music' || c.name === 'ci_explain' || (c.name === 'look' && !c.args.live) || (c.name === 'pc_query' && c.args.what === 'screen');
 
 const NO_SEARCH = (lang: Lang) => L(lang, 'Tìm web đang tắt: bật ở mục Module của trang quản trị, hoặc thêm TAVILY_API_KEY vào brain.env (README, mục M6).', 'Web search is off: turn it on under Modules on the admin page, or add TAVILY_API_KEY to brain.env (README, section M6).');
 
@@ -647,10 +647,15 @@ export class Agent {
       const plan = res.message.content?.trim();
       if (plan && tcs.length > 1) this.think(run, chips, plan); // M25: the plan on the Think screen
       lastTexts = [];
+      // this turn was asked with no tool offered (PC text in play): a tool call the model returns anyway never runs
+      const sealed = run.sealed;
       for (const tc of tcs) {
         const parsed = parseToolCall(tc.function.name, tc.function.arguments, registry, ciRepos, this.deps.scenes?.map((s) => s.name));
         let result: ToolResult;
-        if (parsed.ok) {
+        if (sealed) {
+          this.log(`[security] refused ${tc.function.name}: no tool after text from the PC`);
+          result = { ok: false, text: 'Refused: no tool after text from the PC.' };
+        } else if (parsed.ok) {
           calls.push(parsed.call);
           chips.push({ label: chipLabel(parsed.call), state: 'run' });
           this.think(run, chips);
