@@ -22,8 +22,8 @@ vega/system/pc_power` cho user `agent`).
 chạy nó (`opener.py`). App chỉ là tên trong bảng `APPS` của `opener.py` (giống `PC_APPS` của contract), không bao giờ là đường dẫn
 từ tin nhắn; trang chỉ `https://`. Đổi đường dẫn một app bằng `PC_APP_<TÊN>` trong `.env`, ví dụ
 `PC_APP_ZALO=C:\Users\bạn\AppData\Local\Programs\Zalo\Zalo.exe` (mặc định dùng URI `zalo:`, tuỳ bản Zalo có đăng ký hay không). Chương trình Windows (PowerShell, explorer, notepad…)
-chạy bằng đường dẫn đầy đủ dưới `%SystemRoot%`; app chỉ có tên (`chrome.exe`, `wt.exe`…) được đổi ra đường dẫn đầy đủ từ App Paths
-hoặc một thư mục PATH viết đầy đủ trước khi mở, không bao giờ tìm trong thư mục hiện tại.
+chạy bằng đường dẫn đầy đủ dưới `%SystemRoot%`; app chỉ có tên (`chrome.exe`, `wt.exe`…) được đổi ra đường dẫn đầy đủ từ một thư mục PATH
+viết đầy đủ hoặc App Paths trước khi mở, không bao giờ tìm trong thư mục hiện tại.
 Agent trả lời trên `vega/system/pc_open/result` (contract v17): mở được, app chưa cài (kiểm registry trước, nên Windows không bật
 hộp lỗi hay Store), mở lỗi, lệnh cũ. Bộ não nói lại câu đó; không nghe gì sau 3 giây thì nói "máy tính chưa trả lời". Chỉ agent
 trên Windows trả lời (agent trên Pi 3 im lặng). Cần ACL mới trên Pi (`topic read vega/system/pc_open` và `topic write

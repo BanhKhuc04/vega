@@ -277,19 +277,19 @@ def bare(target):
 
 
 def program(name, env=os.environ):
-    """The full path of a program named in APPS: its App Paths entry (HKCU, then HKLM), else a folder of PATH written as a
-    full path. Never the current folder nor a relative one, where Windows would look first for a bare name. None if none."""
+    """The full path of a program named in APPS, looked up as Windows would minus the current folder: a folder of PATH written
+    as a full path (wt.exe: its alias in WindowsApps), then App Paths (HKCU, HKLM). Never the current folder nor a relative
+    one, where Windows would look first for a bare name. None if none."""
     import winreg
 
     key = r"Software\Microsoft\Windows\CurrentVersion\App Paths" + "\\" + name
-    found = []
+    found = [ntpath.join(d.strip().strip('"'), name) for d in env.get("PATH", "").split(";")]
     for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
         try:
             with winreg.OpenKey(root, key) as k:
                 found.append(os.path.expandvars(str(winreg.QueryValueEx(k, None)[0]).strip().strip('"')))
         except OSError:
             pass
-    found += [ntpath.join(d.strip().strip('"'), name) for d in env.get("PATH", "").split(";")]
     return next((p for p in found if ntpath.splitdrive(p)[0] and ntpath.isabs(p) and os.path.isfile(p)), None)
 
 
