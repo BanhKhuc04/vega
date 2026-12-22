@@ -20,8 +20,9 @@ chỉnh là hằng số ở đầu `main.cpp`.
 
 1. Cài [PlatformIO](https://platformio.org/install/cli) (`pip install platformio`, hoặc extension PlatformIO cho VS Code).
    Lần build đầu tải bộ công cụ ESP32 (vài trăm MB).
-2. `cp firmware/include/secrets.example.h firmware/include/secrets.h` rồi điền Wi-Fi (2.4 GHz), địa chỉ Pi 4 (IP đã giữ cố định
-   trong router, `docs/pi-setup.md`) và mật khẩu của từng mạch: `MQTT_PLANT_PASS`, `MQTT_DOOR_PASS`, `MQTT_AC_PASS` trong
+2. `cp firmware/include/secrets.example.h firmware/include/secrets.h` rồi điền Wi-Fi (2.4 GHz), `MQTT_HOST "vega.local"` (tên
+   mDNS của Pi 4, không cần IP cố định; xem mục dưới), `PORTAL_PASS_PLANT`, `PORTAL_PASS_DOOR`, `PORTAL_PASS_AC` cho trang cài
+   Wi-Fi, và mật khẩu MQTT của từng mạch: `MQTT_PLANT_PASS`, `MQTT_DOOR_PASS`, `MQTT_AC_PASS` trong
    `infra/pi/.env`. Mỗi mạch đăng nhập bằng user riêng mang tên id của nó (`plant`, `door`, `ac`), chỉ ghi được topic của
    chính nó. File này không bao giờ vào git.
 3. Cập nhật user và ACL trên Pi: `cd ~/vega && git pull && sudo infra/pi/setup.sh` (thêm mật khẩu mới vào `.env`, dựng lại
@@ -34,6 +35,39 @@ chỉnh là hằng số ở đầu `main.cpp`.
    Không nạp được: giữ nút **BOOT** trên mạch khi dòng `Connecting…` hiện ra.
 5. Log ở 115200 baud phải có `[net] mqtt connected as vega-balcony-plant` (hoặc `vega-entry-door`). Trên PC, `npm run vega`
    với `MQTT_URL` trỏ tới Pi, hoặc xem Console, sẽ thấy thiết bị online.
+
+## Tìm Pi theo tên và trang cài Wi-Fi (brief 0042)
+
+Mạch không cần biết IP của Pi nữa. `MQTT_HOST "vega.local"`: mỗi lần nối lại MQTT, mạch hỏi mDNS địa chỉ hiện tại của Pi
+(`avahi-daemon` trên Pi trả lời, `setup.sh` cài nếu thiếu). Đổi router hay đổi IP do DHCP thì không phải nạp lại. Log có
+`[net] vega.local is 192.168.0.243`. Không tìm thấy thì mạch dùng địa chỉ lần trước, rồi thử lại. Ghi IP trần vào `MQTT_HOST`
+vẫn chạy như cũ. Pi đặt tên khác `vega` (`hostname` trên Pi) thì dùng `<tên>.local`.
+
+**Chuyển sang mạng mới (ví dụ phòng trọ), một lần qua USB** cho mỗi mạch đang chạy bản trước 0042:
+1. Trong `include/secrets.h`: `WIFI_SSID`, `WIFI_PASS` của mạng mới, `MQTT_HOST "vega.local"`, và một `PORTAL_PASS_<MẠCH>`
+   riêng cho từng mạch (12 tới 63 ký tự, `openssl rand -hex 8`). Để `""` thì mạch không có trang cài Wi-Fi.
+   `secrets.h` cũ thiếu ba dòng `PORTAL_PASS_*` thì build báo lỗi, tới khi thêm vào.
+2. Trên Pi: `cd ~/vega && git pull && sudo infra/pi/setup.sh` (bật `avahi-daemon`). Từ PC, `ping vega.local` phải trả lời.
+3. Cắm USB từng mạch: `pio run -e plant -t upload && pio device monitor` (rồi `door`, `ir`). Log phải có
+   `[net] mqtt connected as …`.
+
+**Trang cài Wi-Fi (khi mạng đổi mà không muốn cắm USB):** mạch không vào được Wi-Fi trong 60 giây thì tự mở điểm phát
+`VEGAS-plant` (hoặc `VEGAS-door`, `VEGAS-ac`), mật khẩu là `PORTAL_PASS_<MẠCH>`. Dùng điện thoại vào điểm phát đó, mở
+`http://192.168.4.1`, nhập tên Wi-Fi, mật khẩu Wi-Fi và MQTT host (thường là `vega.local`), bấm **Lưu**. Mạch lưu vào NVS rồi
+khởi động lại (không khởi động lại giữa lúc đang tưới hay cửa đang mở). Từ đó mạch dùng giá trị trong NVS trước, rồi mới tới
+`secrets.h`. Nạp lại firmware không xoá NVS. Muốn quay về giá trị trong `secrets.h` thì xoá cả flash (`pio run -e plant -t erase`,
+mất luôn giao thức remote đã học của mạch `ir`) rồi nạp lại.
+- Trang không bao giờ hiện lại mật khẩu Wi-Fi đã lưu. Để trống ô mật khẩu là giữ mật khẩu đang dùng.
+- Tên Wi-Fi 1 tới 32 byte, mật khẩu 8 tới 63 ký tự ASCII, host chỉ gồm chữ, số, `.` và `-`. Mạng Wi-Fi không mật khẩu thì
+  không nhập được qua trang này (dùng `secrets.h`).
+- Không ai vào trang trong 5 phút thì điểm phát tắt, mạch thử lại Wi-Fi đã lưu thêm 60 giây (router chỉ khởi động lại thì mạch tự
+  vào lại), rồi mở trang lần nữa nếu vẫn chưa được. Trong lúc trang mở, mạch vẫn làm việc của nó: khoá vân tay, nút exit, tưới
+  theo lịch đều chạy như khi mất mạng.
+- Ai biết `PORTAL_PASS` của một mạch thì trỏ được mạch đó sang broker khác khi Wi-Fi nhà bị phá (brief 0042 mục 5): mỗi mạch một
+  mật khẩu riêng, như OTA. Mạch khoá cửa để `""` nếu không cần.
+
+Sau lần nạp USB này, các lần sau dùng `firmware/flash-ota.sh` với `include/secrets.h` của bạn (mục dưới). **Không bao giờ nạp
+file `.bin` do CI build**: CI build bằng `secrets.example.h`.
 
 ## Nạp qua Wi-Fi (OTA, M23)
 

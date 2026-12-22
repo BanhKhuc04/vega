@@ -10,10 +10,10 @@ Script `infra/pi/setup.sh` và `infra/pi/docker-compose.yml` được viết và
 - Raspberry Pi OS Lite **64-bit** (Bookworm), thẻ nhớ ≥ 16 GB (khuyến nghị SSD qua USB), Ethernet hoặc Wi-Fi, màn hình HDMI.
 - SSH vào Pi, `git clone` repo này (hoặc `rsync`).
 - Pi và PC cùng mạng LAN. **Không** forward cổng 1883, 9001, 8080 ra internet (chưa có TLS).
-- **Giữ IP cố định cho Pi 4 trong router** (DHCP reservation theo địa chỉ MAC, `ip link show eth0` hoặc `wlan0`). Các mạch ESP32
-  ghi cứng IP này (`MQTT_HOST` trong `firmware/include/secrets.h`): nếu router cấp IP khác sau một lần mất điện, cả ba mạch mất
-  kết nối tới bộ não cho tới khi nạp lại firmware (cửa vẫn mở bằng vân tay, nhưng VEGAS không còn biết trạng thái hay báo động).
-  Pi 3 cũng cần IP cố định khi làm DNS (P3.2).
+- **Pi 4 không cần IP cố định cho các mạch ESP32** (brief 0042): mạch tìm Pi theo tên `vega.local` qua mDNS (`avahi-daemon`,
+  `setup.sh` bật), nên router cho Pi IP khác cũng không sao. Giữ hostname của Pi là `vega`, hoặc đổi `MQTT_HOST` trên mạch thành
+  `<hostname>.local`. Mạch nạp trước brief 0042 còn ghi IP cũ: nạp lại một lần (`firmware/README.md`). DHCP reservation vẫn
+  nên đặt nếu router cho phép. Pi 3 vẫn cần IP cố định khi làm DNS (P3.2).
 - **Tailscale** trên Pi và PC (khuyến nghị): từ M1, dashboard (8080) và WebSocket MQTT (9001) chỉ nghe ở `localhost` và địa chỉ
   Tailscale của Pi, không nghe ở LAN (`docs/security.md`). Cài Tailscale trước khi chạy `setup.sh` để script tự điền `TAILSCALE_IP`.
 

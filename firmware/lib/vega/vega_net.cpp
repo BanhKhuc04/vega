@@ -1,6 +1,9 @@
 #include "vega_net.h"
 
 #include <ArduinoOTA.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <WebServer.h>
 #include <esp_ota_ops.h>
 #include <esp_timer.h>
 #include <time.h>
@@ -17,12 +20,25 @@ extern "C" bool verifyRollbackLater() { return true; }
 String VegaNet::topic(const char* leaf) const { return String("vega/") + c_.room + "/" + c_.id + "/" + leaf; }
 
 void VegaNet::begin(MQTT_CALLBACK_SIGNATURE) {
+  Preferences nvs;
+  ssid_ = c_.ssid;
+  wifiPass_ = c_.wifiPass;
+  host_ = c_.host;
+  if (nvs.begin("vega-net", true)) {  // false = nothing saved yet: the values the firmware was built with
+    if (nvs.isKey("ssid")) {
+      ssid_ = nvs.getString("ssid", ssid_);
+      wifiPass_ = nvs.getString("pass", "");
+    }
+    host_ = nvs.getString("host", host_);
+    nvs.end();
+    Serial.printf("[net] Wi-Fi %s, MQTT %s (saved by the setup page)\n", ssid_.c_str(), host_.c_str());
+  }
   WiFi.setHostname((String("vega-") + c_.id).c_str());  // before mode(): the ESP32 core ignores it afterwards
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(c_.ssid, c_.wifiPass);
+  WiFi.begin(ssid_.c_str(), wifiPass_.c_str());
   configTime(0, 0, "pool.ntp.org", "time.google.com");  // UTC, only for the `ts` of events
-  mqtt_.setServer(c_.host, c_.port);
+  mqtt_.setServer(host_.c_str(), c_.port);  // a .local name is looked up again before each try (resolve())
   mqtt_.setBufferSize(512);  // meta with aliases does not fit the default 256
   mqtt_.setSocketTimeout(2);
   mqtt_.setCallback(callback);
@@ -33,6 +49,14 @@ void VegaNet::begin(MQTT_CALLBACK_SIGNATURE) {
 }
 
 bool VegaNet::loop() {
+  if (portalPass_[0] != '\0') {
+    const vega::PortalStep step = portalClock_.tick(millis(), WiFi.status() == WL_CONNECTED, web_ ? WiFi.softAPgetStationNum() : 0);
+    if (step == vega::PortalStep::Open) openPortal();
+    if (step == vega::PortalStep::Close) closePortal();
+    if (web_) web_->handleClient();
+  }
+  // the setup page saved new values: they take effect on a restart, never mid-watering or with the door open
+  if (restartAt_ && (int32_t)(millis() - restartAt_) >= 0 && !(otaBusy_ && otaBusy_())) ESP.restart();
   const bool up = serve();
   if (!pending_ || (otaBusy_ && otaBusy_())) return up;  // never reboot mid-watering or with the door open
   const vega::OtaVerdict v = check_.tick(millis(), up);
@@ -70,9 +94,13 @@ bool VegaNet::serve() {
     lastTryMs_ = now;
     const String avail = topic("availability");
     const String id = String("vega-") + c_.room + "-" + c_.id;
+    if (!resolve()) {
+      backoffMs_ = backoffMs_ >= 30000 ? 60000 : backoffMs_ * 2;
+      return false;
+    }
     const bool auth = c_.pass[0] != '\0';  // no password: the dev broker (npm run broker), no login
     if (!mqtt_.connect(id.c_str(), auth ? c_.user : nullptr, auth ? c_.pass : nullptr, avail.c_str(), 0, true, "offline")) {
-      Serial.printf("[net] mqtt %s:%u refused or unreachable (state %d), retry in %lu s\n", c_.host, c_.port, mqtt_.state(), (unsigned long)(backoffMs_ / 1000));
+      Serial.printf("[net] mqtt %s:%u refused or unreachable (state %d), retry in %lu s\n", host_.c_str(), c_.port, mqtt_.state(), (unsigned long)(backoffMs_ / 1000));
       backoffMs_ = backoffMs_ >= 30000 ? 60000 : backoffMs_ * 2;
       return false;
     }
@@ -91,6 +119,106 @@ bool VegaNet::serve() {
   for (uint8_t i = sent; i < queued_; i++) queue_[i - sent] = queue_[i];
   queued_ -= sent;
   return mqtt_.connected();
+}
+
+// An MQTT host ending in .local is asked of mDNS before each try (brief 0042): the Pi keeps its name when the router
+// gives it another address. Not found: the last address it had, if any. False = nowhere to connect to yet.
+bool VegaNet::resolve() {
+  char name[64];
+  if (!vega::mdnsName(host_.c_str(), name, sizeof name)) return true;  // an IP or a DNS name: PubSubClient takes it as is
+  if (!mdns_) mdns_ = MDNS.begin((String("vega-") + c_.id).c_str());  // ArduinoOTA may have started it already: harmless
+  const IPAddress ip = MDNS.queryHost(name, 1500);                       // blocks up to 1.5 s, only between MQTT tries
+  if ((uint32_t)ip != 0) {
+    if ((uint32_t)ip != (uint32_t)lastIp_) Serial.printf("[net] %s is %s\n", host_.c_str(), ip.toString().c_str());
+    lastIp_ = ip;
+  } else {
+    Serial.printf("[net] %s not found by mDNS%s\n", host_.c_str(), (uint32_t)lastIp_ ? ", trying its last address" : "");
+    if (!(uint32_t)lastIp_) return false;
+  }
+  mqtt_.setServer(lastIp_, c_.port);
+  return true;
+}
+
+// The board's own access point and setup page. Its saved Wi-Fi is not tried meanwhile: an ESP32 looking for its router
+// hops channels and drops the phone on the page (PortalClock gives the saved Wi-Fi another minute when nobody comes).
+void VegaNet::openPortal() {
+  const String ap = String("VEGAS-") + c_.id;
+  WiFi.setAutoReconnect(false);
+  WiFi.disconnect();
+  WiFi.mode(WIFI_AP);
+  if (!WiFi.softAP(ap.c_str(), portalPass_)) {
+    Serial.println("[net] setup access point did not start");
+    return;
+  }
+  web_ = new WebServer(80);
+  web_->on("/", HTTP_GET, [this]() { page(""); });
+  web_->on("/", HTTP_POST, [this]() { save(); });
+  web_->onNotFound([this]() {
+    web_->sendHeader("Location", "http://192.168.4.1/");
+    web_->send(302, "text/plain", "");
+  });
+  web_->begin();
+  Serial.printf("[net] no Wi-Fi for a minute: setup page on access point %s, http://192.168.4.1\n", ap.c_str());
+}
+
+void VegaNet::closePortal() {
+  if (web_) {
+    web_->stop();
+    delete web_;
+    web_ = nullptr;
+  }
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(ssid_.c_str(), wifiPass_.c_str());
+  Serial.println("[net] setup page closed (nobody on it for 5 min): trying the saved Wi-Fi again");
+}
+
+// The form shows the saved network and MQTT host, never the saved password.
+void VegaNet::page(const char* error) {
+  char ssid[32 * 6 + 1], host[64 * 6 + 1];
+  if (!vega::htmlEscape(ssid_.c_str(), ssid, sizeof ssid)) ssid[0] = '\0';
+  if (!vega::htmlEscape(host_.c_str(), host, sizeof host)) host[0] = '\0';
+  String h;
+  h.reserve(1400);
+  h += F("<!DOCTYPE html><html lang=vi><meta charset=utf-8><meta name=viewport content='width=device-width'><title>VEGAS ");
+  h += c_.id;  // a constant of the firmware, not user input
+  h += F("</title><style>body{font:16px sans-serif;max-width:26em;margin:2em auto;padding:0 1em}label{display:block;margin-top:1em}"
+         "input{width:100%;padding:.5em;box-sizing:border-box}button{margin-top:1.5em;padding:.6em 1.2em}.e{color:#b00}</style><h1>VEGAS ");
+  h += c_.id;
+  h += F("</h1>");
+  if (error[0]) {
+    h += F("<p class=e>");
+    h += error;  // one of the fixed messages in save()
+    h += F("</p>");
+  }
+  h += F("<form method=post><label>Wi-Fi (SSID)<input name=ssid maxlength=32 required value=\"");
+  h += ssid;
+  h += F("\"></label><label>Mật khẩu Wi-Fi<input name=pass type=password maxlength=63 autocomplete=off placeholder='để trống = giữ mật khẩu đã lưu'></label>"
+         "<label>MQTT host (máy Pi)<input name=host maxlength=63 required value=\"");
+  h += host;
+  h += F("\"></label><button>Lưu và khởi động lại</button></form>");
+  web_->send(error[0] ? 400 : 200, "text/html; charset=utf-8", h);
+}
+
+void VegaNet::save() {
+  const String ssid = web_->arg("ssid"), pass = web_->arg("pass"), host = web_->arg("host");
+  if (!vega::validSsid(ssid.c_str())) return page("Tên Wi-Fi: 1 tới 32 byte, không có ký tự điều khiển.");
+  if (pass.length() && !vega::validWifiPass(pass.c_str())) return page("Mật khẩu Wi-Fi: 8 tới 63 ký tự ASCII in được.");
+  if (!vega::validHost(host.c_str())) return page("MQTT host: tên hoặc IP, chỉ chữ, số, dấu chấm và gạch ngang (ví dụ vega.local).");
+  const String newPass = pass.length() ? pass : wifiPass_;  // blank = keep the password in use
+  Preferences nvs;
+  if (!nvs.begin("vega-net", false) || !nvs.putString("ssid", ssid) || nvs.putString("pass", newPass) != newPass.length() ||
+      !nvs.putString("host", host)) {
+    nvs.end();
+    return page("Không lưu được vào bộ nhớ của mạch. Thử lại.");
+  }
+  nvs.end();
+  web_->send(200, "text/html; charset=utf-8",
+             F("<!DOCTYPE html><meta charset=utf-8><meta name=viewport content='width=device-width'><p>Đã lưu. Mạch khởi động lại và vào Wi-Fi mới.</p>"));
+  Serial.printf("[net] setup page saved Wi-Fi %s, MQTT %s: restarting\n", ssid.c_str(), host.c_str());
+  restartAt_ = millis() + 1000;  // lets the answer reach the phone first
+  if (!restartAt_) restartAt_ = 1;
 }
 
 // Retained `diag` (brief 0036): firmware, Wi-Fi signal, seconds since boot (64-bit timer: no 49-day wrap like millis()).

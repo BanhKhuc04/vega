@@ -3,8 +3,9 @@
 
 #define WIFI_SSID "your-wifi"
 #define WIFI_PASS "your-wifi-password"
-// the Pi 4's LAN address, kept fixed in the router (DHCP reservation, docs/pi-setup.md); port 1883 (plain MQTT stays open on the LAN for the ESPs, docs/security.md)
-#define MQTT_HOST "192.168.1.10"
+// the Pi 4 by its mDNS name (avahi on the Pi, brief 0042): found again on every reconnect, so a new router or a new DHCP
+// address needs no reflash. A plain IP still works. Port 1883 (plain MQTT stays open on the LAN for the ESPs, docs/security.md)
+#define MQTT_HOST "vega.local"
 #define MQTT_PORT 1883
 // each board logs in as its own user, named after its id (plant, door, ac), with MQTT_PLANT_PASS, MQTT_DOOR_PASS,
 // MQTT_AC_PASS from infra/pi/.env; "" for the dev broker (npm run broker), which then needs no login
@@ -17,3 +18,11 @@
 #define OTA_PASS_PLANT ""
 #define OTA_PASS_DOOR ""
 #define OTA_PASS_AC ""
+// Wi-Fi setup page (brief 0042): after a minute without Wi-Fi the board opens its own access point VEGAS-<id> (VEGAS-plant,
+// VEGAS-door, VEGAS-ac) with this password, and a page at http://192.168.4.1 that sets the Wi-Fi and MQTT_HOST without
+// USB (kept in the board's NVS, used before WIFI_SSID, WIFI_PASS and MQTT_HOST above). One per board, like OTA: whoever
+// knows it can point that board at another broker. 12 to 63 characters, "" = no setup page.
+// Make one with: openssl rand -hex 8
+#define PORTAL_PASS_PLANT ""
+#define PORTAL_PASS_DOOR ""
+#define PORTAL_PASS_AC ""

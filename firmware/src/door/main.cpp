@@ -17,6 +17,11 @@ static_assert(sizeof(OTA_PASS_DOOR) == 1 || sizeof(OTA_PASS_DOOR) > 16, "OTA_PAS
 #ifndef MQTT_DOOR_PASS
 #error "secrets.h is from before one MQTT user per board: add MQTT_DOOR_PASS (firmware/include/secrets.example.h)"
 #endif
+#ifndef PORTAL_PASS_DOOR
+#error "secrets.h is from before the Wi-Fi setup page: add PORTAL_PASS_DOOR, \"\" for none (firmware/include/secrets.example.h)"
+#endif
+static_assert(sizeof(PORTAL_PASS_DOOR) == 1 || (sizeof(PORTAL_PASS_DOOR) > 12 && sizeof(PORTAL_PASS_DOOR) <= 64),
+              "PORTAL_PASS_DOOR: \"\" (no setup page) or 12 to 63 characters");
 
 // --- this device (wiring: docs/decisions/0025-esp-plant-fingerprint.md, section 5) ---
 static const char* META = R"({"v":1,"kind":"esp32","room_name":"Entry","name":"Front door","aliases":["cửa chính","front door"],"risk":"high"})";
@@ -194,6 +199,7 @@ void setup() {
   finger.begin(57600);
   sensorOk = finger.verifyPassword();
   Serial.printf("[door] fingerprint sensor %s\n", sensorOk ? "found" : "NOT found: check wiring (TX->GPIO16, RX->GPIO17)");
+  net.portal(PORTAL_PASS_DOOR);  // brief 0042
   net.ota(OTA_PASS_DOOR, [] { return door.open(); });  // M23
   xTaskCreatePinnedToCore(exitTask, "exit", 2048, nullptr, 2, nullptr, ARDUINO_RUNNING_CORE);  // before the network can block
   net.begin(onSet);

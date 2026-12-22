@@ -121,6 +121,21 @@ step_packages() {
   run apt-get install -y ca-certificates curl openssl age rclone
 }
 
+# The ESP32 boards find this Pi as vega.local (brief 0042: MQTT_HOST in firmware/include/secrets.h), so a new router or a
+# new DHCP address needs no reflash. avahi answers for <hostname>.local; Raspberry Pi OS ships it, a minimal image may not.
+step_mdns() {
+  say "mDNS: this Pi answers as $(hostname).local (the ESP32 boards' MQTT_HOST)"
+  if dpkg -s avahi-daemon >/dev/null 2>&1; then
+    echo "   avahi-daemon installed"
+  else
+    run apt-get install -y --no-install-recommends avahi-daemon
+  fi
+  run systemctl enable --now avahi-daemon
+  if [ "$(hostname)" != vega ]; then
+    echo "   the hostname is $(hostname), not vega: set MQTT_HOST \"$(hostname).local\" on the boards, or rename this Pi (raspi-config)"
+  fi
+}
+
 step_docker() {
   say "Docker"
   if command -v docker >/dev/null 2>&1; then
@@ -696,6 +711,7 @@ UNIT
 
 need_root "$@"
 step_packages
+step_mdns
 step_docker
 step_zram
 if [ -n "$RESTORE" ]; then step_restore_files; fi
