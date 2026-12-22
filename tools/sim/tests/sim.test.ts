@@ -217,6 +217,9 @@ describe('virtual devices over a real (in-process) broker', () => {
     for (const m of seen.filter((x) => x.topic === SYSTEM_PC_CLOSE_RESULT)) expect(pcCloseResult.safeParse(JSON.parse(m.payload)).success, m.payload).toBe(true);
     expect(pcVolumeResult.safeParse(JSON.parse(seen.find((m) => m.topic === SYSTEM_PC_VOLUME_RESULT)!.payload)).success).toBe(true);
     expect(answers(SYSTEM_PC_CLOSE_RESULT)).toEqual([expect.objectContaining({ id: 'c.1', ok: true }), expect.objectContaining({ id: 'c.2', ok: false, error: 'not_running' })]);
+    await sim.stop();
+    await wait(() => seen.filter((m) => m.topic === SYSTEM_PC_STATE).at(-1)?.payload === '{"v":1,"online":false}'); // the brain no longer sends to a PC that is gone
+    sim = await runSim({ url: url(), intervalMs: 40, piIntervalMs: 60 });
     for (const m of seen.filter((x) => x.topic === SYSTEM_PC_QUERY_RESULT)) expect(pcQueryResult.safeParse(JSON.parse(m.payload)).success, m.payload).toBe(true);
     for (const m of seen.filter((x) => x.topic === SYSTEM_PC_OPEN_RESULT)) expect(pcOpenResult.safeParse(JSON.parse(m.payload)).success, m.payload).toBe(true);
     expect(answers(SYSTEM_PC_QUERY_RESULT).map((a) => a.id).sort()).toEqual(['q.0', 'q.1', 'q.2', 'q.3', 'q.4', 'q.5']);

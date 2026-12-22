@@ -41,7 +41,10 @@ describe('brief 0041 · the local router, no AI', () => {
     expect(close('close Spotify')).toEqual([{ name: 'pc_close', args: { app: 'Spotify' } }]);
     expect(close('đóng ứng dụng Photoshop')).toEqual([{ name: 'pc_close', args: { app: 'Photoshop' } }]);
     expect(close('đóng Notepad++')).toEqual([{ name: 'pc_close', args: { app: 'Notepad++' } }]);
-    for (const t of ['tắt đèn', 'tắt nhạc', 'tắt tiếng', 'tắt Photoshop', 'đóng cửa', 'đóng cửa sổ', 'close the window', 'đóng tất cả', 'tắt hết', 'đóng rèm', 'tắt chế độ tập trung', 'đóng C:\\x.exe', 'đóng chrome và zalo'])
+    // with an AI, only an app of the list: "đóng" is also to pay or give, which the AI tells apart
+    expect(routeClose('đóng Chrome', simRegistry(), false)).toEqual([{ name: 'pc_close', args: { app: 'Chrome' } }]);
+    expect(routeClose('đóng Photoshop', simRegistry(), false)).toBeNull();
+    for (const t of ['đóng tiền điện', 'đóng góp ý kiến', 'đóng học phí', 'đóng thùng hàng', 'tắt đèn', 'tắt nhạc', 'tắt tiếng', 'tắt Photoshop', 'đóng cửa', 'đóng cửa sổ', 'close the window', 'đóng tất cả', 'tắt hết', 'đóng rèm', 'tắt chế độ tập trung', 'đóng C:\\x.exe', 'đóng chrome và zalo'])
       expect(close(t), t).toBeNull();
   });
 

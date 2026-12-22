@@ -481,7 +481,7 @@ export class Agent {
     const mine = run.trusted ? (mem ?? this.lists.parse(cmd.text) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
     const own = mine ?? (run.trusted || run.guest ? parseConvert(cmd.text) : null);
     // "đóng Chrome" (v24) before the device router, which would read "tắt Zalo" as a switch
-    let local = !run.trusted && !run.guest ? null : own ? [own] : (run.trusted ? routeClose(cmd.text, this.deps.registry) : null) ?? routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    let local = !run.trusted && !run.guest ? null : own ? [own] : (run.trusted ? routeClose(cmd.text, this.deps.registry, !config.tasks.router && !config.localAi) : null) ?? routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     if (!local && run.trusted && this.deps.assistant) {
       // "nhắc tôi 3 giờ chiều gọi mẹ": common forms need no AI; the rest goes to the LLM's add_reminder tool
       // "hẹn giờ 10 phút", "báo thức 6 giờ sáng mỗi ngày": a timer or an alarm is a reminder too

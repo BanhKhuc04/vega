@@ -67,7 +67,7 @@ export interface SimOptions {
   pc?: boolean;
 }
 
-/** What the fake PC answers to each `pc_query` (contract v23): drive D is nearly full, so the warning shows. */
+/** What the fake PC answers to each `pc_query` (contract v23, v24 `space`): drive D is nearly full, so the warning shows. */
 export const SIM_PC = {
   disks: [
     { drive: 'C:', label: 'Windows', kind: 'fixed', total_gb: 476, free_gb: 120, health: 'ok' },
@@ -299,7 +299,9 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
   for (const d of devices) await bringUp(d);
 
   // --- system publisher + scene rule ---
-  const sys = await connect(opts, `vega-sim-${tag}-system`);
+  // the fake PC says it is off when the simulator dies or stops, as pc-agent's Last Will does (v24)
+  const PC_OFF = JSON.stringify({ v, online: false });
+  const sys = await connect(opts, `vega-sim-${tag}-system`, opts.pc ? { topic: SYSTEM_PC_STATE, payload: PC_OFF } : undefined);
   const t0 = now();
   let lastFailed = opts.initialCi === 'fail' ? 1 : 0;
   const ciPayload = (failed: number, repo: string) => JSON.stringify({ v, type: 'ci', repo, failed, ts: now().toISOString() });
@@ -461,6 +463,7 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
       if (stopped) return;
       stopped = true;
       timers.forEach(clearInterval);
+      if (opts.pc) pub(sys, SYSTEM_PC_STATE, PC_OFF);
       for (const c of [...clients.values(), sys]) await new Promise<void>((res) => c.end(false, {}, () => res()));
       clients.clear();
     },

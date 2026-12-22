@@ -156,16 +156,17 @@ export function routeStart(text: string, reg: Registry): ToolCall[] | null {
 /**
  * "đóng Chrome", "close Spotify", "tắt Zalo" (v24): close a running program by name, held for the owner's Confirm. "tắt"
  * only with an app of the list ("tắt đèn", "tắt nhạc" are not programs); "đóng" and "close" with any name that is not a
- * device, a room or a word of NOT_APP.
+ * device, a room or a word of NOT_APP, and only with no AI (`anyName`): "đóng" is also to pay or give ("đóng tiền điện",
+ * "đóng góp"), which an AI tells apart.
  */
 const CLOSE_VERB = /^(?:(?:vegas?\s+ơi|hey\s+vegas?|vegas?)[\s,]+)?(?:(đóng|tắt|close|quit)(?:\s+(?:ứng dụng|phần mềm|chương trình|app|the app))?)\s+(.+)$/iu;
-const NOT_CLOSE = ['tat ca', 'het', 'all', 'everything', 'che do', 'tap trung', 'focus', 'tieng', 'am', 'am thanh', 'man hinh', 'screen'];
-export function routeClose(text: string, reg: Registry): ToolCall[] | null {
+const NOT_CLOSE = ['tat ca', 'het', 'all', 'everything', 'che do', 'tap trung', 'focus', 'tieng', 'am', 'am thanh', 'man hinh', 'screen', 'tien', 'gop', 'hoc phi', 'phi', 'thue', 'vai', 'phim', 'goi', 'hang', 'thung'];
+export function routeClose(text: string, reg: Registry, anyName = true): ToolCall[] | null {
   const m = CLOSE_VERB.exec(text.normalize('NFC').trim().replace(/[.!]+$/, ''));
   if (!m) return null;
   const name = m[2]!.replace(START_TAIL, '').trim();
   const f = ` ${fold(name)} `;
-  if (fold(m[1]!) === 'tat' && !APP_PHRASES.has(f.trim())) return null;
+  if ((fold(m[1]!) === 'tat' || !anyName) && !APP_PHRASES.has(f.trim())) return null;
   const words = f.trim().split(' ');
   if (!START_NAME.test(name) || words.length > 5 || SPLIT.test(f) || QUESTION.test(f)) return null;
   const known = [...NOT_APP, ...NOT_CLOSE, ...IT, ...reg.all().flatMap((d) => [d.id, d.room, d.roomName ?? '', ...d.aliases].map(fold))].filter(Boolean);
