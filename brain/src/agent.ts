@@ -41,7 +41,7 @@ import { clip, fold, wrapExternal } from './text';
 import { pcOpenResult, pcQueryResult, youtubeId } from '@vega/contract';
 import type { MediaKey, PcApp, PcOpenError, PcOpenResult, PcQueryResult, SourceRef } from '@vega/contract';
 import { PC_SILENT, pcQueryText, pcQueryWhy, screenMessages, screenPlain } from './pc';
-import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, knownSite, parseToolCall, toolSpecs } from './tools';
+import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
 import type { ToolCall, ToolName } from './tools';
 
 /** Memory tools whose answer holds an item's words. */
@@ -713,7 +713,7 @@ export class Agent {
       this.log(`[security] refused ${chipLabel(c)}: not the owner's voice`);
       return { ok: false, text: L(run.lang, 'Mình không nhận ra giọng chủ nhà: giọng khác chỉ được hỏi giờ, thời tiết và cảm biến.', "I do not recognise the owner's voice: other voices may only ask the time, the weather and the sensors.") };
     }
-    if (run.remote && REMOTE_DENY.has(c.name)) {
+    if (run.remote && remoteDenied(c)) {
       this.log(`[security] refused ${chipLabel(c)}: not from Telegram`);
       return { ok: false, text: L(run.lang, 'Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.', 'This can only be done at home or on the admin page.') };
     }

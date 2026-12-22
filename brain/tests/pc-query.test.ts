@@ -146,6 +146,17 @@ describe('brief 0040 · the brain asks pc-agent and answers in its own words', (
     h.agent.pcQueryResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id: 'x.1', ok: true, apps: [] }));
   });
 
+  it('from Telegram: never the screen or the window in front (fixed sentence, nothing sent to the PC); disks still work', async () => {
+    const h = makeAgent({ chat: script([{ name: 'pc_query', args: { what: 'screen' } }]) });
+    h.pcq.reply = (what) => (what === 'disks' ? { ok: true, disks: [disk('C:', 100, 200)] } : { ok: true, window: { app: 'a', title: 'b' } });
+    const tg = (text: string) => ({ ...owner(text), remote: true });
+    expect((await h.agent.handle(tg('đọc màn hình'))).answer).toBe('Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.');
+    expect((await h.agent.handle(tg('cửa sổ nào đang mở'))).answer).toBe('Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.');
+    await h.agent.handle(tg('xem màn hình máy tính giúp')); // through the AI as well
+    expect(h.queries).toEqual([]);
+    expect((await h.agent.handle(tg('kiểm tra ổ cứng'))).answer).toBe('Ổ C còn 100 GB trống trên 200 GB.');
+  });
+
   it('a guest voice and outside content cannot ask the PC', async () => {
     const h = makeAgent();
     h.pcq.reply = () => ({ ok: true, window: { app: 'a', title: 'b' } });
