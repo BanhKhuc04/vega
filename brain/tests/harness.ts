@@ -27,6 +27,8 @@ export function recordingBus() {
   const opened: Record<string, string>[] = [];
   const openIds: string[] = [];
   const queries: string[] = [];
+  const closed: string[] = [];
+  const volumes: Record<string, unknown>[] = [];
   const bus: Bus = {
     scene(s) {
       const r = parseScene({ v: 1, ...s });
@@ -48,9 +50,11 @@ export function recordingBus() {
     pcPower: (action) => power.push(action),
     pcOpen: (what, id) => (opened.push(what), id && openIds.push(id)),
     pcQuery: (what) => queries.push(what),
+    pcClose: (app) => closed.push(app),
+    pcVolume: (set) => volumes.push(set),
   };
   const thinks = () => scenes.filter((s): s is Extract<SceneMessage, { scene: 'think' }> => s.scene === 'think');
-  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries };
+  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries, closed, volumes };
 }
 
 export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps> } = {}) {
@@ -80,7 +84,22 @@ export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; c
     const r = pcq.reply(what);
     if (r) queueMicrotask(() => agent.pcQueryResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id, ...r })));
   };
-  return { agent, registry, config, llm, store, pc, pcq, ...rec };
+  /** What pc-agent answers to pc_close and pc_volume (v24): ok by default; null = no answer. */
+  const pcw: { close: (app: string) => Record<string, unknown> | null; volume: (set: Record<string, unknown>) => Record<string, unknown> | null } = { close: () => ({ ok: true }), volume: () => ({ ok: true }) };
+  const { pcClose, pcVolume } = rec.bus;
+  rec.bus.pcClose = (app, id) => {
+    pcClose(app, id);
+    const r = pcw.close(app);
+    if (r) queueMicrotask(() => agent.pcCloseResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id, ...r })));
+  };
+  rec.bus.pcVolume = (set, id) => {
+    pcVolume(set, id);
+    const r = pcw.volume(set);
+    if (r) queueMicrotask(() => agent.pcVolumeResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id, ...r })));
+  };
+  // pc-agent runs (v24 pc_state), unless a test says it went off
+  agent.pcStateMsg(JSON.stringify({ v: 1, online: true, ts: new Date().toISOString(), agent: 'test', contract: 24, host: 'TEST-PC' }), true);
+  return { agent, registry, config, llm, store, pc, pcq, pcw, ...rec };
 }
 
 /** A model that calls the given tools, one list per turn, then answers "done"; it keeps every request it got. */

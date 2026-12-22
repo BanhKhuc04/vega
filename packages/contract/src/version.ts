@@ -17,8 +17,10 @@
  * Pi 3's own health (brief 0035); v21 = the device `diag` topic: an ESP board's firmware, Wi-Fi signal and uptime
  * (brief 0036); v22 = a device `event`'s `finger` may be any sensor slot 0…65535, so an unlock by a finger VEGAS did
  * not enrol is kept, not dropped (finding 43); v23 = `system/pc_query` and `system/pc_query/result` (disks, apps, the
- * window in front, its text read on the PC, load) and `pc_open.start`: any installed program by its Start Menu name.
+ * window in front, its text read on the PC, load) and `pc_open.start`: any installed program by its Start Menu name; v24 =
+ * `system/pc_state` (retained, pc-agent's version and Last Will), `pc_query` `space` (heaviest folders), `system/pc_close` and
+ * `system/pc_volume` with their `/result` topics (brief 0041).
  */
-export const CONTRACT_VERSION = 23;
+export const CONTRACT_VERSION = 24;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

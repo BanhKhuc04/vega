@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACT_VERSION, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, SYSTEM_PRESENCE, backupState, earMode, pcOpen, pcOpenResult, pcPower, pcQuery, pcQueryResult, soundEvent, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
+import { CONTRACT_VERSION, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_STATE, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, pcClose, pcCloseResult, pcState, pcVolume, pcVolumeResult, SYSTEM_PRESENCE, backupState, earMode, pcOpen, pcOpenResult, pcPower, pcQuery, pcQueryResult, soundEvent, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
 
 const ok = (schema: { safeParse: (x: unknown) => { success: boolean } }, v: unknown) => schema.safeParse(v).success;
 
@@ -100,20 +100,47 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(pcOpenResult, { v: 1, ts, ok: true })).toBe(false);
   });
   it('pcOpen.start (v23): an installed program by its Start Menu name, never a path or a command', () => {
-    expect(CONTRACT_VERSION).toBe(23);
+    expect(CONTRACT_VERSION).toBeGreaterThanOrEqual(23);
     for (const start of ['QQ', 'Photoshop', 'Visual Studio Code', 'Notepad++', 'Từ điển', "Assassin's Creed", 'AT&T 7-Zip 2.0'])
       expect(ok(pcOpen, { v: 1, ts, id: 'a.1', start }), start).toBe(true);
     for (const start of ['', 'x', 'C:\\Windows\\cmd.exe', 'cmd /c del', 'a;b', 'calc.exe"', '..\\x', 'x'.repeat(61), 'a\nb', '%TEMP%', '$(x)', 'https://x.example'])
       expect(ok(pcOpen, { v: 1, ts, id: 'a.1', start }), start).toBe(false);
     expect(ok(pcOpen, { v: 1, ts, start: 'Photoshop', app: 'chrome' })).toBe(false);
   });
-  it('pcQuery (v23): one of five questions, with an id', () => {
+  it('pcQuery (v23, v24 space): one of six questions, with an id', () => {
     expect([SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT]).toEqual(['vega/system/pc_query', 'vega/system/pc_query/result']);
-    for (const what of ['disks', 'apps', 'window', 'screen', 'system']) expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what })).toBe(true);
+    for (const what of ['disks', 'apps', 'window', 'screen', 'system', 'space']) expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what })).toBe(true);
     expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what: 'files' })).toBe(false);
     expect(ok(pcQuery, { v: 1, ts, what: 'disks' })).toBe(false);
     expect(ok(pcQuery, { v: 1, ts, id: 'a b', what: 'disks' })).toBe(false);
     expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what: 'disks', path: 'C:\\' })).toBe(false);
+  });
+  it('v24: pc_state (retained, Last Will), space, pc_close, pc_volume', () => {
+    expect(CONTRACT_VERSION).toBe(24);
+    expect([SYSTEM_PC_STATE, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT]).toEqual(['vega/system/pc_state', 'vega/system/pc_close', 'vega/system/pc_close/result', 'vega/system/pc_volume', 'vega/system/pc_volume/result']);
+    expect(ok(pcState, { v: 1, online: true, ts, agent: '0.24.0', contract: 24, host: 'DESKTOP-1' })).toBe(true);
+    expect(ok(pcState, { v: 1, online: false })).toBe(true);
+    expect(ok(pcState, { v: 1, online: true, ts, agent: 'x'.repeat(21), contract: 24, host: 'h' })).toBe(false);
+    expect(ok(pcState, { v: 1, online: true, ts, agent: 'a', contract: 24, host: 'h'.repeat(41) })).toBe(false);
+    expect(ok(pcState, { v: 1, online: true, agent: 'a', contract: 24, host: 'h' })).toBe(false);
+    expect(ok(pcState, { v: 1, online: false, host: 'h' })).toBe(false);
+    const r = { v: 1, ts, id: 'a.1' };
+    const space = { drive: 'C:', items: [{ path: 'C:\\Users\\x\\Videos', gb: 42.5 }], partial: false };
+    expect(ok(pcQueryResult, { ...r, ok: true, space })).toBe(true);
+    expect(ok(pcQueryResult, { ...r, ok: true, space: { ...space, items: Array(16).fill(space.items[0]) } })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, space: { ...space, items: [{ path: 'x'.repeat(121), gb: 1 }] } })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, space: { ...space, drive: 'C' } })).toBe(false);
+    expect(ok(pcQueryResult, { ...r, ok: true, space: { drive: 'C:', items: [] } })).toBe(false);
+    expect(ok(pcClose, { ...r, app: 'Chrome' })).toBe(true);
+    for (const app of ['x', 'C:\\x.exe', 'taskkill /f', 'a;b']) expect(ok(pcClose, { ...r, app }), app).toBe(false);
+    expect(ok(pcClose, { v: 1, ts, app: 'Chrome' })).toBe(false);
+    expect(ok(pcCloseResult, { ...r, ok: false, error: 'not_running' })).toBe(true);
+    expect(ok(pcCloseResult, { ...r, ok: false, error: 'killed it' })).toBe(false);
+    expect(ok(pcVolume, { ...r, level: 30 })).toBe(true);
+    expect(ok(pcVolume, { ...r, mute: true })).toBe(true);
+    for (const bad of [{ level: 101 }, { level: -1 }, { level: 2.5 }, { level: 30, mute: true }, {}]) expect(ok(pcVolume, { ...r, ...bad }), JSON.stringify(bad)).toBe(false);
+    expect(ok(pcVolumeResult, { ...r, ok: false, error: 'failed' })).toBe(true);
+    expect(ok(pcVolumeResult, { ...r, ok: false, error: 'not_running' })).toBe(false);
   });
   it('pcQueryResult (v23): ok with exactly one data field, or a fixed reason word and none', () => {
     const r = { v: 1, ts, id: 'a.1' };

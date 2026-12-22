@@ -122,6 +122,7 @@ describe('M14 · write actions, each held for the owner to confirm (fake Google,
 
   it('pc_power: nothing reaches the PC before "có", then one order', async () => {
     const a = setup(script([{ name: 'pc_power', args: { action: 'shutdown' } }]));
+    a.agent.pcStateMsg(JSON.stringify({ v: 1, online: true, ts: new Date(at(8)).toISOString(), agent: '0.24', contract: 24, host: 'PC' }), true);
     expect(await a.agent.handle(owner('tắt máy tính'))).toMatchObject({ path: 'confirm', answer: 'Xác nhận: tắt máy tính? Trả lời "có" trong 30 giây.' });
     expect(a.power).toEqual([]);
     expect(await a.agent.handle(owner('có'))).toMatchObject({ path: 'confirmed', answer: 'Đã gửi lệnh tắt máy tính: máy tắt sau 60 giây (gõ shutdown /a trên PC để huỷ).' });

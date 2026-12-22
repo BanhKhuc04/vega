@@ -70,6 +70,17 @@ export function systemText(s: Data['system'], lang: Lang): string {
   return L(lang, `Máy tính: CPU ${Math.round(s.cpu_pct)}%, RAM ${Math.round(s.mem_pct)}%, đã chạy ${up}${bat}. `, `PC: CPU ${Math.round(s.cpu_pct)}%, memory ${Math.round(s.mem_pct)}%, up ${up}${bat}. `) + load + low;
 }
 
+/** At most this many folders are named in the space answer. */
+const SPACE_NAMED = 5;
+/** v24: the heaviest folders of the fullest fixed drive. Paths come from the PC: shown as text only, never kept. */
+export function spaceText(s: Data['space'], lang: Lang): string {
+  const x = s.drive[0]!;
+  if (!s.items.length) return L(lang, `Không tìm thấy thư mục lớn nào trên ổ ${x}.`, `No large folder found on ${x}:.`);
+  const named = [...s.items].sort((a, b) => b.gb - a.gb).slice(0, SPACE_NAMED).map((i) => `${clip(i.path, 80)} (${gb(i.gb)} GB)`).join(', ');
+  const part = s.partial ? L(lang, ' (chưa quét hết ổ)', ' (the scan did not finish)') : '';
+  return L(lang, `Ổ ${x} nặng nhất: ${named}${part}.`, `Heaviest on ${x}: ${named}${part}.`);
+}
+
 /** The screen without an AI: only the app and its title, never the text read from it. */
 export function screenPlain(s: Data['screen'], lang: Lang): string {
   return windowText(s, lang);
@@ -108,6 +119,8 @@ export function pcQueryText(what: PcQueryWhat, r: PcQueryResult, lang: Lang, dri
       return screenPlain(r.screen!, lang);
     case 'system':
       return systemText(r.system!, lang);
+    case 'space':
+      return spaceText(r.space!, lang);
   }
 }
 

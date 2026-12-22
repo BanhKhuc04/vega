@@ -15,7 +15,7 @@ import type { Locator } from './locate';
 import { RateLimiter, reply } from './guard';
 import { LlmUnavailable, Reachability, costUsd, chat as httpChat } from './llm';
 import type { ChatMessage, ChatOptions, ChatRequest, ChatResponse } from './llm';
-import { adminText, clockText, helpText, routeLocal, routeStart } from './local';
+import { adminText, clockText, helpText, routeClose, routeLocal, routeStart } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
@@ -38,8 +38,9 @@ import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
 import { clip, fold, wrapExternal } from './text';
-import { pcOpenResult, pcQueryResult, youtubeId } from '@vega/contract';
-import type { MediaKey, PcApp, PcOpenError, PcOpenResult, PcQueryResult, SourceRef } from '@vega/contract';
+import { pcCloseResult, pcOpenResult, pcQueryResult, pcState, pcVolumeResult, youtubeId } from '@vega/contract';
+import type { MediaKey, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenResult, PcQueryResult, PcVolumeError, PcVolumeResult, SourceRef } from '@vega/contract';
+import type { ZodType } from 'zod';
 import { PC_SILENT, pcQueryText, pcQueryWhy, screenMessages, screenPlain } from './pc';
 import { TTS_MAX_CHARS } from './tts';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
@@ -171,6 +172,8 @@ const PC_REPLY_MS = 3000;
 /** Brief 0040: how long the brain waits for pc-agent's answer to a question (OCR of the screen takes longer), or to find a program by name. */
 const PC_QUERY_MS = 5000;
 const PC_SCREEN_MS = 8000;
+/** v24: pc-agent answers `space` within 12 s, cutting the scan short (`partial`) if need be (brief 0041). */
+const PC_SPACE_MS = 15_000;
 /** How long a private answer about the PC is recognised when the page asks to read it aloud (brief 0040). */
 const PRIVATE_TTS_MS = 10 * 60_000;
 /** The shortest program name the brain sends in `start` (brief 0040). */
@@ -182,6 +185,30 @@ const PC_WHY: Record<PcOpenError, (x: string) => [string, string]> = {
   stale: () => ['Máy tính bỏ lệnh vì đồng hồ lệch quá 30 giây so với bộ não.', "The PC dropped the order: its clock is more than 30 s off the brain's."],
   invalid: () => ['Máy tính từ chối lệnh (không hợp lệ).', 'The PC refused the order (invalid).'],
 };
+/** Why pc-agent did not close `x`, or set the volume (v24: fixed words). */
+const PC_CLOSE_WHY: Record<PcCloseError, (x: string) => [string, string]> = {
+  not_running: (x) => [`${x} không chạy trên máy tính.`, `${x} is not running on the PC.`],
+  denied: (x) => [`Máy tính không cho đóng ${x}.`, `The PC does not allow closing ${x}.`],
+  failed: (x) => [`Máy tính không đóng được ${x}.`, `The PC could not close ${x}.`],
+  stale: PC_WHY.stale,
+  invalid: PC_WHY.invalid,
+};
+const PC_VOLUME_WHY: Record<PcVolumeError, [string, string]> = {
+  failed: ['Máy tính không chỉnh được âm lượng.', 'The PC could not set its volume.'],
+  stale: PC_WHY.stale(''),
+  invalid: PC_WHY.invalid(''),
+};
+const PC_NO_ANSWER: [string, string] = ['Đã gửi lệnh nhưng máy tính chưa trả lời (có thể đang tắt hoặc chưa chạy pc-agent).', 'Sent, but the PC has not answered (it may be off, or pc-agent is not running).'];
+const START_SHORT: [string, string] = ['Tên phần mềm ngắn quá: nói đủ tên, ít nhất 3 chữ.', 'That program name is too short: say at least 3 letters.'];
+/** A message from pc-agent, or null if it is not JSON or not what the contract says. */
+function parsed<T>(schema: ZodType<T>, payload: string): T | null {
+  try {
+    const r = schema.safeParse(JSON.parse(payload));
+    return r.success ? r.data : null;
+  } catch {
+    return null;
+  }
+}
 /** After the cloud was unreachable while the PC was on, the PC answers straight away for this long (M15, L6). */
 const CLOUD_DOWN_MS = 60_000;
 /** The conversation (M9, T7): 6 turns, in RAM only, gone after 10 minutes of silence. */
@@ -224,7 +251,7 @@ export function withAliases(chat: ChatFn, aliases: () => Aliases | null): ChatFn
 /** Vietnamese if the command has Vietnamese letters, English if it has English words, else the configured language. */
 export function commandLang(text: string, fallback: Lang): Lang {
   if (/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(text)) return 'vi';
-  return /\b(the|what|whats|is|are|my|any|me|remind|weather|today|tomorrow|stop|new|have|do|reminders?|briefing|calendar|schedule|inbox|snooze|focus|research|search|compare|look|how|which|best|check|status|usage|running|open|launch|disks?|drives?|space|window|screen|apps|computer)\b/i.test(text) ? 'en' : fallback;
+  return /\b(the|what|whats|is|are|my|any|me|remind|weather|today|tomorrow|stop|new|have|do|reminders?|briefing|calendar|schedule|inbox|snooze|focus|research|search|compare|look|how|which|best|check|status|usage|running|open|launch|disks?|drives?|space|window|screen|apps|computer|close|quit|volume|mute|unmute|lock|pc|using|folders)\b/i.test(text) ? 'en' : fallback;
 }
 
 const METRIC_TEXT: Record<Metric, (room: string, v: number) => string> = {
@@ -299,6 +326,11 @@ export class Agent {
   private privateSaid: { text: string; until: number }[] = [];
   /** pc_query questions waiting for pc-agent's answer (brief 0040), by id. */
   private readonly queryWaits = new Map<string, (r: PcQueryResult) => void>();
+  /** pc_close and pc_volume orders waiting for pc-agent's answer (v24), by id. */
+  private readonly closeWaits = new Map<string, (r: PcCloseResult) => void>();
+  private readonly volumeWaits = new Map<string, (r: PcVolumeResult) => void>();
+  /** pc-agent's own word on `pc_state` (v24), null until it ever spoke. `at`: when it came online, or went off (null: not known). */
+  private pcInfo: { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null = null;
   private pcSeq = 0;
   /** The conversation so far (T7): turns for the AI, and the devices and room just talked about, for "nó", "phòng đó". */
   private convo: { turns: { user: string; answer: string }[]; devices: string[]; room: string | null; at: number; suggested: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
@@ -321,6 +353,37 @@ export class Agent {
       return;
     }
     if (r.success && !retained) this.pcWaits.get(r.data.id)?.(r.data);
+  }
+
+  /** pc-agent's answers to `pc_close` and `pc_volume` (v24); anything not awaited, retained or invalid is dropped. */
+  pcCloseResult(payload: string, retained = false): void {
+    const r = parsed(pcCloseResult, payload);
+    if (r && !retained) this.closeWaits.get(r.id)?.(r);
+  }
+  pcVolumeResult(payload: string, retained = false): void {
+    const r = parsed(pcVolumeResult, payload);
+    if (r && !retained) this.volumeWaits.get(r.id)?.(r);
+  }
+
+  /** `vega/system/pc_state` (v24, retained, pc-agent's Last Will says offline): the retained one is its state now. */
+  pcStateMsg(payload: string, retained = false): void {
+    const s = parsed(pcState, payload);
+    if (!s) return;
+    const before = this.pcInfo;
+    // off while the brain was not listening: when is not known
+    this.pcInfo = s.online ? { online: true, agent: s.agent, contract: s.contract, host: s.host, at: Date.parse(s.ts) } : { ...before, online: false, at: retained ? (before && !before.online ? before.at : null) : this.now() };
+  }
+
+  /** For the admin page: what pc-agent last said about itself, or null. */
+  pcStatus(): { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null {
+    return this.pcInfo;
+  }
+
+  /** The PC is off or pc-agent is not running (v24): said at once instead of waiting for an answer that cannot come. */
+  private pcOff(run: Run): ToolResult | null {
+    if (this.pcInfo?.online) return null;
+    this.log('[pc] pc-agent is offline (pc_state)');
+    return { ok: false, text: L(run.lang, 'Máy tính đang tắt hoặc chưa chạy VEGAS.', 'The PC is off, or VEGAS is not running on it.') };
   }
 
   /** Whether `text` (as /voice/tts gets it: the first TTS_MAX_CHARS, trimmed) is a private answer of the last few minutes. */
@@ -354,11 +417,13 @@ export class Agent {
 
   /** The owner's answer once pc-agent replied (or not) to an order about `name`. */
   private async pcDo(what: { app: PcApp } | { url: string } | { key: MediaKey } | { start: string }, name: string, done: [string, string], run: Run): Promise<ToolResult> {
+    const off = this.pcOff(run);
+    if (off) return off;
     const ms = 'start' in what ? PC_QUERY_MS : PC_REPLY_MS; // finding a program among the Start Menu shortcuts takes longer
     const r = await this.pcAwait(this.pcWaits, ms, run, (id) => this.deps.bus.pcOpen(what, id));
     if (!r) {
       this.log(`[open] no answer from pc-agent in ${ms / 1000} s`);
-      return { ok: true, text: L(run.lang, `Đã gửi lệnh nhưng máy tính chưa trả lời (có thể đang tắt hoặc chưa chạy pc-agent).`, 'Sent, but the PC has not answered (it may be off, or pc-agent is not running).') };
+      return { ok: true, text: L(run.lang, ...PC_NO_ANSWER) };
     }
     if (r.ok) return { ok: true, text: L(run.lang, ...done) };
     this.log(`[open] pc-agent could not open ${name}: ${r.error ?? 'no reason'}`);
@@ -415,7 +480,8 @@ export class Agent {
     // lists and the owner's scenes, then a conversion (a guest may ask one): all local, before the device router
     const mine = run.trusted ? (mem ?? this.lists.parse(cmd.text) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
     const own = mine ?? (run.trusted || run.guest ? parseConvert(cmd.text) : null);
-    let local = !run.trusted && !run.guest ? null : own ? [own] : routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    // "đóng Chrome" (v24) before the device router, which would read "tắt Zalo" as a switch
+    let local = !run.trusted && !run.guest ? null : own ? [own] : (run.trusted ? routeClose(cmd.text, this.deps.registry) : null) ?? routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     if (!local && run.trusted && this.deps.assistant) {
       // "nhắc tôi 3 giờ chiều gọi mẹ": common forms need no AI; the rest goes to the LLM's add_reminder tool
       // "hẹn giờ 10 phút", "báo thức 6 giờ sáng mỗi ngày": a timer or an alarm is a reminder too
@@ -721,6 +787,8 @@ export class Agent {
         return L(lang, 'lưu vị trí hiện tại của điện thoại làm nhà', "save the phone's current position as home");
       case 'pc_power':
         return L(lang, { lock: 'khoá máy tính', sleep: 'cho máy tính ngủ', shutdown: 'tắt máy tính' }[c.args.action], { lock: 'lock the PC', sleep: 'put the PC to sleep', shutdown: 'shut down the PC' }[c.args.action]);
+      case 'pc_close':
+        return L(lang, `đóng ${c.args.app} trên máy tính`, `close ${c.args.app} on the PC`);
       case 'open':
         return 'url' in c.args ? L(lang, `mở ${clip(c.args.url, 200)} trên máy tính`, `open ${clip(c.args.url, 200)} on the PC`) : L(lang, `mở ${'app' in c.args ? c.args.app : c.args.start} trên máy tính`, `open ${'app' in c.args ? c.args.app : c.args.start} on the PC`);
       default:
@@ -745,6 +813,7 @@ export class Agent {
     if (WRITE.has(c.name)) return this.write(c, run);
     if (c.name === 'open' || c.name === 'play_music' || c.name === 'media') return this.openPlay(c, run);
     if (c.name === 'pc_query') return this.pcQuery(c, run);
+    if (c.name === 'pc_volume') return this.pcVolume(c, run);
     if (c.name === 'convert') return convert(c.args, this.fx, run.lang);
     if (c.name === 'look') return c.args.live ? this.watch(run) : this.look(c.args.question, run);
     if (c.name === 'web_search') {
@@ -891,11 +960,30 @@ export class Agent {
           return { ok: false, text: `Could not re-run the build (${(e as Error).message}).` };
         }
       }
-      case 'pc_power':
+      case 'pc_power': {
+        const off = this.pcOff(run); // before the card: nothing to confirm with the PC off
+        if (off) return off;
         if (!run.confirmed) return hold(c);
         this.deps.bus.pcPower(c.args.action);
         this.log(`[brain] pc_power ${c.args.action} sent to pc-agent`);
         return { ok: true, text: L(run.lang, PC_DONE[c.args.action][0], PC_DONE[c.args.action][1]) };
+      }
+      case 'pc_close': {
+        const { app } = c.args;
+        const off = this.pcOff(run);
+        if (off) return off;
+        // pc-agent may take a prefix of 3 or more as one program, as for `start`
+        if ([...app].length < START_MIN) return { ok: false, text: L(run.lang, ...START_SHORT) };
+        if (!run.confirmed) return hold(c);
+        const r = await this.pcAwait(this.closeWaits, PC_QUERY_MS, run, (id) => this.deps.bus.pcClose(app, id));
+        if (!r) {
+          this.log(`[pc] no answer to pc_close from pc-agent`);
+          return { ok: true, text: L(run.lang, ...PC_NO_ANSWER) };
+        }
+        if (r.ok) return { ok: true, text: L(run.lang, `Đã đóng ${app} trên máy tính.`, `Closed ${app} on the PC.`) };
+        this.log(`[pc] pc-agent could not close ${app}: ${r.error ?? 'no reason'}`);
+        return { ok: false, text: L(run.lang, ...PC_CLOSE_WHY[r.error ?? 'failed'](app)) };
+      }
       default:
         return { ok: false, text: `${c.name} is not a write action` };
     }
@@ -909,8 +997,10 @@ export class Agent {
    */
   private async pcQuery(c: Extract<ToolCall, { name: 'pc_query' }>, run: Run): Promise<ToolResult> {
     if (!run.trusted) return { ok: false, text: 'Refused: questions about the PC need a direct command from the owner.' };
+    const off = this.pcOff(run);
+    if (off) return off;
     const { what } = c.args;
-    const r = await this.pcAwait(this.queryWaits, what === 'screen' ? PC_SCREEN_MS : PC_QUERY_MS, run, (id) => this.deps.bus.pcQuery(what, id));
+    const r = await this.pcAwait(this.queryWaits, what === 'screen' ? PC_SCREEN_MS : what === 'space' ? PC_SPACE_MS : PC_QUERY_MS, run, (id) => this.deps.bus.pcQuery(what, id));
     if (!r) {
       this.log(`[pc] no answer to ${what} from pc-agent`);
       return { ok: false, text: PC_SILENT(run.lang) };
@@ -921,6 +1011,20 @@ export class Agent {
     }
     const text = what === 'screen' ? await this.screenSummary(r.screen!, run) : pcQueryText(what, r, run.lang, c.args.drive);
     return { ok: true, text, external: 'pc' };
+  }
+
+  /** The PC's volume or mute (v24): no Confirm, like a media key. */
+  private async pcVolume(c: Extract<ToolCall, { name: 'pc_volume' }>, run: Run): Promise<ToolResult> {
+    const off = this.pcOff(run);
+    if (off) return off;
+    const r = await this.pcAwait(this.volumeWaits, PC_REPLY_MS, run, (id) => this.deps.bus.pcVolume(c.args, id));
+    if (!r) {
+      this.log('[pc] no answer to pc_volume from pc-agent');
+      return { ok: true, text: L(run.lang, ...PC_NO_ANSWER) };
+    }
+    if (!r.ok) return { ok: false, text: L(run.lang, ...PC_VOLUME_WHY[r.error ?? 'failed']) };
+    const a = c.args;
+    return { ok: true, text: 'level' in a ? L(run.lang, `Đã chỉnh âm lượng máy tính: ${a.level}%.`, `PC volume set to ${a.level}%.`) : a.mute ? L(run.lang, 'Đã tắt tiếng máy tính.', 'Muted the PC.') : L(run.lang, 'Đã bật tiếng máy tính.', 'Unmuted the PC.') };
   }
 
   /** One tool-less AI call that says what the owner is doing: the PC model (the text stays home); the cloud chat model only with PC_SCREEN_CLOUD=1. */
@@ -959,7 +1063,7 @@ export class Agent {
         }
         if ('start' in c.args) {
           // pc-agent takes a prefix of 3 or more as one program: "mở ph" must not open whichever starts with it (contract v23)
-          if ([...c.args.start].length < START_MIN) return { ok: false, text: L(run.lang, 'Tên phần mềm ngắn quá: nói đủ tên, ít nhất 3 chữ.', 'That program name is too short: say at least 3 letters.') };
+          if ([...c.args.start].length < START_MIN) return { ok: false, text: L(run.lang, ...START_SHORT) };
           return this.pcDo({ start: c.args.start }, c.args.start, [`Đã mở ${c.args.start} trên máy tính.`, `Opened ${c.args.start} on the PC.`], run);
         }
         if (!run.confirmed && !knownSite(c.args.url)) {
@@ -1118,6 +1222,8 @@ export class Agent {
       case 'calendar_move':
       case 'ci_rerun':
       case 'pc_power':
+      case 'pc_close':
+      case 'pc_volume':
       case 'open':
       case 'play_music':
       case 'media':

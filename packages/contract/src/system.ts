@@ -216,7 +216,7 @@ export type PcOpenResult = z.infer<typeof pcOpenResult>;
  * `vega/system/pc_query` (v23, not retained, QoS 1): the brain asks pc-agent about the PC. pc-agent on Windows alone answers,
  * and drops an order older than 30 s.
  */
-export const PC_QUERIES = ['disks', 'apps', 'window', 'screen', 'system'] as const;
+export const PC_QUERIES = ['disks', 'apps', 'window', 'screen', 'system', 'space'] as const;
 export type PcQueryWhat = (typeof PC_QUERIES)[number];
 export const pcQuery = z.object({ v, ts, id: z.string().regex(/^[\w.-]{1,64}$/), what: z.enum(PC_QUERIES) }).strict();
 export type PcQuery = z.infer<typeof pcQuery>;
@@ -244,6 +244,8 @@ const pcData = {
   /** text read from the window in front by OCR on the PC: the picture never leaves the PC */
   screen: z.object({ app: appName, title: z.string().max(200), text: z.string().max(3000) }).strict(),
   system: z.object({ cpu_pct: pct, mem_pct: pct, uptime_h: num.min(0), battery_pct: pct.optional(), plugged: z.boolean().optional() }).strict(),
+  /** v24: the heaviest folders of the fullest fixed drive; `partial`: the scan stopped before the end (time, access) */
+  space: z.object({ drive: z.string().regex(/^[A-Z]:$/), items: z.array(z.object({ path: z.string().max(120), gb: num.min(0) }).strict()).max(15), partial: z.boolean() }).strict(),
 };
 /**
  * `vega/system/pc_query/result` (v23, not retained): pc-agent's answer, matched by `id`. When `ok`, exactly one more field,
@@ -265,10 +267,42 @@ export const pcQueryResult = z
     window: pcData.window.optional(),
     screen: pcData.screen.optional(),
     system: pcData.system.optional(),
+    space: pcData.space.optional(),
   })
   .strict()
   .refine((r) => PC_QUERIES.filter((k) => r[k] !== undefined).length === (r.ok ? 1 : 0) && (r.ok ? r.error === undefined : true), 'ok carries exactly one data field, a failure none');
 export type PcQueryResult = z.infer<typeof pcQueryResult>;
+
+const resultId = z.string().regex(/^[\w.-]{1,64}$/);
+/**
+ * `vega/system/pc_state` (v24, retained, pc-agent's Last Will `{"v":1,"online":false}`): whether pc-agent runs, which version,
+ * which contract it speaks and on which host. The brain answers "the PC is off" at once instead of waiting for a reply.
+ */
+export const pcState = z.union([
+  z.object({ v, online: z.literal(true), ts, agent: z.string().min(1).max(20), contract: z.number().int().min(0), host: z.string().min(1).max(40) }).strict(),
+  z.object({ v, online: z.literal(false) }).strict(),
+]);
+export type PcState = z.infer<typeof pcState>;
+/**
+ * `vega/system/pc_close` (v24, not retained): close a running program by its name (as START_NAME), only after the owner
+ * pressed Confirm, never from Telegram. Its answer on `vega/system/pc_close/result`, a fixed error word.
+ */
+export const pcClose = z.object({ v, ts, id: resultId, app: z.string().regex(START_NAME) }).strict();
+export type PcClose = z.infer<typeof pcClose>;
+export const PC_CLOSE_ERRORS = ['not_running', 'denied', 'failed', 'stale', 'invalid'] as const;
+export type PcCloseError = (typeof PC_CLOSE_ERRORS)[number];
+export const pcCloseResult = z.object({ v, ts, id: resultId, ok: z.boolean(), error: z.enum(PC_CLOSE_ERRORS).optional() }).strict();
+export type PcCloseResult = z.infer<typeof pcCloseResult>;
+/** `vega/system/pc_volume` (v24, not retained): the PC's master volume 0–100, or mute on/off. Answer on `pc_volume/result`. */
+export const pcVolume = z.union([
+  z.object({ v, ts, id: resultId, level: z.number().int().min(0).max(100) }).strict(),
+  z.object({ v, ts, id: resultId, mute: z.boolean() }).strict(),
+]);
+export type PcVolume = z.infer<typeof pcVolume>;
+export const PC_VOLUME_ERRORS = ['failed', 'stale', 'invalid'] as const;
+export type PcVolumeError = (typeof PC_VOLUME_ERRORS)[number];
+export const pcVolumeResult = z.object({ v, ts, id: resultId, ok: z.boolean(), error: z.enum(PC_VOLUME_ERRORS).optional() }).strict();
+export type PcVolumeResult = z.infer<typeof pcVolumeResult>;
 
 /**
  * Brief 0034 O1–O3 (v19). `vega/system/ops`: the brain asks infra/pi/ops.sh to restart one container, only after the owner

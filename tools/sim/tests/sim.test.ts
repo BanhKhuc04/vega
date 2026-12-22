@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { SCENES, SYSTEM_PC_OPEN, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, UI_SCENE, deviceTopic, parseMessage, parseScene, pcOpenResult, pcQueryResult } from '@vega/contract';
+import { SCENES, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_OPEN, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_STATE, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, UI_SCENE, deviceTopic, parseMessage, parseScene, pcCloseResult, pcOpenResult, pcQueryResult, pcState, pcVolumeResult } from '@vega/contract';
 import { startBroker } from '../src/broker';
 import type { Broker } from '../src/broker';
 import { CO2_BY_HOUR, co2At, envAt, humidityAt, presenceAt, tempAt } from '../src/model';
@@ -203,16 +203,23 @@ describe('virtual devices over a real (in-process) broker', () => {
     sim = await runSim({ url: url(), intervalMs: 40, piIntervalMs: 60, pc: true });
     await new Promise((r) => setTimeout(r, 100)); // its subscriptions reach the broker
     const ts = new Date().toISOString();
-    const whats = ['disks', 'apps', 'window', 'screen', 'system'];
+    const whats = ['disks', 'apps', 'window', 'screen', 'system', 'space'];
     whats.forEach((what, i) => spy.publish(SYSTEM_PC_QUERY, JSON.stringify({ v: 1, ts, id: `q.${i}`, what })));
     spy.publish(SYSTEM_PC_QUERY, JSON.stringify({ v: 1, ts, id: 'q.bad', what: 'files' }));
     spy.publish(SYSTEM_PC_OPEN, JSON.stringify({ v: 1, ts, id: 'o.1', start: 'Photoshop' }));
     spy.publish(SYSTEM_PC_OPEN, JSON.stringify({ v: 1, ts, id: 'o.2', start: 'Word Perfect' }));
+    spy.publish(SYSTEM_PC_CLOSE, JSON.stringify({ v: 1, ts, id: 'c.1', app: 'Chrome' }));
+    spy.publish(SYSTEM_PC_CLOSE, JSON.stringify({ v: 1, ts, id: 'c.2', app: 'Blender' }));
+    spy.publish(SYSTEM_PC_VOLUME, JSON.stringify({ v: 1, ts, id: 'v.1', level: 30 }));
     const answers = (t: string) => seen.filter((m) => m.topic === t).map((m) => JSON.parse(m.payload) as { id: string });
-    await wait(() => answers(SYSTEM_PC_QUERY_RESULT).length === 5 && answers(SYSTEM_PC_OPEN_RESULT).length === 2);
+    await wait(() => answers(SYSTEM_PC_QUERY_RESULT).length === 6 && answers(SYSTEM_PC_OPEN_RESULT).length === 2 && answers(SYSTEM_PC_CLOSE_RESULT).length === 2 && answers(SYSTEM_PC_VOLUME_RESULT).length === 1);
+    expect(pcState.safeParse(JSON.parse(seen.find((m) => m.topic === SYSTEM_PC_STATE)!.payload))).toMatchObject({ success: true, data: { online: true } });
+    for (const m of seen.filter((x) => x.topic === SYSTEM_PC_CLOSE_RESULT)) expect(pcCloseResult.safeParse(JSON.parse(m.payload)).success, m.payload).toBe(true);
+    expect(pcVolumeResult.safeParse(JSON.parse(seen.find((m) => m.topic === SYSTEM_PC_VOLUME_RESULT)!.payload)).success).toBe(true);
+    expect(answers(SYSTEM_PC_CLOSE_RESULT)).toEqual([expect.objectContaining({ id: 'c.1', ok: true }), expect.objectContaining({ id: 'c.2', ok: false, error: 'not_running' })]);
     for (const m of seen.filter((x) => x.topic === SYSTEM_PC_QUERY_RESULT)) expect(pcQueryResult.safeParse(JSON.parse(m.payload)).success, m.payload).toBe(true);
     for (const m of seen.filter((x) => x.topic === SYSTEM_PC_OPEN_RESULT)) expect(pcOpenResult.safeParse(JSON.parse(m.payload)).success, m.payload).toBe(true);
-    expect(answers(SYSTEM_PC_QUERY_RESULT).map((a) => a.id).sort()).toEqual(['q.0', 'q.1', 'q.2', 'q.3', 'q.4']);
+    expect(answers(SYSTEM_PC_QUERY_RESULT).map((a) => a.id).sort()).toEqual(['q.0', 'q.1', 'q.2', 'q.3', 'q.4', 'q.5']);
     expect(answers(SYSTEM_PC_OPEN_RESULT)).toEqual([expect.objectContaining({ id: 'o.1', ok: true }), expect.objectContaining({ id: 'o.2', ok: false, error: 'not_installed' })]);
   });
 
