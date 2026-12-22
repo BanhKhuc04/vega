@@ -291,29 +291,51 @@ def windows():
     return out
 
 
-def apps(_env):
+def all_pids():
     a = api()
-    ct, W = a["ctypes"], a["W"]
-    # a minimized Store app leaves only its frame behind: no app to name, so it is left out
-    paths = {p for p in (exe_of(app_pid(h)) for h in windows()) if p and not p.lower().endswith("\\applicationframehost.exe")}
-    pids, used = (W.DWORD * 4096)(), W.DWORD()
-    a["EnumProcesses"](pids, ct.sizeof(pids), a["byref"](used))
-    mem = {}
-    for pid in pids[: used.value // 4]:
-        path = exe_of(pid)
-        if path not in paths:
-            continue
-        h, pmc = a["OpenProcess"](0x1000, False, pid), a["PMC"]()
-        pmc.cb = ct.sizeof(pmc)
+    pids, used = (a["W"].DWORD * 8192)(), a["W"].DWORD()
+    a["EnumProcesses"](pids, a["ctypes"].sizeof(pids), a["byref"](used))
+    return list(pids[: used.value // 4])
+
+
+def private_bytes(pid):
+    """Memory the process alone holds (a browser's dozens of processes share pages: those are not counted again), or
+    None when Windows refuses (a protected process)."""
+    a = api()
+    h = a["OpenProcess"](0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION: enough even for an elevated process
+    if not h:
+        return None
+    try:
+        pmc = a["PMC"]()
+        pmc.cb = a["ctypes"].sizeof(pmc)
+        return pmc.PrivateUsage if a["GetProcessMemoryInfo"](h, a["byref"](pmc), pmc.cb) else None
+    finally:
+        a["CloseHandle"](h)
+
+
+def apps(_env):
+    """The apps with a window, each with the memory of all its processes. A process Windows will not open (access
+    denied, gone meanwhile) is left out, never the whole list."""
+    paths = set()
+    for h in windows():
         try:
-            # private bytes: shared pages are not counted once per process (a browser has dozens)
-            got = h and a["GetProcessMemoryInfo"](h, a["byref"](pmc), pmc.cb)
-        finally:
-            if h:
-                a["CloseHandle"](h)
-        name = clean(app_name(path), 60) or clean(os.path.basename(path), 60)
-        mem[name] = mem.get(name, 0) + (pmc.PrivateUsage if got else 0)
-    top = sorted(mem.items(), key=lambda kv: -kv[1])[:30]
+            path = exe_of(app_pid(h))
+        except Exception:  # noqa: BLE001 - one window that cannot be read
+            continue
+        # a minimized Store app leaves only its frame behind: no app to name, so it is left out
+        if path and not path.lower().endswith("\\applicationframehost.exe"):
+            paths.add(path)
+    mem = {}
+    for pid in all_pids():
+        try:
+            path = exe_of(pid)
+            if path not in paths:
+                continue
+            name = clean(app_name(path), 60) or clean(os.path.basename(path), 60)
+            mem[name] = mem.get(name, 0) + (private_bytes(pid) or 0)
+        except Exception:  # noqa: BLE001 - one process that cannot be read
+            continue
+    top = sorted(mem.items(), key=lambda kv: (-kv[1], kv[0]))[:30]
     return [{"name": n, "mem_mb": round(b / 2**20)} for n, b in top]
 
 
