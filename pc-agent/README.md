@@ -27,6 +27,34 @@ hộp lỗi hay Store), mở lỗi, lệnh cũ. Bộ não nói lại câu đó; 
 trên Windows trả lời (agent trên Pi 3 im lặng). Cần ACL mới trên Pi (`topic read vega/system/pc_open` và `topic write
 vega/system/pc_open/result` cho user `agent`).
 
+**Quản lý máy tính (contract v23):** bộ não hỏi trên `vega/system/pc_query` (`what`: `disks`, `apps`, `window`, `screen`,
+`system`), agent trả lời trên `vega/system/pc_query/result` (`query.py`):
+
+| `what` | Trả về |
+|---|---|
+| `disks` | Từng ổ (tối đa 26): ký tự, nhãn, loại (`fixed`, `removable`, `network`), tổng và còn trống (GB như Explorer), `health` từ `Get-PhysicalDisk` (`ok`, `warning`, `bad`, `unknown`). CD và ổ chưa sẵn sàng bị bỏ qua. Lần đầu mỗi giờ mất ~4 giây (PowerShell), sau đó nhanh |
+| `apps` | Tối đa 30 app **có cửa sổ trên màn**, tên thân thiện (FileDescription hoặc tên exe), RAM riêng của mọi process cùng app cộng lại, xếp giảm dần |
+| `window` | App và tiêu đề của cửa sổ đang ở trước |
+| `screen` | App, tiêu đề và chữ trên cửa sổ đang ở trước, đọc bằng OCR của Windows **ngay trên PC**: ảnh chỉ nằm trong RAM, không ghi ra đĩa, không gửi đi; chỉ chữ được gửi |
+| `system` | CPU %, RAM %, số giờ đã bật máy, pin % và cắm sạc (khi máy có pin) |
+
+`screen` trả `denied` khi màn đang khoá, khi app ở trước (tên, exe hoặc tiêu đề) có một chữ trong `PC_SCREEN_DENY` (mặc định các
+trình quản lý mật khẩu: 1Password, Bitwarden, KeePass, LastPass…), hoặc khi `PC_SCREEN=off` trong `.env`. OCR đọc tiếng Việt khi máy
+có gói OCR tiếng Việt, không thì đọc tiếng Anh (chữ Việt mất dấu). Cài gói (PowerShell **quản trị**):
+`Add-WindowsCapability -Online -Name 'Language.OCR~~~vi-VN~0.0.1.0'`. Chữ từ PC (tiêu đề, chữ trên màn, nhãn ổ) là dữ liệu không tin
+cậy với bộ não: agent bỏ ký tự điều khiển và cắt đúng giới hạn (60, 200, 3000 ký tự, đếm như zod). Log chỉ ghi loại câu hỏi, không
+bao giờ ghi tiêu đề hay chữ trên màn. Như `pc_open`: bỏ câu hỏi retained, cũ hơn 30 giây, sai dạng (thừa khoá, `id` sai mẫu) và chỉ
+agent trên Windows trả lời; câu hỏi không có `id` hợp lệ thì không làm gì.
+
+**Mở phần mềm bất kỳ (v23):** `vega/system/pc_open` nhận thêm `{"start": "<tên>"}` (chữ, số, cách, `._+&'-`, tối đa 60). Agent chỉ
+tìm tên đó trong các shortcut `.lnk` của Start Menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs` và
+`%ProgramData%\...\Programs`), không phân biệt hoa thường và dấu: khớp đúng trước, rồi tới tên ngắn nhất bắt đầu bằng nó. Chuỗi trong
+tin nhắn không bao giờ được chạy như đường dẫn hay lệnh; shortcut gỡ cài đặt (`Uninstall`) không bao giờ được chọn. Không thấy thì
+trả `not_installed`.
+
+Cần ACL mới trên Pi cho user `agent`: `topic read vega/system/pc_query` và `topic write vega/system/pc_query/result`; cài thư viện mới
+(`pc-agent\.venv\Scripts\pip install -r pc-agent\requirements.txt`) và khởi động lại agent.
+
 ## Cài và chạy (Windows)
 
 Cần: Python 3.10+ (`py -3`), PC đang bật Tailscale (bộ não, broker và Piper chạy trên Pi), và model "Hey Vegas" (mục dưới).
@@ -66,6 +94,8 @@ Lần chạy đầu tải model của openWakeWord (vài MB, từ GitHub của d
 | `VEGA_TTS_URL` | `http://127.0.0.1:5002/voice/tts` | `vega-voice`. Để trống: chỉ hiện chữ, không đọc |
 | `VOICE_LOCAL` | trống | Giọng VieNeu-TTS đọc ngay trên PC (`pip install vieneu`), ví dụ `Hải Đăng`. Nói ngay sau ~0.2 s, đọc được câu lẫn Anh–Việt. Khi đang nạp (~7 s lúc khởi động) hoặc lỗi thì `vega-voice` đọc |
 | `VOICE_ROBOT` | `0.6` | Màu robot của `VOICE_LOCAL` (vang kim loại + rè): 0 = giọng gốc, 1 = rất robot |
+| `PC_SCREEN` | `on` | `off`: không bao giờ đọc màn hình (`pc_query` `screen` trả `denied`) |
+| `PC_SCREEN_DENY` | các trình quản lý mật khẩu | Danh sách cách nhau bằng dấu phẩy; có chữ nào trong tên app, exe hoặc tiêu đề cửa sổ ở trước thì không đọc màn. Để trống: không chặn app nào |
 
 `mic_check.py` hiện mức mic và điểm của từng model trong `models/` sau mỗi câu nói. `record_wake.py` thu giọng bạn ("Hey Vegas" và câu khác) vào `voice_clips/` để train lại model. Các file này là giọng của bạn: đừng commit.
 

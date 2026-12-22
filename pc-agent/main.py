@@ -26,6 +26,7 @@ import numpy as np
 import ear
 import opener
 import power
+import query
 from agent import FRAME, RATE, Agent, Config, Robot, SttError, get_tts, lang_of, load_env_file, post_stt, to_wav
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,7 +59,7 @@ def wake_model(name):
 
 
 class Bus:
-    """MQTT: publish commands (via voice) and the mic state, wait for command_result of our own ids, obey power orders (M14), open apps and pages (brief 0031)."""
+    """MQTT: publish commands (via voice) and the mic state, wait for command_result of our own ids, obey power orders (M14), open apps and pages (brief 0031), answer questions about the PC (v23)."""
 
     def __init__(self, cfg):
         import paho.mqtt.client as mqtt
@@ -95,7 +96,7 @@ class Bus:
                 log(f"[agent] MQTT refused the connection to {self.url}: {rc} (check MQTT_USER and MQTT_PASS)")
             return
         self.refused = None
-        c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0)])
+        c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0), (query.TOPIC, 0)])
         self.publish_core()
         self.connected.set()
         log(f"[agent] connected to {self.url}")
@@ -116,6 +117,9 @@ class Bus:
             return power.handle(msg.payload, msg.retain, log)
         if msg.topic == opener.TOPIC:
             return opener.handle(msg.payload, msg.retain, log, reply=self.open_result)
+        if msg.topic == query.TOPIC:
+            # off paho's network thread: disk health and OCR take seconds, and MQTT must keep flowing meanwhile
+            return threading.Thread(target=query.handle, args=(msg.payload, msg.retain, log, self.query_result), daemon=True).start()
         try:
             r = json.loads(msg.payload)
         except ValueError:
@@ -136,9 +140,12 @@ class Bus:
     def events(self):
         return self.wanted and self.can_hear and self.mic == "on"
 
-    def open_result(self, oid, error):
+    def open_result(self, oid, error, data=None, topic=opener.RESULT_TOPIC):
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        self.c.publish(opener.RESULT_TOPIC, json.dumps({"v": 1, "ts": ts, "id": oid, "ok": error is None, **({"error": error} if error else {})}))
+        self.c.publish(topic, json.dumps({"v": 1, "ts": ts, "id": oid, "ok": error is None, **({"error": error} if error else {}), **(data or {})}))
+
+    def query_result(self, oid, error, data):
+        self.open_result(oid, error, data, query.RESULT_TOPIC)
 
     def sound(self, event, score):
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")

@@ -4,10 +4,11 @@ import json
 import os
 import re
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from opener import APPS, KEYS, handle, installed, order_of
+from opener import APPS, KEYS, handle, installed, order_of, shortcut, start_menus
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = datetime(2026, 12, 7, 9, 30, tzinfo=timezone.utc)
@@ -22,8 +23,8 @@ class OpenerTest(unittest.TestCase):
     def setUp(self):
         self.started, self.pressed, self.logs, self.replies = [], [], [], []
 
-    def go(self, payload, retained=False, platform="win32", env=None, found=lambda _: True, start=None):
-        return handle(payload, retained, self.logs.append, start=start or self.started.append, key=self.pressed.append, platform=platform, env=env or {}, reply=lambda *r: self.replies.append(r), found=found)
+    def go(self, payload, retained=False, platform="win32", env=None, found=lambda _: True, start=None, menus=()):
+        return handle(payload, retained, self.logs.append, start=start or self.started.append, key=self.pressed.append, platform=platform, env=env or {}, reply=lambda *r: self.replies.append(r), found=found, menus=menus)
 
     def test_an_app_a_page_and_a_key_run(self):
         self.assertEqual(self.go(order(app="spotify")), ("app", "spotify"))
@@ -99,6 +100,52 @@ class OpenerTest(unittest.TestCase):
         self.assertFalse(installed("vega-no-such-scheme:"))
         self.assertFalse(installed("vega-no-such-program.exe"))
         self.assertFalse(installed("C:/vega/no/such.exe"))
+
+    def menus(self):
+        """Two fake Start Menu folders (user, ProgramData) with empty .lnk files: nothing is ever started from them."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, tmp)
+        files = ["user/Zalo.lnk", "user/Visual Studio Code/Visual Studio Code.lnk", "common/Visual Studio 2022.lnk", "common/Word.lnk",
+                 "common/Wordpad Classic.lnk", "common/Tiếng Việt Đẹp.lnk", "common/Uninstall Steam.lnk", "common/Steam/Steam.url", "common/cmd.exe"]
+        for f in files:
+            os.makedirs(os.path.dirname(os.path.join(tmp, f)), exist_ok=True)
+            open(os.path.join(tmp, f), "w").close()
+        return [os.path.join(tmp, "user"), os.path.join(tmp, "common")]
+
+    def test_start_finds_a_shortcut_by_name_exact_first_then_prefix(self):
+        m = self.menus()
+        name = lambda n: os.path.basename(shortcut(n, m) or "")  # noqa: E731
+        self.assertEqual(name("zalo"), "Zalo.lnk")
+        self.assertEqual(name("ZALÔ"), "Zalo.lnk")  # case and accents
+        self.assertEqual(name("word"), "Word.lnk")  # exact beats the prefix of "Wordpad Classic"
+        self.assertEqual(name("wordp"), "Wordpad Classic.lnk")
+        self.assertEqual(name("visual studio"), "Visual Studio 2022.lnk")  # the shortest of the prefixes
+        self.assertEqual(name("tieng viet dep"), "Tiếng Việt Đẹp.lnk")
+        for none in ("steam", "uninstall", "cmd", "cmd.exe", "chrome", " ", "."):  # only .lnk, never an uninstaller
+            self.assertEqual(name(none), "", none)
+
+    def test_start_opens_only_a_found_shortcut(self):
+        m = self.menus()
+        self.assertEqual(self.go(order(id="S-1", start="Zalo"), menus=m), ("start", "Zalo"))
+        self.go(order(id="S-2", start="calc & whoami"), menus=m)  # passes the name check, matches nothing
+        self.go(order(id="S-3", start="Steam"), menus=m)
+        self.go(order(id="S-4", start=r"C:\Windows\System32\cmd.exe"), menus=m)  # ':' and '\\' are not in a name
+        self.go(order(id="S-5", start="../../cmd"), menus=m)
+        self.go(order(id="S-6", start="x" * 61), menus=m)
+        self.go(order(id="S-7", start=["Zalo"]), menus=m)
+        self.go(order(id="S-8", start="Zalo", app="zalo"), menus=m)
+        self.go(order(id="S-9", start="Zalo\n"), menus=m)
+        self.go(order(id="S-10", start="Zalo", age_s=31), menus=m)
+        self.assertEqual(self.started, [os.path.join(m[0], "Zalo.lnk")])
+        self.assertEqual([r[1] for r in self.replies], [None, "not_installed", "not_installed", "invalid", "invalid", "invalid", "invalid", "invalid", "invalid", "stale"])
+
+    def test_start_menus_of_this_machine(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows only")
+        menus = start_menus()
+        self.assertEqual(len(menus), 2)
+        self.assertTrue(all(os.path.isdir(d) for d in menus), menus)
+        self.assertIsNone(shortcut("vega no such program", menus))
 
     def test_the_clock_both_ways(self):
         ts = lambda s: (NOW + timedelta(seconds=s)).isoformat()  # noqa: E731

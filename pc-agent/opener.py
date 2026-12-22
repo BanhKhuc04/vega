@@ -4,6 +4,8 @@ The brain only sends what the owner asked for directly (never from mail or web p
 the owner pressed Confirm; the broker lets only the brain write this topic (ACL). Here, on top of that: a retained or stale
 order never runs, an app is a name of the fixed table below (never a path from the message), a page is https only, and
 nothing runs off Windows (pc-agent also runs on the Pi 3).
+v23 `start`: any installed program, found only by its name among the shortcuts of the two Start Menu folders; the name from
+the message is compared with theirs, never used as a path or a command.
 An order with an `id` gets an answer on `vega/system/pc_open/result` (contract v17), from Windows only: opened, or a fixed reason.
 """
 
@@ -12,6 +14,7 @@ import os
 import re
 import shutil
 import sys
+import unicodedata
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
@@ -42,6 +45,36 @@ APPS = {
 KEYS = {"play_pause": (0xB3, 1), "next": (0xB0, 1), "prev": (0xB1, 1), "vol_up": (0xAF, 5), "vol_down": (0xAE, 5), "mute": (0xAD, 1)}
 
 
+def start_name(name):
+    """The contract's ^[\\p{L}\\p{N} ._+&'-]{1,60}$ (code points, as a /u regex counts them)."""
+    return isinstance(name, str) and 1 <= len(name) <= 60 and all(unicodedata.category(c)[0] in "LN" or c in " ._+&'-" for c in name)
+
+
+def plain(s):
+    """Case and accents out, so "zalo", "Zalô" and "ZALO" are one name (đ has no accent to strip: it becomes d by hand)."""
+    s = unicodedata.normalize("NFD", s.casefold().replace("đ", "d"))
+    return " ".join("".join(c for c in s if unicodedata.category(c) != "Mn").split())
+
+
+def start_menus(env=os.environ):
+    return [os.path.join(env[k], "Microsoft", "Windows", "Start Menu", "Programs") for k in ("APPDATA", "PROGRAMDATA") if env.get(k)]
+
+
+def shortcut(name, menus):
+    """The Start Menu .lnk named `name` (case and accents ignored), else the shortest whose name starts with it; None if
+    none. Uninstallers are never picked."""
+    want, found = plain(name), []
+    if not want:
+        return None
+    for menu in menus:
+        for root, _dirs, files in os.walk(menu):
+            for f in files:
+                n = plain(f[:-4])
+                if f.lower().endswith(".lnk") and n.startswith(want) and "uninstall" not in n and "go cai dat" not in n:
+                    found.append((n != want, len(n), n, os.path.join(root, f)))
+    return min(found)[3] if found else None
+
+
 def safe_url(url):
     """https, a host with a dot, no user or password, no spaces or control characters, at most 500 characters."""
     if not isinstance(url, str) or len(url) > 500 or any(c.isspace() or ord(c) < 32 for c in url):
@@ -62,12 +95,12 @@ def order_of(payload, retained, now=None):
         ts = datetime.fromisoformat(msg["ts"].replace("Z", "+00:00"))
     except (ValueError, KeyError, TypeError, AttributeError):
         return None, "invalid"
-    what = [k for k in ("app", "url", "key") if k in msg]
+    what = [k for k in ("app", "url", "key", "start") if k in msg]
     if msg.get("v") != 1 or len(what) != 1:
         return None, "invalid"
     kind, value = what[0], msg[what[0]]
     # a JSON list or object is unhashable: `in` would raise TypeError outside any try
-    if not isinstance(value, str) or (kind == "app" and value not in APPS) or (kind == "key" and value not in KEYS) or (kind == "url" and not safe_url(value)):
+    if not isinstance(value, str) or (kind == "app" and value not in APPS) or (kind == "key" and value not in KEYS) or (kind == "url" and not safe_url(value)) or (kind == "start" and not start_name(value)):
         return None, "invalid"
     if ts.tzinfo is None or abs(((now or datetime.now(timezone.utc)) - ts).total_seconds()) > MAX_AGE_S:
         return None, "stale"
@@ -119,7 +152,7 @@ def press(key):
         ctypes.windll.user32.keybd_event(vk, 0, 2, 0)  # KEYEVENTF_KEYUP
 
 
-def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None):
+def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None, menus=None):
     """Runs the order if it passes every check; returns (kind, value) run, or None. On Windows, an order with an `id` is
     answered with reply(id, error): error None (opened) or not_installed / failed / stale / invalid. Never a retained one,
     and never off Windows: the Pi 3's agent sees the same orders and must not answer for the PC."""
@@ -139,6 +172,12 @@ def handle(payload, retained, log, start=None, key=None, platform=sys.platform, 
         return None
     log(f"[open] {kind} {value}")
     target = (env.get(f"PC_APP_{value.upper()}") or APPS[value]) if kind == "app" else value
+    if kind == "start":
+        target = shortcut(value, start_menus(env) if menus is None else menus)
+        if not target:
+            log(f"[open] no Start Menu shortcut named '{value}'")
+            answer("not_installed")
+            return None
     if kind == "app" and not (found or installed)(target):
         log(f"[open] {value} is not installed here ({target}); PC_APP_{value.upper()} in .env points it elsewhere")
         answer("not_installed")

@@ -1,0 +1,204 @@
+"""python -m unittest discover pc-agent  — questions about the PC (contract v23): checks, answers, and the limits of every string."""
+
+import json
+import sys
+import unittest
+from datetime import datetime, timedelta, timezone
+from unittest import mock
+
+import query
+from query import Denied, clean, disk_health, handle, request_of
+
+NOW = datetime(2026, 12, 23, 9, 30, tzinfo=timezone.utc)
+
+
+def req(age_s=0, **over):
+    ts = (datetime.now(timezone.utc) - timedelta(seconds=age_s)).isoformat().replace("+00:00", "Z")
+    return json.dumps({"v": 1, "ts": ts, "id": "PCQ-1.1", "what": "system", **over})
+
+
+def units(s):
+    return len(s.encode("utf-16-le")) // 2
+
+
+def check_shape(t, what, data):
+    """The v23 limits, as zod on the Pi checks them."""
+    def text(s, n):
+        t.assertIsInstance(s, str)
+        t.assertLessEqual(units(s), n)
+        t.assertFalse(any(ord(c) < 32 or ord(c) == 127 for c in s), repr(s))
+
+    if what == "disks":
+        t.assertLessEqual(len(data), 26)
+        for d in data:
+            t.assertRegex(d["drive"], r"^[A-Z]:$")
+            text(d["label"], 40)
+            t.assertIn(d["kind"], ("fixed", "removable", "network"))
+            t.assertGreaterEqual(d["total_gb"], d["free_gb"])
+            t.assertIn(d.get("health", "unknown"), ("ok", "warning", "bad", "unknown"))
+    elif what == "apps":
+        t.assertLessEqual(len(data), 30)
+        for a in data:
+            text(a["name"], 60)
+            t.assertGreater(len(a["name"]), 0)
+            t.assertIsInstance(a["mem_mb"], int)
+        t.assertEqual([a["mem_mb"] for a in data], sorted((a["mem_mb"] for a in data), reverse=True))
+    elif what == "system":
+        t.assertTrue(0 <= data["cpu_pct"] <= 100 and 0 <= data["mem_pct"] <= 100 and data["uptime_h"] >= 0)
+        t.assertEqual("battery_pct" in data, "plugged" in data)
+    else:
+        text(data["app"], 60)
+        text(data["title"], 200)
+        if what == "screen":
+            text(data["text"], 3000)
+
+
+class CleanTest(unittest.TestCase):
+    def test_control_characters_out_and_cut_in_utf16_units(self):
+        self.assertEqual(clean("a\x00b\nc\td\u202ee\x1b[31m", 50), "a b c d e [31m")  # \u202e: a right-to-left override
+        self.assertEqual(clean("  Tiếng   Việt  ", 50), "Tiếng Việt")
+        self.assertEqual(clean("ab😀cd", 3), "ab")  # the emoji is 2 units: it would make 4
+        self.assertEqual(clean("ab😀cd", 4), "ab😀")
+        self.assertEqual(clean("x" * 5000, 3000), "x" * 3000)
+
+
+class RequestTest(unittest.TestCase):
+    def test_a_fresh_request_of_each_kind(self):
+        for what in query.WHATS:
+            self.assertEqual(request_of(req(what=what), False), (what, ""))
+        ms = json.dumps({"v": 1, "ts": int(NOW.timestamp() * 1000) - 29_000, "id": "a", "what": "apps"})
+        self.assertEqual(request_of(ms, False, NOW), ("apps", ""))  # ts as ms (the brief) works too
+
+    def test_replays_junk_and_extra_keys_are_dropped(self):
+        cases = {
+            "retained": [(req(), True)],
+            "stale": [(req(age_s=31), False), (json.dumps({"v": 1, "ts": "2026-12-23T09:30:00", "id": "a", "what": "apps"}), False)],
+            "invalid": [
+                (req(what="files"), False),
+                (req(what=["apps"]), False),
+                (req(what={"x": 1}), False),
+                (req(id="a b"), False),
+                (req(id="x" * 65), False),
+                (req(id=7), False),
+                (req(v=2), False),
+                (req(v=True), False),
+                (req(extra=1), False),
+                (json.dumps({"v": 1, "ts": NOW.isoformat(), "what": "apps"}), False),
+                (req(ts="yesterday"), False),
+                (req(ts=None), False),
+                (req(ts=1e300), False),
+                ("[1]", False),
+                ("not json", False),
+                (b"\xff", False),
+            ],
+        }
+        for why, payloads in cases.items():
+            for payload, retained in payloads:
+                self.assertEqual(request_of(payload, retained), (None, why), payload)
+
+
+class HandleTest(unittest.TestCase):
+    def setUp(self):
+        self.logs, self.replies, self.ran = [], [], []
+
+    def probe(self, what, result=None, error=None):
+        def run(env):
+            self.ran.append(what)
+            if error:
+                raise error
+            return result
+        return run
+
+    def go(self, payload, retained=False, platform="win32", **probes):
+        return handle(payload, retained, self.logs.append, lambda *r: self.replies.append(r), platform=platform, env={}, probes=probes)
+
+    def test_an_answer_carries_one_field_named_as_what(self):
+        self.assertEqual(self.go(req(what="window"), window=self.probe("window", {"app": "Zalo", "title": "Chat"})), "window")
+        self.assertEqual(self.replies, [("PCQ-1.1", None, {"window": {"app": "Zalo", "title": "Chat"}})])
+
+    def test_denied_failed_stale_and_invalid_are_answered(self):
+        self.go(req(what="screen"), screen=self.probe("screen", error=Denied("locked")))
+        self.go(req(what="disks"), disks=self.probe("disks", error=OSError("boom")))
+        self.go(req(age_s=31))
+        self.go(req(what="files"))
+        self.assertEqual([r[1] for r in self.replies], ["denied", "failed", "stale", "invalid"])
+        self.assertEqual(self.ran, ["screen", "disks"])
+
+    def test_no_answer_and_no_work_for_a_replay_a_bad_id_or_off_windows(self):
+        screen = self.probe("screen", {"app": "", "title": "", "text": ""})
+        self.assertIsNone(self.go(req(what="screen"), retained=True, screen=screen))
+        self.assertIsNone(self.go(req(what="screen", id="a b"), screen=screen))  # nobody waits: the screen is not read
+        self.assertIsNone(self.go(req(what="screen"), platform="linux", screen=screen))  # the Pi 3's agent
+        self.assertEqual((self.replies, self.ran), ([], []))
+
+    def test_the_log_never_holds_what_the_screen_said(self):
+        self.go(req(what="screen"), screen=self.probe("screen", {"app": "Mail", "title": "Lương tháng 12", "text": "mật khẩu ngân hàng"}))
+        self.assertFalse(any("Lương" in m or "mật khẩu" in m for m in self.logs), self.logs)
+
+
+class ScreenTest(unittest.TestCase):
+    """The screen probe's gates, with Windows faked: nothing is captured here."""
+
+    def run_screen(self, env=None, is_locked=False, app="Notepad", title="note.txt", text="hello"):
+        grabbed = []
+        with mock.patch.object(query, "locked", lambda: is_locked), mock.patch.object(query, "front", lambda: (1, app, rf"C:\Apps\{app}.exe", title)), \
+                mock.patch.object(query, "grab", lambda h: grabbed.append(h) or (32, 32, b"\0" * 4096)), mock.patch.object(query, "ocr", lambda w, h, p: text):
+            try:
+                return query.screen(env or {}), grabbed
+            except Denied as e:
+                return f"denied: {e}", grabbed
+
+    def test_off_locked_and_password_managers_are_never_read(self):
+        for kw in [dict(env={"PC_SCREEN": "off"}), dict(env={"PC_SCREEN": " OFF "}), dict(is_locked=True), dict(app="Bitwarden"), dict(app="KeePassXC"),
+                   dict(app="Chrome", title="1Password – Vault"), dict(app="Notepad", env={"PC_SCREEN_DENY": "notepad"})]:
+            out, grabbed = self.run_screen(**kw)
+            self.assertTrue(str(out).startswith("denied"), kw)
+            self.assertEqual(grabbed, [], kw)  # denied before any picture is taken
+
+    def test_the_text_is_cleaned_and_cut(self):
+        out, grabbed = self.run_screen(title="t\x07" * 300, text="dòng 1\ndòng 2\x00" + "x" * 5000)
+        self.assertEqual(grabbed, [1])
+        check_shape(self, "screen", out)
+        self.assertTrue(out["text"].startswith("dòng 1 dòng 2 xxx"))
+        self.assertEqual(units(out["text"]), 3000)
+
+    def test_an_empty_deny_list_reads_every_app(self):
+        out, _ = self.run_screen(env={"PC_SCREEN_DENY": "", "PC_SCREEN": "on"}, app="Bitwarden")
+        self.assertIsInstance(out, dict)
+
+
+class DiskHealthTest(unittest.TestCase):
+    def test_powershell_lines_to_health(self):
+        out = "C=Healthy\r\nD=Warning\nE=Unhealthy\nF=\nG=Unknown\nnoise\n"
+        run = lambda *a, **k: mock.Mock(stdout=out)  # noqa: E731
+        self.assertEqual(disk_health.__wrapped__(0, run), {"C": "ok", "D": "warning", "E": "bad", "G": "unknown"})
+
+    def test_no_powershell_means_unknown(self):
+        def gone(*a, **k):
+            raise FileNotFoundError("powershell")
+        self.assertEqual(disk_health.__wrapped__(0, gone), {})
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows only")
+class OnThisMachineTest(unittest.TestCase):
+    """The real probes, read-only: the shapes the Pi's schema expects."""
+
+    def test_disks_apps_window_system(self):
+        for what in ("disks", "apps", "window", "system"):
+            data = query.PROBES[what]({})
+            check_shape(self, what, data)
+        self.assertTrue(any(d["drive"] == "C:" for d in query.disks({})))
+
+    def test_screen(self):
+        try:
+            import winrt.windows.media.ocr  # noqa: F401
+        except ImportError:
+            self.skipTest("winrt not installed (pip install -r pc-agent/requirements.txt)")
+        try:
+            check_shape(self, "screen", query.screen({}))
+        except Denied:
+            pass  # locked, or a password manager in front: also right
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,451 @@
+"""Answer the brain's questions about this PC (contract v23): `vega/system/pc_query` -> `vega/system/pc_query/result`.
+
+What: the disks, the apps with a window, the window in front, the text on it (read here by Windows OCR: the picture stays in
+memory, is never written to disk and never sent), and CPU / memory / battery. Same checks as opener.py: never a retained or
+stale request, nothing off Windows (pc-agent also runs on the Pi 3), and an answer only to a request with a valid `id`.
+Every string from the PC (window titles, screen text, disk labels) is untrusted for the brain: control characters out, cut
+to the contract's length in UTF-16 units (what zod's .max() counts).
+"""
+
+import functools
+import json
+import os
+import subprocess
+import sys
+import time
+import unicodedata
+from datetime import datetime, timezone
+
+from opener import MAX_AGE_S, order_id
+
+TOPIC = "vega/system/pc_query"
+RESULT_TOPIC = "vega/system/pc_query/result"
+WHATS = ("disks", "apps", "window", "screen", "system")
+KEYS = {"v", "ts", "id", "what"}
+# never read the screen of these (matched in the app's name, its exe and the window title, case ignored); PC_SCREEN_DENY overrides
+DENY = "1Password,Bitwarden,KeePass,LastPass,Dashlane,Enpass,NordPass,Proton Pass,RoboForm"
+
+
+class Denied(Exception):
+    pass
+
+
+def clean(s, n):
+    """No control or format characters (a newline becomes a space, runs of spaces one), at most n UTF-16 units."""
+    s = " ".join("".join(" " if unicodedata.category(c)[0] == "C" else c for c in str(s)).split())
+    units = 0
+    for i, c in enumerate(s):
+        units += 2 if ord(c) > 0xFFFF else 1
+        if units > n:
+            return s[:i].rstrip()
+    return s
+
+
+def ts_of(ts):
+    if isinstance(ts, str):
+        return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    if type(ts) in (int, float):  # the brief wrote ms; the other system topics use ISO: both are taken
+        return datetime.fromtimestamp(ts / 1000, timezone.utc)
+    raise TypeError("ts")
+
+
+def request_of(payload, retained, now=None):
+    """(what, "") to answer, or (None, why it was dropped)."""
+    if retained:
+        return None, "retained"
+    try:
+        msg = json.loads(payload)
+        if not isinstance(msg, dict) or set(msg) != KEYS:
+            return None, "invalid"
+        ts = ts_of(msg["ts"])
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None, "invalid"
+    if type(msg["v"]) is not int or msg["v"] != 1 or msg["what"] not in WHATS or order_id(payload) is None:
+        return None, "invalid"
+    if ts.tzinfo is None or abs(((now or datetime.now(timezone.utc)) - ts).total_seconds()) > MAX_AGE_S:
+        return None, "stale"
+    return msg["what"], ""
+
+
+def handle(payload, retained, log, reply, platform=sys.platform, env=os.environ, probes=None):
+    """Answers with reply(id, error, data): error None and data {what: ...}, or stale / invalid / denied / failed. Returns what
+    was answered, or None. Never a retained request, never one without an id, and never off Windows: the Pi 3's agent sees
+    the same requests and must not answer for the PC."""
+    if platform != "win32":
+        return None
+    what, why = request_of(payload, retained)
+    oid = None if retained else order_id(payload)
+    if not what:
+        log(f"[query] ignored a request on {TOPIC}: {why}")
+        if oid and why in ("stale", "invalid"):
+            reply(oid, why, None)
+        return None
+    try:
+        data = (probes or PROBES)[what](env)
+    except Denied as e:
+        log(f"[query] {what} denied: {e}")
+        reply(oid, "denied", None)
+        return None
+    except Exception as e:  # noqa: BLE001 - any Windows failure is a "failed" answer, never a silent brain
+        log(f"[query] {what} failed: {type(e).__name__}: {e}")
+        reply(oid, "failed", None)
+        return None
+    log(f"[query] {what} answered")  # never the titles or the text (finding 77): they stay off the log
+    reply(oid, None, {what: data})
+    return what
+
+
+# ---- Windows, through ctypes (no extra dependency): private DLL objects, so opener.py's windll prototypes stay untouched
+
+
+@functools.cache
+def api():
+    import ctypes
+    from ctypes import POINTER, byref, sizeof
+    from ctypes import wintypes as W
+
+    def fn(dll, name, res, *args):
+        f = getattr(dll, name)
+        f.restype, f.argtypes = res, args
+        return f
+
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    g = ctypes.WinDLL("gdi32")
+    v = ctypes.WinDLL("version")
+    d = ctypes.WinDLL("dwmapi")
+    H, P = W.HANDLE, ctypes.c_void_p
+    ENUM = ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+
+    class PMC(ctypes.Structure):  # PROCESS_MEMORY_COUNTERS_EX
+        _fields_ = [("cb", W.DWORD), ("PageFaultCount", W.DWORD)] + [(f, ctypes.c_size_t) for f in ("PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage", "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage", "PrivateUsage")]
+
+    class MEM(ctypes.Structure):  # MEMORYSTATUSEX
+        _fields_ = [("dwLength", W.DWORD), ("dwMemoryLoad", W.DWORD)] + [(f, ctypes.c_ulonglong) for f in ("total", "avail", "a", "b", "c", "d", "e")]
+
+    class POWER(ctypes.Structure):  # SYSTEM_POWER_STATUS
+        _fields_ = [("ac", ctypes.c_ubyte), ("flag", ctypes.c_ubyte), ("pct", ctypes.c_ubyte), ("saver", ctypes.c_ubyte), ("life", W.DWORD), ("full", W.DWORD)]
+
+    class BIH(ctypes.Structure):  # BITMAPINFOHEADER
+        _fields_ = [("biSize", W.DWORD), ("biWidth", W.LONG), ("biHeight", W.LONG), ("biPlanes", W.WORD), ("biBitCount", W.WORD), ("biCompression", W.DWORD), ("biSizeImage", W.DWORD), ("x", W.LONG), ("y", W.LONG), ("c", W.DWORD), ("i", W.DWORD)]
+
+    return dict(
+        ctypes=ctypes, byref=byref, sizeof=sizeof, W=W, ENUM=ENUM, PMC=PMC, MEM=MEM, POWER=POWER, BIH=BIH,
+        OpenProcess=fn(k, "OpenProcess", H, W.DWORD, W.BOOL, W.DWORD),
+        CloseHandle=fn(k, "CloseHandle", W.BOOL, H),
+        QueryFullProcessImageNameW=fn(k, "QueryFullProcessImageNameW", W.BOOL, H, W.DWORD, W.LPWSTR, POINTER(W.DWORD)),
+        EnumProcesses=fn(k, "K32EnumProcesses", W.BOOL, POINTER(W.DWORD), W.DWORD, POINTER(W.DWORD)),
+        GetProcessMemoryInfo=fn(k, "K32GetProcessMemoryInfo", W.BOOL, H, POINTER(PMC), W.DWORD),
+        GetLogicalDrives=fn(k, "GetLogicalDrives", W.DWORD),
+        GetDriveTypeW=fn(k, "GetDriveTypeW", W.UINT, W.LPCWSTR),
+        GetDiskFreeSpaceExW=fn(k, "GetDiskFreeSpaceExW", W.BOOL, W.LPCWSTR, POINTER(ctypes.c_ulonglong), POINTER(ctypes.c_ulonglong), P),
+        GetVolumeInformationW=fn(k, "GetVolumeInformationW", W.BOOL, W.LPCWSTR, W.LPWSTR, W.DWORD, P, P, P, P, W.DWORD),
+        SetThreadErrorMode=fn(k, "SetThreadErrorMode", W.BOOL, W.DWORD, P),
+        GlobalMemoryStatusEx=fn(k, "GlobalMemoryStatusEx", W.BOOL, POINTER(MEM)),
+        GetTickCount64=fn(k, "GetTickCount64", ctypes.c_ulonglong),
+        GetSystemTimes=fn(k, "GetSystemTimes", W.BOOL, POINTER(W.FILETIME), POINTER(W.FILETIME), POINTER(W.FILETIME)),
+        GetSystemPowerStatus=fn(k, "GetSystemPowerStatus", W.BOOL, POINTER(POWER)),
+        EnumWindows=fn(u, "EnumWindows", W.BOOL, ENUM, W.LPARAM),
+        EnumChildWindows=fn(u, "EnumChildWindows", W.BOOL, W.HWND, ENUM, W.LPARAM),
+        IsWindowVisible=fn(u, "IsWindowVisible", W.BOOL, W.HWND),
+        GetWindow=fn(u, "GetWindow", W.HWND, W.HWND, W.UINT),
+        GetWindowLongW=fn(u, "GetWindowLongW", W.LONG, W.HWND, ctypes.c_int),
+        GetWindowTextLengthW=fn(u, "GetWindowTextLengthW", ctypes.c_int, W.HWND),
+        GetWindowTextW=fn(u, "GetWindowTextW", ctypes.c_int, W.HWND, W.LPWSTR, ctypes.c_int),
+        GetClassNameW=fn(u, "GetClassNameW", ctypes.c_int, W.HWND, W.LPWSTR, ctypes.c_int),
+        GetWindowThreadProcessId=fn(u, "GetWindowThreadProcessId", W.DWORD, W.HWND, POINTER(W.DWORD)),
+        GetForegroundWindow=fn(u, "GetForegroundWindow", W.HWND),
+        GetWindowRect=fn(u, "GetWindowRect", W.BOOL, W.HWND, POINTER(W.RECT)),
+        GetDC=fn(u, "GetDC", W.HDC, W.HWND),
+        ReleaseDC=fn(u, "ReleaseDC", ctypes.c_int, W.HWND, W.HDC),
+        SetThreadDpiAwarenessContext=fn(u, "SetThreadDpiAwarenessContext", P, P),
+        OpenInputDesktop=fn(u, "OpenInputDesktop", H, W.DWORD, W.BOOL, W.DWORD),
+        GetUserObjectInformationW=fn(u, "GetUserObjectInformationW", W.BOOL, H, ctypes.c_int, P, W.DWORD, POINTER(W.DWORD)),
+        CloseDesktop=fn(u, "CloseDesktop", W.BOOL, H),
+        CreateCompatibleDC=fn(g, "CreateCompatibleDC", W.HDC, W.HDC),
+        CreateCompatibleBitmap=fn(g, "CreateCompatibleBitmap", W.HBITMAP, W.HDC, ctypes.c_int, ctypes.c_int),
+        SelectObject=fn(g, "SelectObject", W.HGDIOBJ, W.HDC, W.HGDIOBJ),
+        BitBlt=fn(g, "BitBlt", W.BOOL, W.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, W.HDC, ctypes.c_int, ctypes.c_int, W.DWORD),
+        GetDIBits=fn(g, "GetDIBits", ctypes.c_int, W.HDC, W.HBITMAP, W.UINT, W.UINT, P, POINTER(BIH), W.UINT),
+        DeleteObject=fn(g, "DeleteObject", W.BOOL, W.HGDIOBJ),
+        DeleteDC=fn(g, "DeleteDC", W.BOOL, W.HDC),
+        GetFileVersionInfoSizeW=fn(v, "GetFileVersionInfoSizeW", W.DWORD, W.LPCWSTR, P),
+        GetFileVersionInfoW=fn(v, "GetFileVersionInfoW", W.BOOL, W.LPCWSTR, W.DWORD, W.DWORD, P),
+        VerQueryValueW=fn(v, "VerQueryValueW", W.BOOL, P, W.LPCWSTR, POINTER(P), POINTER(W.UINT)),
+        DwmGetWindowAttribute=fn(d, "DwmGetWindowAttribute", ctypes.c_long, W.HWND, W.DWORD, P, W.DWORD),
+    )
+
+
+def exe_of(pid):
+    """The full path of a process's program, or "" (gone, or protected)."""
+    a = api()
+    h = a["OpenProcess"](0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        buf, n = a["ctypes"].create_unicode_buffer(1024), a["W"].DWORD(1024)
+        return buf.value if a["QueryFullProcessImageNameW"](h, 0, buf, a["byref"](n)) else ""
+    finally:
+        a["CloseHandle"](h)
+
+
+@functools.lru_cache(maxsize=512)
+def app_name(path):
+    """The program's FileDescription ("Google Chrome"), else its file name without .exe."""
+    a = api()
+    ct, W, byref = a["ctypes"], a["W"], a["byref"]
+    stem = os.path.splitext(os.path.basename(path))[0]
+    size = a["GetFileVersionInfoSizeW"](path, None)
+    if not size:
+        return stem
+    data = ct.create_string_buffer(size)
+    if not a["GetFileVersionInfoW"](path, 0, size, data):
+        return stem
+    p, n = ct.c_void_p(), W.UINT()
+    langs = ["040904b0", "040904e4"]
+    if a["VerQueryValueW"](data, "\\VarFileInfo\\Translation", byref(p), byref(n)) and n.value >= 4:
+        lang, cp = ct.cast(p, ct.POINTER(W.WORD))[0:2]
+        langs.insert(0, f"{lang:04x}{cp:04x}")
+    for tag in langs:
+        if a["VerQueryValueW"](data, f"\\StringFileInfo\\{tag}\\FileDescription", byref(p), byref(n)) and n.value > 1:
+            desc = ct.wstring_at(p, n.value - 1).strip()
+            if desc:
+                return desc
+    return stem
+
+
+def pid_of(hwnd):
+    a = api()
+    pid = a["W"].DWORD()
+    a["GetWindowThreadProcessId"](hwnd, a["byref"](pid))
+    return pid.value
+
+
+def app_pid(hwnd):
+    """The process of a window; for a Store app, the app behind ApplicationFrameHost.exe (Calculator, Settings...)."""
+    a = api()
+    pid = pid_of(hwnd)
+    if not exe_of(pid).lower().endswith("\\applicationframehost.exe"):
+        return pid
+    inner = []
+    cb = a["ENUM"](lambda h, _: inner.append(pid_of(h)) or True)
+    a["EnumChildWindows"](hwnd, cb, 0)
+    return next((p for p in inner if p != pid), pid)
+
+
+def title_of(hwnd):
+    a = api()
+    n = a["GetWindowTextLengthW"](hwnd)
+    buf = a["ctypes"].create_unicode_buffer(n + 1)
+    a["GetWindowTextW"](hwnd, buf, n + 1)
+    return buf.value
+
+
+def windows():
+    """Top-level windows the owner can see: visible, with a title, not cloaked (another virtual desktop, a hidden Store
+    app), not a tool window, not owned by another window, not the desktop itself."""
+    a = api()
+    ct, byref = a["ctypes"], a["byref"]
+    out = []
+
+    def keep(h, _):
+        cls, cloaked = ct.create_unicode_buffer(64), ct.c_int(0)
+        a["GetClassNameW"](h, cls, 64)
+        a["DwmGetWindowAttribute"](h, 14, byref(cloaked), 4)  # DWMWA_CLOAKED
+        if (a["IsWindowVisible"](h) and a["GetWindowTextLengthW"](h) and not a["GetWindow"](h, 4)  # GW_OWNER
+                and not a["GetWindowLongW"](h, -20) & 0x80 and not cloaked.value and cls.value not in ("Progman", "WorkerW")):  # GWL_EXSTYLE, WS_EX_TOOLWINDOW
+            out.append(h)
+        return True
+
+    a["EnumWindows"](a["ENUM"](keep), 0)
+    return out
+
+
+def apps(_env):
+    a = api()
+    ct, W = a["ctypes"], a["W"]
+    # a minimized Store app leaves only its frame behind: no app to name, so it is left out
+    paths = {p for p in (exe_of(app_pid(h)) for h in windows()) if p and not p.lower().endswith("\\applicationframehost.exe")}
+    pids, used = (W.DWORD * 4096)(), W.DWORD()
+    a["EnumProcesses"](pids, ct.sizeof(pids), a["byref"](used))
+    mem = {}
+    for pid in pids[: used.value // 4]:
+        path = exe_of(pid)
+        if path not in paths:
+            continue
+        h, pmc = a["OpenProcess"](0x1000, False, pid), a["PMC"]()
+        pmc.cb = ct.sizeof(pmc)
+        try:
+            # private bytes: shared pages are not counted once per process (a browser has dozens)
+            got = h and a["GetProcessMemoryInfo"](h, a["byref"](pmc), pmc.cb)
+        finally:
+            if h:
+                a["CloseHandle"](h)
+        name = clean(app_name(path), 60) or clean(os.path.basename(path), 60)
+        mem[name] = mem.get(name, 0) + (pmc.PrivateUsage if got else 0)
+    top = sorted(mem.items(), key=lambda kv: -kv[1])[:30]
+    return [{"name": n, "mem_mb": round(b / 2**20)} for n, b in top]
+
+
+def front():
+    """(window, app name, exe path, title) of the window in front; window 0 when there is none."""
+    h = api()["GetForegroundWindow"]()
+    if not h:
+        return 0, "", "", ""
+    path = exe_of(app_pid(h))
+    return h, (app_name(path) if path else ""), path, title_of(h)
+
+
+def window(_env):
+    _, app, path, title = front()
+    return {"app": clean(app or os.path.basename(path), 60), "title": clean(title, 200)}
+
+
+def locked():
+    """The lock screen or the secure desktop (sign-in, UAC) is in front: no screen is read then."""
+    a = api()
+    if os.path.basename(front()[2]).lower() == "lockapp.exe":
+        return True
+    h = a["OpenInputDesktop"](0, False, 0x0001)  # DESKTOP_READOBJECTS; fails on the Winlogon desktop
+    if not h:
+        return True
+    try:
+        buf = a["ctypes"].create_unicode_buffer(64)
+        return not a["GetUserObjectInformationW"](h, 2, buf, a["ctypes"].sizeof(buf), None) or buf.value.lower() != "default"  # UOI_NAME
+    finally:
+        a["CloseDesktop"](h)
+
+
+def grab(hwnd, limit=10000):
+    """(width, height, BGRA bytes) of the window's rectangle as it is on screen, in memory only; None if it has no size."""
+    a = api()
+    ct, byref = a["ctypes"], a["byref"]
+    old = a["SetThreadDpiAwarenessContext"](-4)  # per-monitor v2: real pixels on a scaled screen
+    try:
+        r = a["W"].RECT()
+        if a["DwmGetWindowAttribute"](hwnd, 9, byref(r), ct.sizeof(r)):  # DWMWA_EXTENDED_FRAME_BOUNDS: no invisible border
+            a["GetWindowRect"](hwnd, byref(r))
+        w, h = min(r.right - r.left, limit), min(r.bottom - r.top, limit)
+        if w < 16 or h < 16:
+            return None
+        screen = a["GetDC"](None)
+        mem = a["CreateCompatibleDC"](screen)
+        bmp = a["CreateCompatibleBitmap"](screen, w, h)
+        prev = a["SelectObject"](mem, bmp)
+        try:
+            a["BitBlt"](mem, 0, 0, w, h, screen, r.left, r.top, 0x00CC0020 | 0x40000000)  # SRCCOPY | CAPTUREBLT
+            bih = a["BIH"](biSize=ct.sizeof(a["BIH"]), biWidth=w, biHeight=-h, biPlanes=1, biBitCount=32)  # top-down BGRA
+            pixels = ct.create_string_buffer(w * h * 4)
+            if a["GetDIBits"](mem, bmp, 0, h, pixels, byref(bih), 0) != h:
+                raise OSError("GetDIBits")
+        finally:
+            a["SelectObject"](mem, prev)
+            a["DeleteObject"](bmp)
+            a["DeleteDC"](mem)
+            a["ReleaseDC"](None, screen)
+        return w, h, pixels
+    finally:
+        a["SetThreadDpiAwarenessContext"](old)
+
+
+def ocr(w, h, pixels):
+    """The words Windows OCR reads in the picture, Vietnamese if its language pack is installed, else English."""
+    from winrt.windows.globalization import Language
+    from winrt.windows.graphics.imaging import BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap
+    from winrt.windows.media.ocr import OcrEngine
+    from winrt.windows.storage.streams import Buffer
+
+    tags = [t for t in ("vi-VN", "vi", "en-US", "en") if OcrEngine.is_language_supported(Language(t))]
+    engine = OcrEngine.try_create_from_language(Language(tags[0])) if tags else OcrEngine.try_create_from_user_profile_languages()
+    if engine is None:
+        raise OSError("no OCR language installed")
+    buf = Buffer(len(pixels))
+    buf.length = len(pixels)
+    memoryview(buf)[:] = memoryview(pixels).cast("B")
+    bmp = SoftwareBitmap.create_copy_from_buffer(buf, BitmapPixelFormat.BGRA8, w, h, BitmapAlphaMode.IGNORE)
+    try:
+        return " ".join(line.text for line in engine.recognize_async(bmp).get().lines)
+    finally:
+        bmp.close()
+
+
+def screen(env):
+    if env.get("PC_SCREEN", "on").strip().lower() == "off":
+        raise Denied("PC_SCREEN=off")
+    if locked():
+        raise Denied("the screen is locked")
+    hwnd, app, path, title = front()
+    if not hwnd:
+        raise Denied("no window in front")
+    deny = [w.strip().lower() for w in env.get("PC_SCREEN_DENY", DENY).split(",") if w.strip()]
+    seen = f"{app}\n{os.path.basename(path)}\n{title}".lower()
+    if any(w in seen for w in deny):
+        raise Denied("an app of PC_SCREEN_DENY")
+    shot = grab(hwnd)
+    text = ocr(*shot) if shot else ""
+    del shot  # the picture lives only here, for the OCR
+    return {"app": clean(app or os.path.basename(path), 60), "title": clean(title, 200), "text": clean(text, 3000)}
+
+
+# Get-PhysicalDisk's health per drive letter, through the partition's disk number; one PowerShell, at most 15 s
+HEALTH_PS = "$h=@{}; Get-PhysicalDisk | % { $h[[string]$_.DeviceId]=[string]$_.HealthStatus }; Get-Partition | ? DriveLetter | % { '{0}={1}' -f $_.DriveLetter, $h[[string]$_.DiskNumber] }"
+HEALTH = {"healthy": "ok", "warning": "warning", "unhealthy": "bad"}
+
+
+@functools.lru_cache(maxsize=1)
+def disk_health(hour=0, run=subprocess.run):
+    """{"C": "ok", ...}; {} when PowerShell or the Storage module is not there (every drive is then "unknown"). Kept for the
+    hour it is asked in (`hour`): the PowerShell takes seconds and a disk's health does not change by the minute."""
+    try:
+        out = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", HEALTH_PS], capture_output=True, text=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    return {line[0].upper(): HEALTH.get(line[2:].strip().lower(), "unknown") for line in out.splitlines() if len(line) > 2 and line[1] == "=" and line[0].isalpha()}
+
+
+def disks(_env):
+    a = api()
+    ct, byref = a["ctypes"], a["byref"]
+    a["SetThreadErrorMode"](0x0001, None)  # SEM_FAILCRITICALERRORS: an empty card reader is skipped, never an "insert a disk" box
+    health, out = disk_health(int(time.time() // 3600)), []
+    mask = a["GetLogicalDrives"]()
+    for i in range(26):
+        root = f"{chr(65 + i)}:\\"
+        kind = {2: "removable", 3: "fixed", 4: "network"}.get(a["GetDriveTypeW"](root)) if mask >> i & 1 else None
+        free, total = ct.c_ulonglong(), ct.c_ulonglong()
+        if not kind or not a["GetDiskFreeSpaceExW"](root, byref(free), byref(total), None) or not total.value:
+            continue  # a CD, a RAM disk, or a drive that is not ready
+        label = ct.create_unicode_buffer(261)
+        a["GetVolumeInformationW"](root, label, 261, None, None, None, None, 0)
+        out.append({"drive": root[:2], "label": clean(label.value, 40), "kind": kind, "total_gb": round(total.value / 2**30, 1), "free_gb": round(free.value / 2**30, 1), "health": health.get(root[0], "unknown")})
+    return out
+
+
+def system(_env, wait=0.5):
+    a = api()
+    W, byref = a["W"], a["byref"]
+
+    def times():
+        idle, kern, user = W.FILETIME(), W.FILETIME(), W.FILETIME()
+        a["GetSystemTimes"](byref(idle), byref(kern), byref(user))
+        n = lambda f: f.dwHighDateTime << 32 | f.dwLowDateTime  # noqa: E731
+        return n(idle), n(kern) + n(user)  # kernel time includes idle time
+
+    i1, t1 = times()
+    time.sleep(wait)
+    i2, t2 = times()
+    m = a["MEM"]()
+    m.dwLength = a["ctypes"].sizeof(m)
+    a["GlobalMemoryStatusEx"](byref(m))
+    out = {
+        "cpu_pct": round(max(0.0, min(100.0, 100 * (1 - (i2 - i1) / (t2 - t1)))) if t2 > t1 else 0.0, 1),
+        "mem_pct": round(100 * (m.total - m.avail) / m.total, 1) if m.total else 0.0,
+        "uptime_h": round(a["GetTickCount64"]() / 3_600_000, 1),
+    }
+    p = a["POWER"]()
+    if a["GetSystemPowerStatus"](byref(p)) and not p.flag & 128 and p.flag != 255 and p.pct <= 100:  # 128: no battery, 255: unknown
+        out.update(battery_pct=p.pct, plugged=p.ac == 1)
+    return out
+
+
+PROBES = {"disks": disks, "apps": apps, "window": window, "screen": screen, "system": system}
