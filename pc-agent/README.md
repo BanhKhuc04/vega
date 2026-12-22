@@ -73,6 +73,17 @@ Cần ACL mới trên Pi cho user `agent`: `topic read vega/system/pc_query` và
 khi agent bị tắt ngang hay mất mạng; dừng êm (Ctrl+C) thì agent tự gửi `online:false`. Agent trên Pi 3 không gửi gì ở đây.
 ACL: `topic write vega/system/pc_state`.
 
+**Đóng app, âm lượng (contract v24, `control.py`):** `vega/system/pc_close` `{"v","ts","id","app"}` (tên như `start`, 2–60 ký tự)
+đóng **êm** mọi cửa sổ trên màn của app có tên khớp trọn (bỏ dấu, hoa thường) với tên `apps` trả về (FileDescription) hoặc tên exe:
+agent gửi `WM_CLOSE` như bấm nút X, nên tài liệu chưa lưu vẫn hỏi lưu; **không bao giờ** terminate hay kill process. Cửa sổ của
+chương trình hệ thống (explorer, dwm, winlogon, csrss, lsass, services, svchost…) hay của chính agent: trả `denied`, không đóng gì.
+Không có cửa sổ nào khớp: `not_running`; app chạy quyền quản trị (Windows không cho gửi tin) hay quá 4 giây: `failed`. Trả lời
+trên `vega/system/pc_close/result`. `vega/system/pc_volume` `{"v","ts","id","level":0–100}` hoặc `{"v","ts","id","mute":bool}`
+đặt âm lượng master của loa mặc định qua Windows Core Audio (ctypes, không cần thư viện mới); trả lời trên
+`vega/system/pc_volume/result` (`failed`, `stale`, `invalid`). Cả hai bỏ lệnh retained, cũ hơn 30 giây, sai dạng, và chỉ agent trên
+Windows trả lời. ACL: `topic read vega/system/pc_close`, `topic write vega/system/pc_close/result`, `topic read
+vega/system/pc_volume`, `topic write vega/system/pc_volume/result`.
+
 ## Cài và chạy (Windows)
 
 Cần: Python 3.10+ (`py -3`), PC đang bật Tailscale (bộ não, broker và Piper chạy trên Pi), và model "Hey Vegas" (mục dưới).

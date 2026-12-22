@@ -40,6 +40,7 @@ class BusTest(unittest.TestCase):
             self.assertTrue(bus.connected.is_set())
             self.assertEqual(len(subs), 1)
             self.assertIn((main.query.TOPIC, 1), subs[0])  # questions at QoS 1, as the brain sends them
+            self.assertTrue({(main.control.CLOSE_TOPIC, 1), (main.control.VOLUME_TOPIC, 1)} <= set(subs[0]))
             bus.on_disconnect(client, None, None, None, None)
             self.assertFalse(bus.connected.is_set())  # a lost link is not connected either
         finally:
@@ -189,3 +190,32 @@ class PcStateTest(unittest.TestCase):
         self.addCleanup(real.close)
         self.assertEqual((real.c._will_topic, real.c._will_payload, real.c._will_qos, real.c._will_retain),
                          (main.PC_STATE.encode(), main.OFFLINE.encode(), 1, True))
+
+
+class ControlDispatchTest(unittest.TestCase):
+    def test_close_and_volume_are_answered_on_their_own_topics_off_the_mqtt_thread(self):
+        import json
+        from unittest import mock
+        bus = main.Bus.__new__(main.Bus)
+        sent, gate = [], threading.Event()
+        bus.c = SimpleNamespace(publish=lambda topic, body, **k: sent.append((topic, json.loads(body))))
+
+        def slow_close(payload, retained, log, reply):
+            gate.wait(5)
+            reply("C-1", "not_running")
+
+        with mock.patch.object(main.control, "handle_close", slow_close), mock.patch.object(main.control, "handle_volume", lambda p, r, log, reply: reply("V-1", None)):
+            bus.on_message(None, None, SimpleNamespace(topic=main.control.CLOSE_TOPIC, payload=b"{}", retain=False))  # returns at once
+            bus.on_message(None, None, SimpleNamespace(topic=main.control.VOLUME_TOPIC, payload=b"{}", retain=False))
+            for _ in range(100):
+                if sent:
+                    break
+                threading.Event().wait(0.01)
+            gate.set()
+            for _ in range(100):
+                if len(sent) == 2:
+                    break
+                threading.Event().wait(0.01)
+        self.assertEqual([t for t, _ in sent], [main.control.VOLUME_RESULT, main.control.CLOSE_RESULT])
+        self.assertEqual({k: sent[1][1][k] for k in ("v", "id", "ok", "error")}, {"v": 1, "id": "C-1", "ok": False, "error": "not_running"})
+        self.assertEqual(set(sent[0][1]), {"v", "ts", "id", "ok"})

@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 
+import control
 import opener
 import query
 
@@ -125,3 +126,49 @@ class FuzzTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ControlFuzzTest(unittest.TestCase):
+    """pc_close and pc_volume (v24): whatever arrives, only a checked value reaches Windows, and one answer per valid id."""
+
+    def fuzz(self, seed, goods, handle, allowed_errors):
+        rng = random.Random(seed)
+        for payload, retained in payloads(rng, goods):
+            acted, replies = [], []
+            handle(payload, retained, lambda m: None, lambda *r: replies.append(r), acted)
+            oid = valid_id(payload)
+            if retained or oid is None:
+                self.assertEqual(replies, [], payload)
+            else:
+                self.assertEqual(len(replies), 1, payload)
+                self.assertEqual(replies[0][0], oid)
+                self.assertIn(replies[0][1], allowed_errors)
+                self.assertEqual(replies[0][1] is None, bool(acted), payload)
+            yield acted
+
+    def test_pc_close(self):
+        now = datetime.now(timezone.utc).isoformat()
+        goods = [{"v": 1, "ts": now, "id": "C-1", "app": a} for a in ("Notepad", "Google Chrome", "Từ Điển")]
+
+        def handle(payload, retained, log, reply, acted):
+            control.handle_close(payload, retained, log, reply, platform="win32", close=acted.append)
+
+        runs = 0
+        for acted in self.fuzz(31, goods, handle, (None, "invalid", "stale")):
+            self.assertTrue(all(opener.start_name(a) and len(a) >= 2 for a in acted), acted)
+            runs += len(acted)
+        self.assertGreater(runs, 50)  # the good orders among them do run
+
+    def test_pc_volume(self):
+        now = datetime.now(timezone.utc).isoformat()
+        goods = [{"v": 1, "ts": now, "id": "V-1", "level": 40}, {"v": 1, "ts": now, "id": "V-1", "mute": False}]
+
+        def handle(payload, retained, log, reply, acted):
+            control.handle_volume(payload, retained, log, reply, platform="win32", set_volume=lambda **k: acted.append(k))
+
+        runs = 0
+        for acted in self.fuzz(37, goods, handle, (None, "invalid", "stale")):
+            runs += len(acted)
+            for k in acted:
+                self.assertTrue(k in ({"mute": True}, {"mute": False}) or (set(k) == {"level"} and type(k["level"]) is int and 0 <= k["level"] <= 100), k)
+        self.assertGreater(runs, 50)
