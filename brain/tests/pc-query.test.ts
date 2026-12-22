@@ -6,6 +6,7 @@ import { HIDDEN } from '../src/privacy';
 import { mqttBus } from '../src/bus';
 import type { MqttClient } from 'mqtt';
 import { simRegistry } from '../bench/registry';
+import { fakeOllama } from './fakeollama';
 
 let seq = 0;
 const owner = (text: string) => ({ id: `UI-${++seq}`, text, origin: 'owner' as const });
@@ -185,16 +186,38 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
   it('without an AI (LLM_ROUTER=none): only the app and the title, never the text read from the screen', async () => {
     const h = makeAgent({ env: { LLM_ROUTER: 'none' } });
     h.pcq.reply = () => ({ ok: true, screen: SCREEN });
-    const out = await h.agent.handle(owner('tôi đang làm gì'));
+    const out = await h.agent.handle(owner('tôi đang làm gì trên máy'));
     expect(out.answer).toBe('Cửa sổ đang ở trước: Chrome, "Gmail - Hộp thư".');
     expect(out.answer).not.toContain('123456');
     expect(h.llm.calls).toBe(0);
   });
 
-  it('with an AI: one call with no tool, the screen wrapped as data; the answer and the title are kept out of the log', async () => {
+  it('a cloud AI alone never sees the screen unless PC_SCREEN_CLOUD=1: only the app and the title', async () => {
+    const h = makeAgent();
+    h.pcq.reply = () => ({ ok: true, screen: SCREEN });
+    const out = await h.agent.handle(owner('đọc màn hình'));
+    expect(out.answer).toBe('Cửa sổ đang ở trước: Chrome, "Gmail - Hộp thư".');
+    expect(h.llm.calls).toBe(0);
+  });
+
+  it('the AI on the PC (text stays home) sums up the screen without PC_SCREEN_CLOUD', async () => {
+    const o = await fakeOllama();
+    try {
+      const used: string[] = [];
+      const h = makeAgent({ env: o.env, chat: async (p) => (used.push(p.name), { message: { role: 'assistant', content: 'Bạn đang đọc mail.' }, usage: { in: 1, out: 1 } }) });
+      h.pcq.reply = () => ({ ok: true, screen: SCREEN });
+      expect((await h.agent.handle(owner('đọc màn hình'))).answer).toBe('Bạn đang đọc mail.');
+      expect(used).toEqual(['ollama']);
+    } finally {
+      await o.close();
+    }
+  });
+
+  it('with PC_SCREEN_CLOUD=1: one call with no tool, the screen wrapped as data; the answer and the title are kept out of the log', async () => {
     const logs: string[] = [];
     const reqs: { tools?: unknown[]; messages: { role: string; content: unknown }[] }[] = [];
     const h = makeAgent({
+      env: { PC_SCREEN_CLOUD: '1' },
       chat: async (_p, req) => (reqs.push(req), { message: { role: 'assistant', content: 'Bạn đang đọc email về buổi họp trong Gmail.' }, usage: { in: 1, out: 1 } }),
       deps: { log: (s: string) => logs.push(s) },
     });
@@ -260,7 +283,7 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
   });
 
   it('reading the screen counts against the rate limit like other paid local commands', async () => {
-    const h = makeAgent({ env: { RATE_LIMIT_PER_MIN: '1' }, chat: async () => ({ message: { role: 'assistant', content: 'Bạn đang code.' }, usage: { in: 1, out: 1 } }) });
+    const h = makeAgent({ env: { RATE_LIMIT_PER_MIN: '1', PC_SCREEN_CLOUD: '1' }, chat: async () => ({ message: { role: 'assistant', content: 'Bạn đang code.' }, usage: { in: 1, out: 1 } }) });
     h.pcq.reply = () => ({ ok: true, screen: SCREEN });
     await h.agent.handle(owner('đọc màn hình'));
     const out = await h.agent.handle(owner('đọc màn hình'));

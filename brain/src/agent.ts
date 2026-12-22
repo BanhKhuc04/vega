@@ -904,13 +904,14 @@ export class Agent {
     return { ok: true, text, external: 'pc' };
   }
 
-  /** One tool-less AI call that says what the owner is doing; the PC model first (the text stays home), else the cloud chat model. */
+  /** One tool-less AI call that says what the owner is doing: the PC model (the text stays home); the cloud chat model only with PC_SCREEN_CLOUD=1. */
   private async screenSummary(s: NonNullable<PcQueryResult['screen']>, run: Run): Promise<string> {
     const { config, store } = this.deps;
     const plain = screenPlain(s, run.lang);
     if (!s.text.trim()) return plain;
     const local = !!(await this.pc?.up());
-    const name = local ? config.localAi : store.spentUsd(dayOf(this.now())) < config.budgetUsdDay ? config.tasks.chat : null;
+    // the screen holds messages and mail: to the cloud only when the owner turned it on
+    const name = local ? config.localAi : config.pcScreenCloud && store.spentUsd(dayOf(this.now())) < config.budgetUsdDay ? config.tasks.chat : null;
     if (!name) return plain;
     const provider = config.providers[name]!;
     try {
