@@ -32,7 +32,7 @@ vega/system/pc_open/result` cho user `agent`).
 
 | `what` | Trả về |
 |---|---|
-| `disks` | Từng ổ (tối đa 26): ký tự, nhãn, loại (`fixed`, `removable`, `network`), tổng và còn trống (GB như Explorer), `health` từ `Get-PhysicalDisk` (`ok`, `warning`, `bad`, `unknown`). CD và ổ chưa sẵn sàng bị bỏ qua. `health` (PowerShell, ~4 giây) được làm mới ngầm mỗi giờ, nên câu trả lời luôn nhanh; ngay sau khi agent khởi động có thể là `unknown` |
+| `disks` | Từng ổ (tối đa 26): ký tự, nhãn, loại (`fixed`, `removable`, `network`), tổng và còn trống (GB như Explorer), `health` từ `Get-PhysicalDisk` (`ok`, `warning`, `bad`, `unknown`). CD và ổ chưa sẵn sàng bị bỏ qua; ổ không trả lời trong 2 giây (ổ mạng mất kết nối) bị bỏ khỏi câu trả lời và không hỏi lại trong 5 phút. `health` (PowerShell, ~4 giây) được làm mới ngầm mỗi giờ, nên câu trả lời luôn nhanh; ngay sau khi agent khởi động có thể là `unknown` |
 | `apps` | Tối đa 30 app **có cửa sổ trên màn**, tên thân thiện (FileDescription hoặc tên exe), RAM riêng của mọi process cùng app cộng lại, xếp giảm dần |
 | `window` | App và tiêu đề của cửa sổ đang ở trước |
 | `screen` | App, tiêu đề và chữ trên cửa sổ đang ở trước, đọc bằng OCR của Windows **ngay trên PC**, chỉ chụp chính cửa sổ đó (`PrintWindow`: thông báo hay cửa sổ nổi đè lên không bị chụp): ảnh chỉ nằm trong RAM, không ghi ra đĩa, không gửi đi; chỉ chữ được gửi |
@@ -44,12 +44,16 @@ có gói OCR tiếng Việt, không thì đọc tiếng Anh (chữ Việt mất 
 `Add-WindowsCapability -Online -Name 'Language.OCR~~~vi-VN~0.0.1.0'`. Chữ từ PC (tiêu đề, chữ trên màn, nhãn ổ) là dữ liệu không tin
 cậy với bộ não: agent bỏ ký tự điều khiển và cắt đúng giới hạn (60, 200, 3000 ký tự, đếm như zod). Log chỉ ghi loại câu hỏi, không
 bao giờ ghi tiêu đề hay chữ trên màn. Như `pc_open`: bỏ câu hỏi retained, cũ hơn 30 giây, sai dạng (thừa khoá, `id` sai mẫu) và chỉ
-agent trên Windows trả lời; câu hỏi không có `id` hợp lệ thì không làm gì.
+agent trên Windows trả lời; câu hỏi không có `id` hợp lệ thì không làm gì. Mỗi câu hỏi chạy ở luồng riêng, không chặn MQTT, có hạn giờ
+(`screen` 6 giây, loại khác 4 giây; bộ não chờ 8 và 5 giây): quá hạn thì trả `failed`. Cửa sổ thu nhỏ: chữ rỗng; cửa sổ treo: `failed`;
+cửa sổ lớn hơn 4096 px được thu nhỏ trước khi OCR. Đo trên PC này: `window` và `apps` dưới 20 ms, `screen` 0,1–0,4 giây, `system`
+0,5 giây (đo CPU trong 0,5 giây), `disks` dưới 20 ms (1,5 giây cho câu đầu tiên ngay khi agent vừa khởi động).
 
 **Mở phần mềm bất kỳ (v23):** `vega/system/pc_open` nhận thêm `{"start": "<tên>"}` (chữ, số, cách, `._+&'-`, tối đa 60). Agent chỉ
 tìm tên đó trong các shortcut `.lnk` của Start Menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs` và
 `%ProgramData%\...\Programs`), không phân biệt hoa thường và dấu: khớp đúng trước, rồi tới tên ngắn nhất bắt đầu bằng nó. Chuỗi trong
-tin nhắn không bao giờ được chạy như đường dẫn hay lệnh; shortcut gỡ cài đặt (tên có `Uninstall`, `Remove`, `Gỡ bỏ`, `Gỡ cài đặt`…) không bao giờ được chọn. Không thấy thì
+tin nhắn không bao giờ được chạy như đường dẫn hay lệnh; shortcut gỡ cài đặt (tên có `Uninstall`, `Remove`, `Gỡ bỏ`, `Gỡ cài đặt`…) không bao giờ được chọn, cả shortcut trỏ tới chương trình đã bị xoá (agent đọc đích trong file `.lnk`, Windows sẽ không bật hộp
+"Problem with Shortcut"); hai shortcut trùng tên thì chọn cái còn dùng được. Không thấy thì
 trả `not_installed`.
 
 Cần ACL mới trên Pi cho user `agent`: `topic read vega/system/pc_query` và `topic write vega/system/pc_query/result`; cài thư viện mới
