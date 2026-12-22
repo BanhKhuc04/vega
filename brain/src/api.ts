@@ -26,7 +26,7 @@ import { MAX_CONFIG, checkConfig } from './config-files';
 import type { ConfigFiles, ConfigName } from './config-files';
 import { secrets } from './settings';
 import type { Settings } from './settings';
-import { OPS_SERVICES } from '@vega/contract';
+import { CONTRACT_VERSION, OPS_SERVICES } from '@vega/contract';
 import { isOpsService } from './ops';
 import type { Ops } from './ops';
 import type { Modules } from './modules';
@@ -59,6 +59,8 @@ export interface ApiDeps {
   settings?: Settings | null;
   /** Brief 0034 O1–O4: restarts a container through infra/pi/ops.sh; null = off. */
   ops?: Ops | null;
+  /** Brief 0041: what pc-agent last said about itself on `pc_state`, or null. */
+  pc?: () => { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null;
   /** Brief 0034 §6: optional features, on and off; null = off. */
   modules?: Modules | null;
   /** Called after a setting changed: the usage chip shows a new budget, the mood turns off, at once. */
@@ -330,6 +332,9 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         health: d.health?.snapshot() ?? null,
         boards: boards.map((x) => ({ key: x.key, name: x.name ?? x.aliases[0] ?? x.id, room: x.roomName ?? x.room, kind: x.kind, online: x.online, updated: x.updated, fw: x.fw ?? null, rssi: x.rssi ?? null, uptimeS: x.uptimeS ?? null })),
         ops: { ready: !!d.ops?.ready, services: d.ops?.state?.services ?? [...OPS_SERVICES] },
+        // brief 0041: this Pi 4's version, and the PC's (pc-agent says its own on pc_state)
+        version: { commit: d.config.commit, contract: CONTRACT_VERSION },
+        pc: d.pc?.() ?? null,
       });
     }
     case 'POST /api/system/restart':

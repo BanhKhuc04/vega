@@ -154,4 +154,8 @@ export interface SystemInfo {
   health: Overview['health'];
   boards: { key: string; name: string; room: string; kind: string; online: boolean; updated: number; fw?: string | null; rssi?: number | null; uptimeS?: number | null }[];
   ops: { ready: boolean; services: string[] };
+  /** Brief 0041: this Pi 4's commit (null: not started by setup.sh) and the contract it speaks. */
+  version?: { commit: string | null; contract: number };
+  /** Brief 0041: what pc-agent last said on pc_state; `at`: when it came online, or went off (null: not known). */
+  pc?: { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null;
 }

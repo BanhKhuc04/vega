@@ -1,6 +1,6 @@
 import { Button } from '@astryxdesign/core/Button';
 import { useToast } from '@astryxdesign/core/Toast';
-import { Cpu, DatabaseBackup, HardDrive, HeartPulse, RotateCcw, Thermometer, Wrench } from 'lucide-react';
+import { Cpu, DatabaseBackup, GitCommitHorizontal, HardDrive, HeartPulse, Monitor, RotateCcw, Thermometer, Wrench } from 'lucide-react';
 import { ApiError, ago, api, errorText, post, useLoad } from '../api';
 import type { SystemInfo } from '../api';
 import { Ago, DataTable, Dot, Loading, Note, Problem, Stat, Stats, Title, useConfirm } from '../ui';
@@ -39,6 +39,17 @@ function Pi3({ h, now }: { h: SystemInfo['health']; now: number }) {
   );
 }
 
+/** The PC (brief 0041): online or not, pc-agent's version and contract, its host, since or last seen. */
+function Pc({ s }: { s: SystemInfo }) {
+  const pc = s.pc;
+  const mine = s.version?.contract;
+  if (!pc) return <Stat label="Máy tính" icon={Monitor} value="—" sub="pc-agent chưa báo trạng thái (cần contract v24)" tone="neutral" />;
+  const other = pc.online && mine != null && pc.contract !== mine;
+  const when = pc.at == null ? '' : pc.online ? ` · bật ${ago(pc.at, s.now)}` : ` · lần cuối thấy ${ago(pc.at, s.now)}`;
+  const about = [pc.host, pc.agent && `agent ${pc.agent}`, pc.contract != null && `contract v${pc.contract}${other ? ` (Pi v${mine})` : ''}`].filter(Boolean).join(' · ');
+  return <Stat label="Máy tính" icon={Monitor} value={pc.online ? 'online' : 'offline'} sub={`${about || 'pc-agent'}${when}`} tone={!pc.online ? 'error' : other ? 'warning' : 'success'} />;
+}
+
 /** Hệ thống: the Pi 4, its containers (restart one through ops.sh), the Pi 3 watchdog, backup, the ESP boards (brief 0034 S5). */
 export default function System() {
   const { data: s, error, reload } = useLoad(() => api<SystemInfo>('/api/system'), 15_000);
@@ -74,6 +85,8 @@ export default function System() {
         <Stat label="Ổ đĩa" icon={HardDrive} value={h?.diskFreePct != null ? `${Math.round(h.diskFreePct)}%` : '—'} sub="còn trống" tone={h?.diskFreePct != null && h.diskFreePct < 10 ? 'error' : undefined} {...(h?.diskFreePct != null && { bar: { value: 100 - h.diskFreePct, max: 100 } })} />
         <Pi3 h={h} now={s.now} />
         <Stat label="Backup" icon={DatabaseBackup} value={!h ? 'không ở máy này' : !b ? 'chưa có' : b.ok ? ago(Date.parse(b.ts), s.now) : 'lỗi'} sub={b ? (b.ok ? (b.offsite ? 'có cả bản ngoài Pi' : 'chỉ trên Pi') : (b.error ?? '')) : ''} tone={!h ? 'neutral' : !b || !b.ok || !b.offsite ? 'warning' : 'success'} />
+        <Pc s={s} />
+        <Stat label="Phiên bản Pi 4" icon={GitCommitHorizontal} value={s.version?.commit ? s.version.commit.slice(0, 7) : '—'} sub={s.version ? `contract v${s.version.contract}${s.version.commit ? '' : ' · commit không rõ (chạy bằng setup.sh để biết)'}` : 'bộ não cũ, chưa báo'} />
         <Stat label="Trợ giúp ops.sh" icon={Wrench} value={s.ops.ready ? 'sẵn sàng' : 'chưa chạy'} sub="khởi động lại container thay bộ não" tone={s.ops.ready ? 'success' : 'warning'} />
       </Stats>
 

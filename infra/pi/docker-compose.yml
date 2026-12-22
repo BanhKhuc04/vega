@@ -72,6 +72,8 @@ services:
       TZ: ${TZ:-Asia/Ho_Chi_Minh}
       # the brain publishes this Pi's temperature, CPU, RAM and uptime on vega/system/pi
       PI_STATS: "1"
+      # the commit setup.sh started it from, shown on the admin page (brief 0041); empty when started by hand
+      VEGA_COMMIT: ${VEGA_COMMIT:-}
       # /voice/stt for push-to-talk, reached only by vega-ui's nginx over the compose network (no host port)
       VOICE_PORT: "8091"
       VOICE_HOST: 0.0.0.0

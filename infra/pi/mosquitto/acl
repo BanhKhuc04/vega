@@ -88,6 +88,12 @@ topic write vega/system/pc_open/result
 # ... and answers the brain's questions about the PC (brief 0040, v23): disks, apps, the window in front, its text, load
 topic read vega/system/pc_query
 topic write vega/system/pc_query/result
+# ... and says it runs (v24, retained; its Last Will says offline), closes a program after the owner confirmed, sets the volume
+topic write vega/system/pc_state
+topic read vega/system/pc_close
+topic write vega/system/pc_close/result
+topic read vega/system/pc_volume
+topic write vega/system/pc_volume/result
 
 # Zigbee2MQTT on the Pi 3 (M2, brief 0021, P3.3): publishes its devices, receives the brain's commands
 user zigbee

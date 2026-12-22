@@ -35,6 +35,8 @@ export interface Config {
   memorySuggest: boolean;
   /** Brief 0040: the screen's text may go to the cloud model when the PC's own AI is not up. PC_SCREEN_CLOUD=1; off by default. */
   pcScreenCloud: boolean;
+  /** Brief 0041: the git commit setup.sh started the brain from (VEGA_COMMIT), for the admin page; null when not known. */
+  commit: string | null;
   /** M26: the simulated mood; MOOD=off turns it off. */
   mood: boolean;
   confirmTtlS: number;
@@ -356,6 +358,7 @@ export function loadConfig(env: Env = process.env): Config {
     ratePerMin: num(env.RATE_LIMIT_PER_MIN, 10, 1),
     memorySuggest: env.MEMORY_SUGGEST !== '0',
     pcScreenCloud: env.PC_SCREEN_CLOUD === '1',
+    commit: /^[0-9a-f]{7,40}$/.test(env.VEGA_COMMIT?.trim() ?? '') ? env.VEGA_COMMIT!.trim() : null,
     mood: env.MOOD !== 'off' && env.MOOD !== '0',
     confirmTtlS: num(env.CONFIRM_TTL_S, 30, 5),
     llmTimeoutMs: num(env.LLM_TIMEOUT_MS, 20_000, 1000),
