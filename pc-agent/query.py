@@ -65,7 +65,7 @@ def request_of(payload, retained, now=None):
         if not isinstance(msg, dict) or set(msg) != KEYS:
             return None, "invalid"
         ts = ts_of(msg["ts"])
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):  # RecursionError: JSON nested deeper than Python parses
         return None, "invalid"
     if type(msg["v"]) is not int or msg["v"] != 1 or msg["what"] not in WHATS or order_id(payload) is None:
         return None, "invalid"

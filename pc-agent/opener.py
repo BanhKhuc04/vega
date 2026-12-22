@@ -95,7 +95,7 @@ def order_of(payload, retained, now=None):
     try:
         msg = json.loads(payload)
         ts = datetime.fromisoformat(msg["ts"].replace("Z", "+00:00"))
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):  # RecursionError: "[[[[..." too deep to parse
         return None, "invalid"
     what = [k for k in ("app", "url", "key", "start") if k in msg]
     if msg.get("v") != 1 or len(what) != 1:
@@ -113,7 +113,7 @@ def order_id(payload):
     """The order's `id` if it is a valid one, else None (then nobody waits for an answer)."""
     try:
         oid = json.loads(payload).get("id")
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, RecursionError):
         return None
     return oid if isinstance(oid, str) and ORDER_ID.fullmatch(oid) else None
 
