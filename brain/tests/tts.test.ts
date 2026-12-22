@@ -165,4 +165,16 @@ describe('private text never leaves the Pi (finding 71)', () => {
     expect(await noPiper.speak('uống thuốc huyết áp', 'vi')).toBe('private');
     expect(noPiper.seen).toEqual([]);
   });
+
+  it('an answer about the PC the brain calls private (brief 0040): Piper with local=1, never Azure or edge-tts; silent without Piper', async () => {
+    const secret = 'Đang mở 1 app: SecretChat (300 MB).';
+    for (const e of [env, { ...env, VOICE_TTS_URL: '' }]) {
+      const { f, seen } = fake();
+      const speak = textToSpeech({ config: loadConfig(e), store: new Store(':memory:'), log: () => {}, onSpent: () => {}, fetchImpl: f, isPrivate: (t) => t === secret });
+      const r = await speak(secret, 'vi');
+      expect(seen.map((s) => s.url).join(' ')).not.toContain('microsoft.com');
+      if (e.VOICE_TTS_URL) expect([r, seen[0]!.url]).toMatchObject([{ by: 'vega-voice' }, expect.stringContaining('&local=1')]);
+      else expect(r).toBe('private');
+    }
+  });
 });

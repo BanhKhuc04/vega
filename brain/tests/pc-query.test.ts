@@ -284,6 +284,17 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
     expect(JSON.stringify(h.scenes.at(-1))).not.toContain('SecretChat');
   });
 
+  it('read aloud: the brain knows its private answers (apps, window, screen) when the page asks /voice/tts, not the disks', async () => {
+    const h = makeAgent();
+    h.pcq.reply = (what) => (what === 'apps' ? { ok: true, apps: [{ name: 'SecretChat', mem_mb: 300 }] } : { ok: true, disks: [disk('C:', 100, 200)] });
+    const apps = (await h.agent.handle(owner('máy đang mở những app nào'))).answer;
+    const disks = (await h.agent.handle(owner('kiểm tra ổ cứng'))).answer;
+    expect(h.agent.isPrivateAnswer(apps)).toBe(true);
+    expect(h.agent.isPrivateAnswer(` ${apps} `)).toBe(true);
+    expect(h.agent.isPrivateAnswer(disks)).toBe(false);
+    expect(h.agent.isPrivateAnswer('SecretChat')).toBe(false); // the whole answer as the page sends it, not any piece of it
+  });
+
   it('a private answer goes out on command_result not retained; any other stays retained', () => {
     const pubs: unknown[][] = [];
     const bus = mqttBus({ publish: (...args: unknown[]) => pubs.push(args) } as unknown as MqttClient);

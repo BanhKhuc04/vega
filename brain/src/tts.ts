@@ -25,6 +25,8 @@ export interface TtsDeps {
   /** Monotonic ms for the cloud voice's pause: a wall-clock jump (NTP, a Pi booting without RTC) must not stretch or skip it. */
   mono?: () => number;
   fetchImpl?: typeof fetch;
+  /** An answer the brain just gave that must stay home (brief 0040: the open apps, the window in front, the screen). */
+  isPrivate?: (text: string) => boolean;
 }
 
 const XML: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
@@ -91,9 +93,9 @@ export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promi
     }
   }
 
-  /** Private text never leaves the Pi (finding 71): a 🔒 item, a private memory quoted, or a sensitive topic. Piper reads it. */
+  /** Private text never leaves the Pi (finding 71): a 🔒 item, a private memory quoted, a sensitive topic, or an answer about the PC (brief 0040). Piper reads it. */
   function local(text: string): boolean {
-    if (text.includes('🔒') || sensitive(text)) return true;
+    if (text.includes('🔒') || sensitive(text) || d.isPrivate?.(text)) return true;
     const t = text.toLowerCase();
     // shortcut: a private item is caught when quoted (its first 30 characters); an AI paraphrase without a sensitive word is not
     return d.store.privateMemoryTexts().some((m) => t.includes(m.slice(0, 30).toLowerCase()));

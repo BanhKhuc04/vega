@@ -41,6 +41,7 @@ import { clip, fold, wrapExternal } from './text';
 import { pcOpenResult, pcQueryResult, youtubeId } from '@vega/contract';
 import type { MediaKey, PcApp, PcOpenError, PcOpenResult, PcQueryResult, SourceRef } from '@vega/contract';
 import { PC_SILENT, pcQueryText, pcQueryWhy, screenMessages, screenPlain } from './pc';
+import { TTS_MAX_CHARS } from './tts';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
 import type { ToolCall, ToolName } from './tools';
 
@@ -170,6 +171,8 @@ const PC_REPLY_MS = 3000;
 /** Brief 0040: how long the brain waits for pc-agent's answer to a question (OCR of the screen takes longer), or to find a program by name. */
 const PC_QUERY_MS = 5000;
 const PC_SCREEN_MS = 8000;
+/** How long a private answer about the PC is recognised when the page asks to read it aloud (brief 0040). */
+const PRIVATE_TTS_MS = 10 * 60_000;
 /** The shortest program name the brain sends in `start` (brief 0040). */
 const START_MIN = 3;
 /** Why pc-agent did not open `x` (contract v17: a fixed word, never text from the PC). */
@@ -292,6 +295,8 @@ export class Agent {
   private cloudDownUntil = 0;
   /** pc_open orders waiting for pc-agent's answer (brief 0031), by id. */
   private readonly pcWaits = new Map<string, (r: PcOpenResult) => void>();
+  /** Private answers just given (brief 0040), as the page asks to read them aloud: read by Piper on the Pi, never a cloud voice. */
+  private privateSaid: { text: string; until: number }[] = [];
   /** pc_query questions waiting for pc-agent's answer (brief 0040), by id. */
   private readonly queryWaits = new Map<string, (r: PcQueryResult) => void>();
   private pcSeq = 0;
@@ -316,6 +321,13 @@ export class Agent {
       return;
     }
     if (r.success && !retained) this.pcWaits.get(r.data.id)?.(r.data);
+  }
+
+  /** Whether `text` (as /voice/tts gets it: the first TTS_MAX_CHARS, trimmed) is a private answer of the last few minutes. */
+  isPrivateAnswer(text: string): boolean {
+    const now = this.now();
+    this.privateSaid = this.privateSaid.filter((p) => p.until > now);
+    return this.privateSaid.some((p) => p.text === text.trim());
   }
 
   /** pc-agent's answer on `vega/system/pc_query/result` (contract v23); anything not awaited, retained or invalid is dropped. */
@@ -1313,6 +1325,8 @@ export class Agent {
     // brief 0040: the open apps, a window title or what is on the screen are never kept: not in SQLite (the admin page, backups), docker's
     // log, nor the broker's retained messages (saved to its disk, replayed to every screen that connects later)
     const pcSecret = out.calls.some(pcPrivate);
+    // before the answer goes out: the page asks /voice/tts for it right away
+    if (pcSecret) for (const t of [out.answer, out.speak]) if (t) this.privateSaid = [...this.privateSaid, { text: t.slice(0, TTS_MAX_CHARS).trim(), until: this.now() + PRIVATE_TTS_MS }].slice(-20);
     this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: pcSecret ? {} : { caption: clip(out.answer, 80) } });
     this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }), ...(pcSecret && { once: true }) });
     // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in
