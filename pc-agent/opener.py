@@ -163,26 +163,48 @@ def alive(lnk):
 # a packaged (Store) app's ID: Name_PublisherHash!App, e.g. Microsoft.WindowsNotepad_8wekyb3d8bbwe!App; never a path
 APP_ID = re.compile(r"[A-Za-z0-9.-]{1,100}_[a-z0-9]{13}![A-Za-z0-9._-]{1,100}", re.ASCII)
 STORE_PS = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | % { $_.Name + [char]9 + $_.AppID }"
-STORE_CACHE = {"at": None, "apps": []}
-STORE_LOCK = threading.Lock()
+STORE_CACHE = {"at": None, "apps": [], "tried": None}  # at: when the list last came; tried: when PowerShell was last run
+STORE_FETCH = threading.Lock()  # one Get-StartApps at a time
 
 
-def store_apps(run=subprocess.run, ttl=600):
+def fetch_store(run):
+    """Runs Get-StartApps once (no console, 4 s at most) and keeps its list if it gave one; a failure keeps the old list."""
+    try:
+        out = run([windir(*POWERSHELL), "-NoProfile", "-NonInteractive", "-Command", STORE_PS], capture_output=True, timeout=4, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except (OSError, subprocess.SubprocessError):
+        out = b""
+    apps = [(n.strip(), a.strip()) for n, _, a in (line.partition("\t") for line in (out or b"").decode("utf-8", "replace").splitlines()) if APP_ID.fullmatch(a.strip())]
+    now = time.monotonic()
+    STORE_CACHE["tried"] = now
+    if apps:
+        STORE_CACHE.update(at=now, apps=apps)
+
+
+def fetch_in_background(run):
+    try:
+        fetch_store(run)
+    finally:
+        STORE_FETCH.release()
+
+
+def store_apps(run=subprocess.run, ttl=600, early=120, retry=60):
     """(name, AppID) of the Store apps of the Start menu (Windows 11's Notepad, Calculator, Photos have no .lnk), from
-    Get-StartApps (~2 s, so kept 10 minutes; a failure is not kept). Only packaged-app IDs: never a path or a command."""
-    with STORE_LOCK:
-        c = STORE_CACHE
-        if c["at"] is not None and time.monotonic() - c["at"] < ttl:
-            return c["apps"]
+    Get-StartApps (~2 s). Only packaged-app IDs: never a path or a command. A start order only reads the list: it is renewed
+    in the background from 2 minutes before it is 10 minutes old, and an old list is kept while PowerShell fails. Only the
+    very first call, with no list yet, waits for PowerShell, and after a failure not again for a minute."""
+    c, now = STORE_CACHE, time.monotonic()
+    tried_long_ago = c["tried"] is None or now - c["tried"] >= retry
+    if c["at"] is None:
+        if tried_long_ago:
+            with STORE_FETCH:  # calls at the same moment wait for the one PowerShell
+                if c["at"] is None and (c["tried"] is None or time.monotonic() - c["tried"] >= retry):
+                    fetch_store(run)
+    elif now - c["at"] >= ttl - early and tried_long_ago and STORE_FETCH.acquire(blocking=False):
         try:
-            out = run([windir(*POWERSHELL), "-NoProfile", "-NonInteractive", "-Command", STORE_PS], capture_output=True, timeout=4, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-        except (OSError, subprocess.SubprocessError):
-            return c["apps"]  # the last list that worked, if any: a slow PowerShell must not make Notepad "not installed"
-        apps = [(n.strip(), a.strip()) for n, _, a in (line.partition("\t") for line in (out or b"").decode("utf-8", "replace").splitlines()) if APP_ID.fullmatch(a.strip())]
-        if not apps:
-            return c["apps"]
-        c.update(at=time.monotonic(), apps=apps)
-        return apps
+            threading.Thread(target=fetch_in_background, args=(run,), daemon=True).start()  # it releases STORE_FETCH
+        except RuntimeError:  # no thread to be had: the next call tries again
+            STORE_FETCH.release()
+    return c["apps"]
 
 
 def open_store(app_id, spawn=subprocess.Popen, env=os.environ):

@@ -10,6 +10,7 @@ import unicodedata
 import unittest
 from datetime import datetime, timedelta, timezone
 
+import opener
 from opener import APPS, KEYS, handle, installed, lnk_target, order_of, pick, shortcut, start_menus
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,6 +37,12 @@ def lnk(target, unicode=True, idlist=True):
 def order(age_s=0, **what):
     ts = (datetime.now(timezone.utc) - timedelta(seconds=age_s)).isoformat().replace("+00:00", "Z")
     return json.dumps({"v": 1, "ts": ts, **what})
+
+
+def reset_store(**kw):
+    """An empty Store list, once any Get-StartApps running in the background is over."""
+    with opener.STORE_FETCH:
+        opener.STORE_CACHE.update({"at": None, "apps": [], "tried": None, **kw})
 
 
 class OpenerTest(unittest.TestCase):
@@ -241,7 +248,7 @@ class OpenerTest(unittest.TestCase):
     def test_store_apps_reads_get_startapps_without_a_window_and_keeps_only_app_ids(self):
         import subprocess
         from opener import STORE_CACHE, open_store, store_apps
-        self.addCleanup(STORE_CACHE.update, at=None, apps=[])
+        self.addCleanup(reset_store)
         calls = []
         out = "Notepad\tMicrosoft.WindowsNotepad_8wekyb3d8bbwe!App\r\n7-Zip\t{6D809377-6AF0-444B-8957-A3773F02200E}\\7-Zip\\7zFM.exe\r\nbroken line\r\nTừ điển\tVi.Dict_abcdefghijklm!App\r\n\tA.B_abcdefghijklm!App & calc\r\n"
 
@@ -249,7 +256,7 @@ class OpenerTest(unittest.TestCase):
             calls.append((cmd, k))
             return subprocess.CompletedProcess(cmd, 0, out.encode("utf-8"), b"")
 
-        STORE_CACHE.update(at=None, apps=[])
+        reset_store()
         self.assertEqual(store_apps(run), [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"), ("Từ điển", "Vi.Dict_abcdefghijklm!App")])
         self.assertEqual(store_apps(run), store_apps(run))
         self.assertEqual(len(calls), 1)  # kept, not asked again
@@ -261,13 +268,19 @@ class OpenerTest(unittest.TestCase):
         def slow(cmd, **k):
             raise subprocess.TimeoutExpired(cmd, 4)
 
-        STORE_CACHE.update(at=None, apps=[])
+        reset_store()
         self.assertEqual(store_apps(slow), [])
         self.assertEqual(store_apps(lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError())), [])
+        reset_store()
+        self.assertEqual(store_apps(lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError())), [])
         self.assertIsNone(STORE_CACHE["at"])  # a failure is not kept
-        STORE_CACHE.update(at=-1e9, apps=[("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")])  # long expired
-        self.assertEqual(store_apps(slow), [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")])  # the last list that worked
-        self.assertEqual(store_apps(lambda cmd, **k: subprocess.CompletedProcess(cmd, 0, b"", b"")), [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")])
+        notepad = [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")]
+        reset_store(at=-1e9, apps=notepad, tried=-1e9)  # long expired
+        self.assertEqual(store_apps(slow), notepad)  # the last list that worked
+        reset_store(at=-1e9, apps=notepad, tried=-1e9)
+        self.assertEqual(store_apps(lambda cmd, **k: subprocess.CompletedProcess(cmd, 0, b"", b"")), notepad)
+        with opener.STORE_FETCH:  # the renewal in the background is over
+            self.assertEqual(STORE_CACHE["apps"], notepad)
 
         spawned = []
         open_store("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", spawn=lambda a, **k: spawned.append((a, k)), env={"SystemRoot": "C:\\Windows"})
@@ -277,17 +290,62 @@ class OpenerTest(unittest.TestCase):
             self.assertRaises(ValueError, open_store, bad, spawn=spawned.append)
         self.assertEqual(len(spawned), 1)
 
+    def test_a_slow_or_failing_powershell_never_holds_a_start_order(self):
+        import subprocess
+        import threading
+        import time
+        from opener import STORE_CACHE, store_apps
+        self.addCleanup(reset_store)
+        notepad, paint = [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")], [("Paint", "Microsoft.Paint_8wekyb3d8bbwe!App")]
+        gate, calls = threading.Event(), []
+
+        def slow(cmd, **k):  # a PowerShell that takes its time
+            calls.append(cmd)
+            gate.wait(5)
+            return subprocess.CompletedProcess(cmd, 0, b"Paint\tMicrosoft.Paint_8wekyb3d8bbwe!App\r\n", b"")
+
+        def fast(run=slow):
+            t = time.monotonic()
+            apps = store_apps(run)
+            self.assertLess(time.monotonic() - t, 0.5)
+            return apps
+
+        reset_store(at=time.monotonic() - 100, apps=notepad, tried=time.monotonic() - 100)
+        self.assertEqual((fast(), calls), (notepad, []))  # fresh: only read
+        reset_store(at=time.monotonic() - 500, apps=notepad, tried=time.monotonic() - 500)  # 2 minutes from 10: renewed early
+        self.assertEqual(fast(), notepad)
+        self.assertEqual(fast(), notepad)  # while PowerShell runs: the old list, and no second PowerShell
+        gate.set()
+        with opener.STORE_FETCH:
+            pass
+        self.assertEqual((fast(), len(calls)), (paint, 1))
+
+        def broken(cmd, **k):
+            calls.append(cmd)
+            raise subprocess.TimeoutExpired(cmd, 4)
+
+        calls.clear()
+        reset_store(at=time.monotonic() - 900, apps=notepad, tried=time.monotonic() - 900)
+        self.assertEqual(fast(broken), notepad)
+        with opener.STORE_FETCH:
+            pass
+        self.assertEqual([fast(broken) for _ in range(5)], [notepad] * 5)  # PowerShell keeps failing: tried once a minute, never waited for
+        self.assertEqual(len(calls), 1)
+        reset_store(tried=time.monotonic())  # no list yet and it just failed: not waited for again within the minute
+        self.assertEqual((store_apps(broken), len(calls)), ([], 1))
+        self.assertIsNone(STORE_CACHE["at"])
+
     def test_windows_programs_are_run_by_their_full_path(self):
         import ntpath
         import subprocess
 
         import power
         import query
-        from opener import STORE_CACHE, store_apps
-        self.addCleanup(STORE_CACHE.update, at=None, apps=[])
+        from opener import store_apps
+        self.addCleanup(reset_store)
         ran = []
         run = lambda cmd, **k: ran.append(cmd[0]) or subprocess.CompletedProcess(cmd, 0, b"", b"")  # noqa: E731
-        STORE_CACHE.update(at=None, apps=[])
+        reset_store()
         store_apps(run)
         query.disk_health(lambda cmd, **k: ran.append(cmd[0]) or subprocess.CompletedProcess(cmd, 0, "", ""))
         ran += [c[0] for c in power.COMMANDS.values()] + [APPS["notepad"], APPS["explorer"]]
@@ -302,9 +360,9 @@ class OpenerTest(unittest.TestCase):
     def test_store_apps_of_this_machine(self):
         if sys.platform != "win32":
             self.skipTest("Windows only")
-        from opener import APP_ID, STORE_CACHE, store_apps
-        self.addCleanup(STORE_CACHE.update, at=None, apps=[])
-        STORE_CACHE.update(at=None, apps=[])
+        from opener import APP_ID, store_apps
+        self.addCleanup(reset_store)
+        reset_store()
         apps = store_apps(lambda cmd, **k: __import__("subprocess").run(cmd, **{**k, "timeout": 15}))  # a cold PowerShell may take longer here
         self.assertTrue(apps and all(APP_ID.fullmatch(a) for _, a in apps), apps)
         self.assertTrue(pick("notepad", apps) or pick("calculator", apps), apps)  # nothing is opened
