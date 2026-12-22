@@ -380,6 +380,29 @@ class SpaceTest(unittest.TestCase):
                                os.path.join("user", "AppData", "Local"): 1, os.path.join("user", "AppData", "Local", "Temp"): 1, "pagefile.sys": 1, "empty": 0})
         self.assertNotIn(os.path.join("user", "link"), [os.path.relpath(d, root) for d in dirs])
 
+    def test_a_folder_named_twice_is_walked_once(self):
+        root, env = self.tree()
+        big = os.path.join(root, "big")
+        w = query.Walk("C:", [big, big.upper() if sys.platform == "win32" else big, big + os.sep])
+        self.assertEqual(w.dirs, [big])
+        if sys.platform != "win32":
+            return
+        import ctypes
+        long_dir = os.path.join(root, "a long folder name")
+        os.makedirs(os.path.join(long_dir, "Temp"))
+        with open(os.path.join(long_dir, "Temp", "t.bin"), "wb") as f:
+            f.truncate(2**20)
+        buf = ctypes.create_unicode_buffer(1024)
+        ctypes.windll.kernel32.GetShortPathNameW(long_dir, buf, 1024)
+        if buf.value.casefold() == long_dir.casefold():
+            self.skipTest("no 8.3 names on this volume")
+        dirs, _ = query.space_targets(root, {"TEMP": os.path.join(buf.value, "Temp")})  # TEMP as Windows sometimes writes it
+        self.assertIn(os.path.join(long_dir, "Temp"), dirs)
+        walk = query.Walk("C:", dirs)
+        walk.run(10)
+        sizes = walk.sizes()
+        self.assertEqual((sizes[long_dir], sizes[os.path.join(long_dir, "Temp")]), (2**20, 2**20))  # once, not twice
+
     def test_out_of_time_it_says_partial_and_keeps_what_it_has(self):
         root, env = self.tree()
         w = query.Walk("C:", *query.space_targets(root, env, file_min=2**20))

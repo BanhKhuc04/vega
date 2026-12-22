@@ -134,7 +134,7 @@ class PcStateTest(unittest.TestCase):
         bus.connected, bus.url, bus.refused = threading.Event(), "wss://vega-pi/mqtt", None
         bus.publish_core = lambda: None
         bus.sent = []
-        bus.c = SimpleNamespace(subscribe=lambda subs: None, publish=lambda *a, **k: bus.sent.append((a, k)) or SimpleNamespace(wait_for_publish=lambda t: True),
+        bus.c = SimpleNamespace(subscribe=lambda subs: None, publish=lambda *a, **k: bus.sent.append((a, k)) or SimpleNamespace(rc=0, wait_for_publish=lambda t: None, is_published=lambda: True),
                                 disconnect=lambda: bus.sent.append("disconnect"), loop_stop=lambda: None)
         for p in (mock.patch.object(main.query, "health_now", lambda wait=0: None), mock.patch.object(main.opener, "warm_store", lambda: None),
                   mock.patch.object(main, "log", lambda m: None)):
@@ -177,6 +177,12 @@ class PcStateTest(unittest.TestCase):
         with mock.patch.object(main.sys, "platform", "win32"):
             bus.close()  # not connected: nothing to say, the Last Will did
         self.assertEqual(bus.sent, ["disconnect"])
+        bus.sent.clear()
+        bus.connected.set()
+        bus.c.publish = lambda *a, **k: bus.sent.append((a, k)) or SimpleNamespace(rc=0, wait_for_publish=lambda t: None, is_published=lambda: False)
+        with mock.patch.object(main.sys, "platform", "win32"):
+            bus.close()  # the broker never took "offline": no DISCONNECT, so the Last Will still says it
+        self.assertEqual(bus.sent, [((main.PC_STATE, main.OFFLINE), {"qos": 1, "retain": True})])
 
     def test_the_last_will_is_set_before_connecting(self):
         from unittest import mock

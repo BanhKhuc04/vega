@@ -586,8 +586,11 @@ class Walk:
 
     def __init__(self, drive, dirs, files=()):
         self.drive, self.files, self.started, self.ended = drive, list(files), time.monotonic(), None
-        self.dirs = list(dict.fromkeys(os.path.normpath(d) for d in dirs))
-        self.key = {d.casefold() for d in self.dirs}
+        self.dirs, self.key = [], set()
+        for d in map(os.path.normpath, dirs):  # one walk per folder, however its name is spelled
+            if d.casefold() not in self.key:
+                self.dirs.append(d)
+                self.key.add(d.casefold())
         self.own = {d: 0 for d in self.dirs}
         self.todo = {d: [d] for d in self.dirs}
         self.done = threading.Event()
@@ -673,8 +676,15 @@ def space_targets(root, env, file_min=SPACE_FILE_MIN):
              windows and os.path.join(windows, "Temp"), windows and os.path.join(windows, "SoftwareDistribution"), windows and os.path.join(windows, "WinSxS")]
     dirs += [d for d in swell if d]
     on_drive = os.path.normpath(root).casefold().rstrip(os.sep) + os.sep
-    real = [d for d in dirs if (os.path.normpath(d).casefold() + os.sep).startswith(on_drive) and os.path.isdir(d) and not os.path.islink(d)
-            and getattr(os.lstat(d), "st_reparse_tag", 0) not in LINKS]
+    real = []
+    for d in dirs:
+        try:
+            if os.path.isdir(d) and not os.path.islink(d) and getattr(os.lstat(d), "st_reparse_tag", 0) not in LINKS:
+                d = os.path.realpath(d)  # the long name (TEMP may be C:\Users\JOHNSM~1\...), as the walks spell it
+                if (d.casefold() + os.sep).startswith(on_drive):
+                    real.append(d)
+        except OSError:  # gone meanwhile, or not ours to look at
+            continue
     return real, files
 
 

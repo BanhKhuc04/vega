@@ -121,13 +121,17 @@ class Bus:
         return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 24, "host": query.clean(socket.gethostname(), 40) or "PC"}
 
     def close(self):
-        """A clean stop says offline itself (a killed agent leaves it to the Last Will), then leaves MQTT."""
-        if sys.platform == "win32" and self.connected.is_set():
+        """A clean stop says offline itself (a killed agent leaves it to the Last Will), then leaves MQTT. If the broker did
+        not take the offline message, no DISCONNECT is sent: that would cancel the Last Will, which then says it instead."""
+        said = sys.platform != "win32" or not self.connected.is_set()  # nothing to say: the Will is spent, or not ours
+        if not said:
             try:
-                self.c.publish(PC_STATE, OFFLINE, qos=1, retain=True).wait_for_publish(2)
-            except (RuntimeError, ValueError):  # paho: the link dropped meanwhile; the Last Will says it then
-                pass
-        self.c.disconnect()
+                info = self.c.publish(PC_STATE, OFFLINE, qos=1, retain=True)
+                said = info.rc == 0 and (info.wait_for_publish(2) or info.is_published())
+            except (RuntimeError, ValueError):  # paho: the link dropped meanwhile
+                said = False
+        if said:
+            self.c.disconnect()
         self.c.loop_stop()
 
     def on_disconnect(self, *_):
