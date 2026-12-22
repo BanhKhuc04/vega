@@ -43,11 +43,10 @@ def clean(s, n):
 
 
 def ts_of(ts):
-    if isinstance(ts, str):
-        return datetime.fromisoformat(ts.replace("Z", "+00:00"))
-    if type(ts) in (int, float):  # the brief wrote ms; the other system topics use ISO: both are taken
-        return datetime.fromtimestamp(ts / 1000, timezone.utc)
-    raise TypeError("ts")
+    """ISO 8601 with an offset, as on every system topic (contract v23 confirmed: not epoch ms)."""
+    if not isinstance(ts, str):
+        raise TypeError("ts")
+    return datetime.fromisoformat(ts.replace("Z", "+00:00"))
 
 
 def request_of(payload, retained, now=None):
@@ -59,7 +58,7 @@ def request_of(payload, retained, now=None):
         if not isinstance(msg, dict) or set(msg) != KEYS:
             return None, "invalid"
         ts = ts_of(msg["ts"])
-    except (ValueError, TypeError, OverflowError, OSError):
+    except (ValueError, TypeError):
         return None, "invalid"
     if type(msg["v"]) is not int or msg["v"] != 1 or msg["what"] not in WHATS or order_id(payload) is None:
         return None, "invalid"

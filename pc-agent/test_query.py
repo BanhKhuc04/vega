@@ -66,8 +66,7 @@ class RequestTest(unittest.TestCase):
     def test_a_fresh_request_of_each_kind(self):
         for what in query.WHATS:
             self.assertEqual(request_of(req(what=what), False), (what, ""))
-        ms = json.dumps({"v": 1, "ts": int(NOW.timestamp() * 1000) - 29_000, "id": "a", "what": "apps"})
-        self.assertEqual(request_of(ms, False, NOW), ("apps", ""))  # ts as ms (the brief) works too
+        self.assertEqual(request_of(json.dumps({"v": 1, "ts": (NOW - timedelta(seconds=29)).isoformat(), "id": "a", "what": "apps"}), False, NOW), ("apps", ""))
 
     def test_replays_junk_and_extra_keys_are_dropped(self):
         cases = {
@@ -87,6 +86,7 @@ class RequestTest(unittest.TestCase):
                 (req(ts="yesterday"), False),
                 (req(ts=None), False),
                 (req(ts=1e300), False),
+                (req(ts=int(datetime.now(timezone.utc).timestamp() * 1000)), False),  # epoch ms: not the contract's ts
                 ("[1]", False),
                 ("not json", False),
                 (b"\xff", False),
