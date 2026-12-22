@@ -106,10 +106,11 @@ const OPEN = ['mo ung dung', 'mo trang web', 'khoi dong', 'mo trang', 'vao trang
 const OPEN_TAIL = ['tren may tinh', 'tren pc', 'on the computer', 'on my pc', 'on the pc', 'ung dung', 'trang web', 'app', 'web', 'len', 'ra'];
 /**
  * Questions about the PC (brief 0040, contract v23), answered by pc-agent. "máy" here is the PC. Never a bare "nóng"
- * (the room's temperature) or "tình trạng" (the system status): only with the PC in the phrase.
+ * (the room's temperature), "tình trạng" (the system status) or "tôi đang làm gì" (any small talk): only with the PC or
+ * the screen in the phrase.
  */
 const PC_ASK: [PcQueryWhat, string[]][] = [
-  ['screen', ['toi dang lam gi tren may tinh', 'minh dang lam gi tren may tinh', 'toi dang lam gi tren may', 'minh dang lam gi tren may', 'toi dang lam gi', 'minh dang lam gi', 'doc man hinh', 'tren man hinh co gi', 'man hinh dang co gi', 'man hinh co gi', 'what am i doing on the computer', 'what am i doing on my pc', 'what am i doing', 'read my screen', 'read the screen', 'whats on my screen', 'what is on my screen', 'whats on the screen', 'what is on the screen']],
+  ['screen', ['toi dang lam gi tren may tinh', 'minh dang lam gi tren may tinh', 'toi dang lam gi tren may', 'minh dang lam gi tren may', 'toi dang lam gi tren man hinh', 'minh dang lam gi tren man hinh', 'doc man hinh', 'tren man hinh co gi', 'man hinh dang co gi', 'man hinh co gi', 'what am i doing on the computer', 'what am i doing on my pc', 'what am i doing on my computer', 'what am i doing on the pc', 'read my screen', 'read the screen', 'whats on my screen', 'what is on my screen', 'whats on the screen', 'what is on the screen']],
   ['window', ['cua so nao dang mo', 'dang mo cua so nao', 'cua so dang mo', 'cua so dang o truoc', 'cua so phia truoc', 'which window is open', 'what window is open', 'active window', 'front window']],
   ['apps', ['dang mo nhung app nao', 'dang mo nhung ung dung nao', 'dang chay nhung app nao', 'dang mo app nao', 'dang mo ung dung nao', 'dang chay app nao', 'nhung app nao dang mo', 'app nao dang mo', 'app nao dang chay', 'ung dung nao dang mo', 'ung dung nao dang chay', 'app dang mo', 'app dang chay', 'ung dung dang chay', 'what apps are open', 'which apps are open', 'what apps are running', 'which apps are running', 'running apps', 'open apps']],
   ['disks', ['kiem tra o cung', 'kiem tra o dia', 'dung luong o cung', 'dung luong o dia', 'o cung', 'o dia', 'check the disks', 'check disks', 'disk space', 'free space', 'disks', 'drives']],

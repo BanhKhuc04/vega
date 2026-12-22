@@ -28,7 +28,8 @@ describe('brief 0040 · the local router understands questions about the PC, no 
     ['cửa sổ nào đang mở', 'window'],
     ['tôi đang làm gì trên máy', 'screen'],
     ['Vegas ơi, đọc màn hình cho tôi', 'screen'],
-    ['what am I doing', 'screen'],
+    ['what am I doing on my PC', 'screen'],
+    ['mình đang làm gì trên màn hình', 'screen'],
     ['máy có chậm không', 'system'],
     ['máy có nóng không', 'system'],
     ['is the pc slow', 'system'],
@@ -39,6 +40,9 @@ describe('brief 0040 · the local router understands questions about the PC, no 
     for (const t of ['pc status', 'cpu usage', 'running apps', 'disk space', 'check disks', 'active window', 'open WinRAR', 'launch Anki']) expect(commandLang(t, 'vi'), t).toBe('en');
     for (const t of ['kiểm tra ổ cứng', 'mở WinRAR', 'mo den phong ngu', 'ram may con bao nhieu']) expect(commandLang(t, 'vi'), t).toBe('vi');
   });
+
+  it.each(['tôi đang làm gì', 'mình đang làm gì vậy', 'what am I doing'])('small talk with no PC or screen in it never reads the screen: %s', (text) =>
+    expect(route(text)?.some((c) => c.name === 'pc_query') ?? false).toBe(false));
 
   it('one drive: "ổ C còn bao nhiêu"', () => {
     expect(route('ổ C còn bao nhiêu')).toEqual([{ name: 'pc_query', args: { what: 'disks', drive: 'C' } }]);
