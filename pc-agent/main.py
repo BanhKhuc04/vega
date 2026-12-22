@@ -13,6 +13,7 @@ import json
 import logging.handlers
 import os
 import queue
+import socket
 import sys
 import threading
 import time
@@ -35,6 +36,13 @@ RESULT = "vega/system/events/command_result"
 CORE = "vega/desk/core/state"
 SOUND = "vega/system/sound"  # M13: the sound events heard (to the brain)
 EAR = "vega/system/ear"  # M13: the brain's switch for listening to them (retained)
+PC_STATE = "vega/system/pc_state"  # v24: this PC's agent is up (retained); its Last Will says it went away
+AGENT_VERSION = "pc-agent 24.1"  # at most 20 characters (contract v24)
+OFFLINE = json.dumps({"v": 1, "online": False})
+
+
+def stamp():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def log(msg):
@@ -84,6 +92,8 @@ class Bus:
         self.c.on_connect = self.on_connect
         self.c.on_disconnect = self.on_disconnect
         self.c.on_message = self.on_message
+        if sys.platform == "win32":  # the Pi 3 runs pc-agent too (M12): only the PC speaks for the PC
+            self.c.will_set(PC_STATE, OFFLINE, qos=1, retain=True)
         self.c.reconnect_delay_set(1, 10)
         self.c.connect_async(u.hostname, u.port or (443 if u.scheme == "wss" else 80 if ws else 1883))
         self.c.loop_start()
@@ -101,8 +111,23 @@ class Bus:
             query.health_now(wait=0)  # the disks' health is ready before the first question
             threading.Thread(target=opener.warm_store, daemon=True).start()  # and the Store apps (Get-StartApps takes ~2 s)
         self.publish_core()
+        if sys.platform == "win32":
+            c.publish(PC_STATE, json.dumps(self.pc_state()), qos=1, retain=True)
         self.connected.set()
         log(f"[agent] connected to {self.url}")
+
+    def pc_state(self):
+        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 24, "host": query.clean(socket.gethostname(), 40) or "PC"}
+
+    def close(self):
+        """A clean stop says offline itself (a killed agent leaves it to the Last Will), then leaves MQTT."""
+        if sys.platform == "win32" and self.connected.is_set():
+            try:
+                self.c.publish(PC_STATE, OFFLINE, qos=1, retain=True).wait_for_publish(2)
+            except (RuntimeError, ValueError):  # paho: the link dropped meanwhile; the Last Will says it then
+                pass
+        self.c.disconnect()
+        self.c.loop_stop()
 
     def on_disconnect(self, *_):
         self.connected.clear()
@@ -391,6 +416,14 @@ def main():
         log("[agent] sherpa-onnx is not installed: no offline speech to text, voice check or sound events (README)")
     who = ear.require_voice(who, os.environ.get("VOICE_REQUIRED") == "1", log)
     bus = Bus(cfg)
+    try:
+        serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag)
+    finally:
+        bus.close()
+
+
+def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
+    """The agent itself: the mic (or a WAV file) through to the brain."""
     listener = ear.EventListener(tag, ear.Events(), bus.sound, log) if tag else None
     bus.can_hear = listener is not None
     beep, play_wav = (lambda _k: None, None) if args.wav else player()

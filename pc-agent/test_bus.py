@@ -26,7 +26,7 @@ class BusTest(unittest.TestCase):
         bus.connected, bus.url, bus.refused = threading.Event(), "wss://vega-pi/mqtt", None
         bus.publish_core = lambda: None
         subs, logs = [], []
-        client = SimpleNamespace(subscribe=subs.append)
+        client = SimpleNamespace(subscribe=subs.append, publish=lambda *a, **k: None)
         refused = SimpleNamespace(is_failure=True, __str__=lambda self: "Not authorized")  # paho ReasonCode 0x87
         old, main.log = main.log, logs.append
         try:
@@ -122,3 +122,70 @@ class BusTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PcStateTest(unittest.TestCase):
+    """v24: the PC's agent says it is up (retained), its Last Will says it went away, and a clean stop says so itself."""
+
+    def bus(self):
+        from unittest import mock
+        bus = main.Bus.__new__(main.Bus)
+        bus.connected, bus.url, bus.refused = threading.Event(), "wss://vega-pi/mqtt", None
+        bus.publish_core = lambda: None
+        bus.sent = []
+        bus.c = SimpleNamespace(subscribe=lambda subs: None, publish=lambda *a, **k: bus.sent.append((a, k)) or SimpleNamespace(wait_for_publish=lambda t: True),
+                                disconnect=lambda: bus.sent.append("disconnect"), loop_stop=lambda: None)
+        for p in (mock.patch.object(main.query, "health_now", lambda wait=0: None), mock.patch.object(main.opener, "warm_store", lambda: None),
+                  mock.patch.object(main, "log", lambda m: None)):
+            p.start()
+            self.addCleanup(p.stop)
+        return bus
+
+    def test_on_connect_says_online_retained_on_windows_only(self):
+        import json
+        from unittest import mock
+        bus = self.bus()
+        with mock.patch.object(main.sys, "platform", "linux"):
+            bus.on_connect(bus.c, None, None, SimpleNamespace(is_failure=False), None)
+        self.assertEqual(bus.sent, [])  # the Pi 3's agent never speaks for the PC
+        with mock.patch.object(main.sys, "platform", "win32"):
+            bus.on_connect(bus.c, None, None, SimpleNamespace(is_failure=False), None)
+        (topic, body), k = bus.sent[0]
+        self.assertEqual((topic, k), (main.PC_STATE, {"qos": 1, "retain": True}))
+        state = json.loads(body)
+        self.assertEqual(set(state), {"v", "online", "ts", "agent", "contract", "host"})
+        self.assertEqual((state["v"], state["online"], state["contract"]), (1, True, 24))
+        self.assertTrue(1 <= len(state["agent"]) <= 20 and 1 <= len(state["host"]) <= 40)
+        self.assertRegex(state["ts"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")
+        with mock.patch.object(main.socket, "gethostname", lambda: "x" * 80 + "\n"):
+            self.assertEqual(bus.pc_state()["host"], "x" * 40)
+        with mock.patch.object(main.socket, "gethostname", lambda: ""):
+            self.assertEqual(bus.pc_state()["host"], "PC")
+
+    def test_a_clean_stop_says_offline_and_the_will_says_it_otherwise(self):
+        import json
+        from unittest import mock
+        bus = self.bus()
+        bus.connected.set()
+        with mock.patch.object(main.sys, "platform", "win32"):
+            bus.close()
+        self.assertEqual(bus.sent, [((main.PC_STATE, main.OFFLINE), {"qos": 1, "retain": True}), "disconnect"])
+        self.assertEqual(json.loads(main.OFFLINE), {"v": 1, "online": False})
+        bus.sent.clear()
+        bus.connected.clear()
+        with mock.patch.object(main.sys, "platform", "win32"):
+            bus.close()  # not connected: nothing to say, the Last Will did
+        self.assertEqual(bus.sent, ["disconnect"])
+
+    def test_the_last_will_is_set_before_connecting(self):
+        from unittest import mock
+        try:
+            import paho.mqtt.client  # noqa: F401
+        except ImportError:
+            self.skipTest("paho-mqtt is not installed here")
+        cfg = SimpleNamespace(mqtt_url="mqtt://127.0.0.1:9", mqtt_user="", mqtt_pass="")  # nobody listens there
+        with mock.patch.object(main.sys, "platform", "win32"):
+            real = main.Bus(cfg)
+        self.addCleanup(real.close)
+        self.assertEqual((real.c._will_topic, real.c._will_payload, real.c._will_qos, real.c._will_retain),
+                         (main.PC_STATE.encode(), main.OFFLINE.encode(), 1, True))

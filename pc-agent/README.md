@@ -67,6 +67,11 @@ trả `not_installed`.
 Cần ACL mới trên Pi cho user `agent`: `topic read vega/system/pc_query` và `topic write vega/system/pc_query/result`; cài thư viện mới
 (`pc-agent\.venv\Scripts\pip install -r pc-agent\requirements.txt`) và khởi động lại agent.
 
+**Trạng thái agent (contract v24):** khi kết nối, agent trên Windows gửi `vega/system/pc_state` (retained)
+`{"v":1,"online":true,"ts","agent","contract":24,"host"}`; Last Will là `{"v":1,"online":false}` (retained), nên bộ não biết ngay
+khi agent bị tắt ngang hay mất mạng; dừng êm (Ctrl+C) thì agent tự gửi `online:false`. Agent trên Pi 3 không gửi gì ở đây.
+ACL: `topic write vega/system/pc_state`.
+
 ## Cài và chạy (Windows)
 
 Cần: Python 3.10+ (`py -3`), PC đang bật Tailscale (bộ não, broker và Piper chạy trên Pi), và model "Hey Vegas" (mục dưới).
