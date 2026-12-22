@@ -11,9 +11,19 @@ topic write zigbee2mqtt/+/set
 # the broker's own uptime: what the mosquitto healthcheck in docker-compose.yml subscribes to (without it: always unhealthy)
 topic read $SYS/broker/uptime
 
-# the dashboard: read everything, and send commands. Nothing else.
+# the dashboard: reads exactly what it subscribes to (DASHBOARD_SUBSCRIPTIONS in packages/contract/src/topics.ts), and
+# sends commands. Nothing else: never the PC's answers (pc_query/result holds window titles and screen text, brief 0040).
 user ui
-topic read vega/#
+topic read vega/+/+/state
+topic read vega/+/+/meta
+topic read vega/+/+/availability
+topic read vega/system/events
+topic read vega/system/events/+
+topic read vega/system/pi
+topic read vega/system/net
+topic read vega/system/presence
+topic read vega/ui/scene
+topic read vega/system/command
 topic write vega/system/command
 
 # ESP boards (briefs 0025, 0032, 0036): one user per board, named after its id. Each reports only its own topics (in any

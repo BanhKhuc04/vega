@@ -55,7 +55,7 @@ sudo không cần mật khẩu, nên trình duyệt kiosk (tải YouTube, bản 
 | User | Quyền | Dùng cho |
 |---|---|---|
 | `brain` | đọc/ghi `vega/#` | bộ não (M1), công cụ `npm run sim` / `npm run scene` |
-| `ui` | đọc `vega/#`, ghi `vega/system/command` | dashboard. Mật khẩu này nằm trong `/config.js` nên ai mở được dashboard đều thấy: vì vậy nó không ghi được gì khác, và dashboard chỉ mở được qua `localhost`/Tailscale |
+| `ui` | đọc đúng các topic dashboard đăng ký (`DASHBOARD_SUBSCRIPTIONS`: trạng thái, meta, sự kiện, cảnh, `/status`; không có câu trả lời của PC, brief 0040), ghi `vega/system/command` | dashboard. Mật khẩu này nằm trong `/config.js` nên ai mở được dashboard đều thấy: vì vậy nó không ghi được gì khác, và dashboard chỉ mở được qua `localhost`/Tailscale |
 | `plant`, `door`, `ac` | mỗi user chỉ ghi `state`, `meta`, `availability`, `event`, `diag` và đọc `set` của mạch mang đúng id đó (`vega/+/<id>/…`) | ba mạch ESP32: tưới cây, khoá cửa, điều hoà. Mạch này bị lấy mất thì không giả được mạch khác |
 | `health` | chỉ ghi `vega/system/health`, `vega/system/backup` | `health.sh`, `backup.sh` (M8) |
 | `phone` | ghi `owntracks/vega/+`, đọc `owntracks/vega/+/cmd` | app OwnTracks trên điện thoại (M8) |
