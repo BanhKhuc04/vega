@@ -207,6 +207,37 @@ class DiskHealthTest(unittest.TestCase):
             raise FileNotFoundError("powershell")
         self.assertEqual(disk_health(gone), {})
 
+    def test_the_powershell_has_a_deadline_and_no_console_window(self):
+        seen = {}
+        disk_health(lambda cmd, **kw: seen.update(cmd=cmd, **kw) or mock.Mock(stdout=""))
+        self.assertLessEqual(seen["timeout"], 15)
+        self.assertEqual(seen["creationflags"], getattr(__import__("subprocess"), "CREATE_NO_WINDOW", 0))
+        self.assertIn("-NonInteractive", seen["cmd"])
+        if sys.platform == "win32":
+            self.assertTrue(seen["creationflags"] & 0x08000000)
+
+    def test_a_drive_that_hangs_is_left_out_then_skipped_for_a_while(self):
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+        asked = []
+
+        def drive(root):
+            asked.append(root)
+            if root == "Z:\\":
+                gate.wait(5)  # a network drive whose server is gone
+            return {"C:\\": ("fixed", "Win\x00dows", 2**31, 2**30), "E:\\": None}.get(root, ("network", "NAS", 2**40, 2**39))
+
+        with mock.patch.object(query, "roots", lambda: ["C:\\", "E:\\", "Z:\\"]), mock.patch.object(query, "drive", drive), \
+                mock.patch.object(query, "health_now", lambda: {"C": "ok"}), mock.patch.object(query, "DRIVE_S", 0.2), mock.patch.dict(query.SLOW, {}, clear=True):
+            start = time.monotonic()
+            out = query.disks({})
+            self.assertLess(time.monotonic() - start, 1)
+            self.assertEqual(out, [{"drive": "C:", "label": "Win dows", "kind": "fixed", "total_gb": 2.0, "free_gb": 1.0, "health": "ok"}])  # E: not ready
+            check_shape(self, "disks", out)
+            query.disks({})
+            self.assertEqual(asked.count("Z:\\"), 1)  # not asked again while it is slow
+            self.assertEqual(asked.count("C:\\"), 2)
+
     def test_health_is_refreshed_in_the_background_and_a_failure_is_not_kept(self):
         calls, gate = [], __import__("threading").Event()
 

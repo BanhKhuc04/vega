@@ -457,21 +457,48 @@ def health_now(wait=1.5, probe=None):
     return c["data"]
 
 
-def disks(_env):
+DRIVE_S = 2.0  # all drives are asked together; one that has not answered by then is left out of this answer
+SLOW_S = 300  # and is not asked again for 5 minutes, so a dead network drive does not hold a new thread on every question
+SLOW = {}  # root -> time.monotonic() until which it is skipped
+
+
+def roots():
+    """The drive roots Windows has letters for ("C:\\" ...)."""
+    mask = api()["GetLogicalDrives"]()
+    return [f"{chr(65 + i)}:\\" for i in range(26) if mask >> i & 1]
+
+
+def drive(root):
+    """(kind, label, total bytes, free bytes) of one drive, or None: a CD, a RAM disk, or a drive that is not ready.
+    May block for long on a network drive whose server is gone: disks() never waits for it past DRIVE_S."""
     a = api()
     ct, byref = a["ctypes"], a["byref"]
     a["SetThreadErrorMode"](0x0001, None)  # SEM_FAILCRITICALERRORS: an empty card reader is skipped, never an "insert a disk" box
-    health, out = health_now(), []
-    mask = a["GetLogicalDrives"]()
-    for i in range(26):
-        root = f"{chr(65 + i)}:\\"
-        kind = {2: "removable", 3: "fixed", 4: "network"}.get(a["GetDriveTypeW"](root)) if mask >> i & 1 else None
-        free, total = ct.c_ulonglong(), ct.c_ulonglong()
-        if not kind or not a["GetDiskFreeSpaceExW"](root, byref(free), byref(total), None) or not total.value:
-            continue  # a CD, a RAM disk, or a drive that is not ready
-        label = ct.create_unicode_buffer(261)
-        a["GetVolumeInformationW"](root, label, 261, None, None, None, None, 0)
-        out.append({"drive": root[:2], "label": clean(label.value, 40), "kind": kind, "total_gb": round(total.value / 2**30, 1), "free_gb": round(free.value / 2**30, 1), "health": health.get(root[0], "unknown")})
+    kind = {2: "removable", 3: "fixed", 4: "network"}.get(a["GetDriveTypeW"](root))
+    free, total = ct.c_ulonglong(), ct.c_ulonglong()
+    if not kind or not a["GetDiskFreeSpaceExW"](root, byref(free), byref(total), None) or not total.value:
+        return None
+    label = ct.create_unicode_buffer(261)
+    a["GetVolumeInformationW"](root, label, 261, None, None, None, None, 0)
+    return kind, label.value, total.value, free.value
+
+
+def disks(_env):
+    health, found, now = health_now(), {}, time.monotonic()
+    asked = [r for r in roots() if SLOW.get(r, 0) <= now]
+    jobs = [(r, threading.Thread(target=lambda r=r: found.__setitem__(r, drive(r)), daemon=True)) for r in asked]
+    for _, t in jobs:
+        t.start()
+    deadline = now + DRIVE_S
+    out = []
+    for r, t in jobs:
+        t.join(max(0.0, deadline - time.monotonic()))
+        if t.is_alive():
+            SLOW[r] = time.monotonic() + SLOW_S
+            continue
+        if found.get(r):
+            kind, label, total, free = found[r]
+            out.append({"drive": r[:2], "label": clean(label, 40), "kind": kind, "total_gb": round(total / 2**30, 1), "free_gb": round(free / 2**30, 1), "health": health.get(r[0], "unknown")})
     return out
 
 
