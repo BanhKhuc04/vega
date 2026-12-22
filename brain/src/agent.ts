@@ -41,7 +41,7 @@ import { clip, fold, wrapExternal } from './text';
 import { pcOpenResult, pcQueryResult, youtubeId } from '@vega/contract';
 import type { MediaKey, PcApp, PcOpenError, PcOpenResult, PcQueryResult, SourceRef } from '@vega/contract';
 import { PC_SILENT, pcQueryText, pcQueryWhy, screenMessages, screenPlain } from './pc';
-import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
+import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
 import type { ToolCall, ToolName } from './tools';
 
 /** Memory tools whose answer holds an item's words. */
@@ -1305,17 +1305,17 @@ export class Agent {
 
   private answer(cmd: Command, out: Outcome, run: Run): void {
     // during Focus an answer goes to the chat and the Focus screen comes back
-    // brief 0040: a window title or what is on the screen is never kept: not in SQLite (the admin page, backups), docker's
+    // brief 0040: the open apps, a window title or what is on the screen are never kept: not in SQLite (the admin page, backups), docker's
     // log, nor the broker's retained messages (saved to its disk, replayed to every screen that connects later)
-    const pcPrivate = out.calls.some((x) => x.name === 'pc_query' && (x.args.what === 'window' || x.args.what === 'screen'));
-    this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: pcPrivate ? {} : { caption: clip(out.answer, 80) } });
-    this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }), ...(pcPrivate && { once: true }) });
+    const pcSecret = out.calls.some(pcPrivate);
+    this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: pcSecret ? {} : { caption: clip(out.answer, 80) } });
+    this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }), ...(pcSecret && { once: true }) });
     // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in
     // SQLite (the admin page, backups) nor in the log; the owner still saw the answer on screen
     // and answers that read memory back or forget it: they would keep an item's words after "quên" (logged after the delete)
     const hide = levelOf(cmd.text) !== 'normal' || out.calls.some((x) => READ_BACK.has(x.name));
     const text = hide ? HIDDEN : cmd.text;
-    const answer = hide || pcPrivate ? HIDDEN : out.answer;
+    const answer = hide || pcSecret ? HIDDEN : out.answer;
     this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin: run.guest ? 'guest' : cmd.origin, path: out.path, answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls, ms: this.now() - run.startedAt });
     // stdout reaches docker's log and the Pi 3's log book, which "quên" cannot clean: a memory command's words stay out of it
     // (SQLite keeps the "nhớ là …" row: deleteMemory removes it with the item)

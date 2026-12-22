@@ -119,8 +119,11 @@ export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene
  * (looking into a home its owner is away from is looking at other people), the phone's position (no coordinate over Telegram).
  */
 export const REMOTE_DENY: ReadonlySet<ToolName> = new Set(['unlock_door', 'finger', 'look', 'locate', 'set_home']);
-/** REMOTE_DENY, and the PC's screen or window in front (brief 0040): far away, the owner cannot see who sits at the PC. */
-export const remoteDenied = (c: ToolCall): boolean => REMOTE_DENY.has(c.name) || (c.name === 'pc_query' && (c.args.what === 'screen' || c.args.what === 'window'));
+/** Answers about the PC that say what the owner is doing (brief 0040): the open apps, the window in front, the screen. Never
+ * kept (logged as HIDDEN, not retained) and never asked from Telegram (far away, the owner cannot see who sits at the PC). */
+export const pcPrivate = (c: ToolCall): boolean => c.name === 'pc_query' && (c.args.what === 'apps' || c.args.what === 'window' || c.args.what === 'screen');
+/** REMOTE_DENY, and the private answers about the PC. */
+export const remoteDenied = (c: ToolCall): boolean => REMOTE_DENY.has(c.name) || pcPrivate(c);
 /** Write actions outside the home (M14): on top of PHYSICAL, every call waits for the owner's Confirm. */
 export const WRITE: ReadonlySet<ToolName> = new Set(['calendar_add', 'calendar_move', 'ci_rerun', 'pc_power']);
 

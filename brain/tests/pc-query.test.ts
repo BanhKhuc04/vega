@@ -168,12 +168,13 @@ describe('brief 0040 · the brain asks pc-agent and answers in its own words', (
     h.agent.pcQueryResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id: 'x.1', ok: true, apps: [] }));
   });
 
-  it('from Telegram: never the screen or the window in front (fixed sentence, nothing sent to the PC); disks still work', async () => {
+  it('from Telegram: never the screen, the window in front or the open apps (fixed sentence, nothing sent to the PC); disks still work', async () => {
     const h = makeAgent({ chat: script([{ name: 'pc_query', args: { what: 'screen' } }]) });
     h.pcq.reply = (what) => (what === 'disks' ? { ok: true, disks: [disk('C:', 100, 200)] } : { ok: true, window: { app: 'a', title: 'b' } });
     const tg = (text: string) => ({ ...owner(text), remote: true });
     expect((await h.agent.handle(tg('đọc màn hình'))).answer).toBe('Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.');
     expect((await h.agent.handle(tg('cửa sổ nào đang mở'))).answer).toBe('Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.');
+    expect((await h.agent.handle(tg('máy đang mở những app nào'))).answer).toBe('Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.');
     await h.agent.handle(tg('xem màn hình máy tính giúp')); // through the AI as well
     expect(h.queries).toEqual([]);
     expect((await h.agent.handle(tg('kiểm tra ổ cứng'))).answer).toBe('Ổ C còn 100 GB trống trên 200 GB.');
@@ -253,6 +254,15 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
     await h.agent.handle(owner('kiểm tra ổ cứng'));
     expect(h.store.lastCommands(1)[0]!.answer).toContain('Ổ C');
     expect(h.results.at(-1)!.once).toBeUndefined();
+  });
+
+  it('the open apps are private too: logged as (riêng tư), not retained, not in the idle caption', async () => {
+    const h = makeAgent();
+    h.pcq.reply = () => ({ ok: true, apps: [{ name: 'SecretChat', mem_mb: 300 }] });
+    await h.agent.handle(owner('máy đang mở những app nào'));
+    expect(h.store.lastCommands(1)[0]!.answer).toBe(HIDDEN);
+    expect(h.results.at(-1)).toMatchObject({ text: expect.stringContaining('SecretChat'), once: true });
+    expect(JSON.stringify(h.scenes.at(-1))).not.toContain('SecretChat');
   });
 
   it('a private answer goes out on command_result not retained; any other stays retained', () => {
