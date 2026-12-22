@@ -12,8 +12,8 @@ export type SceneOut = SceneMessage extends infer S ? (S extends SceneMessage ? 
 /** Everything the brain sends. Every payload is built and validated with @vega/contract before it leaves. */
 export interface Bus {
   scene(s: SceneOut): void;
-  /** The answer to a command; `speak` is read aloud instead of the text, `sources` are the links it cites, `localAi`: written by the PC model (M15). */
-  result(id: string, text: string, extra?: { speak?: string; sources?: SourceRef[]; localAi?: boolean }): void;
+  /** The answer to a command; `speak` is read aloud instead of the text, `sources` are the links it cites, `localAi`: written by the PC model (M15), `once`: not retained (brief 0040: never kept on the broker). */
+  result(id: string, text: string, extra?: { speak?: string; sources?: SourceRef[]; localAi?: boolean; once?: boolean }): void;
   setDevice(room: string, id: string, on: boolean): void;
   /** A command to the plant waterer or the door lock (brief 0025), or the air conditioner (brief 0032), on its `set` topic. */
   send(room: string, id: string, cmd: { water_s: number } | { hold_h: number } | { unlock: true } | { enroll: number } | { delete: number } | AcCmd): void;
@@ -63,7 +63,7 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
         ...(extra.sources?.length && { sources: extra.sources.slice(0, 8) }),
         ...(extra.localAi && { local_ai: true }),
       });
-      client.publish(eventTopic('command_result'), JSON.stringify(msg), { retain: true });
+      client.publish(eventTopic('command_result'), JSON.stringify(msg), { retain: !extra.once });
     },
     setDevice(room, id, on) {
       client.publish(deviceTopic(room, id, 'set'), JSON.stringify(relaySet.parse({ v, on })));

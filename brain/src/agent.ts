@@ -15,7 +15,7 @@ import type { Locator } from './locate';
 import { RateLimiter, reply } from './guard';
 import { LlmUnavailable, Reachability, costUsd, chat as httpChat } from './llm';
 import type { ChatMessage, ChatOptions, ChatRequest, ChatResponse } from './llm';
-import { adminText, clockText, helpText, routeLocal } from './local';
+import { adminText, clockText, helpText, routeLocal, routeStart } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
@@ -419,6 +419,8 @@ export class Agent {
     const question = !local && run.trusted ? researchQuestion(cmd.text) : null;
     // said differently or misheard ("cho đèn sáng lên", "phòng mỹ độ"): understood by meaning, still no AI (M11)
     if (!local && !question && run.trusted) local = routeIntent(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    // "mở <phần mềm>" (brief 0040): last, and only with no AI, which would know "mở lịch" is not a program
+    if (!local && !question && run.trusted && !config.tasks.router && !config.localAi) local = routeStart(cmd.text, this.deps.registry);
     chips[0]!.state = 'done';
     if (question) return limited() ?? done(await this.runResearch(question, cmd, run));
     const explain = local?.find((c) => c.name === 'ci_explain');
@@ -1296,15 +1298,17 @@ export class Agent {
 
   private answer(cmd: Command, out: Outcome, run: Run): void {
     // during Focus an answer goes to the chat and the Focus screen comes back
-    this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: { caption: clip(out.answer, 80) } });
-    this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }) });
+    // brief 0040: a window title or what is on the screen is never kept: not in SQLite (the admin page, backups), docker's
+    // log, nor the broker's retained messages (saved to its disk, replayed to every screen that connects later)
+    const pcPrivate = out.calls.some((x) => x.name === 'pc_query' && (x.args.what === 'window' || x.args.what === 'screen'));
+    this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: pcPrivate ? {} : { caption: clip(out.answer, 80) } });
+    this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }), ...(pcPrivate && { once: true }) });
     // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in
     // SQLite (the admin page, backups) nor in the log; the owner still saw the answer on screen
     // and answers that read memory back or forget it: they would keep an item's words after "quên" (logged after the delete)
     const hide = levelOf(cmd.text) !== 'normal' || out.calls.some((x) => READ_BACK.has(x.name));
     const text = hide ? HIDDEN : cmd.text;
-    // brief 0040: a window title or what is on the screen is never kept (SQLite, the admin page, backups, docker's log)
-    const answer = hide || out.calls.some((x) => x.name === 'pc_query' && (x.args.what === 'window' || x.args.what === 'screen')) ? HIDDEN : out.answer;
+    const answer = hide || pcPrivate ? HIDDEN : out.answer;
     this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin: run.guest ? 'guest' : cmd.origin, path: out.path, answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls, ms: this.now() - run.startedAt });
     // stdout reaches docker's log and the Pi 3's log book, which "quên" cannot clean: a memory command's words stay out of it
     // (SQLite keeps the "nhớ là …" row: deleteMemory removes it with the item)

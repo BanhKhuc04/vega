@@ -120,14 +120,15 @@ const DRIVE = / (?:o|drive) ([a-z]) /;
 const PC_TAIL = ['tren may tinh', 'cua may tinh', 'tren may', 'cua may', 'may tinh', 'tren pc', 'on the computer', 'on my computer', 'on my pc', 'on the pc', 'how much space', 'how much', 'kiem tra', 'dung luong', 'con lai', 'con', 'xem', 'check', 'may', 'pc', 'computer', 'space', 'left', 'free'];
 
 /**
- * "mở <phần mềm>" (v23): any installed program, by the name pc-agent looks up among its Start Menu shortcuts. Only when
- * nothing else understood the command, only with the verb first, and never a name that is a device, a room, the PC, a
- * page, a time or "it": those go to the LLM. Not "chạy" or "start": "chạy lại build", "start a timer".
+ * "mở <phần mềm>" (v23): any installed program, by the name pc-agent looks up among its Start Menu shortcuts. The agent
+ * tries it last, and only with no AI: an AI has the `open.start` tool and knows "mở lịch", "mở cảnh xem phim" are not
+ * programs. Only with the verb first, and never a name that is a device, a room, the PC, a page, a time or "it". Not
+ * "chạy" or "start": "chạy lại build", "start a timer".
  */
 const START_VERB = /^(?:(?:vegas?\s+ơi|hey\s+vegas?|vegas?)[\s,]+)?(?:mở ứng dụng|mở phần mềm|mở chương trình|mở app|khởi động|mở|open|launch)\s+(.+)$/iu;
 const START_TAIL = /(?:\s+(?:trên máy tính|trên máy|trên pc|on the computer|on my pc|on the pc|lên|ra|giúp tôi|giúp mình|giúp em|giùm|dùm|cho tôi|cho mình|đi|nhé|nha|với|please))+$/iu;
 const NOT_APP = ['den', 'quat', 'o cam', 'dieu hoa', 'may lanh', 'cua', 'cua so', 'rem', 'tivi', 'tv', 'nhac', 'bai', 'video', 'trang', 'web', 'camera', 'may', 'khoa', 'lai', 'the', 'light', 'lights', 'lamp', 'fan', 'plug', 'door', 'window', 'music', 'song', 'page', 'computer', 'pc', 'timer'];
-function routeStart(text: string, reg: Registry): ToolCall[] | null {
+export function routeStart(text: string, reg: Registry): ToolCall[] | null {
   const m = START_VERB.exec(text.normalize('NFC').trim().replace(/[.!]+$/, ''));
   if (!m) return null;
   const name = m[1]!.replace(START_TAIL, '').trim();
@@ -323,7 +324,7 @@ export const asks = (folded: string, text = '') =>
 
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
-  const calls = route(text, reg, opts) ?? routeStart(text, reg);
+  const calls = route(text, reg, opts);
   if (!calls) return null;
   // a cancel says "huỷ"/"cancel" itself; any other negation ("huỷ nhắc 3, à thôi") still leaves it to the LLM
   const cancels = calls.every((c) => CANCELS.has(c.name));

@@ -13,7 +13,7 @@ import { simRegistry } from '../bench/registry';
 /** A bus that records what the brain sends, after checking every scene against the contract like a display would. */
 export function recordingBus() {
   const scenes: SceneMessage[] = [];
-  const results: { id: string; text: string; speak?: string; sources?: { n: number; title: string; url: string }[] }[] = [];
+  const results: { id: string; text: string; speak?: string; sources?: { n: number; title: string; url: string }[]; once?: boolean }[] = [];
   const sets: { device: string; on: boolean }[] = [];
   const sent: Record<string, unknown>[] = [];
   const usage: Parameters<Bus['usage']>[0][] = [];
