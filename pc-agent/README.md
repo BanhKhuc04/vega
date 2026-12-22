@@ -55,8 +55,8 @@ tìm tên đó trong các shortcut `.lnk` của Start Menu (`%APPDATA%\Microsoft
 `%ProgramData%\...\Programs`), không phân biệt hoa thường và dấu: khớp đúng cả tên trước; không có thì, với tên từ 3 chữ trở lên,
 lấy tên bắt đầu bằng nó nếu chỉ đúng một tên như vậy (`vis` → Visual Studio Code; `power` khi có cả PowerPoint và PowerShell → không
 đoán, trả `not_installed`; `s` không bao giờ mở Services). Thư mục công cụ hệ thống (Administrative Tools, Windows Tools, System
-Tools…) không bao giờ được tìm. Không có `.lnk` thì tìm thêm app Store (Notepad, Calculator, Photos… của Windows 11) trong
-`Get-StartApps` (không hiện console, hạn 4 s, nhớ 10 phút) theo cùng luật, chỉ nhận AppID đúng mẫu app đóng gói
+Tools…) không bao giờ được tìm. Không có `.lnk` nào đúng cả tên thì app Store (Notepad, Calculator, Photos… của Windows 11) trong
+`Get-StartApps` (không hiện console, hạn 4 s, nhớ 10 phút; lỗi thì dùng danh sách cũ) được xét chung một luật với `.lnk`, chỉ nhận AppID đúng mẫu app đóng gói
 (`Tên_mã13kýtự!App`), rồi mở bằng `explorer.exe shell:AppsFolder\<AppID>` (danh sách đối số, không qua shell). Chuỗi trong
 tin nhắn không bao giờ được chạy như đường dẫn hay lệnh; shortcut gỡ cài đặt (tên có `Uninstall`, `Remove`, `Gỡ bỏ`, `Gỡ cài đặt`…) không bao giờ được chọn, cả shortcut trỏ tới chương trình đã bị xoá (agent đọc đích trong file `.lnk`, Windows sẽ không bật hộp
 "Problem with Shortcut"); hai shortcut trùng tên thì chọn cái còn dùng được. Không thấy thì
