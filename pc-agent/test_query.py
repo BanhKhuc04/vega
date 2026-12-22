@@ -171,12 +171,28 @@ class DiskHealthTest(unittest.TestCase):
     def test_powershell_lines_to_health(self):
         out = "C=Healthy\r\nD=Warning\nE=Unhealthy\nF=\nG=Unknown\nnoise\n"
         run = lambda *a, **k: mock.Mock(stdout=out)  # noqa: E731
-        self.assertEqual(disk_health.__wrapped__(0, run), {"C": "ok", "D": "warning", "E": "bad", "G": "unknown"})
+        self.assertEqual(disk_health(run), {"C": "ok", "D": "warning", "E": "bad", "G": "unknown"})
 
     def test_no_powershell_means_unknown(self):
         def gone(*a, **k):
             raise FileNotFoundError("powershell")
-        self.assertEqual(disk_health.__wrapped__(0, gone), {})
+        self.assertEqual(disk_health(gone), {})
+
+    def test_health_is_refreshed_in_the_background_and_a_failure_is_not_kept(self):
+        calls, gate = [], __import__("threading").Event()
+
+        def slow():
+            calls.append(1)
+            gate.wait(5)
+            return {"C": "ok"} if len(calls) > 1 else {}
+
+        with mock.patch.dict(query.HEALTH_CACHE, {"at": None, "data": {}, "job": None}):
+            self.assertEqual(query.health_now(wait=0.05, probe=slow), {})  # the first answer does not wait for PowerShell
+            gate.set()
+            query.HEALTH_CACHE["job"].join(5)
+            self.assertEqual(query.health_now(wait=5, probe=slow), {"C": "ok"})  # the failure was not kept: tried again
+            self.assertEqual(query.health_now(wait=5, probe=slow), {"C": "ok"})  # then kept for the hour
+            self.assertEqual(len(calls), 2)
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows only")

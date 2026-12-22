@@ -97,6 +97,8 @@ class Bus:
             return
         self.refused = None
         c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0), (query.TOPIC, 0)])
+        if sys.platform == "win32":
+            query.health_now(wait=0)  # the disks' health is ready before the first question
         self.publish_core()
         self.connected.set()
         log(f"[agent] connected to {self.url}")

@@ -106,7 +106,7 @@ class OpenerTest(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         self.addCleanup(__import__("shutil").rmtree, tmp)
         files = ["user/Zalo.lnk", "user/Visual Studio Code/Visual Studio Code.lnk", "common/Visual Studio 2022.lnk", "common/Word.lnk",
-                 "common/Wordpad Classic.lnk", "common/Tiếng Việt Đẹp.lnk", "common/Uninstall Steam.lnk", "common/Steam/Steam.url", "common/cmd.exe"]
+                 "common/Wordpad Classic.lnk", "common/Tiếng Việt Đẹp.lnk", "common/Uninstall Steam.lnk", "common/Gỡ bỏ Zalo.lnk", "common/Steam Remove Tool.lnk", "common/Steam/Steam.url", "common/cmd.exe"]
         for f in files:
             os.makedirs(os.path.dirname(os.path.join(tmp, f)), exist_ok=True)
             open(os.path.join(tmp, f), "w").close()
@@ -121,7 +121,7 @@ class OpenerTest(unittest.TestCase):
         self.assertEqual(name("wordp"), "Wordpad Classic.lnk")
         self.assertEqual(name("visual studio"), "Visual Studio 2022.lnk")  # the shortest of the prefixes
         self.assertEqual(name("tieng viet dep"), "Tiếng Việt Đẹp.lnk")
-        for none in ("steam", "uninstall", "cmd", "cmd.exe", "chrome", " ", "."):  # only .lnk, never an uninstaller
+        for none in ("steam", "uninstall", "go bo", "gỡ bỏ zalo", "cmd", "cmd.exe", "chrome", " ", "."):  # only .lnk, never an uninstaller
             self.assertEqual(name(none), "", none)
 
     def test_start_opens_only_a_found_shortcut(self):

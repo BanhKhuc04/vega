@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
 from datetime import datetime, timezone
@@ -165,7 +166,7 @@ def api():
         CreateCompatibleDC=fn(g, "CreateCompatibleDC", W.HDC, W.HDC),
         CreateCompatibleBitmap=fn(g, "CreateCompatibleBitmap", W.HBITMAP, W.HDC, ctypes.c_int, ctypes.c_int),
         SelectObject=fn(g, "SelectObject", W.HGDIOBJ, W.HDC, W.HGDIOBJ),
-        BitBlt=fn(g, "BitBlt", W.BOOL, W.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, W.HDC, ctypes.c_int, ctypes.c_int, W.DWORD),
+        PrintWindow=fn(u, "PrintWindow", W.BOOL, W.HWND, W.HDC, W.UINT),
         GetDIBits=fn(g, "GetDIBits", ctypes.c_int, W.HDC, W.HBITMAP, W.UINT, W.UINT, P, POINTER(BIH), W.UINT),
         DeleteObject=fn(g, "DeleteObject", W.BOOL, W.HGDIOBJ),
         DeleteDC=fn(g, "DeleteDC", W.BOOL, W.HDC),
@@ -317,14 +318,14 @@ def locked():
 
 
 def grab(hwnd, limit=10000):
-    """(width, height, BGRA bytes) of the window's rectangle as it is on screen, in memory only; None if it has no size."""
+    """(width, height, BGRA bytes) of the window alone, in memory only; None if it has no size. PrintWindow draws the window
+    itself, so a toast or an always-on-top window over it (a password manager's) is not in the picture."""
     a = api()
     ct, byref = a["ctypes"], a["byref"]
     old = a["SetThreadDpiAwarenessContext"](-4)  # per-monitor v2: real pixels on a scaled screen
     try:
         r = a["W"].RECT()
-        if a["DwmGetWindowAttribute"](hwnd, 9, byref(r), ct.sizeof(r)):  # DWMWA_EXTENDED_FRAME_BOUNDS: no invisible border
-            a["GetWindowRect"](hwnd, byref(r))
+        a["GetWindowRect"](hwnd, byref(r))  # PrintWindow draws the whole window rectangle, invisible borders included
         w, h = min(r.right - r.left, limit), min(r.bottom - r.top, limit)
         if w < 16 or h < 16:
             return None
@@ -333,7 +334,8 @@ def grab(hwnd, limit=10000):
         bmp = a["CreateCompatibleBitmap"](screen, w, h)
         prev = a["SelectObject"](mem, bmp)
         try:
-            a["BitBlt"](mem, 0, 0, w, h, screen, r.left, r.top, 0x00CC0020 | 0x40000000)  # SRCCOPY | CAPTUREBLT
+            if not a["PrintWindow"](hwnd, mem, 2):  # PW_RENDERFULLCONTENT: GPU-drawn windows (browsers) too
+                raise OSError("PrintWindow")
             bih = a["BIH"](biSize=ct.sizeof(a["BIH"]), biWidth=w, biHeight=-h, biPlanes=1, biBitCount=32)  # top-down BGRA
             pixels = ct.create_string_buffer(w * h * 4)
             if a["GetDIBits"](mem, bmp, 0, h, pixels, byref(bih), 0) != h:
@@ -387,15 +389,13 @@ def screen(env):
     return {"app": clean(app or os.path.basename(path), 60), "title": clean(title, 200), "text": clean(text, 3000)}
 
 
-# Get-PhysicalDisk's health per drive letter, through the partition's disk number; one PowerShell, at most 15 s
+# Get-PhysicalDisk's health per drive letter, through the partition's disk number; one PowerShell (~4 s), at most 15 s
 HEALTH_PS = "$h=@{}; Get-PhysicalDisk | % { $h[[string]$_.DeviceId]=[string]$_.HealthStatus }; Get-Partition | ? DriveLetter | % { '{0}={1}' -f $_.DriveLetter, $h[[string]$_.DiskNumber] }"
 HEALTH = {"healthy": "ok", "warning": "warning", "unhealthy": "bad"}
 
 
-@functools.lru_cache(maxsize=1)
-def disk_health(hour=0, run=subprocess.run):
-    """{"C": "ok", ...}; {} when PowerShell or the Storage module is not there (every drive is then "unknown"). Kept for the
-    hour it is asked in (`hour`): the PowerShell takes seconds and a disk's health does not change by the minute."""
+def disk_health(run=subprocess.run):
+    """{"C": "ok", ...}; {} when PowerShell or the Storage module is not there (every drive is then "unknown")."""
     try:
         out = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", HEALTH_PS], capture_output=True, text=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
     except (OSError, subprocess.SubprocessError):
@@ -403,11 +403,36 @@ def disk_health(hour=0, run=subprocess.run):
     return {line[0].upper(): HEALTH.get(line[2:].strip().lower(), "unknown") for line in out.splitlines() if len(line) > 2 and line[1] == "=" and line[0].isalpha()}
 
 
+HEALTH_CACHE = {"at": None, "data": {}, "job": None}
+HEALTH_LOCK = threading.Lock()
+
+
+def health_now(wait=1.5, probe=None):
+    """The last health seen, refreshed in the background when older than an hour: the PowerShell takes seconds, longer than
+    the brain waits for an answer, and a disk's health does not change by the minute. Only the very first answer waits for
+    it (`wait` s at most, then "unknown"); a failed refresh is not kept, so the next question tries again."""
+    c = HEALTH_CACHE
+
+    def refresh():
+        data = (probe or disk_health)()
+        if data:
+            c.update(at=time.monotonic(), data=data)
+
+    with HEALTH_LOCK:
+        if (c["at"] is None or time.monotonic() - c["at"] > 3600) and not (c["job"] and c["job"].is_alive()):
+            c["job"] = threading.Thread(target=refresh, daemon=True)
+            c["job"].start()
+        job = c["job"]
+    if not c["data"] and wait:
+        job.join(wait)
+    return c["data"]
+
+
 def disks(_env):
     a = api()
     ct, byref = a["ctypes"], a["byref"]
     a["SetThreadErrorMode"](0x0001, None)  # SEM_FAILCRITICALERRORS: an empty card reader is skipped, never an "insert a disk" box
-    health, out = disk_health(int(time.time() // 3600)), []
+    health, out = health_now(), []
     mask = a["GetLogicalDrives"]()
     for i in range(26):
         root = f"{chr(65 + i)}:\\"

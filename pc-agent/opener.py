@@ -42,6 +42,8 @@ APPS = {
     "steam": "steam://open/main",
 }
 # virtual-key codes of the media keys; a volume key is pressed 5 times (one press is 2 %)
+# a Start Menu name with one of these (accents out) is an uninstaller, never started
+UNINSTALL = ("uninstall", "uninst", "remove", "go cai dat", "go bo", "deinstall")
 KEYS = {"play_pause": (0xB3, 1), "next": (0xB0, 1), "prev": (0xB1, 1), "vol_up": (0xAF, 5), "vol_down": (0xAE, 5), "mute": (0xAD, 1)}
 
 
@@ -70,7 +72,7 @@ def shortcut(name, menus):
         for root, _dirs, files in os.walk(menu):
             for f in files:
                 n = plain(f[:-4])
-                if f.lower().endswith(".lnk") and n.startswith(want) and "uninstall" not in n and "go cai dat" not in n:
+                if f.lower().endswith(".lnk") and n.startswith(want) and not any(w in n for w in UNINSTALL):
                     found.append((n != want, len(n), n, os.path.join(root, f)))
     return min(found)[3] if found else None
 

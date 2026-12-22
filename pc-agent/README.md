@@ -32,10 +32,10 @@ vega/system/pc_open/result` cho user `agent`).
 
 | `what` | Trả về |
 |---|---|
-| `disks` | Từng ổ (tối đa 26): ký tự, nhãn, loại (`fixed`, `removable`, `network`), tổng và còn trống (GB như Explorer), `health` từ `Get-PhysicalDisk` (`ok`, `warning`, `bad`, `unknown`). CD và ổ chưa sẵn sàng bị bỏ qua. Lần đầu mỗi giờ mất ~4 giây (PowerShell), sau đó nhanh |
+| `disks` | Từng ổ (tối đa 26): ký tự, nhãn, loại (`fixed`, `removable`, `network`), tổng và còn trống (GB như Explorer), `health` từ `Get-PhysicalDisk` (`ok`, `warning`, `bad`, `unknown`). CD và ổ chưa sẵn sàng bị bỏ qua. `health` (PowerShell, ~4 giây) được làm mới ngầm mỗi giờ, nên câu trả lời luôn nhanh; ngay sau khi agent khởi động có thể là `unknown` |
 | `apps` | Tối đa 30 app **có cửa sổ trên màn**, tên thân thiện (FileDescription hoặc tên exe), RAM riêng của mọi process cùng app cộng lại, xếp giảm dần |
 | `window` | App và tiêu đề của cửa sổ đang ở trước |
-| `screen` | App, tiêu đề và chữ trên cửa sổ đang ở trước, đọc bằng OCR của Windows **ngay trên PC**: ảnh chỉ nằm trong RAM, không ghi ra đĩa, không gửi đi; chỉ chữ được gửi |
+| `screen` | App, tiêu đề và chữ trên cửa sổ đang ở trước, đọc bằng OCR của Windows **ngay trên PC**, chỉ chụp chính cửa sổ đó (`PrintWindow`: thông báo hay cửa sổ nổi đè lên không bị chụp): ảnh chỉ nằm trong RAM, không ghi ra đĩa, không gửi đi; chỉ chữ được gửi |
 | `system` | CPU %, RAM %, số giờ đã bật máy, pin % và cắm sạc (khi máy có pin) |
 
 `screen` trả `denied` khi màn đang khoá, khi app ở trước (tên, exe hoặc tiêu đề) có một chữ trong `PC_SCREEN_DENY` (mặc định các
@@ -49,7 +49,7 @@ agent trên Windows trả lời; câu hỏi không có `id` hợp lệ thì khô
 **Mở phần mềm bất kỳ (v23):** `vega/system/pc_open` nhận thêm `{"start": "<tên>"}` (chữ, số, cách, `._+&'-`, tối đa 60). Agent chỉ
 tìm tên đó trong các shortcut `.lnk` của Start Menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs` và
 `%ProgramData%\...\Programs`), không phân biệt hoa thường và dấu: khớp đúng trước, rồi tới tên ngắn nhất bắt đầu bằng nó. Chuỗi trong
-tin nhắn không bao giờ được chạy như đường dẫn hay lệnh; shortcut gỡ cài đặt (`Uninstall`) không bao giờ được chọn. Không thấy thì
+tin nhắn không bao giờ được chạy như đường dẫn hay lệnh; shortcut gỡ cài đặt (tên có `Uninstall`, `Remove`, `Gỡ bỏ`, `Gỡ cài đặt`…) không bao giờ được chọn. Không thấy thì
 trả `not_installed`.
 
 Cần ACL mới trên Pi cho user `agent`: `topic read vega/system/pc_query` và `topic write vega/system/pc_query/result`; cài thư viện mới
