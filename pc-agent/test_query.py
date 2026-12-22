@@ -230,6 +230,21 @@ class ScreenTest(unittest.TestCase):
         self.assertEqual(query.fit(16384, 16384), (4096, 4096))
         self.assertEqual(query.fit(20000, 16), (4096, 3))
 
+    def test_window_is_private_in_the_same_cases_and_both_are_empty_with_nothing_in_front(self):
+        def window(env=None, is_locked=False, app="Bitwarden", title="Vault"):
+            with mock.patch.object(query, "locked", lambda: is_locked), mock.patch.object(query, "front", lambda: (1, app, rf"C:\Apps\{app}.exe", title)):
+                try:
+                    return query.window(env or {})
+                except Denied as e:
+                    return f"denied: {e}"
+
+        self.assertEqual(window(app="Notepad", title="a.txt"), {"app": "Notepad", "title": "a.txt"})
+        for kw in [dict(), dict(app="Chrome", title="1Password – Vault"), dict(app="Notepad", env={"PC_SCREEN": "off"}), dict(app="Notepad", is_locked=True)]:
+            self.assertTrue(str(window(**kw)).startswith("denied"), kw)
+        with mock.patch.object(query, "locked", lambda: False), mock.patch.object(query, "front", lambda: (0, "", "", "")):
+            self.assertEqual(query.window({}), {"app": "", "title": ""})
+            self.assertEqual(query.screen({}), {"app": "", "title": "", "text": ""})  # not denied: there is just nothing
+
     def test_an_empty_deny_list_reads_every_app(self):
         out, _ = self.run_screen(env={"PC_SCREEN_DENY": "", "PC_SCREEN": "on"}, app="Bitwarden")
         self.assertIsInstance(out, dict)
@@ -318,8 +333,10 @@ class OnThisMachineTest(unittest.TestCase):
 
     def test_disks_apps_window_system(self):
         for what in ("disks", "apps", "window", "system"):
-            data = query.PROBES[what]({})
-            check_shape(self, what, data)
+            try:
+                check_shape(self, what, query.PROBES[what]({}))
+            except Denied:
+                self.assertEqual(what, "window")  # the PC is locked: only window and screen may say so
         self.assertTrue(any(d["drive"] == "C:" for d in query.disks({})))
 
     def test_screen(self):

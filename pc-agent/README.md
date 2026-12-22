@@ -38,8 +38,9 @@ vega/system/pc_open/result` cho user `agent`).
 | `screen` | App, tiêu đề và chữ trên cửa sổ đang ở trước, đọc bằng OCR của Windows **ngay trên PC**, chỉ chụp chính cửa sổ đó (`PrintWindow`: thông báo hay cửa sổ nổi đè lên không bị chụp): ảnh chỉ nằm trong RAM, không ghi ra đĩa, không gửi đi; chỉ chữ được gửi |
 | `system` | CPU %, RAM %, số giờ đã bật máy, pin % và cắm sạc (khi máy có pin) |
 
-`screen` trả `denied` khi màn đang khoá, khi app ở trước (tên, exe hoặc tiêu đề) có một chữ trong `PC_SCREEN_DENY` (mặc định các
-trình quản lý mật khẩu: 1Password, Bitwarden, KeePass, LastPass…), hoặc khi `PC_SCREEN=off` trong `.env`. OCR đọc tiếng Việt khi máy
+`window` và `screen` trả `denied` khi màn đang khoá, khi app ở trước (tên, exe hoặc tiêu đề) có một chữ trong `PC_SCREEN_DENY` (mặc định các
+trình quản lý mật khẩu: 1Password, Bitwarden, KeePass, LastPass…), hoặc khi `PC_SCREEN=off` trong `.env` (tiêu đề cửa sổ cũng có thể
+lộ điều riêng tư). Không có cửa sổ nào ở trước thì cả hai trả chuỗi rỗng. OCR đọc tiếng Việt khi máy
 có gói OCR tiếng Việt, không thì đọc tiếng Anh (chữ Việt mất dấu). Cài gói (PowerShell **quản trị**):
 `Add-WindowsCapability -Online -Name 'Language.OCR~~~vi-VN~0.0.1.0'`. Chữ từ PC (tiêu đề, chữ trên màn, nhãn ổ) là dữ liệu không tin
 cậy với bộ não: agent bỏ ký tự điều khiển và cắt đúng giới hạn (60, 200, 3000 ký tự, đếm như zod). Log chỉ ghi loại câu hỏi, không
@@ -98,7 +99,7 @@ Lần chạy đầu tải model của openWakeWord (vài MB, từ GitHub của d
 | `VEGA_TTS_URL` | `http://127.0.0.1:5002/voice/tts` | `vega-voice`. Để trống: chỉ hiện chữ, không đọc |
 | `VOICE_LOCAL` | trống | Giọng VieNeu-TTS đọc ngay trên PC (`pip install vieneu`), ví dụ `Hải Đăng`. Nói ngay sau ~0.2 s, đọc được câu lẫn Anh–Việt. Khi đang nạp (~7 s lúc khởi động) hoặc lỗi thì `vega-voice` đọc |
 | `VOICE_ROBOT` | `0.6` | Màu robot của `VOICE_LOCAL` (vang kim loại + rè): 0 = giọng gốc, 1 = rất robot |
-| `PC_SCREEN` | `on` | `off`: không bao giờ đọc màn hình (`pc_query` `screen` trả `denied`) |
+| `PC_SCREEN` | `on` | `off`: không bao giờ đọc màn hình hay tiêu đề cửa sổ (`pc_query` `screen` và `window` trả `denied`) |
 | `PC_SCREEN_DENY` | các trình quản lý mật khẩu | Danh sách cách nhau bằng dấu phẩy; có chữ nào trong tên app, exe hoặc tiêu đề cửa sổ ở trước thì không đọc màn. Để trống: không chặn app nào |
 
 `mic_check.py` hiện mức mic và điểm của từng model trong `models/` sau mỗi câu nói. `record_wake.py` thu giọng bạn ("Hey Vegas" và câu khác) vào `voice_clips/` để train lại model. Các file này là giọng của bạn: đừng commit.

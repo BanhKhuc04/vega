@@ -354,8 +354,8 @@ def front():
     return h, (app_name(path) if path else ""), path, title_of(h)
 
 
-def window(_env):
-    _, app, path, title = front()
+def window(env):
+    _, app, path, title = allowed(env)
     return {"app": clean(app or os.path.basename(path), 60), "title": clean(title, 200)}
 
 
@@ -457,18 +457,25 @@ def hung(hwnd):
     return bool(api()["IsHungAppWindow"](hwnd))
 
 
-def screen(env):
+def allowed(env):
+    """front(), unless what is on screen must stay private: Denied when PC_SCREEN=off, the screen is locked, or the app in
+    front is in PC_SCREEN_DENY. Shared by window and screen: a title can say as much as the text."""
     if env.get("PC_SCREEN", "on").strip().lower() == "off":
         raise Denied("PC_SCREEN=off")
     if locked():
         raise Denied("the screen is locked")
     hwnd, app, path, title = front()
-    if not hwnd:
-        raise Denied("no window in front")
     deny = [w.strip().lower() for w in env.get("PC_SCREEN_DENY", DENY).split(",") if w.strip()]
     seen = f"{app}\n{os.path.basename(path)}\n{title}".lower()
-    if any(w in seen for w in deny):
+    if hwnd and any(w in seen for w in deny):
         raise Denied("an app of PC_SCREEN_DENY")
+    return hwnd, app, path, title
+
+
+def screen(env):
+    hwnd, app, path, title = allowed(env)
+    if not hwnd:  # nothing in front: nothing to read, as window says
+        return {"app": "", "title": "", "text": ""}
     if hung(hwnd):  # PrintWindow would wait for a window that does not paint
         raise OSError("the window in front is not responding")
     shot = grab(hwnd)
