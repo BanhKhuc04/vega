@@ -653,7 +653,7 @@ export class Agent {
         const parsed = parseToolCall(tc.function.name, tc.function.arguments, registry, ciRepos, this.deps.scenes?.map((s) => s.name));
         let result: ToolResult;
         if (sealed) {
-          this.log(`[security] refused ${tc.function.name}: no tool after text from the PC`);
+          this.log(`[security] refused ${clip(tc.function.name.replace(/[^\w.-]/g, '_'), 40)}: no tool after text from the PC`); // the model's own words: no newline reaches the log
           result = { ok: false, text: 'Refused: no tool after text from the PC.' };
         } else if (parsed.ok) {
           calls.push(parsed.call);
