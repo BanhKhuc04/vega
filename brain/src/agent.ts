@@ -1561,7 +1561,8 @@ export class Agent {
     const sensor = out.calls.find((x) => x.name === 'get_sensor');
     if (sensor?.name === 'get_sensor' && sensor.args.room) c.room = sensor.args.room;
     // a sentence the privacy rules call private (health, money…) answered on the Pi must not reach the AI with a later command
-    if (out.calls.some((x) => NO_HISTORY.has(x.name)) || !['local', 'llm', 'confirmed'].includes(out.path) || levelOf(cmd.text) !== 'normal') return;
+    // a private answer about the PC (the journal, the open apps…) is never kept either: a later turn may go to the cloud
+    if (out.calls.some((x) => NO_HISTORY.has(x.name) || pcPrivate(x)) || !['local', 'llm', 'confirmed'].includes(out.path) || levelOf(cmd.text) !== 'normal') return;
     c.turns = [...c.turns, { user: clip(cmd.text, 500), answer: clip(out.answer, 500) }].slice(-CONVO_TURNS);
   }
 

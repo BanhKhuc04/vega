@@ -203,6 +203,19 @@ describe('the day\'s journal (brief 0043 item 4)', () => {
     expect((await ask(h, 'what did I do today', { remote: true })).answer).toBe('This can only be done at home or on the admin page.');
   });
 
+  it('C1: the journal\'s answer never stays in the conversation, so a later turn on the cloud never carries it', async () => {
+    const sent: string[] = [];
+    let t = Date.parse('2026-12-23T08:00:00+07:00');
+    const h = makeAgent({ deps: { now: () => t }, chat: async (_p, req) => (sent.push(JSON.stringify(req.messages)), { message: { role: 'assistant', content: 'ừ' }, usage: { in: 1, out: 1 } }) });
+    h.config.pcJournal = true;
+    h.store.addPcMinute('Zalo', t);
+    t += 60_000;
+    expect((await ask(h, 'hôm nay tôi làm gì')).answer).toContain('Zalo');
+    await ask(h, 'với cái nóng thế này mình có nên mặc áo khoác không');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).not.toContain('Zalo');
+  });
+
   it('"xoá nhật ký" waits for Confirm; 7 days are kept', async () => {
     const h = journaled(() => null);
     const day = 86_400_000;
