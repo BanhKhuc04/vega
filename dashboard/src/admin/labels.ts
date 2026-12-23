@@ -9,6 +9,7 @@ export const SETTING: Record<string, { label: string; hint: string; unit?: strin
   MOOD: { label: 'Tâm trạng mô phỏng', hint: 'VEGAS đổi giọng theo luật đơn giản (CO₂, việc làm được hay không); không phải cảm xúc.' },
   DISK_ALERT_PCT: { label: 'Báo ổ máy tính đầy (%)', hint: 'Ổ cố định của PC dùng quá mức này thì VEGAS báo một lần mỗi ngày cho mỗi ổ. Chỉ gợi ý, không xoá gì.' },
   PC_FOCUS: { label: 'Tập trung luôn bật', hint: 'VEGAS xem cửa sổ trên PC mỗi phút (chỉ phân loại trong RAM, không lưu, không lên AI) và nhắc nhẹ khi một trang gây xao nhãng chiếm quá lâu. Tắt: chỉ khi bạn nói "bật chế độ tập trung".' },
+  PC_JOURNAL: { label: 'Nhật ký máy tính', hint: 'Mỗi phút ghi tên app đang ở trước trên PC và số phút (không ghi tiêu đề cửa sổ), giữ 7 ngày. "Hôm nay tôi làm gì" trả lời ngay trên Pi; không lên AI, không qua Telegram. Nút xoá ở mục Hệ thống.' },
   MEMORY_SUGGEST: { label: 'Gợi ý ghi nhớ', hint: 'AI có thể hỏi "nhớ điều này nhé?" khi bạn nói một sở thích; luôn chờ bạn đồng ý.' },
   VEGA_LANG: { label: 'Ngôn ngữ VEGAS tự nói', hint: 'Bản tin, lời nhắc. Câu trả lời vẫn theo ngôn ngữ bạn hỏi.' },
   TTS_VOICE_VI: { label: 'Giọng đọc tiếng Việt', hint: 'Tên giọng Azure, ví dụ vi-VN-HoaiMyNeural hay vi-VN-NamMinhNeural.' },

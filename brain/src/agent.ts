@@ -41,7 +41,7 @@ import { clip, fold, wrapExternal } from './text';
 import { START_NAME, pcCloseResult, pcOpenResult, pcQueryResult, pcState, pcVolumeResult, youtubeId } from '@vega/contract';
 import type { MediaKey, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenResult, PcQueryResult, PcVolumeError, PcVolumeResult, SourceRef } from '@vega/contract';
 import type { ZodType } from 'zod';
-import { PC_SILENT, pcQueryText, pcQueryWhy, screenMessages, screenPlain } from './pc';
+import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, screenMessages, screenPlain } from './pc';
 import { TTS_MAX_CHARS } from './tts';
 import { PcWatch } from './pcwatch';
 import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
@@ -351,6 +351,8 @@ export class Agent {
       focusing: () => deps.config.pcFocus || (deps.assistant?.focusing ?? false),
       distractions: () => ({ words: (deps.pc ?? DEFAULT_PC).distractions, minutes: (deps.pc ?? DEFAULT_PC).distractionMin }),
       nudge: (word, app, minutes) => this.focusNudge(word, app, minutes),
+      journalOn: () => deps.config.pcJournal,
+      journal: (app) => deps.store.addPcMinute(friendlyApp(app), this.now()),
       ask: (what) => (this.pcInfo?.online ? this.pcAwait(this.queryWaits, what === 'space' ? PC_SPACE_MS : PC_QUERY_MS, 'watch', (id) => deps.bus.pcQuery(what, id)) : Promise.resolve(null)),
       notify: (title, text, speech) => deps.assistant?.notify({ scene: 'alert', ttl: 300, level: 'medium', status: 'PC disk', data: { title: clip(title, 60), ref: 'vega · pc', error: clip(text, 300) } }, clip(title, 80), clip(speech, 300)),
       config: deps.config,
@@ -848,6 +850,8 @@ export class Agent {
         return c.args.power === false ? L(lang, 'tắt điều hoà', 'turn off the AC') : c.args.power ? L(lang, 'bật điều hoà', 'turn on the AC') : chipLabel(c);
       case 'run_scene':
         return L(lang, `cảnh ${({ sleep: 'ngủ', focus: 'tập trung' } as Record<string, string>)[c.args.name] ?? c.args.name}`, `the ${c.args.name} scene`);
+      case 'pc_journal':
+        return L(lang, 'xoá hết nhật ký máy tính', 'clear the whole PC journal');
       case 'routine':
         return L(lang, `chạy "${c.args.name}": ${c.args.steps.map((s) => this.describe(s, 'vi')).join(', ')}`, `run "${c.args.name}": ${c.args.steps.map((s) => this.describe(s, 'en')).join(', ')}`);
       case 'open':
@@ -875,6 +879,18 @@ export class Agent {
     if (c.name === 'open' || c.name === 'play_music' || c.name === 'media') return this.openPlay(c, run);
     if (c.name === 'pc_query') return this.pcQuery(c, run);
     if (c.name === 'pc_volume') return this.pcVolume(c, run);
+    if (c.name === 'pc_journal') {
+      // brief 0043: private like the open apps; built here, never by an AI
+      if (!run.trusted) return { ok: false, text: 'Refused: the PC journal needs a direct command from the owner.' };
+      if (c.args.action === 'clear') {
+        if (!run.confirmed) return (run.pending.push(c), { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } });
+        const n = this.deps.store.clearPcJournal();
+        this.log(`[pc] journal cleared (${n} rows)`);
+        return { ok: true, text: L(run.lang, 'Đã xoá hết nhật ký máy tính.', 'The PC journal is cleared.') };
+      }
+      if (!this.deps.config.pcJournal) return { ok: true, text: L(run.lang, 'Nhật ký máy tính đang tắt: bật trong trang quản trị, mục Cài đặt.', 'The PC journal is off: turn it on in the admin page, Settings.') };
+      return { ok: true, text: journalText(this.deps.store.pcJournal(dayOf(this.now())), run.lang, hhmm) };
+    }
     if (c.name === 'convert') return convert(c.args, this.fx, run.lang);
     if (c.name === 'look') return c.args.live ? this.watch(run) : this.look(c.args.question, run);
     if (c.name === 'web_search') {
@@ -1304,6 +1320,7 @@ export class Agent {
       case 'pc_close':
       case 'pc_volume':
       case 'routine':
+      case 'pc_journal':
       case 'open':
       case 'play_music':
       case 'media':

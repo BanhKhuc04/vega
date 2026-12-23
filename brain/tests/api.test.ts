@@ -195,6 +195,16 @@ describe('Console API', () => {
     expect(loadConfig({}).commit).toBeNull();
   });
 
+  it('brief 0043: the PC journal is cleared from the admin page, and the clearing is logged', async () => {
+    const { call, store } = await start();
+    store.addPcMinute('Chrome', Date.now());
+    const r = await call('/api/pc/journal/clear', { method: 'POST', body: '{}' });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ rows: 1 });
+    expect(store.pcJournal(dayOf(Date.now()))).toEqual([]);
+    expect((await call('/api/pc/journal/clear', { method: 'POST', body: '{}', token: null })).status).toBe(401);
+  });
+
   it('brief 0034 T6: /api/system; a restart needs a known name and ops.sh running, waits for its answer, and is logged', async () => {
     const { call, api, orders, registry } = await start();
     registry.apply('vega/balcony/plant/meta', JSON.stringify({ v: 1, kind: 'esp32', room_name: 'Balcony', name: 'Plant' }));

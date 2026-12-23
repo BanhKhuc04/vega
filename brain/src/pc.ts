@@ -143,3 +143,26 @@ export function pcQueryWhy(error: PcQueryError | undefined, what: PcQueryWhat, l
 }
 
 export const PC_SILENT = (lang: Lang) => L(lang, 'Máy tính chưa trả lời (có thể đang tắt hoặc chưa chạy pc-agent).', 'The PC has not answered (it may be off, or pc-agent is not running).');
+
+/** Brief 0043: what the journal keeps of a window, the app's friendly name: never its title. */
+const FRIENDLY: Record<string, string> = { chrome: 'Chrome', msedge: 'Edge', edge: 'Edge', firefox: 'Firefox', code: 'VS Code', vscode: 'VS Code', explorer: 'File Explorer', winword: 'Word', word: 'Word', excel: 'Excel', powerpnt: 'PowerPoint', zalo: 'Zalo', discord: 'Discord', spotify: 'Spotify', steam: 'Steam', notepad: 'Notepad', 'notepad++': 'Notepad++', windowsterminal: 'Terminal', terminal: 'Terminal', obsidian: 'Obsidian', telegram: 'Telegram' };
+export function friendlyApp(app: string): string {
+  const base = app.trim().replace(/\.exe$/i, '');
+  const known = FRIENDLY[base.toLowerCase().replace(/\s+/g, '')];
+  return known ?? clip(base.charAt(0).toUpperCase() + base.slice(1), 40);
+}
+
+const span = (min: number, lang: Lang) => {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return L(lang, [h && `${h} giờ`, (m || !h) && `${m} phút`].filter(Boolean).join(' '), [h && `${h} h`, (m || !h) && `${m} min`].filter(Boolean).join(' '));
+};
+/** "Hôm nay tôi làm gì" (brief 0043), built on the Pi: the total, the first and last minute, the 3 most used apps. */
+export function journalText(rows: { app: string; minutes: number; first: number; last: number }[], lang: Lang, clock: (ms: number) => string): string {
+  if (!rows.length) return L(lang, 'Hôm nay nhật ký máy tính chưa ghi gì.', 'The PC journal has nothing for today yet.');
+  const total = rows.reduce((s, r) => s + r.minutes, 0);
+  const from = clock(Math.min(...rows.map((r) => r.first)));
+  const to = clock(Math.max(...rows.map((r) => r.last)));
+  const top = rows.slice(0, 3).map((r) => `${r.app} ${span(r.minutes, lang)}`).join(', ');
+  return L(lang, `Hôm nay bạn dùng máy tính khoảng ${span(total, lang)}, từ ${from} tới ${to}. Nhiều nhất: ${top}.`, `Today you used the PC for about ${span(total, lang)}, from ${from} to ${to}. Most: ${top}.`);
+}

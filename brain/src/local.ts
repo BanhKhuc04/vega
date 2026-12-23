@@ -118,6 +118,11 @@ const PC_ASK: [PcQueryWhat, string[]][] = [
   ['disks', ['kiem tra o cung', 'kiem tra o dia', 'dung luong o cung', 'dung luong o dia', 'o cung', 'o dia', 'check the disks', 'check disks', 'disk space', 'free space', 'disks', 'drives']],
   ['system', ['may co cham khong', 'may co nong khong', 'may co lag khong', 'may co on khong', 'may cham khong', 'may nong khong', 'may lag khong', 'tinh trang may tinh', 'tinh trang may', 'is my pc slow', 'is the pc slow', 'is the computer slow', 'is the pc hot', 'computer status', 'pc status', 'cpu usage', 'memory usage', 'cpu', 'ram']],
 ];
+/** Brief 0043: the day's PC journal, read or cleared (the clearing waits for Confirm). */
+const JOURNAL: ['today' | 'clear', string[]][] = [
+  ['clear', ['xoa nhat ky may tinh', 'xoa het nhat ky', 'xoa nhat ky', 'clear my pc journal', 'clear my journal', 'clear the journal', 'delete my journal']],
+  ['today', ['hom nay toi da lam gi tren may tinh', 'hom nay toi lam gi tren may tinh', 'hom nay toi da lam gi', 'hom nay minh da lam gi', 'hom nay toi lam gi', 'hom nay minh lam gi', 'nhat ky may tinh hom nay', 'what did i do today', 'what have i done today', 'what did i do on my pc today']],
+];
 /** "khoá máy tính", "lock my pc" (v24, with no AI too): pc_power, held for the owner's Confirm. Always with the PC named. */
 const PC_POWER: [PcAction, string[]][] = [
   ['lock', ['khoa man hinh may tinh', 'khoa may tinh', 'khoa pc', 'lock my computer', 'lock the computer', 'lock my pc', 'lock the pc']],
@@ -469,6 +474,13 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
       }
     }
 
+    const journal = JOURNAL.find(([, p]) => c.take(p))?.[0];
+    if (journal) {
+      while (c.take(PC_TAIL));
+      calls.push({ name: 'pc_journal', args: { action: journal } });
+      understood = true;
+      info = journal === 'today';
+    }
     // questions about the PC (v23), before "mở" can mean "on" or open an app: "máy đang mở những app nào"
     const ask = PC_ASK.find(([, p]) => c.take(p))?.[0];
     // `space` looks at the fullest drive, whichever the owner named

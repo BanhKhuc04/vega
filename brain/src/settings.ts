@@ -41,6 +41,7 @@ export const SETTINGS: Def[] = [
   { key: 'BRIEFING_AT', kind: { type: 'time' }, live: true, get: (c) => c.briefingAt, set: (c, v) => (c.briefingAt = v as string) },
   { key: 'MOOD', kind: { type: 'bool' }, live: true, get: (c) => c.mood, set: (c, v) => (c.mood = v as boolean) },
   { key: 'PC_FOCUS', kind: { type: 'bool' }, live: true, get: (c) => c.pcFocus, set: (c, v) => (c.pcFocus = v as boolean) },
+  { key: 'PC_JOURNAL', kind: { type: 'bool' }, live: true, get: (c) => c.pcJournal, set: (c, v) => (c.pcJournal = v as boolean) },
   { key: 'MEMORY_SUGGEST', kind: { type: 'bool' }, live: true, get: (c) => c.memorySuggest, set: (c, v) => (c.memorySuggest = v as boolean) },
   { key: 'DOOR_ALARM', kind: { type: 'enum', options: ['log', 'on'] }, live: true, get: (c) => c.doorAlarm, set: (c, v) => (c.doorAlarm = v as Config['doorAlarm']) },
   voice('TTS_VOICE_VI', 'vi'),

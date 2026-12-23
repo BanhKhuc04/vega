@@ -337,6 +337,13 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         pc: d.pc?.() ?? null,
       });
     }
+    case 'POST /api/pc/journal/clear': {
+      // brief 0043: the PC journal's "xoá hết" button; the admin page confirms first
+      if (!writable(req)) return json(res, 403, { error: 'forbidden' });
+      const rows = d.store.clearPcJournal();
+      d.store.audit(now, 'pc_journal', 'clear', null, String(rows));
+      return json(res, 200, { rows });
+    }
     case 'POST /api/system/restart':
       if (!d.ops) return json(res, 503, { error: 'off' });
       if (!writable(req)) return json(res, 403, { error: 'forbidden' });

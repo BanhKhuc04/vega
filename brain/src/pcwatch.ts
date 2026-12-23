@@ -5,6 +5,8 @@
  * The disks (item 3): while the PC is online, `disks` every 30 minutes; a fixed drive used past the threshold
  * (DISK_ALERT_PCT, 90 %) is said once a day per drive, with how to see what fills it. Only a hint: nothing is ever deleted.
  *
+ * The journal (item 4, PC_JOURNAL, off by default) takes the same sample: one minute of the app's friendly name, no title.
+ *
  * Focus (item 2): while it is on (by voice, or always from the admin page) and the PC online, `window` every 60 s. The
  * window's app and title are only matched against the distraction words, in RAM, then dropped: never logged, never kept,
  * never sent to an AI. A distraction in front for `distraction_min` minutes in a row gets one gentle word.
@@ -37,6 +39,9 @@ export interface PcWatchDeps {
   distractions(): { words: string[]; minutes: number };
   /** One gentle word about a distraction (`word`, a word of the list, never the title) in front of `app` for `minutes`. */
   nudge(word: string, app: string, minutes: number): void;
+  /** Item 4: whether the day's journal is on (PC_JOURNAL), and one more minute of `app` in it. */
+  journalOn(): boolean;
+  journal(app: string): void;
   log(msg: string): void;
   now(): number;
 }
@@ -87,8 +92,8 @@ export class PcWatch {
     }
     if (this.asking) return;
     if (this.d.now() - this.diskAt >= DISK_EVERY_MS) await this.checkDisks();
-    if (this.d.focusing() && this.d.now() - this.windowAt >= WINDOW_EVERY_MS) await this.checkWindow();
-    else if (!this.d.focusing()) this.streak = null;
+    if (!this.d.focusing()) this.streak = null;
+    if ((this.d.focusing() || this.d.journalOn()) && this.d.now() - this.windowAt >= WINDOW_EVERY_MS) await this.checkWindow();
   }
 
   private async checkWindow(): Promise<void> {
@@ -98,6 +103,8 @@ export class PcWatch {
       const r = await this.d.ask('window');
       // locked, denied, no answer: nothing is known to be in front
       const w = r?.ok ? r.window : undefined;
+      if (w?.app && this.d.journalOn()) this.d.journal(w.app); // the app only: the title stays here
+      if (!this.d.focusing()) return;
       const { words, minutes } = this.d.distractions();
       const seen = w ? fold(`${w.app} ${w.title}`) : '';
       const word = w ? words.find((x) => seen.includes(x)) : undefined;

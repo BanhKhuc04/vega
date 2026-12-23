@@ -141,3 +141,55 @@ describe('Focus watches the window (brief 0043 item 2)', () => {
     expect(h.said[0]).toContain('Reddit hơn 5 phút');
   });
 });
+
+describe('the day\'s journal (brief 0043 item 4)', () => {
+  function journaled(win: () => Record<string, unknown> | null) {
+    let t = Date.parse('2026-12-23T08:00:00+07:00');
+    const h = makeAgent({ deps: { now: () => t } });
+    h.pcq.reply = (what) => (what === 'disks' ? { ok: true, disks: [] } : what === 'window' ? win() : null);
+    const minutes = async (n: number) => {
+      for (let i = 0; i < n * 2; i++) {
+        t += 30_000;
+        await h.agent.pcWatch.tick();
+      }
+    };
+    return { ...h, minutes, at: (ms: number) => (t += ms), now: () => t };
+  }
+  const ask = (h: ReturnType<typeof makeAgent>, text: string, extra = {}) => h.agent.handle({ id: `j${Math.random()}`, text, origin: 'owner', ...extra });
+
+  it('off by default: nothing kept, and asking says how to turn it on', async () => {
+    const h = journaled(() => ({ ok: true, window: { app: 'chrome', title: 'Bank statement' } }));
+    await h.minutes(10);
+    expect(h.store.pcJournal('2026-12-23')).toEqual([]);
+    expect((await ask(h, 'hôm nay tôi làm gì')).answer).toContain('Nhật ký máy tính đang tắt');
+  });
+
+  it('on: one minute of the friendly app name, never the title; answered on the Pi, hidden, not over Telegram', async () => {
+    let w = { app: 'Code.exe', title: 'secret-plan.md - Visual Studio Code' };
+    const h = journaled(() => ({ ok: true, window: w }));
+    h.config.pcJournal = true;
+    await h.minutes(90);
+    w = { app: 'chrome', title: 'Bank statement' };
+    await h.minutes(30);
+    const rows = h.store.pcJournal('2026-12-23');
+    expect(rows.map((r) => [r.app, r.minutes])).toEqual([['VS Code', 90], ['Chrome', 30]]);
+    expect(JSON.stringify(rows)).not.toMatch(/secret|Bank/);
+    const r = await ask(h, 'hôm nay tôi làm gì');
+    expect(r.answer).toBe('Hôm nay bạn dùng máy tính khoảng 2 giờ, từ 08:00 tới 09:59. Nhiều nhất: VS Code 1 giờ 30 phút, Chrome 30 phút.');
+    expect(h.results.at(-1)).toMatchObject({ once: true });
+    expect(h.agent.isPrivateAnswer(r.answer)).toBe(true);
+    expect((await ask(h, 'what did I do today', { remote: true })).answer).toBe('This can only be done at home or on the admin page.');
+  });
+
+  it('"xoá nhật ký" waits for Confirm; 7 days are kept', async () => {
+    const h = journaled(() => null);
+    const day = 86_400_000;
+    for (let i = 9; i >= 0; i--) h.store.addPcMinute('Chrome', h.now() - i * day);
+    expect(h.store.pcJournal('2026-12-16')).toEqual([]);
+    expect(h.store.pcJournal('2026-12-17')).toHaveLength(1);
+    expect((await ask(h, 'xoá nhật ký')).path).toBe('confirm');
+    expect(h.store.pcJournal('2026-12-23')).toHaveLength(1);
+    expect((await ask(h, 'có')).answer).toContain('Đã xoá hết nhật ký máy tính');
+    expect(h.store.pcJournal('2026-12-23')).toEqual([]);
+  });
+});
