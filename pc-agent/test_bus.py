@@ -38,6 +38,18 @@ class BusTest(unittest.TestCase):
             self.assertIn("refused", logs[0])
             bus.on_connect(client, None, None, SimpleNamespace(is_failure=False), None)
             self.assertTrue(bus.connected.is_set())
+            bus.connected.clear()
+            bus.will, bus.refused, cleared = True, None, []
+            client.will_clear = lambda: cleared.append(1)
+            bus.on_connect(client, None, None, refused, None)  # v24: the Will topic may be what the ACL refuses
+            self.assertEqual((cleared, bus.will), ([1], False))
+            self.assertIn("vega/system/pc_state", logs[-1])
+            bus.on_connect(client, None, None, refused, None)  # refused without it too: the login, then
+            self.assertEqual(cleared, [1])
+            self.assertIn("MQTT_PASS", logs[-1])
+            bus.on_connect(client, None, None, SimpleNamespace(is_failure=False), None)
+            self.assertEqual(len(subs), 2)
+            subs.pop()
             self.assertEqual(len(subs), 1)
             self.assertIn((main.query.TOPIC, 1), subs[0])  # questions at QoS 1, as the brain sends them
             self.assertTrue({(main.control.CLOSE_TOPIC, 1), (main.control.VOLUME_TOPIC, 1)} <= set(subs[0]))

@@ -95,6 +95,7 @@ class Bus:
         self.c.on_message = self.on_message
         if sys.platform == "win32":  # the Pi 3 runs pc-agent too (M12): only the PC speaks for the PC
             self.c.will_set(PC_STATE, OFFLINE, qos=1, retain=True)
+            self.will = True
         self.c.reconnect_delay_set(1, 10)
         self.c.connect_async(u.hostname, u.port or (443 if u.scheme == "wss" else 80 if ws else 1883))
         self.c.loop_start()
@@ -102,6 +103,12 @@ class Bus:
     def on_connect(self, c, _u, _f, rc, _p=None):
         # paho calls this for every CONNACK, a refused login too, then drops the link and retries every 1-10 s
         if rc.is_failure:
+            if getattr(self, "will", False):  # mosquitto 2 refuses a client whose Last Will topic its ACL does not let it write
+                self.will = False
+                c.will_clear()  # the next retry goes without it: no pc_state then, but voice and orders still work
+                log(f"[agent] MQTT refused the connection to {self.url}: {rc}; retrying without the pc_state Last Will "
+                    "(the Pi's ACL may lack `topic write vega/system/pc_state` for this user)")
+                return
             if str(rc) != self.refused:  # once per reason, not on every retry
                 self.refused = str(rc)
                 log(f"[agent] MQTT refused the connection to {self.url}: {rc} (check MQTT_USER and MQTT_PASS)")
