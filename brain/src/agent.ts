@@ -172,8 +172,8 @@ const PC_REPLY_MS = 3000;
 /** Brief 0040: how long the brain waits for pc-agent's answer to a question (OCR of the screen takes longer), or to find a program by name. */
 const PC_QUERY_MS = 5000;
 const PC_SCREEN_MS = 8000;
-/** v24: pc-agent answers `space` within 12 s, cutting the scan short (`partial`) if need be (brief 0041). */
-const PC_SPACE_MS = 15_000;
+/** v24: pc-agent answers `space` within 7 s, cutting the scan short (`partial`) if need be (brief 0041); pc_close within 4 s, pc_volume within 2.5 s. */
+const PC_SPACE_MS = 10_000;
 /** How long a private answer about the PC is recognised when the page asks to read it aloud (brief 0040). */
 const PRIVATE_TTS_MS = 10 * 60_000;
 /** The shortest program name the brain sends in `start` (brief 0040). */
