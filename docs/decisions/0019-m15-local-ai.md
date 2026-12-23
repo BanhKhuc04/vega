@@ -47,15 +47,32 @@ model không bị gỡ khỏi bộ nhớ giữa các lệnh.
 - [x] Test: hết trần + PC bật → PC trả lời; PC tắt → như hôm nay (budget, offline, no_llm); mất mạng + PC bật → PC trả lời; PC tắt
   giữa chừng → làm lại bằng cloud; dò PC có cache; chip `LOCAL AI`. Test chạy với server OpenAI-compatible giả (`brain/tests/fakeollama.ts`)
 - [x] `npm run lint`, `npm run check`, `npm test` xanh
-- [ ] **Bench model cục bộ ≥ 85% gọi tool đúng:** chưa đo, xem mục 5
+- [ ] **Bench model cục bộ ≥ 85% gọi tool đúng:** đo 2026-12-24 được 82%, chưa đạt; xem mục 5
 - [ ] Đo trên Pi thật: Pi 4 gọi PC qua Tailscale. Chưa làm vì cả hai Pi đang không vào được
 
 ## 5. Kết quả bench
 
-**Chưa có.** Máy PC chưa cài Ollama (`ollama --version` không có). Theo quy tắc, cài phần mềm hệ thống và tải model lớn phải hỏi chủ
-dự án. Khi chủ đồng ý: cài Ollama cho Windows, `ollama pull qwen3:4b-instruct-2507-q4_K_M` (2,5 GB) và, để so sánh,
-`ollama pull qwen2.5:3b` (1,9 GB), rồi chạy bench và ghi bảng vào đây. Không đạt 85% thì L3 lùi lại: PC chỉ làm việc `chat`, còn chọn
-tool khi hết trần hoặc mất mạng vẫn trả "local commands only" như cũ.
+**2026-12-24, `qwen3.5:4b`** (Ollama 0.40.25 trên PC, `LLM_OLLAMA_REASONING_EFFORT=none`), `npm run bench -- --provider ollama`, 50 câu
+`cases.jsonl`, bỏ qua bộ định tuyến cục bộ như bench vẫn làm:
+
+| model | đúng tool | p50 | lỗi |
+|---|---|---|---|
+| qwen3.5:4b | 41/50 (82%) | 2,9 s | 1 (hết 30 s: "kể cho mình một câu chuyện cười") |
+
+**Chưa đạt 85%.** Các câu trượt:
+- Gọi `list_devices` thay vì làm luôn (4): "mở đèn lên nào", "tắt tất cả thiết bị", "bật quạt", "mở cửa gara".
+- Chọn sai cảm biến cho "ngột" (2): "ngột ngạt" phải là `co2`.
+- Không gọi tool (2): "chúc ngủ ngon vega" (cảnh ngủ), "hôm nay là thứ mấy" (`clock`).
+
+Trên máy thật thì phần lớn các câu này không tới model: tầng cục bộ (khớp chính xác + theo nghĩa, `npm run bench -- --local`) làm
+đúng 41/42 lệnh, sai 0, chỉ 9/50 câu cần tới AI.
+
+Sửa dễ thấy, chưa làm:
+1. Thêm vào system prompt: tên thiết bị đã có trong tool, gọi `set_device` luôn, không gọi `list_devices` trước.
+2. Thêm "ngột, bí = CO2".
+3. Giới hạn độ dài câu trả lời không dùng tool của model PC (`maxOut`), để không hết 30 s.
+
+Chạy lại bench sau mỗi lần sửa.
 
 ## 6. Rủi ro
 
