@@ -220,20 +220,23 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
     }
   });
 
-  it('through the cloud AI loop: the PC AI\'s summary is the answer and never goes back to the cloud model', async () => {
+  it('through the AI loop: the PC AI\'s summary is the answer and never goes back to a model (brief 0043: the PC routes too)', async () => {
     const o = await fakeOllama();
     try {
       const cloud: string[] = [];
+      const routed: string[] = [];
       const tools = script([{ name: 'pc_query', args: { what: 'screen' } }]);
       const h = makeAgent({
         env: o.env,
-        chat: async (p, req, opts) => (p.name === 'ollama' ? { message: { role: 'assistant', content: 'Bạn đang đọc mail của Lan.' }, usage: { in: 1, out: 1 } } : (cloud.push(JSON.stringify(req.messages)), tools(p, req, opts))),
+        chat: async (p, req, opts) =>
+          p.name !== 'ollama' ? (cloud.push(JSON.stringify(req.messages)), tools(p, req, opts)) : req.tools?.length ? (routed.push(JSON.stringify(req.messages)), tools(p, req, opts)) : { message: { role: 'assistant', content: 'Bạn đang đọc mail của Lan.' }, usage: { in: 1, out: 1 } },
       });
       h.pcq.reply = () => ({ ok: true, screen: SCREEN });
       const out = await h.agent.handle(owner('xem giúp mình trên PC đang có chuyện gì'));
       expect(out.answer).toBe('Bạn đang đọc mail của Lan.');
-      expect(cloud).toHaveLength(1);
-      expect(cloud.join('\n')).not.toContain('mail của Lan');
+      expect(cloud).toHaveLength(0);
+      expect(routed).toHaveLength(1);
+      expect(routed.join('\n')).not.toContain('mail của Lan');
     } finally {
       await o.close();
     }

@@ -42,6 +42,20 @@ nhắc nhẹ khi sa vào YouTube lúc đang tập trung, và biết hôm nay đ�
 - Mẫu cửa sổ 60 giây: nhật ký tính theo phút, một app ở trước dưới một phút có thể không được tính.
 - Trang quản trị hiện "contract v24 (Pi v25)" màu vàng cho pc-agent v24, dù v25 không đổi gì phía PC.
 
-## 5. Triển khai
+## 5. Chia việc giữa các AI (luật của chủ)
+
+Việc công khai (tin tức, `web_search`, `research`, kiến thức chung không có dữ liệu của chủ) cho AI trên cloud (`gwai`); mọi việc
+khác (trò chuyện, nhà, máy tính, trí nhớ, lịch, nhật ký) ưu tiên AI trên PC (`LLM_LOCAL`, Ollama qua Tailscale, M15).
+
+| # | Quyết định |
+|---|---|
+| S1 | `isPublicQuestion` (`brain/src/ai-split.ts`): câu có từ của câu hỏi chung ("là gì", "tin tức", "giải thích", "what is", "who was"…) và không có từ nào chỉ chủ, nhà, thiết bị, phòng, lịch, nhật ký, máy tính, trí nhớ. Đoán nhầm về phía riêng tư: câu nghi ngờ thì ở nhà. Có nội dung ngoài, hay chạm từ riêng tư của M9, thì không công khai |
+| S2 | PC sẵn sàng (`pc_state` online + `/v1/models` trả lời, nhớ 60 s): model PC chọn tool và viết mọi câu không công khai; cloud không được hỏi. Câu công khai cho cloud, không kèm mục nhớ hay lịch sử hội thoại. Trước đây cloud luôn chọn tool và PC chỉ viết câu trả lời |
+| S3 | PC tắt (`pc_state` offline hay không có): không thử Ollama, không chậm. Câu thường ngày lên cloud như trước M15: câu lệnh, lịch sử ngắn, kết quả tool, mục nhớ thường. **Không bao giờ** lên cloud: mục nhớ riêng tư, dữ liệu `pcPrivate` (PC tắt thì không có, "Máy tính đang tắt…"), nhật ký (câu tự dựng), tóm tắt màn hình (trừ khi chủ bật `PC_SCREEN_CLOUD`) |
+| S4 | Model PC lỗi giữa chừng: lượt đó chạy lại trên cloud, PC coi như tắt tới lần thử sau (như M15). Hết ngân sách hay mất internet: PC làm cả việc công khai |
+
+Kiểm thử bằng Ollama giả (`brain/tests/fakeollama.ts`), không cài gì lên PC. Bảng "dữ liệu nào đi đâu": `docs/security.md` §10d.
+
+## 6. Triển khai
 
 `sudo infra/pi/setup.sh` (ACL mới cho `ui`, `pc.yaml` gắn vào vega-brain). Không cần cập nhật pc-agent.

@@ -7,6 +7,8 @@ import { makeAgent } from './harness';
 const owner = (text: string, id = 'UI-1') => ({ id, text, origin: 'owner' as const });
 /** A sentence the local router does not know: the router picks get_sensor, then the answer is written. */
 const ASK = 'với cái nóng thế này mình có nên mặc áo khoác không';
+/** General knowledge, none of the owner's data (brief 0043): the cloud's work. */
+const PUBLIC = 'thủ đô của Úc là gì';
 
 /** Real HTTP to the fake PC, the mock for the cloud; records who answered each turn. `cloudDown`: no internet. */
 function recorder(opts: { cloudDown?: boolean } = {}) {
@@ -55,22 +57,22 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(await t.agent.handle(owner('bật đèn', 'UI-2'))).toMatchObject({ path: 'local', answer: 'Living room light on' });
   });
 
-  it('no internet and the PC on: the PC answers, and for a minute the cloud is not even tried', async () => {
+  it('no internet and the PC on: a public question goes to the PC, and for a minute the cloud is not even tried', async () => {
     const p = await thePc();
     const r = recorder({ cloudDown: true });
     let now = Date.now();
     const t = makeAgent({ env: p.env, chat: r.fn, temp: 27.2, deps: { now: () => now } });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C' });
-    expect(r.who).toEqual(['mock', 'ollama', 'ollama']);
+    await t.agent.handle(owner(PUBLIC));
+    expect(r.who).toEqual(['mock', 'ollama']);
     expect(t.results[0]).toMatchObject({ localAi: true });
     r.who.length = 0;
     now += 30_000;
-    await t.agent.handle(owner(ASK, 'UI-2'));
-    expect(r.who).toEqual(['ollama', 'ollama']);
-    now += 61_000; // the internet may be back: the cloud picks the tools again
+    await t.agent.handle(owner(PUBLIC, 'UI-2'));
+    expect(r.who).toEqual(['ollama']);
+    now += 61_000; // the internet may be back: the cloud is tried again
     r.who.length = 0;
-    await t.agent.handle(owner(ASK, 'UI-3'));
-    expect(r.who).toEqual(['mock', 'ollama', 'ollama']);
+    await t.agent.handle(owner(PUBLIC, 'UI-3'));
+    expect(r.who).toEqual(['mock', 'ollama']);
   });
 
   it('no internet and the PC off: "offline" as today', async () => {
@@ -81,12 +83,12 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(r.who).toEqual(['mock']);
   });
 
-  it('cloud fine and the PC on: the cloud picks the tools, the PC writes the answer', async () => {
+  it('brief 0043 AI split, the PC on: the PC routes and answers everything that is not public; the cloud is never asked', async () => {
     const p = await thePc();
     const r = recorder();
     const t = makeAgent({ env: p.env, chat: r.fn, temp: 27.2 });
     expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C', llmCalls: 2 });
-    expect(r.who).toEqual(['mock', 'ollama']);
+    expect(r.who).toEqual(['ollama', 'ollama']);
     expect(t.results[0]).toMatchObject({ localAi: true });
     expect(await t.agent.handle(owner('bật đèn', 'UI-2'))).toMatchObject({ path: 'local' });
     expect(t.results[1]).not.toHaveProperty('localAi'); // a local command: the chip goes away
@@ -107,7 +109,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const r = recorder();
     const t = makeAgent({ env: p.env, chat: r.fn, temp: 27.2 });
     expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C' });
-    expect(r.who).toEqual(['mock', 'ollama', 'mock']);
+    expect(r.who).toEqual(['ollama', 'mock', 'mock']);
     expect(t.results[0]).not.toHaveProperty('localAi');
     r.who.length = 0;
     await t.agent.handle(owner(ASK, 'UI-2'));
@@ -123,6 +125,34 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const off = await thePc(true);
     const t2 = makeAgent({ env: { ...off.env, LLM_ROUTER: 'none' }, chat: r.fn });
     expect(await t2.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', llmCalls: 0 });
+  });
+
+  it('brief 0043 AI split, the PC on: a public question goes to the cloud, without the memory or the conversation', async () => {
+    const p = await thePc();
+    const r = recorder();
+    const sent: string[] = [];
+    const t = makeAgent({ env: p.env, chat: (prov, req, o) => (sent.push(JSON.stringify(req.messages)), r.fn(prov, req, o)), temp: 27.2 });
+    await t.agent.handle(owner(ASK));
+    r.who.length = 0;
+    sent.length = 0;
+    await t.agent.handle(owner(PUBLIC, 'UI-2'));
+    expect(r.who).toEqual(['mock']);
+    expect(sent[0]).not.toContain('áo khoác'); // the earlier, private turn stays home
+    expect(t.results[1]).not.toHaveProperty('localAi');
+  });
+
+  it('brief 0043 AI split, the PC off (pc_state): the cloud as before, the PC not even probed', async () => {
+    const p = await thePc();
+    const r = recorder();
+    const t = makeAgent({ env: p.env, chat: r.fn, temp: 27.2 });
+    t.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C' });
+    expect(r.who).toEqual(['mock', 'mock']);
+    expect(p.hits.models).toBe(0);
+    // private PC data is never asked of the cloud: the PC is off, so nothing is sent at all
+    expect((await t.agent.handle(owner('hôm nay tôi làm gì', 'UI-2'))).answer).toContain('Nhật ký máy tính đang tắt');
+    expect((await t.agent.handle(owner('máy đang mở những app nào', 'UI-3'))).answer).toBe('Máy tính đang tắt hoặc chưa chạy VEGAS.');
+    expect(r.who).toEqual(['mock', 'mock']);
   });
 
   it('the PC is probed at most once a minute', async () => {

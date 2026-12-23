@@ -44,6 +44,7 @@ import type { ZodType } from 'zod';
 import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, screenMessages, screenPlain } from './pc';
 import { TTS_MAX_CHARS } from './tts';
 import { PcWatch } from './pcwatch';
+import { isPublicQuestion } from './ai-split';
 import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
@@ -429,6 +430,15 @@ export class Agent {
     });
   }
 
+  /**
+   * M15 with the owner's AI split (brief 0043): the PC's AI is ready when pc-agent says the PC is on (`pc_state`, no wait)
+   * and its `/models` answered (one short probe, kept 60 s). The PC off costs nothing: no probe at all.
+   */
+  private async localReady(): Promise<boolean> {
+    if (!this.pc || !this.pcInfo?.online) return false;
+    return this.pc.up();
+  }
+
   /** For the admin page: what pc-agent last said about itself, or null. */
   pcStatus(): { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null {
     return this.pcInfo;
@@ -687,9 +697,12 @@ export class Agent {
     const calls: ToolCall[] = [];
     let llmCalls = 0;
     const overBudget = () => store.spentUsd(dayOf(this.now())) >= config.budgetUsdDay;
+    // brief 0043, the owner's AI split: a public question (the news, general knowledge, none of the owner's data) goes to the
+    // cloud, with neither memory nor the conversation; everything else prefers the PC's AI while it is on
+    const publicTask = !cmd.external?.length && !this.deps.memory?.touchesPrivate(cmd.text) && isPublicQuestion(cmd.text, registry);
     // memory and conversation only for the owner's own commands; normal items only, at most 5 (T6); names hidden by withAliases
-    const memo = run.trusted ? (this.deps.memory?.relevant(cmd.text) ?? []) : [];
-    const history = run.trusted ? this.convo.turns.flatMap((t): ChatMessage[] => [{ role: 'user', content: t.user }, { role: 'assistant', content: t.answer }]) : [];
+    const memo = run.trusted && !publicTask ? (this.deps.memory?.relevant(cmd.text) ?? []) : [];
+    const history = run.trusted && !publicTask ? this.convo.turns.flatMap((t): ChatMessage[] => [{ role: 'user', content: t.user }, { role: 'assistant', content: t.answer }]) : [];
     // M26: the simulated mood and the owner's tone in this command (read here, never stored)
     const moodLine = this.deps.mood?.prompt(cmd.text) ?? null;
     const messages: ChatMessage[] = [
@@ -717,12 +730,13 @@ export class Agent {
     const doneTexts = run.done;
     let taskUsd = 0;
     const memoSentTo = new Set<string>();
-    void this.pc?.up(); // M15: probe the PC now, while the cloud picks the tools
+    void this.localReady(); // M15: probe the PC now (not at all while pc_state says it is off)
     for (let turn = 0; turn < MAX_TURNS; turn++) {
       const task = turn === 0 ? 'router' : 'chat';
       const cloud = config.tasks[task] ?? config.tasks.router;
-      // M15 (L3): the PC model writes the answers while the PC is on, and does all the work the cloud cannot
-      const local = (task === 'chat' || !cloud || overBudget() || this.now() < this.cloudDownUntil) && !!(await this.pc?.up());
+      // brief 0043: the PC's AI routes and writes everything while it is on, but a public question goes to the cloud; the
+      // PC's AI still does the public work the cloud cannot (none set, budget spent, no internet)
+      const local = (!publicTask || !cloud || overBudget() || this.now() < this.cloudDownUntil) && (await this.localReady());
       if (!local && !cloud) return { answer: lastTexts.join(' · ') || L(run.lang, 'Hiện mình chỉ hiểu lệnh thiết bị (chưa cài AI). Nói "trợ giúp" để xem mình làm được gì.', 'I only understand device commands right now (no AI configured). Say "help" to see what I can do.'), path: 'no_llm', calls, llmCalls };
       const provider = config.providers[local ? config.localAi! : cloud!]!;
       // M25: a multi-step task has its own ceiling, inside the daily budget
@@ -759,7 +773,7 @@ export class Agent {
         chips.at(-1)!.state = 'wait';
         this.think(run, chips);
         // M15 (L6): the PC went off (today's behaviour from here), or no internet while the PC is on: this turn again
-        if (local || (offline && (await this.pc?.up()))) {
+        if (local || (offline && (await this.localReady()))) {
           if (local) this.pc!.down();
           else this.cloudDownUntil = this.now() + CLOUD_DOWN_MS;
           turn--;
@@ -1129,7 +1143,7 @@ export class Agent {
     const { config, store } = this.deps;
     const plain = screenPlain(s, run.lang);
     if (!s.text.trim()) return plain;
-    const local = !!(await this.pc?.up());
+    const local = await this.localReady();
     // the screen holds messages and mail: to the cloud only when the owner turned it on
     const name = local ? config.localAi : config.pcScreenCloud && store.spentUsd(dayOf(this.now())) < config.budgetUsdDay ? config.tasks.chat : null;
     if (!name) return plain;

@@ -422,6 +422,26 @@ lén được đường truyền.
 - Model nhỏ dễ gọi nhầm tool hơn. Các lớp chặn cũ không đổi: lệnh vật lý chỉ chạy với lệnh trực tiếp của chủ, thiết bị rủi ro cao vẫn
   phải Confirm, nội dung ngoài vẫn không gọi được tool vật lý.
 
+### Dữ liệu nào đi đâu (chia việc giữa các AI, brief 0043 §5)
+
+Luật của chủ: việc công khai cho AI trên cloud, mọi việc khác ưu tiên AI trên PC. "PC sẵn sàng" = `pc_state` nói online (không chờ
+gì) **và** `/v1/models` của Ollama trả lời (một lần thử 1,5 s, nhớ 60 s). PC tắt thì không thử gì, câu trả lời không chậm thêm.
+
+| Dữ liệu, việc | PC sẵn sàng | PC tắt | Kiểm chứng |
+|---|---|---|---|
+| Câu hỏi công khai: tin tức, kiến thức chung, tra cứu, dịch (`isPublicQuestion`: không nhắc tới chủ, nhà, thiết bị, lịch, nhật ký, máy tính) | Cloud, **không** kèm mục nhớ hay lịch sử hội thoại | Cloud, như trên | `ai-split.test.ts`, `local-ai.test.ts` |
+| `web_search`, `research` | Cloud (Tavily rồi model nghiên cứu), như trước | Cloud | `research.test.ts` |
+| Trò chuyện thường ngày, điều khiển nhà, câu hỏi về nhà | PC: chọn tool và viết câu trả lời; cloud không được hỏi | Cloud như trước (câu lệnh, lịch sử ngắn, kết quả tool, mục nhớ *thường*) | `local-ai.test.ts` |
+| Mục nhớ riêng tư (🔒), câu chạm từ riêng tư | Không AI nào (như M9) | Không AI nào | `memory.test.ts` |
+| Dữ liệu PC `pcPrivate` (`apps`, `window`, `screen`, `space`) | Câu bộ não tự dựng; tóm tắt màn hình chỉ bởi model PC | PC tắt thì không có dữ liệu: "Máy tính đang tắt…". Tóm tắt màn hình lên cloud chỉ khi chủ bật `PC_SCREEN_CLOUD` | `pc-query.test.ts`, `local-ai.test.ts` |
+| Nhật ký máy tính, "hôm nay tôi làm gì" | Câu bộ não tự dựng, không AI nào | Câu bộ não tự dựng từ SQLite (nhật ký chỉ có khi PC đã bật), không AI nào | `pc-v25.test.ts` |
+| Lịch, mail, nhắc việc | PC | Cloud như trước | `local-ai.test.ts` |
+| Ngân sách hết hoặc mất internet | PC làm cả việc công khai | Chỉ lệnh cục bộ, như trước | `local-ai.test.ts` |
+
+**Giới hạn đã biết:** `isPublicQuestion` đoán theo từ: câu riêng tư không có từ nào chỉ chủ ("thủ đô của Úc là gì" thật ra là đố
+nhau) vẫn ra cloud, nhưng không kèm mục nhớ hay lịch sử. Câu công khai bị đoán nhầm là riêng chỉ đi PC (hoặc cloud khi PC tắt).
+Khi PC tắt, mọi câu thường ngày lên cloud như trước M15: muốn khác thì để `LLM_ROUTER=none` (chỉ PC, PC tắt thì chỉ lệnh cục bộ).
+
 ## 10e. Trang quản trị (brief 0034)
 
 | Quy tắc | Cách làm | Kiểm chứng |
