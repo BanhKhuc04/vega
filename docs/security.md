@@ -362,7 +362,7 @@ nội dung ngoài như mail hay trang web (§7):
 |---|---|---|
 | Đóng app luôn chờ chủ | `pc_close` thuộc `WRITE`: luôn hiện thẻ Confirm, kể cả khi lệnh hiểu cục bộ; chỉ lệnh trực tiếp của chủ (`PHYSICAL`), không bao giờ từ Telegram (`REMOTE_DENY`, kể cả bấm thẻ từ xa). Tên theo `START_NAME` (không phải đường dẫn hay lệnh), không gửi tên dưới 3 ký tự. Câu trả lời từ từ cố định của pc-agent, không phải chữ từ PC | `brain/tests/pc-v24.test.ts` |
 | Thư mục nặng là chuyện riêng | `space` thuộc `pcPrivate` như `apps`, `window`, `screen` (§10c‴): `(riêng tư)` trong SQLite và log, `command_result` không retained, không caption `idle`, chỉ Piper đọc, không hỏi từ Telegram, qua vòng AI thì câu của bộ não kết thúc lượt | `pc-v24.test.ts` |
-| PC tắt thì không gửi gì | Không có `pc_state`, hoặc `online: false`: bộ não trả lời ngay, không gửi lệnh, không hiện thẻ Confirm (không có thẻ nào chờ được xác nhận sau khi PC bật lại) | `pc-v24.test.ts` |
+| PC tắt thì không gửi gì | `pc_state` có `online: false` (chưa từng có `pc_state` = pc-agent cũ hơn v24: vẫn gửi và chờ như v23): bộ não trả lời ngay, không gửi lệnh, không hiện thẻ Confirm (không có thẻ nào chờ được xác nhận sau khi PC bật lại) | `pc-v24.test.ts` |
 | Ai được nói gì | Chỉ `agent` ghi `pc_state`, `pc_close/result`, `pc_volume/result`; chỉ `brain` ghi `pc_close`, `pc_volume` và đọc trạng thái, câu trả lời của PC (ACL). Payload `.strict()`, retained hay `id` không ai chờ thì bỏ | `mqtt-acl.test.ts`, `system.test.ts`, `pc-v24.test.ts` |
 | Phiên bản không lộ gì | `/api/system` (sau token Console) chỉ thêm commit của Pi, số contract và `pc_state` của PC (host, phiên bản agent). `VEGA_COMMIT` chỉ nhận chuỗi hex | `api.test.ts` |
 
@@ -424,8 +424,8 @@ lén được đường truyền.
 
 ### Dữ liệu nào đi đâu (chia việc giữa các AI, brief 0043 §5)
 
-Luật của chủ: việc công khai cho AI trên cloud, mọi việc khác ưu tiên AI trên PC. "PC sẵn sàng" = `pc_state` nói online (không chờ
-gì) **và** `/v1/models` của Ollama trả lời (một lần thử 1,5 s, nhớ 60 s). PC tắt thì không thử gì, câu trả lời không chậm thêm.
+Luật của chủ: việc công khai cho AI trên cloud, mọi việc khác ưu tiên AI trên PC. "PC sẵn sàng" = `pc_state` không nói tắt (không chờ
+gì) **và** `/v1/models` của Ollama trả lời (một lần thử 1,5 s, nhớ 60 s). `pc_state` `online: false` thì không thử gì, câu trả lời không chậm thêm.
 
 | Dữ liệu, việc | PC sẵn sàng | PC tắt | Kiểm chứng |
 |---|---|---|---|

@@ -83,6 +83,19 @@ describe('brief 0041 · pc_state: the PC off is said at once', () => {
     expect((await h.agent.handle(owner('kiểm tra ổ cứng'))).answer).toBe('Ổ C còn 100 GB trống trên 200 GB.');
   });
 
+  it('B2: a pc-agent older than v24 (no pc_state ever) is not off: asked and awaited as in v23; only online:false is off', async () => {
+    const h = makeAgent({ env: { LLM_ROUTER: 'none' }, noPcState: true });
+    h.pcq.reply = () => ({ ok: true, disks: [{ drive: 'C:', type: 'fixed', totalGb: 100, freeGb: 40 }] });
+    expect((await h.agent.handle(owner('kiểm tra ổ cứng'))).answer).not.toBe('Máy tính đang tắt hoặc chưa chạy VEGAS.');
+    expect(h.queries).toEqual(['disks']);
+    await h.agent.handle(owner('khoá máy tính'));
+    await h.agent.handle(owner('có'));
+    expect(h.power).toEqual(['lock']);
+    h.agent.pcStateMsg(state(false));
+    expect((await h.agent.handle(owner('kiểm tra ổ cứng'))).answer).toBe('Máy tính đang tắt hoặc chưa chạy VEGAS.');
+    expect(h.queries).toEqual(['disks']);
+  });
+
   it('pcStatus for the admin page: online with version and host; off live = now; off retained after a restart = not known', () => {
     const now = Date.UTC(2026, 11, 23, 2);
     const h = makeAgent({ deps: { now: () => now } });

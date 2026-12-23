@@ -431,11 +431,12 @@ export class Agent {
   }
 
   /**
-   * M15 with the owner's AI split (brief 0043): the PC's AI is ready when pc-agent says the PC is on (`pc_state`, no wait)
-   * and its `/models` answered (one short probe, kept 60 s). The PC off costs nothing: no probe at all.
+   * M15 with the owner's AI split (brief 0043): the PC's AI is ready when its `/models` answered (one short probe, kept
+   * 60 s), unless pc-agent says the PC is off (`pc_state` `online: false`): then no probe at all. A pc-agent older than v24
+   * never says (B2): probed as in M15.
    */
   private async localReady(): Promise<boolean> {
-    if (!this.pc || !this.pcInfo?.online) return false;
+    if (!this.pc || this.pcInfo?.online === false) return false;
     return this.pc.up();
   }
 
@@ -446,7 +447,8 @@ export class Agent {
 
   /** The PC is off or pc-agent is not running (v24): said at once instead of waiting for an answer that cannot come. */
   private pcOff(run: Run): ToolResult | null {
-    if (this.pcInfo?.online) return null;
+    // only `online: false` is off: a pc-agent older than v24 never sends pc_state, and is asked and awaited as before (B2)
+    if (this.pcInfo?.online !== false) return null;
     this.log('[pc] pc-agent is offline (pc_state)');
     return { ok: false, text: L(run.lang, 'Máy tính đang tắt hoặc chưa chạy VEGAS.', 'The PC is off, or VEGAS is not running on it.') };
   }

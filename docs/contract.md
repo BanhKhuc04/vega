@@ -49,7 +49,7 @@ disagree, the code wins and this page is a bug.
   program by the name of its Start Menu shortcut. Additive.
 - Revision **24** (brief 0041) = `vega/system/pc_state` (pc-agent → brain, retained, its Last Will says offline), `pc_query`
   `what: space` (the heaviest folders of the fullest drive), `vega/system/pc_close` and `vega/system/pc_volume` (brain →
-  pc-agent) with their `/result` topics, those four not retained. Additive, but a v24 brain takes a PC with no `pc_state` as off.
+  pc-agent) with their `/result` topics, those four not retained. Additive: only `online: false` is off; a pc-agent older than v24 (no `pc_state` ever) is asked and awaited as in v23.
 - Revision **25** (brief 0043) = `vega/system/pc_summary` (brain → screens, retained): the PC in a few words for the mini
   screen, never a window title or an app name. Additive; nothing changes for pc-agent.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.

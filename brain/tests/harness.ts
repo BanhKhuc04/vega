@@ -59,7 +59,7 @@ export function recordingBus() {
   return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries, closed, volumes, summaries };
 }
 
-export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps> } = {}) {
+export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps>; noPcState?: boolean } = {}) {
   const rec = recordingBus();
   const registry = simRegistry({ ...(opts.temp !== undefined && { temp: opts.temp }) });
   const config = { ...loadConfig({ LLM_ROUTER: 'mock', ...opts.env }), ...opts.config };
@@ -99,8 +99,8 @@ export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; c
     const r = pcw.volume(set);
     if (r) queueMicrotask(() => agent.pcVolumeResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id, ...r })));
   };
-  // pc-agent runs (v24 pc_state), unless a test says it went off
-  agent.pcStateMsg(JSON.stringify({ v: 1, online: true, ts: new Date().toISOString(), agent: 'test', contract: 24, host: 'TEST-PC' }), true);
+  // pc-agent runs (v24 pc_state), unless a test says it went off, or is older than v24 (`noPcState`)
+  if (!opts.noPcState) agent.pcStateMsg(JSON.stringify({ v: 1, online: true, ts: new Date().toISOString(), agent: 'test', contract: 24, host: 'TEST-PC' }), true);
   return { agent, registry, config, llm, store, pc, pcq, pcw, ...rec };
 }
 

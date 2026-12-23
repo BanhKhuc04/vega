@@ -50,8 +50,8 @@ khác (trò chuyện, nhà, máy tính, trí nhớ, lịch, nhật ký) ưu tiê
 | # | Quyết định |
 |---|---|
 | S1 | `isPublicQuestion` (`brain/src/ai-split.ts`): câu có từ của câu hỏi chung ("là gì", "tin tức", "giải thích", "what is", "who was"…) và không có từ nào chỉ chủ, nhà, thiết bị, phòng, lịch, nhật ký, máy tính, trí nhớ. Đoán nhầm về phía riêng tư: câu nghi ngờ thì ở nhà. Có nội dung ngoài, hay chạm từ riêng tư của M9, thì không công khai |
-| S2 | PC sẵn sàng (`pc_state` online + `/v1/models` trả lời, nhớ 60 s): model PC chọn tool và viết mọi câu không công khai; cloud không được hỏi. Câu công khai cho cloud, không kèm mục nhớ hay lịch sử hội thoại. Trước đây cloud luôn chọn tool và PC chỉ viết câu trả lời |
-| S3 | PC tắt (`pc_state` offline hay không có): không thử Ollama, không chậm. Câu thường ngày lên cloud như trước M15: câu lệnh, lịch sử ngắn, kết quả tool, mục nhớ thường. **Không bao giờ** lên cloud: mục nhớ riêng tư, dữ liệu `pcPrivate` (PC tắt thì không có, "Máy tính đang tắt…"), nhật ký (câu tự dựng), tóm tắt màn hình (trừ khi chủ bật `PC_SCREEN_CLOUD`) |
+| S2 | PC sẵn sàng (`pc_state` không nói tắt + `/v1/models` trả lời, nhớ 60 s): model PC chọn tool và viết mọi câu không công khai; cloud không được hỏi. Câu công khai cho cloud, không kèm mục nhớ hay lịch sử hội thoại. Trước đây cloud luôn chọn tool và PC chỉ viết câu trả lời |
+| S3 | PC tắt (`pc_state` `online: false`): không thử Ollama, không chậm. Chưa từng có `pc_state` (pc-agent cũ hơn v24): thử `/v1/models` như M15. Câu thường ngày lên cloud như trước M15: câu lệnh, lịch sử ngắn, kết quả tool, mục nhớ thường. **Không bao giờ** lên cloud: mục nhớ riêng tư, dữ liệu `pcPrivate` (PC tắt thì không có, "Máy tính đang tắt…"), nhật ký (câu tự dựng), tóm tắt màn hình (trừ khi chủ bật `PC_SCREEN_CLOUD`) |
 | S4 | Model PC lỗi giữa chừng: lượt đó chạy lại trên cloud, PC coi như tắt tới lần thử sau (như M15). Hết ngân sách hay mất internet: PC làm cả việc công khai |
 
 Kiểm thử bằng Ollama giả (`brain/tests/fakeollama.ts`), không cài gì lên PC. Bảng "dữ liệu nào đi đâu": `docs/security.md` §10d.
