@@ -43,6 +43,7 @@ import type { MediaKey, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenR
 import type { ZodType } from 'zod';
 import { PC_SILENT, pcQueryText, pcQueryWhy, screenMessages, screenPlain } from './pc';
 import { TTS_MAX_CHARS } from './tts';
+import { PcWatch } from './pcwatch';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
 import type { ToolCall, ToolName } from './tools';
 
@@ -332,12 +333,21 @@ export class Agent {
   /** pc-agent's own word on `pc_state` (v24), null until it ever spoke. `at`: when it came online, or went off (null: not known). */
   private pcInfo: { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null = null;
   private pcSeq = 0;
+  /** Brief 0043: what the brain watches on the PC by itself, and `pc_summary`. */
+  readonly pcWatch: PcWatch;
   /** The conversation so far (T7): turns for the AI, and the devices and room just talked about, for "nó", "phòng đó". */
   private convo: { turns: { user: string; answer: string }[]; devices: string[]; room: string | null; at: number; suggested: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
   constructor(private readonly deps: AgentDeps) {
     this.chat = withAliases(deps.chat ?? httpChat, () => deps.memory?.aliases() ?? null);
     this.log = deps.log ?? (() => {});
     this.now = deps.now ?? Date.now;
+    this.pcWatch = new PcWatch({
+      publish: (s) => deps.bus.pcSummary(s),
+      state: () => this.pcInfo,
+      focusing: () => deps.assistant?.focusing ?? false,
+      log: this.log,
+      now: this.now,
+    });
     this.limiter = new RateLimiter(() => deps.config.ratePerMin);
     this.lists = new Lists(deps.store, this.now);
     this.fx = deps.fx ?? new Fx(fetch, this.now);
@@ -372,6 +382,7 @@ export class Agent {
     const before = this.pcInfo;
     // off while the brain was not listening: when is not known
     this.pcInfo = s.online ? { online: true, agent: s.agent, contract: s.contract, host: s.host, at: Date.parse(s.ts) } : { ...before, online: false, at: retained ? (before && !before.online ? before.at : null) : this.now() };
+    this.pcWatch.refresh();
   }
 
   /** For the admin page: what pc-agent last said about itself, or null. */
@@ -405,8 +416,8 @@ export class Agent {
   }
 
   /** Sends one message to pc-agent with a fresh id and waits up to `ms` for the answer with that id: null when none comes. */
-  private pcAwait<T>(waits: Map<string, (r: T) => void>, ms: number, run: Run, send: (id: string) => void): Promise<T | null> {
-    const id = `${run.cmdId.replace(/[^\w.-]/g, '_').slice(0, 50)}.${++this.pcSeq}`;
+  private pcAwait<T>(waits: Map<string, (r: T) => void>, ms: number, tag: string, send: (id: string) => void): Promise<T | null> {
+    const id = `${tag.replace(/[^\w.-]/g, '_').slice(0, 50)}.${++this.pcSeq}`;
     return new Promise((resolve) => {
       const end = (r: T | null) => (clearTimeout(timer), waits.delete(id), resolve(r));
       const timer = setTimeout(() => end(null), ms);
@@ -420,7 +431,7 @@ export class Agent {
     const off = this.pcOff(run);
     if (off) return off;
     const ms = 'start' in what ? PC_QUERY_MS : PC_REPLY_MS; // finding a program among the Start Menu shortcuts takes longer
-    const r = await this.pcAwait(this.pcWaits, ms, run, (id) => this.deps.bus.pcOpen(what, id));
+    const r = await this.pcAwait(this.pcWaits, ms, run.cmdId, (id) => this.deps.bus.pcOpen(what, id));
     if (!r) {
       this.log(`[open] no answer from pc-agent in ${ms / 1000} s`);
       return { ok: true, text: L(run.lang, ...PC_NO_ANSWER) };
@@ -975,7 +986,7 @@ export class Agent {
         // pc-agent may take a prefix of 3 or more as one program, as for `start`
         if ([...app].length < START_MIN) return { ok: false, text: L(run.lang, ...START_SHORT) };
         if (!run.confirmed) return hold(c);
-        const r = await this.pcAwait(this.closeWaits, PC_QUERY_MS, run, (id) => this.deps.bus.pcClose(app, id));
+        const r = await this.pcAwait(this.closeWaits, PC_QUERY_MS, run.cmdId, (id) => this.deps.bus.pcClose(app, id));
         if (!r) {
           this.log(`[pc] no answer to pc_close from pc-agent`);
           return { ok: true, text: L(run.lang, ...PC_NO_ANSWER) };
@@ -1000,7 +1011,7 @@ export class Agent {
     const off = this.pcOff(run);
     if (off) return off;
     const { what } = c.args;
-    const r = await this.pcAwait(this.queryWaits, what === 'screen' ? PC_SCREEN_MS : what === 'space' ? PC_SPACE_MS : PC_QUERY_MS, run, (id) => this.deps.bus.pcQuery(what, id));
+    const r = await this.pcAwait(this.queryWaits, what === 'screen' ? PC_SCREEN_MS : what === 'space' ? PC_SPACE_MS : PC_QUERY_MS, run.cmdId, (id) => this.deps.bus.pcQuery(what, id));
     if (!r) {
       this.log(`[pc] no answer to ${what} from pc-agent`);
       return { ok: false, text: PC_SILENT(run.lang) };
@@ -1017,7 +1028,7 @@ export class Agent {
   private async pcVolume(c: Extract<ToolCall, { name: 'pc_volume' }>, run: Run): Promise<ToolResult> {
     const off = this.pcOff(run);
     if (off) return off;
-    const r = await this.pcAwait(this.volumeWaits, PC_REPLY_MS, run, (id) => this.deps.bus.pcVolume(c.args, id));
+    const r = await this.pcAwait(this.volumeWaits, PC_REPLY_MS, run.cmdId, (id) => this.deps.bus.pcVolume(c.args, id));
     if (!r) {
       this.log('[pc] no answer to pc_volume from pc-agent');
       return { ok: true, text: L(run.lang, ...PC_NO_ANSWER) };
@@ -1336,6 +1347,7 @@ export class Agent {
           return { ok: true, text: `Focus scene: ${minutes} min` };
         }
         run.screen = this.deps.assistant.startFocus(minutes);
+        this.pcWatch.refresh(); // the mini screen shows Focus at once
         return { ok: true, text: L(run.lang, `Bắt đầu tập trung ${minutes} phút. Thông báo sẽ chờ tới khi hết giờ.`, `Focus for ${minutes} min. Notifications wait until it ends.`) };
       }
     }

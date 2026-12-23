@@ -41,6 +41,8 @@ export const SYSTEM_PC_CLOSE_RESULT = 'vega/system/pc_close/result';
 /** v24, not retained: the PC's volume or mute, and pc-agent's answer. */
 export const SYSTEM_PC_VOLUME = 'vega/system/pc_volume';
 export const SYSTEM_PC_VOLUME_RESULT = 'vega/system/pc_volume/result';
+/** v25, retained, written by the brain only: the PC in a few words for the screens (no window title, no app name). */
+export const SYSTEM_PC_SUMMARY = 'vega/system/pc_summary';
 /**
  * Brief 0034 (v19): restart one container of a fixed list, from the brain to infra/pi/ops.sh (not retained: a replay must never
  * run); its answer (not retained); and whether ops.sh is running (retained, the broker clears it with ops.sh's Last Will).
@@ -64,6 +66,8 @@ export const DASHBOARD_SUBSCRIPTIONS = [
   SYSTEM_PI,
   SYSTEM_NET,
   SYSTEM_PRESENCE,
+  // v25: online, the fullest drive, Focus: for the mini screen
+  SYSTEM_PC_SUMMARY,
   UI_SCENE,
   // commands the voice agent heard (`via: "voice"`, v5): shown in the chat of every screen
   SYSTEM_COMMAND,

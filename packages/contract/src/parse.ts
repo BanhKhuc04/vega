@@ -2,9 +2,9 @@ import { availability, cameraState, coreState, deviceDiag, deviceEvent, deviceMe
 import type { AcMode, CoreStateMsg, DeviceEvent, DeviceKind, FanSpeed, Risk } from './device';
 import { parseScene } from './scene';
 import type { SceneMessage } from './scene';
-import { netStats, piStats, presenceState, systemCommand, systemEvent } from './system';
+import { netStats, pcSummary, piStats, presenceState, systemCommand, systemEvent } from './system';
 import type { MoodName, SourceRef } from './system';
-import { CAMERA_STATE, CORE_STATE, SYSTEM_COMMAND, SYSTEM_NET, SYSTEM_PI, SYSTEM_PRESENCE, UI_SCENE, isEventsTopic, parseDeviceTopic } from './topics';
+import { CAMERA_STATE, CORE_STATE, SYSTEM_COMMAND, SYSTEM_NET, SYSTEM_PC_SUMMARY, SYSTEM_PI, SYSTEM_PRESENCE, UI_SCENE, isEventsTopic, parseDeviceTopic } from './topics';
 
 /** One MQTT message, decoded and validated. */
 export type Update =
@@ -26,6 +26,7 @@ export type Update =
   | { type: 'presence'; home: boolean }
   | { type: 'pi'; cpuPct: number | null; tempC: number | null; memPct: number | null; uptimeS: number | null }
   | { type: 'net'; latencyMs: number }
+  | { type: 'pcSummary'; online: boolean; host: string | null; disk: { drive: string; freeGb: number; usedPct: number } | null; focus: boolean }
   | { type: 'scene'; scene: SceneMessage }
   | { type: 'sceneInvalid'; error: string };
 
@@ -89,6 +90,10 @@ export function parseMessage(topic: string, payload: string, now: number = Date.
     if (topic === SYSTEM_PRESENCE) {
       const r = presenceState.safeParse(json(payload));
       return r.success ? { type: 'presence', home: r.data.state === 'home' } : null;
+    }
+    if (topic === SYSTEM_PC_SUMMARY) {
+      const r = pcSummary.safeParse(json(payload));
+      return r.success ? { type: 'pcSummary', online: r.data.online, host: r.data.host ?? null, disk: r.data.disk ?? null, focus: r.data.focus === true } : null;
     }
     if (topic === SYSTEM_NET) {
       const r = netStats.safeParse(json(payload));

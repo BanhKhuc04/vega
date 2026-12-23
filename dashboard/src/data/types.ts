@@ -46,6 +46,8 @@ export interface Snapshot {
   co2Series: { room: string; values: number[]; thresholdPpm: number; maxPpm: number } | null;
   pi: { cpuPct: number | null; tempC: number | null; memPct: number | null; uptimeS: number | null } | null;
   net: { latencyMs: number } | null;
+  /** v25 `pc_summary`: the PC in a few words (the mini screen); null until the brain said it. */
+  pc: { online: boolean; host: string | null; disk: { drive: string; freeGb: number; usedPct: number } | null; focus: boolean } | null;
   core: CoreState;
   /** The voice agent's microphone (M5.2); null = no agent has reported. */
   mic: 'on' | 'off' | 'missing' | null;

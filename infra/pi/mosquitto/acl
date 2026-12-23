@@ -22,6 +22,8 @@ topic read vega/system/events/+
 topic read vega/system/pi
 topic read vega/system/net
 topic read vega/system/presence
+# v25 (brief 0043): the PC in a few words for the mini screen; no window title or app name in it. Only the brain writes it
+topic read vega/system/pc_summary
 topic read vega/ui/scene
 topic read vega/system/command
 topic write vega/system/command

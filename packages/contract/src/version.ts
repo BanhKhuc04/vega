@@ -19,8 +19,9 @@
  * not enrol is kept, not dropped (finding 43); v23 = `system/pc_query` and `system/pc_query/result` (disks, apps, the
  * window in front, its text read on the PC, load) and `pc_open.start`: any installed program by its Start Menu name; v24 =
  * `system/pc_state` (retained, pc-agent's version and Last Will), `pc_query` `space` (heaviest folders), `system/pc_close` and
- * `system/pc_volume` with their `/result` topics (brief 0041).
+ * `system/pc_volume` with their `/result` topics (brief 0041); v25 = `system/pc_summary` (retained, the brain's short word on
+ * the PC for the screens, brief 0043).
  */
-export const CONTRACT_VERSION = 24;
+export const CONTRACT_VERSION = 25;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

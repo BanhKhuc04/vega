@@ -303,6 +303,22 @@ export const PC_VOLUME_ERRORS = ['failed', 'stale', 'invalid'] as const;
 export type PcVolumeError = (typeof PC_VOLUME_ERRORS)[number];
 export const pcVolumeResult = z.object({ v, ts, id: resultId, ok: z.boolean(), error: z.enum(PC_VOLUME_ERRORS).optional() }).strict();
 export type PcVolumeResult = z.infer<typeof pcVolumeResult>;
+/**
+ * `vega/system/pc_summary` (v25, retained, the brain alone writes it): the PC in a few words for the screens (the mini
+ * screen): online, its host, the fullest fixed drive, whether Focus is on. Never a window title or an app name: a retained
+ * message stays on the broker's disk and reaches every screen that connects later.
+ */
+export const pcSummary = z
+  .object({
+    v,
+    ts,
+    online: z.boolean(),
+    host: z.string().min(1).max(40).optional(),
+    disk: z.object({ drive: z.string().regex(/^[A-Z]:$/), freeGb: num.min(0), usedPct: pct }).strict().optional(),
+    focus: z.boolean().optional(),
+  })
+  .strict();
+export type PcSummary = z.infer<typeof pcSummary>;
 
 /**
  * Brief 0034 O1–O3 (v19). `vega/system/ops`: the brain asks infra/pi/ops.sh to restart one container, only after the owner

@@ -287,6 +287,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     ear.republish(); // before the presence: a stale retained switch from an earlier run must not stay
     presence.republish(); // a reconnected broker may have lost the retained state
     mood.republish();
+    agent.pcWatch.republish(); // v25 pc_summary
     presence.check();
     // each on its own: one that cannot write (a full disk) must not stop the others, watering above all
     autoTimer ??= setInterval(() => {
@@ -299,6 +300,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       survive('weekly', () => weekly.tick());
       survive('lessons', () => lessons.tick());
       survive('mood', () => mood.tick());
+      survive('pc', () => agent.pcWatch.tick()); // brief 0043: pc_summary, the disks, Focus, the day's journal
       // M27: what the Pi's detector saw (only while the camera runs, unless SIGHT_EVERY_S is set on vega-vision)
       survive('sightings', () => vision.camera.seen?.().then((rows) => store.sawObjects(rows, 'camera'), () => {}));
     }, 30_000);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DASHBOARD_SUBSCRIPTIONS, SYSTEM_PC_SUMMARY, pcSummary } from '../src';
 import { CONTRACT_VERSION, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_STATE, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, pcClose, pcCloseResult, pcState, pcVolume, pcVolumeResult, SYSTEM_PRESENCE, backupState, earMode, pcOpen, pcOpenResult, pcPower, pcQuery, pcQueryResult, soundEvent, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
 
 const ok = (schema: { safeParse: (x: unknown) => { success: boolean } }, v: unknown) => schema.safeParse(v).success;
@@ -115,8 +116,20 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(pcQuery, { v: 1, ts, id: 'a b', what: 'disks' })).toBe(false);
     expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what: 'disks', path: 'C:\\' })).toBe(false);
   });
+  it('v25: pc_summary, for the screens, never a title or an app name', () => {
+    expect(CONTRACT_VERSION).toBe(25);
+    const ts = '2026-12-23T10:00:00+07:00';
+    expect(ok(pcSummary, { v: 1, ts, online: true, host: 'DESKTOP-1', disk: { drive: 'C:', freeGb: 12.5, usedPct: 93 }, focus: true })).toBe(true);
+    expect(ok(pcSummary, { v: 1, ts, online: false })).toBe(true);
+    for (const bad of [{ title: 'Inbox' }, { app: 'chrome' }, { disk: { drive: 'C', freeGb: 1, usedPct: 1 } }, { disk: { drive: 'C:', freeGb: 1, usedPct: 101 } }, { host: '' }])
+      expect(ok(pcSummary, { v: 1, ts, online: true, ...bad }), JSON.stringify(bad)).toBe(false);
+    expect(DASHBOARD_SUBSCRIPTIONS).toContain(SYSTEM_PC_SUMMARY);
+    expect(parseMessage(SYSTEM_PC_SUMMARY, JSON.stringify({ v: 1, ts, online: true, disk: { drive: 'D:', freeGb: 3, usedPct: 97 } }))).toEqual({ type: 'pcSummary', online: true, host: null, disk: { drive: 'D:', freeGb: 3, usedPct: 97 }, focus: false });
+    expect(parseMessage(SYSTEM_PC_SUMMARY, '{"v":1,"online":true}')).toBeNull();
+  });
+
   it('v24: pc_state (retained, Last Will), space, pc_close, pc_volume', () => {
-    expect(CONTRACT_VERSION).toBe(24);
+    expect(CONTRACT_VERSION).toBeGreaterThanOrEqual(24);
     expect([SYSTEM_PC_STATE, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT]).toEqual(['vega/system/pc_state', 'vega/system/pc_close', 'vega/system/pc_close/result', 'vega/system/pc_volume', 'vega/system/pc_volume/result']);
     expect(ok(pcState, { v: 1, online: true, ts, agent: '0.24.0', contract: 24, host: 'DESKTOP-1' })).toBe(true);
     expect(ok(pcState, { v: 1, online: false })).toBe(true);

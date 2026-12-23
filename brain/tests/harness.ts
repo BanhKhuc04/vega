@@ -29,6 +29,7 @@ export function recordingBus() {
   const queries: string[] = [];
   const closed: string[] = [];
   const volumes: Record<string, unknown>[] = [];
+  const summaries: Record<string, unknown>[] = [];
   const bus: Bus = {
     scene(s) {
       const r = parseScene({ v: 1, ...s });
@@ -52,9 +53,10 @@ export function recordingBus() {
     pcQuery: (what) => queries.push(what),
     pcClose: (app) => closed.push(app),
     pcVolume: (set) => volumes.push(set),
+    pcSummary: (s) => summaries.push(s),
   };
   const thinks = () => scenes.filter((s): s is Extract<SceneMessage, { scene: 'think' }> => s.scene === 'think');
-  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries, closed, volumes };
+  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries, closed, volumes, summaries };
 }
 
 export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps> } = {}) {

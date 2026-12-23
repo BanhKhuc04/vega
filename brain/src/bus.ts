@@ -1,7 +1,7 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, acSet, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_OPEN, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_POWER, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, pcQuery, SYSTEM_PC_STATE, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, pcClose, pcVolume, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcOpen, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
-import type { AcMode, FanSpeed, MediaKey, MoodName, PcAction, PcApp, PcQueryWhat, SceneMessage, SourceRef } from '@vega/contract';
+import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, acSet, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_OPEN, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_POWER, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, pcQuery, SYSTEM_PC_STATE, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, SYSTEM_PC_SUMMARY, pcClose, pcSummary, pcVolume, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcOpen, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
+import type { AcMode, FanSpeed, MediaKey, MoodName, PcAction, PcApp, PcQueryWhat, PcSummary, SceneMessage, SourceRef } from '@vega/contract';
 
 /** A command to the air conditioner (brief 0032): part of its state, or learn the remote's protocol. */
 export type AcCmd = { power?: boolean; mode?: AcMode; target_c?: number; fan_speed?: FanSpeed } | { learn: 'protocol' };
@@ -45,6 +45,8 @@ export interface Bus {
   pcClose(app: string, id: string): void;
   /** The PC's volume 0–100, or mute on/off (v24): its answer on `pc_volume/result`. Not retained. */
   pcVolume(set: { level: number } | { mute: boolean }, id: string): void;
+  /** The PC in a few words for the screens (v25, retained): never a window title or an app name. */
+  pcSummary(s: Omit<PcSummary, 'v' | 'ts'>): void;
 }
 
 /** Topics the brain listens to. */
@@ -123,6 +125,9 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
     },
     pcVolume(set, id) {
       client.publish(SYSTEM_PC_VOLUME, JSON.stringify(pcVolume.parse({ v, ts: new Date(now()).toISOString(), id, ...set })));
+    },
+    pcSummary(s) {
+      client.publish(SYSTEM_PC_SUMMARY, JSON.stringify(pcSummary.parse({ v, ts: new Date(now()).toISOString(), ...s })), { retain: true });
     },
   };
 }

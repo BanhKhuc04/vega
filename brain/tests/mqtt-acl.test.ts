@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DASHBOARD_SUBSCRIPTIONS, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_STATE, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT } from '@vega/contract';
+import { DASHBOARD_SUBSCRIPTIONS, SYSTEM_PC_SUMMARY, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_STATE, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT } from '@vega/contract';
 
 /** Does MQTT filter `f` (with + and #) match topic `t`. */
 const matches = (f: string, t: string): boolean => {
@@ -77,6 +77,13 @@ describe('MQTT ACL: what the PC says stays between pc-agent and the brain (brief
       const readers = [...users.keys()].filter((u) => reads(u).some((f) => matches(f, topic)));
       expect(readers, topic).toEqual(['brain']);
     }
+  });
+
+  it('v25: only the brain writes pc_summary; the screens (ui) read it, pc-agent does not', () => {
+    const writers = [...users.keys()].filter((u) => users.get(u)!.some(([a, f]) => a !== 'read' && matches(f, SYSTEM_PC_SUMMARY)));
+    expect(writers).toEqual(['brain']);
+    expect(reads('ui')).toContain(SYSTEM_PC_SUMMARY);
+    expect(reads('agent').some((f) => matches(f, SYSTEM_PC_SUMMARY))).toBe(false);
   });
 
   it('the matcher used here', () => {
