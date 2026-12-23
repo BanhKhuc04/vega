@@ -160,7 +160,7 @@ export function routeStart(text: string, reg: Registry): ToolCall[] | null {
  * "đóng góp"), which an AI tells apart.
  */
 const CLOSE_VERB = /^(?:(?:vegas?\s+ơi|hey\s+vegas?|vegas?)[\s,]+)?(?:(đóng|tắt|close|quit)(?:\s+(?:ứng dụng|phần mềm|chương trình|app|the app))?)\s+(.+)$/iu;
-const NOT_CLOSE = ['tat ca', 'het', 'all', 'everything', 'che do', 'tap trung', 'focus', 'tieng', 'am', 'am thanh', 'man hinh', 'screen', 'tien', 'gop', 'hoc phi', 'phi', 'thue', 'vai', 'phim', 'goi', 'hang', 'thung'];
+const NOT_CLOSE = ['tat ca', 'het', 'all', 'everything', 'che do', 'tap trung', 'focus', 'tieng', 'am', 'am thanh', 'man hinh', 'screen', 'tien', 'gop', 'hoc phi', 'phi', 'thue', 'vai', 'phim', 'goi', 'hang', 'thung', 'tab', 'tai khoan'];
 export function routeClose(text: string, reg: Registry, anyName = true): ToolCall[] | null {
   const m = CLOSE_VERB.exec(text.normalize('NFC').trim().replace(/[.!]+$/, ''));
   if (!m) return null;
