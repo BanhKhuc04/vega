@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<title>VEGAS</title>
+<path d="M7 11 H17.5 L32 44 V55 Z" fill="#D6F2FF"/>
+<path d="M17.5 11 H25 L32 27 V44 Z" fill="#4FC3FF"/>
+<path d="M57 11 H46.5 L32 44 V55 Z" fill="#1554D6"/>
+<path d="M46.5 11 H39 L32 27 V44 Z" fill="#2B86FF"/>
+<path id="spark" d="M8 3 L9 6.2 L12.2 7.2 L9 8.2 L8 11.4 L7 8.2 L3.8 7.2 L7 6.2 Z" fill="#FFFFFF" opacity=".9"/>
+</svg>
