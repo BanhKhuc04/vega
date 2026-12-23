@@ -71,7 +71,8 @@ Cần ACL mới trên Pi cho user `agent`: `topic read vega/system/pc_query` và
 **Trạng thái agent (contract v24):** khi kết nối, agent trên Windows gửi `vega/system/pc_state` (retained)
 `{"v":1,"online":true,"ts","agent","contract":24,"host"}`; Last Will là `{"v":1,"online":false}` (retained), nên bộ não biết ngay
 khi agent bị tắt ngang hay mất mạng; dừng êm (Ctrl+C) thì agent tự gửi `online:false`. Agent trên Pi 3 không gửi gì ở đây.
-ACL: `topic write vega/system/pc_state`.
+ACL: `topic write vega/system/pc_state`. Thiếu dòng này, mosquitto từ chối kết nối có Last Will đó: agent thử lại không có Will
+(giọng nói và lệnh vẫn chạy, nhưng không có `pc_state` nên bộ não coi PC là tắt); thêm ACL trước khi khởi động lại agent.
 
 **Đóng app, âm lượng (contract v24, `control.py`):** `vega/system/pc_close` `{"v","ts","id","app"}` (tên như `start`, 2–60 ký tự)
 đóng **êm** mọi cửa sổ trên màn của app có tên khớp trọn (bỏ dấu, hoa thường) với tên `apps` trả về (FileDescription) hoặc tên exe:
