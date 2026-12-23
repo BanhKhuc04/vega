@@ -172,6 +172,22 @@ describe('brief 0041 · space, close, volume', () => {
     expect([h.volumes, h.closed]).toEqual([[], []]);
   });
 
+  it('B4: pc_volume is never from Telegram, by the local router or the AI (not even offered); in a routine that step alone fails', async () => {
+    const h = makeAgent({ env: { LLM_ROUTER: 'none' } });
+    for (const t of ['âm lượng 30', 'tắt tiếng'])
+      expect((await h.agent.handle({ ...owner(t), remote: true })).answer, t).toBe('Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.');
+    // work mode from Telegram (brief 0043: allowed): the volume step alone is refused, the rest runs
+    await h.agent.handle({ ...owner('làm việc thôi'), remote: true });
+    const r = await h.agent.handle({ ...owner('có'), remote: true });
+    expect(r.answer).toMatch(/Không được: âm lượng máy tính 30% \(Lệnh này chỉ làm được ở nhà/);
+    expect(h.opened).toEqual([{ app: 'vscode' }]);
+    const offered: string[] = [];
+    const ai = makeAgent({ chat: (p, req, o) => (offered.push(...(req.tools ?? []).map((t) => t.function.name)), script([{ name: 'pc_volume', args: { level: 80 } }])(p, req, o)) });
+    await ai.agent.handle({ ...owner('cho to tiếng nhạc lên chút được không'), remote: true });
+    expect(offered).not.toContain('pc_volume');
+    expect([h.volumes, ai.volumes]).toEqual([[], []]);
+  });
+
   it('the orders go out on their topics, not retained, in the contract shape', () => {
     const pubs: unknown[][] = [];
     const at = Date.UTC(2026, 11, 23, 2);

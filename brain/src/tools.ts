@@ -126,13 +126,14 @@ export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene
  * Refused from Telegram (brief 0033 G8): the door and fingerprints (no one far away sees who stands there), the camera
  * (looking into a home its owner is away from is looking at other people), the phone's position (no coordinate over Telegram).
  */
-export const REMOTE_DENY: ReadonlySet<ToolName> = new Set(['unlock_door', 'finger', 'look', 'locate', 'set_home', 'pc_close']);
+export const REMOTE_DENY: ReadonlySet<ToolName> = new Set(['unlock_door', 'finger', 'look', 'locate', 'set_home', 'pc_close', 'pc_volume']);
 /** Answers about the PC that say what the owner does or keeps (briefs 0040, 0041): the open apps, the window in front, the screen,
  * the heaviest folders. Never
  * kept (logged as HIDDEN, not retained) and never asked from Telegram (far away, the owner cannot see who sits at the PC). */
 export const pcPrivate = (c: ToolCall): boolean => c.name === 'pc_journal' || (c.name === 'pc_query' && (c.args.what === 'apps' || c.args.what === 'window' || c.args.what === 'screen' || c.args.what === 'space'));
-/** REMOTE_DENY, and the private answers about the PC. */
-export const remoteDenied = (c: ToolCall): boolean => REMOTE_DENY.has(c.name) || pcPrivate(c) || (c.name === 'routine' && c.args.steps.some((s) => s.name === 'pc_power' || remoteDenied(s)));
+/** REMOTE_DENY, and the private answers about the PC. A routine is refused whole for a pc or close step (brief 0043); any other step
+ * refused from Telegram (pc_volume) fails alone, as a broken step, and the rest runs. */
+export const remoteDenied = (c: ToolCall): boolean => REMOTE_DENY.has(c.name) || pcPrivate(c) || (c.name === 'routine' && c.args.steps.some((s) => s.name === 'pc_power' || s.name === 'pc_close'));
 /** Write actions outside the home (M14): on top of PHYSICAL, every call waits for the owner's Confirm. */
 export const WRITE: ReadonlySet<ToolName> = new Set(['calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'pc_close', 'routine']);
 
