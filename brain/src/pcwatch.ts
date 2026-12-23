@@ -122,10 +122,10 @@ export class PcWatch {
 
   private async checkDisks(): Promise<void> {
     this.asking = true;
+    this.diskAt = this.d.now(); // a try that gets no answer also waits 30 minutes
     try {
       const r = await this.d.ask('disks');
       if (!r?.ok || !r.disks) return;
-      this.diskAt = this.d.now();
       const fixed = r.disks.filter((x) => x.kind === 'fixed' && x.total_gb > 0).map((x) => ({ drive: x.drive, freeGb: Math.round(x.free_gb * 10) / 10, usedPct: Math.min(100, Math.max(0, Math.round(((x.total_gb - x.free_gb) / x.total_gb) * 100))) }));
       this.disk = fixed.sort((a, b) => b.usedPct - a.usedPct)[0] ?? null;
       this.refresh();

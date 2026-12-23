@@ -68,6 +68,15 @@ describe('the disks, watched (brief 0043 item 3)', () => {
     expect(h.summaries.at(-1)).toEqual({ online: false });
   });
 
+  it('no answer to disks waits 30 minutes too, not every tick', async () => {
+    const h = watched([]);
+    h.pcq.reply = () => null;
+    await h.agent.pcWatch.tick();
+    h.at(6000);
+    await h.agent.pcWatch.tick();
+    expect(h.queries).toEqual(['disks']);
+  });
+
   it('85 % says nothing at the default threshold', async () => {
     const h = watched([disk('C:', 100, 15)]);
     await h.agent.pcWatch.tick();
