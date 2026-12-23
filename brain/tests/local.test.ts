@@ -112,6 +112,11 @@ describe('open and play (brief 0031)', () => {
     ['bật nhạc lên', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
     ['play some music', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
     ['play Shape of You on YouTube', [{ name: 'play_music', args: { query: 'Shape of You' } }]],
+    // the place is never the song (it once searched YouTube for "trên máy tính"); no song named on the PC is Spotify there
+    ['Mở nhạc trên máy tính', [{ name: 'open', args: { app: 'spotify' } }]],
+    ['bật nhạc trên pc giúp mình', [{ name: 'open', args: { app: 'spotify' } }]],
+    ['play music on my computer', [{ name: 'open', args: { app: 'spotify' } }]],
+    ['phát bài Nơi này có anh trên máy tính', [{ name: 'play_music', args: { query: 'Nơi này có anh' } }]],
   ])('%s', (text, calls) => expect(route(text)).toEqual(calls));
 
   it('"mở" still switches devices and unlocks the door, the PC is never the calculator', () => {

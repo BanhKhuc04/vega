@@ -1,6 +1,6 @@
 {
-  "name": "VEGA",
-  "short_name": "VEGA",
+  "name": "VEGAS",
+  "short_name": "VEGAS",
   "description": "Personal assistant on the home Pi",
   "start_url": "/",
   "scope": "/",
