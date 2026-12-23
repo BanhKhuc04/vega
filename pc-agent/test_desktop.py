@@ -1,6 +1,6 @@
 import unittest
 
-from desktop import ACCENT, bubble_place, dashboard_url, orb, placement
+from desktop import ACCENT, dashboard_url, orb, placement
 
 
 class DashboardUrl(unittest.TestCase):
@@ -40,19 +40,6 @@ class Placement(unittest.TestCase):
         x, y, w, h = placement((0, 0, 1366, 728), 1.0)
         self.assertEqual((w, h), (983, 655))
         self.assertGreaterEqual(min(x, y), 0)
-
-
-class BubblePlace(unittest.TestCase):
-    def test_left_of_the_orb_bottoms_level(self):
-        x, y, w, h = bubble_place((2402, 1234, 132), (0, 0, 2560, 1392), 1.0)
-        self.assertEqual((w, h), (352, 480))
-        self.assertEqual(x + w, 2402 + 26 - 8)  # 8 px left of the orb's edge (the orb starts 20 % into its window)
-        self.assertEqual(y + h, 1234 + 105)  # level with the orb's bottom
-
-    def test_right_of_the_orb_near_the_left_edge_and_inside_the_screen(self):
-        x, y, w, h = bubble_place((10, 5, 198), (0, 0, 1920, 1040), 1.5)
-        self.assertEqual(x, 10 + 158 + 12)
-        self.assertEqual(y, 0)  # pushed down into the screen
 
 
 if __name__ == "__main__":

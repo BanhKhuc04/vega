@@ -173,6 +173,27 @@ class AgentTest(unittest.TestCase):
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
         self.assertEqual(r.spoken, ["Short"])
 
+    def test_a_typed_question_is_answered_shown_and_read_aloud(self):
+        r, shown = Rig(answer={"result": "Long answer", "speak": "Short"}), []
+        self.assertTrue(r.agent.type("  mấy giờ rồi  ", shown.append))
+        self.assertEqual((r.asked, r.speakers, r.sent), (["mấy giờ rồi"], [None], []))  # no hearing, no voice claim
+        self.assertEqual((shown, r.spoken), (["Short"], ["Short"]))
+        self.assertEqual(r.states, ["thinking", "speaking", "idle"])
+        self.assertEqual(r.agent.mode, "idle")  # no follow-up listening after a typed question
+
+    def test_a_typed_question_shows_the_problem_too(self):
+        r, shown = Rig(answer=None), []
+        r.agent.type("bật đèn", shown.append)
+        self.assertEqual(shown, [PROBLEM["no_answer"]])
+        self.assertEqual(r.spoken, [PROBLEM["no_answer"]])
+
+    def test_nothing_typed_or_busy_is_refused(self):
+        r = Rig()
+        self.assertFalse(r.agent.type("   "))
+        r.agent.mode = "busy"
+        self.assertFalse(r.agent.type("hello"))
+        self.assertEqual(r.asked, [])
+
 
 class ConfigTest(unittest.TestCase):
     def test_speaker_tag_only_when_enrolled(self):

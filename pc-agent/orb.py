@@ -1,9 +1,9 @@
 """The VEGAS orb floating over every app on this PC: always on top, bottom right until dragged elsewhere (the spot is
 kept), never takes the focus and is not in the taskbar or Alt+Tab. Only the orb takes clicks: anywhere else, even on
-its glow, the click goes to the app under it. A tap opens the chat bubble beside it, a right click the menu.
+its glow, the click goes to the app under it. A tap opens the ask box beside it (ask.py), a right click the menu.
 
-It shows the agent's state like the dashboard does: idle breathing, listening (brighter, ripples going out), thinking
-(arcs spinning), speaking (the core pulsing). Each state is a loop of frames drawn once, so showing it costs a copy.
+It is the dashboard's plasma ring with VEGAS inside: calm when idle, wilder and brighter while listening or speaking.
+Each state is a loop of frames drawn once, so showing it costs a copy.
 """
 
 import ctypes
@@ -15,81 +15,134 @@ import time
 
 import numpy as np
 
-from desktop import ACCENT, BG, HI, STORE
+from desktop import ACCENT, INK, STORE
 
 LOOP_S, FPS = 4.0, 16  # every motion below repeats exactly in one loop
 FRAMES = int(LOOP_S * FPS)
-SIDE = 132  # the window, in logical px; the orb itself is 60 % of it, the rest is room for its glow and ripples
-CORE = (232, 246, 255)
-VIOLET = (140, 150, 255)  # thinking's arcs: still VEGAS blue, leaning to violet so the state reads at a glance
+SIDE = 108  # the window, in logical px; the ring is 60 % of it (about 64 px), the rest is room for its glow and sparks
+WHITE = np.array((0.80, 0.92, 1.0), np.float32)  # the strands' hot core, white with the dashboard's blue in it
+ACCENT_F, INK_F = np.array(ACCENT, np.float32) / 255, np.array(INK, np.float32) / 255
+GLASS = np.array((4, 12, 30), np.float32) / 255  # the dark blue inside the ring
 POS_FILE = os.path.join(STORE, "orb.json")
+FONT = "segoeuisl.ttf"  # Segoe UI Semilight: thin like the dashboard's VEGAS, still readable at 10 px
 
-# per state: halo strength, core size and light, arc speed (x120 degrees a loop), breaths a loop, ripples, arc colour
+# per state: wobble (of the ring's radius), speed (waves per loop), light, halo, ring size, sparks' speed
 LOOKS = {
-    "idle": dict(halo=0.26, core=0.30, light=0.75, spin=1, breaths=1, ripples=0, arcs=ACCENT),
-    "listening": dict(halo=0.5, core=0.36, light=1.0, spin=2, breaths=2, ripples=2, arcs=HI),
-    "thinking": dict(halo=0.34, core=0.26, light=0.7, spin=4, breaths=4, ripples=0, arcs=VIOLET),
-    "speaking": dict(halo=0.44, core=0.36, light=0.95, spin=2, breaths=0, ripples=1, arcs=ACCENT),
+    "idle": dict(wobble=0.075, speed=1, light=0.9, halo=0.32, size=1.0, sparks=1),
+    "listening": dict(wobble=0.15, speed=3, light=1.15, halo=0.6, size=1.06, sparks=2),
+    "thinking": dict(wobble=0.1, speed=2, light=0.95, halo=0.42, size=1.0, sparks=2),
+    "speaking": dict(wobble=0.13, speed=3, light=1.1, halo=0.55, size=1.04, sparks=3),
 }
+HARMONICS = np.array((2, 3, 5, 7, 9, 12, 15, 19, 24, 30, 38, 47, 58))  # the low ones bend the ring, the high ones make it crackle
+STRANDS, SPARKS, N = 4, 7, 1024
+
+
+def _strands():
+    """Each strand's harmonics: amplitude, phase and how many times it travels round in a loop (an integer, so the
+    loop closes). Fixed, so the orb looks the same on every start."""
+    rng = np.random.default_rng(7)
+    amp = HARMONICS.astype(np.float32) ** -0.45
+    out = []
+    for _ in range(STRANDS):
+        a = amp * rng.uniform(0.6, 1.4, len(HARMONICS))
+        out.append((rng.uniform(-0.05, 0.05), a / a.sum(), rng.uniform(0, 2 * np.pi, len(HARMONICS)),
+                    rng.integers(1, 3, len(HARMONICS)) * rng.choice((-1, 1), len(HARMONICS))))
+    return out
+
+
+STRAND = _strands()
+SPARK = [(a, r, o) for a, r, o in zip(np.linspace(0, 2 * np.pi, SPARKS, endpoint=False) + 0.4, (0.95, 1.1, 1.0, 1.15, 1.05, 0.9, 1.2), np.linspace(0, 1, SPARKS, endpoint=False) * 0.83)]
+_text = {}
+
+
+def word(S):
+    """VEGAS in spaced thin letters, as a 0..1 mask `S` px square, with its glow; drawn once per size."""
+    if S not in _text:
+        from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+        try:
+            font = ImageFont.truetype(FONT, max(8, round(S * 0.095)))
+        except OSError:  # not on Windows (the tests in CI): any font will do
+            font = ImageFont.load_default(max(8, round(S * 0.095)))
+        img = Image.new("L", (S, S), 0)
+        d = ImageDraw.Draw(img)
+        track = S * 0.024
+        widths = [d.textlength(ch, font=font) for ch in "VEGAS"]
+        x = (S - sum(widths) - track * 4) / 2
+        for ch, w in zip("VEGAS", widths):
+            d.text((x, S / 2), ch, fill=255, font=font, anchor="lm")
+            x += w + track
+        glow = img.filter(ImageFilter.GaussianBlur(S * 0.02))
+        _text[S] = (np.asarray(img, np.float32) / 255, np.asarray(glow, np.float32) / 255)
+    return _text[S]
 
 
 def draw(state, phase, size):
     """One frame (PIL RGBA, `size` px square) of `state` at `phase` (0..1 of the loop)."""
-    from PIL import Image, ImageDraw
+    from PIL import Image
 
     L = LOOKS[state]
-    k = 2  # drawn 2x larger, then scaled down: smooth edges
+    k = 2  # drawn 2x larger, then averaged down: smooth edges
     S = size * k
     c = S / 2
-    R = S * 0.3  # the orb's radius
-    tau = 2 * math.pi * phase
+    tau = 2 * np.pi * phase
     if state == "speaking":  # a voice-like pulse: three rhythms that all close the loop
-        beat = 0.5 + 0.22 * math.sin(tau * 5) + 0.18 * math.sin(tau * 8 + 1) + 0.1 * math.sin(tau * 13)
+        beat = 0.5 + 0.22 * np.sin(tau * 5) + 0.18 * np.sin(tau * 8 + 1) + 0.1 * np.sin(tau * 13)
+    elif state == "idle":  # a slow, subtle breath
+        beat = 0.5 + 0.5 * np.sin(tau - np.pi / 2)
     else:
-        beat = 0.5 + 0.5 * math.sin(tau * L["breaths"] - math.pi / 2)
+        beat = 0.5 + 0.5 * np.sin(tau * 2 - np.pi / 2)
+    R = S * 0.3 * L["size"] * (1 + 0.015 * beat)
+    wobble = L["wobble"] * (0.75 + 0.5 * beat if state == "speaking" else 1)
+    light = L["light"] * (0.92 + 0.08 * beat)
+
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
-    r = np.hypot(xx - c + 0.5, yy - c + 0.5) / R  # 1 on the orb's edge
+    dx, dy = xx - c + 0.5, yy - c + 0.5
+    r = np.hypot(dx, dy)
+    th = np.arctan2(dy, dx)
+    idx = ((th + np.pi) / (2 * np.pi) * N).astype(np.int32) % N
+    grid = np.linspace(-np.pi, np.pi, N, endpoint=False, dtype=np.float32)[:, None]
 
-    # halo: a soft accent light outside the edge, breathing
-    halo = L["halo"] * (0.8 + 0.35 * beat) * np.exp(-(((r - 1) / 0.42) ** 2)) * (r > 0.9)
-    # the sphere: dark glass, deep blue at the centre to the scene's black at the edge, lit from inside by the core
-    sphere = np.clip((1.0 - r) * R / 1.2, 0, 1)  # its own anti-aliased edge (also good after the 3x scale)
-    shade = np.clip(r, 0, 1)[..., None]
-    rgb = np.array((10, 30, 66), np.float32) * (1 - shade) + np.array(BG, np.float32) * shade
-    core_r = L["core"] * (0.9 + 0.2 * beat)
-    core = L["light"] * (0.75 + 0.25 * beat) * np.clip(1 - r / core_r, 0, 1) ** 1.3
-    inner = L["light"] * 0.55 * np.exp(-((r / (core_r * 2.2)) ** 2))  # the core's light in the glass
-    rgb = rgb + inner[..., None] * (np.array(ACCENT, np.float32) - rgb)
-    rgb = rgb + core[..., None] * (np.array(CORE, np.float32) - rgb)
-    a_sphere = sphere * 0.94
-    # composite sphere over halo (straight alpha)
-    a = a_sphere + halo * (1 - a_sphere)
-    out = (rgb * a_sphere[..., None] + np.array(ACCENT, np.float32) * (halo * (1 - a_sphere))[..., None]) / np.maximum(a, 1e-6)[..., None]
-    img = Image.fromarray(np.dstack([out, a * 255]).clip(0, 255).astype(np.uint8), "RGBA")
+    # the ring: a few jagged strands, each a closed wave round the circle; thin white core, blue glow round it
+    lit = np.zeros((S, S, 3), np.float32)
+    w, gw = 1.25, S * 0.03
+    for off, amp, ph, f in STRAND:
+        arg = grid * HARMONICS + ph + tau * f * L["speed"]
+        rs = R * (1 + off + wobble * (amp * np.sin(arg)).sum(1))
+        slope = R * wobble * (amp * HARMONICS * np.cos(arg)).sum(1) / rs  # steep parts: measure across the line
+        hot = 0.35 + 0.65 * np.sin(grid[:, 0] * 3 + ph[0] + tau * f[0] * L["speed"])  # bright patches running round
+        d = np.abs(r - rs[idx]) / np.sqrt(1 + slope[idx] ** 2)
+        h = hot[idx]
+        core = np.exp(-((d / w) ** 2)) * h
+        lit += core[..., None] * WHITE * 0.85 + (0.4 * np.exp(-d / gw) * (0.5 + 0.5 * h))[..., None] * ACCENT_F
+    # soft blue light round the ring, inside and out
+    lit += (L["halo"] * (0.85 + 0.3 * beat) * np.exp(-(((r - R) / (R * 0.3)) ** 2)))[..., None] * ACCENT_F
+    lit += (0.22 * np.exp(-(((r - R) / (R * 0.45)) ** 2)) * (r < R))[..., None] * ACCENT_F  # its light in the glass
+    # a few sparks leaving the ring and fading out
+    for a, rr, o in SPARK:
+        q = (phase * L["sparks"] + o) % 1
+        sx, sy = c + np.cos(a + q * 0.6) * R * (rr + 0.35 * q), c + np.sin(a + q * 0.6) * R * (rr + 0.35 * q)
+        dot = np.exp(-(((xx - sx) ** 2 + (yy - sy) ** 2) / (k * 0.9) ** 2)) * np.sin(np.pi * q) ** 2
+        lit += dot[..., None] * WHITE
+    lit *= light
 
-    layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
+    # the glass inside the ring: a dark blue disc, so the word reads over light apps too
+    glass = np.clip((R * 1.02 - r) / (R * 0.12), 0, 1) * 0.9
+    P = GLASS * glass[..., None]  # premultiplied colour
+    A = glass
+    lc = np.clip(lit, 0, 1)
+    la = lc.max(-1)
+    P, A = lc + P * (1 - la)[..., None], la + A * (1 - la)
+    text, halo = word(S)
+    tg = np.clip(halo * 0.7 * light, 0, 1)
+    P, A = ACCENT_F * tg[..., None] + P * (1 - tg)[..., None], tg + A * (1 - tg)
+    t = text * min(1.0, 0.75 + 0.25 * light)
+    P, A = INK_F * t[..., None] + P * (1 - t)[..., None], t + A * (1 - t)
 
-    def ring(radius, width, colour, alpha, arcs=((0, 360),), turn=0.0):
-        box = (c - radius, c - radius, c + radius, c + radius)
-        for a0, a1 in arcs:
-            d.arc(box, -(a1 + turn), -(a0 + turn), fill=tuple(colour) + (int(255 * alpha),), width=max(1, round(width)))
-
-    for i in range(L["ripples"]):  # rings leaving the orb, fading as they go
-        p = (phase * (2 if state == "listening" else 3) + i / max(1, L["ripples"])) % 1
-        ring(R * (1.02 + 0.6 * p), k * 1.2, HI, 0.55 * (1 - p) ** 1.5)
-    turn = 120 * L["spin"] * phase
-    w = R * 0.07
-    ring(R * 0.74, w, L["arcs"], 0.95, ((0, 100), (120, 220), (240, 340)), turn)  # the dashboard's broken ring
-    for a in (100, 220, 340):  # its beads, at the arcs' ends
-        x, y = c + math.cos(math.radians(a + turn)) * R * 0.74, c - math.sin(math.radians(a + turn)) * R * 0.74
-        b = w * 0.62
-        d.ellipse((x - b, y - b, x + b, y + b), fill=CORE + (240,))
-    dashes = [(j * 30, j * 30 + 14) for j in range(12)]  # an inner dashed ring turning the other way (12-fold)
-    ring(R * 0.56, k * 0.9, HI, 0.45 if state != "thinking" else 0.8, dashes, -30 * L["spin"] * phase * (3 if state == "thinking" else 1))
-    ring(R * 0.985, k * 1.1, HI, 0.85)  # the crisp rim, reads on light and dark apps alike
-    img.alpha_composite(layer)
-    return img.resize((size, size), Image.LANCZOS)
+    P = P.reshape(size, k, size, k, 3).mean((1, 3))
+    A = A.reshape(size, k, size, k).mean((1, 3))
+    rgb = P / np.maximum(A, 1e-6)[..., None]
+    return Image.fromarray(np.dstack([rgb * 255, A * 255]).clip(0, 255).round().astype(np.uint8), "RGBA")
 
 
 def premultiplied(img):
@@ -127,12 +180,15 @@ def save_pos(x, y):
 
 
 class FloatingOrb:
-    """The orb's window, in its own thread. `on_tap()` runs on a tap; `items()` gives the right-click menu as
-    (label, checked() or None, action) tuples, None for a line."""
+    """The orb's window, in its own thread. `on_ask(text)` sends a question typed in its ask box (False: busy);
+    `items()` gives the right-click menu as (label, checked() or None, action) tuples, None for a line."""
 
-    def __init__(self, on_tap, items, log):
-        self.on_tap, self.items, self.log = on_tap, items, log
-        self.mode, self.visible = "idle", True
+    def __init__(self, on_ask, items, log):
+        import ask
+
+        self.items, self.log = items, log
+        self.box = ask.AskBox(on_ask, log)
+        self.mode = "idle"
         self.loops, self.rect = {}, None  # rect: (left, top, side) in pixels, once the window exists
         self.press = self.pane = None
         self.dragging = self.catching = False
@@ -141,8 +197,9 @@ class FloatingOrb:
     def state(self, s):
         self.mode = s if s in LOOKS else "idle"
 
-    def toggle(self):
-        self.visible = not self.visible
+    def answer(self, text):
+        """Any thread: shows the answer beside the orb for a few seconds."""
+        self.box.answer(text)
 
     def run(self):
         try:
@@ -157,7 +214,8 @@ class FloatingOrb:
         u = _api(user32, W)
         self.u, self.W = u, W  # before the window: it gets messages from CreateWindowEx on
         u.SetProcessDPIAware()
-        side = int(SIDE * u.GetDpiForSystem() / 96) // 2 * 2
+        scale = u.GetDpiForSystem() / 96
+        side = int(SIDE * scale) // 2 * 2
         self.loops["idle"] = loop("idle", side)
         threading.Thread(target=self.draw_rest, args=(side,), daemon=True, name="orb-draw").start()
 
@@ -169,18 +227,12 @@ class FloatingOrb:
         self.pane = glow.Pane(x, y, side, side, "vega-orb", 0x80000 | 0x8 | 0x80 | 0x08000000 | 0x20, "VEGAS orb")
         self.catching = False
         self.rect = (x, y, side)
-        fade, shown, t0, msg = 0.0, True, time.monotonic(), W.MSG()
+        self.box.setup(u, W, scale, self.pane.hwnd)
+        fade, t0, msg = 0.0, time.monotonic(), W.MSG()
         cur, prev, blend = "idle", None, 1.0
         while True:
             start = time.monotonic()
-            want = 1.0 if self.visible else 0.0
-            fade += (want - fade) * 0.25
-            if not self.visible and fade < 0.02 and shown:
-                u.ShowWindow(self.pane.hwnd, 0)  # SW_HIDE
-                shown = False
-            elif self.visible and not shown:
-                u.ShowWindow(self.pane.hwnd, 4)  # SW_SHOWNOACTIVATE
-                shown = True
+            fade += (1 - fade) * 0.25  # fades in once, at the start
             mode = self.mode if self.mode in self.loops else "idle"
             if mode != cur:  # crossfade from the old state's loop over ~0.3 s
                 prev, cur, blend = cur, mode, 0.0
@@ -189,15 +241,17 @@ class FloatingOrb:
             if blend < 1:
                 blend = min(1.0, blend + 1 / (0.3 * FPS))
                 frame = (self.loops[prev][i] * (1 - blend) + frame * blend).astype(np.uint8)
-            if shown:
-                self.pane.px[:] = frame
-                self.pane.push(255 * fade)
-                self.follow_cursor()
+            self.pane.px[:] = frame
+            self.pane.push(255 * fade)
+            self.follow_cursor()
             # sleep until the next frame, but wake at once for the mouse (drag, tap)
             u.MsgWaitForMultipleObjects(0, None, False, max(0, int((1 / FPS - (time.monotonic() - start)) * 1000)), 0x4FF)
             while u.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):
+                if self.box.key(msg):
+                    continue
                 u.TranslateMessage(ctypes.byref(msg))
                 u.DispatchMessageW(ctypes.byref(msg))
+            self.box.tick(self.rect, self.work())
 
     def draw_rest(self, side):
         for s in ("listening", "speaking", "thinking"):
@@ -271,7 +325,7 @@ class FloatingOrb:
                 self.move(x, y)
                 save_pos(x, y)
             else:
-                self.safe(self.on_tap)
+                self.safe(lambda: self.box.toggle(self.rect, self.work()))
             return 0
         if msg == 0x205:  # WM_RBUTTONUP
             self.menu(hwnd)

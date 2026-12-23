@@ -3,8 +3,8 @@
     python pc-agent/main.py                 # listen to the microphone (settings: pc-agent/.env)
     python pc-agent/main.py --wav file.wav  # feed a 16 kHz mono WAV instead of the mic, stop after one answer (tests)
 
-Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again. The VEGAS orb floats over the screen (orb.py) and opens a
-chat bubble (desktop.py); a blue light waves round the screen while you talk (glow.py). Offline speech to text, the owner's voice
+Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again. The VEGAS orb floats over the screen (orb.py); a tap opens
+a line to type a question (ask.py); a blue light waves round the screen while you talk (glow.py). Offline speech to text, the owner's voice
 check and sound events (brief 0023) switch on by themselves when their models are in models/ (README).
 """
 
@@ -456,10 +456,12 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
     on_pc = not args.wav and sys.platform == "win32"
     edge = glow.EdgeGlow(log) if on_pc else None  # the blue light round the screen
     muted = threading.Event()
-    # the orb floating over the screen, its chat bubble and the tray icon
+    # the orb floating over the screen, its ask box and the tray icon; a typed question goes the voice's way (agent is
+    # made below, before anyone can type)
     orb, icon = (None, None)
     if on_pc:
-        orb, icon = desktop.start(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus), log)
+        orb, icon = desktop.start(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus),
+                                  lambda text: agent.type(text, orb.answer), log)
     agent = Agent(
         cfg,
         wake=wake,

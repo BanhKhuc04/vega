@@ -9,13 +9,17 @@ import orb
 
 
 class Draw(unittest.TestCase):
-    def test_every_state_is_a_round_orb_with_clear_corners(self):
+    def test_every_state_is_a_glowing_ring_with_clear_corners(self):
         for state in orb.LOOKS:
-            img = np.asarray(orb.draw(state, 0.25, 132))
-            self.assertEqual(img.shape, (132, 132, 4))
+            img = np.asarray(orb.draw(state, 0.25, 108))
+            self.assertEqual(img.shape, (108, 108, 4))
             self.assertEqual(img[0, 0, 3], 0, state)  # clicks and looks pass through the corners
-            self.assertGreater(img[66, 66, 3], 230, state)  # the orb itself is all but solid (dark glass)
-            self.assertGreater(int(img[66, 66, :3].min()), 110, state)  # with its lit core (dimmest while thinking)
+            yy, xx = np.mgrid[0:108, 0:108]
+            r = np.hypot(xx - 53.5, yy - 53.5)
+            ring = img[(r > 28) & (r < 37)]
+            self.assertGreater(int(ring[..., :3].min(-1).max()), 230, state)  # the ring's white-hot core
+            self.assertGreater(int(img[r < 22][..., 3].min()), 200, state)  # dark glass inside: the word reads on light apps
+            self.assertGreater(int(img[48:60, 30:78, :3].min(-1).max()), 150, state)  # VEGAS, light on the glass
 
     def test_states_look_different(self):
         frames = {s: np.asarray(orb.draw(s, 0.25, 64), dtype=int) for s in orb.LOOKS}

@@ -12,7 +12,7 @@ paho-mqtt>=2.0
 keyboard>=0.13.5; sys_platform == "win32"
 # the "V" in the tray and its VEGAS window (desktop.py): WebView2, which Windows 11 ships
 pystray>=0.19; sys_platform == "win32"
-pillow>=10  # also on Linux: test_desktop draws the icon
+pillow>=10.1  # also on Linux: test_desktop draws the icon
 pywebview>=5; sys_platform == "win32"
 # reading the screen (pc_query "screen", query.py): Windows' own OCR, through its WinRT API (their versions carry the epoch 4!)
 winrt-runtime>=4; sys_platform == "win32"

@@ -263,27 +263,47 @@ class Agent:
         self.publish("thinking")
         self.run(lambda: self.handle(frames))
 
-    def handle(self, frames):
+    def type(self, text, shown=None):
+        """A question typed on the floating orb: the spoken path from the brain on (no hearing, no voice check, no
+        follow-up listening). `shown(text)` gets the answer, or the problem, before it is read aloud. False while busy."""
+        text = text.strip()[:500]
+        if not text or self.mode == "busy":
+            return False
+        self.frames, self.mode = [], "busy"
+        self.publish("thinking")
+        self.run(lambda: self.handle(None, text, shown))
+        return True
+
+    def handle(self, frames, typed=None, shown=None):
         answered = False
         try:
-            audio = np.concatenate(frames)
-            self.log(f"[agent] {len(frames) * FRAME_S:.1f} s of audio to speech to text")
-            text = self.stt(audio)
-            if not text:
-                self.log("[agent] heard nothing")
-                return
-            self.log(f"[agent] heard: {len(text)} chars")  # never the words (finding 77): a private sentence stays off disk
-            r = self.ask(text, self.speaker(audio))
+            if typed is None:
+                audio = np.concatenate(frames)
+                self.log(f"[agent] {len(frames) * FRAME_S:.1f} s of audio to speech to text")
+                text = self.stt(audio)
+                if not text:
+                    self.log("[agent] heard nothing")
+                    return
+                self.log(f"[agent] heard: {len(text)} chars")  # never the words (finding 77): a private sentence stays off disk
+                who = self.speaker(audio)
+            else:
+                text, who = typed, None
+            r = self.ask(text, who)
             if r is None:
-                return self.say_problem("no_answer")
+                return self.say_problem("no_answer", shown)
+            reply = r.get("speak") or r.get("result") or ""
+            if shown:
+                shown(reply)
             self.publish("speaking")
-            self.speak(r.get("speak") or r.get("result") or "")
-            answered = not BYE.search(text)
+            self.speak(reply)
+            answered = typed is None and not BYE.search(text)
             self.answered += 1
         except SttError as e:
-            self.say_problem(e.code)
+            self.say_problem(e.code, shown)
         except Exception as e:  # noqa: BLE001 - the loop must survive anything a request throws
             self.log(f"[agent] failed: {e}")
+            if shown:
+                shown(PROBLEM["provider"])
             self.beep("error")
         finally:
             self.wake_reset()
@@ -306,8 +326,10 @@ class Agent:
         self.log(f"[agent] voice: {who} ({score:.2f})")
         return who
 
-    def say_problem(self, code):
+    def say_problem(self, code, shown=None):
         msg = PROBLEM.get(code, PROBLEM["provider"])
         self.log(f"[agent] {code}: {msg}")
+        if shown:
+            shown(msg)
         self.beep("error")
         self.speak(msg)
