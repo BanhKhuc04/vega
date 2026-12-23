@@ -104,11 +104,11 @@ class Speaker:
     def warm(self, lang="vi"):
         """At start, in the background: load Piper's voice and edge-tts's modules, so the first answer is not the one that
         waits for edge-tts to time out and then for the voice to load (it took longer than the brain waits: a 503)."""
-        try:
-            if self.edge:
-                import edge_tts  # noqa: F401  (its import alone takes seconds on a Pi)
+        try:  # Piper first: edge-tts missing must not leave the voice unloaded
             self.voice(lang)
             self.log(f"Piper voice ({lang}) loaded")
+            if self.edge:
+                import edge_tts  # noqa: F401  (its import alone takes seconds on a Pi)
         except Exception as e:  # the first answer will say what is wrong
             self.log(f"warming up failed: {type(e).__name__} {e}")
 
