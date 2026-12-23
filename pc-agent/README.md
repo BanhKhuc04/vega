@@ -21,11 +21,71 @@ vega/system/pc_power` cho user `agent`).
 **Mở app, trang web, phím media (brief 0031):** "mở spotify", "mở youtube", "bài tiếp" → bộ não gửi `vega/system/pc_open`, agent
 chạy nó (`opener.py`). App chỉ là tên trong bảng `APPS` của `opener.py` (giống `PC_APPS` của contract), không bao giờ là đường dẫn
 từ tin nhắn; trang chỉ `https://`. Đổi đường dẫn một app bằng `PC_APP_<TÊN>` trong `.env`, ví dụ
-`PC_APP_ZALO=C:\Users\bạn\AppData\Local\Programs\Zalo\Zalo.exe` (mặc định dùng URI `zalo:`, tuỳ bản Zalo có đăng ký hay không).
+`PC_APP_ZALO=C:\Users\bạn\AppData\Local\Programs\Zalo\Zalo.exe` (mặc định dùng URI `zalo:`, tuỳ bản Zalo có đăng ký hay không). Chương trình Windows (PowerShell, explorer, notepad…)
+chạy bằng đường dẫn đầy đủ dưới `%SystemRoot%`; app chỉ có tên (`chrome.exe`, `wt.exe`…) được đổi ra đường dẫn đầy đủ từ một thư mục PATH
+viết đầy đủ hoặc App Paths trước khi mở, không bao giờ tìm trong thư mục hiện tại.
 Agent trả lời trên `vega/system/pc_open/result` (contract v17): mở được, app chưa cài (kiểm registry trước, nên Windows không bật
 hộp lỗi hay Store), mở lỗi, lệnh cũ. Bộ não nói lại câu đó; không nghe gì sau 3 giây thì nói "máy tính chưa trả lời". Chỉ agent
 trên Windows trả lời (agent trên Pi 3 im lặng). Cần ACL mới trên Pi (`topic read vega/system/pc_open` và `topic write
 vega/system/pc_open/result` cho user `agent`).
+
+**Quản lý máy tính (contract v23):** bộ não hỏi trên `vega/system/pc_query` (`what`: `disks`, `apps`, `window`, `screen`,
+`system`, `space`), agent trả lời trên `vega/system/pc_query/result` (`query.py`):
+
+| `what` | Trả về |
+|---|---|
+| `disks` | Từng ổ (tối đa 26): ký tự, nhãn, loại (`fixed`, `removable`, `network`), tổng và còn trống (GB như Explorer), `health` từ `Get-PhysicalDisk` (`ok`, `warning`, `bad`, `unknown`). CD và ổ chưa sẵn sàng bị bỏ qua; ổ không trả lời trong 2 giây (ổ mạng mất kết nối) bị bỏ khỏi câu trả lời và không hỏi lại trong 5 phút. `health` (PowerShell, ~4 giây) được làm mới ngầm mỗi giờ, nên câu trả lời luôn nhanh; ngay sau khi agent khởi động có thể là `unknown` |
+| `apps` | Tối đa 30 app **có cửa sổ trên màn**, tên thân thiện (FileDescription hoặc tên exe), RAM riêng của mọi process cùng app cộng lại, xếp giảm dần |
+| `window` | App và tiêu đề của cửa sổ đang ở trước |
+| `screen` | App, tiêu đề và chữ trên cửa sổ đang ở trước, đọc bằng OCR của Windows **ngay trên PC**, chỉ chụp chính cửa sổ đó (`PrintWindow`: thông báo hay cửa sổ nổi đè lên không bị chụp): ảnh chỉ nằm trong RAM, không ghi ra đĩa, không gửi đi; chỉ chữ được gửi |
+| `system` | CPU %, RAM %, số giờ đã bật máy, pin % và cắm sạc (khi máy có pin) |
+| `space` (v24) | Ổ cố định đầy nhất: tối đa 15 thư mục (hoặc file lớn ở gốc ổ như `hiberfil.sys`) chiếm chỗ nhiều nhất, GB: các thư mục cấp 1 của ổ, thư mục người dùng và các thư mục cấp 1 của nó, và các thư mục hay phình (`AppData\Local`, `Temp`, `Downloads`, `Packages`, `Windows\Temp`, `SoftwareDistribution`, `WinSxS`). Chỉ đọc. Không đi qua junction hay symlink, bỏ qua thư mục không có quyền, file OneDrive chỉ trên mây tính 0. Các thư mục được đo xen kẽ nhau; sau 5 giây trả phần đã đo với `partial:true` (số là mức tối thiểu), việc đo chạy tiếp ở nền tới 60 giây và được dùng lại 5 phút, nên hỏi lại sau ít phút sẽ đủ hơn. Thư mục lồng nhau được tính cả trong thư mục cha (`C:\Users` gồm cả `C:\Users\bạn`) |
+
+`window` và `screen` trả `denied` khi màn đang khoá, khi app ở trước (tên, exe hoặc tiêu đề) có một chữ trong `PC_SCREEN_DENY` (mặc định các
+trình quản lý mật khẩu: 1Password, Bitwarden, KeePass, LastPass…), hoặc khi `PC_SCREEN=off` trong `.env` (tiêu đề cửa sổ cũng có thể
+lộ điều riêng tư). Không có cửa sổ nào ở trước thì cả hai trả chuỗi rỗng. OCR đọc tiếng Việt khi máy
+có gói OCR tiếng Việt, không thì đọc tiếng Anh (chữ Việt mất dấu). Cài gói (PowerShell **quản trị**):
+`Add-WindowsCapability -Online -Name 'Language.OCR~~~vi-VN~0.0.1.0'`. Chữ từ PC (tiêu đề, chữ trên màn, nhãn ổ) là dữ liệu không tin
+cậy với bộ não: agent bỏ ký tự điều khiển và cắt đúng giới hạn (60, 200, 3000 ký tự, đếm như zod). Log chỉ ghi loại câu hỏi, không
+bao giờ ghi tiêu đề hay chữ trên màn. Như `pc_open`: bỏ câu hỏi retained, cũ hơn 30 giây, sai dạng (thừa khoá, `id` sai mẫu) và chỉ
+agent trên Windows trả lời; câu hỏi không có `id` hợp lệ thì không làm gì. Mỗi câu hỏi chạy ở luồng riêng, không chặn MQTT, có hạn giờ
+(`screen` 6 giây, loại khác 4 giây; bộ não chờ 8 và 5 giây): quá hạn thì trả `failed`. Cửa sổ thu nhỏ: chữ rỗng; cửa sổ treo: `failed`;
+cửa sổ lớn hơn 4096 px được thu nhỏ trước khi OCR. Đo trên PC này: `window` và `apps` dưới 20 ms, `screen` 0,1–0,4 giây, `system`
+0,5 giây (đo CPU trong 0,5 giây), `disks` dưới 20 ms (1,5 giây cho câu đầu tiên ngay khi agent vừa khởi động).
+
+**Mở phần mềm bất kỳ (v23):** `vega/system/pc_open` nhận thêm `{"start": "<tên>"}` (chữ, số, cách, `._+&'-`, từ 2 tới 60 ký tự). Agent chỉ
+tìm tên đó trong các shortcut `.lnk` của Start Menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs` và
+`%ProgramData%\...\Programs`), không phân biệt hoa thường và dấu: khớp đúng cả tên trước; không có thì, với tên từ 3 chữ trở lên,
+lấy tên bắt đầu bằng nó nếu chỉ đúng một tên như vậy (`vis` → Visual Studio Code; `power` khi có cả PowerPoint và PowerShell → không
+đoán, trả `not_installed`; `s` không bao giờ mở Services). Thư mục công cụ hệ thống (Administrative Tools, Windows Tools, System
+Tools…) không bao giờ được tìm. Không có `.lnk` nào đúng cả tên thì app Store (Notepad, Calculator, Photos… của Windows 11) trong
+`Get-StartApps` (không hiện console; đọc một lần khi agent kết nối và làm mới ở nền khoảng 8 phút một lần, hạn 30 s vì PowerShell lúc mới đăng nhập có khi mất 8–15 s; lỗi thì giữ danh sách cũ: lệnh mở không bao giờ chờ PowerShell, trừ lần đầu khi chưa có danh sách, tối đa 4 s) được xét chung một luật với `.lnk`, chỉ nhận AppID đúng mẫu app đóng gói
+(`Tên_mã13kýtự!App`), rồi mở bằng `explorer.exe shell:AppsFolder\<AppID>` (danh sách đối số, không qua shell). Chuỗi trong
+tin nhắn không bao giờ được chạy như đường dẫn hay lệnh; shortcut gỡ cài đặt (tên có `Uninstall`, `Remove`, `Gỡ bỏ`, `Gỡ cài đặt`…) không bao giờ được chọn, cả shortcut trỏ tới chương trình đã bị xoá (agent đọc đích trong file `.lnk`, Windows sẽ không bật hộp
+"Problem with Shortcut"); hai shortcut trùng tên thì chọn cái còn dùng được. Không thấy thì
+trả `not_installed`.
+
+Cần ACL mới trên Pi cho user `agent`: `topic read vega/system/pc_query` và `topic write vega/system/pc_query/result`; cài thư viện mới
+(`pc-agent\.venv\Scripts\pip install -r pc-agent\requirements.txt`) và khởi động lại agent.
+
+**Trạng thái agent (contract v24):** khi kết nối, agent trên Windows gửi `vega/system/pc_state` (retained)
+`{"v":1,"online":true,"ts","agent","contract":24,"host"}`; Last Will là `{"v":1,"online":false}` (retained), nên bộ não biết ngay
+khi agent bị tắt ngang hay mất mạng; dừng êm (Ctrl+C) thì agent tự gửi `online:false`. Agent trên Pi 3 không gửi gì ở đây.
+ACL: `topic write vega/system/pc_state`. Thiếu dòng này, mosquitto từ chối kết nối có Last Will đó: agent thử lại không có Will
+(giọng nói và lệnh vẫn chạy, nhưng không có `pc_state` nên bộ não coi PC là tắt); thêm ACL trước khi khởi động lại agent.
+
+**Đóng app, âm lượng (contract v24, `control.py`):** `vega/system/pc_close` `{"v","ts","id","app"}` (tên như `start`, 2–60 ký tự)
+đóng **êm** mọi cửa sổ trên màn của app có tên khớp trọn (bỏ dấu, hoa thường) với tên `apps` trả về (FileDescription) hoặc tên exe, hay là một khoá của `APPS` (`edge`, `word`, `vscode`, `terminal`, `settings`,
+`calculator`… như bộ não gửi) thì khớp exe của khoá đó (`msedge`, `winword`, `code`, `WindowsTerminal`, `SystemSettings`, `CalculatorApp`…):
+agent gửi `WM_CLOSE` như bấm nút X, nên tài liệu chưa lưu vẫn hỏi lưu; **không bao giờ** terminate hay kill process. Cửa sổ của
+chương trình hệ thống (explorer, dwm, winlogon, csrss, lsass, services, svchost…) hay của chính agent, và cửa sổ console hay terminal (`ConsoleWindowClass`, Windows Terminal, cmd, PowerShell…: WM_CLOSE dừng ngay
+mọi thứ chạy trong đó, không hỏi): trả `denied`, không đóng gì.
+Không có cửa sổ nào khớp: `not_running`; app chạy quyền quản trị (Windows không cho gửi tin) hay quá 4 giây: `failed`. Trả lời
+trên `vega/system/pc_close/result`. `vega/system/pc_volume` `{"v","ts","id","level":0–100}` hoặc `{"v","ts","id","mute":bool}`
+đặt âm lượng master của loa mặc định qua Windows Core Audio (ctypes, không cần thư viện mới); trả lời trên
+`vega/system/pc_volume/result` (`failed` nếu quá 2,5 giây, vì bộ não chỉ chờ 3 giây; `stale`, `invalid`). Cả hai bỏ lệnh retained, cũ hơn 30 giây, sai dạng, và chỉ agent trên
+Windows trả lời. ACL: `topic read vega/system/pc_close`, `topic write vega/system/pc_close/result`, `topic read
+vega/system/pc_volume`, `topic write vega/system/pc_volume/result`.
 
 ## Cài và chạy (Windows)
 
@@ -66,6 +126,8 @@ Lần chạy đầu tải model của openWakeWord (vài MB, từ GitHub của d
 | `VEGA_TTS_URL` | `http://127.0.0.1:5002/voice/tts` | `vega-voice`. Để trống: chỉ hiện chữ, không đọc |
 | `VOICE_LOCAL` | trống | Giọng VieNeu-TTS đọc ngay trên PC (`pip install vieneu`), ví dụ `Hải Đăng`. Nói ngay sau ~0.2 s, đọc được câu lẫn Anh–Việt. Khi đang nạp (~7 s lúc khởi động) hoặc lỗi thì `vega-voice` đọc |
 | `VOICE_ROBOT` | `0.6` | Màu robot của `VOICE_LOCAL` (vang kim loại + rè): 0 = giọng gốc, 1 = rất robot |
+| `PC_SCREEN` | `on` | `off`: không bao giờ đọc màn hình hay tiêu đề cửa sổ (`pc_query` `screen` và `window` trả `denied`) |
+| `PC_SCREEN_DENY` | các trình quản lý mật khẩu | Danh sách cách nhau bằng dấu phẩy; có chữ nào trong tên app, exe hoặc tiêu đề cửa sổ ở trước thì không đọc màn. Để trống: không chặn app nào |
 
 `mic_check.py` hiện mức mic và điểm của từng model trong `models/` sau mỗi câu nói. `record_wake.py` thu giọng bạn ("Hey Vegas" và câu khác) vào `voice_clips/` để train lại model. Các file này là giọng của bạn: đừng commit.
 

@@ -3,14 +3,35 @@
 import json
 import os
 import re
+import struct
 import sys
+import tempfile
+import unicodedata
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from opener import APPS, KEYS, handle, installed, order_of
+import opener
+from opener import APPS, KEYS, handle, installed, lnk_target, order_of, pick, shortcut, start_menus
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = datetime(2026, 12, 7, 9, 30, tzinfo=timezone.utc)
+
+
+def lnk(target, unicode=True, idlist=True):
+    """A minimal .lnk (MS-SHLLINK) whose LinkInfo points to `target`: what the parser reads, nothing more."""
+    flags = 0x2 | (0x1 if idlist else 0) | 0x80  # HasLinkInfo, HasLinkTargetIDList, IsUnicode
+    out = struct.pack("<I", 0x4C) + b"\0" * 16 + struct.pack("<I", flags) + b"\0" * (0x4C - 24)
+    if idlist:
+        out += struct.pack("<H", 4) + b"\xAB\xCD\0\0"
+    vol = struct.pack("<IIII", 0x11, 3, 1234, 0x10) + b"\0"
+    hsize = 0x24 if unicode else 0x1C
+    ansi = (b"" if unicode else target.encode("ascii")) + b"\0"
+    base = hsize + len(vol)
+    tail = ansi + b"\0" + ((target.encode("utf-16-le") + b"\0\0" + b"\0\0") if unicode else b"")
+    offsets = [hsize, base, 0, base + len(ansi)] + ([base + len(ansi) + 1, base + len(ansi) + 1 + len(target) * 2 + 2] if unicode else [])
+    head = struct.pack("<" + "I" * (3 + len(offsets)), 0, hsize, 0x1, *offsets)
+    info = head + vol + tail
+    return out + struct.pack("<I", len(info)) + info[4:]
 
 
 def order(age_s=0, **what):
@@ -18,12 +39,19 @@ def order(age_s=0, **what):
     return json.dumps({"v": 1, "ts": ts, **what})
 
 
+def reset_store(**kw):
+    """An empty Store list, once any Get-StartApps running in the background is over."""
+    with opener.STORE_FETCH:
+        opener.STORE_CACHE.update({"at": None, "apps": [], "tried": None, **kw})
+
+
 class OpenerTest(unittest.TestCase):
     def setUp(self):
-        self.started, self.pressed, self.logs, self.replies = [], [], [], []
+        self.started, self.pressed, self.logs, self.replies, self.launched = [], [], [], [], []
 
-    def go(self, payload, retained=False, platform="win32", env=None, found=lambda _: True, start=None):
-        return handle(payload, retained, self.logs.append, start=start or self.started.append, key=self.pressed.append, platform=platform, env=env or {}, reply=lambda *r: self.replies.append(r), found=found)
+    def go(self, payload, retained=False, platform="win32", env=None, found=lambda _: True, start=None, menus=(), store=(), where=lambda n: "C:\\Apps\\" + n):
+        return handle(payload, retained, self.logs.append, start=start or self.started.append, key=self.pressed.append, platform=platform, env=env or {}, reply=lambda *r: self.replies.append(r), found=found, menus=menus,
+                      store=lambda: list(store), launch=self.launched.append, where=where)
 
     def test_an_app_a_page_and_a_key_run(self):
         self.assertEqual(self.go(order(app="spotify")), ("app", "spotify"))
@@ -94,11 +122,307 @@ class OpenerTest(unittest.TestCase):
     def test_the_install_check_on_this_machine(self):
         if sys.platform != "win32":
             self.skipTest("Windows only")
-        self.assertTrue(installed("notepad.exe"))
+        self.assertTrue(installed(APPS["notepad"]))
+        self.assertFalse(installed("notepad.exe"))  # a bare name is never opened as it is
         self.assertTrue(installed("ms-settings:"))
         self.assertFalse(installed("vega-no-such-scheme:"))
         self.assertFalse(installed("vega-no-such-program.exe"))
         self.assertFalse(installed("C:/vega/no/such.exe"))
+
+    def test_a_program_named_alone_is_opened_by_its_full_path(self):
+        self.go(order(id="P-1", app="chrome"))
+        self.go(order(id="P-2", app="chrome"), where=lambda n: None)  # in no App Paths entry and no full-path folder of PATH
+        self.go(order(id="P-3", app="chrome"), where=lambda n: n)  # never handed back bare
+        self.go(order(id="P-4", app="zalo"), env={"PC_APP_ZALO": "zalo.exe"})  # .env may name one alone too
+        self.assertEqual(self.started, ["C:\\Apps\\chrome.exe", "C:\\Apps\\zalo.exe"])
+        self.assertEqual([r[1] for r in self.replies], [None, "not_installed", "not_installed", None])
+
+    def test_program_never_looks_in_the_current_folder(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows only (App Paths)")
+        from opener import program
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, tmp)
+        for d in ("here", "bin", "tools"):
+            os.makedirs(os.path.join(tmp, d))
+            open(os.path.join(tmp, d, "vega-tool.exe"), "wb").close()
+        old = os.getcwd()
+        os.chdir(os.path.join(tmp, "here"))
+        self.addCleanup(os.chdir, old)
+        self.assertIsNone(program("vega-tool.exe", env={"PATH": ".;bin;;" + os.path.join("here")}))  # only folders given relative
+        tools = os.path.join(tmp, "tools")
+        self.assertEqual(program("vega-tool.exe", env={"PATH": '.;"' + tools + '"'}), os.path.join(tools, "vega-tool.exe"))
+        found = [program(n) for n in ("chrome.exe", "msedge.exe", "wt.exe", "winword.exe", "excel.exe", "firefox.exe")]
+        self.assertTrue(any(found), found)  # this PC has Edge at least, through App Paths
+        self.assertTrue(all(os.path.isabs(p) and os.path.isfile(p) for p in found if p), found)
+
+    def menus(self):
+        """Two fake Start Menu folders (user, ProgramData) with empty .lnk files: nothing is ever started from them."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, tmp)
+        files = ["user/Zalo.lnk", "user/Visual Studio Code/Visual Studio Code.lnk", "common/Visual Studio 2022.lnk", "common/Word.lnk",
+                 "common/Wordpad Classic.lnk", "common/Tiếng Việt Đẹp.lnk", "common/Uninstall Steam.lnk", "common/Gỡ bỏ Zalo.lnk", "common/Steam Remove Tool.lnk", "common/Steam/Steam.url", "common/cmd.exe",
+                 "common/Administrative Tools/services.lnk", "common/Windows Tools/Disk Cleanup.lnk", "user/System Tools/Registry.lnk", "common/Windows Tools.lnk",
+                 "common/PowerPoint.lnk", "common/PowerShell.lnk", "common/Spotify/Spotify.lnk"]
+        for f in files:
+            os.makedirs(os.path.dirname(os.path.join(tmp, f)), exist_ok=True)
+            open(os.path.join(tmp, f), "w").close()
+        return [os.path.join(tmp, "user"), os.path.join(tmp, "common")]
+
+    def test_start_finds_a_shortcut_by_its_whole_name_or_one_sure_prefix(self):
+        m = self.menus()
+        name = lambda n: os.path.basename(shortcut(n, m) or "")  # noqa: E731
+        self.assertEqual(name("zalo"), "Zalo.lnk")
+        self.assertEqual(name("ZALÔ"), "Zalo.lnk")  # case and accents
+        self.assertEqual(name("word"), "Word.lnk")  # the whole name beats the prefix of "Wordpad Classic"
+        self.assertEqual(name("wordp"), "Wordpad Classic.lnk")  # 3+ letters and only one name starts so
+        self.assertEqual(name("spot"), "Spotify.lnk")
+        self.assertEqual(name("tieng viet dep"), "Tiếng Việt Đẹp.lnk")
+        self.assertEqual(name("powerpoint"), "PowerPoint.lnk")
+        for none in ("visual studio", "power", "vi"):  # two names start so, or too short to be sure: never a guess
+            self.assertEqual(name(none), "", none)
+        for none in ("z", "s", "d", "p", "wo", "zal"[:2]):  # 1-2 letters open nothing but a whole name
+            self.assertEqual(name(none), "", none)
+        for none in ("services", "serv", "disk cleanup", "registry", "windows tools"):  # system-tool folders are never searched
+            self.assertEqual(name(none), "", none)
+        for none in ("steam", "uninstall", "go bo", "gỡ bỏ zalo", "cmd", "cmd.exe", "chrome", " ", "."):  # only .lnk, never an uninstaller
+            self.assertEqual(name(none), "", none)
+
+    def test_start_opens_only_a_found_shortcut(self):
+        m = self.menus()
+        self.assertEqual(self.go(order(id="S-1", start="Zalo"), menus=m), ("start", "Zalo"))
+        self.go(order(id="S-2", start="calc & whoami"), menus=m)  # passes the name check, matches nothing
+        self.go(order(id="S-3", start="Steam"), menus=m)
+        self.go(order(id="S-4", start=r"C:\Windows\System32\cmd.exe"), menus=m)  # ':' and '\\' are not in a name
+        self.go(order(id="S-5", start="../../cmd"), menus=m)
+        self.go(order(id="S-6", start="x" * 61), menus=m)
+        self.go(order(id="S-7", start=["Zalo"]), menus=m)
+        self.go(order(id="S-8", start="Zalo", app="zalo"), menus=m)
+        self.go(order(id="S-9", start="Zalo\n"), menus=m)
+        self.go(order(id="S-10", start="Zalo", age_s=31), menus=m)
+        self.go(order(id="S-11", start="Z"), menus=m)  # the contract's {2,60}: one letter is not a name
+        self.go(order(id="S-12", start="Zé"), menus=m)
+        self.go(order(id="S-13", start="x" * 60), menus=m)
+        self.assertEqual(self.started, [os.path.join(m[0], "Zalo.lnk")])
+        self.assertEqual([r[1] for r in self.replies], [None, "not_installed", "not_installed", "invalid", "invalid", "invalid", "invalid", "invalid", "invalid", "stale",
+                                                       "invalid", "not_installed", "not_installed"])
+
+    def test_a_shortcut_to_a_program_that_is_gone_is_never_opened(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, tmp)
+        alive = os.path.join(tmp, "app.exe")
+        open(alive, "wb").close()
+        menus = [os.path.join(tmp, "user"), os.path.join(tmp, "common")]
+        for d in menus:
+            os.makedirs(os.path.join(d, "Old"))
+        def put(rel, data):
+            with open(os.path.join(tmp, rel), "wb") as f:
+                f.write(data)
+
+        put("user/Old/Zalo.lnk", lnk(os.path.join(tmp, "gone", "Zalo.exe")))  # the user's copy points nowhere
+        put("common/Zalo.lnk", lnk(alive, unicode=False, idlist=False))
+        put("common/Anki.lnk", lnk(os.path.join(tmp, "gone.exe")))
+        nfd = unicodedata.normalize("NFD", "Từ Điển Việt.lnk")  # a name as some installers write it, accents apart
+        put(os.path.join("common", nfd), lnk(alive))
+        put("common/Store App.lnk", struct.pack("<I", 0x4C) + b"\0" * 72)  # no LinkInfo: cannot tell, kept
+
+        self.assertEqual(lnk_target(os.path.join(tmp, "common", "Zalo.lnk")), alive)
+        self.assertEqual(lnk_target(os.path.join(tmp, "user", "Old", "Zalo.lnk")), os.path.join(tmp, "gone", "Zalo.exe"))
+        self.assertIsNone(lnk_target(os.path.join(tmp, "common", "Store App.lnk")))
+        self.assertIsNone(lnk_target(os.path.join(tmp, "nothing.lnk")))
+        whole = lnk(alive, unicode=False, idlist=False)
+        for cut in range(0, len(whole), 3):  # a half-written shortcut never raises: it is just "cannot tell"
+            put("common/Broken.lnk", whole[:cut])
+            self.assertIn(lnk_target(os.path.join(tmp, "common", "Broken.lnk")), (None, alive))
+        put("common/Broken.lnk", whole.rstrip(b"\0"))  # the ANSI path without its NUL
+        self.assertIsNone(lnk_target(os.path.join(tmp, "common", "Broken.lnk")))
+        os.remove(os.path.join(tmp, "common", "Broken.lnk"))
+        self.assertEqual(shortcut("zalo", menus), os.path.join(tmp, "common", "Zalo.lnk"))  # two of one name: the one that works
+        self.assertIsNone(shortcut("anki", menus))
+        self.assertEqual(shortcut("tu dien viet", menus), os.path.join(tmp, "common", nfd))
+        self.assertEqual(shortcut("TỪ ĐIỂN", menus), os.path.join(tmp, "common", nfd))
+        self.assertEqual(shortcut("store app", menus), os.path.join(tmp, "common", "Store App.lnk"))
+        self.go(order(id="S-1", start="Anki"), menus=menus)
+        self.assertEqual((self.started, self.replies), ([], [("S-1", "not_installed")]))
+
+    def test_start_never_goes_through_a_command_shell(self):
+        import subprocess
+        from unittest import mock
+
+        def no_shell(*a, **k):
+            raise AssertionError("a process was started for a start order")
+
+        m = self.menus()
+        with mock.patch.object(subprocess, "Popen", no_shell), mock.patch.object(subprocess, "run", no_shell), mock.patch.object(os, "system", no_shell):
+            self.assertEqual(self.go(order(start="Zalo & calc"), menus=m), None)
+            self.assertEqual(self.go(order(start="Zalo"), menus=m), ("start", "Zalo"))
+        self.assertEqual(self.started, [os.path.join(m[0], "Zalo.lnk")])  # the shortcut file itself, handed to Windows as a double-click would
+
+    def test_a_store_app_with_no_shortcut_opens_by_its_app_id(self):
+        store = [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"), ("Calculator", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"),
+                 ("Paint", "Microsoft.Paint_8wekyb3d8bbwe!App"), ("Paint 3D", "Microsoft.MSPaint_8wekyb3d8bbwe!Microsoft.MSPaint"),
+                 ("Zalo", "Zalo.Store_1234567890abc!App"), ("Uninstall Foo", "Foo.App_1234567890abc!App"),
+                 ("Evil", "C:\\Windows\\System32\\cmd.exe"), ("Evil2", "x_1234567890abc!App & calc"), ("Office", "Microsoft.Office.WINWORD.EXE.15")]
+        m = self.menus()
+        self.go(order(id="T-1", start="Zalo"), menus=m, store=store)  # a shortcut wins over a Store app
+        self.go(order(id="T-2", start="notepad"), menus=m, store=store)
+        self.go(order(id="T-3", start="calc"), menus=m, store=store)  # a prefix only one name has
+        self.go(order(id="T-4", start="pai"), menus=m, store=store)  # Paint and Paint 3D: an exact name, else none
+        self.go(order(id="T-5", start="paint"), menus=m, store=store)
+        self.go(order(id="U-1", start="powerp"), menus=m, store=store + [("PowerPoint Viewer", "Ms.Ppv_1234567890abc!App")])  # one prefix, two sources: no guess
+        self.go(order(id="U-2", start="wordpad"), menus=m, store=store + [("WordPad", "Ms.WordPad_1234567890abc!App")])  # a whole Store name beats a .lnk prefix
+        for i, none in enumerate(("uninstall foo", "evil", "evil2", "office", "no")):  # never an uninstaller or a path or a command
+            self.go(order(id=f"T-{6 + i}", start=none), menus=m, store=store)
+        self.assertEqual(self.started, [os.path.join(m[0], "Zalo.lnk")])
+        self.assertEqual(self.launched, ["Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "Microsoft.Paint_8wekyb3d8bbwe!App", "Ms.WordPad_1234567890abc!App"])
+        self.assertEqual([r[1] for r in self.replies], [None, None, None, "not_installed", None, "not_installed", None] + ["not_installed"] * 5)
+
+    def test_store_apps_reads_get_startapps_without_a_window_and_keeps_only_app_ids(self):
+        import subprocess
+        from opener import STORE_CACHE, open_store, store_apps
+        self.addCleanup(reset_store)
+        calls = []
+        out = "Notepad\tMicrosoft.WindowsNotepad_8wekyb3d8bbwe!App\r\n7-Zip\t{6D809377-6AF0-444B-8957-A3773F02200E}\\7-Zip\\7zFM.exe\r\nbroken line\r\nTừ điển\tVi.Dict_abcdefghijklm!App\r\n\tA.B_abcdefghijklm!App & calc\r\n"
+
+        def run(cmd, **k):
+            calls.append((cmd, k))
+            return subprocess.CompletedProcess(cmd, 0, out.encode("utf-8"), b"")
+
+        reset_store()
+        self.assertEqual(store_apps(run), [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"), ("Từ điển", "Vi.Dict_abcdefghijklm!App")])
+        self.assertEqual(store_apps(run), store_apps(run))
+        self.assertEqual(len(calls), 1)  # kept, not asked again
+        cmd, k = calls[0]
+        self.assertTrue(cmd[0].lower().endswith("\\powershell.exe"), cmd[0])
+        self.assertNotIn("shell", k)
+        self.assertEqual((k["timeout"], k["creationflags"]), (4, getattr(subprocess, "CREATE_NO_WINDOW", 0)))
+
+        def slow(cmd, **k):
+            raise subprocess.TimeoutExpired(cmd, 4)
+
+        reset_store()
+        self.assertEqual(store_apps(slow), [])
+        self.assertEqual(store_apps(lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError())), [])
+        reset_store()
+        self.assertEqual(store_apps(lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError())), [])
+        self.assertIsNone(STORE_CACHE["at"])  # a failure is not kept
+        notepad = [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")]
+        reset_store(at=-1e9, apps=notepad, tried=-1e9)  # long expired
+        self.assertEqual(store_apps(slow), notepad)  # the last list that worked
+        reset_store(at=-1e9, apps=notepad, tried=-1e9)
+        self.assertEqual(store_apps(lambda cmd, **k: subprocess.CompletedProcess(cmd, 0, b"", b"")), notepad)
+        with opener.STORE_FETCH:  # the renewal in the background is over
+            self.assertEqual(STORE_CACHE["apps"], notepad)
+
+        spawned = []
+        open_store("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", spawn=lambda a, **k: spawned.append((a, k)), env={"SystemRoot": "C:\\Windows"})
+        self.assertEqual(spawned, [(["C:\\Windows\\explorer.exe", "shell:AppsFolder\\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"],
+                                    {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)})])
+        for bad in ("C:\\x.exe", "a_1234567890abc!App & calc", "a_1234567890abc!App\n", ""):
+            self.assertRaises(ValueError, open_store, bad, spawn=spawned.append)
+        self.assertEqual(len(spawned), 1)
+
+    def test_a_slow_or_failing_powershell_never_holds_a_start_order(self):
+        import subprocess
+        import threading
+        import time
+        from opener import STORE_CACHE, store_apps
+        self.addCleanup(reset_store)
+        notepad, paint = [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")], [("Paint", "Microsoft.Paint_8wekyb3d8bbwe!App")]
+        gate, calls = threading.Event(), []
+
+        def slow(cmd, **k):  # a PowerShell that takes its time
+            calls.append(cmd)
+            gate.wait(5)
+            return subprocess.CompletedProcess(cmd, 0, b"Paint\tMicrosoft.Paint_8wekyb3d8bbwe!App\r\n", b"")
+
+        def fast(run=slow):
+            t = time.monotonic()
+            apps = store_apps(run)
+            self.assertLess(time.monotonic() - t, 0.5)
+            return apps
+
+        reset_store(at=time.monotonic() - 100, apps=notepad, tried=time.monotonic() - 100)
+        self.assertEqual((fast(), calls), (notepad, []))  # fresh: only read
+        reset_store(at=time.monotonic() - 500, apps=notepad, tried=time.monotonic() - 500)  # 2 minutes from 10: renewed early
+        self.assertEqual(fast(), notepad)
+        self.assertEqual(fast(), notepad)  # while PowerShell runs: the old list, and no second PowerShell
+        gate.set()
+        with opener.STORE_FETCH:
+            pass
+        self.assertEqual((fast(), len(calls)), (paint, 1))
+
+        def broken(cmd, **k):
+            calls.append(cmd)
+            raise subprocess.TimeoutExpired(cmd, 4)
+
+        calls.clear()
+        reset_store(at=time.monotonic() - 900, apps=notepad, tried=time.monotonic() - 900)
+        self.assertEqual(fast(broken), notepad)
+        with opener.STORE_FETCH:
+            pass
+        self.assertEqual([fast(broken) for _ in range(5)], [notepad] * 5)  # PowerShell keeps failing: tried once a minute, never waited for
+        self.assertEqual(len(calls), 1)
+        reset_store(tried=time.monotonic())  # no list yet and it just failed: not waited for again within the minute
+        self.assertEqual((store_apps(broken), len(calls)), ([], 1))
+        self.assertIsNone(STORE_CACHE["at"])
+
+        gate.clear()
+        calls.clear()
+        reset_store()
+        warm = threading.Thread(target=opener.warm_store, args=(slow,))  # the fetch at connect, slow (30 s allowed)
+        warm.start()
+        while not calls:
+            time.sleep(0.01)
+        t = time.monotonic()
+        self.assertEqual(store_apps(broken, wait=0.2), [])  # an order waits for it a little, never runs a second one
+        self.assertLess(time.monotonic() - t, 1)
+        self.assertEqual(len(calls), 1)
+        gate.set()
+        warm.join(5)
+        self.assertEqual((store_apps(broken), len(calls)), (paint, 1))
+
+    def test_windows_programs_are_run_by_their_full_path(self):
+        import ntpath
+        import subprocess
+
+        import power
+        import query
+        from opener import store_apps
+        self.addCleanup(reset_store)
+        ran = []
+        run = lambda cmd, **k: ran.append(cmd[0]) or subprocess.CompletedProcess(cmd, 0, b"", b"")  # noqa: E731
+        reset_store()
+        store_apps(run)
+        query.disk_health(lambda cmd, **k: ran.append(cmd[0]) or subprocess.CompletedProcess(cmd, 0, "", ""))
+        ran += [c[0] for c in power.COMMANDS.values()] + [APPS["notepad"], APPS["explorer"]]
+        root = os.environ.get("SystemRoot") or "C:\\Windows"
+        self.assertEqual(len(ran), 7)
+        for exe in ran:  # never a bare name that CreateProcess would look for next to python.exe or in the current folder
+            self.assertTrue(ntpath.isabs(exe) and exe.lower().startswith(root.lower() + "\\") and exe.lower().endswith(".exe"), exe)
+            if sys.platform == "win32":
+                self.assertTrue(os.path.isfile(exe), exe)
+        self.assertEqual(ran[0].lower(), ntpath.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe").lower())
+
+    def test_store_apps_of_this_machine(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows only")
+        from opener import APP_ID, store_apps
+        self.addCleanup(reset_store)
+        reset_store()
+        apps = store_apps(lambda cmd, **k: __import__("subprocess").run(cmd, **{**k, "timeout": 60}))  # a cold PowerShell took 8-15 s here
+        self.assertTrue(apps and all(APP_ID.fullmatch(a) for _, a in apps), apps)
+        self.assertTrue(pick("notepad", apps) or pick("calculator", apps), apps)  # nothing is opened
+
+    def test_start_menus_of_this_machine(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows only")
+        menus = start_menus()
+        self.assertEqual(len(menus), 2)
+        self.assertTrue(all(os.path.isdir(d) for d in menus), menus)
+        self.assertIsNone(shortcut("vega no such program", menus))
+        targets = [lnk_target(os.path.join(r, f)) for d in menus for r, _, fs in os.walk(d) for f in fs if f.lower().endswith(".lnk")]
+        self.assertTrue(any(t and os.path.isabs(t) and os.path.exists(t) for t in targets))  # the parser reads real shortcuts
 
     def test_the_clock_both_ways(self):
         ts = lambda s: (NOW + timedelta(seconds=s)).isoformat()  # noqa: E731

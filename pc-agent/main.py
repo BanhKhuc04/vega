@@ -13,6 +13,7 @@ import json
 import logging.handlers
 import os
 import queue
+import socket
 import sys
 import threading
 import time
@@ -23,9 +24,11 @@ from urllib.parse import urlsplit
 
 import numpy as np
 
+import control
 import ear
 import opener
 import power
+import query
 from agent import FRAME, RATE, Agent, Config, Robot, SttError, get_tts, lang_of, load_env_file, post_stt, to_wav
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,6 +37,13 @@ RESULT = "vega/system/events/command_result"
 CORE = "vega/desk/core/state"
 SOUND = "vega/system/sound"  # M13: the sound events heard (to the brain)
 EAR = "vega/system/ear"  # M13: the brain's switch for listening to them (retained)
+PC_STATE = "vega/system/pc_state"  # v24: this PC's agent is up (retained); its Last Will says it went away
+AGENT_VERSION = "pc-agent 24.1"  # at most 20 characters (contract v24)
+OFFLINE = json.dumps({"v": 1, "online": False})
+
+
+def stamp():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def log(msg):
@@ -58,7 +68,7 @@ def wake_model(name):
 
 
 class Bus:
-    """MQTT: publish commands (via voice) and the mic state, wait for command_result of our own ids, obey power orders (M14), open apps and pages (brief 0031)."""
+    """MQTT: publish commands (via voice) and the mic state, wait for command_result of our own ids, obey power orders (M14), open apps and pages (brief 0031), answer questions about the PC (v23)."""
 
     def __init__(self, cfg):
         import paho.mqtt.client as mqtt
@@ -83,6 +93,9 @@ class Bus:
         self.c.on_connect = self.on_connect
         self.c.on_disconnect = self.on_disconnect
         self.c.on_message = self.on_message
+        if sys.platform == "win32":  # the Pi 3 runs pc-agent too (M12): only the PC speaks for the PC
+            self.c.will_set(PC_STATE, OFFLINE, qos=1, retain=True)
+            self.will = True
         self.c.reconnect_delay_set(1, 10)
         self.c.connect_async(u.hostname, u.port or (443 if u.scheme == "wss" else 80 if ws else 1883))
         self.c.loop_start()
@@ -90,15 +103,45 @@ class Bus:
     def on_connect(self, c, _u, _f, rc, _p=None):
         # paho calls this for every CONNACK, a refused login too, then drops the link and retries every 1-10 s
         if rc.is_failure:
+            # mosquitto 2 refuses (Not authorized) a client whose Last Will topic its ACL does not let it write; a broker
+            # restarting (Server unavailable) keeps the Will
+            if getattr(self, "will", False) and getattr(rc, "value", None) == 135:
+                self.will = False
+                c.will_clear()  # the next retry goes without it: no pc_state then, but voice and orders still work
+                log(f"[agent] MQTT refused the connection to {self.url}: {rc}; retrying without the pc_state Last Will "
+                    "(the Pi's ACL may lack `topic write vega/system/pc_state` for this user)")
+                return
             if str(rc) != self.refused:  # once per reason, not on every retry
                 self.refused = str(rc)
                 log(f"[agent] MQTT refused the connection to {self.url}: {rc} (check MQTT_USER and MQTT_PASS)")
             return
         self.refused = None
-        c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0)])
+        c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0), (query.TOPIC, 1), (control.CLOSE_TOPIC, 1), (control.VOLUME_TOPIC, 1)])  # QoS 1: not lost on a flaky link
+        if sys.platform == "win32":
+            query.health_now(wait=0)  # the disks' health is ready before the first question
+            threading.Thread(target=opener.warm_store, daemon=True).start()  # and the Store apps (Get-StartApps takes ~2 s)
         self.publish_core()
+        if sys.platform == "win32":
+            c.publish(PC_STATE, json.dumps(self.pc_state()), qos=1, retain=True)
         self.connected.set()
         log(f"[agent] connected to {self.url}")
+
+    def pc_state(self):
+        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 24, "host": query.clean(socket.gethostname(), 40) or "PC"}
+
+    def close(self):
+        """A clean stop says offline itself (a killed agent leaves it to the Last Will), then leaves MQTT. If the broker did
+        not take the offline message, no DISCONNECT is sent: that would cancel the Last Will, which then says it instead."""
+        said = sys.platform != "win32" or not self.connected.is_set()  # nothing to say: the Will is spent, or not ours
+        if not said:
+            try:
+                info = self.c.publish(PC_STATE, OFFLINE, qos=1, retain=True)
+                said = info.rc == 0 and (info.wait_for_publish(2) or info.is_published())
+            except (RuntimeError, ValueError):  # paho: the link dropped meanwhile
+                said = False
+        if said:
+            self.c.disconnect()
+        self.c.loop_stop()
 
     def on_disconnect(self, *_):
         self.connected.clear()
@@ -115,7 +158,16 @@ class Bus:
         if msg.topic == power.TOPIC:
             return power.handle(msg.payload, msg.retain, log)
         if msg.topic == opener.TOPIC:
-            return opener.handle(msg.payload, msg.retain, log, reply=self.open_result)
+            # off paho's thread too: Windows may take its time to open a program, and MQTT must keep flowing meanwhile
+            return threading.Thread(target=opener.handle, args=(msg.payload, msg.retain, log), kwargs={"reply": self.open_result}, daemon=True).start()
+        if msg.topic in (control.CLOSE_TOPIC, control.VOLUME_TOPIC):  # off paho's thread as well
+            close = msg.topic == control.CLOSE_TOPIC
+            act, topic = (control.handle_close, control.CLOSE_RESULT) if close else (control.handle_volume, control.VOLUME_RESULT)
+            reply = lambda oid, error: self.open_result(oid, error, topic=topic)  # noqa: E731
+            return threading.Thread(target=act, args=(msg.payload, msg.retain, log, reply), daemon=True).start()
+        if msg.topic == query.TOPIC:
+            # off paho's network thread: disk health and OCR take seconds, and MQTT must keep flowing meanwhile
+            return threading.Thread(target=query.handle, args=(msg.payload, msg.retain, log, self.query_result), daemon=True).start()
         try:
             r = json.loads(msg.payload)
         except ValueError:
@@ -136,9 +188,12 @@ class Bus:
     def events(self):
         return self.wanted and self.can_hear and self.mic == "on"
 
-    def open_result(self, oid, error):
+    def open_result(self, oid, error, data=None, topic=opener.RESULT_TOPIC):
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        self.c.publish(opener.RESULT_TOPIC, json.dumps({"v": 1, "ts": ts, "id": oid, "ok": error is None, **({"error": error} if error else {})}))
+        self.c.publish(topic, json.dumps({"v": 1, "ts": ts, "id": oid, "ok": error is None, **({"error": error} if error else {}), **(data or {})}))
+
+    def query_result(self, oid, error, data):
+        self.open_result(oid, error, data, query.RESULT_TOPIC)
 
     def sound(self, event, score):
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -380,6 +435,14 @@ def main():
         log("[agent] sherpa-onnx is not installed: no offline speech to text, voice check or sound events (README)")
     who = ear.require_voice(who, os.environ.get("VOICE_REQUIRED") == "1", log)
     bus = Bus(cfg)
+    try:
+        serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag)
+    finally:
+        bus.close()
+
+
+def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
+    """The agent itself: the mic (or a WAV file) through to the brain."""
     listener = ear.EventListener(tag, ear.Events(), bus.sound, log) if tag else None
     bus.can_hear = listener is not None
     beep, play_wav = (lambda _k: None, None) if args.wav else player()

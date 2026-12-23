@@ -4,14 +4,21 @@ The brain only sends what the owner asked for directly (never from mail or web p
 the owner pressed Confirm; the broker lets only the brain write this topic (ACL). Here, on top of that: a retained or stale
 order never runs, an app is a name of the fixed table below (never a path from the message), a page is https only, and
 nothing runs off Windows (pc-agent also runs on the Pi 3).
+v23 `start`: any installed program, found only by its name among the shortcuts of the two Start Menu folders; the name from
+the message is compared with theirs, never used as a path or a command.
 An order with an `id` gets an answer on `vega/system/pc_open/result` (contract v17), from Windows only: opened, or a fixed reason.
 """
 
 import json
+import ntpath
 import os
 import re
-import shutil
+import struct
+import subprocess
 import sys
+import threading
+import time
+import unicodedata
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
@@ -20,6 +27,14 @@ RESULT_TOPIC = "vega/system/pc_open/result"
 ORDER_ID = re.compile(r"[\w.-]{1,64}", re.ASCII)
 MAX_AGE_S = 30
 # name (same list as PC_APPS in packages/contract/src/system.ts) -> what Windows opens: a URI, or a program known to App Paths.
+def windir(*parts, env=os.environ):
+    """A program of Windows by its full path. By a bare name, CreateProcess and ShellExecute look in python.exe's folder and
+    the current one before System32, so a planted powershell.exe there would run instead."""
+    return ntpath.join(env.get("SystemRoot") or r"C:\Windows", *parts)
+
+
+POWERSHELL = ("System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+
 # PC_APP_<NAME> in pc-agent/.env overrides one, e.g. PC_APP_ZALO=C:\Users\me\AppData\Local\Programs\Zalo\Zalo.exe
 APPS = {
     "chrome": "chrome.exe",
@@ -27,9 +42,9 @@ APPS = {
     "firefox": "firefox.exe",
     "spotify": "spotify:",
     "vscode": "vscode://",
-    "notepad": "notepad.exe",
+    "notepad": windir("System32", "notepad.exe"),
     "calculator": "calculator:",
-    "explorer": "explorer.exe",
+    "explorer": windir("explorer.exe"),
     "settings": "ms-settings:",
     "terminal": "wt.exe",
     "word": "winword.exe",
@@ -39,7 +54,177 @@ APPS = {
     "steam": "steam://open/main",
 }
 # virtual-key codes of the media keys; a volume key is pressed 5 times (one press is 2 %)
+# a Start Menu name with one of these (accents out) is an uninstaller, never started
+UNINSTALL = ("uninstall", "uninst", "remove", "go cai dat", "go bo", "deinstall")
+# Start Menu folders of system tools (services, disk tools, registry...): never searched, nor their own shortcuts
+SKIP_DIRS = {"administrative tools", "windows administrative tools", "windows tools", "system tools", "windows system"}
 KEYS = {"play_pause": (0xB3, 1), "next": (0xB0, 1), "prev": (0xB1, 1), "vol_up": (0xAF, 5), "vol_down": (0xAE, 5), "mute": (0xAD, 1)}
+
+
+def start_name(name):
+    """The contract's START_NAME ^[\\p{L}\\p{N} ._+&'-]{2,60}$ (code points, as a /u regex counts them)."""
+    return isinstance(name, str) and 2 <= len(name) <= 60 and all(unicodedata.category(c)[0] in "LN" or c in " ._+&'-" for c in name)
+
+
+def plain(s):
+    """Case and accents out, so "zalo", "Zalô" and "ZALO" are one name (đ has no accent to strip: it becomes d by hand)."""
+    s = unicodedata.normalize("NFD", s.casefold().replace("đ", "d"))
+    return " ".join("".join(c for c in s if unicodedata.category(c) != "Mn").split())
+
+
+def start_menus(env=os.environ):
+    return [os.path.join(env[k], "Microsoft", "Windows", "Start Menu", "Programs") for k in ("APPDATA", "PROGRAMDATA") if env.get(k)]
+
+
+def lnk_target(path):
+    """The local file a .lnk points to, from its LinkInfo (MS-SHLLINK 2.3), or None when it has none (a Store app, an
+    advertised Office shortcut, a network path) or cannot be read. Only read, never followed or run."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read(1 << 16)
+        size, flags = struct.unpack_from("<I", data, 0)[0], struct.unpack_from("<I", data, 0x14)[0]
+        if size != 0x4C or not flags & 0x2:  # HasLinkInfo
+            return None
+        at = 0x4C + (2 + struct.unpack_from("<H", data, 0x4C)[0] if flags & 0x1 else 0)  # skip the LinkTargetIDList
+        hsize, info, _vol, base, _net, suffix = struct.unpack_from("<6I", data, at + 4)
+        if not info & 0x1:  # VolumeIDAndLocalBasePath
+            return None
+        if hsize >= 0x24:
+            ubase, usuffix = struct.unpack_from("<2I", data, at + 0x1C)
+            return wide(data, at + ubase) + wide(data, at + usuffix)
+        code = "mbcs" if sys.platform == "win32" else "latin-1"
+        return narrow(data, at + base).decode(code, "replace") + narrow(data, at + suffix).decode(code, "replace")
+    except (OSError, struct.error, IndexError, ValueError):  # ValueError: a path with no end (a damaged file)
+        return None
+
+
+def narrow(data, at):
+    return data[at:data.index(b"\0", at)]
+
+
+def wide(data, at):
+    end = at
+    while data[end:end + 2] != b"\0\0":
+        end += 2
+        if end >= len(data):
+            raise IndexError("no end")
+    return data[at:end].decode("utf-16-le")
+
+
+def pick(name, items):
+    """The value of the item named `name` (case and accents ignored); else, for a name of 3 letters or more, of the one item
+    whose name starts with it, if exactly one name does (several: None, never a guess: "s" must not open Services).
+    `items` are (name, value) in order of preference: the first of two with one name wins."""
+    want = plain(name)
+    if not want:
+        return None
+    named = [(plain(n), v) for n, v in items]
+    exact = [v for n, v in named if n == want]
+    if exact:
+        return exact[0]
+    if len(want) < 3:
+        return None
+    starts = {n for n, _ in named if n.startswith(want)}
+    return next(v for n, v in named if n in starts) if len(starts) == 1 else None
+
+
+def skipped(name):
+    n = plain(name)
+    return n in SKIP_DIRS or any(w in n for w in UNINSTALL)
+
+
+def shortcut(name, menus):
+    """The Start Menu .lnk for `name` by pick()'s rule."""
+    return pick(name, shortcuts(menus))
+
+
+def shortcuts(menus):
+    """(name, path) of the Start Menu .lnk files, in order of preference. Never in a system-tools folder, never an
+    uninstaller, never one whose program is gone (Windows would show a "Problem with Shortcut" box): of two with one name,
+    the one that still works, then the user's own folder."""
+    items = []
+    for i, menu in enumerate(menus):
+        for root, dirs, files in os.walk(menu):
+            dirs[:] = [d for d in dirs if plain(d) not in SKIP_DIRS]
+            for f in files:
+                if f.lower().endswith(".lnk") and not skipped(f[:-4]):
+                    path = os.path.join(root, f)
+                    items.append(((i, path.count(os.sep), path), f[:-4], path))
+    return [(n, p) for _, n, p in sorted(items) if alive(p)]
+
+
+def alive(lnk):
+    """False only when the shortcut's program is known to be gone (a shortcut without LinkInfo cannot be checked)."""
+    target = lnk_target(lnk)
+    return target is None or os.path.exists(target)
+
+
+# a packaged (Store) app's ID: Name_PublisherHash!App, e.g. Microsoft.WindowsNotepad_8wekyb3d8bbwe!App; never a path
+APP_ID = re.compile(r"[A-Za-z0-9.-]{1,100}_[a-z0-9]{13}![A-Za-z0-9._-]{1,100}", re.ASCII)
+STORE_PS = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | % { $_.Name + [char]9 + $_.AppID }"
+STORE_CACHE = {"at": None, "apps": [], "tried": None}  # at: when the list last came; tried: when PowerShell was last run
+STORE_FETCH = threading.Lock()  # one Get-StartApps at a time
+
+
+def fetch_store(run, limit):
+    """Runs Get-StartApps once (no console, `limit` s at most) and keeps its list if it gave one; a failure keeps the old list."""
+    try:
+        out = run([windir(*POWERSHELL), "-NoProfile", "-NonInteractive", "-Command", STORE_PS], capture_output=True, timeout=limit, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except (OSError, subprocess.SubprocessError):
+        out = b""
+    apps = [(n.strip(), a.strip()) for n, _, a in (line.partition("\t") for line in (out or b"").decode("utf-8", "replace").splitlines()) if APP_ID.fullmatch(a.strip())]
+    now = time.monotonic()
+    STORE_CACHE["tried"] = now
+    if apps:
+        STORE_CACHE.update(at=now, apps=apps)
+
+
+BACKGROUND_S = 30  # a cold PowerShell (right after logon) took 8-15 s here; nobody waits for these
+
+
+def fetch_in_background(run):
+    try:
+        fetch_store(run, BACKGROUND_S)
+    finally:
+        STORE_FETCH.release()
+
+
+def warm_store(run=subprocess.run):
+    """The first list, when the agent connects."""
+    with STORE_FETCH:
+        fetch_store(run, BACKGROUND_S)
+
+
+def store_apps(run=subprocess.run, ttl=600, early=120, retry=60, wait=4):
+    """(name, AppID) of the Store apps of the Start menu (Windows 11's Notepad, Calculator, Photos have no .lnk), from
+    Get-StartApps (~2 s). Only packaged-app IDs: never a path or a command. A start order only reads the list: it is renewed
+    in the background from 2 minutes before it is 10 minutes old, and an old list is kept while PowerShell fails. Only the
+    very first call, with no list yet, waits for PowerShell (`wait` s at most, also for the fetch begun at connect), and
+    after a failure not again for a minute."""
+    c, now = STORE_CACHE, time.monotonic()
+    tried_long_ago = c["tried"] is None or now - c["tried"] >= retry
+    if c["at"] is None:
+        if tried_long_ago and STORE_FETCH.acquire(blocking=False):
+            try:
+                if c["at"] is None:
+                    fetch_store(run, wait)
+            finally:
+                STORE_FETCH.release()
+        elif STORE_FETCH.acquire(timeout=wait):  # one is running (the one at connect): its list, if it comes in time
+            STORE_FETCH.release()
+    elif now - c["at"] >= ttl - early and tried_long_ago and STORE_FETCH.acquire(blocking=False):
+        try:
+            threading.Thread(target=fetch_in_background, args=(run,), daemon=True).start()  # it releases STORE_FETCH
+        except RuntimeError:  # no thread to be had: the next call tries again
+            STORE_FETCH.release()
+    return c["apps"]
+
+
+def open_store(app_id, spawn=subprocess.Popen, env=os.environ):
+    """Explorer opens the Store app as the Start menu would; an argument list, no shell, and an ID of the strict form only."""
+    if not APP_ID.fullmatch(app_id):
+        raise ValueError("not a Store app ID")
+    spawn([windir("explorer.exe", env=env), "shell:AppsFolder\\" + app_id], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 def safe_url(url):
@@ -60,14 +245,14 @@ def order_of(payload, retained, now=None):
     try:
         msg = json.loads(payload)
         ts = datetime.fromisoformat(msg["ts"].replace("Z", "+00:00"))
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):  # RecursionError: "[[[[..." too deep to parse
         return None, "invalid"
-    what = [k for k in ("app", "url", "key") if k in msg]
+    what = [k for k in ("app", "url", "key", "start") if k in msg]
     if msg.get("v") != 1 or len(what) != 1:
         return None, "invalid"
     kind, value = what[0], msg[what[0]]
     # a JSON list or object is unhashable: `in` would raise TypeError outside any try
-    if not isinstance(value, str) or (kind == "app" and value not in APPS) or (kind == "key" and value not in KEYS) or (kind == "url" and not safe_url(value)):
+    if not isinstance(value, str) or (kind == "app" and value not in APPS) or (kind == "key" and value not in KEYS) or (kind == "url" and not safe_url(value)) or (kind == "start" and not start_name(value)):
         return None, "invalid"
     if ts.tzinfo is None or abs(((now or datetime.now(timezone.utc)) - ts).total_seconds()) > MAX_AGE_S:
         return None, "stale"
@@ -78,27 +263,46 @@ def order_id(payload):
     """The order's `id` if it is a valid one, else None (then nobody waits for an answer)."""
     try:
         oid = json.loads(payload).get("id")
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, RecursionError):
         return None
     return oid if isinstance(oid, str) and ORDER_ID.fullmatch(oid) else None
 
 
-def installed(target):
-    """Is there something Windows can open for this target? Asked first so a missing app is an answer, not a Windows error
-    or Store dialog. A URI ("zalo:") needs its scheme registered (UWP apps too); a path must exist; a program name
-    must be on PATH or in App Paths."""
+SCHEME = re.compile(r"([a-z][a-z0-9+.-]+):", re.I)  # 2+ letters: "C:\..." is a path
+
+
+def bare(target):
+    """A program by its name alone ("chrome.exe"): neither a URI nor a path."""
+    return not SCHEME.match(target) and "\\" not in target and "/" not in target
+
+
+def program(name, env=os.environ):
+    """The full path of a program named in APPS, looked up as Windows would minus the current folder: a folder of PATH written
+    as a full path (wt.exe: its alias in WindowsApps), then App Paths (HKCU, HKLM). Never the current folder nor a relative
+    one, where Windows would look first for a bare name. None if none."""
     import winreg
 
-    m = re.match(r"([a-z][a-z0-9+.-]+):", target, re.I)  # 2+ letters: "C:\..." is a path
-    if m:
-        keys = [(winreg.HKEY_CLASSES_ROOT, m.group(1), "URL Protocol")]
-    elif "\\" in target or "/" in target:
-        return os.path.exists(target)
-    elif shutil.which(target):
-        return True
-    else:
-        app_paths = r"Software\Microsoft\Windows\CurrentVersion\App Paths" + "\\" + target
-        keys = [(winreg.HKEY_CURRENT_USER, app_paths, None), (winreg.HKEY_LOCAL_MACHINE, app_paths, None)]
+    key = r"Software\Microsoft\Windows\CurrentVersion\App Paths" + "\\" + name
+    found = [ntpath.join(d.strip().strip('"'), name) for d in env.get("PATH", "").split(";")]
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                found.append(os.path.expandvars(str(winreg.QueryValueEx(k, None)[0]).strip().strip('"')))
+        except OSError:
+            pass
+    return next((p for p in found if ntpath.splitdrive(p)[0] and ntpath.isabs(p) and os.path.isfile(p)), None)
+
+
+def installed(target):
+    """Is there something Windows can open for this target? Asked first so a missing app is an answer, not a Windows error
+    or Store dialog. A URI ("zalo:") needs its scheme registered (UWP apps too); a path must exist; a bare name is never
+    opened (program() turns it into a path first)."""
+    import winreg
+
+    m = SCHEME.match(target)
+    if not m:
+        return not bare(target) and os.path.exists(target)
+    keys = [(winreg.HKEY_CLASSES_ROOT, m.group(1), "URL Protocol")]
     for root, key, value in keys:
         try:
             with winreg.OpenKey(root, key) as k:
@@ -119,7 +323,7 @@ def press(key):
         ctypes.windll.user32.keybd_event(vk, 0, 2, 0)  # KEYEVENTF_KEYUP
 
 
-def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None):
+def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None, menus=None, store=None, launch=None, where=None):
     """Runs the order if it passes every check; returns (kind, value) run, or None. On Windows, an order with an `id` is
     answered with reply(id, error): error None (opened) or not_installed / failed / stale / invalid. Never a retained one,
     and never off Windows: the Pi 3's agent sees the same orders and must not answer for the PC."""
@@ -139,13 +343,28 @@ def handle(payload, retained, log, start=None, key=None, platform=sys.platform, 
         return None
     log(f"[open] {kind} {value}")
     target = (env.get(f"PC_APP_{value.upper()}") or APPS[value]) if kind == "app" else value
-    if kind == "app" and not (found or installed)(target):
+    app_id = None
+    if kind == "start":
+        items = [(n, ("lnk", p)) for n, p in shortcuts(start_menus(env) if menus is None else menus)]
+        if not any(plain(n) == plain(value) for n, _ in items):  # no .lnk of that whole name: the Store apps join, by one rule
+            items += [(n, ("app", a)) for n, a in (store or store_apps)() if APP_ID.fullmatch(a) and not skipped(n)]
+        how, hit = pick(value, items) or (None, None)
+        target, app_id = (hit, None) if how == "lnk" else (None, hit)
+        if not target and not app_id:
+            log(f"[open] no Start Menu shortcut or Store app named '{value}'")
+            answer("not_installed")
+            return None
+    if kind == "app" and bare(target):  # chrome.exe -> its full path, so no chrome.exe of the current folder is run
+        target = (where or program)(target) or target
+    if kind == "app" and (bare(target) or not (found or installed)(target)):
         log(f"[open] {value} is not installed here ({target}); PC_APP_{value.upper()} in .env points it elsewhere")
         answer("not_installed")
         return None
     try:
         if kind == "key":
             (key or press)(value)
+        elif app_id:
+            (launch or open_store)(app_id)
         else:
             (start or os.startfile)(target)
     except OSError as e:
