@@ -40,7 +40,7 @@ describe('brief 0040 · the local router understands questions about the PC, no 
 
   it('English questions with no other English word are answered in English; plain Vietnamese stays Vietnamese', () => {
     for (const t of ['pc status', 'cpu usage', 'running apps', 'disk space', 'check disks', 'active window', 'open WinRAR', 'launch Anki']) expect(commandLang(t, 'vi'), t).toBe('en');
-    for (const t of ['kiểm tra ổ cứng', 'mở WinRAR', 'mo den phong ngu', 'ram may con bao nhieu']) expect(commandLang(t, 'vi'), t).toBe('vi');
+    for (const t of ['kiểm tra ổ cứng', 'mở WinRAR', 'mo den phong ngu', 'ram may con bao nhieu', 'tat pc', 'khoa pc']) expect(commandLang(t, 'vi'), t).toBe('vi');
   });
 
   it.each(['tôi đang làm gì', 'mình đang làm gì vậy', 'what am I doing'])('small talk with no PC or screen in it never reads the screen: %s', (text) =>

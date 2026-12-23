@@ -251,7 +251,7 @@ export function withAliases(chat: ChatFn, aliases: () => Aliases | null): ChatFn
 /** Vietnamese if the command has Vietnamese letters, English if it has English words, else the configured language. */
 export function commandLang(text: string, fallback: Lang): Lang {
   if (/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(text)) return 'vi';
-  return /\b(the|what|whats|is|are|my|any|me|remind|weather|today|tomorrow|stop|new|have|do|reminders?|briefing|calendar|schedule|inbox|snooze|focus|research|search|compare|look|how|which|best|check|status|usage|running|open|launch|disks?|drives?|space|window|screen|apps|computer|close|quit|volume|mute|unmute|lock|pc|using|folders)\b/i.test(text) ? 'en' : fallback;
+  return /\b(the|what|whats|is|are|my|any|me|remind|weather|today|tomorrow|stop|new|have|do|reminders?|briefing|calendar|schedule|inbox|snooze|focus|research|search|compare|look|how|which|best|check|status|usage|running|open|launch|disks?|drives?|space|window|screen|apps|computer|close|quit|volume|mute|unmute|lock|using|folders)\b/i.test(text) ? 'en' : fallback;
 }
 
 const METRIC_TEXT: Record<Metric, (room: string, v: number) => string> = {
