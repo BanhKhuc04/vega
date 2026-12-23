@@ -369,6 +369,21 @@ nội dung ngoài như mail hay trang web (§7):
 **Giới hạn đã biết:** trên broker dev không mật khẩu, máy nào nối được cũng giả được `pc_state` hay chỉnh âm lượng PC; trên Pi
 thì ACL chặn.
 
+## 10c⁵. Máy tính, vòng C (brief 0043, contract v25)
+
+Câu lệnh gộp, ổ đĩa, chế độ tập trung, nhật ký trong ngày. Riêng tư của tập trung (mục 2) và nhật ký (mục 4):
+
+| Quy tắc | Cách làm | Kiểm chứng |
+|---|---|---|
+| Tiêu đề cửa sổ không đi đâu | Tập trung và nhật ký hỏi `window` mỗi 60 giây chỉ khi được bật (mặc định tắt). Tên app và tiêu đề chỉ được so với danh sách xao nhãng trong RAM rồi bỏ: không log, không SQLite, không gửi AI nào, không vào `pc_summary` | `brain/tests/pc-v25.test.ts` |
+| Nhật ký chỉ có tên app và số phút | Bảng `pc_journal (day, app, minutes, first, last)`, tên thân thiện (`friendlyApp`), không tiêu đề; giữ 7 ngày; xoá bằng lời ("xoá nhật ký", qua thẻ Confirm) hoặc nút ở mục Hệ thống (ghi audit) | `pc-v25.test.ts`, `api.test.ts` |
+| Câu trả lời nhật ký là chuyện riêng | `pc_journal` thuộc `pcPrivate`: `(riêng tư)` trong SQLite và log, `command_result` không retained, chỉ Piper đọc, không hỏi được từ Telegram. Không có tool nhật ký cho AI: câu do bộ não tự dựng | `pc-v25.test.ts` |
+| Lời nhắc tập trung không lộ ra ngoài | Câu nói (tên trang trong danh sách, tên app) chỉ Piper đọc (`privateSaid`), không gửi điện thoại; thẻ trên màn (scene retained) không ghi tên trang hay app. Đóng app vẫn qua thẻ Confirm như mọi `pc_close` | `pc-v25.test.ts` |
+| `pc_summary` không có gì riêng | Retained, chỉ bộ não ghi: online, host, ổ đầy nhất (chữ ổ, GB trống, %), Focus. Schema `.strict()` từ chối `title`, `app`. User `ui` đọc, `agent` không | `system.test.ts`, `mqtt-acl.test.ts` |
+| Câu lệnh gộp vẫn chờ chủ | Một thẻ Confirm chung cho mọi bước; Telegram bị chặn khi có bước `pc` hay `close` | `routines.test.ts` |
+
+**Giới hạn đã biết:** câu nhắc tập trung đọc to tên trang (ví dụ "YouTube") trong phòng; ai đứng cạnh màn cũng nghe.
+
 ## 10c″. Danh sách, cảnh của chủ, quy đổi
 
 | Quy tắc | Cách làm | Kiểm chứng |

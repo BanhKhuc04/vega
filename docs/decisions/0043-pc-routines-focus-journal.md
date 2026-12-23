@@ -1,0 +1,47 @@
+# Decision Brief 0043: máy tính, vòng C (câu lệnh gộp, ổ đĩa, tập trung, nhật ký; contract v25)
+
+| | |
+|---|---|
+| **Ngày** | 2026-12-23 |
+| **Trạng thái** | Phía Pi 4 xong trên nhánh (contract v25, bộ não, ACL, trang quản trị); pc-agent không đổi (dùng `pc_query`, `pc_close`, `pc_volume`, `pc_power` sẵn có của v24) |
+| **Dựa trên** | 0041 (`pc_state`, `space`, `pc_close`, `pc_volume`), 0040 (`pcPrivate`, `window`), 0034 (trang quản trị: cài đặt, file cấu hình), 0032 (điều hoà IR), G8 (Focus giữ thông báo) |
+| **Nhánh** | `claude/pc-control-pi4-71978b` |
+
+## 1. Vấn đề
+
+Chủ muốn một câu làm nhiều việc ("tôi đi ngủ": khoá PC, tắt tiếng, tắt điều hoà, cảnh ngủ), được nhắc khi ổ PC sắp đầy, được
+nhắc nhẹ khi sa vào YouTube lúc đang tập trung, và biết hôm nay đã dùng máy tính vào việc gì. Màn mini mới cần biết PC online,
+ổ đầy nhất và Focus mà không đọc được gì riêng tư.
+
+## 2. Cách làm
+
+| # | Quyết định |
+|---|---|
+| C1 | **Contract v25: `vega/system/pc_summary`** (retained, chỉ bộ não ghi): `{v, ts, online, host?, disk?: {drive, freeGb, usedPct}, focus?}`, `.strict()`. Không bao giờ có tiêu đề cửa sổ hay tên app: tin retained nằm trên đĩa của broker và tới mọi màn nối sau. User `ui` (dashboard, màn mini) đọc được; `agent` không. Bộ não gửi lại khi kết nối lại broker, và mỗi khi có gì đổi (`brain/src/pcwatch.ts`). Snapshot của dashboard có thêm `pc` |
+| C2 | **Màn mini không cần lệnh mới**: khoá máy từ màn mini là gửi lệnh chữ như mọi màn ("khoá máy tính" lên `vega/system/command`); bộ não hiện thẻ Confirm trên màn, chạm Confirm hay nói "có" mới gửi `pc_power` |
+| C3 | **Câu lệnh gộp** (mục 1) nằm trong `infra/pi/pc.yaml` (`PC_FILE`), sửa ở trang quản trị › Cấu hình › Máy tính như cảnh và luật (lịch sử 20 bản, khôi phục, bản của repo là gốc). Không có file thì dùng mặc định giống file của repo. Bước: `pc: lock\|sleep\|shutdown`, `volume: 0-100`, `mute`, `close`, `open`, `ac: on\|off`, `scene`. Hai câu mặc định, Việt lẫn Anh, không cần AI: "tôi đi ngủ"/"good night" (khoá PC, tắt tiếng, tắt điều hoà, cảnh ngủ) và "làm việc thôi"/"work mode" (mở VS Code, âm lượng 30, cảnh tập trung). Câu lệnh gộp được hiểu trước cảnh ("good night" vốn là câu của cảnh ngủ; "đi ngủ" một mình vẫn là cảnh ngủ) |
+| C4 | Một **thẻ Confirm chung** liệt kê đủ các bước. Sau "có", từng bước chạy dù bước trước hỏng (PC tắt, mạch IR mất kết nối, lỗi ném ra); câu trả lời nêu các bước đã làm và các bước hỏng kèm lý do. Có bước `ac` thì cảnh ngủ không đặt điều hoà 26 °C trước (không gửi hai lệnh IR ngược nhau). Telegram bị chặn khi câu lệnh gộp có bước `pc` hay `close` (`remoteDenied`) |
+| C5 | **Ổ đĩa** (mục 3): khi PC online, `disks` mỗi 30 phút (ngay lần đầu thấy PC online). Ổ cố định dùng quá `DISK_ALERT_PCT` (mặc định 90, Cài đặt) thì báo một lần mỗi ngày cho mỗi ổ qua `notify` (giữ lại trong Focus, gửi điện thoại), kèm "nói 'thư mục nào nặng nhất' để xem". Chỉ gợi ý, không xoá gì. `pc_summary.disk` là ổ đầy nhất |
+| C6 | **Tập trung** (mục 2): mặc định tắt. Bật bằng Focus sẵn có ("bật chế độ tập trung", "tập trung 45 phút") hoặc luôn bật bằng cài đặt `PC_FOCUS`. Khi bật và PC online: `window` mỗi 60 giây, so tên app và tiêu đề với `distractions` của `pc.yaml` (mặc định youtube, facebook, tiktok) **trong RAM rồi bỏ**. Cùng một thứ xao nhãng quá `distraction_min` (20) phút liền thì nói một câu (một lần cho mỗi đợt): Piper đọc (câu được ghi vào `privateSaid`), hiện trên mọi màn kể cả lúc Focus (không qua `notify`, không gửi điện thoại), hỏi có đóng không; đóng là thẻ Confirm `pc_close` 2 phút. Thẻ (scene retained) không ghi tên trang hay app, chỉ câu nói mới ghi |
+| C7 | **Nhật ký** (mục 4): mặc định tắt, bật bằng `PC_JOURNAL`. Cùng mẫu 60 giây: một phút cho tên thân thiện của app (`friendlyApp`: `Code.exe` → "VS Code"), bảng SQLite `pc_journal (day, app, minutes, first, last)`, **không có tiêu đề**. Giữ 7 ngày (hôm nay và 6 ngày trước). "Hôm nay tôi làm gì"/"what did I do today" trả lời ngay trên Pi bằng câu tự dựng (tổng giờ, từ mấy giờ tới mấy giờ, 3 app nhiều nhất). `pc_journal` thuộc `pcPrivate`: `(riêng tư)` trong SQLite và log, không retained, chỉ Piper đọc, Telegram bị chặn, không có tool cho AI. "Xoá nhật ký" qua thẻ Confirm; nút "Xoá hết nhật ký" ở mục Hệ thống (ghi audit) |
+
+## 3. Việc
+
+| # | Việc | Commit |
+|---|---|---|
+| T1 | Contract v25, ACL `ui`, bộ não gửi `pc_summary` | 3fcbf3b |
+| T2 | Câu lệnh gộp, `pc.yaml`, trang Cấu hình › Máy tính | cb24b36 |
+| T3 | Ổ đĩa mỗi 30 phút, `DISK_ALERT_PCT` | 36cf855 |
+| T4 | Tập trung: `window` mỗi 60 giây, nhắc nhẹ, `PC_FOCUS` | 6c015af |
+| T5 | Nhật ký, `PC_JOURNAL`, xoá bằng lời và bằng nút | 9d0d966 |
+
+## 4. Giới hạn đã biết
+
+- "Đóng" lúc tập trung đóng cả chương trình (cả trình duyệt), không riêng tab YouTube: `pc_close` đóng theo tên chương trình.
+- Mốc "đã báo ổ đầy hôm nay" và đợt xao nhãng chỉ nằm trong RAM: khởi động lại bộ não có thể báo ổ đầy thêm một lần trong ngày.
+- Mẫu cửa sổ 60 giây: nhật ký tính theo phút, một app ở trước dưới một phút có thể không được tính.
+- Trang quản trị hiện "contract v24 (Pi v25)" màu vàng cho pc-agent v24, dù v25 không đổi gì phía PC.
+
+## 5. Triển khai
+
+`sudo infra/pi/setup.sh` (ACL mới cho `ui`, `pc.yaml` gắn vào vega-brain). Không cần cập nhật pc-agent.
