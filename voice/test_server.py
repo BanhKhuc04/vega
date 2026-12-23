@@ -3,7 +3,9 @@
 import io
 import json
 import threading
+import sys
 import unittest
+from unittest import mock
 import wave
 from http.server import ThreadingHTTPServer
 from urllib.error import HTTPError
@@ -139,6 +141,24 @@ class EdgeTest(unittest.TestCase):
         s.edge = hung
         s.audio("Xin chào", "vi")
         self.assertEqual(len(calls), 2)  # a fresh failure after it came back is tried at once
+
+
+class WarmTest(unittest.TestCase):
+    def test_warm_loads_the_voice_once_before_the_first_answer(self):
+        loaded = []
+        logs = []
+        s = Speaker(lambda lang: loaded.append(lang) or FakeVoice(lang), log=logs.append)
+        s.warm()
+        s.wav("Xin chào", "vi")
+        self.assertEqual(loaded, ["vi"])
+        broken = Speaker(lambda lang: (_ for _ in ()).throw(FileNotFoundError("no voice")), log=logs.append)
+        broken.warm()  # never raises: the first answer says what is wrong
+        self.assertIn("warming up failed: FileNotFoundError no voice", logs)
+        loaded.clear()
+        no_edge = Speaker(lambda lang: loaded.append(lang) or FakeVoice(lang), edge=lambda *a: None, log=logs.append)
+        with mock.patch.dict(sys.modules, {"edge_tts": None}):  # import edge_tts raises ImportError
+            no_edge.warm()
+        self.assertEqual(loaded, ["vi"])  # Piper's voice is loaded all the same
 
 
 class SpokenTest(unittest.TestCase):

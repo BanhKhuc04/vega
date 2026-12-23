@@ -104,7 +104,7 @@ describe('open and play (brief 0031)', () => {
     ['bài tiếp theo', [{ name: 'media', args: { key: 'next' } }]],
     ['tăng âm lượng', [{ name: 'media', args: { key: 'vol_up' } }]],
     ['mở to lên', [{ name: 'media', args: { key: 'vol_up' } }]],
-    ['tắt tiếng', [{ name: 'media', args: { key: 'mute' } }]],
+    ['tắt tiếng', [{ name: 'pc_volume', args: { mute: true } }]], // v24: mute on, not the toggling key
     ['phát bài Nơi này có anh', [{ name: 'play_music', args: { query: 'Nơi này có anh' } }]],
     ['Vegas ơi, mở nhạc Sơn Tùng trên youtube nhé', [{ name: 'play_music', args: { query: 'Sơn Tùng' } }]],
     ['làm ơn phát nhạc', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],

@@ -29,6 +29,20 @@ export const SYSTEM_PC_POWER = 'vega/system/pc_power';
 export const SYSTEM_PC_OPEN = 'vega/system/pc_open';
 /** v17, not retained: pc-agent's answer to a `pc_open` order (opened, or why not), matched by the order's `id`. */
 export const SYSTEM_PC_OPEN_RESULT = 'vega/system/pc_open/result';
+/** v23, not retained: ask pc-agent about the PC (disks, apps, the window in front, its text, load), from the brain. */
+export const SYSTEM_PC_QUERY = 'vega/system/pc_query';
+/** v23, not retained: pc-agent's answer to a `pc_query`, matched by the order's `id`. */
+export const SYSTEM_PC_QUERY_RESULT = 'vega/system/pc_query/result';
+/** v24, retained (Last Will online:false): whether pc-agent runs, its version, contract and host. */
+export const SYSTEM_PC_STATE = 'vega/system/pc_state';
+/** v24, not retained: close a program on the PC (after Confirm), and pc-agent's answer. */
+export const SYSTEM_PC_CLOSE = 'vega/system/pc_close';
+export const SYSTEM_PC_CLOSE_RESULT = 'vega/system/pc_close/result';
+/** v24, not retained: the PC's volume or mute, and pc-agent's answer. */
+export const SYSTEM_PC_VOLUME = 'vega/system/pc_volume';
+export const SYSTEM_PC_VOLUME_RESULT = 'vega/system/pc_volume/result';
+/** v25, retained, written by the brain only: the PC in a few words for the screens (no window title, no app name). */
+export const SYSTEM_PC_SUMMARY = 'vega/system/pc_summary';
 /**
  * Brief 0034 (v19): restart one container of a fixed list, from the brain to infra/pi/ops.sh (not retained: a replay must never
  * run); its answer (not retained); and whether ops.sh is running (retained, the broker clears it with ops.sh's Last Will).
@@ -52,6 +66,8 @@ export const DASHBOARD_SUBSCRIPTIONS = [
   SYSTEM_PI,
   SYSTEM_NET,
   SYSTEM_PRESENCE,
+  // v25: online, the fullest drive, Focus: for the mini screen
+  SYSTEM_PC_SUMMARY,
   UI_SCENE,
   // commands the voice agent heard (`via: "voice"`, v5): shown in the chat of every screen
   SYSTEM_COMMAND,

@@ -122,7 +122,7 @@ export interface Series { device: string; metric: string; points: [number, numbe
 export interface DeviceRow { key: string; room: string; name: string; kind: string | null; online: boolean; updated: number; on?: boolean; risk?: string; phrase?: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean; ac?: { power: boolean | null; mode: string | null; targetC: number | null; fanSpeed: string | null; learned: boolean } }
 export interface Reminder { id: number; at: number; text: string; daily: number }
 export interface Lists { shop: { id: number; text: string }[]; todo: { id: number; text: string }[] }
-export type ConfigName = 'scenes' | 'rules' | 'devices';
+export type ConfigName = 'scenes' | 'rules' | 'pc' | 'devices';
 export interface ConfigText { text: string; source: 'page' | 'repo'; ts: number | null; hash: string; file: string | null }
 export interface ConfigVersion { id: number; ts: number; repo: boolean; hash: string; lines: number }
 export interface Touch { device: string; on: boolean | 'toggle'; note?: 'missing' | 'skipped' | 'confirm' }
@@ -154,4 +154,8 @@ export interface SystemInfo {
   health: Overview['health'];
   boards: { key: string; name: string; room: string; kind: string; online: boolean; updated: number; fw?: string | null; rssi?: number | null; uptimeS?: number | null }[];
   ops: { ready: boolean; services: string[] };
+  /** Brief 0041: this Pi 4's commit (null: not started by setup.sh) and the contract it speaks. */
+  version?: { commit: string | null; contract: number };
+  /** Brief 0041: what pc-agent last said on pc_state; `at`: when it came online, or went off (null: not known). */
+  pc?: { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null;
 }

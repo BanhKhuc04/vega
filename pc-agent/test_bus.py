@@ -26,7 +26,7 @@ class BusTest(unittest.TestCase):
         bus.connected, bus.url, bus.refused = threading.Event(), "wss://vega-pi/mqtt", None
         bus.publish_core = lambda: None
         subs, logs = [], []
-        client = SimpleNamespace(subscribe=subs.append)
+        client = SimpleNamespace(subscribe=subs.append, publish=lambda *a, **k: None)
         refused = SimpleNamespace(is_failure=True, __str__=lambda self: "Not authorized")  # paho ReasonCode 0x87
         old, main.log = main.log, logs.append
         try:
@@ -38,7 +38,24 @@ class BusTest(unittest.TestCase):
             self.assertIn("refused", logs[0])
             bus.on_connect(client, None, None, SimpleNamespace(is_failure=False), None)
             self.assertTrue(bus.connected.is_set())
+            bus.connected.clear()
+            bus.will, bus.refused, cleared = True, None, []
+            client.will_clear = lambda: cleared.append(1)
+            bus.on_connect(client, None, None, SimpleNamespace(is_failure=True, value=136), None)  # Server unavailable: keeps it
+            self.assertEqual((cleared, bus.will), ([], True))
+            refused.value = 135
+            bus.on_connect(client, None, None, refused, None)  # v24: the Will topic may be what the ACL refuses
+            self.assertEqual((cleared, bus.will), ([1], False))
+            self.assertIn("vega/system/pc_state", logs[-1])
+            bus.on_connect(client, None, None, refused, None)  # refused without it too: the login, then
+            self.assertEqual(cleared, [1])
+            self.assertIn("MQTT_PASS", logs[-1])
+            bus.on_connect(client, None, None, SimpleNamespace(is_failure=False), None)
+            self.assertEqual(len(subs), 2)
+            subs.pop()
             self.assertEqual(len(subs), 1)
+            self.assertIn((main.query.TOPIC, 1), subs[0])  # questions at QoS 1, as the brain sends them
+            self.assertTrue({(main.control.CLOSE_TOPIC, 1), (main.control.VOLUME_TOPIC, 1)} <= set(subs[0]))
             bus.on_disconnect(client, None, None, None, None)
             self.assertFalse(bus.connected.is_set())  # a lost link is not connected either
         finally:
@@ -70,5 +87,156 @@ class BusTest(unittest.TestCase):
         self.assertIsNone(bus.ask("phòng mấy độ", timeout=0.05))  # sent, no answer in time: the finding 100 line
 
 
+    def test_an_open_order_never_holds_the_mqtt_thread(self):
+        import time
+        from unittest import mock
+
+        import opener
+
+        bus = main.Bus.__new__(main.Bus)
+        bus.c, gate, done = SimpleNamespace(publish=lambda *a, **k: None), threading.Event(), threading.Event()
+        slow = lambda *a, **k: gate.wait(5) and done.set()  # noqa: E731
+        with mock.patch.object(opener, "handle", slow):
+            start = time.monotonic()
+            bus.on_message(None, None, SimpleNamespace(topic=opener.TOPIC, payload=b"{}", retain=False))
+            self.assertLess(time.monotonic() - start, 0.1)
+            gate.set()
+            self.assertTrue(done.wait(2))
+
+    def test_a_slow_question_never_holds_the_mqtt_thread(self):
+        import json
+        import sys
+        import time
+        from datetime import datetime, timezone
+        from unittest import mock
+
+        import query
+
+        bus = main.Bus.__new__(main.Bus)
+        out, gate = [], threading.Event()
+        bus.c = SimpleNamespace(publish=lambda topic, body, **k: out.append((topic, json.loads(body))))
+        slow = lambda env: gate.wait(5) and {"cpu_pct": 1.0, "mem_pct": 2.0, "uptime_h": 3.0}  # noqa: E731
+        ts = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        payload = json.dumps({"v": 1, "ts": ts, "id": "Q-1", "what": "system"}).encode()
+        old, main.log = main.log, lambda m: None
+        try:
+            with mock.patch.dict(query.PROBES, {"system": slow}), mock.patch.object(sys, "platform", "win32"):
+                start = time.monotonic()
+                bus.on_message(None, None, SimpleNamespace(topic=query.TOPIC, payload=payload, retain=False))
+                self.assertLess(time.monotonic() - start, 0.1)  # back to paho at once: power and open orders still flow
+                self.assertEqual(out, [])
+                gate.set()
+                for _ in range(100):
+                    if out:
+                        break
+                    time.sleep(0.02)
+        finally:
+            main.log = old
+        self.assertEqual(out[0][0], query.RESULT_TOPIC)
+        self.assertEqual({k: out[0][1][k] for k in ("id", "ok")}, {"id": "Q-1", "ok": True})
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class PcStateTest(unittest.TestCase):
+    """v24: the PC's agent says it is up (retained), its Last Will says it went away, and a clean stop says so itself."""
+
+    def bus(self):
+        from unittest import mock
+        bus = main.Bus.__new__(main.Bus)
+        bus.connected, bus.url, bus.refused = threading.Event(), "wss://vega-pi/mqtt", None
+        bus.publish_core = lambda: None
+        bus.sent = []
+        bus.c = SimpleNamespace(subscribe=lambda subs: None, publish=lambda *a, **k: bus.sent.append((a, k)) or SimpleNamespace(rc=0, wait_for_publish=lambda t: None, is_published=lambda: True),
+                                disconnect=lambda: bus.sent.append("disconnect"), loop_stop=lambda: None)
+        for p in (mock.patch.object(main.query, "health_now", lambda wait=0: None), mock.patch.object(main.opener, "warm_store", lambda: None),
+                  mock.patch.object(main, "log", lambda m: None)):
+            p.start()
+            self.addCleanup(p.stop)
+        return bus
+
+    def test_on_connect_says_online_retained_on_windows_only(self):
+        import json
+        from unittest import mock
+        bus = self.bus()
+        with mock.patch.object(main.sys, "platform", "linux"):
+            bus.on_connect(bus.c, None, None, SimpleNamespace(is_failure=False), None)
+        self.assertEqual(bus.sent, [])  # the Pi 3's agent never speaks for the PC
+        with mock.patch.object(main.sys, "platform", "win32"):
+            bus.on_connect(bus.c, None, None, SimpleNamespace(is_failure=False), None)
+        (topic, body), k = bus.sent[0]
+        self.assertEqual((topic, k), (main.PC_STATE, {"qos": 1, "retain": True}))
+        state = json.loads(body)
+        self.assertEqual(set(state), {"v", "online", "ts", "agent", "contract", "host"})
+        self.assertEqual((state["v"], state["online"], state["contract"]), (1, True, 24))
+        self.assertTrue(1 <= len(state["agent"]) <= 20 and 1 <= len(state["host"]) <= 40)
+        self.assertRegex(state["ts"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")
+        with mock.patch.object(main.socket, "gethostname", lambda: "x" * 80 + "\n"):
+            self.assertEqual(bus.pc_state()["host"], "x" * 40)
+        with mock.patch.object(main.socket, "gethostname", lambda: ""):
+            self.assertEqual(bus.pc_state()["host"], "PC")
+
+    def test_a_clean_stop_says_offline_and_the_will_says_it_otherwise(self):
+        import json
+        from unittest import mock
+        bus = self.bus()
+        bus.connected.set()
+        with mock.patch.object(main.sys, "platform", "win32"):
+            bus.close()
+        self.assertEqual(bus.sent, [((main.PC_STATE, main.OFFLINE), {"qos": 1, "retain": True}), "disconnect"])
+        self.assertEqual(json.loads(main.OFFLINE), {"v": 1, "online": False})
+        bus.sent.clear()
+        bus.connected.clear()
+        with mock.patch.object(main.sys, "platform", "win32"):
+            bus.close()  # not connected: nothing to say, the Last Will did
+        self.assertEqual(bus.sent, ["disconnect"])
+        bus.sent.clear()
+        bus.connected.set()
+        bus.c.publish = lambda *a, **k: bus.sent.append((a, k)) or SimpleNamespace(rc=0, wait_for_publish=lambda t: None, is_published=lambda: False)
+        with mock.patch.object(main.sys, "platform", "win32"):
+            bus.close()  # the broker never took "offline": no DISCONNECT, so the Last Will still says it
+        self.assertEqual(bus.sent, [((main.PC_STATE, main.OFFLINE), {"qos": 1, "retain": True})])
+
+    def test_the_last_will_is_set_before_connecting(self):
+        from unittest import mock
+        try:
+            import paho.mqtt.client  # noqa: F401
+        except ImportError:
+            self.skipTest("paho-mqtt is not installed here")
+        cfg = SimpleNamespace(mqtt_url="mqtt://127.0.0.1:9", mqtt_user="", mqtt_pass="")  # nobody listens there
+        with mock.patch.object(main.sys, "platform", "win32"):
+            real = main.Bus(cfg)
+        self.addCleanup(real.close)
+        self.assertEqual((real.c._will_topic, real.c._will_payload, real.c._will_qos, real.c._will_retain),
+                         (main.PC_STATE.encode(), main.OFFLINE.encode(), 1, True))
+
+
+class ControlDispatchTest(unittest.TestCase):
+    def test_close_and_volume_are_answered_on_their_own_topics_off_the_mqtt_thread(self):
+        import json
+        from unittest import mock
+        bus = main.Bus.__new__(main.Bus)
+        sent, gate = [], threading.Event()
+        bus.c = SimpleNamespace(publish=lambda topic, body, **k: sent.append((topic, json.loads(body))))
+
+        def slow_close(payload, retained, log, reply):
+            gate.wait(5)
+            reply("C-1", "not_running")
+
+        with mock.patch.object(main.control, "handle_close", slow_close), mock.patch.object(main.control, "handle_volume", lambda p, r, log, reply: reply("V-1", None)):
+            bus.on_message(None, None, SimpleNamespace(topic=main.control.CLOSE_TOPIC, payload=b"{}", retain=False))  # returns at once
+            bus.on_message(None, None, SimpleNamespace(topic=main.control.VOLUME_TOPIC, payload=b"{}", retain=False))
+            for _ in range(100):
+                if sent:
+                    break
+                threading.Event().wait(0.01)
+            gate.set()
+            for _ in range(100):
+                if len(sent) == 2:
+                    break
+                threading.Event().wait(0.01)
+        self.assertEqual([t for t, _ in sent], [main.control.VOLUME_RESULT, main.control.CLOSE_RESULT])
+        self.assertEqual({k: sent[1][1][k] for k in ("v", "id", "ok", "error")}, {"v": 1, "id": "C-1", "ok": False, "error": "not_running"})
+        self.assertEqual(set(sent[0][1]), {"v", "ts", "id", "ok"})

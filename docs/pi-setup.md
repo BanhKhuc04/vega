@@ -10,10 +10,10 @@ Script `infra/pi/setup.sh` và `infra/pi/docker-compose.yml` được viết và
 - Raspberry Pi OS Lite **64-bit** (Bookworm), thẻ nhớ ≥ 16 GB (khuyến nghị SSD qua USB), Ethernet hoặc Wi-Fi, màn hình HDMI.
 - SSH vào Pi, `git clone` repo này (hoặc `rsync`).
 - Pi và PC cùng mạng LAN. **Không** forward cổng 1883, 9001, 8080 ra internet (chưa có TLS).
-- **Giữ IP cố định cho Pi 4 trong router** (DHCP reservation theo địa chỉ MAC, `ip link show eth0` hoặc `wlan0`). Các mạch ESP32
-  ghi cứng IP này (`MQTT_HOST` trong `firmware/include/secrets.h`): nếu router cấp IP khác sau một lần mất điện, cả ba mạch mất
-  kết nối tới bộ não cho tới khi nạp lại firmware (cửa vẫn mở bằng vân tay, nhưng VEGAS không còn biết trạng thái hay báo động).
-  Pi 3 cũng cần IP cố định khi làm DNS (P3.2).
+- **Pi 4 không cần IP cố định cho các mạch ESP32** (brief 0042): mạch tìm Pi theo tên `vega.local` qua mDNS (`avahi-daemon`,
+  `setup.sh` bật), nên router cho Pi IP khác cũng không sao. Giữ hostname của Pi là `vega`, hoặc đổi `MQTT_HOST` trên mạch thành
+  `<hostname>.local`. Mạch nạp trước brief 0042 còn ghi IP cũ: nạp lại một lần (`firmware/README.md`). DHCP reservation vẫn
+  nên đặt nếu router cho phép. Pi 3 vẫn cần IP cố định khi làm DNS (P3.2).
 - **Tailscale** trên Pi và PC (khuyến nghị): từ M1, dashboard (8080) và WebSocket MQTT (9001) chỉ nghe ở `localhost` và địa chỉ
   Tailscale của Pi, không nghe ở LAN (`docs/security.md`). Cài Tailscale trước khi chạy `setup.sh` để script tự điền `TAILSCALE_IP`.
 
@@ -55,7 +55,7 @@ sudo không cần mật khẩu, nên trình duyệt kiosk (tải YouTube, bản 
 | User | Quyền | Dùng cho |
 |---|---|---|
 | `brain` | đọc/ghi `vega/#` | bộ não (M1), công cụ `npm run sim` / `npm run scene` |
-| `ui` | đọc `vega/#`, ghi `vega/system/command` | dashboard. Mật khẩu này nằm trong `/config.js` nên ai mở được dashboard đều thấy: vì vậy nó không ghi được gì khác, và dashboard chỉ mở được qua `localhost`/Tailscale |
+| `ui` | đọc đúng các topic dashboard đăng ký (`DASHBOARD_SUBSCRIPTIONS`: trạng thái, meta, sự kiện, cảnh, `/status`; không có câu trả lời của PC, brief 0040), ghi `vega/system/command` | dashboard. Mật khẩu này nằm trong `/config.js` nên ai mở được dashboard đều thấy: vì vậy nó không ghi được gì khác, và dashboard chỉ mở được qua `localhost`/Tailscale |
 | `plant`, `door`, `ac` | mỗi user chỉ ghi `state`, `meta`, `availability`, `event`, `diag` và đọc `set` của mạch mang đúng id đó (`vega/+/<id>/…`) | ba mạch ESP32: tưới cây, khoá cửa, điều hoà. Mạch này bị lấy mất thì không giả được mạch khác |
 | `health` | chỉ ghi `vega/system/health`, `vega/system/backup` | `health.sh`, `backup.sh` (M8) |
 | `phone` | ghi `owntracks/vega/+`, đọc `owntracks/vega/+/cmd` | app OwnTracks trên điện thoại (M8) |

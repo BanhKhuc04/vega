@@ -29,6 +29,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: vega-mini, the mini screen's program (drawing with Pillow, no Pi)
+        run: |
+          pip install "pillow>=13,<14"  # 12.3.0 has known CVEs (brief 0042)
+          python3 -m unittest discover infra/pi/mini-screen
       - name: vega-voice unit tests (fake voice, no Piper)
         run: python3 -m unittest discover voice
       - name: vega-vision unit tests (fake camera; YOLOX decoding with numpy and OpenCV)
@@ -202,7 +206,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash -n infra/pi/setup.sh dashboard/docker/40-vega-config.sh
-      - run: shellcheck -x infra/pi/setup.sh infra/pi/backup.sh infra/pi/health.sh infra/pi/ops.sh infra/pi/tests/ops-test.sh infra/pi/tests/kiosk-test.sh infra/pi/tests/restore-test.sh infra/pi/tests/passwd-test.sh infra/pi/tests/backup-corrupt-test.sh infra/pi/mini-screen/kiosk-mini.sh dashboard/docker/40-vega-config.sh infra/pi3/setup.sh infra/pi3/vega-watch.sh infra/pi3/tests/watch-test.sh infra/pi3/tests/setup-secrets-test.sh infra/pi3/vega-ble.sh infra/pi3/tests/ble-test.sh infra/pi3/tests/mqtt-real-test.sh infra/pi3/tests/rsyslog-real-test.sh infra/acceptance.sh infra/tests/acceptance-test.sh infra/tests/health-test.sh infra/tests/mqtt-pass-argv-test.sh firmware/flash-ota.sh
+      - run: shellcheck -x infra/pi/setup.sh infra/pi/backup.sh infra/pi/health.sh infra/pi/ops.sh infra/pi/tests/ops-test.sh infra/pi/tests/kiosk-test.sh infra/pi/tests/restore-test.sh infra/pi/tests/passwd-test.sh infra/pi/tests/backup-corrupt-test.sh infra/pi/tests/setup-net-test.sh dashboard/docker/40-vega-config.sh infra/pi3/setup.sh infra/pi3/vega-watch.sh infra/pi3/tests/watch-test.sh infra/pi3/tests/setup-secrets-test.sh infra/pi3/vega-ble.sh infra/pi3/tests/ble-test.sh infra/pi3/tests/mqtt-real-test.sh infra/pi3/tests/rsyslog-real-test.sh infra/acceptance.sh infra/tests/acceptance-test.sh infra/tests/health-test.sh infra/tests/mqtt-pass-argv-test.sh firmware/flash-ota.sh
       - name: Mini screen overlay and knob service compile
         run: |
           sudo apt-get update -qq
@@ -215,6 +219,8 @@ jobs:
         run: bash infra/pi/tests/kiosk-test.sh
       - name: Mosquitto passwd survives a failed run (setup.sh step_mosquitto_users, fake docker)
         run: bash infra/pi/tests/passwd-test.sh
+      - name: mDNS, Docker after NTP, journal ceiling, dangling-image prune (setup.sh, brief 0042, fakes)
+        run: bash infra/pi/tests/setup-net-test.sh
       - name: Pi 3 watchdog (M10, fake MQTT, ping and Telegram)
         run: bash infra/pi3/tests/watch-test.sh
       - name: Pi 3 setup never prints the Telegram token or chat id (finding 94)

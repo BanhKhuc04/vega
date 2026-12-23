@@ -10,14 +10,16 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
+from opener import POWERSHELL, windir
+
 TOPIC = "vega/system/pc_power"
 MAX_AGE_S = 30
 COMMANDS = {
-    "lock": ["rundll32.exe", "user32.dll,LockWorkStation"],
+    "lock": [windir("System32", "rundll32.exe"), "user32.dll,LockWorkStation"],  # full paths: see windir
     # 'Suspend', not SetSuspendState through rundll32: that one hibernates when hibernation is on
-    "sleep": ["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)"],
+    "sleep": [windir(*POWERSHELL), "-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)"],
     # 60 s to change your mind: shutdown /a cancels
-    "shutdown": ["shutdown", "/s", "/t", "60", "/c", "VEGAS: shutting down in 60 s. Run shutdown /a to cancel."],
+    "shutdown": [windir("System32", "shutdown.exe"), "/s", "/t", "60", "/c", "VEGAS: shutting down in 60 s. Run shutdown /a to cancel."],
 }
 
 

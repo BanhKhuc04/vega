@@ -16,6 +16,11 @@ static_assert(sizeof(OTA_PASS_PLANT) == 1 || sizeof(OTA_PASS_PLANT) > 16, "OTA_P
 #ifndef MQTT_PLANT_PASS
 #error "secrets.h is from before one MQTT user per board: add MQTT_PLANT_PASS (firmware/include/secrets.example.h)"
 #endif
+#ifndef PORTAL_PASS_PLANT
+#error "secrets.h is from before the Wi-Fi setup page: add PORTAL_PASS_PLANT, \"\" for none (firmware/include/secrets.example.h)"
+#endif
+static_assert(sizeof(PORTAL_PASS_PLANT) == 1 || (sizeof(PORTAL_PASS_PLANT) > 12 && sizeof(PORTAL_PASS_PLANT) <= 64),
+              "PORTAL_PASS_PLANT: \"\" (no setup page) or 12 to 63 characters");
 
 // --- this device (wiring: docs/decisions/0025-esp-plant-fingerprint.md, section 5) ---
 static const char* META = R"({"v":1,"kind":"esp32","room_name":"Balcony","name":"Plant","aliases":["cây","chậu cây","plant"]})";
@@ -81,6 +86,7 @@ void setup() {
   pinMode(PIN_TANK, INPUT_PULLUP);
   Serial.begin(115200);
   analogReadResolution(12);
+  net.portal(PORTAL_PASS_PLANT);  // brief 0042
   net.ota(OTA_PASS_PLANT, [] { return plant.watering(); });  // M23
   net.begin(onSet);
   readSensors();

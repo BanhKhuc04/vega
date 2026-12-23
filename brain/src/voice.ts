@@ -108,6 +108,8 @@ export interface VoiceDeps {
   api?: ApiDeps;
   now?: () => number;
   fetchImpl?: typeof fetch;
+  /** See TtsDeps.isPrivate. */
+  isPrivate?: (text: string) => boolean;
 }
 
 /** Checks the caps, transcribes, records the cost. Throws SttFailed with the reason the dashboard shows. */

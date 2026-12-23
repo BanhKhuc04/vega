@@ -52,6 +52,8 @@ export function applyUpdate(s: Snapshot, u: Update): Snapshot {
       return { ...s, pi: { cpuPct: u.cpuPct, tempC: u.tempC, memPct: u.memPct, uptimeS: u.uptimeS } };
     case 'net':
       return { ...s, net: { latencyMs: u.latencyMs } };
+    case 'pcSummary':
+      return { ...s, pc: { online: u.online, host: u.host, disk: u.disk, focus: u.focus } };
     case 'core':
       return { ...s, core: u.state, mic: u.mic ?? s.mic, events: u.events ?? s.events };
     case 'camera':

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { loadConfig } from '../src/config';
 import { Store, dayOf } from '../src/store';
 import type { AddressInfo } from 'node:net';
-import { textToSpeech } from '../src/tts';
+import { VOICE_WAIT_MS, textToSpeech } from '../src/tts';
 import { voiceServer } from '../src/voice';
 import { Memory } from '../src/memory';
 
@@ -146,6 +147,16 @@ describe('GET /voice/tts', () => {
   });
 });
 
+describe('the first answer after a start is read, not a 503 (brief 0041)', () => {
+  it('the brain waits for edge-tts to time out and Piper to read; the cloud voice and that wait fit in nginx\'s 30 s', () => {
+    const edge = Number(/^EDGE_TIMEOUT_S = (\d+)$/m.exec(readFileSync(new URL('../../voice/server.py', import.meta.url), 'utf8'))![1]);
+    const nginx = Number(/location = \/voice\/tts \{[^}]*proxy_read_timeout (\d+)s/.exec(readFileSync(new URL('../../dashboard/docker/nginx.conf', import.meta.url), 'utf8'))![1]);
+    const PIPER_MS = 8000; // a short answer read by a warm Piper voice on a Pi 4, with room to spare
+    expect(edge * 1000 + PIPER_MS).toBeLessThanOrEqual(VOICE_WAIT_MS);
+    expect(4000 + VOICE_WAIT_MS).toBeLessThan(nginx * 1000); // Azure's 4 s first, when it has a key
+  });
+});
+
 describe('private text never leaves the Pi (finding 71)', () => {
   it('a private item listed, a sensitive topic or a 🔒: no Azure, and vega-voice is told local=1 (Piper, not edge-tts)', async () => {
     const t = setup();
@@ -164,5 +175,17 @@ describe('private text never leaves the Pi (finding 71)', () => {
     const noPiper = setup({ ...env, VOICE_TTS_URL: '' });
     expect(await noPiper.speak('uống thuốc huyết áp', 'vi')).toBe('private');
     expect(noPiper.seen).toEqual([]);
+  });
+
+  it('an answer about the PC the brain calls private (brief 0040): Piper with local=1, never Azure or edge-tts; silent without Piper', async () => {
+    const secret = 'Đang mở 1 app: SecretChat (300 MB).';
+    for (const e of [env, { ...env, VOICE_TTS_URL: '' }]) {
+      const { f, seen } = fake();
+      const speak = textToSpeech({ config: loadConfig(e), store: new Store(':memory:'), log: () => {}, onSpent: () => {}, fetchImpl: f, isPrivate: (t) => t === secret });
+      const r = await speak(secret, 'vi');
+      expect(seen.map((s) => s.url).join(' ')).not.toContain('microsoft.com');
+      if (e.VOICE_TTS_URL) expect([r, seen[0]!.url]).toMatchObject([{ by: 'vega-voice' }, expect.stringContaining('&local=1')]);
+      else expect(r).toBe('private');
+    }
   });
 });

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_OPEN_RESULT, SYSTEM_PI, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
+import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_STATE, SYSTEM_PC_VOLUME_RESULT, SYSTEM_PI, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
 import { Agent, withAliases } from './agent';
 import { chat as httpChat } from './llm';
 import { Lessons } from './lessons';
@@ -9,7 +9,7 @@ import type { Command } from './agent';
 import { Anomalies } from './anomaly';
 import { Assistant } from './assistant';
 import type { ChatFn } from './agent';
-import { BRAIN_SUBSCRIPTIONS, connect, mqttBus } from './bus';
+import { BRAIN_QOS1, BRAIN_SUBSCRIPTIONS, connect, mqttBus } from './bus';
 import type { Config } from './config';
 import { eventNotice } from './esp';
 import { Ear } from './ear';
@@ -28,6 +28,7 @@ import { Presence, presenceSources } from './presence';
 import { Registry, label } from './registry';
 import { Rules, parseRules } from './rules';
 import { parseScenes } from './scenes';
+import { parsePc } from './routines';
 import { ConfigFiles } from './config-files';
 import { Settings } from './settings';
 import { Ops } from './ops';
@@ -167,12 +168,14 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     : null;
   if (rules.rules.length) log(`[rules] ${rules.rules.length} rules (${created.length} created from suggestions)`);
   const scenes = readYaml(cfg.scenesFile, 'scenes', parseScenes, store.configFile('scenes')?.text ?? null).scenes;
+  // brief 0043: the routines and the distractions; refilled in place when the admin page saves
+  const pcFile = readYaml(cfg.pcFile, 'pc', parsePc, store.configFile('pc')?.text ?? null);
   const configFiles = new ConfigFiles({
     store,
     registry,
-    files: { scenes: cfg.scenesFile, rules: cfg.rulesFile, devices: cfg.devicesFile },
+    files: { scenes: cfg.scenesFile, rules: cfg.rulesFile, pc: cfg.pcFile, devices: cfg.devicesFile },
     // hot reload: the agent and the rules keep these arrays, so they are refilled in place
-    apply: (name, text) => (name === 'scenes' ? void scenes.splice(0, scenes.length, ...parseScenes(text).scenes) : rules.replace([...parseRules(text).rules, ...createdRules()])),
+    apply: (name, text) => (name === 'scenes' ? void scenes.splice(0, scenes.length, ...parseScenes(text).scenes) : name === 'pc' ? void Object.assign(pcFile, parsePc(text)) : rules.replace([...parseRules(text).rules, ...createdRules()])),
     log,
     now,
   });
@@ -209,7 +212,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const vision = { camera: cam.sim ? fileCamera(fileURLToPath(SAMPLE_PHOTO)) : httpCamera(cam.device, cam.url), frames: new FrameCache(120_000, opts.now) };
   const memory = new Memory(store, opts.now ?? Date.now);
   const lessons = new Lessons({ store, memory, config: cfg, chat: withAliases(opts.chat ?? httpChat, () => memory.aliases()), log, now }); // M25
-  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, mood, scenes, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
+  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, mood, scenes, pc: pcFile, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
   const suggester = new Suggester({ store, registry, route: (text) => routeLocal(text, registry, { defaultRoom: cfg.defaultRoom }), notify: (s, label) => assistant!.notify(s, label), addRule: (r) => rules.rules.push(r), atHome: () => presence.home, lang: cfg.lang, log, now });
   /** One owner command: the answer to a rule suggestion card (M16, on the screen only), else the agent. Resolves with the answer. */
   const handle = async (cmd: Command): Promise<Omit<Reply, 'id'>> => {
@@ -241,8 +244,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
           teach: async () => (await vision.camera.teach?.()) ?? null,
           check: (jpeg: Buffer, label: string) => agent.checkTeachPhoto(jpeg, label),
         };
-  const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, configFiles, settings, ops, modules, onSetting: () => (agent.publishUsage(), mood.republish()), command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
-  const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), frames: vision.frames, api, ...(opts.now && { now: opts.now }) }) : null;
+  const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, configFiles, settings, ops, modules, pc: () => agent.pcStatus(), onSetting: () => (agent.publishUsage(), mood.republish()), command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
+  const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), isPrivate: (t) => agent.isPrivateAnswer(t), frames: vision.frames, api, ...(opts.now && { now: opts.now }) }) : null;
   // plugged / unplugged, for the CAM OFF chip (D9)
   let camPresent: boolean | null = null;
   const checkCamera = () => {
@@ -269,6 +272,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   client.on('connect', () => {
     log(`[brain] connected to ${cfg.mqttUrl}`);
     client.subscribe(zigbee ? [...BRAIN_SUBSCRIPTIONS, ...ZIGBEE_SUBSCRIPTIONS, 'vega/+/+/set'] : BRAIN_SUBSCRIPTIONS);
+    client.subscribe(BRAIN_QOS1, { qos: 1 }); // the same topics again: the broker keeps the higher QoS for them
     zigbee?.announce();
     agent.publishUsage();
     camPresent = null; // a reconnected broker may have lost the retained state
@@ -287,6 +291,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     ear.republish(); // before the presence: a stale retained switch from an earlier run must not stay
     presence.republish(); // a reconnected broker may have lost the retained state
     mood.republish();
+    agent.pcWatch.republish(); // v25 pc_summary
     presence.check();
     // each on its own: one that cannot write (a full disk) must not stop the others, watering above all
     autoTimer ??= setInterval(() => {
@@ -299,6 +304,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       survive('weekly', () => weekly.tick());
       survive('lessons', () => lessons.tick());
       survive('mood', () => mood.tick());
+      survive('pc', () => agent.pcWatch.tick()); // brief 0043: pc_summary, the disks, Focus, the day's journal
       // M27: what the Pi's detector saw (only while the camera runs, unless SIGHT_EVERY_S is set on vega-vision)
       survive('sightings', () => vision.camera.seen?.().then((rows) => store.sawObjects(rows, 'camera'), () => {}));
     }, 30_000);
@@ -346,6 +352,10 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     }
     if (topic === SYSTEM_SOUND) return ear.onSound(payload.toString());
     if (topic === SYSTEM_PC_OPEN_RESULT) return agent.pcOpenResult(payload.toString(), packet.retain);
+    if (topic === SYSTEM_PC_QUERY_RESULT) return agent.pcQueryResult(payload.toString(), packet.retain);
+    if (topic === SYSTEM_PC_CLOSE_RESULT) return agent.pcCloseResult(payload.toString(), packet.retain);
+    if (topic === SYSTEM_PC_VOLUME_RESULT) return agent.pcVolumeResult(payload.toString(), packet.retain);
+    if (topic === SYSTEM_PC_STATE) return agent.pcStateMsg(payload.toString(), packet.retain);
     if (topic === SYSTEM_OPS_STATE) return ops.onState(payload.toString());
     if (topic === SYSTEM_OPS_RESULT) return ops.onResult(payload.toString());
     if (topic.startsWith('zigbee2mqtt/')) return zigbee?.onMessage(topic, payload.toString(), packet.retain);

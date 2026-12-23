@@ -3,8 +3,9 @@ import type { CoreState, Snapshot } from '../data/types';
 import { ENV_STALE_MS } from '../ui/live';
 
 /**
- * The small front screen (2.8" 320×240, no touch) driven by one rotary knob with a push button.
+ * The small front screen (2.8" 320×240, resistive touch) driven by one rotary knob with a push button, or by touch.
  * The knob arrives as keys (infra/pi/knob.py): turn = ArrowDown / ArrowUp, press = Enter, long press = Escape.
+ * Touch: a swipe turns, a hold goes back (both as keys), a tap goes through `tap` below.
  * Everything here is pure so it runs in tests; mini/main.ts only paints it.
  */
 export type Key = 'up' | 'down' | 'enter' | 'back';
@@ -72,11 +73,23 @@ export function step(s: NavState, key: Key, actions: readonly Action[] = ACTIONS
   return { state: s, send: null };
 }
 
+/** A tap: on a listed choice or quick command (its index), or elsewhere on the left (-1) or right (1) half. */
+export type Tap = { index: number } | { side: -1 | 1 };
+
+/** A tapped choice or command is picked and sent at once; a side tap turns the page (not inside a list or question). */
+export function tap(s: NavState, t: Tap, actions: readonly Action[] = ACTIONS): { state: NavState; send: string | null } {
+  if (s.prompt) return 'index' in t ? step({ ...s, choice: t.index }, 'enter', actions) : { state: s, send: null };
+  if ('index' in t) return PAGES[s.page] === 'actions' ? step({ ...s, inList: true, item: t.index }, 'enter', actions) : { state: s, send: null };
+  if (s.inList) return { state: s, send: null };
+  return step(s, t.side > 0 ? 'down' : 'up', actions);
+}
+
 /** The question an alert scene asks, or null. Cancel is listed first so a stray press never confirms. */
 export function promptOf(scene: SceneMessage): Prompt | null {
   if (scene.scene !== 'alert' || !scene.data) return null;
   const d = scene.data;
-  const title = d.title ?? d.note ?? 'Xác nhận';
+  // a Confirm card's title is a label ("confirm action"); the question itself is in error
+  const title = (d.confirm ? d.error : undefined) ?? d.title ?? d.note ?? 'Xác nhận';
   if (d.confirm) return { title, choices: [{ label: 'Huỷ', command: 'no' }, { label: 'Đồng ý', command: 'yes' }] };
   if (d.snooze) return { title, choices: [{ label: 'Đã xem', command: null }, { label: 'Báo lại 10 phút', command: 'snooze' }] };
   return null;
@@ -136,9 +149,10 @@ export function inVi(ms: number): string {
   return h ? `${h} giờ ${n2(min % 60)} phút nữa` : `${min} phút nữa`;
 }
 
+/** Short enough for a third of the 320 px screen: 50 phút, 31 giờ, 5 ngày. */
 export function uptimeVi(s: number): string {
   const h = Math.floor(s / 3600);
-  return h >= 24 ? `${Math.floor(h / 24)} ngày ${h % 24} giờ` : `${h} giờ ${Math.floor((s % 3600) / 60)} phút`;
+  return h >= 48 ? `${Math.floor(h / 24)} ngày` : h ? `${h} giờ` : `${Math.floor(s / 60)} phút`;
 }
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? '--' : `${Math.round(v)}%`);
@@ -178,14 +192,16 @@ export function pageView(page: Page, s: Snapshot, now: number): PageView {
         ['Chạy được', p?.uptimeS ? uptimeVi(p.uptimeS) : '--'],
         ['Mạng', s.net ? `${Math.round(s.net.latencyMs)} ms` : '--'],
       ];
-      if (s.ai) rows.push(['AI hôm nay', `$${s.ai.spentUsd.toFixed(2)} / $${s.ai.budgetUsd.toFixed(2)}`]);
+      if (s.ai) rows.push(['AI hôm nay', `$${s.ai.spentUsd.toFixed(2)}/${Math.round(s.ai.budgetUsd * 100) / 100}`]); // fits a third of the screen
       if (s.ci && s.ci.failed > 0) rows.push(['CI lỗi', `${s.ci.failed} · ${s.ci.repo}`]);
       return { title: 'Pi 4', big: deg(p?.tempC), warn: (p?.tempC ?? 0) >= 75, rows };
     }
-    case 'next':
-      return s.next
-        ? { title: 'Việc tiếp theo', big: inVi(s.next.at - now), rows: [[s.next.title, s.next.detail ?? '']] }
-        : { title: 'Việc tiếp theo', big: 'Trống', rows: [['Không có lời nhắc nào', '']] };
+    case 'next': {
+      if (!s.next) return { title: 'Việc tiếp theo', big: 'Trống', rows: [['Không có lời nhắc nào', '']] };
+      const d = new Date(s.next.at);
+      const at = `lúc ${n2(d.getHours())}:${n2(d.getMinutes())}${s.next.detail ? ` · ${s.next.detail}` : ''}`;
+      return { title: 'Việc tiếp theo', big: inVi(s.next.at - now), rows: [[at, s.next.title]] }; // the title is the bold line
+    }
     case 'actions':
       return { title: 'Lệnh nhanh', big: '', rows: [] };
   }

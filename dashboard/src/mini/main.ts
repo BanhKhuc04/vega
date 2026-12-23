@@ -1,20 +1,27 @@
-import '@fontsource/jetbrains-mono/latin-500.css';
-import '@fontsource/jetbrains-mono/vietnamese-500.css';
-import '@fontsource/jetbrains-mono/latin-700.css';
-import '@fontsource/jetbrains-mono/vietnamese-700.css';
+import '@fontsource/manrope/latin-200.css';
+import '@fontsource/manrope/vietnamese-200.css';
+import '@fontsource/manrope/latin-400.css';
+import '@fontsource/manrope/vietnamese-400.css';
+import '@fontsource/manrope/latin-500.css';
+import '@fontsource/manrope/vietnamese-500.css';
+import '@fontsource/manrope/latin-600.css';
+import '@fontsource/manrope/vietnamese-600.css';
 import { sceneExpiresAt } from '@vega/contract';
 import type { SceneMessage } from '@vega/contract';
 import { createDataSource } from '../data/datasource';
-import { ACTIONS, PAGES, initialNav, keyOf, pageView, promptOf, sceneText, step } from './nav';
-import type { Key } from './nav';
+import { ACTIONS, PAGES, initialNav, keyOf, pageView, promptOf, sceneText, step, tap } from './nav';
+import type { Key, NavState } from './nav';
+import { chip } from './icons';
+import type { IconName } from './icons';
 
 /** Paints the small front screen (mini.html). Text only through textContent: scene data comes from the network. */
 const source = createDataSource();
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const el = (tag: string, text = '', cls = '') => {
+const el = (tag: string, text = '', cls = '', i?: number) => {
   const e = document.createElement(tag);
   e.textContent = text;
   if (cls) e.className = cls;
+  if (i !== undefined) e.dataset.i = String(i); // a touch target: see the pointer handlers
   return e;
 };
 
@@ -22,8 +29,57 @@ let nav = initialNav();
 let scene: SceneMessage | null = null;
 let sceneUntil: number | null = null;
 let toast = '';
+let shownPage = nav.page; // to slide the next page in from the side it was turned to
+// a minute with no key or touch: the intro, then the ambient clock (as vega_mini.py); a key or touch only wakes it
+const IDLE_MS = 60_000;
+const WEEKDAY = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+let lastInput = Date.now();
+let ambient = false;
+let swallow = false; // a touch that only woke the screen: its lift does nothing either
+function wake(): boolean {
+  lastInput = Date.now();
+  if (!ambient) return false;
+  ambient = false;
+  paint();
+  return true;
+}
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 const mine = new Set<string>();
+
+// icon and colour of each reading and quick command (iOS system colours); a reminder's title gets the bell
+const ROW_ICON: Record<string, [IconName, string]> = {
+  'Độ ẩm': ['droplet', '#32ade6'],
+  'CO₂': ['cloud', '#ff9500'],
+  'Có người': ['user', '#5856d6'],
+  VEGAS: ['ring', '#007aff'],
+  CPU: ['cpu', '#ff9500'],
+  RAM: ['db', '#af52de'],
+  'Chạy được': ['clock', '#8e8e93'],
+  Mạng: ['wifi', '#007aff'],
+  'AI hôm nay': ['sparkles', '#ff2d55'],
+  'CI lỗi': ['alert', '#ff3b30'],
+};
+const ACTION_ICON: Record<string, [IconName, string]> = {
+  briefing: ['sun', '#ff9500'],
+  'xem camera': ['camera', '#34c759'],
+  'tập trung 25 phút': ['target', '#5856d6'],
+  'dừng tập trung': ['stop', '#8e8e93'],
+  'chế độ ngủ': ['moon', '#5e5ce6'],
+};
+const SCENE_ICON: Partial<Record<SceneMessage['scene'], [IconName, string]>> = {
+  listen: ['mic', '#007aff'],
+  think: ['sparkles', '#af52de'],
+  research: ['search', '#007aff'],
+  locate: ['pin', '#ff3b30'],
+  vision: ['camera', '#34c759'],
+  briefing: ['sun', '#ff9500'],
+  focus: ['target', '#5856d6'],
+  alert: ['alert', '#ff3b30'],
+  success: ['check', '#34c759'],
+  sleep: ['moon', '#5e5ce6'],
+  media: ['music', '#ff2d55'],
+};
+$('toast').prepend(chip('ring', '#f5f5f5'));
 
 function showToast(text: string, ms = 8000): void {
   toast = text;
@@ -47,34 +103,66 @@ function paint(): void {
     scene = null;
     nav = { ...nav, prompt: null, choice: 0 }; // the brain stopped waiting for the answer
   }
+  const busy = !!nav.prompt || !!toast || (!!scene && scene.scene !== 'idle');
+  if (busy || now - lastInput < IDLE_MS) ambient = false;
+  else if (!ambient) {
+    ambient = true;
+    nav = initialNav(); // it wakes on the home page
+  }
   const d = new Date(now);
+  $('ambient').hidden = !ambient;
+  $('aClock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  $('aDate').textContent = `${WEEKDAY[d.getDay()]}, ${d.getDate()} tháng ${d.getMonth() + 1}`;
   $('clock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   $('conn').dataset.state = s.conn;
 
   const page = PAGES[nav.page]!;
   const v = pageView(page, s, now);
   $('title').textContent = v.title;
-  const big = $('big');
-  big.textContent = v.big;
-  big.classList.toggle('warn', !!v.warn);
+  const app = $('app');
+  app.dataset.page = page;
+  if (nav.page !== shownPage) {
+    const n = PAGES.length;
+    delete app.dataset.slide;
+    void app.offsetWidth; // restart the animation when pages turn quickly
+    app.dataset.slide = (nav.page - shownPage + n) % n <= n / 2 ? 'next' : 'prev';
+    shownPage = nav.page;
+  }
+  const deg = /^(.*)(°C)$/.exec(v.big); // a small unit beside a big reading
+  $('big').replaceChildren(...(deg ? [deg[1]!, el('small', deg[2])] : v.big ? [v.big] : []));
+  const pill = $('pill');
+  pill.hidden = !v.warn;
+  pill.textContent = page === 'home' ? 'CO₂ cao' : 'Nóng';
   const body = $('body');
   body.replaceChildren();
   if (page === 'actions') {
-    ACTIONS.forEach((a, i) => body.append(el('li', a.label, nav.inList && i === nav.item ? 'sel' : '')));
-    body.append(el('li', nav.inList ? 'Xoay để chọn · nhấn để gửi · giữ để thoát' : 'Nhấn để mở', 'hint'));
+    ACTIONS.forEach((a, i) => {
+      const li = el('li', '', nav.inList && i === nav.item ? 'sel' : '', i);
+      li.append(chip(...(ACTION_ICON[a.command] ?? (['ring', '#007aff'] as const))), el('span', a.label));
+      body.append(li);
+    });
+    body.append(el('li', nav.inList ? 'Xoay để chọn · nhấn để gửi · giữ để thoát' : 'Chạm một lệnh để gửi · giữ để quay lại', 'hint'));
   } else {
     for (const [k, val] of v.rows) {
-      const li = el('li');
-      li.append(el('span', k), el('b', val));
+      const on = k === 'Có người' && val === 'có';
+      const warn = (k === 'CO₂' && !!v.warn) || k === 'CI lỗi';
+      const li = el('li', '', on ? 'on' : warn ? 'warn' : '');
+      const text = el('div');
+      const num = /^(\d[\d.,]*)\s?(%|ppm|ms)$/.exec(val); // a reading drawn big with its unit small
+      const b = num ? el('b', num[1], 'num') : el('b', val);
+      if (num) b.append(el('small', num[2]));
+      text.append(el('span', k), b);
+      li.append(chip(...(ROW_ICON[k] ?? (['bell', '#ff3b30'] as const))), text);
       body.append(li);
     }
   }
   $('dots').replaceChildren(...PAGES.map((_, i) => el('i', '', i === nav.page ? 'on' : '')));
 
   const sc = $('scene');
-  sc.hidden = !scene || scene.scene === 'idle';
+  sc.hidden = !scene || scene.scene === 'idle' || !!nav.prompt; // a question shows over the dimmed page, not its scene
   if (scene && !sc.hidden) {
     const t = sceneText(scene);
+    $('sIcon').replaceChildren(chip(...(SCENE_ICON[scene.scene] ?? (['ring', '#007aff'] as const))));
     $('sLabel').textContent = t.label;
     $('sLine').textContent = t.line;
     sc.dataset.scene = scene.scene;
@@ -84,33 +172,34 @@ function paint(): void {
   pr.hidden = !nav.prompt;
   if (nav.prompt) {
     $('pTitle').textContent = nav.prompt.title;
-    $('pChoices').replaceChildren(...nav.prompt.choices.map((c, i) => el('li', c.label, i === nav.choice ? 'sel' : '')));
+    $('pChoices').replaceChildren(...nav.prompt.choices.map((c, i) => el('li', c.label, i === nav.choice ? 'sel' : '', i)));
   }
 
   const tt = $('toast');
   tt.hidden = !toast;
-  tt.textContent = toast;
+  $('toastText').textContent = toast;
 }
 
-function press(key: Key): void {
-  // a scene on screen (not a question): any press goes back to the pages
+function act(next: (s: NavState) => { state: NavState; send: string | null }): void {
+  // a scene on screen (not a question): any press or tap goes back to the pages
   if (!nav.prompt && scene && scene.scene !== 'idle') {
     scene = null;
     return paint();
   }
   const asked = !!nav.prompt;
-  const r = step(nav, key);
+  const r = next(nav);
   nav = r.state;
   if (asked && !nav.prompt) scene = null; // answered (or dismissed): back to the pages, not to the alert card
   if (r.send) send(r.send);
   paint();
 }
+const press = (key: Key) => act((s) => step(s, key));
 
 document.addEventListener('keydown', (e) => {
   const k = keyOf(e.key);
   if (!k || e.repeat) return;
   e.preventDefault();
-  press(k);
+  if (!wake()) press(k);
 });
 // a knob set up as a mouse wheel instead of keys works too
 let wheel = 0;
@@ -118,6 +207,7 @@ document.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
+    if (wake()) return;
     wheel += e.deltaY;
     if (Math.abs(wheel) < 40) return;
     press(wheel > 0 ? 'down' : 'up');
@@ -125,6 +215,33 @@ document.addEventListener(
   },
   { passive: false },
 );
+
+// touch (and a mouse on a PC): swipe = turn, hold 0.6 s = back, tap = pick what is under the finger
+let down: { x: number; y: number; t: number } | null = null;
+document.addEventListener('pointerdown', (e) => {
+  down = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+  swallow = wake() || swallow;
+});
+document.addEventListener('pointercancel', () => {
+  down = null;
+});
+document.addEventListener('pointerup', (e) => {
+  if (!down) return;
+  if (swallow) {
+    swallow = false;
+    down = null;
+    return;
+  }
+  const dx = e.clientX - down.x;
+  const dy = e.clientY - down.y;
+  const held = e.timeStamp - down.t;
+  down = null;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) return press(dx < 0 ? 'down' : 'up');
+  if (held >= 600) return press('back');
+  const hit = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-i]') : null;
+  act((s) => tap(s, hit ? { index: Number(hit.dataset.i) } : { side: e.clientX < innerWidth / 2 ? -1 : 1 }));
+});
+document.addEventListener('contextmenu', (e) => e.preventDefault()); // a long press on touch opens it otherwise
 
 source.subscribe(() => paint());
 source.onScene((sc) => {
@@ -147,4 +264,4 @@ source.onAnnounce((text) => {
 });
 source.start();
 paint();
-setInterval(paint, 15_000); // clock and "25 phút nữa" keep moving
+setInterval(paint, 5_000); // clock and "25 phút nữa" keep moving; the ambient screen starts within 5 s of its minute
