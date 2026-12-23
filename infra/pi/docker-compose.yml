@@ -92,6 +92,8 @@ services:
       DEVICES_FILE: /config/devices.yaml
       RULES_FILE: /config/rules.yaml
       SCENES_FILE: /config/scenes.yaml
+      # brief 0043: the routines ("tôi đi ngủ", "làm việc thôi") and what counts as a distraction while Focus is on
+      PC_FILE: /config/pc.yaml
     # AI providers, budget, rate limit: brain.env (copy brain.env.example). Optional: without it only local commands work.
     env_file:
       - path: ./brain.env
@@ -102,6 +104,7 @@ services:
       - ./devices.yaml:/config/devices.yaml:ro
       - ./rules.yaml:/config/rules.yaml:ro
       - ./scenes.yaml:/config/scenes.yaml:ro
+      - ./pc.yaml:/config/pc.yaml:ro
     depends_on:
       - mosquitto
     mem_limit: 160m

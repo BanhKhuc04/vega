@@ -15,7 +15,7 @@ import type { ToolCall } from './tools';
 const RESERVED = new Set(['ngu', ...SCENES.flatMap(([name, phrases]) => [name, ...phrases])]);
 /** A command as sceneCommand sees it: each step takes one more word off ("bật chế độ xem phim", "mở cảnh xem phim" → "xem phim"). */
 const STRIP = [/^(?:vegas?|hey vegas?) (?:oi )?/, /^(?:bat|mo|kich hoat|chay|vao|chuyen sang|turn on|start|run|activate|switch to|enable) /, /^(?:che do|canh|kich ban|the|scene) /, / (?:nhe|di|thoi|please)$/, / (?:mode|scene)$/];
-function forms(text: string): string[] {
+export function forms(text: string): string[] {
   const out = [fold(text)];
   for (const r of STRIP) out.push(out.at(-1)!.replace(r, ''));
   return out;

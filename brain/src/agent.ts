@@ -44,6 +44,8 @@ import type { ZodType } from 'zod';
 import { PC_SILENT, pcQueryText, pcQueryWhy, screenMessages, screenPlain } from './pc';
 import { TTS_MAX_CHARS } from './tts';
 import { PcWatch } from './pcwatch';
+import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
+import type { PcFile } from './routines';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
 import type { ToolCall, ToolName } from './tools';
 
@@ -158,6 +160,8 @@ export interface AgentDeps {
   mood?: Mood | null;
   /** The owner's own scenes, from SCENES_FILE. */
   scenes?: Scene[];
+  /** Brief 0043: the routines and the distractions, from PC_FILE (kept up to date in place by the admin page). */
+  pc?: PcFile;
   /** Exchange rates for `convert` (tests give one with a fake fetch). */
   fx?: Fx;
   chat?: ChatFn;
@@ -489,7 +493,9 @@ export class Agent {
     if (query) return limited() ?? done(await this.runSearch(query, cmd, run));
     const mem = run.trusted && this.deps.memory ? parseMemoryCommand(cmd.text) : null;
     // lists and the owner's scenes, then a conversion (a guest may ask one): all local, before the device router
-    const mine = run.trusted ? (mem ?? this.lists.parse(cmd.text) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
+    // brief 0043: a routine before the scenes ("good night" is also the sleep scene's phrase)
+    const routine = run.trusted && !mem ? routineCommand(cmd.text, this.deps.pc?.routines ?? DEFAULT_PC.routines) : null;
+    const mine = run.trusted ? (mem ?? this.lists.parse(cmd.text) ?? (routine && ({ name: 'routine', args: { name: routine.name, steps: routineCalls(routine) } } as const)) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
     const own = mine ?? (run.trusted || run.guest ? parseConvert(cmd.text) : null);
     // "đóng Chrome" (v24) before the device router, which would read "tắt Zalo" as a switch
     let local = !run.trusted && !run.guest ? null : own ? [own] : (run.trusted ? routeClose(cmd.text, this.deps.registry, !config.tasks.router && !config.localAi) : null) ?? routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
@@ -800,6 +806,14 @@ export class Agent {
         return L(lang, { lock: 'khoá máy tính', sleep: 'cho máy tính ngủ', shutdown: 'tắt máy tính' }[c.args.action], { lock: 'lock the PC', sleep: 'put the PC to sleep', shutdown: 'shut down the PC' }[c.args.action]);
       case 'pc_close':
         return L(lang, `đóng ${c.args.app} trên máy tính`, `close ${c.args.app} on the PC`);
+      case 'pc_volume':
+        return 'level' in c.args ? L(lang, `âm lượng máy tính ${c.args.level}%`, `PC volume ${c.args.level}%`) : c.args.mute ? L(lang, 'tắt tiếng máy tính', 'mute the PC') : L(lang, 'bật tiếng máy tính', 'unmute the PC');
+      case 'set_ac':
+        return c.args.power === false ? L(lang, 'tắt điều hoà', 'turn off the AC') : c.args.power ? L(lang, 'bật điều hoà', 'turn on the AC') : chipLabel(c);
+      case 'run_scene':
+        return L(lang, `cảnh ${({ sleep: 'ngủ', focus: 'tập trung' } as Record<string, string>)[c.args.name] ?? c.args.name}`, `the ${c.args.name} scene`);
+      case 'routine':
+        return L(lang, `chạy "${c.args.name}": ${c.args.steps.map((s) => this.describe(s, 'vi')).join(', ')}`, `run "${c.args.name}": ${c.args.steps.map((s) => this.describe(s, 'en')).join(', ')}`);
       case 'open':
         return 'url' in c.args ? L(lang, `mở ${clip(c.args.url, 200)} trên máy tính`, `open ${clip(c.args.url, 200)} on the PC`) : L(lang, `mở ${'app' in c.args ? c.args.app : c.args.start} trên máy tính`, `open ${'app' in c.args ? c.args.app : c.args.start} on the PC`);
       default:
@@ -994,6 +1008,24 @@ export class Agent {
         if (r.ok) return { ok: true, text: L(run.lang, `Đã đóng ${app} trên máy tính.`, `Closed ${app} on the PC.`) };
         this.log(`[pc] pc-agent could not close ${app}: ${r.error ?? 'no reason'}`);
         return { ok: false, text: L(run.lang, ...PC_CLOSE_WHY[r.error ?? 'failed'](app)) };
+      }
+      case 'routine': {
+        if (!run.confirmed) return hold(c);
+        // brief 0043: every step runs, whatever the one before did (the PC off, a board offline); the broken ones are named
+        const done: string[] = [];
+        const broken: string[] = [];
+        for (const s of c.args.steps) {
+          let r: ToolResult;
+          try {
+            r = await this.execAny(s, run);
+          } catch (e) {
+            r = { ok: false, text: (e as Error).message };
+          }
+          (r.ok ? done : broken).push(r.ok ? this.describe(s, run.lang) : `${this.describe(s, run.lang)} (${clip(r.text, 80)})`);
+        }
+        this.log(`[routine] ${c.args.name}: ${done.length} done, ${broken.length} broken`);
+        const head = L(run.lang, `Đã chạy "${c.args.name}"`, `Ran "${c.args.name}"`);
+        return { ok: broken.length === 0, text: `${head}: ${done.join(', ') || '—'}.${broken.length ? ` ${L(run.lang, 'Không được', 'Failed')}: ${broken.join('; ')}.` : ''}` };
       }
       default:
         return { ok: false, text: `${c.name} is not a write action` };
@@ -1235,6 +1267,7 @@ export class Agent {
       case 'pc_power':
       case 'pc_close':
       case 'pc_volume':
+      case 'routine':
       case 'open':
       case 'play_music':
       case 'media':
@@ -1336,8 +1369,8 @@ export class Agent {
         if (c.args.name === 'sleep') {
           const lights = reg.switches().filter((d) => d.risk === 'low' && d.online);
           for (const d of lights) bus.setDevice(d.room, d.id, false);
-          // the owner's choice (brief 0032 IR9): the air conditioner to cool 26 °C, switched on if it was off
-          const air = acs(reg).filter((d) => d.online && d.acProtocol).map((d) => sendAc(d, SLEEP_AC, bus, run.lang).text);
+          // the owner's choice (brief 0032 IR9): the air conditioner to cool 26 °C, switched on if it was off; a routine with its own AC step leaves it
+          const air = c.args.ac === false ? [] : acs(reg).filter((d) => d.online && d.acProtocol).map((d) => sendAc(d, SLEEP_AC, bus, run.lang).text);
           run.screen = { scene: 'sleep', ttl: 900, data: { lightsOffSeconds: 0, dnd: true } };
           return { ok: true, text: [`Sleep scene: ${lights.length} light${lights.length === 1 ? '' : 's'} off`, ...air].join(' · ') };
         }

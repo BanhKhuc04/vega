@@ -33,7 +33,7 @@ async function start() {
   const configFiles = new ConfigFiles({
     store,
     registry,
-    files: { scenes: join(dir, 'scenes.yaml'), rules: null, devices: join(dir, 'devices.yaml') },
+    files: { scenes: join(dir, 'scenes.yaml'), rules: null, pc: null, devices: join(dir, 'devices.yaml') },
     apply: (name, text) => (name === 'scenes' ? void scenes.splice(0, scenes.length, ...parseScenes(text).scenes) : rules.replace(parseRules(text).rules)),
     log: () => {},
   });

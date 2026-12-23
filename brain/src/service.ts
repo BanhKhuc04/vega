@@ -28,6 +28,7 @@ import { Presence, presenceSources } from './presence';
 import { Registry, label } from './registry';
 import { Rules, parseRules } from './rules';
 import { parseScenes } from './scenes';
+import { parsePc } from './routines';
 import { ConfigFiles } from './config-files';
 import { Settings } from './settings';
 import { Ops } from './ops';
@@ -167,12 +168,14 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     : null;
   if (rules.rules.length) log(`[rules] ${rules.rules.length} rules (${created.length} created from suggestions)`);
   const scenes = readYaml(cfg.scenesFile, 'scenes', parseScenes, store.configFile('scenes')?.text ?? null).scenes;
+  // brief 0043: the routines and the distractions; refilled in place when the admin page saves
+  const pcFile = readYaml(cfg.pcFile, 'pc', parsePc, store.configFile('pc')?.text ?? null);
   const configFiles = new ConfigFiles({
     store,
     registry,
-    files: { scenes: cfg.scenesFile, rules: cfg.rulesFile, devices: cfg.devicesFile },
+    files: { scenes: cfg.scenesFile, rules: cfg.rulesFile, pc: cfg.pcFile, devices: cfg.devicesFile },
     // hot reload: the agent and the rules keep these arrays, so they are refilled in place
-    apply: (name, text) => (name === 'scenes' ? void scenes.splice(0, scenes.length, ...parseScenes(text).scenes) : rules.replace([...parseRules(text).rules, ...createdRules()])),
+    apply: (name, text) => (name === 'scenes' ? void scenes.splice(0, scenes.length, ...parseScenes(text).scenes) : name === 'pc' ? void Object.assign(pcFile, parsePc(text)) : rules.replace([...parseRules(text).rules, ...createdRules()])),
     log,
     now,
   });
@@ -209,7 +212,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const vision = { camera: cam.sim ? fileCamera(fileURLToPath(SAMPLE_PHOTO)) : httpCamera(cam.device, cam.url), frames: new FrameCache(120_000, opts.now) };
   const memory = new Memory(store, opts.now ?? Date.now);
   const lessons = new Lessons({ store, memory, config: cfg, chat: withAliases(opts.chat ?? httpChat, () => memory.aliases()), log, now }); // M25
-  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, mood, scenes, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
+  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, mood, scenes, pc: pcFile, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
   const suggester = new Suggester({ store, registry, route: (text) => routeLocal(text, registry, { defaultRoom: cfg.defaultRoom }), notify: (s, label) => assistant!.notify(s, label), addRule: (r) => rules.rules.push(r), atHome: () => presence.home, lang: cfg.lang, log, now });
   /** One owner command: the answer to a rule suggestion card (M16, on the screen only), else the agent. Resolves with the answer. */
   const handle = async (cmd: Command): Promise<Omit<Reply, 'id'>> => {

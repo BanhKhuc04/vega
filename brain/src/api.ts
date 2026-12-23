@@ -129,7 +129,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
   const url = new URL(req.url ?? '/', 'http://x');
   const now = (d.now ?? Date.now)();
   const route = `${req.method} ${url.pathname}`;
-  const cm = /^\/api\/config\/(scenes|rules|devices)(?:\/(check|history|restore))?$/.exec(url.pathname);
+  const cm = /^\/api\/config\/(scenes|rules|pc|devices)(?:\/(check|history|restore))?$/.exec(url.pathname);
   if (cm) return configRoute(req, res, d, cm[1] as ConfigName, cm[2] ?? '');
   switch (route) {
     case 'GET /api/overview': {

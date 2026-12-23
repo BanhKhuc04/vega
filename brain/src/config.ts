@@ -100,6 +100,8 @@ export interface Config {
   rulesFile: string | null;
   /** The owner's scenes ("chế độ xem phim"), YAML. null = only sleep and focus. */
   scenesFile: string | null;
+  /** Brief 0043: the routines and the distractions (infra/pi/pc.yaml); null: the built-in defaults. */
+  pcFile: string | null;
   /** Settings that were ignored, with the reason (logged at start). */
   warnings: string[];
 }
@@ -399,6 +401,7 @@ export function loadConfig(env: Env = process.env): Config {
     devicesFile: env.DEVICES_FILE?.trim() || null,
     rulesFile: env.RULES_FILE?.trim() || null,
     scenesFile: env.SCENES_FILE?.trim() || null,
+    pcFile: env.PC_FILE?.trim() || null,
     warnings,
   };
 }

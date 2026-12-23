@@ -1,5 +1,5 @@
 /**
- * Brief 0034 Y1–Y4: scenes.yaml and rules.yaml edited on the admin page. The version in use lives in SQLite (config_files,
+ * Brief 0034 Y1–Y4: scenes.yaml and rules.yaml (brief 0043: and pc.yaml, the routines) edited on the admin page. The version in use lives in SQLite (config_files,
  * 20 kept per name, inside the encrypted backup); the YAML file of the repo (mounted read-only) is the original, used until
  * the page saves a version and again after "back to the repo's file". devices.yaml (the Zigbee book) is only shown: a wrong
  * edit there changes the MQTT topics Zigbee2MQTT uses.
@@ -13,10 +13,11 @@ import type { Registry } from './registry';
 import { parseRules } from './rules';
 import type { Rule } from './rules';
 import { parseScenes } from './scenes';
+import { parsePc, routineCalls } from './routines';
 import type { Scene } from './scenes';
 import type { Store } from './store';
 
-export const CONFIG_NAMES = ['scenes', 'rules', 'devices'] as const;
+export const CONFIG_NAMES = ['scenes', 'rules', 'pc', 'devices'] as const;
 export type ConfigName = (typeof CONFIG_NAMES)[number];
 export type Editable = Exclude<ConfigName, 'devices'>;
 export const MAX_CONFIG = 64 * 1024;
@@ -49,6 +50,14 @@ function itemLines(text: string): number[] {
 /** The parse errors with their line, and a dry run against the devices VEGAS knows now. */
 export function checkConfig(name: Editable, text: string, registry: Registry): CheckResult {
   if (text.length > MAX_CONFIG) return { errors: [{ line: null, text: `longer than ${MAX_CONFIG / 1024} KB` }], items: [], warnings: [] };
+  if (name === 'pc') {
+    // brief 0043: each routine's steps, as words; a scene that does not exist is a warning (that step fails when run)
+    const p = parsePc(text);
+    const known = new Set(['sleep', 'focus']);
+    const warnings = p.routines.flatMap((r) => r.steps.flatMap((s) => ('scene' in s && !known.has(s.scene) ? [`routine "${r.name}": scene "${s.scene}" is not built in (sleep, focus); fine if it is one of your scenes`] : [])));
+    const items = p.routines.map((r) => ({ name: r.name, when: r.say.join(' · '), touches: routineCalls(r).map((c): Touch => ({ device: c.name === 'run_scene' ? `scene ${c.args.name}` : c.name === 'open' ? `open ${'app' in c.args ? c.args.app : 'start' in c.args ? c.args.start : ''}` : c.name === 'pc_close' ? `close ${c.args.app}` : c.name === 'pc_power' ? `pc ${c.args.action}` : c.name === 'pc_volume' ? ('level' in c.args ? `volume ${c.args.level}` : c.args.mute ? 'mute' : 'unmute') : 'air conditioner', on: true })) }));
+    return { errors: p.errors.map((t) => ({ line: null, text: t })), items, warnings };
+  }
   const parsed = name === 'scenes' ? parseScenes(text) : parseRules(text);
   const lines = parsed.errors.length ? itemLines(text) : [];
   const errors = parsed.errors.map((e) => {
@@ -96,7 +105,7 @@ export function checkConfig(name: Editable, text: string, registry: Registry): C
 export interface ConfigFilesDeps {
   store: Store;
   registry: Registry;
-  /** The repo's file of each name (RULES_FILE, SCENES_FILE, DEVICES_FILE); null when not set. */
+  /** The repo's file of each name (RULES_FILE, SCENES_FILE, PC_FILE, DEVICES_FILE); null when not set. */
   files: Record<ConfigName, string | null>;
   /** Rebuilds the scenes or rules from this text, without a restart. */
   apply(name: Editable, text: string): void;

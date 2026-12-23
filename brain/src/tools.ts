@@ -24,7 +24,9 @@ export type ToolCall =
   // M18: lowest, highest and average over a past window, from the brain's own record (90 days)
   | { name: 'sensor_history'; args: { metric: HistoryMetric; room?: string; day?: 'today' | 'yesterday'; hours?: number } }
   | { name: 'set_device'; args: { device: string; on: boolean } }
-  | { name: 'run_scene'; args: { name: string; minutes?: number } } // a SceneName, or one of the owner's scenes (SCENES_FILE)
+  | { name: 'run_scene'; args: { name: string; minutes?: number; ac?: false } } // a SceneName, or one of the owner's scenes (SCENES_FILE); ac: false (a routine's own) leaves the AC alone
+  // brief 0043: one of the owner's routines (PC_FILE), its steps resolved; one Confirm card for them all. Never from the AI
+  | { name: 'routine'; args: { name: string; steps: ToolCall[] } }
   | { name: 'ci_status'; args: Record<string, never> }
   | { name: 'ci_explain'; args: { repo?: string } }
   | { name: 'system_status'; args: Record<string, never> }
@@ -117,7 +119,7 @@ export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'loca
  * Tools that act: on the physical world (devices, scenes; a Focus holds notifications) or on the owner's reminders.
  * They only run on a direct command from the owner, never with outside content (mail, calendar, logs) in play.
  */
-export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'pc_close', 'pc_volume', 'water_plant', 'unlock_door', 'finger', 'set_ac', 'ir_learn', 'open', 'play_music', 'media', 'list_add', 'list_done']);
+export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'pc_close', 'pc_volume', 'routine', 'water_plant', 'unlock_door', 'finger', 'set_ac', 'ir_learn', 'open', 'play_music', 'media', 'list_add', 'list_done']);
 /**
  * Refused from Telegram (brief 0033 G8): the door and fingerprints (no one far away sees who stands there), the camera
  * (looking into a home its owner is away from is looking at other people), the phone's position (no coordinate over Telegram).
@@ -128,9 +130,9 @@ export const REMOTE_DENY: ReadonlySet<ToolName> = new Set(['unlock_door', 'finge
  * kept (logged as HIDDEN, not retained) and never asked from Telegram (far away, the owner cannot see who sits at the PC). */
 export const pcPrivate = (c: ToolCall): boolean => c.name === 'pc_query' && (c.args.what === 'apps' || c.args.what === 'window' || c.args.what === 'screen' || c.args.what === 'space');
 /** REMOTE_DENY, and the private answers about the PC. */
-export const remoteDenied = (c: ToolCall): boolean => REMOTE_DENY.has(c.name) || pcPrivate(c);
+export const remoteDenied = (c: ToolCall): boolean => REMOTE_DENY.has(c.name) || pcPrivate(c) || (c.name === 'routine' && c.args.steps.some((s) => s.name === 'pc_power' || remoteDenied(s)));
 /** Write actions outside the home (M14): on top of PHYSICAL, every call waits for the owner's Confirm. */
-export const WRITE: ReadonlySet<ToolName> = new Set(['calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'pc_close']);
+export const WRITE: ReadonlySet<ToolName> = new Set(['calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'pc_close', 'routine']);
 
 /** "2026-11-19T15:30" (local) or an ISO time with offset -> ms; NaN if neither. */
 export function parseWhen(s: string): number {
@@ -472,6 +474,7 @@ export function chipLabel(c: ToolCall): string {
     : c.name === 'calendar_move' ? hhmm(c.args.to)
     : c.name === 'pc_power' ? c.args.action
     : c.name === 'pc_close' ? c.args.app
+    : c.name === 'routine' ? c.args.name
     : c.name === 'pc_volume' ? ('level' in c.args ? `${c.args.level}%` : c.args.mute ? 'mute' : 'unmute')
     : c.name === 'calendar_list' ? c.args.day
     : c.name === 'add_reminder' ? hhmm(c.args.at)
