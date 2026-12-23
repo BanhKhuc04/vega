@@ -1,7 +1,7 @@
 // VEGA service worker (M8, brief 0013 B13): only the page's shell is cached, so the app opens offline and shows OFFLINE.
 // Data never is: /api, /voice, /vision, /mqtt and /config.js (it carries passwords that may change) always go to the network.
-const CACHE = 'vega-shell-v2';
-const SHELL = ['/', '/admin', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'vega-shell-v3';
+const SHELL = ['/', '/admin', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/favicon.svg'];
 const NEVER = /^\/(api|voice|vision|mqtt)(\/|$)|^\/config\.js$/;
 
 self.addEventListener('install', (e) => {
