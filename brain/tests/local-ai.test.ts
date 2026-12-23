@@ -169,6 +169,27 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(t.results[0]).not.toHaveProperty('localAi');
   });
 
+  it('C2: a public turn on the cloud gets the public tools only; "owner_data" asks the turn again on the PC, or on the cloud with every tool when the PC is off', async () => {
+    const p = await thePc();
+    const seen: [string, string[]][] = [];
+    const fn: ChatFn = (prov, req, o) => {
+      seen.push([prov.name, (req.tools ?? []).map((t) => t.function.name)]);
+      if (prov.name !== 'ollama' && req.tools?.some((t) => t.function.name === 'owner_data')) return script([{ name: 'owner_data', args: {} }])(prov, req, o);
+      return chat(prov, req, o);
+    };
+    const t = makeAgent({ env: p.env, chat: fn, temp: 27.2 });
+    await t.agent.handle(owner(PUBLIC));
+    expect(seen[0]![0]).toBe('mock');
+    expect(seen[0]![1].every((n) => ['web_search', 'convert', 'owner_data'].includes(n))).toBe(true);
+    expect(seen[0]![1]).toContain('owner_data');
+    expect(seen.slice(1).map((s) => s[0])).toEqual(['ollama']); // given back: the PC's AI, never the cloud with tools
+    seen.length = 0;
+    t.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
+    await t.agent.handle(owner(PUBLIC, 'UI-2'));
+    expect(seen.map((s) => s[0])).toEqual(['mock', 'mock']);
+    expect(seen[1]![1]).toContain('get_sensor'); // the PC off: as before, the cloud with every tool
+  });
+
   /** The PC model picks `first`, then runs out of time; the cloud records what it was sent. */
   function midTurn(first: { name: string; args: Record<string, unknown> }) {
     const pick = script([first]);

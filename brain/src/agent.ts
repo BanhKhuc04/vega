@@ -14,7 +14,7 @@ import type { HealthWatch } from './health';
 import type { Locator } from './locate';
 import { RateLimiter, reply } from './guard';
 import { LlmUnavailable, Reachability, costUsd, chat as httpChat } from './llm';
-import type { ChatMessage, ChatOptions, ChatRequest, ChatResponse } from './llm';
+import type { ChatMessage, ChatOptions, ChatRequest, ChatResponse, ToolSpec } from './llm';
 import { adminText, clockText, helpText, pcAppKey, routeClose, routeLocal, routeStart } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
@@ -44,7 +44,7 @@ import type { ZodType } from 'zod';
 import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, screenMessages, screenPlain } from './pc';
 import { TTS_MAX_CHARS } from './tts';
 import { PcWatch } from './pcwatch';
-import { isPublicQuestion } from './ai-split';
+import { OWNER_DATA_SPEC, PUBLIC_TOOLS, isPublicQuestion } from './ai-split';
 import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
@@ -716,7 +716,7 @@ export class Agent {
     const overBudget = () => store.spentUsd(dayOf(this.now())) >= config.budgetUsdDay;
     // brief 0043, the owner's AI split: a public question (the news, general knowledge, none of the owner's data) goes to the
     // cloud, with neither memory nor the conversation; everything else prefers the PC's AI while it is on
-    const publicTask = !cmd.external?.length && !this.deps.memory?.touchesPrivate(cmd.text) && isPublicQuestion(cmd.text, registry);
+    let publicTask = !cmd.external?.length && !this.deps.memory?.touchesPrivate(cmd.text) && isPublicQuestion(cmd.text, registry);
     // memory and conversation only for the owner's own commands; normal items only, at most 5 (T6); names hidden by withAliases
     const memo = run.trusted && !publicTask ? (this.deps.memory?.relevant(cmd.text) ?? []) : [];
     const history = run.trusted && !publicTask ? this.convo.turns.flatMap((t): ChatMessage[] => [{ role: 'user', content: t.user }, { role: 'assistant', content: t.answer }]) : [];
@@ -735,8 +735,9 @@ export class Agent {
     const a = this.deps.assistant;
     const personal = a ? { google: !!config.google, weather: !!config.weather } : undefined;
     // with outside content in play, physical tools are not even offered (recomputed: a tool result can taint the run)
-    const tools = () =>
-      run.sealed ? [] : toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: run.trusted && !!this.search && !run.searched, scenes: this.deps.scenes?.map((s) => s.name), music: !!config.youtube || (!!this.search && !run.searched), camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
+    // brief 0043 §5 (review C2): a public turn on the cloud gets the public tools only, and `owner_data` to give it back
+    const tools = (cloudPublic = false): ToolSpec[] =>
+      run.sealed ? [] : cloudPublic ? [...toolSpecs(registry, { search: run.trusted && !!this.search && !run.searched }).filter((t) => PUBLIC_TOOLS.has(t.function.name as ToolName)), OWNER_DATA_SPEC] : toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: run.trusted && !!this.search && !run.searched, scenes: this.deps.scenes?.map((s) => s.name), music: !!config.youtube || (!!this.search && !run.searched), camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
         (t) => (!run.guest || GUEST_TOOLS.has(t.function.name as ToolName)) && !(run.remote && REMOTE_DENY.has(t.function.name as ToolName)),
       );
     // the date and time, so the LLM can turn "Friday at 5" into a reminder time
@@ -783,7 +784,7 @@ export class Agent {
         store.logMemorySent(this.now(), cmd.id, provider.name, memo.map((r) => r.id));
       }
       try {
-        res = await this.chat(provider, { messages, tools: tools() }, { timeoutMs: local ? config.localAiTimeoutMs : config.llmTimeoutMs });
+        res = await this.chat(provider, { messages, tools: tools(publicTask && !local) }, { timeoutMs: local ? config.localAiTimeoutMs : config.llmTimeoutMs });
       } catch (e) {
         const offline = e instanceof LlmUnavailable && e.kind === 'offline';
         this.log(`[brain] LLM ${offline ? 'offline' : 'error'}: ${(e as Error).message}`);
@@ -816,6 +817,14 @@ export class Agent {
       this.publishUsage();
       chips.at(-1)!.state = 'done';
       const tcs = res.message.tool_calls ?? [];
+      // the cloud found the public question needs the owner's data: the turn again as a private one (the PC's AI, or the
+      // cloud as when the PC is off), and the cloud's tool call never runs
+      if (publicTask && !local && tcs.some((tc) => !PUBLIC_TOOLS.has(tc.function.name as ToolName))) {
+        this.log('[brain] a public question needs the owner\'s data: asked again as a private one');
+        publicTask = false;
+        turn--;
+        continue;
+      }
       if (tcs.length === 0) {
         this.think(run, chips);
         return { answer: (res.message.content?.trim() || lastTexts.join(' · ') || 'Done.') + privateNote, path: 'llm', calls, llmCalls, ...(run.sources.length && { sources: run.sources }) };

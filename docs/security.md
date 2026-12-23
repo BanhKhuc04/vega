@@ -432,6 +432,7 @@ gì) **và** `/v1/models` của Ollama trả lời (một lần thử 1,5 s, nh�
 |---|---|---|---|
 | Câu hỏi công khai: tin tức, kiến thức chung, tra cứu, dịch (`isPublicQuestion`: không nhắc tới chủ, nhà, thiết bị, lịch, nhật ký, máy tính) | Cloud, **không** kèm mục nhớ hay lịch sử hội thoại | Cloud, như trên | `ai-split.test.ts`, `local-ai.test.ts` |
 | `web_search`, `research` | Cloud (Tavily rồi model nghiên cứu), như trước | Cloud | `research.test.ts` |
+| Tool cho lượt công khai trên cloud | Chỉ `web_search`, `convert` và `owner_data` (gọi thì lượt quay về PC, không tool nào chạy) | Như bên trái; `owner_data` thì hỏi lại với đủ tool như trước | `local-ai.test.ts` |
 | Trò chuyện thường ngày, điều khiển nhà, câu hỏi về nhà | PC: chọn tool và viết câu trả lời; cloud không được hỏi | Cloud như trước (câu lệnh, lịch sử ngắn, kết quả tool, mục nhớ *thường*) | `local-ai.test.ts` |
 | Mục nhớ riêng tư (🔒), câu chạm từ riêng tư | Không AI nào (như M9) | Không AI nào | `memory.test.ts` |
 | Dữ liệu PC `pcPrivate` (`apps`, `window`, `screen`, `space`) | Câu bộ não tự dựng; tóm tắt màn hình chỉ bởi model PC | PC tắt thì không có dữ liệu: "Máy tính đang tắt…". Tóm tắt màn hình lên cloud chỉ khi chủ bật `PC_SCREEN_CLOUD` | `pc-query.test.ts`, `local-ai.test.ts` |
