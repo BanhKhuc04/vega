@@ -10,6 +10,7 @@ import { mockChat } from '../src/mock';
 export async function fakeOllama() {
   const hits = { models: 0, chat: 0 };
   const state = { failChat: false };
+  const last: { chat: unknown } = { chat: null };
   const server: Server = createServer((req, res) => {
     let b = '';
     req.on('data', (c) => (b += c));
@@ -21,6 +22,7 @@ export async function fakeOllama() {
       }
       if (req.method === 'POST' && req.url === '/v1/chat/completions') {
         hits.chat++;
+        last.chat = JSON.parse(b);
         if (state.failChat) return void ((res.statusCode = 500), res.end('{"error":{"message":"model runner has unexpectedly stopped"}}'));
         const r = mockChat(JSON.parse(b) as ChatRequest);
         return void res.end(JSON.stringify({ choices: [{ message: r.message }], usage: { prompt_tokens: r.usage.in, completion_tokens: r.usage.out } }));
@@ -33,6 +35,7 @@ export async function fakeOllama() {
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`;
   return {
     hits,
+    last,
     state,
     env: { LLM_LOCAL: 'ollama', LLM_OLLAMA_BASE_URL: url, LLM_OLLAMA_MODEL: 'qwen3:4b-instruct-2507-q4_K_M', LLM_OLLAMA_PRICE_IN: '0', LLM_OLLAMA_PRICE_OUT: '0' },
     close: () => new Promise<void>((r) => server.close(() => r())),

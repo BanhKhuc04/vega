@@ -395,6 +395,21 @@ export class Agent {
     // off while the brain was not listening: when is not known
     this.pcInfo = s.online ? { online: true, agent: s.agent, contract: s.contract, host: s.host, at: Date.parse(s.ts) } : { ...before, online: false, at: retained ? (before && !before.online ? before.at : null) : this.now() };
     this.pcWatch.refresh();
+    if (s.online && !before?.online) this.warmLocal();
+  }
+
+  /**
+   * The PC just came on (brief 0043 S5): one tiny call (one token out, nothing of the owner's) so Ollama loads the model now,
+   * not during the owner's first question (a cold load can pass the 30 s limit). Free, and failures are ignored.
+   */
+  private warmLocal(): void {
+    const name = this.deps.config.localAi;
+    if (!name) return;
+    const p = this.deps.config.providers[name]!;
+    void httpChat({ ...p, maxOut: 1 }, { messages: [{ role: 'user', content: 'ok' }] }, { timeoutMs: 120_000 }).then(
+      () => this.log('[brain] the PC model is loaded'),
+      () => {},
+    );
   }
 
   /**
@@ -774,6 +789,13 @@ export class Agent {
         this.log(`[brain] LLM ${offline ? 'offline' : 'error'}: ${(e as Error).message}`);
         chips.at(-1)!.state = 'wait';
         this.think(run, chips);
+        // brief 0043 §5: text from the PC is in this turn (a pc_query result went back to the PC's model): it never goes to
+        // the cloud, so a PC model that broke or ran out of time leaves the brain's own sentence, not a cloud retry
+        if (local && run.sealed) {
+          this.pc!.down();
+          const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
+          return { answer: clip(L(run.lang, 'Máy tính đang bận, chưa trả lời kịp. Thử lại sau nhé.', 'The PC is busy and did not answer in time. Please try again later.') + done, 500), path: 'error', calls, llmCalls };
+        }
         // M15 (L6): the PC went off (today's behaviour from here), or no internet while the PC is on: this turn again
         if (local || (offline && (await this.localReady()))) {
           if (local) this.pc!.down();

@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatFn } from '../src/agent';
 import { LlmUnavailable, chat } from '../src/llm';
 import { fakeOllama } from './fakeollama';
-import { makeAgent } from './harness';
+import { makeAgent, script } from './harness';
 
 const owner = (text: string, id = 'UI-1') => ({ id, text, origin: 'owner' as const });
 /** A sentence the local router does not know: the router picks get_sensor, then the answer is written. */
@@ -167,6 +167,49 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C' });
     expect(waited).toEqual([['ollama', 30_000], ['mock', 20_000], ['mock', 20_000]]);
     expect(t.results[0]).not.toHaveProperty('localAi');
+  });
+
+  /** The PC model picks `first`, then runs out of time; the cloud records what it was sent. */
+  function midTurn(first: { name: string; args: Record<string, unknown> }) {
+    const pick = script([first]);
+    const cloud: string[] = [];
+    let pcCalls = 0;
+    const fn: ChatFn = (p, req, o) => {
+      if (p.name !== 'ollama') return (cloud.push(JSON.stringify(req.messages)), chat(p, req, o));
+      return ++pcCalls === 1 ? pick(p, req, o) : Promise.reject(new LlmUnavailable('offline', 'ollama: timeout'));
+    };
+    return { fn, cloud };
+  }
+
+  it('the PC model runs out of time after a pc_query: the PC text never goes to the cloud, the brain says so itself', async () => {
+    const p = await thePc();
+    const m = midTurn({ name: 'pc_query', args: { what: 'disks' } });
+    const t = makeAgent({ env: p.env, chat: m.fn });
+    t.pcq.reply = () => ({ ok: true, disks: [{ drive: 'C:', type: 'fixed', totalGb: 512, freeGb: 33.3 }] });
+    const out = await t.agent.handle(owner('ổ nào trên máy mình sắp đầy rồi nhỉ'));
+    expect(out).toMatchObject({ path: 'error', answer: 'Máy tính đang bận, chưa trả lời kịp. Thử lại sau nhé.' });
+    expect(t.queries).toEqual(['disks']);
+    expect(m.cloud).toEqual([]);
+  });
+
+  it('the PC model runs out of time after a home tool: that turn on the cloud with the result, as when the PC is off', async () => {
+    const p = await thePc();
+    const m = midTurn({ name: 'get_sensor', args: { metric: 'temp', room: 'bedroom' } });
+    const t = makeAgent({ env: p.env, chat: m.fn, temp: 27.2 });
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm' });
+    expect(m.cloud).toHaveLength(1);
+    expect(m.cloud[0]).toContain('27.2');
+  });
+
+  it('the PC comes on (pc_state): one tiny call loads the model, once per switch-on, and nothing of the owner\'s in it', async () => {
+    const p = await thePc();
+    const t = makeAgent({ env: p.env });
+    await vi.waitFor(() => expect(p.hits.chat).toBe(1)); // the harness's pc_state online
+    t.agent.pcStateMsg(JSON.stringify({ v: 1, online: true, ts: new Date().toISOString(), agent: 'test', contract: 24, host: 'TEST-PC' }));
+    t.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
+    t.agent.pcStateMsg(JSON.stringify({ v: 1, online: true, ts: new Date().toISOString(), agent: 'test', contract: 24, host: 'TEST-PC' }));
+    await vi.waitFor(() => expect(p.hits.chat).toBe(2));
+    expect(p.last.chat).toMatchObject({ max_tokens: 1, messages: [{ role: 'user', content: 'ok' }] });
   });
 
   it('LLM_<NAME>_REASONING_EFFORT: sent as reasoning_effort (none turns qwen3.5 thinking off); anything else drops the provider', async () => {

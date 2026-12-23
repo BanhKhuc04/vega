@@ -438,6 +438,8 @@ gì) **và** `/v1/models` của Ollama trả lời (một lần thử 1,5 s, nh�
 | Nhật ký máy tính, "hôm nay tôi làm gì" | Câu bộ não tự dựng, không AI nào | Câu bộ não tự dựng từ SQLite (nhật ký chỉ có khi PC đã bật), không AI nào | `pc-v25.test.ts` |
 | Lịch, mail, nhắc việc | PC | Cloud như trước | `local-ai.test.ts` |
 | Ngân sách hết hoặc mất internet | PC làm cả việc công khai | Chỉ lệnh cục bộ, như trước | `local-ai.test.ts` |
+| Model PC hết 30 s hay lỗi giữa lượt | Lượt có kết quả `pc_query`: câu bộ não tự dựng, không lên cloud. Lượt không có chữ từ PC: chạy lại trên cloud như PC tắt | — | `local-ai.test.ts` |
+| Làm ấm khi PC vừa bật | Một lần gọi 1 token, chữ "ok", không có gì của chủ | — | `local-ai.test.ts` |
 
 **Giới hạn đã biết:** `isPublicQuestion` đoán theo từ: câu riêng tư không có từ nào chỉ chủ ("thủ đô của Úc là gì" thật ra là đố
 nhau) vẫn ra cloud, nhưng không kèm mục nhớ hay lịch sử. Câu công khai bị đoán nhầm là riêng chỉ đi PC (hoặc cloud khi PC tắt).
