@@ -3,8 +3,8 @@
     python pc-agent/main.py                 # listen to the microphone (settings: pc-agent/.env)
     python pc-agent/main.py --wav file.wav  # feed a 16 kHz mono WAV instead of the mic, stop after one answer (tests)
 
-Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again. The VEGAS orb in the tray opens VEGAS in a window
-(desktop.py); a blue light waves round the screen while you talk (glow.py). Offline speech to text, the owner's voice
+Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again. The VEGAS orb floats over the screen (orb.py) and opens a
+chat bubble (desktop.py); a blue light waves round the screen while you talk (glow.py). Offline speech to text, the owner's voice
 check and sound events (brief 0023) switch on by themselves when their models are in models/ (README).
 """
 
@@ -453,7 +453,13 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
     listener = ear.EventListener(tag, ear.Events(), bus.sound, log) if tag else None
     bus.can_hear = listener is not None
     beep, play_wav = (lambda _k: None, None) if args.wav else player()
-    edge = None if args.wav or sys.platform != "win32" else glow.EdgeGlow(log)  # the blue light round the screen
+    on_pc = not args.wav and sys.platform == "win32"
+    edge = glow.EdgeGlow(log) if on_pc else None  # the blue light round the screen
+    muted = threading.Event()
+    # the orb floating over the screen, its chat bubble and the tray icon
+    orb, icon = (None, None)
+    if on_pc:
+        orb, icon = desktop.start(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus), log)
     agent = Agent(
         cfg,
         wake=wake,
@@ -464,7 +470,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
         who=who,
         speak=make_speak(cfg, play_wav, None if args.wav else local_voice(cfg)),
         beep=beep,
-        state=lambda s: (bus.publish_core(s), edge and edge.state(s)),
+        state=lambda s: (bus.publish_core(s), edge and edge.state(s), orb and orb.state(s)),
         log=log,
         run=(lambda fn: fn()) if args.wav else None,
     )
@@ -477,13 +483,11 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
         for _ in range(50):  # 4 s of quiet so a command at the end of the file finishes
             agent.feed(silence)
         sys.exit(0 if agent.answered else 1)
-    muted = threading.Event()
-    icon = desktop.tray(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus), log)
     mic_loop(agent, bus, cfg, listener, muted, icon, edge)
 
 
 def quit_agent(bus):
-    """Thoát in the tray: the same clean stop as the end of main(), from the tray's thread."""
+    """Thoát (tray or orb menu): the same clean stop as the end of main(), from their thread."""
     log("[agent] stopped from the tray")
     bus.close()
     os._exit(0)

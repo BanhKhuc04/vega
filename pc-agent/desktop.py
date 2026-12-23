@@ -1,6 +1,6 @@
-"""The VEGAS app on this PC: the VEGAS orb in the tray by the clock, and a window on the dashboard the Pi serves
-(index.html to talk, admin.html for settings). Settings are the Pi's own, so they stay in sync: nothing is stored here
-but the window's cookies and localStorage.
+"""The VEGAS app on this PC: the orb floating over every app (orb.py), its chat bubble beside it, the tray icon, and
+windows on the pages the Pi serves (index.html, the full dashboard; admin.html, settings). Everything is the Pi's own, so
+settings stay in sync: nothing is stored here but the windows' cookies and the orb's spot.
 
     python pc-agent/desktop.py "VEGAS" https://vega.example.ts.net/index.html   # one window (the tray starts these)
 """
@@ -91,50 +91,109 @@ def icon_file():
     return path
 
 
-def tray(mqtt_url, mic_on, toggle_mic, quit, log):
-    """Starts the tray icon in its own thread; returns it (for update_menu) or None when it cannot run here."""
-    chat, settings = dashboard_url(mqtt_url, "index.html"), dashboard_url(mqtt_url, "admin.html")
-    if not chat:
-        log(f"[agent] no tray icon: MQTT_URL {mqtt_url} is not the Pi's wss:// address, so there is no dashboard to open")
-        return None
+def start(mqtt_url, mic_on, toggle_mic, quit, log):
+    """The VEGAS app on this PC: the orb floating over every app, its chat bubble, and the tray icon. Returns the orb (to
+    feed it the agent's state) and the tray icon (its Micro tick follows the hotkey); (None, None) when there is no Pi
+    dashboard to talk to."""
+    base = dashboard_url(mqtt_url, "")
+    if not base:
+        log(f"[agent] no VEGAS orb: MQTT_URL {mqtt_url} is not the Pi's wss:// address, so there is no VEGAS to talk to")
+        return None, None
+    import orb as orb_module
+
+    def stop():
+        for p in windows:
+            p.terminate()
+        quit()
+
+    def items():
+        return [
+            ("Trò chuyện", None, lambda: bubble(base, the_orb)),
+            ("Mở bảng điều khiển", None, lambda: show(CHAT, base + "index.html")),
+            ("Cài đặt", None, lambda: show(SETTINGS, base + "admin.html")),
+            None,
+            ("Hiện quả cầu", lambda: the_orb.visible, the_orb.toggle),
+            ("Micro", mic_on, toggle_mic),
+            None,
+            ("Thoát VEGAS trên máy này", None, stop),
+        ]
+
+    the_orb = orb_module.FloatingOrb(lambda: bubble(base, the_orb), items, log)
+    return the_orb, tray(items, log)
+
+
+def tray(items, log):
+    """Starts the tray icon in its own thread, with the orb's menu (a left click: its first item); returns it, or None."""
     try:
         import pystray
     except ImportError as e:
         log(f"[agent] no tray icon ({e}): pip install -r requirements.txt")
         return None
-    Item = pystray.MenuItem
 
-    def mic(icon):
-        toggle_mic()
-        icon.update_menu()  # the menu is cached: redraw the tick
+    def run(action):
+        def go(icon):
+            action()
+            icon.update_menu()  # the menu is cached: redraw the ticks
 
-    def stop(icon):
-        icon.stop()
-        for p in windows:
-            p.terminate()
-        quit()
+        return go
 
-    icon = pystray.Icon(
-        "vega",
-        orb(64),
-        "VEGAS",
-        pystray.Menu(
-            Item("Mở VEGAS", lambda: show(CHAT, chat), default=True),  # default = a left click on the icon
-            Item("Cài đặt", lambda: show(SETTINGS, settings)),
-            Item("Micro", mic, checked=lambda _: mic_on()),
-            pystray.Menu.SEPARATOR,
-            Item("Thoát VEGAS trên máy này", stop),
-        ),
-    )
-    user32 = ctypes.windll.user32
+    def entries():
+        for n, item in enumerate(items()):
+            if item is None:
+                yield pystray.Menu.SEPARATOR
+            else:
+                label, checked, action = item
+                tick = (lambda f: lambda _: f())(checked) if checked else None
+                yield pystray.MenuItem(label, run(action), checked=tick, default=n == 0)
+
+    icon = pystray.Icon("vega", orb(64), "VEGAS", pystray.Menu(entries))
+    user32 = ctypes.WinDLL("user32")
+    user32.LoadImageW.restype = ctypes.c_void_p
     user32.SetProcessDPIAware()  # real pixel sizes, so the tray gets the image drawn for its size, not a blurred 16 px
     sm = user32.GetSystemMetrics(49)  # SM_CXSMICON: the tray's icon size at this scaling
     # shortcut: sets pystray's private handle (pystray loads its ICO at the 32 px default size and lets Windows shrink it);
     # if a pystray upgrade renames it, the icon is just scaled again
     icon._icon_handle = user32.LoadImageW(None, icon_file(), 1, sm, sm, 0x10)  # IMAGE_ICON, LR_LOADFROMFILE
     threading.Thread(target=icon.run, daemon=True, name="tray").start()
-    log("[agent] VEGAS is in the tray")
+    log("[agent] VEGAS is in the tray and floats over the screen")
     return icon
+
+
+BUBBLE = "VEGAS · Trò chuyện"  # the chat bubble's window title
+BUBBLE_SIZE = (352, 480)  # logical px
+
+
+def bubble_place(orb_rect, work, scale, size=BUBBLE_SIZE):
+    """Where the chat bubble opens, in pixels: beside the orb (left of it, or right when the orb is near the left edge),
+    its bottom level with the orb's, inside the work area. `orb_rect` is (left, top, side) of the orb's window."""
+    x, y, side = orb_rect
+    w, h = int(size[0] * scale), int(size[1] * scale)
+    left, top, right, bottom = work
+    gap = int(8 * scale)
+    bx = x + int(side * 0.2) - w - gap  # the orb fills the middle 60 % of its window
+    if bx < left:
+        bx = x + int(side * 0.8) + gap
+    by = y + int(side * 0.8) - h
+    return min(max(bx, left), right - w), min(max(by, top), bottom - h), w, h
+
+
+def bubble(base, the_orb):
+    """A tap on the orb: opens the chat bubble beside it, or closes it if it is open."""
+    user32 = ctypes.WinDLL("user32")
+    user32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_uint]  # HWND_TOPMOST is -1
+    hwnd = user32.FindWindowW(None, BUBBLE)
+    if hwnd and user32.IsWindowVisible(hwnd):
+        user32.ShowWindow(hwnd, 0)  # SW_HIDE
+        return
+    scale = user32.GetDpiForSystem() / 96
+    x, y, w, h = bubble_place(the_orb.rect, the_orb.work(), scale)
+    if hwnd:  # opened once already: kept alive hidden, so it is back at once
+        user32.SetWindowPos(hwnd, -1, x, y, 0, 0, 0x1 | 0x40)  # HWND_TOPMOST, SWP_NOSIZE | SWP_SHOWWINDOW
+        user32.SetForegroundWindow(hwnd)  # allowed: the tap on the orb was the last input
+        return
+    user32.AllowSetForegroundWindow(-1)  # let the new window take the focus, for typing
+    windows.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), "--bubble", base, str(x / scale), str(y / scale)],
+                                    creationflags=subprocess.CREATE_NO_WINDOW))
 
 
 def placement(work, scale, size=(1280, 820), margin=12):
@@ -171,5 +230,78 @@ def window(title, url):
     webview.start(private_mode=False, storage_path=STORE, icon=icon_file())
 
 
+class BubbleApi:
+    """What the chat bubble's page may ask of Python: the Pi's recent talk and a new question, as the owner (the admin
+    page's route, POST /api/command, with the token the Pi hands out in /config.js), and hiding itself."""
+
+    def __init__(self, base):
+        self._base, self._token = base, None
+
+    def _call(self, method, path, **kw):
+        import re
+
+        import requests
+
+        if self._token is None:
+            js = requests.get(self._base + "config.js", timeout=5).text
+            m = re.search(r'consoleToken"?\s*:\s*"([^"]+)"', js)
+            self._token = m.group(1) if m else ""
+        r = requests.request(method, self._base + path, headers={"authorization": f"Bearer {self._token}"}, timeout=40, **kw)
+        if r.status_code == 401:
+            self._token = None  # the Pi's token changed (setup.sh again): read it afresh next time
+        r.raise_for_status()
+        return r.json()
+
+    def history(self):
+        """The last exchanges, oldest first: typed here, on the dashboard or said aloud."""
+        try:
+            rows = self._call("GET", "api/commands?limit=12")
+            return {"rows": [{"text": str(c.get("text", "")), "answer": str(c.get("answer") or "")} for c in reversed(rows)]}
+        except Exception as e:  # noqa: BLE001 - the page shows it
+            return {"error": f"Không nối được VEGAS ({type(e).__name__})."}
+
+    def ask(self, text):
+        text = str(text).strip()[:500]
+        if not text:
+            return {"error": "Chưa có câu hỏi."}
+        try:
+            return {"answer": str(self._call("POST", "api/command", json={"text": text}).get("answer") or "Xong.")}
+        except Exception as e:  # noqa: BLE001
+            return {"error": f"VEGAS chưa trả lời được ({type(e).__name__})."}
+
+    def hide(self):
+        ctypes.windll.user32.ShowWindow(ctypes.windll.user32.FindWindowW(None, BUBBLE), 0)
+
+
+def chat_bubble(base, x, y):
+    """The chat bubble: a frameless window drawn by bubble.html, with Windows 11's round corners, accent border and
+    shadow, on top and out of the taskbar. (pywebview's see-through windows are not see-through on Windows.)"""
+    import webview
+
+    ctypes.windll.user32.SetProcessDPIAware()
+    with open(os.path.join(HERE, "bubble.html"), encoding="utf-8") as f:
+        page = f.read()
+    win = webview.create_window(BUBBLE, html=page, js_api=BubbleApi(base), x=int(float(x)), y=int(float(y)), width=BUBBLE_SIZE[0],
+                                height=BUBBLE_SIZE[1], frameless=True, on_top=True, shadow=True, resizable=False,
+                                easy_drag=False, background_color="#040A18")
+
+    def dress(*_):
+        user32 = ctypes.WinDLL("user32")
+        user32.GetWindowLongPtrW.restype = user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+        user32.SetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
+        hwnd = user32.FindWindowW(None, BUBBLE)
+        ex = user32.GetWindowLongPtrW(ctypes.c_void_p(hwnd), -20)
+        user32.SetWindowLongPtrW(hwnd, -20, (ex | 0x80) & ~0x40000)  # WS_EX_TOOLWINDOW, not WS_EX_APPWINDOW
+        ref = lambda rgb: rgb[0] | rgb[1] << 8 | rgb[2] << 16  # noqa: E731
+        for attr, value in ((33, 2), (34, ref((44, 110, 150)))):  # round corners, a faint accent border
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(ctypes.c_int(value)), 4)
+
+    win.events.before_show += dress
+    webview.start(private_mode=False, storage_path=STORE)
+
+
 if __name__ == "__main__":
-    window(*sys.argv[1:3])
+    if sys.argv[1] == "--bubble":
+        chat_bubble(*sys.argv[2:5])
+    else:
+        window(*sys.argv[1:3])

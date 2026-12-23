@@ -13,12 +13,20 @@ Chương trình Python nhỏ, luôn nghe mic của PC nhưng **chỉ trên máy*
 `Ctrl+Alt+M` đóng mic thật sự (màn hình hiện **MIC OFF**), bấm lần nữa để mở. Rút mic thì màn hình hiện **NO MIC**, agent thử mở
 lại mỗi 5 giây.
 
-**Ứng dụng VEGAS trên PC:** khi agent chạy, quả cầu VEGAS nằm ở khay hệ thống (góc phải thanh taskbar; Windows 11 thường giấu icon mới
-sau mũi tên ^, kéo nó ra ngoài để luôn thấy). Bấm vào quả cầu mở cửa sổ VEGAS ở góc trên khay: trang chat của Pi, viền tối, không cần
-trình duyệt. Chuột phải có **Cài đặt** (trang quản trị), **Micro** (như `Ctrl+Alt+M`) và **Thoát**. Cửa sổ là chính trang Pi phục vụ, nên
-cài đặt đổi ở đây là đổi trên Pi: không có bản cài đặt thứ hai. Địa chỉ lấy từ `MQTT_URL` (`wss://<pi>/mqtt` → `https://<pi>/`); với
-`mqtt://` (chạy cục bộ) thì không có icon. Cửa sổ dùng WebView2 có sẵn trong Windows 11; cookie và lựa chọn của trang nằm trong
-`pc-agent\.webview`.
+**Quả cầu VEGAS trên PC:** khi agent chạy, quả cầu VEGAS nổi đè lên mọi ứng dụng, mặc định ở góc phải dưới. Kéo nó đi đâu thì
+lần sau nó vẫn ở đó. Quả cầu không lấy focus, không hiện trên taskbar hay Alt+Tab; bấm vào chỗ khác (kể cả quầng sáng quanh nó) là bấm
+vào ứng dụng bên dưới. Nó đổi theo trạng thái: nghỉ (thở chậm), đang nghe (sáng hơn, gợn sóng lan ra), đang nghĩ (vòng cung quay nhanh,
+ngả tím), đang nói (lõi đập theo nhịp).
+
+- **Chạm** vào quả cầu: mở bong bóng chat nhỏ cạnh nó, có hội thoại gần đây (cả câu đã nói bằng giọng) và ô để gõ câu hỏi. Chạm lần
+  nữa hoặc Esc để đóng.
+- **Chuột phải** (trên quả cầu hoặc icon ở khay): Trò chuyện, Mở bảng điều khiển (màn VEGAS đầy đủ), Cài đặt (trang quản trị), Hiện
+  quả cầu (tắt khi chơi game), Micro (như `Ctrl+Alt+M`), Thoát.
+
+Mọi thứ đều là của Pi: bong bóng hỏi Pi qua `POST /api/command` (như trang quản trị), cửa sổ là trang Pi phục vụ, nên cài đặt đổi ở đây
+là đổi trên Pi. Địa chỉ lấy từ `MQTT_URL` (`wss://<pi>/mqtt` → `https://<pi>/`); với `mqtt://` (chạy cục bộ) thì không có quả cầu.
+Cửa sổ dùng WebView2 có sẵn trong Windows 11; cookie và vị trí quả cầu nằm trong `pc-agent\.webview`. Icon ở khay thường bị Windows 11
+giấu sau mũi tên ^, kéo nó ra ngoài nếu muốn luôn thấy.
 
 **Viền sáng:** khi bạn nói với VEGAS (sau "Hey Vegas") và khi VEGAS đọc câu trả lời, một viền xanh lượn sóng sáng lên quanh màn hình đang
 dùng, phồng theo giọng nói, rồi mờ dần khi xong. Viền không nhận chuột, không lấy focus. Xem thử: `pc-agent\.venv\Scripts\python

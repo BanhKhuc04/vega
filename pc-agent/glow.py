@@ -108,9 +108,9 @@ WS_POPUP = 0x80000000
 class Pane:
     """One layered window and the pixels it shows (`px`, a numpy view of its bitmap, rows top to bottom)."""
 
-    def __init__(self, x, y, w, h):
+    def __init__(self, x, y, w, h, cls=CLASS, ex_style=EX_STYLE, title="VEGAS glow"):
         self.pos, self.size, self.src = W.POINT(x, y), W.SIZE(w, h), W.POINT(0, 0)
-        self.hwnd = user32.CreateWindowExW(EX_STYLE, CLASS, "VEGAS glow", WS_POPUP, x, y, w, h, None, None, None, None)
+        self.hwnd = user32.CreateWindowExW(ex_style, cls, title, WS_POPUP, x, y, w, h, None, None, None, None)
         self.dc = gdi32.CreateCompatibleDC(None)
         bmi = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), w, -h, 1, 32, 0)  # negative height: top-down rows
         bits = ctypes.c_void_p()
