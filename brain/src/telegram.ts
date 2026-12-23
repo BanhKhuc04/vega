@@ -179,11 +179,11 @@ export class TelegramBot {
     // security.md §7: words someone else wrote never drive tools, even when the owner passes them on
     if (m.forward_origin !== undefined || m.forward_date !== undefined || m.forward_from !== undefined) {
       this.d.log('[security] telegram: a forwarded message is not a command, not run');
-      return void (await this.send(L(this.d.lang, 'Tin chuyển tiếp không phải lệnh: hãy tự gõ điều bạn muốn.', 'A forwarded message is not a command: please type what you want.')));
+      return void (await this.send(L(this.d.lang, 'Tin chuyển tiếp không phải lệnh: hãy tự gõ điều sếp muốn.', 'A forwarded message is not a command: please type what you want.')));
     }
     let text = m.text?.trim() ?? '';
     if (!text && m.voice) text = (await this.hear(m.voice)) ?? '';
-    else if (!text) return void (await this.send(L(this.d.lang, 'Mình chỉ đọc chữ và tin nhắn thoại.', 'I only read text and voice notes.')));
+    else if (!text) return void (await this.send(L(this.d.lang, 'Em chỉ đọc chữ và tin nhắn thoại.', 'I only read text and voice notes.')));
     if (!text) return;
     if (/^\/(start|help)\b/.test(text)) text = L(this.d.lang, 'trợ giúp', 'help');
     if (text.length > 500) return void (await this.send(L(this.d.lang, 'Dài quá: tối đa 500 ký tự.', 'Too long: at most 500 characters.')));
@@ -230,7 +230,7 @@ export class TelegramBot {
       this.d.log(`[telegram] voice note: ${this.d.api.hide((e as Error).message)}`);
       return void (await this.send(capped ? L(lang, 'Hết hạn mức nghe giọng nói hôm nay, hãy gõ chữ.', 'Speech limit for today reached: please type.') : L(lang, 'Không nghe được tin thoại, hãy gõ chữ.', 'Could not transcribe the voice note: please type.'))), null;
     }
-    if (!text) return void (await this.send(L(lang, 'Mình không nghe rõ, nói lại nhé.', 'I did not catch that, please say it again.'))), null;
+    if (!text) return void (await this.send(L(lang, 'Em không nghe rõ, nói lại nhé.', 'I did not catch that, please say it again.'))), null;
     await this.send(`🎤 ${text}`);
     return text;
   }

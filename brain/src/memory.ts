@@ -109,7 +109,7 @@ export class Memory {
   remember(text: string, lang: Lang, opts: { secret?: boolean; pinned?: boolean } = {}): { ok: boolean; text: string } {
     const level = levelOf(text, opts);
     if (level === 'refuse') {
-      return { ok: false, text: L(lang, 'Mình không nhớ mật khẩu, mã OTP, số thẻ, số tài khoản hay số giấy tờ. Hãy cất chúng trong trình quản lý mật khẩu.', 'I do not keep passwords, one-time codes, card, account or ID numbers. Keep them in a password manager.') };
+      return { ok: false, text: L(lang, 'Em không nhớ mật khẩu, mã OTP, số thẻ, số tài khoản hay số giấy tờ. Hãy cất chúng trong trình quản lý mật khẩu.', 'I do not keep passwords, one-time codes, card, account or ID numbers. Keep them in a password manager.') };
     }
     const kind = kindOf(text);
     const now = this.now();
@@ -138,7 +138,7 @@ export class Memory {
     const row = this.all().find((r) => r.id === id);
     if (!row) return { ok: false, text: L(lang, `Không có mục #${id}.`, `No item #${id}.`) };
     const level = levelOf(text, { secret: row.level === 'private' });
-    if (level === 'refuse') return { ok: false, text: L(lang, 'Mình không nhớ mật khẩu, mã OTP, số thẻ, số tài khoản hay số giấy tờ.', 'I do not keep passwords, one-time codes, card, account or ID numbers.') };
+    if (level === 'refuse') return { ok: false, text: L(lang, 'Em không nhớ mật khẩu, mã OTP, số thẻ, số tài khoản hay số giấy tờ.', 'I do not keep passwords, one-time codes, card, account or ID numbers.') };
     const kind = kindOf(text);
     // an event is forgotten after 30 days: an edited one keeps its date, one that becomes an event starts its 30 days now
     const expires = kind !== 'event' || row.pinned ? null : row.kind === 'event' ? row.expires : this.now() + EVENT_DAYS * DAY;
@@ -153,15 +153,15 @@ export class Memory {
     const rows = remote ? all.filter((r) => r.level !== 'private') : all;
     const hidden = all.length - rows.length;
     const more = hidden ? L(lang, ` (và ${hidden} điều riêng tư, xem trên màn)`, ` (and ${hidden} private, see the screen)`) : '';
-    if (!rows.length && hidden) return L(lang, `Mình chỉ nhớ ${hidden} điều riêng tư: xem trên màn hoặc trang quản trị.`, `I only remember ${hidden} private things: see the screen or the admin page.`);
-    if (!rows.length) return L(lang, 'Mình chưa nhớ gì về bạn. Nói "nhớ là …" để dặn mình.', 'I do not remember anything about you yet. Say "remember that …".');
+    if (!rows.length && hidden) return L(lang, `Em chỉ nhớ ${hidden} điều riêng tư: xem trên màn hoặc trang quản trị.`, `I only remember ${hidden} private things: see the screen or the admin page.`);
+    if (!rows.length) return L(lang, 'Em chưa nhớ gì về sếp. Nói "nhớ là …" để dặn em.', 'I do not remember anything about you yet. Say "remember that …".');
     const items = rows.map((r) => `#${r.id} ${clip(r.text, 80)}${r.level === 'private' ? ' 🔒' : ''}`);
-    return clip(L(lang, `Mình nhớ ${rows.length} điều${more}: ${items.join(' · ')}`, `I remember ${rows.length} things${more}: ${items.join(' · ')}`), 2000);
+    return clip(L(lang, `Em nhớ ${rows.length} điều${more}: ${items.join(' · ')}`, `I remember ${rows.length} things${more}: ${items.join(' · ')}`), 2000);
   }
 
   forget(target: { id?: number; query?: string }, lang: Lang): { ok: boolean; text: string } {
     const row = this.find(target);
-    if (!row) return { ok: false, text: L(lang, 'Mình không thấy điều đó trong trí nhớ. Nói "bạn nhớ gì về tôi" để xem danh sách.', 'I cannot find that in my memory. Say "what do you remember about me" for the list.') };
+    if (!row) return { ok: false, text: L(lang, 'Em không thấy điều đó trong trí nhớ. Nói "em nhớ gì về tôi" để xem danh sách.', 'I cannot find that in my memory. Say "what do you remember about me" for the list.') };
     this.store.deleteMemory(row.id);
     return { ok: true, text: L(lang, `Đã quên #${row.id}: ${clip(row.text, 100)}.`, `Forgot #${row.id}: ${clip(row.text, 100)}.`) };
   }

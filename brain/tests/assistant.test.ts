@@ -187,7 +187,7 @@ describe('Assistant (fake Google, fake clock)', () => {
     t = at(14, 5);
     let a = setup({ dbPath: db });
     const out = await a.agent.handle(owner('nhắc tôi sau 1 phút uống nước'));
-    expect(out).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Được, 14:06 mình sẽ nhắc: uống nước (#1).' });
+    expect(out).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Được, 14:06 em sẽ nhắc: uống nước (#1).' });
     expect((await a.agent.handle(owner('remind me at 5pm to call mom'))).answer).toBe("OK, I'll remind you at 17:00: call mom (#2).");
     a.store.close();
     // the brain restarts
@@ -197,13 +197,13 @@ describe('Assistant (fake Google, fake clock)', () => {
     await a.assistant.tick();
     const alert = a.scenes.find((s) => s.scene === 'alert');
     expect(alert?.data).toMatchObject({ title: 'reminder', error: 'uống nước', snooze: true });
-    expect(a.said).toEqual(['Nhắc bạn: uống nước']);
+    expect(a.said).toEqual(['Nhắc sếp: uống nước']);
     await a.assistant.tick();
     expect(a.said.length).toBe(1); // fired once
-    expect((await a.agent.handle(owner('snooze'))).answer).toBe('Được, 14:16 mình nhắc lại: uống nước.');
+    expect((await a.agent.handle(owner('snooze'))).answer).toBe('Được, 14:16 em nhắc lại: uống nước.');
     t = at(14, 16);
     await a.assistant.tick();
-    expect(a.said.at(-1)).toBe('Nhắc bạn: uống nước');
+    expect(a.said.at(-1)).toBe('Nhắc sếp: uống nước');
     expect((await a.agent.handle(owner('huỷ nhắc 2'))).answer).toBe('Đã huỷ lời nhắc #2.');
     expect(a.store.pendingReminders()).toEqual([]);
     a.store.close();

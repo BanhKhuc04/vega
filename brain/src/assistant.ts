@@ -17,6 +17,8 @@ import type { Weather } from './weather';
 
 export type Lang = 'vi' | 'en';
 export const L = (lang: Lang, vi: string, en: string) => (lang === 'vi' ? vi : en);
+/** The owner's wish for every AI reply that talks to them: VEGAS calls them "sếp" in Vietnamese. */
+export const VI_ADDRESS = 'In Vietnamese, address the owner as "sếp" and refer to yourself as "em"; never call the owner "bạn".';
 /** Vietnamese if the text has Vietnamese letters, otherwise the fallback. */
 export const langOf = (text: string, fallback: Lang): Lang => (/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(text) ? 'vi' : fallback);
 
@@ -245,9 +247,9 @@ export class Assistant {
 
   addReminder(at: number, text: string, lang: Lang, daily = false): string {
     const r = this.deps.store.addReminder(at, text, this.now(), daily);
-    if (daily) return L(lang, `Được, ${hhmm(at)} mỗi ngày mình sẽ báo: ${text} (#${r.id}).`, `OK, every day at ${hhmm(at)}: ${text} (#${r.id}).`);
+    if (daily) return L(lang, `Được, ${hhmm(at)} mỗi ngày em sẽ báo: ${text} (#${r.id}).`, `OK, every day at ${hhmm(at)}: ${text} (#${r.id}).`);
     const day = dayWord(at, this.now(), lang);
-    return L(lang, `Được, ${hhmm(at)}${day} mình sẽ nhắc: ${text} (#${r.id}).`, `OK, I'll remind you at ${hhmm(at)}${day}: ${text} (#${r.id}).`);
+    return L(lang, `Được, ${hhmm(at)}${day} em sẽ nhắc: ${text} (#${r.id}).`, `OK, I'll remind you at ${hhmm(at)}${day}: ${text} (#${r.id}).`);
   }
 
   remindersText(lang: Lang): string {
@@ -272,14 +274,14 @@ export class Assistant {
     else this.deps.store.rescheduleReminder(r.id, at);
     this.lastFired = null;
     const l = langOf(r.text, lang); // the Snooze button sends English "snooze": answer in the reminder's language
-    return L(l, `Được, ${hhmm(at)} mình nhắc lại: ${r.text}.`, `OK, again at ${hhmm(at)}: ${r.text}.`);
+    return L(l, `Được, ${hhmm(at)} em nhắc lại: ${r.text}.`, `OK, again at ${hhmm(at)}: ${r.text}.`);
   }
 
   private fire(r: Reminder): void {
     const lang = langOf(r.text, this.deps.config.lang);
     const missed = this.now() - r.at > 60 * MIN;
     this.lastFired = r;
-    const speech = missed ? L(lang, `Lời nhắc bị lỡ lúc ${hhmm(r.at)}: ${r.text}`, `Missed reminder from ${hhmm(r.at)}: ${r.text}`) : L(lang, `Nhắc bạn: ${r.text}`, `Reminder: ${r.text}`);
+    const speech = missed ? L(lang, `Lời nhắc bị lỡ lúc ${hhmm(r.at)}: ${r.text}`, `Missed reminder from ${hhmm(r.at)}: ${r.text}`) : L(lang, `Nhắc sếp: ${r.text}`, `Reminder: ${r.text}`);
     this.notify(
       {
         scene: 'alert',

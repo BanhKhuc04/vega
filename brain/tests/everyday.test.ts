@@ -62,7 +62,7 @@ describe('help and clock: local, offline', () => {
 
   it('help lists only what is set up', () => {
     const bare = helpText({}, 'vi');
-    expect(bare).toMatch(/^Mình làm được: bật\/tắt thiết bị/);
+    expect(bare).toMatch(/^Em làm được: bật\/tắt thiết bị/);
     expect(bare).not.toMatch(/nhắc việc|lịch và mail|nghiên cứu|có khách|bằng AI/);
     const full = helpText({ assistant: true, google: true, search: true, guests: true, ear: true, ai: true }, 'vi');
     expect(full).toMatch(/hẹn giờ 10 phút.*lịch và mail.*nghiên cứu.*có khách.*bật nghe âm thanh.*bằng AI\.$/);
@@ -84,7 +84,7 @@ describe('help and clock: local, offline', () => {
 describe('Vietnamese answers when there is no AI', () => {
   it('a Vietnamese command gets the fallback in Vietnamese, an English one in English', async () => {
     const t = makeAgent({ env: { LLM_ROUTER: 'none' } });
-    expect(await t.agent.handle(owner('kể chuyện cười đi'))).toMatchObject({ path: 'no_llm', answer: expect.stringMatching(/^Hiện mình chỉ hiểu lệnh thiết bị/) });
+    expect(await t.agent.handle(owner('kể chuyện cười đi'))).toMatchObject({ path: 'no_llm', answer: expect.stringMatching(/^Hiện em chỉ hiểu lệnh thiết bị/) });
     expect(await t.agent.handle(owner('tell me a joke, what is funny'))).toMatchObject({ path: 'no_llm', answer: expect.stringMatching(/^I only understand device commands/) });
   });
 });
@@ -127,18 +127,18 @@ describe('timers and alarms', () => {
 
   it('a timer rings once with a spoken alert; a daily alarm rings every day at its time, and a snooze does not move it', async () => {
     const a = setup();
-    expect(await a.agent.handle(owner('hẹn giờ 10 phút luộc trứng'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Được, 14:15 mình sẽ nhắc: Hết giờ: luộc trứng (#1).' });
-    expect(await a.agent.handle(owner('báo thức 6 giờ sáng mỗi ngày'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Được, 06:00 mỗi ngày mình sẽ báo: Báo thức (#2).' });
+    expect(await a.agent.handle(owner('hẹn giờ 10 phút luộc trứng'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Được, 14:15 em sẽ nhắc: Hết giờ: luộc trứng (#1).' });
+    expect(await a.agent.handle(owner('báo thức 6 giờ sáng mỗi ngày'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Được, 06:00 mỗi ngày em sẽ báo: Báo thức (#2).' });
     expect((await a.agent.handle(owner('danh sách báo thức'))).answer).toBe('#1 14:15 Hết giờ: luộc trứng; #2 06:00 mỗi ngày Báo thức');
 
     a.set(at(19, 14, 15));
     await a.assistant.tick();
-    expect(a.said.at(-1)).toBe('Nhắc bạn: Hết giờ: luộc trứng');
+    expect(a.said.at(-1)).toBe('Nhắc sếp: Hết giờ: luộc trứng');
     expect(a.store.pendingReminders().map((r) => r.id)).toEqual([2]);
 
     a.set(at(20, 6, 0));
     await a.assistant.tick();
-    expect(a.said.at(-1)).toBe('Nhắc bạn: Báo thức');
+    expect(a.said.at(-1)).toBe('Nhắc sếp: Báo thức');
     expect(a.store.pendingReminders()).toEqual([{ id: 2, at: at(21, 6), text: 'Báo thức', daily: 1 }]);
     await a.agent.handle(owner('snooze'));
     expect(a.store.pendingReminders().map((r) => [r.at, r.daily])).toEqual([[at(20, 6, 10), 0], [at(21, 6), 1]]);

@@ -113,7 +113,7 @@ describe('Focus watches the window (brief 0043 item 2)', () => {
     expect(h.said).toEqual([]);
     expect(h.queries.filter((q) => q === 'window').length).toBeGreaterThanOrEqual(19);
     for (let i = 0; i < 4 && !h.said.length; i++) await h.minutes(0.5); // the card lasts 30 s: "có" right after the nudge
-    expect(h.said).toEqual(['Bạn đang ở Youtube hơn 20 phút rồi. Đóng cả chrome, mọi tab, không? Nói "có" để đóng.']);
+    expect(h.said).toEqual(['Sếp đang ở Youtube hơn 20 phút rồi. Đóng cả chrome, mọi tab, không? Nói "có" để đóng.']);
     expect(h.agent.isPrivateAnswer(h.said[0]!)).toBe(true);
     const card = h.scenes.at(-1)!;
     expect(card.scene).toBe('alert');
@@ -146,7 +146,7 @@ describe('Focus watches the window (brief 0043 item 2)', () => {
     await h.minutes(19);
     await h.agent.handle({ id: 'g1', text: 'tôi đi ngủ', origin: 'owner' });
     await h.minutes(1.5);
-    expect(h.said.at(-1)).toBe('Bạn đang ở Youtube hơn 20 phút rồi. Quay lại việc nhé.');
+    expect(h.said.at(-1)).toBe('Sếp đang ở Youtube hơn 20 phút rồi. Quay lại việc nhé.');
     await h.agent.handle({ id: 'g2', text: 'có', origin: 'owner' });
     expect(h.closed).toEqual([]);
     expect(h.power).toEqual(['lock']);
@@ -210,7 +210,7 @@ describe('the day\'s journal (brief 0043 item 4)', () => {
     expect(rows.map((r) => [r.app, r.minutes])).toEqual([['VS Code', 90], ['Chrome', 30]]);
     expect(JSON.stringify(rows)).not.toMatch(/secret|Bank/);
     const r = await ask(h, 'hôm nay tôi làm gì');
-    expect(r.answer).toBe('Hôm nay bạn dùng máy tính khoảng 2 giờ, từ 08:00 tới 09:59. Nhiều nhất: VS Code 1 giờ 30 phút, Chrome 30 phút.');
+    expect(r.answer).toBe('Hôm nay sếp dùng máy tính khoảng 2 giờ, từ 08:00 tới 09:59. Nhiều nhất: VS Code 1 giờ 30 phút, Chrome 30 phút.');
     expect(h.results.at(-1)).toMatchObject({ once: true });
     expect(h.agent.isPrivateAnswer(r.answer)).toBe(true);
     expect((await ask(h, 'what did I do today', { remote: true })).answer).toBe('This can only be done at home or on the admin page.');

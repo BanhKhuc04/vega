@@ -665,7 +665,7 @@ const HELP: [keyof HelpFeatures | null, string, string][] = [
   [null, 'bật/tắt thiết bị ("bật đèn")', 'switch devices ("turn on the light")'],
   [null, 'đọc cảm biến ("phòng mấy độ")', 'read sensors ("how warm is it")'],
   [null, 'chế độ ngủ, tập trung ("tập trung 25 phút")', 'sleep and focus ("focus for 25 minutes")'],
-  ['scenes', 'các cảnh của bạn ("chế độ xem phim")', 'your own scenes ("movie mode")'],
+  ['scenes', 'các cảnh của sếp ("chế độ xem phim")', 'your own scenes ("movie mode")'],
   [null, 'giờ và ngày ("mấy giờ rồi")', 'the time and date ("what time is it")'],
   [null, 'danh sách mua sắm và việc cần làm ("thêm sữa vào danh sách mua", "việc cần làm", "xong việc 2")', 'a shopping list and a to-do list ("add milk to the shopping list", "my to-do list", "done task 2")'],
   [null, 'quy đổi đơn vị và tiền ("5 km bằng bao nhiêu dặm", "100 đô sang tiền Việt")', 'convert units and money ("5 km to miles", "100 USD to VND")'],
@@ -688,8 +688,8 @@ const HELP: [keyof HelpFeatures | null, string, string][] = [
   ['ai', 'và trả lời câu hỏi khác bằng AI', 'and answer other questions with AI'],
 ];
 
-/** "Mình làm được: …", listing only what `f` says is set up. */
+/** "Em làm được: …", listing only what `f` says is set up. */
 export function helpText(f: HelpFeatures, lang: Lang): string {
   const items = HELP.filter(([k]) => !k || f[k]).map(([, vi, en]) => L(lang, vi, en));
-  return `${L(lang, 'Mình làm được', 'I can')}: ${items.join('; ')}.`;
+  return `${L(lang, 'Em làm được', 'I can')}: ${items.join('; ')}.`;
 }

@@ -140,11 +140,11 @@ export class Mood {
 
   /** The honest answer to "do you have feelings". */
   honest(lang: Lang): string {
-    if (!this.d.on || !this.state) return L(lang, 'Không. Mình không có cảm xúc; phần cảm xúc mô phỏng đang tắt (MOOD=off).', 'No. I have no feelings; the simulated mood is turned off (MOOD=off).');
+    if (!this.d.on || !this.state) return L(lang, 'Không. Em không có cảm xúc; phần cảm xúc mô phỏng đang tắt (MOOD=off).', 'No. I have no feelings; the simulated mood is turned off (MOOD=off).');
     const n = NAME[this.state.mood][lang === 'vi' ? 0 : 1];
     return L(
       lang,
-      `Không phải cảm xúc thật: mình chỉ mô phỏng, bằng hai con số vui–buồn và yên–gấp tính từ vài quy tắc (CO₂, việc làm xong, chủ đi vắng). Lúc này: ${n}, vì ${this.state.reason}.`,
+      `Không phải cảm xúc thật: em chỉ mô phỏng, bằng hai con số vui–buồn và yên–gấp tính từ vài quy tắc (CO₂, việc làm xong, chủ đi vắng). Lúc này: ${n}, vì ${this.state.reason}.`,
       `Not real feelings: I simulate a mood with two numbers, glad–sad and calm–urgent, from a few rules (CO₂, finished tasks, you being away). Right now: ${n}, because ${this.state.reason}.`,
     );
   }

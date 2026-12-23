@@ -1,4 +1,4 @@
-import { L } from './assistant';
+import { L, VI_ADDRESS } from './assistant';
 import type { Assistant, Lang } from './assistant';
 import type { Bus, SceneOut } from './bus';
 import { offNotes } from './config';
@@ -230,6 +230,7 @@ export const SYSTEM_PROMPT = [
   'When you call more than one tool, write the plan as one short line in your message (it is shown on screen).',
   'After acting, say plainly what worked and what did not; never claim a step you did not do.',
   'To open an app or a web page, or to play music, use the open, play_music and media tools; never answer with a link instead.',
+  VI_ADDRESS,
 ].join(' ');
 
 /**
@@ -426,8 +427,8 @@ export class Agent {
     const canClose = !waiting && START_NAME.test(app) && [...app].length >= START_MIN;
     const ttl = config.confirmTtlS; // as any card (review C3): an old card must not close the browser minutes later
     const speech = canClose
-      ? L(lang, `Bạn đang ở ${site} hơn ${minutes} phút rồi. Đóng cả ${app}, mọi tab, không? Nói "có" để đóng.`, `You have been on ${site} for over ${minutes} minutes. Close all of ${app}, every tab? Say "yes" to close it.`)
-      : L(lang, `Bạn đang ở ${site} hơn ${minutes} phút rồi. Quay lại việc nhé.`, `You have been on ${site} for over ${minutes} minutes. Back to work?`);
+      ? L(lang, `Sếp đang ở ${site} hơn ${minutes} phút rồi. Đóng cả ${app}, mọi tab, không? Nói "có" để đóng.`, `You have been on ${site} for over ${minutes} minutes. Close all of ${app}, every tab? Say "yes" to close it.`)
+      : L(lang, `Sếp đang ở ${site} hơn ${minutes} phút rồi. Quay lại việc nhé.`, `You have been on ${site} for over ${minutes} minutes. Back to work?`);
     this.privateSaid = [...this.privateSaid, { text: speech.slice(0, TTS_MAX_CHARS).trim(), until: this.now() + PRIVATE_TTS_MS }].slice(-20);
     if (canClose) this.pending.set(false, { calls: [{ name: 'pc_close', args: { app } }], expires: this.now() + ttl * 1000 });
     bus.announce(speech);
@@ -551,7 +552,7 @@ export class Agent {
     const guests = run.trusted && this.deps.visitors ? parseGuestCommand(cmd.text) : null;
     if (guests !== null) return done({ answer: this.deps.visitors!.command(guests, run.lang, now), path: 'local', calls: [], llmCalls: 0 });
     // M26: asked about its feelings, VEGAS answers plainly that they are simulated, never through the AI
-    if (feelingsQuestion(cmd.text)) return done({ answer: this.deps.mood?.honest(run.lang) ?? L(run.lang, 'Không. Mình không có cảm xúc.', 'No. I have no feelings.'), path: 'local', calls: [], llmCalls: 0 });
+    if (feelingsQuestion(cmd.text)) return done({ answer: this.deps.mood?.honest(run.lang) ?? L(run.lang, 'Không. Em không có cảm xúc.', 'No. I have no feelings.'), path: 'local', calls: [], llmCalls: 0 });
 
     const chips: Chip[] = [{ label: 'Parse intent', state: 'run' }];
     this.think(run, chips);
@@ -755,7 +756,7 @@ export class Agent {
       // brief 0043: the PC's AI routes and writes everything while it is on, but a public question goes to the cloud; the
       // PC's AI still does the public work the cloud cannot (none set, budget spent, no internet)
       const local = (!publicTask || !cloud || overBudget() || this.now() < this.cloudDownUntil) && (await this.localReady());
-      if (!local && !cloud) return { answer: lastTexts.join(' · ') || L(run.lang, 'Hiện mình chỉ hiểu lệnh thiết bị (chưa cài AI). Nói "trợ giúp" để xem mình làm được gì.', 'I only understand device commands right now (no AI configured). Say "help" to see what I can do.'), path: 'no_llm', calls, llmCalls };
+      if (!local && !cloud) return { answer: lastTexts.join(' · ') || L(run.lang, 'Hiện em chỉ hiểu lệnh thiết bị (chưa cài AI). Nói "trợ giúp" để xem em làm được gì.', 'I only understand device commands right now (no AI configured). Say "help" to see what I can do.'), path: 'no_llm', calls, llmCalls };
       const provider = config.providers[local ? config.localAi! : cloud!]!;
       // M25: a multi-step task has its own ceiling, inside the daily budget
       if (turn > 0 && taskUsd >= config.taskMaxUsd) {
@@ -1309,7 +1310,7 @@ export class Agent {
       case 'recall': {
         const r = this.deps.memory?.all().find((x) => x.id === c.args.id);
         if (r?.level === 'private' && run.remote) return { ok: false, text: L(run.lang, 'Điều đó riêng tư: xem trên màn hoặc trang quản trị.', 'That is private: see it on the screen or the admin page.') };
-        return r ? { ok: true, text: L(run.lang, `Bạn đã dặn: ${r.text}`, `You told me: ${r.text}`) } : { ok: false, text: L(run.lang, 'Mình không nhớ điều đó.', 'I do not remember that.') };
+        return r ? { ok: true, text: L(run.lang, `Sếp đã dặn: ${r.text}`, `You told me: ${r.text}`) } : { ok: false, text: L(run.lang, 'Em không nhớ điều đó.', 'I do not remember that.') };
       }
       case 'forget': {
         const m = this.deps.memory;

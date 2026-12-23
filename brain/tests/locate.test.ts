@@ -72,7 +72,7 @@ describe('Locator', () => {
     t.l.onMessage('owntracks/vega/phone', fix(21.0465, 105.8542, T0, { inregions: ['Công ty'] }));
     t.tick(3 * 60_000);
     const a = t.l.answer('vi');
-    expect(a.text).toBe('Bạn đang cách nhà 2,0 km, ở Công ty (cập nhật 3 phút trước).');
+    expect(a.text).toBe('Sếp đang cách nhà 2,0 km, ở Công ty (cập nhật 3 phút trước).');
     expect(t.l.answer('en').text).toBe('You are 2.0 km from home, at Công ty (updated 3 min ago).');
     expect(a.text).not.toMatch(/21\.0|105\.8/);
     const r = parseScene({ v: 1, ...a.scene });
@@ -98,7 +98,7 @@ describe('"tôi đang ở đâu" end to end in the agent', () => {
     const a = makeAgent({ deps: { locator: t.l } });
     await a.agent.handle({ id: 'l1', text: 'tôi đang ở đâu', origin: 'owner' });
     expect(a.llm.calls).toBe(0);
-    expect(a.results[0]!.text).toMatch(/^Bạn đang ở nhà/);
+    expect(a.results[0]!.text).toMatch(/^Sếp đang ở nhà/);
     expect(a.scenes.at(-1)!.scene).toBe('locate');
   });
 });

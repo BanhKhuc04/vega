@@ -136,7 +136,7 @@ export class Suggester {
         data: {
           title: L(lang, 'gợi ý luật', 'rule suggestion'),
           ref: `${what} · ${r.at}`.slice(0, 60),
-          error: L(lang, `Tuần này bạn nói "${r.text}" khoảng ${r.at} trong ${r.days} ngày. Để VEGAS tự làm mỗi ngày lúc ${r.at}?`, `You said "${r.text}" around ${r.at} on ${r.days} days this week. Let VEGAS do it every day at ${r.at}?`).slice(0, 300),
+          error: L(lang, `Tuần này sếp nói "${r.text}" khoảng ${r.at} trong ${r.days} ngày. Để VEGAS tự làm mỗi ngày lúc ${r.at}?`, `You said "${r.text}" around ${r.at} on ${r.days} days this week. Let VEGAS do it every day at ${r.at}?`).slice(0, 300),
           note: L(lang, 'Confirm = tạo luật · Cancel = để sau · nói "không bao giờ" để không gợi ý câu này nữa.', 'Confirm = create the rule · Cancel = not now · say "never" to stop suggesting this.').slice(0, 160),
           confirm: true,
         },
