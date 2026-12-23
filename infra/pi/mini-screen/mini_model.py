@@ -54,7 +54,7 @@ class State:
     ai: dict | None = None  # spent, budget
     ci: dict | None = None  # repo, failed
     next: dict | None = None  # title, detail, at (epoch s)
-    pc: dict | None = None  # online, host, disk (drive, free, used), focus; None until vega/system/pc_summary arrives
+    pc: dict | None = None  # online, host, disk (drive, free, used), focus (VEGAS's Focus mode); None until vega/system/pc_summary arrives
 
 
 def text(v, limit: int) -> str | None:
@@ -109,8 +109,8 @@ def scene_of(d: dict) -> dict | None:
 
 
 def pc_of(d: dict) -> dict | None:
-    """A `vega/system/pc_summary` message checked field by field; None without a valid `online`. A bad disk or focus is
-    dropped alone, so the PC still shows on or off."""
+    """A `vega/system/pc_summary` message checked field by field; None without a valid `online`. A bad disk is dropped
+    alone, so the PC still shows on or off. The brain sends `focus` only while Focus is on (as the contract's parser reads it)."""
     if not isinstance(d.get("online"), bool):
         return None
     disk = d.get("disk") if isinstance(d.get("disk"), dict) else {}
@@ -119,7 +119,7 @@ def pc_of(d: dict) -> dict | None:
     return {
         "online": d["online"], "host": text(d.get("host"), 40),
         "disk": {"drive": drive, "free": free, "used": used} if ok else None,
-        "focus": d["focus"] if isinstance(d.get("focus"), bool) else None,
+        "focus": d.get("focus") is True,
     }
 
 
@@ -360,7 +360,7 @@ def page_view(page: str, s: State, now: float) -> PageView:
             warn=bool(k) and k["used"] > DISK_FULL_PCT,
             rows=[
                 (f"Ổ {k['drive']} trống", gb(k["free"])) if k else ("Ổ đĩa trống", "--"),
-                ("Tập trung", "--" if p["focus"] is None else "đang bật" if p["focus"] else "không"),
+                ("Tập trung", "đang bật" if p["focus"] else "không"),
             ],
         )
     return PageView("Lệnh nhanh", "", [])

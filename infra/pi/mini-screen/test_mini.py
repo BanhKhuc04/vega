@@ -126,7 +126,7 @@ class Messages(unittest.TestCase):
         self.assertTrue(m.pc_on(s))  # every bad one left the PC as it was
         m.apply(s, pc, msg(online=False, host="<b>" * 30, disk={"drive": "C", "freeGb": 1, "usedPct": 99}, focus="yes"), 0)
         v_ = m.page_view("pc", s, 0)
-        self.assertEqual((v_.big, v_.warn, v_.title, v_.rows), ("Đã tắt", False, ("<b>" * 30)[:40], [("Ổ đĩa trống", "--"), ("Tập trung", "--")]))
+        self.assertEqual((v_.big, v_.warn, v_.title, v_.rows), ("Đã tắt", False, ("<b>" * 30)[:40], [("Ổ đĩa trống", "--"), ("Tập trung", "không")]))
         self.assertFalse(m.pc_on(s))
         m.apply(s, pc, msg(online=True, disk={"drive": "D:", "freeGb": 4.25, "usedPct": 90.5}, focus=True), 0)
         v_ = m.page_view("pc", s, 0)
