@@ -380,6 +380,14 @@ class SpaceTest(unittest.TestCase):
                                os.path.join("user", "AppData", "Local"): 1, os.path.join("user", "AppData", "Local", "Temp"): 1, "pagefile.sys": 1, "empty": 0})
         self.assertNotIn(os.path.join("user", "link"), [os.path.relpath(d, root) for d in dirs])
 
+    def test_the_fullest_drive_is_never_a_subst_letter(self):
+        a = {"GetDriveTypeW": lambda r: 3}
+        sizes = {"C:\\": ("fixed", "", 100, 10), "X:\\": ("fixed", "", 100, 10), "D:\\": ("fixed", "", 100, 50)}
+        real = {"C:\\": "C:\\", "D:\\": "D:\\", "X:\\": "C:\\Projects"}  # subst X: C:\Projects: same usage as C:, a later letter
+        with mock.patch.object(query, "api", lambda: a), mock.patch.object(query, "roots", lambda: list(sizes)), \
+                mock.patch.object(query, "drive", sizes.get), mock.patch.object(query.os.path, "realpath", real.get):
+            self.assertEqual(query.fullest(), "C:\\")
+
     def test_a_folder_named_twice_is_walked_once(self):
         root, env = self.tree()
         big = os.path.join(root, "big")

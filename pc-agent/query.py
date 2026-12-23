@@ -688,10 +688,18 @@ def space_targets(root, env, file_min=SPACE_FILE_MIN):
     return real, files
 
 
+def own_volume(root):
+    """Not a subst letter (Windows calls it fixed too): its root resolves to itself, not to a folder of another drive."""
+    try:
+        return os.path.realpath(root).rstrip("\\/").casefold() == root.rstrip("\\/").casefold()
+    except OSError:
+        return True
+
+
 def fullest():
     """The root of the fixed drive with the least room left, in share of its size."""
     a = api()
-    fixed = [r for r in roots() if a["GetDriveTypeW"](r) == 3]  # DRIVE_FIXED: never a network drive that could hang
+    fixed = [r for r in roots() if a["GetDriveTypeW"](r) == 3 and own_volume(r)]  # DRIVE_FIXED: never a network drive that could hang
     sizes = [(r, drive(r)) for r in fixed]
     used = [(1 - d[3] / d[2], r) for r, d in sizes if d]
     if not used:
