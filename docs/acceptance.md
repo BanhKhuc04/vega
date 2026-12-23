@@ -187,13 +187,13 @@ Sau khi cả hai nhánh đã triển khai (Pi: `sudo infra/pi/setup.sh` cho ACL 
 
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
-| [ ] | Mở trang quản trị, mục Hệ thống; tắt task "VEGAS pc-agent" trên PC rồi tải lại trang (0041 B9) | Ô "Phiên bản Pi 4" đúng commit `git log -1` trên Pi và contract v24; ô "Máy tính" online với host, phiên bản agent, contract v24. Tắt pc-agent: offline, "lần cuối thấy vừa xong" | 0041 B9 |
-| [ ] | Tắt pc-agent, nói "kiểm tra ổ cứng", "khoá máy tính", "đóng Chrome" (0041 B2) | Ngay lập tức (không chờ 5 giây) "Máy tính đang tắt hoặc chưa chạy VEGAS."; không hiện thẻ Confirm | 0041 B2 |
-| [ ] | Nói "thư mục nào nặng nhất", "ổ C đầy vì gì" (0041 B3) | Tối đa 5 thư mục kèm GB, đúng với File Explorer; trang Lệnh ghi `(riêng tư)` | 0041 B3 |
+| [x] | Mở trang quản trị, mục Hệ thống; tắt task "VEGAS pc-agent" trên PC rồi tải lại trang (0041 B9) | Ô "Phiên bản Pi 4" đúng commit `git log -1` trên Pi và contract v24; ô "Máy tính" online với host, phiên bản agent, contract v24. Tắt pc-agent: offline, "lần cuối thấy vừa xong" | 0041 B9 |
+| [x] | Tắt pc-agent, nói "kiểm tra ổ cứng", "khoá máy tính", "đóng Chrome" (0041 B2) | Ngay lập tức (không chờ 5 giây) "Máy tính đang tắt hoặc chưa chạy VEGAS."; không hiện thẻ Confirm | 0041 B2 |
+| [x] | Nói "thư mục nào nặng nhất", "ổ C đầy vì gì" (0041 B3) | Tối đa 5 thư mục kèm GB, đúng với File Explorer; trang Lệnh ghi `(riêng tư)` | 0041 B3 |
 | [ ] | Mở Chrome và Spotify; nói "đóng Chrome" rồi "có", "close Spotify" rồi "có"; nhắn bot Telegram "đóng Zalo" (0041 B4) | Thẻ Confirm "đóng Chrome trên máy tính", bấm thì Chrome đóng, VEGAS nói "Đã đóng Chrome trên máy tính."; Telegram trả lời "chỉ làm được ở nhà hoặc trên trang quản trị" | 0041 B4 |
-| [ ] | Nói "âm lượng 30", "tắt tiếng", "bật tiếng" (0041 B5) | Âm lượng Windows về 30 %, rồi tắt tiếng, rồi bật lại; không thẻ Confirm | 0041 B5 |
-| [ ] | Với `LLM_ROUTER=none`: nói "khoá máy tính", "mở cảnh xem phim" (0041 B6, B7) | Thẻ Confirm "khoá máy tính"; cảnh "xem phim" chạy như "bật chế độ xem phim" | 0041 B6, B7 |
-| [ ] | `docker compose restart vega-voice`, đợi 30 giây, rồi hỏi một câu trên màn Pi (0041 B10) | Câu đầu tiên được đọc (Network: `GET /voice/tts` 200), không 503; log vega-voice có "Piper voice (vi) loaded" | 0041 B10 |
+| [x] | Nói "âm lượng 30", "tắt tiếng", "bật tiếng" (0041 B5) | Âm lượng Windows về 30 %, rồi tắt tiếng, rồi bật lại; không thẻ Confirm | 0041 B5 |
+| [x] | Với `LLM_ROUTER=none`: nói "khoá máy tính", "mở cảnh xem phim" (0041 B6, B7) | Thẻ Confirm "khoá máy tính"; cảnh "xem phim" chạy như "bật chế độ xem phim" | 0041 B6, B7 |
+| [x] | `docker compose restart vega-voice`, đợi 30 giây, rồi hỏi một câu trên màn Pi (0041 B10) | Câu đầu tiên được đọc (Network: `GET /voice/tts` 200), không 503; log vega-voice có "Piper voice (vi) loaded" | 0041 B10 |
 
 ## 9c. Máy tính, vòng C (brief 0043, contract v25)
 
@@ -203,11 +203,11 @@ Sau `sudo infra/pi/setup.sh` (ACL mới cho `ui`, `pc.yaml`).
 |---|---|---|---|
 | [ ] | Nói "tôi đi ngủ" rồi "có"; lặp lại khi pc-agent tắt (0043 C3, C4) | Một thẻ Confirm liệt kê khoá máy tính, tắt tiếng, tắt điều hoà, cảnh ngủ; sau "có" PC khoá, tắt tiếng, điều hoà tắt (một lệnh IR), cảnh ngủ. PC tắt: điều hoà và cảnh vẫn chạy, VEGAS nói hai bước PC không được | 0043 C3, C4 |
 | [ ] | Nói "làm việc thôi" rồi "có"; nhắn bot Telegram "tôi đi ngủ" (0043 C3, C4) | VS Code mở, âm lượng 30 %, Focus bắt đầu; Telegram trả lời "chỉ làm được ở nhà hoặc trên trang quản trị" | 0043 C3, C4 |
-| [ ] | Trang quản trị › Cấu hình › Máy tính: thêm bước `close: Zalo` vào "đi ngủ", Kiểm tra, Lưu, nói "tôi đi ngủ" (0043 C3) | Bảng hiện các bước theo thứ tự; thẻ Confirm có "đóng Zalo trên máy tính" | 0043 C3 |
+| [x] | Trang quản trị › Cấu hình › Máy tính: thêm bước `close: Zalo` vào "đi ngủ", Kiểm tra, Lưu, nói "tôi đi ngủ" (0043 C3) | Bảng hiện các bước theo thứ tự; thẻ Confirm có "đóng Zalo trên máy tính" | 0043 C3 |
 | [ ] | Đặt "Báo ổ máy tính đầy" thấp hơn mức ổ C đang dùng, chờ tới 30 phút (0043 C5) | Một thông báo "Ổ C đã dùng …%"; không lặp lại trong ngày; màn mini thấy ổ trong `pc_summary` | 0043 C5 |
-| [ ] | Nói "tập trung 30 phút", xem YouTube 20 phút (0043 C6) | Một câu nhắc giọng Piper hỏi có đóng không; thẻ trên màn không ghi YouTube; "có" thì Chrome đóng | 0043 C6 |
-| [ ] | Bật "Nhật ký máy tính", dùng PC một lúc, nói "hôm nay tôi làm gì"; rồi "xoá nhật ký" và "có" (0043 C7) | Câu tự dựng: tổng giờ, giờ đầu và cuối, 3 app; trang Lệnh ghi `(riêng tư)`; `sqlite3 brain.db 'select * from pc_journal'` không có tiêu đề nào; sau khi xoá bảng trống | 0043 C7 |
-| [ ] | Màn mini đọc `vega/system/pc_summary` (0043 C1) | online, host, ổ đầy nhất, Focus; không có tên app hay tiêu đề | 0043 C1 |
+| [x] | Nói "tập trung 30 phút", xem YouTube 20 phút (0043 C6) | Một câu nhắc giọng Piper hỏi có đóng không; thẻ trên màn không ghi YouTube; "có" thì Chrome đóng | 0043 C6 |
+| [x] | Bật "Nhật ký máy tính", dùng PC một lúc, nói "hôm nay tôi làm gì"; rồi "xoá nhật ký" và "có" (0043 C7) | Câu tự dựng: tổng giờ, giờ đầu và cuối, 3 app; trang Lệnh ghi `(riêng tư)`; `sqlite3 brain.db 'select * from pc_journal'` không có tiêu đề nào; sau khi xoá bảng trống | 0043 C7 |
+| [x] | Màn mini đọc `vega/system/pc_summary` (0043 C1) | online, host, ổ đầy nhất, Focus; không có tên app hay tiêu đề | 0043 C1 |
 
 ## 9a. Diễn tập khôi phục (brief 0037)
 
