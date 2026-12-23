@@ -8,6 +8,9 @@ import { sensitive } from './privacy';
 import { dayOf } from './store';
 import type { Store } from './store';
 
+/** How long the brain waits for vega-voice: edge-tts's timeout (EDGE_TIMEOUT_S in voice/server.py), then Piper reading,
+ * must fit, or the first answer after a start is a 503 though vega-voice read it (nginx gives /voice/tts 30 s). */
+export const VOICE_WAIT_MS = 22_000;
 /** Longest text read in one request (vega-voice and the dashboard use the same). */
 export const TTS_MAX_CHARS = 500;
 const CACHE_SIZE = 200;
@@ -25,6 +28,8 @@ export interface TtsDeps {
   /** Monotonic ms for the cloud voice's pause: a wall-clock jump (NTP, a Pi booting without RTC) must not stretch or skip it. */
   mono?: () => number;
   fetchImpl?: typeof fetch;
+  /** An answer the brain just gave that must stay home (brief 0040: the open apps, the window in front, the screen). */
+  isPrivate?: (text: string) => boolean;
 }
 
 const XML: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
@@ -81,7 +86,7 @@ export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promi
   async function voice(text: string, lang: TtsLang, local: boolean): Promise<{ audio: Uint8Array; type: string } | null> {
     if (!d.config.piperUrl) return null;
     try {
-      const res = await f(`${d.config.piperUrl}/voice/tts?text=${encodeURIComponent(text)}&lang=${lang}${local ? '&local=1' : ''}`, { signal: AbortSignal.timeout(15_000) });
+      const res = await f(`${d.config.piperUrl}/voice/tts?text=${encodeURIComponent(text)}&lang=${lang}${local ? '&local=1' : ''}`, { signal: AbortSignal.timeout(VOICE_WAIT_MS) });
       const type = res.headers.get('content-type') ?? '';
       if (!res.ok || !/^audio\//.test(type)) throw new Error(`HTTP ${res.status}`);
       return { audio: new Uint8Array(await res.arrayBuffer()), type };
@@ -91,9 +96,9 @@ export function textToSpeech(d: TtsDeps): (text: string, lang: TtsLang) => Promi
     }
   }
 
-  /** Private text never leaves the Pi (finding 71): a 🔒 item, a private memory quoted, or a sensitive topic. Piper reads it. */
+  /** Private text never leaves the Pi (finding 71): a 🔒 item, a private memory quoted, a sensitive topic, or an answer about the PC (brief 0040). Piper reads it. */
   function local(text: string): boolean {
-    if (text.includes('🔒') || sensitive(text)) return true;
+    if (text.includes('🔒') || sensitive(text) || d.isPrivate?.(text)) return true;
     const t = text.toLowerCase();
     // shortcut: a private item is caught when quoted (its first 30 characters); an AI paraphrase without a sensitive word is not
     return d.store.privateMemoryTexts().some((m) => t.includes(m.slice(0, 30).toLowerCase()));

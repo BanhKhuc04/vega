@@ -36,6 +36,7 @@ export function emptySnapshot(kind: 'mock' | 'mqtt', primaryRoom = 'bedroom'): S
     co2Series: null,
     pi: null,
     net: null,
+    pc: null,
     core: 'idle',
     mic: null,
     events: null,

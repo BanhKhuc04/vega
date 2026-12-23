@@ -1,5 +1,5 @@
-import { AC_MAX_C, AC_MIN_C, WATER_MAX_S } from '@vega/contract';
-import type { AcMode, FanSpeed, MediaKey, PcApp } from '@vega/contract';
+import { AC_MAX_C, AC_MIN_C, START_NAME, WATER_MAX_S } from '@vega/contract';
+import type { AcMode, FanSpeed, MediaKey, PcAction, PcApp, PcQueryWhat } from '@vega/contract';
 import { L } from './assistant';
 import type { Lang } from './assistant';
 import { fold } from './text';
@@ -101,9 +101,86 @@ const APPS: [PcApp, string[]][] = [
   ['steam', ['steam']],
 ];
 const APP_PHRASES = new Map(APPS.flatMap(([app, names]) => names.map((n): [string, PcApp] => [n, app])));
+/** "Edge", "VS Code", "máy tính bỏ túi": the PC_APPS key pc-agent turns into the program's exe (review of 0041, B1); null for any other name. */
+export const pcAppKey = (name: string): PcApp | null => APP_PHRASES.get(fold(name).trim()) ?? null;
 const SITE_PHRASES = new Map(SITES.flatMap((s) => s.names.map((n): [string, string] => [n, s.url])));
 const OPEN = ['mo ung dung', 'mo trang web', 'khoi dong', 'mo trang', 'vao trang', 'truy cap', 'mo app', 'open', 'launch', 'start', 'chay', 'mo', 'vao', 'bat'];
 const OPEN_TAIL = ['tren may tinh', 'tren pc', 'on the computer', 'on my pc', 'on the pc', 'ung dung', 'trang web', 'app', 'web', 'len', 'ra'];
+/**
+ * Questions about the PC (brief 0040, contract v23), answered by pc-agent. "máy" here is the PC. Never a bare "nóng"
+ * (the room's temperature), "tình trạng" (the system status) or "tôi đang làm gì" (any small talk): only with the PC or
+ * the screen in the phrase.
+ */
+const PC_ASK: [PcQueryWhat, string[]][] = [
+  // v24, before disks: "ổ C đầy vì gì" is about what fills it
+  ['space', ['thu muc nao nang nhat', 'thu muc nao lon nhat', 'thu muc nang nhat', 'thu muc lon nhat', 'cai gi chiem dung luong', 'cai gi chiem o', 'day vi gi', 'day vi cai gi', 'whats using my disk', 'what s using my disk', 'what is using my disk', 'whats using my drive', 'what s using my drive', 'what is using my drive', 'whats taking up space', 'what s taking up space', 'what is taking up space', 'biggest folders', 'largest folders']],
+  ['screen', ['toi dang lam gi tren may tinh', 'minh dang lam gi tren may tinh', 'toi dang lam gi tren may', 'minh dang lam gi tren may', 'toi dang lam gi tren man hinh', 'minh dang lam gi tren man hinh', 'doc man hinh', 'tren man hinh co gi', 'man hinh dang co gi', 'man hinh co gi', 'what am i doing on the computer', 'what am i doing on my pc', 'what am i doing on my computer', 'what am i doing on the pc', 'read my screen', 'read the screen', 'whats on my screen', 'what is on my screen', 'whats on the screen', 'what is on the screen']],
+  ['window', ['cua so nao dang mo', 'dang mo cua so nao', 'cua so dang mo', 'cua so dang o truoc', 'cua so phia truoc', 'which window is open', 'what window is open', 'active window', 'front window']],
+  ['apps', ['dang mo nhung app nao', 'dang mo nhung ung dung nao', 'dang chay nhung app nao', 'dang mo app nao', 'dang mo ung dung nao', 'dang chay app nao', 'nhung app nao dang mo', 'app nao dang mo', 'app nao dang chay', 'ung dung nao dang mo', 'ung dung nao dang chay', 'app dang mo', 'app dang chay', 'ung dung dang chay', 'what apps are open', 'which apps are open', 'what apps are running', 'which apps are running', 'running apps', 'open apps']],
+  ['disks', ['kiem tra o cung', 'kiem tra o dia', 'dung luong o cung', 'dung luong o dia', 'o cung', 'o dia', 'check the disks', 'check disks', 'disk space', 'free space', 'disks', 'drives']],
+  ['system', ['may co cham khong', 'may co nong khong', 'may co lag khong', 'may co on khong', 'may cham khong', 'may nong khong', 'may lag khong', 'tinh trang may tinh', 'tinh trang may', 'is my pc slow', 'is the pc slow', 'is the computer slow', 'is the pc hot', 'computer status', 'pc status', 'cpu usage', 'memory usage', 'cpu', 'ram']],
+];
+/** Brief 0043: the day's PC journal, read or cleared (the clearing waits for Confirm). */
+const JOURNAL: ['today' | 'clear', string[]][] = [
+  ['clear', ['xoa nhat ky may tinh', 'xoa het nhat ky', 'xoa nhat ky', 'clear my pc journal', 'clear my journal', 'clear the journal', 'delete my journal']],
+  ['today', ['hom nay toi da lam gi tren may tinh', 'hom nay toi lam gi tren may tinh', 'hom nay toi da lam gi', 'hom nay minh da lam gi', 'hom nay toi lam gi', 'hom nay minh lam gi', 'nhat ky may tinh hom nay', 'what did i do today', 'what have i done today', 'what did i do on my pc today']],
+];
+/** "khoá máy tính", "lock my pc" (v24, with no AI too): pc_power, held for the owner's Confirm. Always with the PC named. */
+const PC_POWER: [PcAction, string[]][] = [
+  ['lock', ['khoa man hinh may tinh', 'khoa may tinh', 'khoa pc', 'lock my computer', 'lock the computer', 'lock my pc', 'lock the pc']],
+  ['sleep', ['cho may tinh ngu', 'cho may tinh di ngu', 'put my computer to sleep', 'put the computer to sleep', 'put my pc to sleep', 'put the pc to sleep']],
+  ['shutdown', ['tat may tinh', 'tat pc', 'shut down my computer', 'shut down the computer', 'shut down my pc', 'shut down the pc', 'turn off my computer', 'turn off the computer', 'turn off my pc', 'turn off the pc']],
+];
+/** "âm lượng 30", "chỉnh âm lượng 50%", "volume 20" (v24): the PC's volume; "tắt tiếng", "bật tiếng": mute on or off. */
+const VOLUME = / (?:chinh |dat |de |cho |set (?:the )?)?(?:am luong|volume)(?: (?:len|xuong|ve|o|muc|thanh|to|at))* (\d{1,3})(?: phan tram| percent)? /;
+const MUTE = ['tat am thanh', 'tat tieng', 'tat am', 'mute'];
+const UNMUTE = ['bat am thanh', 'bat tieng', 'mo tieng', 'unmute'];
+/** "ổ C còn bao nhiêu", "drive D": one drive of the disks answer. */
+const DRIVE = / (?:o|drive) ([a-z]) /;
+const PC_TAIL = ['tren may tinh', 'cua may tinh', 'tren may', 'cua may', 'may tinh', 'tren pc', 'on the computer', 'on my computer', 'on my pc', 'on the pc', 'how much space', 'how much', 'kiem tra', 'dung luong', 'con lai', 'con', 'xem', 'check', 'may', 'pc', 'computer', 'space', 'left', 'free'];
+
+/**
+ * "mở <phần mềm>" (v23): any installed program, by the name pc-agent looks up among its Start Menu shortcuts. The agent
+ * tries it last, and only with no AI: an AI has the `open.start` tool and knows "mở lịch", "mở cảnh xem phim" are not
+ * programs. Only with the verb first, and never a name that is a device, a room, the PC, a page, a time or "it". Not
+ * "chạy" or "start": "chạy lại build", "start a timer".
+ */
+const START_VERB = /^(?:(?:vegas?\s+ơi|hey\s+vegas?|vegas?)[\s,]+)?(?:mở ứng dụng|mở phần mềm|mở chương trình|mở app|khởi động|mở|open|launch)\s+(.+)$/iu;
+const START_TAIL = /(?:\s+(?:trên máy tính|trên máy|trên pc|on the computer|on my pc|on the pc|lên|ra|giúp tôi|giúp mình|giúp em|giùm|dùm|cho tôi|cho mình|đi|nhé|nha|với|please))+$/iu;
+const NOT_APP = ['den', 'quat', 'o cam', 'dieu hoa', 'may lanh', 'cua', 'cua so', 'rem', 'tivi', 'tv', 'nhac', 'bai', 'video', 'trang', 'web', 'camera', 'may', 'khoa', 'lai', 'the', 'light', 'lights', 'lamp', 'fan', 'plug', 'door', 'window', 'music', 'song', 'page', 'computer', 'pc', 'timer', 'canh', 'lich', 'danh sach', 'bao thuc', 'nhac nho', 'hen gio'];
+export function routeStart(text: string, reg: Registry): ToolCall[] | null {
+  const m = START_VERB.exec(text.normalize('NFC').trim().replace(/[.!]+$/, ''));
+  if (!m) return null;
+  const name = m[1]!.replace(START_TAIL, '').trim();
+  const f = ` ${fold(name)} `;
+  const words = f.trim().split(' ');
+  if (!START_NAME.test(name) || words.length > 5 || SPLIT.test(f) || QUESTION.test(f) || / \d+ (?:phut|giay|gio|tieng|minutes?|hours?|seconds?) /.test(f)) return null;
+  const known = [...NOT_APP, ...IT, ...reg.all().flatMap((d) => [d.id, d.room, d.roomName ?? '', ...d.aliases].map(fold))].filter(Boolean);
+  if (words.every((w) => FILLERS.has(w)) || known.some((p) => f.includes(` ${p} `))) return null;
+  return [{ name: 'open', args: { start: name } }];
+}
+
+/**
+ * "đóng Chrome", "close Spotify", "tắt Zalo" (v24): close a running program by name, held for the owner's Confirm. "tắt"
+ * only with an app of the list ("tắt đèn", "tắt nhạc" are not programs); "đóng" and "close" with any name that is not a
+ * device, a room or a word of NOT_APP, and only with no AI (`anyName`): "đóng" is also to pay or give ("đóng tiền điện",
+ * "đóng góp"), which an AI tells apart.
+ */
+const CLOSE_VERB = /^(?:(?:vegas?\s+ơi|hey\s+vegas?|vegas?)[\s,]+)?(?:(đóng|tắt|close|quit)(?:\s+(?:ứng dụng|phần mềm|chương trình|app|the app))?)\s+(.+)$/iu;
+const NOT_CLOSE = ['tat ca', 'het', 'all', 'everything', 'che do', 'tap trung', 'focus', 'tieng', 'am', 'am thanh', 'man hinh', 'screen', 'tien', 'gop', 'hoc phi', 'phi', 'thue', 'vai', 'phim', 'goi', 'hang', 'thung', 'tab', 'tai khoan'];
+export function routeClose(text: string, reg: Registry, anyName = true): ToolCall[] | null {
+  const m = CLOSE_VERB.exec(text.normalize('NFC').trim().replace(/[.!]+$/, ''));
+  if (!m) return null;
+  const name = m[2]!.replace(START_TAIL, '').trim();
+  const f = ` ${fold(name)} `;
+  if ((fold(m[1]!) === 'tat' || !anyName) && !APP_PHRASES.has(f.trim())) return null;
+  const words = f.trim().split(' ');
+  if (!START_NAME.test(name) || words.length > 5 || SPLIT.test(f) || QUESTION.test(f)) return null;
+  const known = [...NOT_APP, ...NOT_CLOSE, ...IT, ...reg.all().flatMap((d) => [d.id, d.room, d.roomName ?? '', ...d.aliases].map(fold))].filter(Boolean);
+  if (words.every((w) => FILLERS.has(w)) || known.some((p) => f.includes(` ${p} `))) return null;
+  return [{ name: 'pc_close', args: { app: name } }];
+}
+
 /** Only phrases that name the music: "tạm dừng" alone may be about Focus. */
 const MEDIA: [MediaKey | 'stop', string[]][] = [
   ['stop', ['dung phat nhac', 'dung nhac', 'tat nhac', 'ngung nhac', 'ngung phat', 'stop the music', 'stop music', 'stop playing']],
@@ -112,7 +189,6 @@ const MEDIA: [MediaKey | 'stop', string[]][] = [
   ['prev', ['bai truoc', 'previous song', 'previous track']],
   ['vol_up', ['tang am luong', 'mo to len', 'to len', 'to hon', 'volume up', 'louder', 'turn it up']],
   ['vol_down', ['giam am luong', 'nho xuong', 'be lai', 'volume down', 'quieter', 'turn it down']], // never "nhỏ lại": it folds like "nhớ lại"
-  ['mute', ['tat tieng', 'tat am', 'mute']],
 ];
 /** "phát bài X": what follows is the song, in the owner's own words (with accents) for the search. */
 const PLAY = ['phat bai hat', 'mo bai hat', 'bat bai hat', 'nghe bai hat', 'play some music', 'play the song', 'play music', 'play song', 'phat nhac', 'mo nhac', 'bat nhac', 'nghe nhac', 'phat bai', 'mo bai', 'bat bai', 'nghe bai', 'play'];
@@ -323,6 +399,9 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
   const play = routePlay(text);
   if (play) return play;
   const appKeys = [...APP_PHRASES.keys()].sort(byLength);
+  // "Notepad++", "AT&T": folding drops the + and &, which would make them an app of the list; a name like that is never
+  // one of PC_APPS, so it goes to pc-agent by its exact name (routeStart) instead
+  const exactName = /[\p{L}\p{N}][+&]|[+&][\p{L}\p{N}]/u.test(text);
   const siteKeys = [...SITE_PHRASES.keys()].sort(byLength);
 
   const clauses = dropOpener(text)
@@ -397,8 +476,41 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
       }
     }
 
+    const journal = JOURNAL.find(([, p]) => c.take(p))?.[0];
+    if (journal) {
+      while (c.take(PC_TAIL));
+      calls.push({ name: 'pc_journal', args: { action: journal } });
+      understood = true;
+      info = journal === 'today';
+    }
+    // questions about the PC (v23), before "mở" can mean "on" or open an app: "máy đang mở những app nào"
+    const ask = PC_ASK.find(([, p]) => c.take(p))?.[0];
+    // `space` looks at the fullest drive, whichever the owner named
+    const drive = ask === undefined || ask === 'disks' || ask === 'space' ? c.takeRe(DRIVE)?.[1]?.toUpperCase() : undefined;
+    if (ask || drive) {
+      while (c.take(PC_TAIL));
+      const what = ask ?? 'disks';
+      if (!calls.some((x) => x.name === 'pc_query' && x.args.what === what)) calls.push({ name: 'pc_query', args: { what, ...(drive && what === 'disks' && { drive }) } });
+      understood = info = true;
+    }
+    // before devices: "tắt máy tính" is not a switch
+    const power = PC_POWER.find(([, p]) => c.take(p))?.[0];
+    if (power) {
+      while (c.take(PC_TAIL));
+      calls.push({ name: 'pc_power', args: { action: power } });
+      understood = true;
+    }
+    const level = c.takeRe(VOLUME);
+    const mute = level ? null : c.take(MUTE) ? true : c.take(UNMUTE) ? false : null;
+    if (level || mute !== null) {
+      if (level && Number(level[1]) > 100) return null;
+      while (c.take(PC_TAIL));
+      calls.push({ name: 'pc_volume', args: level ? { level: Number(level[1]) } : { mute: mute! } });
+      understood = true;
+    }
+
     // "mở spotify", "vào youtube": before INFO ("gmail" is also the mail question) and before the verb "mở" means "on"
-    const app = c.take(appKeys);
+    const app = exactName ? null : c.take(appKeys);
     const site = app ? null : c.take(siteKeys);
     if (app || site) {
       if (!c.take(OPEN)) return null; // "spotify thế nào": not an order to open

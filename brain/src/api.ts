@@ -26,7 +26,7 @@ import { MAX_CONFIG, checkConfig } from './config-files';
 import type { ConfigFiles, ConfigName } from './config-files';
 import { secrets } from './settings';
 import type { Settings } from './settings';
-import { OPS_SERVICES } from '@vega/contract';
+import { CONTRACT_VERSION, OPS_SERVICES } from '@vega/contract';
 import { isOpsService } from './ops';
 import type { Ops } from './ops';
 import type { Modules } from './modules';
@@ -59,6 +59,8 @@ export interface ApiDeps {
   settings?: Settings | null;
   /** Brief 0034 O1–O4: restarts a container through infra/pi/ops.sh; null = off. */
   ops?: Ops | null;
+  /** Brief 0041: what pc-agent last said about itself on `pc_state`, or null. */
+  pc?: () => { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null;
   /** Brief 0034 §6: optional features, on and off; null = off. */
   modules?: Modules | null;
   /** Called after a setting changed: the usage chip shows a new budget, the mood turns off, at once. */
@@ -127,7 +129,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
   const url = new URL(req.url ?? '/', 'http://x');
   const now = (d.now ?? Date.now)();
   const route = `${req.method} ${url.pathname}`;
-  const cm = /^\/api\/config\/(scenes|rules|devices)(?:\/(check|history|restore))?$/.exec(url.pathname);
+  const cm = /^\/api\/config\/(scenes|rules|pc|devices)(?:\/(check|history|restore))?$/.exec(url.pathname);
   if (cm) return configRoute(req, res, d, cm[1] as ConfigName, cm[2] ?? '');
   switch (route) {
     case 'GET /api/overview': {
@@ -330,7 +332,17 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         health: d.health?.snapshot() ?? null,
         boards: boards.map((x) => ({ key: x.key, name: x.name ?? x.aliases[0] ?? x.id, room: x.roomName ?? x.room, kind: x.kind, online: x.online, updated: x.updated, fw: x.fw ?? null, rssi: x.rssi ?? null, uptimeS: x.uptimeS ?? null })),
         ops: { ready: !!d.ops?.ready, services: d.ops?.state?.services ?? [...OPS_SERVICES] },
+        // brief 0041: this Pi 4's version, and the PC's (pc-agent says its own on pc_state)
+        version: { commit: d.config.commit, contract: CONTRACT_VERSION },
+        pc: d.pc?.() ?? null,
       });
+    }
+    case 'POST /api/pc/journal/clear': {
+      // brief 0043: the PC journal's "xoá hết" button; the admin page confirms first
+      if (!writable(req)) return json(res, 403, { error: 'forbidden' });
+      const rows = d.store.clearPcJournal();
+      d.store.audit(now, 'pc_journal', 'clear', null, String(rows));
+      return json(res, 200, { rows });
     }
     case 'POST /api/system/restart':
       if (!d.ops) return json(res, 503, { error: 'off' });

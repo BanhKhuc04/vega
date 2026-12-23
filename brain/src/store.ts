@@ -229,6 +229,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, ts INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS alerts (ts INTEGER NOT NULL, level TEXT NOT NULL, label TEXT NOT NULL, ok INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS admin_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, before TEXT, after TEXT);
+      -- brief 0043: the day's PC journal, an app's friendly name and its minutes; never a window title. 7 days kept
+      CREATE TABLE IF NOT EXISTS pc_journal (day TEXT NOT NULL, app TEXT NOT NULL, minutes INTEGER NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL, PRIMARY KEY (day, app));
     `);
     // daily alarms: a database from before them gets the column here
     if (!(this.db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) this.db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
@@ -359,6 +361,32 @@ export class Store {
     return this.db.prepare('SELECT id, text, ts FROM config_files WHERE name = ? ORDER BY id DESC').all(name) as unknown as ConfigVersion[];
   }
   /** A new version, and only the newest `keep` stay; one transaction. */
+  /** Brief 0043: one more minute of `app` (a friendly name, never a title) today; days older than `keepDays` go. */
+  addPcMinute(app: string, ts: number, keepDays = 7): void {
+    const day = dayOf(ts);
+    this.db.prepare('INSERT INTO pc_journal (day, app, minutes, first, last) VALUES (?, ?, 1, ?, ?) ON CONFLICT (day, app) DO UPDATE SET minutes = minutes + 1, last = excluded.last').run(day, app, ts, ts);
+    this.db.prepare('DELETE FROM pc_journal WHERE day < ?').run(dayOf(ts - (keepDays - 1) * 86_400_000)); // today and the 6 before
+  }
+
+  /** The day's journal, the most used app first. */
+  pcJournal(day: string): { app: string; minutes: number; first: number; last: number }[] {
+    return this.db.prepare('SELECT app, minutes, first, last FROM pc_journal WHERE day = ? ORDER BY minutes DESC, app').all(day) as { app: string; minutes: number; first: number; last: number }[];
+  }
+
+  /** "xoá nhật ký", the admin page's button: every day of it. Returns how many rows went. */
+  clearPcJournal(): number {
+    // review C4: overwrite the freed bytes, and empty the WAL that still holds the old pages; older backups keep them until
+    // they age out (docs/security.md)
+    this.db.exec('PRAGMA secure_delete = ON');
+    try {
+      const n = Number(this.db.prepare('DELETE FROM pc_journal').run().changes);
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      return n;
+    } finally {
+      this.db.exec('PRAGMA secure_delete = OFF');
+    }
+  }
+
   saveConfigFile(name: string, text: string | null, ts: number, keep = 20): void {
     this.db.exec('BEGIN');
     try {

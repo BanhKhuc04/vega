@@ -585,6 +585,9 @@ step_mosquitto_users() {
 
 step_stack() {
   say "Starting the stack (the first build takes 10-20 minutes on a Pi)"
+  # the commit the brain runs, for the admin page's System section (brief 0041); root reads the owner's checkout
+  VEGA_COMMIT="$(git -c safe.directory='*' -C "$HERE/../.." rev-parse --short=12 HEAD 2>/dev/null || true)"
+  export VEGA_COMMIT
   run "${COMPOSE[@]}" up -d --build
   # mosquitto reads passwd and acl only when it starts: new users (M8: health, phone; M10: watch; agent; M2: zigbee; P3.3: ble; 0034: ops) need a restart
   run "${COMPOSE[@]}" restart mosquitto

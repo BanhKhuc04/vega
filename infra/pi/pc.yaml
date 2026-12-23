@@ -1,0 +1,27 @@
+# Máy tính (brief 0043): câu lệnh gộp và danh sách gây xao nhãng. Trang quản trị › Cấu hình › Máy tính sửa được file này;
+# bản lưu ở đó được dùng thay file của repo. Bỏ trống file thì VEGAS dùng đúng các giá trị dưới đây.
+#
+# Một câu lệnh gộp: tên, các câu nói chạy nó (Việt lẫn Anh), các bước theo thứ tự. Luôn có một thẻ Confirm chung liệt kê đủ
+# các bước; bước nào lỗi (máy tính tắt, mạch mất kết nối) thì các bước sau vẫn chạy, và VEGAS nói bước nào hỏng.
+# Bước: pc: lock|sleep|shutdown · volume: 0-100 · mute: true|false · close: <tên phần mềm> · open: <tên phần mềm>
+#       ac: on|off (điều hoà qua mạch IR) · scene: sleep|focus|<tên cảnh của bạn>
+# Telegram không chạy được câu lệnh gộp có bước pc hay close.
+routines:
+  - name: đi ngủ
+    say: [tôi đi ngủ, mình đi ngủ, good night, goodnight]
+    steps:
+      - pc: lock
+      - mute: true
+      - ac: off
+      - scene: sleep
+  - name: làm việc
+    say: [làm việc thôi, vào việc thôi, work mode, "let's work"]
+    steps:
+      - open: vscode
+      - volume: 30
+      - scene: focus
+
+# Khi đang tập trung: cửa sổ phía trước có một trong các chữ này (tên app hay tiêu đề, so trong RAM, không lưu lại)
+# quá distraction_min phút liền thì VEGAS nhắc nhẹ và hỏi có đóng không (đóng phải qua thẻ Confirm).
+distractions: [youtube, facebook, tiktok]
+distraction_min: 20

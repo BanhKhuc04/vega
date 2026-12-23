@@ -1,6 +1,6 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { PAYLOAD_VERSION, SYSTEM_EVENTS, SYSTEM_EVENTS_RETAINED, SYSTEM_NET, SYSTEM_PI, UI_SCENE, acSet, deviceTopic, doorSet, eventTopic, parseMessage, plantSet, relaySet } from '@vega/contract';
+import { CONTRACT_VERSION, PAYLOAD_VERSION, SYSTEM_EVENTS, SYSTEM_EVENTS_RETAINED, SYSTEM_NET, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_OPEN, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_STATE, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, SYSTEM_PI, UI_SCENE, acSet, pcClose, pcOpen, pcQuery, pcVolume, deviceTopic, doorSet, eventTopic, parseMessage, plantSet, relaySet } from '@vega/contract';
 import type { DeviceKind } from '@vega/contract';
 import { CO2_BY_HOUR, envAt, hourOf, presenceAt } from './model';
 
@@ -62,7 +62,32 @@ export interface SimOptions {
   log?: (msg: string) => void;
   /** Add the plant waterer and the door lock (ESP_DEVICES). Off by default, so the template's mesh stays 6/6. */
   esp?: boolean;
+  /** A PC running pc-agent (briefs 0040, 0041): says it is online on `pc_state`, answers `pc_open`, `pc_query` (SIM_PC), `pc_close`
+   * and `pc_volume`. Never next to a real pc-agent. */
+  pc?: boolean;
 }
+
+/** What the fake PC answers to each `pc_query` (contract v23, v24 `space`): drive D is nearly full, so the warning shows. */
+export const SIM_PC = {
+  disks: [
+    { drive: 'C:', label: 'Windows', kind: 'fixed', total_gb: 476, free_gb: 120, health: 'ok' },
+    { drive: 'D:', label: 'Data', kind: 'fixed', total_gb: 931, free_gb: 60, health: 'ok' },
+  ],
+  apps: [
+    { name: 'Chrome', mem_mb: 1843 },
+    { name: 'Visual Studio Code', mem_mb: 820 },
+    { name: 'Spotify', mem_mb: 310 },
+    { name: 'Zalo', mem_mb: 250 },
+  ],
+  window: { app: 'Visual Studio Code', title: 'agent.ts - vega' },
+  screen: { app: 'Visual Studio Code', title: 'agent.ts - vega', text: 'export class Agent {\n  // brief 0040: pc_query\n  pcQueryResult(payload: string) {' },
+  system: { cpu_pct: 23, mem_pct: 64, uptime_h: 7.5, battery_pct: 88, plugged: true },
+  space: { drive: 'D:', items: [{ path: 'D:\\Games', gb: 412.3 }, { path: 'D:\\Videos', gb: 220.8 }, { path: 'D:\\Backup', gb: 98.1 }], partial: false },
+} as const;
+/** Programs the fake PC finds by name (`pc_open.start`); anything else is not installed. */
+const SIM_PROGRAMS = ['photoshop', 'blender', 'obs studio', 'paint.net'];
+/** Programs the fake PC has running (`pc_close`); anything else is not running. */
+const SIM_RUNNING = ['chrome', 'spotify', 'zalo', 'visual studio code'];
 
 /** The simulated phone's walk: metres north of home per step (12 steps, then it repeats). */
 export const PHONE_WALK_M = [5, -8, 3, 0, 300, 650, 1000, 1000, 650, 300, 10, -4];
@@ -274,7 +299,9 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
   for (const d of devices) await bringUp(d);
 
   // --- system publisher + scene rule ---
-  const sys = await connect(opts, `vega-sim-${tag}-system`);
+  // the fake PC says it is off when the simulator dies or stops, as pc-agent's Last Will does (v24)
+  const PC_OFF = JSON.stringify({ v, online: false });
+  const sys = await connect(opts, `vega-sim-${tag}-system`, opts.pc ? { topic: SYSTEM_PC_STATE, payload: PC_OFF } : undefined);
   const t0 = now();
   let lastFailed = opts.initialCi === 'fail' ? 1 : 0;
   const ciPayload = (failed: number, repo: string) => JSON.stringify({ v, type: 'ci', repo, failed, ts: now().toISOString() });
@@ -285,7 +312,45 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
   pub(sys, eventTopic('co2_series'), { v, type: 'co2_series', room: 'bedroom', values: CO2_BY_HOUR, threshold_ppm: 1000, max_ppm: 1500 });
 
   const scene = (msg: object) => pub(sys, UI_SCENE, { v, ts: now().toISOString(), ...msg });
-  sys.subscribe([SYSTEM_EVENTS, SYSTEM_EVENTS_RETAINED, 'vega/system/command']);
+  const PC_TOPICS = [SYSTEM_PC_OPEN, SYSTEM_PC_QUERY, SYSTEM_PC_CLOSE, SYSTEM_PC_VOLUME];
+  sys.subscribe([SYSTEM_EVENTS, SYSTEM_EVENTS_RETAINED, 'vega/system/command', ...(opts.pc ? PC_TOPICS : [])]);
+  if (opts.pc) {
+    pub(sys, SYSTEM_PC_STATE, { v, online: true, ts: now().toISOString(), agent: 'sim', contract: CONTRACT_VERSION, host: 'SIM-PC' });
+    sys.on('message', (topic, payload, packet) => {
+      if (!PC_TOPICS.includes(topic) || packet.retain) return;
+      let msg: unknown;
+      try {
+        msg = JSON.parse(payload.toString());
+      } catch {
+        return;
+      }
+      const answer = (t: string, body: object) => pub(sys, t, { v, ts: now().toISOString(), ...body }, false);
+      if (topic === SYSTEM_PC_QUERY) {
+        const q = pcQuery.safeParse(msg);
+        if (!q.success) return;
+        log(`[sim] pc_query ${q.data.what}`);
+        return void answer(SYSTEM_PC_QUERY_RESULT, { id: q.data.id, ok: true, [q.data.what]: SIM_PC[q.data.what] });
+      }
+      if (topic === SYSTEM_PC_CLOSE) {
+        const c = pcClose.safeParse(msg);
+        if (!c.success) return;
+        const running = SIM_RUNNING.includes(c.data.app.toLowerCase());
+        log(`[sim] pc_close ${c.data.app}${running ? '' : ': not running'}`);
+        return void answer(SYSTEM_PC_CLOSE_RESULT, { id: c.data.id, ok: running, ...(!running && { error: 'not_running' }) });
+      }
+      if (topic === SYSTEM_PC_VOLUME) {
+        const p = pcVolume.safeParse(msg);
+        if (!p.success) return;
+        log(`[sim] pc_volume ${'level' in p.data ? p.data.level : p.data.mute ? 'mute' : 'unmute'}`);
+        return void answer(SYSTEM_PC_VOLUME_RESULT, { id: p.data.id, ok: true });
+      }
+      const o = pcOpen.safeParse(msg);
+      if (!o.success || !o.data.id) return;
+      const found = !('start' in o.data) || SIM_PROGRAMS.includes(o.data.start.toLowerCase());
+      log(`[sim] pc_open ${JSON.stringify(o.data)}${found ? '' : ': not installed'}`);
+      answer(SYSTEM_PC_OPEN_RESULT, { id: o.data.id, ok: found, ...(!found && { error: 'not_installed' }) });
+    });
+  }
   sys.on('message', (topic, payload, packet) => {
     const u = parseMessage(topic, payload.toString());
     if (topic === 'vega/system/command') return log(`[sim] command: ${payload.toString()}`);
@@ -398,6 +463,7 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
       if (stopped) return;
       stopped = true;
       timers.forEach(clearInterval);
+      if (opts.pc) pub(sys, SYSTEM_PC_STATE, PC_OFF);
       for (const c of [...clients.values(), sys]) await new Promise<void>((res) => c.end(false, {}, () => res()));
       clients.clear();
     },

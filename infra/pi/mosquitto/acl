@@ -11,9 +11,21 @@ topic write zigbee2mqtt/+/set
 # the broker's own uptime: what the mosquitto healthcheck in docker-compose.yml subscribes to (without it: always unhealthy)
 topic read $SYS/broker/uptime
 
-# the dashboard: read everything, and send commands. Nothing else.
+# the dashboard: reads exactly what it subscribes to (DASHBOARD_SUBSCRIPTIONS in packages/contract/src/topics.ts), and
+# sends commands. Nothing else: never the PC's answers (pc_query/result holds window titles and screen text, brief 0040).
 user ui
-topic read vega/#
+topic read vega/+/+/state
+topic read vega/+/+/meta
+topic read vega/+/+/availability
+topic read vega/system/events
+topic read vega/system/events/+
+topic read vega/system/pi
+topic read vega/system/net
+topic read vega/system/presence
+# v25 (brief 0043): the PC in a few words for the mini screen; no window title or app name in it. Only the brain writes it
+topic read vega/system/pc_summary
+topic read vega/ui/scene
+topic read vega/system/command
 topic write vega/system/command
 
 # ESP boards (briefs 0025, 0032, 0036): one user per board, named after its id. Each reports only its own topics (in any
@@ -75,6 +87,15 @@ topic read vega/system/pc_power
 topic read vega/system/pc_open
 # ... and says whether it opened it (v17): ok, or a fixed reason word
 topic write vega/system/pc_open/result
+# ... and answers the brain's questions about the PC (brief 0040, v23): disks, apps, the window in front, its text, load
+topic read vega/system/pc_query
+topic write vega/system/pc_query/result
+# ... and says it runs (v24, retained; its Last Will says offline), closes a program after the owner confirmed, sets the volume
+topic write vega/system/pc_state
+topic read vega/system/pc_close
+topic write vega/system/pc_close/result
+topic read vega/system/pc_volume
+topic write vega/system/pc_volume/result
 
 # Zigbee2MQTT on the Pi 3 (M2, brief 0021, P3.3): publishes its devices, receives the brain's commands
 user zigbee

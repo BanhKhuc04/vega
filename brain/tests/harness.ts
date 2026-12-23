@@ -13,7 +13,7 @@ import { simRegistry } from '../bench/registry';
 /** A bus that records what the brain sends, after checking every scene against the contract like a display would. */
 export function recordingBus() {
   const scenes: SceneMessage[] = [];
-  const results: { id: string; text: string; speak?: string; sources?: { n: number; title: string; url: string }[] }[] = [];
+  const results: { id: string; text: string; speak?: string; sources?: { n: number; title: string; url: string }[]; once?: boolean }[] = [];
   const sets: { device: string; on: boolean }[] = [];
   const sent: Record<string, unknown>[] = [];
   const usage: Parameters<Bus['usage']>[0][] = [];
@@ -26,6 +26,10 @@ export function recordingBus() {
   const power: string[] = [];
   const opened: Record<string, string>[] = [];
   const openIds: string[] = [];
+  const queries: string[] = [];
+  const closed: string[] = [];
+  const volumes: Record<string, unknown>[] = [];
+  const summaries: Record<string, unknown>[] = [];
   const bus: Bus = {
     scene(s) {
       const r = parseScene({ v: 1, ...s });
@@ -46,12 +50,16 @@ export function recordingBus() {
     ear: (events) => ear.push(events),
     pcPower: (action) => power.push(action),
     pcOpen: (what, id) => (opened.push(what), id && openIds.push(id)),
+    pcQuery: (what) => queries.push(what),
+    pcClose: (app) => closed.push(app),
+    pcVolume: (set) => volumes.push(set),
+    pcSummary: (s) => summaries.push(s),
   };
   const thinks = () => scenes.filter((s): s is Extract<SceneMessage, { scene: 'think' }> => s.scene === 'think');
-  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds };
+  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries, closed, volumes, summaries };
 }
 
-export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps> } = {}) {
+export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps>; noPcState?: boolean } = {}) {
   const rec = recordingBus();
   const registry = simRegistry({ ...(opts.temp !== undefined && { temp: opts.temp }) });
   const config = { ...loadConfig({ LLM_ROUTER: 'mock', ...opts.env }), ...opts.config };
@@ -70,7 +78,30 @@ export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; c
     const r = pc.reply(what);
     if (r && id) queueMicrotask(() => agent.pcOpenResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id, ...r })));
   };
-  return { agent, registry, config, llm, store, pc, ...rec };
+  /** What pc-agent answers to a question (brief 0040): the payload's fields after {v, ts, id}; null = no answer. */
+  const pcq: { reply: (what: string) => Record<string, unknown> | null } = { reply: () => null };
+  const pcQuery = rec.bus.pcQuery;
+  rec.bus.pcQuery = (what, id) => {
+    pcQuery(what, id);
+    const r = pcq.reply(what);
+    if (r) queueMicrotask(() => agent.pcQueryResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id, ...r })));
+  };
+  /** What pc-agent answers to pc_close and pc_volume (v24): ok by default; null = no answer. */
+  const pcw: { close: (app: string) => Record<string, unknown> | null; volume: (set: Record<string, unknown>) => Record<string, unknown> | null } = { close: () => ({ ok: true }), volume: () => ({ ok: true }) };
+  const { pcClose, pcVolume } = rec.bus;
+  rec.bus.pcClose = (app, id) => {
+    pcClose(app, id);
+    const r = pcw.close(app);
+    if (r) queueMicrotask(() => agent.pcCloseResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id, ...r })));
+  };
+  rec.bus.pcVolume = (set, id) => {
+    pcVolume(set, id);
+    const r = pcw.volume(set);
+    if (r) queueMicrotask(() => agent.pcVolumeResult(JSON.stringify({ v: 1, ts: new Date().toISOString(), id, ...r })));
+  };
+  // pc-agent runs (v24 pc_state), unless a test says it went off, or is older than v24 (`noPcState`)
+  if (!opts.noPcState) agent.pcStateMsg(JSON.stringify({ v: 1, online: true, ts: new Date().toISOString(), agent: 'test', contract: 24, host: 'TEST-PC' }), true);
+  return { agent, registry, config, llm, store, pc, pcq, pcw, ...rec };
 }
 
 /** A model that calls the given tools, one list per turn, then answers "done"; it keeps every request it got. */

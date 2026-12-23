@@ -1,7 +1,7 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, acSet, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_OPEN, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_POWER, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcOpen, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
-import type { AcMode, FanSpeed, MediaKey, MoodName, PcAction, PcApp, SceneMessage, SourceRef } from '@vega/contract';
+import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, acSet, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_OPEN, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_POWER, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, pcQuery, SYSTEM_PC_STATE, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, SYSTEM_PC_SUMMARY, pcClose, pcSummary, pcVolume, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcOpen, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
+import type { AcMode, FanSpeed, MediaKey, MoodName, PcAction, PcApp, PcQueryWhat, PcSummary, SceneMessage, SourceRef } from '@vega/contract';
 
 /** A command to the air conditioner (brief 0032): part of its state, or learn the remote's protocol. */
 export type AcCmd = { power?: boolean; mode?: AcMode; target_c?: number; fan_speed?: FanSpeed } | { learn: 'protocol' };
@@ -12,8 +12,8 @@ export type SceneOut = SceneMessage extends infer S ? (S extends SceneMessage ? 
 /** Everything the brain sends. Every payload is built and validated with @vega/contract before it leaves. */
 export interface Bus {
   scene(s: SceneOut): void;
-  /** The answer to a command; `speak` is read aloud instead of the text, `sources` are the links it cites, `localAi`: written by the PC model (M15). */
-  result(id: string, text: string, extra?: { speak?: string; sources?: SourceRef[]; localAi?: boolean }): void;
+  /** The answer to a command; `speak` is read aloud instead of the text, `sources` are the links it cites, `localAi`: written by the PC model (M15), `once`: not retained (brief 0040: never kept on the broker). */
+  result(id: string, text: string, extra?: { speak?: string; sources?: SourceRef[]; localAi?: boolean; once?: boolean }): void;
   setDevice(room: string, id: string, on: boolean): void;
   /** A command to the plant waterer or the door lock (brief 0025), or the air conditioner (brief 0032), on its `set` topic. */
   send(room: string, id: string, cmd: { water_s: number } | { hold_h: number } | { unlock: true } | { enroll: number } | { delete: number } | AcCmd): void;
@@ -38,11 +38,22 @@ export interface Bus {
   /** Lock, sleep or shut down the PC through pc-agent (M14), only after the owner confirmed. Not retained. */
   pcPower(action: PcAction): void;
   /** Open an app or https page on the PC, or press a media key, through pc-agent (brief 0031). Not retained. `id`: its answer on `pc_open/result` (v17). */
-  pcOpen(what: { app: PcApp } | { url: string } | { key: MediaKey }, id?: string): void;
+  pcOpen(what: { app: PcApp } | { url: string } | { key: MediaKey } | { start: string }, id?: string): void;
+  /** Ask pc-agent about the PC (v23): its answer on `pc_query/result`, matched by `id`. Not retained, QoS 1. */
+  pcQuery(what: PcQueryWhat, id: string): void;
+  /** Close a program on the PC by name (v24), only after the owner confirmed: its answer on `pc_close/result`. Not retained. */
+  pcClose(app: string, id: string): void;
+  /** The PC's volume 0–100, or mute on/off (v24): its answer on `pc_volume/result`. Not retained. */
+  pcVolume(set: { level: number } | { mute: boolean }, id: string): void;
+  /** The PC in a few words for the screens (v25, retained): never a window title or an app name. */
+  pcSummary(s: Omit<PcSummary, 'v' | 'ts'>): void;
 }
 
 /** Topics the brain listens to. */
-export const BRAIN_SUBSCRIPTIONS = ['vega/+/+/meta', 'vega/+/+/state', 'vega/+/+/availability', 'vega/+/+/event', 'vega/+/+/diag', SYSTEM_PI, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_BACKUP, SYSTEM_WATCH, SYSTEM_SOUND, SYSTEM_PC_OPEN_RESULT, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PRESENCE, OWNTRACKS];
+export const BRAIN_SUBSCRIPTIONS = ['vega/+/+/meta', 'vega/+/+/state', 'vega/+/+/availability', 'vega/+/+/event', 'vega/+/+/diag', SYSTEM_PI, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_BACKUP, SYSTEM_WATCH, SYSTEM_SOUND, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME_RESULT, SYSTEM_PC_STATE, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PRESENCE, OWNTRACKS];
+
+/** pc-agent's answers to a close or a volume order come at least once, as the orders go (review of 0041, B3). */
+export const BRAIN_QOS1 = [SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME_RESULT];
 
 export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
   const v = PAYLOAD_VERSION;
@@ -61,7 +72,7 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
         ...(extra.sources?.length && { sources: extra.sources.slice(0, 8) }),
         ...(extra.localAi && { local_ai: true }),
       });
-      client.publish(eventTopic('command_result'), JSON.stringify(msg), { retain: true });
+      client.publish(eventTopic('command_result'), JSON.stringify(msg), { retain: !extra.once });
     },
     setDevice(room, id, on) {
       client.publish(deviceTopic(room, id, 'set'), JSON.stringify(relaySet.parse({ v, on })));
@@ -108,6 +119,18 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
     },
     pcOpen(what, id) {
       client.publish(SYSTEM_PC_OPEN, JSON.stringify(pcOpen.parse({ v, ts: new Date(now()).toISOString(), ...(id && { id }), ...what })));
+    },
+    pcQuery(what, id) {
+      client.publish(SYSTEM_PC_QUERY, JSON.stringify(pcQuery.parse({ v, ts: new Date(now()).toISOString(), id, what })), { qos: 1 });
+    },
+    pcClose(app, id) {
+      client.publish(SYSTEM_PC_CLOSE, JSON.stringify(pcClose.parse({ v, ts: new Date(now()).toISOString(), id, app })), { qos: 1 });
+    },
+    pcVolume(set, id) {
+      client.publish(SYSTEM_PC_VOLUME, JSON.stringify(pcVolume.parse({ v, ts: new Date(now()).toISOString(), id, ...set })), { qos: 1 });
+    },
+    pcSummary(s) {
+      client.publish(SYSTEM_PC_SUMMARY, JSON.stringify(pcSummary.parse({ v, ts: new Date(now()).toISOString(), ...s })), { retain: true });
     },
   };
 }

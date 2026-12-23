@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { CONTRACT_VERSION } from '@vega/contract';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -182,6 +183,26 @@ describe('Console API', () => {
       const text = await (await call(path)).text();
       for (const v of [...Object.values(secret), TOKEN]) expect(text, path).not.toContain(v);
     }
+  });
+
+  it('brief 0041: /api/system says the Pi 4\'s commit and contract, and what pc-agent last said about itself', async () => {
+    const { call, api } = await start({ CONSOLE_TOKEN: TOKEN, VEGA_COMMIT: '15ed105abcde' });
+    type Sys = { version: { commit: string | null; contract: number }; pc: unknown };
+    expect(((await (await call('/api/system')).json()) as Sys)).toMatchObject({ version: { commit: '15ed105abcde', contract: CONTRACT_VERSION }, pc: null });
+    api.pc = () => ({ online: true, agent: '0.24.0', contract: 24, host: 'DESKTOP-1', at: 5 });
+    expect(((await (await call('/api/system')).json()) as Sys).pc).toEqual({ online: true, agent: '0.24.0', contract: 24, host: 'DESKTOP-1', at: 5 });
+    expect(loadConfig({ VEGA_COMMIT: 'not a sha; rm -rf' }).commit).toBeNull();
+    expect(loadConfig({}).commit).toBeNull();
+  });
+
+  it('brief 0043: the PC journal is cleared from the admin page, and the clearing is logged', async () => {
+    const { call, store } = await start();
+    store.addPcMinute('Chrome', Date.now());
+    const r = await call('/api/pc/journal/clear', { method: 'POST', body: '{}' });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ rows: 1 });
+    expect(store.pcJournal(dayOf(Date.now()))).toEqual([]);
+    expect((await call('/api/pc/journal/clear', { method: 'POST', body: '{}', token: null })).status).toBe(401);
   });
 
   it('brief 0034 T6: /api/system; a restart needs a known name and ops.sh running, waits for its answer, and is logged', async () => {

@@ -5,6 +5,7 @@
  *   npm run sim -- --initial-ci fail                  start with one failing build
  * Includes the plant waterer and the door lock (brief 0025).
  *   npm run sim -- --zigbee                           also a fake Zigbee2MQTT (M2, the devices of infra/pi/devices.yaml)
+ *   npm run sim -- --pc                               also a fake PC answering pc_open and pc_query (brief 0040); never with a real pc-agent
  * Type the commands of SIM_HELP on stdin while it runs (`kill zigbee2mqtt` drops the fake bridge).
  */
 import { createInterface } from 'node:readline';
@@ -26,6 +27,7 @@ const sim = await runSim({
   initialCi,
   esp: true,
   zigbee: args.includes('--zigbee'),
+  pc: args.includes('--pc'),
   log: (m) => console.log(m),
 }).catch((e: Error) => {
   console.error(`[sim] cannot connect to ${url}: ${e.message}`);

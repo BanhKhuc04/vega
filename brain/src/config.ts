@@ -15,6 +15,8 @@ export interface Provider {
   api?: 'chat' | 'responses';
   /** Cap on output tokens per call (reasoning included), so one call can never cost much. */
   maxOut?: number;
+  /** `reasoning_effort` sent with each Chat Completions call (`none` turns thinking off on Ollama's qwen3.5); unset = not sent. */
+  reasoning?: 'none' | 'low' | 'medium' | 'high';
 }
 
 export const TASKS = ['router', 'chat', 'research', 'vision'] as const;
@@ -33,10 +35,22 @@ export interface Config {
   ratePerMin: number;
   /** The AI may offer to remember a preference the owner stated (M9, always confirmed). MEMORY_SUGGEST=0 turns it off. */
   memorySuggest: boolean;
+  /** Brief 0040: the screen's text may go to the cloud model when the PC's own AI is not up. PC_SCREEN_CLOUD=1; off by default. */
+  pcScreenCloud: boolean;
+  /** Brief 0043: a fixed drive of the PC used past this % is said once a day (DISK_ALERT_PCT, 90). */
+  diskAlertPct: number;
+  /** Brief 0043: Focus's eye on the PC always on, not only while a timed Focus runs (PC_FOCUS=1, the admin page); off by default. */
+  pcFocus: boolean;
+  /** Brief 0043: the day's PC journal (PC_JOURNAL=1, the admin page): an app's name and minutes in SQLite, 7 days; off by default. */
+  pcJournal: boolean;
+  /** Brief 0041: the git commit setup.sh started the brain from (VEGA_COMMIT), for the admin page; null when not known. */
+  commit: string | null;
   /** M26: the simulated mood; MOOD=off turns it off. */
   mood: boolean;
   confirmTtlS: number;
   llmTimeoutMs: number;
+  /** One call to the PC's model (M15, LLM_LOCAL_TIMEOUT_MS): a short Vietnamese answer takes ~10 s on the owner's PC, so 30 s; past it, the cloud (brief 0043 §5). */
+  localAiTimeoutMs: number;
   providers: Record<string, Provider>;
   /** Provider per kind of work. `router` picks the tools; `chat` writes the answer after tools ran; `research` plans and writes research (M6); `vision` looks at photos (M7, only when LLM_VISION is set). null = no LLM. */
   tasks: Record<Task, string | null>;
@@ -96,6 +110,8 @@ export interface Config {
   rulesFile: string | null;
   /** The owner's scenes ("chế độ xem phim"), YAML. null = only sleep and focus. */
   scenesFile: string | null;
+  /** Brief 0043: the routines and the distractions (infra/pi/pc.yaml); null: the built-in defaults. */
+  pcFile: string | null;
   /** Settings that were ignored, with the reason (logged at start). */
   warnings: string[];
 }
@@ -299,15 +315,17 @@ function providers(env: Env, warnings: string[]): Record<string, Provider> {
     const apiKey = get('API_KEY');
     const api = get('API') ?? 'chat';
     const maxOut = num(get('MAX_OUTPUT_TOKENS'), 512, 16);
+    const reasoning = get('REASONING_EFFORT');
     const skip = (why: string) => warnings.push(`provider ${name} ignored: ${why}`);
     if (!baseUrl) skip(`set LLM_${N}_BASE_URL`);
     // plain http only where nothing crosses the wire unencrypted: this machine, or a Tailscale address (100.64.0.0/10, WireGuard)
     else if (!/^https:\/\//.test(baseUrl) && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\]|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})(:\d+)?(\/|$)/.test(baseUrl)) skip('base URL must be https (or http on localhost or a Tailscale 100.x address)');
     else if (!model) skip(`set LLM_${N}_MODEL`);
     else if (api !== 'chat' && api !== 'responses') skip(`LLM_${N}_API must be chat or responses`);
+    else if (reasoning !== undefined && !['none', 'low', 'medium', 'high'].includes(reasoning)) skip(`LLM_${N}_REASONING_EFFORT must be none, low, medium or high`);
     // without prices the daily budget could not be enforced
     else if (!(priceIn >= 0) || !(priceOut >= 0) || get('PRICE_IN') === undefined || get('PRICE_OUT') === undefined) skip(`set LLM_${N}_PRICE_IN and LLM_${N}_PRICE_OUT (USD per 1M tokens)`);
-    else out[name] = { name, baseUrl: baseUrl.replace(/\/+$/, ''), model, priceIn, priceOut, api, maxOut, ...(apiKey && { apiKey }) };
+    else out[name] = { name, baseUrl: baseUrl.replace(/\/+$/, ''), model, priceIn, priceOut, api, maxOut, ...(apiKey && { apiKey }), ...(reasoning && { reasoning: reasoning as Provider['reasoning'] }) };
   }
   return out;
 }
@@ -353,9 +371,15 @@ export function loadConfig(env: Env = process.env): Config {
     taskMaxUsd: num(env.TASK_MAX_USD, 0.02),
     ratePerMin: num(env.RATE_LIMIT_PER_MIN, 10, 1),
     memorySuggest: env.MEMORY_SUGGEST !== '0',
+    pcScreenCloud: env.PC_SCREEN_CLOUD === '1',
+    diskAlertPct: Math.min(99, num(env.DISK_ALERT_PCT, 90, 50)),
+    pcFocus: env.PC_FOCUS === '1',
+    pcJournal: env.PC_JOURNAL === '1',
+    commit: /^[0-9a-f]{7,40}$/.test(env.VEGA_COMMIT?.trim() ?? '') ? env.VEGA_COMMIT!.trim() : null,
     mood: env.MOOD !== 'off' && env.MOOD !== '0',
     confirmTtlS: num(env.CONFIRM_TTL_S, 30, 5),
     llmTimeoutMs: num(env.LLM_TIMEOUT_MS, 20_000, 1000),
+    localAiTimeoutMs: num(env.LLM_LOCAL_TIMEOUT_MS, 30_000, 1000),
     providers: provs,
     tasks: { router, chat: chatTask, research: env.LLM_RESEARCH ? pick(env.LLM_RESEARCH, 'research') : chatTask, vision: pick(env.LLM_VISION, 'vision') },
     localAi: pick(env.LLM_LOCAL, 'local'),
@@ -393,6 +417,7 @@ export function loadConfig(env: Env = process.env): Config {
     devicesFile: env.DEVICES_FILE?.trim() || null,
     rulesFile: env.RULES_FILE?.trim() || null,
     scenesFile: env.SCENES_FILE?.trim() || null,
+    pcFile: env.PC_FILE?.trim() || null,
     warnings,
   };
 }
