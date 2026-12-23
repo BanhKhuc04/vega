@@ -192,7 +192,9 @@ const MEDIA: [MediaKey | 'stop', string[]][] = [
 ];
 /** "phát bài X": what follows is the song, in the owner's own words (with accents) for the search. */
 const PLAY = ['phat bai hat', 'mo bai hat', 'bat bai hat', 'nghe bai hat', 'play some music', 'play the song', 'play music', 'play song', 'phat nhac', 'mo nhac', 'bat nhac', 'nghe nhac', 'phat bai', 'mo bai', 'bat bai', 'nghe bai', 'play'];
-const PLAY_TAIL = ['tren youtube', 'on youtube', 'cho toi nghe', 'cho minh nghe', 'cho toi', 'cho minh', 'giup toi', 'giup minh', 'di nao', 'len', 'di', 'nhe', 'nha', 'voi', 'thoi', 'please'];
+/** "mở nhạc trên máy tính": the place is never the song; with no song named it is Spotify on the PC. */
+const PLAY_ON_PC = ['tren may tinh', 'tren may', 'tren pc', 'on the computer', 'on my computer', 'on my pc', 'on the pc'];
+const PLAY_TAIL = [...PLAY_ON_PC, 'tren youtube', 'on youtube','cho toi nghe', 'cho minh nghe', 'cho toi', 'cho minh', 'giup toi', 'giup minh', 'di nao', 'len', 'di', 'nhe', 'nha', 'voi', 'thoi', 'please'];
 /** "mở nhạc" with no song named. */
 export const DEFAULT_MUSIC = 'lofi chill music';
 
@@ -208,6 +210,7 @@ function routePlay(text: string): ToolCall[] | null {
       continue;
     }
     let end = toks.length;
+    let onPc = false;
     for (let cut = true; cut; ) {
       cut = false;
       for (const tail of PLAY_TAIL) {
@@ -215,11 +218,13 @@ function routePlay(text: string): ToolCall[] | null {
         if (end - n >= p + verb.split(' ').length && at(end - n, tail)) {
           end -= n;
           cut = true;
+          onPc ||= PLAY_ON_PC.includes(tail);
         }
       }
     }
     const rest = toks.slice(p + verb.split(' ').length, end);
     const query = rest.length ? words.slice(rest[0]!.i, rest.at(-1)!.i + 1).join(' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') : '';
+    if (!query && onPc) return /nhac|music/.test(verb) ? [{ name: 'open', args: { app: 'spotify' } }] : null;
     if (!query) return /nhac|music/.test(verb) ? [{ name: 'play_music', args: { query: DEFAULT_MUSIC } }] : null;
     return query.length > 200 ? null : [{ name: 'play_music', args: { query } }];
   }
