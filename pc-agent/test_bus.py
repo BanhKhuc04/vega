@@ -41,6 +41,9 @@ class BusTest(unittest.TestCase):
             bus.connected.clear()
             bus.will, bus.refused, cleared = True, None, []
             client.will_clear = lambda: cleared.append(1)
+            bus.on_connect(client, None, None, SimpleNamespace(is_failure=True, value=136), None)  # Server unavailable: keeps it
+            self.assertEqual((cleared, bus.will), ([], True))
+            refused.value = 135
             bus.on_connect(client, None, None, refused, None)  # v24: the Will topic may be what the ACL refuses
             self.assertEqual((cleared, bus.will), ([1], False))
             self.assertIn("vega/system/pc_state", logs[-1])

@@ -103,7 +103,9 @@ class Bus:
     def on_connect(self, c, _u, _f, rc, _p=None):
         # paho calls this for every CONNACK, a refused login too, then drops the link and retries every 1-10 s
         if rc.is_failure:
-            if getattr(self, "will", False):  # mosquitto 2 refuses a client whose Last Will topic its ACL does not let it write
+            # mosquitto 2 refuses (Not authorized) a client whose Last Will topic its ACL does not let it write; a broker
+            # restarting (Server unavailable) keeps the Will
+            if getattr(self, "will", False) and getattr(rc, "value", None) == 135:
                 self.will = False
                 c.will_clear()  # the next retry goes without it: no pc_state then, but voice and orders still work
                 log(f"[agent] MQTT refused the connection to {self.url}: {rc}; retrying without the pc_state Last Will "
