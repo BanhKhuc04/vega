@@ -22,6 +22,11 @@ static_assert(sizeof(OTA_PASS_AC) == 1 || sizeof(OTA_PASS_AC) > 16, "OTA_PASS_AC
 #ifndef MQTT_AC_PASS
 #error "secrets.h is from before one MQTT user per board: add MQTT_AC_PASS (firmware/include/secrets.example.h)"
 #endif
+#ifndef PORTAL_PASS_AC
+#error "secrets.h is from before the Wi-Fi setup page: add PORTAL_PASS_AC, \"\" for none (firmware/include/secrets.example.h)"
+#endif
+static_assert(sizeof(PORTAL_PASS_AC) == 1 || (sizeof(PORTAL_PASS_AC) > 12 && sizeof(PORTAL_PASS_AC) <= 64),
+              "PORTAL_PASS_AC: \"\" (no setup page) or 12 to 63 characters");
 
 // --- this device (wiring: docs/decisions/0032-esp-ir-remote.md, section 5) ---
 static const char* META_HEAD = R"({"v":1,"kind":"esp32","room_name":"Bedroom","name":"Điều hoà","aliases":["điều hoà","máy lạnh","máy điều hoà","air con"],"risk":"low","oneway":true)";
@@ -196,6 +201,7 @@ void setup() {
   Serial.printf("[ac] protocol %s\n", protocol.length() ? protocol.c_str() : "not learned: say \"học remote điều hoà\"");
   recv.setUnknownThreshold(12);
   recv.enableIRIn();
+  net.portal(PORTAL_PASS_AC);  // brief 0042
   net.ota(OTA_PASS_AC, [] { return learn.open() || wantSend; });  // M23
   net.begin(onSet);
 }

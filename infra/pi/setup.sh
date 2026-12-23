@@ -121,6 +121,21 @@ step_packages() {
   run apt-get install -y ca-certificates curl openssl age rclone
 }
 
+# The ESP32 boards find this Pi as vega.local (brief 0042: MQTT_HOST in firmware/include/secrets.h), so a new router or a
+# new DHCP address needs no reflash. avahi answers for <hostname>.local; Raspberry Pi OS ships it, a minimal image may not.
+step_mdns() {
+  say "mDNS: this Pi answers as $(hostname).local (the ESP32 boards' MQTT_HOST)"
+  if dpkg -s avahi-daemon >/dev/null 2>&1; then
+    echo "   avahi-daemon installed"
+  else
+    run apt-get install -y --no-install-recommends avahi-daemon
+  fi
+  run systemctl enable --now avahi-daemon
+  if [ "$(hostname)" != vega ]; then
+    echo "   the hostname is $(hostname), not vega: set MQTT_HOST \"$(hostname).local\" on the boards, or rename this Pi (raspi-config)"
+  fi
+}
+
 step_docker() {
   say "Docker"
   if command -v docker >/dev/null 2>&1; then
@@ -132,6 +147,50 @@ step_docker() {
     run apt-get install -y docker-compose-plugin
   fi
   run systemctl enable --now docker
+}
+
+# A Pi has no clock that runs while it is off: until NTP answers it boots with the time saved at shutdown, and containers
+# started then log and schedule with it (brief 0042: logs 15 hours off for the first two minutes). dockerd waits for
+# time-sync.target, which systemd-time-wait-sync holds until the kernel clock is synchronised. That wait is bounded: with
+# no internet the stack must still start (the door, the plant and the mini screen work offline), so after 3 minutes the
+# wait gives up and docker starts with the clock it has.
+step_time_sync() {
+  say "Clock: Docker starts after NTP has set the time (at most 3 min wait)"
+  local changed=0
+  # Debian ships it with systemd-timesyncd; a Pi on chrony or ntpd has neither: nothing would hold time-sync.target
+  if ! systemctl cat systemd-time-wait-sync.service >/dev/null 2>&1; then
+    echo "   systemd-time-wait-sync not found (no systemd-timesyncd): skipped, containers may start with the saved clock"
+    return
+  fi
+  run install -d -m 0755 /etc/systemd/system/docker.service.d /etc/systemd/system/systemd-time-wait-sync.service.d
+  if write_if_changed /etc/systemd/system/docker.service.d/vega-time-sync.conf 0644 <<'UNIT'; then changed=1; fi
+# managed by VEGA infra/pi/setup.sh (brief 0042)
+# ordered only: time-sync.target is pulled in by the service that syncs the clock (systemd.special(7))
+[Unit]
+After=time-sync.target
+UNIT
+  if write_if_changed /etc/systemd/system/systemd-time-wait-sync.service.d/vega-timeout.conf 0644 <<'UNIT'; then changed=1; fi
+# managed by VEGA infra/pi/setup.sh (brief 0042): no internet must not hold Docker back for ever
+[Service]
+TimeoutStartSec=3min
+UNIT
+  if [ "$changed" = 1 ]; then run systemctl daemon-reload; fi
+  # takes effect at the next boot: restarting docker now would only stop the stack for nothing
+  run systemctl enable systemd-time-wait-sync.service
+}
+
+# The 14 GB SD card was 82 % full (brief 0042): the journal gets a ceiling, and a weekly timer (step_timers) removes
+# dangling Docker images. Volumes (brain.db, the MQTT store) are never touched.
+step_journald() {
+  say "Journal: at most 100 MB on disk"
+  run install -d -m 0755 /etc/systemd/journald.conf.d
+  if write_if_changed /etc/systemd/journald.conf.d/vega.conf 0644 <<'CONF'; then
+# managed by VEGA infra/pi/setup.sh (brief 0042)
+[Journal]
+SystemMaxUse=100M
+CONF
+    run systemctl restart systemd-journald
+  fi
 }
 
 step_zram() {
@@ -300,7 +359,7 @@ step_restore_db() {
 
 # Nightly backup at 03:30 and the health report every minute (M8); the ops helper that restarts a container (brief 0034 O1)
 step_timers() {
-  say "Timers: backup every night at 03:30, health report every minute; ops helper"
+  say "Timers: backup every night at 03:30, health report every minute, dangling images weekly; ops helper"
   local changed=0
   if write_if_changed "$UNITS/vega-backup.service" 0644 <<UNIT; then changed=1; fi
 # managed by VEGA infra/pi/setup.sh
@@ -350,6 +409,31 @@ AccuracySec=5s
 [Install]
 WantedBy=timers.target
 UNIT
+  # dangling images only (what a rebuild leaves untagged): never -a, never volumes (brief 0042)
+  if write_if_changed "$UNITS/vega-prune.service" 0644 <<'UNIT'; then changed=1; fi
+# managed by VEGA infra/pi/setup.sh
+[Unit]
+Description=VEGA: remove dangling Docker images (never volumes)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker image prune -f
+UNIT
+  if write_if_changed "$UNITS/vega-prune.timer" 0644 <<'UNIT'; then changed=1; fi
+# managed by VEGA infra/pi/setup.sh
+[Unit]
+Description=VEGA: remove dangling Docker images every week
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
+UNIT
   if write_if_changed "$UNITS/vega-ops.service" 0644 <<UNIT; then changed=1; fi
 # managed by VEGA infra/pi/setup.sh
 [Unit]
@@ -366,7 +450,7 @@ RestartSec=10
 WantedBy=multi-user.target
 UNIT
   if [ "$changed" = 1 ]; then run systemctl daemon-reload; fi
-  run systemctl enable --now vega-backup.timer vega-health.timer
+  run systemctl enable --now vega-backup.timer vega-health.timer vega-prune.timer
   # a new ops.sh or unit takes effect now
   run systemctl enable vega-ops.service
   run systemctl restart vega-ops.service
@@ -696,7 +780,10 @@ UNIT
 
 need_root "$@"
 step_packages
+step_mdns
 step_docker
+step_time_sync
+step_journald
 step_zram
 if [ -n "$RESTORE" ]; then step_restore_files; fi
 step_env
