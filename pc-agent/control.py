@@ -28,6 +28,9 @@ SYSTEM = {"explorer", "dwm", "winlogon", "csrss", "lsass", "services", "svchost"
           "taskhostw", "ctfmon", "searchhost", "searchapp", "searchui", "startmenuexperiencehost", "shellexperiencehost",
           "textinputhost", "applicationframehost", "lockapp", "logonui", "conhost", "runtimebroker", "dllhost", "audiodg",
           "spoolsv", "registry", "system", "securityhealthsystray", "systemsettingsbroker", "shellhost", "widgets"}
+# a console or a terminal stops what runs in it at once on WM_CLOSE, never asking (the agent itself, if run in one): denied
+CONSOLE_CLASSES = {"ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "PseudoConsoleWindow"}
+CONSOLE_EXES = {"windowsterminal", "openconsole", "cmd", "powershell", "pwsh", "wsl", "bash"}
 SYSTEM_NAMES = SYSTEM | {"file explorer", "windows explorer", "desktop window manager", "windows shell experience host",
                          "windows start experience host", "client server runtime process", "local security authority process"}
 
@@ -136,6 +139,14 @@ def matching(name, found=None):
     return out
 
 
+def class_of(h):
+    import ctypes
+
+    buf = ctypes.create_unicode_buffer(256)
+    query.api()["GetClassNameW"](h, buf, 256)
+    return buf.value
+
+
 @functools.cache
 def post():
     import ctypes
@@ -154,7 +165,7 @@ def close_app(name, found=None, send=None, me=None):
     wins = matching(name, found)
     if not wins:
         raise Answer("not_running")
-    if any(pid == (me or os.getpid()) or stem in SYSTEM for _, pid, stem in wins):
+    if any(pid == (me or os.getpid()) or stem in SYSTEM or stem in CONSOLE_EXES or class_of(h) in CONSOLE_CLASSES for h, pid, stem in wins):
         raise Answer("denied")
     sent = [bool((send or post())(h, 0x0010, 0, 0)) for h, _, _ in wins]  # WM_CLOSE
     if not any(sent):  # e.g. an app run as administrator: Windows lets no ordinary program post to it

@@ -105,11 +105,17 @@ class CloseTest(unittest.TestCase):
             9: (80, r"C:\Users\u\AppData\Local\Programs\Microsoft VS Code\Code.exe", "Visual Studio Code"),
             10: (90, r"C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.21_x64__8wekyb3d8bbwe\WindowsTerminal.exe", "Windows Terminal"),
             11: (100, r"C:\Windows\ImmersiveControlPanel\SystemSettings.exe", "Cài đặt"),
-            12: (110, r"C:\Program Files\WindowsApps\Microsoft.WindowsCalculator_11.2_x64__8wekyb3d8bbwe\CalculatorApp.exe", "Máy tính bỏ túi")}
+            12: (110, r"C:\Program Files\WindowsApps\Microsoft.WindowsCalculator_11.2_x64__8wekyb3d8bbwe\CalculatorApp.exe", "Máy tính bỏ túi"),
+            13: (120, r"C:\Tools\mytool.exe", "My Tool")}  # a console program: its window is a console's
+
+    CLASSES = {10: "CASCADIA_HOSTING_WINDOW_CLASS", 13: "ConsoleWindowClass"}
 
     def setUp(self):
         self.posted = []
         apps = self.APPS
+        patch = mock.patch.object(control, "class_of", lambda h: self.CLASSES.get(h, "Notepad"))
+        patch.start()
+        self.addCleanup(patch.stop)
         for name, fake in (("app_pid", lambda h: apps[h][0]), ("exe_of", lambda pid: next(p for q, p, _ in apps.values() if q == pid)),
                            ("app_name", lambda path: next(n for _, p, n in apps.values() if p == path))):
             patch = mock.patch.object(control.query, name, fake)
@@ -135,9 +141,11 @@ class CloseTest(unittest.TestCase):
             self.assertEqual(self.outcome(none), "not_running", none)
 
     def test_a_pc_apps_key_closes_its_app_as_its_friendly_name_does(self):
-        cases = {"edge": "Microsoft Edge", "word": "Microsoft Word", "vscode": "Visual Studio Code", "terminal": "Windows Terminal",
-                 "settings": "Cài đặt", "calculator": "Máy tính bỏ túi"}
-        handle = {"edge": 7, "word": 8, "vscode": 9, "terminal": 10, "settings": 11, "calculator": 12}
+        cases = {"edge": "Microsoft Edge", "word": "Microsoft Word", "vscode": "Visual Studio Code", "settings": "Cài đặt", "calculator": "Máy tính bỏ túi"}
+        handle = {"edge": 7, "word": 8, "vscode": 9, "settings": 11, "calculator": 12}
+        with mock.patch.object(control, "class_of", lambda h: "Notepad"), mock.patch.object(control, "CONSOLE_EXES", set()):
+            self.assertEqual(self.close("terminal"), 1)  # the key finds Windows Terminal (A1 then denies it)
+            self.assertEqual(self.close("Windows Terminal"), 1)
         for key, name in cases.items():
             for said in (key, name, name.upper()):
                 self.posted.clear()
@@ -147,6 +155,12 @@ class CloseTest(unittest.TestCase):
             self.assertEqual(self.close("word"), 1)  # the .env path names the same exe
         self.assertEqual(self.outcome("explorer"), "denied")  # a key of Windows' own program stays denied
         self.assertEqual(self.outcome("spotify"), "not_running")
+
+    def test_never_a_console_nor_a_terminal_which_would_stop_at_once(self):
+        for name in ("terminal", "Windows Terminal", "WindowsTerminal", "mytool", "My Tool"):
+            self.assertEqual(self.outcome(name), "denied", name)
+        self.assertEqual(self.posted, [])
+        self.assertEqual(self.close("notepad"), 2)  # other apps still close
 
     def test_never_windows_own_programs_nor_the_agent(self):
         for name in ("Windows Explorer", "explorer", "File Explorer", "svchost", "lsass", "dwm", "csrss", "Python", "pythonw"):
