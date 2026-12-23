@@ -24,7 +24,7 @@ def beside(orb, w, h, work, gap):
     right of it; centred on it in height; always inside the work area (left, top, right, bottom)."""
     x, y, side = orb
     left, top, right, bottom = work
-    inset = side // 5  # the ring fills the middle 60 % of the window
+    inset = side * 22 // 100  # the ring, wobble included, fills the middle of the window
     bx = x + inset - gap - w if x + inset - gap - w >= left else x + side - inset + gap
     by = y + (side - h) // 2
     return min(max(bx, left), right - w), min(max(by, top), bottom - h)

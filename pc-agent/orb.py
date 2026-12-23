@@ -17,64 +17,124 @@ import numpy as np
 
 from desktop import ACCENT, INK, STORE
 
-LOOP_S, FPS = 4.0, 16  # every motion below repeats exactly in one loop
+LOOP_S, FPS = 5.0, 16  # every motion below repeats exactly in one loop
 FRAMES = int(LOOP_S * FPS)
-SIDE = 108  # the window, in logical px; the ring is 60 % of it (about 64 px), the rest is room for its glow and sparks
+SIDE = 160  # the window, in logical px; the ring is about 52 % of it (some 84 px), the rest is room for its wobble and glow
 WHITE = np.array((0.80, 0.92, 1.0), np.float32)  # the strands' hot core, white with the dashboard's blue in it
 ACCENT_F, INK_F = np.array(ACCENT, np.float32) / 255, np.array(INK, np.float32) / 255
 GLASS = np.array((4, 12, 30), np.float32) / 255  # the dark blue inside the ring
 POS_FILE = os.path.join(STORE, "orb.json")
-FONT = "segoeuisl.ttf"  # Segoe UI Semilight: thin like the dashboard's VEGAS, still readable at 10 px
 
-# per state: wobble (of the ring's radius), speed (waves per loop), light, halo, ring size, sparks' speed
+# the dashboard's core (dashboard/src/main.js, MODES[...].look): noise amplitude and frequency, plus here how fast the
+# noise flows, how bright it is, and whether a voice drives it (the dashboard's fake voice envelope while listening)
 LOOKS = {
-    "idle": dict(wobble=0.075, speed=1, light=0.9, halo=0.32, size=1.0, sparks=1),
-    "listening": dict(wobble=0.15, speed=3, light=1.15, halo=0.6, size=1.06, sparks=2),
-    "thinking": dict(wobble=0.1, speed=2, light=0.95, halo=0.42, size=1.0, sparks=2),
-    "speaking": dict(wobble=0.13, speed=3, light=1.1, halo=0.55, size=1.04, sparks=3),
+    "idle": dict(amp=0.1, freq=2.2, flow=1.0, light=0.9, voice=False, sparks=1),
+    "listening": dict(amp=0.1, freq=1.8, flow=1.5, light=1.1, voice=True, sparks=2),
+    "thinking": dict(amp=0.14, freq=2.8, flow=1.3, light=0.95, voice=False, sparks=2),
+    "speaking": dict(amp=0.1, freq=2.0, flow=1.5, light=1.1, voice=True, sparks=3),
 }
-HARMONICS = np.array((2, 3, 5, 7, 9, 12, 15, 19, 24, 30, 38, 47, 58))  # the low ones bend the ring, the high ones make it crackle
-STRANDS, SPARKS, N = 4, 7, 1024
-
-
-def _strands():
-    """Each strand's harmonics: amplitude, phase and how many times it travels round in a loop (an integer, so the
-    loop closes). Fixed, so the orb looks the same on every start."""
-    rng = np.random.default_rng(7)
-    amp = HARMONICS.astype(np.float32) ** -0.45
-    out = []
-    for _ in range(STRANDS):
-        a = amp * rng.uniform(0.6, 1.4, len(HARMONICS))
-        out.append((rng.uniform(-0.05, 0.05), a / a.sum(), rng.uniform(0, 2 * np.pi, len(HARMONICS)),
-                    rng.integers(1, 3, len(HARMONICS)) * rng.choice((-1, 1), len(HARMONICS))))
-    return out
-
-
-STRAND = _strands()
+# the strands: the sphere's normals just off the edge (latitudes, radians), each drawn where it ends up after the noise
+# pushes it out; the dashboard gets the same layered lightning from its fresnel rim
+LATS = np.array((-0.55, -0.36, -0.18, 0.0, 0.18, 0.36, 0.55), np.float32)
+SPARKS, N = 7, 1024
 SPARK = [(a, r, o) for a, r, o in zip(np.linspace(0, 2 * np.pi, SPARKS, endpoint=False) + 0.4, (0.95, 1.1, 1.0, 1.15, 1.05, 0.9, 1.2), np.linspace(0, 1, SPARKS, endpoint=False) * 0.83)]
+# the wordmark of packages/brand/vegas-lockup.svg (its strokes, in its own units): V, E as three bars, G, Λ, S
+WORD = (
+    [(84, 23), (92, 41), (100, 23)],
+    [(111, 23), (127, 23)], [(111, 32), (124, 32)], [(111, 41), (127, 41)],
+    "G", [(167, 41), (175, 23), (183, 41)], "S",
+)
 _text = {}
 
 
-def word(S):
-    """VEGAS in spaced thin letters, as a 0..1 mask `S` px square, with its glow; drawn once per size."""
-    if S not in _text:
-        from PIL import Image, ImageDraw, ImageFilter, ImageFont
+def snoise(v):
+    """3D simplex noise, the dashboard's own GLSL (dashboard/src/noise.js, Ashima Arts) in numpy: v is (..., 3)."""
+    def mod289(x):
+        return x - np.floor(x / 289.0) * 289.0
 
-        try:
-            font = ImageFont.truetype(FONT, max(8, round(S * 0.095)))
-        except OSError:  # not on Windows (the tests in CI): any font will do
-            font = ImageFont.load_default(max(8, round(S * 0.095)))
-        img = Image.new("L", (S, S), 0)
+    def permute(x):
+        return mod289((x * 34.0 + 1.0) * x)
+
+    C1, C2 = 1.0 / 6.0, 1.0 / 3.0
+    i = np.floor(v + v.sum(-1, keepdims=True) * C2)
+    x0 = v - i + i.sum(-1, keepdims=True) * C1
+    g = (x0[..., [1, 2, 0]] <= x0).astype(v.dtype)  # step(x0.yzx, x0.xyz)
+    l = 1.0 - g
+    i1 = np.minimum(g, l[..., [2, 0, 1]])
+    i2 = np.maximum(g, l[..., [2, 0, 1]])
+    x1, x2, x3 = x0 - i1 + C1, x0 - i2 + C2, x0 - 0.5
+    i = mod289(i)
+    z = np.zeros_like(v[..., 0])
+    o = np.ones_like(z)
+    corner = lambda k: np.stack([z, i1[..., k], i2[..., k], o], -1)  # noqa: E731
+    p = permute(permute(permute(i[..., 2:3] + corner(2)) + i[..., 1:2] + corner(1)) + i[..., 0:1] + corner(0))
+    n_ = 1.0 / 7.0
+    j = p - 49.0 * np.floor(p * n_ * n_)
+    x_ = np.floor(j * n_)
+    y_ = np.floor(j - 7.0 * x_)
+    x = x_ * (2 * n_) + (0.5 * n_ - 1.0)
+    y = y_ * (2 * n_) + (0.5 * n_ - 1.0)
+    h = 1.0 - np.abs(x) - np.abs(y)
+    sh = -(h <= 0).astype(v.dtype)
+    gx = x + (np.floor(x) * 2.0 + 1.0) * sh
+    gy = y + (np.floor(y) * 2.0 + 1.0) * sh
+    grads = np.stack([gx, gy, h], -1)  # (..., 4, 3)
+    grads = grads * (1.79284291400159 - 0.85373472095314 * (grads ** 2).sum(-1, keepdims=True))
+    xs = np.stack([x0, x1, x2, x3], -2)  # (..., 4, 3)
+    m = np.maximum(0.6 - (xs ** 2).sum(-1), 0.0) ** 2
+    return 42.0 * ((m * m) * (grads * xs).sum(-1)).sum(-1)
+
+
+def word(S):
+    """VEGΛS as drawn in the logo, a 0..1 mask `S` px square with its glow; drawn once per size (8x, then scaled)."""
+    if S not in _text:
+        from PIL import Image, ImageDraw, ImageFilter
+
+        k = 8
+        big = S * k
+        u = big * 0.34 / 126  # the word is 126 units wide: 34 % of the window, inside the ring
+        ox, oy = big / 2 - 147 * u, big / 2 - 32 * u  # its centre (147, 32) on the window's
+
+        def arc(cx, cy, r, a0, a1, n=24):
+            return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * t / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * t / n))) for t in range(n + 1)]
+
+        shapes = {"G": arc(147, 32, 9, -50, -360, 48) + [(148, 32)],
+                  "S": [(210, 23), (198.5, 23)] + arc(198.5, 27.5, 4.5, -90, -270) + [(205.5, 32)] + arc(205.5, 36.5, 4.5, -90, 90)[1:] + [(194, 41)]}
+        img = Image.new("L", (big, big), 0)
         d = ImageDraw.Draw(img)
-        track = S * 0.024
-        widths = [d.textlength(ch, font=font) for ch in "VEGAS"]
-        x = (S - sum(widths) - track * 4) / 2
-        for ch, w in zip("VEGAS", widths):
-            d.text((x, S / 2), ch, fill=255, font=font, anchor="lm")
-            x += w + track
+        width = max(1, round(max(2.4 * u, 1.1 * k)))  # the logo's 1.7, a little bolder so it reads at this size
+        for stroke in WORD:
+            pts = [(ox + x * u, oy + y * u) for x, y in (shapes[stroke] if isinstance(stroke, str) else stroke)]
+            d.line(pts, fill=255, width=width, joint="curve")
+        img = img.resize((S, S), Image.LANCZOS)
         glow = img.filter(ImageFilter.GaussianBlur(S * 0.02))
         _text[S] = (np.asarray(img, np.float32) / 255, np.asarray(glow, np.float32) / 255)
     return _text[S]
+
+
+def voice(phase):
+    """The dashboard's fake voice envelope (main.js, while listening), its rhythms rounded so they close the loop."""
+    t = 2 * np.pi * phase
+    return max(0.0, np.sin(t * 5) * np.sin(t * 2) * 0.6 + np.sin(t * 11) * 0.25 + 0.35)
+
+
+def rim(state, phase):
+    """Each strand's radius round the ring (len(LATS) x N, 1 = the ring's rest radius) and how bright it is."""
+    L = LOOKS[state]
+    amp = L["amp"] + (voice(phase) * 0.26 if L["voice"] else 0)
+    th = np.linspace(-np.pi, np.pi, N, endpoint=False, dtype=np.float32)
+    c, s = np.cos(LATS)[:, None], np.sin(LATS)[:, None]
+    normal = np.stack([np.cos(th)[None] * c, np.sin(th)[None] * c, np.broadcast_to(s, (len(LATS), N))], -1)
+    # the dashboard moves its noise along a line (time x 0.65 and x -0.95); here round a circle, so the loop closes
+    a = 2 * np.pi * phase
+    r1 = 0.65 * L["flow"] * LOOP_S * np.sqrt(3) / (2 * np.pi)
+    r2 = 0.95 * L["flow"] * LOOP_S * np.sqrt(3) / (2 * np.pi)
+    o1 = np.array((np.cos(a) * r1, np.sin(a) * r1, 3.1), np.float32)
+    o2 = np.array((5.7, np.cos(a) * r2, -np.sin(a) * r2), np.float32)
+    n = snoise(normal * L["freq"] + o1) + 0.5 * snoise(normal * L["freq"] * 2.1 + o2)
+    radius = (0.92 + n * amp * 1.6 * 0.8) * c / 0.92  # 0.8: the dashboard's bloom softens its spikes, this has none
+    fresnel = (1 - np.abs(s)) ** 2.3 * (0.55 + 0.45 * np.clip((n + 0.6) / 1.4, 0, 1))  # glow lives on the rim
+    return radius, fresnel
 
 
 def draw(state, phase, size):
@@ -82,65 +142,45 @@ def draw(state, phase, size):
     from PIL import Image
 
     L = LOOKS[state]
-    k = 2  # drawn 2x larger, then averaged down: smooth edges
-    S = size * k
+    S = size
     c = S / 2
     tau = 2 * np.pi * phase
-    if state == "speaking":  # a voice-like pulse: three rhythms that all close the loop
-        beat = 0.5 + 0.22 * np.sin(tau * 5) + 0.18 * np.sin(tau * 8 + 1) + 0.1 * np.sin(tau * 13)
-    elif state == "idle":  # a slow, subtle breath
-        beat = 0.5 + 0.5 * np.sin(tau - np.pi / 2)
-    else:
-        beat = 0.5 + 0.5 * np.sin(tau * 2 - np.pi / 2)
-    R = S * 0.3 * L["size"] * (1 + 0.015 * beat)
-    wobble = L["wobble"] * (0.75 + 0.5 * beat if state == "speaking" else 1)
-    light = L["light"] * (0.92 + 0.08 * beat)
+    R = S * 0.26
+    breath = 0.5 + 0.5 * np.sin(tau - np.pi / 2)
+    light = L["light"] * (0.92 + 0.08 * breath) * ((1 + voice(phase) * 0.35) if L["voice"] else 1)
 
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
     dx, dy = xx - c + 0.5, yy - c + 0.5
     r = np.hypot(dx, dy)
-    th = np.arctan2(dy, dx)
-    idx = ((th + np.pi) / (2 * np.pi) * N).astype(np.int32) % N
-    grid = np.linspace(-np.pi, np.pi, N, endpoint=False, dtype=np.float32)[:, None]
+    idx = ((np.arctan2(dy, dx) + np.pi) / (2 * np.pi) * N).astype(np.int32) % N
 
-    # the ring: a few jagged strands, each a closed wave round the circle; thin white core, blue glow round it
+    radius, fresnel = rim(state, phase)
     lit = np.zeros((S, S, 3), np.float32)
-    w, gw = 1.25, S * 0.03
-    for off, amp, ph, f in STRAND:
-        arg = grid * HARMONICS + ph + tau * f * L["speed"]
-        rs = R * (1 + off + wobble * (amp * np.sin(arg)).sum(1))
-        slope = R * wobble * (amp * HARMONICS * np.cos(arg)).sum(1) / rs  # steep parts: measure across the line
-        hot = 0.35 + 0.65 * np.sin(grid[:, 0] * 3 + ph[0] + tau * f[0] * L["speed"])  # bright patches running round
+    w, gw = max(0.75, S / 200), S * 0.022
+    for rs, f in zip(radius * R, fresnel):
+        slope = np.gradient(np.concatenate([rs[-1:], rs, rs[:1]]))[1:-1] * N / (2 * np.pi) / rs  # steep parts: across the line
         d = np.abs(r - rs[idx]) / np.sqrt(1 + slope[idx] ** 2)
-        h = hot[idx]
-        core = np.exp(-((d / w) ** 2)) * h
-        lit += core[..., None] * WHITE * 0.85 + (0.4 * np.exp(-d / gw) * (0.5 + 0.5 * h))[..., None] * ACCENT_F
-    # soft blue light round the ring, inside and out
-    lit += (L["halo"] * (0.85 + 0.3 * beat) * np.exp(-(((r - R) / (R * 0.3)) ** 2)))[..., None] * ACCENT_F
-    lit += (0.22 * np.exp(-(((r - R) / (R * 0.45)) ** 2)) * (r < R))[..., None] * ACCENT_F  # its light in the glass
-    # a few sparks leaving the ring and fading out
-    for a, rr, o in SPARK:
+        fi = f[idx]
+        lit += (np.exp(-((d / w) ** 2)) * fi)[..., None] * WHITE * 0.75 + (0.2 * np.exp(-d / gw) * fi)[..., None] * ACCENT_F
+    lit += (0.3 * (0.85 + 0.3 * breath) * np.exp(-(((r - R) / (R * 0.32)) ** 2)))[..., None] * ACCENT_F  # soft light round it
+    lit += (0.18 * np.exp(-(((r - R) / (R * 0.45)) ** 2)) * (r < R))[..., None] * ACCENT_F  # its light in the glass
+    for a, rr, o in SPARK:  # a few sparks leaving the ring and fading out
         q = (phase * L["sparks"] + o) % 1
-        sx, sy = c + np.cos(a + q * 0.6) * R * (rr + 0.35 * q), c + np.sin(a + q * 0.6) * R * (rr + 0.35 * q)
-        dot = np.exp(-(((xx - sx) ** 2 + (yy - sy) ** 2) / (k * 0.9) ** 2)) * np.sin(np.pi * q) ** 2
-        lit += dot[..., None] * WHITE
+        sx, sy = c + np.cos(a + q * 0.6) * R * (rr + 0.45 * q), c + np.sin(a + q * 0.6) * R * (rr + 0.45 * q)
+        lit += (np.exp(-(((xx - sx) ** 2 + (yy - sy) ** 2) / (S / 130) ** 2)) * np.sin(np.pi * q) ** 2)[..., None] * WHITE
     lit *= light
 
     # the glass inside the ring: a dark blue disc, so the word reads over light apps too
-    glass = np.clip((R * 1.02 - r) / (R * 0.12), 0, 1) * 0.9
-    P = GLASS * glass[..., None]  # premultiplied colour
-    A = glass
+    glass = np.clip((R * 0.98 - r) / (R * 0.15), 0, 1) * 0.9
+    P, A = GLASS * glass[..., None], glass  # premultiplied colour, alpha
     lc = np.clip(lit, 0, 1)
     la = lc.max(-1)
     P, A = lc + P * (1 - la)[..., None], la + A * (1 - la)
     text, halo = word(S)
-    tg = np.clip(halo * 0.7 * light, 0, 1)
+    tg = np.clip(halo * 0.8 * light, 0, 1)
     P, A = ACCENT_F * tg[..., None] + P * (1 - tg)[..., None], tg + A * (1 - tg)
-    t = text * min(1.0, 0.75 + 0.25 * light)
+    t = text * min(1.0, 0.8 + 0.2 * light)
     P, A = INK_F * t[..., None] + P * (1 - t)[..., None], t + A * (1 - t)
-
-    P = P.reshape(size, k, size, k, 3).mean((1, 3))
-    A = A.reshape(size, k, size, k).mean((1, 3))
     rgb = P / np.maximum(A, 1e-6)[..., None]
     return Image.fromarray(np.dstack([rgb * 255, A * 255]).clip(0, 255).round().astype(np.uint8), "RGBA")
 

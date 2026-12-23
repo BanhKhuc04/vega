@@ -17,8 +17,7 @@ STORE = os.path.join(HERE, ".webview")  # WebView2's profile and the orb's spot:
 CHAT, SETTINGS = "VEGAS", "VEGAS · Cài đặt"  # window titles, also how an open window is found again
 # the dashboard's own colours (dashboard/src/style.css): --bg, --ink, --accent and --hi (accent 55% with white)
 BG, INK, ACCENT, HI = (1, 2, 7), (221, 235, 255), (79, 195, 255), (158, 222, 255)
-# shortcut: copies of packages/brand's icons (PR 215); point at packages/brand once that is on main
-BRAND = os.path.join(HERE, "brand")
+BRAND = os.path.join(HERE, "..", "packages", "brand")  # the project's one logo
 windows = []  # the window processes started, closed on Quit
 
 

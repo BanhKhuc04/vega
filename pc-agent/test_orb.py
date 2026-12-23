@@ -11,15 +11,31 @@ import orb
 class Draw(unittest.TestCase):
     def test_every_state_is_a_glowing_ring_with_clear_corners(self):
         for state in orb.LOOKS:
-            img = np.asarray(orb.draw(state, 0.25, 108))
-            self.assertEqual(img.shape, (108, 108, 4))
+            img = np.asarray(orb.draw(state, 0.25, 160))
+            self.assertEqual(img.shape, (160, 160, 4))
             self.assertEqual(img[0, 0, 3], 0, state)  # clicks and looks pass through the corners
-            yy, xx = np.mgrid[0:108, 0:108]
-            r = np.hypot(xx - 53.5, yy - 53.5)
-            ring = img[(r > 28) & (r < 37)]
-            self.assertGreater(int(ring[..., :3].min(-1).max()), 230, state)  # the ring's white-hot core
-            self.assertGreater(int(img[r < 22][..., 3].min()), 200, state)  # dark glass inside: the word reads on light apps
-            self.assertGreater(int(img[48:60, 30:78, :3].min(-1).max()), 150, state)  # VEGAS, light on the glass
+            yy, xx = np.mgrid[0:160, 0:160]
+            r = np.hypot(xx - 79.5, yy - 79.5)
+            ring = img[(r > 30) & (r < 56)]
+            self.assertGreater(int(ring[..., :3].min(-1).max()), 230, state)  # the strands' white-hot core
+            self.assertGreater(int(img[r < 26][..., 3].min()), 200, state)  # dark glass inside: the word reads on light apps
+            self.assertGreater(int(img[74:86, 54:106, :3].min(-1).max()), 150, state)  # VEGΛS, light on the glass
+
+    def test_the_ring_wobbles_and_more_with_a_voice(self):
+        def spread(state):
+            radius, _ = orb.rim(state, 0.3)
+            return float(radius[3].max() - radius[3].min())  # the edge strand's radius round the ring
+
+        self.assertGreater(spread("idle"), 0.12)  # visibly not a circle, even at rest
+        self.assertGreater(spread("speaking"), spread("idle"))
+
+    def test_simplex_noise_is_smooth_and_within_one(self):
+        v = np.random.default_rng(1).uniform(-3, 3, (5000, 3))
+        n = orb.snoise(v)
+        self.assertLess(np.abs(n).max(), 1.0)
+        self.assertGreater(n.std(), 0.2)
+        step = np.abs(orb.snoise(v + 1e-3) - n)
+        self.assertLess(step.max(), 0.02)  # a small move, a small change: no seams in the ring
 
     def test_states_look_different(self):
         frames = {s: np.asarray(orb.draw(s, 0.25, 64), dtype=int) for s in orb.LOOKS}

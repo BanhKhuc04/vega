@@ -13,8 +13,8 @@ Chương trình Python nhỏ, luôn nghe mic của PC nhưng **chỉ trên máy*
 `Ctrl+Alt+M` đóng mic thật sự (màn hình hiện **MIC OFF**), bấm lần nữa để mở. Rút mic thì màn hình hiện **NO MIC**, agent thử mở
 lại mỗi 5 giây.
 
-**Quả cầu VEGAS trên PC:** khi agent chạy, một quả cầu nhỏ (khoảng 64 px) nổi đè lên mọi ứng dụng, mặc định ở góc phải dưới: vòng
-plasma xanh lượn sóng như trên bảng điều khiển, chữ VEGAS ở giữa, vài tia sáng. Kéo nó đi đâu thì lần sau nó vẫn ở đó. Quả cầu không
+**Quả cầu VEGAS trên PC:** khi agent chạy, một quả cầu (vòng sóng khoảng 84 px) nổi đè lên mọi ứng dụng, mặc định ở góc phải dưới: vòng
+plasma xanh lượn sóng như trên bảng điều khiển (cùng hàm nhiễu), chữ VEGΛS của logo ở giữa, vài tia sáng. Kéo nó đi đâu thì lần sau nó vẫn ở đó. Quả cầu không
 lấy focus, không hiện trên taskbar hay Alt+Tab; bấm ra ngoài vòng (kể cả quầng sáng) là bấm vào ứng dụng bên dưới. Lúc nghỉ sóng êm, thở
 nhẹ; lúc nghe, nghĩ, nói thì sóng mạnh và sáng hơn.
 
@@ -25,7 +25,7 @@ nhẹ; lúc nghe, nghĩ, nói thì sóng mạnh và sáng hơn.
 Mọi thứ đều là của Pi: câu gõ đi đường của giọng nói (MQTT lên bộ não), cửa sổ là trang Pi phục vụ, nên cài đặt đổi ở đây là đổi trên
 Pi. Địa chỉ lấy từ `MQTT_URL` (`wss://<pi>/mqtt` → `https://<pi>/`); với `mqtt://` (chạy cục bộ) thì không có quả cầu. Cửa sổ dùng
 WebView2 có sẵn trong Windows 11; cookie và vị trí quả cầu nằm trong `pc-agent\.webview`. Icon ở khay thường bị Windows 11 giấu sau mũi
-tên ^, kéo nó ra ngoài nếu muốn luôn thấy. Icon là logo VEGAS (`pc-agent\brand`, chép từ `packages/brand`): bản xanh đậm khi
+tên ^, kéo nó ra ngoài nếu muốn luôn thấy. Icon là logo VEGAS (`packages/brand`): bản xanh đậm khi
 thanh taskbar sáng, đọc theme lúc agent khởi động.
 
 **Viền sáng:** khi bạn nói với VEGAS (sau "Hey Vegas") và khi VEGAS đọc câu trả lời, một viền xanh lượn sóng sáng lên quanh màn hình đang

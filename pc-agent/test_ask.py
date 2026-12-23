@@ -8,12 +8,12 @@ import ask
 class Beside(unittest.TestCase):
     def test_left_of_the_ring_centred_on_it(self):
         x, y = ask.beside((2440, 1270, 108), 300, 40, (0, 0, 2560, 1392), 10)
-        self.assertEqual(x + 300, 2440 + 21 - 10)  # 10 px left of the ring (21 px into the orb's window)
+        self.assertEqual(x + 300, 2440 + 23 - 10)  # 10 px left of the ring (23 px into the orb's window)
         self.assertEqual(y + 20, 1270 + 54)  # centred on the orb
 
     def test_right_of_it_near_the_left_edge_and_inside_the_screen(self):
         x, y = ask.beside((10, -90, 162), 450, 60, (0, 0, 1920, 1040), 15)
-        self.assertEqual(x, 10 + 162 - 32 + 15)
+        self.assertEqual(x, 10 + 162 - 35 + 15)
         self.assertEqual(y, 0)  # pushed down into the screen
 
 
