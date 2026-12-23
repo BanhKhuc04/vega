@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseScene } from '@vega/contract';
 import type { SceneMessage } from '@vega/contract';
-import { ACTIONS, PAGES, initialNav, inVi, keyOf, pageView, promptOf, sceneText, step } from '../src/mini/nav';
+import { ACTIONS, PAGES, initialNav, inVi, keyOf, pageView, promptOf, sceneText, step, tap, uptimeVi } from '../src/mini/nav';
 import type { Key, NavState } from '../src/mini/nav';
 import { MockSource } from '../src/data/mock-source';
 
@@ -69,8 +69,11 @@ describe('mini screen knob', () => {
     const now = Date.now();
     for (const p of PAGES) expect(pageView(p, snap, now).title).toBeTruthy();
     expect(pageView('next', { ...snap, next: null }, now).big).toBe('Trống');
+    const at = new Date(2026, 11, 19, 16, 30).getTime();
+    expect(pageView('next', { ...snap, next: { title: 'Họp', detail: 'B204', at } }, at).rows).toEqual([['lúc 16:30 · B204', 'Họp']]);
     expect(inVi(0)).toBe('bây giờ');
     expect(inVi(125 * 60_000)).toBe('2 giờ 05 phút nữa');
+    expect([3000, 3600 * 31, 3600 * 24 * 5 + 99].map(uptimeVi)).toEqual(['50 phút', '31 giờ', '5 ngày']);
   });
 
   it('a sensor silent for 15 minutes shows no reading and no CO₂ warning', () => {
@@ -81,5 +84,18 @@ describe('mini screen knob', () => {
     const old = pageView('home', { ...snap, env }, now + 16 * 60_000);
     expect(old).toMatchObject({ big: '--', warn: false });
     expect(old.rows[1]).toEqual(['CO₂', '--']);
+  });
+
+  it('touch: a tap picks the command or answer under it, a side tap turns, nothing else sends', () => {
+    const actions = { ...initialNav(), page: PAGES.indexOf('actions') };
+    expect(tap(actions, { index: 2 }).send).toBe(ACTIONS[2]!.command);
+    expect(tap(initialNav(), { side: 1 }).state.page).toBe(1);
+    expect(tap(initialNav(), { side: -1 }).state.page).toBe(PAGES.length - 1);
+    expect(tap(initialNav(), { index: 0 })).toEqual({ state: initialNav(), send: null }); // no list on the home page
+    expect(tap({ ...actions, inList: true }, { side: 1 }).state).toEqual({ ...actions, inList: true });
+    const prompt = promptOf(scene({ scene: 'alert', data: { title: 'Tắt PC?', confirm: true } }))!;
+    const asked = { ...initialNav(), prompt };
+    expect(tap(asked, { index: 1 })).toEqual({ state: { ...asked, prompt: null, choice: 0 }, send: 'yes' });
+    expect(tap(asked, { side: 1 })).toEqual({ state: asked, send: null }); // a stray tap never answers
   });
 });
