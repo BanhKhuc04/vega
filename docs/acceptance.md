@@ -82,9 +82,9 @@ Cần mic USB có công tắc và loa. Trước đó, trên PC: tải model củ
 
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
-| [ ] | Cài Ollama cho Windows, nghe ở địa chỉ Tailscale (`OLLAMA_HOST=100.x.y.z:11434`), `ollama pull qwen3:4b-instruct-2507-q4_K_M` | — | 0019 |
+| [x] | Cài Ollama cho Windows (nghe `127.0.0.1`), cổng `infra/pc/ollama_gate.py` cho riêng Pi vào qua địa chỉ Tailscale, `ollama pull qwen3.5:4b` | — | 0019 |
 | [ ] | Chạy bench với model cục bộ (0019 mục 5) | ≥ 85% đúng tool; dưới mức đó thì PC chỉ làm việc `chat` | 0019 mục 5 |
-| [ ] | Đặt `LLM_OLLAMA_BASE_URL` trên Pi 4, hỏi một câu khi PC bật | Màn hình hiện chip LOCAL AI | 0019 |
+| [x] | Đặt `LLM_OLLAMA_BASE_URL` trên Pi 4, hỏi một câu khi PC bật | Màn hình hiện chip LOCAL AI | 0019 |
 
 ## 7. Hai mạch ESP32 (brief 0025)
 
