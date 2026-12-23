@@ -101,6 +101,8 @@ const APPS: [PcApp, string[]][] = [
   ['steam', ['steam']],
 ];
 const APP_PHRASES = new Map(APPS.flatMap(([app, names]) => names.map((n): [string, PcApp] => [n, app])));
+/** "Edge", "VS Code", "máy tính bỏ túi": the PC_APPS key pc-agent turns into the program's exe (review of 0041, B1); null for any other name. */
+export const pcAppKey = (name: string): PcApp | null => APP_PHRASES.get(fold(name).trim()) ?? null;
 const SITE_PHRASES = new Map(SITES.flatMap((s) => s.names.map((n): [string, string] => [n, s.url])));
 const OPEN = ['mo ung dung', 'mo trang web', 'khoi dong', 'mo trang', 'vao trang', 'truy cap', 'mo app', 'open', 'launch', 'start', 'chay', 'mo', 'vao', 'bat'];
 const OPEN_TAIL = ['tren may tinh', 'tren pc', 'on the computer', 'on my pc', 'on the pc', 'ung dung', 'trang web', 'app', 'web', 'len', 'ra'];

@@ -285,7 +285,8 @@ export const pcState = z.union([
 export type PcState = z.infer<typeof pcState>;
 /**
  * `vega/system/pc_close` (v24, not retained): close a running program by its name (as START_NAME), only after the owner
- * pressed Confirm, never from Telegram. Its answer on `vega/system/pc_close/result`, a fixed error word.
+ * pressed Confirm, never from Telegram. Its answer on `vega/system/pc_close/result`, a fixed error word. A program of
+ * PC_APPS goes as its key (`edge`, `vscode`): pc-agent turns it into the exe from its app table; any other name as said.
  */
 export const pcClose = z.object({ v, ts, id: resultId, app: z.string().regex(START_NAME) }).strict();
 export type PcClose = z.infer<typeof pcClose>;

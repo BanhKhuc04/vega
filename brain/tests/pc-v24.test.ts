@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { MqttClient } from 'mqtt';
 import { SYSTEM_PC_CLOSE, SYSTEM_PC_VOLUME } from '@vega/contract';
 import { makeAgent, script } from './harness';
-import { routeClose, routeLocal } from '../src/local';
+import { pcAppKey, routeClose, routeLocal } from '../src/local';
 import { HIDDEN } from '../src/privacy';
 import { mqttBus } from '../src/bus';
 import { parseScenes } from '../src/scenes';
@@ -117,10 +117,23 @@ describe('brief 0041 · space, close, volume', () => {
     expect(await h.agent.handle(owner('đóng Chrome'))).toMatchObject({ path: 'confirm', answer: 'Xác nhận: đóng Chrome trên máy tính? Trả lời "có" trong 30 giây.' });
     expect(h.closed).toEqual([]);
     expect(await h.agent.handle(owner('có'))).toMatchObject({ path: 'confirmed', answer: 'Đã đóng Chrome trên máy tính.' });
-    expect(h.closed).toEqual(['Chrome']);
+    expect(h.closed).toEqual(['chrome']); // a name of PC_APPS goes as its key (B1)
     h.pcw.close = () => ({ ok: false, error: 'not_running' });
     await h.agent.handle(owner('close Spotify'));
     expect((await h.agent.handle(owner('có'))).answer).toBe('Spotify không chạy trên máy tính.');
+  });
+
+  it('B1: a name of PC_APPS goes as its key ("Edge" → edge, "VS Code" → vscode, "máy tính bỏ túi" → calculator), any other as said', async () => {
+    const h = makeAgent({ env: { LLM_ROUTER: 'none' } });
+    const answers: string[] = [];
+    for (const t of ['đóng Edge', 'đóng VS Code', 'đóng Microsoft Word', 'đóng Obsidian']) {
+      await h.agent.handle(owner(t));
+      answers.push((await h.agent.handle(owner('có'))).answer);
+    }
+    expect(h.closed).toEqual(['edge', 'vscode', 'word', 'Obsidian']);
+    expect(pcAppKey('Máy tính bỏ túi')).toBe('calculator'); // by the AI or a routine: "đóng máy tính…" alone is the PC
+    expect(pcAppKey('chrome.exe')).toBeNull();
+    expect(answers[2]).toBe('Đã đóng Microsoft Word trên máy tính.'); // the answer keeps the owner's words
   });
 
   it('pc_close is never from Telegram, never a guest, and never a name under 3 letters, by the router or the AI', async () => {

@@ -15,7 +15,7 @@ import type { Locator } from './locate';
 import { RateLimiter, reply } from './guard';
 import { LlmUnavailable, Reachability, costUsd, chat as httpChat } from './llm';
 import type { ChatMessage, ChatOptions, ChatRequest, ChatResponse } from './llm';
-import { adminText, clockText, helpText, routeClose, routeLocal, routeStart } from './local';
+import { adminText, clockText, helpText, pcAppKey, routeClose, routeLocal, routeStart } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
@@ -1068,7 +1068,8 @@ export class Agent {
         // pc-agent may take a prefix of 3 or more as one program, as for `start`
         if ([...app].length < START_MIN) return { ok: false, text: L(run.lang, ...START_SHORT) };
         if (!run.confirmed) return hold(c);
-        const r = await this.pcAwait(this.closeWaits, PC_QUERY_MS, run.cmdId, (id) => this.deps.bus.pcClose(app, id));
+        // a name of PC_APPS goes as its key (pc-agent knows the exe), any other name as the owner said it
+        const r = await this.pcAwait(this.closeWaits, PC_QUERY_MS, run.cmdId, (id) => this.deps.bus.pcClose(pcAppKey(app) ?? app, id));
         if (!r) {
           this.log(`[pc] no answer to pc_close from pc-agent`);
           return { ok: true, text: L(run.lang, ...PC_NO_ANSWER) };
