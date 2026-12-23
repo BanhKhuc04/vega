@@ -16,6 +16,16 @@ export const SETTING: Record<string, { label: string; hint: string; unit?: strin
   TTS_VOICE_EN: { label: 'Giọng đọc tiếng Anh', hint: 'Tên giọng Azure, ví dụ en-US-AvaMultilingualNeural.' },
 };
 
+/** The Cài đặt page's sections, in order: a SETTING key missing here never shows on the page. */
+export const SETTING_GROUPS: [string, string[]][] = [
+  ['AI và chi phí', ['BUDGET_USD_DAY', 'TASK_MAX_USD']],
+  ['Lệnh và xác nhận', ['RATE_LIMIT_PER_MIN', 'CONFIRM_TTL_S']],
+  ['Hằng ngày', ['BRIEFING_AT', 'DOOR_ALARM']],
+  ['Máy tính', ['DISK_ALERT_PCT', 'PC_FOCUS', 'PC_JOURNAL']],
+  ['Tính cách', ['MOOD', 'MEMORY_SUGGEST']],
+  ['Giọng và ngôn ngữ', ['VEGA_LANG', 'TTS_VOICE_VI', 'TTS_VOICE_EN']],
+];
+
 /** Names of the optional modules (brief 0034 S6), shared by Module and Nhật ký. */
 export const MODULE: Record<string, { label: string; hint: string }> = {
   search: { label: 'Tìm web', hint: 'Tìm kiếm và nghiên cứu nhiều nguồn qua Tavily.' },
