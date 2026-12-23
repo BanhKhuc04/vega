@@ -1,10 +1,11 @@
-"""The VEGAS app on this PC: a "V" in the tray by the clock, and a window on the dashboard the Pi serves (index.html to
-talk, admin.html for settings). Settings are the Pi's own, so they stay in sync: nothing is stored here but the window's
-cookies and localStorage.
+"""The VEGAS app on this PC: the VEGAS orb in the tray by the clock, and a window on the dashboard the Pi serves
+(index.html to talk, admin.html for settings). Settings are the Pi's own, so they stay in sync: nothing is stored here
+but the window's cookies and localStorage.
 
     python pc-agent/desktop.py "VEGAS" https://vega.example.ts.net/index.html   # one window (the tray starts these)
 """
 
+import ctypes
 import os
 import subprocess
 import sys
@@ -12,8 +13,11 @@ import threading
 from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STORE = os.path.join(HERE, ".webview")  # WebView2's profile: on this drive, not in C:'s AppData
+STORE = os.path.join(HERE, ".webview")  # WebView2's profile and the icon file: on this drive, not in C:'s AppData
 CHAT, SETTINGS = "VEGAS", "VEGAS · Cài đặt"  # window titles, also how an open window is found again
+# the dashboard's own colours (dashboard/src/style.css): --bg, --ink, --accent and --hi (accent 55% with white)
+BG, INK, ACCENT, HI = (1, 2, 7), (221, 235, 255), (79, 195, 255), (158, 222, 255)
+ICON_SIZES = (16, 20, 24, 32, 40, 48, 64, 256)  # tray at 100..200 % scaling, title bar, taskbar, Alt+Tab
 windows = []  # the window processes started, closed on Quit
 
 
@@ -30,8 +34,6 @@ def dashboard_url(mqtt_url, page):
 def show(title, url):
     """Brings the window forward if it is open, otherwise starts it in its own process (a WebView2 crash or its memory
     stays out of the voice agent)."""
-    import ctypes
-
     user32 = ctypes.windll.user32
     hwnd = user32.FindWindowW(None, title)
     if hwnd:
@@ -42,16 +44,51 @@ def show(title, url):
     windows.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), title, url], creationflags=subprocess.CREATE_NO_WINDOW))
 
 
-def v_icon(size=64):
-    """A cyan "V" on a dark round tile, drawn here so no image file ships."""
+def orb(size):
+    """The VEGAS orb of the dashboard (orbcss.ts), drawn for one pixel size: its broken accent ring with three bright
+    beads, a light inner ring and a glowing core, on the scene's near-black disc so it reads on light and dark taskbars.
+    Small sizes keep only what survives at that size, with strokes at least ~1.3 px."""
+    import numpy as np
     from PIL import Image, ImageDraw
 
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    k = 8  # drawn 8x larger, then scaled down: smooth edges at 16 px
+    S, px = size * k, k
+    c = S / 2
+    r = np.hypot(*np.mgrid[0:S, 0:S] - (c - 0.5)) / c  # 0 at the centre, 1 at the edge
+    glow = np.clip(1 - r / 0.66, 0, 1) ** 1.2  # the core's halo, then the white-hot core itself
+    core = np.clip(1 - r / 0.27, 0, 1) ** 0.9
+    rgb = np.array(BG) + glow[..., None] * (np.array(ACCENT) - BG)
+    rgb += core[..., None] * (np.array((232, 246, 255)) - rgb)
+    alpha = np.clip((0.985 - r) * c / 1.5, 0, 1) * 255  # the disc, its rim anti-aliased
+    img = Image.fromarray(np.dstack([rgb, alpha]).clip(0, 255).astype(np.uint8), "RGBA")
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((0, 0, size - 1, size - 1), radius=size // 4, fill=(10, 20, 34, 255))
-    s = size / 64
-    d.polygon([(p[0] * s, p[1] * s) for p in ((12, 14), (23, 14), (32, 40), (41, 14), (52, 14), (37, 52), (27, 52))], fill=(0, 229, 255, 255))
-    return img
+
+    def ring(radius, width, colour, arcs=((0, 360),)):
+        box = (c - radius, c - radius, c + radius, c + radius)
+        for a0, a1 in arcs:
+            d.arc(box, -a1, -a0, fill=colour, width=max(1, round(width)))
+
+    w = max(size * 0.09, 1.4) * px
+    main = c * 0.8 - w / 2
+    ring(main, w, ACCENT, ((0, 110), (120, 230), (240, 350)) if size >= 20 else ((0, 360),))
+    if size >= 24:
+        ring(c * 0.52, max(size * 0.035, 1) * px, HI)
+        b = w * 0.5
+        for a in np.radians((110, 230, 350)):  # the beads at the arcs' ends, as on the dashboard
+            x, y = c + np.cos(a) * main, c - np.sin(a) * main
+            d.ellipse((x - b, y - b, x + b, y + b), fill=(232, 246, 255))
+    if size >= 40:
+        ring(c * 0.93, size * 0.02 * px, HI + (150,), ((-28, 28), (152, 208)))  # the swinging outer ticks
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def icon_file():
+    """Writes the orb as a .ico with one hand-drawn image per size (not one image scaled) and returns its path."""
+    os.makedirs(STORE, exist_ok=True)
+    path = os.path.join(STORE, "vegas.ico")
+    imgs = [orb(s) for s in ICON_SIZES]
+    imgs[-1].save(path, sizes=[(s, s) for s in ICON_SIZES], append_images=imgs[:-1])
+    return path
 
 
 def tray(mqtt_url, mic_on, toggle_mic, quit, log):
@@ -79,7 +116,7 @@ def tray(mqtt_url, mic_on, toggle_mic, quit, log):
 
     icon = pystray.Icon(
         "vega",
-        v_icon(),
+        orb(64),
         "VEGAS",
         pystray.Menu(
             Item("Mở VEGAS", lambda: show(CHAT, chat), default=True),  # default = a left click on the icon
@@ -89,17 +126,49 @@ def tray(mqtt_url, mic_on, toggle_mic, quit, log):
             Item("Thoát VEGAS trên máy này", stop),
         ),
     )
+    user32 = ctypes.windll.user32
+    user32.SetProcessDPIAware()  # real pixel sizes, so the tray gets the image drawn for its size, not a blurred 16 px
+    sm = user32.GetSystemMetrics(49)  # SM_CXSMICON: the tray's icon size at this scaling
+    # shortcut: sets pystray's private handle (pystray loads its ICO at the 32 px default size and lets Windows shrink it);
+    # if a pystray upgrade renames it, the icon is just scaled again
+    icon._icon_handle = user32.LoadImageW(None, icon_file(), 1, sm, sm, 0x10)  # IMAGE_ICON, LR_LOADFROMFILE
     threading.Thread(target=icon.run, daemon=True, name="tray").start()
     log("[agent] VEGAS is in the tray")
     return icon
 
 
+def placement(work, scale, size=(1280, 820), margin=12):
+    """Where the window opens: in the corner above the tray (bottom right of the work area, which leaves the taskbar
+    out), at most 72 % x 90 % of it. `work` is (left, top, right, bottom) in pixels; the result is in logical pixels."""
+    left, top, right, bottom = (v / scale for v in work)
+    w, h = min(size[0], int((right - left) * 0.72)), min(size[1], int((bottom - top) * 0.9))
+    return int(right - w - margin), int(bottom - h - margin), w, h
+
+
+def frame(title):
+    """Windows 11 frame in the dashboard's colours: a dark title bar of the page's own black, its text in the page's ink,
+    a faint accent border and round corners."""
+    hwnd = ctypes.windll.user32.FindWindowW(None, title)
+    ref = lambda rgb: rgb[0] | rgb[1] << 8 | rgb[2] << 16  # noqa: E731 (COLORREF is 0x00BBGGRR)
+    # 20 dark mode, 33 round corners, 34 border, 35 caption, 36 caption text (Windows 11; older builds ignore them)
+    for attr, value in ((20, 1), (33, 2), (34, ref((30, 74, 102))), (35, ref(BG)), (36, ref(INK))):
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(ctypes.c_int(value)), 4)
+
+
 def window(title, url):
     import webview
 
-    webview.create_window(title, url, width=1280, height=800, min_size=(420, 560))
-    # not private: the dashboard's choices (quality, voice) and the camera/mic permission are kept between windows
-    webview.start(private_mode=False, storage_path=STORE)
+    user32 = ctypes.windll.user32
+    user32.SetProcessDPIAware()
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("vega.desktop")  # its own taskbar button, not Python's
+    work = (ctypes.c_long * 4)()
+    user32.SystemParametersInfoW(0x30, 0, work, 0)  # SPI_GETWORKAREA
+    x, y, w, h = placement(tuple(work), user32.GetDpiForSystem() / 96)
+    # the page's black from the first frame: no white flash while WebView2 starts
+    win = webview.create_window(title, url, x=x, y=y, width=w, height=h, min_size=(420, 560), background_color="#010207")
+    win.events.before_show += lambda *_: frame(title)
+    # not private: the dashboard's choices (quality, voice) and the mic permission are kept between windows
+    webview.start(private_mode=False, storage_path=STORE, icon=icon_file())
 
 
 if __name__ == "__main__":

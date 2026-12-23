@@ -3,8 +3,9 @@
     python pc-agent/main.py                 # listen to the microphone (settings: pc-agent/.env)
     python pc-agent/main.py --wav file.wav  # feed a 16 kHz mono WAV instead of the mic, stop after one answer (tests)
 
-Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again. The "V" in the tray opens VEGAS in a window (desktop.py). Offline speech to text, the owner's voice check and sound
-events (brief 0023) switch on by themselves when their models are in models/ (README).
+Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again. The VEGAS orb in the tray opens VEGAS in a window
+(desktop.py); a blue light waves round the screen while you talk (glow.py). Offline speech to text, the owner's voice
+check and sound events (brief 0023) switch on by themselves when their models are in models/ (README).
 """
 
 import argparse
@@ -27,6 +28,7 @@ import numpy as np
 import control
 import desktop
 import ear
+import glow
 import opener
 import power
 import query
@@ -349,9 +351,10 @@ def toggle_mic(muted):
         log("[agent] microphone OFF (closed)")
 
 
-def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None):
+def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None, edge=None):
     """Opens the mic and feeds the agent (and the sound listener while the brain wants it). Closed for real while muted
-    (sound events stop too); reopened every 5 s while missing. `icon`: the tray icon, whose Micro tick follows the hotkey."""
+    (sound events stop too); reopened every 5 s while missing. `icon`: the tray icon, whose Micro tick follows the hotkey;
+    `edge`: the edge glow, which follows the voice's level."""
     import sounddevice as sd
 
     muted = muted or threading.Event()
@@ -379,6 +382,8 @@ def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None):
                     except queue.Empty:
                         raise sd.PortAudioError("no audio for 2 s") from None
                     agent.feed(frame)
+                    if edge:
+                        edge.hear(frame)
                     if listener and bus.events:
                         listener.feed(frame)
                     elif listener and listener.n:
@@ -448,6 +453,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
     listener = ear.EventListener(tag, ear.Events(), bus.sound, log) if tag else None
     bus.can_hear = listener is not None
     beep, play_wav = (lambda _k: None, None) if args.wav else player()
+    edge = None if args.wav or sys.platform != "win32" else glow.EdgeGlow(log)  # the blue light round the screen
     agent = Agent(
         cfg,
         wake=wake,
@@ -458,7 +464,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
         who=who,
         speak=make_speak(cfg, play_wav, None if args.wav else local_voice(cfg)),
         beep=beep,
-        state=lambda s: bus.publish_core(s),
+        state=lambda s: (bus.publish_core(s), edge and edge.state(s)),
         log=log,
         run=(lambda fn: fn()) if args.wav else None,
     )
@@ -473,7 +479,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
         sys.exit(0 if agent.answered else 1)
     muted = threading.Event()
     icon = desktop.tray(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus), log)
-    mic_loop(agent, bus, cfg, listener, muted, icon)
+    mic_loop(agent, bus, cfg, listener, muted, icon, edge)
 
 
 def quit_agent(bus):

@@ -13,11 +13,16 @@ Chương trình Python nhỏ, luôn nghe mic của PC nhưng **chỉ trên máy*
 `Ctrl+Alt+M` đóng mic thật sự (màn hình hiện **MIC OFF**), bấm lần nữa để mở. Rút mic thì màn hình hiện **NO MIC**, agent thử mở
 lại mỗi 5 giây.
 
-**Ứng dụng VEGAS trên PC:** khi agent chạy, chữ **V** nằm ở khay hệ thống (góc phải thanh taskbar; Windows có thể giấu nó sau mũi tên ^,
-kéo ra ngoài để luôn thấy). Bấm vào V mở cửa sổ VEGAS (trang chat của Pi, không cần trình duyệt); chuột phải có **Cài đặt** (trang quản
-trị), **Micro** (như `Ctrl+Alt+M`) và **Thoát**. Cửa sổ là chính trang Pi phục vụ, nên cài đặt đổi ở đây là đổi trên Pi: không có bản cài
-đặt thứ hai. Địa chỉ lấy từ `MQTT_URL` (`wss://<pi>/mqtt` → `https://<pi>/`); với `mqtt://` (chạy cục bộ) thì không có V. Cửa sổ dùng
-WebView2 có sẵn trong Windows 11; cookie và lựa chọn của trang nằm trong `pc-agent\.webview`.
+**Ứng dụng VEGAS trên PC:** khi agent chạy, quả cầu VEGAS nằm ở khay hệ thống (góc phải thanh taskbar; Windows 11 thường giấu icon mới
+sau mũi tên ^, kéo nó ra ngoài để luôn thấy). Bấm vào quả cầu mở cửa sổ VEGAS ở góc trên khay: trang chat của Pi, viền tối, không cần
+trình duyệt. Chuột phải có **Cài đặt** (trang quản trị), **Micro** (như `Ctrl+Alt+M`) và **Thoát**. Cửa sổ là chính trang Pi phục vụ, nên
+cài đặt đổi ở đây là đổi trên Pi: không có bản cài đặt thứ hai. Địa chỉ lấy từ `MQTT_URL` (`wss://<pi>/mqtt` → `https://<pi>/`); với
+`mqtt://` (chạy cục bộ) thì không có icon. Cửa sổ dùng WebView2 có sẵn trong Windows 11; cookie và lựa chọn của trang nằm trong
+`pc-agent\.webview`.
+
+**Viền sáng:** khi bạn nói với VEGAS (sau "Hey Vegas") và khi VEGAS đọc câu trả lời, một viền xanh lượn sóng sáng lên quanh màn hình đang
+dùng, phồng theo giọng nói, rồi mờ dần khi xong. Viền không nhận chuột, không lấy focus. Xem thử: `pc-agent\.venv\Scripts\python
+pc-agent\glow.py` (8 giây).
 
 **Khoá, ngủ, tắt PC (M14, brief 0020):** "khoá máy tính", "tắt máy tính"… hiện thẻ Confirm trên màn; bấm Confirm (hoặc nói "có") thì bộ
 não gửi lệnh lên `vega/system/pc_power` và agent chạy nó (`power.py`). Agent bỏ lệnh retained, lệnh cũ hơn 30 giây, và chỉ chạy trên
