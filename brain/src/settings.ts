@@ -40,6 +40,7 @@ export const SETTINGS: Def[] = [
   number('DISK_ALERT_PCT', 50, 99, 1, (c) => c.diskAlertPct, (c, v) => (c.diskAlertPct = v)),
   { key: 'BRIEFING_AT', kind: { type: 'time' }, live: true, get: (c) => c.briefingAt, set: (c, v) => (c.briefingAt = v as string) },
   { key: 'MOOD', kind: { type: 'bool' }, live: true, get: (c) => c.mood, set: (c, v) => (c.mood = v as boolean) },
+  { key: 'PC_FOCUS', kind: { type: 'bool' }, live: true, get: (c) => c.pcFocus, set: (c, v) => (c.pcFocus = v as boolean) },
   { key: 'MEMORY_SUGGEST', kind: { type: 'bool' }, live: true, get: (c) => c.memorySuggest, set: (c, v) => (c.memorySuggest = v as boolean) },
   { key: 'DOOR_ALARM', kind: { type: 'enum', options: ['log', 'on'] }, live: true, get: (c) => c.doorAlarm, set: (c, v) => (c.doorAlarm = v as Config['doorAlarm']) },
   voice('TTS_VOICE_VI', 'vi'),

@@ -38,7 +38,7 @@ import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
 import { clip, fold, wrapExternal } from './text';
-import { pcCloseResult, pcOpenResult, pcQueryResult, pcState, pcVolumeResult, youtubeId } from '@vega/contract';
+import { START_NAME, pcCloseResult, pcOpenResult, pcQueryResult, pcState, pcVolumeResult, youtubeId } from '@vega/contract';
 import type { MediaKey, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenResult, PcQueryResult, PcVolumeError, PcVolumeResult, SourceRef } from '@vega/contract';
 import type { ZodType } from 'zod';
 import { PC_SILENT, pcQueryText, pcQueryWhy, screenMessages, screenPlain } from './pc';
@@ -348,7 +348,9 @@ export class Agent {
     this.pcWatch = new PcWatch({
       publish: (s) => deps.bus.pcSummary(s),
       state: () => this.pcInfo,
-      focusing: () => deps.assistant?.focusing ?? false,
+      focusing: () => deps.config.pcFocus || (deps.assistant?.focusing ?? false),
+      distractions: () => ({ words: (deps.pc ?? DEFAULT_PC).distractions, minutes: (deps.pc ?? DEFAULT_PC).distractionMin }),
+      nudge: (word, app, minutes) => this.focusNudge(word, app, minutes),
       ask: (what) => (this.pcInfo?.online ? this.pcAwait(this.queryWaits, what === 'space' ? PC_SPACE_MS : PC_QUERY_MS, 'watch', (id) => deps.bus.pcQuery(what, id)) : Promise.resolve(null)),
       notify: (title, text, speech) => deps.assistant?.notify({ scene: 'alert', ttl: 300, level: 'medium', status: 'PC disk', data: { title: clip(title, 60), ref: 'vega · pc', error: clip(text, 300) } }, clip(title, 80), clip(speech, 300)),
       config: deps.config,
@@ -390,6 +392,37 @@ export class Agent {
     // off while the brain was not listening: when is not known
     this.pcInfo = s.online ? { online: true, agent: s.agent, contract: s.contract, host: s.host, at: Date.parse(s.ts) } : { ...before, online: false, at: retained ? (before && !before.online ? before.at : null) : this.now() };
     this.pcWatch.refresh();
+  }
+
+  /**
+   * Brief 0043 item 2: a distraction in front for a while, during Focus. Said on every screen (even during Focus, never to
+   * the phone) and read by Piper only (`privateSaid`); the card on screen names neither the site nor the app (a scene is
+   * retained), and closing waits for the owner's "yes" as any pc_close.
+   */
+  private focusNudge(word: string, app: string, minutes: number): void {
+    const { config, bus } = this.deps;
+    const lang = config.lang;
+    const site = word.charAt(0).toUpperCase() + word.slice(1);
+    const canClose = START_NAME.test(app) && [...app].length >= START_MIN;
+    const ttl = Math.max(config.confirmTtlS, 120); // the owner is watching something: more time than a card they asked for
+    const speech = canClose
+      ? L(lang, `Bạn đang ở ${site} hơn ${minutes} phút rồi. Đóng ${app} không? Nói "có" để đóng.`, `You have been on ${site} for over ${minutes} minutes. Close ${app}? Say "yes" to close it.`)
+      : L(lang, `Bạn đang ở ${site} hơn ${minutes} phút rồi. Quay lại việc nhé.`, `You have been on ${site} for over ${minutes} minutes. Back to work?`);
+    this.privateSaid = [...this.privateSaid, { text: speech.slice(0, TTS_MAX_CHARS).trim(), until: this.now() + PRIVATE_TTS_MS }].slice(-20);
+    if (canClose) this.pending.set(false, { calls: [{ name: 'pc_close', args: { app } }], expires: this.now() + ttl * 1000 });
+    bus.announce(speech);
+    bus.scene({
+      scene: 'alert',
+      ttl,
+      status: 'Focus',
+      data: {
+        title: 'focus',
+        ...(canClose && { confirm: true }),
+        ref: 'vega · focus',
+        error: L(lang, `Một trang gây xao nhãng đã ở trước hơn ${minutes} phút.${canClose ? ' Đóng nó trên máy tính?' : ''}`, `A distraction has been in front for over ${minutes} minutes.${canClose ? ' Close it on the PC?' : ''}`),
+        ...(canClose && { note: `Press Confirm or say "yes" within ${ttl} s. Anything else cancels.` }),
+      },
+    });
   }
 
   /** For the admin page: what pc-agent last said about itself, or null. */

@@ -37,6 +37,8 @@ export interface Config {
   pcScreenCloud: boolean;
   /** Brief 0043: a fixed drive of the PC used past this % is said once a day (DISK_ALERT_PCT, 90). */
   diskAlertPct: number;
+  /** Brief 0043: Focus's eye on the PC always on, not only while a timed Focus runs (PC_FOCUS=1, the admin page); off by default. */
+  pcFocus: boolean;
   /** Brief 0041: the git commit setup.sh started the brain from (VEGA_COMMIT), for the admin page; null when not known. */
   commit: string | null;
   /** M26: the simulated mood; MOOD=off turns it off. */
@@ -363,6 +365,7 @@ export function loadConfig(env: Env = process.env): Config {
     memorySuggest: env.MEMORY_SUGGEST !== '0',
     pcScreenCloud: env.PC_SCREEN_CLOUD === '1',
     diskAlertPct: Math.min(99, num(env.DISK_ALERT_PCT, 90, 50)),
+    pcFocus: env.PC_FOCUS === '1',
     commit: /^[0-9a-f]{7,40}$/.test(env.VEGA_COMMIT?.trim() ?? '') ? env.VEGA_COMMIT!.trim() : null,
     mood: env.MOOD !== 'off' && env.MOOD !== '0',
     confirmTtlS: num(env.CONFIRM_TTL_S, 30, 5),
