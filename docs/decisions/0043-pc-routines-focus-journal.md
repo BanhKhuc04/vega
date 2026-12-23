@@ -40,6 +40,7 @@ nhắc nhẹ khi sa vào YouTube lúc đang tập trung, và biết hôm nay đ�
 - "Đóng" lúc tập trung đóng cả chương trình (cả trình duyệt), không riêng tab YouTube: `pc_close` đóng theo tên chương trình.
 - Mốc "đã báo ổ đầy hôm nay" và đợt xao nhãng chỉ nằm trong RAM: khởi động lại bộ não có thể báo ổ đầy thêm một lần trong ngày.
 - Mẫu cửa sổ 60 giây: nhật ký tính theo phút, một app ở trước dưới một phút có thể không được tính.
+- Lần gọi đầu khi Ollama chưa nạp model có thể quá 30 s: lượt đó lên cloud, PC coi như tắt 60 s rồi thử lại.
 - Trang quản trị hiện "contract v24 (Pi v25)" màu vàng cho pc-agent v24, dù v25 không đổi gì phía PC.
 
 ## 5. Chia việc giữa các AI (luật của chủ)
@@ -53,6 +54,9 @@ khác (trò chuyện, nhà, máy tính, trí nhớ, lịch, nhật ký) ưu tiê
 | S2 | PC sẵn sàng (`pc_state` không nói tắt + `/v1/models` trả lời, nhớ 60 s): model PC chọn tool và viết mọi câu không công khai; cloud không được hỏi. Câu công khai cho cloud, không kèm mục nhớ hay lịch sử hội thoại. Trước đây cloud luôn chọn tool và PC chỉ viết câu trả lời |
 | S3 | PC tắt (`pc_state` `online: false`): không thử Ollama, không chậm. Chưa từng có `pc_state` (pc-agent cũ hơn v24): thử `/v1/models` như M15. Câu thường ngày lên cloud như trước M15: câu lệnh, lịch sử ngắn, kết quả tool, mục nhớ thường. **Không bao giờ** lên cloud: mục nhớ riêng tư, dữ liệu `pcPrivate` (PC tắt thì không có, "Máy tính đang tắt…"), nhật ký (câu tự dựng), tóm tắt màn hình (trừ khi chủ bật `PC_SCREEN_CLOUD`) |
 | S4 | Model PC lỗi giữa chừng: lượt đó chạy lại trên cloud, PC coi như tắt tới lần thử sau (như M15). Hết ngân sách hay mất internet: PC làm cả việc công khai |
+
+| S5 | **Thời gian chờ:** một lần gọi model PC chờ tối đa **30 s** (`LLM_LOCAL_TIMEOUT_MS`, mặc định 30000), cloud vẫn 20 s (`LLM_TIMEOUT_MS`). Đo trên PC của chủ (Ollama 0.40.25, `qwen3.5:4b`, nửa CPU nửa RTX 3050 4 GB): một câu tiếng Việt ngắn ~10 s khi model đã nạp; một câu cần tool là hai lần gọi (chọn tool, viết câu). Thử qua bộ não trên PC (2026-12-23, `reasoning_effort: none`, model đã nạp): "với cái nóng thế này mình có nên mặc áo khoác không" 5,3 s (đúng `get_sensor`, hai lần gọi), một câu chuyện cười 4,5 s, "thủ đô của Úc là gì" đi cloud; lần gọi đầu khi model chưa nạp tới ~38 s. Quá 30 s: lượt đó chạy lại trên cloud và PC coi như tắt tới lần thử sau (60 s). Màn hình nói "chưa có câu trả lời" sau 30 s nhưng câu trả lời vẫn hiện khi tới |
+| S6 | `LLM_OLLAMA_REASONING_EFFORT=none` gửi `reasoning_effort: "none"` để qwen3.5 không suy nghĩ trước (nhanh hơn nhiều); giá trị khác `none low medium high` thì bỏ provider kèm cảnh báo; không đặt thì không gửi |
 
 Kiểm thử bằng Ollama giả (`brain/tests/fakeollama.ts`), không cài gì lên PC. Bảng "dữ liệu nào đi đâu": `docs/security.md` §10d.
 

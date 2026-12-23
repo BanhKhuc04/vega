@@ -768,7 +768,7 @@ export class Agent {
         store.logMemorySent(this.now(), cmd.id, provider.name, memo.map((r) => r.id));
       }
       try {
-        res = await this.chat(provider, { messages, tools: tools() }, { timeoutMs: config.llmTimeoutMs });
+        res = await this.chat(provider, { messages, tools: tools() }, { timeoutMs: local ? config.localAiTimeoutMs : config.llmTimeoutMs });
       } catch (e) {
         const offline = e instanceof LlmUnavailable && e.kind === 'offline';
         this.log(`[brain] LLM ${offline ? 'offline' : 'error'}: ${(e as Error).message}`);
@@ -1152,7 +1152,7 @@ export class Agent {
     if (!name) return plain;
     const provider = config.providers[name]!;
     try {
-      const res = await this.chat(provider, { messages: screenMessages(s, run.lang) }, { timeoutMs: config.llmTimeoutMs });
+      const res = await this.chat(provider, { messages: screenMessages(s, run.lang) }, { timeoutMs: local ? config.localAiTimeoutMs : config.llmTimeoutMs });
       store.logUsage({ ts: this.now(), commandId: run.cmdId, task: 'chat', provider: provider.name, model: provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(provider, res.usage) });
       this.publishUsage();
       run.localAi = local;

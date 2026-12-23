@@ -119,7 +119,7 @@ export async function chat(p: Provider, req: ChatRequest, opts: ChatOptions = {}
       body: JSON.stringify(
         responses
           ? responsesBody(p, req)
-          : { model: p.model, messages: req.messages, temperature: 0, max_tokens: p.maxOut ?? 512, ...(req.tools?.length && { tools: req.tools, tool_choice: 'auto' }) },
+          : { model: p.model, messages: req.messages, temperature: 0, max_tokens: p.maxOut ?? 512, ...(p.reasoning && { reasoning_effort: p.reasoning }), ...(req.tools?.length && { tools: req.tools, tool_choice: 'auto' }) },
       ),
       signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
     });

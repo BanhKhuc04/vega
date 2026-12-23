@@ -155,6 +155,31 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(r.who).toEqual(['mock', 'mock']);
   });
 
+  it('a call to the PC model may take 30 s (LLM_LOCAL_TIMEOUT_MS); past it, that turn again on the cloud', async () => {
+    const p = await thePc();
+    const waited: [string, number | undefined][] = [];
+    const fn: ChatFn = (prov, req, o) => {
+      waited.push([prov.name, o?.timeoutMs]);
+      return prov.name === 'ollama' ? Promise.reject(new LlmUnavailable('offline', 'ollama: timeout')) : chat(prov, req, o);
+    };
+    const t = makeAgent({ env: p.env, chat: fn, temp: 27.2 });
+    expect(t.config.localAiTimeoutMs).toBe(30_000);
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C' });
+    expect(waited).toEqual([['ollama', 30_000], ['mock', 20_000], ['mock', 20_000]]);
+    expect(t.results[0]).not.toHaveProperty('localAi');
+  });
+
+  it('LLM_<NAME>_REASONING_EFFORT: sent as reasoning_effort (none turns qwen3.5 thinking off); anything else drops the provider', async () => {
+    const p = await thePc();
+    const c = makeAgent({ env: { ...p.env, LLM_OLLAMA_REASONING_EFFORT: 'none' } }).config;
+    expect(c.providers.ollama).toMatchObject({ reasoning: 'none' });
+    let body: Record<string, unknown> = {};
+    await chat(c.providers.ollama!, { messages: [{ role: 'user', content: 'chào' }] }, { fetchImpl: (async (_u: string, init: { body: string }) => ((body = JSON.parse(init.body) as Record<string, unknown>), new Response(JSON.stringify({ choices: [{ message: { content: 'chào' } }] })))) as unknown as typeof fetch });
+    expect(body.reasoning_effort).toBe('none');
+    expect(makeAgent({ env: { ...p.env, LLM_OLLAMA_REASONING_EFFORT: 'max' } }).config.providers.ollama).toBeUndefined();
+    expect(makeAgent({ env: p.env }).config.providers.ollama).not.toHaveProperty('reasoning');
+  });
+
   it('the PC is probed at most once a minute', async () => {
     const p = await thePc();
     let now = Date.now();
