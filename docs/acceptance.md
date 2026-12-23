@@ -219,6 +219,14 @@ Cần một thẻ nhớ hay SSD trống. Thẻ cũ cất đi, không xoá: hỏn
 | [ ] | Làm đủ 5 bước "Dựng lại từ đầu" trong `docs/pi-setup.md` lên thẻ mới (đổi tên máy cũ thành `vega-old` trong Tailscale trước) | Dưới 1 giờ; `/status` chạy, Nhắc và Trí nhớ còn mục cũ, "lịch hôm nay" không cần đăng nhập Google lại. Ghi thời gian thật vào bảng của `pi-setup.md` | 0037 A5, 0013 |
 | [ ] | Cắm lại thẻ cũ (hoặc giữ thẻ mới nếu mọi thứ chạy), dọn máy thừa trong Tailscale | Chỉ còn một máy tên `vega` | 0037 A5 |
 
+## 9c. Màn mini: trang Máy tính (brief 0044)
+
+Cần Pi 4 đã có `vega/system/pc_summary` và dòng ACL của `user ui` (0044 mục 3), cùng pc-agent chạy trên PC.
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | Xoay tới trang Máy tính khi PC bật; tắt pc-agent; bật lại | Dải trên ghi tên máy và "Đang bật", ô ổ đĩa đúng số GB trống (cam nếu ổ dùng trên 90 %); tắt pc-agent: "Đã tắt", ba nút mờ, chạm nút chỉ hiện "Máy tính đang tắt"; bật lại: nút sáng. Chạm **Tắt tiếng** / **Bật tiếng**: loa PC tắt / bật lại. Chạm **Khoá máy**: hộp hỏi Huỷ / Đồng ý, Huỷ không khoá, Đồng ý thì khoá màn PC | 0044 |
+
 ## 10. Sau khi xong
 
 - Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.

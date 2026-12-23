@@ -88,7 +88,8 @@ export function tap(s: NavState, t: Tap, actions: readonly Action[] = ACTIONS): 
 export function promptOf(scene: SceneMessage): Prompt | null {
   if (scene.scene !== 'alert' || !scene.data) return null;
   const d = scene.data;
-  const title = d.title ?? d.note ?? 'Xác nhận';
+  // a Confirm card's title is a label ("confirm action"); the question itself is in error
+  const title = (d.confirm ? d.error : undefined) ?? d.title ?? d.note ?? 'Xác nhận';
   if (d.confirm) return { title, choices: [{ label: 'Huỷ', command: 'no' }, { label: 'Đồng ý', command: 'yes' }] };
   if (d.snooze) return { title, choices: [{ label: 'Đã xem', command: null }, { label: 'Báo lại 10 phút', command: 'snooze' }] };
   return null;

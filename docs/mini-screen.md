@@ -8,8 +8,8 @@ yên), lên hình vài giây sau khi khởi động, không có con trỏ chuộ
 
 | Thao tác | Tác dụng |
 |---|---|
-| Xoay | Chuyển trang: Phòng → Pi 4 → Việc tiếp theo → Lệnh nhanh. Trong danh sách hoặc hộp hỏi: chọn mục |
-| Nhấn | Mở Lệnh nhanh, gửi lệnh đang chọn, trả lời hộp hỏi |
+| Xoay | Chuyển trang: Phòng → Pi 4 → Việc tiếp theo → Máy tính → Lệnh nhanh. Trong danh sách hoặc hộp hỏi: chọn mục |
+| Nhấn | Mở Lệnh nhanh hay các nút Máy tính, gửi lệnh đang chọn, trả lời hộp hỏi |
 | Giữ 0.6 giây | Quay lại (thoát danh sách, đóng hộp hỏi, về trang Phòng) |
 
 | Cảm ứng | Tác dụng |
@@ -17,6 +17,7 @@ yên), lên hình vài giây sau khi khởi động, không có con trỏ chuộ
 | Vuốt trái / phải | Như xoay: sang trang sau / trang trước, hoặc chọn mục trong danh sách |
 | Chạm nửa trái / nửa phải màn | Trang trước / trang sau |
 | Chạm một lệnh ở trang Lệnh nhanh | Gửi lệnh đó ngay |
+| Chạm một nút ở trang Máy tính | Gửi lệnh đó; **Khoá máy** chờ thêm một chạm **Đồng ý** trong hộp hỏi của brain |
 | Chạm **Huỷ** / **Đồng ý** trong hộp hỏi | Trả lời. Chạm chỗ khác trong hộp hỏi không làm gì |
 | Giữ 0.6 giây rồi nhả | Quay lại, như giữ núm |
 
@@ -30,9 +31,15 @@ thành dòng thông báo ở đầu màn.
 
 Giao diện giống trang `/mini` của dashboard (`dashboard/mini.html`, nền xanh trắng), và trang đó vẫn còn để xem thử trên PC:
 mở `http://localhost:5173/mini.html` (`npm run dev` hoặc `npm run vega`), dùng phím mũi tên, Enter, Esc thay cho núm, chuột
-thay cho cảm ứng. Hai bản viết riêng (TypeScript và Python): sửa trang nào thì sửa cả bên kia. Xem trước ảnh của
-chương trình mà không cần màn: `python3 infra/pi/mini-screen/vega_mini.py --png anh.png 0` (0–3 là bốn trang; `prompt`,
-`scene`, `toast` là hộp hỏi, cảnh và thông báo).
+thay cho cảm ứng. Hai bản viết riêng (TypeScript và Python): sửa trang nào thì sửa cả bên kia. Riêng trang Máy tính chỉ có
+trên màn thật (brief 0044): dashboard chưa đọc `vega/system/pc_summary`. Xem trước ảnh của chương trình mà không cần màn:
+`python3 infra/pi/mini-screen/vega_mini.py --png anh.png 0` (0–4 là năm trang, `pc-off` là trang Máy tính lúc máy tắt;
+`prompt`, `scene`, `toast` là hộp hỏi, cảnh và thông báo).
+
+Trang **Máy tính** đọc `vega/system/pc_summary` (retained, brain gửi): tên máy, máy đang bật hay đã tắt, ổ còn trống bao
+nhiêu GB (chữ cam và nhãn "Ổ sắp đầy" khi ổ dùng trên 90 %), chế độ tập trung. Chưa có topic đó thì hiện "—". Ba nút
+**Khoá máy**, **Tắt tiếng**, **Bật tiếng** gửi câu "khoá máy tính", "tắt tiếng máy tính", "bật tiếng máy tính" như Lệnh nhanh;
+máy tắt hay chưa biết thì nút mờ và chạm vào chỉ hiện lý do.
 
 ## Nối dây (số chân BCM, chân vật lý trong ngoặc)
 
