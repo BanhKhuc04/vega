@@ -21,7 +21,8 @@ chỉnh là hằng số ở đầu `main.cpp`.
 1. Cài [PlatformIO](https://platformio.org/install/cli) (`pip install platformio`, hoặc extension PlatformIO cho VS Code).
    Lần build đầu tải bộ công cụ ESP32 (vài trăm MB).
 2. `cp firmware/include/secrets.example.h firmware/include/secrets.h` rồi điền Wi-Fi (2.4 GHz), `MQTT_HOST "vega.local"` (tên
-   mDNS của Pi 4, không cần IP cố định; xem mục dưới), `PORTAL_PASS_PLANT`, `PORTAL_PASS_DOOR`, `PORTAL_PASS_AC` cho trang cài
+   mDNS của Pi 4, không cần IP cố định; xem mục dưới) cho plant và ac, `MQTT_HOST_DOOR` là **IP trần** của Pi cho khoá cửa,
+   `PORTAL_PASS_PLANT`, `PORTAL_PASS_DOOR`, `PORTAL_PASS_AC` cho trang cài
    Wi-Fi, và mật khẩu MQTT của từng mạch: `MQTT_PLANT_PASS`, `MQTT_DOOR_PASS`, `MQTT_AC_PASS` trong
    `infra/pi/.env`. Mỗi mạch đăng nhập bằng user riêng mang tên id của nó (`plant`, `door`, `ac`), chỉ ghi được topic của
    chính nó. File này không bao giờ vào git.
@@ -43,8 +44,15 @@ Mạch không cần biết IP của Pi nữa. `MQTT_HOST "vega.local"`: mỗi l�
 `[net] vega.local is 192.168.0.243`. Không tìm thấy thì mạch dùng địa chỉ lần trước, rồi thử lại. Ghi IP trần vào `MQTT_HOST`
 vẫn chạy như cũ. Pi đặt tên khác `vega` (`hostname` trên Pi) thì dùng `<tên>.local`.
 
+**Riêng mạch khoá cửa chỉ dùng IP trần** (`MQTT_HOST_DOOR`, brief 0042 E1), cho tới khi MQTT có TLS. Trên Wi-Fi dùng chung (phòng
+trọ), máy nào cũng trả lời mDNS cho `vega.local` được: mạch khoá sẽ gửi mật khẩu MQTT cho broker giả và làm theo lệnh mở cửa của
+nó. Ghi tên vào `MQTT_HOST_DOOR` thì build dừng; trang cài Wi-Fi của mạch khoá cũng chỉ nhận IP. Pi đổi IP thì mạch khoá mất kết
+nối (cửa vẫn mở bằng vân tay và nút exit): đặt DHCP reservation nếu router cho, không thì vào trang cài Wi-Fi của mạch khoá (tắt
+router hơn 60 giây, hoặc mang mạch ra chỗ không có Wi-Fi nhà) để nhập IP mới, hoặc nạp lại.
+
 **Chuyển sang mạng mới (ví dụ phòng trọ), một lần qua USB** cho mỗi mạch đang chạy bản trước 0042:
-1. Trong `include/secrets.h`: `WIFI_SSID`, `WIFI_PASS` của mạng mới, `MQTT_HOST "vega.local"`, và một `PORTAL_PASS_<MẠCH>`
+1. Trong `include/secrets.h`: `WIFI_SSID`, `WIFI_PASS` của mạng mới, `MQTT_HOST "vega.local"`, `MQTT_HOST_DOOR` là IP hiện
+   tại của Pi (`hostname -I` trên Pi), và một `PORTAL_PASS_<MẠCH>`
    riêng cho từng mạch (12 tới 63 ký tự, `openssl rand -hex 8`). Để `""` thì mạch không có trang cài Wi-Fi.
    `secrets.h` cũ thiếu ba dòng `PORTAL_PASS_*` thì build báo lỗi, tới khi thêm vào.
 2. Trên Pi: `cd ~/vega && git pull && sudo infra/pi/setup.sh` (bật `avahi-daemon`). Từ PC, `ping vega.local` phải trả lời.
@@ -53,7 +61,7 @@ vẫn chạy như cũ. Pi đặt tên khác `vega` (`hostname` trên Pi) thì d�
 
 **Trang cài Wi-Fi (khi mạng đổi mà không muốn cắm USB):** mạch không vào được Wi-Fi trong 60 giây thì tự mở điểm phát
 `VEGAS-plant` (hoặc `VEGAS-door`, `VEGAS-ac`), mật khẩu là `PORTAL_PASS_<MẠCH>`. Dùng điện thoại vào điểm phát đó, mở
-`http://192.168.4.1`, nhập tên Wi-Fi, mật khẩu Wi-Fi và MQTT host (thường là `vega.local`), bấm **Lưu**. Mạch lưu vào NVS rồi
+`http://192.168.4.1`, nhập tên Wi-Fi, mật khẩu Wi-Fi và MQTT host (thường là `vega.local`; mạch khoá cửa: IP của Pi), bấm **Lưu**. Mạch lưu vào NVS rồi
 khởi động lại (không khởi động lại giữa lúc đang tưới hay cửa đang mở). Từ đó mạch dùng giá trị trong NVS trước, rồi mới tới
 `secrets.h`. Nạp lại firmware không xoá NVS. Muốn quay về giá trị trong `secrets.h` thì xoá cả flash (`pio run -e plant -t erase`,
 mất luôn giao thức remote đã học của mạch `ir`) rồi nạp lại.

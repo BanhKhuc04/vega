@@ -20,6 +20,10 @@ static_assert(sizeof(OTA_PASS_DOOR) == 1 || sizeof(OTA_PASS_DOOR) > 16, "OTA_PAS
 #ifndef PORTAL_PASS_DOOR
 #error "secrets.h is from before the Wi-Fi setup page: add PORTAL_PASS_DOOR, \"\" for none (firmware/include/secrets.example.h)"
 #endif
+#ifndef MQTT_HOST_DOOR
+#error "the door lock needs its own MQTT_HOST_DOOR, the Pi's bare IP (brief 0042 E1; firmware/include/secrets.example.h)"
+#endif
+static_assert(vega::ipv4Shape(MQTT_HOST_DOOR), "MQTT_HOST_DOOR must be the Pi's IP (like 192.168.0.243), never a name such as vega.local: anyone on the Wi-Fi can answer mDNS (brief 0042 E1)");
 static_assert(sizeof(PORTAL_PASS_DOOR) == 1 || (sizeof(PORTAL_PASS_DOOR) > 12 && sizeof(PORTAL_PASS_DOOR) <= 64),
               "PORTAL_PASS_DOOR: \"\" (no setup page) or 12 to 63 characters");
 
@@ -32,7 +36,7 @@ static const int FINGER_MAX = 127; // template ids 1..127 fit every AS608/R307/R
 // open 5 s; 5 failed matches in a row lock fingers out for 60 s; enrol/delete wait 30 s for the button
 static const vega::DoorConfig CFG = {5000, 5, 60000, 30000};
 
-static VegaNet net({WIFI_SSID, WIFI_PASS, MQTT_HOST, MQTT_PORT, "door", MQTT_DOOR_PASS, "entry", "door", META});
+static VegaNet net({WIFI_SSID, WIFI_PASS, MQTT_HOST_DOOR, MQTT_PORT, "door", MQTT_DOOR_PASS, "entry", "door", META});
 static Adafruit_Fingerprint finger(&Serial2);  // UART2: RX GPIO16, TX GPIO17
 static vega::Door door(CFG);
 static bool sensorOk = false;
@@ -200,6 +204,7 @@ void setup() {
   sensorOk = finger.verifyPassword();
   Serial.printf("[door] fingerprint sensor %s\n", sensorOk ? "found" : "NOT found: check wiring (TX->GPIO16, RX->GPIO17)");
   net.portal(PORTAL_PASS_DOOR);  // brief 0042
+  net.ipOnly();                  // brief 0042 E1: no mDNS or DNS for the lock until MQTT has TLS
   net.ota(OTA_PASS_DOOR, [] { return door.open(); });  // M23
   xTaskCreatePinnedToCore(exitTask, "exit", 2048, nullptr, 2, nullptr, ARDUINO_RUNNING_CORE);  // before the network can block
   net.begin(onSet);

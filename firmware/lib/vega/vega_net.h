@@ -41,6 +41,9 @@ class VegaNet {
   // this password (WPA2) and a page at http://192.168.4.1 that sets Wi-Fi and the MQTT host, kept in NVS and used
   // before the values the firmware was built with. "" = no setup page. Call before begin().
   void portal(const char* password) { portalPass_ = password; }
+  // MQTT only to a bare IPv4 address, never a name (brief 0042 E1): for the door lock, until MQTT has TLS. Names from the
+  // firmware or NVS are refused (no connection), and the setup page takes only an IP. Call before begin().
+  void ipOnly() { ipOnly_ = true; }
   // Retained `state`.
   void state(const char* json);
   // The `meta` JSON the config points at has changed (the air conditioner learned its remote): sends it again, retained.
@@ -75,6 +78,7 @@ class VegaNet {
   bool pageUsed_ = false;  // the setup page served a request since the last PortalClock tick
   uint32_t restartAt_ = 0;  // the setup page saved: restart then (0 = no)
   bool mdns_ = false;
+  bool ipOnly_ = false;
   IPAddress lastIp_;  // the last address mDNS gave, kept while the Pi does not answer a query
   String queue_[8];
   uint8_t queued_ = 0;

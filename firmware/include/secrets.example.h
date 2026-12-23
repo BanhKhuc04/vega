@@ -6,6 +6,10 @@
 // the Pi 4 by its mDNS name (avahi on the Pi, brief 0042): found again on every reconnect, so a new router or a new DHCP
 // address needs no reflash. A plain IP still works. Port 1883 (plain MQTT stays open on the LAN for the ESPs, docs/security.md)
 #define MQTT_HOST "vega.local"
+// The door lock never uses a name (brief 0042 E1): on a shared Wi-Fi any machine can answer mDNS for vega.local, then
+// collect the lock's MQTT password and send it "unlock". Its own entry, the Pi's bare IP (keep it fixed in the router if
+// you can; the lock's setup page below changes it without USB). Only an IP builds. Back to vega.local once MQTT has TLS.
+#define MQTT_HOST_DOOR "192.168.1.10"
 #define MQTT_PORT 1883
 // each board logs in as its own user, named after its id (plant, door, ac), with MQTT_PLANT_PASS, MQTT_DOOR_PASS,
 // MQTT_AC_PASS from infra/pi/.env; "" for the dev broker (npm run broker), which then needs no login

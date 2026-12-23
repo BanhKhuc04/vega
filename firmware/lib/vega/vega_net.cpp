@@ -126,6 +126,11 @@ bool VegaNet::serve() {
 // An MQTT host ending in .local is asked of mDNS before each try (brief 0042): the Pi keeps its name when the router
 // gives it another address. Not found: the last address it had, if any. False = nowhere to connect to yet.
 bool VegaNet::resolve() {
+  if (ipOnly_) {
+    if (vega::validIPv4(host_.c_str())) return true;
+    Serial.printf("[net] MQTT host %s is not an IP: this board connects to a bare IPv4 address only (brief 0042 E1)\n", host_.c_str());
+    return false;
+  }
   char name[64];
   if (!vega::mdnsName(host_.c_str(), name, sizeof name)) return true;  // an IP or a DNS name: PubSubClient takes it as is
   if (!mdns_) mdns_ = MDNS.begin((String("vega-") + c_.id).c_str());  // ArduinoOTA may have started it already: harmless
@@ -206,7 +211,8 @@ void VegaNet::page(const char* error) {
   h += F("\"></label><label>Mật khẩu Wi-Fi<input name=pass type=password maxlength=63 autocomplete=off placeholder='để trống = giữ mật khẩu đã lưu'></label>"
          "<label>MQTT host (máy Pi)<input name=host maxlength=63 required value=\"");
   h += host;
-  h += F("\"></label><button>Lưu và khởi động lại</button></form>");
+  h += ipOnly_ ? F("\" placeholder='192.168.0.243'></label><p>Chỉ nhận địa chỉ IP.</p><button>") : F("\"></label><button>");
+  h += F("Lưu và khởi động lại</button></form>");
   web_->send(error[0] ? 400 : 200, "text/html; charset=utf-8", h);
 }
 
@@ -215,6 +221,7 @@ void VegaNet::save() {
   if (!vega::validSsid(ssid.c_str())) return page("Tên Wi-Fi: 1 tới 32 byte, không có ký tự điều khiển.");
   if (pass.length() && !vega::validWifiPass(pass.c_str())) return page("Mật khẩu Wi-Fi: 8 tới 63 ký tự ASCII in được.");
   if (!vega::validHost(host.c_str())) return page("MQTT host: tên hoặc IP, chỉ chữ, số, dấu chấm và gạch ngang (ví dụ vega.local).");
+  if (ipOnly_ && !vega::validIPv4(host.c_str())) return page("Mạch này chỉ nhận MQTT host là địa chỉ IP (ví dụ 192.168.0.243), không nhận tên như vega.local.");
   const String newPass = pass.length() ? pass : wifiPass_;  // blank = keep the password in use
   Preferences nvs;
   if (!nvs.begin("vega-net", false) || !nvs.putString("ssid", ssid) || nvs.putString("pass", newPass) != newPass.length() ||

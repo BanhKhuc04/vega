@@ -27,6 +27,13 @@
   đa 1,5 giây) **trước mỗi lần thử nối MQTT**, nên Pi đổi IP thì lần nối lại sau đã có IP mới. Không tìm thấy thì dùng địa chỉ
   lần trước (nếu có), rồi thử lại theo back-off như cũ (5 giây, gấp đôi, tối đa 60 giây). IP trần hay tên DNS thường vẫn chạy
   như trước (đưa thẳng cho PubSubClient).
+- **Trừ mạch khoá cửa (E1, review chéo 2026-12-23):** mạch này chỉ nối MQTT tới IP trần (`MQTT_HOST_DOOR` riêng trong
+  `secrets.h`, `VegaNet::ipOnly()`), cho tới khi có TLS. mDNS không xác thực: trên Wi-Fi phòng trọ dùng chung, máy nào cũng trả
+  lời `vega.local` được, rồi nhận mật khẩu MQTT của mạch khoá và gửi `{"unlock":true}`. DNS của router dùng chung cũng không
+  phải của mình, nên tên DNS thường cũng bị từ chối. `MQTT_HOST_DOOR` không có dạng IP thì build dừng (`static_assert`); host lưu
+  trong NVS không phải IP thì mạch không nối; trang cài Wi-Fi của mạch khoá chỉ nhận IP. Đổi lại: Pi đổi IP thì mạch khoá mất
+  MQTT tới khi nhập IP mới qua trang cài Wi-Fi hay nạp lại (khoá vẫn mở bằng vân tay và nút exit). Plant và ac vẫn dùng mDNS:
+  broker giả chỉ tưới cây hay bật điều hoà, và lấy được mật khẩu MQTT của mạch đó (mỗi mạch một user, ACL chỉ topic của nó).
 - Pi quảng bá `vega.local` bằng `avahi-daemon`. Hostname của Pi 4 đúng là `vega` và avahi đang chạy (đọc bằng SSH ngày
   2026-12-23). `setup.sh` (bước `step_mdns`) cài avahi nếu thiếu, bật nó, và nhắc đổi `MQTT_HOST` khi hostname không phải `vega`.
 - Phần thuần C++ (nhận ra tên `.local`) ở `firmware/lib/logic/net_logic.h`, có test native.
@@ -77,9 +84,11 @@
 
 ## 4. Việc sau (chưa làm)
 
+- **Ghi vào `docs/security.md`** (đêm nay không được sửa file đó): mạch khoá cửa không dùng mDNS hay DNS (E1), và broker giả
+  trên mạng dùng chung lấy được mật khẩu MQTT của plant và ac.
 - **MQTT 1883 vẫn không mã hoá** trên LAN, và mạng phòng trọ là mạng dùng chung: ai cùng Wi-Fi cũng nghe được mật khẩu MQTT của
   mạch và lệnh mở cửa. Việc sau: listener TLS 8883 trên mosquitto (chứng chỉ tự ký, CA nạp vào firmware), các mạch chuyển sang
-  `WiFiClientSecure`. Cần đo flash của mạch `ir` (đang 81 %) và đụng `infra/pi/mosquitto/`.
+  `WiFiClientSecure`. Có TLS (mạch kiểm chứng chỉ của Pi) thì mạch khoá cửa mới quay lại dùng `vega.local`. Cần đo flash của mạch `ir` (đang 81 %) và đụng `infra/pi/mosquitto/`.
 - **Trường đĩa trong contract:** thêm `disk_pct` (tuỳ chọn) vào `systemHealth` khi phiên đang sửa contract xong, để bộ não báo lên
   Telegram thay vì chỉ ghi log.
 - **Thêm `infra/pi/tests/setup-net-test.sh` vào job `shell` của CI** (lệnh `shellcheck` và một bước `bash`). Đêm nay chỉ được sửa
@@ -98,7 +107,7 @@
 
 ## 6. Chủ dự án cần
 
-1. Điền `secrets.h` mới (Wi-Fi phòng trọ, `MQTT_HOST "vega.local"`, ba `PORTAL_PASS_*`) và nạp USB một lần cho từng mạch
+1. Điền `secrets.h` mới (Wi-Fi phòng trọ, `MQTT_HOST "vega.local"`, `MQTT_HOST_DOOR` là IP hiện tại của Pi, ba `PORTAL_PASS_*`) và nạp USB một lần cho từng mạch
    (`firmware/README.md`, mục "Tìm Pi theo tên và trang cài Wi-Fi").
 2. Trên Pi 4: `cd ~/vega && git pull && sudo infra/pi/setup.sh`, rồi `sudo reboot` một lần để thấy Docker chờ NTP.
 3. Chọn: khoá cửa có trang cài Wi-Fi không (rủi ro ở mục 3).

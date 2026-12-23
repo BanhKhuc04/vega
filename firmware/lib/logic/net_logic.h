@@ -23,6 +23,30 @@ inline bool mdnsName(const char* host, char* out, size_t n) {
   return true;
 }
 
+// A dotted IPv4 address: four numbers 0..255, no leading zeros, nothing else. The door lock accepts only this as its MQTT
+// host (brief 0042 E1): any machine on a shared Wi-Fi can answer mDNS for vega.local, and the router's DNS is not ours.
+inline bool validIPv4(const char* s) {
+  int parts = 0;
+  while (true) {
+    if (*s < '0' || *s > '9') return false;
+    int v = 0, digits = 0;
+    const char first = *s;
+    while (*s >= '0' && *s <= '9') {
+      v = v * 10 + (*s++ - '0');
+      if (++digits > 3) return false;
+    }
+    if (v > 255 || (first == '0' && digits > 1)) return false;
+    if (++parts == 4) return *s == '\0';
+    if (*s++ != '.') return false;
+  }
+}
+
+// Compile-time guard for a board's built-in MQTT host (C++11 constexpr): digits and exactly three dots. validIPv4()
+// checks the rest when the board starts.
+constexpr bool ipv4Shape(const char* s, int dots = 0) {
+  return *s == '\0' ? dots == 3 : (*s == '.' ? ipv4Shape(s + 1, dots + 1) : (*s >= '0' && *s <= '9' && ipv4Shape(s + 1, dots)));
+}
+
 // An SSID: 1..32 bytes, no control characters (UTF-8 names like "Phòng 302" are fine).
 inline bool validSsid(const char* s) {
   const size_t len = strlen(s);
