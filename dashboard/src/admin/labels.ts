@@ -7,6 +7,7 @@ export const SETTING: Record<string, { label: string; hint: string; unit?: strin
   BRIEFING_AT: { label: 'Giờ bản tin sáng', hint: 'Lịch, thời tiết, nhắc việc trong ngày.' },
   DOOR_ALARM: { label: 'Báo động cửa khi vắng nhà', hint: '"Chỉ ghi log" để thử một tuần trước khi gửi thật.' },
   MOOD: { label: 'Tâm trạng mô phỏng', hint: 'VEGAS đổi giọng theo luật đơn giản (CO₂, việc làm được hay không); không phải cảm xúc.' },
+  DISK_ALERT_PCT: { label: 'Báo ổ máy tính đầy (%)', hint: 'Ổ cố định của PC dùng quá mức này thì VEGAS báo một lần mỗi ngày cho mỗi ổ. Chỉ gợi ý, không xoá gì.' },
   MEMORY_SUGGEST: { label: 'Gợi ý ghi nhớ', hint: 'AI có thể hỏi "nhớ điều này nhé?" khi bạn nói một sở thích; luôn chờ bạn đồng ý.' },
   VEGA_LANG: { label: 'Ngôn ngữ VEGAS tự nói', hint: 'Bản tin, lời nhắc. Câu trả lời vẫn theo ngôn ngữ bạn hỏi.' },
   TTS_VOICE_VI: { label: 'Giọng đọc tiếng Việt', hint: 'Tên giọng Azure, ví dụ vi-VN-HoaiMyNeural hay vi-VN-NamMinhNeural.' },

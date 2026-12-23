@@ -37,6 +37,7 @@ export const SETTINGS: Def[] = [
   number('TASK_MAX_USD', 0, 1, 0.005, (c) => c.taskMaxUsd, (c, v) => (c.taskMaxUsd = v)),
   number('RATE_LIMIT_PER_MIN', 1, 30, 1, (c) => c.ratePerMin, (c, v) => (c.ratePerMin = v)),
   number('CONFIRM_TTL_S', 5, 120, 1, (c) => c.confirmTtlS, (c, v) => (c.confirmTtlS = v)),
+  number('DISK_ALERT_PCT', 50, 99, 1, (c) => c.diskAlertPct, (c, v) => (c.diskAlertPct = v)),
   { key: 'BRIEFING_AT', kind: { type: 'time' }, live: true, get: (c) => c.briefingAt, set: (c, v) => (c.briefingAt = v as string) },
   { key: 'MOOD', kind: { type: 'bool' }, live: true, get: (c) => c.mood, set: (c, v) => (c.mood = v as boolean) },
   { key: 'MEMORY_SUGGEST', kind: { type: 'bool' }, live: true, get: (c) => c.memorySuggest, set: (c, v) => (c.memorySuggest = v as boolean) },

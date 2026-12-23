@@ -349,6 +349,9 @@ export class Agent {
       publish: (s) => deps.bus.pcSummary(s),
       state: () => this.pcInfo,
       focusing: () => deps.assistant?.focusing ?? false,
+      ask: (what) => (this.pcInfo?.online ? this.pcAwait(this.queryWaits, what === 'space' ? PC_SPACE_MS : PC_QUERY_MS, 'watch', (id) => deps.bus.pcQuery(what, id)) : Promise.resolve(null)),
+      notify: (title, text, speech) => deps.assistant?.notify({ scene: 'alert', ttl: 300, level: 'medium', status: 'PC disk', data: { title: clip(title, 60), ref: 'vega · pc', error: clip(text, 300) } }, clip(title, 80), clip(speech, 300)),
+      config: deps.config,
       log: this.log,
       now: this.now,
     });
