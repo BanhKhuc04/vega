@@ -102,16 +102,18 @@ inline bool htmlEscape(const char* s, char* out, size_t n) {
   return true;
 }
 
-enum class PortalStep : uint8_t { None, Open, Close };
+enum class PortalStep : uint8_t { None, Open, Retry, Close };
 
 // The setup access point opens after `downMs` without Wi-Fi. While it is open the board stops trying its saved Wi-Fi (an
 // ESP32 searching for its router hops channels and drops the phone on the setup page); after `idleMs` with nobody on
 // it the page closes and the saved Wi-Fi gets another `downMs`, so a router that was only rebooting is found again.
 // "Nobody on it" counts page requests, not phones joined to the access point: a phone that joined once rejoins on its
 // own whenever the router is down, and would otherwise keep the board off its Wi-Fi for good.
+// While the page is open and nobody has used it for `retryMs`, the saved Wi-Fi is tried once every `retryMs` (Retry: one
+// short scan); once it is up the page closes, so a router back after a few minutes is joined within `retryMs`.
 class PortalClock {
  public:
-  PortalClock(uint32_t downMs, uint32_t idleMs) : downMs_(downMs), idleMs_(idleMs) {}
+  PortalClock(uint32_t downMs, uint32_t idleMs, uint32_t retryMs) : downMs_(downMs), idleMs_(idleMs), retryMs_(retryMs) {}
   // Call every loop with millis(), whether Wi-Fi is up and whether the setup page served a request since the last call.
   PortalStep tick(uint32_t now, bool wifiUp, bool used) {
     if (!started_) {
@@ -119,11 +121,18 @@ class PortalClock {
       since_ = now;
     }
     if (open_) {
-      if (used) since_ = now;
-      if (now - since_ < idleMs_) return PortalStep::None;
-      open_ = false;
-      since_ = now;
-      return PortalStep::Close;
+      if (used) since_ = tried_ = now;
+      if (wifiUp || now - since_ >= idleMs_) {
+        open_ = false;
+        since_ = now;
+        return PortalStep::Close;
+      }
+      // never while someone is on the page: the scan would drop their phone
+      if (now - since_ >= retryMs_ && now - tried_ >= retryMs_) {
+        tried_ = now;
+        return PortalStep::Retry;
+      }
+      return PortalStep::None;
     }
     if (wifiUp) {
       since_ = now;
@@ -131,13 +140,13 @@ class PortalClock {
     }
     if (now - since_ < downMs_) return PortalStep::None;
     open_ = true;
-    since_ = now;
+    since_ = tried_ = now;
     return PortalStep::Open;
   }
   bool open() const { return open_; }
 
  private:
-  uint32_t downMs_, idleMs_, since_ = 0;
+  uint32_t downMs_, idleMs_, retryMs_, since_ = 0, tried_ = 0;
   bool started_ = false, open_ = false;
 };
 

@@ -74,7 +74,7 @@ class VegaNet {
   String ssid_, wifiPass_, host_;  // from NVS (the setup page), else the VegaConfig the firmware was built with
   const char* portalPass_ = "";
   WebServer* web_ = nullptr;  // only while the setup page is open
-  vega::PortalClock portalClock_{60000, 300000};
+  vega::PortalClock portalClock_{60000, 300000, 30000};
   bool pageUsed_ = false;  // the setup page served a request since the last PortalClock tick
   uint32_t restartAt_ = 0;  // the setup page saved: restart then (0 = no)
   bool mdns_ = false;

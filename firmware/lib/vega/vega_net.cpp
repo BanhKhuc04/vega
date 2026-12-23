@@ -54,6 +54,11 @@ bool VegaNet::loop() {
     const vega::PortalStep step = portalClock_.tick(millis(), WiFi.status() == WL_CONNECTED, pageUsed_);
     pageUsed_ = false;
     if (step == vega::PortalStep::Open) openPortal();
+    if (step == vega::PortalStep::Retry) {
+      // one try of the saved Wi-Fi beside the access point (a short scan; no auto-reconnect, so it stops if not found)
+      WiFi.mode(WIFI_AP_STA);
+      WiFi.begin(ssid_.c_str(), wifiPass_.c_str());
+    }
     if (step == vega::PortalStep::Close) closePortal();
     if (web_) web_->handleClient();
   }
@@ -181,11 +186,12 @@ void VegaNet::closePortal() {
     delete web_;
     web_ = nullptr;
   }
+  const bool up = WiFi.status() == WL_CONNECTED;  // a Retry got in: keep that connection
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(ssid_.c_str(), wifiPass_.c_str());
-  Serial.println("[net] setup page closed (nobody on it for 5 min): trying the saved Wi-Fi again");
+  if (!up) WiFi.begin(ssid_.c_str(), wifiPass_.c_str());
+  Serial.println(up ? "[net] saved Wi-Fi is back: setup page closed" : "[net] setup page closed (unused for 5 min): trying the saved Wi-Fi again");
 }
 
 // The form shows the saved network and MQTT host, never the saved password.

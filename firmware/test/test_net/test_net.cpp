@@ -85,7 +85,7 @@ void test_html_escape() {
 }
 
 void test_portal_opens_after_a_minute_without_wifi() {
-  vega::PortalClock p(60000, 300000);
+  vega::PortalClock p(60000, 300000, 30000);
   TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(1000, false, 0));
   TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(60999, false, 0));
   TEST_ASSERT_EQUAL(vega::PortalStep::Open, p.tick(61000, false, 0));
@@ -93,7 +93,7 @@ void test_portal_opens_after_a_minute_without_wifi() {
 }
 
 void test_wifi_back_restarts_the_minute() {
-  vega::PortalClock p(60000, 300000);
+  vega::PortalClock p(60000, 300000, 30000);
   p.tick(0, false, 0);
   p.tick(50000, true, 0);
   TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(100000, false, 0));
@@ -101,11 +101,12 @@ void test_wifi_back_restarts_the_minute() {
 }
 
 void test_portal_stays_while_the_page_is_used_then_closes_when_idle() {
-  vega::PortalClock p(60000, 300000);
+  vega::PortalClock p(60000, 300000, 30000);
   p.tick(0, false, 0);
   p.tick(60000, false, 0);  // open
   TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(350000, false, true));  // a page request
-  TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(649999, false, false));
+  TEST_ASSERT_EQUAL(vega::PortalStep::Retry, p.tick(380000, false, false));
+  TEST_ASSERT_EQUAL(vega::PortalStep::Retry, p.tick(649999, false, false));  // still a try every 30 s
   TEST_ASSERT_EQUAL(vega::PortalStep::Close, p.tick(650000, false, false));
   TEST_ASSERT_FALSE(p.open());
   // then the saved Wi-Fi gets another minute before the page opens again
@@ -113,8 +114,31 @@ void test_portal_stays_while_the_page_is_used_then_closes_when_idle() {
   TEST_ASSERT_EQUAL(vega::PortalStep::Open, p.tick(710000, false, 0));
 }
 
+void test_saved_wifi_tried_every_30_s_while_the_page_is_idle() {
+  vega::PortalClock p(60000, 300000, 30000);
+  p.tick(0, false, false);
+  TEST_ASSERT_EQUAL(vega::PortalStep::Open, p.tick(60000, false, false));
+  TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(89999, false, false));
+  TEST_ASSERT_EQUAL(vega::PortalStep::Retry, p.tick(90000, false, false));
+  TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(100000, false, false));
+  TEST_ASSERT_EQUAL(vega::PortalStep::Retry, p.tick(120000, false, false));
+  // the router is back: the page closes at once, not after the 5 idle minutes
+  TEST_ASSERT_EQUAL(vega::PortalStep::Close, p.tick(125000, true, false));
+  TEST_ASSERT_FALSE(p.open());
+  TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(200000, true, false));
+}
+
+void test_no_retry_while_someone_uses_the_page() {
+  vega::PortalClock p(60000, 300000, 30000);
+  p.tick(0, false, false);
+  p.tick(60000, false, false);  // open
+  for (uint32_t t = 70000; t < 200000; t += 10000) TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(t, false, true));
+  TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(219999, false, false));
+  TEST_ASSERT_EQUAL(vega::PortalStep::Retry, p.tick(220000, false, false));  // 30 s after the last request
+}
+
 void test_millis_wrap() {
-  vega::PortalClock p(60000, 300000);
+  vega::PortalClock p(60000, 300000, 30000);
   p.tick(0xFFFFF000u, false, 0);
   TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(0x00001000u, false, 0));
   TEST_ASSERT_EQUAL(vega::PortalStep::Open, p.tick(0xFFFFF000u + 60000u, false, 0));
@@ -132,6 +156,8 @@ int main() {
   RUN_TEST(test_portal_opens_after_a_minute_without_wifi);
   RUN_TEST(test_wifi_back_restarts_the_minute);
   RUN_TEST(test_portal_stays_while_the_page_is_used_then_closes_when_idle);
+  RUN_TEST(test_saved_wifi_tried_every_30_s_while_the_page_is_idle);
+  RUN_TEST(test_no_retry_while_someone_uses_the_page);
   RUN_TEST(test_millis_wrap);
   return UNITY_END();
 }
