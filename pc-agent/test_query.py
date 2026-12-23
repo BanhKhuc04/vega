@@ -1,6 +1,7 @@
 """python -m unittest discover pc-agent  — questions about the PC (contract v23): checks, answers, and the limits of every string."""
 
 import json
+import ntpath
 import os
 import sys
 import threading
@@ -272,7 +273,7 @@ class AppsTest(unittest.TestCase):
         mem = {10: 300 * 2**20, 11: 200 * 2**20, 13: None, 14: 100 * 2**20}  # 13: elevated, its memory refused
         with mock.patch.object(query, "windows", lambda: [1, 2, 3, 4, 5]), mock.patch.object(query, "app_pid", lambda h: {1: 10, 2: 12, 3: 13, 4: 14, 5: 15}[h]), \
                 mock.patch.object(query, "exe_of", exe_of), mock.patch.object(query, "all_pids", lambda: [10, 11, 12, 13, 14, 15, 99]), \
-                mock.patch.object(query, "private_bytes", mem.get), mock.patch.object(query, "app_name", lambda p: {"chrome.exe": "Google Chrome", "code.exe": "Visual Studio Code\n"}.get(os.path.basename(p), "")):
+                mock.patch.object(query, "private_bytes", mem.get), mock.patch.object(query, "app_name", lambda p: {"chrome.exe": "Google Chrome", "code.exe": "Visual Studio Code\n"}.get(ntpath.basename(p), "")):
             out = query.apps({})
         self.assertEqual(out, [{"name": "Google Chrome", "mem_mb": 500}, {"name": "Visual Studio Code", "mem_mb": 100}, {"name": "regedit.exe", "mem_mb": 0}])
         check_shape(self, "apps", out)
