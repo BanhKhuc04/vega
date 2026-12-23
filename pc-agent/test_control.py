@@ -99,7 +99,13 @@ class CloseTest(unittest.TestCase):
     """close_app with Windows faked: windows 1-2 Notepad (pid 10), 3 Chrome (pid 20), 4 File Explorer, 5 the agent itself."""
 
     APPS = {1: (10, r"C:\Apps\Notepad.exe", "Notepad"), 2: (10, r"C:\Apps\Notepad.exe", "Notepad"), 3: (20, r"C:\Apps\chrome.exe", "Google Chrome"),
-            4: (30, r"C:\Windows\explorer.exe", "Windows Explorer"), 5: (40, r"C:\Python\pythonw.exe", "Python"), 6: (50, r"C:\Apps\Từ Điển.exe", "Từ Điển")}
+            4: (30, r"C:\Windows\explorer.exe", "Windows Explorer"), 5: (40, r"C:\Python\pythonw.exe", "Python"), 6: (50, r"C:\Apps\Từ Điển.exe", "Từ Điển"),
+            7: (60, r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "Microsoft Edge"),
+            8: (70, r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE", "Microsoft Word"),
+            9: (80, r"C:\Users\u\AppData\Local\Programs\Microsoft VS Code\Code.exe", "Visual Studio Code"),
+            10: (90, r"C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.21_x64__8wekyb3d8bbwe\WindowsTerminal.exe", "Windows Terminal"),
+            11: (100, r"C:\Windows\ImmersiveControlPanel\SystemSettings.exe", "Cài đặt"),
+            12: (110, r"C:\Program Files\WindowsApps\Microsoft.WindowsCalculator_11.2_x64__8wekyb3d8bbwe\CalculatorApp.exe", "Máy tính bỏ túi")}
 
     def setUp(self):
         self.posted = []
@@ -127,6 +133,20 @@ class CloseTest(unittest.TestCase):
         self.assertEqual(self.close("tu dien"), 1)
         for none in ("note", "google", "chrome.exe", "Notepad++", "Spotify"):
             self.assertEqual(self.outcome(none), "not_running", none)
+
+    def test_a_pc_apps_key_closes_its_app_as_its_friendly_name_does(self):
+        cases = {"edge": "Microsoft Edge", "word": "Microsoft Word", "vscode": "Visual Studio Code", "terminal": "Windows Terminal",
+                 "settings": "Cài đặt", "calculator": "Máy tính bỏ túi"}
+        handle = {"edge": 7, "word": 8, "vscode": 9, "terminal": 10, "settings": 11, "calculator": 12}
+        for key, name in cases.items():
+            for said in (key, name, name.upper()):
+                self.posted.clear()
+                self.assertEqual(self.close(said), 1, said)
+                self.assertEqual(self.posted, [(handle[key], 0x10)], said)
+        with mock.patch.dict(control.os.environ, {"PC_APP_WORD": r"D:\Office\winword.exe"}):
+            self.assertEqual(self.close("word"), 1)  # the .env path names the same exe
+        self.assertEqual(self.outcome("explorer"), "denied")  # a key of Windows' own program stays denied
+        self.assertEqual(self.outcome("spotify"), "not_running")
 
     def test_never_windows_own_programs_nor_the_agent(self):
         for name in ("Windows Explorer", "explorer", "File Explorer", "svchost", "lsass", "dwm", "csrss", "Python", "pythonw"):

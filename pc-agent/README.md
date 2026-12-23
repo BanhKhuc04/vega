@@ -75,7 +75,8 @@ ACL: `topic write vega/system/pc_state`. Thiếu dòng này, mosquitto từ ch�
 (giọng nói và lệnh vẫn chạy, nhưng không có `pc_state` nên bộ não coi PC là tắt); thêm ACL trước khi khởi động lại agent.
 
 **Đóng app, âm lượng (contract v24, `control.py`):** `vega/system/pc_close` `{"v","ts","id","app"}` (tên như `start`, 2–60 ký tự)
-đóng **êm** mọi cửa sổ trên màn của app có tên khớp trọn (bỏ dấu, hoa thường) với tên `apps` trả về (FileDescription) hoặc tên exe:
+đóng **êm** mọi cửa sổ trên màn của app có tên khớp trọn (bỏ dấu, hoa thường) với tên `apps` trả về (FileDescription) hoặc tên exe, hay là một khoá của `APPS` (`edge`, `word`, `vscode`, `terminal`, `settings`,
+`calculator`… như bộ não gửi) thì khớp exe của khoá đó (`msedge`, `winword`, `code`, `WindowsTerminal`, `SystemSettings`, `CalculatorApp`…):
 agent gửi `WM_CLOSE` như bấm nút X, nên tài liệu chưa lưu vẫn hỏi lưu; **không bao giờ** terminate hay kill process. Cửa sổ của
 chương trình hệ thống (explorer, dwm, winlogon, csrss, lsass, services, svchost…) hay của chính agent: trả `denied`, không đóng gì.
 Không có cửa sổ nào khớp: `not_running`; app chạy quyền quản trị (Windows không cho gửi tin) hay quá 4 giây: `failed`. Trả lời

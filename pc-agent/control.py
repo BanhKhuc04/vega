@@ -7,13 +7,14 @@ an unsaved document still asks. A process is never terminated, and never one of 
 
 import functools
 import json
+import ntpath
 import os
 import sys
 import threading
 from datetime import datetime, timezone
 
 import query
-from opener import MAX_AGE_S, order_id, plain, start_name
+from opener import APPS, MAX_AGE_S, SCHEME, order_id, plain, start_name
 
 CLOSE_TOPIC = "vega/system/pc_close"
 CLOSE_RESULT = "vega/system/pc_close/result"
@@ -102,16 +103,33 @@ def friendly(path):
     return query.clean(query.app_name(path), 60) or query.clean(os.path.basename(path), 60)
 
 
+# the exe that runs for each PC_APPS key that opener.APPS opens by a URI or an alias (the others: the stem of their exe
+# there); a Store app by the exe behind ApplicationFrameHost
+EXES = {"spotify": ("spotify",), "vscode": ("code",), "calculator": ("calculatorapp", "calculator"), "settings": ("systemsettings",),
+        "terminal": ("windowsterminal",), "zalo": ("zalo",), "discord": ("discord",), "steam": ("steam",)}
+
+
+def names_of(name, env=os.environ):
+    """The names the app `name` may go by: itself and, for a key of PC_APPS (the brain sends "edge", "word"...), its exes."""
+    want, key = {plain(name)}, plain(name)
+    if key in APPS:
+        target = env.get(f"PC_APP_{key.upper()}") or APPS[key]
+        if not SCHEME.match(target):  # a path or an exe name: its stem
+            want.add(plain(ntpath.splitext(ntpath.basename(target))[0]))
+        want.update(EXES.get(key, ()))
+    return want
+
+
 def matching(name, found=None):
     """[(window, pid, exe stem)] of the windows on screen of the app called `name` (its friendly name or its exe, whole,
-    case and accents ignored)."""
-    want, out = plain(name), []
+    case and accents ignored; a PC_APPS key by its exe)."""
+    want, out = names_of(name), []
     for h in (found or query.windows)():
         try:
             pid = query.app_pid(h)
             path = query.exe_of(pid)
             stem = os.path.splitext(os.path.basename(path))[0]
-            if path and want in (plain(friendly(path)), plain(stem)):
+            if path and want & {plain(friendly(path)), plain(stem)}:
                 out.append((h, pid, stem.lower()))
         except Exception:  # noqa: BLE001 - a window gone meanwhile
             continue
