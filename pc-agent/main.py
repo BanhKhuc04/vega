@@ -3,7 +3,7 @@
     python pc-agent/main.py                 # listen to the microphone (settings: pc-agent/.env)
     python pc-agent/main.py --wav file.wav  # feed a 16 kHz mono WAV instead of the mic, stop after one answer (tests)
 
-Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again. Offline speech to text, the owner's voice check and sound
+Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again. The "V" in the tray opens VEGAS in a window (desktop.py). Offline speech to text, the owner's voice check and sound
 events (brief 0023) switch on by themselves when their models are in models/ (README).
 """
 
@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 import numpy as np
 
 import control
+import desktop
 import ear
 import opener
 import power
@@ -339,25 +340,26 @@ def make_speak(cfg, play_wav, local=None):
     return speak
 
 
-def mic_loop(agent, bus, cfg, listener=None):
+def toggle_mic(muted):
+    if muted.is_set():
+        muted.clear()
+        log("[agent] microphone on")
+    else:
+        muted.set()
+        log("[agent] microphone OFF (closed)")
+
+
+def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None):
     """Opens the mic and feeds the agent (and the sound listener while the brain wants it). Closed for real while muted
-    (sound events stop too); reopened every 5 s while missing."""
+    (sound events stop too); reopened every 5 s while missing. `icon`: the tray icon, whose Micro tick follows the hotkey."""
     import sounddevice as sd
 
-    muted = threading.Event()
+    muted = muted or threading.Event()
     if cfg.hotkey:
         try:
             import keyboard
 
-            def toggle():
-                if muted.is_set():
-                    muted.clear()
-                    log("[agent] microphone on")
-                else:
-                    muted.set()
-                    log("[agent] microphone OFF (closed)")
-
-            keyboard.add_hotkey(cfg.hotkey, toggle)
+            keyboard.add_hotkey(cfg.hotkey, lambda: (toggle_mic(muted), icon and icon.update_menu()))
             log(f"[agent] {cfg.hotkey} turns the microphone off and on")
         except Exception as e:  # noqa: BLE001
             log(f"[agent] no hotkey ({e}): pip install keyboard")
@@ -469,7 +471,16 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
         for _ in range(50):  # 4 s of quiet so a command at the end of the file finishes
             agent.feed(silence)
         sys.exit(0 if agent.answered else 1)
-    mic_loop(agent, bus, cfg, listener)
+    muted = threading.Event()
+    icon = desktop.tray(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus), log)
+    mic_loop(agent, bus, cfg, listener, muted, icon)
+
+
+def quit_agent(bus):
+    """Thoát in the tray: the same clean stop as the end of main(), from the tray's thread."""
+    log("[agent] stopped from the tray")
+    bus.close()
+    os._exit(0)
 
 
 if __name__ == "__main__":
