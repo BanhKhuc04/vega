@@ -375,7 +375,16 @@ export class Store {
 
   /** "xoá nhật ký", the admin page's button: every day of it. Returns how many rows went. */
   clearPcJournal(): number {
-    return Number(this.db.prepare('DELETE FROM pc_journal').run().changes);
+    // review C4: overwrite the freed bytes, and empty the WAL that still holds the old pages; older backups keep them until
+    // they age out (docs/security.md)
+    this.db.exec('PRAGMA secure_delete = ON');
+    try {
+      const n = Number(this.db.prepare('DELETE FROM pc_journal').run().changes);
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      return n;
+    } finally {
+      this.db.exec('PRAGMA secure_delete = OFF');
+    }
   }
 
   saveConfigFile(name: string, text: string | null, ts: number, keep = 20): void {

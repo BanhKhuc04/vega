@@ -63,6 +63,23 @@ describe('Store', () => {
     s.close();
   });
 
+  it('C4: "xoá nhật ký" leaves no app name in the database file or its WAL', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vega-brain-'));
+    const path = join(dir, 'brain.db');
+    const s = new Store(path);
+    const t = Date.parse('2026-12-23T08:00:00+07:00');
+    for (let i = 0; i < 50; i++) s.addPcMinute(`Zqxapp${i}`, t + i * 60_000);
+    (s as unknown as { db: DatabaseSync }).db.exec('PRAGMA wal_checkpoint(PASSIVE)'); // some of it in brain.db, as after a day of use
+    for (let i = 50; i < 60; i++) s.addPcMinute(`Zqxapp${i}`, t + i * 60_000);
+    const raw = () => [path, `${path}-wal`].filter(existsSync).map((f) => readFileSync(f).toString('latin1')).join('');
+    expect(raw()).toContain('Zqxapp');
+    expect(s.clearPcJournal()).toBe(60);
+    expect(raw()).not.toContain('Zqxapp');
+    s.close();
+    expect(raw()).not.toContain('Zqxapp');
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it('a broken data page past the header (finding 109): opens, is not moved aside, and quick_check names it at start', () => {
     const dir = mkdtempSync(join(tmpdir(), 'vega-brain-'));
     const path = join(dir, 'brain.db');
