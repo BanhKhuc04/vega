@@ -405,7 +405,9 @@ export class Agent {
     const { config, bus } = this.deps;
     const lang = config.lang;
     const site = word.charAt(0).toUpperCase() + word.slice(1);
-    const canClose = START_NAME.test(app) && [...app].length >= START_MIN;
+    // a card the owner is deciding on stays: their "có" must not close the browser instead
+    const waiting = (this.pending.get(false)?.expires ?? 0) > this.now();
+    const canClose = !waiting && START_NAME.test(app) && [...app].length >= START_MIN;
     const ttl = Math.max(config.confirmTtlS, 120); // the owner is watching something: more time than a card they asked for
     const speech = canClose
       ? L(lang, `Bạn đang ở ${site} hơn ${minutes} phút rồi. Đóng ${app} không? Nói "có" để đóng.`, `You have been on ${site} for over ${minutes} minutes. Close ${app}? Say "yes" to close it.`)

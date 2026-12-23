@@ -126,6 +126,19 @@ describe('Focus watches the window (brief 0043 item 2)', () => {
     expect(h.logs.join('\n')).not.toMatch(/cats|youtube/i); // the title is never logged
   });
 
+  it('a card the owner is deciding on is not replaced: the nudge only speaks', async () => {
+    const h = focused(() => yt);
+    h.config.pcFocus = true;
+    h.config.confirmTtlS = 120;
+    await h.minutes(19);
+    await h.agent.handle({ id: 'g1', text: 'tôi đi ngủ', origin: 'owner' });
+    await h.minutes(1.5);
+    expect(h.said.at(-1)).toBe('Bạn đang ở Youtube hơn 20 phút rồi. Quay lại việc nhé.');
+    await h.agent.handle({ id: 'g2', text: 'có', origin: 'owner' });
+    expect(h.closed).toEqual([]);
+    expect(h.power).toEqual(['lock']);
+  });
+
   it('work in between starts the count again; the screen locked (denied) too', async () => {
     let w: Record<string, unknown> | null = yt;
     const h = focused(() => w);
