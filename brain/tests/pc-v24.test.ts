@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { MqttClient } from 'mqtt';
-import { SYSTEM_PC_CLOSE, SYSTEM_PC_VOLUME } from '@vega/contract';
+import { SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT } from '@vega/contract';
 import { makeAgent, script } from './harness';
 import { pcAppKey, routeClose, routeLocal } from '../src/local';
 import { HIDDEN } from '../src/privacy';
-import { mqttBus } from '../src/bus';
+import { BRAIN_QOS1, BRAIN_SUBSCRIPTIONS, mqttBus } from '../src/bus';
 import { parseScenes } from '../src/scenes';
 import { simRegistry } from '../bench/registry';
 
@@ -180,9 +180,12 @@ describe('brief 0041 · space, close, volume', () => {
     bus.pcVolume({ mute: true }, 'UI-2.2');
     const ts = new Date(at).toISOString();
     expect(pubs).toEqual([
-      [SYSTEM_PC_CLOSE, JSON.stringify({ v: 1, ts, id: 'UI-1.1', app: 'Chrome' })],
-      [SYSTEM_PC_VOLUME, JSON.stringify({ v: 1, ts, id: 'UI-2.2', mute: true })],
+      [SYSTEM_PC_CLOSE, JSON.stringify({ v: 1, ts, id: 'UI-1.1', app: 'Chrome' }), { qos: 1 }],
+      [SYSTEM_PC_VOLUME, JSON.stringify({ v: 1, ts, id: 'UI-2.2', mute: true }), { qos: 1 }],
     ]);
+    // B3: their answers at QoS 1 too, topics the brain already reads
+    expect(BRAIN_QOS1.every((t) => BRAIN_SUBSCRIPTIONS.includes(t))).toBe(true);
+    expect(BRAIN_QOS1).toEqual([SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME_RESULT]);
     expect(() => bus.pcClose('C:\\x.exe', 'a')).toThrow();
   });
 });

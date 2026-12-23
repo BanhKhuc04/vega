@@ -52,6 +52,9 @@ export interface Bus {
 /** Topics the brain listens to. */
 export const BRAIN_SUBSCRIPTIONS = ['vega/+/+/meta', 'vega/+/+/state', 'vega/+/+/availability', 'vega/+/+/event', 'vega/+/+/diag', SYSTEM_PI, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_BACKUP, SYSTEM_WATCH, SYSTEM_SOUND, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME_RESULT, SYSTEM_PC_STATE, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PRESENCE, OWNTRACKS];
 
+/** pc-agent's answers to a close or a volume order come at least once, as the orders go (review of 0041, B3). */
+export const BRAIN_QOS1 = [SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME_RESULT];
+
 export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
   const v = PAYLOAD_VERSION;
   return {
@@ -121,10 +124,10 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
       client.publish(SYSTEM_PC_QUERY, JSON.stringify(pcQuery.parse({ v, ts: new Date(now()).toISOString(), id, what })), { qos: 1 });
     },
     pcClose(app, id) {
-      client.publish(SYSTEM_PC_CLOSE, JSON.stringify(pcClose.parse({ v, ts: new Date(now()).toISOString(), id, app })));
+      client.publish(SYSTEM_PC_CLOSE, JSON.stringify(pcClose.parse({ v, ts: new Date(now()).toISOString(), id, app })), { qos: 1 });
     },
     pcVolume(set, id) {
-      client.publish(SYSTEM_PC_VOLUME, JSON.stringify(pcVolume.parse({ v, ts: new Date(now()).toISOString(), id, ...set })));
+      client.publish(SYSTEM_PC_VOLUME, JSON.stringify(pcVolume.parse({ v, ts: new Date(now()).toISOString(), id, ...set })), { qos: 1 });
     },
     pcSummary(s) {
       client.publish(SYSTEM_PC_SUMMARY, JSON.stringify(pcSummary.parse({ v, ts: new Date(now()).toISOString(), ...s })), { retain: true });

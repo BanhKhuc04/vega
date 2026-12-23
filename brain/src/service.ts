@@ -9,7 +9,7 @@ import type { Command } from './agent';
 import { Anomalies } from './anomaly';
 import { Assistant } from './assistant';
 import type { ChatFn } from './agent';
-import { BRAIN_SUBSCRIPTIONS, connect, mqttBus } from './bus';
+import { BRAIN_QOS1, BRAIN_SUBSCRIPTIONS, connect, mqttBus } from './bus';
 import type { Config } from './config';
 import { eventNotice } from './esp';
 import { Ear } from './ear';
@@ -272,6 +272,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   client.on('connect', () => {
     log(`[brain] connected to ${cfg.mqttUrl}`);
     client.subscribe(zigbee ? [...BRAIN_SUBSCRIPTIONS, ...ZIGBEE_SUBSCRIPTIONS, 'vega/+/+/set'] : BRAIN_SUBSCRIPTIONS);
+    client.subscribe(BRAIN_QOS1, { qos: 1 }); // the same topics again: the broker keeps the higher QoS for them
     zigbee?.announce();
     agent.publishUsage();
     camPresent = null; // a reconnected broker may have lost the retained state
