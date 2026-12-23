@@ -82,13 +82,13 @@ void test_wifi_back_restarts_the_minute() {
   TEST_ASSERT_EQUAL(vega::PortalStep::Open, p.tick(110000, false, 0));
 }
 
-void test_portal_stays_while_a_phone_is_on_it_then_closes_when_idle() {
+void test_portal_stays_while_the_page_is_used_then_closes_when_idle() {
   vega::PortalClock p(60000, 300000);
   p.tick(0, false, 0);
   p.tick(60000, false, 0);  // open
-  TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(350000, false, 1));
-  TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(649999, false, 0));
-  TEST_ASSERT_EQUAL(vega::PortalStep::Close, p.tick(650000, false, 0));
+  TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(350000, false, true));  // a page request
+  TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(649999, false, false));
+  TEST_ASSERT_EQUAL(vega::PortalStep::Close, p.tick(650000, false, false));
   TEST_ASSERT_FALSE(p.open());
   // then the saved Wi-Fi gets another minute before the page opens again
   TEST_ASSERT_EQUAL(vega::PortalStep::None, p.tick(700000, false, 0));
@@ -112,7 +112,7 @@ int main() {
   RUN_TEST(test_html_escape);
   RUN_TEST(test_portal_opens_after_a_minute_without_wifi);
   RUN_TEST(test_wifi_back_restarts_the_minute);
-  RUN_TEST(test_portal_stays_while_a_phone_is_on_it_then_closes_when_idle);
+  RUN_TEST(test_portal_stays_while_the_page_is_used_then_closes_when_idle);
   RUN_TEST(test_millis_wrap);
   return UNITY_END();
 }

@@ -50,7 +50,9 @@ void VegaNet::begin(MQTT_CALLBACK_SIGNATURE) {
 
 bool VegaNet::loop() {
   if (portalPass_[0] != '\0') {
-    const vega::PortalStep step = portalClock_.tick(millis(), WiFi.status() == WL_CONNECTED, web_ ? WiFi.softAPgetStationNum() : 0);
+    // idle = no page request: a phone that rejoins the access point on its own must not keep the board off its Wi-Fi
+    const vega::PortalStep step = portalClock_.tick(millis(), WiFi.status() == WL_CONNECTED, pageUsed_);
+    pageUsed_ = false;
     if (step == vega::PortalStep::Open) openPortal();
     if (step == vega::PortalStep::Close) closePortal();
     if (web_) web_->handleClient();
@@ -151,9 +153,16 @@ void VegaNet::openPortal() {
     return;
   }
   web_ = new WebServer(80);
-  web_->on("/", HTTP_GET, [this]() { page(""); });
-  web_->on("/", HTTP_POST, [this]() { save(); });
+  web_->on("/", HTTP_GET, [this]() {
+    pageUsed_ = true;
+    page("");
+  });
+  web_->on("/", HTTP_POST, [this]() {
+    pageUsed_ = true;
+    save();
+  });
   web_->onNotFound([this]() {
+    pageUsed_ = true;
     web_->sendHeader("Location", "http://192.168.4.1/");
     web_->send(302, "text/plain", "");
   });

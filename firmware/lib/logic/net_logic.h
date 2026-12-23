@@ -83,17 +83,19 @@ enum class PortalStep : uint8_t { None, Open, Close };
 // The setup access point opens after `downMs` without Wi-Fi. While it is open the board stops trying its saved Wi-Fi (an
 // ESP32 searching for its router hops channels and drops the phone on the setup page); after `idleMs` with nobody on
 // it the page closes and the saved Wi-Fi gets another `downMs`, so a router that was only rebooting is found again.
+// "Nobody on it" counts page requests, not phones joined to the access point: a phone that joined once rejoins on its
+// own whenever the router is down, and would otherwise keep the board off its Wi-Fi for good.
 class PortalClock {
  public:
   PortalClock(uint32_t downMs, uint32_t idleMs) : downMs_(downMs), idleMs_(idleMs) {}
-  // Call every loop with millis(), whether Wi-Fi is up and how many phones are on the setup access point.
-  PortalStep tick(uint32_t now, bool wifiUp, uint8_t clients) {
+  // Call every loop with millis(), whether Wi-Fi is up and whether the setup page served a request since the last call.
+  PortalStep tick(uint32_t now, bool wifiUp, bool used) {
     if (!started_) {
       started_ = true;
       since_ = now;
     }
     if (open_) {
-      if (clients > 0) since_ = now;
+      if (used) since_ = now;
       if (now - since_ < idleMs_) return PortalStep::None;
       open_ = false;
       since_ = now;

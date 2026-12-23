@@ -60,7 +60,7 @@ mất luôn giao thức remote đã học của mạch `ir`) rồi nạp lại.
 - Trang không bao giờ hiện lại mật khẩu Wi-Fi đã lưu. Để trống ô mật khẩu là giữ mật khẩu đang dùng.
 - Tên Wi-Fi 1 tới 32 byte, mật khẩu 8 tới 63 ký tự ASCII, host chỉ gồm chữ, số, `.` và `-`. Mạng Wi-Fi không mật khẩu thì
   không nhập được qua trang này (dùng `secrets.h`).
-- Không ai vào trang trong 5 phút thì điểm phát tắt, mạch thử lại Wi-Fi đã lưu thêm 60 giây (router chỉ khởi động lại thì mạch tự
+- Không ai mở trang trong 5 phút (chỉ nối vào điểm phát mà không mở trang thì không tính) thì điểm phát tắt, mạch thử lại Wi-Fi đã lưu thêm 60 giây (router chỉ khởi động lại thì mạch tự
   vào lại), rồi mở trang lần nữa nếu vẫn chưa được. Trong lúc trang mở, mạch vẫn làm việc của nó: khoá vân tay, nút exit, tưới
   theo lịch đều chạy như khi mất mạng.
 - Ai biết `PORTAL_PASS` của một mạch thì trỏ được mạch đó sang broker khác khi Wi-Fi nhà bị phá (brief 0042 mục 5): mỗi mạch một

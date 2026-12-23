@@ -41,7 +41,8 @@
   điều khiển (tên có dấu dạng UTF-8 vẫn được); mật khẩu 8 tới 63 ký tự ASCII in được (chuẩn WPA2); host gồm 1 tới 63 ký tự
   `[A-Za-z0-9.-]`. Giá trị hiện lại trên trang được escape HTML. Mạng không mật khẩu không nhập được qua trang (dùng `secrets.h`).
 - Trong lúc trang mở, mạch không thử Wi-Fi đã lưu: ESP32 đi tìm router thì nhảy kênh, điện thoại đang ở trang sẽ rớt. Không ai
-  vào trong **5 phút** thì điểm phát tắt, Wi-Fi đã lưu được thêm 60 giây (router chỉ khởi động lại thì mạch tự vào lại), rồi mở
+  mở trang trong **5 phút** thì điểm phát tắt (tính theo lần mở trang, không theo điện thoại đang nối: điện thoại đã nối một lần
+  sẽ tự nối lại mỗi khi router tắt, và giữ mạch ở ngoài Wi-Fi mãi), Wi-Fi đã lưu được thêm 60 giây (router chỉ khởi động lại thì mạch tự vào lại), rồi mở
   trang lần nữa. Thời gian này nằm trong `vega::PortalClock` (test native, gồm cả khi `millis()` quay vòng).
 - **Mỗi mạch một mật khẩu riêng**, như `OTA_PASS_*` (M23): mạch tưới ngoài ban công ai cũng tháo được và đọc được flash, không được
   mang mật khẩu của khoá cửa. `""` là không có trang. Có thì 12 tới 63 ký tự, sai thì build báo lỗi. `secrets.h` cũ thiếu cả ba

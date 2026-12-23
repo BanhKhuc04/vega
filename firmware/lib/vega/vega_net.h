@@ -72,6 +72,7 @@ class VegaNet {
   const char* portalPass_ = "";
   WebServer* web_ = nullptr;  // only while the setup page is open
   vega::PortalClock portalClock_{60000, 300000};
+  bool pageUsed_ = false;  // the setup page served a request since the last PortalClock tick
   uint32_t restartAt_ = 0;  // the setup page saved: restart then (0 = no)
   bool mdns_ = false;
   IPAddress lastIp_;  // the last address mDNS gave, kept while the Pi does not answer a query
