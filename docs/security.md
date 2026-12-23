@@ -414,11 +414,18 @@ Model trên PC (Ollama, brief 0019) nhận cùng nội dung như AI trên cloud:
 không ra khỏi nhà, nhưng **Ollama không có mật khẩu**: ai gọi tới được cổng 11434 là dùng được model, và đọc được câu hỏi nếu nghe
 lén được đường truyền.
 
-- **Ollama nghe ở địa chỉ Tailscale của PC** (`OLLAMA_HOST=100.x.y.z:11434`), không nghe `0.0.0.0`. Như vậy máy trong Wi-Fi nhà
-  (khách, thiết bị IoT) không gọi được, chỉ máy trong tailnet của chủ.
+- **Ollama chỉ nghe `127.0.0.1:11434`** (không đặt `OLLAMA_HOST`, không bao giờ `0.0.0.0`). Cổng `infra/pc/ollama_gate.py` nghe ở
+  địa chỉ Tailscale của PC, cổng 11434, và chỉ nối tiếp tới Ollama khi máy gọi là Pi 4 (IP Tailscale của Pi); máy khác bị đóng ngay
+  và ghi một dòng `refused` vào `ollama-gate.log`. Lý do: rule `Tailscale-In` mà Tailscale tự thêm vào Windows Firewall cho mọi máy
+  trong tailnet vào mọi cổng của PC, nên chỉ nghe ở địa chỉ Tailscale là chưa đủ. Cổng không cần quyền admin: chạy bằng `pythonw`
+  từ một shortcut trong thư mục Startup của người dùng
+  (`pythonw ollama_gate.py <IP Tailscale của PC> <IP Tailscale của Pi>`), chờ địa chỉ Tailscale lên khi khởi động máy. Máy trong
+  Wi-Fi nhà (khách, thiết bị IoT) không tới được địa chỉ Tailscale.
+  Ollama ở loopback trả 403 cho `Host` lạ (`*.ts.net`), nhưng nhận `Host` là một IP của chính PC, nên bộ não gọi thẳng
+  `http://100.x.y.z:11434/v1`.
 - **Bộ não chỉ chấp nhận `http://` tới localhost hoặc địa chỉ Tailscale `100.64.0.0/10`**: Tailscale mã hoá bằng WireGuard. `http://`
   tới địa chỉ LAN (`192.168.x.x`) bị bỏ qua kèm cảnh báo, vì câu hỏi sẽ đi qua Wi-Fi không mã hoá.
-- Muốn chặt hơn: ACL Tailscale chỉ cho Pi 4 (và chính PC) vào cổng 11434 của PC.
+- Thêm một lớp nữa (tuỳ chọn): ACL Tailscale chỉ cho Pi 4 vào cổng 11434 của PC.
 - Bí danh, mức riêng tư và sổ `memory_sent` của M9 áp dụng y như với cloud (sổ ghi provider `ollama`).
 - Model nhỏ dễ gọi nhầm tool hơn. Các lớp chặn cũ không đổi: lệnh vật lý chỉ chạy với lệnh trực tiếp của chủ, thiết bị rủi ro cao vẫn
   phải Confirm, nội dung ngoài vẫn không gọi được tool vật lý.
