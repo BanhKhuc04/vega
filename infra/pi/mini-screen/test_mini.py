@@ -59,9 +59,19 @@ class Nav(unittest.TestCase):
         self.assertEqual(m.tap(asked, index=1), (m.Nav(), "yes"))
         self.assertEqual(m.tap(asked, side=1), (asked, None))  # a stray tap never answers
 
+    def test_pc_buttons_by_knob_and_tap(self):
+        pc = m.Nav(page=m.PAGES.index("pc"))
+        self.assertEqual(run(["enter", "down", "enter"], pc)[1], ["tắt tiếng máy tính"])
+        self.assertEqual(run(["enter", "up", "enter"], pc)[1], ["bật tiếng máy tính"])
+        self.assertEqual(m.tap(pc, index=0)[1], "khoá máy tính")
+        self.assertEqual(m.tap(m.Nav(page=m.PAGES.index("system")), index=0)[1], None)  # readings are not buttons
+
     def test_prompts_and_scene_text(self):
         snooze = m.scene_of({"scene": "alert", "data": {"title": "Uống nước", "snooze": True}})
         self.assertEqual(m.prompt_of(snooze)[1][1][1], "snooze")
+        # the brain's Confirm card: a label for title, the question in error
+        card = m.scene_of({"scene": "alert", "data": {"title": "confirm action", "error": "Lock the PC?", "confirm": True}})
+        self.assertEqual(m.prompt_of(card)[0], "Lock the PC?")
         self.assertIsNone(m.prompt_of(m.scene_of({"scene": "alert", "data": {"title": "CI failed"}})))
         self.assertEqual(m.scene_text(m.scene_of({"scene": "listen", "data": {"transcript": "bật đèn"}})), ("Đang nghe", "bật đèn"))
         self.assertEqual(m.scene_text(m.scene_of({"scene": "think"}))[1], "")
@@ -105,6 +115,23 @@ class Messages(unittest.TestCase):
         self.assertRegex(label, r"^lúc \d\d:05$")  # local time, no detail
         self.assertEqual(m.page_view("next", m.State(), 0).big, "Trống")
 
+    def test_pc_summary(self):
+        s, pc = m.State(), "vega/system/pc_summary"
+        self.assertEqual(m.page_view("pc", s, 0).big, "—")  # no topic yet
+        m.apply(s, pc, msg(ts="2026-12-23T08:00:00Z", online=True, host="  DESKTOP-1  ", disk={"drive": "C:", "freeGb": 120.4, "usedPct": 40}, focus=False), 0)
+        v_ = m.page_view("pc", s, 0)
+        self.assertEqual((v_.title, v_.big, v_.warn, v_.rows), ("DESKTOP-1", "Đang bật", False, [("Ổ C: trống", "120 GB"), ("Tập trung", "không")]))
+        for bad in (b"{", json.dumps({"v": 2, "online": False}).encode(), msg(online="no"), msg(host="x"), b""):
+            m.apply(s, pc, bad, 0)
+        self.assertTrue(m.pc_on(s))  # every bad one left the PC as it was
+        m.apply(s, pc, msg(online=False, host="<b>" * 30, disk={"drive": "C", "freeGb": 1, "usedPct": 99}, focus="yes"), 0)
+        v_ = m.page_view("pc", s, 0)
+        self.assertEqual((v_.big, v_.warn, v_.title, v_.rows), ("Đã tắt", False, ("<b>" * 30)[:40], [("Ổ đĩa trống", "--"), ("Tập trung", "--")]))
+        self.assertFalse(m.pc_on(s))
+        m.apply(s, pc, msg(online=True, disk={"drive": "D:", "freeGb": 4.25, "usedPct": 90.5}, focus=True), 0)
+        v_ = m.page_view("pc", s, 0)
+        self.assertEqual((v_.warn, v_.title, v_.rows), (True, "Máy tính", [("Ổ D: trống", "4.2 GB"), ("Tập trung", "đang bật")]))
+
     def test_scene_ttl(self):
         sc = m.scene_of({"scene": "listen", "ttl": 10, "ts": "1970-01-01T00:01:40Z"})
         self.assertEqual(m.scene_expires(sc, 0), 110)
@@ -122,6 +149,11 @@ class Screen(unittest.TestCase):
         # a shade between two 5-bit steps comes out as a mix of both, not one flat band
         grey = v.rgb565(Image.new("RGB", (4, 4), (4, 4, 4)))
         self.assertEqual(len(set(grey[i:i + 2] for i in range(0, len(grey), 2))), 2)
+
+    def test_every_icon_named_is_drawn(self):
+        used = {*v.ROW_ICON.values(), *v.ACTION_ICON.values(), *v.SCENE_ICON.values(), "db", "ring", "bell"}
+        self.assertEqual(used - set(v.ICONS), set())
+        self.assertEqual(v.PC_COMMANDS - set(v.ACTION_ICON), set())
 
     def test_calibration_round_trip(self):
         def raw_of(x, y):  # a panel with swapped and mirrored axes
@@ -149,6 +181,33 @@ class Screen(unittest.TestCase):
         self.assertEqual([i for _, i in hits], list(range(len(m.ACTIONS))))
         _, hits = v.render(st, m.Nav(prompt=m.prompt_of(CONFIRM)), CONFIRM, "Đã gửi: yes", now)
         self.assertEqual([i for _, i in hits], [0, 1])
+
+    def test_pc_page_locks_only_after_the_brains_confirm(self):
+        sent = []
+        app = v.App("bedroom", lambda text: sent.append(text) or f"MINI-{len(sent)}")
+        app.nav = m.Nav(page=m.PAGES.index("pc"))
+        _, hits = v.render(app.st, app.nav, None, "", 0)
+        self.assertEqual([i for _, i in hits], [0, 1, 2])
+        touch = type("T", (), {"to_screen": staticmethod(lambda x, y: (x, y))})()
+
+        def tap(b):
+            c = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+            app.gesture(touch, (c, c, c, 0.1), 1)
+
+        app.frame(0)
+        tap(app.hits[0][0])  # PC unknown: nothing sent, the page does not turn
+        self.assertEqual((sent, app.toast, app.nav.page), ([], "Chưa biết máy tính có bật không", m.PAGES.index("pc")))
+        app.message("vega/system/pc_summary", msg(online=False), 1)
+        tap(app.hits[1][0])
+        self.assertEqual((sent, app.toast), ([], "Máy tính đang tắt"))
+        app.message("vega/system/pc_summary", msg(online=True, host="DESKTOP-1"), 1)
+        tap(app.hits[0][0])
+        self.assertEqual(sent, ["khoá máy tính"])  # the brain holds it and asks
+        app.message("vega/ui/scene", msg(scene="alert", ttl=30, data={"title": "confirm action", "error": "Lock the PC?", "confirm": True}), 1)
+        app.frame(1)
+        self.assertEqual((app.nav.prompt[0], [i for _, i in app.hits]), ("Lock the PC?", [0, 1]))
+        tap(app.hits[1][0])  # the second tap: Đồng ý
+        self.assertEqual(sent, ["khoá máy tính", "yes"])
 
     def test_app_answers_the_brain_and_shows_its_reply(self):
         sent = []

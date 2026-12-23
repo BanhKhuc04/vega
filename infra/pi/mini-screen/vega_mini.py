@@ -40,6 +40,7 @@ P = {
     "warn": (255, 159, 10), "pill": ((255, 159, 10), (40, 20, 0)),
     "shadow": ((0, 0, 0), 2.0), "scrim": (0, 0, 0, 160), "sheet": (30, 30, 32, 252), "sep": (255, 255, 255, 28),
     "disc": WHITE,  # the round badge of a scene
+    "off": (112, 112, 115),  # a button that cannot act now: solid, as Pillow draws text without its colour's alpha
 }
 SKY = P["hero"]  # passed to rounded(): fills with sky(), the hero colour
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -47,8 +48,11 @@ MANROPE = "/usr/share/fonts/truetype/manrope/Manrope-"  # fonts-manrope: has the
 DEJAVU = "/usr/share/fonts/truetype/dejavu/DejaVuSans"
 WEIGHT = {300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold"}
 ROW_ICON = {"Độ ẩm": "droplet", "CO₂": "cloud", "Có người": "user", "VEGAS": "ring", "CPU": "cpu", "RAM": "db",
-            "Chạy được": "clock", "Mạng": "wifi", "AI hôm nay": "sparkles", "CI lỗi": "alert"}
-ACTION_ICON = {"briefing": "sun", "xem camera": "camera", "tập trung 25 phút": "target", "dừng tập trung": "stop", "chế độ ngủ": "moon"}
+            "Chạy được": "clock", "Mạng": "wifi", "AI hôm nay": "sparkles", "CI lỗi": "alert", "Tập trung": "target"}
+# a drive's tile ("Ổ C: trống") takes "db"
+ACTION_ICON = {"briefing": "sun", "xem camera": "camera", "tập trung 25 phút": "target", "dừng tập trung": "stop", "chế độ ngủ": "moon",
+               "khoá máy tính": "lock", "tắt tiếng máy tính": "mute", "bật tiếng máy tính": "volume"}
+PC_COMMANDS = {c for _, c in m.PC_ACTIONS}
 SCENE_ICON = {"listen": "mic", "think": "sparkles", "research": "search", "locate": "pin", "vision": "camera", "briefing": "sun",
               "focus": "target", "alert": "alert", "success": "check", "sleep": "moon", "media": "music"}
 SWIPE_PX, HOLD_S = 40, 0.6
@@ -56,7 +60,7 @@ PULSE = {"listen", "think", "research"}  # scenes of VEGAS at work: a ring keeps
 SLIDE_S, FADE_S, PULSE_S = 0.24, 0.18, 1.4  # a page turn, a scene or alert or toast coming or going, one ripple
 IDLE_S, INTRO_S, AMBIENT_IN_S = 60, 2.6, 0.8  # a minute with no key or touch: the VEGAS intro, then the ambient clock
 WEEKDAY = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật")
-NUM = re.compile(r"^(\d[\d.,]*)\s?(%|ppm|ms)$")  # a reading drawn big with its unit small (58 %, 1180 ppm)
+NUM = re.compile(r"^(\d[\d.,]*)\s?(%|ppm|ms|GB)$")  # a reading drawn big with its unit small (58 %, 1180 ppm)
 
 
 def load_icons() -> dict:
@@ -193,7 +197,7 @@ def icon(img, name, x, y, px, color):
 # --- the screen ------------------------------------------------------------------------------------------------------
 
 def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
-    """One frame (320x240 RGB) and its touch targets: [((x0, y0, x1, y1), index), ...] for the listed choices.
+    """One frame (320x240 RGB) and its touch targets: [((x0, y0, x1, y1), index), ...] for the listed choices or commands.
     `finger` (x, y): a finger is down there, shown at once although the tap acts when it lifts."""
     img = gradient(W * S, H * S, P["wall"]).copy()
     d = ImageDraw.Draw(img, "RGBA")
@@ -210,28 +214,34 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
     # big card (home, next) or strip (system) in solid blue, tiles in white
     if page in ("home", "next"):
         top, body, cols = (12, 28, 136, 222), (142, 28, 308, 222), 2
-    elif page == "system":
+    elif page in ("system", "pc"):
         top, body, cols = (12, 28, 308, 62), (12, 68, 308, 222), 3
     else:
         top, body, cols = None, (12, 52, 308, 204), 3
-    items = list(enumerate(m.ACTIONS)) if page == "actions" else list(enumerate(v.rows))
+    readings = [] if page == "actions" else v.rows  # then the page's commands
+    items = list(enumerate([*readings, *m.LISTS.get(page, ())]))
     n = len(items)
-    rows = -(-n // cols)
-    tw = (body[2] - body[0] - 6 * (cols - 1)) / cols
+    rows = 2 if page == "pc" else -(-n // cols)
     th = (body[3] - body[1] - 6 * (rows - 1)) / rows
     tiles = []
     for i, it in items:
-        x0 = body[0] + (i % cols) * (tw + 6)
-        y0 = body[1] + (i // cols) * (th + 6)
+        r, c, k = i // cols, i % cols, cols
+        if page == "pc":  # its readings in one row, its buttons in the next, each row filling the width
+            r, c, k = (0, i, len(readings)) if i < len(readings) else (1, i - len(readings), len(m.PC_ACTIONS))
+        tw = (body[2] - body[0] - 6 * (k - 1)) / k
+        x0 = body[0] + c * (tw + 6)
+        y0 = body[1] + r * (th + 6)
         tiles.append((i, it, (x0, y0, body[2] if n == 1 else x0 + tw, y0 + th)))
-    shadow(img, ([(top, 18 if page != "system" else 14)] if top else []) + [(b, 14) for _, _, b in tiles])
+    strip = page in ("system", "pc")
+    off = page == "pc" and not m.pc_on(st)  # the PC's buttons are dimmed while it is off or unknown
+    shadow(img, ([(top, 14 if strip else 18)] if top else []) + [(b, 14) for i, _, b in tiles if not (off and i >= len(readings))])
 
-    pill = ("CO₂ cao" if page == "home" else "Nóng") if v.warn else ""
+    pill = {"home": "CO₂ cao", "system": "Nóng", "pc": "Ổ sắp đầy"}.get(page, "") if v.warn else ""
     if page == "actions":
         text(d, 12, 28, v.title, 15, 600, P["head"], "la")
-    elif page == "system":
+    elif strip:
         rounded(img, top, 14, SKY)
-        text(d, 24, 45, v.title, 11, 500, P["hero_dim"], "lm")
+        text(d, 24, 45, fit(font(11, 500), v.title, 120), 11, 500, P["hero_dim"], "lm")  # pc: the host, up to 40 letters
         x = 296
         if pill:
             x = pill_at(d, x, 45, pill) - 6
@@ -251,28 +261,29 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
             big_at(d, 24, y - 8, v.big, 46, 16, 22, "left")
 
     for i, it, b in tiles:
-        if page == "actions":
+        if i >= len(readings):
+            j = i - len(readings)
             label, command = it
-            sel = nav.in_list and i == nav.item
+            sel = nav.in_list and j == nav.item
             rounded(img, b, 14, SKY if sel else P["tile"])
             if not sel:
                 d.rounded_rectangle(box(*b), 14 * S, outline=P["line"], width=S)
-            ink = P["hero_ink"] if sel else P["ink"]
-            icon(img, ACTION_ICON.get(command, "ring"), b[0] + 9, b[1] + 8, 18, P["hero_ink"] if sel else P["icon"])
+            ink = P["hero_ink"] if sel else P["off"] if off else P["ink"]
+            icon(img, ACTION_ICON.get(command, "ring"), b[0] + 9, b[1] + 8, 18, P["hero_ink"] if sel else P["off"] if off else P["icon"])
             lines = wrap(font(12, 600), label, b[2] - b[0] - 18, 2)
             for k, line in enumerate(reversed(lines)):
                 text(d, b[0] + 9, b[3] - 9 - k * 14, line, 12, 600, ink)
-            hits.append((b, i))
+            hits.append((b, j))  # a dimmed one too: tapped, it says why instead of turning the page
             continue
         label, value = it
-        on = label == "Có người" and value == "có"
-        warn = (label == "CO₂" and v.warn) or label == "CI lỗi"
+        on = (label == "Có người" and value == "có") or (label == "Tập trung" and value == "đang bật")
+        warn = (label == "CO₂" and v.warn) or label == "CI lỗi" or (label.startswith("Ổ ") and v.warn)
         rounded(img, b, 14, SKY if on else P["tile"])
         if not on:
             d.rounded_rectangle(box(*b), 14 * S, outline=P["line"], width=S)
-        small = page == "system"
+        small = strip
         ink = P["hero_ink"] if on else P["warn"] if warn else P["ink"]
-        icon(img, ROW_ICON.get(label, "bell"), b[0] + 9, b[1] + (6 if small else 8), 15 if small else 18, ink if on or warn else P["icon"])
+        icon(img, ROW_ICON.get(label, "db" if label.startswith("Ổ ") else "bell"), b[0] + 9, b[1] + (6 if small else 8), 15 if small else 18, ink if on or warn else P["icon"])
         bottom = b[3] - (5 if small else 7)
         inner = b[2] - b[0] - 18
         text(d, b[0] + 9, bottom - 3, fit(font(10, 500), label, inner), 10, 500, P["hero_dim"] if on else P["dim"])
@@ -675,6 +686,8 @@ class App:
         self.toast, self.toast_until = s, now + secs
 
     def send(self, cmd: str, now: float):
+        if cmd in PC_COMMANDS and not m.pc_on(self.st):
+            return self.show_toast("Máy tính đang tắt" if self.st.pc else "Chưa biết máy tính có bật không", 4, now)
         cid = self.publish(cmd)
         if cid:
             self.mine.add(cid)
@@ -791,7 +804,8 @@ def mqtt_client(q: queue.Queue, wake: int):
     c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="vega-mini")
     c.username_pw_set(os.environ.get("VEGA_MQTT_USER", "ui"), os.environ.get("VEGA_MQTT_PASS", ""))
     c.reconnect_delay_set(1, 30)
-    subs = ["vega/+/+/state", "vega/+/+/meta", "vega/system/events", "vega/system/events/+", "vega/system/pi", "vega/system/net", "vega/ui/scene"]
+    subs = ["vega/+/+/state", "vega/+/+/meta", "vega/system/events", "vega/system/events/+", "vega/system/pi", "vega/system/net", "vega/ui/scene",
+            "vega/system/pc_summary"]
 
     def put(item):
         q.put(item)
@@ -948,6 +962,8 @@ def sample() -> tuple:
         ("vega/bedroom/radar/state", {"presence": True}),
         ("vega/system/pi", {"cpu_pct": 23, "temp_c": 52.3, "mem_pct": 41, "uptime_s": 200_000}),
         ("vega/system/net", {"latency_ms": 18}),
+        ("vega/system/pc_summary", {"ts": "2026-12-23T08:00:00Z", "online": True, "host": "DESKTOP-VEGAS",
+                                    "disk": {"drive": "C:", "freeGb": 21.4, "usedPct": 91}, "focus": True}),
         ("vega/system/events/llm_usage", {"type": "llm_usage", "day": "2026-12-17", "spent_usd": 0.42, "budget_usd": 2, "calls": 9, "tokens_in": 1, "tokens_out": 1}),
     ):
         m.apply(st, topic, json.dumps({"v": 1, **d}).encode(), now)
@@ -957,7 +973,7 @@ def sample() -> tuple:
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--calibrate"]:
         calibrate()
-    elif sys.argv[1:2] == ["--png"]:  # --png FILE [0-3 | prompt | scene | toast]
+    elif sys.argv[1:2] == ["--png"]:  # --png FILE [0-4 | pc-off | prompt | scene | toast]
         st, now = sample()
         what = sys.argv[3] if len(sys.argv) > 3 else "0"
         alert = m.scene_of({"scene": "alert", "data": {"title": "Mở khoá cửa chính?", "confirm": True}})
@@ -965,6 +981,8 @@ if __name__ == "__main__":
         nav = m.Nav(page=int(what)) if what.isdigit() else m.Nav(prompt=m.prompt_of(alert)) if what == "prompt" else m.Nav()
         scene = alert if what == "prompt" else listen if what == "scene" else None
         toast = "Đã gửi: tập trung 25 phút. VEGAS sẽ nhắc khi hết giờ." if what == "toast" else ""
+        if what == "pc-off":
+            st.pc, nav = {**st.pc, "online": False}, m.Nav(page=m.PAGES.index("pc"))
         render(st, nav, scene, toast, now)[0].save(sys.argv[2])
     else:
         run()

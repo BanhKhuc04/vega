@@ -59,6 +59,10 @@ describe('mini screen knob', () => {
     expect(promptOf(scene({ scene: 'success', data: { title: 'Xong' } }))).toBeNull();
   });
 
+  it("the brain's Confirm card asks its question (error), not its label (title)", () => {
+    expect(promptOf(scene({ scene: 'alert', data: { title: 'confirm action', error: 'Lock the PC?', confirm: true } }))!.title).toBe('Lock the PC?');
+  });
+
   it('scene text falls back when data is missing', () => {
     expect(sceneText(scene({ scene: 'listen', data: { transcript: 'bật đèn' } }))).toEqual({ label: 'Đang nghe', line: 'bật đèn' });
     expect(sceneText(scene({ scene: 'think' })).line).toBe('');

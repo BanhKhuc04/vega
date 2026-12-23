@@ -1,6 +1,7 @@
 """Pure part of vega-mini (the program that draws the 2.8" front screen): MQTT messages -> state, knob and touch ->
 navigation, state -> what each page shows. A port of dashboard/src/mini/nav.ts and the parts of dashboard/src/data it
 needs; no I/O here, so it runs in tests (test_mini.py). The contract itself is packages/contract (docs/contract.md).
+The "pc" page is this screen's only (brief 0044): the browser mini has no vega/system/pc_summary yet.
 """
 
 import json
@@ -12,7 +13,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 PAYLOAD_VERSION = 1
-PAGES = ("home", "system", "next", "actions")
+PAGES = ("home", "system", "next", "pc", "actions")
 # quick commands: plain sentences the brain already understands when typed
 ACTIONS = (
     ("Bản tin sáng", "briefing"),
@@ -21,6 +22,11 @@ ACTIONS = (
     ("Dừng tập trung", "dừng tập trung"),
     ("Chế độ ngủ", "chế độ ngủ"),
 )
+# the PC's buttons, sentences too: the brain holds a lock for its own Confirm card, which is the second tap here
+PC_ACTIONS = (("Khoá máy", "khoá máy tính"), ("Tắt tiếng", "tắt tiếng máy tính"), ("Bật tiếng", "bật tiếng máy tính"))
+LISTS = {"actions": ACTIONS, "pc": PC_ACTIONS}  # pages whose tiles are commands, picked with the knob or a tap
+DISK_FULL_PCT = 90
+DRIVE = re.compile(r"^[A-Z]:$")
 SCENES = ("idle", "listen", "think", "research", "locate", "vision", "briefing", "focus", "alert", "success", "sleep", "media")
 SCENE_LABEL = {
     "idle": "Sẵn sàng", "listen": "Đang nghe", "think": "Đang suy nghĩ", "research": "Đang tìm hiểu", "locate": "Định vị",
@@ -48,6 +54,7 @@ class State:
     ai: dict | None = None  # spent, budget
     ci: dict | None = None  # repo, failed
     next: dict | None = None  # title, detail, at (epoch s)
+    pc: dict | None = None  # online, host, disk (drive, free, used), focus; None until vega/system/pc_summary arrives
 
 
 def text(v, limit: int) -> str | None:
@@ -101,6 +108,25 @@ def scene_of(d: dict) -> dict | None:
     }
 
 
+def pc_of(d: dict) -> dict | None:
+    """A `vega/system/pc_summary` message checked field by field; None without a valid `online`. A bad disk or focus is
+    dropped alone, so the PC still shows on or off."""
+    if not isinstance(d.get("online"), bool):
+        return None
+    disk = d.get("disk") if isinstance(d.get("disk"), dict) else {}
+    drive, free, used = disk.get("drive"), num(disk.get("freeGb"), 0), num(disk.get("usedPct"), 0, 100)
+    ok = isinstance(drive, str) and DRIVE.match(drive) and free is not None and used is not None
+    return {
+        "online": d["online"], "host": text(d.get("host"), 40),
+        "disk": {"drive": drive, "free": free, "used": used} if ok else None,
+        "focus": d["focus"] if isinstance(d.get("focus"), bool) else None,
+    }
+
+
+def pc_on(s: State) -> bool:
+    return bool(s.pc and s.pc["online"])
+
+
 def scene_expires(scene: dict, now: float) -> float | None:
     """Epoch s at which a scene goes back to idle, or None if it never does (`ttl` counted from `ts`, else arrival)."""
     if scene["ttl"] is None:
@@ -136,6 +162,9 @@ def apply(s: State, topic: str, raw: bytes, now: float):
     if topic == "vega/system/pi":
         s.pi = {"cpu": num(d.get("cpu_pct"), 0, 100), "temp": num(d.get("temp_c"), -50, 150),
                 "mem": num(d.get("mem_pct"), 0, 100), "uptime": num(d.get("uptime_s"), 0)}
+        return None
+    if topic == "vega/system/pc_summary":
+        s.pc = pc_of(d) or s.pc  # a bad message leaves what was shown
         return None
     if topic == "vega/system/net":
         s.net = num(d.get("latency_ms"), 0)
@@ -191,13 +220,14 @@ def step(s: Nav, key: str) -> tuple[Nav, str | None]:
         send = choices[s.choice][1] if key == "enter" else None
         return replace(s, prompt=None, choice=0), send
     if s.in_list:
+        items = LISTS[PAGES[s.page]]
         if d:
-            return replace(s, item=(s.item + d) % len(ACTIONS)), None
-        send = ACTIONS[s.item][1] if key == "enter" else None
+            return replace(s, item=(s.item + d) % len(items)), None
+        send = items[s.item][1] if key == "enter" else None
         return replace(s, in_list=False), send
     if d:
         return replace(s, page=(s.page + d) % len(PAGES)), None
-    if key == "enter" and PAGES[s.page] == "actions":
+    if key == "enter" and PAGES[s.page] in LISTS:
         return replace(s, in_list=True, item=0), None
     if key == "back":
         return replace(s, page=0), None
@@ -205,12 +235,12 @@ def step(s: Nav, key: str) -> tuple[Nav, str | None]:
 
 
 def tap(s: Nav, index: int | None = None, side: int = 1) -> tuple[Nav, str | None]:
-    """A tap on a listed choice or quick command (its index), or elsewhere on the left (-1) or right (1) half.
+    """A tap on a listed choice or command tile (its index), or elsewhere on the left (-1) or right (1) half.
     A tapped choice or command is sent at once; a side tap turns the page (not inside a list or question)."""
     if s.prompt:
         return step(replace(s, choice=index), "enter") if index is not None else (s, None)
     if index is not None:
-        return step(replace(s, in_list=True, item=index), "enter") if PAGES[s.page] == "actions" else (s, None)
+        return step(replace(s, in_list=True, item=index), "enter") if PAGES[s.page] in LISTS else (s, None)
     if s.in_list:
         return s, None
     return step(s, "down" if side > 0 else "up")
@@ -221,7 +251,8 @@ def prompt_of(scene: dict) -> tuple | None:
     if scene["scene"] != "alert":
         return None
     d = scene["data"]
-    title = d["title"] or d["note"] or "Xác nhận"
+    # a Confirm card's title is a label ("confirm action"); the question itself is in error
+    title = (d["error"] if d["confirm"] else None) or d["title"] or d["note"] or "Xác nhận"
     if d["confirm"]:
         return title, (("Huỷ", "no"), ("Đồng ý", "yes"))
     if d["snooze"]:
@@ -262,6 +293,10 @@ def in_vi(s: float) -> str:
         return "bây giờ"
     m = int(s // 60)
     return f"{m // 60} giờ {m % 60:02d} phút nữa" if m >= 60 else f"{m} phút nữa"
+
+
+def gb(v: float) -> str:
+    return f"{v:.1f} GB" if v < 10 else f"{rnd(v)} GB"
 
 
 def uptime_vi(s: float) -> str:
@@ -314,4 +349,18 @@ def page_view(page: str, s: State, now: float) -> PageView:
             at = f"lúc {t.tm_hour:02d}:{t.tm_min:02d}" + (f" · {n['detail']}" if n["detail"] else "")
             return PageView("Việc tiếp theo", in_vi(n["at"] - now), [(at, n["title"])])  # the title is the bold line
         return PageView("Việc tiếp theo", "Trống", [("Không có lời nhắc nào", "")])
+    if page == "pc":
+        p = s.pc
+        if not p:
+            return PageView("Máy tính", "—", [("Ổ đĩa trống", "--"), ("Tập trung", "--")])
+        k = p["disk"]
+        return PageView(
+            title=p["host"] or "Máy tính",
+            big="Đang bật" if p["online"] else "Đã tắt",
+            warn=bool(k) and k["used"] > DISK_FULL_PCT,
+            rows=[
+                (f"Ổ {k['drive']} trống", gb(k["free"])) if k else ("Ổ đĩa trống", "--"),
+                ("Tập trung", "--" if p["focus"] is None else "đang bật" if p["focus"] else "không"),
+            ],
+        )
     return PageView("Lệnh nhanh", "", [])
