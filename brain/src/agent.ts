@@ -424,9 +424,9 @@ export class Agent {
     // a card the owner is deciding on stays: their "có" must not close the browser instead
     const waiting = (this.pending.get(false)?.expires ?? 0) > this.now();
     const canClose = !waiting && START_NAME.test(app) && [...app].length >= START_MIN;
-    const ttl = Math.max(config.confirmTtlS, 120); // the owner is watching something: more time than a card they asked for
+    const ttl = config.confirmTtlS; // as any card (review C3): an old card must not close the browser minutes later
     const speech = canClose
-      ? L(lang, `Bạn đang ở ${site} hơn ${minutes} phút rồi. Đóng ${app} không? Nói "có" để đóng.`, `You have been on ${site} for over ${minutes} minutes. Close ${app}? Say "yes" to close it.`)
+      ? L(lang, `Bạn đang ở ${site} hơn ${minutes} phút rồi. Đóng cả ${app}, mọi tab, không? Nói "có" để đóng.`, `You have been on ${site} for over ${minutes} minutes. Close all of ${app}, every tab? Say "yes" to close it.`)
       : L(lang, `Bạn đang ở ${site} hơn ${minutes} phút rồi. Quay lại việc nhé.`, `You have been on ${site} for over ${minutes} minutes. Back to work?`);
     this.privateSaid = [...this.privateSaid, { text: speech.slice(0, TTS_MAX_CHARS).trim(), until: this.now() + PRIVATE_TTS_MS }].slice(-20);
     if (canClose) this.pending.set(false, { calls: [{ name: 'pc_close', args: { app } }], expires: this.now() + ttl * 1000 });
@@ -439,7 +439,7 @@ export class Agent {
         title: 'focus',
         ...(canClose && { confirm: true }),
         ref: 'vega · focus',
-        error: L(lang, `Một trang gây xao nhãng đã ở trước hơn ${minutes} phút.${canClose ? ' Đóng nó trên máy tính?' : ''}`, `A distraction has been in front for over ${minutes} minutes.${canClose ? ' Close it on the PC?' : ''}`),
+        error: L(lang, `Một trang gây xao nhãng đã ở trước hơn ${minutes} phút.${canClose ? ' Đóng cả trình duyệt (hay chương trình) đó trên máy tính, mọi tab?' : ''}`, `A distraction has been in front for over ${minutes} minutes.${canClose ? ' Close the whole browser (or program) on the PC, every tab?' : ''}`),
         ...(canClose && { note: `Press Confirm or say "yes" within ${ttl} s. Anything else cancels.` }),
       },
     });

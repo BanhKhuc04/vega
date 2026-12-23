@@ -96,7 +96,7 @@ describe('Focus watches the window (brief 0043 item 2)', () => {
         await h.agent.pcWatch.tick();
       }
     };
-    return { ...h, logs, minutes };
+    return { ...h, logs, minutes, at: (ms: number) => (t += ms) };
   }
   const yt = { ok: true, window: { app: 'chrome', title: 'Funny cats - YouTube' } };
 
@@ -112,18 +112,31 @@ describe('Focus watches the window (brief 0043 item 2)', () => {
     await h.minutes(19);
     expect(h.said).toEqual([]);
     expect(h.queries.filter((q) => q === 'window').length).toBeGreaterThanOrEqual(19);
-    await h.minutes(2);
-    expect(h.said).toEqual(['Bạn đang ở Youtube hơn 20 phút rồi. Đóng chrome không? Nói "có" để đóng.']);
+    for (let i = 0; i < 4 && !h.said.length; i++) await h.minutes(0.5); // the card lasts 30 s: "có" right after the nudge
+    expect(h.said).toEqual(['Bạn đang ở Youtube hơn 20 phút rồi. Đóng cả chrome, mọi tab, không? Nói "có" để đóng.']);
     expect(h.agent.isPrivateAnswer(h.said[0]!)).toBe(true);
     const card = h.scenes.at(-1)!;
     expect(card.scene).toBe('alert');
     expect(JSON.stringify(card)).not.toMatch(/youtube|chrome|cats/i); // the scene is retained: neither the site nor the app
+    // C3: a card as long as any (30 s), saying the whole browser closes
+    expect(card).toMatchObject({ ttl: 30, data: { error: expect.stringContaining('Đóng cả trình duyệt (hay chương trình) đó trên máy tính, mọi tab?') } });
     expect(h.closed).toEqual([]);
     await h.agent.handle({ id: 'c1', text: 'có', origin: 'owner' });
     expect(h.closed).toEqual(['chrome']);
     await h.minutes(10);
     expect(h.said).toHaveLength(1); // once a stretch
     expect(h.logs.join('\n')).not.toMatch(/cats|youtube/i); // the title is never logged
+  });
+
+  it('C3: the close card lasts 30 s like any card: "có" a minute later closes nothing', async () => {
+    const h = focused(() => yt);
+    h.config.pcFocus = true;
+    await h.minutes(19);
+    for (let i = 0; i < 4 && !h.said.length; i++) await h.minutes(0.5);
+    expect(h.said).toHaveLength(1);
+    h.at(60_000);
+    await h.agent.handle({ id: 'c3', text: 'có', origin: 'owner' });
+    expect(h.closed).toEqual([]);
   });
 
   it('a card the owner is deciding on is not replaced: the nudge only speaks', async () => {
