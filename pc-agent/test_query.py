@@ -451,6 +451,10 @@ class SpaceTest(unittest.TestCase):
 class OnThisMachineTest(unittest.TestCase):
     """The real probes, read-only: the shapes the Pi's schema expects."""
 
+    def setUp(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows only")
+
     def test_space(self):
         t = time.monotonic()
         data = query.space(dict(os.environ))

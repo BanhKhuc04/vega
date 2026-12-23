@@ -103,7 +103,7 @@ def run(payload, retained, log, reply, fields, act, name, platform=None, limit=L
 
 def friendly(path):
     """The name `apps` gives a program ("Google Chrome"), so the brain can close what it was told is open."""
-    return query.clean(query.app_name(path), 60) or query.clean(os.path.basename(path), 60)
+    return query.clean(query.app_name(path), 60) or query.clean(ntpath.basename(path), 60)
 
 
 # the exe that runs for each PC_APPS key that opener.APPS opens by a URI or an alias (the others: the stem of their exe
@@ -131,7 +131,7 @@ def matching(name, found=None):
         try:
             pid = query.app_pid(h)
             path = query.exe_of(pid)
-            stem = os.path.splitext(os.path.basename(path))[0]
+            stem = ntpath.splitext(ntpath.basename(path))[0]
             if path and want & {plain(friendly(path)), plain(stem)}:
                 out.append((h, pid, stem.lower()))
         except Exception:  # noqa: BLE001 - a window gone meanwhile

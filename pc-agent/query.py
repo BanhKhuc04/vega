@@ -9,6 +9,7 @@ to the contract's length in UTF-16 units (what zod's .max() counts).
 
 import functools
 import json
+import ntpath  # exe paths are Windows paths, also when the tests run on Linux CI
 import os
 import subprocess
 import sys
@@ -231,7 +232,7 @@ def app_name(path):
     """The program's FileDescription ("Google Chrome"), else its file name without .exe."""
     a = api()
     ct, W, byref = a["ctypes"], a["W"], a["byref"]
-    stem = os.path.splitext(os.path.basename(path))[0]
+    stem = ntpath.splitext(ntpath.basename(path))[0]
     size = a["GetFileVersionInfoSizeW"](path, None)
     if not size:
         return stem
@@ -338,7 +339,7 @@ def apps(_env):
             path = exe_of(pid)
             if path not in paths:
                 continue
-            name = clean(app_name(path), 60) or clean(os.path.basename(path), 60)
+            name = clean(app_name(path), 60) or clean(ntpath.basename(path), 60)
             mem[name] = mem.get(name, 0) + (private_bytes(pid) or 0)
         except Exception:  # noqa: BLE001 - one process that cannot be read
             continue
@@ -357,13 +358,13 @@ def front():
 
 def window(env):
     _, app, path, title = allowed(env)
-    return {"app": clean(app or os.path.basename(path), 60), "title": clean(title, 200)}
+    return {"app": clean(app or ntpath.basename(path), 60), "title": clean(title, 200)}
 
 
 def locked():
     """The lock screen or the secure desktop (sign-in, UAC) is in front: no screen is read then."""
     a = api()
-    if os.path.basename(front()[2]).lower() == "lockapp.exe":
+    if ntpath.basename(front()[2]).lower() == "lockapp.exe":
         return True
     h = a["OpenInputDesktop"](0, False, 0x0001)  # DESKTOP_READOBJECTS; fails on the Winlogon desktop
     if not h:
@@ -467,7 +468,7 @@ def allowed(env):
         raise Denied("the screen is locked")
     hwnd, app, path, title = front()
     deny = [w.strip().lower() for w in env.get("PC_SCREEN_DENY", DENY).split(",") if w.strip()]
-    seen = f"{app}\n{os.path.basename(path)}\n{title}".lower()
+    seen = f"{app}\n{ntpath.basename(path)}\n{title}".lower()
     if hwnd and any(w in seen for w in deny):
         raise Denied("an app of PC_SCREEN_DENY")
     return hwnd, app, path, title
@@ -482,7 +483,7 @@ def screen(env):
     shot = grab(hwnd)
     text = ocr(*shot) if shot else ""  # minimized: nothing on screen to read
     del shot  # the picture lives only here, for the OCR
-    return {"app": clean(app or os.path.basename(path), 60), "title": clean(title, 200), "text": clean(text, 3000)}
+    return {"app": clean(app or ntpath.basename(path), 60), "title": clean(title, 200), "text": clean(text, 3000)}
 
 
 # Get-PhysicalDisk's health per drive letter, through the partition's disk number; one PowerShell (~4 s), at most 15 s
