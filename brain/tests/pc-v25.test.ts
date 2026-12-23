@@ -179,7 +179,7 @@ describe('Focus watches the window (brief 0043 item 2)', () => {
 
 describe('the day\'s journal (brief 0043 item 4)', () => {
   function journaled(win: () => Record<string, unknown> | null) {
-    let t = Date.parse('2026-12-23T08:00:00+07:00');
+    let t = new Date(2026, 11, 23, 8, 0).getTime(); // local 08:00: the journal speaks in the Pi's own time zone
     const h = makeAgent({ deps: { now: () => t } });
     h.pcq.reply = (what) => (what === 'disks' ? { ok: true, disks: [] } : what === 'window' ? win() : null);
     const minutes = async (n: number) => {
@@ -218,7 +218,7 @@ describe('the day\'s journal (brief 0043 item 4)', () => {
 
   it('C1: the journal\'s answer never stays in the conversation, so a later turn on the cloud never carries it', async () => {
     const sent: string[] = [];
-    let t = Date.parse('2026-12-23T08:00:00+07:00');
+    let t = new Date(2026, 11, 23, 8, 0).getTime();
     const h = makeAgent({ deps: { now: () => t }, chat: async (_p, req) => (sent.push(JSON.stringify(req.messages)), { message: { role: 'assistant', content: 'ừ' }, usage: { in: 1, out: 1 } }) });
     h.config.pcJournal = true;
     h.store.addPcMinute('Zalo', t);

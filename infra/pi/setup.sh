@@ -672,6 +672,7 @@ UNIT
 # mini-screen/). vega-mini draws it straight into the framebuffer: no browser, so no window-size limits or pointer.
 # panel-mipi-dbi firmware (github.com/notro/panel-mipi-dbi): "MIPI DBI", 7 NULs, version 1, then per command
 # its byte, its parameter count, its parameters (command 0x00 is a delay in ms). Input: mini-screen/vega-ili9341.txt
+# shellcheck disable=SC2059 # the format strings build the firmware bytes on purpose
 mipi_dbi_fw() {
   printf 'MIPI DBI\0\0\0\0\0\0\0\1'
   sed 's/#.*//' "$1" | while read -r cmd args; do
