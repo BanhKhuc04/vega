@@ -13,11 +13,12 @@ import threading
 from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STORE = os.path.join(HERE, ".webview")  # WebView2's profile and the icon file: on this drive, not in C:'s AppData
+STORE = os.path.join(HERE, ".webview")  # WebView2's profile and the orb's spot: on this drive, not in C:'s AppData
 CHAT, SETTINGS = "VEGAS", "VEGAS · Cài đặt"  # window titles, also how an open window is found again
 # the dashboard's own colours (dashboard/src/style.css): --bg, --ink, --accent and --hi (accent 55% with white)
 BG, INK, ACCENT, HI = (1, 2, 7), (221, 235, 255), (79, 195, 255), (158, 222, 255)
-ICON_SIZES = (16, 20, 24, 32, 40, 48, 64, 256)  # tray at 100..200 % scaling, title bar, taskbar, Alt+Tab
+# shortcut: copies of packages/brand's icons (PR 215); point at packages/brand once that is on main
+BRAND = os.path.join(HERE, "brand")
 windows = []  # the window processes started, closed on Quit
 
 
@@ -44,51 +45,22 @@ def show(title, url):
     windows.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), title, url], creationflags=subprocess.CREATE_NO_WINDOW))
 
 
-def orb(size):
-    """The VEGAS orb of the dashboard (orbcss.ts), drawn for one pixel size: its broken accent ring with three bright
-    beads, a light inner ring and a glowing core, on the scene's near-black disc so it reads on light and dark taskbars.
-    Small sizes keep only what survives at that size, with strokes at least ~1.3 px."""
-    import numpy as np
-    from PIL import Image, ImageDraw
+def light_taskbar():
+    """True when Windows uses its light theme for the taskbar (then the logo needs its deeper blues)."""
+    try:
+        import winreg
 
-    k = 8  # drawn 8x larger, then scaled down: smooth edges at 16 px
-    S, px = size * k, k
-    c = S / 2
-    r = np.hypot(*np.mgrid[0:S, 0:S] - (c - 0.5)) / c  # 0 at the centre, 1 at the edge
-    glow = np.clip(1 - r / 0.66, 0, 1) ** 1.2  # the core's halo, then the white-hot core itself
-    core = np.clip(1 - r / 0.27, 0, 1) ** 0.9
-    rgb = np.array(BG) + glow[..., None] * (np.array(ACCENT) - BG)
-    rgb += core[..., None] * (np.array((232, 246, 255)) - rgb)
-    alpha = np.clip((0.985 - r) * c / 1.5, 0, 1) * 255  # the disc, its rim anti-aliased
-    img = Image.fromarray(np.dstack([rgb, alpha]).clip(0, 255).astype(np.uint8), "RGBA")
-    d = ImageDraw.Draw(img)
-
-    def ring(radius, width, colour, arcs=((0, 360),)):
-        box = (c - radius, c - radius, c + radius, c + radius)
-        for a0, a1 in arcs:
-            d.arc(box, -a1, -a0, fill=colour, width=max(1, round(width)))
-
-    w = max(size * 0.09, 1.4) * px
-    main = c * 0.8 - w / 2
-    ring(main, w, ACCENT, ((0, 110), (120, 230), (240, 350)) if size >= 20 else ((0, 360),))
-    if size >= 24:
-        ring(c * 0.52, max(size * 0.035, 1) * px, HI)
-        b = w * 0.5
-        for a in np.radians((110, 230, 350)):  # the beads at the arcs' ends, as on the dashboard
-            x, y = c + np.cos(a) * main, c - np.sin(a) * main
-            d.ellipse((x - b, y - b, x + b, y + b), fill=(232, 246, 255))
-    if size >= 40:
-        ring(c * 0.93, size * 0.02 * px, HI + (150,), ((-28, 28), (152, 208)))  # the swinging outer ticks
-    return img.resize((size, size), Image.LANCZOS)
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+            return winreg.QueryValueEx(k, "SystemUsesLightTheme")[0] == 1
+    except (ImportError, OSError):  # not Windows, or never set: Windows' default dark taskbar
+        return False
 
 
-def icon_file():
-    """Writes the orb as a .ico with one hand-drawn image per size (not one image scaled) and returns its path."""
-    os.makedirs(STORE, exist_ok=True)
-    path = os.path.join(STORE, "vegas.ico")
-    imgs = [orb(s) for s in ICON_SIZES]
-    imgs[-1].save(path, sizes=[(s, s) for s in ICON_SIZES], append_images=imgs[:-1])
-    return path
+def icon_file(light=None):
+    """The VEGAS logo as a .ico (16 to 256 px) for the taskbar's theme. shortcut: read once at start, so switching the
+    theme takes an agent restart."""
+    light = light_taskbar() if light is None else light
+    return os.path.join(BRAND, "vegas-on-light.ico" if light else "vegas.ico")
 
 
 def start(mqtt_url, mic_on, toggle_mic, quit, ask, log):
@@ -142,14 +114,17 @@ def tray(items, log):
                 tick = (lambda f: lambda _: f())(checked) if checked else None
                 yield pystray.MenuItem(label, run(action), checked=tick, default=n == 0)
 
-    icon = pystray.Icon("vega", orb(64), "VEGAS", pystray.Menu(entries))
+    from PIL import Image
+
+    ico = icon_file()
+    icon = pystray.Icon("vega", Image.open(ico), "VEGAS", pystray.Menu(entries))
     user32 = ctypes.WinDLL("user32")
     user32.LoadImageW.restype = ctypes.c_void_p
     user32.SetProcessDPIAware()  # real pixel sizes, so the tray gets the image drawn for its size, not a blurred 16 px
     sm = user32.GetSystemMetrics(49)  # SM_CXSMICON: the tray's icon size at this scaling
     # shortcut: sets pystray's private handle (pystray loads its ICO at the 32 px default size and lets Windows shrink it);
     # if a pystray upgrade renames it, the icon is just scaled again
-    icon._icon_handle = user32.LoadImageW(None, icon_file(), 1, sm, sm, 0x10)  # IMAGE_ICON, LR_LOADFROMFILE
+    icon._icon_handle = user32.LoadImageW(None, ico, 1, sm, sm, 0x10)  # IMAGE_ICON, LR_LOADFROMFILE
     threading.Thread(target=icon.run, daemon=True, name="tray").start()
     log("[agent] VEGAS is in the tray and floats over the screen")
     return icon

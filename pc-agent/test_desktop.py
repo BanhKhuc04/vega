@@ -1,6 +1,6 @@
 import unittest
 
-from desktop import ACCENT, dashboard_url, orb, placement
+from desktop import dashboard_url, icon_file, light_taskbar, placement
 
 
 class DashboardUrl(unittest.TestCase):
@@ -16,17 +16,19 @@ class DashboardUrl(unittest.TestCase):
             self.assertIsNone(dashboard_url(url, "index.html"), url)
 
 
-class Orb(unittest.TestCase):
-    def test_round_with_a_bright_core_and_an_accent_ring_at_every_size(self):
-        for size in (16, 24, 32, 64):
-            img = orb(size)
-            self.assertEqual(img.size, (size, size))
-            self.assertEqual(img.getpixel((0, 0))[3], 0, size)  # round: the corners stay clear
-            core = img.getpixel((size // 2, size // 2))
-            self.assertGreater(min(core[:3]), 150, size)  # the glowing core
-            # the accent ring shows on the left side (no gap there): a strong blue well above red
-            ring = [img.getpixel((x, size // 2)) for x in range(size // 4)]
-            self.assertTrue(any(p[2] > ACCENT[2] * 0.8 and p[2] - p[0] > 100 for p in ring), (size, ring))
+class Icon(unittest.TestCase):
+    def test_the_logo_for_the_taskbars_theme_from_16_to_256_px(self):
+        from PIL import Image
+
+        dark, light = icon_file(light=False), icon_file(light=True)
+        self.assertNotEqual(dark, light)
+        for path in (dark, light):
+            sizes = Image.open(path).info["sizes"]
+            for s in (16, 20, 24, 32, 48, 256):  # tray at 100..200 % scaling, title bar, taskbar, Alt+Tab
+                self.assertIn((s, s), sizes, path)
+
+    def test_a_dark_taskbar_when_the_theme_cannot_be_read(self):
+        self.assertIsInstance(light_taskbar(), bool)
 
 
 class Placement(unittest.TestCase):

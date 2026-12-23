@@ -25,7 +25,8 @@ nhẹ; lúc nghe, nghĩ, nói thì sóng mạnh và sáng hơn.
 Mọi thứ đều là của Pi: câu gõ đi đường của giọng nói (MQTT lên bộ não), cửa sổ là trang Pi phục vụ, nên cài đặt đổi ở đây là đổi trên
 Pi. Địa chỉ lấy từ `MQTT_URL` (`wss://<pi>/mqtt` → `https://<pi>/`); với `mqtt://` (chạy cục bộ) thì không có quả cầu. Cửa sổ dùng
 WebView2 có sẵn trong Windows 11; cookie và vị trí quả cầu nằm trong `pc-agent\.webview`. Icon ở khay thường bị Windows 11 giấu sau mũi
-tên ^, kéo nó ra ngoài nếu muốn luôn thấy.
+tên ^, kéo nó ra ngoài nếu muốn luôn thấy. Icon là logo VEGAS (`pc-agent\brand`, chép từ `packages/brand`): bản xanh đậm khi
+thanh taskbar sáng, đọc theme lúc agent khởi động.
 
 **Viền sáng:** khi bạn nói với VEGAS (sau "Hey Vegas") và khi VEGAS đọc câu trả lời, một viền xanh lượn sóng sáng lên quanh màn hình đang
 dùng, phồng theo giọng nói, rồi mờ dần khi xong. Viền không nhận chuột, không lấy focus. Xem thử: `pc-agent\.venv\Scripts\python
