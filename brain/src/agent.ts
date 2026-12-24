@@ -1908,7 +1908,8 @@ export class Agent {
     // log, nor the broker's retained messages (saved to its disk, replayed to every screen that connects later)
     const pcSecret = out.calls.some(pcPrivate);
     // before the answer goes out: the page asks /voice/tts for it right away
-    if (out.calls.some(keptHome)) for (const t of [out.answer, out.speak]) if (t) this.keepHome(t);
+    // what the PC's AI wrote too: it was asked because the question is the owner's
+    if (run.localAi || out.calls.some(keptHome)) for (const t of [out.answer, out.speak]) if (t) this.keepHome(t);
     this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: pcSecret ? {} : { caption: clip(out.answer, 80) } });
     this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }), ...(pcSecret && { once: true }) });
     // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in
