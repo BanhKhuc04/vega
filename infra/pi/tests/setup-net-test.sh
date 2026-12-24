@@ -159,4 +159,86 @@ save_prev >/dev/null
 grep -qx '  step_rollback' "$ROOT/infra/pi/setup.sh" || fail "setup.sh never calls step_rollback"
 grep -qx '  save_prev' "$ROOT/infra/pi/setup.sh" || fail "step_stack never calls save_prev"
 
+# images from CI (stability review P1 #10): pulled by full commit sha and tagged :local; waited for only while a commit on
+# origin/main is not published yet; built here with --build, local changes, no network or a commit CI never built
+cat >"$W/bin/docker" <<FAKE
+#!/usr/bin/env bash
+case "\$1" in
+  pull)
+    n=\$(cat "$W/pulls" 2>/dev/null || echo 0); echo \$((n + 1)) >"$W/pulls"
+    if [ "\$n" -lt "\$(cat "$W/unpublished")" ]; then echo "\$(cat "$W/pull-error")" >&2; exit 1; fi
+    echo "docker \$*" >>"$W/ran" ;;
+  *) echo "docker \$*" >>"$W/ran" ;;
+esac
+FAKE
+chmod +x "$W/bin/docker"
+eval "$(sed -n '/^TO_BUILD=()/p; /^pull_images() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
+# shellcheck disable=SC2329 # called by the eval'd pull_images
+repo_git() {
+  case "$*" in
+    "rev-parse HEAD") echo 0123456789abcdef0123456789abcdef01234567 ;;
+    status*) cat "$W/dirty" ;;
+    merge-base*) [ -f "$W/onmain" ] ;;
+  esac
+}
+# shellcheck disable=SC2329
+sleep() { echo "sleep $*" >>"$W/ran"; }
+# shellcheck disable=SC2034 # read by the eval'd pull_images
+REGISTRY=ghcr.io/owner PULL_WAIT=900 BUILD=0 DRY=0
+pull_case() { # <times unpublished> <error> : runs pull_images vega-brain vega-ui with fresh records
+  echo "$1" >"$W/unpublished"
+  echo "$2" >"$W/pull-error"
+  rm -f "$W/ran" "$W/pulls"
+  touch "$W/ran"
+  pull_images "${@:3}" >"$W/out"
+}
+sha=0123456789abcdef0123456789abcdef01234567
+: >"$W/dirty"
+touch "$W/onmain"
+pull_case 0 "" vega-brain vega-ui
+grep -qx "docker pull -q ghcr.io/owner/vega-brain:$sha" "$W/ran" || fail "brain not pulled by its full sha: $(cat "$W/ran")"
+grep -qx "docker tag ghcr.io/owner/vega-brain:$sha vega-brain:local" "$W/ran" || fail "pulled image not tagged :local"
+grep -qx "docker rmi ghcr.io/owner/vega-brain:$sha" "$W/ran" || fail "registry name kept: the replaced image never gets pruned"
+grep -qx "docker tag ghcr.io/owner/vega-ui:$sha vega-ui:local" "$W/ran" || fail "ui not pulled"
+! grep -q mosquitto "$W/ran" || fail "pulled an image that is not ours"
+[ "${#TO_BUILD[@]}" = 0 ] || fail "built although pulled: ${TO_BUILD[*]}"
+# only the services asked for (--restore needs the brain alone)
+pull_case 0 "" vega-brain
+! grep -q vega-ui "$W/ran" || fail "pulled a service not asked for"
+# a commit on main CI is still building: waited for, then pulled
+pull_case 2 "Error response from daemon: manifest unknown" vega-brain
+[ "$(grep -c '^sleep 30$' "$W/ran")" = 2 ] || fail "did not wait for CI: $(cat "$W/ran")"
+grep -qx "docker tag ghcr.io/owner/vega-brain:$sha vega-brain:local" "$W/ran" || fail "not pulled after the wait"
+# ... but not for ever
+PULL_WAIT=0 pull_case 99 "Error response from daemon: manifest unknown" vega-brain
+[ "${TO_BUILD[*]}" = vega-brain ] || fail "not built after the wait ran out: ${TO_BUILD[*]}"
+# no network (or denied): built at once, no wait
+pull_case 99 "dial tcp: lookup ghcr.io: no such host" vega-brain vega-ui
+! grep -q sleep "$W/ran" || fail "waited without a network"
+[ "${TO_BUILD[*]}" = "vega-brain vega-ui" ] || fail "not built without a network: ${TO_BUILD[*]}"
+grep -q 'no such host' "$W/out" || fail "the pull error is not shown"
+# a commit that is not on main (a branch): CI never publishes it, so no wait
+rm -f "$W/onmain"
+pull_case 99 "Error response from daemon: manifest unknown" vega-brain
+! grep -q sleep "$W/ran" || fail "waited for a commit CI never builds"
+[ "${TO_BUILD[*]}" = vega-brain ] || fail "a branch commit not built"
+touch "$W/onmain"
+# local changes, --build: built here, nothing pulled
+echo " M brain/src/x.ts" >"$W/dirty"
+pull_case 0 "" vega-brain vega-ui
+! grep -q pull "$W/ran" || fail "pulled CI's image over local changes"
+[ "${TO_BUILD[*]}" = "vega-brain vega-ui" ] || fail "local changes not built: ${TO_BUILD[*]}"
+: >"$W/dirty"
+BUILD=1 pull_case 0 "" vega-brain
+! grep -q pull "$W/ran" || fail "--build pulled"
+[ "${TO_BUILD[*]}" = vega-brain ] || fail "--build did not build"
+# --dry-run changes nothing
+DRY=1 pull_case 0 "" vega-brain
+[ ! -s "$W/ran" ] || fail "dry run pulled or tagged: $(cat "$W/ran")"
+# shellcheck disable=SC2016 # the literal lines in setup.sh
+grep -qx '  if \[ "${#TO_BUILD\[@\]}" -gt 0 \]; then run "${COMPOSE\[@\]}" build "${TO_BUILD\[@\]}"; fi' "$ROOT/infra/pi/setup.sh" || fail "step_stack does not build what could not be pulled"
+# shellcheck disable=SC2016
+grep -qx '  run "${COMPOSE\[@\]}" up -d --no-build' "$ROOT/infra/pi/setup.sh" || fail "step_stack still builds everything"
+grep -qx '  pull_images vega-brain' "$ROOT/infra/pi/setup.sh" || fail "--restore builds the brain instead of pulling it"
+
 echo "setup-net-test: ok"

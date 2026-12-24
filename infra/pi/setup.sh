@@ -8,6 +8,7 @@
 #   ./infra/pi/setup.sh --dry-run          # print what would be done, change nothing
 #   sudo ./infra/pi/setup.sh --restore vega-YYYYMMDD-HHMMSS.tar.gz.age   # rebuild from a backup (M8, docs/pi-setup.md)
 #   sudo ./infra/pi/setup.sh --rollback    # back to the images that ran before the last deploy, no build (docs/pi-setup.md)
+#   sudo ./infra/pi/setup.sh --build       # build the images on this Pi instead of pulling CI's (offline, local changes)
 #
 # Written and syntax-checked off the Pi; the first real run is the owner's (see docs/pi-setup.md).
 set -euo pipefail
@@ -18,6 +19,7 @@ MINI=0
 HDMI=0
 RESTORE=""
 ROLLBACK=0
+BUILD=0
 want_restore=0
 for arg in "$@"; do
   if [ "$want_restore" = 1 ]; then
@@ -32,8 +34,9 @@ for arg in "$@"; do
     --hdmi) HDMI=1 ;;
     --restore) want_restore=1 ;;
     --rollback) ROLLBACK=1 ;;
+    --build) BUILD=1 ;;
     -h | --help)
-      sed -n '2,12p' "$0"
+      sed -n '2,13p' "$0"
       exit 0
       ;;
     *)
@@ -118,6 +121,11 @@ UNITS=/etc/systemd/system
 RESTORED=""
 
 env_get() { sed -n "s/^$1=//p" "$ENV_FILE" | head -n1; }
+# the owner's checkout, read as root
+repo_git() { git -c safe.directory='*' -C "$HERE/../.." "$@"; }
+# where CI pushes the Pi's images (ci.yml, job images); a fork sets its own: sudo VEGA_REGISTRY=ghcr.io/<owner> ./setup.sh
+REGISTRY="${VEGA_REGISTRY:-ghcr.io/banhkhuc04}"
+PULL_WAIT="${VEGA_PULL_WAIT:-900}" # seconds to wait for CI to publish the images of a commit on main (it takes ~5-10 min)
 
 step_packages() {
   say "Base packages"
@@ -348,7 +356,8 @@ step_restore_db() {
     return
   fi
   local f
-  "${COMPOSE[@]}" build vega-brain
+  pull_images vega-brain
+  if [ "${#TO_BUILD[@]}" -gt 0 ]; then "${COMPOSE[@]}" build vega-brain; fi
   "${COMPOSE[@]}" create vega-brain
   if [ -f "$RESTORED/brain.db" ]; then
     # a second --restore finds the brain running from the first: copied under it, its old -wal would be read over the
@@ -662,13 +671,65 @@ step_rollback() {
   echo "   running ${VEGA_COMMIT:-the previous images} again. The checkout is unchanged: to keep this version, git checkout ${VEGA_COMMIT:-<commit>}"
 }
 
+# Stability review P1 #10: CI builds the four images for arm64 and pushes them as $REGISTRY/vega-<svc>:<full commit sha>.
+# Each is pulled and tagged :local (the registry name removed), so compose, save_prev and --rollback see the same names as
+# a local build, and the image it replaces becomes dangling for the prune. An image that cannot be pulled goes in TO_BUILD:
+# the deploy never depends on GHCR alone. A commit on origin/main is waited for (CI still building); any other is not.
+# pull_images [service...]: all of ours by default
+TO_BUILD=()
+pull_images() {
+  local name svc ref sha why="" onmain=0 out deadline=$((SECONDS + PULL_WAIT))
+  TO_BUILD=()
+  sha="$(repo_git rev-parse HEAD 2>/dev/null || true)"
+  if [ "$BUILD" = 1 ]; then
+    why="--build"
+  elif [ -z "$sha" ]; then
+    why="no git checkout"
+  elif [ -n "$(repo_git status --porcelain --untracked-files=no -- ':!infra' ':!docs' 2>/dev/null)" ]; then
+    why="local changes in the checkout" # CI's image would not have them (untracked files: a backup copied here is not code)
+  fi
+  if [ -z "$why" ] && repo_git merge-base --is-ancestor HEAD origin/main 2>/dev/null; then onmain=1; fi
+  for name in $("${COMPOSE[@]}" config --images); do
+    case "$name" in *:local) ;; *) continue ;; esac
+    svc="${name%:local}"
+    if [ "$#" -gt 0 ] && [[ " $* " != *" $svc "* ]]; then continue; fi
+    if [ -n "$why" ]; then
+      TO_BUILD+=("$svc")
+      continue
+    fi
+    ref="$REGISTRY/$svc:$sha"
+    if [ "$DRY" = 1 ]; then
+      echo "   [dry-run] would pull $ref and tag it $name"
+      continue
+    fi
+    while ! out="$(docker pull -q "$ref" 2>&1)"; do
+      # not pushed (yet): CI is building it, or never will (a branch); anything else (no network, denied) is not waited for
+      if [[ "$out" == *"manifest unknown"* ]] && [ "$onmain" = 1 ] && [ "$SECONDS" -lt "$deadline" ]; then
+        echo "   $svc: CI has not published ${sha:0:12} yet, trying again in 30 s"
+        sleep 30
+        continue
+      fi
+      echo "   $svc: no image to pull (${out##*$'\n'})"
+      TO_BUILD+=("$svc")
+      continue 2
+    done
+    docker tag "$ref" "$name"
+    docker rmi "$ref" >/dev/null || true # only the name: the image stays as :local
+    echo "   $svc: pulled ${sha:0:12}"
+  done
+  if [ -n "$why" ] && [ "${#TO_BUILD[@]}" -gt 0 ]; then echo "   building here ($why)"; fi
+  return 0
+}
+
 step_stack() {
-  say "Starting the stack (the first build takes 10-20 minutes on a Pi)"
+  say "Starting the stack (images from CI; a build here takes 10-20 minutes)"
   # the commit the brain runs, for the admin page's System section (brief 0041); root reads the owner's checkout
-  VEGA_COMMIT="$(git -c safe.directory='*' -C "$HERE/../.." rev-parse --short=12 HEAD 2>/dev/null || true)"
+  VEGA_COMMIT="$(repo_git rev-parse --short=12 HEAD 2>/dev/null || true)"
   export VEGA_COMMIT
   save_prev
-  run "${COMPOSE[@]}" up -d --build
+  pull_images
+  if [ "${#TO_BUILD[@]}" -gt 0 ]; then run "${COMPOSE[@]}" build "${TO_BUILD[@]}"; fi
+  run "${COMPOSE[@]}" up -d --no-build
   # mosquitto reads passwd and acl only when it starts: new users (M8: health, phone; M10: watch; agent; M2: zigbee; P3.3: ble; 0034: ops) need a restart
   run "${COMPOSE[@]}" restart mosquitto
   # each rebuild leaves the replaced image untagged, and build cache grows: the SD card fills over months (finding 75).

@@ -4,13 +4,15 @@ on:
     branches: [main]
   pull_request:
 
-# every job only checks out and builds; artifacts and caches use the runtime token, not GITHUB_TOKEN
+# every job only checks out and builds; artifacts and caches use the runtime token, not GITHUB_TOKEN. One exception: the
+# images job pushes the Pi's images to GHCR on main (packages: write, its own permissions block)
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # every push to main must finish and publish its images: the Pi deploy pulls the image of the commit it checked out
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
@@ -140,9 +142,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/voice/stt)" = 502
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/vision/frame/abcdefgh12)" = 502
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/vision/live)" = 502
-      - uses: docker/setup-qemu-action@v3 # vega-voice runs pip on arm64: wheels only, nothing compiled
-      - name: Build vega-voice image (amd64 + arm64 for the Pi)
-        run: docker buildx build --platform linux/amd64,linux/arm64 -f voice/Dockerfile -t vega-voice:ci .
+      # the arm64 builds for the Pi: the images job below, natively on an arm64 runner
       - name: vega-voice speaks Vietnamese
         run: |
           docker buildx build --load -f voice/Dockerfile -t vega-voice:ci .
@@ -153,8 +153,6 @@ jobs:
           file hi.wav | grep -q 'WAVE audio'
           test "$(stat -c %s hi.wav)" -gt 10000
           docker run --rm vega-voice:ci python -c "import edge_tts"
-      - name: Build vega-vision image (amd64 + arm64 for the Pi)
-        run: docker buildx build --platform linux/amd64,linux/arm64 -f vision/Dockerfile -t vega-vision:ci .
       - name: vega-vision streams the sample photo and runs YOLO on it (CAMERA=sim)
         run: |
           docker buildx build --load -f vision/Dockerfile -t vega-vision:ci .
@@ -175,8 +173,6 @@ jobs:
           # 1883 on loopback and Tailscale, plus the LAN switch's loopback default; 9001 on loopback only (the page uses /mqtt)
           test "$(jq -r 'select(.target == 1883) | .host_ip' <<<"$ports" | sort | tr '\n' ' ')" = "100.64.0.10 127.0.0.1 127.0.0.3 "
           test "$(jq -r 'select(.target == 9001) | .host_ip' <<<"$ports" | tr '\n' ' ')" = "127.0.0.1 "
-      - name: Build vega-brain image (amd64 + arm64 for the Pi)
-        run: docker buildx build --platform linux/amd64,linux/arm64 -f brain/Dockerfile -t vega-brain:ci .
       - name: Brain image starts and reaches a broker
         run: |
           docker buildx build --load -f brain/Dockerfile -t vega-brain:ci .
@@ -186,6 +182,54 @@ jobs:
           for i in $(seq 1 20); do docker logs brain 2>&1 | grep -q 'connected to' && break || sleep 1; done
           docker logs brain
           docker logs brain 2>&1 | grep -q 'connected to mqtt://mq:1883'
+
+  # Stability review P1 #10: the Pi pulls its images instead of building them on its SD card (10-20 min a deploy). Built
+  # natively for arm64 on every run; pushed to ghcr.io/<owner>/vega-<svc>:<commit sha> only on a push to main. The repo is
+  # public, so are these images: they hold only what is committed (.dockerignore drops infra/ and every .env), secrets
+  # come from env files on the Pi at run time. The layer cache (type=gha) keeps the Piper voices and models from being
+  # downloaded again on every run (HTTP 429, stability review).
+  images:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { svc: brain, file: brain/Dockerfile }
+          - { svc: ui, file: dashboard/Dockerfile }
+          - { svc: voice, file: voice/Dockerfile }
+          - { svc: vision, file: vision/Dockerfile }
+    env:
+      PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Image name (GHCR wants it lower case)
+        id: name
+        run: echo "ref=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vega-${{ matrix.svc }}" >>"$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        if: env.PUSH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build vega-${{ matrix.svc }} for the Pi (linux/arm64), pushed on main
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: linux/arm64
+          push: ${{ env.PUSH == 'true' }}
+          tags: ${{ steps.name.outputs.ref }}:${{ github.sha }}
+          # links the package to this repository (its page, and the repository's access settings)
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.svc }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.svc }}
 
   firmware:
     runs-on: ubuntu-latest
