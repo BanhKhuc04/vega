@@ -138,6 +138,8 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 | [ ] | `sudo reboot` Pi 4, rồi `journalctl --list-boots` và `journalctl -b -1 -n 20` | Có cả lần chạy trước khi reboot (journal lưu qua reboot, `vega.conf`) | Gia cố P0 #5 |
 | [ ] | `sudo docker system df` sau một lần deploy | Build Cache ≤ 1 GB | Gia cố P0 #4 |
 | [ ] | Để cảnh báo "Pi 3 watchdog silent" mở qua 09:00 hôm sau | Telegram có một tin **có chuông** lúc 09:00 ("Still not fixed after …"), chỉ một tin mỗi ngày; màn mini có chip đỏ "Pi 3 im lặng" tới khi Pi 3 sống lại | Gia cố P0 #3 |
+| [ ] | `sudo ./infra/pi/setup.sh`, rồi `sudo reboot`; sau đó `docker info \| grep -i memory` và `docker stats --no-stream` | Không còn "No memory limit support"; cột MEM LIMIT hiện 768MiB cho vega-voice; voice không bị OOM-kill (`docker inspect -f '{{.State.OOMKilled}}'`) sau một ngày | Gia cố P2 #14 |
+| [ ] | `sudo tune2fs -l $(findmnt -no SOURCE /) \| grep 'Errors behavior'` | `Remount read-only` | Gia cố P2 #15 |
 | [ ] | Deploy hai commit liên tiếp, rồi `sudo ./infra/pi/setup.sh --rollback` | Trong khoảng 1 phút mọi container chạy lại; trang quản trị › Hệ thống hiện commit cũ (`VEGA_COMMIT_PREV`) | Gia cố P1 #9 |
 | [ ] | (Sau khi đổi healthcheck sang `/health`) `sudo docker exec vega-vega-brain-1 kill -STOP 1`: brain đơ nhưng vẫn "running" (`docker pause` thì không restart được) | Brain chuyển unhealthy (khoảng 3 phút); 3 phút sau `journalctl -u vega-health` có `vega-ops: restarting vega-brain (vega-health-…)` và brain chạy lại | Gia cố P1 #12 |
 

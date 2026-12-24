@@ -217,6 +217,72 @@ CONF
   fi
 }
 
+# Stability review P2 #14: Raspberry Pi OS boots with the memory cgroup off (cgroup_disable=memory), so no mem_limit in
+# docker-compose.yml is applied and `docker stats` shows no RAM. It is turned on with cgroup_enable=memory, a later word on
+# the kernel command line, at the next reboot. Limits first: vega-voice ran at 553 MB, so with its old 512m it would be
+# OOM-killed again and again; this step refuses while its limit is under 768m. No reboot here: the owner picks the moment.
+CMDLINE="${CMDLINE:-}"
+CGROUP_CTL="${CGROUP_CTL:-/sys/fs/cgroup/cgroup.controllers}" # the controllers the running kernel has
+step_memory_cgroup() {
+  say "Memory cgroup (container RAM limits)"
+  local file="$CMDLINE" voice_mb
+  if [ -z "$file" ]; then file=/boot/firmware/cmdline.txt; [ -f "$file" ] || file=/boot/cmdline.txt; fi
+  if [ ! -f "$file" ]; then
+    echo "   no $file (not a Raspberry Pi?): skipped"
+    return 0
+  fi
+  if grep -qw 'cgroup_enable=memory' "$file"; then
+    if grep -qw memory "$CGROUP_CTL" 2>/dev/null; then
+      echo "   on: the RAM limits of docker-compose.yml apply"
+    else
+      echo "   on from the next boot: needs a reboot (sudo reboot) before the RAM limits apply"
+    fi
+    return 0
+  fi
+  voice_mb="$(sed -n '/^  vega-voice:/,/^  [a-z]/p' "$HERE/docker-compose.yml" | sed -n 's/^ *mem_limit: *\([0-9]*\)m *$/\1/p')"
+  if [ -z "$voice_mb" ] || [ "$voice_mb" -lt 768 ]; then
+    echo "   vega-voice's mem_limit is ${voice_mb:-unknown} MB, under the 768 MB it needs: left off (raise it first)" >&2
+    return 0
+  fi
+  [ -f "$file.before-vega" ] || run cp "$file" "$file.before-vega"
+  # one line: the word goes at its end, after anything the firmware or the owner put there
+  if [ "$DRY" = 1 ]; then
+    echo "   [dry-run] would add cgroup_enable=memory to $file"
+  else
+    sed -i '1 s/[[:space:]]*$/ cgroup_enable=memory/' "$file"
+  fi
+  echo "   added cgroup_enable=memory to $file: NEEDS A REBOOT (sudo reboot) to take effect. Way back: remove that word."
+}
+
+# Stability review P2 #15: an error in the root ext4 file system remounts it read-only at once instead of writing on over
+# damaged data (brain.db already copes with a disk it cannot write, and the health alert says so). It is the file system's
+# own default (tune2fs -e), so it holds from now on, with no reboot and no fstab edit. Way back: ROOT_FS_ERRORS=continue in
+# .env, then run setup.sh again.
+step_root_errors() {
+  say "Root file system: on an error, remount read-only"
+  local want dev now
+  want="$( [ -f "$ENV_FILE" ] && env_get ROOT_FS_ERRORS || true )"
+  want="${want:-remount-ro}"
+  case "$want" in
+    remount-ro | continue) ;;
+    *) echo "   ROOT_FS_ERRORS=$want in .env: only remount-ro or continue; left as it is" >&2; return 0 ;;
+  esac
+  dev="$(findmnt -no SOURCE / 2>/dev/null || true)"
+  if [ "$(findmnt -no FSTYPE / 2>/dev/null || true)" != ext4 ] || [ ! -e "$dev" ]; then
+    echo "   / is not on an ext4 device (${dev:-unknown}): skipped"
+    return 0
+  fi
+  now="$(tune2fs -l "$dev" 2>/dev/null | sed -n 's/^Errors behavior: *//p')"
+  case "$want:$now" in
+    remount-ro:"Remount read-only" | continue:Continue) echo "   $dev already: $now" ;;
+    *) run tune2fs -e "$want" "$dev" && echo "   $dev: errors=$want (was: ${now:-unknown})" ;;
+  esac
+  # a mount option wins over the file system's default
+  if findmnt -no OPTIONS / | tr ',' '\n' | grep -q '^errors=' && ! findmnt -no OPTIONS / | tr ',' '\n' | grep -qx "errors=$want"; then
+    echo "   warning: /etc/fstab mounts / with another errors= option, which wins over this one" >&2
+  fi
+}
+
 step_zram() {
   say "zram swap (compressed swap in RAM)"
   # Raspberry Pi OS Trixie sets up zram itself (rpi-swap); zram-tools would then fail on the busy /dev/zram0
@@ -880,7 +946,8 @@ UNIT
   kiosk_user
   run install -d -m 0755 /usr/local/lib/vega-mini
   run install -m 0644 "$HERE/mini-screen/vega_mini.py" "$HERE/mini-screen/mini_model.py" "$HERE/../../dashboard/src/mini/icons.ts" /usr/local/lib/vega-mini/
-  # MQTT as the read-only dashboard user `ui` (it may also send typed commands), over the LAN port on this box
+  # MQTT as the read-only dashboard user `ui` (it may also send typed commands), on 127.0.0.1 of this box: 1883 is not on the
+  # LAN (PR #237), and MQTT_PORT is the port it listens on there
   run install -d -m 0755 /etc/vega
   if write_if_changed /etc/vega/mini.env 0640 <<ENV; then
 # managed by VEGA infra/pi/setup.sh
@@ -939,6 +1006,8 @@ step_zram
 if [ -n "$RESTORE" ]; then step_restore_files; fi
 step_env
 step_env_upgrade
+step_memory_cgroup
+step_root_errors
 step_age_key
 step_tailscale_ip
 step_brain_env

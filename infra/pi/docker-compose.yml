@@ -130,7 +130,8 @@ services:
       dockerfile: voice/Dockerfile
     image: vega-voice:local
     restart: unless-stopped
-    mem_limit: 512m
+    # its RSS was 553 MB (stability review P2 #14): above 512m it would be OOM-killed once setup.sh turns the memory cgroup on
+    mem_limit: 768m
     logging: *journald
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:5002/health',timeout=4)"]
