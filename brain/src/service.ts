@@ -91,7 +91,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const history = new History(store);
   const client = connect(cfg.mqttUrl, { ...(cfg.mqttUser && { username: cfg.mqttUser }), ...(cfg.mqttPass && { password: cfg.mqttPass }) });
   let queue: Promise<unknown> = Promise.resolve(); // one command at a time, in arrival order
-  const bus = mqttBus(client);
+  // what VEGAS says on its own is always about the owner or the home (reminders, classes, the briefing): never a cloud voice
+  const bus = mqttBus(client, Date.now, (text) => agent.keepHome(text));
   const gh = cfg.github;
   // assigned below: CI scenes go through it, so they wait during Focus
   let assistant: Assistant | null = null;

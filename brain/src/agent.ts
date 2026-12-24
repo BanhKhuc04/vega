@@ -50,7 +50,7 @@ import { PcWatch } from './pcwatch';
 import { OWNER_DATA_SPEC, PUBLIC_TOOLS, isPublicQuestion } from './ai-split';
 import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
-import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
+import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, keptHome, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
 import type { ScreenPart, ToolCall, ToolName } from './tools';
 
 /** Memory tools whose answer holds an item's words. */
@@ -472,7 +472,7 @@ export class Agent {
     const speech = canClose
       ? L(lang, `Sếp đang ở ${site} hơn ${minutes} phút rồi. Đóng cả ${app}, mọi tab, không? Nói "có" để đóng.`, `You have been on ${site} for over ${minutes} minutes. Close all of ${app}, every tab? Say "yes" to close it.`)
       : L(lang, `Sếp đang ở ${site} hơn ${minutes} phút rồi. Quay lại việc nhé.`, `You have been on ${site} for over ${minutes} minutes. Back to work?`);
-    this.privateSaid = [...this.privateSaid, { text: speech.slice(0, TTS_MAX_CHARS).trim(), until: this.now() + PRIVATE_TTS_MS }].slice(-20);
+    this.keepHome(speech);
     if (canClose) this.pending.set(false, { calls: [{ name: 'pc_close', args: { app } }], expires: this.now() + ttl * 1000 });
     bus.announce(speech);
     bus.scene({
@@ -548,6 +548,11 @@ export class Agent {
     if (this.pcInfo?.online !== false) return null;
     this.log('[pc] pc-agent is offline (pc_state)');
     return { ok: false, text: L(run.lang, 'Máy tính đang tắt hoặc chưa chạy VEGAS.', 'The PC is off, or VEGAS is not running on it.') };
+  }
+
+  /** The screens are about to get `text` and it is the owner's: /voice/tts reads it with Piper on the Pi, never a cloud voice. */
+  keepHome(text: string): void {
+    this.privateSaid = [...this.privateSaid, { text: text.slice(0, TTS_MAX_CHARS).trim(), until: this.now() + PRIVATE_TTS_MS }].slice(-20);
   }
 
   /** Whether `text` (as /voice/tts gets it: the first TTS_MAX_CHARS, trimmed) is a private answer of the last few minutes. */
@@ -1903,7 +1908,8 @@ export class Agent {
     // log, nor the broker's retained messages (saved to its disk, replayed to every screen that connects later)
     const pcSecret = out.calls.some(pcPrivate);
     // before the answer goes out: the page asks /voice/tts for it right away
-    if (pcSecret) for (const t of [out.answer, out.speak]) if (t) this.privateSaid = [...this.privateSaid, { text: t.slice(0, TTS_MAX_CHARS).trim(), until: this.now() + PRIVATE_TTS_MS }].slice(-20);
+    // what the PC's AI wrote too: it was asked because the question is the owner's
+    if (run.localAi || out.calls.some(keptHome)) for (const t of [out.answer, out.speak]) if (t) this.keepHome(t);
     this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: pcSecret ? {} : { caption: clip(out.answer, 80) } });
     this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }), ...(pcSecret && { once: true }) });
     // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in

@@ -123,11 +123,13 @@ export class Voice {
     if (!synth || !Utter) return true;
     const lang = langOf(text);
     const voices = synth.getVoices();
-    const voice = pickVoice(voices, lang);
-    if (!voice && voices.length > 0) return false; // an empty list means voices are still loading: let the browser pick
+    if (!voices.length) return true; // still loading
+    // the page cannot tell a private text, and many browser voices are cloud ones: only a voice installed on this machine
+    const voice = pickVoice(voices.filter((v) => v.localService), lang);
+    if (!voice) return false;
     const u = new Utter(text);
     u.lang = lang;
-    if (voice) u.voice = voice;
+    u.voice = voice;
     synth.speak(u);
     return true;
   }

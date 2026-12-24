@@ -69,9 +69,11 @@ async function openPage(browser: Browser, before?: (page: Page) => Promise<void>
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['microphone'] });
   opened.push(ctx);
   const page = await ctx.newPage();
-  // a recording stand-in for the browser's voice, with one English and one Vietnamese voice installed
+  // a recording stand-in for the browser's voice, with one English and one Vietnamese voice installed, each listed after a cloud
+  // one (localService false) that must never be used: what is read may be the owner's
   await page.addInitScript(() => {
-    const spoken: { text: string; lang: string }[] = [];
+    const spoken: { text: string; lang: string; voice?: string }[] = [];
+    const voice = (lang: string, name: string, localService: boolean) => ({ lang, name, localService });
     Object.assign(window, {
       __spoken: spoken,
       SpeechSynthesisUtterance: class {
@@ -81,7 +83,11 @@ async function openPage(browser: Browser, before?: (page: Page) => Promise<void>
       },
     });
     Object.defineProperty(window, 'speechSynthesis', {
-      value: { speak: (u: { text: string; lang: string }) => spoken.push({ text: u.text, lang: u.lang }), cancel() {}, getVoices: () => [{ lang: 'en-US', name: 'En' }, { lang: 'vi-VN', name: 'Vi' }] },
+      value: {
+        speak: (u: { text: string; lang: string; voice: { name: string } | null }) => spoken.push({ text: u.text, lang: u.lang, voice: u.voice?.name }),
+        cancel() {},
+        getVoices: () => [voice('en-US', 'En cloud', false), voice('vi-VN', 'Vi cloud', false), voice('en-US', 'En', true), voice('vi-VN', 'Vi', true)],
+      },
     });
   });
   const w = await watch(page);
@@ -114,7 +120,7 @@ async function fakePiper(page: Page): Promise<URL[]> {
       },
     });
     // this machine has no Vietnamese voice
-    (window.speechSynthesis as unknown as { getVoices: () => unknown[] }).getVoices = () => [{ lang: 'en-US', name: 'En' }];
+    (window.speechSynthesis as unknown as { getVoices: () => unknown[] }).getVoices = () => [{ lang: 'en-US', name: 'En', localService: true }];
   });
   return asked;
 }
@@ -301,7 +307,7 @@ test('"phòng mấy độ, bật đèn giúp": the sim temperature on screen, th
   await expect(page.locator('#chat .msg.you span')).toHaveText(['phòng mấy độ, bật đèn giúp']);
   await expect(page.locator('#chat .msg.vega span')).toHaveText([answer]);
   // no vega-voice behind the preview server: Piper is asked first, then the browser's voice reads it
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: unknown[] }).__spoken)).toEqual([{ text: answer, lang: 'en-US' }]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: unknown[] }).__spoken)).toEqual([{ text: answer, lang: 'en-US', voice: 'En' }]);
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
@@ -418,7 +424,7 @@ test('M4: calendar and mail answered locally, the briefing on screen, a reminder
     await expect(page.locator('#aLater')).toBeVisible();
     // said on its own: shown in the chat and read with the Vietnamese voice
     await expect(page.locator('#chat .msg.vega span').last()).toHaveText('Nhắc sếp: uống nước');
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: { text: string; lang: string }[] }).__spoken.at(-1))).toEqual({ text: 'Nhắc sếp: uống nước', lang: 'vi-VN' });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: { text: string; lang: string }[] }).__spoken.at(-1))).toEqual({ text: 'Nhắc sếp: uống nước', lang: 'vi-VN', voice: 'Vi' });
 
     await page.locator('#aLater').click(); // Snooze 10 min
     await expect(page.locator('#chat .msg.vega span').last()).toHaveText('Được, 10:11 em nhắc lại: uống nước.', { timeout: T(4000) });
