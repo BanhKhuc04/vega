@@ -14,7 +14,7 @@ from desktop import ACCENT, INK
 BOX = (300, 40)  # the ask line, logical px
 GAP = 10  # between it (or the answer) and the orb
 SAY_W = 300  # the answer's widest, logical px
-BUSY = "VEGAS đang trả lời câu trước, bạn hỏi lại sau nhé."
+BUSY = "VEGAS đang trả lời câu trước, sếp hỏi lại sau nhé."
 FILL = (6, 14, 30)  # dark glass, the orb's inside
 PAINTSTRUCT = None  # made with the Win32 types, on Windows only
 
@@ -207,7 +207,10 @@ class AskBox:
         if not self.say:
             return
         pane, t0, stay = self.say
-        t = time.monotonic() - t0
+        now = time.monotonic()
+        if self.hovered(pane):  # the owner is reading it: it stays, and leaves 1.5 s after the cursor does
+            t0 = self.say[1] = max(t0, now - stay + 1.5)
+        t = now - t0
         alpha = min(1.0, t / 0.2) * min(1.0, max(0.0, (stay - t) / 0.6))
         if t >= stay:
             self.drop_say()
@@ -224,7 +227,12 @@ class AskBox:
         x, y = beside(orb, w, h, work, round(GAP * self.scale))
         pane = glow.Pane(x, y, w, h, "vega-say", glow.EX_STYLE, "VEGAS · Trả lời")
         pane.px[:] = orb_module.premultiplied(img)
-        self.say = (pane, time.monotonic(), say_time(text))
+        self.say = [pane, time.monotonic(), say_time(text)]
+
+    def hovered(self, pane):
+        pt = self.W.POINT()
+        self.u.GetCursorPos(ctypes.byref(pt))
+        return 0 <= pt.x - pane.pos.x < pane.size.cx and 0 <= pt.y - pane.pos.y < pane.size.cy
 
     def drop_say(self):
         if self.say:

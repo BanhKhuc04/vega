@@ -14,16 +14,25 @@ Chương trình Python nhỏ, luôn nghe mic của PC nhưng **chỉ trên máy*
 lại mỗi 5 giây.
 
 **Quả cầu VEGAS trên PC:** khi agent chạy, một quả cầu (vòng sóng khoảng 126 px) nổi đè lên mọi ứng dụng, mặc định ở góc phải dưới: vòng
-plasma lượn sóng như quả cầu của bảng điều khiển (cùng mặt cầu, cùng hàm nhiễu, có quầng sáng; sóng to và chậm hơn cho vừa cỡ nhỏ), chữ VEGΛS của logo ở giữa, vài tia sáng. Kéo nó đi đâu thì lần sau nó vẫn ở đó. Quả cầu không
-lấy focus, không hiện trên taskbar hay Alt+Tab; bấm ra ngoài vòng (kể cả quầng sáng) là bấm vào ứng dụng bên dưới. Mỗi trạng thái
-một màu và một dòng chữ nhỏ bên dưới:
+plasma lượn sóng như quả cầu của bảng điều khiển (cùng mặt cầu, cùng hàm nhiễu, có quầng sáng; sóng to và chậm hơn cho vừa cỡ nhỏ), chữ VEGΛS của logo ở giữa. Kéo nó đi đâu thì lần sau nó vẫn ở đó. Quả cầu không
+lấy focus, không hiện trên taskbar hay Alt+Tab; bấm ra ngoài vòng (kể cả quầng sáng) là bấm vào ứng dụng bên dưới. Hai trạng thái bất kỳ
+khác nhau ở ít nhất hai trong ba thứ: hình, chuyển động, độ sáng (màu chỉ là thứ tư), nên liếc khoé mắt cũng phân biệt được; một dòng chữ
+ngắn bên dưới gọi tên trạng thái (theo mục 5 bài đánh giá giao diện 2026-12-24):
 
 | Trông thế nào | Nghĩa là |
 |---|---|
-| Xanh dương mờ, sóng êm, không chữ | Nghỉ: chờ "Hey VEGAS" |
-| Xanh lá, sóng theo giọng, "Đang nghe…" | Đang ghi câu của bạn |
-| Tím, "Đang nghĩ…" rồi "Đang trả lời" | VEGAS đang hỏi bộ não, rồi đang đọc câu trả lời |
-| Xanh dương sáng, vòng ngoài chạy dần hết, "Sẵn sàng" | Nói tiếp không cần gọi lại, trong `FOLLOW_UP_S` giây (vòng là thời gian còn lại) |
+| Vòng xám mảnh, không lõi, đứng yên, "Giọng nói tắt" | Mic chưa mở (agent đang khởi động) |
+| Vòng xám mảnh có gạch chéo đỏ, "Mic tắt" | Sếp đã tắt mic (`Ctrl+Alt+M` hoặc menu) |
+| Lõi nhỏ xanh dương, mờ, thở chậm 6 giây, không chữ | Nghỉ: chờ "Hey VEGAS". Nghỉ quá 2 phút thì mờ xuống 40 %, rê chuột hoặc có việc là sáng lại |
+| Lõi đầy, cung xanh dày chạy dần hết, "Sẵn sàng · 0:06" | Nói tiếp không cần gọi lại; cung và số là thời gian còn lại của `FOLLOW_UP_S` |
+| Xanh ngọc, viền tròn, gợn lan ra từ viền theo đúng âm lượng mic, "Đang nghe" | Đang ghi câu của sếp: sếp im thì gợn tắt |
+| Tím, lõi đứng yên, sao chổi chạy quanh, "Đang nghĩ" | VEGAS đang hỏi bộ não |
+| Tím sáng, gợn lan ra từ lõi theo đúng giọng đang đọc, "Đang trả lời · chạm để dừng" | VEGAS đang đọc câu trả lời |
+| Vòng xám có khấc đỏ, câu báo lỗi | Có chuyện cần sếp làm, ví dụ "Không thấy micro · sếp cắm lại giúp em" |
+
+Tắt hiệu ứng động của Windows (Cài đặt → Trợ năng → Hiệu ứng hình ảnh → Hiệu ứng động) thì quả cầu giữ hình và độ sáng nhưng bỏ gợn,
+sao chổi và nhịp thở; "Sẵn sàng" chỉ còn đếm ngược bằng chữ. Quả cầu không vẽ khi khoá máy, khi màn tắt, hoặc khi một ứng dụng toàn màn
+hình đang ở trước mà VEGAS không trò chuyện. Rê chuột lên thẻ trả lời thì thẻ ở lại cho tới khi chuột rời đi.
 
 - **Chạm** khi VEGAS đang trò chuyện (nghe, nghĩ, trả lời, sẵn sàng): dừng ngay, im giọng, về nghỉ. Nói "thôi", "thôi dừng lại",
   "dừng", "đủ rồi" cũng vậy (chỉ khi cả câu chỉ có thế: "tắt đèn thôi" vẫn là lệnh). Lỡ nói lại "Hey VEGAS" khi đang sẵn sàng thì VEGAS

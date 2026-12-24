@@ -235,8 +235,8 @@ class Bus:
             log(f"[agent] core state not sent (rc {info.rc}): {body}")
 
 
-def player():
-    """beep(kind) and speak(wav bytes) on the default output device."""
+def player(level=None):
+    """beep(kind) and speak(wav bytes) on the default output device; `level(samples, rate)` gets the voice played."""
     import sounddevice as sd
 
     def tone(hz, ms):
@@ -252,15 +252,18 @@ def player():
     def play_wav(data):
         with wave.open(io.BytesIO(data)) as w:
             a = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+            if level:
+                level(a / 32768, w.getframerate())
             sd.play(a, w.getframerate())
             sd.wait()
 
     return beep, play_wav
 
 
-def local_voice(cfg):
+def local_voice(cfg, level=None):
     """VieNeu-TTS on this PC (VOICE_LOCAL), loaded in the background (~40 s): {"say": say(text) -> bool} once ready.
-    say() streams the voice to the speakers as it is generated; False when nothing could be played (then Piper speaks)."""
+    say() streams the voice to the speakers as it is generated; False when nothing could be played (then Piper speaks).
+    `level(samples, rate, delay)` gets each chunk as it goes to the speakers (the orb's speaking ripples)."""
     ready = {}
     if not cfg.voice_local:
         return ready
@@ -300,12 +303,17 @@ def local_voice(cfg):
                     return False
                 gaps = 0
                 with sd.OutputStream(samplerate=rate, channels=1, dtype="float32", latency="high") as out:
+                    def play(c):
+                        if level:
+                            level(c, rate, out.latency)
+                        return out.write(c)
+
                     for c in head:
                         if quiet and quiet.is_set():
                             break
-                        gaps += out.write(c)
+                        gaps += play(c)
                     while chunk is not None and not (quiet and quiet.is_set()) and (chunk := q.get()) is not None:
-                        gaps += out.write(chunk)
+                        gaps += play(chunk)
                     if quiet and quiet.is_set():
                         out.abort()  # now, not after the buffered audio
                 if gaps:
@@ -371,10 +379,10 @@ def toggle_mic(muted):
         log("[agent] microphone OFF (closed)")
 
 
-def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None, edge=None):
+def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None, edge=None, orb=None):
     """Opens the mic and feeds the agent (and the sound listener while the brain wants it). Closed for real while muted
     (sound events stop too); reopened every 5 s while missing. `icon`: the tray icon, whose Micro tick follows the hotkey;
-    `edge`: the edge glow, which follows the voice's level."""
+    `edge`: the edge glow, which follows the voice's level; `orb`: the floating orb, which shows the mic's state and level."""
     import sounddevice as sd
 
     muted = muted or threading.Event()
@@ -389,12 +397,14 @@ def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None, edge=None):
     while True:
         if muted.is_set():
             bus.publish_core("idle", "off")
+            orb and orb.mic("off")
             while muted.is_set():
                 time.sleep(0.2)
         q = queue.Queue()
         try:
             with sd.InputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=FRAME, callback=lambda d, *_: q.put(d[:, 0].copy())):
                 bus.publish_core("idle", "on")
+                orb and orb.mic("on")
                 log("[agent] listening for the wake word")
                 while not muted.is_set():
                     try:
@@ -404,12 +414,15 @@ def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None, edge=None):
                     agent.feed(frame)
                     if edge:
                         edge.hear(frame)
+                    if orb:
+                        orb.hear(frame)
                     if listener and bus.events:
                         listener.feed(frame)
                     elif listener and listener.n:
                         listener.reset()  # switched off: forget the last 2 s
         except sd.PortAudioError as e:
             bus.publish_core("idle", "missing")
+            orb and orb.mic("missing")
             log(f"[agent] microphone missing ({e}): trying again in 5 s")
             time.sleep(5)
 
@@ -472,7 +485,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
     """The agent itself: the mic (or a WAV file) through to the brain."""
     listener = ear.EventListener(tag, ear.Events(), bus.sound, log) if tag else None
     bus.can_hear = listener is not None
-    beep, play_wav = (lambda _k: None, None) if args.wav else player()
+    beep, play_wav = (lambda _k: None, None) if args.wav else player(lambda a, rate: orb and orb.out(a, rate))
     on_pc = not args.wav and sys.platform == "win32"
     edge = glow.EdgeGlow(log) if on_pc else None  # the blue light round the screen
     muted = threading.Event()
@@ -484,7 +497,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
                                   lambda text: agent.type(text, orb.answer), lambda: agent.stop(), log)
         if orb:
             orb.follow_s = cfg.follow_up_s  # the ring that runs down while VEGAS waits for the next sentence
-    speak = make_speak(cfg, play_wav, None if args.wav else local_voice(cfg))
+    speak = make_speak(cfg, play_wav, None if args.wav else local_voice(cfg, orb and orb.out))
     agent = Agent(
         cfg,
         wake=wake,
@@ -510,7 +523,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
         for _ in range(50):  # 4 s of quiet so a command at the end of the file finishes
             agent.feed(silence)
         sys.exit(0 if agent.answered else 1)
-    mic_loop(agent, bus, cfg, listener, muted, icon, edge)
+    mic_loop(agent, bus, cfg, listener, muted, icon, edge, orb)
 
 
 def quit_agent(bus):
