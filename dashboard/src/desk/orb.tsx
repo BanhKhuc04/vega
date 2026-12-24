@@ -28,15 +28,6 @@ const POINTS = 96;
 /** At rest the orb breathes this long (ms), the last part of it fading out. */
 const BREATHE = 12_000;
 
-/** Whether the browser draws without a graphics card (a virtual machine, remote desktop, CI). There the waves queue up faster than they get drawn and the page stands still, so they are drawn 5 times a second. */
-const SLOW = (() => {
-  const gl = document.createElement('canvas').getContext('webgl');
-  const info = gl?.getExtension('WEBGL_debug_renderer_info');
-  const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
-  gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  return /swiftshader|llvmpipe|basic render/i.test(name);
-})();
-
 /** Every number that blends between two states, in one list; the waves' three colours come last. */
 function look(state: VoiceState, theme: 'dark' | 'light'): number[] {
   const v = tokens.voice[state];
@@ -49,6 +40,15 @@ function look(state: VoiceState, theme: 'dark' | 'light'): number[] {
     ...WAVES[theme][hue].flatMap(rgb),
   ];
 }
+
+/** Whether the browser draws without a graphics card (a virtual machine, remote desktop, CI). There the waves queue up faster than they get drawn and the page stands still, so they are drawn 5 times a second. */
+const SLOW = (() => {
+  const gl = document.createElement('canvas').getContext('webgl');
+  const info = gl?.getExtension('WEBGL_debug_renderer_info');
+  const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return /swiftshader|llvmpipe|basic render/i.test(name);
+})();
 
 function start(canvas: HTMLCanvasElement, now: () => Voice) {
   const g = canvas.getContext('2d');
