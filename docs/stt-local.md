@@ -142,8 +142,55 @@ default, as for the chat models: the brain already knows each answer's kind (`Da
 publish it with the result and let `tts.ts` call Azure/edge only for `'public'` answers (web search, news), Piper for the
 rest. pc-agent then needs nothing: it keeps VieNeu first and the brain's `/voice/tts` second.
 
+## First real test: word hint, speed, mic level (2026-12-25)
+
+The owner's first command was heard as "Đu nước cho tôi." for "đun nước"; it took 1.53 s for 3.4 s of audio, then 3.72 s
+for 3.1 s while another session was loading Ollama models.
+
+**Word hint.** `ear.PROMPT` and the brain's `STT_PROMPT` now carry the house words: "Vegas ơi, mấy giờ rồi? Đun nước, bật
+đèn phòng khách, tắt quạt. Phòng ngủ mấy độ, độ ẩm, CO2. Nhắc tôi 3 giờ chiều. Lịch hôm nay, mail mới, hạn nộp, chi tiêu.
+Sao fail? Nghiên cứu, tập trung 25 phút." (every old word kept). New clips: 10 commands with those words and 10 everyday
+sentences that have none of them, three VieNeu voices each (`E:\Home Lab\stt-bench\data_vocab`, `vocab_bench.py`,
+`prompt_try.py`), through pc-agent's own filters (`heard`, `clean`):
+
+| Set | Old hint | New hint |
+|---|---|---|
+| The 36 commands | 4.8 % | 5.2 % (one clip) |
+| House words (30 clips) | 13.3 % | **7.3 %** |
+| "đun" heard as "đun" (9 clips) | 4 | **7** |
+| Everyday speech: WER, hint words made up | 2.4 %, 1 | 1.9 %, 1 |
+| Silence (1 s, 3 s), noise σ 30–1000 (2 s, 4 s) | nothing | nothing |
+| Intel mic worst case (the PC's own speaker into the array) | 78 %, 2 words made up | 78 %, 14: "Tập trung 25 phút." twice from mangled clips |
+
+The hint words are not invented from silence, noise or other speech. On the array's worst case (its echo canceller fighting the
+PC's own speaker) two mangled clips came out as "tập trung 25 phút", a phrase the old hint had too; a shorter hint and a
+reordered one did the same with other phrases ("phòng ngủ mấy độ", "bật đèn"). A voice in the room is not that case.
+
+**Speed: Ollama sharing the 4 GB is the cause.** Whisper turbo on 2–2.5 s commands (`gpu_share.py`):
+
+| GPU state | Whisper p50 | GPU memory |
+|---|---|---|
+| Ollama empty | 0.66–0.89 s | 1.9 GB |
+| qwen3.5:4b loading (first 6 s) | 0.66–0.82 s | 2.0 GB |
+| qwen3.5:4b in memory and answering | 1.1–3.8 s | 3.3–3.65 GB |
+| qwen3.5:4b in memory, idle | 2.40 s | 3.6 GB |
+| qwen3.5:4b unloaded | 0.80 s | 1.8 GB |
+
+So memory, not compute: with the model resident the GPU is nearly full and Windows moves Whisper's buffers out to shared
+memory, and every call pays for it, even when Ollama is idle. The 3.72 s matches the "answering" row. Options, not done
+here: Ollama with fewer layers on the GPU (`num_gpu`), a shorter `keep_alive`, or Whisper on the CPU while the model is
+resident (6.5 s: worse).
+
+**Mic level.** The default input, "Microphone Array (Intel® Smart Sound Technology for Digital Microphones)", is at 100 %
+(+30 dB, the top of its -96..+30 dB range); 5 s of the room peaked at 32593 with 12 samples cut off. Clipping costs little
+here: the commands with the gain pushed until 0.3 % of samples were cut kept 4.3 % WER, at 3.4 % cut 5.7 % (vs 5.2 % clean).
+`agent.log` now says it with every command: `[ear] whisper speech to text (on this PC) 0.52 s for 3.1 s: 12 chars, peak
+32621, 0.4% clipped`. If commands show clipping above ~1 %: Settings → System → Sound → Input → that microphone → Input volume,
+from 100 down to about 75, then check the next lines (peak under ~28000, 0.0 % clipped).
+
 ## Follow-ups
 
+- Whisper slows to 2–4 s while qwen3.5:4b sits in GPU memory (above): pick one of the options there.
 - VieNeu's Hugging Face cache sits on drive C (`%USERPROFILE%\.cache\huggingface`, the default): moving it to E needs
   `HF_HOME` set for the agent and the folder moved, while the agent is stopped.
 - The Pi 3 ear needs `sherpa-onnx` and `models/stt-vi` in `infra/pi3/setup.sh --ear` (untested on a Pi 3).

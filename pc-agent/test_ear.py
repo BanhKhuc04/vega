@@ -26,6 +26,11 @@ class TranscribeTest(unittest.TestCase):
         self.assertIn("whisper speech to text failed", lines[0])
         self.assertIn("zipformer speech to text (on this PC)", lines[1])
         self.assertNotIn("mấy giờ", " ".join(lines))  # the words never reach the log (finding 77)
+        self.assertIn("for 2.0 s: 11 chars, peak 0, 0.0% clipped", lines[1])
+
+    def test_level_shows_a_mic_set_too_high(self):
+        a = np.array([0, 1000, -32768, 32767, 500, 0, 0, 0], dtype=np.int16)
+        self.assertEqual(ear.level(a), "peak 32768, 25.0% clipped")
 
     def test_every_engine_failing_or_none_installed_is_said_not_sent(self):
         def broken(a):

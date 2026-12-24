@@ -180,7 +180,7 @@ export interface TtsConfig {
 export const TTS_VOICES = { vi: 'vi-VN-HoaiMyNeural', en: 'en-US-AvaMultilingualNeural' };
 
 /** Whisper picks words from its prompt: the room, device and command words of VEGA. */
-export const STT_PROMPT = 'Vegas ơi, phòng ngủ mấy độ? Bật đèn phòng khách, tắt quạt. Độ ẩm, CO2. Nhắc tôi 3 giờ chiều. Lịch hôm nay, mail mới. Sao fail? Nghiên cứu, tập trung 25 phút.';
+export const STT_PROMPT = 'Vegas ơi, mấy giờ rồi? Đun nước, bật đèn phòng khách, tắt quạt. Phòng ngủ mấy độ, độ ẩm, CO2. Nhắc tôi 3 giờ chiều. Lịch hôm nay, mail mới, hạn nộp, chi tiêu. Sao fail? Nghiên cứu, tập trung 25 phút.';
 
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 const SAFE_URL = /^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/;

@@ -32,9 +32,10 @@ CED_DIR = os.path.join(MODELS, "ced-tiny")  # model.int8.onnx, class_labels_indi
 # --- speech to text (M12) ---
 
 # words to spell right, the brain's STT_PROMPT (brain/src/config.ts): it halves Whisper's word errors (docs/stt-local.md)
-PROMPT = "Vegas ơi, phòng ngủ mấy độ? Bật đèn phòng khách, tắt quạt. Độ ẩm, CO2. Nhắc tôi 3 giờ chiều. Lịch hôm nay, mail mới. Sao fail? Nghiên cứu, tập trung 25 phút."
+PROMPT = "Vegas ơi, mấy giờ rồi? Đun nước, bật đèn phòng khách, tắt quạt. Phòng ngủ mấy độ, độ ẩm, CO2. Nhắc tôi 3 giờ chiều. Lịch hôm nay, mail mới, hạn nộp, chi tiêu. Sao fail? Nghiên cứu, tập trung 25 phút."
 
 
+CLIPPED = 32000  # of 32767: a sample this high was most likely cut off by the mic's gain
 HEARING = threading.Lock()  # the wake word's command and the brain's (stt_server.py) share one model on one GPU
 
 
@@ -54,9 +55,15 @@ def _transcribe(audio, engines, log):
         except Exception as e:  # noqa: BLE001 - a GPU taken by a game, a missing DLL: the next engine tries
             log(f"[ear] {name} speech to text failed: {type(e).__name__} {e}")
             continue
-        log(f"[ear] {name} speech to text (on this PC) {time.perf_counter() - t:.2f} s: {len(text)} chars")
+        log(f"[ear] {name} speech to text (on this PC) {time.perf_counter() - t:.2f} s for {len(audio) / RATE:.1f} s: {len(text)} chars, {level(audio)}")
         return text
     raise SttError("unheard" if engines else "no_stt")
+
+
+def level(audio):
+    """How loud the mic was: the peak, and how much of it hit the top (a mic set too high cuts the peaks off)."""
+    a = np.abs(audio.astype(np.int32))
+    return f"peak {int(a.max(initial=0))}, {100 * np.mean(a >= CLIPPED) if len(a) else 0:.1f}% clipped"
 
 
 # Whisper invents these on noise, scored like speech (heard() misses them): the brain's list, brain/src/voice.ts cleanTranscript.
