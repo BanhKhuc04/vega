@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { pcSummary } from '@vega/contract';
 import { Assistant } from '../src/assistant';
 import type { AgentDeps } from '../src/agent';
+import { Store } from '../src/store';
 import { makeAgent } from './harness';
 
 const off = JSON.stringify({ v: 1, online: false });
@@ -30,9 +31,9 @@ describe('pc_summary (v25, brief 0043)', () => {
 
 describe('the disks, watched (brief 0043 item 3)', () => {
   const disk = (drive: string, total: number, free: number, kind = 'fixed') => ({ drive, label: '', kind, total_gb: total, free_gb: free });
-  function watched(disks: object[]) {
-    let t = Date.parse('2026-12-23T09:00:00+07:00');
-    const h = makeAgent({ deps: { now: () => t } });
+  function watched(disks: object[], store?: Store, start = Date.parse('2026-12-23T09:00:00+07:00')) {
+    let t = start;
+    const h = makeAgent({ deps: { now: () => t, ...(store && { store }) } });
     const notes: string[] = [];
     (h.agent as unknown as { deps: AgentDeps }).deps.assistant = { notify: (_s: unknown, _l: string, speech: string) => notes.push(speech), focusing: false } as unknown as Assistant;
     h.pcq.reply = (what) => (what === 'disks' ? { ok: true, disks } : null);
@@ -54,6 +55,21 @@ describe('the disks, watched (brief 0043 item 3)', () => {
     h.at(24 * 3600_000);
     await h.agent.pcWatch.tick();
     expect(h.notes).toHaveLength(2);
+  });
+
+  it('9c C5: a restart (a new brain on the same database) does not say it again that day; the next day it does', async () => {
+    const store = new Store(':memory:');
+    const t0 = Date.parse('2026-12-24T01:34:00+07:00');
+    const first = watched([disk('C:', 500, 30)], store, t0);
+    await first.agent.pcWatch.tick();
+    expect(first.notes).toHaveLength(1);
+    const again = watched([disk('C:', 500, 30)], store, t0 + 32 * 60_000); // 02:06, after a restart
+    await again.agent.pcWatch.tick();
+    expect(again.queries).toEqual(['disks']);
+    expect(again.notes).toEqual([]);
+    const tomorrow = watched([disk('C:', 500, 30)], store, Date.parse('2026-12-25T01:34:00+07:00'));
+    await tomorrow.agent.pcWatch.tick();
+    expect(tomorrow.notes).toHaveLength(1);
   });
 
   it('the threshold is a setting; the PC off asks nothing and drops the disk from the summary', async () => {
