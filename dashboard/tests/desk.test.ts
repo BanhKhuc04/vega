@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { problemText } from '../src/api';
 import type { CommandRow, StudyData } from '../src/api';
 import { MqttSource } from '../src/data/mqtt-source';
 import type { MqttLikeClient } from '../src/data/mqtt-source';
@@ -96,4 +99,11 @@ it('commands typed in the app carry APP ids, so the brain log can count them', a
   on.connect?.();
   src.sendCommand('mấy giờ rồi');
   expect(JSON.parse(publish.mock.calls.at(-1)![1] as string).id).toMatch(/^APP-/);
+});
+
+it('every health problem the brain can report has Vietnamese words', () => {
+  const src = readFileSync(resolve(import.meta.dirname, '../../brain/src/health.ts'), 'utf8');
+  const found = [...src.matchAll(/key: '([a-z-]+)', title: '([^']+)'/g)];
+  expect(found.length).toBeGreaterThan(8);
+  for (const [, key, title] of found) expect(problemText({ key: key!, title: title!, detail: 'ENGLISH' }, { backup: null } as never), key).not.toContain('ENGLISH');
 });

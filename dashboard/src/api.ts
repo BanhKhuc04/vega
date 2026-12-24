@@ -87,6 +87,7 @@ export function problemText(p: Health['problems'][number], h: Health, now = Date
     'watch-power': ['Pi 3 thiếu điện', 'Pi 3 bị thiếu điện. Dùng nguồn 5 V / 2,5 A: thiếu điện nó hay rớt Wi-Fi.'],
     'db-corrupt': ['brain.db từng bị hỏng', 'Bộ não đang chạy trên cơ sở dữ liệu trống, bản hỏng được giữ lại. Backup hằng đêm dừng tới khi khôi phục: setup.sh --restore.'],
     'db-damaged': ['brain.db bị hỏng', 'Bộ não vẫn chạy nhưng một số lần đọc, ghi bị lỗi và backup hằng đêm dừng: chạy setup.sh --restore.'],
+    'db-unsaved': ['brain.db không lưu được', 'Những thay đổi mới nhất chỉ nằm trong bộ nhớ, khởi động lại Pi là mất. Kiểm tra thẻ SD và chỗ trống trước khi khởi động lại bất cứ thứ gì.'],
     phone: ['Cảnh báo Telegram đang lỗi', 'Telegram từ chối hoặc không trả lời.'],
     'backup-offsite': ['Backup ngoài Pi đang lỗi', `Bản backup chỉ nằm trên Pi${b?.error ? `: ${b.error}` : ''}.`],
     'no backup': ['Chưa có backup', 'Không thấy backup nào: timer vega-backup đã cài chưa (setup.sh)?'],
