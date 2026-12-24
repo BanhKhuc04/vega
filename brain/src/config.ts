@@ -17,6 +17,8 @@ export interface Provider {
   maxOut?: number;
   /** `reasoning_effort` sent with each Chat Completions call (`none` turns thinking off on Ollama's qwen3.5); unset = not sent. */
   reasoning?: 'none' | 'low' | 'medium' | 'high';
+  /** Ollama only: context window in tokens. Set = native `/api/chat` with `options.num_ctx` (its OpenAI API ignores it and stays at 4096). */
+  numCtx?: number;
 }
 
 export const TASKS = ['router', 'chat', 'research', 'vision'] as const;
@@ -35,8 +37,6 @@ export interface Config {
   ratePerMin: number;
   /** The AI may offer to remember a preference the owner stated (M9, always confirmed). MEMORY_SUGGEST=0 turns it off. */
   memorySuggest: boolean;
-  /** Brief 0040: the screen's text may go to the cloud model when the PC's own AI is not up. PC_SCREEN_CLOUD=1; off by default. */
-  pcScreenCloud: boolean;
   /** Brief 0043: a fixed drive of the PC used past this % is said once a day (DISK_ALERT_PCT, 90). */
   diskAlertPct: number;
   /** Brief 0043: Focus's eye on the PC always on, not only while a timed Focus runs (PC_FOCUS=1, the admin page); off by default. */
@@ -316,6 +316,7 @@ function providers(env: Env, warnings: string[]): Record<string, Provider> {
     const api = get('API') ?? 'chat';
     const maxOut = num(get('MAX_OUTPUT_TOKENS'), 512, 16);
     const reasoning = get('REASONING_EFFORT');
+    const numCtx = get('NUM_CTX') === undefined ? undefined : Number(get('NUM_CTX'));
     const skip = (why: string) => warnings.push(`provider ${name} ignored: ${why}`);
     if (!baseUrl) skip(`set LLM_${N}_BASE_URL`);
     // plain http only where nothing crosses the wire unencrypted: this machine, or a Tailscale address (100.64.0.0/10, WireGuard)
@@ -323,9 +324,10 @@ function providers(env: Env, warnings: string[]): Record<string, Provider> {
     else if (!model) skip(`set LLM_${N}_MODEL`);
     else if (api !== 'chat' && api !== 'responses') skip(`LLM_${N}_API must be chat or responses`);
     else if (reasoning !== undefined && !['none', 'low', 'medium', 'high'].includes(reasoning)) skip(`LLM_${N}_REASONING_EFFORT must be none, low, medium or high`);
+    else if (numCtx !== undefined && (!Number.isInteger(numCtx) || numCtx < 2048 || numCtx > 131072 || api !== 'chat')) skip(`LLM_${N}_NUM_CTX must be a whole number from 2048 to 131072, with the chat API`);
     // without prices the daily budget could not be enforced
     else if (!(priceIn >= 0) || !(priceOut >= 0) || get('PRICE_IN') === undefined || get('PRICE_OUT') === undefined) skip(`set LLM_${N}_PRICE_IN and LLM_${N}_PRICE_OUT (USD per 1M tokens)`);
-    else out[name] = { name, baseUrl: baseUrl.replace(/\/+$/, ''), model, priceIn, priceOut, api, maxOut, ...(apiKey && { apiKey }), ...(reasoning && { reasoning: reasoning as Provider['reasoning'] }) };
+    else out[name] = { name, baseUrl: baseUrl.replace(/\/+$/, ''), model, priceIn, priceOut, api, maxOut, ...(apiKey && { apiKey }), ...(reasoning && { reasoning: reasoning as Provider['reasoning'] }), ...(numCtx && { numCtx }) };
   }
   return out;
 }
@@ -371,7 +373,6 @@ export function loadConfig(env: Env = process.env): Config {
     taskMaxUsd: num(env.TASK_MAX_USD, 0.02),
     ratePerMin: num(env.RATE_LIMIT_PER_MIN, 10, 1),
     memorySuggest: env.MEMORY_SUGGEST !== '0',
-    pcScreenCloud: env.PC_SCREEN_CLOUD === '1',
     diskAlertPct: Math.min(99, num(env.DISK_ALERT_PCT, 90, 50)),
     pcFocus: env.PC_FOCUS === '1',
     pcJournal: env.PC_JOURNAL === '1',

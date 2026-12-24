@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatFn } from '../src/agent';
 import { LlmUnavailable, chat } from '../src/llm';
+import { mockChat } from '../src/mock';
 import { fakeOllama } from './fakeollama';
 import { makeAgent, script } from './harness';
 
@@ -9,6 +10,12 @@ const owner = (text: string, id = 'UI-1') => ({ id, text, origin: 'owner' as con
 const ASK = 'với cái nóng thế này mình có nên mặc áo khoác không';
 /** General knowledge, none of the owner's data (brief 0043): the cloud's work. */
 const PUBLIC = 'thủ đô của Úc là gì';
+/** A cloud AI (https, off the owner's machines): the in-process mock answers for it, but cloud-gate.ts sees a cloud. */
+const CLOUD = { LLM_ROUTER: 'cloud', LLM_CLOUD_BASE_URL: 'https://cloud.example.com/v1', LLM_CLOUD_MODEL: 'big', LLM_CLOUD_API_KEY: 'k', LLM_CLOUD_PRICE_IN: '0', LLM_CLOUD_PRICE_OUT: '0' };
+/** The answer to a private question while only the cloud is left (the owner's rule). */
+const OFF = 'Máy tính đang tắt nên em chưa trả lời được câu riêng tư này, sếp ạ: dữ liệu của sếp không lên cloud. Lệnh trong nhà vẫn chạy.';
+/** Real HTTP to the fake PC, the mock for the cloud. */
+const send: ChatFn = (p, req, o) => (p.name === 'cloud' ? Promise.resolve(mockChat(req)) : chat(p, req, o));
 
 /** Real HTTP to the fake PC, the mock for the cloud; records who answered each turn. `cloudDown`: no internet. */
 function recorder(opts: { cloudDown?: boolean } = {}) {
@@ -16,7 +23,7 @@ function recorder(opts: { cloudDown?: boolean } = {}) {
   const fn: ChatFn = (p, req, o) => {
     who.push(p.name);
     if (opts.cloudDown && p.name !== 'ollama') return Promise.reject(new LlmUnavailable('offline', `${p.name}: fetch failed`));
-    return chat(p, req, o);
+    return send(p, req, o);
   };
   return { who, fn };
 }
@@ -31,7 +38,7 @@ async function thePc(off = false) {
   const p = await fakeOllama();
   if (off) await p.close();
   else pc = p;
-  return p;
+  return { ...p, env: { ...CLOUD, ...p.env } };
 }
 
 describe('M15 · AI on the PC (brief 0019)', () => {
@@ -47,11 +54,11 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(t.thinks().flatMap((s) => s.data!.chips!.map((c) => c.label))).not.toContain('BUDGET');
   });
 
-  it('budget spent and the PC off: today\'s behaviour, local commands only', async () => {
+  it('budget spent and the PC off: a private question is refused before any budget talk, local commands still run', async () => {
     const p = await thePc(true);
     const r = recorder();
     const t = makeAgent({ env: p.env, config: { budgetUsdDay: 0 }, chat: r.fn });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'budget', answer: 'Hết ngân sách AI hôm nay: chỉ chạy lệnh cục bộ.', llmCalls: 0 });
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF, llmCalls: 0 });
     expect(r.who).toEqual([]);
     expect(t.results[0]).not.toHaveProperty('localAi');
     expect(await t.agent.handle(owner('bật đèn', 'UI-2'))).toMatchObject({ path: 'local', answer: 'Living room light on' });
@@ -63,7 +70,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     let now = Date.now();
     const t = makeAgent({ env: p.env, chat: r.fn, temp: 27.2, deps: { now: () => now } });
     await t.agent.handle(owner(PUBLIC));
-    expect(r.who).toEqual(['mock', 'ollama']);
+    expect(r.who).toEqual(['cloud', 'ollama']);
     expect(t.results[0]).toMatchObject({ localAi: true });
     r.who.length = 0;
     now += 30_000;
@@ -72,15 +79,17 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     now += 61_000; // the internet may be back: the cloud is tried again
     r.who.length = 0;
     await t.agent.handle(owner(PUBLIC, 'UI-3'));
-    expect(r.who).toEqual(['mock', 'ollama']);
+    expect(r.who).toEqual(['cloud', 'ollama']);
   });
 
-  it('no internet and the PC off: "offline" as today', async () => {
+  it('no internet and the PC off: a private question is never tried on the cloud; a public one says "offline"', async () => {
     const p = await thePc(true);
     const r = recorder({ cloudDown: true });
     const t = makeAgent({ env: p.env, chat: r.fn });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'offline', answer: expect.stringMatching(/^Mất kết nối AI/) });
-    expect(r.who).toEqual(['mock']);
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF });
+    expect(r.who).toEqual([]);
+    expect(await t.agent.handle(owner(PUBLIC, 'UI-2'))).toMatchObject({ path: 'offline', answer: expect.stringMatching(/^Mất kết nối AI/) });
+    expect(r.who).toEqual(['cloud']);
   });
 
   it('brief 0043 AI split, the PC on: the PC routes and answers everything that is not public; the cloud is never asked', async () => {
@@ -94,26 +103,36 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(t.results[1]).not.toHaveProperty('localAi'); // a local command: the chip goes away
   });
 
-  it('cloud fine and the PC off: the cloud does everything, as today', async () => {
+  it('the owner\'s rule, the PC off: a private question never goes to the cloud (said honestly), a public one does', async () => {
     const p = await thePc(true);
     const r = recorder();
     const t = makeAgent({ env: p.env, chat: r.fn, temp: 27.2 });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C' });
-    expect(r.who).toEqual(['mock', 'mock']);
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF, llmCalls: 0 });
+    expect(r.who).toEqual([]);
     expect(t.results[0]).not.toHaveProperty('localAi');
+    await t.agent.handle(owner(PUBLIC, 'UI-2'));
+    expect(r.who).toEqual(['cloud']);
+    expect(await t.agent.handle(owner('bật đèn', 'UI-3'))).toMatchObject({ path: 'local', answer: 'Living room light on' });
   });
 
-  it('the PC model fails mid-answer: that turn again on the cloud, and the PC counts as off', async () => {
+  it('no PC model at all and only a cloud: a private question is refused, with the reason', async () => {
+    const r = recorder();
+    const t = makeAgent({ env: CLOUD, chat: r.fn, temp: 27.2 });
+    expect((await t.agent.handle(owner(ASK))).answer).toBe('Chưa có AI trên máy tính nên em chưa trả lời được câu riêng tư này, sếp ạ: dữ liệu của sếp không lên cloud. Lệnh trong nhà vẫn chạy.');
+    expect(r.who).toEqual([]);
+  });
+
+  it('the PC model fails mid-answer: never retried on the cloud, and the PC counts as off', async () => {
     const p = await thePc();
     p.state.failChat = true;
     const r = recorder();
     const t = makeAgent({ env: p.env, chat: r.fn, temp: 27.2 });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C' });
-    expect(r.who).toEqual(['ollama', 'mock', 'mock']);
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF });
+    expect(r.who).toEqual(['ollama']);
     expect(t.results[0]).not.toHaveProperty('localAi');
     r.who.length = 0;
     await t.agent.handle(owner(ASK, 'UI-2'));
-    expect(r.who).toEqual(['mock', 'mock']);
+    expect(r.who).toEqual([]);
   });
 
   it('no cloud provider at all: the PC does everything while on, "no AI" while off', async () => {
@@ -136,58 +155,57 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     r.who.length = 0;
     sent.length = 0;
     await t.agent.handle(owner(PUBLIC, 'UI-2'));
-    expect(r.who).toEqual(['mock']);
+    expect(r.who).toEqual(['cloud']);
     expect(sent[0]).not.toContain('áo khoác'); // the earlier, private turn stays home
     expect(t.results[1]).not.toHaveProperty('localAi');
   });
 
-  it('brief 0043 AI split, the PC off (pc_state): the cloud as before, the PC not even probed', async () => {
+  it('brief 0043 AI split, the PC off (pc_state): a private question is refused at once, the PC not even probed', async () => {
     const p = await thePc();
     const r = recorder();
     const t = makeAgent({ env: p.env, chat: r.fn, temp: 27.2 });
     t.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C' });
-    expect(r.who).toEqual(['mock', 'mock']);
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF });
+    expect(r.who).toEqual([]);
     expect(p.hits.models).toBe(0);
     // private PC data is never asked of the cloud: the PC is off, so nothing is sent at all
     expect((await t.agent.handle(owner('hôm nay tôi làm gì', 'UI-2'))).answer).toContain('Nhật ký máy tính đang tắt');
     expect((await t.agent.handle(owner('máy đang mở những app nào', 'UI-3'))).answer).toBe('Máy tính đang tắt hoặc chưa chạy VEGAS.');
-    expect(r.who).toEqual(['mock', 'mock']);
+    expect(r.who).toEqual([]);
   });
 
-  it('a call to the PC model may take 30 s (LLM_LOCAL_TIMEOUT_MS); past it, that turn again on the cloud', async () => {
+  it('a call to the PC model may take 30 s (LLM_LOCAL_TIMEOUT_MS); past it, the owner is told, never the cloud', async () => {
     const p = await thePc();
     const waited: [string, number | undefined][] = [];
     const fn: ChatFn = (prov, req, o) => {
       waited.push([prov.name, o?.timeoutMs]);
-      return prov.name === 'ollama' ? Promise.reject(new LlmUnavailable('offline', 'ollama: timeout')) : chat(prov, req, o);
+      return prov.name === 'ollama' ? Promise.reject(new LlmUnavailable('offline', 'ollama: timeout')) : send(prov, req, o);
     };
     const t = makeAgent({ env: p.env, chat: fn, temp: 27.2 });
     expect(t.config.localAiTimeoutMs).toBe(30_000);
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C' });
-    expect(waited).toEqual([['ollama', 30_000], ['mock', 20_000], ['mock', 20_000]]);
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF });
+    expect(waited).toEqual([['ollama', 30_000]]);
     expect(t.results[0]).not.toHaveProperty('localAi');
   });
 
-  it('C2: a public turn on the cloud gets the public tools only; "owner_data" asks the turn again on the PC, or on the cloud with every tool when the PC is off', async () => {
+  it('C2: a public turn on the cloud gets the public tools only; "owner_data" asks the turn again on the PC, and is refused when the PC is off', async () => {
     const p = await thePc();
     const seen: [string, string[]][] = [];
     const fn: ChatFn = (prov, req, o) => {
       seen.push([prov.name, (req.tools ?? []).map((t) => t.function.name)]);
       if (prov.name !== 'ollama' && req.tools?.some((t) => t.function.name === 'owner_data')) return script([{ name: 'owner_data', args: {} }])(prov, req, o);
-      return chat(prov, req, o);
+      return send(prov, req, o);
     };
     const t = makeAgent({ env: p.env, chat: fn, temp: 27.2 });
     await t.agent.handle(owner(PUBLIC));
-    expect(seen[0]![0]).toBe('mock');
+    expect(seen[0]![0]).toBe('cloud');
     expect(seen[0]![1].every((n) => ['web_search', 'convert', 'owner_data'].includes(n))).toBe(true);
     expect(seen[0]![1]).toContain('owner_data');
     expect(seen.slice(1).map((s) => s[0])).toEqual(['ollama']); // given back: the PC's AI, never the cloud with tools
     seen.length = 0;
     t.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
-    await t.agent.handle(owner(PUBLIC, 'UI-2'));
-    expect(seen.map((s) => s[0])).toEqual(['mock', 'mock']);
-    expect(seen[1]![1]).toContain('get_sensor'); // the PC off: as before, the cloud with every tool
+    expect(await t.agent.handle(owner(PUBLIC, 'UI-2'))).toMatchObject({ path: 'no_llm', answer: OFF });
+    expect(seen.map((s) => s[0])).toEqual(['cloud']); // the PC off: the cloud never gets the owner's tools
   });
 
   /** The PC model picks `first`, then runs out of time; the cloud records what it was sent. */
@@ -196,7 +214,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const cloud: string[] = [];
     let pcCalls = 0;
     const fn: ChatFn = (p, req, o) => {
-      if (p.name !== 'ollama') return (cloud.push(JSON.stringify(req.messages)), chat(p, req, o));
+      if (p.name !== 'ollama') return (cloud.push(JSON.stringify(req.messages)), send(p, req, o));
       return ++pcCalls === 1 ? pick(p, req, o) : Promise.reject(new LlmUnavailable('offline', 'ollama: timeout'));
     };
     return { fn, cloud };
@@ -213,13 +231,12 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(m.cloud).toEqual([]);
   });
 
-  it('the PC model runs out of time after a home tool: that turn on the cloud with the result, as when the PC is off', async () => {
+  it('the PC model runs out of time after a home tool: the reading never goes to the cloud; what ran is said', async () => {
     const p = await thePc();
     const m = midTurn({ name: 'get_sensor', args: { metric: 'temp', room: 'bedroom' } });
     const t = makeAgent({ env: p.env, chat: m.fn, temp: 27.2 });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm' });
-    expect(m.cloud).toHaveLength(1);
-    expect(m.cloud[0]).toContain('27.2');
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: `${OFF} Đã làm: Bedroom 27.2°C.` });
+    expect(m.cloud).toEqual([]);
   });
 
   it('the PC comes on (pc_state): one tiny call loads the model, once per switch-on, and nothing of the owner\'s in it', async () => {
@@ -242,6 +259,31 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(body.reasoning_effort).toBe('none');
     expect(makeAgent({ env: { ...p.env, LLM_OLLAMA_REASONING_EFFORT: 'max' } }).config.providers.ollama).toBeUndefined();
     expect(makeAgent({ env: p.env }).config.providers.ollama).not.toHaveProperty('reasoning');
+  });
+
+  it('LLM_<NAME>_NUM_CTX: Ollama\'s own /api/chat with options.num_ctx (its /v1 API stays at 4096); a tool turn round-trips', async () => {
+    const p = await thePc();
+    const t = makeAgent({ env: { ...p.env, LLM_OLLAMA_NUM_CTX: '8192', LLM_OLLAMA_REASONING_EFFORT: 'none' }, temp: 27.2 });
+    expect(t.config.providers.ollama).toMatchObject({ numCtx: 8192 });
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C', llmCalls: 2 });
+    expect(p.hits.chat).toBe(0);
+    expect(p.hits.native).toBe(3); // the warm-up on pc_state online, pick the tool, write the answer
+    const body = p.last.native as { options: Record<string, number>; think: boolean; stream: boolean; messages: { role: string; tool_calls?: { function: { arguments: unknown } }[]; tool_name?: string }[] };
+    expect(body).toMatchObject({ stream: false, think: false, options: { num_ctx: 8192, temperature: 0 } });
+    expect(body.messages.find((m) => m.tool_calls)!.tool_calls![0]!.function.arguments).toBeTypeOf('object');
+    expect(body.messages.find((m) => m.role === 'tool')!.tool_name).toBe('get_sensor');
+    for (const bad of ['1024', '8k', '999999']) expect(makeAgent({ env: { ...p.env, LLM_OLLAMA_NUM_CTX: bad } }).config.providers.ollama).toBeUndefined();
+  });
+
+  it('NUM_CTX: a photo goes as bare base64 in images', async () => {
+    const c = makeAgent({ env: { LLM_ROUTER: 'mock', LLM_PC_BASE_URL: 'http://127.0.0.1:11434/v1', LLM_PC_MODEL: 'm', LLM_PC_PRICE_IN: '0', LLM_PC_PRICE_OUT: '0', LLM_PC_NUM_CTX: '8192' } }).config;
+    let url = '';
+    let body: { messages: { content: string; images?: string[] }[] } = { messages: [] };
+    const fetchImpl = (async (u: string, init: { body: string }) => ((url = u), (body = JSON.parse(init.body) as typeof body), new Response(JSON.stringify({ message: { content: 'một con mèo' }, prompt_eval_count: 9, eval_count: 3 })))) as unknown as typeof fetch;
+    const r = await chat(c.providers.pc!, { messages: [{ role: 'user', content: [{ type: 'text', text: 'có gì?' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,/9j/AA==' } }] }] }, { fetchImpl });
+    expect(url).toBe('http://127.0.0.1:11434/api/chat');
+    expect(body.messages[0]).toEqual({ role: 'user', content: 'có gì?', images: ['/9j/AA=='] });
+    expect(r).toEqual({ message: { role: 'assistant', content: 'một con mèo' }, usage: { in: 9, out: 3 } });
   });
 
   it('the PC is probed at most once a minute', async () => {

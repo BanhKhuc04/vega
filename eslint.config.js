@@ -37,6 +37,25 @@ export default ts.config(
     },
   },
   {
+    // security.md §10f: every model call goes through cloud-gate.ts, which refuses the owner's data to a cloud.
+    files: ['brain/src/**/*.ts'],
+    ignores: ['brain/src/cloud-gate.ts', 'brain/src/llm.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['./llm', '**/llm'],
+              importNames: ['chat'],
+              message: "security.md §10f: call models through cloud-gate.ts gate(), with 'private' unless the data is public.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Tests build DOM fixtures from HTML strings.
     files: ['**/tests/**'],
     rules: { 'no-restricted-syntax': 'off' },
