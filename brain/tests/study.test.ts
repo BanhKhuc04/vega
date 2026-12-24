@@ -3,6 +3,7 @@ import { Assistant } from '../src/assistant';
 import { loadConfig } from '../src/config';
 import { Store } from '../src/store';
 import { parseAmount, parseStudy, periodStart, vnd } from '../src/study';
+import { spokenNumbers } from '../src/text';
 import { simRegistry } from '../bench/registry';
 import { makeAgent, recordingBus } from './harness';
 
@@ -49,7 +50,7 @@ describe('brief 0047: parsing', () => {
 
   it('reads amounts in đồng', () => {
     const a = (s: string) => parseAmount(s)?.amount;
-    expect([a('35k'), a('50 nghin'), a('2tr5'), a('1 trieu 2'), a('1tr200'), a('1,5tr'), a('35.000d'), a('35000'), a('5 cu')]).toEqual([35_000, 50_000, 2_500_000, 1_200_000, 1_200_000, 1_500_000, 35_000, 35_000, 5_000_000]);
+    expect([a('35k'), a('50 nghin'), a('2tr5'), a('1 trieu 2'), a('1tr200'), a('1,5tr'), a('35.000d'), a('35000'), a('5 cu'), a('1 trieu 200 nghin'), a('1 trieu 50 nghin')]).toEqual([35_000, 50_000, 2_500_000, 1_200_000, 1_200_000, 1_500_000, 35_000, 35_000, 5_000_000, 1_200_000, 1_050_000]);
     expect(a('25')).toBeUndefined();
     expect([vnd(35_000), vnd(1_250_000), vnd(35_500)]).toEqual(['35 nghìn', '1,25 triệu', '35,5 nghìn']);
     expect([periodStart(1), periodStart(4), periodStart(7), periodStart(13)]).toEqual([420, 570, 750, 1080]);
@@ -59,6 +60,63 @@ describe('brief 0047: parsing', () => {
     const c = parseStudy('Thời khoá biểu HK2:\nThứ 2 tiết 1-3 Giải tích phòng D9\nT4 13h-15h30 Vật lý D3-201\nthứ 6 tiết 7-9 Lập trình C (B1-203)', NOW);
     expect(c).toMatchObject({ do: 'class_add', skipped: 1 });
     expect(c?.do === 'class_add' && c.classes.map((k) => [k.weekday, k.subject, k.room])).toEqual([[1, 'Giải tích', 'D9'], [3, 'Vật lý', 'D3-201'], [5, 'Lập trình C', 'B1-203']]);
+  });
+});
+
+describe('roadmap 2.1: said aloud', () => {
+  it('reads number words only where they are a number', () => {
+    for (const [said, digits] of [
+      ['tiết một đến ba', 'tiết 1 đến 3'],
+      ['tiết mười đến tiết mười hai', 'tiết 10 đến tiết 12'],
+      ['ngày mười lăm tháng một', 'ngày 15 tháng 1'],
+      ['ngày hai mươi tư tháng tư', 'ngày 24 tháng 4'],
+      ['bảy giờ rưỡi đến chín giờ', '7 giờ 30 đến 9 giờ'],
+      ['hai trăm nghìn', '200 nghìn'],
+      ['một trăm hai mươi nghìn', '120 nghìn'],
+      ['ba trăm linh hai', '302'],
+      ['ba lăm nghìn', '35 nghìn'],
+      ['năm chục nghìn', '50 nghìn'],
+      ['hai triệu rưỡi', '2 triệu 5'],
+      ['một triệu hai trăm nghìn', '1 triệu 200 nghìn'],
+      ['thứ hai mười giờ', 'thứ hai 10 giờ'],
+    ])
+      expect(spokenNumbers(said!), said).toBe(digits);
+    // a weekday, a father, a year, "about two or three", an unclear amount, a book: left as said
+    for (const t of ['thứ ba', 'ba tôi gọi chưa', 'năm nay', 'mười năm nữa', 'hai ba cái', 'đầu tư', 'giải tích hai', 'một trăm hai nghìn', 'kể chuyện một nghìn lẻ một đêm', 'ngày mốt'])
+      expect(spokenNumbers(t), t).toBe(t);
+  });
+
+  const calculus = { do: 'class_add', classes: [{ weekday: 2, start: 420, end: 570, periods: '1-3', subject: 'giải tích', room: 'D9' }], skipped: 0 };
+  it.each([
+    ['thứ ba tiết một đến ba giải tích phòng D9', calculus],
+    ['thứ ba từ tiết một đến tiết ba môn giải tích ở phòng D9', calculus],
+    ['thứ năm bảy giờ rưỡi đến chín giờ vật lý', { do: 'class_add', classes: [{ weekday: 4, start: 450, end: 540, periods: null, subject: 'vật lý', room: null }], skipped: 0 }],
+    ['thứ hai 13 giờ đến 15 giờ tin học', { do: 'class_add', classes: [{ weekday: 1, start: 780, end: 900, periods: null, subject: 'tin học', room: null }], skipped: 0 }],
+    ['mai mấy giờ vào học', { do: 'class_list', when: 5 }],
+    ['thứ hai mấy giờ tôi vào học?', { do: 'class_list', when: 1 }],
+    ['sáng mai học lúc mấy giờ', { do: 'class_list', when: 5 }],
+    ['thứ sáu tới tôi phải nộp bài tập lớn', { do: 'deadline_add', title: 'bài tập lớn', day: '2026-12-25' }],
+    ['tôi phải nộp bài tập lớn thứ sáu tới', { do: 'deadline_add', title: 'bài tập lớn', day: '2026-12-25' }],
+    ['thứ sáu này mình cần nộp báo cáo lab', { do: 'deadline_add', title: 'báo cáo lab', day: '2026-12-25' }],
+    ['thứ sáu tôi phải nộp cơ sở dữ liệu', { do: 'deadline_add', title: 'cơ sở dữ liệu', day: '2026-12-25' }],
+    // said on a Thursday: "thứ năm tới" is next week's, "thứ năm tôi…" is not
+    ['thứ năm tới nộp tiểu luận', { do: 'deadline_add', title: 'tiểu luận', day: '2026-12-31' }],
+    ['thứ năm tôi phải nộp tiểu luận', { do: 'deadline_add', title: 'tiểu luận', day: '2026-12-24' }],
+    ['thứ năm tới có hạn gì', { do: 'deadline_list', from: '2026-12-31', to: '2026-12-31', label: 'Thứ năm 31/12' }],
+    ['ngày mười lăm tháng một nộp đồ án', { do: 'deadline_add', title: 'đồ án', day: '2027-01-15' }],
+    ['hạn nộp đồ án là ngày mười lăm tháng một năm 2027', { do: 'deadline_add', title: 'đồ án', day: '2027-01-15' }],
+    ['ngày ba tháng năm nộp tiểu luận', { do: 'deadline_add', title: 'tiểu luận', day: '2027-05-03' }],
+    ['nộp bài tập chương ba thứ hai', { do: 'deadline_add', title: 'bài tập chương ba', day: '2026-12-28' }],
+    ['mua sách hết hai trăm nghìn', { do: 'spend_add', amount: 200_000, note: 'mua sách', category: 'học tập' }],
+    ['đổ xăng năm chục', { do: 'spend_add', amount: 50_000, note: 'đổ xăng', category: 'đi lại' }],
+    ['ăn trưa ba lăm nghìn', { do: 'spend_add', amount: 35_000, note: 'ăn trưa', category: 'ăn uống' }],
+    ['tiền trọ hai triệu rưỡi', { do: 'spend_add', amount: 2_500_000, note: 'tiền trọ', category: 'nhà ở' }],
+    ['đóng học phí một triệu năm mươi nghìn', { do: 'spend_add', amount: 1_050_000, note: 'đóng học phí', category: 'học tập' }],
+  ])('%s', (text, call) => expect(parseStudy(text, NOW)).toEqual(call));
+
+  it('still leaves other sentences alone', () => {
+    for (const t of ['ba tôi gọi chưa', 'năm nay tôi hai mươi tuổi', 'kể chuyện một nghìn lẻ một đêm', 'bật đèn ba phút', 'tăng âm lượng youtube lên năm chục', 'đọc trang một trăm', 'ông An năm chục tuổi', 'mua năm chục quả trứng', 'năm sau tôi thi tốt nghiệp', 'tháng năm này nóng không', 'mấy giờ rồi', 'nhắc tôi ba giờ chiều nộp báo cáo', 'mấy giờ học bài thì tốt'])
+      expect(parseStudy(t, NOW), t).toBeNull();
   });
 });
 

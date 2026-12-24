@@ -270,6 +270,7 @@ trên PC có `qwen3.5:4b`.
 | [ ] | Nói (không gõ) "thứ ba tiết một đến ba giải tích phòng D9", rồi "mai mấy giờ vào học" vào hôm trước một ngày có lớp (số đọc bằng chữ, lộ trình 2.1) | Lưu lớp thứ ba 07:00–09:30, tiết 1-3, phòng D9; câu sau trả lời giờ bắt đầu lớp đầu tiên ngày mai, không chip LLM | 0047 D5, D6 |
 | [ ] | Nói "thứ sáu tới tôi phải nộp bài tập lớn", rồi "tuần này có hạn gì" hoặc "hạn sắp tới" (lộ trình 2.1) | Hạn tên "bài tập lớn", đúng ngày thứ sáu gần nhất; tên không có "tới tôi phải nộp" | 0047 D4 |
 | [ ] | Nói "đổ xăng năm chục", "mua sách hết hai trăm nghìn", rồi "hôm nay tiêu bao nhiêu" (lộ trình 2.1) | Ghi 50.000đ loại đi lại và 200.000đ loại học tập; tổng đúng, không chip LLM. "Xoá khoản vừa rồi" xoá được khoản thử | 0047 D7 |
+| [ ] | Nói 10 câu trong `brain/bench/cases-voice.jsonl`, mỗi câu 3 lần, sau "Hey VEGAS" | VEGAS làm đúng việc ít nhất 27 trên 30 lần; ghi câu nào sai và chữ VEGAS nghe được | 0047 |
 | [ ] | Nhập thời khoá biểu thật và các hạn thật, dùng 7 ngày; đếm số ngày có lệnh của chủ ở trang Lệnh, bỏ các câu chạy thử (lộ trình, thước đo chung) | Ít nhất 5 trên 7 ngày có lệnh thật; không lớp hay hạn nào bị nhắc sai giờ hoặc bị bỏ sót | 0047 |
 
 ## 10. Sau khi xong
