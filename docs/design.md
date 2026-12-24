@@ -1,0 +1,121 @@
+# Hướng thiết kế VEGAS
+
+| | |
+|---|---|
+| **Trạng thái** | Chủ duyệt ngày 24/12/2026: hướng nhìn của app, quả cầu sóng mượt, và chỉ hiện quả cầu khi đăng nhập Windows |
+| **Áp dụng cho** | App PC và quả cầu. HUD cũ (`index.html`) không làm thêm; trang quản trị đổi khi vào app |
+| **Bản vẽ** | [`design/mockup.html`](design/mockup.html), mở bằng trình duyệt, quả cầu chạy thật, dữ liệu mẫu |
+| **Giá trị trong code** | `packages/brand/tokens.json`. File đó có sau khi app PC giai đoạn 1 gộp; tài liệu này nói giá trị nên là gì và vì sao |
+
+## Ý chính: trời đêm yên, một vầng sáng
+
+Chỉ quả cầu phát sáng và chuyển động. Mọi thứ khác lặng xuống để chủ thấy ngay việc tiếp theo.
+
+1. **Một việc đứng đầu.** Mỗi màn có đúng một chỗ to nhất, trả lời câu chủ đang cần.
+2. **Mỗi điều hiện một lần.** Hạn nộp đã có trong danh sách hạn thì không hiện lại thành lời nhắc.
+3. **Ổn thì im.** Không có dãy đèn "Pi, PC, AI" khi mọi thứ chạy tốt. Có chuyện mới hiện, kèm việc cần làm.
+4. **Không biết thì nói không biết.** Không số mẫu, không đoán.
+
+## Màu
+
+| Token | Tối | Sáng | Dùng cho |
+|---|---|---|---|
+| `bg` | `#040914` | `#FFFFFF` | Nền |
+| `panel` | `#0B1426` | `#F1F5FC` | Ô lệnh, dòng cần để ý |
+| `raised` | `#13203A` | `#E3EBF8` | Nút phụ, bong bóng của chủ, mục đang chọn |
+| `line` | `#1A2945` | `#D7E1F1` | Đường kẻ mảnh |
+| `ink` | `#E6EEFC` | `#0B1433` | Chữ chính |
+| `dim` | `#93A5C6` | `#4C5B7C` | Chữ phụ |
+| `accent` | `#4FC3FF` | `#0B62A8` | Việc tiếp theo, nút chính, liên kết |
+| `on-accent` | `#03101F` | `#FFFFFF` | Chữ trên nút chính |
+| `teal` | `#40E8C8` | `#08695A` | Đang nghe |
+| `violet` | `#B794FF` | `#6234C4` | Đang nghĩ, đang trả lời |
+| `warn` | `#FFC266` | `#7E4B00` | Cần để ý |
+| `bad` | `#FF5C77` | `#B3203A` | Khẩn, lỗi, camera đang mở |
+| `grey` | `#8E9BB3` | `#55627A` | Tắt, đã qua |
+
+Mọi màu chữ trên `bg`, `panel` và `raised` đạt ít nhất 5,1:1 (WCAG AA cần 4,5:1). Một màu chỉ mang một nghĩa. Nút Dừng là nút thường, không
+đỏ. Các token khác giữ như trong `tokens.json`.
+
+## Chữ
+
+Segoe UI Variable cho mọi chữ, kể cả số (`font-variant-numeric: tabular-nums`). Không chữ mono, không viết hoa cả câu, không giãn chữ.
+
+| Token | Cỡ | Dùng cho |
+|---|---|---|
+| `clock` | 48 | Đồng hồ |
+| `head` | 34 | Câu lớn của màn, mỗi màn một câu |
+| `title` | 20 | Trạng thái giọng, số tiền, hộp xác nhận |
+| `body` | 15 | Nội dung; lời trong Trò chuyện 16 |
+| `small` | 13 | Chữ phụ |
+| `label` | 12 | Nhỏ nhất, chỉ cho nhãn |
+
+Cách viết tiếng Việt: bảng ở mục 3.8 của [kế hoạch app](plan/2026-12-24-pc-app-rebuild.md).
+
+## Khoảng cách
+
+Bậc 4, 8, 12, 16, 24, 32. Bo góc 8, 14, 20. Nhóm bằng khoảng trống và tiêu đề, không đóng khung từng nhóm. Nền `panel` chỉ dành cho thứ gõ
+được hoặc cần để ý. Nút cao ít nhất 36 px trên PC, 44 px trên điện thoại.
+
+## Chuyển động
+
+| Việc | Thời lượng |
+|---|---|
+| Vào "Đang nghe" | 120 ms |
+| Đổi trạng thái khác | 280 ms |
+| Về nghỉ | 600 ms |
+
+Chỉ quả cầu chuyển động liên tục. Khi Windows tắt hiệu ứng, hoặc trình duyệt bật `prefers-reduced-motion`, quả cầu giữ hình và độ sáng nhưng đứng
+yên.
+
+## Quả cầu
+
+![Tám trạng thái trên nền tối](design/orb-dark.png)
+![Tám trạng thái trên nền sáng](design/orb-light.png)
+
+Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không răng cưa, không mảnh vụn. Bản vẽ mẫu là hàm `draw()` trong `mockup.html`.
+
+| Trạng thái | Hình | Chuyển động |
+|---|---|---|
+| Nghỉ | Vòng sóng, hơi nhỏ | Thở chậm |
+| Sẵn sàng | Thêm cung ngoài | Cung rút dần theo thời gian còn lại |
+| Đang nghe | Vòng gần tròn trơn, gợn ở ngoài | Gợn theo âm lượng mic thật |
+| Đang nghĩ | Thêm vệt sao chổi | Sao chổi chạy quanh |
+| Đang trả lời | Sóng lớn, gợn ở ngoài | Theo giọng đọc thật |
+| Mic tắt | Vòng mảnh, gạch chéo đỏ | Đứng yên |
+| Giọng nói tắt | Vòng mảnh | Đứng yên |
+| Có lỗi | Vòng mảnh, khấc đỏ | Đứng yên, kèm một câu nói phải làm gì |
+
+- **Làm mờ bằng độ trong suốt, không nhân màu trắng với số nhỏ hơn 1.** Đó là lý do bản cũ bị xám: 54 % điểm sáng trên viền lúc nghỉ là màu xám.
+- **Nền sáng có công thức riêng:** không đĩa kính tối, sóng xanh đậm, chữ VEGΛS màu mực.
+- Đạt khi: lúc nghỉ không còn viền xám; ảnh đen trắng vẫn phân biệt được tám trạng thái; CPU không cao hơn bản trước; chủ thấy đẹp trên máy thật.
+
+## Hôm nay
+
+![Hôm nay, nền tối](design/today-dark.png)
+![Hôm nay, nền sáng](design/today-light.png)
+
+- Đầu màn: quả cầu, câu lớn về việc tiếp theo (còn bao lâu, môn gì, phòng nào), đồng hồ và ngày âm lịch bên phải. Hết việc thì câu lớn nói là hết việc.
+- Dưới: dòng thời gian cả ngày (việc đã qua mờ đi, vạch "Bây giờ", việc kế tiếp màu nhấn), hạn nộp với số ngày còn lại, chi tiêu tháng.
+- Lỗi đã biết và chưa gấp là một dòng màu cam có liên kết "Xem cách sửa".
+- Nút nhanh nằm ngay trên ô lệnh.
+- Đạt khi: ở 1280×800, việc kế tiếp là câu chữ lớn nhất (chỉ đồng hồ to hơn), mỗi việc hiện một lần, không gì bị cắt, ở cả hai nền.
+
+## Trò chuyện
+
+![Trò chuyện, nền tối, đang nghe](design/chat-dark.png)
+![Trò chuyện, nền sáng, đang trả lời](design/chat-light.png)
+
+- Lời VEGAS là chữ trên nền, lời chủ là bong bóng. Danh sách trong câu trả lời là bảng gọn, không phải đoạn văn dài.
+- Dưới câu trả lời chỉ ghi nơi chạy khi có AI viết. Không ghi mili giây.
+- Một lượt riêng tư là một dòng ở giữa có hình khoá, không phải hai bong bóng rỗng.
+- Quả cầu lớn bên phải, không đóng khung, dưới nó là trạng thái và câu đang nói.
+- **Chưa chốt:** hiện chữ ngay khi chủ còn đang nói. Cần nhóm giọng nói xác nhận làm được; nếu không, hiện cả câu ngay khi chủ nói xong.
+
+## Khi đăng nhập Windows
+
+Chỉ hiện quả cầu. App mở bằng `Ctrl+Alt+V`.
+
+## Chưa được duyệt
+
+Báo động ba mức, luôn hiện VEGAS đang làm gì, và tự động chặn chữ sai kiểu là đề xuất riêng trong [lộ trình chung, PR 273](https://github.com/BanhKhuc04/vega/pull/273), không thuộc tài liệu này.

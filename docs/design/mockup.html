@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>Hướng thiết kế VEGAS</title>
+<meta name="claude:search" content="Design direction mockups for a Vietnamese desktop assistant app called VEGAS: the Today and Chat screens in dark and light, plus eight animated states of its round blue wave orb. Sample data. Also type, colour, spacing and motion rules.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#03070F;color:#E6EEFC;font:16px/1.55 'Segoe UI Variable Text','Segoe UI','Be Vietnam Pro',system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:44px max(16px,3vw)}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+h1,h2,.lead,.clock{font-family:'Segoe UI Variable Display','Segoe UI','Be Vietnam Pro',system-ui,sans-serif;letter-spacing:-.01em}
+.wrap>h1{font-size:clamp(30px,4vw,44px);line-height:1.1;font-weight:600;max-width:22ch}
+.wrap>h1+p{color:#93A5C6;max-width:64ch;margin-top:12px}
+.wrap>h2{font-size:24px;line-height:1.25;font-weight:600;margin:52px 0 6px}
+.wrap>h2+p{color:#93A5C6;max-width:68ch;margin-bottom:18px}
+.dark{--bg:#040914;--soft:#0B1426;--soft2:#13203A;--line:#1A2945;--ink:#E6EEFC;--dim:#93A5C6;--acc:#4FC3FF;--on:#03101F;--teal:#40E8C8;--violet:#B794FF;--warn:#FFC266;--grey:#8E9BB3;--glow:rgba(79,195,255,.10)}
+.light{--bg:#FFFFFF;--soft:#F1F5FC;--soft2:#E3EBF8;--line:#D7E1F1;--ink:#0B1433;--dim:#4C5B7C;--acc:#0B62A8;--on:#FFFFFF;--teal:#08695A;--violet:#6234C4;--warn:#7E4B00;--grey:#55627A;--glow:rgba(43,134,255,.07)}
+.states{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));border-radius:18px;padding:18px 8px 16px;background:var(--bg);color:var(--ink);margin-bottom:12px;border:1px solid var(--line)}
+.states li{text-align:center;font-size:14px;font-weight:600}
+@media(max-width:760px){.states{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:14px}}
+.orb{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1}
+.orb canvas{position:absolute;inset:0;width:100%;height:100%}
+.orb svg{width:35%;position:relative;color:var(--ink)}
+.fit{overflow-x:auto;margin-bottom:18px;border-radius:14px}
+.win{width:1180px;height:740px;background:radial-gradient(620px 420px at var(--gx,190px) var(--gy,150px),var(--glow),transparent 70%),var(--bg);color:var(--ink);border-radius:14px;border:1px solid var(--line);overflow:hidden;display:grid;grid-template:minmax(0,1fr) auto/88px minmax(0,1fr);font-size:15px;line-height:1.5}
+.rail{grid-row:1/3;border-right:1px solid var(--line);padding:18px 10px;display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.rail img,.rail .m{width:30px;height:30px;margin:0 auto 18px}
+.rail a{display:grid;justify-items:center;gap:4px;padding:9px 2px;border-radius:12px;font-size:12px;color:var(--dim);text-align:center}
+.rail a svg{width:21px;height:21px}
+.rail a.on{background:var(--soft2);color:var(--ink);font-weight:600}.rail a.on svg{color:var(--acc)}
+.rail .end{margin-top:auto}
+svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.today{padding:22px 36px 0 28px;display:grid;grid-template:218px minmax(0,1fr)/minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);column-gap:48px}
+.hero{grid-column:1/4;display:grid;grid-template-columns:218px minmax(0,1fr) auto;gap:18px;align-items:center}
+.hero .lead{font-size:34px;line-height:1.18;font-weight:600;text-wrap:balance;max-width:17ch}
+.hero .hi{color:var(--dim);font-size:17px;margin-bottom:6px}
+.clock{font-size:48px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
+.when{align-self:start;text-align:right;color:var(--dim);font-size:13px;padding-top:8px}.when .clock{color:var(--ink);margin-bottom:8px}
+h3{font-size:15px;font-weight:600;margin-bottom:8px}
+.day{position:relative}
+.day li{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:start;padding-bottom:17px;position:relative}
+.day time{font-variant-numeric:tabular-nums;color:var(--dim);text-align:right}
+.day i{width:10px;height:10px;border-radius:50%;background:var(--bg);border:2px solid var(--grey);margin:7px auto 0;z-index:1}
+.day li:not(:last-child)::after{content:"";position:absolute;left:62px;top:18px;bottom:-8px;width:2px;background:var(--line)}
+.day small,.due small{display:block;color:var(--dim);font-size:13px}
+.day .done{color:var(--dim)}.day .done i{background:var(--grey)}
+.day .next b{font-size:18px}.day .next time{color:var(--acc);font-weight:600}.day .next i{background:var(--acc);border-color:var(--acc)}
+.day .now{color:var(--acc);font-size:13px;font-weight:600;padding-bottom:13px}.day .now time{color:var(--acc)}.day .now i{width:22px;height:2px;border:0;border-radius:2px;background:var(--acc);margin-top:9px}.day .now span{padding-left:0}
+b{font-weight:600}
+.due li{display:grid;grid-template-columns:58px minmax(0,1fr);gap:12px;align-items:center;padding:7px 0}
+.due .n{font-size:28px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums;font-family:'Segoe UI Variable Display','Segoe UI','Be Vietnam Pro'}
+.due .n small{font-size:12px;font-weight:400;margin-top:2px}
+.side{display:grid;gap:22px;align-content:start}
+.money{font-size:22px;font-weight:600;line-height:1.2}
+.bar{display:flex;gap:3px;height:8px;margin:10px 0 7px}.bar i{border-radius:4px;background:var(--acc)}.bar i+i{background:var(--grey)}
+.side small{color:var(--dim);font-size:13px}
+.care{display:flex;gap:10px;align-items:flex-start;font-size:14px;background:var(--soft);border-radius:12px;padding:11px 14px}.care svg{width:18px;height:18px;flex:none;color:var(--warn);margin-top:2px}.care u{white-space:nowrap;color:var(--acc);text-underline-offset:3px}
+.foot{padding:12px 36px 20px 28px}
+.quick{display:flex;gap:8px;margin-bottom:10px}.quick span,.btns span{background:var(--soft2);border-radius:99px;padding:7px 15px;font-size:14px;font-weight:500}
+.cmd{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:16px;padding:8px 8px 8px 18px;color:var(--dim)}.cmd span{flex:1}
+.cmd em{font-style:normal;font-size:12px}.cmd b{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--acc);color:var(--on)}.cmd b svg{width:19px;height:19px}
+.chat{--gx:930px;--gy:300px}.chat .foot{padding-top:22px}
+.talk{padding:22px 28px 0;display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:34px}
+.log{display:flex;flex-direction:column;justify-content:flex-end;gap:16px;font-size:16px;overflow:hidden}
+.me{align-self:flex-end;background:var(--soft2);border-radius:18px 18px 5px 18px;padding:9px 16px;max-width:70%}
+.ve{max-width:560px}.ve small{display:flex;gap:6px;align-items:center;color:var(--dim);font-size:13px;margin-top:5px}.ve small svg{width:14px;height:14px}
+.ve ul{margin-top:8px;border-top:1px solid var(--line)}.ve li{display:flex;gap:14px;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}.ve li b{width:56px;color:var(--acc);font-variant-numeric:tabular-nums}.ve li small{margin:0 0 0 auto}
+.priv{display:flex;align-items:center;justify-content:center;gap:7px;color:var(--dim);font-size:13px}.priv svg{width:14px;height:14px}
+.voice{display:grid;justify-items:center;align-content:center;text-align:center}
+.voice .orb{width:330px}.voice .st{font-size:20px;font-weight:600;margin-top:-6px}
+.voice .hear{color:var(--ink);font-size:17px;min-height:3em;margin:6px 0 14px;max-width:24ch;text-wrap:balance}
+.btns{display:flex;gap:8px}
+.rules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px}.rules h3{font-size:18px}.rules p{color:#93A5C6;font-size:15px}
+.sw{display:flex;gap:6px;margin-bottom:10px}.sw i{width:30px;height:30px;border-radius:50%;border:1px solid #1A2945}
+@media(max-width:900px){.rules{grid-template-columns:1fr 1fr}}@media(max-width:520px){.rules{grid-template-columns:1fr}}
+</style></head><body><div class="wrap">
+<h1>Trời đêm yên, một vầng sáng</h1>
+<p>Trong app chỉ quả cầu phát sáng. Mọi thứ khác lặng xuống để sếp thấy ngay việc tiếp theo. Bản vẽ này dùng dữ liệu mẫu.</p>
+<h2>Quả cầu: vòng tròn, sóng xanh mượt</h2><p>Tám trạng thái khác nhau ở hình và chuyển động trước, màu sau. Trên nền sáng quả cầu có bản riêng, không còn là cục đen.</p>
+<ul class="states dark"></ul><ul class="states light"></ul>
+<h2>Hôm nay</h2><p>Một câu lớn nói việc tiếp theo. Dưới đó là dòng thời gian của cả ngày, mỗi việc chỉ hiện một lần.</p>
+<div class="fit" id="today-dark"></div><div class="fit" id="today-light"></div>
+<h2>Trò chuyện</h2><p>Lời em là chữ trên nền, lời sếp là bong bóng. Khi nghe, chữ sếp đang nói hiện ngay dưới quả cầu.</p>
+<div class="fit" id="chat-dark"></div><div class="fit" id="chat-light"></div>
+<h2 style="margin-bottom:16px">Bốn luật</h2>
+<div class="rules">
+<div><h3>Chữ</h3><p>Segoe UI Variable. Câu chính 34, tiêu đề 20, nội dung 15 đến 16, nhãn 13, nhỏ nhất 12. Viết hoa đầu câu, số đều cột.</p></div>
+<div><h3>Màu</h3><div class="sw"><i style="background:#040914"></i><i style="background:#4FC3FF"></i><i style="background:#40E8C8"></i><i style="background:#B794FF"></i><i style="background:#FFC266"></i></div><p>Xanh là việc tiếp theo và nút chính. Ngọc là nghe, tím là nghĩ và nói, cam là cần để ý. Đỏ chỉ khi khẩn.</p></div>
+<div><h3>Khoảng cách</h3><p>Bậc 4, 8, 12, 16, 24, 32. Nhóm bằng khoảng trống, không đóng khung từng mục. Bo góc 8, 14 và 20.</p></div>
+<div><h3>Chuyển động</h3><p>Vào nghe trong 120 ms, đổi trạng thái 280 ms, về nghỉ 600 ms. Chỉ quả cầu chuyển động. Tắt hiệu ứng trong Windows thì đứng yên.</p></div>
+</div></div>
+<script>{
+const I=(d)=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ic={home:I('<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'),chat:I('<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z"/>'),set:I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),up:I('<path d="M12 19V5M6 11l6-6 6 6"/>'),lock:I('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),care:I('<path d="M12 4l9 16H3zM12 10v4M12 17v.1"/>')};
+const word='<svg viewBox="83 22 128 20" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M84 23L92 41L100 23M111 23H127M111 32H124M111 41H127M152.8 25.1A9 9 0 1 0 156 32H148M167 41L175 23L183 41M210 23H198.5A4.5 4.5 0 0 0 194 27.5A4.5 4.5 0 0 0 198.5 32H205.5A4.5 4.5 0 0 1 210 36.5A4.5 4.5 0 0 1 205.5 41H194"/></svg>';
+const mark='<svg class="m" viewBox="0 0 64 64" aria-label="VEGAS"><path d="M7 11H17.5L32 44V55Z" fill="#9EDEFF"/><path d="M17.5 11H25L32 27V44Z" fill="#4FC3FF"/><path d="M57 11H46.5L32 44V55Z" fill="#1554D6"/><path d="M46.5 11H39L32 27V44Z" fill="#2B86FF"/></svg>';
+const orb=(s,t)=>`<div class="orb"><canvas data-s="${s}" data-t="${t}"></canvas>${word}</div>`;
+const S=[['idle','Nghỉ'],['ready','Sẵn sàng'],['listening','Đang nghe'],['thinking','Đang nghĩ'],['speaking','Đang trả lời'],['muted','Mic tắt'],['off','Giọng nói tắt'],['error','Có lỗi']];
+document.querySelectorAll('.states').forEach(u=>{const t=u.classList[1];u.innerHTML=S.map(([s,n])=>`<li>${orb(s,t)}${n}</li>`).join('')});
+const rail=(n)=>`<div class="rail">${mark}<a class="${n?'':'on'}">${ic.home}Hôm nay</a><a class="${n?'on':''}">${ic.chat}Trò chuyện</a><a class="end">${ic.set}Cài đặt</a></div>`;
+const cmd=`<div class="cmd"><span>Sếp cần gì? Gõ hoặc gọi "Hey VEGAS"</span><em>Ctrl+K</em><b>${ic.up}</b></div>`;
+const today=t=>`<div class="win ${t}">${rail(0)}<div class="today"><div class="hero">${orb('idle',t)}<div><p class="hi">Chào buổi chiều, sếp.</p><p class="lead">28 phút nữa sếp học Giải tích, phòng D9.</p></div><div class="when"><p class="clock">14:32</p>Thứ Năm, 24/12<br>16 tháng Mười Một âm lịch</div></div>
+<div><h3>Cả ngày</h3><ol class="day"><li class="done"><time>07:00</time><i></i><span>Xác suất thống kê<small>Đã xong lúc 09:30</small></span></li><li class="now"><time>14:32</time><i></i><span>Bây giờ</span></li><li class="next"><time>15:00</time><i></i><span><b>Giải tích</b><small>Phòng D9, tới 17:30</small></span></li><li><time>20:00</time><i></i><span>Ôn bài tập xác suất<small>Sếp nhờ em nhắc</small></span></li><li><time>21:00</time><i></i><span>Gọi mẹ<small>Sếp nhờ em nhắc</small></span></li></ol></div>
+<div><h3>Hạn nộp</h3><ul class="due"><li><span class="n">4<small>ngày</small></span><span>Đồ án mạng máy tính<small>Thứ Hai, 28/12</small></span></li><li><span class="n">6<small>ngày</small></span><span>Bài tập xác suất<small>Thứ Tư, 30/12</small></span></li></ul></div><div class="side"><div><h3>Chi tiêu tháng 12</h3><p class="money">155.000 đ</p><div class="bar"><i style="width:77%"></i><i style="width:23%"></i></div><small>Học tập 120.000 đ, ăn uống 35.000 đ</small></div><p class="care">${ic.care}<span>Pi 3 im lặng 10 ngày rồi. <u>Xem cách sửa</u></span></p></div></div>
+<div class="foot"><div class="quick"><span>Tập trung 25 phút</span><span>Bản tin</span><span>Khoá máy tính</span><span>Chế độ ngủ</span></div>${cmd}</div></div>`;
+const chat=(t,s,st,hear,btn)=>`<div class="win chat ${t}">${rail(1)}<div class="talk"><div class="log"><p class="me">Giải tích học phòng nào?</p><div class="ve">Phòng D9, 15:00 tới 17:30. Còn 28 phút nữa sếp nhé.</div><p class="me">Ăn trưa 35k</p><div class="ve">Em ghi rồi: 35.000 đ, ăn uống. Tháng này sếp tiêu 155.000 đ.</div><p class="priv">${ic.lock}Một câu riêng tư, em không lưu nội dung</p><p class="me">Tuần sau có hạn gì không?</p><div class="ve">Tuần sau sếp có 2 hạn nộp. Đồ án mạng máy tính gấp hơn.<ul><li><b>28/12</b>Đồ án mạng máy tính<small>còn 4 ngày</small></li><li><b>30/12</b>Bài tập xác suất<small>còn 6 ngày</small></li></ul><small>${ic.lock}Trả lời ngay trên máy của sếp</small></div></div>
+<div class="voice">${orb(s,t)}<p class="st" style="color:var(--${s=='listening'?'teal':'violet'})">${st}</p><p class="hear">${hear}</p><div class="btns"><span>${btn}</span><span>Tắt mic</span></div></div></div><div class="foot">${cmd}</div></div>`;
+const put=(id,h)=>{document.getElementById(id).innerHTML=h};
+put('today-dark',today('dark'));put('today-light',today('light'));
+put('chat-dark',chat('dark','listening','Đang nghe','"Nhắc sếp làm slide đồ án tối mai…"','Dừng nghe'));
+put('chat-light',chat('light','speaking','Đang trả lời','Tối mai 20:00 em nhắc sếp làm slide đồ án.','Dừng nói'));
+const fit=()=>document.querySelectorAll('.fit').forEach(f=>{f.firstElementChild.style.zoom=Math.max(.6,Math.min(1,f.clientWidth/1180))});fit();addEventListener('resize',fit);
+
+// the orb: many thin closed waves laid side by side; colour is dimmed by alpha, never by greying white
+const C={dark:{blue:['#1450E0','#2E9BFF','#7FD4FF'],teal:['#0C8F86','#40E8C8','#D2FFF5'],violet:['#5B35D6','#A97CFF','#EADFFF'],grey:'#8E9BB3'},light:{blue:['#7FC4FF','#1F86F0','#0B4FC0'],teal:['#6FDCC8','#0FA08C','#08695A'],violet:['#C4A6FF','#8250E6','#5A2BC0'],grey:'#7C89A1'}};
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),mix=(a,b,k)=>rgb(a).map((v,i)=>Math.round(v+(rgb(b)[i]-v)*k)).join(',');
+const L={idle:['blue',.92,.070,.30,.62],ready:['blue',1,.075,.5,.8],listening:['teal',1,.016,.5,1],thinking:['violet',1,.045,.15,.75],speaking:['violet',1,.085,1.1,1]};
+function draw(cv,T){const d=Math.min(2,devicePixelRatio||1),w=Math.round(cv.clientWidth*d);if(!w)return;if(cv.width!=w)cv.width=cv.height=w;const g=cv.getContext('2d'),s=cv.dataset.s,t=cv.dataset.t,dk=t=='dark',c=w/2,R=w*.285,P=C[t];
+g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.clearRect(0,0,w,w);g.translate(c,c);
+const ring=(r,lw,col,a0=0,a1=6.2832)=>{g.beginPath();g.arc(0,0,r,a0-1.5708,a1-1.5708);g.lineWidth=lw;g.strokeStyle=col;g.lineCap='round';g.stroke()};
+if(!L[s]){const G=P.grey,red=dk?'#FF5C77':'#B3203A';if(s=='error'){ring(R,w*.009,G,.45,5.83);ring(R,w*.022,red,-.28,.28)}else ring(R,w*.009,G);if(s=='muted'){g.beginPath();g.moveTo(-R*.8,R*.8);g.lineTo(R*.8,-R*.8);g.lineWidth=w*.014;g.lineCap='round';g.strokeStyle=red;g.stroke()}return}
+const [pc,k,amp,sp,al]=L[s],p=P[pc],r0=R*k*(s=='idle'?1+.02*Math.sin(T*1.05):1),v=s=='speaking'?.65+.35*Math.sin(T*5.1)*Math.sin(T*1.7):1;
+const h=g.createRadialGradient(0,0,r0*.72,0,0,r0*1.62),m=mix(p[1],p[1],0);h.addColorStop(0,`rgba(${m},0)`);h.addColorStop(.3,`rgba(${m},${(dk?.30:.17)*al})`);h.addColorStop(1,`rgba(${m},0)`);g.fillStyle=h;g.fillRect(-c,-c,w,w);
+g.globalCompositeOperation=dk?'lighter':'multiply';const N=26,Q=150;
+for(let i=0;i<N;i++){const u=i/(N-1),e=1-Math.abs(2*u-1);g.beginPath();for(let j=0;j<=Q;j++){const a=j/Q*6.2832,f=T*sp;
+const y=Math.sin(3*a+f+u*1.9)*.55+Math.sin(5*a-f*.8+u*2.6)*.28+Math.sin(2*a+f*.6-u*1.4)*.4,r=r0*(1+amp*v*y+(u-.5)*.10);g[j?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r)}g.closePath();
+const col=u<.5?mix(p[0],p[1],u*2):mix(p[1],p[2],u*2-1);g.strokeStyle=`rgba(${col},${(.20+.42*e)*al})`;g.lineWidth=w*(.0032+.0022*e);g.stroke()}
+g.globalCompositeOperation='source-over';const A=(x)=>`rgba(${mix(p[1],p[1],0)},${x})`;
+if(s=='ready'){ring(R*1.36,w*.017,A(.18));ring(R*1.36,w*.017,A(1),0,6.2832*(1-(T/7+.35)%1))}
+if(s=='listening')for(let i=0;i<3;i++){const x=(T*.55+i/3)%1;ring(R*(1.12+x*.5),w*.008*(1-x*.5),A((1-x)*.7))}
+if(s=='thinking')for(let i=0;i<46;i++)ring(R*1.27,w*.021*(1-i/60),A(.95*(1-i/46)**1.6),T*5-i*.045-.05,T*5-i*.045);
+if(s=='speaking')for(let i=0;i<2;i++){const x=(T*.6+i/2)%1;ring(R*(1.14+x*.42),w*.007,A((1-x)*.5))}}
+const all=[...document.querySelectorAll('canvas')],seen=new Set(all),io=new IntersectionObserver(es=>es.forEach(e=>seen[e.isIntersecting?'add':'delete'](e.target)));all.forEach(c=>io.observe(c));
+const calm=matchMedia('(prefers-reduced-motion: reduce)');let last=0;
+const loop=ms=>{requestAnimationFrame(loop);if(ms-last<33)return;last=ms;const T=calm.matches?1.3:ms/1000;if(calm.matches&&loop.n>4)return;loop.n=(loop.n||0)+1;seen.forEach(c=>draw(c,T))};all.forEach(c=>draw(c,1.3));requestAnimationFrame(loop);
+}</script></body></html>
