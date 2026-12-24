@@ -119,7 +119,7 @@ FAKE
 cat >"$W/bin/docker" <<FAKE
 #!/usr/bin/env bash
 case "\$1 \$2" in
-  "inspect --format") case "\$3" in *Config.Env*) echo "PATH=/bin"; echo "VEGA_COMMIT=\$(cat "$W/commit")" ;; *) printf 'vega-brain:local sha256:new\neclipse-mosquitto:2 sha256:mq\n' ;; esac ;;
+  "inspect --format") case "\$3" in *Config.Env*) echo "PATH=/bin"; echo "VEGA_COMMIT=\$(cat "$W/commit")" ;; *) printf 'vega-brain:local sha256:new\neclipse-mosquitto:2 sha256:mq\nvega-vision:local sha256:gone\n' ;; esac ;;
   "image inspect") grep -qx "\$3" "$W/images" ;;
   tag*) echo "docker \$*" >>"$W/ran"; echo "\$3" >>"$W/images" ;;
 esac
@@ -131,7 +131,7 @@ run() { "$@"; } # the fakes record what ran
 COMPOSE=(compose-fake)
 ENV_FILE="$W/env"
 printf 'MQTT_UI_PASS=x\n' >"$ENV_FILE"
-: >"$W/images"
+echo sha256:new >"$W/images" # sha256:gone is not there: its container outlived it
 rm -f "$W/ran"
 echo b1 >"$W/brain-id"
 echo aaa111 >"$W/commit"
@@ -139,6 +139,7 @@ echo aaa111 >"$W/commit"
 VEGA_COMMIT=bbb222
 save_prev >/dev/null
 [ "$(cat "$W/ran")" = "docker tag sha256:new vega-brain:prev" ] || fail "running images not kept as :prev (ours only): $(cat "$W/ran")"
+# (the line above also proves a running container whose image is gone is skipped, not a failed deploy)
 grep -qx 'VEGA_COMMIT_PREV=aaa111' "$ENV_FILE" || fail "VEGA_COMMIT_PREV not recorded: $(cat "$ENV_FILE")"
 echo bbb222 >"$W/commit"
 rm -f "$W/ran"
