@@ -466,9 +466,12 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
   Dữ liệu riêng tư tới provider khác bị từ chối trước khi gửi (`CloudRefused`, dòng `[security]` trong log) và chủ nghe câu
   "Máy tính đang tắt nên em chưa trả lời được câu riêng tư này, sếp ạ…". Vòng AI còn kiểm một lần trước đó, nên phải gỡ cả hai lớp mới lọt.
 - **Hàng rào CI**, đỏ khi code mới phá luật:
-  - ESLint `no-restricted-imports`: trong `brain/src`, chỉ `cloud-gate.ts` được import `chat` từ `llm.ts`.
-  - `brain/tests/cloud-gate.test.ts`: chỉ hai chỗ được ghi `'public'` (làm ấm model, nghiên cứu web); chỉ các module trong danh sách
-    được gọi `fetch`; và một bộ não chỉ có cloud chạy câu về nhà, trí nhớ, hội thoại, lịch, màn hình, camera, nhật ký PC, ảnh dạy đồ
+  - ESLint `no-restricted-imports`: trong `brain/src` (mọi thư mục con), chỉ `cloud-gate.ts` được import `chat` từ `llm.ts`, viết
+    `./llm`, `./llm.js` hay `../llm.ts` đều bị bắt; `no-restricted-syntax` cấm `import()` động trong `brain/src` (review bảo mật L3).
+  - `brain/tests/cloud-gate.test.ts`: quét đệ quy `brain/src`, bắt mọi dạng tới `chat` (import tên hay `* as`, export lại, `import()`,
+    `require()`, nháy đơn hay kép, có hay không `.js`); chạy chính ESLint trên từng dạng lách đã biết để chứng minh hàng rào bắt được;
+    chỉ hai chỗ được ghi `'public'` (làm ấm model, nghiên cứu web); chỉ các module trong danh sách được gọi `fetch`; với Python
+    (`pc-agent`, `vision`, `voice`, `infra`), chỉ các file trong danh sách được import thư viện mạng; và một bộ não chỉ có cloud chạy câu về nhà, trí nhớ, hội thoại, lịch, màn hình, camera, nhật ký PC, ảnh dạy đồ
     vật mà cloud không nhận được lần gọi nào. Bước "Privacy barrier" trong `.github/workflows/ci.yml` chạy nó cùng `local-ai` và `lessons`.
 - Thêm tính năng gọi model: dùng `gate()` với `'private'`. Chỉ ghi `'public'` khi request không có gì của chủ, rồi thêm chỗ đó vào
   danh sách trong `cloud-gate.test.ts` để người review thấy.
