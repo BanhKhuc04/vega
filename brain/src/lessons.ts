@@ -39,7 +39,8 @@ export function findCorrections(rows: readonly CommandRow[]): Correction[] {
   const out: Correction[] = [];
   for (let i = 1; i < asc.length; i++) {
     const [prev, cur] = [asc[i - 1]!, asc[i]!];
-    if (cur.ts - prev.ts <= WITHIN_MS && isCorrection(cur.text) && !isCorrection(prev.text)) out.push({ said: prev.text, answer: prev.answer, fix: cur.text });
+    // a "no" that answered a Confirm card cancelled it: the owner declined, VEGAS was not wrong
+    if (cur.ts - prev.ts <= WITHIN_MS && cur.path !== 'cancelled' && isCorrection(cur.text) && !isCorrection(prev.text)) out.push({ said: prev.text, answer: prev.answer, fix: cur.text });
   }
   return out;
 }

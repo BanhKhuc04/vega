@@ -24,6 +24,9 @@ describe('lessons from corrections (M25)', () => {
     ).toEqual([{ said: 'bật đèn', answer: 'Bedroom light on', fix: 'không, đèn phòng khách cơ' }]);
     expect(findCorrections([row(t, 'bật quạt'), row(t + 10_000, 'không khí hôm nay thế nào'), row(t + 20_000, 'sài gòn mưa không')])).toEqual([]); // words, not "no"
     expect(findCorrections([row(t, 'bật quạt'), row(t + 10_000, 'khong, quat tran')])).toHaveLength(1);
+    // "no" to a Confirm card (or the card's Cancel button, which sends "no") is a cancel, not a correction
+    const cancelled = { ...row(t + 10_000, 'no', 'Đã huỷ.'), path: 'cancelled' };
+    expect(findCorrections([{ ...row(t, 'khoá máy tính', 'Xác nhận: khoá máy tính?'), path: 'confirm' }, cancelled])).toEqual([]);
   });
 
   it('reads "N: lesson" lines, drops SKIP and numbers out of range', () => {
