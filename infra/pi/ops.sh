@@ -79,7 +79,7 @@ handle() {
   if "${COMPOSE[@]}" restart "$name" >&2; then answer "$id" true; else answer "$id" false failed; fi
 }
 
-if [ "${1:-}" = "--handle" ]; then # tests: one message, no broker
+if [ "${1:-}" = "--handle" ]; then # one message from the command line: tests, and health.sh's self-heal (answered on the broker)
   handle "$2"
   exit 0
 fi

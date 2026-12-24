@@ -115,6 +115,20 @@ class Messages(unittest.TestCase):
         self.assertRegex(label, r"^lúc \d\d:05$")  # local time, no detail
         self.assertEqual(m.page_view("next", m.State(), 0).big, "Trống")
 
+    def test_health_chip_stays_until_the_brain_clears_it(self):
+        s = m.State()
+        self.assertIsNone(m.health_chip(s))
+        m.apply(s, "vega/system/events/health", msg(type="health", problems=[{"key": "watch", "title": "Pi 3 watchdog silent"}], ts="2026-12-24T09:00:00Z"), 0)
+        self.assertEqual(m.health_chip(s), "Pi 3 im lặng")
+        m.apply(s, "vega/system/events/health", msg(type="health", problems=[{"key": "watch", "title": "x"}, {"key": "disk", "title": "y"}, {"key": "Bad Key", "title": "z"}]), 0)
+        self.assertEqual(m.health_chip(s), "Pi 3 im lặng +1")  # a key outside the contract is dropped
+        m.apply(s, "vega/system/events/health", msg(type="health", problems=[{"key": "disk", "title": "disk almost full"}]), 0)
+        self.assertEqual(m.health_chip(s), "1 lỗi hệ thống")
+        m.apply(s, "vega/system/events/health", msg(type="health", problems="nope"), 0)
+        self.assertEqual(m.health_chip(s), "1 lỗi hệ thống")  # a bad message leaves what was shown
+        m.apply(s, "vega/system/events/health", msg(type="health", problems=[]), 0)
+        self.assertIsNone(m.health_chip(s))
+
     def test_pc_summary(self):
         s, pc = m.State(), "vega/system/pc_summary"
         self.assertEqual(m.page_view("pc", s, 0).big, "—")  # no topic yet
@@ -181,6 +195,9 @@ class Screen(unittest.TestCase):
         self.assertEqual([i for _, i in hits], list(range(len(m.ACTIONS))))
         _, hits = v.render(st, m.Nav(prompt=m.prompt_of(CONFIRM)), CONFIRM, "Đã gửi: yes", now)
         self.assertEqual([i for _, i in hits], [0, 1])
+        st.health = ["watch", "disk"]
+        img, _ = v.render(st, m.Nav(), None, "", now)
+        self.assertEqual(img.getpixel((246, 15)), v.P["alarm"][0])  # the red chip in the header, left of VEGAS
 
     def test_pc_page_locks_only_after_the_brains_confirm(self):
         sent = []

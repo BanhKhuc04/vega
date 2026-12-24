@@ -42,6 +42,9 @@ Các bước và nơi chỉnh:
 | Mosquitto | `mosquitto/passwd` dựng lại từ `.env`; ACL ở `mosquitto/acl` |
 | Stack | `infra/pi/docker-compose.yml`: `mosquitto` (64 MB), `vega-brain` (160 MB, SQLite ở volume `brain-data`), `vega-ui` nginx (48 MB), `vega-voice` Piper (512 MB, giọng nói có sẵn trong image ~130 MB), `restart: unless-stopped` |
 | HTTPS | `tailscale serve --bg http://127.0.0.1:8080`: trang có `https://<tên-máy>.<tailnet>.ts.net`, để trình duyệt cho dùng mic (M5). Cần bật **MagicDNS** và **HTTPS Certificates** trong trang quản trị Tailscale trước; thiếu thì script báo và đi tiếp |
+| Journal | `/etc/systemd/journald.conf.d/vega.conf`: `Storage=persistent`, `SystemMaxUse=100M`. Log còn lại sau khi mất điện hay reboot (`journalctl -b -1`); tên file xếp sau `40-rpi-volatile-storage.conf` của Raspberry Pi OS nên thắng nó |
+| Dọn đĩa | mỗi lần deploy và Chủ nhật 04:30 (timer `vega-prune`): `docker image prune -f` (chỉ image không tên) và `docker builder prune -f --keep-storage 1GB` (cache build không quá 1 GB). Không bao giờ đụng volume hay image `:prev` |
+| Tự chữa | `health.sh` (mỗi phút) thấy `vega-brain` unhealthy 3 phút liền thì nhờ `ops.sh` restart nó, cách nhau ít nhất 60 s; một dòng `vega-ops: restarting vega-brain (vega-health-…)` trong `journalctl -u vega-health` |
 | Kiosk | `cage` + Chromium, unit `vega-kiosk.service`, mở `http://localhost:8080/?quality=css&player=1` (`player`: nhạc tự phát ở màn này, brief 0031) |
 
 Biến môi trường tùy chọn của script: `KIOSK_URL`, `KIOSK_USER` (mặc định `vega-kiosk`, một user hệ thống riêng
@@ -106,6 +109,22 @@ không đọc được.
   nhập trên PC khi rclone hỏi) → thêm `RCLONE_REMOTE=gdrive:vega-backups` vào `infra/pi/.env`. Không đặt thì backup chỉ nằm trên Pi và
   trang quản trị ghi "chỉ trên Pi".
 - Thử giải mã một lần ngay sau khi cài, trên PC: `age -d -i vega-backup-key.txt vega-….tar.gz.age | tar -tzf -`.
+
+## Lùi về bản trước (rollback)
+
+Mỗi lần `setup.sh` build bản mới, nó gắn tag các image đang chạy thành `:prev` (`vega-brain:local` → `vega-brain:prev`, chỉ image
+VEGAS tự build) và ghi commit của chúng vào `VEGA_COMMIT_PREV` trong `.env`. Chạy lại `setup.sh` trên cùng commit thì giữ nguyên
+`:prev` cũ. Bản mới lỗi thì:
+
+```bash
+cd ~/vega && sudo ./infra/pi/setup.sh --rollback     # khoảng 1 phút: gắn :prev về :local, up -d không build, không cần mạng
+```
+
+- Trang quản trị › Hệ thống hiện commit cũ. Kiosk đang chạy thì được khởi động lại để nạp dashboard cũ.
+- Chỉ các container lùi lại. Checkout, `setup.sh`, `health.sh`, `ops.sh` và màn mini vẫn là bản mới. Muốn giữ hẳn bản cũ:
+  `git checkout <VEGA_COMMIT_PREV>` rồi chạy lại `setup.sh`. Muốn quay về bản mới: `git checkout main && git pull && sudo ./infra/pi/setup.sh`.
+- Lần deploy đầu tiên sau khi có tính năng này chưa có `:prev` (chưa có gì để lùi). Image `:prev` chiếm thêm đĩa: chỉ các lớp khác bản
+  mới, thường vài trăm MB.
 
 ## Dựng lại từ đầu (M8)
 
@@ -291,7 +310,10 @@ lệnh bị gửi hai lần. Muốn tắt mic thì gạt công tắc trên mic. 
 ## Mất điện, rút điện cắm lại
 
 Docker tự bật lại các container (`restart: unless-stopped`) và `vega-kiosk.service` tự mở trình duyệt. Kiosk chờ nginx
-sẵn sàng rồi mới mở trang.
+sẵn sàng rồi mới mở trang. Log của lần chạy trước khi mất điện: `journalctl -b -1` (journal lưu qua reboot, bảng "Các bước").
+
+Cảnh báo sức khoẻ còn mở (ví dụ "Pi 3 watchdog silent") gửi lại Telegram **có chuông** mỗi ngày lúc 09:00 cho tới khi hết lỗi, và màn
+mini giữ một chip đỏ ở thanh trên ("Pi 3 im lặng", hay "2 lỗi hệ thống") suốt thời gian đó.
 
 ## Hiệu năng trên Pi 3 (cần kiểm tra thật)
 
