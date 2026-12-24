@@ -70,6 +70,22 @@ export function parseLessons(reply: string, n: number): string[] {
 
 export type Fact = { id?: number; text: string };
 
+/** A command worth reading for facts: free words the AI answered (review r2 §3.3), not a device switch, a cancel or a test. */
+const FACT_MIN_CHARS = 25;
+/** A 4B model follows examples better than rules (review r2 §3.3): two facts, two things that are not facts. */
+const FACT_EXAMPLES = {
+  vi: ['Owner: "tôi thích cà phê đen không đường nhé" → NEW: Tôi thích cà phê đen không đường', 'Owner: "sinh nhật vợ tôi là ngày 3 tháng 5" → NEW: Sinh nhật vợ tôi là ngày 3 tháng 5', 'Owner: "nhắc tôi 5 giờ chiều gọi cho mẹ" → nothing (a one-off reminder)', 'Owner: "tắt đèn phòng khách đi" → nothing (a command)'],
+  en: ['Owner: "I like my coffee black, no sugar" → NEW: I like black coffee with no sugar', 'Owner: "my wife\'s birthday is May 3" → NEW: My wife\'s birthday is May 3', 'Owner: "remind me to call mom at 5 pm" → nothing (a one-off reminder)', 'Owner: "turn off the living room light" → nothing (a command)'],
+} as const;
+/** The model often writes about "the owner" ("Chủ nhân thích…"); the memory keeps the owner's own voice ("Tôi thích…"). */
+// never a bare "chủ": "Chủ nhật" is Sunday
+export const ownVoice = (text: string) =>
+  text
+    .replace(/(?<![\p{L}])(?:chủ nhân|người chủ|người dùng)(?![\p{L}])/giu, 'tôi')
+    .replace(/^(?:sếp|chủ nhà)\s+/iu, 'tôi ')
+    .replace(/^tôi/u, 'Tôi')
+    .replace(/^the (?:owner|user)\s+/i, 'I ');
+
 /** "NEW: fact" and "UPDATE #id: fact" lines of the PC model's reply; anything else dropped. */
 export function parseFacts(reply: string): Fact[] {
   const out: Fact[] = [];
@@ -158,7 +174,7 @@ export class Lessons {
     const { memory, config, log } = this.d;
     const lang: Lang = config.lang;
     const lines = rows
-      .filter((c) => c.path !== 'cancelled' && c.answer !== HIDDEN)
+      .filter((c) => c.path === 'llm' && c.answer !== HIDDEN && [...c.text].length > FACT_MIN_CHARS)
       .slice(0, MAX_LINES)
       .reverse()
       .map((c) => `Owner: "${c.text}" · Assistant: "${c.answer.slice(0, 120)}"`);
@@ -168,19 +184,20 @@ export class Lessons {
       messages: [
         {
           role: 'system',
-          content: `You read a home assistant's recent commands from its owner and note facts worth remembering for months: the owner's preferences, habits, the people in their life (name and relation), important dates, how they like things done. Not one-off commands ("turn on the light"), not the weather or the news, never passwords, codes, money, health or anything secret. Known facts are listed with their number. Reply one line per fact, at most ${MAX_FACTS}: "NEW: fact" for a new one, "UPDATE #N: fact" when the commands change known fact N. Each fact is one short sentence under ${LESSON_MAX} characters, in ${lang === 'vi' ? 'Vietnamese' : 'English'}, written as the owner would say it (${lang === 'vi' ? '"Tôi thích trà đá"' : '"I like iced tea"'}). Reply "NONE" when there is nothing worth keeping.`,
+          content: `You read a home assistant's recent commands from its owner and note facts worth remembering for months: the owner's preferences, habits, the people in their life (name and relation), important dates, how they like things done. Not one-off commands ("turn on the light"), never a reminder, timer or list item ("nhắc tôi…", "hẹn giờ…": they are done once), not the weather or the news, never passwords, codes, money, health or anything secret. Known facts are listed with their number. Reply one line per fact, at most ${MAX_FACTS}: "NEW: fact" for a new one, "UPDATE #N: fact" when the commands change known fact N. Each fact is one short sentence under ${LESSON_MAX} characters, in ${lang === 'vi' ? 'Vietnamese' : 'English'}, written as the owner would say it (${lang === 'vi' ? '"Tôi thích trà đá"' : '"I like iced tea"'}). Reply "NONE" when there is nothing worth keeping.\nExamples:\n${FACT_EXAMPLES[lang].join('\n')}`,
         },
         { role: 'user', content: `Known facts:\n${known.map((r) => `#${r.id} ${r.text}`).join('\n') || '(none)'}\n\nRecent commands:\n${lines.join('\n')}` },
       ],
     });
     const kept: string[] = [];
-    for (const f of parseFacts(reply)) {
+    for (const p of parseFacts(reply)) {
       const all = memory.all();
-      const others = all.filter((r) => r.id !== f.id);
-      if (others.some((r) => similar(r.text, f.text))) continue;
+      // only a fact VEGAS learned itself may change (the owner's own words stay theirs); an UPDATE of any other number,
+      // or of one that does not exist (a 4B model invents them), is still a fact: kept as new (review r2 §3.3)
+      const f = { text: ownVoice(p.text), id: all.some((r) => r.id === p.id && r.auto) ? p.id : undefined };
+      if (all.some((r) => r.id !== f.id && similar(r.text, f.text))) continue;
       if (f.id !== undefined) {
-        // only a fact VEGAS learned itself may change: the owner's own words stay theirs
-        if (all.some((r) => r.id === f.id && r.auto) && memory.edit(f.id, f.text, lang).ok) kept.push(f.text);
+        if (memory.edit(f.id, f.text, lang).ok) kept.push(f.text);
       } else if (kept.length < MAX_FACTS && memory.remember(f.text, lang, { auto: true }).ok) kept.push(f.text);
     }
     log(`[memory] learned ${kept.length} facts from ${lines.length} commands`);

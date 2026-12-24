@@ -29,6 +29,7 @@
     "broker": "tsx tools/sim/src/broker-cli.ts",
     "brain": "tsx brain/src/main.ts",
     "bench": "tsx brain/bench/bench.ts",
+    "bench:facts": "tsx brain/bench/facts.ts",
     "compare": "node scripts/compare-template.mjs"
   },
   "devDependencies": {
