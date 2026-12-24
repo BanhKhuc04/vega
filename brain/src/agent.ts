@@ -21,6 +21,7 @@ import { adminText, clockText, greetText, helpText, pcAppKey, routeClose, routeL
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
+import { Study, parseStudy } from './study';
 import { sceneCommand } from './scenes';
 import type { Scene } from './scenes';
 import { Fx, convert, parseConvert } from './convert';
@@ -335,6 +336,7 @@ export class Agent {
     return (this.searchClient ??= new WebSearch(c, this.deps.store, this.now));
   }
   private readonly lists: Lists;
+  private readonly study: Study;
   private readonly fx: Fx;
   /** The PC model (M15), when LLM_LOCAL is set. */
   private readonly pc: Reachability | null;
@@ -381,6 +383,7 @@ export class Agent {
     });
     this.limiter = new RateLimiter(() => deps.config.ratePerMin);
     this.lists = new Lists(deps.store, this.now);
+    this.study = new Study(deps.store, this.now);
     this.fx = deps.fx ?? new Fx(fetch, this.now);
     this.pc = deps.config.localAi ? new Reachability(deps.config.providers[deps.config.localAi]!, this.now) : null;
   }
@@ -620,7 +623,9 @@ export class Agent {
     // lists and the owner's scenes, then a conversion (a guest may ask one): all local, before the device router
     // brief 0043: a routine before the scenes ("good night" is also the sleep scene's phrase)
     const routine = run.trusted && !mem ? routineCommand(cmd.text, this.deps.pc?.routines ?? DEFAULT_PC.routines) : null;
-    const mine = run.trusted ? (mem ?? this.lists.parse(cmd.text) ?? (routine && ({ name: 'routine', args: { name: routine.name, steps: routineCalls(routine) } } as const)) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
+    // brief 0047: deadlines, timetable, spending, before the lists ("đã nộp báo cáo" is not a to-do)
+    const study = run.trusted && !mem ? parseStudy(cmd.text, now) : null;
+    const mine = run.trusted ? (mem ?? (study && ({ name: 'study', args: study } as const)) ?? this.lists.parse(cmd.text) ?? (routine && ({ name: 'routine', args: { name: routine.name, steps: routineCalls(routine) } } as const)) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
     const own = mine ?? (run.trusted || run.guest ? parseConvert(cmd.text) : null);
     // brief 0045 B2: a sentence the owner once corrected does what the correction did, still no AI (and still Confirm when needed)
     const learned = run.trusted && !own ? this.learned(cmd.text) : null;
@@ -1575,6 +1580,8 @@ export class Agent {
         return { ok: true, text: this.lists.show(c.args.list, run.lang) };
       case 'list_done':
         return this.lists.done(c.args.list, c.args, run.lang);
+      case 'study':
+        return this.study.run(c.args);
       case 'system_status': {
         const p = reg.pi;
         const days = p?.uptimeS != null ? p.uptimeS / 86400 : null;

@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import { Assistant } from '../src/assistant';
+import { loadConfig } from '../src/config';
+import { Store } from '../src/store';
+import { parseAmount, parseStudy, periodStart, vnd } from '../src/study';
+import { simRegistry } from '../bench/registry';
+import { makeAgent, recordingBus } from './harness';
+
+// Thursday 24 Dec 2026, 10:00 local time
+const NOW = new Date(2026, 11, 24, 10, 0).getTime();
+let seq = 0;
+const owner = (text: string, remote = false) => ({ id: `S-${++seq}`, text, origin: 'owner' as const, ...(remote && { remote: true }) });
+
+describe('brief 0047: parsing', () => {
+  it.each([
+    ['thứ sáu nộp báo cáo lab', { do: 'deadline_add', title: 'báo cáo lab', day: '2026-12-25' }],
+    ['hạn đồ án 15/1', { do: 'deadline_add', title: 'đồ án', day: '2027-01-15' }],
+    ['hạn nộp đồ án là 15/1', { do: 'deadline_add', title: 'đồ án', day: '2027-01-15' }],
+    ['nộp bài tập mạng thứ 6 tuần sau', { do: 'deadline_add', title: 'bài tập mạng', day: '2027-01-01' }],
+    ['mai nộp tiểu luận', { do: 'deadline_add', title: 'tiểu luận', day: '2026-12-25' }],
+    ['ngày 28 nộp tiểu luận', { do: 'deadline_add', title: 'tiểu luận', day: '2026-12-28' }],
+    ['thi giải tích chủ nhật', { do: 'deadline_add', title: 'thi giải tích', day: '2026-12-27' }],
+    ['tuần này có hạn gì?', { do: 'deadline_list', from: '2026-12-24', to: '2026-12-27', label: 'Tuần này' }],
+    ['deadline tuần sau', { do: 'deadline_list', from: '2026-12-28', to: '2027-01-03', label: 'Tuần sau' }],
+    ['mai có thi không', { do: 'deadline_list', from: '2026-12-25', to: '2026-12-25', label: 'Mai' }],
+    ['hạn sắp tới', { do: 'deadline_list', from: '2026-12-24', to: '2027-01-23', label: 'Sắp tới' }],
+    ['đã nộp báo cáo lab rồi', { do: 'deadline_done', title: 'báo cáo lab' }],
+    ['xoá hạn 3', { do: 'deadline_done', id: 3 }],
+    ['thứ 3 tiết 1-3 Giải tích phòng D9', { do: 'class_add', classes: [{ weekday: 2, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9' }], skipped: 0 }],
+    ['T5 13h-15h Vật lý D3-201', { do: 'class_add', classes: [{ weekday: 4, start: 780, end: 900, periods: null, subject: 'Vật lý', room: 'D3-201' }], skipped: 0 }],
+    ['mai học gì', { do: 'class_list', when: 5 }],
+    ['giờ này học gì', { do: 'class_list', when: 'now' }],
+    ['thứ 2 học gì', { do: 'class_list', when: 1 }],
+    ['thời khoá biểu', { do: 'class_list', when: 'week' }],
+    ['xoá thời khoá biểu', { do: 'class_clear' }],
+    ['ăn trưa 35k', { do: 'spend_add', amount: 35_000, note: 'ăn trưa', category: 'ăn uống' }],
+    ['đổ xăng 50 nghìn', { do: 'spend_add', amount: 50_000, note: 'đổ xăng', category: 'đi lại' }],
+    ['tiền trọ 2tr5', { do: 'spend_add', amount: 2_500_000, note: 'tiền trọ', category: 'nhà ở' }],
+    ['mua sách hết 120k', { do: 'spend_add', amount: 120_000, note: 'mua sách', category: 'học tập' }],
+    ['tuần này tiêu bao nhiêu?', { do: 'spend_sum', from: '2026-12-21', to: '2026-12-27', label: 'Tuần này' }],
+    ['tháng này ăn uống hết bao nhiêu', { do: 'spend_sum', from: '2026-12-01', to: '2026-12-31', label: 'Tháng này', category: 'ăn uống' }],
+    ['xoá khoản vừa rồi', { do: 'spend_undo' }],
+  ])('%s', (text, call) => expect(parseStudy(text, NOW)).toEqual(call));
+
+  it('leaves other commands alone', () => {
+    for (const t of ['bật đèn', 'nhắc tôi thứ sáu nộp báo cáo', 'đổi 50k sang đô', '35k là bao nhiêu đô', 'chị bao nhiêu tuổi', 'mình cần học bài 25 phút', 'hẹn giờ 10 phút', 'thêm lịch họp thứ sáu', 'xong việc 2', 'kiểm tra giúp mình mấy cái repo rồi tắt đèn', 'kiểm tra cửa ngày mai', 'kể chuyện cười đi', 'phát nhạc 1000 năm'])
+      expect(parseStudy(t, NOW), t).toBeNull();
+  });
+
+  it('reads amounts in đồng', () => {
+    const a = (s: string) => parseAmount(s)?.amount;
+    expect([a('35k'), a('50 nghin'), a('2tr5'), a('1 trieu 2'), a('1tr200'), a('1,5tr'), a('35.000d'), a('35000'), a('5 cu')]).toEqual([35_000, 50_000, 2_500_000, 1_200_000, 1_200_000, 1_500_000, 35_000, 35_000, 5_000_000]);
+    expect(a('25')).toBeUndefined();
+    expect([vnd(35_000), vnd(1_250_000), vnd(35_500)]).toEqual(['35 nghìn', '1,25 triệu', '35,5 nghìn']);
+    expect([periodStart(1), periodStart(4), periodStart(7), periodStart(13)]).toEqual([420, 570, 750, 1080]);
+  });
+
+  it('reads a pasted timetable line by line', () => {
+    const c = parseStudy('Thời khoá biểu HK2:\nThứ 2 tiết 1-3 Giải tích phòng D9\nT4 13h-15h30 Vật lý D3-201\nthứ 6 tiết 7-9 Lập trình C (B1-203)', NOW);
+    expect(c).toMatchObject({ do: 'class_add', skipped: 1 });
+    expect(c?.do === 'class_add' && c.classes.map((k) => [k.weekday, k.subject, k.room])).toEqual([[1, 'Giải tích', 'D9'], [3, 'Vật lý', 'D3-201'], [5, 'Lập trình C', 'B1-203']]);
+  });
+});
+
+describe('brief 0047: through the agent, no AI', () => {
+  it('a deadline: stored with two reminders, listed, done cancels them', async () => {
+    const t = makeAgent({ deps: { now: () => NOW } });
+    const say = async (text: string) => (await t.agent.handle(owner(text))).answer;
+    expect(await say('hạn đồ án 15/1')).toBe('Đã ghi hạn #1: đồ án, thứ sáu 15/1 (còn 22 ngày). Em sẽ nhắc 20 giờ hôm trước và 7 giờ sáng hôm đó.');
+    expect(t.store.pendingReminders().map((r) => [new Date(r.at).toLocaleString('en-GB'), r.text])).toEqual([
+      ['14/01/2027, 20:00:00', 'Mai là hạn: đồ án'],
+      ['15/01/2027, 07:00:00', 'Hôm nay là hạn: đồ án'],
+    ]);
+    expect(await say('thứ sáu nộp báo cáo lab')).toContain('#2: báo cáo lab, thứ sáu 25/12 (mai).');
+    expect(await say('tuần này có hạn gì')).toBe('Tuần này có 1 hạn: #2 báo cáo lab, thứ sáu 25/12 (mai).');
+    expect(await say('đã nộp đồ án')).toBe('Xong hạn đồ án. Em đã bỏ lời nhắc của nó.');
+    expect(t.store.pendingReminders().map((r) => r.text)).toEqual(['Mai là hạn: báo cáo lab', 'Hôm nay là hạn: báo cáo lab']);
+    expect(await say('tuần sau có hạn gì')).toBe('Tuần sau không có hạn nào, sếp ạ.');
+    expect(t.llm.calls).toBe(0);
+  });
+
+  it('the timetable: add, ask by day and by the clock, clear', async () => {
+    const t = makeAgent({ deps: { now: () => NOW } }); // Thursday 10:00
+    const say = async (text: string) => (await t.agent.handle(owner(text))).answer;
+    expect(await say('thứ 5 tiết 1-3 Giải tích phòng D9')).toBe('Đã thêm vào thời khoá biểu: thứ năm 7:00–9:30 Giải tích phòng D9 (tiết 1-3).');
+    expect(await say('T5 9h30-11h Vật lý D3-201')).toBe('Đã thêm vào thời khoá biểu: thứ năm 9:30–11:00 Vật lý phòng D3-201.');
+    expect(await say('thứ 6 tiết 7-9 Lập trình C')).toContain('thứ sáu 12:30–15:00 Lập trình C');
+    expect(await say('giờ này học gì')).toBe('Giờ này sếp học Vật lý ở phòng D3-201, tới 11:00.');
+    expect(await say('mai học gì')).toBe('Mai sếp có 1 lớp: 12:30–15:00 Lập trình C (tiết 7-9).');
+    expect(await say('thứ 2 học gì')).toBe('Thứ hai sếp không có lớp nào.');
+    expect(await say('thời khoá biểu')).toMatch(/^Thứ năm: 7:00–9:30 Giải tích .*\. Thứ sáu: 12:30–15:00 Lập trình C/);
+    expect(await say('xoá môn Vật lý')).toBe('Đã xoá 1 lớp Vật lý.');
+    expect(await say('xoá thời khoá biểu')).toBe('Đã xoá cả thời khoá biểu (2 lớp).');
+    expect(await say('mai học gì')).toMatch(/^Em chưa có thời khoá biểu/);
+    expect(t.llm.calls).toBe(0);
+  });
+
+  it('spending: logged with a category, summed by period and category, undone; from Telegram too', async () => {
+    let now = new Date(2026, 11, 23, 12, 0).getTime(); // Wednesday
+    const t = makeAgent({ deps: { now: () => now } });
+    const say = async (text: string, remote = false) => (await t.agent.handle(owner(text, remote))).answer;
+    expect(await say('ăn trưa 35k')).toBe('Đã ghi 35 nghìn ăn trưa (ăn uống). Tháng này sếp đã tiêu 35 nghìn.');
+    now = NOW;
+    expect(await say('đổ xăng 50 nghìn', true)).toBe('Đã ghi 50 nghìn đổ xăng (đi lại). Tháng này sếp đã tiêu 85 nghìn.');
+    expect(await say('cafe 25k')).toContain('(ăn uống)');
+    expect(await say('hôm nay tiêu bao nhiêu')).toBe('Hôm nay sếp tiêu 75 nghìn: đi lại 50 nghìn, ăn uống 25 nghìn.');
+    expect(await say('tháng này ăn uống hết bao nhiêu')).toBe('Tháng này sếp tiêu cho ăn uống 60 nghìn, 2 lần.');
+    expect(await say('xoá khoản vừa rồi')).toBe('Đã xoá khoản 25 nghìn cafe.');
+    expect(await say('tuần này tiêu bao nhiêu', true)).toBe('Tuần này sếp tiêu 85 nghìn: đi lại 50 nghìn, ăn uống 35 nghìn.');
+    expect(await say('tháng trước tiêu bao nhiêu')).toBe('Tháng trước sếp chưa ghi khoản chi nào.');
+    expect(t.llm.calls).toBe(0);
+  });
+
+  it('keeps the answers out of the conversation the AI sees, and a guest cannot use it', async () => {
+    const t = makeAgent({ deps: { now: () => NOW } });
+    await t.agent.handle(owner('ăn trưa 35k'));
+    const guest = await t.agent.handle({ id: 'G-1', text: 'ăn trưa 35k', origin: 'owner', speaker: 'unknown' });
+    expect(guest.calls.some((c) => c.name === 'study')).toBe(false);
+    expect(t.store.spendTotal(0, NOW + 1)).toBe(35_000);
+  });
+});
+
+describe('brief 0047: the morning briefing', () => {
+  it("names today's classes and the deadlines of the next 3 days", () => {
+    const store = new Store(':memory:');
+    store.addClass({ weekday: 4, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9' });
+    store.addDeadline('báo cáo lab', '2026-12-25', [], NOW);
+    store.addDeadline('đồ án', '2027-01-15', [], NOW);
+    const config = { ...loadConfig({ LLM_ROUTER: 'mock' }), lang: 'vi' as const };
+    const a = new Assistant({ bus: recordingBus().bus, registry: simRegistry(), store, config, google: null, now: () => NOW });
+    const { speech } = a.briefing('vi');
+    expect(speech).toContain('Hôm nay có 1 lớp: 7:00 Giải tích.');
+    expect(speech).toContain('Hạn: báo cáo lab 25/12.');
+    expect(speech).not.toContain('đồ án');
+  });
+});

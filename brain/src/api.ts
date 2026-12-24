@@ -202,6 +202,17 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
     case 'GET /api/lists':
       // brief 0034 S3: adding and crossing off go through `command`, like saying it
       return json(res, 200, { shop: d.store.listItems('shop'), todo: d.store.listItems('todo') });
+    case 'GET /api/study': {
+      // brief 0047 D9: read-only lists; changes go through `command`, like saying it
+      const n = new Date(now);
+      const month = new Date(n.getFullYear(), n.getMonth(), 1).getTime();
+      return json(res, 200, {
+        deadlines: d.store.deadlines(dayOf(now), '9999-12-31').map(({ id, title, day }) => ({ id, title, day })),
+        classes: d.store.classes(),
+        spends: d.store.spends(50),
+        month: { total: d.store.spendTotal(month, now + 1), byCategory: d.store.spendByCategory(month, now + 1) },
+      });
+    }
     case 'GET /api/habits':
       // M24: the habits the AI is told about; the owner removes a wrong one
       return json(res, 200, habits(d.store, d.registry, d.config.fingers, now));
