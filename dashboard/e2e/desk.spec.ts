@@ -68,40 +68,73 @@ test('Hôm nay: classes, deadlines and spending come from the brain, whatever ma
   const said = async (text: string) => (await (await fetch(`http://127.0.0.1:${port}/api/command`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ text }) })).json()) as { answer: string };
   await said(`${day ? `thứ ${day + 1}` : 'chủ nhật'} tiết 1-3 <b>Giải tích</b> phòng D9`);
   await said('ăn trưa 35k');
+  const soon = new Date(Date.now() + 3 * 86_400_000);
+  await said(`hạn đồ án ${soon.getDate()}/${soon.getMonth() + 1}`);
+  await page.setViewportSize({ width: 1264, height: 761 }); // the page inside a 1280x800 window
   const w = await open(page);
-  await expect(card(page, 'Lớp hôm nay')).toContainText('<b>Giải tích</b>', { timeout: T(6000) }); // shown as text
+  await expect(card(page, 'Cả ngày')).toContainText('<b>Giải tích</b>', { timeout: T(6000) }); // shown as text
   await expect(page.locator('main b', { hasText: /^Giải tích$/ })).toHaveCount(0);
-  await expect(card(page, 'Lớp hôm nay')).toContainText('phòng D9');
-  await expect(card(page, 'Hạn sắp tới')).toContainText('Không có hạn nào');
+  await expect(card(page, 'Hạn nộp')).toContainText(/3\s*ngày\s*Đồ án/);
+  await expect(page.getByRole('main').getByText(/đồ án/i)).toHaveCount(1); // not again as its two reminders
   await expect(page.getByRole('region', { name: /^Chi tiêu tháng/ })).toContainText('35.000 đ');
   await expect(page.getByRole('button', { name: 'Tắt mic' })).toHaveCount(0); // a browser has no shell
+  expect(await page.getByRole('main').evaluate((m) => m.scrollHeight <= m.clientHeight && m.scrollWidth <= m.clientWidth)).toBe(true); // nothing cut off
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
 
-test('no data: every card says "—" and why, and nothing shows a sample value', async ({ page }) => {
+test('no data: every group says "—" and why, and nothing shows a sample value', async ({ page }) => {
   await open(page, '', { api: false, mqtt: false });
-  await expect(card(page, 'Lớp hôm nay')).toContainText('—', { timeout: T(6000) });
-  for (const name of ['Việc tiếp theo', 'Hạn sắp tới', 'Máy tính']) await expect(card(page, name), name).toContainText('—');
-  await expect(card(page, 'Nhà')).toHaveCount(0); // no board has spoken: no card
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Em chưa xem được lịch hôm nay.', { timeout: T(6000) });
+  for (const name of ['Cả ngày', 'Hạn nộp']) await expect(card(page, name), name).toContainText('—');
+  await expect(page.getByRole('main')).toContainText('Pi 4 mất liên lạc', { timeout: T(6000) });
   await expect(page.getByRole('region', { name: /^Chi tiêu tháng/ })).toContainText('—');
-  await expect(page.getByRole('main')).not.toContainText(/\d+(,\d)? ?(°C|%|ppm|GB)|\d đ\b/);
+  await expect(page.getByRole('main')).not.toContainText(/\d+(,\d)? ?(°C|%|ppm|GB)|\d\sđ/);
+  await expect(page.getByText('Bộ não trên Pi không trả lời')).toHaveCount(1); // the reason once
   await ask(page, 'mấy giờ rồi');
   await expect(box(page)).toHaveValue('mấy giờ rồi'); // not sent, so it is not lost
 });
 
-test('Trò chuyện: the answer says no AI wrote it, and it is still there after a reload', async ({ page }) => {
+test('Hôm nay: a known problem is one quiet line, and the details open under it', async ({ page }) => {
+  await open(page);
+  await page.route('**/api/overview', (r) => r.fulfill({ json: { health: { diskFreePct: 4, backup: null, problems: [{ key: 'disk', title: 'disk', detail: 'x' }, { key: 'hot', title: 'hot', detail: 'x' }] } } }));
+  await page.reload();
+  const line = page.getByText('Ổ đĩa Pi sắp đầy và 1 việc khác. Xem chi tiết');
+  await expect(line).toBeVisible({ timeout: T(6000) });
+  await expect(page.getByText('Kiểm tra quạt')).toBeHidden();
+  await line.click();
+  await expect(page.getByText('Kiểm tra quạt')).toBeVisible();
+});
+
+test('Hôm nay: the countdown ring stays clear of its caption, and nothing moves when the caption comes', async ({ page }) => {
+  await page.setViewportSize({ width: 1264, height: 761 });
+  await shell(page);
+  await open(page);
+  const top = async (css: string) => (await page.locator(css).boundingBox())!.y;
+  const idle = await top('.today');
+  await voice(page, { state: 'ready', until: (await page.evaluate(() => Date.now())) + 20_000 });
+  await expect(page.locator('.hero .state')).toContainText('Sẵn sàng');
+  expect(await top('.today')).toBe(idle);
+  const orb = (await page.locator('.hero .orb').boundingBox())!;
+  const ring = orb.y + (orb.height / 2) * (1 + 0.52 * 1.36); // orb.tsx: the arc's radius
+  expect(await top('.hero .state')).toBeGreaterThan(ring + 2);
+});
+
+test('Trò chuyện: an answer without AI claims none, a private turn is one line, and both are there after a reload', async ({ page }) => {
   await open(page, '#tro-chuyen');
   const log = page.getByRole('log');
   await expect(log).toContainText('Chưa có câu nào', { timeout: T(6000) });
   await ask(page, 'mấy giờ rồi');
   await expect(log).toContainText('Bây giờ là', { timeout: T(6000) });
-  await expect(log).toContainText('Không AI', { timeout: T(6000) });
   const logged = (await (await fetch(`http://127.0.0.1:${port}/api/commands`, { headers: { authorization: `Bearer ${TOKEN}` } })).json()) as unknown;
   expect(JSON.stringify(logged)).toContain('"id":"APP-'); // counted apart from the dashboard's own commands (UI-)
   await page.reload();
   await expect(log).toContainText('Bây giờ là', { timeout: T(6000) });
-  await expect(log).toContainText('Không AI');
+  await expect(log).not.toContainText(/AI|\d ms/);
+  await page.route('**/api/commands*', (r) => r.fulfill({ json: [{ id: 'APP-p', ts: Date.now(), text: '(riêng tư)', answer: '(riêng tư)', ms: 5, llmCalls: 0, origin: 'owner' }] }));
+  await page.reload();
+  await expect(log).toContainText('Một câu riêng tư, em không lưu nội dung', { timeout: T(6000) });
+  await expect(log).not.toContainText('(riêng tư)');
 });
 
 test('a dangerous command: the box stands on Huỷ, Enter cancels, and the shell is told to show itself', async ({ page }) => {
@@ -145,9 +178,9 @@ test('the voice follows the orb: listening, thinking, speaking, the countdown, i
 test('on a phone: one column, no microphone or window buttons, and the command box works', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
-  await expect(card(page, 'Lớp hôm nay')).toContainText('Em chưa có thời khoá biểu', { timeout: T(6000) });
+  await expect(card(page, 'Cả ngày')).toContainText('Em chưa có thời khoá biểu', { timeout: T(6000) });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  const lefts = await page.locator('main .card').evaluateAll((c) => c.map((x) => Math.round(x.getBoundingClientRect().left)));
+  const lefts = await page.locator('main section').evaluateAll((c) => c.map((x) => Math.round(x.getBoundingClientRect().left)));
   expect(new Set(lefts).size).toBe(1);
   await expect(page.getByRole('button', { name: /Nói|Tắt mic/ })).toHaveCount(0);
   await ask(page, 'mấy giờ rồi');

@@ -1,9 +1,9 @@
-/** Trò chuyện (plan §3.5): voice and typing in one timeline, each answer saying where it was written; the voice beside it. */
+/** Trò chuyện (docs/design.md): voice and typing in one timeline, VEGAS's words as plain text; the voice beside it. */
 import { useEffect, useRef } from 'react';
-import { Lock, Mic, MicOff, Square } from 'lucide-react';
+import { Cloud, Lock, Mic, MicOff, Square } from 'lucide-react';
 import type { Desk, Voice } from '../bridge';
 import { Orb, caption } from '../orb';
-import { dayText, daysTo, hhmm, took } from '../text';
+import { dayText, daysTo, hhmm } from '../text';
 import { HIDDEN, WHERE } from '../turns';
 import type { Vegas, Turn } from '../vegas';
 import type { Where } from '../turns';
@@ -27,22 +27,15 @@ function Sources({ of }: { of: NonNullable<Turn['sources']> }) {
   );
 }
 
-/** `llm` undefined: the brain's log has not come yet, so nothing is claimed. */
-const madeBy = (t: Turn, place?: Where) => (t.llm === undefined ? '' : t.llm === 0 ? WHERE.none : place ? WHERE[place] : 'AI');
-
 function Exchange({ t, place }: { t: Turn; place?: Where }) {
   const priv = t.text === HIDDEN || t.answer === HIDDEN;
+  const made = t.llm && place ? WHERE[place] : ''; // not known yet: nothing is claimed
   return (
     <>
-      {t.text && (
-        <div className="bubble me">
-          <p>{t.text}</p>
-          <small>
-            {hhmm(t.ts)}
-            {t.voice && ' · bằng giọng'}
-            {t.id.startsWith('tg-') && ' · Telegram'}
-          </small>
-        </div>
+      {t.text && t.text !== HIDDEN && (
+        <p className="me" title={`${hhmm(t.ts)}${t.voice ? ', bằng giọng' : t.id.startsWith('tg-') ? ', Telegram' : ''}`}>
+          {t.text}
+        </p>
       )}
       {t.state === 'fail' ? (
         <p className="note bad">Chưa gửi được: chưa nối được VEGAS. Câu của sếp vẫn ở ô bên dưới.</p>
@@ -51,22 +44,31 @@ function Exchange({ t, place }: { t: Turn; place?: Where }) {
           {t.state === 'late' ? LATE : 'Em đang làm…'}
         </p>
       ) : (
-        t.answer && (
-          <div className="bubble ve">
+        t.answer &&
+        t.answer !== HIDDEN && (
+          <div className="ve">
             <p>{t.answer}</p>
             {t.sources && <Sources of={t.sources} />}
-            <small>
-              {priv && <Lock size={11} aria-label="Riêng tư" />}
-              {[!t.text && `Em nhắn lúc ${hhmm(t.ts)}`, madeBy(t, place), t.ms != null && took(t.ms)].filter(Boolean).join(' · ')}
-            </small>
+            {!t.text && <small>Em nhắn lúc {hhmm(t.ts)}</small>}
+            {made && (
+              <small>
+                {place === 'local' ? <Lock size={14} aria-hidden="true" /> : <Cloud size={14} aria-hidden="true" />} {made}
+              </small>
+            )}
           </div>
         )
+      )}
+      {priv && (
+        <p className="priv">
+          <Lock size={14} aria-hidden="true" /> Một câu riêng tư, em không lưu nội dung
+        </p>
       )}
     </>
   );
 }
 
-export function Timeline({ v, now, last }: { v: Vegas; now: number; last?: number }) {
+/** `ears`: the microphone is open, so calling VEGAS works. */
+export function Timeline({ v, now, last, ears }: { v: Vegas; now: number; last?: number; ears: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const list = last ? v.turns.slice(-last) : v.turns;
   // follow the newest message, unless the owner has scrolled up to read
@@ -84,10 +86,10 @@ export function Timeline({ v, now, last }: { v: Vegas; now: number; last?: numbe
       onScroll={(e) => (stuck.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 40)}
     >
       {v.logError && <p className="note">— Chưa có lịch sử. {v.logError}</p>}
-      {!list.length && !v.logError && <p className="note">Chưa có câu nào. Sếp gõ ở ô bên dưới, hoặc gọi "Hey VEGAS".</p>}
+      {!list.length && !v.logError && <p className="note">Chưa có câu nào. Sếp gõ ở ô bên dưới{ears && ', hoặc gọi "Hey VEGAS"'}.</p>}
       {list.map((t, i) => (
         <div className="turn" key={t.id}>
-          {(i === 0 || daysTo(t.ts, list[i - 1]!.ts)) !== 0 && <h2 className="day">{dayText(t.ts, now)}</h2>}
+          {(i === 0 || daysTo(t.ts, list[i - 1]!.ts)) !== 0 && <h2>{dayText(t.ts, now)}</h2>}
           <Exchange t={t} place={v.places[t.id]} />
         </div>
       ))}
@@ -95,14 +97,16 @@ export function Timeline({ v, now, last }: { v: Vegas; now: number; last?: numbe
   );
 }
 
+export const hears = (voice: Voice) => !['muted', 'off', 'error'].includes(voice.state);
+
 /** Talk, stop and the microphone: only inside the PC app. */
 export function VoiceButtons({ desk, voice }: { desk: Desk; voice: Voice }) {
   const busy = ['listening', 'thinking', 'speaking', 'ready'].includes(voice.state);
-  const mic = !['muted', 'off', 'error'].includes(voice.state);
+  const mic = hears(voice);
   return (
     <div className="voice-buttons">
       {busy ? (
-        <button type="button" className="stop" onClick={() => desk.stop()}>
+        <button type="button" onClick={() => desk.stop()}>
           <Square size={15} aria-hidden="true" /> Dừng
         </button>
       ) : (
@@ -121,18 +125,25 @@ const HINT: Partial<Record<Voice['state'], string>> = {
   idle: 'Gọi "Hey VEGAS", hoặc bấm Nói.',
   ready: 'Sếp nói tiếp, không cần gọi lại.',
   muted: 'Em không nghe gì, kể cả "Hey VEGAS".',
-  off: 'Micro chưa mở.',
+  off: 'Micro chưa mở. Sếp gõ ở ô bên dưới nhé.',
 };
+
+/** This turn's sentence under the orb: what was heard while VEGAS thinks (a misheard one is seen in time to stop), then the answer it reads. */
+function nowSaid(state: Voice['state'], t: Turn | undefined): string | undefined {
+  const said = state === 'thinking' && t?.voice && !t.answer ? t.text : state === 'speaking' ? t?.answer : '';
+  return said === HIDDEN ? '' : said;
+}
 
 export function Chat({ v, desk, voice, now }: { v: Vegas; desk: Desk | null; voice: Voice; now: number }) {
   return (
     <div className={`chat${desk ? '' : ' alone'}`}>
-      <Timeline v={v} now={now} />
+      <h1 className="sr">Trò chuyện</h1>
+      <Timeline v={v} now={now} ears={!!desk && hears(voice)} />
       {desk && (
-        <section className="card voice" aria-label="Giọng nói">
-          <Orb voice={voice} size={260} />
+        <section className="voice" aria-label="Giọng nói">
+          <Orb voice={voice} size={330} />
           <p className={`state s-${voice.state}`}>{caption(voice, now)}</p>
-          <p className="dim">{HINT[voice.state] ?? '\u00a0'}</p>
+          <p className="hear">{nowSaid(voice.state, v.turns.at(-1)) || HINT[voice.state]}</p>
           <VoiceButtons desk={desk} voice={voice} />
           {desk.talkKey && (
             <p className="dim">
