@@ -7,8 +7,8 @@ import type { CommandRow, StudyData } from '../src/api';
 import { MqttSource } from '../src/data/mqtt-source';
 import type { MqttLikeClient } from '../src/data/mqtt-source';
 import type { Snapshot } from '../src/data/types';
-import { classesOn, summary, upcoming } from '../src/desk/screens/Today';
-import { dayText, dueText, fold, lunar } from '../src/desk/text';
+import { agenda, headline } from '../src/desk/screens/Today';
+import { dayText, fold, inText, lunar } from '../src/desk/text';
 import { HIDDEN, asked, turns, where } from '../src/desk/turns';
 import type { Turn } from '../src/desk/turns';
 
@@ -27,8 +27,7 @@ describe('dates in words', () => {
   it('a day as people say it', () => {
     expect(dayText(at(24, 23), NOW)).toMatch(/hôm nay/i);
     expect(dayText(at(25), NOW)).toMatch(/ngày mai/i);
-    expect(dueText('2026-12-24', NOW)).toBe('hôm nay');
-    expect(dueText('2026-12-26', NOW)).toBe('còn 2 ngày');
+    expect([1, 28 * 60_000, 60 * 60_000, 185 * 60_000].map(inText)).toEqual(['1 phút nữa', '28 phút nữa', '1 giờ nữa', '3 giờ 5 phút nữa']);
   });
   it('the palette finds words typed without marks', () => expect(fold('Tập trung 25 phút Đèn')).toBe('tap trung 25 phut den'));
 });
@@ -45,7 +44,7 @@ describe('one timeline for typed and spoken', () => {
     l = turns(l, { type: 'answer', id: 'APP-1', text: '10:30', sources: [] });
     expect(turns(l, { type: 'late', id: 'APP-1' })[0]!.state).toBeUndefined(); // answered: no longer late
     l = turns(l, { type: 'log', rows: [row('VOICE-1'), row('APP-1'), row('rule', { origin: 'rule' as never })] });
-    expect(l.map((t) => [t.id, t.voice, t.llm, t.ms])).toEqual([['APP-1', false, 0, 12], ['VOICE-1', true, 0, 12]]);
+    expect(l.map((t) => [t.id, t.voice, t.llm])).toEqual([['APP-1', false, 0], ['VOICE-1', true, 0]]);
   });
   it('keeps the words on screen when the log hides a private answer', () => {
     const live = turns(turns([], { type: 'sent', id: 'a', text: 'đọc mail', ts: 1 }), { type: 'answer', id: 'a', text: 'có 2 thư', sources: [] });
@@ -73,18 +72,28 @@ describe('Hôm nay', () => {
   } as unknown as StudyData;
   const reminders = [
     { id: 1, text: 'gọi về nhà', at: at(24, 20) },
-    { id: 2, text: 'đã qua', at: at(24, 9) },
+    { id: 2, text: 'Hôm nay là hạn: báo cáo', at: at(24, 19) },
   ] as never;
+  const none = { next: null } as unknown as Snapshot;
+  const say = (day: object, now: number, snap = none) => headline(day as never, agenda(snap, day as never, now), now);
 
-  it('today: classes in order; the summary counts only what is left', () => {
-    expect(classesOn(study, NOW).map((c) => c.subject)).toEqual(['Giải tích', 'Mạng']);
-    const items = upcoming({ next: { title: 'thi', at: at(26, 7) } } as unknown as Snapshot, reminders, NOW);
-    expect(items.map((i) => i.title)).toEqual(['gọi về nhà', 'thi']);
-    expect(summary({ study: { data: study }, reminders: { data: reminders } } as never, items, NOW)).toBe('Hôm nay sếp còn 1 lớp, 1 hạn nộp và 1 việc cần nhớ.');
+  it('the day in order, and a deadline shows once: its own reminders stay out', () => {
+    const snap = { next: { title: 'thi', detail: null, at: at(26, 7) } } as unknown as Snapshot;
+    expect(agenda(snap, { study: { data: study }, reminders: { data: reminders } } as never, NOW).map((i) => i.title)).toEqual(['Giải tích', 'Mạng', 'gọi về nhà', 'thi']);
+    // the deadlines did not load: the reminder is then all that is known about it
+    expect(agenda(none, { study: { error: 'x' }, reminders: { data: reminders } } as never, NOW)).toHaveLength(2);
   });
-  it('nothing is claimed about a list that did not load', () => {
-    expect(summary({ study: { error: 'x' }, reminders: { error: 'x' } } as never, [], NOW)).toBe('');
-    expect(summary({ study: { error: 'x' }, reminders: { data: [] } } as never, [], NOW)).toBe('');
+  it('the large sentence: the next thing, what runs now, a deadline, then nothing left', () => {
+    const day = { study: { data: study }, reminders: { data: reminders } };
+    expect(say(day, at(24, 17, 32))).toBe('28 phút nữa sếp học Mạng, phòng B2.');
+    expect(say(day, at(24, 18, 5))).toBe('Sếp đang học Mạng, phòng B2, tới 20:30.');
+    expect(say({ study: { error: 'x' }, reminders: { data: [{ id: 1, text: 'gọi về nhà.', at: at(24, 20) }] } }, at(24, 19, 55))).toBe('5 phút nữa em nhắc sếp: gọi về nhà.');
+    expect(say({ ...day, reminders: { data: [] } }, at(24, 21))).toBe('Hôm nay là hạn báo cáo.');
+    expect(say({ study: { data: { classes: [], deadlines: [] } }, reminders: { data: [] } }, NOW)).toBe('Hôm nay sếp không còn việc nào em biết.');
+  });
+  it('never says the day is clear when a list did not load', () => {
+    expect(say({ study: { error: 'x' }, reminders: { data: [] } }, NOW)).toBe('Em chưa xem được lịch hôm nay.');
+    expect(say({ study: {}, reminders: { data: [] } }, NOW)).toBe('Em đang xem lịch hôm nay…');
   });
 });
 

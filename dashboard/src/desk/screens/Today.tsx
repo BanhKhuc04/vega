@@ -1,12 +1,13 @@
-/** Hôm nay (plan §3.5): the day at a glance. What is not known shows "—" and why, never a made-up value. */
+/** Hôm nay (docs/design.md): one large sentence about what is next, then the day. What is not known says so, never a made-up value. */
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
+import { TriangleAlert } from 'lucide-react';
 import { api, problemText, useLoad } from '../../api';
 import type { Overview, Reminder, StudyData } from '../../api';
 import type { Snapshot } from '../../data/types';
 import { Orb, caption } from '../orb';
 import type { Voice } from '../bridge';
-import { dateText, dayText, daysTo, decimal, dueText, greeting, hhmm, lunarText, minutes, vnd } from '../text';
+import { capital, dateText, dayOf, dayText, daysTo, decimal, greeting, hhmm, inText, lunarText, vnd } from '../text';
 import type { Vegas } from '../vegas';
 
 export interface Loaded<T> {
@@ -40,178 +41,190 @@ export function useDay(answers: number): DayData {
 
 interface Item {
   at: number;
+  /** Only a class has an end. */
+  end?: number;
   title: string;
-  from: string;
+  sub: string;
+  /** The same as a sentence's end: "sếp học Giải tích, phòng D9". */
+  say: string;
 }
-/** What comes next from the calendar (the brain sends one event) and the reminders, soonest first. */
-export function upcoming(snap: Snapshot, reminders: Reminder[] | undefined, now: number): Item[] {
-  const items: Item[] = (reminders ?? []).map((r) => ({ at: r.at, title: r.text, from: r.daily ? 'Mỗi ngày' : 'Lời nhắc' }));
-  if (snap.next) items.push({ at: snap.next.at, title: snap.next.title, from: snap.next.detail ?? 'Lịch' });
-  return items.filter((i) => i.at > now).sort((a, b) => a.at - b.at).slice(0, 5);
+/** Today's classes, reminders and calendar event (the brain sends one), then what comes on later days; soonest first. */
+export function agenda(snap: Snapshot, day: DayData, now: number): Item[] {
+  const { classes = [], deadlines = [] } = day.study.data ?? {};
+  const clock = (minute: number) => new Date(now).setHours(0, minute, 0, 0);
+  // the reminders a deadline brings with it (brain/src/study.ts): the deadline has its own list
+  const auto = new Set(deadlines.flatMap((d) => [`Mai là hạn: ${d.title}`, `Hôm nay là hạn: ${d.title}`]));
+  const items: Item[] = [
+    ...classes
+      .filter((c) => c.weekday === new Date(now).getDay())
+      .map((c) => ({ at: clock(c.start), end: clock(c.end), title: c.subject, sub: c.room ? `Phòng ${c.room}` : 'Lớp học', say: `sếp học ${c.subject}${c.room ? `, phòng ${c.room}` : ''}` })),
+    ...(day.reminders.data ?? []).filter((r) => !auto.has(r.text)).map((r) => ({ at: r.at, title: r.text, sub: r.daily ? 'Em nhắc mỗi ngày' : 'Sếp nhờ em nhắc', say: `em nhắc sếp: ${r.text}` })),
+    ...(snap.next ? [{ at: snap.next.at, title: snap.next.title, sub: snap.next.detail ?? 'Trong lịch', say: `sếp có lịch: ${snap.next.title}` }] : []),
+  ];
+  return items.filter((i) => daysTo(i.at, now) >= 0).sort((a, b) => a.at - b.at);
 }
-export const classesOn = (d: StudyData, now: number) => d.classes.filter((c) => c.weekday === new Date(now).getDay()).sort((a, b) => a.start - b.start);
+const over = (i: Item, now: number) => (i.end ?? i.at) <= now;
+const isToday = (i: Item, now: number) => daysTo(i.at, now) === 0;
 
-/** "Hôm nay sếp có 2 lớp, 1 hạn nộp và 3 việc cần nhớ." Only from lists that did load. */
-export function summary(day: DayData, items: Item[], now: number): string {
+/** The one large sentence: what is next today. It says the day is clear only when every list did load. */
+export function headline(day: DayData, items: Item[], now: number): string {
+  const next = items.find((i) => isToday(i, now) && !over(i, now));
+  if (next) return next.at <= now ? `${next.say.replace('sếp', 'Sếp đang')}, tới ${hhmm(next.end!)}.` : `${inText(next.at - now)} ${next.say.replace(/\.+$/, '')}.`;
   const { study, reminders } = day;
-  if (!study.data && !reminders.data) return '';
-  const minute = new Date(now).getHours() * 60 + new Date(now).getMinutes();
-  const left = study.data ? classesOn(study.data, now).filter((c) => c.end > minute).length : 0;
-  const due = study.data ? study.data.deadlines.filter((d) => dueText(d.day, now) === 'hôm nay').length : 0;
-  const todo = items.filter((i) => daysTo(i.at, now) === 0).length;
-  const parts = [left && `${left} lớp`, due && `${due} hạn nộp`, todo && `${todo} việc cần nhớ`].filter(Boolean);
-  if (parts.length) return `Hôm nay sếp còn ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} và ${parts.at(-1)}` : parts[0]}.`;
-  return study.data && reminders.data ? 'Hôm nay sếp không còn việc nào em biết.' : '';
+  const due = study.data?.deadlines.find((d) => daysTo(dayOf(d.day), now) <= 0);
+  if (due) return `Hôm nay là hạn ${due.title}.`;
+  if (study.data && reminders.data) return 'Hôm nay sếp không còn việc nào em biết.';
+  return study.error || reminders.error ? 'Em chưa xem được lịch hôm nay.' : 'Em đang xem lịch hôm nay…';
 }
 
-export function Card({ title, children, tone }: { title: string; children: ReactNode; tone?: 'bad' }) {
-  return (
-    <section className={`card${tone ? ` ${tone}` : ''}`} aria-label={title}>
-      <h2>{title}</h2>
-      {children}
-    </section>
-  );
-}
-export const Unknown = ({ why }: { why: string }) => (
-  <p className="unknown">
-    <b>—</b> {why}
+const Group = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section aria-label={title}>
+    <h2>{title}</h2>
+    {children}
+  </section>
+);
+const Unknown = ({ of }: { of: Loaded<unknown> }) => (
+  <p className="dim">
+    <b>—</b> {of.error ?? 'Em đang tải…'}
   </p>
 );
-const Row = ({ lead, main, side, off }: { lead: ReactNode; main: ReactNode; side?: ReactNode; off?: boolean }) => (
-  <li className={off ? 'off' : undefined}>
-    <b className="num">{lead}</b>
-    <span>{main}</span>
-    {side && <small>{side}</small>}
-  </li>
-);
 
-/** A list from the brain: what it holds, `empty` when it holds nothing, or why it is not known. */
-function List<T>({ of, items, empty, row }: { of: Loaded<unknown>; items: T[]; empty: string; row: (x: T) => ReactNode }) {
-  if (!of.data && !items.length) return <Unknown why={of.error ?? 'Em đang tải…'} />;
-  if (!items.length) return <p className="dim">{empty}</p>;
-  return <ul className="rows">{items.map(row)}</ul>;
-}
-
-export function NextCard({ snap, day, now, most = 5 }: { snap: Snapshot; day: DayData; now: number; most?: number }) {
+function Day({ day, items, now }: { day: DayData; items: Item[]; now: number }) {
+  const today = items.filter((i) => isToday(i, now));
+  const next = today.find((i) => !over(i, now));
+  // shortcut: the last two things done and the next two of later days; show all when this list gets its own screen
+  const past = today.filter((i) => over(i, now)).slice(-2);
+  const line = (i: Item) => (
+    <li key={`${i.at}${i.title}`} className={i === next ? 'next' : over(i, now) ? 'done' : undefined}>
+      <time className="num">{hhmm(i.at)}</time>
+      <i aria-hidden="true" />
+      <div>
+        <b>{capital(i.title)}</b>
+        <small>{over(i, now) ? 'Đã xong' : [!isToday(i, now) && dayText(i.at, now), i.sub, i.end && `tới ${hhmm(i.end)}`].filter(Boolean).join(', ')}</small>
+      </div>
+    </li>
+  );
+  const nowLine = (
+    <li className="now" key="now">
+      <time className="num">{hhmm(now)}</time>
+      <i aria-hidden="true" />
+      <div>Bây giờ</div>
+    </li>
+  );
+  const going = next && next.at <= now ? [next] : []; // a class that runs now has started: it stands above the line
+  const ahead = [...today.filter((i) => !over(i, now) && i.at > now), ...items.filter((i) => !isToday(i, now)).slice(0, 2)];
+  // the brain's lists fail together most of the time: the same reason is said once
+  const failed = [day.study, day.reminders].filter((l) => !l.data).filter((l, i, all) => all.findIndex((x) => x.error === l.error) === i);
   return (
-    <Card title="Việc tiếp theo">
-      <List
-        of={day.reminders}
-        items={upcoming(snap, day.reminders.data, now).slice(0, most)}
-        empty="Không có lịch hay lời nhắc nào sắp tới."
-        row={(i) => <Row key={`${i.at}${i.title}`} lead={hhmm(i.at)} main={i.title} side={daysTo(i.at, now) ? `${dayText(i.at, now)} · ${i.from}` : i.from} />}
-      />
-    </Card>
+    <Group title="Cả ngày">
+      {items.length > 0 && (
+        <ol className="day-line">
+          {past.map(line)}
+          {going.map(line)}
+          {nowLine}
+          {ahead.map(line)}
+        </ol>
+      )}
+      {failed.map((l) => (
+        <Unknown key={l.error ?? ''} of={l} />
+      ))}
+      {!items.length && !failed.length && <p className="dim">Không có lớp, lịch hay lời nhắc nào.</p>}
+      {day.study.data && !day.study.data.classes.length && <p className="dim">Em chưa có thời khoá biểu. Sếp nói: "thứ 3 tiết 1-3 Giải tích phòng D9".</p>}
+    </Group>
   );
 }
 
-function StudyCards({ day, now }: { day: DayData; now: number }) {
+function Deadlines({ day, now }: { day: DayData; now: number }) {
   const { data } = day.study;
-  const minute = new Date(now).getHours() * 60 + new Date(now).getMinutes();
   return (
-    <>
-      <Card title="Lớp hôm nay">
-        <List
-          of={day.study}
-          items={data ? classesOn(data, now) : []}
-          empty={data?.classes.length ? 'Hôm nay không có lớp.' : 'Em chưa có thời khoá biểu. Sếp nói: "thứ 3 tiết 1-3 Giải tích phòng D9".'}
-          row={(c) => (
-            <Row key={c.id} off={c.end <= minute} lead={`${minutes(c.start)}–${minutes(c.end)}`} main={c.subject} side={[c.start <= minute && minute < c.end && 'đang học', c.room && `phòng ${c.room}`].filter(Boolean).join(' · ')} />
-          )}
-        />
-      </Card>
-      <Card title="Hạn sắp tới">
-        <List
-          of={day.study}
-          items={(data?.deadlines ?? []).slice(0, 5)}
-          empty='Không có hạn nào. Sếp nói: "hạn đồ án 15/1".'
-          row={(d) => <Row key={d.id} lead={`${Number(d.day.slice(8))}/${Number(d.day.slice(5, 7))}`} main={d.title} side={dueText(d.day, now)} />}
-        />
-      </Card>
-    </>
+    <Group title="Hạn nộp">
+      {!data ? (
+        <Unknown of={day.study} />
+      ) : !data.deadlines.length ? (
+        <p className="dim">Không có hạn nào. Sếp nói: "hạn đồ án 15/1".</p>
+      ) : (
+        <ul className="due">
+          {data.deadlines.slice(0, 5).map((d) => {
+            const left = daysTo(dayOf(d.day), now);
+            return (
+              <li key={d.id}>
+                <span className={left <= 0 ? 'today' : undefined}>
+                  <b className="num">{left <= 0 ? 'Hôm nay' : left}</b> {left > 0 && <small>ngày</small>}
+                </span>
+                <div>
+                  {capital(d.title)}
+                  {left > 0 && <small>{dateText(dayOf(d.day))}</small>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Group>
   );
 }
 
 function Spending({ day, now }: { day: DayData; now: number }) {
-  const { data, error } = day.study;
+  const { data } = day.study;
+  const parts = data?.month.byCategory ?? [];
   return (
-    <Card title={`Chi tiêu tháng ${new Date(now).getMonth() + 1}`}>
+    <Group title={`Chi tiêu tháng ${new Date(now).getMonth() + 1}`}>
       {!data ? (
-        <Unknown why={error ?? 'Em đang tải…'} />
-      ) : !data.month.byCategory.length ? (
+        <Unknown of={day.study} />
+      ) : !parts.length ? (
         <p className="dim">Tháng này chưa ghi khoản nào. Sếp nói: "ăn trưa 35k".</p>
       ) : (
         <>
-          <p className="big num">{vnd(data.month.total)}</p>
-          <ul className="rows spend">
-            {data.month.byCategory.slice(0, 4).map((c) => (
-              <li key={c.category}>
-                <span>{c.category}</span>
-                <small className="num">{vnd(c.total)}</small>
-                <i style={{ width: `${Math.max(2, (c.total / data.month.total) * 100)}%` }} />
-              </li>
+          <p className="money num">{vnd(data.month.total)}</p>
+          <div className="bar" aria-hidden="true">
+            {parts.map((c) => (
+              <i key={c.category} style={{ flexGrow: c.total }} />
             ))}
-          </ul>
+          </div>
+          <p className="dim num">{capital(parts.map((c) => `${c.category} ${vnd(c.total)}`).join(', '))}</p>
         </>
       )}
-    </Card>
+    </Group>
   );
 }
 
-function Computer({ snap }: { snap: Snapshot }) {
-  const pc = snap.pc;
-  return (
-    <Card title="Máy tính">
-      {!pc ? (
-        <Unknown why="VEGAS chưa báo gì về máy tính." />
-      ) : !pc.online ? (
-        <Unknown why="Máy tính đang tắt, hoặc pc-agent không chạy." />
-      ) : (
-        <ul className="rows">
-          {pc.disk ? <Row lead={`Ổ ${pc.disk.drive.replace(/:$/, '')}`} main={<span className={pc.disk.usedPct >= 90 ? 'warn' : undefined}>còn {decimal(pc.disk.freeGb)} GB</span>} side={`đầy ${Math.round(pc.disk.usedPct)}%`} /> : <Row lead="Ổ đĩa" main="—" side="máy tính chưa báo" />}
-          <Row lead="Tập trung" main={pc.focus ? 'Đang bật' : 'Đang tắt'} />
-        </ul>
-      )}
-    </Card>
-  );
-}
-
-function Alerts({ day }: { day: DayData }) {
+/** What is wrong and not urgent, in one quiet line; what to do about it opens under it. */
+function Care({ snap, day }: { snap: Snapshot; day: DayData }) {
   const health = day.overview.data?.health;
-  if (!health?.problems.length) return null;
+  const disk = snap.pc?.online ? snap.pc.disk : null;
+  const all = [
+    ...(health?.problems.map((p) => problemText(p, health)) ?? []),
+    ...(disk && disk.usedPct >= 90 ? [`Ổ ${disk.drive.replace(/:$/, '')} của máy tính sắp đầy · Còn ${decimal(disk.freeGb)} GB, đầy ${Math.round(disk.usedPct)}%. Sếp xoá bớt hoặc chuyển sang ổ khác.`] : []),
+  ].map((t) => t.split(' · '));
+  if (!all.length) return null;
   return (
-    <Card title="Cảnh báo" tone="bad">
-      <ul className="plain">
-        {health.problems.map((p) => (
-          <li key={p.key ?? p.title}>{problemText(p, health)}</li>
+    <details className="care">
+      <summary>
+        <TriangleAlert size={18} aria-hidden="true" />
+        <span>
+          {all[0]![0]}
+          {all.length > 1 && ` và ${all.length - 1} việc khác`}. <u>Xem cách sửa</u>
+        </span>
+      </summary>
+      <ul>
+        {all.map(([title, ...how]) => (
+          <li key={title}>
+            {all.length > 1 && <b>{title}. </b>}
+            {how.join(' · ')}
+          </li>
         ))}
       </ul>
-    </Card>
-  );
-}
-
-function Home({ snap }: { snap: Snapshot }) {
-  const online = snap.devices.filter((d) => d.online).length;
-  if (!online) return null; // no board yet: no card (plan §3.5)
-  const e = snap.env;
-  const read = e && [e.tempC !== null && `${decimal(e.tempC)} °C`, e.humidity !== null && `ẩm ${Math.round(e.humidity)}%`, e.co2Ppm !== null && `CO₂ ${e.co2Ppm.toLocaleString('vi-VN')} ppm`].filter(Boolean).join(' · ');
-  return (
-    <Card title="Nhà">
-      <ul className="rows">
-        <Row lead={online} main="thiết bị đang nối" />
-        {e && read && <Row lead={e.roomName} main={read} />}
-      </ul>
-    </Card>
+    </details>
   );
 }
 
 /** Buttons that send the sentence the owner would say. */
 export function quick(snap: Snapshot): [label: string, say: string][] {
   return [
-    ['Bản tin', 'tóm tắt hôm nay'],
     snap.pc?.focus ? ['Dừng tập trung', 'dừng tập trung'] : ['Tập trung 25 phút', 'tập trung 25 phút'],
-    ['Chế độ ngủ', 'chế độ ngủ'],
+    ['Bản tin', 'tóm tắt hôm nay'],
     ['Khoá máy tính', 'khoá máy tính'],
+    ['Chế độ ngủ', 'chế độ ngủ'],
   ];
 }
 export const VOLUME: [label: string, say: string][] = [
@@ -220,45 +233,34 @@ export const VOLUME: [label: string, say: string][] = [
 ];
 
 export function Today({ v, day, voice, now }: { v: Vegas; day: DayData; voice: Voice | null; now: number }) {
-  const said = summary(day, upcoming(v.snap, day.reminders.data, now), now);
+  const items = agenda(v.snap, day, now);
   return (
-    <div className="today">
-      <div className="col">
-        <section className="card hello" aria-label="Chào">
-          {voice && (
-            <>
-              <Orb voice={voice} size={208} />
-              <p className={`state s-${voice.state}`}>{caption(voice, now)}</p>
-            </>
-          )}
-          <h1>{greeting(now)}</h1>
-          {said && <p className="dim">{said}</p>}
-        </section>
-        <section className="card" aria-label="Đồng hồ">
-          <time className="clock num">{hhmm(now)}</time>
-          <p>{dateText(now)}</p>
-          <p className="dim">{lunarText(now)}</p>
-        </section>
-      </div>
-      <div className="col">
-        <NextCard snap={v.snap} day={day} now={now} />
-        <StudyCards day={day} now={now} />
-      </div>
-      <div className="col">
-        <Alerts day={day} />
-        <Card title="Nút nhanh">
-          <div className="quick">
-            {[...quick(v.snap), ...VOLUME].map(([label, say]) => (
-              <button key={say} type="button" onClick={() => v.send(say)}>
-                {label}
-              </button>
-            ))}
+    <>
+      <header className="hero">
+        {voice && (
+          <div>
+            <Orb voice={voice} size={240} />
+            {voice.state !== 'idle' && <p className={`state s-${voice.state}`}>{caption(voice, now)}</p>}
           </div>
-        </Card>
-        <Spending day={day} now={now} />
-        <Computer snap={v.snap} />
-        <Home snap={v.snap} />
+        )}
+        <div className="lead">
+          <p>{greeting(now)}</p>
+          <h1>{headline(day, items, now)}</h1>
+        </div>
+        <div className="when">
+          <time className="clock num">{hhmm(now)}</time>
+          <p className="dim">{dateText(now)}</p>
+          <p className="dim">{lunarText(now)}</p>
+        </div>
+      </header>
+      <div className="today">
+        <Day day={day} items={items} now={now} />
+        <Deadlines day={day} now={now} />
+        <div className="side">
+          <Spending day={day} now={now} />
+          <Care snap={v.snap} day={day} />
+        </div>
       </div>
-    </div>
+    </>
   );
 }
