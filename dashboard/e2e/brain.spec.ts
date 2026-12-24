@@ -354,10 +354,10 @@ test('M3: a broken build on (fake) GitHub raises the Alert with Explain / Open; 
     await expect(page.locator('[data-live="ci"]')).toHaveText('all builds passing', { timeout: T(4000) });
     await expect(page.locator('[data-live="ciSub"]')).toHaveText(/^me\/vega · /);
 
-    gh.setRuns('me/vega', [{ id: 2, workflow_id: 1, name: 'ci', conclusion: 'failure', message: 'feat: relay timeout', actor: 'khuc' }]);
+    gh.setRuns('me/vega', [{ id: 2, workflow_id: 1, name: 'ci', conclusion: 'failure', message: 'feat: relay timeout', actor: 'dev' }]);
     await brain.ci!.pollOnce(); // instead of waiting a minute
     await expect.poll(() => mode(page), { timeout: T(2000) }).toBe('alert');
-    await expect(page.locator('.alert-card .err')).toHaveText('abcdef2 feat: relay timeout — khuc');
+    await expect(page.locator('.alert-card .err')).toHaveText('abcdef2 feat: relay timeout — dev');
     await expect(page.locator('.alert-card .hd .id')).toHaveText('me/vega · ci');
     await expect(page.locator('#aOpen')).toBeVisible();
     await expect(page.locator('#aOpen')).toHaveAttribute('data-url', 'https://github.com/me/vega/actions/runs/2');

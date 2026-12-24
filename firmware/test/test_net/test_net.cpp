@@ -17,7 +17,7 @@ void test_local_names_go_to_mdns() {
 
 void test_ips_and_other_names_do_not() {
   char out[32];
-  TEST_ASSERT_FALSE(vega::mdnsName("192.168.0.243", out, sizeof out));
+  TEST_ASSERT_FALSE(vega::mdnsName("192.0.2.10", out, sizeof out));
   TEST_ASSERT_FALSE(vega::mdnsName("vega.lan", out, sizeof out));
   TEST_ASSERT_FALSE(vega::mdnsName(".local", out, sizeof out));
   TEST_ASSERT_FALSE(vega::mdnsName("vegalocal", out, sizeof out));
@@ -26,19 +26,19 @@ void test_ips_and_other_names_do_not() {
 }
 
 void test_ipv4_only() {
-  TEST_ASSERT_TRUE(vega::validIPv4("192.168.0.243"));
+  TEST_ASSERT_TRUE(vega::validIPv4("192.0.2.10"));
   TEST_ASSERT_TRUE(vega::validIPv4("10.0.0.1"));
   TEST_ASSERT_TRUE(vega::validIPv4("255.255.255.255"));
   TEST_ASSERT_FALSE(vega::validIPv4("vega.local"));
   TEST_ASSERT_FALSE(vega::validIPv4("192.168.0"));
-  TEST_ASSERT_FALSE(vega::validIPv4("192.168.0.243.1"));
+  TEST_ASSERT_FALSE(vega::validIPv4("192.0.2.10.1"));
   TEST_ASSERT_FALSE(vega::validIPv4("192.168.0.256"));
   TEST_ASSERT_FALSE(vega::validIPv4("192.168.00.1"));
   TEST_ASSERT_FALSE(vega::validIPv4("192.168.0.1 "));
   TEST_ASSERT_FALSE(vega::validIPv4("1921.168.0.1"));
   TEST_ASSERT_FALSE(vega::validIPv4(""));
   TEST_ASSERT_FALSE(vega::validIPv4("192..0.1"));
-  static_assert(vega::ipv4Shape("192.168.0.243"), "an IP passes the build check");
+  static_assert(vega::ipv4Shape("192.0.2.10"), "an IP passes the build check");
   static_assert(!vega::ipv4Shape("vega.local"), "a name stops the door build");
   static_assert(!vega::ipv4Shape("192.168.1"), "three numbers stop the door build");
 }
@@ -64,7 +64,7 @@ void test_wifi_password() {
 
 void test_host() {
   TEST_ASSERT_TRUE(vega::validHost("vega.local"));
-  TEST_ASSERT_TRUE(vega::validHost("192.168.0.243"));
+  TEST_ASSERT_TRUE(vega::validHost("192.0.2.10"));
   TEST_ASSERT_TRUE(vega::validHost("vega-pi"));
   TEST_ASSERT_FALSE(vega::validHost(""));
   TEST_ASSERT_FALSE(vega::validHost("vega local"));

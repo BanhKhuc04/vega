@@ -125,7 +125,7 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
-| [ ] | Trên Pi 4: `sudo infra/pi/setup.sh`; từ PC `ping vega.local` | Pi trả lời từ IP LAN hiện tại (`192.168.0.243`) | 0042 2.1 |
+| [ ] | Trên Pi 4: `sudo infra/pi/setup.sh`; từ PC `ping vega.local` | Pi trả lời từ IP LAN hiện tại (`192.0.2.10`) | 0042 2.1 |
 | [ ] | Nạp USB từng mạch với `MQTT_HOST "vega.local"`, `MQTT_HOST_DOOR` là IP của Pi, và Wi-Fi phòng trọ | Log `[net] vega.local is 192.168.…`, rồi `[net] mqtt connected as …`; ba thiết bị online trong trang quản trị | 0042 2.1 |
 | [ ] | Đổi IP của Pi (gia hạn DHCP hoặc khởi động lại router), chờ mạch nối lại | Plant và ac tự vào lại MQTT với IP mới, không nạp lại. Khoá cửa thì không (chỉ IP trần): nhập IP mới qua trang cài Wi-Fi của nó | 0042 2.1 |
 | [ ] | Trang cài Wi-Fi của mạch khoá cửa: nhập host `vega.local` | Trang báo chỉ nhận IP, không lưu | 0042 E1 |

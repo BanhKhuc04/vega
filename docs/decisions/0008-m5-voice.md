@@ -13,7 +13,7 @@ Giọng nói hiện dựa hoàn toàn vào **trình duyệt** (Web Speech API), 
 
 | Triệu chứng | Nguyên nhân |
 |---|---|
-| Mở VEGA trên Pi (`http://100.87.86.18:8080`) thì mic không chạy | Trình duyệt chỉ cho dùng mic trên trang **HTTPS** hoặc `localhost`. Địa chỉ Tailscale đang là `http` |
+| Mở VEGA trên Pi (`http://100.64.0.10:8080`) thì mic không chạy | Trình duyệt chỉ cho dùng mic trên trang **HTTPS** hoặc `localhost`. Địa chỉ Tailscale đang là `http` |
 | Lúc đọc to được, lúc im lặng | Câu tiếng Việt cần giọng `vi` cài trong máy. PC không có, nên câu tiếng Anh được đọc, câu tiếng Việt thì im. Điện thoại và kiosk Pi mỗi máy một kiểu |
 | Điện thoại iPhone, kiosk Chromium trên Pi không nghe được | Hai trình duyệt này không có nhận dạng giọng nói (SpeechRecognition) |
 | Nghe được nhưng phụ thuộc Google/Microsoft | Chrome gửi âm thanh lên Google, Edge gửi lên Microsoft; không chọn được, không đo được |
