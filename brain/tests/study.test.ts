@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { Assistant } from '../src/assistant';
 import { loadConfig } from '../src/config';
 import { Store } from '../src/store';
-import { parseAmount, parseStudy, periodStart, planSessions, vnd } from '../src/study';
+import { Study, parseAmount, parseStudy, periodStart, planSessions, vnd } from '../src/study';
 import { spokenNumbers } from '../src/text';
 import { simRegistry } from '../bench/registry';
 import { makeAgent, recordingBus } from './harness';
@@ -378,6 +378,49 @@ describe('15 minutes before a class', () => {
     const n = t.scenes.length;
     expect(await t.tick(12, 15)).toEqual([SAID]);
     expect(t.scenes).toHaveLength(n);
+  });
+
+  it('at 20:00 says tomorrow in one message, in place of the deadline reminder due then', async () => {
+    const t = setup(19, 50);
+    const study = new Study(t.store, () => new Date(2026, 11, 24, 10, 0).getTime());
+    study.run({ do: 'deadline_add', title: 'báo cáo lab', day: '2026-12-25' });
+    study.run({ do: 'deadline_add', title: 'đồ án', day: '2026-12-27' });
+    study.run({ do: 'deadline_add', title: 'tiểu luận', day: '2026-12-28' }); // the 4th day: not yet
+    t.store.addClass({ weekday: 5, start: 420, end: 570, periods: '1-3', subject: 'Mạng', room: null });
+    study.run({ do: 'plan_save', said: '', sessions: [{ id: 1, at: new Date(2026, 11, 24, 19, 30).getTime() }, { id: 2, at: new Date(2026, 11, 24, 20, 45).getTime() }] });
+    t.store.addReminder(new Date(2026, 11, 24, 20, 0).getTime(), 'gọi mẹ', 0);
+    await t.tick(19, 59, 50); // the 19:30 session is said, and is over for the evening message
+    const TEXT = 'Hạn sắp tới: báo cáo lab ngày mai, đồ án chủ nhật. Mai sếp có 1 lớp: 7:00 Mạng. Tối nay 20:45 làm đồ án.';
+    expect(await t.tick(20, 0, 5)).toEqual(['Nhắc sếp: gọi mẹ', `Nhắc sếp: ${TEXT}`]);
+    expect(t.pushed.at(-1)).toBe('Ngày mai');
+    expect(t.scenes.at(-1)).toMatchObject({ scene: 'alert', data: { error: TEXT } });
+    expect(await t.tick(20, 0, 20)).toEqual([]);
+    expect(t.store.pendingReminders().filter((r) => r.text === 'Hôm nay là hạn: báo cáo lab')).toHaveLength(1); // the morning one stays
+  });
+
+  it('the evening message: nothing to say is silence, off or missed leaves the deadline its own reminder', async () => {
+    expect(await setup(19, 50).tick(20, 0)).toEqual([]);
+    const OWN = 'Nhắc sếp: Mai là hạn: báo cáo lab';
+    const lab = (t: ReturnType<typeof setup>) => new Study(t.store, () => new Date(2026, 11, 24, 10, 0).getTime()).run({ do: 'deadline_add', title: 'báo cáo lab', day: '2026-12-25' });
+    const missed = setup(20, 5); // VEGAS was off at 20:00
+    lab(missed);
+    expect(await missed.tick(20, 5, 15)).toEqual([OWN]);
+    const t = setup(19, 50);
+    lab(t);
+    const agent = makeAgent({ deps: { now: () => NOW, store: t.store } });
+    expect((await agent.agent.handle(owner('tắt tin nhắn tối'))).answer).toContain('Nói "bật tin nhắn tối" để bật lại.');
+    expect(await t.tick(20, 0)).toEqual([OWN]);
+    expect((await agent.agent.handle(owner('bật tin nhắn tối'))).answer).toBe('Em sẽ nhắn sếp lúc 20 giờ về ngày mai.');
+    expect(agent.llm.calls).toBe(0);
+    for (const x of ['đừng nhắn buổi tối nữa', 'tắt nhắc buổi tối', 'dung nhan buoi toi nua']) expect(parseStudy(x, NOW), x).toEqual({ do: 'evening_remind', on: false });
+    for (const x of ['đừng nhắn tôi', 'đừng nhắc tôi nữa', 'tắt nhạc buổi tối', 'tắt tin nhắn tối nay']) expect(parseStudy(x, NOW), x).toBeNull();
+  });
+
+  it('the evening message fits what can be said: at most 3 deadlines, and the others keep their reminder', async () => {
+    const t = setup(19, 50);
+    const study = new Study(t.store, () => new Date(2026, 11, 24, 10, 0).getTime());
+    for (const n of [1, 2, 3, 4]) study.run({ do: 'deadline_add', title: `bài ${n}`, day: '2026-12-25' });
+    expect(await t.tick(20, 0)).toEqual(['Nhắc sếp: Mai là hạn: bài 4', 'Nhắc sếp: Hạn sắp tới: bài 1 ngày mai, bài 2 ngày mai, bài 3 ngày mai, và 1 hạn nữa.']);
   });
 
   it('is switched off and on by voice, with no AI', async () => {
