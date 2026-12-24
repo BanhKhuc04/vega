@@ -39,6 +39,7 @@ from agent import FRAME, RATE, Agent, Config, Robot, SttError, get_tts, lang_of,
 HERE = os.path.dirname(os.path.abspath(__file__))
 COMMAND = "vega/system/command"
 RESULT = "vega/system/events/command_result"
+HUM = "Để em xem."  # said when an answer takes long (agent.ask_aloud)
 CORE = "vega/desk/core/state"
 SOUND = "vega/system/sound"  # M13: the sound events heard (to the brain)
 EAR = "vega/system/ear"  # M13: the brain's switch for listening to them (retained)
@@ -321,6 +322,8 @@ def local_voice(cfg, level=None):
                     log(f"[agent] voice stuttered {gaps} times (CPU busy?)")
                 return True
 
+            fx = Robot(rate, cfg.voice_robot)
+            ready["hum"] = np.concatenate([fx(c) for c in tts.infer_stream(HUM, voice=cfg.voice_local)]), rate
             ready["say"] = say
             log(f"[agent] voice {cfg.voice_local} (VieNeu-TTS, robot {cfg.voice_robot:g}) ready in {time.time() - t:.0f} s")
         except Exception as e:  # noqa: BLE001 - not installed, no model download, bad voice name: Piper keeps speaking
@@ -328,6 +331,21 @@ def local_voice(cfg, level=None):
 
     threading.Thread(target=load, daemon=True).start()
     return ready
+
+
+def make_hum(local):
+    """hum() starts "Để em xem", made once by the voice on this PC, and returns at once; speak.hush() cuts it. False without
+    that voice: /voice/tts may send text to a cloud voice, so it is not asked."""
+
+    def hum():
+        if "hum" not in local:
+            return False
+        import sounddevice as sd
+
+        sd.play(*local["hum"])
+        return True
+
+    return hum
 
 
 def make_speak(cfg, play_wav, local=None):
@@ -517,7 +535,8 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
                                   lambda text: agent.type(text, orb.answer), lambda: agent.stop(), lambda: talk(agent, orb), log)
         if orb:
             orb.follow_s = cfg.follow_up_s  # the ring that runs down while VEGAS waits for the next sentence
-    speak = make_speak(cfg, play_wav, None if args.wav else local_voice(cfg, orb and orb.out))
+    local = None if args.wav else local_voice(cfg, orb and orb.out)
+    speak = make_speak(cfg, play_wav, local)
     agent = Agent(
         cfg,
         wake=wake,
@@ -528,6 +547,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         who=who,
         speak=speak,
         hush=speak.hush,
+        hum=None if local is None else make_hum(local),
         beep=beep,
         # "follow" is the PC's own: the contract's core states have no such thing, the screens see idle
         state=lambda s: (bus.publish_core("idle" if s == "follow" else s), edge and edge.state(s), orb and orb.state(s)),

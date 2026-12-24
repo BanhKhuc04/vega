@@ -1,8 +1,10 @@
 """python -m unittest discover pc-agent  — the MQTT callback survives a bad message (paho would end its thread otherwise)."""
 
+import sys
 import threading
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 import main
 
@@ -138,6 +140,17 @@ class BusTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HumTest(unittest.TestCase):
+    def test_only_the_voice_on_this_pc_says_let_me_see(self):
+        local, played = {}, []
+        hum = main.make_hum(local)
+        with mock.patch.dict(sys.modules, sounddevice=SimpleNamespace(play=lambda *a: played.append(a))):
+            self.assertFalse(hum())  # no local voice, or still loading: silent, nothing asked of vega-voice
+            local["hum"] = ("clip", 48000)
+            self.assertTrue(hum())
+        self.assertEqual(played, [("clip", 48000)])
 
 
 class PcStateTest(unittest.TestCase):
