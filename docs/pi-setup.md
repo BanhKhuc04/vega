@@ -26,7 +26,7 @@ sudo ./infra/pi/setup.sh             # cài Docker, zram, tạo mật khẩu, b�
 sudo reboot                          # kiosk lên sau khi khởi động lại
 ```
 
-Chạy lại `setup.sh` sau khi cập nhật code: nếu kiosk đang chạy (không có `--mini-screen`), script khởi động lại `vega-kiosk.service` để màn hình nạp bản dashboard mới.
+Chạy lại `setup.sh` sau khi cập nhật code (xem "Cập nhật" bên dưới: image tải từ CI): nếu kiosk đang chạy (không có `--mini-screen`), script khởi động lại `vega-kiosk.service` để màn hình nạp bản dashboard mới.
 
 `setup.sh` chạy lại được nhiều lần (idempotent): chỉ làm bước còn thiếu, giữ nguyên `.env` đã có.
 
@@ -50,7 +50,7 @@ Các bước và nơi chỉnh:
 Biến môi trường tùy chọn của script: `KIOSK_URL`, `KIOSK_USER` (mặc định `vega-kiosk`, một user hệ thống riêng
 không có sudo, không thuộc nhóm docker, script tự tạo). Đừng đặt nó là tài khoản quản trị: trên Raspberry Pi OS user đầu tiên có
 sudo không cần mật khẩu, nên trình duyệt kiosk (tải YouTube, bản đồ) chạy bằng user đó chỉ cách quyền root một bước.
-`--no-kiosk` bỏ qua phần kiosk. `--mini-screen` thay màn HDMI bằng màn SPI 2.8" và nút xoay của hộp homeserver
+`--no-kiosk` bỏ qua phần kiosk. `--build` build image trên Pi thay vì tải từ CI. `--mini-screen` thay màn HDMI bằng màn SPI 2.8" và nút xoay của hộp homeserver
 (trang `/mini`, nối dây và sửa lỗi: `docs/mini-screen.md`).
 
 ## MQTT: người dùng và quyền
@@ -110,9 +110,38 @@ không đọc được.
   trang quản trị ghi "chỉ trên Pi".
 - Thử giải mã một lần ngay sau khi cài, trên PC: `age -d -i vega-backup-key.txt vega-….tar.gz.age | tar -tzf -`.
 
+## Cập nhật: image từ CI, không build trên Pi
+
+```bash
+cd ~/vega && git pull && sudo ./infra/pi/setup.sh    # khoảng 2–5 phút: tải image của đúng commit này
+```
+
+CI (`.github/workflows/ci.yml`, job `images`) build 4 image `vega-brain`, `vega-ui`, `vega-voice`, `vega-vision` cho arm64
+trên máy arm64 của GitHub và đẩy lên `ghcr.io/banhkhuc04/vega-<tên>:<commit đầy đủ>` sau mỗi lần push vào `main` (PR chỉ
+build, không đẩy). `setup.sh` tải image của commit đang checkout, gắn tag `vega-<tên>:local` rồi `up -d --no-build`. Pi không
+còn build 10–20 phút và ghi hàng GB lên thẻ mỗi lần deploy.
+
+- **CI chưa xong:** commit đã nằm trong `origin/main` mà image chưa có thì script chờ, thử lại mỗi 30 s, tối đa 15 phút
+  (`VEGA_PULL_WAIT=<giây>` để đổi), rồi build tại chỗ. Một job CI thường xong trong 5–10 phút.
+- **Build tại chỗ (như trước)** khi: `--build`, không có mạng hay GHCR từ chối, commit không thuộc `main` (một nhánh, CI
+  không đẩy), hoặc checkout có sửa đổi chưa commit ngoài `infra/` và `docs/` (image của CI không có chúng). Chỉ image không tải
+  được mới build, mấy cái kia vẫn tải.
+
+```bash
+sudo ./infra/pi/setup.sh --build     # bỏ qua GHCR, build cả 4 image trên Pi (mất mạng, hay đang thử code sửa trên Pi)
+```
+
+- Image công khai (repo công khai): chỉ chứa những gì đã commit. `.dockerignore` bỏ `infra/` và mọi `.env`, `brain.env`,
+  `google-token.json`, `*.db`, `secrets.h`; bí mật đến từ `infra/pi/.env` và `brain.env` lúc chạy. Model (giọng Piper,
+  YOLOX, DINOv2) được tải lúc build trên CI và giữ trong cache lớp (`type=gha`), không tải lại mỗi lần.
+- Fork của repo: `sudo VEGA_REGISTRY=ghcr.io/<owner> ./infra/pi/setup.sh`.
+- Lần đầu trên GitHub (chủ repo làm một lần): sau lần push vào `main` đầu tiên, vào **Profile › Packages**, mở từng gói
+  `vega-brain`, `vega-ui`, `vega-voice`, `vega-vision` › **Package settings** › **Change visibility** › **Public** (Pi tải
+  không cần đăng nhập). Gói chưa public thì Pi nhận "denied" và tự build tại chỗ.
+
 ## Lùi về bản trước (rollback)
 
-Mỗi lần `setup.sh` build bản mới, nó gắn tag các image đang chạy thành `:prev` (`vega-brain:local` → `vega-brain:prev`, chỉ image
+Mỗi lần `setup.sh` deploy bản mới (tải hay build), nó gắn tag các image đang chạy thành `:prev` (`vega-brain:local` → `vega-brain:prev`, chỉ image
 VEGAS tự build) và ghi commit của chúng vào `VEGA_COMMIT_PREV` trong `.env`. Chạy lại `setup.sh` trên cùng commit thì giữ nguyên
 `:prev` cũ. Bản mới lỗi thì:
 
@@ -135,7 +164,7 @@ Thẻ nhớ hỏng, mua Pi mới, hay chỉ muốn chắc backup dùng được.
 | 1 | Ghi Pi OS Lite 64-bit bằng Raspberry Pi Imager (cùng tên máy và user như cũ, bật SSH bằng khoá, đặt Wi-Fi nếu cần) | ~10 phút |
 | 2 | Cài Tailscale và đăng nhập (`sudo tailscale up --hostname=vega`), xem "Tên trong tailnet" bên dưới | ~3 phút |
 | 3 | `git clone` repo, chép file backup mới nhất (từ Google Drive hoặc ổ khác) và `vega-backup-key.txt` sang Pi | ~5 phút |
-| 4 | `sudo ./infra/pi/setup.sh --restore vega-….tar.gz.age` (thêm `--kiosk` nếu Pi có màn hình; hỏi đường dẫn file khoá, hoặc đặt sẵn `AGE_KEY=…`) | ~25 phút (build) |
+| 4 | `sudo ./infra/pi/setup.sh --restore vega-….tar.gz.age` (thêm `--kiosk` nếu Pi có màn hình; hỏi đường dẫn file khoá, hoặc đặt sẵn `AGE_KEY=…`) | ~10 phút (tải image từ CI; ~25 phút nếu phải build) |
 | 5 | Kiểm tra: `/status`, trang quản trị › Nhắc còn lời nhắc cũ, hỏi "lịch hôm nay" (Google không cần đăng nhập lại), trang quản trị › Hôm nay › Backup ghi "có cả bản ngoài Pi" sau lần backup kế tiếp | ~5 phút |
 
 `--restore` đặt lại `.env`, `brain.env`, `mosquitto/passwd` và cấu hình rclone (bản cũ giữ lại thành `*.before-restore`), nạp
