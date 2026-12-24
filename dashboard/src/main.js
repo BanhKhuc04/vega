@@ -23,6 +23,10 @@ let quality = Q.quality;
 const GL = quality !== 'css';
 document.getElementById('app').dataset.quality = quality;
 const $ = (s) => document.querySelector(s);
+// CI PROBE ONLY: ?dbg=oldcss,en,subascii,statusascii undo one part of PR 262 each
+const DBG = new Set((new URLSearchParams(location.search).get('dbg') || '').split(','));
+if (DBG.has('en')) document.documentElement.lang = 'en';
+if (DBG.has('oldcss')) { const st = document.createElement('style'); st.textContent = `.sub{display:flex;align-items:center;gap:8px;font-size:9px;letter-spacing:.34em;margin-right:-.34em;color:var(--hi);text-transform:uppercase;white-space:nowrap}.status{display:flex;align-items:center;gap:8px;color:var(--sys-hi)}.ro .k,.k{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}.caption{position:absolute;left:0;right:0;bottom:96px;margin:0;text-align:center;font-size:11px;letter-spacing:.26em;text-transform:uppercase;color:var(--hi)}.hint{margin:0;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}.chip{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid var(--a35);background:rgba(4,8,18,.7);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}.pill{min-height:38px;padding:0 18px;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:#03050B;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}.chat .msg b{flex:none;width:38px;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}.co text{font:500 11px 'JetBrains Mono',monospace;letter-spacing:.14em;fill:#EAF4FF}.conn{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;border:1px solid var(--sys35);background:rgba(3,6,14,.6);font-size:10px;letter-spacing:.16em;color:var(--sys-hi)}.qbtn{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--a20);background:rgba(3,6,14,.6);color:var(--dim);font-size:10px;letter-spacing:.14em}.sample-tag{position:absolute;left:0;right:0;bottom:78px;margin:0;text-align:center;font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim)}@media (max-width:600px){.conn{letter-spacing:.06em;font-size:9px;padding:3px 8px}.qbtn{letter-spacing:.06em;padding:0 8px}}`; document.head.appendChild(st); }
 const $$ = (s) => [...document.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -695,7 +699,7 @@ function setLevel(l) { if (!LEVELS[l] || FIXED[mode]) return; level = l; applyCo
 let statusOverride = null;
 // the scrambled line is aria-hidden; screen readers get the final text once, in a polite live region (never the glyph
 // noise: a live region rewritten every frame also swamps the browser's accessibility work)
-function setStatus(t) { scramble($('#status'), t, .5); $('#statusSr').textContent = t; }
+function setStatus(t) { if (DBG.has('statusascii')) t = (MODES[mode]?.label || 'Idle').toUpperCase(); scramble($('#status'), t, .5); $('#statusSr').textContent = t; }
 function setMode(m, force) {
   if (!MODES[m] || (m === mode && !force)) return;
   mode = m;
@@ -707,7 +711,7 @@ function setMode(m, force) {
   setStatus(statusOverride || cfg.status);
   const look = lookOf(m);
   if (cssOrbLive) cssOrbLive.setSpeed(look.ring);
-  scramble(sub, cfg.sub, .6);
+  scramble(sub, DBG.has('subascii') ? cfg.label.toUpperCase() : cfg.sub, .6);
   gsap.to(S, { ...look, duration: 1.1, ease: 'power3.out', overwrite: 'auto' });
   placeOrb();
   clearTimers();

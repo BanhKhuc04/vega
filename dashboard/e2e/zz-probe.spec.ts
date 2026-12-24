@@ -1,12 +1,13 @@
 import { test } from '@playwright/test';
 // CI PROBE ONLY (throwaway branch): the smoke @1440 walk, logging what each scene gets, for three loop variants.
-const SCENES = ['idle', 'listen', 'think', 'research', 'locate', 'vision', 'briefing', 'focus', 'alert', 'success', 'sleep', 'media'];
+const SCENES = ['idle', 'listen', 'think', 'research', 'locate', 'vision', 'briefing', 'focus'];
 test.use({ reducedMotion: 'reduce' });
-for (const [i, variant] of ['stop', 'keep20', 'keep60', 'stop', 'keep20', 'keep60', 'stop', 'keep20', 'keep60'].entries()) {
-  test(`walk 1440 lite loop=${variant} #${i}`, async ({ page }) => {
+const V = ['none', 'oldcss', 'en', 'subascii', 'statusascii', 'oldcss,en,subascii,statusascii'];
+for (const [i, variant] of [...V, ...V].entries()) {
+  test(`walk 1440 lite dbg=${variant} #${i}`, async ({ page }) => {
     test.setTimeout(240_000);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/?quality=lite&loopdbg=${variant}`);
+    await page.goto(`/?quality=lite&dbg=${variant}`);
     await page.waitForTimeout(3000);
     const line: string[] = [];
     for (const s of SCENES) {
@@ -26,6 +27,6 @@ for (const [i, variant] of ['stop', 'keep20', 'keep60', 'stop', 'keep20', 'keep6
       }));
       line.push(`${s}:${r}`);
     }
-    console.log(`PROBE loop=${variant} ${line.join(' ')}`);
+    console.log(`PROBE dbg=${variant} ${line.join(' ')}`);
   });
 }
