@@ -33,7 +33,12 @@ case "$services" in
   *'"name":"vega-brain","state":"running","health":"unhealthy"'*)
     mkdir -p "$HEAL_DIR"
     [ -f "$sick_since" ] || echo "$now" >"$sick_since"
-    if [ $((now - $(cat "$sick_since"))) -ge "$HEAL_AFTER_S" ]; then
+    # a deploy (setup.sh holds its lock) makes the brain slow on purpose and restarts it itself: not counted as stuck
+    lock="${VEGA_DEPLOY_LOCK:-/run/vega-setup.lock}"
+    if [ -e "$lock" ] && ! flock -n "$lock" true 2>/dev/null; then
+      echo "vega-health: vega-brain unhealthy during a deploy: not restarted" >&2
+      echo "$now" >"$sick_since" # the 3 minutes start again once the deploy is over
+    elif [ $((now - $(cat "$sick_since"))) -ge "$HEAL_AFTER_S" ]; then
       rm -f "$sick_since" # the next 3 minutes count from this restart
       order="{\"v\":1,\"ts\":\"$(date -u -d "@$now" +%Y-%m-%dT%H:%M:%SZ)\",\"id\":\"vega-health-$now\",\"action\":\"restart\",\"service\":\"vega-brain\"}"
       bash "${OPS_SH:-$HERE/ops.sh}" --handle "$order" || echo "vega-health: ops.sh could not restart vega-brain" >&2

@@ -141,6 +141,9 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 | [ ] | `sudo ./infra/pi/setup.sh`, rồi `sudo reboot`; sau đó `docker info \| grep -i memory` và `docker stats --no-stream` | Không còn "No memory limit support"; cột MEM LIMIT hiện 768MiB cho vega-voice, 256MiB cho vega-brain; voice và brain không bị OOM-kill (`docker inspect -f '{{.State.OOMKilled}}'`) sau một ngày | Gia cố P2 #14 |
 | [ ] | `sudo tune2fs -l $(findmnt -no SOURCE /) \| grep 'Errors behavior'` | `Remount read-only` | Gia cố P2 #15 |
 | [ ] | Deploy hai commit liên tiếp, rồi `sudo ./infra/pi/setup.sh --rollback` | Trong khoảng 1 phút mọi container chạy lại; trang quản trị › Hệ thống hiện commit cũ (`VEGA_COMMIT_PREV`) | Gia cố P1 #9 |
+| [ ] | Từ lần deploy thứ hai sau PR này (lần đầu tạo lại mọi container một lần vì thiết lập log mới): deploy một commit chỉ sửa `docs/`, rồi `cat /etc/docker/daemon.json /proc/sys/vm/dirty_bytes` | Cả bốn image "unchanged … keeps running" (brain vẫn được tạo lại vì `VEGA_COMMIT` đổi), voice/vision/ui không khởi động lại (`docker ps` Up lâu); `max-concurrent-downloads: 1`, `16777216` | Thẻ SD chậm |
+| [ ] | Trong lúc một `setup.sh` đang chạy, chạy `sudo ./infra/pi/setup.sh` ở cửa sổ ssh thứ hai | Lần thứ hai dừng ngay: "another setup.sh is running (pid …)"; lần đầu chạy tiếp bình thường | Thẻ SD chậm |
+| [ ] | Deploy một commit đổi image brain, trong lúc đó hỏi VEGAS bằng giọng nói | Trả lời trong vài giây (trước đây 41–98 s); `journalctl -k` không có "blocked for more than 120 seconds" | Thẻ SD chậm |
 | [ ] | (Sau khi đổi healthcheck sang `/health`) `sudo docker exec vega-vega-brain-1 kill -STOP 1`: brain đơ nhưng vẫn "running" (`docker pause` thì không restart được) | Brain chuyển unhealthy (khoảng 3 phút); 3 phút sau `journalctl -u vega-health` có `vega-ops: restarting vega-brain (vega-health-…)` và brain chạy lại | Gia cố P1 #12 |
 
 ## 8. Lộ trình 0026 trên máy thật (M18–M22)

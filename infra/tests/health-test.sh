@@ -69,7 +69,7 @@ cat >"$W/bin/ops-fake" <<'EOF'
 echo "$*" >>"$FAKE/ops"
 EOF
 chmod +x "$W/bin/ops-fake"
-heal() { FAKE="$W" PATH="$W/bin:$PATH" ENV_FILE="$W/env" HEAL_DIR="$W/heal" OPS_SH="$W/bin/ops-fake" NOW="$1" bash "$ROOT/infra/pi/health.sh" 2>/dev/null; }
+heal() { FAKE="$W" PATH="$W/bin:$PATH" ENV_FILE="$W/env" HEAL_DIR="$W/heal" OPS_SH="$W/bin/ops-fake" VEGA_DEPLOY_LOCK="$W/deploy.lock" NOW="$1" bash "$ROOT/infra/pi/health.sh" 2>/dev/null; }
 T=$(date -u -d 2026-12-24T09:00:00Z +%s)
 echo unhealthy >"$W/brain"
 heal "$T"
@@ -88,6 +88,23 @@ heal $((T + 480))
 [ "$(wc -l <"$W/ops")" = 1 ] || { echo "a healthy minute did not reset the count"; exit 1; }
 heal $((T + 540))
 [ "$(wc -l <"$W/ops")" = 2 ] || { echo "no second restart after 3 more unhealthy minutes"; exit 1; }
+
+# a deploy holds setup.sh's lock: the brain it slows down is not restarted, and the 3 minutes count from the deploy's end
+if command -v flock >/dev/null; then
+  : >"$W/ops"
+  flock -o "$W/deploy.lock" sleep 30 & # -o: the lock stays with flock, so killing it frees the lock
+  holder=$!
+  sleep 0.5
+  heal $((T + 600))
+  heal $((T + 900))
+  [ ! -s "$W/ops" ] || { echo "restarted the brain during a deploy:"; cat "$W/ops"; exit 1; }
+  kill "$holder"
+  wait "$holder" 2>/dev/null || true
+  heal $((T + 1000))
+  [ ! -s "$W/ops" ] || { echo "restarted at once after the deploy, without 3 unhealthy minutes"; exit 1; }
+  heal $((T + 1080))
+  [ "$(wc -l <"$W/ops")" = 1 ] || { echo "no restart 3 minutes after the deploy ended"; exit 1; }
+fi
 
 # dead man's switch: one bare GET a minute while the brain runs and the report went out; the address never on a command line
 # or in a log
