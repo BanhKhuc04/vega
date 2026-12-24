@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { parseScene } from '@vega/contract';
 import { HealthWatch, ago } from '../src/health';
+import type { HealthDeps } from '../src/health';
 
 const MIN = 60_000;
 const T0 = Date.parse('2026-11-21T10:00:00Z');
 
-function watch(opts: { disk?: number | null; backupMaxH?: number; phoneError?: () => string | null; dbCorrupt?: () => string | null; dbDamaged?: () => string | null; t0?: number; publish?: (p: { key: string; title: string }[]) => void } = {}) {
+function watch(opts: { disk?: number | null; backupMaxH?: number; phoneError?: () => string | null; dbCorrupt?: () => string | null; dbDamaged?: () => string | null; dbUnsaved?: HealthDeps['dbUnsaved']; t0?: number; publish?: (p: { key: string; title: string }[]) => void } = {}) {
   let now = opts.t0 ?? T0;
   const alerts: { title: string; label: string }[] = [];
   const logs: string[] = [];
@@ -22,6 +23,7 @@ function watch(opts: { disk?: number | null; backupMaxH?: number; phoneError?: (
     ...(opts.phoneError && { phoneError: opts.phoneError }),
     ...(opts.dbCorrupt && { dbCorrupt: opts.dbCorrupt }),
     ...(opts.dbDamaged && { dbDamaged: opts.dbDamaged }),
+    ...(opts.dbUnsaved && { dbUnsaved: opts.dbUnsaved }),
     ...(opts.publish && { publish: opts.publish }),
     now: () => now,
   });
@@ -53,6 +55,23 @@ describe('HealthWatch', () => {
     expect(h.alerts.map((a) => a.title)).toEqual(['brain.db is corrupt']);
     expect(h.w.problems()[0]!.detail).toContain('database disk image is malformed');
     expect(h.w.problems()[0]!.detail).toContain('run setup.sh --restore');
+  });
+
+  it('brain.db takes no write for more than 5 minutes: one Alert with the reason; a shorter stall says nothing', () => {
+    let unsaved: ReturnType<NonNullable<HealthDeps['dbUnsaved']>> = { ms: 5 * MIN, writes: 9, error: null };
+    const h = watch({ dbUnsaved: () => unsaved });
+    h.w.onHealth(h.services());
+    h.w.onBackup(h.backup());
+    h.w.check();
+    expect(h.alerts).toEqual([]);
+    unsaved = { ms: 7 * MIN, writes: 12, error: 'attempt to write a readonly database' };
+    h.w.check();
+    h.w.check();
+    expect(h.alerts.map((a) => a.title)).toEqual(['brain.db is not being saved']);
+    expect(h.w.problems()[0]!.detail).toMatch(/for 7 min \(attempt to write a readonly database\): 12 are only in memory and a restart loses them/);
+    unsaved = null;
+    h.w.check();
+    expect(h.logs.at(-1)).toBe('[health] cleared: brain.db is not being saved');
   });
 
   it('a flapping healthcheck (finding 51): one urgent Alert, again only after 15 minutes clear; a new problem at once', () => {

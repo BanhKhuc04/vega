@@ -33,6 +33,7 @@ import opener
 import overlay
 import power
 import query
+import stt_server
 from agent import FRAME, RATE, Agent, Config, Robot, SttError, get_tts, lang_of, load_env_file
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -472,6 +473,9 @@ def main():
     ap.add_argument("--wav", help="16 kHz mono WAV instead of the microphone; stops after one answer")
     args = ap.parse_args()
     load_env_file(os.path.join(HERE, ".env"), os.environ)
+    # the speech and voice models are on disk (install-windows.ps1): load them from there, never ask huggingface.co, so
+    # nothing leaves this PC at start. HF_HUB_OFFLINE=0 in .env lets a first download through.
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
     cfg = Config.from_env()
     wake, wake_reset = wake_model(cfg.wake_model)
     from openwakeword.vad import VAD
@@ -487,6 +491,8 @@ def main():
     engines = [(name, stt) for name, stt in (("whisper", ear.whisper_stt(log)), ("zipformer", local)) if stt]
     if not engines:
         log("[agent] no speech to text on this PC: VEGAS cannot hear commands, and never sends the voice to the cloud (README)")
+    if not args.wav:
+        stt_server.start(os.environ, engines, log)  # the dashboard's mic and Telegram voice notes, through the brain
     who = ear.require_voice(who, os.environ.get("VOICE_REQUIRED") == "1", log)
     bus = Bus(cfg)
     try:

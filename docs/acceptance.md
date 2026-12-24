@@ -267,6 +267,10 @@ trên PC có `qwen3.5:4b`.
 | [ ] | Nói "thứ 3 tiết 1-3 Giải tích phòng D9", dán một TKB nhiều dòng qua Telegram, hỏi "mai học gì", "giờ này học gì" (0047 D5, D6) | Mỗi lớp đúng thứ, giờ, phòng; dòng tiêu đề được đếm là bỏ qua | 0047 D5 |
 | [ ] | Nhắn Telegram "ăn trưa 35k", "đổ xăng 50 nghìn", hỏi "tuần này tiêu bao nhiêu", "tháng này ăn uống hết bao nhiêu" (0047 D7) | Ghi đúng số và loại; tổng đúng; trang quản trị › Học & chi tiêu hiện khoản và tổng tháng | 0047 D7, D9 |
 | [ ] | Có lớp hôm nay và một hạn trong 3 ngày, đợi bản tin sáng (0047 D8) | Câu đọc có "Hôm nay có N lớp: …" và "Hạn: …" | 0047 D8 |
+| [ ] | Nói (không gõ) "thứ ba tiết một đến ba giải tích phòng D9", rồi "mai mấy giờ vào học" vào hôm trước một ngày có lớp (số đọc bằng chữ, lộ trình 2.1) | Lưu lớp thứ ba 07:00–09:30, tiết 1-3, phòng D9; câu sau trả lời giờ bắt đầu lớp đầu tiên ngày mai, không chip LLM | 0047 D5, D6 |
+| [ ] | Nói "thứ sáu tới tôi phải nộp bài tập lớn", rồi "tuần này có hạn gì" hoặc "hạn sắp tới" (lộ trình 2.1) | Hạn tên "bài tập lớn", đúng ngày thứ sáu gần nhất; tên không có "tới tôi phải nộp" | 0047 D4 |
+| [ ] | Nói "đổ xăng năm chục", "mua sách hết hai trăm nghìn", rồi "hôm nay tiêu bao nhiêu" (lộ trình 2.1) | Ghi 50.000đ loại đi lại và 200.000đ loại học tập; tổng đúng, không chip LLM. "Xoá khoản vừa rồi" xoá được khoản thử | 0047 D7 |
+| [ ] | Nhập thời khoá biểu thật và các hạn thật, dùng 7 ngày; đếm số ngày có lệnh của chủ ở trang Lệnh, bỏ các câu chạy thử (lộ trình, thước đo chung) | Ít nhất 5 trên 7 ngày có lệnh thật; không lớp hay hạn nào bị nhắc sai giờ hoặc bị bỏ sót | 0047 |
 
 ## 9g. App trên PC, giai đoạn 1 (brief 0048)
 

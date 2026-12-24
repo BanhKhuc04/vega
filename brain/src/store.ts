@@ -2,6 +2,8 @@ import { copyFileSync, existsSync, readdirSync, renameSync, rmSync } from 'node:
 import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { localDay } from '@vega/contract';
+import { MemoryFirst } from './disk';
+import type { Sql, Unsaved } from './disk';
 
 /** M27: object sightings are kept this long. */
 export const SEEN_MS = 7 * 86_400_000;
@@ -174,18 +176,18 @@ function quickCheck(db: DatabaseSync): string | null {
 
 /** Command log and LLM cost ledger in SQLite (`node:sqlite`, built into Node: no extra dependency). */
 export class Store {
-  private readonly db: DatabaseSync;
+  private readonly db: Sql;
   /** Where a corrupt database found at start was moved (finding 53); null when it opened fine. */
   readonly corruptMovedTo: string | null = null;
   /**
    * What `PRAGMA quick_check` found at start when it is not "ok" (finding 109): a broken page past the header opens fine and
    * fails later, so it is not moved aside (most of it still reads, the backups are older); health says to restore. null = ok.
    */
-  readonly damaged: string | null = null;
-  constructor(path: string, now: () => number = Date.now) {
-    this.db = new DatabaseSync(path);
+  damaged: string | null = null;
+  constructor(path: string, now: () => number = Date.now, log: (msg: string) => void = () => {}) {
+    let file = new DatabaseSync(path);
     try {
-      this.init();
+      this.init(file);
     } catch (e) {
       // a power cut that broke brain.db must not crash-loop the brain (which sends every alert): keep the file for a
       // restore or a look, start empty, and let the health check say so
@@ -194,18 +196,39 @@ export class Store {
       const to = `${path}.corrupt-${new Date(now()).toISOString().replace(/[-:]/g, '').slice(0, 15)}`;
       // closing deletes the WAL and its index: copied first, so the kept copy is whole
       for (const x of ['-wal', '-shm']) if (existsSync(path + x)) copyFileSync(path + x, to + x);
-      this.db.close();
+      file.close();
       renameSync(path, to);
       for (const x of ['-wal', '-shm']) rmSync(path + x, { force: true });
       this.corruptMovedTo = to;
-      this.db = new DatabaseSync(path);
-      this.init();
+      file = new DatabaseSync(path);
+      this.init(file);
     }
-    if (path !== ':memory:') this.damaged = quickCheck(this.db);
+    if (path !== ':memory:') this.damaged = quickCheck(file);
+    // a damaged file cannot be copied whole: the brain works on it directly, as before, until the restore
+    if (path === ':memory:' || this.damaged) this.db = file;
+    else {
+      file.close();
+      this.db = new MemoryFirst(path, log, (code, message) => {
+        if (code === SQLITE_CORRUPT || code === SQLITE_NOTADB) this.damaged = message; // health asks for a restore
+      });
+    }
   }
 
-  private init(): void {
-    this.db.exec(`
+  /** Writes not on disk yet (the SD card is slow or full); 0 when all is saved. */
+  get waiting(): number {
+    return this.db instanceof MemoryFirst ? this.db.waiting : 0;
+  }
+  /** The writes not on disk yet and for how long, null when all is saved. */
+  get unsaved(): Unsaved | null {
+    return this.db instanceof MemoryFirst ? this.db.unsaved : null;
+  }
+  /** Blocks until every write so far is on disk. */
+  flush(): void {
+    if (this.db instanceof MemoryFirst) this.db.flush();
+  }
+
+  private init(db: DatabaseSync): void {
+    db.exec(`
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS commands (
         id TEXT NOT NULL, ts INTEGER NOT NULL, day TEXT NOT NULL, text TEXT NOT NULL, origin TEXT NOT NULL,
@@ -275,14 +298,14 @@ export class Store {
       CREATE INDEX IF NOT EXISTS spends_ts ON spends (ts);
     `);
     // brief 0045 A1: items VEGAS learned by itself
-    if (!(this.db.prepare('PRAGMA table_info(memory)').all() as { name: string }[]).some((c) => c.name === 'auto')) this.db.exec('ALTER TABLE memory ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
+    if (!(db.prepare('PRAGMA table_info(memory)').all() as { name: string }[]).some((c) => c.name === 'auto')) db.exec('ALTER TABLE memory ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
     // daily alarms: a database from before them gets the column here
-    if (!(this.db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) this.db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
+    if (!(db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
     // processing time (brief 0035 T4): older rows keep null
-    if (!(this.db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'ms')) this.db.exec('ALTER TABLE commands ADD COLUMN ms INTEGER');
-    if (!(this.db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'speaker')) this.db.exec('ALTER TABLE commands ADD COLUMN speaker TEXT');
+    if (!(db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'ms')) db.exec('ALTER TABLE commands ADD COLUMN ms INTEGER');
+    if (!(db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'speaker')) db.exec('ALTER TABLE commands ADD COLUMN speaker TEXT');
     // the words of a search are not kept (only the count is needed): older databases kept them, private ones included
-    this.db.exec("UPDATE searches SET query = '' WHERE query <> ''");
+    db.exec("UPDATE searches SET query = '' WHERE query <> ''");
   }
 
   logCommand(r: CommandRow): void {

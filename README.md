@@ -470,6 +470,7 @@ npm run compare                                # ảnh cạnh nhau với templat
 
 ## Tài liệu
 
+- `docs/design.md`: hướng thiết kế của app PC và quả cầu (màu, chữ, chuyển động, bản vẽ)
 - `docs/contract.md`: topic, payload, giao thức cảnh (revision 10)
 - `docs/security.md`: bảo mật lệnh (ai được ra lệnh, xác nhận, giới hạn tần suất, prompt injection)
 - `docs/pi-setup.md`: cài Pi
