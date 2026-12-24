@@ -13,6 +13,38 @@ Chương trình Python nhỏ, luôn nghe mic của PC nhưng **chỉ trên máy*
 `Ctrl+Alt+M` đóng mic thật sự (màn hình hiện **MIC OFF**), bấm lần nữa để mở. Rút mic thì màn hình hiện **NO MIC**, agent thử mở
 lại mỗi 5 giây.
 
+**Quả cầu VEGAS trên PC:** khi agent chạy, một quả cầu (vòng sóng khoảng 126 px) nổi đè lên mọi ứng dụng, mặc định ở góc phải dưới: vòng
+plasma lượn sóng như quả cầu của bảng điều khiển (cùng mặt cầu, cùng hàm nhiễu, có quầng sáng; sóng to và chậm hơn cho vừa cỡ nhỏ), chữ VEGΛS của logo ở giữa, vài tia sáng. Kéo nó đi đâu thì lần sau nó vẫn ở đó. Quả cầu không
+lấy focus, không hiện trên taskbar hay Alt+Tab; bấm ra ngoài vòng (kể cả quầng sáng) là bấm vào ứng dụng bên dưới. Mỗi trạng thái
+một màu và một dòng chữ nhỏ bên dưới:
+
+| Trông thế nào | Nghĩa là |
+|---|---|
+| Xanh dương mờ, sóng êm, không chữ | Nghỉ: chờ "Hey VEGAS" |
+| Xanh lá, sóng theo giọng, "Đang nghe…" | Đang ghi câu của bạn |
+| Tím, "Đang nghĩ…" rồi "Đang trả lời" | VEGAS đang hỏi bộ não, rồi đang đọc câu trả lời |
+| Xanh dương sáng, vòng ngoài chạy dần hết, "Sẵn sàng" | Nói tiếp không cần gọi lại, trong `FOLLOW_UP_S` giây (vòng là thời gian còn lại) |
+
+- **Chạm** khi VEGAS đang trò chuyện (nghe, nghĩ, trả lời, sẵn sàng): dừng ngay, im giọng, về nghỉ. Nói "thôi", "thôi dừng lại",
+  "dừng", "đủ rồi" cũng vậy (chỉ khi cả câu chỉ có thế: "tắt đèn thôi" vẫn là lệnh). Lỡ nói lại "Hey VEGAS" khi đang sẵn sàng thì VEGAS
+  chỉ nghe tiếp, không hỏi bộ não câu đó.
+- **Chạm** khi đang nghỉ: mở một dòng nhỏ cạnh nó để gõ câu hỏi, Enter để hỏi. Esc, chạm lần nữa hoặc bấm ra chỗ khác để đóng. Câu
+  trả lời hiện cạnh quả cầu vài giây rồi mờ đi, và VEGAS đọc nó như khi hỏi bằng giọng. Không có lịch sử chat.
+- **Nói "Hey VEGAS" khi VEGAS đang đọc**: nó im và nghe bạn (`BARGE_IN`). Chỉ câu gọi, không phải giọng bất kỳ: loa của PC lọt vào mic,
+  và không có bộ khử tiếng vọng thì VEGAS sẽ tưởng giọng của chính nó là bạn.
+- **Chuột phải** (trên quả cầu hoặc icon ở khay): Mở VEGAS (màn đầy đủ), Cài đặt (trang quản trị), Dừng, Micro (như `Ctrl+Alt+M`),
+  Thoát.
+
+Mọi thứ đều là của Pi: câu gõ đi đường của giọng nói (MQTT lên bộ não), cửa sổ là trang Pi phục vụ, nên cài đặt đổi ở đây là đổi trên
+Pi. Địa chỉ lấy từ `MQTT_URL` (`wss://<pi>/mqtt` → `https://<pi>/`); với `mqtt://` (chạy cục bộ) thì không có quả cầu. Cửa sổ dùng
+WebView2 có sẵn trong Windows 11; cookie và vị trí quả cầu nằm trong `pc-agent\.webview`. Icon ở khay thường bị Windows 11 giấu sau mũi
+tên ^, kéo nó ra ngoài nếu muốn luôn thấy. Icon là logo VEGAS (`packages/brand`): bản xanh đậm khi
+thanh taskbar sáng, đọc theme lúc agent khởi động.
+
+**Viền sáng:** khi bạn nói với VEGAS (sau "Hey Vegas") và khi VEGAS đọc câu trả lời, một viền xanh lượn sóng sáng lên quanh màn hình đang
+dùng, phồng theo giọng nói, rồi mờ dần khi xong. Viền không nhận chuột, không lấy focus. Xem thử: `pc-agent\.venv\Scripts\python
+pc-agent\glow.py` (8 giây).
+
 **Khoá, ngủ, tắt PC (M14, brief 0020):** "khoá máy tính", "tắt máy tính"… hiện thẻ Confirm trên màn; bấm Confirm (hoặc nói "có") thì bộ
 não gửi lệnh lên `vega/system/pc_power` và agent chạy nó (`power.py`). Agent bỏ lệnh retained, lệnh cũ hơn 30 giây, và chỉ chạy trên
 Windows. Tắt máy chờ 60 giây: gõ `shutdown /a` để huỷ. Cần khởi động lại agent sau khi cập nhật, và ACL mới trên Pi (`topic read
@@ -119,6 +151,8 @@ Lần chạy đầu tải model của openWakeWord (vài MB, từ GitHub của d
 | `WAKE_MODEL` | `hey_jarvis` | File của bạn (`.env.example`: `models/hey_vegas.onnx`) hoặc tên model có sẵn (`hey_jarvis`, `alexa`, `hey_mycroft`, `hey_rhasspy`) |
 | `WAKE_THRESHOLD` | `0.5` | 0–1. Cao hơn: ít thức nhầm hơn nhưng phải nói rõ hơn |
 | `FOLLOW_UP_S` | `6` | Số giây nói tiếp không cần gọi lại (đặt 30 để trò chuyện liên tục). Nói "tạm biệt", "bye" thì phải gọi lại |
+| `BARGE_IN` | `1` | Nói "Hey VEGAS" lúc VEGAS đang đọc thì nó im và nghe. `0` để tắt. Log ghi điểm cao nhất của câu gọi trong lúc đọc |
+| `BARGE_THRESHOLD` | `0` | Ngưỡng riêng cho lúc VEGAS đang đọc, nếu cao hơn `WAKE_THRESHOLD` (`0`: dùng `WAKE_THRESHOLD`) |
 | `HOTKEY` | `ctrl+alt+m` | Phím đóng/mở mic. Để trống để tắt |
 | `MQTT_URL` | `mqtt://127.0.0.1:1883` | Broker. Với Pi qua Tailscale: `wss://vega.<tailnet>.ts.net/mqtt` |
 | `MQTT_USER`, `MQTT_PASS` | trống | Với Pi: `agent` và `MQTT_AGENT_PASS` của Pi. User này chỉ gửi được lệnh và trạng thái mic |

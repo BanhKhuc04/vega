@@ -22,6 +22,13 @@ const STOP = new Set(
 );
 const words = (s: string) => new Set(fold(s).split(' ').filter((w) => w.length > 1 && !STOP.has(w)));
 const overlap = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
+/** Brief 0045 A3: the same sentence, or one sharing ≥ 70 % of its topic words with `b`: a duplicate, not a new fact. */
+export function similar(a: string, b: string): boolean {
+  if (fold(a) === fold(b)) return true;
+  const [x, y] = [words(a), words(b)];
+  const all = new Set([...x, ...y]).size;
+  return all > 0 && overlap(x, y) / all >= 0.7;
+}
 /** A time or day: with it, "remember …" asks for a reminder. */
 const WHEN = /\d{1,2}\s*(?:giờ|gio|h|am|pm|:\d{2})(?:\s|$|[.,])|(?:^|\s)(?:lúc|vào lúc|ngày mai|sáng mai|chiều mai|tối mai|tối nay|chiều nay|tomorrow|tonight|at noon|on (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))(?:\s|$|[.,])/iu;
 const QUESTION = /\?|(?:^|\s)(?:gì|mấy|nào|đâu|bao giờ|khi nào|ai|bao nhiêu|what|when|who|where|which|how)(?:\s|$)/iu;
@@ -106,16 +113,16 @@ export class Memory {
     return new Aliases(this.all());
   }
 
-  remember(text: string, lang: Lang, opts: { secret?: boolean; pinned?: boolean } = {}): { ok: boolean; text: string } {
+  remember(text: string, lang: Lang, opts: { secret?: boolean; pinned?: boolean; auto?: boolean } = {}): { ok: boolean; text: string; id?: number } {
     const level = levelOf(text, opts);
     if (level === 'refuse') {
       return { ok: false, text: L(lang, 'Em không nhớ mật khẩu, mã OTP, số thẻ, số tài khoản hay số giấy tờ. Hãy cất chúng trong trình quản lý mật khẩu.', 'I do not keep passwords, one-time codes, card, account or ID numbers. Keep them in a password manager.') };
     }
     const kind = kindOf(text);
     const now = this.now();
-    const row = this.store.addMemory({ kind, level, text, ...this.named(text), pinned: !!opts.pinned, created: now, expires: kind === 'event' && !opts.pinned ? now + EVENT_DAYS * DAY : null });
+    const row = this.store.addMemory({ kind, level, text, ...this.named(text), pinned: !!opts.pinned, created: now, expires: kind === 'event' && !opts.pinned ? now + EVENT_DAYS * DAY : null, ...(opts.auto && { auto: true }) });
     const how = level === 'private' ? L(lang, ' (riêng tư: không gửi cho AI)', ' (private: never sent to an AI)') : '';
-    return { ok: true, text: L(lang, `Đã nhớ #${row.id}: ${clip(text, 120)}${how}.`, `Remembered #${row.id}: ${clip(text, 120)}${how}.`) };
+    return { ok: true, id: row.id, text: L(lang, `Đã nhớ #${row.id}: ${clip(text, 120)}${how}.`, `Remembered #${row.id}: ${clip(text, 120)}${how}.`) };
   }
 
   /** The names `text` teaches and their aliases: a name already known keeps its alias, a new one gets the next free one. */
@@ -193,11 +200,20 @@ export class Memory {
     return hit && overlap(q, words(hit.text)) / q.size >= 0.5 ? hit : null;
   }
 
-  /** Normal items related to `text`, at most 5 and about 400 tokens (T6). Private items never. */
-  relevant(text: string): MemoryRow[] {
+  /** Brief 0045 A1: the owner keeps an item VEGAS learned by itself; from now on it is like one they asked for. */
+  keep(id: number): boolean {
+    const row = this.all().find((r) => r.id === id && r.auto);
+    return !!row && this.store.updateMemory(id, { auto: false });
+  }
+
+  /**
+   * Normal items related to `text`, at most 5 and about 400 tokens (T6). Private items never. `auto`: the items VEGAS learned
+   * by itself instead (brief 0045 A4), for the PC's AI only.
+   */
+  relevant(text: string, auto = false): MemoryRow[] {
     const q = words(text);
     const scored = this.all()
-      .filter((r) => r.level === 'normal')
+      .filter((r) => r.level === 'normal' && !!r.auto === auto)
       .map((r) => ({ r, n: overlap(q, words(r.text)) }))
       .filter((x) => x.n > 0)
       .sort((a, b) => b.n - a.n || b.r.id - a.r.id);

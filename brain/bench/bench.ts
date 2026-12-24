@@ -1,5 +1,5 @@
 /**
- * `npm run bench [-- --provider mock] [--cases file] [--verbose]`: runs the sample Vietnamese commands straight (M24: `--cases brain/bench/cases-m24.jsonl`; M25: `--multi --cases brain/bench/cases-m25.jsonl`, all turns)
+ * `npm run bench [-- --provider mock] [--cases file] [--verbose] [--full-tools]`: runs the sample Vietnamese commands straight (M24: `--cases brain/bench/cases-m24.jsonl`; M25: `--multi --cases brain/bench/cases-m25.jsonl`, all turns)
  * through each LLM provider (the local router is bypassed, that is the point) and prints accuracy, p50 latency
  * and USD per 100 commands. Without --provider it runs every provider that has an API key in the environment.
  * `npm run bench -- --local` instead runs the no-AI tiers (exact router, then the meaning tier of M11) on the same cases.
@@ -97,9 +97,10 @@ const median = (xs: number[]) => {
 };
 
 /** One provider over all cases: the tool-picking call decides correctness; the answer call is added to the cost. */
-export async function benchProvider(p: Provider, cases: Case[], opts: { timeoutMs?: number; multi?: boolean } = {}): Promise<Row> {
+export async function benchProvider(p: Provider, cases: Case[], opts: { timeoutMs?: number; multi?: boolean; fullTools?: boolean } = {}): Promise<Row> {
   const reg = simRegistry();
-  const tools = toolSpecs(reg);
+  // --full-tools: every tool a trusted turn with all features on sees, as the agent sends them (`agent.ts`)
+  const tools = toolSpecs(reg, opts.fullTools ? { physical: true, ciRepos: ['owner/repo'], personal: { google: true, weather: true }, search: true, music: true, camera: true, suggestMemory: true, scenes: ['movie', 'sleep'] } : {});
   const row: Row = { provider: p.name, model: p.model, correct: 0, total: cases.length, errors: 0, p50Ms: 0, usdPer100: 0, misses: [] };
   const latencies: number[] = [];
   let usd = 0;
@@ -249,7 +250,7 @@ async function main(argv: string[]): Promise<number> {
   const rows: Row[] = [];
   for (const n of names) {
     console.error(`running ${cases.length} commands on ${n}…`);
-    rows.push(await benchProvider(cfg.providers[n]!, cases, { timeoutMs: cfg.llmTimeoutMs, multi: argv.includes('--multi') }));
+    rows.push(await benchProvider(cfg.providers[n]!, cases, { timeoutMs: cfg.llmTimeoutMs, multi: argv.includes('--multi'), fullTools: argv.includes('--full-tools') }));
   }
   console.log(table(rows));
   if (argv.includes('--verbose')) for (const r of rows) for (const m of r.misses) console.log(`miss [${r.provider}] "${m.text}" -> ${JSON.stringify(m.got)}`);

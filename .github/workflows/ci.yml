@@ -26,6 +26,9 @@ jobs:
       - run: npm run lint
       - run: npm run check
       - run: npm test
+      # also inside npm test; its own step so a red run names the rule (security.md §10f)
+      - name: Privacy barrier (cloud-gate, the owner's data never reaches a cloud AI)
+        run: npx vitest run brain/tests/cloud-gate.test.ts brain/tests/local-ai.test.ts brain/tests/lessons.test.ts
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

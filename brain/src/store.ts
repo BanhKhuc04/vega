@@ -96,6 +96,18 @@ export interface MemoryRow {
   created: number;
   /** Events are forgotten after 30 days unless pinned; null = kept. */
   expires: number | null;
+  /** Brief 0045 A1: VEGAS learned it from conversation (only the PC's AI sees it) until the owner keeps it. */
+  auto?: boolean;
+}
+/** Brief 0045 B1: a command the owner corrected, and the calls of the correction: what should have happened. */
+export interface ExampleRow {
+  id: number;
+  ts: number;
+  said: string;
+  /** `said` folded: the key the router matches. */
+  key: string;
+  fix: string;
+  calls: { name: string; args: Record<string, unknown> }[];
 }
 
 export interface DeviceEventRow {
@@ -231,9 +243,13 @@ export class Store {
       CREATE TABLE IF NOT EXISTS admin_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, before TEXT, after TEXT);
       -- brief 0043: the day's PC journal, an app's friendly name and its minutes; never a window title. 7 days kept
       CREATE TABLE IF NOT EXISTS pc_journal (day TEXT NOT NULL, app TEXT NOT NULL, minutes INTEGER NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL, PRIMARY KEY (day, app));
+      -- brief 0045 B1: corrected commands; calls is JSON
+      CREATE TABLE IF NOT EXISTS examples (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, said TEXT NOT NULL, key TEXT NOT NULL, fix TEXT NOT NULL, calls TEXT NOT NULL);
       -- brief 0043 item 3: the day a full drive was last said, so a restart does not say it again that day
       CREATE TABLE IF NOT EXISTS pc_disk_told (drive TEXT PRIMARY KEY, day TEXT NOT NULL);
     `);
+    // brief 0045 A1: items VEGAS learned by itself
+    if (!(this.db.prepare('PRAGMA table_info(memory)').all() as { name: string }[]).some((c) => c.name === 'auto')) this.db.exec('ALTER TABLE memory ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
     // daily alarms: a database from before them gets the column here
     if (!(this.db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) this.db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
     // processing time (brief 0035 T4): older rows keep null
@@ -339,9 +355,17 @@ export class Store {
   suggestion(key: string): string | null {
     return (this.db.prepare('SELECT verdict FROM suggestions WHERE key = ?').get(key) as { verdict: string } | undefined)?.verdict ?? null;
   }
-  /** When the last suggestion was offered or answered; null if never. */
+  /** When the last rule suggestion was offered or answered; null if never. Hints and marks (`hint:…`, `learn:…`, brief 0045) are not rules. */
   lastSuggestion(): number | null {
-    return (this.db.prepare('SELECT MAX(ts) AS ts FROM suggestions').get() as { ts: number | null }).ts;
+    return (this.db.prepare("SELECT MAX(ts) AS ts FROM suggestions WHERE key NOT LIKE 'hint:%' AND key NOT LIKE 'learn:%'").get() as { ts: number | null }).ts;
+  }
+  /** When `key` was last set; null if never. */
+  suggestionAt(key: string): number | null {
+    return (this.db.prepare('SELECT ts FROM suggestions WHERE key = ?').get(key) as { ts: number } | undefined)?.ts ?? null;
+  }
+  /** Brief 0045 C3: forgets every "never for this kind" of the hints. */
+  clearHints(): void {
+    this.db.exec("DELETE FROM suggestions WHERE key LIKE 'hint:%'");
   }
 
   /** Rules VEGA created when the owner pressed Create (M16), as YAML. */
@@ -495,8 +519,8 @@ export class Store {
 
   addMemory(m: Omit<MemoryRow, 'id'>): MemoryRow {
     const r = this.db
-      .prepare('INSERT INTO memory (kind, level, text, name, alias, pinned, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(m.kind, m.level, m.text, m.name, m.alias, m.pinned ? 1 : 0, m.created, m.expires);
+      .prepare('INSERT INTO memory (kind, level, text, name, alias, pinned, created, expires, auto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(m.kind, m.level, m.text, m.name, m.alias, m.pinned ? 1 : 0, m.created, m.expires, m.auto ? 1 : 0);
     return { ...m, id: Number(r.lastInsertRowid) };
   }
 
@@ -510,11 +534,12 @@ export class Store {
     // an event item that expires on its own goes the way a "quên" does: its words leave the command log and the audit too (44b)
     const gone = this.db.prepare('SELECT id FROM memory WHERE expires IS NOT NULL AND expires <= ? AND pinned = 0').all(now) as { id: number }[];
     for (const { id } of gone) this.deleteMemory(id);
-    return (this.db.prepare('SELECT * FROM memory ORDER BY id').all() as (Omit<MemoryRow, 'pinned'> & { pinned: number })[]).map((r) => ({ ...r, pinned: r.pinned === 1 }));
+    return (this.db.prepare('SELECT * FROM memory ORDER BY id').all() as (Omit<MemoryRow, 'pinned' | 'auto'> & { pinned: number; auto: number })[]).map((r) => ({ ...r, pinned: r.pinned === 1, auto: r.auto === 1 }));
   }
 
-  updateMemory(id: number, set: { level?: MemoryLevel; pinned?: boolean }): boolean {
+  updateMemory(id: number, set: { level?: MemoryLevel; pinned?: boolean; auto?: false }): boolean {
     const cur = this.db.prepare('SELECT level, pinned FROM memory WHERE id = ?').get(id) as { level: MemoryLevel; pinned: number } | undefined;
+    if (cur && set.auto === false) this.db.prepare('UPDATE memory SET auto = 0 WHERE id = ?').run(id);
     if (!cur) return false;
     this.db.prepare('UPDATE memory SET level = ?, pinned = ? WHERE id = ?').run(set.level ?? cur.level, set.pinned === undefined ? cur.pinned : set.pinned ? 1 : 0, id);
     return true;
@@ -556,7 +581,25 @@ export class Store {
     // "quên hết" also drops the logged commands that taught or read back a memory, so the words do not outlive it
     this.db.exec(`DELETE FROM commands WHERE tools LIKE '%"remember%' OR tools LIKE '%"recall%' OR tools LIKE '%"memory_list%' OR tools LIKE '%"forget%'`);
     this.db.exec(`UPDATE admin_audit SET before = NULL, after = NULL WHERE action = 'memory.edit'`);
+    // the owner's corrected sentences are their words too (brief 0045)
+    this.db.exec('DELETE FROM examples');
     return Number(this.db.prepare('DELETE FROM memory').run().changes);
+  }
+
+  /** Brief 0045 B1: one corrected command; a newer one for the same sentence replaces the older. */
+  addExample(e: Omit<ExampleRow, 'id'>): void {
+    this.db.prepare('DELETE FROM examples WHERE key = ?').run(e.key);
+    this.db.prepare('INSERT INTO examples (ts, said, key, fix, calls) VALUES (?, ?, ?, ?, ?)').run(e.ts, e.said, e.key, e.fix, JSON.stringify(e.calls));
+  }
+  /** Newest first. */
+  examples(limit = 500): ExampleRow[] {
+    return (this.db.prepare('SELECT * FROM examples ORDER BY ts DESC, id DESC LIMIT ?').all(limit) as (Omit<ExampleRow, 'calls'> & { calls: string })[]).map((r) => ({ ...r, calls: JSON.parse(r.calls) as ExampleRow['calls'] }));
+  }
+  example(key: string): ExampleRow | null {
+    return this.examples().find((e) => e.key === key) ?? null;
+  }
+  deleteExample(id: number): boolean {
+    return this.db.prepare('DELETE FROM examples WHERE id = ?').run(id).changes > 0;
   }
 
   logMemorySent(ts: number, commandId: string, provider: string, ids: number[]): void {

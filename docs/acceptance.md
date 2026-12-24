@@ -190,7 +190,7 @@ Sau khi cả hai nhánh đã triển khai (Pi: `sudo infra/pi/setup.sh` cho ACL 
 | [x] | Mở trang quản trị, mục Hệ thống; tắt task "VEGAS pc-agent" trên PC rồi tải lại trang (0041 B9) | Ô "Phiên bản Pi 4" đúng commit `git log -1` trên Pi và contract v24; ô "Máy tính" online với host, phiên bản agent, contract v24. Tắt pc-agent: offline, "lần cuối thấy vừa xong" | 0041 B9 |
 | [x] | Tắt pc-agent, nói "kiểm tra ổ cứng", "khoá máy tính", "đóng Chrome" (0041 B2) | Ngay lập tức (không chờ 5 giây) "Máy tính đang tắt hoặc chưa chạy VEGAS."; không hiện thẻ Confirm | 0041 B2 |
 | [x] | Nói "thư mục nào nặng nhất", "ổ C đầy vì gì" (0041 B3) | Tối đa 5 thư mục kèm GB, đúng với File Explorer; trang Lệnh ghi `(riêng tư)` | 0041 B3 |
-| [ ] | Mở Chrome và Spotify; nói "đóng Chrome" rồi "có", "close Spotify" rồi "có"; nhắn bot Telegram "đóng Zalo" (0041 B4) | Thẻ Confirm "đóng Chrome trên máy tính", bấm thì Chrome đóng, VEGAS nói "Đã đóng Chrome trên máy tính."; Telegram trả lời "chỉ làm được ở nhà hoặc trên trang quản trị" | 0041 B4 |
+| [x] | Mở Chrome và Spotify; nói "đóng Chrome" rồi "có", "close Spotify" rồi "có" (0041 B4) | Thẻ Confirm "đóng Chrome trên máy tính", bấm thì Chrome đóng, VEGAS nói "Đã đóng Chrome trên máy tính." | 0041 B4 |
 | [x] | Nói "âm lượng 30", "tắt tiếng", "bật tiếng" (0041 B5) | Âm lượng Windows về 30 %, rồi tắt tiếng, rồi bật lại; không thẻ Confirm | 0041 B5 |
 | [x] | Với `LLM_ROUTER=none`: nói "khoá máy tính", "mở cảnh xem phim" (0041 B6, B7) | Thẻ Confirm "khoá máy tính"; cảnh "xem phim" chạy như "bật chế độ xem phim" | 0041 B6, B7 |
 | [x] | `docker compose restart vega-voice`, đợi 30 giây, rồi hỏi một câu trên màn Pi (0041 B10) | Câu đầu tiên được đọc (Network: `GET /voice/tts` 200), không 503; log vega-voice có "Piper voice (vi) loaded" | 0041 B10 |
@@ -202,7 +202,7 @@ Sau `sudo infra/pi/setup.sh` (ACL mới cho `ui`, `pc.yaml`).
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
 | [ ] | Nói "tôi đi ngủ" rồi "có"; lặp lại khi pc-agent tắt (0043 C3, C4) | Một thẻ Confirm liệt kê khoá máy tính, tắt tiếng, tắt điều hoà, cảnh ngủ; sau "có" PC khoá, tắt tiếng, điều hoà tắt (một lệnh IR), cảnh ngủ. PC tắt: điều hoà và cảnh vẫn chạy, VEGAS nói hai bước PC không được | 0043 C3, C4 |
-| [ ] | Nói "làm việc thôi" rồi "có"; nhắn bot Telegram "tôi đi ngủ" (0043 C3, C4) | VS Code mở, âm lượng 30 %, Focus bắt đầu; Telegram trả lời "chỉ làm được ở nhà hoặc trên trang quản trị" | 0043 C3, C4 |
+| [x] | Nói "làm việc thôi" rồi "có" (0043 C3, C4) | VS Code mở, âm lượng 30 %, Focus bắt đầu | 0043 C3, C4 |
 | [x] | Trang quản trị › Cấu hình › Máy tính: thêm bước `close: Zalo` vào "đi ngủ", Kiểm tra, Lưu, nói "tôi đi ngủ" (0043 C3) | Bảng hiện các bước theo thứ tự; thẻ Confirm có "đóng Zalo trên máy tính" | 0043 C3 |
 | [ ] | Đặt "Báo ổ máy tính đầy" thấp hơn mức ổ C đang dùng, chờ tới 30 phút (0043 C5) | Một thông báo "Ổ C đã dùng …%"; không lặp lại trong ngày; màn mini thấy ổ trong `pc_summary` | 0043 C5 |
 | [x] | Nói "tập trung 30 phút", xem YouTube 20 phút (0043 C6) | Một câu nhắc giọng Piper hỏi có đóng không; thẻ trên màn không ghi YouTube; "có" thì Chrome đóng | 0043 C6 |
@@ -225,7 +225,20 @@ Cần Pi 4 đã có `vega/system/pc_summary` và dòng ACL của `user ui` (0044
 
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
-| [ ] | Xoay tới trang Máy tính khi PC bật; tắt pc-agent; bật lại | Dải trên ghi tên máy và "Đang bật", ô ổ đĩa đúng số GB trống (cam nếu ổ dùng trên 90 %); tắt pc-agent: "Đã tắt", ba nút mờ, chạm nút chỉ hiện "Máy tính đang tắt"; bật lại: nút sáng. Chạm **Tắt tiếng** / **Bật tiếng**: loa PC tắt / bật lại. Chạm **Khoá máy**: hộp hỏi Huỷ / Đồng ý, Huỷ không khoá, Đồng ý thì khoá màn PC | 0044 |
+| [x] | Xoay tới trang Máy tính khi PC bật; tắt pc-agent; bật lại | Dải trên ghi tên máy và "Đang bật", ô ổ đĩa đúng số GB trống (cam nếu ổ dùng trên 90 %); tắt pc-agent: "Đã tắt", ba nút mờ, chạm nút chỉ hiện "Máy tính đang tắt"; bật lại: nút sáng. Chạm **Tắt tiếng** / **Bật tiếng**: loa PC tắt / bật lại. Chạm **Khoá máy**: hộp hỏi Huỷ / Đồng ý, Huỷ không khoá, Đồng ý thì khoá màn PC | 0044 |
+
+## 9d. Tự nhớ, tự học, gợi ý đúng lúc (brief 0045)
+
+Cần Pi 4 chạy bản có brief 0045 và AI trên PC (`LLM_LOCAL`, Ollama qua gate).
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | Nói vài câu có sở thích ("mình thích nghe nhạc lofi khi làm việc"); sáng hôm sau bật PC (0045 A2) | Log `[memory] learned N facts` sau 03:00 khi PC bật; trang quản trị › Trí nhớ có mục "thường · tự học", nút Giữ và Quên; không có dòng usage nào của provider cloud cho `memory`/`lessons` | 0045 A2–A3 |
+| [ ] | Tắt PC, hỏi một câu liên quan tới mục tự học; bật PC, hỏi lại (0045 A4) | Trang Trí nhớ: cột "Gửi cho AI" của mục tự học chỉ tăng khi PC bật; mục bấm Giữ thì tăng cả khi PC tắt | 0045 A4 |
+| [ ] | Nói một câu VEGAS hiểu sai, rồi trong 2 phút "không, ý tôi là bật đèn phòng khách"; nói lại câu đầu (0045 B1–B2) | Trang Trí nhớ › Ví dụ sửa có dòng mới; câu đầu bật đèn phòng khách ngay, trang Lệnh ghi `local`, 0 LLM. "Không" trả lời thẻ Confirm không tạo ví dụ | 0045 B1–B2 |
+| [ ] | Bấm "Tải JSONL (cho LoRA)" (0045 B4) | File `vega-examples.jsonl`, mỗi dòng một `{"messages": …}` có `tool_calls` | 0045 B4 |
+| [ ] | Thổi vào cảm biến CO₂ cho quá 1000 ppm lúc ban ngày, chủ ở nhà; nói "không nhắc nữa" khi thẻ còn trên màn (0045 C1–C3) | Thẻ "không khí" hiện một lần, không hiện lại trong 2 giờ; sau "không nhắc nữa" không còn thẻ CO₂; Cài đặt › Gợi ý tắt rồi bật thì có lại | 0045 C1–C3 |
+| [ ] | Sau 23:00 để PC bật (0045 C1, C4) | Thẻ "khuya rồi" có Confirm; không gì chạy tới khi bấm Confirm hay nói "có"; "có" chạy "đi ngủ" (khoá PC, tắt tiếng, tắt điều hoà, cảnh ngủ) | 0045 C4 |
 
 ## 10. Sau khi xong
 

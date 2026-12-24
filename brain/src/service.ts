@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_STATE, SYSTEM_PC_VOLUME_RESULT, SYSTEM_PI, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
 import { Agent, withAliases } from './agent';
-import { chat as httpChat } from './llm';
+import { gate } from './cloud-gate';
 import { Lessons } from './lessons';
 import type { Command } from './agent';
 import { Anomalies } from './anomaly';
@@ -28,7 +28,7 @@ import { Presence, presenceSources } from './presence';
 import { Registry, label } from './registry';
 import { Rules, parseRules } from './rules';
 import { parseScenes } from './scenes';
-import { parsePc } from './routines';
+import { parsePc, routineCalls, routineCommand } from './routines';
 import { ConfigFiles } from './config-files';
 import { Settings } from './settings';
 import { Ops } from './ops';
@@ -36,6 +36,7 @@ import { Modules } from './modules';
 import { Store, corruptCopies } from './store';
 import { surviving } from './survive';
 import { Suggester } from './suggest';
+import { Hints } from './hints';
 import { TelegramApi, TelegramBot } from './telegram';
 import type { Reply } from './telegram';
 import { speechToText, voiceServer } from './voice';
@@ -211,14 +212,32 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const cam = cfg.camera;
   const vision = { camera: cam.sim ? fileCamera(fileURLToPath(SAMPLE_PHOTO)) : httpCamera(cam.device, cam.url), frames: new FrameCache(120_000, opts.now) };
   const memory = new Memory(store, opts.now ?? Date.now);
-  const lessons = new Lessons({ store, memory, config: cfg, chat: withAliases(opts.chat ?? httpChat, () => memory.aliases()), log, now }); // M25
+  const lessons = new Lessons({ store, memory, config: cfg, chat: gate(cfg.localAi, opts.chat, (c) => withAliases(c, () => memory.aliases())), local: () => agent.pcModelReady(), log, now }); // M25, brief 0045: the PC's AI only
   const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, mood, scenes, pc: pcFile, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
   const suggester = new Suggester({ store, registry, route: (text) => routeLocal(text, registry, { defaultRoom: cfg.defaultRoom }), notify: (s, label) => assistant!.notify(s, label), addRule: (r) => rules.rules.push(r), atHome: () => presence.home, lang: cfg.lang, log, now });
+  // brief 0045 C: hints from the live sensors and the PC; an action waits on the agent's Confirm card
+  const hints = new Hints({
+    config: cfg,
+    lang: cfg.lang,
+    store,
+    co2: () => registry.all().reduce<{ where: string; ppm: number } | null>((m, x) => (x.online && x.co2Ppm !== undefined && x.co2Ppm > (m?.ppm ?? -1) ? { where: x.roomName ?? x.room, ppm: x.co2Ppm } : m), null),
+    pc: () => agent.pcStatus(),
+    atHome: () => presence.home,
+    waiting: () => agent.waiting(),
+    sleep: () => {
+      const r = routineCommand('tôi đi ngủ', pcFile.routines);
+      return r ? { name: r.name, call: { name: 'routine', args: { name: r.name, steps: routineCalls(r) } } } : null;
+    },
+    offer: (calls) => agent.offer(calls),
+    notify: (s, label, speech) => assistant?.notify(s, label, speech),
+    log,
+    now,
+  });
   /** One owner command: the answer to a rule suggestion card (M16, on the screen only), else the agent. Resolves with the answer. */
   const handle = async (cmd: Command): Promise<Omit<Reply, 'id'>> => {
     // only the owner at home answers the card: a voice that is not the owner's confirms nothing (brief 0020 W6), like in the agent
     const owner = cmd.origin === 'owner' && !cmd.external?.length && cmd.speaker !== 'unknown';
-    const a = cmd.remote || !owner ? null : suggester.answer(cmd.text);
+    const a = cmd.remote || !owner ? null : (suggester.answer(cmd.text) ?? hints.answer(cmd.text));
     if (a === null) return agent.handle(cmd);
     bus.result(cmd.id, a);
     bus.scene({ scene: 'idle', data: { caption: a.slice(0, 80) } });
@@ -299,6 +318,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       survive('presence', () => presence.check());
       survive('anomalies', () => anomalies.tick(registry.all()));
       survive('suggestions', () => suggester.tick());
+      survive('hints', () => hints.tick());
       survive('history', () => history.tick(registry.all(), now()));
       survive('watering', () => watering.tick());
       survive('weekly', () => weekly.tick());

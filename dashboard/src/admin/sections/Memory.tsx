@@ -3,7 +3,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { api, errorText, put, time, useAction, useCommand, useLoad } from '../api';
 import { useToast } from '@astryxdesign/core/Toast';
-import type { Habit, MemoryItem, VisionSet } from '../api';
+import type { Example, Habit, MemoryItem, VisionSet } from '../api';
 import { DataTable, Detail, Dot, Empty, Facts, Loading, Note, Open, Problem, Rows, Title, useConfirm, useDetail } from '../ui';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Text } from '@astryxdesign/core/Text';
@@ -41,14 +41,22 @@ const KIND: Record<string, string> = { fact: 'sự thật', person: 'người', 
 
 /** Trí nhớ (M9): what VEGAS remembers, the habits it found (M24), and the photos that teach it the home's objects (M27, 0029). */
 export default function Memory() {
-  const { data, error, reload } = useLoad(() => Promise.all([api<MemoryItem[]>('/api/memory'), api<Habit[]>('/api/habits'), api<VisionSet | null>('/api/vision/set').catch(() => null)]));
+  const { data, error, reload } = useLoad(() => Promise.all([api<MemoryItem[]>('/api/memory'), api<Habit[]>('/api/habits'), api<VisionSet | null>('/api/vision/set').catch(() => null), api<{ rows: Example[]; jsonl: string }>('/api/examples').catch(() => ({ rows: [], jsonl: '' }))]));
   const command = useCommand(reload);
   const action = useAction(reload);
   const { dialog, ask } = useConfirm();
   const detail = useDetail<MemoryItem>();
   const [label, setLabel] = useState('');
   if (!data) return <Loading error={error} />;
-  const [list, habits, vset] = data;
+  const [list, habits, vset, examples] = data;
+  // brief 0045 B4: the corrections as JSONL, for a LoRA fine-tune of the PC model later
+  const download = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([examples.jsonl + '\n'], { type: 'application/x-ndjson' }));
+    a.download = 'vega-examples.jsonl';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
   const learned = vset?.learned ?? null;
   const names = vset ? [...new Set([...Object.keys(vset.teach), ...Object.keys(vset.test)])].sort() : [];
   const snap = (set: 'teach' | 'test') => action<{ label: string; n: number }>('/api/vision/photo', { label, set }, (r) => `${r.label}: ${r.n} ảnh để ${set === 'teach' ? 'dạy' : 'kiểm'}.`);
@@ -71,13 +79,14 @@ export default function Memory() {
             columns={[
               { key: 'text', header: 'Nội dung', sortable: true, renderCell: (m) => <Open label={m.text.length > 50 ? `${m.text.slice(0, 50)}…` : m.text} onOpen={() => detail.open(m)} /> },
               { key: 'kind', header: 'Loại', sortable: true, renderCell: (m) => `${KIND[m.kind] ?? m.kind}${m.pinned ? ' · ghim' : m.expires ? ` · tới ${time(m.expires)}` : ''}` },
-              { key: 'level', header: 'Mức', sortable: true, renderCell: (m) => <Dot tone={m.level === 'private' ? 'success' : 'neutral'} label={m.level === 'private' ? 'riêng tư' : 'thường'} /> },
+              { key: 'level', header: 'Mức', sortable: true, renderCell: (m) => <Dot tone={m.level === 'private' ? 'success' : m.auto ? 'warning' : 'neutral'} label={`${m.level === 'private' ? 'riêng tư' : 'thường'}${m.auto ? ' · tự học' : ''}`} /> },
               { key: 'sent', header: 'Gửi cho AI', renderCell: (m) => (m.sent.n ? `${m.sent.n}× · ${time(m.sent.last!)}` : 'chưa bao giờ') },
               {
                 key: 'actions',
                 header: '',
                 renderCell: (m) => (
                   <span className="admin-row">
+                    {m.auto && <Button label="Giữ" size="sm" clickAction={() => action('/api/memory/keep', { id: m.id }, () => `Đã giữ mục #${m.id}.`)} />}
                     <Button label={m.level === 'private' ? 'Đổi thành thường' : 'Đổi thành riêng tư'} size="sm" variant="secondary" clickAction={() => command(`mục ${m.id} ${m.level === 'private' ? 'thường' : 'riêng tư'}`)} />
                     <Button label="Quên" size="sm" variant="secondary" clickAction={() => command(`quên mục ${m.id}`)} />
                   </span>
@@ -85,7 +94,7 @@ export default function Memory() {
               },
             ]}
           />
-          <Note>Mục riêng tư không bao giờ rời Pi. Mục thường chỉ gửi cho AI trên cloud khi câu hỏi liên quan, tên người đã thay bằng bí danh.</Note>
+          <Note>Mục riêng tư không bao giờ rời Pi. Mục thường chỉ gửi cho AI trên cloud khi câu hỏi liên quan, tên người đã thay bằng bí danh. Mục "tự học" do AI trên PC rút ra từ các lệnh gần đây: chỉ tới AI trên PC, không bao giờ lên cloud, tới khi bạn bấm Giữ.</Note>
         </>
       ) : (
         <Empty title="VEGAS chưa nhớ gì" hint={'Nói "nhớ là tôi dậy lúc 6 giờ" để dạy nó.'} icon={Brain} />
@@ -102,6 +111,7 @@ export default function Memory() {
               <div className="admin-row">
                 <Badge label={m.level === 'private' ? 'riêng tư: không rời Pi' : 'thường'} variant={m.level === 'private' ? 'success' : 'neutral'} />
                 {m.pinned && <Badge label="ghim" variant="info" />}
+                {m.auto && <Badge label="tự học: chỉ AI trên PC" variant="warning" />}
                 {gone && <Badge label="đã quên" variant="warning" />}
               </div>
               <Facts
@@ -114,6 +124,7 @@ export default function Memory() {
               />
               {!gone && (
                 <div className="admin-row">
+                  {m.auto && <Button label="Giữ" clickAction={() => action('/api/memory/keep', { id: m.id }, () => `Đã giữ mục #${m.id}.`)} />}
                   <Button label={m.level === 'private' ? 'Đổi thành thường' : 'Đổi thành riêng tư'} variant="secondary" clickAction={() => command(`mục ${m.id} ${m.level === 'private' ? 'thường' : 'riêng tư'}`)} />
                   <Button
                     label="Quên mục này"
@@ -129,6 +140,29 @@ export default function Memory() {
           );
         })()}
       </Detail>
+
+      <Title>Ví dụ sửa</Title>
+      {examples.rows.length ? (
+        <>
+          <Rows
+            label="Ví dụ sửa"
+            idKey="id"
+            data={examples.rows as (Example & Record<string, unknown>)[]}
+            columns={[
+              { key: 'said', header: 'Sếp nói' },
+              { key: 'fix', header: 'Rồi sửa' },
+              { key: 'calls', header: 'Lần sau VEGAS làm', renderCell: (x) => x.calls.map((c) => `${c.name} ${Object.values(c.args).join(' ')}`).join(' · ') },
+              { key: 'ts', header: 'Lúc', renderCell: (x) => time(x.ts) },
+              { key: 'forget', header: '', renderCell: (x) => <Button label="Quên" size="sm" variant="secondary" clickAction={() => action('/api/examples/forget', { id: x.id }, () => 'Đã quên ví dụ.')} /> },
+            ]}
+          />
+          <div className="admin-row">
+            <Button label="Tải JSONL (cho LoRA)" variant="secondary" onClick={download} />
+          </div>
+        </>
+      ) : (
+        <Note>Chưa có ví dụ: khi bạn sửa VEGAS ("không, ý tôi là đèn phòng khách") trong 2 phút và lệnh sửa làm được, câu đầu sẽ làm đúng việc đó lần sau, không cần AI.</Note>
+      )}
 
       <Title>Thói quen</Title>
       {habits.length ? (

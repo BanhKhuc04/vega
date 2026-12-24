@@ -6,7 +6,7 @@
  */
 import type { SourceRef } from '@vega/contract';
 import { researchData } from '@vega/contract';
-import type { ChatFn } from './agent';
+import type { GatedChat } from './cloud-gate';
 import { L, VI_ADDRESS } from './assistant';
 import type { Lang } from './assistant';
 import type { SceneOut } from './bus';
@@ -23,7 +23,7 @@ export interface ResearchDeps {
   config: Config;
   store: Store;
   search: WebSearch;
-  chat: ChatFn;
+  chat: GatedChat;
   now: () => number;
   scene(s: SceneOut): void;
   publishUsage(): void;
@@ -161,7 +161,7 @@ export async function research(question: string, commandId: string, lang: Lang, 
   let spent = 0;
   let llmCalls = 0;
   const call = async (task: string, p: Provider, system: string, user: string): Promise<ChatResponse> => {
-    const res = await deps.chat(p, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }, { timeoutMs: Math.max(config.llmTimeoutMs, 45_000) });
+    const res = await deps.chat(p, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }, { timeoutMs: Math.max(config.llmTimeoutMs, 45_000) }, 'public'); // a web question and web pages: public (cloud-gate.ts)
     llmCalls++;
     const usd = costUsd(p, res.usage);
     spent += usd;

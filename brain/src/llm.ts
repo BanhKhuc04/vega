@@ -101,23 +101,50 @@ function responsesBody(p: Provider, req: ChatRequest): Record<string, unknown> {
   };
 }
 
+/** Request body for Ollama's own `/api/chat` (`numCtx` set): images as bare base64, tool arguments as objects. */
+function ollamaBody(p: Provider, req: ChatRequest): Record<string, unknown> {
+  const names = new Map<string, string>();
+  const args = (s: string): unknown => {
+    try {
+      return JSON.parse(s);
+    } catch {
+      return {};
+    }
+  };
+  const messages = req.messages.map((m) => {
+    if (m.role === 'assistant') {
+      for (const t of m.tool_calls ?? []) names.set(t.id, t.function.name);
+      return { role: 'assistant', content: m.content ?? '', ...(m.tool_calls?.length && { tool_calls: m.tool_calls.map((t) => ({ function: { name: t.function.name, arguments: args(t.function.arguments) } })) }) };
+    }
+    if (m.role === 'tool') return { role: 'tool', content: m.content, tool_name: names.get(m.tool_call_id) };
+    if (m.role === 'user' && typeof m.content !== 'string')
+      return { role: 'user', content: m.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n'), images: m.content.flatMap((c) => (c.type === 'image_url' ? [c.image_url.url.replace(/^data:[^,]*,/, '')] : [])) };
+    return m;
+  });
+  return { model: p.model, messages, stream: false, ...(req.tools?.length && { tools: req.tools }), ...(p.reasoning && { think: p.reasoning !== 'none' }), options: { num_ctx: p.numCtx, temperature: 0, num_predict: p.maxOut ?? 512 } };
+}
+let ollamaSeq = 0;
+
 type ResponsesOut = {
   output?: ({ type: 'function_call'; call_id: string; name: string; arguments: string } | { type: 'message'; content?: { type: string; text?: string }[] } | { type: string })[];
   usage?: { input_tokens?: number; output_tokens?: number };
 };
 
-/** One chat turn. Plain `fetch`, no SDK, Chat Completions or Responses API. Never logs or returns the API key. */
+/** One chat turn. Plain `fetch`, no SDK, Chat Completions, Responses API or Ollama's `/api/chat`. Never logs or returns the API key. */
 export async function chat(p: Provider, req: ChatRequest, opts: ChatOptions = {}): Promise<ChatResponse> {
   if (p.baseUrl === 'mock://') return mockChat(req);
   const f = opts.fetchImpl ?? fetch;
   const responses = p.api === 'responses';
+  const native = !!p.numCtx;
   let res: Response;
   try {
-    res = await f(`${p.baseUrl}/${responses ? 'responses' : 'chat/completions'}`, {
+    res = await f(native ? `${p.baseUrl.replace(/\/v1$/, '')}/api/chat` : `${p.baseUrl}/${responses ? 'responses' : 'chat/completions'}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(p.apiKey && { authorization: `Bearer ${p.apiKey}` }) },
       body: JSON.stringify(
-        responses
+        native
+          ? ollamaBody(p, req)
+          : responses
           ? responsesBody(p, req)
           : { model: p.model, messages: req.messages, temperature: 0, max_tokens: p.maxOut ?? 512, ...(p.reasoning && { reasoning_effort: p.reasoning }), ...(req.tools?.length && { tools: req.tools, tool_choice: 'auto' }) },
       ),
@@ -142,6 +169,15 @@ export async function chat(p: Provider, req: ChatRequest, opts: ChatOptions = {}
     return {
       message: { role: 'assistant', content: text || null, ...(calls.length && { tool_calls: calls }) },
       usage: { in: r.usage?.input_tokens ?? 0, out: r.usage?.output_tokens ?? 0 },
+    };
+  }
+  if (native) {
+    const o = (await res.json().catch(() => null)) as { message?: { content?: string; tool_calls?: { function: { name: string; arguments: unknown } }[] }; prompt_eval_count?: number; eval_count?: number } | null;
+    if (!o?.message) throw new LlmUnavailable('error', `${p.name}: response without message`);
+    const calls: ToolCallMsg[] = (o.message.tool_calls ?? []).map((t) => ({ id: `ollama_${++ollamaSeq}`, type: 'function', function: { name: t.function.name, arguments: JSON.stringify(t.function.arguments ?? {}) } }));
+    return {
+      message: { role: 'assistant', content: o.message.content || null, ...(calls.length && { tool_calls: calls }) },
+      usage: { in: o.prompt_eval_count ?? 0, out: o.eval_count ?? 0 },
     };
   }
   const data = (await res.json().catch(() => null)) as {

@@ -5,12 +5,12 @@ import { mockChat } from '../src/mock';
 
 /**
  * A stand-in for Ollama's OpenAI-compatible API on the owner's PC (M15): `GET /v1/models` and `POST /v1/chat/completions`,
- * answered by the mock model. `failChat` makes chat answer HTTP 500 (the model broke); `close()` is the PC switched off.
+ * answered by the mock model, and Ollama's own `POST /api/chat` (`LLM_<N>_NUM_CTX`). `failChat` makes chat answer HTTP 500 (the model broke); `close()` is the PC switched off.
  */
 export async function fakeOllama() {
-  const hits = { models: 0, chat: 0 };
+  const hits = { models: 0, chat: 0, native: 0 };
   const state = { failChat: false };
-  const last: { chat: unknown } = { chat: null };
+  const last: { chat: unknown; native: unknown } = { chat: null, native: null };
   const server: Server = createServer((req, res) => {
     let b = '';
     req.on('data', (c) => (b += c));
@@ -26,6 +26,14 @@ export async function fakeOllama() {
         if (state.failChat) return void ((res.statusCode = 500), res.end('{"error":{"message":"model runner has unexpectedly stopped"}}'));
         const r = mockChat(JSON.parse(b) as ChatRequest);
         return void res.end(JSON.stringify({ choices: [{ message: r.message }], usage: { prompt_tokens: r.usage.in, completion_tokens: r.usage.out } }));
+      }
+      if (req.method === 'POST' && req.url === '/api/chat') {
+        hits.native++;
+        last.native = JSON.parse(b);
+        // the mock reads only text: a native request (object arguments, images) is close enough
+        const r = mockChat(JSON.parse(b) as ChatRequest);
+        const tool_calls = r.message.tool_calls?.map((t) => ({ function: { name: t.function.name, arguments: JSON.parse(t.function.arguments) as unknown } }));
+        return void res.end(JSON.stringify({ message: { role: 'assistant', content: r.message.content ?? '', ...(tool_calls && { tool_calls }) }, done: true, prompt_eval_count: r.usage.in, eval_count: r.usage.out }));
       }
       res.statusCode = 404;
       res.end('{}');

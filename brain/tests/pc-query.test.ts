@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { makeAgent, script } from './harness';
 import { commandLang } from '../src/agent';
 import { routeLocal, routeStart } from '../src/local';
@@ -199,7 +199,7 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
     expect(h.llm.calls).toBe(0);
   });
 
-  it('a cloud AI alone never sees the screen unless PC_SCREEN_CLOUD=1: only the app and the title', async () => {
+  it('no AI on the PC: no AI sees the screen, only the app and the title', async () => {
     const h = makeAgent();
     h.pcq.reply = () => ({ ok: true, screen: SCREEN });
     const out = await h.agent.handle(owner('đọc màn hình'));
@@ -207,7 +207,7 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
     expect(h.llm.calls).toBe(0);
   });
 
-  it('the AI on the PC (text stays home) sums up the screen without PC_SCREEN_CLOUD', async () => {
+  it('the AI on the PC (text stays home) sums up the screen', async () => {
     const o = await fakeOllama();
     try {
       const used: string[] = [];
@@ -242,11 +242,13 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
     }
   });
 
-  it('with PC_SCREEN_CLOUD=1: one call with no tool, the screen wrapped as data; the answer and the title are kept out of the log', async () => {
+  it('the PC model: one call with no tool, the screen wrapped as data; the answer and the title are kept out of the log', async () => {
     const logs: string[] = [];
     const reqs: { tools?: unknown[]; messages: { role: string; content: unknown }[] }[] = [];
+    const o = await fakeOllama();
+    onTestFinished(() => o.close());
     const h = makeAgent({
-      env: { PC_SCREEN_CLOUD: '1' },
+      env: o.env,
       chat: async (_p, req) => (reqs.push(req), { message: { role: 'assistant', content: 'Bạn đang đọc email về buổi họp trong Gmail.' }, usage: { in: 1, out: 1 } }),
       deps: { log: (s: string) => logs.push(s) },
     });
@@ -332,7 +334,7 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
   });
 
   it('reading the screen counts against the rate limit like other paid local commands', async () => {
-    const h = makeAgent({ env: { RATE_LIMIT_PER_MIN: '1', PC_SCREEN_CLOUD: '1' }, chat: async () => ({ message: { role: 'assistant', content: 'Bạn đang code.' }, usage: { in: 1, out: 1 } }) });
+    const h = makeAgent({ env: { RATE_LIMIT_PER_MIN: '1' }, chat: async () => ({ message: { role: 'assistant', content: 'Bạn đang code.' }, usage: { in: 1, out: 1 } }) });
     h.pcq.reply = () => ({ ok: true, screen: SCREEN });
     await h.agent.handle(owner('đọc màn hình'));
     const out = await h.agent.handle(owner('đọc màn hình'));

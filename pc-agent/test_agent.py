@@ -70,8 +70,80 @@ class AgentTest(unittest.TestCase):
         self.assertAlmostEqual(len(r.sent[0]) / 16000, 0.3 + 1.2 + 0.72, delta=0.1)  # wake word itself is not sent
         self.assertEqual(r.asked, ["phòng mấy độ"])
         self.assertEqual(r.spoken, ["Bedroom 25.0°C"])
-        self.assertEqual(r.states, ["listening", "thinking", "speaking", "idle"])
+        self.assertEqual(r.states, ["listening", "thinking", "speaking", "follow"])
         self.assertEqual(r.agent.mode, "follow")
+
+    def command(self, r):
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
+
+    def test_a_stop_in_the_follow_window_ends_it(self):
+        r = Rig()
+        self.command(r)
+        self.assertTrue(r.agent.stop())
+        self.assertEqual((r.agent.mode, r.states[-1]), ("idle", "idle"))
+        r.feed(frames(SPEECH, 1), frames(QUIET, 0.8))
+        self.assertEqual(len(r.asked), 1)  # the next sentence needs the wake word again
+        self.assertFalse(r.agent.stop())  # nothing left to stop
+
+    def test_a_stop_while_speaking_hushes_and_ends_in_idle(self):
+        r = Rig()
+        hushed = []
+        r.agent.hush = lambda: hushed.append(1)
+        r.agent.speak = lambda t: r.agent.stop()  # the owner taps the orb while VEGAS speaks
+        self.command(r)
+        self.assertEqual(hushed, [1])
+        self.assertEqual((r.agent.mode, r.states[-1]), ("idle", "idle"))
+
+    def test_a_stop_just_after_the_voice_still_ends_in_idle(self):
+        r = Rig()
+        r.agent.wake_reset = lambda: r.agent.mode == "busy" and r.agent.answered and r.agent.stop()  # lands in handle's finally
+        self.command(r)
+        self.assertEqual(r.agent.mode, "idle")
+
+    def test_a_stop_while_thinking_reads_nothing(self):
+        r = Rig()
+        r.agent.ask = lambda t, s: (r.agent.stop(), r.answer)[1]
+        self.command(r)
+        self.assertEqual(r.spoken, [])
+        self.assertEqual(r.agent.mode, "idle")
+
+    def test_stop_phrases_send_nothing(self):
+        from agent import STOP
+
+        for said in ("Thôi.", "thôi dừng lại", "Thôi, dừng lại!", "Dừng.", "dừng lại", "Ok thôi", "Thôi được rồi.", "Im đi",
+                     "Stop.", "Thôi nhé", "Đủ rồi."):
+            self.assertTrue(STOP.match(said), said)
+            r = Rig(text=said)
+            self.command(r)
+            self.assertEqual((r.asked, r.agent.mode), ([], "idle"), said)
+        for said in ("tắt đèn thôi", "dừng nhạc", "thôi tắt đèn đi", "ngừng phát nhạc", "phòng mấy độ"):
+            self.assertFalse(STOP.match(said), said)
+
+    def test_the_wake_word_said_again_is_not_a_question(self):
+        r = Rig(text="Hoi Vegas!")
+        self.command(r)
+        self.assertEqual(r.asked, [])
+        self.assertEqual(r.agent.mode, "listening")  # it listens for the question that comes next
+        self.assertEqual(r.beeps[-1], "wake")
+        for said, sent in (("Hai Vegas. Mấy giờ rồi?", "Mấy giờ rồi?"), ("Vegas, phòng mấy độ", "phòng mấy độ"),
+                           ("Ê Vê-ga bật đèn", "bật đèn"), ("Mở Vegas trên máy tính", "Mở Vegas trên máy tính")):
+            r = Rig(text=said)
+            self.command(r)
+            self.assertEqual(r.asked, [sent], said)
+
+    def test_the_wake_word_while_speaking_stops_it_and_listens(self):
+        r = Rig()
+        hushed = []
+        r.agent.hush = lambda: hushed.append(1)
+        r.agent.speak = lambda t: [r.agent.feed(f) for f in frames(WAKE, 0.1)]  # the mic hears "Hey VEGAS" mid-answer
+        self.command(r)
+        self.assertEqual(hushed, [1])
+        self.assertEqual(r.agent.mode, "listening")
+        r = Rig(barge_in=False)
+        r.agent.hush = lambda: hushed.append(2)
+        r.agent.speak = lambda t: [r.agent.feed(f) for f in frames(WAKE, 0.1)]
+        self.command(r)
+        self.assertEqual((hushed, r.agent.mode), ([1], "follow"))
 
     def test_nothing_leaves_without_the_wake_word(self):
         r = Rig()
@@ -172,6 +244,27 @@ class AgentTest(unittest.TestCase):
         r = Rig(answer={"result": "Long answer [1]", "speak": "Short"})
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
         self.assertEqual(r.spoken, ["Short"])
+
+    def test_a_typed_question_is_answered_shown_and_read_aloud(self):
+        r, shown = Rig(answer={"result": "Long answer", "speak": "Short"}), []
+        self.assertTrue(r.agent.type("  mấy giờ rồi  ", shown.append))
+        self.assertEqual((r.asked, r.speakers, r.sent), (["mấy giờ rồi"], [None], []))  # no hearing, no voice claim
+        self.assertEqual((shown, r.spoken), (["Short"], ["Short"]))
+        self.assertEqual(r.states, ["thinking", "speaking", "idle"])
+        self.assertEqual(r.agent.mode, "idle")  # no follow-up listening after a typed question
+
+    def test_a_typed_question_shows_the_problem_too(self):
+        r, shown = Rig(answer=None), []
+        r.agent.type("bật đèn", shown.append)
+        self.assertEqual(shown, [PROBLEM["no_answer"]])
+        self.assertEqual(r.spoken, [PROBLEM["no_answer"]])
+
+    def test_nothing_typed_or_busy_is_refused(self):
+        r = Rig()
+        self.assertFalse(r.agent.type("   "))
+        r.agent.mode = "busy"
+        self.assertFalse(r.agent.type("hello"))
+        self.assertEqual(r.asked, [])
 
 
 class ConfigTest(unittest.TestCase):

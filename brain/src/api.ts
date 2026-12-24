@@ -18,6 +18,7 @@ import type { Device, Registry } from './registry';
 import { dayOf } from './store';
 import type { Visitors } from './visitors';
 import { habits } from './home';
+import { JSONL_SYSTEM, toJsonl } from './examples';
 import { SETS, deletePhotos, markUnclear, safeLabel, savePhoto, setCounts } from './vision-set';
 import type { TeachCheck, TeachStatus } from './vision';
 import type { VisionSetName } from './vision-set';
@@ -258,8 +259,30 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       });
     case 'GET /api/memory': {
       const sent = d.store.memorySent();
-      return json(res, 200, (d.memory?.all() ?? []).map((m) => ({ id: m.id, kind: m.kind, level: m.level, text: m.text, pinned: m.pinned, created: m.created, expires: m.expires, sent: sent.get(m.id) ?? { n: 0, last: null } })));
+      return json(res, 200, (d.memory?.all() ?? []).map((m) => ({ id: m.id, kind: m.kind, level: m.level, text: m.text, pinned: m.pinned, created: m.created, expires: m.expires, auto: !!m.auto, sent: sent.get(m.id) ?? { n: 0, last: null } })));
     }
+    case 'POST /api/memory/keep':
+      // brief 0045 A1: the owner keeps an item VEGAS learned by itself
+      return void readJson(req, res).then((body) => {
+        const id = (body as { id?: unknown } | undefined)?.id;
+        if (!Number.isInteger(id)) return json(res, 400, { error: 'id: an item number' });
+        if (!d.memory?.keep(id as number)) return json(res, 404, { error: `no learned item #${String(id)}` });
+        d.store.audit(now, 'memory.keep', `#${String(id)}`, null, null);
+        json(res, 200, { ok: true });
+      });
+    case 'GET /api/examples': {
+      // brief 0045 B4–B5: the corrected commands, and the same as JSONL for a LoRA fine-tune of the PC model
+      const rows = d.store.examples();
+      return json(res, 200, { rows, jsonl: toJsonl(rows, JSONL_SYSTEM) });
+    }
+    case 'POST /api/examples/forget':
+      return void readJson(req, res).then((body) => {
+        const id = (body as { id?: unknown } | undefined)?.id;
+        if (!Number.isInteger(id)) return json(res, 400, { error: 'id: an example number' });
+        if (!d.store.deleteExample(id as number)) return json(res, 404, { error: `no example #${String(id)}` });
+        d.store.audit(now, 'example.forget', `#${String(id)}`, null, null);
+        json(res, 200, { ok: true });
+      });
     case 'PUT /api/memory':
       // brief 0035 T5: new wording for one item; the audit keeps a private item's text out
       return void readJson(req, res).then((body) => {

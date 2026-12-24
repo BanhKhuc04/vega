@@ -134,7 +134,8 @@ export interface Home {
   doors: (HomeDevice & { locked: boolean | null; lockout: boolean; events: DoorEvent[] })[];
   guests: boolean;
 }
-export interface MemoryItem { id: number; kind: string; level: 'normal' | 'private'; text: string; pinned: boolean; created: number; expires: number | null; sent: { n: number; last: number | null } }
+export interface MemoryItem { id: number; kind: string; level: 'normal' | 'private'; text: string; pinned: boolean; created: number; expires: number | null; auto?: boolean; sent: { n: number; last: number | null } }
+export interface Example { id: number; ts: number; said: string; fix: string; calls: { name: string; args: Record<string, unknown> }[] }
 export interface Habit { key: string; text: string; at: string; days: number }
 export interface Learned { learning: boolean; objects: { label: string; parent: string | null; photos: number; used: number; reason?: string }[] }
 export interface VisionSet { teach: Record<string, number>; test: Record<string, number>; unclear?: Record<string, number>; learned?: Learned | null }
