@@ -204,7 +204,7 @@ Sau `sudo infra/pi/setup.sh` (ACL mới cho `ui`, `pc.yaml`).
 | [ ] | Nói "tôi đi ngủ" rồi "có"; lặp lại khi pc-agent tắt (0043 C3, C4) | Một thẻ Confirm liệt kê khoá máy tính, tắt tiếng, tắt điều hoà, cảnh ngủ; sau "có" PC khoá, tắt tiếng, điều hoà tắt (một lệnh IR), cảnh ngủ. PC tắt: điều hoà và cảnh vẫn chạy, VEGAS nói hai bước PC không được | 0043 C3, C4 |
 | [x] | Nói "làm việc thôi" rồi "có" (0043 C3, C4) | VS Code mở, âm lượng 30 %, Focus bắt đầu | 0043 C3, C4 |
 | [x] | Trang quản trị › Cấu hình › Máy tính: thêm bước `close: Zalo` vào "đi ngủ", Kiểm tra, Lưu, nói "tôi đi ngủ" (0043 C3) | Bảng hiện các bước theo thứ tự; thẻ Confirm có "đóng Zalo trên máy tính" | 0043 C3 |
-| [ ] | Đặt "Báo ổ máy tính đầy" thấp hơn mức ổ C đang dùng, chờ tới 30 phút (0043 C5) | Một thông báo "Ổ C đã dùng …%"; không lặp lại trong ngày; màn mini thấy ổ trong `pc_summary` | 0043 C5 |
+| [x] | Đặt "Báo ổ máy tính đầy" thấp hơn mức ổ C đang dùng, chờ tới 30 phút (0043 C5) | Một thông báo "Ổ C đã dùng …%"; không lặp lại trong ngày; màn mini thấy ổ trong `pc_summary` | 0043 C5 |
 | [x] | Nói "tập trung 30 phút", xem YouTube 20 phút (0043 C6) | Một câu nhắc giọng Piper hỏi có đóng không; thẻ trên màn không ghi YouTube; "có" thì Chrome đóng | 0043 C6 |
 | [x] | Bật "Nhật ký máy tính", dùng PC một lúc, nói "hôm nay tôi làm gì"; rồi "xoá nhật ký" và "có" (0043 C7) | Câu tự dựng: tổng giờ, giờ đầu và cuối, 3 app; trang Lệnh ghi `(riêng tư)`; `sqlite3 brain.db 'select * from pc_journal'` không có tiêu đề nào; sau khi xoá bảng trống | 0043 C7 |
 | [x] | Màn mini đọc `vega/system/pc_summary` (0043 C1) | online, host, ổ đầy nhất, Focus; không có tên app hay tiêu đề | 0043 C1 |
