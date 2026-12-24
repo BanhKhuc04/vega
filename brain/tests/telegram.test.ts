@@ -280,25 +280,16 @@ describe('remote commands in the agent (brief 0033 G7, G8, G10)', () => {
     expect(t.results.at(-1)!.text).not.toMatch(/look|camera/i);
   });
 
-  it('pc_power from Telegram waits for a Telegram "có"; a "có" on the screen does not confirm it, and the reverse', async () => {
-    const t = makeAgent({ chat: script([{ name: 'pc_power', args: { action: 'shutdown' } }], [], [{ name: 'pc_power', args: { action: 'shutdown' } }]) });
-    expect(await t.agent.handle(cmd('tắt máy tính', true))).toMatchObject({ path: 'confirm' });
-    expect(await t.agent.handle(cmd('có'))).toMatchObject({ path: 'cancelled', answer: 'Không có gì để xác nhận.' });
+  it('pc_power is refused from Telegram (review M3); the screen\'s card is confirmed only on the screen', async () => {
+    const t = makeAgent({ chat: script([{ name: 'pc_power', args: { action: 'shutdown' } }], [{ name: 'pc_power', args: { action: 'shutdown' } }]) });
+    expect(await t.agent.handle(cmd('tắt máy tính', true))).toMatchObject({ answer: 'Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.' });
+    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'cancelled', answer: 'Không có gì để xác nhận.' });
     expect(t.power).toEqual([]);
     expect(await t.agent.handle(cmd('tắt máy tính'))).toMatchObject({ path: 'confirm' });
-    // 70b: the screen's card sits beside Telegram's; each channel's "có" confirms only its own
-    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'confirmed' });
-    expect(t.power).toEqual(['shutdown']);
+    // 70b: a Telegram "có" never confirms the screen's card
     expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'cancelled', answer: 'Không có gì để xác nhận.' });
-    expect(t.power).toEqual(['shutdown']);
+    expect(t.power).toEqual([]);
     expect(await t.agent.handle(cmd('có'))).toMatchObject({ path: 'confirmed' });
-    expect(t.power).toEqual(['shutdown', 'shutdown']);
-  });
-
-  it('pc_power from Telegram runs on the Telegram "có"', async () => {
-    const t = makeAgent({ chat: script([{ name: 'pc_power', args: { action: 'shutdown' } }]) });
-    await t.agent.handle(cmd('tắt máy tính', true));
-    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'confirmed' });
     expect(t.power).toEqual(['shutdown']);
   });
 
