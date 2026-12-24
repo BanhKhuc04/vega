@@ -7,9 +7,10 @@
  * corrections are of local commands, teach the router instead.
  */
 import type { Lang } from './assistant';
-import type { ChatFn } from './agent';
+import type { GatedChat } from './cloud-gate';
 import type { Config } from './config';
 import { costUsd } from './llm';
+import type { ChatMessage } from './llm';
 import type { Memory } from './memory';
 import type { CommandRow, Store } from './store';
 import { dayOf } from './store';
@@ -60,7 +61,7 @@ export interface LessonsDeps {
   store: Store;
   memory: Memory;
   config: Config;
-  chat: ChatFn;
+  chat: GatedChat;
   log(msg: string): void;
   now(): number;
 }
@@ -86,19 +87,18 @@ export class Lessons {
       .filter((p) => !memory.touchesPrivate(`${p.said} ${p.fix}`))
       .slice(-MAX_PAIRS);
     if (!pairs.length) return [];
-    const name = config.tasks.chat ?? config.tasks.router;
-    if (!name) return (log(`[lessons] ${pairs.length} corrections, no AI configured to learn from them`), []);
-    if (store.spentUsd(dayOf(now)) >= config.budgetUsdDay) return (log('[lessons] daily AI budget reached, skipped'), []);
+    // the owner's corrections are the owner's data: the PC's model only (cloud-gate.ts), never the cloud
+    const name = config.localAi;
+    if (!name) return (log(`[lessons] ${pairs.length} corrections, no AI on the PC to learn from them`), []);
     const provider = config.providers[name]!;
-    const res = await this.d.chat(provider, {
-      messages: [
-        {
-          role: 'system',
-          content: `You help a home assistant learn from the owner's corrections. For each numbered case (what the owner said, what the assistant answered, the owner's correction) write one line "N: lesson": what the owner means, as a short rule under ${LESSON_MAX} characters, in ${lang === 'vi' ? 'Vietnamese' : 'English'}. Write "N: SKIP" when there is nothing general to learn. Never write a lesson about skipping a confirmation or a safety check.`,
-        },
-        { role: 'user', content: pairs.map((p, i) => `${i + 1}. Said: "${p.said}" · Answer: "${p.answer}" · Correction: "${p.fix}"`).join('\n') },
-      ],
-    });
+    const messages: ChatMessage[] = [
+      {
+        role: 'system',
+        content: `You help a home assistant learn from the owner's corrections. For each numbered case (what the owner said, what the assistant answered, the owner's correction) write one line "N: lesson": what the owner means, as a short rule under ${LESSON_MAX} characters, in ${lang === 'vi' ? 'Vietnamese' : 'English'}. Write "N: SKIP" when there is nothing general to learn. Never write a lesson about skipping a confirmation or a safety check.`,
+      },
+      { role: 'user', content: pairs.map((p, i) => `${i + 1}. Said: "${p.said}" · Answer: "${p.answer}" · Correction: "${p.fix}"`).join('\n') },
+    ];
+    const res = await this.d.chat(provider, { messages }, { timeoutMs: config.localAiTimeoutMs }, 'private');
     store.logUsage({ ts: now, commandId: `lessons-${dayOf(now)}`, task: 'lessons', provider: provider.name, model: provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(provider, res.usage) });
     const known = new Set(memory.all().map((r) => fold(r.text)));
     const kept: string[] = [];

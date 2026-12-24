@@ -13,8 +13,10 @@ import type { CiWatcher } from './github';
 import type { HealthWatch } from './health';
 import type { Locator } from './locate';
 import { RateLimiter, reply } from './guard';
-import { LlmUnavailable, Reachability, costUsd, chat as httpChat } from './llm';
-import type { ChatMessage, ChatOptions, ChatRequest, ChatResponse, ToolSpec } from './llm';
+import { LlmUnavailable, Reachability, costUsd } from './llm';
+import { CloudRefused, cloudAllowed, gate, isLocal } from './cloud-gate';
+import type { ChatFn, DataKind, GatedChat } from './cloud-gate';
+import type { ChatMessage, ChatResponse, ToolSpec } from './llm';
 import { adminText, clockText, helpText, pcAppKey, routeClose, routeLocal, routeStart } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
@@ -132,7 +134,7 @@ interface Chip {
   state: 'done' | 'run' | 'wait';
 }
 
-export type ChatFn = (p: Provider, req: ChatRequest, opts?: ChatOptions) => Promise<ChatResponse>;
+export type { ChatFn } from './cloud-gate';
 
 export interface AgentDeps {
   bus: Bus;
@@ -306,7 +308,8 @@ export function searchQuery(text: string): string | null {
  * Every step is shown on the Think screen with chips taken from the work actually being done.
  */
 export class Agent {
-  private readonly chat: ChatFn;
+  /** Every AI call (cloud-gate.ts): says what it carries, refused when private data would reach a cloud provider. */
+  private readonly chat: GatedChat;
   private readonly log: (msg: string) => void;
   private readonly now: () => number;
   /** Day on which the BUDGET chip was shown (once a day). */
@@ -344,7 +347,7 @@ export class Agent {
   /** The conversation so far (T7): turns for the AI, and the devices and room just talked about, for "nó", "phòng đó". */
   private convo: { turns: { user: string; answer: string }[]; devices: string[]; room: string | null; at: number; suggested: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
   constructor(private readonly deps: AgentDeps) {
-    this.chat = withAliases(deps.chat ?? httpChat, () => deps.memory?.aliases() ?? null);
+    this.chat = gate(deps.config.localAi, deps.chat, (c) => withAliases(c, () => deps.memory?.aliases() ?? null));
     this.log = deps.log ?? (() => {});
     this.now = deps.now ?? Date.now;
     this.pcWatch = new PcWatch({
@@ -407,7 +410,8 @@ export class Agent {
     const name = this.deps.config.localAi;
     if (!name) return;
     const p = this.deps.config.providers[name]!;
-    void httpChat({ ...p, maxOut: 1 }, { messages: [{ role: 'user', content: 'ok' }] }, { timeoutMs: 120_000 }).then(
+    // straight to the PC (no test stand-in, no aliases): the word "ok" is nothing of the owner's
+    void gate(name)({ ...p, maxOut: 1 }, { messages: [{ role: 'user', content: 'ok' }] }, { timeoutMs: 120_000 }, 'public').then(
       () => this.log('[brain] the PC model is loaded'),
       () => {},
     );
@@ -451,6 +455,23 @@ export class Agent {
    * 60 s), unless pc-agent says the PC is off (`pc_state` `online: false`): then no probe at all. A pc-agent older than v24
    * never says (B2): probed as in M15.
    */
+  /** Who may look at a photo of the home: LLM_VISION when it is a model at home, else the PC's model while it is up. */
+  private async visionProvider(): Promise<Provider | null> {
+    const { config } = this.deps;
+    const v = config.tasks.vision ? config.providers[config.tasks.vision] : undefined;
+    if (v && isLocal(v, config.localAi)) return v;
+    return config.localAi && (await this.localReady()) ? config.providers[config.localAi]! : null;
+  }
+
+  /** A private turn with only a cloud AI left (the PC off, or no PC model): nothing is sent, and the owner is told why. */
+  private privateOff(run: Run, doneTexts: string[], calls: ToolCall[], llmCalls: number): Outcome {
+    const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
+    const why = this.deps.config.localAi
+      ? L(run.lang, 'Máy tính đang tắt nên em chưa trả lời được câu riêng tư này, sếp ạ: dữ liệu của sếp không lên cloud. Lệnh trong nhà vẫn chạy.', 'The PC is off, so I cannot answer this private question: your data never goes to the cloud. Home commands still work.')
+      : L(run.lang, 'Chưa có AI trên máy tính nên em chưa trả lời được câu riêng tư này, sếp ạ: dữ liệu của sếp không lên cloud. Lệnh trong nhà vẫn chạy.', 'There is no AI on the PC, so I cannot answer this private question: your data never goes to the cloud. Home commands still work.');
+    return { answer: clip(why + done, 500), path: 'no_llm', calls, llmCalls };
+  }
+
   private async localReady(): Promise<boolean> {
     if (!this.pc || this.pcInfo?.online === false) return false;
     return this.pc.up();
@@ -738,7 +759,7 @@ export class Agent {
     // with outside content in play, physical tools are not even offered (recomputed: a tool result can taint the run)
     // brief 0043 §5 (review C2): a public turn on the cloud gets the public tools only, and `owner_data` to give it back
     const tools = (cloudPublic = false): ToolSpec[] =>
-      run.sealed ? [] : cloudPublic ? [...toolSpecs(registry, { search: run.trusted && !!this.search && !run.searched }).filter((t) => PUBLIC_TOOLS.has(t.function.name as ToolName)), OWNER_DATA_SPEC] : toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: run.trusted && !!this.search && !run.searched, scenes: this.deps.scenes?.map((s) => s.name), music: !!config.youtube || (!!this.search && !run.searched), camera: !!this.deps.vision && !!config.tasks.vision, suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
+      run.sealed ? [] : cloudPublic ? [...toolSpecs(registry, { search: run.trusted && !!this.search && !run.searched }).filter((t) => PUBLIC_TOOLS.has(t.function.name as ToolName)), OWNER_DATA_SPEC] : toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: run.trusted && !!this.search && !run.searched, scenes: this.deps.scenes?.map((s) => s.name), music: !!config.youtube || (!!this.search && !run.searched), camera: !!this.deps.vision && (!!config.tasks.vision || !!config.localAi), suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
         (t) => (!run.guest || GUEST_TOOLS.has(t.function.name as ToolName)) && !(run.remote && REMOTE_DENY.has(t.function.name as ToolName)),
       );
     // the date and time, so the LLM can turn "Friday at 5" into a reminder time
@@ -758,6 +779,9 @@ export class Agent {
       const local = (!publicTask || !cloud || overBudget() || this.now() < this.cloudDownUntil) && (await this.localReady());
       if (!local && !cloud) return { answer: lastTexts.join(' · ') || L(run.lang, 'Hiện em chỉ hiểu lệnh thiết bị (chưa cài AI). Nói "trợ giúp" để xem em làm được gì.', 'I only understand device commands right now (no AI configured). Say "help" to see what I can do.'), path: 'no_llm', calls, llmCalls };
       const provider = config.providers[local ? config.localAi! : cloud!]!;
+      const kind: DataKind = publicTask ? 'public' : 'private';
+      // the owner's rule (cloud-gate.ts): a private turn never goes to the cloud, not even when the PC is off; said honestly
+      if (!local && !isLocal(provider, config.localAi) && !cloudAllowed(kind)) return this.privateOff(run, doneTexts, calls, llmCalls);
       // M25: a multi-step task has its own ceiling, inside the daily budget
       if (turn > 0 && taskUsd >= config.taskMaxUsd) {
         this.log(`[brain] task ceiling reached ($${taskUsd.toFixed(4)} of $${config.taskMaxUsd}) for ${cmd.id}`);
@@ -785,8 +809,9 @@ export class Agent {
         store.logMemorySent(this.now(), cmd.id, provider.name, memo.map((r) => r.id));
       }
       try {
-        res = await this.chat(provider, { messages, tools: tools(publicTask && !local) }, { timeoutMs: local ? config.localAiTimeoutMs : config.llmTimeoutMs });
+        res = await this.chat(provider, { messages, tools: tools(publicTask && !local) }, { timeoutMs: local ? config.localAiTimeoutMs : config.llmTimeoutMs }, kind);
       } catch (e) {
+        if (e instanceof CloudRefused) return (this.log(`[security] ${e.message}`), this.privateOff(run, doneTexts, calls, llmCalls));
         const offline = e instanceof LlmUnavailable && e.kind === 'offline';
         this.log(`[brain] LLM ${offline ? 'offline' : 'error'}: ${(e as Error).message}`);
         chips.at(-1)!.state = 'wait';
@@ -999,7 +1024,7 @@ export class Agent {
     const L2 = (vi: string, en: string) => L(run.lang, vi, en);
     const show = (data: Record<string, unknown>) => (run.screen = { scene: 'vision', ttl: 120, status: 'Vision · cam-01', data: { camera: 'CAM-01', ...data } });
     if (!run.trusted) return { ok: false, text: 'Refused: the camera needs a direct command from the owner.' };
-    if (!v || !config.tasks.vision) {
+    if (!v || (!config.tasks.vision && !config.localAi)) {
       show({ status: 'off' });
       return { ok: false, text: L2('Chưa cấu hình model thị giác: đặt LLM_VISION trong brain.env.', 'No vision model: set LLM_VISION in brain.env.') };
     }
@@ -1008,7 +1033,12 @@ export class Agent {
       return { ok: false, text: L2('Camera đang rút.', 'The camera is unplugged.') };
     }
     const day = dayOf(this.now());
-    if (store.spentUsd(day) >= config.budgetUsdDay) return { ok: false, text: L2('Hết ngân sách AI hôm nay.', 'Daily AI budget reached.') };
+    // a photo of the home is the owner's data: only a model at home looks at it (cloud-gate.ts), free, so no budget check
+    const provider = await this.visionProvider();
+    if (!provider) {
+      show({ status: 'offline' });
+      return { ok: false, text: L2('Máy tính đang tắt nên em chưa xem ảnh camera được: ảnh trong nhà không gửi lên cloud.', 'The PC is off, so I cannot look at a camera photo: photos of the home never go to the cloud.') };
+    }
     if (store.callsOn(day, 'vision') >= config.camera.maxDay) return { ok: false, text: L2(`Đã nhìn đủ ${config.camera.maxDay} lần hôm nay.`, `${config.camera.maxDay} photos today already.`) };
     let jpeg: Buffer;
     try {
@@ -1019,10 +1049,9 @@ export class Agent {
       return { ok: false, text: L2('Camera không chụp được ảnh.', 'The camera did not take a photo.') };
     }
     const frame = `/vision/frame/${v.frames.put(jpeg)}`;
-    const provider = config.providers[config.tasks.vision]!;
     let res: ChatResponse;
     try {
-      res = await this.chat(provider, { messages: visionMessages(jpeg, question, run.lang) }, { timeoutMs: config.llmTimeoutMs });
+      res = await this.chat(provider, { messages: visionMessages(jpeg, question, run.lang) }, { timeoutMs: provider.name === config.localAi ? config.localAiTimeoutMs : config.llmTimeoutMs }, 'private');
     } catch (e) {
       const offline = e instanceof LlmUnavailable && e.kind === 'offline';
       this.log(`[vision] ${offline ? 'offline' : 'error'}: ${(e as Error).message}`);
@@ -1181,21 +1210,19 @@ export class Agent {
     return { ok: true, text: 'level' in a ? L(run.lang, `Đã chỉnh âm lượng máy tính: ${a.level}%.`, `PC volume set to ${a.level}%.`) : a.mute ? L(run.lang, 'Đã tắt tiếng máy tính.', 'Muted the PC.') : L(run.lang, 'Đã bật tiếng máy tính.', 'Unmuted the PC.') };
   }
 
-  /** One tool-less AI call that says what the owner is doing: the PC model (the text stays home); the cloud chat model only with PC_SCREEN_CLOUD=1. */
+  /** One tool-less AI call that says what the owner is doing: the PC model only (the text stays home, cloud-gate.ts). */
   private async screenSummary(s: NonNullable<PcQueryResult['screen']>, run: Run): Promise<string> {
     const { config, store } = this.deps;
     const plain = screenPlain(s, run.lang);
     if (!s.text.trim()) return plain;
-    const local = await this.localReady();
-    // the screen holds messages and mail: to the cloud only when the owner turned it on
-    const name = local ? config.localAi : config.pcScreenCloud && store.spentUsd(dayOf(this.now())) < config.budgetUsdDay ? config.tasks.chat : null;
-    if (!name) return plain;
-    const provider = config.providers[name]!;
+    // the screen holds messages and mail: the PC's own model, or no summary (the app and the title)
+    if (!config.localAi || !(await this.localReady())) return plain;
+    const provider = config.providers[config.localAi]!;
     try {
-      const res = await this.chat(provider, { messages: screenMessages(s, run.lang) }, { timeoutMs: local ? config.localAiTimeoutMs : config.llmTimeoutMs });
+      const res = await this.chat(provider, { messages: screenMessages(s, run.lang) }, { timeoutMs: config.localAiTimeoutMs }, 'private');
       store.logUsage({ ts: this.now(), commandId: run.cmdId, task: 'chat', provider: provider.name, model: provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(provider, res.usage) });
       this.publishUsage();
-      run.localAi = local;
+      run.localAi = true;
       const said = res.message.content?.trim();
       return said ? clip(said, 300) : plain;
     } catch (e) {
@@ -1294,7 +1321,7 @@ export class Agent {
         return { ok: true, text: clockText(c.args.what, this.now(), run.lang) };
       case 'help': {
         const d = this.deps;
-        const f = { assistant: !!a, weather: !!a && !!config.weather, google: !!a && !!config.google, search: !!this.search, vision: !!d.vision && !!config.tasks.vision, ci: !!d.ci, plants: plants(reg).length > 0, door: doors(reg).length > 0, ac: acs(reg).length > 0, locate: !!d.locator, guests: !!d.visitors, ear: !!d.ear, memory: !!d.memory, scenes: !!d.scenes?.length, ai: !!config.tasks.router || !!config.localAi };
+        const f = { assistant: !!a, weather: !!a && !!config.weather, google: !!a && !!config.google, search: !!this.search, vision: !!d.vision && (!!config.tasks.vision || !!config.localAi), ci: !!d.ci, plants: plants(reg).length > 0, door: doors(reg).length > 0, ac: acs(reg).length > 0, locate: !!d.locator, guests: !!d.visitors, ear: !!d.ear, memory: !!d.memory, scenes: !!d.scenes?.length, ai: !!config.tasks.router || !!config.localAi };
         return { ok: true, text: helpText(f, run.lang) };
       }
       case 'web_search':
@@ -1499,20 +1526,20 @@ export class Agent {
   }
 
   /**
-   * Brief 0029: asks the vision model whether a teach photo shows the object clearly (the owner allowed teach photos to go
-   * to the cloud, 0028 section 7). null when it could not ask: no vision model, the day's budget spent, offline, bad answer.
+   * Brief 0029: asks the vision model whether a teach photo shows the object clearly. A photo of the home: a model at home
+   * only (cloud-gate.ts; this replaces 0028 section 7). null when it could not ask: no model at home, offline, bad answer.
    */
   async checkTeachPhoto(jpeg: Buffer, label: string): Promise<TeachCheck | null> {
     const { config, store } = this.deps;
-    if (!config.tasks.vision || store.spentUsd(dayOf(this.now())) >= config.budgetUsdDay) return null;
+    const provider = await this.visionProvider();
+    if (!provider) return null;
     // a vision call like any other: past the rate limit the photo is kept unchecked
     if (!this.limiter.take(this.now()).ok) {
       this.log('[security] teach photo not checked: rate limit');
       return null;
     }
-    const provider = config.providers[config.tasks.vision]!;
     try {
-      const res = await this.chat(provider, { messages: teachCheckMessages(jpeg, label) }, { timeoutMs: config.llmTimeoutMs });
+      const res = await this.chat(provider, { messages: teachCheckMessages(jpeg, label) }, { timeoutMs: provider.name === config.localAi ? config.localAiTimeoutMs : config.llmTimeoutMs }, 'private');
       // its own task name: these calls must not use up the camera's daily photos (CAMERA_MAX_DAY counts 'vision')
       store.logUsage({ ts: this.now(), commandId: `teach-${dayOf(this.now())}`, task: 'teach-check', provider: provider.name, model: provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(provider, res.usage) });
       this.publishUsage();
