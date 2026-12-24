@@ -121,8 +121,10 @@ const PC_ASK: [PcQueryWhat, string[]][] = [
   ['system', ['may co cham khong', 'may co nong khong', 'may co lag khong', 'may co on khong', 'may cham khong', 'may nong khong', 'may lag khong', 'tinh trang may tinh', 'tinh trang may', 'is my pc slow', 'is the pc slow', 'is the computer slow', 'is the pc hot', 'computer status', 'pc status', 'cpu usage', 'memory usage', 'cpu', 'ram']],
 ];
 /** Brief 0043: the day's PC journal, read or cleared (the clearing waits for Confirm). */
-const JOURNAL: ['today' | 'clear', string[]][] = [
+const JOURNAL: ['today' | 'time' | 'clear', string[]][] = [
   ['clear', ['xoa nhat ky may tinh', 'xoa het nhat ky', 'xoa nhat ky', 'clear my pc journal', 'clear my journal', 'clear the journal', 'delete my journal']],
+  // how long, not what: without the journal it must not be answered with the uptime as if it were the time used
+  ['time', ['hom nay toi da dung may tinh bao lau', 'hom nay toi dung may tinh bao lau', 'hom nay minh dung may tinh bao lau', 'hom nay toi dung may bao lau', 'hom nay minh dung may bao lau', 'toi da dung may tinh bao lau', 'toi dung may tinh bao lau', 'minh dung may tinh bao lau', 'dung may tinh bao lau', 'dung may bao lau', 'thoi gian dung may tinh hom nay', 'thoi gian dung may hom nay', 'how long did i use the pc today', 'how long did i use my pc today', 'how long have i used the pc today', 'how long have i used my pc today', 'how long was i on the pc today', 'pc screen time today', 'screen time today']],
   ['today', ['hom nay toi da lam gi tren may tinh', 'hom nay toi lam gi tren may tinh', 'hom nay toi da lam gi', 'hom nay minh da lam gi', 'hom nay toi lam gi', 'hom nay minh lam gi', 'nhat ky may tinh hom nay', 'what did i do today', 'what have i done today', 'what did i do on my pc today']],
 ];
 /** "khoá máy tính", "lock my pc" (v24, with no AI too): pc_power, held for the owner's Confirm. Always with the PC named. */
@@ -486,7 +488,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
       while (c.take(PC_TAIL));
       calls.push({ name: 'pc_journal', args: { action: journal } });
       understood = true;
-      info = journal === 'today';
+      info = journal !== 'clear';
     }
     // questions about the PC (v23), before "mở" can mean "on" or open an app: "máy đang mở những app nào"
     const ask = PC_ASK.find(([, p]) => c.take(p))?.[0];

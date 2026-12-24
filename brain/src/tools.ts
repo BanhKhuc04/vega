@@ -25,8 +25,8 @@ export type ToolCall =
   | { name: 'sensor_history'; args: { metric: HistoryMetric; room?: string; day?: 'today' | 'yesterday'; hours?: number } }
   | { name: 'set_device'; args: { device: string; on: boolean } }
   | { name: 'run_scene'; args: { name: string; minutes?: number; ac?: false } } // a SceneName, or one of the owner's scenes (SCENES_FILE); ac: false (a routine's own) leaves the AC alone
-  // brief 0043: the day's PC journal, read ("hôm nay tôi làm gì") or cleared ("xoá nhật ký", after Confirm); local only, never the AI
-  | { name: 'pc_journal'; args: { action: 'today' | 'clear' } }
+  // brief 0043: the day's PC journal, read ("hôm nay tôi làm gì"; time: "hôm nay tôi dùng máy bao lâu") or cleared ("xoá nhật ký", after Confirm); local only, never the AI
+  | { name: 'pc_journal'; args: { action: 'today' | 'time' | 'clear' } }
   // brief 0043: one of the owner's routines (PC_FILE), its steps resolved; one Confirm card for them all. Never from the AI
   | { name: 'routine'; args: { name: string; steps: ToolCall[] } }
   | { name: 'ci_status'; args: Record<string, never> }

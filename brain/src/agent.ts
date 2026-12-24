@@ -938,7 +938,15 @@ export class Agent {
         this.log(`[pc] journal cleared (${n} rows)`);
         return { ok: true, text: L(run.lang, 'Đã xoá hết nhật ký máy tính.', 'The PC journal is cleared.') };
       }
-      if (!this.deps.config.pcJournal) return { ok: true, text: L(run.lang, 'Nhật ký máy tính đang tắt: bật trong trang quản trị, mục Cài đặt.', 'The PC journal is off: turn it on in the admin page, Settings.') };
+      if (!this.deps.config.pcJournal) {
+        const off = L(run.lang, 'Nhật ký máy tính đang tắt: bật trong trang quản trị, mục Cài đặt.', 'The PC journal is off: turn it on in the admin page, Settings.');
+        if (c.args.action !== 'time') return { ok: true, text: off };
+        // the time used is not known: the uptime only, said as the uptime (the AI once gave it as the time used)
+        const r = this.pcOff(run) ? null : await this.pcAwait(this.queryWaits, PC_QUERY_MS, run.cmdId, (id) => this.deps.bus.pcQuery('system', id));
+        const h = r?.ok ? r.system?.uptime_h : undefined;
+        const up = h === undefined ? '' : h < 1 ? L(run.lang, ' Máy mới bật chưa tới 1 giờ (thời gian máy bật, không phải thời gian dùng).', ' The PC has been on for under an hour (time on, not time used).') : L(run.lang, ` Máy đã bật liên tục khoảng ${Math.round(h)} giờ (thời gian máy bật, không phải thời gian dùng).`, ` The PC has been on for about ${Math.round(h)} h (time on, not time used).`);
+        return { ok: true, text: L(run.lang, 'Chưa biết hôm nay dùng máy tính bao lâu: ', "Not known how long the PC was used today: ") + off.charAt(0).toLowerCase() + off.slice(1) + up };
+      }
       return { ok: true, text: journalText(this.deps.store.pcJournal(dayOf(this.now())), run.lang, hhmm) };
     }
     if (c.name === 'convert') return convert(c.args, this.fx, run.lang);
