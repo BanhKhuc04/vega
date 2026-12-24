@@ -3,8 +3,9 @@
     python pc-agent/main.py                 # listen to the microphone (settings: pc-agent/.env)
     python pc-agent/main.py --wav file.wav  # feed a 16 kHz mono WAV instead of the mic, stop after one answer (tests)
 
-Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again. Offline speech to text, the owner's voice check and sound
-events (brief 0023) switch on by themselves when their models are in models/ (README).
+Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again. The VEGAS orb floats over the screen (orb.py); a tap opens
+a line to type a question (ask.py); a blue light waves round the screen while you talk (glow.py). Offline speech to text, the owner's voice
+check and sound events (brief 0023) switch on by themselves when their models are in models/ (README).
 """
 
 import argparse
@@ -25,7 +26,9 @@ from urllib.parse import urlsplit
 import numpy as np
 
 import control
+import desktop
 import ear
+import glow
 import opener
 import overlay
 import power
@@ -271,7 +274,7 @@ def local_voice(cfg):
             tts = Vieneu(precision="int8")  # int8 needs AVX-VNNI (12th-gen Intel has it); fp32 is ~1.6x slower
             rate = tts.sample_rate
 
-            def say(text):
+            def say(text, quiet=None):
                 # generated in its own thread, ahead of playback: out.write() returns once the chunk fits the sound card's
                 # small buffer, so generating the next chunk between writes would leave the speaker empty (stutter)
                 fx = Robot(rate, cfg.voice_robot)
@@ -298,9 +301,13 @@ def local_voice(cfg):
                 gaps = 0
                 with sd.OutputStream(samplerate=rate, channels=1, dtype="float32", latency="high") as out:
                     for c in head:
+                        if quiet and quiet.is_set():
+                            break
                         gaps += out.write(c)
-                    while chunk is not None and (chunk := q.get()) is not None:
+                    while chunk is not None and not (quiet and quiet.is_set()) and (chunk := q.get()) is not None:
                         gaps += out.write(chunk)
+                    if quiet and quiet.is_set():
+                        out.abort()  # now, not after the buffered audio
                 if gaps:
                     log(f"[agent] voice stuttered {gaps} times (CPU busy?)")
                 return True
@@ -315,10 +322,13 @@ def local_voice(cfg):
 
 
 def make_speak(cfg, play_wav, local=None):
+    """speak(text) reads an answer aloud; speak.hush() (any thread) cuts it short."""
     told = []
     local = {} if local is None else local
+    quiet = threading.Event()
 
     def speak(text):
+        quiet.clear()
         if not text.strip():
             return
         log(f"[agent] VEGAS: answered, {len(text)} chars")  # never the words (finding 77)
@@ -326,41 +336,53 @@ def make_speak(cfg, play_wav, local=None):
             return
         if "say" in local:
             try:
-                if local["say"](text):
+                if local["say"](text, quiet) or quiet.is_set():
                     return
             except Exception as e:  # noqa: BLE001
                 log(f"[agent] local voice failed ({e}): Piper reads it")
         if not cfg.tts_url:
             return
         data = get_tts(cfg.tts_url, text, lang_of(text))
+        if quiet.is_set():
+            return
         if data:
             play_wav(data)
         elif not told:
             told.append(1)
             log(f"[agent] no vega-voice at {cfg.tts_url}: answers are shown, not read aloud (docker start vega-voice)")
 
+    def hush():
+        quiet.set()
+        if play_wav:
+            import sounddevice as sd
+
+            sd.stop()  # Piper's sd.play(), and a beep
+
+    speak.hush = hush
     return speak
 
 
-def mic_loop(agent, bus, cfg, listener=None):
+def toggle_mic(muted):
+    if muted.is_set():
+        muted.clear()
+        log("[agent] microphone on")
+    else:
+        muted.set()
+        log("[agent] microphone OFF (closed)")
+
+
+def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None, edge=None):
     """Opens the mic and feeds the agent (and the sound listener while the brain wants it). Closed for real while muted
-    (sound events stop too); reopened every 5 s while missing."""
+    (sound events stop too); reopened every 5 s while missing. `icon`: the tray icon, whose Micro tick follows the hotkey;
+    `edge`: the edge glow, which follows the voice's level."""
     import sounddevice as sd
 
-    muted = threading.Event()
+    muted = muted or threading.Event()
     if cfg.hotkey:
         try:
             import keyboard
 
-            def toggle():
-                if muted.is_set():
-                    muted.clear()
-                    log("[agent] microphone on")
-                else:
-                    muted.set()
-                    log("[agent] microphone OFF (closed)")
-
-            keyboard.add_hotkey(cfg.hotkey, toggle)
+            keyboard.add_hotkey(cfg.hotkey, lambda: (toggle_mic(muted), icon and icon.update_menu()))
             log(f"[agent] {cfg.hotkey} turns the microphone off and on")
         except Exception as e:  # noqa: BLE001
             log(f"[agent] no hotkey ({e}): pip install keyboard")
@@ -380,6 +402,8 @@ def mic_loop(agent, bus, cfg, listener=None):
                     except queue.Empty:
                         raise sd.PortAudioError("no audio for 2 s") from None
                     agent.feed(frame)
+                    if edge:
+                        edge.hear(frame)
                     if listener and bus.events:
                         listener.feed(frame)
                     elif listener and listener.n:
@@ -449,6 +473,18 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
     listener = ear.EventListener(tag, ear.Events(), bus.sound, log) if tag else None
     bus.can_hear = listener is not None
     beep, play_wav = (lambda _k: None, None) if args.wav else player()
+    on_pc = not args.wav and sys.platform == "win32"
+    edge = glow.EdgeGlow(log) if on_pc else None  # the blue light round the screen
+    muted = threading.Event()
+    # the orb floating over the screen, its ask box and the tray icon; a typed question goes the voice's way (agent is
+    # made below, before anyone can type)
+    orb, icon = (None, None)
+    if on_pc:
+        orb, icon = desktop.start(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus),
+                                  lambda text: agent.type(text, orb.answer), lambda: agent.stop(), log)
+        if orb:
+            orb.follow_s = cfg.follow_up_s  # the ring that runs down while VEGAS waits for the next sentence
+    speak = make_speak(cfg, play_wav, None if args.wav else local_voice(cfg))
     agent = Agent(
         cfg,
         wake=wake,
@@ -457,9 +493,11 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
         stt=lambda audio: ear.transcribe(audio, local, lambda a: post_stt(cfg.stt_url, to_wav([a])), log)[0],
         ask=bus.ask,
         who=who,
-        speak=make_speak(cfg, play_wav, None if args.wav else local_voice(cfg)),
+        speak=speak,
+        hush=speak.hush,
         beep=beep,
-        state=lambda s: bus.publish_core(s),
+        # "follow" is the PC's own: the contract's core states have no such thing, the screens see idle
+        state=lambda s: (bus.publish_core("idle" if s == "follow" else s), edge and edge.state(s), orb and orb.state(s)),
         log=log,
         run=(lambda fn: fn()) if args.wav else None,
     )
@@ -472,7 +510,14 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
         for _ in range(50):  # 4 s of quiet so a command at the end of the file finishes
             agent.feed(silence)
         sys.exit(0 if agent.answered else 1)
-    mic_loop(agent, bus, cfg, listener)
+    mic_loop(agent, bus, cfg, listener, muted, icon, edge)
+
+
+def quit_agent(bus):
+    """Thoát (tray or orb menu): the same clean stop as the end of main(), from their thread."""
+    log("[agent] stopped from the tray")
+    bus.close()
+    os._exit(0)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Answer the brain's questions about this PC (contract v23): `vega/system/pc_query` -> `vega/system/pc_query/result`.
 
 What: the disks, the apps with a window, the window in front, the text on it (read here by Windows OCR: the picture stays in
-memory, is never written to disk and never sent), and CPU / memory / battery. v26 `look` (brief 0045): the window's OCR lines with their boxes, the mouse, and a JPEG of it for
+memory, is never written to disk and never sent), and CPU / memory / battery. v26 `look` (brief 0046): the window's OCR lines with their boxes, the mouse, and a JPEG of it for
 the PC's own model, sent to the brain only (PC_SCREEN_PICTURE=off keeps it here). Same checks as opener.py: never a retained or
 stale request, nothing off Windows (pc-agent also runs on the Pi 3), and an answer only to a request with a valid `id`.
 Every string from the PC (window titles, screen text, disk labels) is untrusted for the brain: control characters out, cut

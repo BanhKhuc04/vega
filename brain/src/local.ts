@@ -121,7 +121,7 @@ const PC_ASK: [PcQueryWhat, string[]][] = [
   ['system', ['may co cham khong', 'may co nong khong', 'may co lag khong', 'may co on khong', 'may cham khong', 'may nong khong', 'may lag khong', 'tinh trang may tinh', 'tinh trang may', 'is my pc slow', 'is the pc slow', 'is the computer slow', 'is the pc hot', 'computer status', 'pc status', 'cpu usage', 'memory usage', 'cpu', 'ram']],
 ];
 /**
- * Brief 0045 (v26): a question about what is on the screen ("cái này là gì", "nút nào để đăng ký", "tóm tắt bài này"): the
+ * Brief 0046 (v26): a question about what is on the screen ("cái này là gì", "nút nào để đăng ký", "tóm tắt bài này"): the
  * whole sentence goes to `screen_ask` as said. Checked before the device router ("cái này" is also "it" there), never with
  * the camera or the desk in it (that is `look`), and never a phrase of PC_ASK (those still get the short `screen` answer).
  */
@@ -137,7 +137,7 @@ const SCREEN_ASK = [
 ];
 const NOT_SCREEN = ['camera', 'tren ban', 'ban co', 'desk'];
 /**
- * Brief 0045: read what is on the screen. "Đọc cái này cho tôi" means read it and sum it up; the text itself only when asked
+ * Brief 0046: read what is on the screen. "Đọc cái này cho tôi" means read it and sum it up; the text itself only when asked
  * ("đọc hết", "đọc nguyên văn"), a part at a time ("đọc tiếp"); "phần sau nói gì" sums up the part not read yet. Checked
  * before SCREEN_ASK. A phrase of `exact` must be the whole sentence ("đọc hết tin tức" is not the screen).
  */

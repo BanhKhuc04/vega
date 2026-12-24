@@ -43,6 +43,12 @@ export const SETTINGS: Def[] = [
   { key: 'PC_FOCUS', kind: { type: 'bool' }, live: true, get: (c) => c.pcFocus, set: (c, v) => (c.pcFocus = v as boolean) },
   { key: 'PC_JOURNAL', kind: { type: 'bool' }, live: true, get: (c) => c.pcJournal, set: (c, v) => (c.pcJournal = v as boolean) },
   { key: 'MEMORY_SUGGEST', kind: { type: 'bool' }, live: true, get: (c) => c.memorySuggest, set: (c, v) => (c.memorySuggest = v as boolean) },
+  { key: 'MEMORY_AUTO', kind: { type: 'bool' }, live: true, get: (c) => c.memoryAuto, set: (c, v) => (c.memoryAuto = v as boolean) },
+  { key: 'HINTS', kind: { type: 'bool' }, live: true, get: (c) => c.hints, set: (c, v) => (c.hints = v as boolean) },
+  { key: 'HINT_QUIET_FROM', kind: { type: 'time' }, live: true, get: (c) => c.hintQuietFrom, set: (c, v) => (c.hintQuietFrom = v as string) },
+  { key: 'HINT_QUIET_TO', kind: { type: 'time' }, live: true, get: (c) => c.hintQuietTo, set: (c, v) => (c.hintQuietTo = v as string) },
+  number('HINT_CO2_PPM', 600, 5000, 50, (c) => c.hintCo2Ppm, (c, v) => (c.hintCo2Ppm = v)),
+  number('HINT_BREAK_MIN', 30, 480, 15, (c) => c.hintBreakMin, (c, v) => (c.hintBreakMin = v)),
   { key: 'DOOR_ALARM', kind: { type: 'enum', options: ['log', 'on'] }, live: true, get: (c) => c.doorAlarm, set: (c, v) => (c.doorAlarm = v as Config['doorAlarm']) },
   voice('TTS_VOICE_VI', 'vi'),
   voice('TTS_VOICE_EN', 'en'),
@@ -124,6 +130,8 @@ export class Settings {
     const after = value === undefined ? this.base.get(key) : value;
     this.d.store.setSetting(key, value, this.d.now());
     if (s.live) s.set(this.d.config, after);
+    // brief 0045 C3: hints back on means every "never for this kind" is forgotten
+    if (key === 'HINTS' && after === true) this.d.store.clearHints();
     this.d.store.audit(this.d.now(), value === undefined ? 'setting.reset' : 'setting', key, show(before), show(after));
     return { ok: true, row: this.list().find((r) => r.key === key)! };
   }

@@ -251,7 +251,7 @@ const pcData = {
   /** v24: the heaviest folders of the fullest fixed drive; `partial`: the scan stopped before the end (time, access) */
   space: z.object({ drive: z.string().regex(/^[A-Z]:$/), items: z.array(z.object({ path: z.string().max(120), gb: num.min(0) }).strict()).max(15), partial: z.boolean() }).strict(),
   /**
-   * v26 (brief 0045): the window in front for a question about it: its OCR lines in reading order, each with its box; the
+   * v26 (brief 0046): the window in front for a question about it: its OCR lines in reading order, each with its box; the
    * mouse when it is over the window; and, unless the owner keeps it on the PC (`PC_SCREEN_PICTURE=off`), its picture as a
    * base64 JPEG for the PC's own model. The brain holds the picture for that one call: never stored, logged or sent to a cloud.
    */
@@ -324,7 +324,7 @@ export type PcVolumeError = (typeof PC_VOLUME_ERRORS)[number];
 export const pcVolumeResult = z.object({ v, ts, id: resultId, ok: z.boolean(), error: z.enum(PC_VOLUME_ERRORS).optional() }).strict();
 export type PcVolumeResult = z.infer<typeof pcVolumeResult>;
 /**
- * `vega/system/pc_draw` (v26, not retained, QoS 1, brief 0045): shapes pc-agent draws for a few seconds over the window it
+ * `vega/system/pc_draw` (v26, not retained, QoS 1, brief 0046): shapes pc-agent draws for a few seconds over the window it
  * read for the `look` of this `id` (wherever that window is now), on a click-through layer. `label` is drawn as text only.
  * An unknown or old `id` (over 2 min) is dropped. No answer.
  */

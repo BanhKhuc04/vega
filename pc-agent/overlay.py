@@ -1,4 +1,4 @@
-"""Draw on the screen (contract v26, brief 0045): `vega/system/pc_draw` -> shapes over the window a `look` read.
+"""Draw on the screen (contract v26, brief 0046): `vega/system/pc_draw` -> shapes over the window a `look` read.
 
 One layered window over that window, where it is now: transparent, click-through, topmost, never focused, per-monitor DPI
 aware (real pixels on every monitor). Shown SHOW_S, then faded out; a new drawing replaces the one on screen. Labels are

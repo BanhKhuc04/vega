@@ -16,7 +16,7 @@ export type ToolName = ToolCall['name'];
 export const WATER_DEFAULT_S = 8;
 export const SCENE_NAMES = ['sleep', 'focus'] as const;
 export type SceneName = (typeof SCENE_NAMES)[number];
-/** Brief 0045: what screen_read does with the page in front: sum it up, read it from the top, go on, sum up the rest. */
+/** Brief 0046: what screen_read does with the page in front: sum it up, read it from the top, go on, sum up the rest. */
 export const SCREEN_PARTS = ['summary', 'all', 'next', 'rest'] as const;
 export type ScreenPart = (typeof SCREEN_PARTS)[number];
 
@@ -81,7 +81,7 @@ export type ToolCall =
   | { name: 'pc_volume'; args: { level: number } | { mute: boolean } }
   // brief 0040 (v23): ask pc-agent about the PC; `drive` ("C") only narrows the disks answer. Everything it returns is PC text
   | { name: 'pc_query'; args: { what: PcQueryWhat; drive?: string } }
-  // brief 0045 (v26): a question about the window in front, as the owner said it; answered by the PC's model, which may mark places on it
+  // brief 0046 (v26): a question about the window in front, as the owner said it; answered by the PC's model, which may mark places on it
   | { name: 'screen_ask'; args: { question: string } }
   | { name: 'screen_read'; args: { part: ScreenPart } }
   // open and play (brief 0031): an app of the fixed list or an https page on the PC (a page not in SITES waits for the

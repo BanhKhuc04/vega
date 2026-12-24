@@ -42,7 +42,7 @@ export const SYSTEM_PC_CLOSE_RESULT = 'vega/system/pc_close/result';
 export const SYSTEM_PC_VOLUME = 'vega/system/pc_volume';
 export const SYSTEM_PC_VOLUME_RESULT = 'vega/system/pc_volume/result';
 /** v25, retained, written by the brain only: the PC in a few words for the screens (no window title, no app name). */
-/** v26, not retained: shapes pc-agent draws over the window a `look` read (brief 0045). */
+/** v26, not retained: shapes pc-agent draws over the window a `look` read (brief 0046). */
 export const SYSTEM_PC_DRAW = 'vega/system/pc_draw';
 export const SYSTEM_PC_SUMMARY = 'vega/system/pc_summary';
 /**

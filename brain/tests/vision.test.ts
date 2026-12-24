@@ -49,13 +49,17 @@ describe('teach photo check (brief 0029 T3)', () => {
     expect(m[0]!.content).toContain('ok: false when the photo is mainly of a person'); // finding 90
     expect(m[1]!.content).toEqual([{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${JPEG.toString('base64')}` } }]);
   });
-  it('Agent.checkTeachPhoto: logs its own task (not the camera daily photos); null without a model or budget', async () => {
+  it('Agent.checkTeachPhoto: logs its own task (not the camera daily photos); null without a model, or with only a cloud one', async () => {
     const t = visionAgent({ chat: async () => ({ message: { role: 'assistant', content: '{"ok": false, "why": "too dark"}' }, usage: { in: 100, out: 10 } }) });
     expect(await t.agent.checkTeachPhoto(JPEG, 'Ví')).toEqual({ ok: false, why: 'too dark' });
     const day = dayOf(Date.now());
     expect([t.store.callsOn(day, 'teach-check'), t.store.callsOn(day, 'vision')]).toEqual([1, 0]);
     expect(await visionAgent({ env: { LLM_VISION: '' } }).agent.checkTeachPhoto(JPEG, 'Ví')).toBeNull();
-    expect(await visionAgent({ env: { BUDGET_USD_DAY: '0' } }).agent.checkTeachPhoto(JPEG, 'Ví')).toBeNull();
+    let asked = 0;
+    const cloud = { LLM_VISION: 'cloud', LLM_CLOUD_BASE_URL: 'https://cloud.example.com/v1', LLM_CLOUD_MODEL: 'm', LLM_CLOUD_PRICE_IN: '1', LLM_CLOUD_PRICE_OUT: '1' };
+    const ok = async () => (asked++, { message: { role: 'assistant' as const, content: '{"ok": true}' }, usage: { in: 1, out: 1 } });
+    expect(await visionAgent({ env: cloud, chat: ok }).agent.checkTeachPhoto(JPEG, 'Ví')).toBeNull(); // a home photo never goes to the cloud
+    expect(asked).toBe(0);
     const down = visionAgent({ chat: async () => Promise.reject(new LlmUnavailable('offline', 'down')) });
     expect(await down.agent.checkTeachPhoto(JPEG, 'Ví')).toBeNull();
   });

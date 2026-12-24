@@ -24,7 +24,7 @@ const LOOK: NonNullable<PcQueryResult['look']> = {
   image: 'AAAA',
 };
 
-describe('brief 0045 · the local router sends questions about the screen to screen_ask', () => {
+describe('brief 0046 · the local router sends questions about the screen to screen_ask', () => {
   it.each(['cái này là gì', 'Đây là gì vậy', 'giải thích đoạn này cho anh', 'nút nào để đăng ký', 'bấm vào đâu để tải về', 'trang này nói gì', 'đọc đoạn này', 'what is this', 'which button signs me up'])('%s', (text) =>
     expect(route(text)).toEqual([{ name: 'screen_ask', args: { question: text } }]),
   );
@@ -42,7 +42,7 @@ describe('brief 0045 · the local router sends questions about the screen to scr
   });
 });
 
-describe('brief 0045 · the model reply: what to say and what to draw', () => {
+describe('brief 0046 · the model reply: what to say and what to draw', () => {
   it('a line mark becomes its box with a margin; a box mark is turned into x,y,w,h; bad marks are dropped', () => {
     const r = readScreenAnswer('```json\n{"say":"Nút Đăng ký ở góc trên bên phải.","marks":[{"line":3,"shape":"circle","label":"Đăng ký"},{"box":[600,700,500,650],"shape":"arrow"},{"line":99},{"line":1.5},{"box":[1,2,3]},{"line":2,"shape":"html"}]}\n```', LOOK, 'vi');
     expect(r.say).toBe('Nút Đăng ký ở góc trên bên phải.');
@@ -77,7 +77,7 @@ describe('brief 0045 · the model reply: what to say and what to draw', () => {
   });
 });
 
-describe('brief 0045 · screen_ask end to end', () => {
+describe('brief 0046 · screen_ask end to end', () => {
   it('the PC\'s model sees the picture, answers, and the marks go to pc-agent under the look\'s id; nothing is kept', async () => {
     const o = await fakeOllama();
     try {
@@ -108,19 +108,14 @@ describe('brief 0045 · screen_ask end to end', () => {
     }
   });
 
-  it('the cloud (PC_SCREEN_CLOUD=1, no PC model) gets the text alone, never the picture; without it, no AI sees the screen', async () => {
-    const reqs: ChatRequest[] = [];
-    const h = makeAgent({ env: { PC_SCREEN_CLOUD: '1' }, chat: async (_p, req) => (reqs.push(req), { message: { role: 'assistant', content: '{"say":"Trang đăng ký.","marks":[]}' }, usage: { in: 1, out: 1 } }) });
+  it('without the PC\'s model no AI sees the screen, not even a cloud one (cloud-gate.ts): only the app and the title', async () => {
+    const h = makeAgent();
     h.pcq.reply = () => ({ ok: true, look: LOOK });
-    expect((await h.agent.handle(owner('trang này là gì'))).answer).toBe('Trang đăng ký.');
-    expect(JSON.stringify(reqs)).not.toContain('base64');
-    expect(h.draws).toEqual([]);
-    const h2 = makeAgent();
-    h2.pcq.reply = () => ({ ok: true, look: LOOK });
-    const out = await h2.agent.handle(owner('cái này là gì'));
+    const out = await h.agent.handle(owner('cái này là gì'));
     expect(out.answer).toContain('Chrome');
     expect(out.answer).toContain('cần AI trên máy tính');
-    expect(h2.llm.calls).toBe(0);
+    expect(h.llm.calls).toBe(0);
+    expect(h.draws).toEqual([]);
   });
 
   it('denied (locked, deny list), an old pc-agent (invalid) and no answer: fixed sentences, nothing drawn', async () => {
@@ -158,7 +153,7 @@ describe('brief 0045 · screen_ask end to end', () => {
   });
 });
 
-describe('brief 0045 · reading the screen: sum up, read aloud, go on', () => {
+describe('brief 0046 · reading the screen: sum up, read aloud, go on', () => {
   it.each([
     ['tóm tắt bài này', 'summary'],
     ['tóm tắt màn hình này', 'summary'],

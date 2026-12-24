@@ -1,4 +1,4 @@
-"""python -m unittest discover pc-agent  — v26 `look` (brief 0045): lines with boxes, the mouse, the picture, and drawing over it."""
+"""python -m unittest discover pc-agent  — v26 `look` (brief 0046): lines with boxes, the mouse, the picture, and drawing over it."""
 
 import base64
 import json

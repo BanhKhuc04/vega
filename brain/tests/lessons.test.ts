@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatFn } from '../src/agent';
+import { gate } from '../src/cloud-gate';
 import { loadConfig } from '../src/config';
-import { Lessons, findCorrections, parseLessons } from '../src/lessons';
+import { Lessons, findCorrections, parseFacts, parseLessons } from '../src/lessons';
 import { Memory } from '../src/memory';
 import { Store } from '../src/store';
 import { makeAgent } from './harness';
 
 const owner = (text: string, id = 'UI-1') => ({ id, text, origin: 'owner' as const });
 const NOW = new Date(2026, 11, 20, 3, 30).getTime();
+/** A cloud router and the PC's model (M15): lessons may use only the PC's. */
+const PC = { LLM_ROUTER: 'mock', LLM_LOCAL: 'pc', LLM_PC_BASE_URL: 'http://127.0.0.1:11434/v1', LLM_PC_MODEL: 'qwen', LLM_PC_PRICE_IN: '0', LLM_PC_PRICE_OUT: '0' };
 const row = (ts: number, text: string, answer = 'ok') => ({ id: `c${ts}`, ts, text, origin: 'owner', path: 'local', answer, tools: [], llmCalls: 0 });
 
 describe('lessons from corrections (M25)', () => {
@@ -33,23 +36,92 @@ describe('lessons from corrections (M25)', () => {
     expect(parseLessons('1: Đèn buổi tối là đèn phòng khách\n2: SKIP\n7: lạ\nrác', 2)).toEqual(['Đèn buổi tối là đèn phòng khách']);
   });
 
-  it('keeps each new lesson once in the memory, logs the cost', async () => {
+  it('keeps each new lesson once in the memory, learnt by the PC model only', async () => {
     const store = new Store(':memory:');
     const memory = new Memory(store, () => NOW);
     const t = NOW - 3_600_000;
     store.logCommand(row(t, 'bật đèn', 'Bedroom light on'));
     store.logCommand(row(t + 20_000, 'không, ý tôi là đèn phòng khách'));
     const asked: string[] = [];
-    const chat: ChatFn = async (_p, req) => {
+    const used: string[] = [];
+    const chat: ChatFn = async (p, req) => {
+      used.push(p.name);
       asked.push(JSON.stringify(req.messages));
       return { message: { role: 'assistant', content: '1: Khi chủ nói "bật đèn" mà không nói phòng, chủ muốn đèn phòng khách' }, usage: { in: 50, out: 20 } };
     };
-    const l = new Lessons({ store, memory, config: loadConfig({ LLM_ROUTER: 'mock' }), chat, log: () => {}, now: () => NOW });
+    const config = { ...loadConfig(PC), memoryAuto: false };
+    const l = new Lessons({ store, memory, config, chat: gate(config.localAi, chat), local: async () => true, log: () => {}, now: () => NOW });
     expect(await l.run(NOW)).toEqual(['Bài học: Khi chủ nói "bật đèn" mà không nói phòng, chủ muốn đèn phòng khách']);
     expect(asked[0]).toContain('đèn phòng khách');
+    store.setSuggestion('learn:until', '', NOW - 7_200_000); // the same commands again
     expect(await l.run(NOW)).toEqual([]); // the same lesson again: not stored twice
-    expect(memory.all().filter((r) => r.text.startsWith('Bài học')).length).toBe(1);
-    expect(store.spentUsd('2026-12-20')).toBeGreaterThan(0);
+    expect(memory.all().filter((r) => r.text.startsWith('Bài học')).map((r) => r.auto)).toEqual([true]); // learned: the PC's AI only
+    expect(used).toEqual(['pc', 'pc']);
+    expect(store.callsOn('2026-12-20', 'lessons')).toBe(2);
+  });
+
+  it('the owner\'s corrections never go to the cloud: no AI on the PC, nothing is sent (cloud-gate.ts)', async () => {
+    const store = new Store(':memory:');
+    const memory = new Memory(store, () => NOW);
+    const t = NOW - 3_600_000;
+    store.logCommand(row(t, 'bật đèn', 'Bedroom light on'));
+    store.logCommand(row(t + 20_000, 'không, ý tôi là đèn phòng khách'));
+    const cloud = { LLM_ROUTER: 'gw', LLM_GW_BASE_URL: 'https://api.example.com/v1', LLM_GW_MODEL: 'big', LLM_GW_API_KEY: 'k', LLM_GW_PRICE_IN: '1', LLM_GW_PRICE_OUT: '1' };
+    const config = loadConfig(cloud);
+    const sent: string[] = [];
+    const logs: string[] = [];
+    const l = new Lessons({ store, memory, config, chat: gate(config.localAi, async (p) => (sent.push(p.name), { message: { role: 'assistant', content: '1: x' }, usage: { in: 1, out: 1 } })), local: async () => true, log: (m) => logs.push(m), now: () => NOW });
+    expect(await l.run(NOW)).toEqual([]);
+    expect(sent).toEqual([]);
+    expect(logs.join('\n')).toContain('no AI on the PC');
+  });
+
+  it('never uses a cloud AI, and waits for the PC (brief 0045 A2)', async () => {
+    const store = new Store(':memory:');
+    const memory = new Memory(store, () => NOW);
+    store.logCommand(row(NOW - 3_600_000, 'bật đèn'));
+    store.logCommand(row(NOW - 3_590_000, 'không, ý tôi là đèn phòng khách'));
+    const used: string[] = [];
+    const chat: ChatFn = async (p) => (used.push(p.name), { message: { role: 'assistant', content: 'NONE' }, usage: { in: 1, out: 1 } });
+    let up = false;
+    const noPc = new Lessons({ store, memory, config: loadConfig({ LLM_ROUTER: 'mock' }), chat: gate(null, chat), local: async () => true, log: () => {}, now: () => NOW });
+    await noPc.tick(); // no PC model configured: nothing, even with a cloud AI set
+    const l = new Lessons({ store, memory, config: { ...loadConfig({ LLM_ROUTER: 'mock' }), localAi: 'mock' }, chat: gate('mock', chat), local: async () => up, log: () => {}, now: () => NOW });
+    await l.tick(); // the PC is off: tried again on a later tick
+    expect(used).toEqual([]);
+    up = true;
+    await l.tick();
+    expect(used).toEqual(['mock', 'mock']); // the lesson, then the facts, both on the PC model
+    await l.tick(); // once a day
+    expect(used).toHaveLength(2);
+  });
+
+  it('reads NEW and UPDATE lines', () => {
+    expect(parseFacts('NEW: Tôi thích trà đá\n- UPDATE #3: Tôi dậy lúc 6 giờ\nNONE\nrác')).toEqual([{ text: 'Tôi thích trà đá' }, { id: 3, text: 'Tôi dậy lúc 6 giờ' }]);
+  });
+
+  it('learns facts, skips duplicates, updates only its own items (brief 0045 A3)', async () => {
+    const store = new Store(':memory:');
+    const memory = new Memory(store, () => NOW);
+    memory.remember('Tôi dậy lúc 6 giờ sáng', 'vi'); // #1, the owner's
+    memory.remember('Tôi thích cà phê đen', 'vi', { auto: true }); // #2, learned
+    store.logCommand(row(NOW - 3_600_000, 'mình thích nghe nhạc lofi khi làm việc', 'Em nhớ rồi.'));
+    store.logCommand(row(NOW - 3_500_000, 'mẹ tôi bị tiểu đường', 'ok')); // private (health): never to an AI, not even the PC's
+    let asked = '';
+    const reply = ['NEW: Tôi thích nghe nhạc lofi khi làm việc', 'NEW: Tôi dậy lúc 6 giờ sáng', 'UPDATE #1: Tôi dậy lúc 7 giờ', 'UPDATE #2: Tôi thích trà sữa hơn cà phê', 'NEW: Mật khẩu wifi là abc12345'].join('\n');
+    const chat: ChatFn = async (_p, req) => ((asked = JSON.stringify(req.messages)), { message: { role: 'assistant', content: reply }, usage: { in: 1, out: 1 } });
+    const l = new Lessons({ store, memory, config: { ...loadConfig({ LLM_ROUTER: 'mock' }), localAi: 'mock' }, chat: gate('mock', chat), local: async () => true, log: () => {}, now: () => NOW });
+    expect(await l.run(NOW)).toEqual(['Tôi thích nghe nhạc lofi khi làm việc', 'Tôi thích trà sữa hơn cà phê']);
+    expect(asked).toContain('#1 Tôi dậy lúc 6 giờ sáng');
+    expect(asked).not.toContain('tiểu đường');
+    const all = memory.all();
+    expect(all.find((r) => r.id === 1)!.text).toBe('Tôi dậy lúc 6 giờ sáng'); // the owner's own words stay
+    expect(all.find((r) => r.id === 2)).toMatchObject({ text: 'Tôi thích trà sữa hơn cà phê', auto: true });
+    expect(all.some((r) => /mật khẩu/i.test(r.text))).toBe(false); // refused like any "nhớ là"
+    expect(all.filter((r) => r.auto).map((r) => r.text)).toContain('Tôi thích nghe nhạc lofi khi làm việc');
+    expect(memory.keep(1)).toBe(false); // already the owner's
+    expect(memory.keep(2)).toBe(true);
+    expect(memory.all().find((r) => r.id === 2)!.auto).toBe(false);
   });
 
   it('a stored lesson goes to the AI with a related command next time', async () => {

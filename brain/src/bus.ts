@@ -45,7 +45,7 @@ export interface Bus {
   pcClose(app: string, id: string): void;
   /** The PC's volume 0–100, or mute on/off (v24): its answer on `pc_volume/result`. Not retained. */
   pcVolume(set: { level: number } | { mute: boolean }, id: string): void;
-  /** Shapes pc-agent draws over the window it read for the `look` of `id` (v26, brief 0045). Not retained, QoS 1, no answer. */
+  /** Shapes pc-agent draws over the window it read for the `look` of `id` (v26, brief 0046). Not retained, QoS 1, no answer. */
   pcDraw(id: string, shapes: PcDraw['shapes']): void;
   /** The PC in a few words for the screens (v25, retained): never a window title or an app name. */
   pcSummary(s: Omit<PcSummary, 'v' | 'ts'>): void;

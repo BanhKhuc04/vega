@@ -174,7 +174,7 @@ export function journalText(rows: { app: string; minutes: number; first: number;
 }
 
 /**
- * Brief 0045 (v26): a question about the screen. The owner's question is their own words; the window's lines (numbered, each
+ * Brief 0046 (v26): a question about the screen. The owner's question is their own words; the window's lines (numbered, each
  * with its box) and its picture are data from the screen, wrapped as external content. The model answers in JSON: what to
  * say, and at most 3 places to mark, by OCR line (its exact box) or by a box of its own (a thing in the picture).
  */
@@ -262,7 +262,7 @@ export function readScreenAnswer(content: string, s: Data['look'], lang: Lang): 
   return { say: say || (shapes.length ? L(lang, 'Đây ạ, sếp xem chỗ em khoanh.', 'Here, where I marked.') : ''), shapes };
 }
 
-/** Brief 0045: how much of the page one "đọc hết" / "đọc tiếp" reads, in characters of OCR text (about a minute spoken). */
+/** Brief 0046: how much of the page one "đọc hết" / "đọc tiếp" reads, in characters of OCR text (about a minute spoken). */
 export const READ_PART = 700;
 
 const SENTENCE_END = /[.!?…:"”)]$/;
@@ -294,7 +294,7 @@ export function pageLines(s: Data['look']): string[] {
 }
 
 /**
- * Brief 0045: one tool-less AI call on the page in front. `summary` sums up the page, `rest` the part not read yet, `all`
+ * Brief 0046: one tool-less AI call on the page in front. `summary` sums up the page, `rest` the part not read yet, `all`
  * writes out the page's own words for reading aloud (menus and ads left out, lost Vietnamese diacritics put back, since
  * Windows OCR without its Vietnamese pack drops them). The page is data from the screen, wrapped as external content.
  */

@@ -345,6 +345,10 @@ Một Pi 3 rảnh đứng ngoài trông Pi 4 (brief 0014). Cài: `docs/pi-setup.
 - Khi phải hỏi AI: chỉ kèm tối đa 5 mục *thường* liên quan; tên người và nơi chốn đã dạy đi dưới dạng `Người A`, `Nơi B`. AI có thể đề xuất
   nhớ một sở thích, bạn bấm Confirm mới lưu (`MEMORY_SUGGEST=0` để tắt).
 - Trang quản trị › **Trí nhớ**: xem, đổi mức, xoá, và xem mục nào đã gửi AI bao nhiêu lần. Chi tiết: `docs/security.md` §10b, brief 0015.
+- Tự học (brief 0045): mỗi ngày AI trên PC rút điều đáng nhớ từ các lệnh gần đây (mục "tự học", chỉ tới AI trên PC tới khi bạn bấm Giữ;
+  `MEMORY_AUTO=0` để tắt). Bạn sửa VEGAS ("không, ý tôi là …") thì câu đầu làm đúng việc đó lần sau, không cần AI (mục "Ví dụ sửa", tải JSONL).
+- Gợi ý đúng lúc (brief 0045): CO₂ cao, khuya mà PC còn bật, dùng PC lâu; tối đa 1 mỗi 30 phút, có giờ yên lặng, "không nhắc nữa" để tắt một loại
+  (Cài đặt › Gợi ý).
 
 ### AI cục bộ trên PC (M15)
 

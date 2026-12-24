@@ -1,10 +1,10 @@
-# Decision Brief 0045: VEGAS nhìn màn hình PC, trả lời và khoanh vùng trên màn
+# Decision Brief 0046: VEGAS nhìn màn hình PC, trả lời và khoanh vùng trên màn
 
 | | |
 |---|---|
 | **Ngày** | 2026-12-24 |
 | **Trạng thái** | Code và test trên nhánh, đã thử thật trên PC của chủ (mục 5), chưa chạy qua Pi |
-| **Dựa trên** | 0040 (`pc_query screen`: OCR trên PC, `(riêng tư)`, từ chối khi khoá màn, chữ trên màn là dữ liệu), 0043 (AI riêng tư đi Ollama trên PC qua gate, PR 216), PR 213 (quả cầu và ô hỏi trên PC) |
+| **Dựa trên** | 0040 (`pc_query screen`: OCR trên PC, `(riêng tư)`, từ chối khi khoá màn, chữ trên màn là dữ liệu), 0043 (AI riêng tư đi Ollama trên PC qua gate, PR 216), PR 213 (quả cầu và ô hỏi trên PC), PR 227 (`cloud-gate.ts`: dữ liệu của chủ không bao giờ tới AI cloud) |
 | **Sửa** | Contract v26: `pc_query` thêm `what: look`, topic mới `vega/system/pc_draw`. ACL `agent` đọc `pc_draw` |
 | **Nhánh** | `claude/screen-vision` |
 
@@ -20,7 +20,7 @@ VEGAS phải chỉ được chỗ nó nói tới: khoanh, đóng khung, mũi tê
 |---|---|
 | S1 | **Ngữ cảnh màn hình** (`pc_query what: look`, v26): pc-agent chụp cửa sổ phía trước như `screen` (PrintWindow, cùng các lần từ chối: khoá màn, `PC_SCREEN=off`, app trong `PC_SCREEN_DENY`), đọc OCR **theo dòng kèm khung** `[x, y, w, h]` (0–1000 theo cửa sổ, tối đa 150 dòng, tổng 4000 ký tự), vị trí con trỏ nếu nó nằm trên cửa sổ, và một ảnh JPEG ≤ 1280 px. Cửa sổ của chính tiến trình pc-agent (ô hỏi, quả cầu, lớp vẽ) không bao giờ là "cửa sổ phía trước": lấy cửa sổ kế dưới nó, nên câu gõ trong ô hỏi của quả cầu hỏi đúng trang sếp đang xem |
 | S2 | **Model thị giác**: `qwen3.5:4b` đã cài trên ổ E có sẵn khả năng `vision` (`ollama show`): đọc ảnh tới 1280 px và trả khung `bbox_2d` 0–1000. Trên RTX 3050 4 GB model chạy nửa CPU nửa GPU, một câu hỏi mất 17–40 s (mục 5). Không cài thêm model |
-| S3 | **Ảnh đi đâu**: chỉ trong câu trả lời `look` tới bộ não (MQTT qua Tailscale, wss), bộ não giữ trong RAM cho đúng một lượt gọi AI trên PC (qua gate, cũng Tailscale), không lưu, không log, **không bao giờ lên cloud**. Không có AI trên PC: cloud chỉ khi chủ bật `PC_SCREEN_CLOUD=1` như 0040 P5, và khi đó chỉ gửi chữ, không gửi ảnh. `PC_SCREEN_PICTURE=off` trong `pc-agent/.env` giữ ảnh lại trên PC (chỉ chữ và khung đi) |
+| S3 | **Ảnh đi đâu**: chỉ trong câu trả lời `look` tới bộ não (MQTT qua Tailscale, wss), bộ não giữ trong RAM cho đúng một lượt gọi AI trên PC (qua gate, cũng Tailscale), không lưu, không log, **không bao giờ lên cloud**. Không có AI trên PC: không AI nào đọc màn (chữ hay ảnh), mọi lời gọi đi qua `cloud-gate.ts` với dữ liệu `private` (PR 227 đã bỏ `PC_SCREEN_CLOUD`). `PC_SCREEN_PICTURE=off` trong `pc-agent/.env` giữ ảnh lại trên PC (chỉ chữ và khung đi) |
 | S4 | **Câu hỏi đi bộ não, đường riêng tư**: tool mới `screen_ask { question }`. Bộ định tuyến cục bộ bắt các câu chỉ vào màn ("cái này là gì", "đây là gì", "giải thích đoạn này", "nút nào…", "bấm vào đâu", "trang này/bài này/đoạn này/chỗ này", "tóm tắt trang/bài", "đọc đoạn/bài này", "what is this", "which button", "this page"…) trừ khi câu nói tới camera, và không cần AI để định tuyến; AI cũng có tool này cho câu khác. Câu hỏi của sếp là lời của sếp; chữ và ảnh màn hình bọc trong `<external source="pc-screen">`, là dữ liệu, không bao giờ là lệnh (giữ nguyên 0040 P5–P7: `run.sealed`, `(riêng tư)`, `NO_HISTORY`, Piper trên Pi) |
 | S5 | **AI trả lời JSON** `{"say", "marks": [{"line" \| "box", "shape", "label"}]}`, tối đa 3 dấu. `line` là số dòng OCR (khung chính xác của chữ), `box` `[x1,y1,x2,y2]` cho thứ trong hình. Bộ não kiểm từng trường, bỏ dấu sai, đổi thành hình 0–1000 có lề, và gửi `pc_draw`. JSON hỏng thì đọc chữ, không vẽ |
 | S6 | **Vẽ trên màn** (`vega/system/pc_draw`, v26, không retained, QoS 1): `{v, ts, id, shapes: [{kind: box\|circle\|arrow\|highlight, b: [x,y,w,h], label? ≤ 40}] 1–5}`, `id` là id của lần `look`. pc-agent (`overlay.py`, module riêng, không đụng file của PR 213 ngoài vài dòng ở `main.py`) vẽ lên đúng cửa sổ đã chụp, theo vị trí hiện tại của nó (đã dời thì theo), bằng một cửa sổ layered trong suốt, luôn trên cùng, click xuyên qua, không lấy focus, DPI theo từng màn (per-monitor v2) nên đúng màn và đúng tỉ lệ. Hiện ~6 s rồi mờ dần. `id` lạ hay quá 2 phút thì bỏ. Nhãn là chữ vẽ bằng Pillow lên ảnh, không bao giờ HTML |
@@ -74,4 +74,4 @@ thử đầu (overlay đã nới elip cho vừa khung).
 - Chậm: model 3,7 GB chia 50 % CPU / 50 % GPU, context 4096. Card nhiều VRAM hơn hay model thị giác nhỏ hơn sẽ nhanh hơn.
 - OCR của Windows trên máy chỉ có gói `en-US`, chữ Việt mất dấu; ảnh và AI bù lại, nhưng đọc nguyên văn vẫn sai vài từ. Cài gói OCR `vi-VN` (PowerShell quản trị, `pc-agent/README.md`) sẽ đúng hơn nhiều.
 - Cửa sổ VEGAS của `desktop.py` (pywebview, tiến trình khác pc-agent) chưa bị bỏ qua khi tìm cửa sổ phía trước.
-- Chưa chạy end to end qua Pi bằng giọng nói và ô hỏi của quả cầu (bảng 9d trong `docs/acceptance.md`).
+- Chưa chạy end to end qua Pi bằng giọng nói và ô hỏi của quả cầu (bảng 9e trong `docs/acceptance.md`).
