@@ -225,7 +225,7 @@ Cần Pi 4 đã có `vega/system/pc_summary` và dòng ACL của `user ui` (0044
 
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
-| [ ] | Xoay tới trang Máy tính khi PC bật; tắt pc-agent; bật lại | Dải trên ghi tên máy và "Đang bật", ô ổ đĩa đúng số GB trống (cam nếu ổ dùng trên 90 %); tắt pc-agent: "Đã tắt", ba nút mờ, chạm nút chỉ hiện "Máy tính đang tắt"; bật lại: nút sáng. Chạm **Tắt tiếng** / **Bật tiếng**: loa PC tắt / bật lại. Chạm **Khoá máy**: hộp hỏi Huỷ / Đồng ý, Huỷ không khoá, Đồng ý thì khoá màn PC | 0044 |
+| [x] | Xoay tới trang Máy tính khi PC bật; tắt pc-agent; bật lại | Dải trên ghi tên máy và "Đang bật", ô ổ đĩa đúng số GB trống (cam nếu ổ dùng trên 90 %); tắt pc-agent: "Đã tắt", ba nút mờ, chạm nút chỉ hiện "Máy tính đang tắt"; bật lại: nút sáng. Chạm **Tắt tiếng** / **Bật tiếng**: loa PC tắt / bật lại. Chạm **Khoá máy**: hộp hỏi Huỷ / Đồng ý, Huỷ không khoá, Đồng ý thì khoá màn PC | 0044 |
 
 ## 10. Sau khi xong
 
