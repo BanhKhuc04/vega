@@ -194,7 +194,7 @@ function makeNoise() {
 export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPhase, onLive } = {}) {
   const g = canvas.getContext('2d');
   let painted = null, noise = null, raf = 0, active = false, t0 = 0, last = 0, grade = null, boot5 = null;
-  const FIX = VD.some((v) => v.startsWith('fix')); let pending = false;
+  const FIX = VD.some((v) => v.startsWith('fix')); let pending = false, rbN = 0;
   function gradeFor(cw, ch, dpr) {
     if (grade && grade.width === canvas.width && grade.height === canvas.height) return grade;
     const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
@@ -326,6 +326,8 @@ export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPh
     if (FIX) g.drawImage(gradeFor(cw, ch, dpr), 0, 0, cw, ch);
     if (VD.includes('fixbp')) { pending = true; createImageBitmap(canvas).then((b) => { b.close(); pending = false; }, () => { pending = false; }); }
     if (VD.includes('fixrb')) g.getImageData(0, 0, 1, 1);
+    if (VD.includes('fixrb8') && ++rbN % 8 === 0) g.getImageData(0, 0, 1, 1);
+    if (VD.includes('fixrb4') && ++rbN % 4 === 0) g.getImageData(0, 0, 1, 1);
     if (!FIX && !VD.includes('noscan') && !VD.includes('nograde')) { g.fillStyle = 'rgba(0,0,0,0.10)'; for (let y = 0; y < ch; y += 3) g.fillRect(0, y, cw, 1); }
     const vg = g.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.3, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); g.fillStyle = vg; if (!FIX && !VD.includes('nograde')) g.fillRect(0, 0, cw, ch);

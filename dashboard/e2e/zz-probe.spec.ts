@@ -2,12 +2,12 @@ import { test } from '@playwright/test';
 // CI PROBE ONLY (throwaway branch): the smoke @1440 walk, logging what each scene gets, for three loop variants.
 const SCENES = ['idle', 'listen', 'think', 'research', 'locate', 'vision', 'briefing'];
 test.use({ reducedMotion: 'reduce' });
-const V = ['fix', 'fixbp', 'fixrb', 'fix30'];
+const V = ['lite:fix', 'lite:fixrb8', 'full:none', 'full:fixrb8'];
 for (const [i, variant] of [...V, ...V, ...V, ...V, ...V, ...V].entries()) {
-  test(`walk 1440 lite dbg=${variant} #${i}`, async ({ page }) => {
+  test(`walk 1440 dbg=${variant} #${i}`, async ({ page }) => {
     test.setTimeout(400_000);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/?quality=lite&dbg=${variant}`);
+    await page.goto(`/?quality=${variant.split(':')[0]}&dbg=${variant.split(':')[1]}`);
     await page.waitForTimeout(3000);
     const line: string[] = [];
     for (const s of SCENES.filter((x) => !(variant === 'novis' && x === 'vision'))) {
