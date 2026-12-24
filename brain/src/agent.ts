@@ -41,7 +41,7 @@ import { clip, fold, wrapExternal } from './text';
 import { START_NAME, pcCloseResult, pcOpenResult, pcQueryResult, pcState, pcVolumeResult, youtubeId } from '@vega/contract';
 import type { MediaKey, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenResult, PcQueryResult, PcVolumeError, PcVolumeResult, SourceRef } from '@vega/contract';
 import type { ZodType } from 'zod';
-import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, screenMessages, screenPlain } from './pc';
+import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, readScreenAnswer, screenAskMessages, screenMessages, screenPlain } from './pc';
 import { TTS_MAX_CHARS } from './tts';
 import { PcWatch } from './pcwatch';
 import { OWNER_DATA_SPEC, PUBLIC_TOOLS, isPublicQuestion } from './ai-split';
@@ -282,7 +282,7 @@ const PC_DONE = {
 } as const;
 
 /** Calls a local route can make that spend money: the vision model, web search (music falls back to it), the CI explanation (LLM), the screen's summary (LLM). */
-const spends = (c: ToolCall) => c.name === 'web_search' || c.name === 'play_music' || c.name === 'ci_explain' || (c.name === 'look' && !c.args.live) || (c.name === 'pc_query' && c.args.what === 'screen');
+const spends = (c: ToolCall) => c.name === 'web_search' || c.name === 'play_music' || c.name === 'ci_explain' || (c.name === 'look' && !c.args.live) || (c.name === 'pc_query' && c.args.what === 'screen') || c.name === 'screen_ask';
 
 const NO_SEARCH = (lang: Lang) => L(lang, 'Tìm web đang tắt: bật ở mục Module của trang quản trị, hoặc thêm TAVILY_API_KEY vào brain.env (README, mục M6).', 'Web search is off: turn it on under Modules on the admin page, or add TAVILY_API_KEY to brain.env (README, section M6).');
 
@@ -852,7 +852,7 @@ export class Agent {
         } else result = { ok: false, text: parsed.error };
         lastTexts.push(result.text);
         if (result.ok && !result.external && (result.data as { pending?: boolean } | undefined)?.pending !== true) doneTexts.push(result.text); // a held call is not done
-        if (parsed.ok && parsed.call.name === 'pc_query') run.sealed = true; // PC text may hold anything: no tool at all from here on
+        if (parsed.ok && (parsed.call.name === 'pc_query' || parsed.call.name === 'screen_ask')) run.sealed = true; // PC text may hold anything: no tool at all from here on
         if (parsed.ok && pcPrivate(parsed.call) && result.ok) privateSaid = result.text;
         if (result.external) {
           run.trusted = false; // outside text is now in the conversation: no physical tool from here on
@@ -928,6 +928,7 @@ export class Agent {
     if (WRITE.has(c.name)) return this.write(c, run);
     if (c.name === 'open' || c.name === 'play_music' || c.name === 'media') return this.openPlay(c, run);
     if (c.name === 'pc_query') return this.pcQuery(c, run);
+    if (c.name === 'screen_ask') return this.screenAsk(c, run);
     if (c.name === 'pc_volume') return this.pcVolume(c, run);
     if (c.name === 'pc_journal') {
       // brief 0043: private like the open apps; built here, never by an AI
@@ -1181,16 +1182,23 @@ export class Agent {
     return { ok: true, text: 'level' in a ? L(run.lang, `Đã chỉnh âm lượng máy tính: ${a.level}%.`, `PC volume set to ${a.level}%.`) : a.mute ? L(run.lang, 'Đã tắt tiếng máy tính.', 'Muted the PC.') : L(run.lang, 'Đã bật tiếng máy tính.', 'Unmuted the PC.') };
   }
 
-  /** One tool-less AI call that says what the owner is doing: the PC model (the text stays home); the cloud chat model only with PC_SCREEN_CLOUD=1. */
+  /** The AI that may read the screen: the PC's model (the screen stays home); the cloud chat model only with PC_SCREEN_CLOUD=1. */
+  private async screenAi(): Promise<{ provider: Provider; local: boolean } | null> {
+    const { config, store } = this.deps;
+    const local = await this.localReady();
+    // the screen holds messages and mail: to the cloud only when the owner turned it on
+    const name = local ? config.localAi : config.pcScreenCloud && store.spentUsd(dayOf(this.now())) < config.budgetUsdDay ? config.tasks.chat : null;
+    return name ? { provider: config.providers[name]!, local } : null;
+  }
+
+  /** One tool-less AI call that says what the owner is doing. */
   private async screenSummary(s: NonNullable<PcQueryResult['screen']>, run: Run): Promise<string> {
     const { config, store } = this.deps;
     const plain = screenPlain(s, run.lang);
     if (!s.text.trim()) return plain;
-    const local = await this.localReady();
-    // the screen holds messages and mail: to the cloud only when the owner turned it on
-    const name = local ? config.localAi : config.pcScreenCloud && store.spentUsd(dayOf(this.now())) < config.budgetUsdDay ? config.tasks.chat : null;
-    if (!name) return plain;
-    const provider = config.providers[name]!;
+    const ai = await this.screenAi();
+    if (!ai) return plain;
+    const { provider, local } = ai;
     try {
       const res = await this.chat(provider, { messages: screenMessages(s, run.lang) }, { timeoutMs: local ? config.localAiTimeoutMs : config.llmTimeoutMs });
       store.logUsage({ ts: this.now(), commandId: run.cmdId, task: 'chat', provider: provider.name, model: provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(provider, res.usage) });
@@ -1201,6 +1209,43 @@ export class Agent {
     } catch (e) {
       this.log(`[pc] screen summary failed: ${(e as Error).message}`);
       return plain;
+    }
+  }
+
+  /**
+   * Brief 0045 (v26): a question about the window in front. pc-agent reads it (lines with boxes, the mouse, a picture), the
+   * screen's AI answers and may mark places, which pc-agent draws over that window. The picture goes to the PC's model only:
+   * the cloud (PC_SCREEN_CLOUD=1 with the PC's model off) gets the text alone. Without an AI, the app and the title.
+   */
+  private async screenAsk(c: Extract<ToolCall, { name: 'screen_ask' }>, run: Run): Promise<ToolResult> {
+    if (!run.trusted) return { ok: false, text: 'Refused: questions about the PC need a direct command from the owner.' };
+    const off = this.pcOff(run);
+    if (off) return off;
+    const r = await this.pcAwait(this.queryWaits, PC_SCREEN_MS, run.cmdId, (id) => this.deps.bus.pcQuery('look', id));
+    if (!r) {
+      this.log('[pc] no answer to look from pc-agent');
+      return { ok: false, text: PC_SILENT(run.lang) };
+    }
+    if (!r.ok || !r.look) {
+      this.log(`[pc] look: ${r.ok ? 'an answer to another question' : (r.error ?? 'no reason')}`);
+      return { ok: false, text: pcQueryWhy(r.ok ? 'failed' : r.error, 'look', run.lang) };
+    }
+    const plain = pcQueryText('look', r, run.lang);
+    const ai = await this.screenAi();
+    if (!ai) return { ok: true, text: `${plain} ${L(run.lang, 'Em cần AI trên máy tính để trả lời câu hỏi về màn hình.', 'I need the AI on the PC to answer questions about the screen.')}`, external: 'pc' };
+    const { config, store } = this.deps;
+    try {
+      const res = await this.chat(ai.provider, { messages: screenAskMessages(r.look, c.args.question, run.lang, ai.local) }, { timeoutMs: ai.local ? config.localAiTimeoutMs : config.llmTimeoutMs });
+      store.logUsage({ ts: this.now(), commandId: run.cmdId, task: 'chat', provider: ai.provider.name, model: ai.provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(ai.provider, res.usage) });
+      this.publishUsage();
+      run.localAi = ai.local;
+      const { say, shapes } = readScreenAnswer(res.message.content ?? '', r.look, run.lang);
+      if (shapes.length) this.deps.bus.pcDraw(r.id, shapes);
+      this.log(`[pc] screen question answered, ${shapes.length} marks`); // never the question, the answer or the screen
+      return { ok: true, text: say || plain, external: 'pc' };
+    } catch (e) {
+      this.log(`[pc] screen question failed: ${(e as Error).message}`);
+      return { ok: true, text: `${plain} ${L(run.lang, 'Em chưa trả lời được câu hỏi về màn hình lúc này.', 'I could not answer about the screen just now.')}`, external: 'pc' };
     }
   }
 
@@ -1385,6 +1430,7 @@ export class Agent {
       case 'media':
       case 'convert':
       case 'pc_query':
+      case 'screen_ask':
         return { ok: false, text: `${c.name} runs asynchronously` }; // handled by execAny
       case 'list_add':
         return this.lists.add(c.args.list, c.args.items, run.lang);

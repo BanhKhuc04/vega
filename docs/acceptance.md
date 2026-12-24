@@ -227,6 +227,18 @@ Cần Pi 4 đã có `vega/system/pc_summary` và dòng ACL của `user ui` (0044
 |---|---|---|---|
 | [ ] | Xoay tới trang Máy tính khi PC bật; tắt pc-agent; bật lại | Dải trên ghi tên máy và "Đang bật", ô ổ đĩa đúng số GB trống (cam nếu ổ dùng trên 90 %); tắt pc-agent: "Đã tắt", ba nút mờ, chạm nút chỉ hiện "Máy tính đang tắt"; bật lại: nút sáng. Chạm **Tắt tiếng** / **Bật tiếng**: loa PC tắt / bật lại. Chạm **Khoá máy**: hộp hỏi Huỷ / Đồng ý, Huỷ không khoá, Đồng ý thì khoá màn PC | 0044 |
 
+## 9d. Máy tính nhìn màn hình (brief 0045, contract v26)
+
+Sau `sudo infra/pi/setup.sh` (ACL: `agent` đọc `vega/system/pc_draw`), bộ não mới trên Pi và pc-agent 26.1 trên PC, Ollama
+trên PC có `qwen3.5:4b`.
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [x] | Mở một bài báo, hỏi "tóm tắt bài này", rồi để con trỏ trên một đoạn và hỏi "giải thích đoạn này" (0045 S1, S5, S6) | Câu trả lời đúng bài và đúng đoạn; vòng tròn hay khung hiện đúng chỗ trên đúng cửa sổ, click xuyên qua được, mờ đi sau vài giây | 0045 mục 5 |
+| [x] | Mở github.com chưa đăng nhập, hỏi "nút nào để đăng ký?" (0045 S5, S6) | VEGAS nói nút Sign up ở góc phải trên; nút đó được khoanh | 0045 mục 5 |
+| [ ] | Nói "Hey VEGAS, cái này là gì?" khi chuột chỉ vào một hình; gõ "giải thích đoạn này" trong ô hỏi của quả cầu (0045 S4, S7) | Giọng trả lời về đúng thứ dưới chuột, hình được khoanh; câu gõ trong ô hỏi hỏi về trang phía sau ô hỏi, không phải ô hỏi | 0045 S4, S7 |
+| [ ] | Xem trang Lệnh của admin sau một câu hỏi màn hình; nhắn bot Telegram "cái này là gì"; khoá màn PC rồi hỏi lại (0045 S3, S4) | Câu trả lời ghi `(riêng tư)`, log Pi không có chữ hay ảnh màn hình; Telegram từ chối; màn khoá: câu "không cho đọc màn hình…", không vẽ | 0045 S3, S4 |
+
 ## 10. Sau khi xong
 
 - Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.

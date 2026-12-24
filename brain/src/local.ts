@@ -2,7 +2,7 @@ import { AC_MAX_C, AC_MIN_C, START_NAME, WATER_MAX_S } from '@vega/contract';
 import type { AcMode, FanSpeed, MediaKey, PcAction, PcApp, PcQueryWhat } from '@vega/contract';
 import { L } from './assistant';
 import type { Lang } from './assistant';
-import { fold } from './text';
+import { clip, fold } from './text';
 import { acs } from './registry';
 import type { Metric, Registry } from './registry';
 import { SITES } from './tools';
@@ -120,6 +120,28 @@ const PC_ASK: [PcQueryWhat, string[]][] = [
   ['disks', ['kiem tra o cung', 'kiem tra o dia', 'dung luong o cung', 'dung luong o dia', 'o cung', 'o dia', 'check the disks', 'check disks', 'disk space', 'free space', 'disks', 'drives']],
   ['system', ['may co cham khong', 'may co nong khong', 'may co lag khong', 'may co on khong', 'may cham khong', 'may nong khong', 'may lag khong', 'tinh trang may tinh', 'tinh trang may', 'is my pc slow', 'is the pc slow', 'is the computer slow', 'is the pc hot', 'computer status', 'pc status', 'cpu usage', 'memory usage', 'cpu', 'ram']],
 ];
+/**
+ * Brief 0045 (v26): a question about what is on the screen ("cái này là gì", "nút nào để đăng ký", "tóm tắt bài này"): the
+ * whole sentence goes to `screen_ask` as said. Checked before the device router ("cái này" is also "it" there), never with
+ * the camera or the desk in it (that is `look`), and never a phrase of PC_ASK (those still get the short `screen` answer).
+ */
+const SCREEN_ASK = [
+  'cai nay la gi', 'cai nay la cai gi', 'cai nay nghia la gi', 'cai nay de lam gi', 'cai nay dung de lam gi', 'day la gi', 'day la cai gi', 'cai gi day', 'cai gi the nay',
+  'giai thich doan nay', 'giai thich cai nay', 'giai thich cho nay', 'giai thich dong nay', 'giai thich tu nay', 'giai thich trang nay', 'giai thich bai nay', 'giai thich hinh nay',
+  'nut nao', 'bam vao dau', 'bam cho nao', 'nhan vao dau', 'nhan cho nao', 'click vao dau', 'click cho nao', 'o dau tren man hinh', 'tren man hinh nay',
+  // not a bare "bài này" ("bật lại bài này" is a song), "từ nay" ("từ nay về sau") or "chỗ này"
+  'trang nay', 'doan nay', 'dong nay', 'hinh nay', 'bai nay noi', 'bai nay viet', 'bai nay la gi', 'tu nay la gi', 'tu nay nghia la gi', 'cho nay la gi', 'cho nay nghia la gi',
+  'tom tat trang', 'tom tat bai', 'doc doan', 'doc bai', 'doc to',
+  'what is this', 'what s this', 'whats this', 'explain this', 'which button', 'what button', 'where do i click', 'where should i click', 'where do i press',
+  'this page', 'this article', 'this paragraph', 'this word', 'this picture', 'summarize this', 'summarise this', 'read this',
+];
+const NOT_SCREEN = ['camera', 'tren ban', 'ban co', 'desk'];
+export function screenQuestion(text: string): ToolCall | null {
+  const f = ` ${fold(dropOpener(text))} `;
+  if (!SCREEN_ASK.some((p) => f.includes(` ${p} `)) || NOT_SCREEN.some((p) => f.includes(` ${p} `))) return null;
+  if (PC_ASK.some(([, phrases]) => phrases.some((p) => f.trim() === p))) return null;
+  return { name: 'screen_ask', args: { question: clip(text, 300) } };
+}
 /** Brief 0043: the day's PC journal, read or cleared (the clearing waits for Confirm). */
 const JOURNAL: ['today' | 'time' | 'clear', string[]][] = [
   ['clear', ['xoa nhat ky may tinh', 'xoa het nhat ky', 'xoa nhat ky', 'clear my pc journal', 'clear my journal', 'clear the journal', 'delete my journal']],
@@ -371,6 +393,8 @@ export const asks = (folded: string, text = '') =>
 
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
+  const ask = screenQuestion(text);
+  if (ask) return [ask];
   const calls = route(text, reg, opts);
   if (!calls) return null;
   // a cancel says "huỷ"/"cancel" itself; any other negation ("huỷ nhắc 3, à thôi") still leaves it to the LLM

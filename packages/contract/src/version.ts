@@ -20,8 +20,9 @@
  * window in front, its text read on the PC, load) and `pc_open.start`: any installed program by its Start Menu name; v24 =
  * `system/pc_state` (retained, pc-agent's version and Last Will), `pc_query` `space` (heaviest folders), `system/pc_close` and
  * `system/pc_volume` with their `/result` topics (brief 0041); v25 = `system/pc_summary` (retained, the brain's short word on
- * the PC for the screens, brief 0043).
+ * the PC for the screens, brief 0043); v26 = `pc_query` `look` (the window in front: OCR lines with their boxes, the mouse, a
+ * picture for the PC's own model) and `system/pc_draw` (shapes drawn over that window), brief 0045.
  */
-export const CONTRACT_VERSION = 25;
+export const CONTRACT_VERSION = 26;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

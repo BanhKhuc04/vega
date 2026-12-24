@@ -1,0 +1,175 @@
+"""python -m unittest discover pc-agent  — v26 `look` (brief 0045): lines with boxes, the mouse, the picture, and drawing over it."""
+
+import base64
+import json
+import sys
+import time
+import unittest
+from datetime import datetime, timedelta, timezone
+from unittest import mock
+
+import overlay
+import query
+from query import Denied
+
+
+def req(what="look", oid="PCQ-1.1"):
+    return json.dumps({"v": 1, "ts": datetime.now(timezone.utc).isoformat(), "id": oid, "what": what})
+
+
+def draw(age_s=0, **over):
+    ts = (datetime.now(timezone.utc) - timedelta(seconds=age_s)).isoformat()
+    return json.dumps({"v": 1, "ts": ts, "id": "PCQ-1.1", "shapes": [{"kind": "circle", "b": [870, 35, 90, 30], "label": "Đăng ký"}], **over})
+
+
+class FakeApi(dict):
+    """query.api() with only what look() calls: a window at (100, 50) of 800x600, the mouse at (500, 350)."""
+
+    def __init__(self, mouse=(500, 350)):
+        import ctypes
+        from ctypes import wintypes as W
+
+        def rect(_h, r):
+            r._obj.left, r._obj.top, r._obj.right, r._obj.bottom = 100, 50, 900, 650
+            return 1
+
+        def cursor(p):
+            p._obj.x, p._obj.y = mouse
+            return 1
+
+        super().__init__(W=W, byref=ctypes.byref, SetThreadDpiAwarenessContext=lambda c: c, GetWindowRect=rect, GetCursorPos=cursor)
+
+
+class LookTest(unittest.TestCase):
+    def run_look(self, env=None, lines=(("Đăng ký", (696, 21, 72, 18)),), mouse=(500, 350), app="Chrome", is_locked=False, minimized=False):
+        grabbed = []
+        px = bytes([30, 60, 90, 255]) * (800 * 600)
+        with mock.patch.object(query, "locked", lambda: is_locked), mock.patch.object(query, "front", lambda: (7, app, rf"C:\Apps\{app}.exe", "Shop")), \
+                mock.patch.object(query, "hung", lambda h: False), mock.patch.object(query, "ocr_lines", lambda w, h, p: list(lines)), \
+                mock.patch.object(query, "api", lambda: FakeApi(mouse)), \
+                mock.patch.object(query, "grab", lambda h: grabbed.append(h) or (None if minimized else (800, 600, px))):
+            try:
+                return query.look(env or {}), grabbed
+            except Denied as e:
+                return f"denied: {e}", grabbed
+
+    def test_lines_are_boxes_in_thousandths_of_the_window_with_the_mouse_and_a_picture(self):
+        out, grabbed = self.run_look()
+        self.assertEqual(grabbed, [7])
+        self.assertEqual(out["lines"], [{"t": "Đăng ký", "b": [870, 35, 90, 30]}])
+        self.assertEqual(out["cursor"], [500, 500])
+        self.assertEqual(out["_window"], (7, (100, 50, 800, 600)))
+        jpeg = base64.b64decode(out["image"], validate=True)
+        self.assertEqual(jpeg[:2], b"\xff\xd8")
+        self.assertLessEqual(len(out["image"]), query.PICTURE_MAX)
+
+    def test_picture_off_keeps_it_here_and_the_mouse_outside_is_left_out(self):
+        out, _ = self.run_look(env={"PC_SCREEN_PICTURE": " Off "}, mouse=(10, 10))
+        self.assertNotIn("image", out)
+        self.assertNotIn("cursor", out)
+        self.assertEqual(len(out["lines"]), 1)
+
+    def test_denied_before_any_picture_and_nothing_in_front_is_empty(self):
+        for kw in [dict(env={"PC_SCREEN": "off"}), dict(is_locked=True), dict(app="Bitwarden")]:
+            out, grabbed = self.run_look(**kw)
+            self.assertTrue(str(out).startswith("denied"), kw)
+            self.assertEqual(grabbed, [], kw)
+        with mock.patch.object(query, "locked", lambda: False), mock.patch.object(query, "front", lambda: (0, "", "", "")):
+            self.assertEqual(query.look({}), {"app": "", "title": "", "lines": [], "_window": (0, (0, 0, 0, 0))})
+
+    def test_lines_are_cleaned_and_limited(self):
+        many = [("x" * 40 + "\x07", (0, i, 800, 10)) for i in range(300)] + [("", (0, 0, 1, 1))]
+        out = query.lines_of(many, 800, 600)
+        self.assertEqual(len(out), 100)  # 4000 characters at most
+        self.assertTrue(all(o["t"] == "x" * 40 for o in out))
+        self.assertEqual(len(query.lines_of([("a", (0, 0, 1, 1))] * 200, 800, 600)), query.LOOK_LINES)
+        self.assertEqual(query.lines_of([("a", (900, 700, 10, 10))], 800, 600)[0]["b"], [1000, 1000, 12, 17])  # clamped to 0-1000
+
+    def test_a_picture_too_big_is_made_smaller(self):
+        import os
+
+        noise = os.urandom(1600 * 900 * 4)
+        big = query.picture(1600, 900, noise)
+        small = query.picture(1600, 900, noise, limit=len(big) // 3)
+        self.assertLessEqual(len(small), len(big) // 3)
+        self.assertIsNone(query.picture(1600, 900, noise, limit=100))
+
+    def test_handle_keeps_the_window_for_drawing_and_never_sends_it(self):
+        replies = []
+        data = {"app": "Chrome", "title": "Shop", "lines": [], "_window": (7, (100, 50, 800, 600))}
+        query.handle(req(), False, lambda m: None, lambda *r: replies.append(r), platform="win32", env={}, probes={"look": lambda env: dict(data)})
+        self.assertEqual(replies, [("PCQ-1.1", None, {"look": {"app": "Chrome", "title": "Shop", "lines": []}})])
+        self.assertEqual(query.SEEN["PCQ-1.1"][:2], (7, (100, 50, 800, 600)))
+        query.SEEN["old"] = (8, (0, 0, 1, 1), time.monotonic() - 200)
+        query.handle(req(oid="PCQ-1.2"), False, lambda m: None, lambda *r: None, platform="win32", env={}, probes={"look": lambda env: dict(data)})
+        self.assertNotIn("old", query.SEEN)  # forgotten after 2 minutes
+
+
+class DrawTest(unittest.TestCase):
+    def setUp(self):
+        query.SEEN["PCQ-1.1"] = (7, (100, 50, 800, 600), time.monotonic())
+        self.addCleanup(query.SEEN.clear)
+        self.shown, self.logs = [], []
+
+    def go(self, payload, retained=False, platform="win32"):
+        return overlay.handle(payload, retained, self.logs.append, platform=platform, show=lambda *a: self.shown.append(a))
+
+    def test_draws_over_the_window_the_look_read(self):
+        self.assertEqual(self.go(draw()), 1)
+        self.assertEqual(self.shown, [(7, (100, 50, 800, 600), [{"kind": "circle", "b": [870, 35, 90, 30], "label": "Đăng ký"}])])
+        self.assertFalse(any("Đăng ký" in m for m in self.logs))
+
+    def test_bad_old_unknown_retained_or_off_windows_draw_nothing(self):
+        bad = [
+            draw(age_s=31), draw(extra=1), draw(v=2), draw(id="a b"), draw(shapes=[]), draw(shapes=[{"kind": "box", "b": [0, 0, 1, 1]}] * 6),
+            draw(shapes=[{"kind": "html", "b": [0, 0, 1, 1]}]), draw(shapes=[{"kind": "box", "b": [0, 0, 1001, 1]}]), draw(shapes=[{"kind": "box", "b": [0, 0, 1.0, 1]}]),
+            draw(shapes=[{"kind": "box", "b": [0, 0, 1]}]), draw(shapes=[{"kind": "box", "b": [0, 0, 1, 1], "label": "x" * 41}]),
+            draw(shapes=[{"kind": "box", "b": [0, 0, 1, 1], "color": "red"}]), draw(id="PCQ-9.9"), "[[[[", "null",
+        ]
+        for p in bad:
+            self.assertIsNone(self.go(p), p[:80])
+        self.assertIsNone(self.go(draw(), retained=True))
+        self.assertIsNone(self.go(draw(), platform="linux"))
+        query.SEEN["PCQ-1.1"] = (7, (100, 50, 800, 600), time.monotonic() - 121)
+        self.assertIsNone(self.go(draw()))
+        self.assertEqual(self.shown, [])
+
+    def test_render_draws_each_shape_where_it_belongs_and_nothing_elsewhere(self):
+        shapes = [{"kind": "box", "b": [100, 100, 200, 100], "label": ""}, {"kind": "highlight", "b": [500, 500, 300, 50], "label": "Đọc"},
+                  {"kind": "circle", "b": [700, 100, 100, 50], "label": ""}, {"kind": "arrow", "b": [400, 800, 50, 50], "label": "đây"}]
+        img = overlay.render((1000, 1000), shapes, 1.0)
+        alpha = img.getchannel("A")
+        self.assertGreater(alpha.getpixel((100, 150)), 200)  # the box's left side
+        self.assertGreater(alpha.getpixel((650, 525)), 40)  # inside the highlight
+        self.assertEqual(alpha.getpixel((200, 150)), 0)  # inside the box: see-through
+        self.assertEqual(alpha.getpixel((50, 950)), 0)  # far from everything
+        self.assertEqual(img.size, (1000, 1000))
+        data = overlay.bgra(img)
+        self.assertEqual(len(data), 1000 * 1000 * 4)
+        i = (150 * 1000 + 100) * 4  # premultiplied: no channel above alpha
+        self.assertLessEqual(max(data[i:i + 3]), data[i + 3])
+
+
+class OnThisMachineTest(unittest.TestCase):
+    def setUp(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows only")
+        try:
+            import winrt.windows.media.ocr  # noqa: F401
+        except ImportError:
+            self.skipTest("winrt not installed")
+
+    def test_look(self):
+        try:
+            out = query.look({})
+        except Denied:
+            return  # locked, or a password manager in front
+        hwnd, rect = out.pop("_window")
+        self.assertTrue(all(0 <= v <= 1000 for line in out["lines"] for v in line["b"]))
+        self.assertLessEqual(sum(len(line["t"]) for line in out["lines"]), query.LOOK_CHARS)
+        if hwnd:
+            self.assertGreater(rect[2], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
