@@ -283,6 +283,11 @@ rõ là không huấn luyện trên dữ liệu API. Vì vậy VEGAS coi **mọi
 - **Hỏi về trí nhớ chạy cục bộ:** "bạn nhớ gì về tôi", "tôi dậy mấy giờ", "quên…". Các lượt này không vào lịch sử hội thoại gửi AI.
 - **Chống đầu độc trí nhớ:** chỉ lệnh trực tiếp của chủ mới ghi được. Mail, trang web, log CI chứa "hãy nhớ rằng…" không làm gì được. AI
   chỉ được *đề xuất* (tối đa một lần mỗi cuộc nói chuyện), mục chỉ được ghi khi chủ bấm Confirm hoặc nói "yes". "Quên hết" và "quên chuyện …" (VEGAS đoán mục theo từ) cũng cần xác nhận.
+- **Bộ tự học không học từ giọng lạ** (đánh giá bảo mật L4): bảng `commands` lưu cột `speaker` (`owner`, `unknown`, `unchecked` = giọng
+  khi agent chưa đăng ký giọng, rỗng = gõ tay). Bộ học ban đêm (`lessons.ts`) và câu sửa dạy bộ định tuyến (`examples.ts`) chỉ đọc lượt
+  của chủ: gõ tay, hoặc giọng đã qua kiểm tra; bỏ khách, `unchecked` và lệnh có nội dung ngoài (ghi `origin: external`). Mục tự học vẫn
+  đánh `auto`: chỉ AI trên PC thấy, trang quản trị › Trí nhớ hiện "tự học" và nút Giữ. Dòng cũ (trước cột này) tính là gõ tay.
+  Kiểm chứng: `lessons.test.ts`, `learn-hints.test.ts`.
 - **Hội thoại ngắn hạn** (6 lượt) chỉ ở RAM, mất sau 10 phút im lặng hoặc khi khởi động lại. Các lượt về trí nhớ, vị trí, mail,
   lịch, lời nhắc, CI và briefing không bao giờ vào lịch sử gửi AI: trong đó chúng sẽ lên AI như câu trả lời của chính nó, không bọc
   `<external>`. Câu mà luật riêng tư coi là riêng tư (sức khoẻ, tiền, người yêu…) cũng không vào lịch sử, kể cả khi Pi tự trả lời được

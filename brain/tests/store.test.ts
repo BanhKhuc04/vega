@@ -164,7 +164,7 @@ describe('Store', () => {
     expect(again.spentUsd(dayOf(t0))).toBeCloseTo(0.01, 10);
     expect(again.spentUsd(dayOf(t0 + 120_000))).toBeCloseTo(0.02, 10);
     expect(again.llmCallsFor('a')).toBe(1);
-    expect(again.lastCommands()).toEqual([{ id: 'a', ts: t0, text: 'x', origin: 'owner', path: 'llm', answer: 'y', tools: ['list_devices'], llmCalls: 1, ms: null }]);
+    expect(again.lastCommands()).toEqual([{ id: 'a', ts: t0, text: 'x', origin: 'owner', path: 'llm', answer: 'y', tools: ['list_devices'], llmCalls: 1, ms: null, speaker: null }]);
     again.close();
     rmSync(dir, { recursive: true, force: true });
   });

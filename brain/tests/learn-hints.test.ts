@@ -49,6 +49,28 @@ describe('learning from corrections (brief 0045 B1–B4)', () => {
     expect(t.llm.calls).toBe(calls); // no AI
   });
 
+  it('a voice nobody checked teaches nothing and is logged as such; the owner\'s checked voice does (security review L4)', async () => {
+    const run = async (speaker?: 'owner') => {
+      let n = 0;
+      const turns: Record<number, { name: string; args: Record<string, unknown> }> = { 1: { name: 'list_devices', args: {} }, 3: LIGHT_ON };
+      const fn: ChatFn = async () => {
+        const c = turns[++n];
+        return { message: { role: 'assistant', content: c ? null : 'done', ...(c && { tool_calls: [{ id: `t${n}`, type: 'function' as const, function: { name: c.name, arguments: JSON.stringify(c.args) } }] }) }, usage: { in: 1, out: 1 } };
+      };
+      const t = makeAgent({ chat: fn });
+      const said = (text: string) => ({ ...owner(text), via: 'voice' as const, ...(speaker && { speaker }) });
+      await t.agent.handle(said('làm cái kia đi'));
+      await t.agent.handle(said('không, ý tôi là đèn phòng khách'));
+      return t.store;
+    };
+    const stranger = await run();
+    expect(stranger.examples()).toEqual([]);
+    expect(stranger.lastCommands().map((c) => c.speaker)).toEqual(['unchecked', 'unchecked']);
+    const me = await run('owner');
+    expect(me.examples()).toHaveLength(1);
+    expect(me.lastCommands().map((c) => c.speaker)).toEqual(['owner', 'owner']);
+  });
+
   it('a "no" that cancels a Confirm card teaches nothing (PR 219), nor a correction minutes later', async () => {
     const t = makeAgent({ chat: script([{ name: 'list_devices', args: {} }]) });
     await t.agent.handle(owner('bật ổ cắm bếp')); // high risk: a Confirm card

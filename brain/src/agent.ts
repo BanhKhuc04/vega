@@ -75,6 +75,8 @@ export interface Command {
   external?: ExternalData[];
   /** pc-agent's check of the voice (M12): `unknown` may only ask what GUEST_TOOLS answer. No value = typed, or no check set up. */
   speaker?: 'owner' | 'unknown';
+  /** `voice`: spoken (contract `command.via`). A voice with no `speaker` had no check: it is not known to be the owner's (review L4). */
+  via?: 'voice';
   /** From the owner's Telegram (brief 0033): REMOTE_DENY tools are refused, private memory stays hidden, a card is confirmed only remotely. */
   remote?: boolean;
   /** When the brain took it in, before the queue (finding 99): a "yes" said in time confirms even if it waits behind a slow command. No value = now. */
@@ -1806,8 +1808,11 @@ export class Agent {
     const hide = levelOf(cmd.text) !== 'normal' || out.calls.some((x) => READ_BACK.has(x.name));
     const text = hide ? HIDDEN : cmd.text;
     const answer = hide || pcSecret ? HIDDEN : out.answer;
-    this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin: run.guest ? 'guest' : cmd.origin, path: out.path, answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls, ms: this.now() - run.startedAt });
-    if (run.trusted && !run.remote) this.learnFrom(cmd.text, out, hide);
+    const speaker = cmd.speaker ?? (cmd.via === 'voice' ? 'unchecked' : null);
+    const origin = run.guest ? 'guest' : cmd.external?.length ? 'external' : cmd.origin;
+    this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin, path: out.path, answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls, ms: this.now() - run.startedAt, speaker });
+    // review L4: only a turn known to be the owner's teaches anything (typed, or a voice that passed the check)
+    if (run.trusted && !run.remote && speaker !== 'unchecked') this.learnFrom(cmd.text, out, hide);
     // stdout reaches docker's log and the Pi 3's log book, which "quên" cannot clean: a memory command's words stay out of it
     // (SQLite keeps the "nhớ là …" row: deleteMemory removes it with the item)
     const quiet = (s: string) => (!hide && out.calls.some((x) => MEMORY_TOOLS.has(x.name)) ? `<${s.length} chars>` : s);

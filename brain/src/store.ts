@@ -42,6 +42,9 @@ export interface CommandRow {
   llmCalls: number;
   /** From the command arriving to its answer, ms (brief 0035 T4); null for rows logged before it was measured. */
   ms?: number | null;
+  /** Who spoke (security review L4): `owner` or `unknown` from pc-agent's voice check, `unchecked` for a voice with no check set
+   * up, null for a typed command (the screen, the admin page, Telegram) and rows from before it was kept. */
+  speaker?: 'owner' | 'unknown' | 'unchecked' | null;
 }
 export interface Reminder {
   id: number;
@@ -254,14 +257,15 @@ export class Store {
     if (!(this.db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) this.db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
     // processing time (brief 0035 T4): older rows keep null
     if (!(this.db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'ms')) this.db.exec('ALTER TABLE commands ADD COLUMN ms INTEGER');
+    if (!(this.db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'speaker')) this.db.exec('ALTER TABLE commands ADD COLUMN speaker TEXT');
     // the words of a search are not kept (only the count is needed): older databases kept them, private ones included
     this.db.exec("UPDATE searches SET query = '' WHERE query <> ''");
   }
 
   logCommand(r: CommandRow): void {
     this.db
-      .prepare('INSERT INTO commands (id, ts, day, text, origin, path, answer, tools, llm_calls, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(r.id, r.ts, dayOf(r.ts), r.text, r.origin, r.path, r.answer, JSON.stringify(r.tools), r.llmCalls, r.ms ?? null);
+      .prepare('INSERT INTO commands (id, ts, day, text, origin, path, answer, tools, llm_calls, ms, speaker) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(r.id, r.ts, dayOf(r.ts), r.text, r.origin, r.path, r.answer, JSON.stringify(r.tools), r.llmCalls, r.ms ?? null, r.speaker ?? null);
   }
 
   logUsage(r: UsageRow): void {
@@ -339,7 +343,7 @@ export class Store {
   }
 
   lastCommands(limit = 20): CommandRow[] {
-    const rows = this.db.prepare('SELECT id, ts, text, origin, path, answer, tools, llm_calls, ms FROM commands ORDER BY ts DESC, rowid DESC LIMIT ?').all(limit) as (Omit<CommandRow, 'tools' | 'llmCalls'> & { tools: string; llm_calls: number })[];
+    const rows = this.db.prepare('SELECT id, ts, text, origin, path, answer, tools, llm_calls, ms, speaker FROM commands ORDER BY ts DESC, rowid DESC LIMIT ?').all(limit) as (Omit<CommandRow, 'tools' | 'llmCalls'> & { tools: string; llm_calls: number })[];
     return rows.map(({ tools, llm_calls, ...r }) => ({ ...r, tools: JSON.parse(tools) as string[], llmCalls: llm_calls }));
   }
 
