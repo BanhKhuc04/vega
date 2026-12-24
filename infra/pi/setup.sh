@@ -114,6 +114,23 @@ need_root() {
   fi
 }
 
+# Two deploys at once (a second ssh session, a re-run while the first still pulls) would pull, tag and recreate the same
+# containers under each other, on a card that already stalls with one: one run at a time. The kernel drops the lock when
+# the process ends, killed or not, so it never goes stale. /run, not /run/lock: that one is writable by every user.
+DEPLOY_LOCK="${VEGA_DEPLOY_LOCK:-/run/vega-setup.lock}"
+take_lock() {
+  local pid
+  [ "$DRY" = 0 ] || return 0
+  exec 9<>"$DEPLOY_LOCK" # <> keeps the content: the holder's pid stays readable
+  if ! flock -n 9; then
+    pid="$(head -c 12 "$DEPLOY_LOCK" | tr -cd 0-9)"
+    echo "another setup.sh is running (pid ${pid:-?}, started $(ps -o lstart= -p "${pid:-0}" 2>/dev/null || echo '?')):" >&2
+    echo "wait for it to finish, then run this again" >&2
+    exit 1
+  fi
+  printf '%s\n' "$$" >"$DEPLOY_LOCK"
+}
+
 random_hex() { openssl rand -hex 16; }
 # the build cache's ceiling, here and in the weekly vega-prune timer
 BUILDER_PRUNE="builder prune -f --keep-storage 1GB"
@@ -190,6 +207,42 @@ UNIT
   if [ "$changed" = 1 ]; then run systemctl daemon-reload; fi
   # takes effect at the next boot: restarting docker now would only stop the stack for nothing
   run systemctl enable systemd-time-wait-sync.service
+}
+
+# A deploy froze the Pi (2026-12-24): its 2018 SD card writes ~2 MB/s, and while the images unpacked a write waited 4.7 s
+# on average, the kernel said dockerd was blocked for 120-241 s, and the brain took 41-98 s to answer. Two settings that
+# do take effect here (docs/pi-setup.md, "Thẻ SD chậm"):
+# - one layer downloaded at a time instead of 3. containerd already unpacks the layers of an image one by one (dockerd
+#   gives it no unpack limit, so it does not unpack in parallel), and pull_images pulls one image at a time.
+#   dockerd reads the setting again on a reload (SIGHUP): no container restarts.
+# - at most 16 MB of written data waiting in RAM instead of 20 % of it (hundreds of MB). Whoever writes faster than the
+#   card (containerd unpacking) is made to wait, not the brain's next fsync queued behind all of that.
+# Not here, because it has no effect or harms: IOWriteBandwidthMax on docker/containerd (cgroup v2 charges buffered writes
+# to a service only with the memory controller, off on this kernel without cgroup_enable=memory), and IOSchedulingClass
+# or Nice on containerd (its shims and every container inherit them: the brain would be the one slowed down).
+DIRTY_CONF=/etc/sysctl.d/90-vega-dirty.conf
+step_docker_io() {
+  say "Docker: one layer download at a time, at most 16 MB of writes waiting in RAM (slow SD card)"
+  local f=/etc/docker/daemon.json json
+  # merged into whatever is there: the owner may have other settings in it
+  if ! json="$(python3 - "$f" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+conf = json.load(open(path)) if os.path.isfile(path) and os.path.getsize(path) else {}
+conf["max-concurrent-downloads"] = 1
+print(json.dumps(conf, indent=2, sort_keys=True))
+PY
+  )"; then
+    echo "   $f is not valid JSON: left as it is (dockerd would not start with it either)" >&2
+  else
+    run install -d -m 0755 /etc/docker
+    if write_if_changed "$f" 0644 <<<"$json" && systemctl is-active --quiet docker; then run systemctl reload docker; fi
+  fi
+  if write_if_changed "$DIRTY_CONF" 0644 <<'CONF'; then run sysctl -q -p "$DIRTY_CONF"; fi
+# managed by VEGA infra/pi/setup.sh: the SD card writes ~2 MB/s, so 16 MB is ~8 s of waiting at most (docs/pi-setup.md)
+vm.dirty_background_bytes = 4194304
+vm.dirty_bytes = 16777216
+CONF
 }
 
 # The 14 GB SD card was 82 % full (brief 0042): the journal gets a ceiling, and a weekly timer (step_timers) removes
@@ -745,10 +798,19 @@ step_rollback() {
 # Each is pulled and tagged :local (the registry name removed), so compose, save_prev and --rollback see the same names as
 # a local build, and the image it replaces becomes dangling for the prune. An image that cannot be pulled goes in TO_BUILD:
 # the deploy never depends on GHCR alone. A commit on origin/main is waited for (CI still building); any other is not.
+# Most commits change one image or none, yet CI pushes all four, each with the commit in a label: the image ids always
+# differ, and compose would recreate every container (voice and vision reload their models from the slow card). An image
+# whose label already names this commit is not pulled again; a pulled one whose layers and run settings match the one here
+# is dropped, and the container keeps running on the image it has.
 # pull_images [service...]: all of ours by default
 TO_BUILD=()
+REVISION='{{index .Config.Labels "org.opencontainers.image.revision"}}'
+# what a container runs from an image: its layers and run settings, not its labels or build time
+image_content() {
+  docker image inspect --format '{{json .RootFS.Layers}} {{json .Config.Env}} {{json .Config.Entrypoint}} {{json .Config.Cmd}} {{json .Config.WorkingDir}} {{json .Config.User}} {{json .Config.ExposedPorts}} {{json .Config.Volumes}} {{json .Config.Healthcheck}} {{json .Config.StopSignal}}' "$1"
+}
 pull_images() {
-  local name svc ref sha why="" onmain=0 out deadline=$((SECONDS + PULL_WAIT))
+  local name svc ref sha why="" onmain=0 out had deadline=$((SECONDS + PULL_WAIT))
   TO_BUILD=()
   sha="$(repo_git rev-parse HEAD 2>/dev/null || true)"
   if [ "$BUILD" = 1 ]; then
@@ -768,6 +830,10 @@ pull_images() {
       continue
     fi
     ref="$REGISTRY/$svc:$sha"
+    if [ "$(docker image inspect --format "$REVISION" "$name" 2>/dev/null)" = "$sha" ]; then
+      echo "   $svc: ${sha:0:12} is already here, not pulled"
+      continue
+    fi
     if [ "$DRY" = 1 ]; then
       echo "   [dry-run] would pull $ref and tag it $name"
       continue
@@ -784,6 +850,12 @@ pull_images() {
       TO_BUILD+=("$svc")
       continue 2
     done
+    had="$(image_content "$name" 2>/dev/null || true)"
+    if [ -n "$had" ] && [ "$had" = "$(image_content "$ref")" ]; then
+      docker rmi "$ref" >/dev/null || true # its layers are the ones :local has: nothing is deleted from the card
+      echo "   $svc: unchanged in ${sha:0:12}, its container keeps running"
+      continue
+    fi
     docker tag "$ref" "$name"
     docker rmi "$ref" >/dev/null || true # only the name: the image stays as :local
     echo "   $svc: pulled ${sha:0:12}"
@@ -998,6 +1070,7 @@ UNIT
 }
 
 need_root "$@"
+take_lock
 if [ "$ROLLBACK" = 1 ]; then
   step_rollback
   exit 0
@@ -1006,6 +1079,7 @@ step_packages
 step_mdns
 step_docker
 step_time_sync
+step_docker_io
 step_journald
 step_zram
 if [ -n "$RESTORE" ]; then step_restore_files; fi

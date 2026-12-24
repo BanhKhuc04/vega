@@ -50,7 +50,7 @@ import { PcWatch } from './pcwatch';
 import { OWNER_DATA_SPEC, PUBLIC_TOOLS, isPublicQuestion } from './ai-split';
 import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
-import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
+import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, keptHome, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
 import type { ScreenPart, ToolCall, ToolName } from './tools';
 
 /** Memory tools whose answer holds an item's words. */
@@ -207,6 +207,8 @@ const READ_END = ['Em đọc hết phần đang hiện trên màn rồi. Sếp c
 const PC_SPACE_MS = 10_000;
 /** How long a private answer about the PC is recognised when the page asks to read it aloud (brief 0040). */
 const PRIVATE_TTS_MS = 10 * 60_000;
+/** Brief 0049: how long a study plan waits for the owner's yes, at least; every other card waits CONFIRM_TTL_S. */
+const PLAN_CONFIRM_S = 90;
 /** The shortest program name the brain sends in `start` (brief 0040). */
 const START_MIN = 3;
 /** Why pc-agent did not open `x` (contract v17: a fixed word, never text from the PC). */
@@ -480,7 +482,7 @@ export class Agent {
     const speech = canClose
       ? L(lang, `Sếp đang ở ${site} hơn ${minutes} phút rồi. Đóng cả ${app}, mọi tab, không? Nói "có" để đóng.`, `You have been on ${site} for over ${minutes} minutes. Close all of ${app}, every tab? Say "yes" to close it.`)
       : L(lang, `Sếp đang ở ${site} hơn ${minutes} phút rồi. Quay lại việc nhé.`, `You have been on ${site} for over ${minutes} minutes. Back to work?`);
-    this.privateSaid = [...this.privateSaid, { text: speech.slice(0, TTS_MAX_CHARS).trim(), until: this.now() + PRIVATE_TTS_MS }].slice(-20);
+    this.keepHome(speech);
     if (canClose) this.pending.set(false, { calls: [{ name: 'pc_close', args: { app } }], expires: this.now() + ttl * 1000 });
     bus.announce(speech);
     bus.scene({
@@ -556,6 +558,11 @@ export class Agent {
     if (this.pcInfo?.online !== false) return null;
     this.log('[pc] pc-agent is offline (pc_state)');
     return { ok: false, text: L(run.lang, 'Máy tính đang tắt hoặc chưa chạy VEGAS.', 'The PC is off, or VEGAS is not running on it.') };
+  }
+
+  /** The screens are about to get `text` and it is the owner's: /voice/tts reads it with Piper on the Pi, never a cloud voice. */
+  keepHome(text: string): void {
+    this.privateSaid = [...this.privateSaid, { text: text.slice(0, TTS_MAX_CHARS).trim(), until: this.now() + PRIVATE_TTS_MS }].slice(-20);
   }
 
   /** Whether `text` (as /voice/tts gets it: the first TTS_MAX_CHARS, trimmed) is a private answer of the last few minutes. */
@@ -734,23 +741,26 @@ export class Agent {
     }
     if (run.pending.length) {
       const what = run.pending.map((c) => this.describe(c)).join(', ');
-      this.pending.set(run.remote, { calls: run.pending, expires: this.now() + config.confirmTtlS * 1000 });
+      // brief 0049: up to six hours to hear before saying yes
+      const plan = run.pending.some((c) => c.name === 'study');
+      const ttl = plan ? Math.max(PLAN_CONFIRM_S, config.confirmTtlS) : config.confirmTtlS;
+      this.pending.set(run.remote, { calls: run.pending, expires: this.now() + ttl * 1000 });
       run.screen = {
         scene: 'alert',
-        ttl: config.confirmTtlS,
+        ttl,
         status: 'Waiting for your confirmation',
         data: {
           title: 'confirm action',
           confirm: true,
-          ref: clip(`${run.pending.map((c) => (c.name === 'set_device' ? c.args.device : c.name)).join(', ')} · high risk`, 60),
-          error: clip(`${what[0]!.toUpperCase()}${what.slice(1)}?`, 300),
-          note: `Press Confirm or type "yes" within ${config.confirmTtlS} s. Anything else cancels.`,
+          ref: plan ? 'study plan' : clip(`${run.pending.map((c) => (c.name === 'set_device' ? c.args.device : c.name)).join(', ')} · high risk`, 60),
+          error: clip(plan ? what : `${what[0]!.toUpperCase()}${what.slice(1)}?`, 300),
+          note: `Press Confirm or type "yes" within ${ttl} s. Anything else cancels.`,
         },
       };
       const said = run.pending.map((c) => this.describe(c, run.lang)).join(', ');
       // the card replaces the answer: what already ran (a light switched on before the AI stopped) is still named (69b)
       const did = run.done.length ? `${L(run.lang, 'Đã làm', 'Done')}: ${clip(run.done.join(' · '), 150)}. ` : '';
-      out = { ...out, path: 'confirm', answer: did + clip(L(run.lang, `Xác nhận: ${said}? Trả lời "có" trong ${config.confirmTtlS} giây.`, `Confirm: ${said}? Reply "yes" within ${config.confirmTtlS} s.`), 200) };
+      out = { ...out, path: 'confirm', answer: plan ? `${said} Sếp đồng ý không?` : did + clip(L(run.lang, `Xác nhận: ${said}? Trả lời "có" trong ${config.confirmTtlS} giây.`, `Confirm: ${said}? Reply "yes" within ${config.confirmTtlS} s.`), 200) };
     }
     return done(out);
   }
@@ -1047,6 +1057,8 @@ export class Agent {
         return L(lang, `${c.args.on ? 'bật' : 'tắt'} ${label(this.deps.registry.get(c.args.device)!)}`, `turn ${c.args.on ? 'on' : 'off'} ${label(this.deps.registry.get(c.args.device)!)}`);
       case 'unlock_door':
         return L(lang, 'mở khoá', 'unlock') + ` ${label(doors(this.deps.registry)[0]!)}`;
+      case 'study':
+        return c.args.do === 'plan_save' ? c.args.said : chipLabel(c);
       case 'remember':
         return `${L(lang, 'ghi nhớ', 'remember')} "${clip(c.args.text, 120)}"`;
       case 'forget_all':
@@ -1684,8 +1696,11 @@ export class Agent {
         return { ok: true, text: this.lists.show(c.args.list, run.lang) };
       case 'list_done':
         return this.lists.done(c.args.list, c.args, run.lang);
-      case 'study':
-        return this.study.run(c.args);
+      case 'study': {
+        const { hold, ...answer } = this.study.run(c.args);
+        if (hold) run.pending.push({ name: 'study', args: hold });
+        return hold ? { ok: true, text: 'Waiting for the owner to agree to the study plan', data: { pending: true } } : answer;
+      }
       case 'system_status': {
         const p = reg.pi;
         const days = p?.uptimeS != null ? p.uptimeS / 86400 : null;
@@ -1916,7 +1931,8 @@ export class Agent {
     // log, nor the broker's retained messages (saved to its disk, replayed to every screen that connects later)
     const pcSecret = out.calls.some(pcPrivate);
     // before the answer goes out: the page asks /voice/tts for it right away
-    if (pcSecret) for (const t of [out.answer, out.speak]) if (t) this.privateSaid = [...this.privateSaid, { text: t.slice(0, TTS_MAX_CHARS).trim(), until: this.now() + PRIVATE_TTS_MS }].slice(-20);
+    // what the PC's AI wrote too: it was asked because the question is the owner's
+    if (run.localAi || out.calls.some(keptHome)) for (const t of [out.answer, out.speak]) if (t) this.keepHome(t);
     this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: pcSecret ? {} : { caption: clip(out.answer, 80) } });
     this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }), ...(pcSecret && { once: true }) });
     // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in

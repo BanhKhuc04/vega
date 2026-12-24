@@ -141,6 +141,9 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 | [ ] | `sudo ./infra/pi/setup.sh`, rồi `sudo reboot`; sau đó `docker info \| grep -i memory` và `docker stats --no-stream` | Không còn "No memory limit support"; cột MEM LIMIT hiện 768MiB cho vega-voice, 256MiB cho vega-brain; voice và brain không bị OOM-kill (`docker inspect -f '{{.State.OOMKilled}}'`) sau một ngày | Gia cố P2 #14 |
 | [ ] | `sudo tune2fs -l $(findmnt -no SOURCE /) \| grep 'Errors behavior'` | `Remount read-only` | Gia cố P2 #15 |
 | [ ] | Deploy hai commit liên tiếp, rồi `sudo ./infra/pi/setup.sh --rollback` | Trong khoảng 1 phút mọi container chạy lại; trang quản trị › Hệ thống hiện commit cũ (`VEGA_COMMIT_PREV`) | Gia cố P1 #9 |
+| [ ] | Từ lần deploy thứ hai sau PR này (lần đầu tạo lại mọi container một lần vì thiết lập log mới): deploy một commit chỉ sửa `docs/`, rồi `cat /etc/docker/daemon.json /proc/sys/vm/dirty_bytes` | Cả bốn image "unchanged … keeps running" (brain vẫn được tạo lại vì `VEGA_COMMIT` đổi), voice/vision/ui không khởi động lại (`docker ps` Up lâu); `max-concurrent-downloads: 1`, `16777216` | Thẻ SD chậm |
+| [ ] | Trong lúc một `setup.sh` đang chạy, chạy `sudo ./infra/pi/setup.sh` ở cửa sổ ssh thứ hai | Lần thứ hai dừng ngay: "another setup.sh is running (pid …)"; lần đầu chạy tiếp bình thường | Thẻ SD chậm |
+| [ ] | Deploy một commit đổi image brain, trong lúc đó hỏi VEGAS bằng giọng nói | Trả lời trong vài giây (trước đây 41–98 s); `journalctl -k` không có "blocked for more than 120 seconds" | Thẻ SD chậm |
 | [ ] | (Sau khi đổi healthcheck sang `/health`) `sudo docker exec vega-vega-brain-1 kill -STOP 1`: brain đơ nhưng vẫn "running" (`docker pause` thì không restart được) | Brain chuyển unhealthy (khoảng 3 phút); 3 phút sau `journalctl -u vega-health` có `vega-ops: restarting vega-brain (vega-health-…)` và brain chạy lại | Gia cố P1 #12 |
 
 ## 8. Lộ trình 0026 trên máy thật (M18–M22)
@@ -187,6 +190,7 @@ Trên PC: `git pull`, khởi động lại pc-agent. Trên Pi 4: `sudo infra/pi/
 | [ ] | Nói "bạn làm được gì", "mấy giờ rồi" (#63) | Danh sách chỉ gồm việc đã cài (không có `TAVILY_API_KEY` thì không có tìm web); giờ đúng theo đồng hồ Pi, không chip LLM, giọng khách cũng hỏi được giờ | #63 |
 | [ ] | Nói "hẹn giờ 10 phút", rồi "báo thức 6 giờ sáng mỗi ngày", "danh sách báo thức" (#63) | 10 phút sau VEGAS nói "Nhắc bạn: Hết giờ" trên màn và loa; danh sách có `06:00 mỗi ngày`; sáng hôm sau và hôm sau nữa đều reo lúc 06:00; "huỷ báo thức 2" xoá được | #63 |
 | [ ] | Khởi động lại bộ não với `NTFY_URL` trống và `DOOR_ALARM=log`; gõ `/status` (#63) | Log khởi động có các dòng `[brain] warning: no phone alerts (NTFY_URL not set)`, `… door alarm only logged (DOOR_ALARM=log)`; `/status` liệt kê cùng các dòng đó. Đặt lại cấu hình thật, khởi động lại: các dòng đó biến mất | #63 |
+| [ ] | Khởi động lại pc-agent, đợi giọng PC sẵn sàng. Hỏi một câu riêng tư cần AI trên PC, một câu "mấy giờ rồi", rồi hỏi lại câu đầu và chạm quả cầu sau 1 giây | Câu đầu: "Để em xem" khoảng 2 giây sau khi nói xong, đúng một lần, câu trả lời đọc đủ từ đầu. "Mấy giờ rồi": không có. Chạm để dừng: không có. VEGAS không tự nghe câu đó thành lệnh | lộ trình 7 |
 
 ## 9b. Máy tính, vòng B (brief 0041, contract v24)
 
@@ -274,6 +278,7 @@ trên PC có `qwen3.5:4b`.
 | [ ] | Nói "thứ sáu tới tôi phải nộp bài tập lớn", rồi "tuần này có hạn gì" hoặc "hạn sắp tới" (lộ trình 2.1) | Hạn tên "bài tập lớn", đúng ngày thứ sáu gần nhất; tên không có "tới tôi phải nộp" | 0047 D4 |
 | [ ] | Nói "đổ xăng năm chục", "mua sách hết hai trăm nghìn", rồi "hôm nay tiêu bao nhiêu" (lộ trình 2.1) | Ghi 50.000đ loại đi lại và 200.000đ loại học tập; tổng đúng, không chip LLM. "Xoá khoản vừa rồi" xoá được khoản thử | 0047 D7 |
 | [ ] | Nói 10 câu trong `brain/bench/cases-voice.jsonl`, mỗi câu 3 lần, sau "Hey VEGAS" | VEGAS làm đúng việc ít nhất 27 trên 30 lần; ghi câu nào sai và chữ VEGAS nghe được | 0047 |
+| [ ] | Có lớp trong thời khoá biểu, đợi tới 15 phút trước giờ học; hôm khác nói "tắt nhắc giờ học" rồi đợi lại | Loa đọc "15 phút nữa sếp học …, phòng …", màn có thẻ; đang ở ngoài thì Telegram cũng có tin. Đã tắt thì im | 0047 |
 | [ ] | Nhập thời khoá biểu thật và các hạn thật, dùng 7 ngày; đếm số ngày có lệnh của chủ ở trang Lệnh, bỏ các câu chạy thử (lộ trình, thước đo chung) | Ít nhất 5 trên 7 ngày có lệnh thật; không lớp hay hạn nào bị nhắc sai giờ hoặc bị bỏ sót | 0047 |
 
 ## 9g. App trên PC, giai đoạn 1 (brief 0048)
@@ -284,13 +289,24 @@ giả lập (kết quả ở brief 0048 mục 5).
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
 | [ ] | `Ctrl+Alt+V` hai lần rồi `Esc` hai lần; mở lại | Gọn (sát khay) → đầy đủ → gọn → ẩn; mở lại đúng cỡ và vị trí cũ | 0048 mục 5 |
-| [ ] | Gõ "mấy giờ rồi" ở ô lệnh, rồi nói "Hey VEGAS, phòng ngủ mấy độ" | Cả hai vào cùng một dòng chat, có nhãn "Không AI"; tải lại cửa sổ vẫn còn | 0048 mục 5 |
-| [ ] | Nói "Hey VEGAS", hỏi một câu, im, chờ hết cửa sổ nghe tiếp | Thanh trạng thái: Đang nghe → Đang nghĩ → Đang trả lời → Sẵn sàng đếm ngược → Nghỉ, khớp quả cầu | review §6.1 |
+| [ ] | Gõ "mấy giờ rồi" ở ô lệnh, rồi nói "Hey VEGAS, phòng ngủ mấy độ" | Cả hai vào cùng một dòng chat, không có nhãn AI; tải lại cửa sổ vẫn còn | 0048 mục 5 |
+| [ ] | Nói "Hey VEGAS", hỏi một câu, im, chờ hết cửa sổ nghe tiếp | Dưới quả cầu ở Trò chuyện: Đang nghe → Đang nghĩ → Đang trả lời → Sẵn sàng đếm ngược → Nghỉ, khớp quả cầu | review §6.1 |
 | [ ] | Bấm Dừng, rồi thử lại bằng `Ctrl+Alt+N`, khi VEGAS đang đọc | Im ngay, về Nghỉ | 0048 mục 5 |
 | [ ] | "Khoá máy tính", một lần khi cửa sổ mở, một lần khi cửa sổ ẩn | Hộp xác nhận trong app, con trỏ ở Huỷ; khi ẩn, cửa sổ gọn tự hiện lên với hộp đó mà không cướp bàn phím | 0020, 0048 D6 |
 | [ ] | Tắt Tailscale trên PC, mở app | Đồng hồ và "Pi 4 mất liên lạc…"; bật lại thì tự vào app trong 10 giây | 0048 D4 |
 | [ ] | Mở `/desk.html` trên điện thoại | Một cột, không có nút giọng của PC, ô lệnh chạy | 0048 mục 5 |
 | [ ] | Dùng thật một ngày, rồi đếm lệnh có mã bắt đầu bằng `APP-` ở trang Lệnh | Từ 10 lệnh trở lên | kế hoạch §5 |
+
+## 9h. Kế hoạch học (brief 0049)
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | Có thời khoá biểu thật và hai hạn; nói "lập kế hoạch học", rồi "có" | Hạn gần được xếp trước, không buổi nào trùng lớp; sau "có", danh sách nhắc có đúng các giờ đã đọc; không chip LLM | 0049 K3–K7 |
+| [ ] | Nói "lập kế hoạch học", rồi "không"; làm lại và để hết giờ chờ | Không có lời nhắc nào được thêm | 0049 K6 |
+| [ ] | Nhắn Telegram "lập kế hoạch học", bấm nút đồng ý | Lưu như khi nói | 0049 K6 |
+| [ ] | Tới giờ một buổi | Lời nhắc tới đúng giờ trên màn, loa và Telegram | 0049 K7 |
+| [ ] | "Đã nộp báo cáo lab" | Các buổi còn lại của hạn đó biến mất khỏi danh sách nhắc | 0049 K8 |
+| [ ] | Dùng một tuần | Chủ đồng ý ít nhất một kế hoạch và làm theo ít nhất nửa số buổi (hỏi chủ). Không đạt thì đổi hoặc bỏ, không thêm tính năng lên trên | 0049 |
 
 ## 10. Sau khi xong
 

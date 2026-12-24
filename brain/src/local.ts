@@ -117,7 +117,7 @@ const PC_ASK: [PcQueryWhat, string[]][] = [
   ['screen', ['toi dang lam gi tren may tinh', 'minh dang lam gi tren may tinh', 'toi dang lam gi tren may', 'minh dang lam gi tren may', 'toi dang lam gi tren man hinh', 'minh dang lam gi tren man hinh', 'doc man hinh', 'tren man hinh co gi', 'man hinh dang co gi', 'man hinh co gi', 'what am i doing on the computer', 'what am i doing on my pc', 'what am i doing on my computer', 'what am i doing on the pc', 'read my screen', 'read the screen', 'whats on my screen', 'what is on my screen', 'whats on the screen', 'what is on the screen']],
   ['window', ['cua so nao dang mo', 'dang mo cua so nao', 'cua so dang mo', 'cua so dang o truoc', 'cua so phia truoc', 'which window is open', 'what window is open', 'active window', 'front window']],
   ['apps', ['dang mo nhung app nao', 'dang mo nhung ung dung nao', 'dang chay nhung app nao', 'dang mo app nao', 'dang mo ung dung nao', 'dang chay app nao', 'nhung app nao dang mo', 'app nao dang mo', 'app nao dang chay', 'ung dung nao dang mo', 'ung dung nao dang chay', 'app dang mo', 'app dang chay', 'ung dung dang chay', 'what apps are open', 'which apps are open', 'what apps are running', 'which apps are running', 'running apps', 'open apps']],
-  ['disks', ['kiem tra o cung', 'kiem tra o dia', 'dung luong o cung', 'dung luong o dia', 'o cung', 'o dia', 'check the disks', 'check disks', 'disk space', 'free space', 'disks', 'drives']],
+  ['disks', ['kiem tra o cung', 'kiem tra o dia', 'dung luong o cung', 'dung luong o dia', 'o cung', 'o dia', 'con bao nhieu dung luong', 'check the disks', 'check disks', 'disk space', 'free space', 'disks', 'drives']],
   ['system', ['may co cham khong', 'may co nong khong', 'may co lag khong', 'may co on khong', 'may cham khong', 'may nong khong', 'may lag khong', 'tinh trang may tinh', 'tinh trang may', 'is my pc slow', 'is the pc slow', 'is the computer slow', 'is the pc hot', 'computer status', 'pc status', 'cpu usage', 'memory usage', 'cpu', 'ram']],
 ];
 /**
@@ -178,6 +178,8 @@ const MUTE = ['tat am thanh', 'tat tieng', 'tat am', 'mute'];
 const UNMUTE = ['bat am thanh', 'bat tieng', 'mo tieng', 'unmute'];
 /** "ổ C còn bao nhiêu", "drive D": one drive of the disks answer. */
 const DRIVE = / (?:o|drive) ([a-z]) /;
+/** "ổ đĩa C", which Whisper also writes "ổ đĩa xế" (docs/stt-local.md). Not "ổ đĩa ạ". */
+const DISK = / o (?:dia|cung) ([c-h]|xe) /;
 const PC_TAIL = ['tren may tinh', 'cua may tinh', 'tren may', 'cua may', 'may tinh', 'tren pc', 'on the computer', 'on my computer', 'on my pc', 'on the pc', 'how much space', 'how much', 'kiem tra', 'dung luong', 'con lai', 'con', 'xem', 'check', 'may', 'pc', 'computer', 'space', 'left', 'free'];
 
 /**
@@ -288,7 +290,7 @@ const SCENE_START = ['turn on', 'bat', 'mo', 'vao', 'start'];
  */
 export const QUESTION = / (?:la gi|la cai gi|nghia la gi|de lam gi|lam gi|co gi|the nao|ra sao|hoat dong|what is|what does|what s|whats|may gio|khi nao|bao gio|when|cach|bang cach nao|lam sao) /;
 /** "chế độ ngủ hả", "…à?" (finding 85): asked back, with its marks ("à" folds like the polite "ạ"). */
-export const asksBack = (text: string) => /(?:^|\s)(?:hả|à|hở|hử)[\s?!.]*$/u.test(text.normalize('NFC').toLowerCase());
+export const asksBack = (text: string) => /(?:^|\s)(?:hả|à|hở|hử|nhỉ)[\s?!.]*$/u.test(text.normalize('NFC').toLowerCase());
 /** Calls that change something: a question never runs them. */
 export const acting = (calls: readonly ToolCall[]) => calls.some((x) => x.name === 'run_scene' || x.name === 'set_device' || STRICT.has(x.name));
 /** "dạ tắt đèn giúp em", "vâng, bật đèn": a polite opener, written with its marks ("dạ" folds to "da", which is also "đã"). */
@@ -307,7 +309,7 @@ const LIST = ['danh sach thiet bi', 'nhung thiet bi nao', 'thiet bi nao', 'thiet
 /** Multi-word fillers go first so "làm ơn" never reads as the English verb "on". */
 export const FILLER_PHRASES = ['lam on', 'ho minh', 'giup minh', 'giup toi', 'giup em', 'cho minh', 'cho toi', 'cho em', 'can you', 'could you', 'bay gio', 'hien tai', 'the nao', 'what is', 'is it'];
 export const FILLERS = new Set(
-  'vega vegas oi hey hi ok please pls giup gium dum cho minh toi em anh nhe nha ne voi vay a ah hay xin di thoi luon ngay nao the la co dang duoc cai chiec phong room what whats s it is in of an now right o trong cua bao nhieu gi'.split(' '),
+  'vega vegas oi hey hi ok please pls giup gium dum cho minh toi em anh nhe nha ne voi vay a ah hay xin di thoi luon ngay nao the la co dang duoc nhi cai chiec phong room what whats s it is in of an now right o trong cua bao nhieu gi'.split(' '),
 );
 export const SPLIT = / (?:va|roi|sau do|xong|and|then) /;
 /** "tắt nó đi", "bật cái đó lên": the device(s) just talked about (M9). Folded, so "nó" is "no". */
@@ -548,9 +550,10 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
       info = journal !== 'clear';
     }
     // questions about the PC (v23), before "mở" can mean "on" or open an app: "máy đang mở những app nào"
-    const ask = PC_ASK.find(([, p]) => c.take(p))?.[0];
+    const disk = c.takeRe(DISK)?.[1]?.replace('xe', 'c');
+    const ask = PC_ASK.find(([, p]) => c.take(p))?.[0] ?? (disk ? 'disks' : undefined);
     // `space` looks at the fullest drive, whichever the owner named
-    const drive = ask === undefined || ask === 'disks' || ask === 'space' ? c.takeRe(DRIVE)?.[1]?.toUpperCase() : undefined;
+    const drive = ask === undefined || ask === 'disks' || ask === 'space' ? (disk ?? c.takeRe(DRIVE)?.[1])?.toUpperCase() : undefined;
     if (ask || drive) {
       while (c.take(PC_TAIL));
       const what = ask ?? 'disks';

@@ -16,7 +16,6 @@ export interface Turn {
   voice: boolean;
   answer?: string;
   sources?: SourceRef[];
-  ms?: number | null;
   /** AI calls it took; undefined until the brain's log has it. */
   llm?: number;
   /** Not answered yet: waiting, waiting for long, or never sent. */
@@ -52,17 +51,17 @@ export function turns(list: Turn[], a: Act): Turn[] {
       for (const r of a.rows) {
         if (r.origin !== 'owner') continue;
         const live = byId.get(r.id);
-        byId.set(r.id, { ...live, id: r.id, ts: live?.ts ?? r.ts, text: shown(live?.text, r.text), voice: r.id.startsWith('VOICE-'), answer: shown(live?.answer, r.answer), ms: r.ms ?? null, llm: r.llmCalls, state: undefined });
+        byId.set(r.id, { ...live, id: r.id, ts: live?.ts ?? r.ts, text: shown(live?.text, r.text), voice: r.id.startsWith('VOICE-'), answer: shown(live?.answer, r.answer), llm: r.llmCalls, state: undefined });
       }
       return [...byId.values()].sort((x, y) => x.ts - y.ts).slice(-KEEP);
     }
   }
 }
 
-/** Where an answer was written. shortcut: the PC's model is known by its provider name `ollama` (the default of LLM_LOCAL); add the name to the API if that setting ever changes. */
+/** Where an answer was written; said only when an AI wrote it (docs/design.md). shortcut: the PC's model is known by its provider name `ollama` (the default of LLM_LOCAL); add the name to the API if that setting ever changes. */
 export type Where = 'none' | 'local' | 'cloud';
 export const where = (usage: CommandDetail['usage']): Where => (!usage.length ? 'none' : usage.every((u) => u.provider === 'ollama') ? 'local' : 'cloud');
-export const WHERE: Record<Where, string> = { none: 'Không AI', local: 'AI cục bộ', cloud: 'Cloud' };
+export const WHERE: Record<Where, string> = { none: '', local: 'Trả lời ngay trên máy của sếp', cloud: 'Trả lời bằng AI trên cloud' };
 
 /** "Xác nhận: khoá máy tính? Trả lời "có" trong 30 giây." → what is asked, from the brain's own Vietnamese answer. */
 export const asked = (answer: string): string | null => /Xác nhận: (.+)\? Trả lời "có"/.exec(answer)?.[1] ?? null;

@@ -161,6 +161,17 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(t.results[1]).not.toHaveProperty('localAi');
   });
 
+  it('read aloud: an answer the PC model wrote without a tool stays off the cloud voice; a public one from the cloud need not', async () => {
+    const p = await thePc();
+    const who: string[] = [];
+    const chat: ChatFn = (prov) => (who.push(prov.name), Promise.resolve({ message: { role: 'assistant', content: `câu của ${prov.name}` }, usage: { in: 1, out: 1 } }));
+    const t = makeAgent({ env: p.env, chat });
+    const mine = await t.agent.handle(owner(ASK));
+    const open = await t.agent.handle(owner(PUBLIC, 'UI-2'));
+    expect([who, mine.calls, open.calls]).toEqual([['ollama', 'cloud'], [], []]);
+    expect([mine, open].map((o) => t.agent.isPrivateAnswer(o.answer))).toEqual([true, false]);
+  });
+
   it('brief 0043 AI split, the PC off (pc_state): a private question is refused at once, the PC not even probed', async () => {
     const p = await thePc();
     const r = recorder();

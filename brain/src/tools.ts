@@ -143,6 +143,9 @@ export const REMOTE_DENY: ReadonlySet<ToolName> = new Set(['unlock_door', 'finge
  * the heaviest folders. Never
  * kept (logged as HIDDEN, not retained) and never asked from Telegram (far away, the owner cannot see who sits at the PC). */
 export const pcPrivate = (c: ToolCall): boolean => c.name === 'pc_journal' || c.name === 'screen_ask' || c.name === 'screen_read' || (c.name === 'pc_query' && c.args.what !== 'disks' && c.args.what !== 'system');
+/** Answers with the owner's own data (deadlines, timetable, spending, reminders, calendar, briefing, mail, memory…) or a private
+ * one about the PC: read aloud by Piper on the Pi only, never by a cloud voice (docs/security.md §8). */
+export const keptHome = (c: ToolCall): boolean => pcPrivate(c) || (NO_HISTORY.has(c.name) && c.name !== 'pc_query') || (c.name === 'routine' && c.args.steps.some(keptHome));
 /** REMOTE_DENY, and the private answers about the PC. A routine is refused whole if any step is (brief 0043, review M3). */
 export const remoteDenied = (c: ToolCall): boolean => REMOTE_DENY.has(c.name) || pcPrivate(c) || (c.name === 'routine' && c.args.steps.some(remoteDenied));
 /** Write actions outside the home (M14): on top of PHYSICAL, every call waits for the owner's Confirm. */

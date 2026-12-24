@@ -78,6 +78,8 @@ export interface Deadline {
   day: string;
   /** Its reminders' ids, cancelled with it. */
   reminders: number[];
+  /** Brief 0049 K8: the reminders of its planned study sessions, cancelled with it too. */
+  plan: number[];
 }
 export interface Location {
   device: string;
@@ -292,7 +294,7 @@ export class Store {
       -- brief 0043 item 3: the day a full drive was last said, so a restart does not say it again that day
       CREATE TABLE IF NOT EXISTS pc_disk_told (drive TEXT PRIMARY KEY, day TEXT NOT NULL);
       -- brief 0047: a student's deadlines, weekly timetable and spending (đồng); never sent to any AI
-      CREATE TABLE IF NOT EXISTS deadlines (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, day TEXT NOT NULL, reminders TEXT NOT NULL, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS deadlines (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, day TEXT NOT NULL, reminders TEXT NOT NULL, created INTEGER NOT NULL, plan TEXT NOT NULL DEFAULT '');
       CREATE TABLE IF NOT EXISTS classes (id INTEGER PRIMARY KEY AUTOINCREMENT, weekday INTEGER NOT NULL, start INTEGER NOT NULL, "end" INTEGER NOT NULL, periods TEXT, subject TEXT NOT NULL, room TEXT);
       CREATE TABLE IF NOT EXISTS spends (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, amount INTEGER NOT NULL, note TEXT NOT NULL, category TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS spends_ts ON spends (ts);
@@ -302,6 +304,7 @@ export class Store {
     // daily alarms: a database from before them gets the column here
     if (!(db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
     // processing time (brief 0035 T4): older rows keep null
+    if (!(db.prepare('PRAGMA table_info(deadlines)').all() as { name: string }[]).some((c) => c.name === 'plan')) db.exec("ALTER TABLE deadlines ADD COLUMN plan TEXT NOT NULL DEFAULT ''");
     if (!(db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'ms')) db.exec('ALTER TABLE commands ADD COLUMN ms INTEGER');
     if (!(db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'speaker')) db.exec('ALTER TABLE commands ADD COLUMN speaker TEXT');
     // the words of a search are not kept (only the count is needed): older databases kept them, private ones included
@@ -569,13 +572,18 @@ export class Store {
 
   addDeadline(title: string, day: string, reminders: number[], now: number): Deadline {
     const r = this.db.prepare('INSERT INTO deadlines (title, day, reminders, created) VALUES (?, ?, ?, ?)').run(title, day, reminders.join(','), now);
-    return { id: Number(r.lastInsertRowid), title, day, reminders };
+    return { id: Number(r.lastInsertRowid), title, day, reminders, plan: [] };
   }
 
   /** Deadlines from `from` to `to` (days, both included), soonest first. */
   deadlines(from: string, to: string): Deadline[] {
-    const rows = this.db.prepare('SELECT id, title, day, reminders FROM deadlines WHERE day >= ? AND day <= ? ORDER BY day, id').all(from, to) as { id: number; title: string; day: string; reminders: string }[];
-    return rows.map((r) => ({ ...r, reminders: r.reminders ? r.reminders.split(',').map(Number) : [] }));
+    const rows = this.db.prepare('SELECT id, title, day, reminders, plan FROM deadlines WHERE day >= ? AND day <= ? ORDER BY day, id').all(from, to) as { id: number; title: string; day: string; reminders: string; plan: string }[];
+    const ids = (list: string) => (list ? list.split(',').map(Number) : []);
+    return rows.map((r) => ({ ...r, reminders: ids(r.reminders), plan: ids(r.plan) }));
+  }
+
+  setDeadlinePlan(id: number, reminders: number[]): void {
+    this.db.prepare('UPDATE deadlines SET plan = ? WHERE id = ?').run(reminders.join(','), id);
   }
 
   deleteDeadline(id: number): void {

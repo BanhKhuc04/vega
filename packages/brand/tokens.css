@@ -1,22 +1,22 @@
 /* Generated from packages/brand/tokens.json by tokens.mjs: change the JSON, not this file. */
 :root {
   color-scheme: light dark;
-  --bg: #010207;
-  --panel: #08101F;
-  --raised: #101C33;
-  --line: #1C2C4A;
-  --ink: #DDEBFF;
-  --dim: #7F93B6;
+  --bg: #040914;
+  --panel: #0B1426;
+  --raised: #13203A;
+  --line: #1A2945;
+  --ink: #E6EEFC;
+  --dim: #93A5C6;
   --accent: #4FC3FF;
-  --on-accent: #010207;
+  --on-accent: #03101F;
   --hi: #9EDEFF;
   --ok: #5EF0A0;
   --warn: #FFC266;
   --bad: #FF5C77;
   --teal: #40E8C8;
-  --violet: #B07CFF;
+  --violet: #B794FF;
   --bright: #CEA0FF;
-  --grey: #96A2B4;
+  --grey: #8E9BB3;
   --red: #FF5454;
   --font-ui: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   --font-display: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
@@ -24,8 +24,8 @@
   --size-small: 13px;
   --size-body: 15px;
   --size-title: 20px;
-  --size-head: 28px;
-  --size-clock: 56px;
+  --size-head: 34px;
+  --size-clock: 48px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -41,10 +41,10 @@
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #F4F8FF;
-    --panel: #FFFFFF;
-    --raised: #E6EEFB;
-    --line: #C9D6EC;
+    --bg: #FFFFFF;
+    --panel: #F1F5FC;
+    --raised: #E3EBF8;
+    --line: #D7E1F1;
     --ink: #0B1433;
     --dim: #4C5B7C;
     --accent: #0B62A8;

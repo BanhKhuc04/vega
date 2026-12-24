@@ -26,6 +26,20 @@ class TranscribeTest(unittest.TestCase):
         self.assertIn("whisper speech to text failed", lines[0])
         self.assertIn("zipformer speech to text (on this PC)", lines[1])
         self.assertNotIn("mấy giờ", " ".join(lines))  # the words never reach the log (finding 77)
+        self.assertIn("for 2.0 s: 11 chars, peak 0, 0.0% clipped", lines[1])
+
+    def test_a_hint_phrase_whisper_is_unsure_of_is_dropped(self):
+        # from the bench (docs/stt-local.md): mangled clips that came back as a hint command, and real ones
+        self.assertTrue(ear.echoes_prompt("Tập trung 25 phút.", -0.457))
+        self.assertTrue(ear.echoes_prompt("Phòng ngay, tập trung 25 phút.", -0.984))
+        self.assertFalse(ear.echoes_prompt("Tập trung 25 phút.", -0.005))  # said clearly
+        self.assertFalse(ear.echoes_prompt("Phòng ngủ mấy độ.", -0.26))
+        self.assertFalse(ear.echoes_prompt("Bật này có lịch hình không?", -0.53))  # unsure, but no hint phrase in it
+        self.assertFalse(ear.echoes_prompt("Đun nước đi", -0.5, prompt="Đun"))  # one-word pieces of a hint do not count
+
+    def test_level_shows_a_mic_set_too_high(self):
+        a = np.array([0, 1000, -32768, 32767, 500, 0, 0, 0], dtype=np.int16)
+        self.assertEqual(ear.level(a), "peak 32768, 25.0% clipped")
 
     def test_every_engine_failing_or_none_installed_is_said_not_sent(self):
         def broken(a):

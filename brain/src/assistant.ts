@@ -12,7 +12,7 @@ import type { Registry } from './registry';
 import type { Reminder, Store } from './store';
 import { clip, fold } from './text';
 import { surviving } from './survive';
-import { briefingParts } from './study';
+import { briefingParts, classReminder } from './study';
 import { weatherText } from './weather';
 import type { Weather } from './weather';
 
@@ -72,6 +72,8 @@ export class Assistant {
   private focus: { until: number; minutes: number; held: Held[] } | null = null;
   private lastFired: Reminder | null = null;
   private briefedDay = '';
+  /** The last look at the timetable; it starts now, so a class reminder due before VEGAS started stays quiet. */
+  private classesAt: number;
   private timers: ReturnType<typeof setInterval>[] = [];
   private readonly now: () => number;
   private readonly log: (msg: string) => void;
@@ -84,6 +86,7 @@ export class Assistant {
     this.log = deps.log ?? (() => {});
     this.survive = surviving(this.log);
     this.later = deps.later ?? ((fn, ms) => void setTimeout(fn, ms));
+    this.classesAt = this.now();
     // started after today's briefing time: no catching up (G6)
     if (this.now() >= this.briefingTime(this.now())) this.briefedDay = new Date(this.now()).toDateString();
   }
@@ -441,11 +444,22 @@ export class Assistant {
     clearTimeout(timer);
   }
 
+  /** Not held back by Focus, where it would come after the class began: only said then, and the Focus screen stays. */
+  private classSoon(text: string): void {
+    const scene: SceneOut = { scene: 'alert', ttl: 600, status: 'Reminder', data: { title: 'class', ref: 'timetable', error: clip(text, 300) } };
+    this.deps.push?.(scene, 'Giờ học');
+    if (this.focus) this.deps.bus.announce(text);
+    else this.show(scene, text);
+  }
+
   /** Every 15 s: due reminders, the end of Focus, the daily briefing, the next event moving on. */
   async tick(): Promise<void> {
     const now = this.now();
     for (const r of this.deps.store.takeDueReminders(now)) this.fire(r);
     if (this.focus && now >= this.focus.until) this.endFocus();
+    const soon = classReminder(this.deps.store, this.classesAt, now);
+    this.classesAt = now;
+    if (soon) this.classSoon(soon);
     const day = new Date(now).toDateString();
     if (this.briefedDay !== day && now >= this.briefingTime(now)) {
       this.briefedDay = day;

@@ -126,6 +126,7 @@ esac
 FAKE
 chmod +x "$W/bin/"*
 eval "$(sed -n '/^env_get() {/p; /^running_commit() {/,/^}/p; /^save_prev() {/,/^}/p; /^step_rollback() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
+# shellcheck disable=SC2329 # called by the eval'd steps
 run() { "$@"; } # the fakes record what ran
 # shellcheck disable=SC2034 # read by the eval'd functions
 COMPOSE=(compose-fake)
@@ -161,9 +162,15 @@ grep -qx '  save_prev' "$ROOT/infra/pi/setup.sh" || fail "step_stack never calls
 
 # images from CI (stability review P1 #10): pulled by full commit sha and tagged :local; waited for only while a commit on
 # origin/main is not published yet; built here with --build, local changes, no network or a commit CI never built
+# image inspect prints $W/img/<name with / and : as _>.<format: rev or content>, and fails for an image not there
+mkdir -p "$W/img"
 cat >"$W/bin/docker" <<FAKE
 #!/usr/bin/env bash
 case "\$1" in
+  image)
+    f="$W/img/\$(printf %s "\$5" | tr '/:' '__')"
+    case "\$4" in *revision*) f="\$f.rev" ;; *) f="\$f.content" ;; esac
+    cat "\$f" 2>/dev/null ;;
   pull)
     n=\$(cat "$W/pulls" 2>/dev/null || echo 0); echo \$((n + 1)) >"$W/pulls"
     if [ "\$n" -lt "\$(cat "$W/unpublished")" ]; then echo "\$(cat "$W/pull-error")" >&2; exit 1; fi
@@ -172,7 +179,7 @@ case "\$1" in
 esac
 FAKE
 chmod +x "$W/bin/docker"
-eval "$(sed -n '/^TO_BUILD=()/p; /^pull_images() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
+eval "$(sed -n '/^TO_BUILD=()/p; /^REVISION=/p; /^image_content() {/,/^}/p; /^pull_images() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
 # shellcheck disable=SC2329 # called by the eval'd pull_images
 repo_git() {
   case "$*" in
@@ -238,10 +245,93 @@ BUILD=1 pull_case 0 "" vega-brain
 # --dry-run changes nothing
 DRY=1 pull_case 0 "" vega-brain
 [ ! -s "$W/ran" ] || fail "dry run pulled or tagged: $(cat "$W/ran")"
+# the slow SD card (2026-12-24): an image already at this commit is not pulled again; a pulled one with the same layers and
+# run settings as the one here (only CI's commit label differs) is dropped, so compose keeps its container running
+echo "$sha" >"$W/img/vega-brain_local.rev"
+pull_case 0 "" vega-brain vega-ui
+! grep -q "pull -q ghcr.io/owner/vega-brain" "$W/ran" || fail "pulled an image already at this commit"
+grep -q "vega-brain: 0123456789ab is already here" "$W/out" || fail "no word on the image kept: $(cat "$W/out")"
+grep -qx "docker tag ghcr.io/owner/vega-ui:$sha vega-ui:local" "$W/ran" || fail "the other image not pulled"
+echo 0000000000000000000000000000000000000000 >"$W/img/vega-brain_local.rev"
+echo '["sha256:a"] ["NODE_ENV=production"] null ["node","dist/main.js"]' >"$W/img/vega-brain_local.content"
+cp "$W/img/vega-brain_local.content" "$W/img/ghcr.io_owner_vega-brain_$sha.content"
+pull_case 0 "" vega-brain
+grep -qx "docker pull -q ghcr.io/owner/vega-brain:$sha" "$W/ran" || fail "an image at another commit not pulled"
+! grep -q "docker tag" "$W/ran" || fail "an unchanged image replaced the one here: its container would be recreated"
+grep -qx "docker rmi ghcr.io/owner/vega-brain:$sha" "$W/ran" || fail "the unchanged pulled image kept its name"
+grep -q "vega-brain: unchanged in 0123456789ab" "$W/out" || fail "no word on the unchanged image: $(cat "$W/out")"
+echo '["sha256:a","sha256:b"] ["NODE_ENV=production"] null ["node","dist/main.js"]' >"$W/img/ghcr.io_owner_vega-brain_$sha.content"
+pull_case 0 "" vega-brain
+grep -qx "docker tag ghcr.io/owner/vega-brain:$sha vega-brain:local" "$W/ran" || fail "a changed image not tagged :local"
+rm -f "$W/img/vega-brain_local."*
+pull_case 0 "" vega-brain
+grep -qx "docker tag ghcr.io/owner/vega-brain:$sha vega-brain:local" "$W/ran" || fail "first pull (no image here) not tagged"
+# shellcheck disable=SC2016 # the literal code
+grep -q 'image inspect --format "$REVISION" "$name"' "$ROOT/infra/pi/setup.sh" || fail "pull_images no longer checks the commit label"
+# shellcheck disable=SC2016 # the literal workflow line
+grep -q 'org.opencontainers.image.revision=${{ github.sha }}' "$ROOT/.github/workflows/ci.yml" || fail "CI no longer labels the images with their commit: pull_images reads that label"
 # shellcheck disable=SC2016 # the literal lines in setup.sh
 grep -qx '  if \[ "${#TO_BUILD\[@\]}" -gt 0 \]; then run "${COMPOSE\[@\]}" build "${TO_BUILD\[@\]}"; fi' "$ROOT/infra/pi/setup.sh" || fail "step_stack does not build what could not be pulled"
 # shellcheck disable=SC2016
 grep -qx '  run "${COMPOSE\[@\]}" up -d --no-build' "$ROOT/infra/pi/setup.sh" || fail "step_stack still builds everything"
 grep -qx '  pull_images vega-brain' "$ROOT/infra/pi/setup.sh" || fail "--restore builds the brain instead of pulling it"
+
+# the slow SD card: daemon.json gets one download at a time, merged into what is there; docker reloaded (never restarted:
+# that stops the stack) only when it changed; the dirty-page ceiling written and applied once
+eval "$(sed -n '/^DIRTY_CONF=/p; /^step_docker_io() {/,/^}/p' "$ROOT/infra/pi/setup.sh" | sed "s|/etc/|$W/etc/|g")"
+mkdir -p "$W/etc/docker" "$W/etc/sysctl.d"
+cat >"$W/bin/systemctl" <<'FAKE'
+#!/usr/bin/env bash
+[ "$1" = is-active ]
+FAKE
+chmod +x "$W/bin/systemctl"
+# shellcheck disable=SC2329 # called by the eval'd step
+run() { echo "$*" >>"$W/ran"; }
+json_is() { python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])) != json.loads(sys.argv[2]))' "$W/etc/docker/daemon.json" "$1"; }
+# shellcheck disable=SC2034 # read by the eval'd steps
+DRY=0
+rm -f "$W/ran"
+step_docker_io >/dev/null
+json_is '{"max-concurrent-downloads": 1}' || fail "daemon.json: $(cat "$W/etc/docker/daemon.json")"
+grep -qx 'systemctl reload docker' "$W/ran" || fail "docker not reloaded: $(cat "$W/ran")"
+! grep -q 'restart' "$W/ran" || fail "docker restarted: every container would stop"
+grep -qx "sysctl -q -p $W/etc/sysctl.d/90-vega-dirty.conf" "$W/ran" || fail "dirty-page ceiling not applied"
+grep -qx 'vm.dirty_bytes = 16777216' "$W/etc/sysctl.d/90-vega-dirty.conf" || fail "no dirty-page ceiling"
+grep -qx 'vm.dirty_background_bytes = 4194304' "$W/etc/sysctl.d/90-vega-dirty.conf" || fail "no background write-back threshold"
+rm -f "$W/ran"
+step_docker_io >/dev/null
+! grep -q 'reload\|sysctl' "$W/ran" || fail "a re-run reloaded docker or sysctl again: $(cat "$W/ran")"
+printf '{"log-level": "warn", "max-concurrent-downloads": 3}\n' >"$W/etc/docker/daemon.json"
+step_docker_io >/dev/null
+json_is '{"log-level": "warn", "max-concurrent-downloads": 1}' || fail "the owner's settings lost: $(cat "$W/etc/docker/daemon.json")"
+printf '{oops\n' >"$W/etc/docker/daemon.json"
+rm -f "$W/ran"
+out="$(step_docker_io 2>&1)"
+[ "$(cat "$W/etc/docker/daemon.json")" = '{oops' ] || fail "a broken daemon.json was overwritten"
+grep -q 'not valid JSON' <<<"$out" || fail "no word on the broken daemon.json: $out"
+! grep -q reload "$W/ran" 2>/dev/null || fail "docker reloaded with a broken daemon.json"
+grep -qx 'step_docker_io' "$ROOT/infra/pi/setup.sh" || fail "setup.sh never calls step_docker_io"
+
+# two deploys never overlap: the second stops at once and names the first; the lock goes with its holder
+grep -qx 'take_lock' "$ROOT/infra/pi/setup.sh" || fail "setup.sh never takes the deploy lock"
+# shellcheck disable=SC2016 # the literal code
+[ "$(grep -nx 'take_lock' "$ROOT/infra/pi/setup.sh" | cut -d: -f1)" -lt "$(grep -n '^if \[ "\$ROLLBACK" = 1 \]' "$ROOT/infra/pi/setup.sh" | cut -d: -f1)" ] ||
+  fail "--rollback runs before the deploy lock"
+if command -v flock >/dev/null; then
+  eval "$(sed -n '/^take_lock() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
+  DEPLOY_LOCK="$W/deploy.lock"
+  (take_lock && exec sleep 20) &
+  holder=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$DEPLOY_LOCK" ] && break; sleep 0.2; done
+  out="$( (take_lock) 2>&1)" && fail "a second deploy was let in"
+  grep -q "another setup.sh is running (pid $$" <<<"$out" || fail "the message does not name the running deploy: $out"
+  grep -q 'wait for it to finish' <<<"$out" || fail "the message does not say what to do: $out"
+  (DRY=1 take_lock) || fail "a dry run waited for the lock"
+  kill "$holder"
+  wait "$holder" 2>/dev/null || true
+  (take_lock) || fail "the lock outlived the deploy that held it"
+else
+  echo "setup-net-test: no flock here, the deploy lock is checked in CI"
+fi
 
 echo "setup-net-test: ok"

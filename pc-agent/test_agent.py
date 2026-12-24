@@ -4,6 +4,7 @@ import io
 import json
 import re
 import threading
+import time
 import unittest
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -193,6 +194,84 @@ class AgentTest(unittest.TestCase):
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
         r.feed(frames(SPEECH, 0.48), frames(QUIET, 0.8))  # 0.48 s >= min_speech_s 0.4: a command, not noise
         self.assertEqual(len(r.sent), 2)
+
+    def hum_rig(self, answer_after, hum_after_s=0.2, **kw):
+        """A turn whose brain answers after `answer_after` s; `order` is what the speaker did, in order."""
+        r = Rig(hum_after_s=hum_after_s, **kw)
+        r.order, r.agent.hum = [], lambda: r.order.append("hum") or True
+        r.agent.hush = lambda: r.order.append("hush")
+        r.agent.speak = lambda t: r.order.append(t)
+        answer = r.answer
+        r.agent.ask = lambda t, s: (time.sleep(answer_after), answer)[1]
+        return r
+
+    def test_let_me_see_when_the_answer_takes_long(self):
+        r = self.hum_rig(0.5)
+        self.command(r)
+        # once, and what is left of it is cut before the answer, which is said whole
+        self.assertEqual(r.order, ["hum", "hush", "Bedroom 25.0°C"])
+        self.assertEqual(r.states, ["listening", "thinking", "speaking", "follow"])
+
+    def test_a_quick_answer_a_typed_question_or_a_stop_word_gets_no_let_me_see(self):
+        r = self.hum_rig(0)
+        self.command(r)
+        time.sleep(0.3)  # nor late, over the answer or the owner's next sentence
+        self.assertEqual(r.order, ["Bedroom 25.0°C"])
+        r = self.hum_rig(0.4)
+        r.agent.type("phòng mấy độ")
+        self.assertEqual(r.order, ["Bedroom 25.0°C"])
+        r = self.hum_rig(0.4, text="Thôi.")
+        self.command(r)
+        self.assertEqual(r.order, [])
+
+    def test_no_let_me_see_after_an_error_or_a_stop(self):
+        r = self.hum_rig(0)
+
+        def fail(_t, _s):
+            raise SttError("not_sent")
+
+        r.agent.ask = fail
+        self.command(r)
+        time.sleep(0.3)
+        self.assertEqual(r.order, [PROBLEM["not_sent"]])
+        r = self.hum_rig(0)
+        r.agent.ask = lambda t, s: (r.agent.stop(), time.sleep(0.4), r.answer)[2]  # the owner taps the orb while VEGAS thinks
+        self.command(r)
+        self.assertEqual(r.order, ["hush"])
+
+    def test_let_me_see_waits_for_the_owner_to_be_quiet(self):
+        r = self.hum_rig(0)
+
+        def talk(_t, _s):
+            for _ in range(5):  # the owner goes on talking while VEGAS thinks
+                r.feed(frames(SPEECH, 0.08))
+                time.sleep(0.1)
+            self.assertEqual(r.order, [])
+            r.feed(frames(QUIET, 0.8))
+            time.sleep(0.3)
+            return r.answer
+
+        r.agent.ask = talk
+        self.command(r)
+        self.assertEqual(r.order, ["hum", "hush", "Bedroom 25.0°C"])
+        self.assertEqual(len(r.sent), 1)  # none of it, nor VEGAS's own voice, became a command
+
+    def test_a_slow_hearing_does_not_say_it_right_before_a_quick_answer(self):
+        r = self.hum_rig(0)
+        hear = r.agent.stt
+        r.agent.stt = lambda a: (time.sleep(0.3), hear(a))[1]
+        self.command(r)
+        self.assertEqual(r.order, ["Bedroom 25.0°C"])
+
+    def test_a_failing_let_me_see_does_not_harm_the_answer(self):
+        r = self.hum_rig(0.4)
+
+        def broken():
+            raise OSError("no speaker")
+
+        r.agent.hum = broken
+        self.command(r)
+        self.assertEqual(r.order, ["Bedroom 25.0°C"])
 
     def test_goodbye_ends_the_conversation(self):
         r = Rig(text="Tạm biệt.", answer={"result": "Tạm biệt nhé!"})
