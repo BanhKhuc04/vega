@@ -17,9 +17,11 @@ const rgb = (h) => `(${[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).joi
 const dict = (name, o, value) => `${name} = {\n${Object.entries(o).map(([k, v]) => `    ${JSON.stringify(k)}: ${value(v)},\n`).join('')}}\n`;
 
 export function py(t) {
+  const wave = (w) => `, wave=dict(hue=${JSON.stringify(w.hue)}, swing=${w.swing}, flow=${w.flow}, strength=${w.strength})`;
   const state = (v) =>
-    `dict(shape=${JSON.stringify(v.shape)}, motion=${JSON.stringify(v.motion)}, light=${v.light}, col=DARK[${JSON.stringify(v.color)}], caption=${JSON.stringify(v.caption)}${v.core ? `, pal=(${v.core.map(rgb).join(', ')})` : ''})`;
-  return `# ${NOTE}\n${dict('DARK', t.color.dark, rgb)}${dict('LIGHT', t.color.light, rgb)}# the voice states (UI review, section 5)\n${dict('VOICE', t.voice, state)}`;
+    `dict(shape=${JSON.stringify(v.shape)}, motion=${JSON.stringify(v.motion)}, light=${v.light}, color=${JSON.stringify(v.color)}, caption=${JSON.stringify(v.caption)}${v.wave ? wave(v.wave) : ''})`;
+  const hues = (o) => `dict(${Object.entries(o).map(([k, v]) => `${k}=(${v.map(rgb).join(', ')})`).join(', ')})`;
+  return `# ${NOTE}\n${dict('DARK', t.color.dark, rgb)}${dict('LIGHT', t.color.light, rgb)}# the orb's waves: their colours from the inner edge to the outer one\n${dict('WAVES', t.waves, hues)}# the voice states (UI review, section 5)\n${dict('VOICE', t.voice, state)}`;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

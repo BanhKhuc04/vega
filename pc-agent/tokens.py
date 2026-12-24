@@ -37,14 +37,19 @@ LIGHT = {
     "grey": (85, 98, 122),
     "red": (179, 32, 58),
 }
+# the orb's waves: their colours from the inner edge to the outer one
+WAVES = {
+    "dark": dict(blue=((20, 80, 224), (46, 155, 255), (127, 212, 255)), teal=((12, 143, 134), (64, 232, 200), (210, 255, 245)), violet=((91, 53, 214), (169, 124, 255), (234, 223, 255))),
+    "light": dict(blue=((127, 196, 255), (31, 134, 240), (11, 79, 192)), teal=((111, 220, 200), (15, 160, 140), (8, 105, 90)), violet=((196, 166, 255), (130, 80, 230), (90, 43, 192))),
+}
 # the voice states (UI review, section 5)
 VOICE = {
-    "off": dict(shape="thin", motion="still", light=0.25, col=DARK["grey"], caption="Giọng nói tắt"),
-    "muted": dict(shape="struck", motion="still", light=0.35, col=DARK["grey"], caption="Mic tắt"),
-    "idle": dict(shape="small", motion="breathe", light=0.7, col=DARK["accent"], caption="", pal=((79, 184, 255), (10, 42, 102))),
-    "ready": dict(shape="arc", motion="drain", light=0.75, col=DARK["accent"], caption="Sẵn sàng · {left}", pal=((79, 184, 255), (10, 42, 102))),
-    "listening": dict(shape="rim ripples", motion="mic", light=1, col=DARK["teal"], caption="Đang nghe", pal=((79, 240, 210), (5, 58, 51))),
-    "thinking": dict(shape="comet", motion="spin", light=0.7, col=DARK["violet"], caption="Đang nghĩ", pal=((180, 137, 255), (42, 14, 92))),
-    "speaking": dict(shape="core ripples", motion="voice", light=1, col=DARK["bright"], caption="Đang trả lời", pal=((205, 168, 255), (58, 20, 112))),
-    "error": dict(shape="notched", motion="still", light=0.6, col=DARK["grey"], caption="Có lỗi"),
+    "off": dict(shape="thin", motion="still", light=0.25, color="grey", caption="Giọng nói tắt"),
+    "muted": dict(shape="struck", motion="still", light=0.35, color="grey", caption="Mic tắt"),
+    "idle": dict(shape="small", motion="breathe", light=0.7, color="accent", caption="", wave=dict(hue="blue", swing=0.07, flow=0.3, strength=0.62)),
+    "ready": dict(shape="arc", motion="drain", light=0.75, color="accent", caption="Sẵn sàng · {left}", wave=dict(hue="blue", swing=0.075, flow=0.5, strength=0.8)),
+    "listening": dict(shape="rim ripples", motion="mic", light=1, color="teal", caption="Đang nghe", wave=dict(hue="teal", swing=0.016, flow=0.5, strength=1)),
+    "thinking": dict(shape="comet", motion="spin", light=0.7, color="violet", caption="Đang nghĩ", wave=dict(hue="violet", swing=0.045, flow=0.15, strength=0.75)),
+    "speaking": dict(shape="core ripples", motion="voice", light=1, color="bright", caption="Đang trả lời", wave=dict(hue="violet", swing=0.085, flow=1.1, strength=1)),
+    "error": dict(shape="notched", motion="still", light=0.6, color="grey", caption="Có lỗi"),
 }

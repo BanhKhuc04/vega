@@ -73,7 +73,7 @@ yên.
 ![Tám trạng thái trên nền tối](design/orb-dark.png)
 ![Tám trạng thái trên nền sáng](design/orb-light.png)
 
-Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không răng cưa, không mảnh vụn. Trong app: `dashboard/src/desk/orb.tsx`.
+Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không răng cưa, không mảnh vụn. Trong app: `dashboard/src/desk/orb.tsx`; nổi ngoài màn hình: `pc-agent/orb.py`. Hai chỗ lấy màu và nhịp sóng từ `packages/brand/tokens.json`.
 
 | Trạng thái | Hình | Chuyển động |
 |---|---|---|

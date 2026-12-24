@@ -10,34 +10,20 @@ import type { Voice, VoiceState } from './bridge';
 
 const TURN = 2 * Math.PI;
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-/** The waves' colours from the inner edge to the outer one. On dark they add up to light, on light to ink. */
-const WAVES = {
-  dark: { blue: ['#1450E0', '#2E9BFF', '#7FD4FF'], teal: ['#0C8F86', '#40E8C8', '#D2FFF5'], violet: ['#5B35D6', '#A97CFF', '#EADFFF'] },
-  light: { blue: ['#7FC4FF', '#1F86F0', '#0B4FC0'], teal: ['#6FDCC8', '#0FA08C', '#08695A'], violet: ['#C4A6FF', '#8250E6', '#5A2BC0'] },
-};
-/** How far the waves swing, how fast they flow, how strong they are. */
-const WAVE: Partial<Record<VoiceState, [swing: number, flow: number, strength: number]>> = {
-  idle: [0.07, 0.3, 0.62],
-  ready: [0.075, 0.5, 0.8],
-  listening: [0.016, 0.5, 1],
-  thinking: [0.045, 0.15, 0.75],
-  speaking: [0.085, 1.1, 1],
-};
 const STRANDS = 26;
 const POINTS = 96;
 /** At rest the orb breathes this long (ms), the last part of it fading out. */
 const BREATHE = 12_000;
 
-/** Every number that blends between two states, in one list; the waves' three colours come last. */
+/** Every number that blends between two states, in one list; the waves' three colours come last (inner edge, middle, outer edge). */
 function look(state: VoiceState, theme: 'dark' | 'light'): number[] {
   const v = tokens.voice[state];
-  const [swing, flow, strength] = WAVE[state] ?? [0, 0, 0];
-  const hue = v.color === 'teal' ? 'teal' : v.color === 'violet' || v.color === 'bright' ? 'violet' : 'blue';
+  const wave = 'wave' in v ? v.wave : { hue: 'blue', swing: 0, flow: 0, strength: 0 };
   const on = (b: boolean) => (b ? 1 : 0);
   return [
-    v.shape === 'small' ? 0.92 : 1, swing, flow, strength, on(!WAVE[state]),
+    v.shape === 'small' ? 0.92 : 1, wave.swing, wave.flow, wave.strength, on(!('wave' in v)),
     on(v.motion === 'drain'), on(v.motion === 'spin'), on(v.motion === 'mic'), on(v.motion === 'voice'), on(v.shape === 'struck'), on(v.shape === 'notched'),
-    ...WAVES[theme][hue].flatMap(rgb),
+    ...tokens.waves[theme][wave.hue as 'blue'].flatMap(rgb),
   ];
 }
 
