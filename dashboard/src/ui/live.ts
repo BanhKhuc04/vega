@@ -35,6 +35,7 @@ export interface LiveText {
   co2note?: string;
   co2Warn?: boolean;
   presence?: string;
+  presenceSub?: string;
   meshOn?: string;
   meshTotal?: string;
   meshKinds?: string;
@@ -52,7 +53,7 @@ export interface LiveText {
   meshSub?: string;
   latText?: string;
   spark?: number[];
-  /** True while any shown value is sample data (the whole screen in SIM, or until real data arrives). */
+  /** True while the shown values are sample data (SIM mode). */
   sample: boolean;
 }
 
@@ -62,10 +63,13 @@ export const ENV_STALE_MS = 15 * 60_000;
 /** $0.0012 for small amounts, $0.05 for round ones. */
 const usd = (n: number): string => `$${n >= 0.1 ? n.toFixed(2) : n.toFixed(4).replace(/0+$/, '').replace(/\.$/, '.00')}`;
 
-/** Pure: snapshot -> the strings to show. Fields left undefined keep the template's own text. */
+/** What a tile says under its "—" when nothing has reported it (review 2026-12-24, item 1). */
+export const NO_SENSOR = 'Chưa có cảm biến';
+export const NO_DATA = 'Chưa có dữ liệu';
+
+/** Pure: snapshot -> the strings to show. Nothing reported means "—", never the template's sample figures. */
 export function liveText(s: Snapshot, now: number): LiveText {
-  const out: LiveText = { sample: false };
-  const missing: boolean[] = [];
+  const out: LiveText = { sample: s.isSample };
 
   if (s.env) {
     out.roomName = s.env.roomName;
@@ -78,10 +82,12 @@ export function liveText(s: Snapshot, now: number): LiveText {
     out.co2Warn = warn;
     out.co2note = old ? `no reading since ${clock(s.env.ts)}` : warn ? 'above threshold · open a window' : 'within range';
     if (s.co2Spark.length) out.spark = s.co2Spark;
-  } else missing.push(true);
+  } else {
+    Object.assign(out, { roomName: s.roomNames[s.primaryRoom] ?? 'Room', temp: '—', hum: '—', co2: '—', co2note: NO_SENSOR, co2Warn: false, spark: [] });
+  }
 
-  if (s.presence !== null) out.presence = s.presence ? 'Occupied' : 'Away';
-  else if (!s.isSample) missing.push(true);
+  out.presence = s.presence === null ? '—' : s.presence ? 'Occupied' : 'Away';
+  out.presenceSub = s.presence === null ? NO_SENSOR : 'presence sensor';
 
   if (s.devices.length) {
     const online = s.devices.filter((d) => d.online).length;
@@ -92,19 +98,19 @@ export function liveText(s: Snapshot, now: number): LiveText {
     out.meshKinds = [...counts].map(([k, n]) => `${k} ×${n}`).join(' · ');
     out.meshText = `MESH · ${online}/${s.devices.length} ONLINE`;
     out.meshSub = out.meshKinds;
-  } else missing.push(true);
+  } else Object.assign(out, { meshOn: '—', meshTotal: '—', meshKinds: NO_SENSOR, meshText: 'MESH · —', meshSub: NO_SENSOR });
 
   if (s.ci) {
     out.ciBad = s.ci.failed > 0;
     out.ci = s.ci.failed > 0 ? `${s.ci.failed} failed build${s.ci.failed > 1 ? 's' : ''}` : 'all builds passing';
     // the brain re-checks every minute; 5 minutes without news means GitHub (or the network) is not answering
     out.ciSub = `${s.ci.repo} · ${fmtAgo(now - s.ci.ts)}${now - s.ci.ts > 5 * 60_000 ? ' · stale' : ''}`;
-  } else missing.push(true);
+  } else Object.assign(out, { ci: '—', ciSub: NO_DATA, ciBad: false });
 
   if (s.next) {
     out.next = `${clock(s.next.at)} ${s.next.title}`;
     out.nextSub = s.next.detail ?? fmtIn(s.next.at - now);
-  } else missing.push(true);
+  } else Object.assign(out, { next: '—', nextSub: NO_DATA });
 
   if (s.ai) {
     // a figure from an earlier day means nothing was spent today yet (the budget resets at local midnight)
@@ -115,18 +121,24 @@ export function liveText(s: Snapshot, now: number): LiveText {
     out.aiBad = spent >= s.ai.budgetUsd;
     out.ai = `${usd(spent)} used`;
     out.aiSub = out.aiBad ? `daily limit ${usd(s.ai.budgetUsd)} reached · local only` : `${usd(left)} left of ${usd(s.ai.budgetUsd)} · ${calls} call${calls === 1 ? '' : 's'}`;
-  }
+  } else Object.assign(out, { ai: '—', aiSub: NO_DATA, aiBad: false });
 
-  if (s.pi && s.pi.tempC !== null) {
-    out.piText = `PI · ${Math.round(s.pi.tempC)}°C`;
-    out.coText = `CORE TEMP · ${Math.round(s.pi.tempC)}°C`;
-  } else missing.push(true);
-
-  if (s.net) out.latText = `LATENCY · ${Math.round(s.net.latencyMs)} MS`;
-  else missing.push(true);
-
-  out.sample = s.isSample || missing.length > 0;
+  const pi = s.pi?.tempC == null ? '—' : `${Math.round(s.pi.tempC)}°C`;
+  out.piText = `PI · ${pi}`;
+  out.coText = `CORE TEMP · ${pi}`;
+  out.latText = `LATENCY · ${s.net ? `${Math.round(s.net.latencyMs)} MS` : '—'}`;
   return out;
+}
+
+/** The header's status line in Idle: real problems (the brain's health checks, offline devices), never a fixed "all fine". */
+export function statusLine(s: Snapshot, problems: string[] | null): string {
+  if (s.isSample) return 'All systems nominal'; // SIM: the template's own line, under the sample tag
+  const off = s.devices.filter((d) => !d.online).length;
+  const parts: string[] = [];
+  if (problems?.length) parts.push(problems.length === 1 ? problems[0]! : `${problems.length} problems`);
+  if (off) parts.push(`${off} device${off > 1 ? 's' : ''} offline`);
+  if (parts.length) return parts.join(' · ');
+  return problems === null ? 'Status unknown' : 'All systems nominal';
 }
 
 const COUNTED = new Set(['temp', 'hum', 'co2', 'meshOn']);
@@ -149,14 +161,16 @@ export class LiveBinder {
       if (!el) return;
       if (this.last.get(key) === value) return;
       this.last.set(key, value);
-      if (COUNTED.has(key) && el.dataset.count !== undefined) {
+      if (COUNTED.has(key)) {
+        // the intro counts up to data-count: a number to count to, or none at all for "—" (no fake figure)
         const num = Number(value.replace(/,/g, ''));
-        if (Number.isFinite(num)) el.dataset.count = String(num);
+        if (value !== '—' && Number.isFinite(num)) el.dataset.count = String(num);
+        else delete el.dataset.count;
       }
       if (visible && !this.first) this.hud.zap(el, value);
       else el.textContent = value;
     };
-    for (const k of ['roomName', 'temp', 'hum', 'co2', 'co2note', 'presence', 'meshOn', 'meshTotal', 'meshKinds', 'ci', 'ciSub', 'ai', 'aiSub', 'next', 'nextSub', 'piText', 'coText', 'meshText', 'meshSub', 'latText'] as const) {
+    for (const k of ['roomName', 'temp', 'hum', 'co2', 'co2note', 'presence', 'presenceSub', 'meshOn', 'meshTotal', 'meshKinds', 'ci', 'ciSub', 'ai', 'aiSub', 'next', 'nextSub', 'piText', 'coText', 'meshText', 'meshSub', 'latText'] as const) {
       set(k, t[k]);
     }
     const toggle = (key: string, cls: string, on: boolean | undefined) => {

@@ -6,7 +6,9 @@ COLOUR and TYPE: near-black ground, one accent per scenario (blue, teal, violet,
 LAYOUT: orb centred by default; research parks it bottom-right, briefing parks it left; alert, focus and sleep put one card under it.
 */
 @property --accent{syntax:'<color>';inherits:true;initial-value:#4FC3FF}
-:root{color-scheme:dark;--bg:#010207;--ink:#DDEBFF;--dim:#7F93B6;--warn:#FFC266;--bad:#FF5C77;--ok:#5EF0A0}
+:root{color-scheme:dark;--bg:#010207;--ink:#DDEBFF;--dim:#7F93B6;--warn:#FFC266;--bad:#FF5C77;--ok:#5EF0A0;
+  /* system colours (connection chips, status line, Send): fixed, never tinted by the scene's --accent (review 2026-12-24 item 5) */
+  --sys:#4FC3FF;--sys35:rgba(79,195,255,.35);--sys-hi:#A7E1FF}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden}
 body{font:13px/1.5 'JetBrains Mono',ui-monospace,monospace}
@@ -42,8 +44,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-off
 .top{position:absolute;left:28px;right:28px;top:20px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;z-index:10}
 .brand{display:flex;align-items:center;gap:14px;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
 .logo{font-family:'Michroma',sans-serif;font-size:15px;letter-spacing:.4em;color:#F2F8FF;text-shadow:0 0 12px var(--accent)}
-.status{display:flex;align-items:center;gap:8px;color:var(--hi)}
-.dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent);animation:blink 1.6s ease-in-out infinite}
+.status{display:flex;align-items:center;gap:8px;color:var(--sys-hi)}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--sys);box-shadow:0 0 10px var(--sys);animation:blink 1.6s ease-in-out infinite}
 @keyframes blink{50%{opacity:.25}}
 .dock{display:flex;gap:4px;padding:4px;border-radius:999px;border:1px solid var(--a20);background:rgba(3,6,14,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);overflow-x:auto;scrollbar-width:none}
 .dock::-webkit-scrollbar{display:none}
@@ -165,6 +167,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-off
 .cmd{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:min(520px,calc(100% - 32px));display:flex;align-items:center;gap:6px;padding:5px 5px 5px 18px;border-radius:999px;border:1px solid var(--a35);background:rgba(3,6,14,.72);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 8px 30px rgba(0,0,0,.4),0 0 24px var(--a12);z-index:30;transition:border-color .3s}
 .cmd:focus-within{border-color:var(--accent)}
 .cmd input{flex:1;height:36px;border:0;outline:0;background:transparent;color:var(--ink);font:14px 'JetBrains Mono',monospace}
+.cmd input:focus-visible{outline:2px solid var(--sys-hi);outline-offset:2px;border-radius:4px}
 .cmd input::placeholder{color:#6F84A8}
 /* conversation panel above the command bar; only on the Idle screen (other scenes use the same space) */
 .chat{position:absolute;left:50%;bottom:80px;transform:translateX(-50%);width:min(520px,calc(100% - 32px));max-height:min(28vh,240px);overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:10px 14px;border-radius:14px;border:1px solid var(--a20);background:rgba(3,6,14,.72);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);z-index:29;font:12.5px/1.5 'JetBrains Mono',monospace;color:var(--ink);transition:opacity .3s;scrollbar-width:thin}
@@ -189,7 +192,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-off
 #micBtn{touch-action:none;-webkit-user-select:none;user-select:none}
 .ico{flex:none;width:36px;height:36px;border-radius:50%;border:1px solid var(--a35);background:transparent;color:var(--hi);display:grid;place-items:center}
 .ico:hover{border-color:var(--accent);color:#fff}
-.ico.send{background:var(--accent);border-color:var(--accent);color:#03050B}
+.ico.send{background:var(--sys);border-color:var(--sys);color:#03050B}
 
 @media (min-width:1600px){body{font-size:13px}.ro .v{font-size:22px}}
 @media (max-width:1100px){.top{justify-content:center}.dock{order:3;width:100%;max-width:100%}.meta{display:none}.research,.brief{top:124px}}
@@ -291,14 +294,14 @@ svg text.zap{animation:zapsvg .5s steps(1) 1}
 @media (max-width:1199px){#callouts{display:none}}
 
 /* ===== M0: connection chip, quality control, sample tag, css-tier orb ===== */
-.conn{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;border:1px solid var(--a35);background:rgba(3,6,14,.6);font-size:10px;letter-spacing:.16em;color:var(--hi)}
-.conn i{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.conn{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;border:1px solid var(--sys35);background:rgba(3,6,14,.6);font-size:10px;letter-spacing:.16em;color:var(--sys-hi)}
+.conn i{width:7px;height:7px;border-radius:50%;background:var(--sys);box-shadow:0 0 8px var(--sys)}
 .conn b{font-weight:500}
 .conn[data-state=reconnecting]{color:var(--warn);border-color:rgba(255,194,102,.6)}.conn[data-state=reconnecting] i{background:var(--warn);box-shadow:0 0 8px var(--warn);animation:cpulse 1s ease-in-out infinite}
 .conn[data-state=offline]{color:var(--bad);border-color:rgba(255,92,119,.6)}.conn[data-state=offline] i{background:var(--bad);box-shadow:0 0 8px var(--bad)}
 .conn[data-state=sim]{color:var(--dim)}.conn[data-state=sim] i{background:var(--dim);box-shadow:none}
 .conn.mic{color:var(--warn);border-color:rgba(255,194,102,.6)}.conn.mic i{background:var(--warn);box-shadow:none}.conn.mic[hidden]{display:none}
-.conn.mic[data-state=on]{color:var(--hi);border-color:var(--a35)}.conn.mic[data-state=on] i{background:var(--accent)}
+.conn.mic[data-state=on]{color:var(--sys-hi);border-color:var(--sys35)}.conn.mic[data-state=on] i{background:var(--sys)}
 .conn.ai[hidden]{display:none}
 @keyframes cpulse{50%{opacity:.25}}
 .qbtn{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--a20);background:rgba(3,6,14,.6);color:var(--dim);font-size:10px;letter-spacing:.14em}

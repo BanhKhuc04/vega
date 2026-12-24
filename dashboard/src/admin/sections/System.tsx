@@ -1,7 +1,7 @@
 import { Button } from '@astryxdesign/core/Button';
 import { useToast } from '@astryxdesign/core/Toast';
 import { Cpu, DatabaseBackup, GitCommitHorizontal, HardDrive, HeartPulse, Monitor, RotateCcw, Thermometer, Wrench } from 'lucide-react';
-import { ApiError, ago, api, errorText, post, useLoad } from '../api';
+import { ApiError, ago, api, errorText, post, problemText, useLoad } from '../api';
 import type { SystemInfo } from '../api';
 import { Ago, DataTable, Dot, Loading, Note, Problem, Stat, Stats, Title, useConfirm } from '../ui';
 import type { Tone } from '../ui';
@@ -88,7 +88,7 @@ export default function System() {
     <>
       {error && <Problem error={error} />}
       {!s.ops.ready && <Problem error="Chưa có trợ giúp ops.sh trên Pi: nút khởi động lại bị khoá. Chạy lại sudo infra/pi/setup.sh để cài dịch vụ vega-ops." />}
-      {h?.problems.map((x) => <Problem key={x.title + x.detail} error={`${x.title} · ${x.detail}`} />)}
+      {h?.problems.map((x) => <Problem key={x.title + x.detail} error={problemText(x, h, s.now)} />)}
       <Stats>
         <Stat label="Pi 4" icon={Thermometer} value={p?.tempC != null ? `${Math.round(p.tempC)} °C` : '—'} sub={p ? `CPU ${p.cpuPct ?? '—'}% · RAM ${p.memPct ?? '—'}%` : 'chưa có số đo'} tone={p?.tempC != null && p.tempC >= 75 ? 'warning' : undefined} {...(p?.memPct != null && { bar: { value: p.memPct, max: 100 } })} />
         <Stat label="Thời gian chạy" icon={Cpu} value={p?.uptimeS != null ? `${Math.floor(p.uptimeS / 86400)} ngày ${Math.floor((p.uptimeS % 86400) / 3600)} giờ` : '—'} sub="từ lần khởi động Pi gần nhất" />

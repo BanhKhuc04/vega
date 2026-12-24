@@ -28,7 +28,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /* ---------------- scenarios ---------------- */
 const MODES = {
-  idle:     { label: 'Idle',      c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 2.2, swirl: 0,   spread: 0,    ring: 1,   glow: 1,    bloom: .9,  dim: 1 },   place: 'center', s: 1,   status: 'All systems nominal',            sub: 'Standby' },
+  idle:     { label: 'Idle',      c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 2.2, swirl: 0,   spread: 0,    ring: 1,   glow: 1,    bloom: .9,  dim: 1 },   place: 'center', s: 1,   status: 'Status unknown',                 sub: 'Standby' },
   listen:   { label: 'Listen',    c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 1.8, swirl: .1,  spread: .05,  ring: 1.8, glow: 1.1,  bloom: 1,   dim: 1 },   place: 'high',   s: .82, status: 'Listening',                      sub: 'Listening' },
   think:    { label: 'Think',     c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .14, freq: 2.8, swirl: 1,   spread: .12,  ring: 4,   glow: .95,  bloom: .8,  dim: 1 },   place: 'high',   s: .82, status: 'Reasoning',                      sub: 'Thinking' },
   research: { label: 'Research',  c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .12, freq: 2.2, swirl: .35, spread: 0,    ring: 2.5, glow: 1,    bloom: .9,  dim: 1 },   place: 'park',   s: .3,  status: 'Researching · step 3/5',         sub: 'Research' },
@@ -235,6 +235,7 @@ function placeOrb(dur = 1.2) {
   if (m.place === 'left') { if (narrow) { s = .5 * base; x = 0; y = v.h / 2 - 2.6 * s - v.h * .16; } else { x = -v.w * .2; y = 0; } }
   if (R > v.h * .5) s *= (v.h * .5) / R;
   const small = m.place === 'park';
+  if (reduced) dur = 0; // reduced motion: the orb (and the wordmark pinned to it) jumps to its place, no flight
   if (dur > 0 && small !== lastSmall) {
     gsap.fromTo(S, { burst: .7 }, { burst: 0, duration: 1.6, ease: 'expo.out' });
     gsap.fromTo(S, { warp: 1 }, { warp: 0, duration: 1.4, ease: 'power2.out' });
@@ -457,7 +458,6 @@ setInterval(() => { $('#clock').textContent = new Date().toLocaleTimeString('en-
 
 const co2 = [980, 1080, 1190, 1290, 1380, 1420, 1360, 1100, 820, 700, 640, 620, 650, 720, 780, 760, 740, 800, 860, 900, 940, 960, 940, 960];
 const barHtml = (arr) => arr.map((v) => `<i class="${v > 1000 ? 'w' : ''}" style="height:${(v / 1500 * 100).toFixed(1)}%"></i>`).join('');
-$('#spark').innerHTML = barHtml(co2.slice(0, 23).concat([1180]));
 $('#bars').innerHTML = barHtml(co2);
 $('#wave').innerHTML = Array.from({ length: 36 }, () => '<i></i>').join('');
 waveBars.push(...$$('#wave i'));
@@ -569,7 +569,7 @@ const INTRO = {
     // fromTo, not from: the intro can restart before it ends (a retained scene right after load), and `from` would take
     // the half-faded values as its end state and leave the readings invisible
     gsap.fromTo('.ro', { x: (i, el) => (el.classList.contains('r') ? 30 : -30), opacity: 0 }, { x: 0, opacity: 1, duration: .9, stagger: .1, ease: 'expo.out', delay: .3, overwrite: true });
-    gsap.fromTo('#spark i', { scaleY: 0 }, { scaleY: 1, transformOrigin: 'bottom', stagger: .02, duration: .5, ease: 'expo.out', delay: .6, overwrite: true });
+    if ($('#spark i')) gsap.fromTo('#spark i', { scaleY: 0 }, { scaleY: 1, transformOrigin: 'bottom', stagger: .02, duration: .5, ease: 'expo.out', delay: .6, overwrite: true });
     { const cap = $('.caption'); scramble(cap, cap.dataset.text || cap.textContent, 1); }
   },
   listen() {
@@ -645,6 +645,9 @@ function setMood(m) {
 function setLevel(l) { if (!LEVELS[l] || FIXED[mode]) return; level = l; applyColour(); }
 
 let statusOverride = null;
+// the scrambled line is aria-hidden; screen readers get the final text once, in a polite live region (never the glyph
+// noise: a live region rewritten every frame also swamps the browser's accessibility work)
+function setStatus(t) { scramble($('#status'), t, .5); $('#statusSr').textContent = t; }
 function setMode(m, force) {
   if (!MODES[m] || (m === mode && !force)) return;
   mode = m;
@@ -653,7 +656,7 @@ function setMode(m, force) {
   level = DEFAULT_LVL[m] || 'normal';
   applyColour();
   sfx.mode(m);
-  scramble($('#status'), statusOverride || cfg.status, .5);
+  setStatus(statusOverride || cfg.status);
   const look = lookOf(m);
   if (cssOrbLive) cssOrbLive.setSpeed(look.ring);
   scramble(sub, cfg.sub.toUpperCase(), .6);
@@ -727,6 +730,12 @@ export const api = {
   getLevel: () => level,
   setMood,
   setStatusOverride: (t) => { statusOverride = t || null; },
+  // Idle's status line comes from real problems (boot.ts, statusLine), not a fixed "all systems nominal"
+  setIdleStatus: (t) => {
+    if (MODES.idle.status === t) return;
+    MODES.idle.status = t;
+    if (booted && mode === 'idle' && !statusOverride) setStatus(t);
+  },
   setLog: (entries) => { LOG = entries && entries.length ? entries : DEFAULT_LOG; },
   // M7: the photo the brain just took ({ frame, objects, status }), or null for the painted demo desk
   setVision: (p) => {

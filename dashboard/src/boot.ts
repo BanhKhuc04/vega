@@ -28,7 +28,7 @@ import { SceneController } from './scene/controller';
 import { capturePristine } from './scene/render';
 import { startGeoShare } from './ui/geo';
 import { bindQualityButton, renderCam, renderConn, renderHome, renderLocalAi, renderMic } from './ui/chrome';
-import { LiveBinder } from './ui/live';
+import { LiveBinder, statusLine } from './ui/live';
 
 const source = createDataSource();
 const binder = new LiveBinder(hud.api);
@@ -44,14 +44,33 @@ function trackHeaderHeight(): void {
 }
 
 let latest = source.getSnapshot();
+const token = (window as unknown as { __VEGA__?: { consoleToken?: string } }).__VEGA__?.consoleToken;
+/** Titles of the brain's health problems (what admin › Hôm nay lists); null = not known (no brain answer). */
+let problems: string[] | null = null;
 const paint = () => {
   binder.render(latest);
+  hud.api.setIdleStatus(statusLine(latest, problems));
   renderConn(latest);
   renderMic(latest);
   renderCam(latest);
   renderHome(latest);
   renderLocalAi(latest);
 };
+if (source.kind === 'mqtt') {
+  const loadProblems = () =>
+    fetch('/api/overview', token ? { headers: { authorization: `Bearer ${token}` } } : {})
+      .then((r) => (r.ok ? (r.json() as Promise<{ health?: { problems?: unknown } | null }>) : null))
+      .then(
+        (o) => (Array.isArray(o?.health?.problems) ? o.health.problems.map((p: { title?: unknown }) => String(p?.title ?? 'problem')) : null),
+        () => null,
+      )
+      .then((p) => {
+        problems = p;
+        paint();
+      });
+  void loadProblems();
+  setInterval(loadProblems, 60_000);
+}
 capturePristine(document, { setLog: () => {}, setVision: () => {} }); // remember the template's own text before any animation touches it
 paint(); // first values go in before the intro animations read them (countUp targets)
 hud.start();
@@ -241,4 +260,4 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 
 // on a phone, the page shares its position with the brain while open (M8, ui/geo.ts); never in SIM mode (no brain)
-if (source.kind === 'mqtt') startGeoShare({ token: (window as unknown as { __VEGA__?: { consoleToken?: string } }).__VEGA__?.consoleToken });
+if (source.kind === 'mqtt') startGeoShare({ token });

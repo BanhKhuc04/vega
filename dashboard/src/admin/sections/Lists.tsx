@@ -88,7 +88,7 @@ export default function Lists() {
       </Detail>
       <Choice label="Loại" value={kind} onChange={setKind} options={Object.entries(KINDS).map(([k, x]) => [k as keyof typeof KINDS, x.label])} />
       <Adder key={kind} label={`${KINDS[kind].label}: lúc nào, việc gì`} placeholder={KINDS[kind].placeholder} send={(t) => command(`${KINDS[kind].prefix} ${t}`)} />
-      <Note>{`Gửi "${KINDS[kind].prefix} …" như khi bạn nói; câu trả lời của VEGAS hiện ở góc màn.`}</Note>
+      <Note>{`Gửi "${KINDS[kind].prefix} …" như khi sếp nói; câu trả lời của VEGAS hiện ở góc màn.`}</Note>
     </>
   );
 }
