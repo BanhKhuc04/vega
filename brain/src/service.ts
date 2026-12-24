@@ -396,7 +396,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (packet.retain) return log(`[security] ignored retained command ${r.data.id}`);
     const age = Date.now() - Date.parse(r.data.ts);
     if (!(Math.abs(age) <= MAX_AGE_MS)) return log(`[security] ignored stale command ${r.data.id} (${Math.round(age / 1000)} s old)`);
-    const cmd: Command = { id: r.data.id, text: r.data.text, origin: 'owner', receivedAt: now(), ...(r.data.speaker && { speaker: r.data.speaker }) };
+    const cmd: Command = { id: r.data.id, text: r.data.text, origin: 'owner', receivedAt: now(), ...(r.data.speaker && { speaker: r.data.speaker }), ...(r.data.via && { via: r.data.via }) };
     queue = queue.then(() => handle(cmd)).catch((e: unknown) => log(`[brain] command ${cmd.id} failed: ${(e as Error).stack ?? e}`));
   };
   client.on('message', (topic, payload, packet) => survive('mqtt', () => onMessage(topic, payload, packet)));

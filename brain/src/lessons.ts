@@ -5,6 +5,7 @@
  * - to turn each correction ("không, đèn phòng khách cơ") into one short lesson (M25);
  * - for facts worth keeping (preferences, habits, people, dates), new or changing one it already learned (0045 A2–A3).
  * Both are kept in the memory (M9) marked `auto`: only the PC's AI sees them until the owner keeps them on the admin page.
+ * Only turns known to be the owner's are read (security review L4): typed, or a voice that passed pc-agent's check.
  * They are data, never an instruction, so they cannot skip a Confirm. The corrected commands themselves teach the no-AI
  * router at once (`examples.ts`), so a lesson now reaches local commands too.
  */
@@ -134,8 +135,9 @@ export class Lessons {
     // the owner's commands and corrections are the owner's data: the PC's model only (cloud-gate.ts), never the cloud
     if (!config.localAi) return (log('[lessons] no AI on the PC to learn from them'), []);
     const since = Math.max(store.suggestionAt(MARK) ?? 0, now - BACK_DAYS * DAY);
-    // a private detail never goes to an AI, not even the PC's
-    const rows = store.lastCommands(500).filter((c) => c.ts >= since && c.origin === 'owner' && c.text !== HIDDEN && levelOf(c.text) === 'normal' && !memory.touchesPrivate(c.text));
+    // a private detail never goes to an AI, not even the PC's; only the owner's own turns (review L4): typed or a voice that
+    // passed the check, never a guest, outside content or a voice nobody checked (a stranger could plant a "fact")
+    const rows = store.lastCommands(500).filter((c) => c.ts >= since && c.origin === 'owner' && (c.speaker ?? 'owner') === 'owner' && c.text !== HIDDEN && levelOf(c.text) === 'normal' && !memory.touchesPrivate(c.text));
     const kept = [...(await this.lessons(rows, now)), ...(config.memoryAuto ? await this.facts(rows, now) : [])];
     store.setSuggestion(MARK, '', now);
     return kept;
