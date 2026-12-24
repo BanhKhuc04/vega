@@ -593,4 +593,4 @@ Thêm: gọt "hey/hai/hoi vegas" ở đầu transcript trước khi gửi brain 
 | Q4 | Màn chính `/` sau GĐ 6: giữ làm kiosk (có màn nào cắm Pi không?) hay chỉ cho điện thoại? | Giữ, không phát triển thêm. **Chủ đồng ý 24/12** |
 | Q5 | Bỏ `dashboard/mini.html` (bản xem thử trùng của màn mini)? | Bỏ ở GĐ 6. **Chủ đồng ý 24/12** |
 | Q6 | Thứ tự: GĐ 2 (Tập trung) trước GĐ 4 (Camera) như kế hoạch? | Đúng: Tập trung dùng hằng ngày, camera thỉnh thoảng. **Chủ đồng ý 24/12** |
-| Q7 | Mở app tự động khi đăng nhập Windows, hay chỉ quả cầu và mở app khi cần? | Chỉ quả cầu; app mở bằng `Ctrl+Alt+V` |
+| Q7 | Mở app tự động khi đăng nhập Windows, hay chỉ quả cầu và mở app khi cần? | Chỉ quả cầu; app mở bằng `Ctrl+Alt+V`. **Chủ đồng ý 24/12** |
