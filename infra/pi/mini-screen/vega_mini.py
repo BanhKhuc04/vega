@@ -37,7 +37,7 @@ P = {
     "hero_ink": (12, 12, 14), "hero_dim": (12, 12, 14, 150),
     "tile": (255, 255, 255, 16), "line": (255, 255, 255, 24), "ink": (245, 245, 245), "dim": (245, 245, 245, 115),
     "icon": (245, 245, 245), "accent": (245, 245, 245), "dot": (255, 255, 255, 45),
-    "warn": (255, 159, 10), "pill": ((255, 159, 10), (40, 20, 0)),
+    "warn": (255, 159, 10), "pill": ((255, 159, 10), (40, 20, 0)), "alarm": ((255, 69, 58), WHITE),
     "shadow": ((0, 0, 0), 2.0), "scrim": (0, 0, 0, 160), "sheet": (30, 30, 32, 252), "sep": (255, 255, 255, 28),
     "disc": WHITE,  # the round badge of a scene
     "off": (112, 112, 115),  # a button that cannot act now: solid, as Pillow draws text without its colour's alpha
@@ -210,6 +210,9 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
     text(d, 12, 15, f"{t.tm_hour:02d}:{t.tm_min:02d}", 12, 600, P["head"], "lm")
     d.ellipse(box(302, 12, 308, 18), fill=CONN.get(st.conn, CONN["offline"]))
     text(d, 297, 15, "VEGAS", 10, 600, P["head_dim"], "rm")
+    chip = m.health_chip(st)
+    if chip:  # fixed until the problem is fixed: the Telegram reminder comes only once a day
+        pill_at(d, 250, 15, chip, colors=P["alarm"])
 
     # big card (home, next) or strip (system) in solid blue, tiles in white
     if page in ("home", "next"):
@@ -327,12 +330,13 @@ def big_at(d, x, y, big, size, unit_size, raise_px, align):
         text(d, x0 + width(f, num) + 1, y - raise_px, unit, unit_size, 400, P["hero_ink"])
 
 
-def pill_at(d, x, y, s, align="right"):
-    """The orange warning pill, vertically centred on y; returns its left edge."""
+def pill_at(d, x, y, s, align="right", colors=None):
+    """The orange warning pill (or `colors`: fill, ink), vertically centred on y; returns its left edge."""
+    fill, ink = colors or P["pill"]
     w = width(font(10, 600), s) + 14
     x0 = x - w if align == "right" else x
-    d.rounded_rectangle(box(x0, y - 9, x0 + w, y + 9), 9 * S, fill=P["pill"][0])
-    text(d, x0 + 7, y, s, 10, 600, P["pill"][1], "lm")
+    d.rounded_rectangle(box(x0, y - 9, x0 + w, y + 9), 9 * S, fill=fill)
+    text(d, x0 + 7, y, s, 10, 600, ink, "lm")
     return x0
 
 
@@ -973,9 +977,11 @@ def sample() -> tuple:
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--calibrate"]:
         calibrate()
-    elif sys.argv[1:2] == ["--png"]:  # --png FILE [0-4 | pc-off | prompt | scene | toast]
+    elif sys.argv[1:2] == ["--png"]:  # --png FILE [0-4 | pc-off | prompt | scene | toast | health]
         st, now = sample()
         what = sys.argv[3] if len(sys.argv) > 3 else "0"
+        if what == "health":
+            st.health, what = ["watch", "disk"], "0"
         alert = m.scene_of({"scene": "alert", "data": {"title": "Mở khoá cửa chính?", "confirm": True}})
         listen = m.scene_of({"scene": "listen", "data": {"transcript": "Bật đèn phòng ngủ và tắt quạt"}})
         nav = m.Nav(page=int(what)) if what.isdigit() else m.Nav(prompt=m.prompt_of(alert)) if what == "prompt" else m.Nav()

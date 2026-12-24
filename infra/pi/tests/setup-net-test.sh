@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # setup.sh's network and robustness steps without a Pi (brief 0042): each step is eval'd alone, with apt, systemctl and
 # friends as recorders. mDNS: avahi-daemon installed only when missing, always enabled, a hostname other than vega warned.
-# Clock, journal and image prune: see below.
+# Clock, journal, image prune and rollback: see below.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -23,6 +23,7 @@ PATH="$W/bin:$PATH"
 
 eval "$(sed -n '/^step_mdns() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
 say() { :; }
+# shellcheck disable=SC2329 # called by the eval'd steps
 run() { echo "$*" >>"$W/ran"; }
 
 fail() {
@@ -77,20 +78,84 @@ out="$(step_time_sync)"
 grep -q 'skipped' <<<"$out" || fail "no skip note without time-wait-sync"
 [ ! -f "$W/root/system/docker.service.d/vega-time-sync.conf" ] || fail "ordered docker after a target nothing holds"
 
-# the journal: capped at 100M, journald restarted only when the file changed
+# the journal: kept across reboots, capped at 100M, in a file sorting after Raspberry Pi OS's 40-rpi-volatile-storage.conf
+# (stability review P0 #5); the old vega.conf goes; journald restarted only when something changed
 rm -f "$W/ran"
+echo '[Journal]' >"$W/root/journald.conf.d/vega.conf"
 step_journald >/dev/null
-grep -qx 'SystemMaxUse=100M' "$W/root/journald.conf.d/vega.conf" || fail "no journal ceiling"
+grep -qx 'SystemMaxUse=100M' "$W/root/journald.conf.d/90-vega.conf" || fail "no journal ceiling"
+grep -qx 'Storage=persistent' "$W/root/journald.conf.d/90-vega.conf" || fail "journal not kept across reboots"
+[ "$(printf '%s\n' 40-rpi-volatile-storage.conf 90-vega.conf | LC_ALL=C sort | tail -n1)" = 90-vega.conf ] || fail "90-vega.conf does not sort last"
+grep -qx "rm -f $W/root/journald.conf.d/vega.conf" "$W/ran" || fail "the old vega.conf is left: $(cat "$W/ran")"
 grep -qx 'systemctl restart systemd-journald' "$W/ran" || fail "journald not restarted"
+grep -qx 'journalctl --flush' "$W/ran" || fail "the journal in RAM not flushed to disk"
 rm -f "$W/ran"
+rm -f "$W/root/journald.conf.d/vega.conf" # run only records: the rm above did not happen
 step_journald >/dev/null
 ! grep -q 'restart systemd-journald' "$W/ran" || fail "journald restarted on a re-run with nothing new"
 
-# the weekly prune removes dangling images only: never -a, never volumes or `system prune`
-prune="$(sed -n '/vega-prune.service" 0644/,/^UNIT$/p' "$ROOT/infra/pi/setup.sh" | grep '^Exec')"
+# the weekly prune removes dangling images and build cache over 1 GB only: never -a, never volumes or `system prune`
+eval "$(grep '^BUILDER_PRUNE=' "$ROOT/infra/pi/setup.sh")"
+prune="$(sed -n '/vega-prune.service" 0644/,/^UNIT$/p' "$ROOT/infra/pi/setup.sh" | grep '^Exec' | sed "s|\$BUILDER_PRUNE|$BUILDER_PRUNE|")"
 grep -qx 'ExecStart=/usr/bin/docker image prune -f' <<<"$prune" || fail "vega-prune does not run docker image prune -f: $prune"
+grep -qx 'ExecStart=/usr/bin/docker builder prune -f --keep-storage 1GB' <<<"$prune" || fail "vega-prune does not cap the build cache: $prune"
+# shellcheck disable=SC2016 # the literal line in setup.sh
+grep -q 'run docker $BUILDER_PRUNE' "$ROOT/infra/pi/setup.sh" || fail "setup.sh's own prune does not cap the build cache"
 ! grep -Eq -- 'volume|system prune|( -a| --all)' <<<"$prune" || fail "vega-prune could remove more than dangling images"
 grep -q 'enable --now .*vega-prune.timer' "$ROOT/infra/pi/setup.sh" || fail "vega-prune.timer never enabled"
 for s in step_time_sync step_journald; do grep -qx "$s" "$ROOT/infra/pi/setup.sh" || fail "setup.sh never calls $s"; done
+
+# rollback (stability review P1 #9): a deploy keeps the running images as :prev and their commit as VEGA_COMMIT_PREV; a
+# re-run of the same commit keeps them; --rollback tags :prev back to :local and starts without building
+cat >"$W/bin/compose-fake" <<FAKE
+#!/usr/bin/env bash
+case "\$*" in
+  "ps -q vega-brain") cat "$W/brain-id" 2>/dev/null ;;
+  "ps -q") [ -f "$W/brain-id" ] && echo "b1 m1" ;;
+  "config --images") printf 'eclipse-mosquitto:2\nvega-brain:local\nvega-ui:local\n' ;;
+  *) echo "compose \$* VEGA_COMMIT=\$VEGA_COMMIT" >>"$W/ran" ;;
+esac
+FAKE
+cat >"$W/bin/docker" <<FAKE
+#!/usr/bin/env bash
+case "\$1 \$2" in
+  "inspect --format") case "\$3" in *Config.Env*) echo "PATH=/bin"; echo "VEGA_COMMIT=\$(cat "$W/commit")" ;; *) printf 'vega-brain:local sha256:new\neclipse-mosquitto:2 sha256:mq\n' ;; esac ;;
+  "image inspect") grep -qx "\$3" "$W/images" ;;
+  tag*) echo "docker \$*" >>"$W/ran"; echo "\$3" >>"$W/images" ;;
+esac
+FAKE
+chmod +x "$W/bin/"*
+eval "$(sed -n '/^env_get() {/p; /^running_commit() {/,/^}/p; /^save_prev() {/,/^}/p; /^step_rollback() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
+run() { "$@"; } # the fakes record what ran
+# shellcheck disable=SC2034 # read by the eval'd functions
+COMPOSE=(compose-fake)
+ENV_FILE="$W/env"
+printf 'MQTT_UI_PASS=x\n' >"$ENV_FILE"
+: >"$W/images"
+rm -f "$W/ran"
+echo b1 >"$W/brain-id"
+echo aaa111 >"$W/commit"
+# shellcheck disable=SC2034 # read by the eval'd save_prev
+VEGA_COMMIT=bbb222
+save_prev >/dev/null
+[ "$(cat "$W/ran")" = "docker tag sha256:new vega-brain:prev" ] || fail "running images not kept as :prev (ours only): $(cat "$W/ran")"
+grep -qx 'VEGA_COMMIT_PREV=aaa111' "$ENV_FILE" || fail "VEGA_COMMIT_PREV not recorded: $(cat "$ENV_FILE")"
+echo bbb222 >"$W/commit"
+rm -f "$W/ran"
+out="$(save_prev)"
+[ ! -f "$W/ran" ] || fail "a re-run of the same commit overwrote :prev: $(cat "$W/ran")"
+grep -qx 'VEGA_COMMIT_PREV=aaa111' "$ENV_FILE" || fail "a re-run changed VEGA_COMMIT_PREV"
+out="$(step_rollback)"
+grep -qx 'docker tag vega-brain:prev vega-brain:local' "$W/ran" || fail "rollback did not retag :prev: $(cat "$W/ran")"
+! grep -q 'mosquitto\|vega-ui:prev' "$W/ran" || fail "rollback touched an image without :prev"
+grep -qx 'compose up -d --no-build VEGA_COMMIT=aaa111' "$W/ran" || fail "rollback did not start the old images without a build: $(cat "$W/ran")"
+grep -q 'no vega-ui:prev' <<<"$out" || fail "no note for an image without :prev"
+: >"$W/images"
+(step_rollback >/dev/null 2>&1) && fail "rollback with no :prev images went ahead"
+rm -f "$W/brain-id" "$W/ran"
+save_prev >/dev/null
+[ ! -f "$W/ran" ] || fail "nothing running, yet something was tagged"
+grep -qx '  step_rollback' "$ROOT/infra/pi/setup.sh" || fail "setup.sh never calls step_rollback"
+grep -qx '  save_prev' "$ROOT/infra/pi/setup.sh" || fail "step_stack never calls save_prev"
 
 echo "setup-net-test: ok"

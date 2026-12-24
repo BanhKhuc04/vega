@@ -7,6 +7,7 @@
 #   sudo ./infra/pi/setup.sh --hdmi        # back from the mini screen to HDMI (a plain re-run keeps the screen in use)
 #   ./infra/pi/setup.sh --dry-run          # print what would be done, change nothing
 #   sudo ./infra/pi/setup.sh --restore vega-YYYYMMDD-HHMMSS.tar.gz.age   # rebuild from a backup (M8, docs/pi-setup.md)
+#   sudo ./infra/pi/setup.sh --rollback    # back to the images that ran before the last deploy, no build (docs/pi-setup.md)
 #
 # Written and syntax-checked off the Pi; the first real run is the owner's (see docs/pi-setup.md).
 set -euo pipefail
@@ -16,6 +17,7 @@ KIOSK=1
 MINI=0
 HDMI=0
 RESTORE=""
+ROLLBACK=0
 want_restore=0
 for arg in "$@"; do
   if [ "$want_restore" = 1 ]; then
@@ -29,8 +31,9 @@ for arg in "$@"; do
     --mini-screen) MINI=1 ;;
     --hdmi) HDMI=1 ;;
     --restore) want_restore=1 ;;
+    --rollback) ROLLBACK=1 ;;
     -h | --help)
-      sed -n '2,11p' "$0"
+      sed -n '2,12p' "$0"
       exit 0
       ;;
     *)
@@ -109,6 +112,8 @@ need_root() {
 }
 
 random_hex() { openssl rand -hex 16; }
+# the build cache's ceiling, here and in the weekly vega-prune timer
+BUILDER_PRUNE="builder prune -f --keep-storage 1GB"
 UNITS=/etc/systemd/system
 RESTORED=""
 
@@ -180,16 +185,27 @@ UNIT
 }
 
 # The 14 GB SD card was 82 % full (brief 0042): the journal gets a ceiling, and a weekly timer (step_timers) removes
-# dangling Docker images. Volumes (brain.db, the MQTT store) are never touched.
+# dangling Docker images and old build cache. Volumes (brain.db, the MQTT store) are never touched.
+# The journal is kept across reboots (stability review P0 #5: a 4-hour outage left no logs): Raspberry Pi OS keeps it in RAM
+# (40-rpi-volatile-storage.conf), and a later file in the same folder wins, so this one's name must sort after it.
 step_journald() {
-  say "Journal: at most 100 MB on disk"
+  say "Journal: kept across reboots, at most 100 MB on disk"
+  local changed=0
   run install -d -m 0755 /etc/systemd/journald.conf.d
-  if write_if_changed /etc/systemd/journald.conf.d/vega.conf 0644 <<'CONF'; then
-# managed by VEGA infra/pi/setup.sh (brief 0042)
+  if write_if_changed /etc/systemd/journald.conf.d/90-vega.conf 0644 <<'CONF'; then changed=1; fi
+# managed by VEGA infra/pi/setup.sh (brief 0042, stability review P0 #5)
 [Journal]
+Storage=persistent
 SystemMaxUse=100M
 CONF
+  # the name before 90-vega.conf
+  if [ -f /etc/systemd/journald.conf.d/vega.conf ]; then
+    run rm -f /etc/systemd/journald.conf.d/vega.conf
+    changed=1
+  fi
+  if [ "$changed" = 1 ]; then
     run systemctl restart systemd-journald
+    run journalctl --flush # what is in RAM now goes to /var/log/journal
   fi
 }
 
@@ -359,7 +375,7 @@ step_restore_db() {
 
 # Nightly backup at 03:30 and the health report every minute (M8); the ops helper that restarts a container (brief 0034 O1)
 step_timers() {
-  say "Timers: backup every night at 03:30, health report every minute, dangling images weekly; ops helper"
+  say "Timers: backup every night at 03:30, health report every minute, dangling images and build cache weekly; ops helper"
   local changed=0
   if write_if_changed "$UNITS/vega-backup.service" 0644 <<UNIT; then changed=1; fi
 # managed by VEGA infra/pi/setup.sh
@@ -409,22 +425,24 @@ AccuracySec=5s
 [Install]
 WantedBy=timers.target
 UNIT
-  # dangling images only (what a rebuild leaves untagged): never -a, never volumes (brief 0042)
-  if write_if_changed "$UNITS/vega-prune.service" 0644 <<'UNIT'; then changed=1; fi
+  # dangling images only (what a rebuild leaves untagged): never -a, never volumes (brief 0042); build cache down to 1 GB
+  # (stability review P0 #4: it had grown to 3 GB of the 16 GB card)
+  if write_if_changed "$UNITS/vega-prune.service" 0644 <<UNIT; then changed=1; fi
 # managed by VEGA infra/pi/setup.sh
 [Unit]
-Description=VEGA: remove dangling Docker images (never volumes)
+Description=VEGA: remove dangling Docker images and build cache over 1 GB (never volumes)
 After=docker.service
 Requires=docker.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/docker image prune -f
+ExecStart=/usr/bin/docker $BUILDER_PRUNE
 UNIT
   if write_if_changed "$UNITS/vega-prune.timer" 0644 <<'UNIT'; then changed=1; fi
 # managed by VEGA infra/pi/setup.sh
 [Unit]
-Description=VEGA: remove dangling Docker images every week
+Description=VEGA: remove dangling Docker images and old build cache every week
 
 [Timer]
 OnCalendar=Sun *-*-* 04:30:00
@@ -583,18 +601,80 @@ step_mosquitto_users() {
   trap - INT TERM
 }
 
+# The commit the running brain was started from (its VEGA_COMMIT); empty when nothing runs or it was started by hand.
+running_commit() {
+  local id
+  id="$("${COMPOSE[@]}" ps -q vega-brain 2>/dev/null || true)"
+  [ -n "$id" ] || return 0
+  docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id" 2>/dev/null | sed -n 's/^VEGA_COMMIT=//p' | head -n1
+}
+
+# Stability review P1 #9: before a build replaces them, the images the stack runs now are tagged :prev (vega-brain:local ->
+# vega-brain:prev) and their commit kept as VEGA_COMMIT_PREV in .env, so --rollback brings them back in a minute. A re-run
+# of the same commit keeps the :prev it has: else a second run would tag the new images as the previous ones.
+save_prev() {
+  local was ids name id n=0
+  was="$(running_commit)"
+  if [ -n "$was" ] && [ "$was" = "$VEGA_COMMIT" ]; then
+    echo "   $was is already running: keeping the :prev images of the deploy before it"
+    return 0
+  fi
+  ids="$("${COMPOSE[@]}" ps -q 2>/dev/null || true)"
+  [ -n "$ids" ] || return 0
+  # shellcheck disable=SC2086 # one id per word
+  while read -r name id; do
+    case "$name" in *:local) ;; *) continue ;; esac # our own builds only, never eclipse-mosquitto:2
+    run docker tag "$id" "${name%:local}:prev"
+    n=$((n + 1))
+  done < <(docker inspect --format '{{.Config.Image}} {{.Image}}' $ids)
+  [ "$n" -gt 0 ] || return 0
+  if [ "$DRY" = 0 ]; then
+    grep -q '^VEGA_COMMIT_PREV=' "$ENV_FILE" || printf 'VEGA_COMMIT_PREV=\n' >>"$ENV_FILE"
+    sed -i "s/^VEGA_COMMIT_PREV=.*/VEGA_COMMIT_PREV=$was/" "$ENV_FILE"
+  fi
+  echo "   kept $n running images as :prev (commit ${was:-unknown}): sudo $0 --rollback brings them back"
+}
+
+# --rollback: the :prev images become :local again and the stack restarts on them, no build, no network
+step_rollback() {
+  say "Rollback: back to the images that ran before the last deploy"
+  local name n=0
+  for name in $("${COMPOSE[@]}" config --images); do
+    case "$name" in *:local) ;; *) continue ;; esac
+    if docker image inspect "${name%:local}:prev" >/dev/null 2>&1; then
+      run docker tag "${name%:local}:prev" "$name"
+      n=$((n + 1))
+    else
+      echo "   no ${name%:local}:prev: $name stays as it is"
+    fi
+  done
+  if [ "$n" = 0 ]; then
+    echo "   no :prev images (setup.sh keeps them from its second deploy on): nothing to roll back" >&2
+    exit 1
+  fi
+  VEGA_COMMIT="$(env_get VEGA_COMMIT_PREV)"
+  export VEGA_COMMIT
+  run "${COMPOSE[@]}" up -d --no-build
+  # a running kiosk keeps the page it loaded: show the old dashboard too
+  if systemctl is-active --quiet vega-kiosk.service; then run systemctl restart vega-kiosk.service; fi
+  echo "   running ${VEGA_COMMIT:-the previous images} again. The checkout is unchanged: to keep this version, git checkout ${VEGA_COMMIT:-<commit>}"
+}
+
 step_stack() {
   say "Starting the stack (the first build takes 10-20 minutes on a Pi)"
   # the commit the brain runs, for the admin page's System section (brief 0041); root reads the owner's checkout
   VEGA_COMMIT="$(git -c safe.directory='*' -C "$HERE/../.." rev-parse --short=12 HEAD 2>/dev/null || true)"
   export VEGA_COMMIT
+  save_prev
   run "${COMPOSE[@]}" up -d --build
   # mosquitto reads passwd and acl only when it starts: new users (M8: health, phone; M10: watch; agent; M2: zigbee; P3.3: ble; 0034: ops) need a restart
   run "${COMPOSE[@]}" restart mosquitto
   # each rebuild leaves the replaced image untagged, and build cache grows: the SD card fills over months (finding 75).
-  # Only untagged images and cache older than a week, so the next build stays fast and nothing in use goes.
+  # Only untagged images (never :prev, kept for --rollback) and the build cache over 1 GB, newest kept so the next build
+  # stays fast (stability review P0 #4).
   run docker image prune -f >/dev/null || true
-  run docker builder prune -f --filter until=168h >/dev/null || true
+  # shellcheck disable=SC2086 # the flags split on purpose
+  run docker $BUILDER_PRUNE >/dev/null || true
 }
 
 # the kiosk's (and vega-mini's) own system user, in the screen and input groups
@@ -783,6 +863,10 @@ UNIT
 }
 
 need_root "$@"
+if [ "$ROLLBACK" = 1 ]; then
+  step_rollback
+  exit 0
+fi
 step_packages
 step_mdns
 step_docker

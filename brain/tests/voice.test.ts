@@ -163,4 +163,16 @@ describe('voiceServer', () => {
     expect((await fetch(url, { method: 'POST', headers: { 'content-type': 'audio/webm' }, body: new Uint8Array(1024 * 1024 + 10) })).status).toBe(413);
     expect((await fetch(url.replace('/voice/stt', '/other'))).status).toBe(404);
   });
+  it('GET /health: 200 while alive, 503 with the reason when not (the container healthcheck, stability review P1 #12)', async () => {
+    let why: string | null = null;
+    const x = deps(loadConfig(env), fakeFetch().f);
+    srv = voiceServer({ ...x.d, alive: () => why });
+    await new Promise<void>((r) => srv!.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}/health`;
+    const r = await fetch(url);
+    expect([r.status, await r.json()]).toEqual([200, { ok: true }]);
+    why = 'loop_stalled';
+    const bad = await fetch(url);
+    expect([bad.status, await bad.json()]).toEqual([503, { ok: false, error: 'loop_stalled' }]);
+  });
 });

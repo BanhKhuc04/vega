@@ -45,6 +45,7 @@ export function recordingBus() {
     pi: () => {},
     announce: (text) => said.push(text),
     mood: () => {},
+    health: () => {},
     nextEvent: (title, detail, at) => next.push({ title, ...(detail && { detail }), at }),
     camera: (present) => camera.push(present),
     presence: (home) => presence.push(home),

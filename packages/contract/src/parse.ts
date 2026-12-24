@@ -78,7 +78,8 @@ export function parseMessage(topic: string, payload: string, now: number = Date.
         case 'mood':
           return { type: 'mood', mood: e.mood, valence: e.valence, arousal: e.arousal, reason: e.reason, ts: t(e.ts, now) };
         case 'llm_usage':
-          return { type: 'llmUsage', day: e.day, spentUsd: e.spent_usd, budgetUsd: e.budget_usd, calls: e.calls, tokensIn: e.tokens_in, tokensOut: e.tokens_out };
+          return { type: 'llmUsage', day: e.day, spentUsd: e.spent_usd, budgetUsd: e.budget_usd, calls: e.calls, tokensIn: e.tokens_in, tokensOut: e.tokens_out };        case 'health':
+          return null; // for the mini screen's red chip (vega_mini.py); the dashboard shows the Alerts themselves
       }
     }
     if (topic === SYSTEM_PI) {

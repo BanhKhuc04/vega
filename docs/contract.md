@@ -56,8 +56,11 @@ disagree, the code wins and this page is a bug.
   box each, the mouse, and a picture the brain hands to the PC's own model only, never stored or sent to a cloud), and
   `vega/system/pc_draw` (brain → pc-agent, not retained): shapes drawn a few seconds over that window. Additive: a pc-agent
   older than v26 answers `look` with `invalid`, and the brain says it needs an update.
+- Revision **27** (stability review P0 #3) = the `health` event (brain → screens, retained on `vega/system/events/health`):
+  the Pi's open health problems, so the mini screen keeps a red chip on until they are fixed. Additive: the dashboard
+  ignores it (it shows the Alerts themselves).
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 26` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 27` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
@@ -197,7 +200,12 @@ Events are discriminated by `type`, and the payload is the same on `vega/system/
 { "v": 1, "type": "llm_usage", "day": "2026-11-19", "spent_usd": 0.0017, "budget_usd": 0.05, "calls": 14, "tokens_in": 9800, "tokens_out": 640 }
 { "v": 1, "type": "announce", "text": "Nhắc bạn: gọi mẹ", "ts": "2026-11-19T08:00:00Z" }
 { "v": 1, "type": "mood", "mood": "worried", "valence": -0.5, "arousal": 0.7, "reason": "CO₂ Bedroom 1250 ppm, trên ngưỡng 1000", "ts": "2026-12-07T09:00:00Z" }
+{ "v": 1, "type": "health", "problems": [{ "key": "watch", "title": "Pi 3 watchdog silent" }], "ts": "2026-12-24T09:00:00Z" }
 ```
+
+`health` (v27, retained) lists what the brain's health watch finds wrong with the Pi right now: `key` (`[a-z0-9-]`, ≤ 60,
+e.g. `watch`, `disk`, `svc-vega-brain`) and `title` (≤ 60), at most 20; an empty list means all clear. The brain sends it
+when the set changes and on every connect. The mini screen shows a red chip while it is not empty.
 
 `mood` (v15, M26, retained) is VEGAS's simulated mood, from plain rules and not a feeling: `mood` is one of `calm`, `happy`,
 `worried`, `missing`; `valence` -1 (sad) .. 1 (glad), `arousal` 0 (calm) .. 1 (urgent); `reason` (≤ 120) says which rule. The

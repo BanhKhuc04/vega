@@ -203,10 +203,12 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (m.temp_c !== undefined) anomalies.reading(d.key, 'temp', label(d), m.temp_c);
   };
   const health = cfg.health.on
-    ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => (survive('device events', () => store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null })), assistant!.notify(s, label)), log, diskFreePct: () => diskFreeOf(dbDir), phoneError: () => phone?.error ?? null, dbCorrupt: () => corruptCopies(cfg.dbPath)[0] ?? null, dbDamaged: () => store.damaged, ...(opts.now && { now: opts.now }) })
+    ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => (survive('device events', () => store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null })), assistant!.notify(s, label)), log, diskFreePct: () => diskFreeOf(dbDir), publish: (p) => bus.health(p), phoneError: () => phone?.error ?? null, dbCorrupt: () => corruptCopies(cfg.dbPath)[0] ?? null, dbDamaged: () => store.damaged, ...(opts.now && { now: opts.now }) })
     : null;
   let healthTimer: ReturnType<typeof setInterval> | null = null;
   let autoTimer: ReturnType<typeof setInterval> | null = null;
+  /** Last tick of the 30 s loop (wall clock): /health fails when it stops (stability review P1 #12). */
+  let beatAt = Date.now();
   let started = false;
   let piTimer: ReturnType<typeof setInterval> | null = null;
   const cam = cfg.camera;
@@ -264,7 +266,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
           check: (jpeg: Buffer, label: string) => agent.checkTeachPhoto(jpeg, label),
         };
   const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, configFiles, settings, ops, modules, pc: () => agent.pcStatus(), onSetting: () => (agent.publishUsage(), mood.republish()), command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
-  const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), isPrivate: (t) => agent.isPrivateAnswer(t), frames: vision.frames, api, ...(opts.now && { now: opts.now }) }) : null;
+  const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), isPrivate: (t) => agent.isPrivateAnswer(t), frames: vision.frames, api, alive: () => (!client.connected ? 'mqtt_disconnected' : Date.now() - beatAt > 60_000 ? 'loop_stalled' : null), ...(opts.now && { now: opts.now }) }) : null;
   // plugged / unplugged, for the CAM OFF chip (D9)
   let camPresent: boolean | null = null;
   const checkCamera = () => {
@@ -290,6 +292,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
 
   client.on('connect', () => {
     log(`[brain] connected to ${cfg.mqttUrl}`);
+    beatAt = Date.now();
     client.subscribe(zigbee ? [...BRAIN_SUBSCRIPTIONS, ...ZIGBEE_SUBSCRIPTIONS, 'vega/+/+/set'] : BRAIN_SUBSCRIPTIONS);
     client.subscribe(BRAIN_QOS1, { qos: 1 }); // the same topics again: the broker keeps the higher QoS for them
     zigbee?.announce();
@@ -310,10 +313,12 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     ear.republish(); // before the presence: a stale retained switch from an earlier run must not stay
     presence.republish(); // a reconnected broker may have lost the retained state
     mood.republish();
+    health?.republish(); // v27: the mini screen's red chip
     agent.pcWatch.republish(); // v25 pc_summary
     presence.check();
     // each on its own: one that cannot write (a full disk) must not stop the others, watering above all
     autoTimer ??= setInterval(() => {
+      beatAt = Date.now();
       survive('rules', () => rules.tick());
       survive('presence', () => presence.check());
       survive('anomalies', () => anomalies.tick(registry.all()));
