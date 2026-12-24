@@ -142,6 +142,57 @@ default, as for the chat models: the brain already knows each answer's kind (`Da
 publish it with the result and let `tts.ts` call Azure/edge only for `'public'` answers (web search, news), Piper for the
 rest. pc-agent then needs nothing: it keeps VieNeu first and the brain's `/voice/tts` second.
 
+## First real test: word hint, speed, mic level (2026-12-25)
+
+The owner's first command was heard as "Đu nước cho tôi." for "đun nước"; it took 1.53 s for 3.4 s of audio, then 3.72 s
+for 3.1 s while another session was loading Ollama models.
+
+**Word hint.** `ear.PROMPT` and the brain's `STT_PROMPT` now carry the house words: "Vegas ơi, mấy giờ rồi? Đun nước, bật
+đèn phòng khách, tắt quạt. Phòng ngủ mấy độ, độ ẩm, CO2. Nhắc tôi 3 giờ chiều. Lịch hôm nay, mail mới, hạn nộp, chi tiêu.
+Sao fail? Nghiên cứu, tập trung 25 phút." (every old word kept). New clips: 10 commands with those words and 10 everyday
+sentences that have none of them, three VieNeu voices each, plus 11 with no speech at all (silence, noise, a fan, music, music
+over a fan). All through pc-agent's own filters (`E:\Home Lab\stt-bench`: `data_vocab`, `prompt_try2.py`, alone on the GPU):
+
+| Set | Old hint (main) | New hint | New hint + unsure rule | Words-only hint |
+|---|---|---|---|---|
+| The 36 commands | 4.8 % | 5.2 % | 5.2 % | 6.7 % ("tắt quạt, phòng ngủ" dropped as a read-back) |
+| House words (30 clips) | 13.3 % | 7.3 % | **7.3 %** | 8.7 % |
+| "đun" heard as "đun" (9) | 4 | 7 | **7** | 8 |
+| Everyday speech: WER, hint words made up | 2.4 %, 1 | 1.9 %, 1 | 1.9 %, 1 | 1.9 %, 0 |
+| No speech (11 clips) | nothing | nothing | nothing | nothing |
+| Intel mic worst case: hint words made up | 2 | 14 | **2** | 1 |
+
+On the array's worst case (its echo canceller fighting the PC's own speaker) the new hint turned two mangled clips into a
+command it contains: "Tập trung 25 phút." (said: "đóng cửa sổ chrome") and "Phòng ngay, tập trung 25 phút." ("tắt máy tính
+sau mười phút"). `clean()` lets one phrase through (it needs two to call it a read-back). Whisper's own confidence tells them
+apart: every real answer containing a hint phrase scored an `avg_logprob` of -0.27 or better (most above -0.1), the two made-up
+ones -0.46 and -0.98. So `ear.echoes_prompt`: an answer that contains a whole phrase of the hint (two words or more) and that
+Whisper is unsure of (below -0.4) is dropped like silence and logged (`[ear] Whisper unsure (-0.46) of a phrase from its hint:
+dropped`). Replayed on every clip it drops exactly those two and nothing else, for both hints. The main hint made up no command
+on these clips. The words-only hint plants least but drops real commands that are two hint words ("tắt quạt, phòng ngủ").
+
+**Speed: Ollama alone costs 0.2 s; the 3.7 s came from two GPU jobs at once.** Whisper turbo on 2–2.5 s commands, timed
+alone on the card (`gpu_share.py`, 00:08 on 25/12):
+
+| GPU state | Whisper p50 | GPU memory |
+|---|---|---|
+| Ollama empty | 0.50 s | 1.8 GB |
+| qwen3.5:4b loading and answering | 0.50–0.72 s | 3.2–3.6 GB |
+| qwen3.5:4b in memory, idle | 0.50 s | 3.6 GB |
+| after 60 s idle, first call | 0.74 s | 1.7 GB |
+
+The same test run while another session's Ollama bench held the card too (23:10, a second llama-server) gave 2–4 s: that is
+the case of the owner's 3.72 s (another session loading Ollama models). The 1.53 s was the first command after four idle
+hours. Nothing to change for the brain's own qwen3.5:4b; benches on the PC's GPU go one at a time (`gpu-queue.md` in the
+sessions' notes).
+
+**Mic level.** The default input, "Microphone Array (Intel® Smart Sound Technology for Digital Microphones)", is at 100 %
+(+30 dB, the top of its -96..+30 dB range); 5 s of the room peaked at 32593 with 12 samples cut off. Clipping costs little
+here: the commands with the gain pushed until 0.3 % of samples were cut kept 4.3 % WER, at 3.4 % cut 5.7 % (vs 5.2 % clean).
+`agent.log` now says it with every command: `[ear] whisper speech to text (on this PC) 0.52 s for 3.1 s: 12 chars, peak
+32621, 0.4% clipped`. If commands show clipping above ~1 %: Settings → System → Sound → Input → that microphone → Input volume,
+from 100 down to about 75, then check the next lines (peak under ~28000, 0.0 % clipped).
+
 ## Follow-ups
 
 - VieNeu's Hugging Face cache sits on drive C (`%USERPROFILE%\.cache\huggingface`, the default): moving it to E needs

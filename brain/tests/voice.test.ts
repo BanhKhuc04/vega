@@ -58,7 +58,7 @@ describe('transcribe', () => {
     expect(seen[0]!.form.get('model')).toBe('whisper-large-v3-turbo');
     expect(seen[0]!.form.get('response_format')).toBe('verbose_json');
     expect((seen[0]!.form.get('file') as File).name).toBe('speech.webm');
-    expect(seen[0]!.form.get('prompt')).toMatch(/phòng ngủ mấy độ/);
+    expect(seen[0]!.form.get('prompt')).toMatch(/Đun nước, bật đèn/);
     expect(seen[0]!.form.get('language')).toBe('vi');
   });
   it('STT_PROMPT replaces the word hint; empty sends none', async () => {
