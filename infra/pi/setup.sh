@@ -624,6 +624,8 @@ save_prev() {
   # shellcheck disable=SC2086 # one id per word
   while read -r name id; do
     case "$name" in *:local) ;; *) continue ;; esac # our own builds only, never eclipse-mosquitto:2
+    # a container can outlive its image (rebuilt and pruned under it): nothing to keep, and docker tag would abort the deploy
+    docker image inspect "$id" >/dev/null 2>&1 || { echo "   ${name%:local}: its running image is gone, no :prev"; continue; }
     run docker tag "$id" "${name%:local}:prev"
     n=$((n + 1))
   done < <(docker inspect --format '{{.Config.Image}} {{.Image}}' $ids)
