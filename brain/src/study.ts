@@ -24,6 +24,7 @@ export type StudyCall =
   | { do: 'class_list'; when: 'now' | 'week' | number } // number: a weekday, 0 = Sunday
   | { do: 'class_clear'; subject?: string }
   | { do: 'class_remind'; on: boolean }
+  | { do: 'evening_remind'; on: boolean }
   | { do: 'spend_add'; amount: number; note: string; category: Category }
   | { do: 'spend_sum'; from: string; to: string; label: string; category?: Category }
   | { do: 'spend_undo' };
@@ -258,6 +259,9 @@ export function parseStudy(input: string, now: number): StudyCall | null {
   // the timetable
   m = /^(tat|dung|bo|thoi|khong|bat)\s+(?:lai\s+)?nhac(?: nho)?(?: truoc)? gio hoc(?:\s+(?:nua|di|nhe|lai))*$/.exec(ask);
   if (m) return { do: 'class_remind', on: m[1] === 'bat' };
+  // folded, "tối" is also "tôi" and "nhắc" is also "nhạc": those two are read with their marks
+  m = /^(tat|dung|bo|thoi|khong|bat)\s+(?:lai\s+)?(?:gui\s+)?(?:tin nhan|tin|nhac nho|nhac|nhan tin|nhan)\s+(?:buoi\s+)?toi(?:\s+(?:nua|di|nhe|lai))*$/.exec(ask);
+  if (m && (/tối/iu.test(text) || /buoi toi/.test(ask)) && !/nhạc/iu.test(text)) return { do: 'evening_remind', on: m[1] === 'bat' };
   if (/^(?:xoá|xóa|xoa)\s+(?:hết\s+|het\s+|toàn bộ\s+|toan bo\s+)?(?:thời khoá biểu|thời khóa biểu|thoi khoa bieu|tkb|lịch học|lich hoc)$/iu.test(text)) return { do: 'class_clear' };
   m = /^(?:xoá|xóa|xoa|bỏ|bo)\s+(?:môn|mon|lớp|lop)\s+(?:học\s+|hoc\s+)?(.+)$/iu.exec(text);
   if (m) return { do: 'class_clear', subject: clip(m[1]!, 80) };
@@ -354,7 +358,7 @@ export class Study {
   ) {}
 
   /** Planned sessions still to come, soonest first. */
-  private planned(): { at: number; deadline: Deadline }[] {
+  planned(): { at: number; deadline: Deadline }[] {
     const pending = new Map(this.store.pendingReminders().map((r) => [r.id, r.at]));
     return this.store
       .deadlines(dayOf(this.now()), '9999-12-31')
@@ -470,6 +474,9 @@ export class Study {
       case 'class_remind':
         s.setSetting(REMIND_KEY, c.on ? undefined : false, now);
         return { ok: true, text: c.on ? `Em sẽ nhắc sếp ${REMIND_MIN} phút trước mỗi lớp.` : 'Em sẽ không nhắc trước giờ học nữa. Nói "bật nhắc giờ học" để bật lại.' };
+      case 'evening_remind':
+        s.setSetting(EVENING_KEY, c.on ? undefined : false, now);
+        return { ok: true, text: c.on ? `Em sẽ nhắn sếp lúc ${EVENING_H} giờ về ngày mai.` : `Em sẽ không nhắn buổi tối nữa, chỉ nhắc riêng từng hạn. Nói "bật tin nhắn tối" để bật lại.` };
       case 'class_clear': {
         const q = c.subject ? fold(c.subject) : '';
         const ids = s.classes().filter((k) => !q || fold(k.subject) === q || fold(k.subject).includes(q)).map((k) => k.id);
@@ -504,6 +511,7 @@ export class Study {
 const REMIND_MIN = 15;
 /** Stored only while the owner has it off. */
 const REMIND_KEY = 'class.remind';
+const EVENING_KEY = 'evening.remind';
 
 /** The class whose reminder came due after `since`, said with the minutes really left; null when none, or it has begun. */
 export function classReminder(store: Store, since: number, now: number): string | null {
@@ -515,6 +523,25 @@ export function classReminder(store: Store, since: number, now: number): string 
     return `${Math.ceil((start - now) / 60_000)} phút nữa sếp học ${c.subject}${c.room ? `, phòng ${c.room}` : ''}.`;
   }
   return null;
+}
+
+/**
+ * The message at 20:00 about tomorrow: the deadlines of the next 3 days, tomorrow's classes, tonight's planned sessions still to
+ * come. null when there is nothing to say, when it is off, or when 20:00 is not between `since` and `now` (VEGAS was off: the
+ * deadline's own reminder then comes late, as before). `told`: the reminders of the deadlines it names, not to be said again.
+ */
+export function eveningMessage(store: Store, since: number, now: number): { text: string; told: number[] } | null {
+  const due = atDay(now) + EVENING_H * 3_600_000;
+  if (due <= since || due > now || store.settings()[EVENING_KEY] === false) return null;
+  const parts: string[] = [];
+  const all = store.deadlines(dayOf(atDay(now, 1)), dayOf(atDay(now, 3)));
+  const ds = all.slice(0, 3); // a fourth one tomorrow keeps its own reminder
+  if (ds.length) parts.push(`Hạn sắp tới: ${ds.map((d) => `${clip(d.title, 36)} ${d.day === dayOf(atDay(now, 1)) ? 'ngày mai' : WEEKDAY[new Date(toMs(d.day)).getDay()]}`).join(', ')}${all.length > 3 ? `, và ${all.length - 3} hạn nữa` : ''}.`);
+  const ks = store.classes().filter((k) => k.weekday === new Date(atDay(now, 1)).getDay());
+  if (ks.length) parts.push(`Mai sếp có ${ks.length} lớp: ${ks.slice(0, 4).map((k) => `${hm(k.start)} ${clip(k.subject, 20)}`).join(', ')}${ks.length > 4 ? '…' : '.'}`);
+  const tonight = new Study(store, () => now).planned().filter((x) => x.at < atDay(now, 1));
+  if (tonight.length) parts.push(`Tối nay ${tonight.map((x) => `${hm(new Date(x.at).getHours() * 60 + new Date(x.at).getMinutes())} làm ${clip(x.deadline.title, 24)}`).join(', ')}.`);
+  return parts.length ? { text: clip(parts.join(' '), 288), told: ds.flatMap((d) => d.reminders) } : null;
 }
 
 /** Brief 0047 D8: today's classes and the deadlines of the next 3 days, for the morning briefing; empty when there are none. */

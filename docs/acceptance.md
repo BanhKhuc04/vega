@@ -279,6 +279,7 @@ trên PC có `qwen3.5:4b`.
 | [ ] | Nói "đổ xăng năm chục", "mua sách hết hai trăm nghìn", rồi "hôm nay tiêu bao nhiêu" (lộ trình 2.1) | Ghi 50.000đ loại đi lại và 200.000đ loại học tập; tổng đúng, không chip LLM. "Xoá khoản vừa rồi" xoá được khoản thử | 0047 D7 |
 | [ ] | Nói 10 câu trong `brain/bench/cases-voice.jsonl`, mỗi câu 3 lần, sau "Hey VEGAS" | VEGAS làm đúng việc ít nhất 27 trên 30 lần; ghi câu nào sai và chữ VEGAS nghe được | 0047 |
 | [ ] | Có lớp trong thời khoá biểu, đợi tới 15 phút trước giờ học; hôm khác nói "tắt nhắc giờ học" rồi đợi lại | Loa đọc "15 phút nữa sếp học …, phòng …", màn có thẻ; đang ở ngoài thì Telegram cũng có tin. Đã tắt thì im | 0047 |
+| [ ] | Có một hạn ngày mai, lớp ngày mai và một buổi học 20:45 tối nay; đợi tới 20:00. Hôm khác nói "tắt tin nhắn tối" rồi đợi lại | Một tin duy nhất: hạn, lớp ngày mai, buổi tối nay; không có thêm "Mai là hạn…"; thông báo Windows cũng hiện. Khi đã tắt: chỉ còn lời nhắc hạn riêng. Hôm không có gì thì im | 0047 D4 |
 | [ ] | Nhập thời khoá biểu thật và các hạn thật, dùng 7 ngày; đếm số ngày có lệnh của chủ ở trang Lệnh, bỏ các câu chạy thử (lộ trình, thước đo chung) | Ít nhất 5 trên 7 ngày có lệnh thật; không lớp hay hạn nào bị nhắc sai giờ hoặc bị bỏ sót | 0047 |
 
 ## 9g. App trên PC, giai đoạn 1 (brief 0048)
