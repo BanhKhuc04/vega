@@ -30,7 +30,9 @@ import time
 
 import numpy as np
 
+import tokens
 from desktop import ACCENT, INK, STORE
+from tokens import DARK, VOICE
 
 SIDE = 240  # the window, in logical px (1.5x the plan's 160); the ring is about 52 % of it, the rest is room for its glow
 WHITE = np.array((0.80, 0.92, 1.0), np.float32)  # the strands' hot core, white with the dashboard's blue in it
@@ -39,25 +41,21 @@ GLASS = np.array((4, 12, 30), np.float32) / 255  # the dark blue inside the ring
 POS_FILE = os.path.join(STORE, "orb.json")
 HOP = 0.02  # the voice's loudness, every 20 ms
 
-BLUE, TEAL, VIOLET, BRIGHT, GREY, RED = ACCENT, (64, 232, 200), (176, 124, 255), (206, 160, 255), (150, 162, 180), (255, 84, 84)
-hexf = lambda h: tuple(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))  # noqa: E731
-# the core's two colours per state (main.js palettes: rim, deep); teal and the violets are this app's own
-PAL = {"blue": (hexf("#4FB8FF"), hexf("#0A2A66")), "teal": (hexf("#4FF0D2"), hexf("#053A33")),
-       "violet": (hexf("#B489FF"), hexf("#2A0E5C")), "bright": (hexf("#CDA8FF"), hexf("#3A1470"))}
-# shape, motion, light: the three channels the grammar asks two of to differ; col: the fourth, also the caption's ink.
-# The plasma states: pal, core (its size), amp, freq and flow (the dashboard's noise: how far, how fine, how fast), loop
-# (seconds, frames a second) and fps (shown at). Larger lobes and a slower flow than the dashboard's: at 126 px its finer
-# waves read as small and choppy.
-LOOKS = {
-    "off": dict(shape="thin", motion="still", light=0.25, col=GREY, caption="Giọng nói tắt"),
-    "muted": dict(shape="struck", motion="still", light=0.35, col=GREY, caption="Mic tắt"),
-    "idle": dict(shape="small", motion="breathe", light=0.45, col=BLUE, caption="", pal="blue", core=0.85, amp=0.09, freq=1.5, flow=0.3, loop=(6.0, 12), fps=12),
-    "ready": dict(shape="arc", motion="drain", light=0.75, col=BLUE, caption="Sẵn sàng · {left}", pal="blue", core=1.0, amp=0.09, freq=1.5, flow=0.5, loop=(2.5, 32), fps=32),
-    "listening": dict(shape="rim ripples", motion="mic", light=1.0, col=TEAL, caption="Đang nghe", pal="teal", core=1.0, amp=0.04, freq=1.4, flow=0.5, loop=(2.5, 32), fps=32),
-    "thinking": dict(shape="comet", motion="spin", light=0.7, col=VIOLET, caption="Đang nghĩ", pal="violet", core=1.0, amp=0.09, freq=1.6, flow=0.0, loop=(2.5, 32), fps=32),
-    "speaking": dict(shape="core ripples", motion="voice", light=1.0, col=BRIGHT, caption="Đang trả lời\nchạm để dừng", pal="bright", core=1.0, amp=0.1, freq=1.6, flow=0.7, loop=(2.5, 32), fps=32),
-    "error": dict(shape="notched", motion="still", light=0.6, col=GREY, caption="Có lỗi"),
+BLUE, RED = ACCENT, DARK["red"]
+# Each state's shape, motion and light (the three channels the grammar asks two of to differ), its colour (the fourth, also
+# the caption's ink), its caption and its core's two colours (pal: rim, deep) come from the design tokens (tokens.py), shared
+# with the PC app. Here is only how this file draws the plasma: core (its size), amp, freq and flow (the dashboard's noise:
+# how far, how fine, how fast), loop (seconds, frames a second) and fps (shown at). Larger lobes and a slower flow than the
+# dashboard's: at 126 px its finer waves read as small and choppy.
+DRAW = {
+    "idle": dict(core=0.85, amp=0.09, freq=1.5, flow=0.3, loop=(6.0, 12), fps=12),
+    "ready": dict(core=1.0, amp=0.09, freq=1.5, flow=0.5, loop=(2.5, 32), fps=32),
+    "listening": dict(core=1.0, amp=0.04, freq=1.4, flow=0.5, loop=(2.5, 32), fps=32),
+    "thinking": dict(core=1.0, amp=0.09, freq=1.6, flow=0.0, loop=(2.5, 32), fps=32),
+    "speaking": dict(core=1.0, amp=0.1, freq=1.6, flow=0.7, loop=(2.5, 32), fps=32),
 }
+LOOKS = {s: {**v, **DRAW.get(s, {})} for s, v in VOICE.items()}
+LOOKS["speaking"]["caption"] += "\nchạm để dừng"  # a tap on the orb; the app has a button for it
 AGENT = {"follow": "ready"}  # the agent's names for the orb's states
 ACTIVE = ("ready", "listening", "thinking", "speaking")  # a tap stops these
 PASSIVE = ("off", "muted", "idle", "error")  # hidden behind a full-screen app
@@ -157,7 +155,7 @@ def surface(state, phase, theta=TH, alpha=AL):
     and each point from the centre of the sphere to its edge (alpha, the angle from the eye), how far out it lands (1 = the
     ring's rest radius) and its light (RGB, the core's fragment shader times its alpha, as it is added on screen)."""
     L = LOOKS[state]
-    rim_c, deep_c = PAL[L["pal"]]
+    rim_c, deep_c = (np.array(c, np.float32) / 255 for c in L["pal"])
     st, ct, sa, ca = np.sin(theta)[:, None], np.cos(theta)[:, None], np.sin(alpha)[None], np.cos(alpha)[None]
     normal = np.stack(np.broadcast_arrays(sa * ct, sa * st, ca), -1)
     # the dashboard moves its noise along a line (time x 0.65 and x -0.95); here round a circle, so the loop closes
@@ -175,7 +173,7 @@ def surface(state, phase, theta=TH, alpha=AL):
     glow = np.clip((n + 0.6) / 1.4, 0, 1)
     glow = glow * glow * (3 - 2 * glow)  # smoothstep(-0.6, 0.8, n)
     rim = np.clip(f + glow * 0.45 * f, 0, 1)[..., None]
-    col = np.array(deep_c, np.float32) * 0.2 * (1 - rim) + np.array(rim_c, np.float32) * 0.9 * rim
+    col = deep_c * 0.2 * (1 - rim) + rim_c * 0.9 * rim
     col = col + np.array((0.88, 0.96, 1.0), np.float32) * (f ** 5 * 0.5)[..., None]
     a_ = np.clip(f * 0.72 + glow * 0.16 * f + 0.02, 0, 1)[..., None]
     return radius, col * a_
@@ -325,14 +323,17 @@ def frames_of(state):
 
 def loop(state, size, n=None):
     """The state's frames (n x size x size x 4, BGRA). Drawing the plasma takes some 15 s a state, so they are kept on
-    disk (next to the orb's spot, ~18 MB a state at 240 px) under a hash of this file: a change to the drawing draws them
-    anew, and the frames of older drawings are deleted."""
+    disk (next to the orb's spot, ~18 MB a state at 240 px) under a hash of this file and the tokens: a change to the
+    drawing or its colours draws them anew, and the frames of older drawings are deleted."""
     import glob
     import hashlib
 
     n = n or frames_of(state)
-    with open(__file__, "rb") as f:
-        key = hashlib.sha1(f.read()).hexdigest()[:10]
+    sha = hashlib.sha1()
+    for name in (__file__, tokens.__file__):
+        with open(name, "rb") as f:
+            sha.update(f.read())
+    key = sha.hexdigest()[:10]
     path = os.path.join(STORE, f"orb-{state}-{size}-{key}.npy")
     try:
         frames = np.load(path)
@@ -512,10 +513,11 @@ class FloatingOrb:
     `items()` gives the right-click menu as (label, checked() or None, action) tuples, None for a line. The agent feeds
     it its state (`state`), the mic's state (`mic`), the mic's frames (`hear`) and the voice it plays (`out`)."""
 
-    def __init__(self, on_ask, items, log, on_stop=None):
+    def __init__(self, on_ask, items, log, on_stop=None, on_change=None):
         import ask
 
         self.items, self.log, self.on_stop = items, log, on_stop
+        self.on_change = on_change  # called after any change of state (the PC app shows the same one)
         self.follow_s, self.since = 6.0, time.monotonic()  # the follow window, and when the state last changed
         self.active_at = self.since  # the last state change or hover: idle dims a while after it
         self.box = ask.AskBox(on_ask, log)
@@ -568,6 +570,14 @@ class FloatingOrb:
     def wake(self):
         if self.hwnd:
             self.u.PostMessageW(self.hwnd, 0x8000, 0, 0)  # WM_APP: the orb's loop draws the change now, not next frame
+        if self.on_change:
+            self.on_change()
+
+    def loudness_now(self):
+        """The voice's real loudness (0..1) at this moment: the mic's while listening, VEGAS's own while it speaks."""
+        now = time.monotonic()
+        state = self.shown()
+        return self.mic_level if state == "listening" and now - self.mic_t < 0.3 else at(self.voice, now) if state == "speaking" else 0.0
 
     def shown(self):
         """The state to show: VEGAS's own while it talks, else what the mic says."""
@@ -634,11 +644,7 @@ class FloatingOrb:
             if self.follow_cursor():
                 self.active_at = now
             # the voice's loudness: rises within 40 ms, falls over 200 ms
-            target = 0.0
-            if cur == "listening" and now - self.mic_t < 0.3:
-                target = self.mic_level
-            elif cur == "speaking":
-                target = at(self.voice, now)
+            target = self.loudness_now()
             level += (target - level) * (1 - math.exp(-dt / (0.04 if target > level else 0.2)))
             if cur in ("listening", "speaking"):
                 hist = [h for h in hist if now - h[0] < 1.5] + [(now, level)]

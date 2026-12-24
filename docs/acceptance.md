@@ -268,6 +268,22 @@ trên PC có `qwen3.5:4b`.
 | [ ] | Nhắn Telegram "ăn trưa 35k", "đổ xăng 50 nghìn", hỏi "tuần này tiêu bao nhiêu", "tháng này ăn uống hết bao nhiêu" (0047 D7) | Ghi đúng số và loại; tổng đúng; trang quản trị › Học & chi tiêu hiện khoản và tổng tháng | 0047 D7, D9 |
 | [ ] | Có lớp hôm nay và một hạn trong 3 ngày, đợi bản tin sáng (0047 D8) | Câu đọc có "Hôm nay có N lớp: …" và "Hạn: …" | 0047 D8 |
 
+## 9g. App trên PC, giai đoạn 1 (brief 0048)
+
+Cần trước: Pi đã triển khai bản có `/desk.html`, agent trên PC đã khởi động lại. Các dòng này thử với nhà thật; trong lúc làm mới chỉ thử với nhà
+giả lập (kết quả ở brief 0048 mục 5).
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | `Ctrl+Alt+V` hai lần rồi `Esc` hai lần; mở lại | Gọn (sát khay) → đầy đủ → gọn → ẩn; mở lại đúng cỡ và vị trí cũ | 0048 mục 5 |
+| [ ] | Gõ "mấy giờ rồi" ở ô lệnh, rồi nói "Hey VEGAS, phòng ngủ mấy độ" | Cả hai vào cùng một dòng chat, có nhãn "Không AI"; tải lại cửa sổ vẫn còn | 0048 mục 5 |
+| [ ] | Nói "Hey VEGAS", hỏi một câu, im, chờ hết cửa sổ nghe tiếp | Thanh trạng thái: Đang nghe → Đang nghĩ → Đang trả lời → Sẵn sàng đếm ngược → Nghỉ, khớp quả cầu | review §6.1 |
+| [ ] | Bấm Dừng, rồi thử lại bằng `Ctrl+Alt+N`, khi VEGAS đang đọc | Im ngay, về Nghỉ | 0048 mục 5 |
+| [ ] | "Khoá máy tính", một lần khi cửa sổ mở, một lần khi cửa sổ ẩn | Hộp xác nhận trong app, con trỏ ở Huỷ; khi ẩn, cửa sổ gọn tự hiện lên với hộp đó mà không cướp bàn phím | 0020, 0048 D6 |
+| [ ] | Tắt Tailscale trên PC, mở app | Đồng hồ và "Pi 4 mất liên lạc…"; bật lại thì tự vào app trong 10 giây | 0048 D4 |
+| [ ] | Mở `/desk.html` trên điện thoại | Một cột, không có nút giọng của PC, ô lệnh chạy | 0048 mục 5 |
+| [ ] | Dùng thật một ngày, rồi đếm lệnh có mã bắt đầu bằng `APP-` ở trang Lệnh | Từ 10 lệnh trở lên | kế hoạch §5 |
+
 ## 10. Sau khi xong
 
 - Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.

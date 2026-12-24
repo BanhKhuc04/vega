@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>VEGAS</title>
+<style>
+/*tokens*/
+body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; gap: var(--space-2); text-align: center; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-ui); }
+time { font: 600 var(--size-clock)/1.1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+p { margin: 0; padding: 0 var(--space-5); max-width: 44ch; }
+#day { color: var(--dim); }
+#say { margin-top: var(--space-5); }
+</style>
+</head>
+<body>
+<!-- shown by desktop.py until the Pi's page answers, and again when it stops: no data here, so nothing out of date -->
+<time id="now"></time>
+<p id="day"></p>
+<p id="say" role="status">Em đang mở VEGAS…</p>
+<script>
+const DAYS = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+const el = (id) => document.getElementById(id);
+const tick = () => {
+  const d = new Date();
+  el('now').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  el('day').textContent = `${DAYS[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}`;
+};
+tick();
+setInterval(tick, 1000);
+window.say = (text) => { el('say').textContent = text; };
+addEventListener('keydown', (e) => { if (e.key === 'Escape') window.pywebview?.api?.back(); });
+</script>
+</body>
+</html>

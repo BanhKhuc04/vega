@@ -253,24 +253,29 @@ trước khi chọn.
 
 ### 3.3 Trạng thái giọng: một bảng cho quả cầu, thanh trạng thái và màn Trò chuyện
 
-| Trạng thái (`vega:voice`) | Quả cầu (PR 213) | Thanh trạng thái | Âm |
-|---|---|---|---|
-| `off` (agent hoặc MQTT không chạy) | Xám, không sóng | "Giọng nói tắt" | — |
-| `muted` (Ctrl+Alt+M) | Xám, gạch chéo đỏ | "Mic tắt" | — |
-| `idle` | Xanh dương mờ, sóng êm | "Nghỉ · gọi Hey VEGAS" | — |
-| `listening` | Xanh lá, sóng theo giọng, "Đang nghe…" | "Đang nghe" | Bíp lên |
-| `thinking` | Tím, "Đang nghĩ…" | "Đang nghĩ" + chip AI dự kiến | — |
-| `speaking` | Tím sáng, "Đang trả lời" | "Đang trả lời · chạm để dừng" | — |
-| `ready` (nghe tiếp) | Xanh sáng, vòng ngoài chạy hết | "Sẵn sàng 0:06" đếm ngược | Bíp xuống khi hết |
+Theo ngữ pháp ở mục 5 của `docs/review/2026-12-24-ui-motion-review.md`: hai trạng thái bất kỳ khác nhau ở ít nhất hai trong ba thứ
+hình, chuyển động, độ sáng; màu chỉ là kênh thứ tư.
 
-Màu và chữ lấy từ `orb.LOOKS` của PR 213: một nguồn. Giao diện không tự suy trạng thái từ cảnh MQTT.
+| Trạng thái (`vega:voice`) | Hình | Chuyển động | Độ sáng | Màu | Chữ |
+|---|---|---|---|---|---|
+| `off` (agent chưa mở được micro) | vòng mảnh, không lõi | đứng yên | 25 % | xám | "Giọng nói tắt" |
+| `muted` (Ctrl+Alt+M) | vòng mảnh, gạch chéo | đứng yên | 35 % | xám + đỏ | "Mic tắt" |
+| `idle` | lõi nhỏ | thở chậm 6 s | 45 % | xanh dương | "Nghỉ" ở thanh trạng thái, quả cầu không chữ |
+| `ready` (nghe tiếp) | lõi đầy đủ, cung dày quanh vòng | cung rút hết theo giờ còn lại | 75 % | xanh dương | "Sẵn sàng · 0:06" |
+| `listening` | lõi đầy đủ, viền tròn, gợn ở viền | gợn theo âm lượng mic thật | 100 % | xanh ngọc | "Đang nghe" |
+| `thinking` | vòng có sao chổi | quay đều 1,2 s một vòng | 70 % | tím | "Đang nghĩ" |
+| `speaking` | gợn từ lõi lan ra | theo giọng đang đọc | 100 % | tím sáng | "Đang trả lời" (quả cầu thêm "chạm để dừng") |
+| `error` | vòng có khấc đỏ | đứng yên | 60 % | xám + đỏ | một câu: chuyện gì, làm gì |
+
+Bảng này nằm trong `packages/brand/tokens.json` (`voice`, cùng màu, cỡ chữ, nhịp): `tokens.mjs` sinh `tokens.css` cho trang và
+`pc-agent/tokens.py` cho quả cầu, một nguồn. Giao diện không tự suy trạng thái từ cảnh MQTT.
 
 ### 3.4 Phím tắt toàn cục (pc-agent giữ, đổi được trong Cài đặt › Trên PC này)
 
 | Phím | Làm gì | Ghi chú |
 |---|---|---|
 | `Ctrl+Alt+V` | Mở gọn → đầy đủ → ẩn | |
-| `Ctrl+Alt+Space` | Nói ngay (như vừa gọi "Hey VEGAS"); đang nói/nghe thì **Dừng** | Review §6.1 mục 3 |
+| `Ctrl+Alt+N` | Nói ngay (như vừa gọi "Hey VEGAS"); đang nói/nghe thì **Dừng** | Review §6.1 mục 3. Bản đầu chọn `Ctrl+Alt+Space`, nhưng trên PC này một app khác đã giữ phím đó (brief 0048) |
 | `Ctrl+Alt+M` | Bật/tắt mic | Đã có |
 | `Ctrl+Alt+F` | Bắt đầu / dừng Tập trung 25 phút | Gửi câu "tập trung 25 phút" / "dừng tập trung" |
 | `Ctrl+Alt+K` | Ô hỏi một dòng cạnh quả cầu | Đã có (chạm quả cầu) |
@@ -425,7 +430,7 @@ chế độ gọn, `Ctrl+Alt+V`; `offline.html`; nginx không đổi (Vite thêm
 | [ ] | `Ctrl+Alt+V` hai lần rồi `Esc` hai lần | Gọn (sát khay) → đầy đủ → gọn → ẩn; mở lại đúng cỡ và vị trí cũ | brief PC app |
 | [ ] | Gõ "mấy giờ rồi" ở ô lệnh, rồi nói "Hey VEGAS, phòng ngủ mấy độ" | Cả hai vào cùng một dòng chat, có nhãn "Không AI"; tải lại cửa sổ vẫn còn | |
 | [ ] | Nói "Hey VEGAS", im, chờ hết cửa sổ nghe tiếp | Thanh trạng thái: Đang nghe → Đang nghĩ → Đang trả lời → **Sẵn sàng** đếm ngược → Nghỉ, khớp quả cầu | review §6.1 |
-| [ ] | Bấm Dừng (hoặc `Ctrl+Alt+Space`) khi VEGAS đang đọc | Im ngay, về Nghỉ | |
+| [ ] | Bấm Dừng (hoặc `Ctrl+Alt+N`) khi VEGAS đang đọc | Im ngay, về Nghỉ | |
 | [ ] | "Khoá máy tính" | Hộp xác nhận trong app (mặc định Huỷ); khi cửa sổ ẩn là thông báo Windows hai nút | 0020 |
 | [ ] | Tắt Tailscale trên PC, mở app | `offline.html`: đồng hồ, "Pi 4 mất liên lạc…"; bật lại thì tự vào app trong 10 s | |
 | [ ] | Mở `desk.html` trên điện thoại | Bố cục một cột, nút giọng/camera PC ẩn, ô lệnh chạy | |
