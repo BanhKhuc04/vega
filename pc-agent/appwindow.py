@@ -260,6 +260,8 @@ class App:
                 rect, big = first_spot(mode, self.work(), self.u.GetDpiForSystem() / 96, self.orb), 0
             self.mode = mode
             desktop.frame(self.hwnd, desktop.light_theme("AppsUseLightTheme"))
+            if self.u.IsIconic(self.hwnd):  # restored first: else the window's own code gives it back the size it was minimized at
+                self.u.ShowWindow(self.hwnd, 4)
             p = Placement(length=ctypes.sizeof(Placement), show=4 if quiet else 3 if big else 1, normal=wintypes.RECT(*rect))
             self.u.SetWindowPlacement(self.hwnd, ctypes.byref(p))
             if quiet:  # raised over the app in front, which keeps the focus
@@ -293,7 +295,8 @@ class App:
             elif "level" in msg:
                 self.event("vega:level", msg["level"])
             elif msg.get("do") == "cycle":
-                self.to(after_hotkey(self.mode, self.visible(), self.u.GetForegroundWindow() == self.hwnd))
+                front = self.u.GetForegroundWindow() == self.hwnd and not self.u.IsIconic(self.hwnd)
+                self.to(after_hotkey(self.mode, self.visible(), front))
             elif msg.get("do") == "show":
                 self.to(self.mode if self.visible() else "compact")
             elif msg.get("do") == "quit":
