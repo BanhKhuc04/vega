@@ -109,8 +109,11 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
 
 - **Câu riêng tư được đọc to ngay trên Pi.** Từ brief 0030, câu thường được đọc bằng giọng đám mây của Microsoft: Azure khi có
   `AZURE_SPEECH_KEY`, nếu không thì edge-tts trong `vega-voice`. Câu có mục ghi nhớ riêng tư (dấu 🔒 hoặc trích nguyên văn mục đó) hay
-  chủ đề nhạy cảm (sức khoẻ, tiền, địa chỉ, tôn giáo, chuyện tình cảm; danh sách `sensitive` trong `brain/src/privacy.ts`) chỉ được đọc
-  bằng Piper, chạy offline (`brain/src/tts.ts`, `&local=1` tới `vega-voice`; test trong `brain/tests/tts.test.ts`). Câu AI viết lại một
+  chủ đề nhạy cảm (sức khoẻ, tiền, địa chỉ, tôn giáo, chuyện tình cảm; danh sách `sensitive` trong `brain/src/privacy.ts`), **câu trả lời
+  có dữ liệu của chủ** (hạn nộp, kế hoạch học, thời khoá biểu, chi tiêu, lời nhắc, lịch, báo cáo sáng, mail, trí nhớ; `keptHome` trong
+  `brain/src/tools.ts`) và **mọi câu VEGAS tự nói** (lời nhắc, sắp tới giờ học, báo cáo sáng, báo cửa) chỉ được đọc
+  bằng Piper, chạy offline (`brain/src/tts.ts`, `&local=1` tới `vega-voice`; test trong `brain/tests/tts.test.ts` và `private-speech.test.ts`); không có Piper thì trang im lặng, chữ vẫn hiện. Giọng của trình duyệt
+  chỉ dùng khi là giọng cài sẵn trên máy (`localService`), vì giọng "Google" hay "Online" gửi chữ lên cloud. Câu AI viết lại một
   mục riêng tư mà không có từ nhạy cảm thì không bắt được. `vega-voice` không có cổng trên máy chủ; chỉ nginx của `vega-ui` gọi được
   nó qua mạng Docker. Log truy cập của `/voice/tts` bị tắt (ở nginx lẫn `vega-voice`), vì URL chứa câu VEGAS nói. Chữ tối đa 500 ký tự, `lang` chỉ
   nhận `vi` hoặc `en`.
@@ -504,7 +507,8 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
   Máy của chủ ở đây là `stt_server.py` trong pc-agent (§8).
 - **Model giọng nói không hỏi mạng:** pc-agent đặt `HF_HUB_OFFLINE=1` trước khi nạp VieNeu-TTS và Whisper, nên lúc khởi động không
   có request nào tới huggingface.co (đã thử khi chặn mọi kết nối ra ngoài, `docs/stt-local.md`).
-- **Chưa phủ (làm tiếp):** đọc câu trả lời (Azure/edge-tts) vẫn lên cloud khi câu không bị đoán là riêng tư (đề xuất trong
+- **Chưa phủ (làm tiếp):** câu có dữ liệu của chủ và câu VEGAS tự nói chỉ do Piper đọc (§8). Các câu trả lời còn lại, như trạng thái
+  thiết bị, danh sách mua sắm và việc cần làm, câu AI trả lời không qua tool nào ở trên, vẫn có thể do Azure hay edge-tts đọc (đề xuất trong
   `docs/stt-local.md`). `tts.ts` nằm trong danh sách `fetch` kèm ghi chú.
 
 ## 10e. Trang quản trị (brief 0034)

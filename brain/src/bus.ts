@@ -59,7 +59,8 @@ export const BRAIN_SUBSCRIPTIONS = ['vega/+/+/meta', 'vega/+/+/state', 'vega/+/+
 /** pc-agent's answers to a close or a volume order come at least once, as the orders go (review of 0041, B3). */
 export const BRAIN_QOS1 = [SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME_RESULT];
 
-export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
+/** `announcing`: gets each announcement as the screens will, before they do. */
+export function mqttBus(client: MqttClient, now: () => number = Date.now, announcing: (text: string) => void = () => {}): Bus {
   const v = PAYLOAD_VERSION;
   return {
     scene(s) {
@@ -99,6 +100,7 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
     },
     announce(text) {
       const msg = systemEvent.parse({ v, type: 'announce', text: text.slice(0, 300), ts: new Date(now()).toISOString() });
+      announcing(text.slice(0, 300));
       client.publish(eventTopic('announce'), JSON.stringify(msg));
     },
     mood(s) {

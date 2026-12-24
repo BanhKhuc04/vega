@@ -7,12 +7,12 @@ class FakeUtter {
   voice: unknown = null;
   constructor(readonly text: string) {}
 }
-function fakeWindow(opts: { voices?: { lang: string; name: string }[]; stored?: string | null; storageThrows?: boolean } = {}) {
+function fakeWindow(opts: { voices?: { lang: string; name: string; localService?: boolean }[]; stored?: string | null; storageThrows?: boolean } = {}) {
   const spoken: FakeUtter[] = [];
   let cancels = 0;
   const store = new Map<string, string>(opts.stored != null ? [['vega.speak', opts.stored]] : []);
   const win = {
-    speechSynthesis: { speak: (u: FakeUtter) => spoken.push(u), cancel: () => cancels++, getVoices: () => opts.voices ?? [] },
+    speechSynthesis: { speak: (u: FakeUtter) => spoken.push(u), cancel: () => cancels++, getVoices: () => (opts.voices ?? []).map((v) => ({ localService: true, ...v })) },
     SpeechSynthesisUtterance: FakeUtter,
     localStorage: {
       getItem: (k: string) => {
@@ -60,7 +60,19 @@ describe('Voice', () => {
     expect(f.spoken).toEqual([]);
     expect(await v.speak('Bedroom 25.0°C')).toBe(true);
     expect(f.spoken[0]).toMatchObject({ lang: 'en-US', voice: { name: 'Zira' } });
-    expect(await new Voice(fakeWindow({ voices: [] }).win).speak('Xin chào')).toBe(true); // voices not loaded yet: try anyway
+    const loading = fakeWindow({ voices: [] });
+    expect(await new Voice(loading.win).speak('Xin chào')).toBe(true); // not loaded yet: silent, nothing to complain about
+    expect(loading.spoken).toEqual([]); // the browser's own pick could be a cloud voice
+  });
+
+  it('never a browser voice that sends the text to a cloud: it may be the owner\'s', async () => {
+    const cloud = { lang: 'vi-VN', name: 'Google Tiếng Việt', localService: false };
+    const f = fakeWindow({ voices: [cloud] });
+    expect(await new Voice(f.win).speak('Nhắc sếp: gọi cho An')).toBe(false);
+    expect(f.spoken).toEqual([]);
+    const both = fakeWindow({ voices: [cloud, { lang: 'vi-VN', name: 'An' }] });
+    await new Voice(both.win).speak('Nhắc sếp: gọi cho An');
+    expect(both.spoken[0]).toMatchObject({ voice: { name: 'An' } });
   });
 
   it('the speaker button turns reading off and is remembered', async () => {

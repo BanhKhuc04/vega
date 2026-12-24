@@ -134,10 +134,11 @@ off, VieNeu tried huggingface.co 22 times. `HF_HUB_OFFLINE=0` in `.env` lets a f
 | VieNeu-TTS "Hải Đăng" (`VOICE_LOCAL`) | PC, CPU | pc-agent answers once loaded (~7–9 s after start) |
 | Azure `vi-VN-HoaiMyNeural` (brain `tts.ts`, `AZURE_SPEECH_KEY`) | cloud | dashboard and pc-agent fallback, unless the text looks private |
 | edge-tts `vi-VN-HoaiMyNeural` (`voice/server.py`, `VOICE_ENGINE=edge`) | cloud | when the brain has no Azure, unless `&local=1` |
-| Piper `vi` (`voice/server.py`) | Pi | private text (`🔒`, `sensitive()`, PC answers, private memory), edge-tts down |
+| Piper `vi` (`voice/server.py`) | Pi | private text (`🔒`, `sensitive()`, PC answers, private memory, the owner's data and whatever VEGAS says on its own: `docs/security.md` §8), edge-tts down |
 
-So an everyday private answer ("phòng ngủ 27 độ", a calendar line) goes to Microsoft whenever VieNeu is not the one
-reading: during its load, after it fails, and always on the dashboard. **Smallest fix (proposal):** make private the
+So an everyday answer about the home ("phòng ngủ 27 độ") goes to Microsoft whenever VieNeu is not the one
+reading: during its load, after it fails, and always on the dashboard. The calendar, study and reminder
+texts no longer do. **For the rest (proposal):** make private the
 default, as for the chat models: the brain already knows each answer's kind (`DataKind` of the turn, `cloud-gate.ts`);
 publish it with the result and let `tts.ts` call Azure/edge only for `'public'` answers (web search, news), Piper for the
 rest. pc-agent then needs nothing: it keeps VieNeu first and the brain's `/voice/tts` second.
