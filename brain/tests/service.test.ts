@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { SYSTEM_COMMAND, SYSTEM_EAR, SYSTEM_SOUND, deviceTopic, eventTopic } from '@vega/contract';
+import { CORE_STATE, SYSTEM_COMMAND, SYSTEM_EAR, SYSTEM_SOUND, deviceTopic, eventTopic } from '@vega/contract';
 import { startBroker } from '../../tools/sim/src/broker';
 import type { Broker } from '../../tools/sim/src/broker';
 import { runSim } from '../../tools/sim/src/simlib';
@@ -12,6 +12,7 @@ import type { Sim } from '../../tools/sim/src/simlib';
 import { loadConfig } from '../src/config';
 import { startBrain } from '../src/service';
 import { fakeGithub } from './fakegithub';
+import { fakeOllama } from './fakeollama';
 import type { Brain } from '../src/service';
 
 const wait = async (cond: () => boolean, ms = 15_000) => { // finding 106: under the 20 s test timeout, so the wait reports first
@@ -58,6 +59,22 @@ describe('brain service over a real (in-process) broker with the simulator', () 
     await sim.stop();
     spy.end(true);
     await broker.close();
+  });
+
+  it('the voice agent starts listening (core/state): the PC model is loaded; a retained state from before a restart loads nothing', async () => {
+    const p = await fakeOllama();
+    await spy.publishAsync(CORE_STATE, JSON.stringify({ v: 1, state: 'listening', mic: 'on' }), { retain: true });
+    const b2 = startBrain(loadConfig({ MQTT_URL: `mqtt://127.0.0.1:${broker.port}`, BRAIN_DB: ':memory:', ...p.env }));
+    try {
+      await wait(() => b2.registry.switches().length === 2); // the retained messages are in
+      expect(p.hits.chat).toBe(0);
+      await spy.publishAsync(CORE_STATE, JSON.stringify({ v: 1, state: 'idle', mic: 'on' }));
+      await spy.publishAsync(CORE_STATE, JSON.stringify({ v: 1, state: 'listening', mic: 'on' }));
+      await wait(() => p.hits.chat === 1);
+    } finally {
+      await b2.stop();
+      await p.close();
+    }
   });
 
   it('"phòng mấy độ, bật đèn giúp": the sim temperature, the virtual relay on, no LLM call in the ledger', async () => {
