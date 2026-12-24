@@ -427,10 +427,9 @@ function frame(nowMs) {
 const GLYPHS = '!<>-_\\/[]{}—=+*^?#01ABCDEF';
 function scramble(el, text, dur = .7) {
   const n = { p: 0 };
-  el.setAttribute('aria-busy', 'true'); // a live region (#status) speaks the final text, not the glyph noise on the way
   return gsap.to(n, { p: 1, duration: dur, ease: 'none', overwrite: true,
     onUpdate() { const k = Math.floor(text.length * n.p); let out = text.slice(0, k); for (let i = k; i < text.length; i++) out += text[i] === ' ' ? ' ' : GLYPHS[(Math.random() * GLYPHS.length) | 0]; el.textContent = out; },
-    onComplete() { el.textContent = text; el.removeAttribute('aria-busy'); } });
+    onComplete() { el.textContent = text; } });
 }
 function countUp(el, to, dec = 0, sep = false, dur = 1.4) {
   // Live values (data-live) may change while the intro counts: always aim at the element's current data-count.
@@ -570,7 +569,7 @@ const INTRO = {
     // fromTo, not from: the intro can restart before it ends (a retained scene right after load), and `from` would take
     // the half-faded values as its end state and leave the readings invisible
     gsap.fromTo('.ro', { x: (i, el) => (el.classList.contains('r') ? 30 : -30), opacity: 0 }, { x: 0, opacity: 1, duration: .9, stagger: .1, ease: 'expo.out', delay: .3, overwrite: true });
-    gsap.fromTo('#spark i', { scaleY: 0 }, { scaleY: 1, transformOrigin: 'bottom', stagger: .02, duration: .5, ease: 'expo.out', delay: .6, overwrite: true });
+    if ($('#spark i')) gsap.fromTo('#spark i', { scaleY: 0 }, { scaleY: 1, transformOrigin: 'bottom', stagger: .02, duration: .5, ease: 'expo.out', delay: .6, overwrite: true });
     { const cap = $('.caption'); scramble(cap, cap.dataset.text || cap.textContent, 1); }
   },
   listen() {
@@ -646,6 +645,9 @@ function setMood(m) {
 function setLevel(l) { if (!LEVELS[l] || FIXED[mode]) return; level = l; applyColour(); }
 
 let statusOverride = null;
+// the scrambled line is aria-hidden; screen readers get the final text once, in a polite live region (never the glyph
+// noise: a live region rewritten every frame also swamps the browser's accessibility work)
+function setStatus(t) { scramble($('#status'), t, .5); $('#statusSr').textContent = t; }
 function setMode(m, force) {
   if (!MODES[m] || (m === mode && !force)) return;
   mode = m;
@@ -654,7 +656,7 @@ function setMode(m, force) {
   level = DEFAULT_LVL[m] || 'normal';
   applyColour();
   sfx.mode(m);
-  scramble($('#status'), statusOverride || cfg.status, .5);
+  setStatus(statusOverride || cfg.status);
   const look = lookOf(m);
   if (cssOrbLive) cssOrbLive.setSpeed(look.ring);
   scramble(sub, cfg.sub.toUpperCase(), .6);
@@ -732,7 +734,7 @@ export const api = {
   setIdleStatus: (t) => {
     if (MODES.idle.status === t) return;
     MODES.idle.status = t;
-    if (booted && mode === 'idle' && !statusOverride) scramble($('#status'), t, .5);
+    if (booted && mode === 'idle' && !statusOverride) setStatus(t);
   },
   setLog: (entries) => { LOG = entries && entries.length ? entries : DEFAULT_LOG; },
   // M7: the photo the brain just took ({ frame, objects, status }), or null for the painted demo desk
