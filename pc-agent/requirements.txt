@@ -13,15 +13,15 @@ keyboard>=0.13.5; sys_platform == "win32"
 # the "V" in the tray and its VEGAS window (desktop.py): WebView2, which Windows 11 ships
 pystray>=0.19; sys_platform == "win32"
 pillow>=10.1  # also on Linux: test_desktop draws the icon
-pywebview>=5; sys_platform == "win32"
+pywebview>=6.2.1; sys_platform == "win32"
 # reading the screen (pc_query "screen", query.py): Windows' own OCR, through its WinRT API (their versions carry the epoch 4!)
 winrt-runtime>=4; sys_platform == "win32"
-winrt-Windows.Media.Ocr>=4!0; sys_platform == "win32"
-winrt-Windows.Graphics.Imaging>=4!0; sys_platform == "win32"
-winrt-Windows.Storage.Streams>=4!0; sys_platform == "win32"
-winrt-Windows.Globalization>=4!0; sys_platform == "win32"
-winrt-Windows.Foundation>=4!0; sys_platform == "win32"
-winrt-Windows.Foundation.Collections>=4!0; sys_platform == "win32"
+winrt-Windows.Media.Ocr>=4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Graphics.Imaging>=4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Storage.Streams>=4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Globalization>=4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Foundation>=4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Foundation.Collections>=4!10.0.28000.3231; sys_platform == "win32"
 # optional, for VOICE_LOCAL (a VieNeu-TTS voice read on this PC instead of Piper on the Pi):  pip install vieneu
 # speech to text on this PC (docs/stt-local.md; install-windows.ps1 installs them and the models): without them VEGAS cannot hear
 #   pip install faster-whisper nvidia-cublas-cu12 "nvidia-cudnn-cu12==9.*" sherpa-onnx

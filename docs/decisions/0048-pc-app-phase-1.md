@@ -32,10 +32,10 @@ cloud, theo nhật ký của bộ não.
 
 ## 3. Câu hỏi của kế hoạch §9 đã lấy theo mặc định
 
-Chủ chưa trả lời, nên dùng đề xuất của kế hoạch; đổi được:
+Dùng đề xuất của kế hoạch; đổi được:
 
 - **Q2** vỏ app: pywebview. Trang không biết vỏ là gì ngoài `window.vegaDesk`; đổi vỏ là viết lại `appwindow.py`.
-- **Q7** lúc đăng nhập Windows: chỉ quả cầu; app mở bằng `Ctrl+Alt+V` hoặc menu "Mở VEGAS". Đổi: gọi `app.open("show")` trong `desktop.start`.
+- **Q7** lúc đăng nhập Windows: chỉ quả cầu; app mở bằng `Ctrl+Alt+V` hoặc menu "Mở VEGAS" (chủ đồng ý 24/12, lộ trình ở PR 273). Đổi: gọi `app.open("show")` trong `desktop.start`.
 
 ## 4. Để lại cho giai đoạn sau
 

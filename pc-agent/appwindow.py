@@ -317,7 +317,6 @@ def give_up(args):
     os._exit(1)
 
 
-threading.excepthook = give_up
-
 if __name__ == "__main__":
+    threading.excepthook = give_up
     App(sys.argv[1], **json.loads(sys.argv[2])).run()

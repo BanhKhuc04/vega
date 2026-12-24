@@ -41,7 +41,7 @@ LIGHT = {
 VOICE = {
     "off": dict(shape="thin", motion="still", light=0.25, col=DARK["grey"], caption="Giọng nói tắt"),
     "muted": dict(shape="struck", motion="still", light=0.35, col=DARK["grey"], caption="Mic tắt"),
-    "idle": dict(shape="small", motion="breathe", light=0.45, col=DARK["accent"], caption="", pal=((79, 184, 255), (10, 42, 102))),
+    "idle": dict(shape="small", motion="breathe", light=0.7, col=DARK["accent"], caption="", pal=((79, 184, 255), (10, 42, 102))),
     "ready": dict(shape="arc", motion="drain", light=0.75, col=DARK["accent"], caption="Sẵn sàng · {left}", pal=((79, 184, 255), (10, 42, 102))),
     "listening": dict(shape="rim ripples", motion="mic", light=1, col=DARK["teal"], caption="Đang nghe", pal=((79, 240, 210), (5, 58, 51))),
     "thinking": dict(shape="comet", motion="spin", light=0.7, col=DARK["violet"], caption="Đang nghĩ", pal=((180, 137, 255), (42, 14, 92))),

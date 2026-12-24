@@ -522,12 +522,16 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
   vision, voice), `docker-compose` (`infra/pi`) và `github-actions`; bản minor và patch gộp một PR mỗi loại, bản major từng PR. Chủ
   merge sau khi CI xanh.
 - `npm audit`: 0 lỗ sau `npm audit fix` (`cross-spawn`, `minimatch`, cả hai là phụ thuộc phát triển).
+- **Ghim:** action theo SHA đầy đủ (`@<sha> # vX.Y.Z`), image theo tag chính xác và digest (`node:26.15.1-alpine@sha256:…`, cả
+  `eclipse-mosquitto` trong compose). Dependabot đổi SHA, tag, digest cùng lúc. Cố ý giữ lại (mục `ignore` trong `dependabot.yml`):
+  TypeScript 7 (typescript-eslint chưa hỗ trợ), Node major (chỉ LTS, chọn tay), Python minor của image (wheel ghim phải có trước).
+- Bộ não chạy Node 26 (LTS từ 2026-10-28). CI chạy test trên Node 26 và job `images` (máy arm64) khởi động image bộ não như trên Pi:
+  SQLite tạo bảng, `/voice/stt` trả lời.
 
 ## 11. Việc còn lại
 
 - TLS cho MQTT ngoài Tailscale.
 - User MQTT và ACL riêng cho từng thiết bị (M2), để một ESP không tự khai `risk: low` thay cho thiết bị khác.
 - Báo cả khi mất điện hay mất internet cả nhà: cần một máy ngoài nhà (brief 0014, rủi ro 1).
-- Ghim action theo SHA đầy đủ và image theo `@sha256:` (L5): làm sau khi phần image build trong CI vào main.
 - `pc-agent/requirements.txt` còn `>=`, chưa khoá hash (`pip-compile --generate-hashes`); `pip install` trong Dockerfile của
   `vision`, `voice` đã ghim phiên bản nhưng Dependabot không theo dõi được dòng đó.

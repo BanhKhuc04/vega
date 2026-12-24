@@ -260,7 +260,7 @@ hình, chuyển động, độ sáng; màu chỉ là kênh thứ tư.
 |---|---|---|---|---|---|
 | `off` (agent chưa mở được micro) | vòng mảnh, không lõi | đứng yên | 25 % | xám | "Giọng nói tắt" |
 | `muted` (Ctrl+Alt+M) | vòng mảnh, gạch chéo | đứng yên | 35 % | xám + đỏ | "Mic tắt" |
-| `idle` | lõi nhỏ | thở chậm 6 s | 45 % | xanh dương | "Nghỉ" ở thanh trạng thái, quả cầu không chữ |
+| `idle` | lõi nhỏ | thở chậm 6 s | 70 % (review đề 45 %, chủ thấy như vòng xám chết, PR 264) | xanh dương | "Nghỉ" ở thanh trạng thái, quả cầu không chữ |
 | `ready` (nghe tiếp) | lõi đầy đủ, cung dày quanh vòng | cung rút hết theo giờ còn lại | 75 % | xanh dương | "Sẵn sàng · 0:06" |
 | `listening` | lõi đầy đủ, viền tròn, gợn ở viền | gợn theo âm lượng mic thật | 100 % | xanh ngọc | "Đang nghe" |
 | `thinking` | vòng có sao chổi | quay đều 1,2 s một vòng | 70 % | tím | "Đang nghĩ" |

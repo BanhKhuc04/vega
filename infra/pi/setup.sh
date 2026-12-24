@@ -704,7 +704,8 @@ pull_images() {
     fi
     while ! out="$(docker pull -q "$ref" 2>&1)"; do
       # not pushed (yet): CI is building it, or never will (a branch); anything else (no network, denied) is not waited for
-      if [[ "$out" == *"manifest unknown"* ]] && [ "$onmain" = 1 ] && [ "$SECONDS" -lt "$deadline" ]; then
+      # docker with the containerd image store says "<ref>: not found", the older one "manifest unknown"
+      if [[ "$out" == *"manifest unknown"* || "$out" == *"$ref: not found"* ]] && [ "$onmain" = 1 ] && [ "$SECONDS" -lt "$deadline" ]; then
         echo "   $svc: CI has not published ${sha:0:12} yet, trying again in 30 s"
         sleep 30
         continue
