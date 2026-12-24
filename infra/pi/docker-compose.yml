@@ -3,10 +3,15 @@
 name: vega
 # container logs go to the journal (docker logs still works), and from there to the Pi 3 log book when LOG_HOST is set
 # (setup.sh, brief 0017 O9). Not the syslog driver: a Pi 3 that is down would stop these containers from starting.
+# non-blocking: the journal is on the SD card, which can stall for a minute (docs/pi-setup.md, "Thẻ SD chậm"). In the
+# default blocking mode a stalled journald fills the container's stdout pipe, and node writes to a pipe synchronously: the
+# brain's whole event loop would wait on its own log line. Lines that overflow the 4 MB buffer are dropped instead.
 x-logging: &journald
   driver: journald
   options:
     tag: "{{.Name}}"
+    mode: non-blocking
+    max-buffer-size: 4m
 services:
   mosquitto:
     image: eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
@@ -71,6 +76,9 @@ services:
       dockerfile: brain/Dockerfile
     image: vega-brain:local
     restart: unless-stopped
+    # a stop (every deploy recreates the brain) lets it hand its last brain.db writes to a stalled SD card: Docker's 10 s
+    # default would kill it with them unwritten
+    stop_grace_period: 2m
     environment:
       MQTT_URL: mqtt://mosquitto:1883
       MQTT_USER: brain
@@ -115,10 +123,13 @@ services:
     depends_on:
       mosquitto:
         condition: service_healthy
-    mem_limit: 160m
+    # 107 MB RSS on the Pi (2026-12-24), plus brain/src/disk.ts's worker and its in-memory copy of brain.db: real once the
+    # memory cgroup is on (setup.sh step_memory_cgroup refuses below 256m)
+    mem_limit: 256m
     logging: *journald
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8091/voice/stt').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      # /health is 503 when MQTT is lost or the main loop stalls (stability review P1 #12): health.sh restarts it after 3 min
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8091/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 60s
       timeout: 5s
       retries: 3
@@ -130,7 +141,8 @@ services:
       dockerfile: voice/Dockerfile
     image: vega-voice:local
     restart: unless-stopped
-    mem_limit: 512m
+    # its RSS was 553 MB (stability review P2 #14): above 512m it would be OOM-killed once setup.sh turns the memory cgroup on
+    mem_limit: 768m
     logging: *journald
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:5002/health',timeout=4)"]

@@ -30,3 +30,7 @@
 {"text":"đổi 50k sang đô","expect":[]}
 {"text":"mình cần học bài 25 phút","expect":[{"tool":"run_scene","args":{"name":"focus","minutes":25}}]}
 {"text":"học tiếng Anh thế nào cho nhanh","expect":[]}
+{"text":"mua sách hết hai trăm nghìn","expect":[{"tool":"study","args":{"do":"spend_add","amount":200000,"note":"mua sách","category":"học tập"}}]}
+{"text":"tiền trọ hai triệu rưỡi","expect":[{"tool":"study","args":{"do":"spend_add","amount":2500000,"note":"tiền trọ","category":"nhà ở"}}]}
+{"text":"ngày mười lăm tháng một nộp đồ án","expect":[{"tool":"study","args":{"do":"deadline_add","title":"đồ án","day":"2027-01-15"}}]}
+{"text":"ba tôi gọi chưa","expect":[]}
