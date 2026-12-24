@@ -57,6 +57,8 @@ const READ_BACK: ReadonlySet<ToolName> = new Set(['memory_list', 'recall', 'forg
 import { parseSeen, parseTeachCheck, teachCheckMessages, visionMessages } from './vision';
 import type { TeachCheck } from './vision';
 import { homeState } from './home';
+import { SHOTS, exampleKey, homeBlock, learnable } from './examples';
+import { WITHIN_MS, isCorrection } from './lessons';
 import type { Camera, FrameCache } from './vision';
 
 export interface ExternalData {
@@ -334,6 +336,8 @@ export class Agent {
   private readonly pcWaits = new Map<string, (r: PcOpenResult) => void>();
   /** Private answers just given (brief 0040), as the page asks to read them aloud: read by Piper on the Pi, never a cloud voice. */
   private privateSaid: { text: string; until: number }[] = [];
+  /** The owner's last command (brief 0045 B1): a correction right after it teaches an example. */
+  private lastOwn: { text: string; ts: number; path: string; hidden: boolean } | null = null;
   /** pc_query questions waiting for pc-agent's answer (brief 0040), by id. */
   private readonly queryWaits = new Map<string, (r: PcQueryResult) => void>();
   /** pc_close and pc_volume orders waiting for pc-agent's answer (v24), by id. */
@@ -477,6 +481,21 @@ export class Agent {
     return this.pc.up();
   }
 
+  /** Brief 0045: whether the PC's AI answers now (the nightly learning runs only on it). */
+  pcModelReady(): Promise<boolean> {
+    return this.localReady();
+  }
+
+  /** Brief 0045 C4: a hint's action waits for the owner's "yes" like any card (the screen's Confirm); null withdraws it. */
+  offer(calls: ToolCall[] | null): void {
+    if (calls) this.pending.set(false, { calls, expires: this.now() + this.deps.config.confirmTtlS * 1000 });
+    else this.pending.delete(false);
+  }
+  /** Whether a card on the screen waits for the owner: a hint never covers it. */
+  waiting(): boolean {
+    return (this.pending.get(false)?.expires ?? 0) > this.now();
+  }
+
   /** For the admin page: what pc-agent last said about itself, or null. */
   pcStatus(): { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null {
     return this.pcInfo;
@@ -586,8 +605,10 @@ export class Agent {
     const routine = run.trusted && !mem ? routineCommand(cmd.text, this.deps.pc?.routines ?? DEFAULT_PC.routines) : null;
     const mine = run.trusted ? (mem ?? this.lists.parse(cmd.text) ?? (routine && ({ name: 'routine', args: { name: routine.name, steps: routineCalls(routine) } } as const)) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
     const own = mine ?? (run.trusted || run.guest ? parseConvert(cmd.text) : null);
+    // brief 0045 B2: a sentence the owner once corrected does what the correction did, still no AI (and still Confirm when needed)
+    const learned = run.trusted && !own ? this.learned(cmd.text) : null;
     // "đóng Chrome" (v24) before the device router, which would read "tắt Zalo" as a switch
-    let local = !run.trusted && !run.guest ? null : own ? [own] : (run.trusted ? routeClose(cmd.text, this.deps.registry, !config.tasks.router && !config.localAi) : null) ?? routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    let local = !run.trusted && !run.guest ? null : own ? [own] : learned ?? (run.trusted ? routeClose(cmd.text, this.deps.registry, !config.tasks.router && !config.localAi) : null) ?? routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     if (!local && run.trusted && this.deps.assistant) {
       // "nhắc tôi 3 giờ chiều gọi mẹ": common forms need no AI; the rest goes to the LLM's add_reminder tool
       // "hẹn giờ 10 phút", "báo thức 6 giờ sáng mỗi ngày": a timer or an alarm is a reminder too
@@ -741,6 +762,10 @@ export class Agent {
     let publicTask = !cmd.external?.length && !this.deps.memory?.touchesPrivate(cmd.text) && isPublicQuestion(cmd.text, registry);
     // memory and conversation only for the owner's own commands; normal items only, at most 5 (T6); names hidden by withAliases
     const memo = run.trusted && !publicTask ? (this.deps.memory?.relevant(cmd.text) ?? []) : [];
+    // brief 0045 A4, B3: what VEGAS learned by itself and the owner's corrections, for the PC's AI only (dropped on a cloud turn)
+    const auto = run.trusted && !publicTask ? (this.deps.memory?.relevant(cmd.text, true) ?? []) : [];
+    const home = run.trusted && !publicTask ? homeBlock(auto, store.examples(SHOTS)) : null;
+    const homeOnly: ChatMessage | null = home ? { role: 'system', content: home } : null;
     const history = run.trusted && !publicTask ? this.convo.turns.flatMap((t): ChatMessage[] => [{ role: 'user', content: t.user }, { role: 'assistant', content: t.answer }]) : [];
     // M26: the simulated mood and the owner's tone in this command (read here, never stored)
     const moodLine = this.deps.mood?.prompt(cmd.text) ?? null;
@@ -748,6 +773,7 @@ export class Agent {
       { role: 'system', content: SYSTEM_PROMPT },
       ...(moodLine ? [{ role: 'system' as const, content: moodLine }] : []),
       ...(memo.length ? [{ role: 'system' as const, content: `<memory>\n${memo.map((r) => `- ${r.text.replace(/<\/?memory/gi, '‹memory')}`).join('\n')}\n</memory>` }] : []),
+      ...(homeOnly ? [homeOnly] : []),
       ...history,
       ...(cmd.external ?? []).map((x): ChatMessage => ({ role: 'user', content: wrapExternal(x) })),
       { role: 'user', content: cmd.text },
@@ -804,12 +830,13 @@ export class Agent {
       this.think(run, chips);
       let res: ChatResponse;
       // the ledger (T10): which items left the Pi with this command and to whom (router and chat can differ), never their text
-      if (memo.length && !memoSentTo.has(provider.name)) {
+      const sentIds = [...memo, ...(local ? auto : [])].map((r) => r.id);
+      if (sentIds.length && !memoSentTo.has(provider.name)) {
         memoSentTo.add(provider.name);
-        store.logMemorySent(this.now(), cmd.id, provider.name, memo.map((r) => r.id));
+        store.logMemorySent(this.now(), cmd.id, provider.name, sentIds);
       }
       try {
-        res = await this.chat(provider, { messages, tools: tools(publicTask && !local) }, { timeoutMs: local ? config.localAiTimeoutMs : config.llmTimeoutMs }, kind);
+        res = await this.chat(provider, { messages: local || !homeOnly ? messages : messages.filter((m) => m !== homeOnly), tools: tools(publicTask && !local) }, { timeoutMs: local ? config.localAiTimeoutMs : config.llmTimeoutMs }, kind);
       } catch (e) {
         if (e instanceof CloudRefused) return (this.log(`[security] ${e.message}`), this.privateOff(run, doneTexts, calls, llmCalls));
         const offline = e instanceof LlmUnavailable && e.kind === 'offline';
@@ -1611,6 +1638,32 @@ export class Agent {
     c.turns = [...c.turns, { user: clip(cmd.text, 500), answer: clip(out.answer, 500) }].slice(-CONVO_TURNS);
   }
 
+  /** Brief 0045 B1: the owner's command right after another, correcting it, and it worked: kept as an example. */
+  private learnFrom(text: string, out: Outcome, hidden: boolean): void {
+    const prev = this.lastOwn;
+    const now = this.now();
+    this.lastOwn = { text, ts: now, path: out.path, hidden };
+    // a "no" to a Confirm card cancelled it (PR 219): the owner declined, VEGAS was not wrong
+    if (!prev || hidden || prev.hidden || now - prev.ts > WITHIN_MS || prev.path === 'cancelled' || out.path === 'cancelled' || !isCorrection(text) || isCorrection(prev.text)) return;
+    const calls = learnable(prev.text, out.calls);
+    if (!calls) return;
+    this.deps.store.addExample({ ts: now, said: prev.text, key: exampleKey(prev.text), fix: text, calls });
+    this.log(`[brain] learned a phrasing from a correction (${calls.map((c) => c.name).join(', ')})`);
+  }
+
+  /** Brief 0045 B2: the calls a corrected sentence taught, while every device in them still exists. */
+  private learned(text: string): ToolCall[] | null {
+    const e = this.deps.store.example(exampleKey(text));
+    if (!e) return null;
+    const calls: ToolCall[] = [];
+    for (const c of e.calls) {
+      const r = parseToolCall(c.name, JSON.stringify(c.args), this.deps.registry, [], this.deps.scenes?.map((x) => x.name));
+      if (!r.ok) return null;
+      calls.push(r.call);
+    }
+    return calls;
+  }
+
   private answer(cmd: Command, out: Outcome, run: Run): void {
     // during Focus an answer goes to the chat and the Focus screen comes back
     // brief 0040: the open apps, a window title or what is on the screen are never kept: not in SQLite (the admin page, backups), docker's
@@ -1627,6 +1680,7 @@ export class Agent {
     const text = hide ? HIDDEN : cmd.text;
     const answer = hide || pcSecret ? HIDDEN : out.answer;
     this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin: run.guest ? 'guest' : cmd.origin, path: out.path, answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls, ms: this.now() - run.startedAt });
+    if (run.trusted && !run.remote) this.learnFrom(cmd.text, out, hide);
     // stdout reaches docker's log and the Pi 3's log book, which "quên" cannot clean: a memory command's words stay out of it
     // (SQLite keeps the "nhớ là …" row: deleteMemory removes it with the item)
     const quiet = (s: string) => (!hide && out.calls.some((x) => MEMORY_TOOLS.has(x.name)) ? `<${s.length} chars>` : s);

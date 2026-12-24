@@ -11,6 +11,12 @@ export const SETTING: Record<string, { label: string; hint: string; unit?: strin
   PC_FOCUS: { label: 'Tập trung luôn bật', hint: 'VEGAS xem cửa sổ trên PC mỗi phút (chỉ phân loại trong RAM, không lưu, không lên AI) và nhắc nhẹ khi một trang gây xao nhãng chiếm quá lâu. Tắt: chỉ khi bạn nói "bật chế độ tập trung".' },
   PC_JOURNAL: { label: 'Nhật ký máy tính', hint: 'Mỗi phút ghi tên app đang ở trước trên PC và số phút (không ghi tiêu đề cửa sổ), giữ 7 ngày. "Hôm nay tôi làm gì" trả lời ngay trên Pi; không lên AI, không qua Telegram. Nút xoá ở mục Hệ thống.' },
   MEMORY_SUGGEST: { label: 'Gợi ý ghi nhớ', hint: 'AI có thể hỏi "nhớ điều này nhé?" khi bạn nói một sở thích; luôn chờ bạn đồng ý.' },
+  MEMORY_AUTO: { label: 'Tự học điều đáng nhớ', hint: 'Mỗi ngày một lần, AI trên PC (không bao giờ cloud) đọc các lệnh gần đây và ghi điều đáng nhớ: sở thích, thói quen, người, ngày quan trọng. Mục "tự học" chỉ tới AI trên PC tới khi bạn bấm Giữ ở mục Trí nhớ.' },
+  HINTS: { label: 'Gợi ý đúng lúc', hint: 'CO₂ cao thì gợi ý mở cửa sổ, khuya mà PC còn bật thì hỏi chạy "đi ngủ", dùng PC lâu thì gợi ý nghỉ. Tối đa 1 gợi ý mỗi 30 phút, 4 mỗi ngày; hành động luôn chờ Confirm. Tắt rồi bật lại: các loại đã "không nhắc nữa" quay lại.' },
+  HINT_QUIET_FROM: { label: 'Giờ yên lặng từ', hint: 'Không gợi ý gì từ giờ này…' },
+  HINT_QUIET_TO: { label: 'Giờ yên lặng tới', hint: '…tới giờ này.' },
+  HINT_CO2_PPM: { label: 'Ngưỡng CO₂ để gợi ý', hint: 'CO₂ cao nhất trong nhà từ mức này thì gợi ý mở cửa sổ (2 giờ một lần).', unit: 'ppm' },
+  HINT_BREAK_MIN: { label: 'Gợi ý nghỉ sau', hint: 'PC bật liền bấy lâu thì gợi ý nghỉ mắt.', unit: 'phút' },
   VEGA_LANG: { label: 'Ngôn ngữ VEGAS tự nói', hint: 'Bản tin, lời nhắc. Câu trả lời vẫn theo ngôn ngữ bạn hỏi.' },
   TTS_VOICE_VI: { label: 'Giọng đọc tiếng Việt', hint: 'Tên giọng Azure, ví dụ vi-VN-HoaiMyNeural hay vi-VN-NamMinhNeural.' },
   TTS_VOICE_EN: { label: 'Giọng đọc tiếng Anh', hint: 'Tên giọng Azure, ví dụ en-US-AvaMultilingualNeural.' },
@@ -22,7 +28,8 @@ export const SETTING_GROUPS: [string, string[]][] = [
   ['Lệnh và xác nhận', ['RATE_LIMIT_PER_MIN', 'CONFIRM_TTL_S']],
   ['Hằng ngày', ['BRIEFING_AT', 'DOOR_ALARM']],
   ['Máy tính', ['DISK_ALERT_PCT', 'PC_FOCUS', 'PC_JOURNAL']],
-  ['Tính cách', ['MOOD', 'MEMORY_SUGGEST']],
+  ['Tính cách', ['MOOD', 'MEMORY_SUGGEST', 'MEMORY_AUTO']],
+  ['Gợi ý', ['HINTS', 'HINT_QUIET_FROM', 'HINT_QUIET_TO', 'HINT_CO2_PPM', 'HINT_BREAK_MIN']],
   ['Giọng và ngôn ngữ', ['VEGA_LANG', 'TTS_VOICE_VI', 'TTS_VOICE_EN']],
 ];
 

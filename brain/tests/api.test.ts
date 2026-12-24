@@ -273,6 +273,28 @@ describe('Console API', () => {
     expect(await (await call('/api/habits')).json()).toEqual([]);
   });
 
+  it('/api/memory/keep and /api/examples (brief 0045): keep a learned item, list, export and forget corrections', async () => {
+    const { call, api, store } = await start();
+    const memory = new Memory(store);
+    api.memory = memory;
+    const own = memory.remember('tôi dậy lúc 6 giờ', 'vi').id!;
+    const learned = memory.remember('tôi thích trà đá', 'vi', { auto: true }).id!;
+    const keep = (id: unknown) => call('/api/memory/keep', { method: 'POST', body: JSON.stringify({ id }) });
+    expect(((await (await call('/api/memory')).json()) as { auto: boolean }[]).map((m) => m.auto)).toEqual([false, true]);
+    expect((await keep('x')).status).toBe(400);
+    expect((await keep(own)).status).toBe(404); // the owner's own item is not a learned one
+    expect((await keep(learned)).status).toBe(200);
+    expect(memory.all().find((m) => m.id === learned)!.auto).toBe(false);
+    store.addExample({ ts: 1, said: 'làm cái kia đi', key: 'lam cai kia di', fix: 'không, đèn phòng khách', calls: [{ name: 'set_device', args: { device: 'livingroom/light', on: true } }] });
+    const ex = (await (await call('/api/examples')).json()) as { rows: { id: number; said: string }[]; jsonl: string };
+    expect(ex.rows).toMatchObject([{ said: 'làm cái kia đi' }]);
+    expect(JSON.parse(ex.jsonl)).toMatchObject({ messages: [{ role: 'system' }, { role: 'user', content: 'làm cái kia đi' }, { role: 'assistant' }] });
+    const forget = (id: unknown) => call('/api/examples/forget', { method: 'POST', body: JSON.stringify({ id }) });
+    expect((await forget(999)).status).toBe(404);
+    expect((await forget(ex.rows[0]!.id)).status).toBe(200);
+    expect(store.examples()).toEqual([]);
+  });
+
   it('PUT /api/memory (brief 0035 T5): new wording with the same checks as remembering; the audit hides private text', async () => {
     const { call, api, store } = await start();
     const put = (body: object) => call('/api/memory', { method: 'PUT', body: JSON.stringify(body) });
