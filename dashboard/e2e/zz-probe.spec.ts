@@ -1,11 +1,10 @@
 import { test } from '@playwright/test';
 // CI PROBE ONLY (throwaway branch): the smoke @1440 walk, logging what each scene gets, for three loop variants.
-const SCENES = ['idle', 'listen', 'think', 'research', 'locate', 'vision', 'briefing', 'focus'];
+const SCENES = ['idle', 'listen', 'think', 'research', 'locate', 'vision', 'briefing', 'focus', 'alert'];
 test.use({ reducedMotion: 'reduce' });
-const V = ['none', 'oldcss', 'en', 'subascii', 'statusascii', 'oldcss,en,subascii,statusascii'];
-for (const [i, variant] of [...V, ...V].entries()) {
+for (const [i, variant] of ['a', 'b', 'c', 'd', 'e'].entries()) {
   test(`walk 1440 lite dbg=${variant} #${i}`, async ({ page }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(400_000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/?quality=lite&dbg=${variant}`);
     await page.waitForTimeout(3000);
@@ -20,7 +19,7 @@ for (const [i, variant] of [...V, ...V].entries()) {
         const t0 = performance.now();
         const poll = () => {
           if (frames >= 2 && performance.now() - t0 >= 300) { live = false; done(`${Math.round(performance.now() - t0)}ms/${frames}f/hud${((window as any).__hudFrames || 0) - h0}`); }
-          else if (performance.now() - t0 > 8000) { live = false; done(`STALL ${frames}f/hud${((window as any).__hudFrames || 0) - h0}`); }
+          else if (performance.now() - t0 > 40000) { live = false; done(`STALL ${frames}f/hud${((window as any).__hudFrames || 0) - h0}`); }
           else setTimeout(poll, 50);
         };
         poll();
