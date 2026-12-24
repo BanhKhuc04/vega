@@ -72,6 +72,20 @@ def draw_say(text, scale=1.0):
     return img.resize((max(1, w // k), max(1, h // k)), Image.LANCZOS)
 
 
+def label_bgra(width):
+    """The box's label: the logo's VEGΛS in the accent blue on the box's fill, as BGRA rows for a DIB."""
+    import numpy as np
+
+    import orb
+
+    a = np.asarray(orb.lettering(width), np.float32)[..., None] / 255
+    rgb = np.array(FILL, np.float32) * (1 - a) + np.array(ACCENT, np.float32) * a
+    out = np.zeros(a.shape[:2] + (4,), np.uint8)
+    out[..., :3] = rgb[..., ::-1].round()
+    out[..., 3] = 255
+    return np.ascontiguousarray(out)
+
+
 def colorref(rgb):
     return rgb[0] | rgb[1] << 8 | rgb[2] << 16
 
@@ -89,6 +103,7 @@ class AskBox:
         import glow
 
         self.u, self.W, self.g, self.scale, self.orb_hwnd = u, W, glow.gdi32, scale, orb_hwnd
+        self.BMI = glow.BITMAPINFOHEADER
         _api(u, glow.gdi32, W)
         self.brush = self.g.CreateSolidBrush(colorref(FILL))
         self.proc_ref = glow.WNDPROC(self.proc)  # kept: Windows calls it
@@ -104,7 +119,7 @@ class AskBox:
             v = ctypes.c_int(value)
             dwm.DwmSetWindowAttribute(W.HWND(self.hwnd), attr, ctypes.byref(v), 4)
         self.font = self.g.CreateFontW(-round(15 * scale), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI")
-        self.label = self.g.CreateFontW(-round(11 * scale), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI")
+        self.label = label_bgra(round(46 * scale))
         self.text_x = round(76 * scale)  # after the VEGAS label
         eh = round(22 * scale)
         self.edit = u.CreateWindowExW(0, "EDIT", "", 0x40000000 | 0x10000000 | 0x80, self.text_x, (h - eh) // 2, w - self.text_x - round(14 * scale), eh, self.hwnd, 1, None, None)
@@ -169,12 +184,10 @@ class AskBox:
         elif msg == 0xF:  # WM_PAINT: the VEGAS label before the line
             ps = PAINTSTRUCT()
             hdc = u.BeginPaint(hwnd, ctypes.byref(ps))
-            g.SelectObject(hdc, self.label)
-            g.SetTextColor(hdc, colorref(ACCENT))
-            g.SetBkMode(hdc, 1)  # TRANSPARENT
-            g.SetTextCharacterExtra(hdc, round(2.5 * self.scale))  # spaced like the dashboard's VEGAS
-            rc = self.W.RECT(round(14 * self.scale), 0, self.text_x, self.size[1])
-            u.DrawTextW(hdc, "VEGAS", -1, ctypes.byref(rc), 0x20 | 0x4)  # DT_SINGLELINE | DT_VCENTER
+            px = self.label
+            lh, lw = px.shape[:2]
+            bmi = self.BMI(ctypes.sizeof(self.BMI), lw, -lh, 1, 32, 0)  # top-down rows
+            g.SetDIBitsToDevice(hdc, round(16 * self.scale), (self.size[1] - lh) // 2, lw, lh, 0, 0, 0, lh, px.ctypes.data, ctypes.byref(bmi), 0)
             u.EndPaint(hwnd, ctypes.byref(ps))
             return 0
         return u.DefWindowProcW(hwnd, msg, wp, lp)
@@ -236,12 +249,10 @@ def _api(u, g, W):
     u.BeginPaint.argtypes = [W.HWND, ctypes.POINTER(PAINTSTRUCT)]
     u.BeginPaint.restype = W.HDC
     u.EndPaint.argtypes = [W.HWND, ctypes.POINTER(PAINTSTRUCT)]
-    u.DrawTextW.argtypes = [W.HDC, W.LPCWSTR, ctypes.c_int, ctypes.POINTER(W.RECT), W.UINT]
     g.CreateSolidBrush.argtypes = [W.COLORREF]
     g.CreateSolidBrush.restype = W.HBRUSH
     g.CreateFontW.argtypes = [ctypes.c_int] * 5 + [W.DWORD] * 8 + [W.LPCWSTR]
     g.CreateFontW.restype = W.HFONT
     g.SetTextColor.argtypes = [W.HDC, W.COLORREF]
     g.SetBkColor.argtypes = [W.HDC, W.COLORREF]
-    g.SetBkMode.argtypes = [W.HDC, ctypes.c_int]
-    g.SetTextCharacterExtra.argtypes = [W.HDC, ctypes.c_int]
+    g.SetDIBitsToDevice.argtypes = [W.HDC, ctypes.c_int, ctypes.c_int, W.DWORD, W.DWORD, ctypes.c_int, ctypes.c_int, W.UINT, W.UINT, ctypes.c_void_p, ctypes.c_void_p, W.UINT]

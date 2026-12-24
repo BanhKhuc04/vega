@@ -85,28 +85,37 @@ def snoise(v):
     return 42.0 * ((m * m) * (grads * xs).sum(-1)).sum(-1)
 
 
+def lettering(width):
+    """VEGΛS as drawn in the logo, a PIL L mask `width` px wide (drawn 8x, then scaled), a little bolder than the logo's
+    1.7 strokes so it reads small."""
+    from PIL import Image, ImageDraw
+
+    k, pad = 8, 2.5  # pad: room for the strokes' half width, in the logo's units
+    u = width * k / (126 + 2 * pad)  # the word is 126 units wide, 18 high
+    big = (width * k, round((18 + 2 * pad) * u))
+
+    def arc(cx, cy, r, a0, a1, n=24):
+        return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * t / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * t / n))) for t in range(n + 1)]
+
+    shapes = {"G": arc(147, 32, 9, -50, -360, 48) + [(148, 32)],
+              "S": [(210, 23), (198.5, 23)] + arc(198.5, 27.5, 4.5, -90, -270) + [(205.5, 32)] + arc(205.5, 36.5, 4.5, -90, 90)[1:] + [(194, 41)]}
+    img = Image.new("L", big, 0)
+    d = ImageDraw.Draw(img)
+    stroke_w = max(1, round(max(2.4 * u, 1.1 * k)))
+    for stroke in WORD:
+        pts = [((x - 84 + pad) * u, (y - 23 + pad) * u) for x, y in (shapes[stroke] if isinstance(stroke, str) else stroke)]
+        d.line(pts, fill=255, width=stroke_w, joint="curve")
+    return img.resize((width, max(1, round(big[1] / k))), Image.LANCZOS)
+
+
 def word(S):
-    """VEGΛS as drawn in the logo, a 0..1 mask `S` px square with its glow; drawn once per size (8x, then scaled)."""
+    """The lettering in the middle of the orb's window, a 0..1 mask `S` px square with its glow; drawn once per size."""
     if S not in _text:
-        from PIL import Image, ImageDraw, ImageFilter
+        from PIL import Image, ImageFilter
 
-        k = 8
-        big = S * k
-        u = big * 0.34 / 126  # the word is 126 units wide: 34 % of the window, inside the ring
-        ox, oy = big / 2 - 147 * u, big / 2 - 32 * u  # its centre (147, 32) on the window's
-
-        def arc(cx, cy, r, a0, a1, n=24):
-            return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * t / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * t / n))) for t in range(n + 1)]
-
-        shapes = {"G": arc(147, 32, 9, -50, -360, 48) + [(148, 32)],
-                  "S": [(210, 23), (198.5, 23)] + arc(198.5, 27.5, 4.5, -90, -270) + [(205.5, 32)] + arc(205.5, 36.5, 4.5, -90, 90)[1:] + [(194, 41)]}
-        img = Image.new("L", (big, big), 0)
-        d = ImageDraw.Draw(img)
-        width = max(1, round(max(2.4 * u, 1.1 * k)))  # the logo's 1.7, a little bolder so it reads at this size
-        for stroke in WORD:
-            pts = [(ox + x * u, oy + y * u) for x, y in (shapes[stroke] if isinstance(stroke, str) else stroke)]
-            d.line(pts, fill=255, width=width, joint="curve")
-        img = img.resize((S, S), Image.LANCZOS)
+        text = lettering(round(S * 0.36))  # 36 % of the window (with its margins): inside the ring
+        img = Image.new("L", (S, S), 0)
+        img.paste(text, ((S - text.width) // 2, (S - text.height) // 2))
         glow = img.filter(ImageFilter.GaussianBlur(S * 0.02))
         _text[S] = (np.asarray(img, np.float32) / 255, np.asarray(glow, np.float32) / 255)
     return _text[S]

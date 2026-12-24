@@ -37,5 +37,16 @@ class Say(unittest.TestCase):
         self.assertGreater(ask.draw_say("Dạ", 1.5).height, ask.draw_say("Dạ").height)
 
 
+class Label(unittest.TestCase):
+    def test_the_logo_lettering_in_accent_blue_on_the_box(self):
+        px = ask.label_bgra(46)
+        self.assertEqual(px.shape[1], 46)
+        self.assertTrue(4 <= px.shape[0] <= 12)  # one thin line of letters
+        self.assertTrue((px[..., 3] == 255).all())  # opaque, on the box's fill
+        self.assertEqual(tuple(px[-1, 0, :3]), ask.FILL[::-1])  # BGR; bottom left is clear (V meets in the middle)
+        lit = px[..., 0].astype(int).max()
+        self.assertGreater(lit, 180)  # the strokes: blue (B first)
+
+
 if __name__ == "__main__":
     unittest.main()
