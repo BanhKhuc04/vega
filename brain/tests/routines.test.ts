@@ -88,10 +88,10 @@ describe('routines in the brain (brief 0043)', () => {
     expect(r.answer).toMatch(/Không được: tắt điều hoà \(Mạch .* mất kết nối/);
   });
 
-  it('Telegram cannot run a routine with a pc or close step; work mode is allowed', async () => {
+  it('Telegram cannot run a routine with any PC step (review M3: Telegram is for notices, not PC control)', async () => {
     const t = agent();
     expect((await t.agent.handle({ ...owner('tôi đi ngủ'), remote: true })).answer).toBe('Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.');
-    expect((await t.agent.handle({ ...owner('làm việc thôi'), remote: true })).path).toBe('confirm');
+    expect((await t.agent.handle({ ...owner('làm việc thôi'), remote: true })).answer).toBe('Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.');
   });
 
   it('work mode opens the apps, sets the volume to 30 and starts Focus', async () => {

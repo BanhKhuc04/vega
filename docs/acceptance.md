@@ -125,7 +125,7 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
-| [ ] | Trên Pi 4: `sudo infra/pi/setup.sh`; từ PC `ping vega.local` | Pi trả lời từ IP LAN hiện tại (`192.168.0.243`) | 0042 2.1 |
+| [ ] | Trên Pi 4: `sudo infra/pi/setup.sh`; từ PC `ping vega.local` | Pi trả lời từ IP LAN hiện tại (`192.0.2.10`) | 0042 2.1 |
 | [ ] | Nạp USB từng mạch với `MQTT_HOST "vega.local"`, `MQTT_HOST_DOOR` là IP của Pi, và Wi-Fi phòng trọ | Log `[net] vega.local is 192.168.…`, rồi `[net] mqtt connected as …`; ba thiết bị online trong trang quản trị | 0042 2.1 |
 | [ ] | Đổi IP của Pi (gia hạn DHCP hoặc khởi động lại router), chờ mạch nối lại | Plant và ac tự vào lại MQTT với IP mới, không nạp lại. Khoá cửa thì không (chỉ IP trần): nhập IP mới qua trang cài Wi-Fi của nó | 0042 2.1 |
 | [ ] | Trang cài Wi-Fi của mạch khoá cửa: nhập host `vega.local` | Trang báo chỉ nhận IP, không lưu | 0042 E1 |
@@ -135,6 +135,11 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 | [ ] | Bật router lại sau khi trang đã mở, không ai vào trang | Sau tối đa 5 phút trang tắt, mạch tự vào Wi-Fi cũ | 0042 2.2 |
 | [ ] | `sudo reboot` Pi 4, rồi `journalctl -b -u docker` và `systemctl status systemd-time-wait-sync` | Docker bắt đầu sau khi giờ đã đồng bộ; log container đầu tiên có giờ đúng | 0042 2.3 |
 | [ ] | `journalctl --disk-usage`; `systemctl list-timers vega-prune.timer` | Journal ≤ 100 MB; timer có lần chạy kế tiếp vào Chủ nhật | 0042 2.3 |
+| [ ] | `sudo reboot` Pi 4, rồi `journalctl --list-boots` và `journalctl -b -1 -n 20` | Có cả lần chạy trước khi reboot (journal lưu qua reboot, `vega.conf`) | Gia cố P0 #5 |
+| [ ] | `sudo docker system df` sau một lần deploy | Build Cache ≤ 1 GB | Gia cố P0 #4 |
+| [ ] | Để cảnh báo "Pi 3 watchdog silent" mở qua 09:00 hôm sau | Telegram có một tin **có chuông** lúc 09:00 ("Still not fixed after …"), chỉ một tin mỗi ngày; màn mini có chip đỏ "Pi 3 im lặng" tới khi Pi 3 sống lại | Gia cố P0 #3 |
+| [ ] | Deploy hai commit liên tiếp, rồi `sudo ./infra/pi/setup.sh --rollback` | Trong khoảng 1 phút mọi container chạy lại; trang quản trị › Hệ thống hiện commit cũ (`VEGA_COMMIT_PREV`) | Gia cố P1 #9 |
+| [ ] | (Sau khi đổi healthcheck sang `/health`) `sudo docker exec vega-vega-brain-1 kill -STOP 1`: brain đơ nhưng vẫn "running" (`docker pause` thì không restart được) | Brain chuyển unhealthy (khoảng 3 phút); 3 phút sau `journalctl -u vega-health` có `vega-ops: restarting vega-brain (vega-health-…)` và brain chạy lại | Gia cố P1 #12 |
 
 ## 8. Lộ trình 0026 trên máy thật (M18–M22)
 
@@ -204,7 +209,7 @@ Sau `sudo infra/pi/setup.sh` (ACL mới cho `ui`, `pc.yaml`).
 | [ ] | Nói "tôi đi ngủ" rồi "có"; lặp lại khi pc-agent tắt (0043 C3, C4) | Một thẻ Confirm liệt kê khoá máy tính, tắt tiếng, tắt điều hoà, cảnh ngủ; sau "có" PC khoá, tắt tiếng, điều hoà tắt (một lệnh IR), cảnh ngủ. PC tắt: điều hoà và cảnh vẫn chạy, VEGAS nói hai bước PC không được | 0043 C3, C4 |
 | [x] | Nói "làm việc thôi" rồi "có" (0043 C3, C4) | VS Code mở, âm lượng 30 %, Focus bắt đầu | 0043 C3, C4 |
 | [x] | Trang quản trị › Cấu hình › Máy tính: thêm bước `close: Zalo` vào "đi ngủ", Kiểm tra, Lưu, nói "tôi đi ngủ" (0043 C3) | Bảng hiện các bước theo thứ tự; thẻ Confirm có "đóng Zalo trên máy tính" | 0043 C3 |
-| [ ] | Đặt "Báo ổ máy tính đầy" thấp hơn mức ổ C đang dùng, chờ tới 30 phút (0043 C5) | Một thông báo "Ổ C đã dùng …%"; không lặp lại trong ngày; màn mini thấy ổ trong `pc_summary` | 0043 C5 |
+| [x] | Đặt "Báo ổ máy tính đầy" thấp hơn mức ổ C đang dùng, chờ tới 30 phút (0043 C5) | Một thông báo "Ổ C đã dùng …%"; không lặp lại trong ngày; màn mini thấy ổ trong `pc_summary` | 0043 C5 |
 | [x] | Nói "tập trung 30 phút", xem YouTube 20 phút (0043 C6) | Một câu nhắc giọng Piper hỏi có đóng không; thẻ trên màn không ghi YouTube; "có" thì Chrome đóng | 0043 C6 |
 | [x] | Bật "Nhật ký máy tính", dùng PC một lúc, nói "hôm nay tôi làm gì"; rồi "xoá nhật ký" và "có" (0043 C7) | Câu tự dựng: tổng giờ, giờ đầu và cuối, 3 app; trang Lệnh ghi `(riêng tư)`; `sqlite3 brain.db 'select * from pc_journal'` không có tiêu đề nào; sau khi xoá bảng trống | 0043 C7 |
 | [x] | Màn mini đọc `vega/system/pc_summary` (0043 C1) | online, host, ổ đầy nhất, Focus; không có tên app hay tiêu đề | 0043 C1 |
@@ -253,6 +258,19 @@ trên PC có `qwen3.5:4b`.
 | [ ] | Qua Pi bằng giọng nói: "đọc hết" một bài dài tới khi VEGAS nhắc cuộn, cuộn xuống, nói "đọc tiếp" (0046 S8) | Đọc tiếp từ câu sau câu cuối đã đọc, không đọc lại; trang Lệnh ghi `(riêng tư)` | 0046 S8 |
 | [ ] | Nói "Hey VEGAS, cái này là gì?" khi chuột chỉ vào một hình; gõ "giải thích đoạn này" trong ô hỏi của quả cầu (0046 S4, S7) | Giọng trả lời về đúng thứ dưới chuột, hình được khoanh; câu gõ trong ô hỏi hỏi về trang phía sau ô hỏi, không phải ô hỏi | 0046 S4, S7 |
 | [ ] | Xem trang Lệnh của admin sau một câu hỏi màn hình; nhắn bot Telegram "cái này là gì"; khoá màn PC rồi hỏi lại (0046 S3, S4) | Câu trả lời ghi `(riêng tư)`, log Pi không có chữ hay ảnh màn hình; Telegram từ chối; màn khoá: câu "không cho đọc màn hình…", không vẽ | 0046 S3, S4 |
+
+## 9f. Việc hằng ngày của sinh viên (brief 0047)
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | Nói "thứ sáu nộp báo cáo lab", "hạn đồ án 15/1", rồi "tuần này có hạn gì", "đã nộp báo cáo lab" (0047 D3, D4) | Trả lời ngay, Think ghi `Local command · no AI call`; trang Danh sách & nhắc có hai lời nhắc 20:00 hôm trước và 07:00 hôm đó; "đã nộp" bỏ cả hai | 0047 D4 |
+| [ ] | Nói "thứ 3 tiết 1-3 Giải tích phòng D9", dán một TKB nhiều dòng qua Telegram, hỏi "mai học gì", "giờ này học gì" (0047 D5, D6) | Mỗi lớp đúng thứ, giờ, phòng; dòng tiêu đề được đếm là bỏ qua | 0047 D5 |
+| [ ] | Nhắn Telegram "ăn trưa 35k", "đổ xăng 50 nghìn", hỏi "tuần này tiêu bao nhiêu", "tháng này ăn uống hết bao nhiêu" (0047 D7) | Ghi đúng số và loại; tổng đúng; trang quản trị › Học & chi tiêu hiện khoản và tổng tháng | 0047 D7, D9 |
+| [ ] | Có lớp hôm nay và một hạn trong 3 ngày, đợi bản tin sáng (0047 D8) | Câu đọc có "Hôm nay có N lớp: …" và "Hạn: …" | 0047 D8 |
+| [ ] | Nói (không gõ) "thứ ba tiết một đến ba giải tích phòng D9", rồi "mai mấy giờ vào học" vào hôm trước một ngày có lớp (số đọc bằng chữ, lộ trình 2.1) | Lưu lớp thứ ba 07:00–09:30, tiết 1-3, phòng D9; câu sau trả lời giờ bắt đầu lớp đầu tiên ngày mai, không chip LLM | 0047 D5, D6 |
+| [ ] | Nói "thứ sáu tới tôi phải nộp bài tập lớn", rồi "tuần này có hạn gì" hoặc "hạn sắp tới" (lộ trình 2.1) | Hạn tên "bài tập lớn", đúng ngày thứ sáu gần nhất; tên không có "tới tôi phải nộp" | 0047 D4 |
+| [ ] | Nói "đổ xăng năm chục", "mua sách hết hai trăm nghìn", rồi "hôm nay tiêu bao nhiêu" (lộ trình 2.1) | Ghi 50.000đ loại đi lại và 200.000đ loại học tập; tổng đúng, không chip LLM. "Xoá khoản vừa rồi" xoá được khoản thử | 0047 D7 |
+| [ ] | Nhập thời khoá biểu thật và các hạn thật, dùng 7 ngày; đếm số ngày có lệnh của chủ ở trang Lệnh, bỏ các câu chạy thử (lộ trình, thước đo chung) | Ít nhất 5 trên 7 ngày có lệnh thật; không lớp hay hạn nào bị nhắc sai giờ hoặc bị bỏ sót | 0047 |
 
 ## 10. Sau khi xong
 

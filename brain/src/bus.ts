@@ -27,6 +27,8 @@ export interface Bus {
   announce(text: string): void;
   /** The simulated mood (retained, M26). */
   mood(s: { mood: MoodName; valence: number; arousal: number; reason: string }): void;
+  /** The Pi's open health problems (retained, v27): the mini screen's red chip. */
+  health(problems: { key: string; title: string }[]): void;
   /** Today's AI spending (retained, for the screen). */
   usage(u: { day: string; spentUsd: number; budgetUsd: number; calls: number; tokensIn: number; tokensOut: number }): void;
   /** Is the Vision camera plugged in (retained, M7). */
@@ -102,6 +104,10 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now): Bus {
     mood(s) {
       const msg = systemEvent.parse({ v, type: 'mood', ...s, reason: s.reason.slice(0, 120), ts: new Date(now()).toISOString() });
       client.publish(eventTopic('mood'), JSON.stringify(msg), { retain: true });
+    },
+    health(problems) {
+      const msg = systemEvent.parse({ v, type: 'health', problems, ts: new Date(now()).toISOString() });
+      client.publish(eventTopic('health'), JSON.stringify(msg), { retain: true });
     },
     usage(u) {
       const msg = systemEvent.parse({ v, type: 'llm_usage', day: u.day, spent_usd: u.spentUsd, budget_usd: u.budgetUsd, calls: u.calls, tokens_in: u.tokensIn, tokens_out: u.tokensOut });

@@ -27,7 +27,7 @@ Các mục bên dưới viết theo từng mốc, mốc nào thêm gì.
 | `dashboard` | màn VEGAS Core (template `design/final:vega/`: Three.js + GSAP), lớp dữ liệu, bộ vẽ cảnh |
 | `tools/sim` | thiết bị ảo, `npm run scene`, broker MQTT chạy trong tiến trình (không cần Docker) |
 | `infra` | compose cho dev và cho Pi (Mosquitto có mật khẩu + ACL, nginx), `setup.sh` |
-| `brain` | `vega-brain` (Node 22, TypeScript): sổ thiết bị, định tuyến cục bộ, cổng LLM + provider `mock`, SQLite (nhật ký lệnh, sổ chi phí), bảo mật lệnh, bench chọn nhà cung cấp AI |
+| `brain` | `vega-brain` (Node 26, TypeScript): sổ thiết bị, định tuyến cục bộ, cổng LLM + provider `mock`, SQLite (nhật ký lệnh, sổ chi phí), bảo mật lệnh, bench chọn nhà cung cấp AI |
 | `pc-agent` | chỗ giữ chỗ cho các mốc sau (M5) |
 | `firmware` | ESP32 (PlatformIO): tưới cây tự động và khóa cửa vân tay (brief 0025), điều hoà Daikin qua hồng ngoại (brief 0032), cách nạp ở `firmware/README.md` |
 | `docs` | hợp đồng, hướng dẫn Pi, các Decision Brief |
@@ -364,6 +364,7 @@ hết, thay vì chỉ còn lệnh cục bộ. PC tắt thì như cũ; VEGAS khô
    (`tailscale ip -4` trên PC). Đặt biến môi trường người dùng `OLLAMA_KEEP_ALIVE=30m`, mở lại Ollama. Tạo shortcut trong thư mục
    Startup chạy `pythonw ollama_gate.py 100.x.y.z <IP Tailscale của Pi>`. Trong `infra/pi/brain.env` thêm như bước 2 và
    `LLM_OLLAMA_BASE_URL=http://100.x.y.z:11434/v1`. Không đặt `OLLAMA_HOST` (Ollama không có mật khẩu, `docs/security.md` §10d).
+   Khoá cổng: một chuỗi ngẫu nhiên trong file `gate.token` cạnh `ollama_gate.py`, cùng giá trị ở `LLM_OLLAMA_API_KEY` trong `brain.env`.
 4. Đo trước khi tin: `npm run bench -- --provider ollama` (cần ≥ 85% để model PC được chọn tool).
 
 ### Chỉ màn hình, không broker
@@ -426,7 +427,7 @@ npm run scene -- research bad.json --raw       # gửi nguyên văn một file s
 Trong cửa sổ `npm run sim`, gõ `fail` hoặc `pass` để phát sự kiện CI (sim bắn cảnh `alert` / `success`),
 `kill bedroom/env` để một thiết bị mất kết nối (Last Will `offline`, mesh giảm ngay), `revive bedroom/env` để bật lại.
 
-Trỏ vào broker của Pi: `MQTT_URL=mqtt://pi.local:1883 MQTT_USER=brain MQTT_PASS=… npm run scene -- briefing`
+Trỏ vào broker của Pi (qua Tailscale): `MQTT_URL=mqtt://vega:1883 MQTT_USER=brain MQTT_PASS=… npm run scene -- briefing`
 (hoặc các cờ `--url`, `--user`, `--pass`).
 
 ### Ba mức chất lượng
@@ -463,11 +464,12 @@ npm run compare                                # ảnh cạnh nhau với templat
 - Chỉ dashboard, chế độ SIM: `docker compose -f infra/docker-compose.yml up --build` → http://localhost:8080
 - Raspberry Pi 4 (Mosquitto có mật khẩu và ACL, `vega-brain`, dashboard, kiosk Chromium ở mức `css`): xem **`docs/pi-setup.md`**.
   Ảnh `vega-brain` build được cho cả amd64 và arm64: `docker buildx build --platform linux/arm64 -f brain/Dockerfile .`
-- Dashboard (8080) và WebSocket MQTT (9001) trên Pi chỉ nghe ở `localhost` và địa chỉ Tailscale, không nghe ở LAN.
+- Dashboard (8080) và MQTT (1883) trên Pi chỉ nghe ở `localhost` và địa chỉ Tailscale, không nghe ở LAN; WebSocket MQTT (9001) chỉ `localhost`.
   HTTPS (để dùng mic) qua `tailscale serve`; trang HTTPS nối MQTT bằng `wss://<cùng host>/mqtt`.
 
 ## Tài liệu
 
+- `docs/design.md`: hướng thiết kế của app PC và quả cầu (màu, chữ, chuyển động, bản vẽ)
 - `docs/contract.md`: topic, payload, giao thức cảnh (revision 10)
 - `docs/security.md`: bảo mật lệnh (ai được ra lệnh, xác nhận, giới hạn tần suất, prompt injection)
 - `docs/pi-setup.md`: cài Pi

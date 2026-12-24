@@ -67,6 +67,7 @@ export async function transcribe(c: SttConfig, audio: Uint8Array<ArrayBuffer>, m
 const HALLUCINATIONS = [
   'cảm ơn các bạn đã theo dõi',
   'cám ơn các bạn đã theo dõi',
+  'cảm ơn bạn đã theo dõi',
   'hẹn gặp lại các bạn',
   'để không bỏ lỡ những video',
   'đăng ký kênh',
@@ -110,6 +111,8 @@ export interface VoiceDeps {
   fetchImpl?: typeof fetch;
   /** See TtsDeps.isPrivate. */
   isPrivate?: (text: string) => boolean;
+  /** Why the brain is not well (MQTT down, its main loop stalled), null when it is: `GET /health`, the container's healthcheck. */
+  alive?: () => string | null;
 }
 
 /** Checks the caps, transcribes, records the cost. Throws SttFailed with the reason the dashboard shows. */
@@ -156,7 +159,8 @@ function readBody(req: IncomingMessage, max: number): Promise<Uint8Array<ArrayBu
 /**
  * `GET /voice/stt` → `{ on }` (does the brain transcribe?) · `POST /voice/stt` (audio body) → `{ text }` or `{ error }` ·
  * `GET /voice/tts?text=…&lang=vi|en` → WAV, cloud voice or Piper (brief 0030) ·
- * `GET /vision/frame/<id>` → the photo just taken (M7), from memory, 404 once gone · `/api/*` → the Console (M8, api.ts).
+ * `GET /vision/frame/<id>` → the photo just taken (M7), from memory, 404 once gone · `/api/*` → the Console (M8, api.ts) ·
+ * `GET /health` → 200 `{ ok: true }`, or 503 `{ ok: false, error }` when `alive` says why not (stability review P1 #12).
  * Nothing else. Reachable only through vega-ui's nginx on the Pi (no host port) or on 127.0.0.1 in dev.
  */
 export function voiceServer(d: VoiceDeps): Server {
@@ -182,6 +186,10 @@ export function voiceServer(d: VoiceDeps): Server {
         if (!res.headersSent) json(res, 500, { error: 'failed' });
       });
       return;
+    }
+    if (path === '/health') {
+      const why = d.alive?.() ?? null;
+      return json(res, why ? 503 : 200, why ? { ok: false, error: why } : { ok: true });
     }
     if (path.startsWith('/api/')) return d.api ? handleApi(req, res, d.api) : json(res, 404, { error: 'not found' });
     const frame = /^\/vision\/frame\/([A-Za-z0-9_-]{8,64})$/.exec(path);

@@ -1,6 +1,6 @@
 /**
  * Push-to-talk (M5, brief 0008 V5–V7): record at most 15 s with MediaRecorder, post it to `/voice/stt` on the page's
- * own address (the brain transcribes it, the key stays there), hand back the words. Every way it can fail ends in one
+ * own address (the brain has it heard on the PC, never a cloud), hand back the words. Every way it can fail ends in one
  * sentence for the chat: VEGA never goes silent.
  */
 export const MAX_RECORD_MS = 15_000;
@@ -13,13 +13,13 @@ export const MIC_TEXT: Record<MicProblem, string> = {
   denied: 'Micro đang bị chặn: sếp cho phép micro cho trang này trong trình duyệt, rồi giữ nút mic lại.',
   no_mic: 'Không thấy micro. Sếp cắm (hoặc bật) micro, rồi giữ nút mic lại.',
   busy: 'Micro đang bị app khác dùng, hoặc vừa bị rút ra.',
-  off: 'Nhập giọng nói đang tắt: brain chưa có STT_API_KEY (README, M5). Gõ chữ vẫn được.',
+  off: 'Nhập giọng nói đang tắt: brain chưa được nối với phần nghe giọng trên PC (STT_API_KEY, README của pc-agent). Gõ chữ vẫn được.',
   too_big: 'Đoạn ghi âm dài quá. Sếp giữ mic tối đa 15 giây thôi.',
   not_audio: 'Em không đọc được đoạn ghi âm. Sếp thử lại nhé.',
   budget: 'Hết ngân sách AI hôm nay: nhập giọng nói tạm dừng tới mai. Gõ chữ vẫn được.',
   minutes: 'Hết số phút nhập giọng nói hôm nay. Gõ chữ vẫn được.',
-  offline: 'Nhập giọng nói cần internet, mà giờ đang mất mạng. Gõ chữ vẫn được.',
-  provider: 'Dịch vụ nhận giọng nói không trả lời. Sếp thử lại sau chút, hoặc gõ chữ.',
+  offline: 'Máy tính đang tắt hoặc mất mạng nên em chưa nghe được sếp. Em không gửi giọng sếp lên cloud, sếp gõ chữ giúp em nhé.',
+  provider: 'PC chưa nghe được (phần nghe giọng bị lỗi). Sếp thử lại sau chút, hoặc gõ chữ.',
   empty: 'Em chưa nghe rõ. Sếp giữ nút mic trong lúc nói nhé.',
   failed: 'Nhập giọng nói bị lỗi. Sếp thử lại, hoặc gõ chữ.',
 };

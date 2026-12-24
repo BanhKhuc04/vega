@@ -16,6 +16,7 @@ infra/pi/brain.env
 *.db
 *.db-*
 google-token.json
+infra/pc/gate.token
 __pycache__/
 pc-agent/.venv/
 pc-agent/*.log

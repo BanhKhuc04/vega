@@ -21,8 +21,9 @@
  * `system/pc_state` (retained, pc-agent's version and Last Will), `pc_query` `space` (heaviest folders), `system/pc_close` and
  * `system/pc_volume` with their `/result` topics (brief 0041); v25 = `system/pc_summary` (retained, the brain's short word on
  * the PC for the screens, brief 0043); v26 = `pc_query` `look` (the window in front: OCR lines with their boxes, the mouse, a
- * picture for the PC's own model) and `system/pc_draw` (shapes drawn over that window), brief 0046.
+ * picture for the PC's own model) and `system/pc_draw` (shapes drawn over that window), brief 0046; v27 = the `health` event (retained): the Pi's open health problems, for the
+ * mini screen's red chip (stability review P0 #3).
  */
-export const CONTRACT_VERSION = 26;
+export const CONTRACT_VERSION = 27;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

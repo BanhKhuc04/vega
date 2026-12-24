@@ -10,6 +10,7 @@ import type { HistoryMetric } from './history';
 import { mismatch, unitOf } from './convert';
 import { LIST_NAMES } from './lists';
 import type { ListName } from './store';
+import type { StudyCall } from './study';
 
 export type ToolName = ToolCall['name'];
 /** Seconds of one watering when the owner names none, like the plant's own automatic dose (brief 0025). */
@@ -93,6 +94,8 @@ export type ToolCall =
   | { name: 'list_add'; args: { list: ListName; items: string[] } }
   | { name: 'list_show'; args: { list: ListName } }
   | { name: 'list_done'; args: { list: ListName; n?: number; item?: string } }
+  // brief 0047: deadlines, timetable, spending; local only, never the AI
+  | { name: 'study'; args: StudyCall }
   // units offline, money at the day's rate: `from` and `to` are unit keys of convert.ts or ISO currency codes
   | { name: 'convert'; args: { value: number; from: string; to: string } };
 
@@ -121,25 +124,27 @@ export const MEMORY_TOOLS: ReadonlySet<ToolName> = new Set(['remember', 'memory_
  * whereabouts (locate) or outside content (mail, calendar, CI commit messages, the briefing that holds them). In the
  * history they would reach the AI unwrapped, as its own earlier answer, with physical tools still offered.
  */
-export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'locate', 'set_home', 'mail_list', 'calendar_list', 'add_reminder', 'cancel_reminder', 'list_reminders', 'briefing', 'ci_status', 'ci_explain', 'look', 'calendar_add', 'calendar_move', 'ci_rerun', 'door_status', 'play_music', 'pc_query', 'screen_ask', 'screen_read']);
+export const NO_HISTORY: ReadonlySet<ToolName> = new Set([...MEMORY_TOOLS, 'locate', 'set_home', 'mail_list', 'calendar_list', 'add_reminder', 'cancel_reminder', 'list_reminders', 'briefing', 'ci_status', 'ci_explain', 'look', 'calendar_add', 'calendar_move', 'ci_rerun', 'door_status', 'play_music', 'pc_query', 'screen_ask', 'screen_read', 'study']);
 
 /**
  * Tools that act: on the physical world (devices, scenes; a Focus holds notifications) or on the owner's reminders.
  * They only run on a direct command from the owner, never with outside content (mail, calendar, logs) in play.
  */
-export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'pc_close', 'pc_volume', 'routine', 'water_plant', 'unlock_door', 'finger', 'set_ac', 'ir_learn', 'open', 'play_music', 'media', 'list_add', 'list_done']);
+export const PHYSICAL: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'set_home', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'pc_close', 'pc_volume', 'routine', 'water_plant', 'unlock_door', 'finger', 'set_ac', 'ir_learn', 'open', 'play_music', 'media', 'list_add', 'list_done', 'study']);
+/** Tools that act on the PC. Telegram is for notices only: the PC is controlled from the orb and the screens (security review M3). */
+export const PC_ACT: ReadonlySet<ToolName> = new Set(['pc_power', 'pc_close', 'pc_volume', 'open', 'play_music', 'media']);
 /**
  * Refused from Telegram (brief 0033 G8): the door and fingerprints (no one far away sees who stands there), the camera
- * (looking into a home its owner is away from is looking at other people), the phone's position (no coordinate over Telegram).
+ * (looking into a home its owner is away from is looking at other people), the phone's position (no coordinate over Telegram),
+ * and every PC action.
  */
-export const REMOTE_DENY: ReadonlySet<ToolName> = new Set(['unlock_door', 'finger', 'look', 'locate', 'set_home', 'pc_close', 'pc_volume']);
+export const REMOTE_DENY: ReadonlySet<ToolName> = new Set(['unlock_door', 'finger', 'look', 'locate', 'set_home', ...PC_ACT]);
 /** Answers about the PC that say what the owner does or keeps (briefs 0040, 0041): the open apps, the window in front, the screen,
  * the heaviest folders. Never
  * kept (logged as HIDDEN, not retained) and never asked from Telegram (far away, the owner cannot see who sits at the PC). */
 export const pcPrivate = (c: ToolCall): boolean => c.name === 'pc_journal' || c.name === 'screen_ask' || c.name === 'screen_read' || (c.name === 'pc_query' && c.args.what !== 'disks' && c.args.what !== 'system');
-/** REMOTE_DENY, and the private answers about the PC. A routine is refused whole for a pc or close step (brief 0043); any other step
- * refused from Telegram (pc_volume) fails alone, as a broken step, and the rest runs. */
-export const remoteDenied = (c: ToolCall): boolean => REMOTE_DENY.has(c.name) || pcPrivate(c) || (c.name === 'routine' && c.args.steps.some((s) => s.name === 'pc_power' || s.name === 'pc_close'));
+/** REMOTE_DENY, and the private answers about the PC. A routine is refused whole if any step is (brief 0043, review M3). */
+export const remoteDenied = (c: ToolCall): boolean => REMOTE_DENY.has(c.name) || pcPrivate(c) || (c.name === 'routine' && c.args.steps.some(remoteDenied));
 /** Write actions outside the home (M14): on top of PHYSICAL, every call waits for the owner's Confirm. */
 export const WRITE: ReadonlySet<ToolName> = new Set(['calendar_add', 'calendar_move', 'ci_rerun', 'pc_power', 'pc_close', 'routine']);
 
@@ -505,6 +510,7 @@ export function chipLabel(c: ToolCall): string {
     : c.name === 'media' ? c.args.key
     : c.name === 'list_add' || c.name === 'list_show' ? c.args.list
     : c.name === 'list_done' ? `${c.args.list} ${c.args.n ?? c.args.item}`
+    : c.name === 'study' ? c.args.do
     : c.name === 'convert' ? `${c.args.value} ${c.args.from}>${c.args.to}`
     : '';
   return `${c.name}${arg ? ` ${arg}` : ''}`.slice(0, 40);

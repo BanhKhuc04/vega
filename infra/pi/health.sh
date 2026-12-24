@@ -22,6 +22,25 @@ case "$used" in
   '' | *[!0-9]*) echo "vega-health: could not read the disk use of /" >&2 ;;
   *) if [ "$used" -gt "$DISK_WARN_PCT" ]; then echo "vega-health: warning: / is ${used}% full (above ${DISK_WARN_PCT}%): docker system df, journalctl --disk-usage" >&2; fi ;;
 esac
+# stability review P1 #12: a brain that runs but is stuck (MQTT lost or its main loop stalled: its /health fails) is restarted
+# once it has been unhealthy for 3 minutes, through ops.sh, so the admin page's checks and 60 s gap between restarts apply
+# too. ops.sh logs the one line ("restarting vega-brain (vega-health-…)") to this unit's journal.
+HEAL_AFTER_S="${HEAL_AFTER_S:-180}"
+HEAL_DIR="${HEAL_DIR:-/run/vega-health}"
+sick_since="$HEAL_DIR/vega-brain-unhealthy-since"
+now="${NOW:-$(date +%s)}"
+case "$services" in
+  *'"name":"vega-brain","state":"running","health":"unhealthy"'*)
+    mkdir -p "$HEAL_DIR"
+    [ -f "$sick_since" ] || echo "$now" >"$sick_since"
+    if [ $((now - $(cat "$sick_since"))) -ge "$HEAL_AFTER_S" ]; then
+      rm -f "$sick_since" # the next 3 minutes count from this restart
+      order="{\"v\":1,\"ts\":\"$(date -u -d "@$now" +%Y-%m-%dT%H:%M:%SZ)\",\"id\":\"vega-health-$now\",\"action\":\"restart\",\"service\":\"vega-brain\"}"
+      bash "${OPS_SH:-$HERE/ops.sh}" --handle "$order" || echo "vega-health: ops.sh could not restart vega-brain" >&2
+    fi
+    ;;
+  *) rm -f "$sick_since" ;;
+esac
 msg="{\"v\":1,\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"services\":[${services}]}"
 # mosquitto_pub runs in the mosquitto container: the password goes in on stdin to its options file there
 # ($XDG_CONFIG_HOME/mosquitto_pub, as in infra/pi3/vega-watch.sh), never on a command line that `ps` shows

@@ -172,10 +172,10 @@ describe('TelegramBot (fake Bot API)', () => {
     off.tg.sticker();
     await off.b.poll();
     expect(off.commands).toEqual([]);
-    expect(off.tg.sent().map((m) => m.text)).toEqual(['Chưa bật nghe giọng nói (STT_API_KEY), hãy gõ chữ.', 'Em chỉ đọc chữ và tin nhắn thoại.']);
+    expect(off.tg.sent().map((m) => m.text)).toEqual(['Em chưa được cài nghe giọng nói trên máy tính (STT_API_KEY), sếp gõ chữ giúp em nhé.', 'Em chỉ đọc chữ và tin nhắn thoại.']);
   });
 
-  it('voice: too long, over the daily cap, or nothing heard: nothing runs', async () => {
+  it('voice: too long, over the daily cap, nothing heard, or the PC off: nothing runs', async () => {
     const x = bot({ stt: async () => Promise.reject(new SttFailed('minutes', '30 min of speech today reached')) });
     x.tg.voice('long', new Uint8Array([1]), 120);
     x.tg.voice('capped', new Uint8Array([1]));
@@ -183,8 +183,12 @@ describe('TelegramBot (fake Bot API)', () => {
     const y = bot({ stt: async () => '' });
     y.tg.voice('silence', new Uint8Array([1]));
     await y.b.poll();
-    expect([...x.commands, ...y.commands]).toEqual([]);
-    expect(x.tg.sent().map((m) => m.text)).toEqual(['Tin thoại dài quá: tối đa 60 giây.', 'Hết hạn mức nghe giọng nói hôm nay, hãy gõ chữ.']);
+    const pcOff = bot({ stt: async () => Promise.reject(new SttFailed('offline', 'pc: fetch failed')) });
+    pcOff.tg.voice('pc off', new Uint8Array([1]));
+    await pcOff.b.poll();
+    expect([...x.commands, ...y.commands, ...pcOff.commands]).toEqual([]);
+    expect(x.tg.sent().map((m) => m.text)).toEqual(['Tin thoại dài quá: tối đa 60 giây.', 'Hết hạn mức nghe giọng nói hôm nay, sếp gõ chữ giúp em nhé.']);
+    expect(pcOff.tg.sent().map((m) => m.text)).toEqual(['Máy tính đang tắt hoặc mất mạng nên em chưa nghe được tin thoại. Em không gửi giọng sếp lên cloud, sếp gõ chữ giúp em nhé.']);
     expect(y.tg.sent().map((m) => m.text)).toEqual(['Em không nghe rõ, nói lại nhé.']);
   });
 
@@ -280,25 +284,16 @@ describe('remote commands in the agent (brief 0033 G7, G8, G10)', () => {
     expect(t.results.at(-1)!.text).not.toMatch(/look|camera/i);
   });
 
-  it('pc_power from Telegram waits for a Telegram "có"; a "có" on the screen does not confirm it, and the reverse', async () => {
-    const t = makeAgent({ chat: script([{ name: 'pc_power', args: { action: 'shutdown' } }], [], [{ name: 'pc_power', args: { action: 'shutdown' } }]) });
-    expect(await t.agent.handle(cmd('tắt máy tính', true))).toMatchObject({ path: 'confirm' });
-    expect(await t.agent.handle(cmd('có'))).toMatchObject({ path: 'cancelled', answer: 'Không có gì để xác nhận.' });
+  it('pc_power is refused from Telegram (review M3); the screen\'s card is confirmed only on the screen', async () => {
+    const t = makeAgent({ chat: script([{ name: 'pc_power', args: { action: 'shutdown' } }], [{ name: 'pc_power', args: { action: 'shutdown' } }]) });
+    expect(await t.agent.handle(cmd('tắt máy tính', true))).toMatchObject({ answer: 'Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.' });
+    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'cancelled', answer: 'Không có gì để xác nhận.' });
     expect(t.power).toEqual([]);
     expect(await t.agent.handle(cmd('tắt máy tính'))).toMatchObject({ path: 'confirm' });
-    // 70b: the screen's card sits beside Telegram's; each channel's "có" confirms only its own
-    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'confirmed' });
-    expect(t.power).toEqual(['shutdown']);
+    // 70b: a Telegram "có" never confirms the screen's card
     expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'cancelled', answer: 'Không có gì để xác nhận.' });
-    expect(t.power).toEqual(['shutdown']);
+    expect(t.power).toEqual([]);
     expect(await t.agent.handle(cmd('có'))).toMatchObject({ path: 'confirmed' });
-    expect(t.power).toEqual(['shutdown', 'shutdown']);
-  });
-
-  it('pc_power from Telegram runs on the Telegram "có"', async () => {
-    const t = makeAgent({ chat: script([{ name: 'pc_power', args: { action: 'shutdown' } }]) });
-    await t.agent.handle(cmd('tắt máy tính', true));
-    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'confirmed' });
     expect(t.power).toEqual(['shutdown']);
   });
 

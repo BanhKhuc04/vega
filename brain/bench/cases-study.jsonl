@@ -1,0 +1,32 @@
+{"text":"thứ sáu nộp báo cáo lab","expect":[{"tool":"study","args":{"do":"deadline_add","title":"báo cáo lab","day":"2026-12-25"}}]}
+{"text":"hạn đồ án 15/1","expect":[{"tool":"study","args":{"do":"deadline_add","title":"đồ án","day":"2027-01-15"}}]}
+{"text":"hạn nộp đồ án là ngày 15/1 nhé","expect":[{"tool":"study","args":{"do":"deadline_add","title":"đồ án","day":"2027-01-15"}}]}
+{"text":"nộp bài tập mạng thứ 6 tuần sau","expect":[{"tool":"study","args":{"do":"deadline_add","title":"bài tập mạng","day":"2027-01-01"}}]}
+{"text":"mai nộp tiểu luận triết","expect":[{"tool":"study","args":{"do":"deadline_add","title":"tiểu luận triết","day":"2026-12-25"}}]}
+{"text":"thi cuối kỳ giải tích ngày 8 tháng 1","expect":[{"tool":"study","args":{"do":"deadline_add","title":"thi cuối kỳ giải tích","day":"2027-01-08"}}]}
+{"text":"tuần này có hạn gì?","expect":[{"tool":"study","args":{"do":"deadline_list","from":"2026-12-24","to":"2026-12-27","label":"Tuần này"}}]}
+{"text":"tuần sau có deadline nào không","expect":[{"tool":"study","args":{"do":"deadline_list","from":"2026-12-28","to":"2027-01-03","label":"Tuần sau"}}]}
+{"text":"mai có thi không","expect":[{"tool":"study","args":{"do":"deadline_list","from":"2026-12-25","to":"2026-12-25","label":"Mai"}}]}
+{"text":"hạn sắp tới","expect":[{"tool":"study","args":{"do":"deadline_list","from":"2026-12-24","to":"2027-01-23","label":"Sắp tới"}}]}
+{"text":"đã nộp báo cáo lab rồi","expect":[{"tool":"study","args":{"do":"deadline_done","title":"báo cáo lab"}}]}
+{"text":"xoá hạn 3","expect":[{"tool":"study","args":{"do":"deadline_done","id":3}}]}
+{"text":"thứ 3 tiết 1-3 Giải tích phòng D9","expect":[{"tool":"study","args":{"do":"class_add","classes":[{"weekday":2,"start":420,"end":570,"periods":"1-3","subject":"Giải tích","room":"D9"}],"skipped":0}}]}
+{"text":"T5 13h-15h Vật lý D3-201","expect":[{"tool":"study","args":{"do":"class_add","classes":[{"weekday":4,"start":780,"end":900,"periods":null,"subject":"Vật lý","room":"D3-201"}],"skipped":0}}]}
+{"text":"mai học gì","expect":[{"tool":"study","args":{"do":"class_list","when":5}}]}
+{"text":"hôm nay có tiết gì không","expect":[{"tool":"study","args":{"do":"class_list","when":4}}]}
+{"text":"giờ này học gì","expect":[{"tool":"study","args":{"do":"class_list","when":"now"}}]}
+{"text":"thứ 2 học môn gì","expect":[{"tool":"study","args":{"do":"class_list","when":1}}]}
+{"text":"xem thời khoá biểu","expect":[{"tool":"study","args":{"do":"class_list","when":"week"}}]}
+{"text":"ăn trưa 35k","expect":[{"tool":"study","args":{"do":"spend_add","amount":35000,"note":"ăn trưa","category":"ăn uống"}}]}
+{"text":"đổ xăng 50 nghìn","expect":[{"tool":"study","args":{"do":"spend_add","amount":50000,"note":"đổ xăng","category":"đi lại"}}]}
+{"text":"tiền trọ tháng 1 2tr5","expect":[{"tool":"study","args":{"do":"spend_add","amount":2500000,"note":"tiền trọ tháng 1","category":"nhà ở"}}]}
+{"text":"trà sữa 45.000đ","expect":[{"tool":"study","args":{"do":"spend_add","amount":45000,"note":"trà sữa","category":"ăn uống"}}]}
+{"text":"photo tài liệu 12k","expect":[{"tool":"study","args":{"do":"spend_add","amount":12000,"note":"photo tài liệu","category":"học tập"}}]}
+{"text":"tuần này tiêu bao nhiêu?","expect":[{"tool":"study","args":{"do":"spend_sum","from":"2026-12-21","to":"2026-12-27","label":"Tuần này"}}]}
+{"text":"tháng này ăn uống hết bao nhiêu","expect":[{"tool":"study","args":{"do":"spend_sum","from":"2026-12-01","to":"2026-12-31","label":"Tháng này","category":"ăn uống"}}]}
+{"text":"hôm qua chi bao nhiêu tiền","expect":[{"tool":"study","args":{"do":"spend_sum","from":"2026-12-23","to":"2026-12-23","label":"Hôm qua"}}]}
+{"text":"xoá khoản vừa rồi","expect":[{"tool":"study","args":{"do":"spend_undo"}}]}
+{"text":"nhắc tôi thứ sáu nộp báo cáo","expect":[]}
+{"text":"đổi 50k sang đô","expect":[]}
+{"text":"mình cần học bài 25 phút","expect":[{"tool":"run_scene","args":{"name":"focus","minutes":25}}]}
+{"text":"học tiếng Anh thế nào cho nhanh","expect":[]}

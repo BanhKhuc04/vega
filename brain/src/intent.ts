@@ -123,9 +123,15 @@ const LATER = ['toi nay', 'sang nay', 'trua nay', 'chieu nay', 'dem nay', 'lat n
 // "âm lượng" (volume) reads close to "chất lượng (không khí)": a volume command is never a CO₂ reading
 const READ_BLOCK = ['am luong', 'volume', 'trong lanh', 'nen', 'hon', 'tai sao', 'vi sao', 'lam sao', 'hom qua', 'ngay mai', 'du bao', 'should', 'than', 'why', 'yesterday', 'tomorrow', 'forecast'];
 
-/** "xoá hết danh sách mua sắm", "thêm sữa vào danh sách": the shopping or to-do list, not the devices (the LLM has its tools). */
-const OTHER_LIST = ['danh sach', 'list', 'mua sam', 'di cho', 'viec can lam', 'shopping', 'grocery', 'todo', 'to do'];
-const DEVICE_WORDS = ['thiet bi', 'device', 'devices'];
+/**
+ * A device list needs a device or an on/off-state word (review r2 R1): "những gì" alone is as close to "những gì đang bật"
+ * as "dựa vào những gì em nhớ", "những gì cần mua", "em giúp được những gì", and those are the LLM's (memory, lists, help).
+ */
+const LIST_WORDS = ['thiet bi', 'device', 'devices', 'dang bat', 'dang mo', 'dang chay', 'dieu khien', 'switched on', 'turned on', 'running'];
+/** Asking for advice or an opinion ("chiều nay tôi nên làm gì", "em nghĩ sao"): never a mere remark beside a command. */
+const ADVICE = / (?:nen \S+(?: \S+)? gi|lam gi|nghi sao|nghi the nao|should i|what do you think) /;
+/** About what VEGAS remembers or knows ("dựa vào những gì em nhớ"): the LLM answers it with the memory (local Ollama). */
+const MEMORY = /(?:^|\s)(?:em|bạn|vegas?) (?:có )?(?:nhớ|biết)(?=\s|$)|\byou (?:remember|know)\b/u;
 
 /**
  * Room words people say for rooms whose meta name is English ("bếp" for Kitchen, finding 58), used only when the home has
@@ -242,7 +248,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
       const parts = seg.split(SPLIT).map((p) => p.trim()).filter(Boolean);
       return parts.map((s) => ({ s, seg, alone: parts.length === 1, ...classify(s, [...devices.keys(), ...rooms.keys()]) }));
     });
-  if (pieces.length === 0 || negated(text)) return null;
+  if (pieces.length === 0 || negated(text) || MEMORY.test(text.normalize('NFC').toLowerCase())) return null;
 
   const verb = (s: string) => {
     // "bắt đầu" is not "bật", "tất cả" is not "tắt", and "làm ơn" folds to "lam on": not the English "on"
@@ -254,7 +260,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
   // next to a switch or a scene, a remark ("phòng khách tối quá", "sợ cháy") counts as a question only if it clearly is one
   const context = (p: (typeof pieces)[number]) => {
     const v = verb(p.s);
-    if (!p.alone || v.on || v.off || /\d/.test(p.s)) return false;
+    if (!p.alone || v.on || v.off || /\d/.test(p.s) || ADVICE.test(` ${p.s} `)) return false;
     if (p.intent === 'on' || p.intent === 'off') return true; // about a switch but no verb: "phòng khách sáng quá", "đèn thế nào"
     return p.score < (p.intent === 'none' ? NONE_SCORE : action && !acts(p) ? CONTEXT_READ_SCORE : MIN_SCORE);
   };
@@ -270,7 +276,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
       continue;
     }
     if (p.intent === 'list') {
-      if (OTHER_LIST.some((w) => has(p.s, w)) && !DEVICE_WORDS.some((w) => has(p.s, w))) return null;
+      if (!LIST_WORDS.some((w) => has(p.s, w))) return null; // also "xoá hết danh sách mua sắm": the shopping list
       calls.push({ name: 'list_devices', args: {} });
       continue;
     }

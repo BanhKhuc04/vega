@@ -5,11 +5,12 @@ import { mockChat } from '../src/mock';
 
 /**
  * A stand-in for Ollama's OpenAI-compatible API on the owner's PC (M15): `GET /v1/models` and `POST /v1/chat/completions`,
- * answered by the mock model, and Ollama's own `POST /api/chat` (`LLM_<N>_NUM_CTX`). `failChat` makes chat answer HTTP 500 (the model broke); `close()` is the PC switched off.
+ * answered by the mock model, and Ollama's own `POST /api/chat` (`LLM_<N>_NUM_CTX`). `failChat` makes chat answer HTTP 500 (the model broke), `hang` holds every chat until `release()`; `close()` is the PC switched off.
  */
 export async function fakeOllama() {
   const hits = { models: 0, chat: 0, native: 0 };
-  const state = { failChat: false };
+  const held: (() => void)[] = [];
+  const state = { failChat: false, hang: false, release: () => held.splice(0).forEach((f) => f()) };
   const last: { chat: unknown; native: unknown } = { chat: null, native: null };
   const server: Server = createServer((req, res) => {
     let b = '';
@@ -25,7 +26,8 @@ export async function fakeOllama() {
         last.chat = JSON.parse(b);
         if (state.failChat) return void ((res.statusCode = 500), res.end('{"error":{"message":"model runner has unexpectedly stopped"}}'));
         const r = mockChat(JSON.parse(b) as ChatRequest);
-        return void res.end(JSON.stringify({ choices: [{ message: r.message }], usage: { prompt_tokens: r.usage.in, completion_tokens: r.usage.out } }));
+        const send = () => void res.end(JSON.stringify({ choices: [{ message: r.message }], usage: { prompt_tokens: r.usage.in, completion_tokens: r.usage.out } }));
+        return void (state.hang ? held.push(send) : send()); // hang = loading or busy
       }
       if (req.method === 'POST' && req.url === '/api/chat') {
         hits.native++;

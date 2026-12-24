@@ -2,7 +2,8 @@
  * `npm run bench [-- --provider mock] [--cases file] [--verbose] [--full-tools]`: runs the sample Vietnamese commands straight (M24: `--cases brain/bench/cases-m24.jsonl`; M25: `--multi --cases brain/bench/cases-m25.jsonl`, all turns)
  * through each LLM provider (the local router is bypassed, that is the point) and prints accuracy, p50 latency
  * and USD per 100 commands. Without --provider it runs every provider that has an API key in the environment.
- * `npm run bench -- --local` instead runs the no-AI tiers (exact router, then the meaning tier of M11) on the same cases.
+ * `npm run bench -- --local` instead runs the no-AI tiers (exact router, then the meaning tier of M11) on the same cases;
+ * brief 0047: `--local --cases brain/bench/cases-study.jsonl` for deadlines, timetable and spending (dates as of STUDY_NOW).
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -16,6 +17,7 @@ import { toolSpecs } from '../src/tools';
 import type { ToolCall } from '../src/tools';
 import { routeLocal } from '../src/local';
 import { routeIntent } from '../src/intent';
+import { parseStudy } from '../src/study';
 import { simRegistry } from './registry';
 
 export interface Expected {
@@ -38,6 +40,8 @@ export interface Row {
 }
 
 const DEFAULT_ROOM = 'bedroom';
+/** Brief 0047: the study cases' dates are as said on Thursday 24 Dec 2026, 10:00. */
+export const STUDY_NOW = new Date(2026, 11, 24, 10, 0).getTime();
 
 /** One call as a comparable string. A sensor read without a room means the default room. */
 function callKey(c: Expected): string {
@@ -180,9 +184,14 @@ export interface LocalRow {
 export function benchLocal(cases: Case[]): LocalRow[] {
   const reg = simRegistry();
   const opts = { defaultRoom: DEFAULT_ROOM };
+  // the study parser runs before the device router in the brain (brief 0047), so it runs first here too
+  const study = (t: string): ToolCall[] | null => {
+    const c = parseStudy(t, STUDY_NOW);
+    return c && [{ name: 'study', args: c }];
+  };
   const tiers: [string, (t: string) => ToolCall[] | null][] = [
-    ['exact (local.ts)', (t) => routeLocal(t, reg, opts)],
-    ['exact + meaning (intent.ts)', (t) => routeLocal(t, reg, opts) ?? routeIntent(t, reg, opts)],
+    ['exact (local.ts)', (t) => study(t) ?? routeLocal(t, reg, opts)],
+    ['exact + meaning (intent.ts)', (t) => study(t) ?? routeLocal(t, reg, opts) ?? routeIntent(t, reg, opts)],
   ];
   return tiers.map(([tier, route]) => {
     const row: LocalRow = { tier, correct: 0, commands: cases.filter((c) => c.expect.length).length, wrong: 0, toLlm: 0, maxMs: 0, misses: [] };

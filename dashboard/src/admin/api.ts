@@ -154,6 +154,13 @@ export interface Series { device: string; metric: string; points: [number, numbe
 export interface DeviceRow { key: string; room: string; name: string; kind: string | null; online: boolean; updated: number; on?: boolean; risk?: string; phrase?: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean; ac?: { power: boolean | null; mode: string | null; targetC: number | null; fanSpeed: string | null; learned: boolean } }
 export interface Reminder { id: number; at: number; text: string; daily: number }
 export interface Lists { shop: { id: number; text: string }[]; todo: { id: number; text: string }[] }
+/** Brief 0047: GET /api/study. */
+export interface StudyData {
+  deadlines: { id: number; title: string; day: string }[];
+  classes: { id: number; weekday: number; start: number; end: number; periods: string | null; subject: string; room: string | null }[];
+  spends: { id: number; ts: number; amount: number; note: string; category: string }[];
+  month: { total: number; byCategory: { category: string; total: number; n: number }[] };
+}
 export type ConfigName = 'scenes' | 'rules' | 'pc' | 'devices';
 export interface ConfigText { text: string; source: 'page' | 'repo'; ts: number | null; hash: string; file: string | null }
 export interface ConfigVersion { id: number; ts: number; repo: boolean; hash: string; lines: number }

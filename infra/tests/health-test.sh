@@ -14,7 +14,10 @@ cat >"$W/bin/docker" <<'EOF'
 case " $* " in *s3cret*) echo "docker $*" >>"$FAKE/leak" ;; esac
 case " $* " in
   *" ps -aq "*) echo cid ;;
-  *" inspect "*) echo '{"name":"mosquitto","state":"running","health":"healthy","restarts":0}' ;;
+  *" inspect "*)
+    echo '{"name":"mosquitto","state":"running","health":"healthy","restarts":0}'
+    echo "{\"name\":\"vega-brain\",\"state\":\"running\",\"health\":\"$(cat "$FAKE/brain" 2>/dev/null || echo healthy)\",\"restarts\":0}"
+    ;;
   *" exec "*)
     while [ "$1" != mosquitto ]; do shift; done
     shift
@@ -53,5 +56,32 @@ FAKE="$W" PATH="$W/bin:$PATH" ENV_FILE="$W/env" bash "$ROOT/infra/pi/health.sh" 
 [ ! -s "$W/err" ] || { echo "warned below the line:"; cat "$W/err"; exit 1; }
 FAKE="$W" PATH="$W/bin:$PATH" ENV_FILE="$W/env" DISK_WARN_PCT=80 bash "$ROOT/infra/pi/health.sh" 2>"$W/err"
 grep -q '82% full (above 80%)' "$W/err" || { echo "DISK_WARN_PCT ignored:"; cat "$W/err"; exit 1; }
+
+# stability review P1 #12: vega-brain unhealthy for 3 minutes is restarted through ops.sh (a fake here), once; healthy
+# again resets the count
+cat >"$W/bin/ops-fake" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >>"$FAKE/ops"
+EOF
+chmod +x "$W/bin/ops-fake"
+heal() { FAKE="$W" PATH="$W/bin:$PATH" ENV_FILE="$W/env" HEAL_DIR="$W/heal" OPS_SH="$W/bin/ops-fake" NOW="$1" bash "$ROOT/infra/pi/health.sh" 2>/dev/null; }
+T=$(date -u -d 2026-12-24T09:00:00Z +%s)
+echo unhealthy >"$W/brain"
+heal "$T"
+heal $((T + 120))
+[ ! -f "$W/ops" ] || { echo "restarted before 3 minutes:"; cat "$W/ops"; exit 1; }
+heal $((T + 180))
+grep -qx -- "--handle {\"v\":1,\"ts\":\"2026-12-24T09:03:00Z\",\"id\":\"vega-health-$((T + 180))\",\"action\":\"restart\",\"service\":\"vega-brain\"}" "$W/ops" ||
+  { echo "no ops.sh restart order after 3 minutes:"; cat "$W/ops" 2>/dev/null; exit 1; }
+heal $((T + 240))
+[ "$(wc -l <"$W/ops")" = 1 ] || { echo "restarted again within 3 minutes of the last restart"; exit 1; }
+echo healthy >"$W/brain"
+heal $((T + 300))
+echo unhealthy >"$W/brain"
+heal $((T + 360))
+heal $((T + 480))
+[ "$(wc -l <"$W/ops")" = 1 ] || { echo "a healthy minute did not reset the count"; exit 1; }
+heal $((T + 540))
+[ "$(wc -l <"$W/ops")" = 2 ] || { echo "no second restart after 3 more unhealthy minutes"; exit 1; }
 
 echo "health-test: ok"

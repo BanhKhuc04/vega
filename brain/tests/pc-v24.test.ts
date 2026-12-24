@@ -5,6 +5,7 @@ import { SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME, SYSTEM_PC_VO
 import { makeAgent, script } from './harness';
 import { pcAppKey, routeClose, routeLocal } from '../src/local';
 import { HIDDEN } from '../src/privacy';
+import { PC_ACT, PHYSICAL, REMOTE_DENY } from '../src/tools';
 import { BRAIN_QOS1, BRAIN_SUBSCRIPTIONS, mqttBus } from '../src/bus';
 import { parseScenes } from '../src/scenes';
 import { simRegistry } from '../bench/registry';
@@ -172,20 +173,24 @@ describe('brief 0041 · space, close, volume', () => {
     expect([h.volumes, h.closed]).toEqual([[], []]);
   });
 
-  it('B4: pc_volume is never from Telegram, by the local router or the AI (not even offered); in a routine that step alone fails', async () => {
+  it('M3: no PC action from Telegram, by the local router or the AI (not even offered); a routine with a PC step is refused whole', async () => {
     const h = makeAgent({ env: { LLM_ROUTER: 'none' } });
-    for (const t of ['âm lượng 30', 'tắt tiếng'])
-      expect((await h.agent.handle({ ...owner(t), remote: true })).answer, t).toBe('Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.');
-    // work mode from Telegram (brief 0043: allowed): the volume step alone is refused, the rest runs
-    await h.agent.handle({ ...owner('làm việc thôi'), remote: true });
-    const r = await h.agent.handle({ ...owner('có'), remote: true });
-    expect(r.answer).toMatch(/Không được: âm lượng máy tính 30% \(Lệnh này chỉ làm được ở nhà/);
-    expect(h.opened).toEqual([{ app: 'vscode' }]);
+    const NO = 'Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.';
+    for (const t of ['âm lượng 30', 'tắt tiếng', 'tắt máy tính', 'khoá máy tính', 'mở chrome', 'mở youtube', 'tăng âm lượng', 'làm việc thôi'])
+      expect((await h.agent.handle({ ...owner(t), remote: true })).answer, t).toBe(NO);
+    expect([h.volumes, h.opened, h.power]).toEqual([[], [], []]);
     const offered: string[] = [];
-    const ai = makeAgent({ chat: (p, req, o) => (offered.push(...(req.tools ?? []).map((t) => t.function.name)), script([{ name: 'pc_volume', args: { level: 80 } }])(p, req, o)) });
+    const ai = makeAgent({ chat: (p, req, o) => (offered.push(...(req.tools ?? []).map((t) => t.function.name)), script([{ name: 'pc_volume', args: { level: 80 } }, { name: 'play_music', args: { query: 'lofi' } }, { name: 'open', args: { url: 'https://example.com/' } }])(p, req, o)) });
     await ai.agent.handle({ ...owner('cho to tiếng nhạc lên chút được không'), remote: true });
-    expect(offered).not.toContain('pc_volume');
-    expect([h.volumes, ai.volumes]).toEqual([[], []]);
+    for (const t of ['pc_power', 'pc_close', 'pc_volume', 'open', 'play_music', 'media']) expect(offered).not.toContain(t);
+    expect([ai.volumes, ai.opened]).toEqual([[], []]);
+  });
+
+  it('M3: every physical tool is either refused from Telegram or on the reviewed allow list (a new tool must pick a side)', () => {
+    // home devices, reminders, lists and the calendar stay remote (behind the channel's Confirm card); the PC, door, camera do not
+    const REMOTE_OK = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'routine', 'water_plant', 'set_ac', 'ir_learn', 'list_add', 'list_done', 'study']);
+    for (const t of PHYSICAL) expect(REMOTE_DENY.has(t) !== REMOTE_OK.has(t), t).toBe(true);
+    for (const t of PC_ACT) expect(REMOTE_DENY.has(t), t).toBe(true);
   });
 
   it('the orders go out on their topics, not retained, in the contract shape', () => {

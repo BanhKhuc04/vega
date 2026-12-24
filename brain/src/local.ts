@@ -408,10 +408,26 @@ const ENDS_ASKING = /\S\s+(?:à|hả)\s*$/u;
 export const asks = (folded: string, text = '') =>
   ASKS.test(` ${folded} `) || text.normalize('NFC').toLowerCase().split(/[,;.!?\n]+|\s(?:và|and)\s/u).some((p) => ENDS_ASKING.test(p));
 
+/** "đun nước", "bật ấm", and "đu nước" as Whisper heard it on 2026-12-24: folded, longest first. */
+const KETTLE_ON = ['bat am sieu toc', 'bat am dun nuoc', 'bat binh dun nuoc', 'turn on the kettle', 'bat am dien', 'bat am nuoc', 'boil some water', 'dun nuoc soi', 'dun am nuoc', 'dun soi nuoc', 'boil water', 'dun nuoc', 'du nuoc', 'bat am'];
+/** The whole sentence asks to boil water now; "đừng đun nước", "đun nước lúc 7 giờ" and "bật âm" (sound) do not. */
+export function isKettleCommand(text: string): boolean {
+  if (negated(text) || asks(fold(text), text) || asksBack(text) || /âm|đủ/iu.test(text.normalize('NFC'))) return false;
+  const c = new Clause(fold(dropOpener(text)));
+  while (c.take(FILLER_PHRASES));
+  return c.take(KETTLE_ON) !== null && !QUESTION.test(` ${fold(text)} `) && c.words().every((w) => POLITE.has(w));
+}
+/** Plugs whose name, alias or id says kettle. */
+export const kettles = (reg: Registry) => reg.switches().filter((d) => [d.name ?? '', d.id, ...d.aliases].some((n) => /^ am $| (?:(?:am|binh) (?:dun|dien|nuoc|sieu toc)|dun nuoc|kettle) /.test(` ${fold(n)} `)));
+
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
   const ask = screenRead(text) ?? screenQuestion(text);
   if (ask) return [ask];
+  if (isKettleCommand(text)) {
+    const k = kettles(reg);
+    if (k.length === 1) return [{ name: 'set_device', args: { device: k[0]!.key, on: true } }]; // several: the AI asks which
+  }
   const calls = route(text, reg, opts);
   if (!calls) return null;
   // a cancel says "huỷ"/"cancel" itself; any other negation ("huỷ nhắc 3, à thôi") still leaves it to the LLM
@@ -705,6 +721,19 @@ export function clockText(what: 'time' | 'date', now: number, lang: Lang): strin
     return L(lang, `Bây giờ là ${t}.`, `It's ${t}.`);
   }
   return L(lang, `Hôm nay là ${WEEKDAY_VI[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}.`, `Today is ${WEEKDAY_EN[d.getDay()]}, ${d.getDate()} ${MONTH_EN[d.getMonth()]} ${d.getFullYear()}.`);
+}
+
+/** A greeting and nothing else (review r2 R5): "xin chào", "chào em", "chào VEGAS", "chào buổi sáng", "hi", "hello Vegas". */
+const GREETING = /^(?:(?:xin )?chao(?: (?:em|ban|vegas?|buoi (?:sang|trua|chieu|toi)))*(?: (?:a|nhe|nha))?|(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| vegas?)?)$/;
+/** VEGAS's own short answer to a bare greeting, no AI (it took 5–13 s); null when `text` is more than a greeting. */
+export function greetText(text: string, now: number): string | null {
+  const m = GREETING.exec(fold(text));
+  if (!m) return null;
+  const h = new Date(now).getHours();
+  const part = h >= 4 && h < 11 ? 0 : h < 13 ? 1 : h < 18 ? 2 : 3;
+  return m[0].includes('chao')
+    ? `Chào buổi ${['sáng', 'trưa', 'chiều', 'tối'][part]} sếp, em nghe đây.`
+    : `Good ${['morning', 'day', 'afternoon', 'evening'][part]}! I'm listening.`;
 }
 
 /** What is set up, for the help answer: only commands that work right now are listed. */

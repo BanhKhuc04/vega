@@ -23,7 +23,7 @@ static_assert(sizeof(OTA_PASS_DOOR) == 1 || sizeof(OTA_PASS_DOOR) > 16, "OTA_PAS
 #ifndef MQTT_HOST_DOOR
 #error "the door lock needs its own MQTT_HOST_DOOR, the Pi's bare IP (brief 0042 E1; firmware/include/secrets.example.h)"
 #endif
-static_assert(vega::ipv4Shape(MQTT_HOST_DOOR), "MQTT_HOST_DOOR must be the Pi's IP (like 192.168.0.243), never a name such as vega.local: anyone on the Wi-Fi can answer mDNS (brief 0042 E1)");
+static_assert(vega::ipv4Shape(MQTT_HOST_DOOR), "MQTT_HOST_DOOR must be the Pi's IP (like 192.0.2.10), never a name such as vega.local: anyone on the Wi-Fi can answer mDNS (brief 0042 E1)");
 static_assert(sizeof(PORTAL_PASS_DOOR) == 1 || (sizeof(PORTAL_PASS_DOOR) > 12 && sizeof(PORTAL_PASS_DOOR) <= 64),
               "PORTAL_PASS_DOOR: \"\" (no setup page) or 12 to 63 characters");
 

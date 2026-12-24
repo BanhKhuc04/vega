@@ -5,3 +5,10 @@
 docs
 infra
 *.md
+# the Pi's images are public on GHCR (ci.yml, job images): no secret may reach a build context, wherever it sits
+**/.env
+**/.env.*
+**/brain.env
+**/google-token.json
+**/*.db
+**/secrets.h
