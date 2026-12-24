@@ -177,11 +177,11 @@ test('the orb: at rest it breathes for a moment and then draws nothing, until so
     await page.clock.runFor(ms);
     return (await n()) - before;
   };
-  expect(await drawn(3000)).toBeGreaterThan(20);
+  expect(await drawn(3000)).toBeGreaterThan(8); // 5 a second without a graphics card, as here
   await drawn(12_000);
   expect(await drawn(5000)).toBe(0);
   await voice(page, { state: 'thinking' });
-  expect(await drawn(1000)).toBeGreaterThan(15);
+  expect(await drawn(1000)).toBeGreaterThan(3);
   await voice(page, { state: 'muted' });
   await drawn(1000);
   expect(await drawn(5000)).toBe(0);
@@ -229,8 +229,8 @@ test('the voice follows the orb: listening, thinking, speaking, the countdown, i
     await expect(panel).toContainText(text);
   }
   await panel.getByRole('button', { name: 'Dừng' }).click();
-  await voice(page, { state: 'ready', until: (await page.evaluate(() => Date.now())) + 6000 });
-  await expect(panel).toContainText(/Sẵn sàng · 0:0[4-6]/);
+  await voice(page, { state: 'ready', until: (await page.evaluate(() => Date.now())) + 60_000 });
+  await expect(panel).toContainText(/Sẵn sàng · (1:00|0:5\d)/); // to the second: the test below
   await voice(page, { state: 'idle' });
   await expect(panel).toContainText('Nghỉ');
   await panel.getByRole('button', { name: 'Tắt mic' }).click();
@@ -240,6 +240,28 @@ test('the voice follows the orb: listening, thinking, speaking, the countdown, i
   await panel.getByRole('button', { name: 'Bật mic' }).click();
   await page.keyboard.press('Escape');
   expect(await calls(page)).toEqual([['talk'], ['stop'], ['mic', false], ['mic', true], ['back']]);
+});
+
+test('the countdown says exactly the seconds left, whenever it starts between two ticks of the page', async ({ page }) => {
+  await page.clock.install();
+  await shell(page);
+  await open(page, '#tro-chuyen', { api: false, mqtt: false });
+  const said = page.locator('.voice .state');
+  await expect(said).toHaveText('Nghỉ');
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 5000));
+  for (const later of [0, 350, 350, 250]) {
+    await page.clock.runFor(later);
+    await voice(page, { state: 'ready', until: (await page.evaluate(() => Date.now())) + 6000 });
+    await expect(said).toHaveText('Sẵn sàng · 0:06');
+    await page.clock.runFor(999);
+    await expect(said).toHaveText('Sẵn sàng · 0:06');
+    await page.clock.runFor(1);
+    await expect(said).toHaveText('Sẵn sàng · 0:05');
+    await page.clock.runFor(5000);
+    await expect(said).toHaveText('Sẵn sàng · 0:00');
+    await voice(page, { state: 'idle' });
+    await expect(said).toHaveText('Nghỉ');
+  }
 });
 
 test('on a phone: one column, no microphone or window buttons, and the command box works', async ({ page }) => {
