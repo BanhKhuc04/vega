@@ -73,11 +73,11 @@ yên.
 ![Tám trạng thái trên nền tối](design/orb-dark.png)
 ![Tám trạng thái trên nền sáng](design/orb-light.png)
 
-Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không răng cưa, không mảnh vụn. Bản vẽ mẫu là hàm `draw()` trong `mockup.html`.
+Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không răng cưa, không mảnh vụn. Trong app: `dashboard/src/desk/orb.tsx`.
 
 | Trạng thái | Hình | Chuyển động |
 |---|---|---|
-| Nghỉ | Vòng sóng, hơi nhỏ | Thở chậm |
+| Nghỉ | Vòng sóng, hơi nhỏ | Thở chậm 12 giây rồi đứng yên, không vẽ gì nữa |
 | Sẵn sàng | Thêm cung ngoài | Cung rút dần theo thời gian còn lại |
 | Đang nghe | Vòng gần tròn trơn, gợn ở ngoài | Gợn theo âm lượng mic thật |
 | Đang nghĩ | Thêm vệt sao chổi | Sao chổi chạy quanh |

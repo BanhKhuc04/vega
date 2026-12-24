@@ -1,172 +1,192 @@
 /**
- * The orb on the page: the floating orb's recipe (pc-agent/orb.py) in one small shader, in the same voice states from the
- * shared tokens (UI review, section 5): shape, motion and brightness first, colour last. Its ripples follow the voice's real
- * loudness, sent by the shell. It draws only when something moves, and never in a hidden window. Without WebGL: a ring.
+ * The orb on the page (docs/design.md): many thin closed waves laid side by side, in the voice states of the shared tokens:
+ * shape, motion and brightness first, colour last. Its ripples follow the voice's real loudness, sent by the shell. It is
+ * plain canvas and draws only while something moves: at rest it breathes for a moment, then stands still and costs nothing.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import tokens from '../../../packages/brand/tokens.json';
-import { NOISE } from '../noise.js';
 import { level } from './bridge';
 import type { Voice, VoiceState } from './bridge';
 
-const VERT = 'attribute vec2 p;varying vec2 v;void main(){v=p;gl_Position=vec4(p,0.0,1.0);}';
-const HIST = 24;
-const FRAG = `precision highp float;
-${NOISE}
-varying vec2 v;
-uniform float uT,uLight,uBody,uR,uAmp,uFreq,uArc,uLeft,uComet,uRim,uCore,uStruck,uNotch,uPx;
-uniform vec3 uCol,uA,uB;
-uniform float uHist[${HIST}];
-float loud(float age){ // the voice's loudness ${'`'}age${'`'} seconds ago
-  float x=clamp(age/0.05,0.0,${HIST - 1}.0); float a=0.0;
-  for(int i=0;i<${HIST};i++){ a+=uHist[i]*max(0.0,1.0-abs(float(i)-x)); }
-  return a;
-}
-float line(float d,float w){ return exp(-(d/w)*(d/w)); }
-float rings(float r,float r0,float secs){
-  float r1=1.0; float s=(r1-r0)/secs; float d=r-r0;
-  float crest=pow(0.5+0.5*cos(6.2832*(d-s*uT)/0.18),3.0);
-  float fade=pow(clamp(1.0-d/(r1-r0),0.0,1.0),1.3)*clamp(d/0.04,0.0,1.0);
-  return loud(max(d,0.0)/s)*crest*fade*(r<0.48?0.45:1.0)*1.1;
-}
-void main(){
-  float r=length(v); float R=0.52; float th=atan(v.y,v.x);
-  vec2 u=r>0.0001?v/r:vec2(1.0,0.0);
-  vec3 lit=vec3(0.0);
-  // the plasma: a displaced sphere seen from the front, light on its rim
-  float Rc=R*uR;
-  float n0=snoise(vec3(u,0.0)*uFreq+vec3(0.0,0.0,uT*0.32))+0.15*snoise(vec3(u,0.3)*uFreq*2.1-vec3(0.0,0.0,uT*0.5));
-  float edge=Rc*(1.0+n0*uAmp*1.4);
-  float q=clamp(r/edge,0.0,1.0); float ca=sqrt(max(0.0,1.0-q*q));
-  float n=snoise(vec3(u*q,ca)*uFreq+vec3(0.0,0.0,uT*0.32))+0.3*snoise(vec3(u*q,ca)*uFreq*2.1-vec3(0.0,0.0,uT*0.5));
-  float f=pow(1.0-ca,2.3); float g=smoothstep(-0.6,0.8,n);
-  float rim=clamp(f+g*0.45*f,0.0,1.0);
-  vec3 col=mix(uB*0.2,uA*0.9,rim)+vec3(0.88,0.96,1.0)*pow(f,5.0)*0.5;
-  float inside=smoothstep(edge+uPx,edge-uPx,r);
-  lit+=uBody*inside*col*clamp(f*0.72+g*0.16*f+0.02,0.0,1.0)*2.2;
-  lit+=uBody*uCol*(0.55*exp(-abs(r-edge)/0.045)+0.22*line(r-Rc*0.95,Rc*0.42));
-  // the comet: a bright head running round just outside the core
-  float ang=atan(v.x,v.y);
-  float behind=mod(uT*6.2832/1.25-ang,6.2832); float tail=exp(-behind/1.1);
-  lit+=uComet*line(r-R*1.24,0.012+0.028*tail)*tail*2.0*(0.5*uCol+0.5);
-  lit*=uLight;
-  // no core: a thin ring, struck through in red or with a red notch
-  float bare=1.0-uBody; vec3 red=vec3(${hex(tokens.color.dark.red)});
-  float notch=abs(ang);
-  float cut=mix(1.0,clamp((notch-0.42)/0.05,0.0,1.0),uNotch);
-  lit+=bare*line(r-R,max(0.013,uPx*1.2))*(0.35+uLight)*uCol*cut;
-  float strike=line(abs(v.x-v.y)*0.7071,max(0.018,uPx*1.3))*clamp((R*1.15-abs(v.x+v.y)*0.7071)*40.0,0.0,1.0);
-  float mark=max(uStruck*strike,uNotch*line(r-R,0.028)*clamp((0.32-notch)/0.04,0.0,1.0));
-  lit=mix(lit,red,mark*0.9);
-  // the time left to go on talking, and the voice's ripples
-  float place=mod(ang/6.2832,1.0);
-  lit+=uArc*line(r-R*1.36,max(0.018,uPx))*(place<=uLeft?0.95:0.18)*uCol;
-  lit+=(uRim*rings(r,R*1.05,0.9)+uCore*rings(r,R*0.3,1.1))*(0.6*uCol+0.4);
-  lit=clamp(lit,0.0,1.0)*smoothstep(1.0,0.9,r);
-  // dark glass inside, so the wordmark reads on any background
-  float glass=clamp((R*0.95-r)/(R*0.12),0.0,1.0)*0.88;
-  float la=max(lit.r,max(lit.g,lit.b));
-  gl_FragColor=vec4(lit+vec3(0.016,0.047,0.118)*glass*(1.0-la),la+glass*(1.0-la));
-}`;
+const TURN = 2 * Math.PI;
+const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+/** The waves' colours from the inner edge to the outer one. On dark they add up to light, on light to ink. */
+const WAVES = {
+  dark: { blue: ['#1450E0', '#2E9BFF', '#7FD4FF'], teal: ['#0C8F86', '#40E8C8', '#D2FFF5'], violet: ['#5B35D6', '#A97CFF', '#EADFFF'] },
+  light: { blue: ['#7FC4FF', '#1F86F0', '#0B4FC0'], teal: ['#6FDCC8', '#0FA08C', '#08695A'], violet: ['#C4A6FF', '#8250E6', '#5A2BC0'] },
+};
+/** How far the waves swing, how fast they flow, how strong they are. */
+const WAVE: Partial<Record<VoiceState, [swing: number, flow: number, strength: number]>> = {
+  idle: [0.07, 0.3, 0.62],
+  ready: [0.075, 0.5, 0.8],
+  listening: [0.016, 0.5, 1],
+  thinking: [0.045, 0.15, 0.75],
+  speaking: [0.085, 1.1, 1],
+};
+const STRANDS = 26;
+const POINTS = 96;
+/** At rest the orb breathes this long (ms), the last part of it fading out. */
+const BREATHE = 12_000;
 
-function hex(h: string): string {
-  return [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(4)).join(',');
-}
-const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-
-/** Every number the shader blends between two states, in one vector. */
-const NAMES = ['uLight', 'uBody', 'uR', 'uAmp', 'uFreq', 'uArc', 'uComet', 'uRim', 'uCore', 'uStruck', 'uNotch'] as const;
-function look(state: VoiceState): number[] {
+/** Every number that blends between two states, in one list; the waves' three colours come last. */
+function look(state: VoiceState, theme: 'dark' | 'light'): number[] {
   const v = tokens.voice[state];
-  const core = 'core' in v ? v.core : tokens.voice.idle.core;
+  const [swing, flow, strength] = WAVE[state] ?? [0, 0, 0];
+  const hue = v.color === 'teal' ? 'teal' : v.color === 'violet' || v.color === 'bright' ? 'violet' : 'blue';
   const on = (b: boolean) => (b ? 1 : 0);
   return [
-    v.light, on('core' in v), v.shape === 'small' ? 0.85 : 1, state === 'listening' ? 0.04 : 0.09, 1.2,
+    v.shape === 'small' ? 0.92 : 1, swing, flow, strength, on(!WAVE[state]),
     on(v.motion === 'drain'), on(v.motion === 'spin'), on(v.motion === 'mic'), on(v.motion === 'voice'), on(v.shape === 'struck'), on(v.shape === 'notched'),
-    ...rgb(tokens.color.dark[v.color as 'accent']), ...rgb(core[0]!), ...rgb(core[1]!),
+    ...WAVES[theme][hue].flatMap(rgb),
   ];
 }
-/** How fast the plasma flows: a comet runs round a still core, a resting orb is slow. */
-const FLOW: Partial<Record<VoiceState, number>> = { idle: 0.35, thinking: 1 };
-const FPS: Partial<Record<VoiceState, number>> = { idle: 12 };
 
-function start(canvas: HTMLCanvasElement, now: () => Voice): (() => void) | null {
-  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
-  if (!gl) return null;
-  const prog = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
-    const s = gl.createShader(type)!;
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    gl.attachShader(prog, s);
-  }
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
-  gl.useProgram(prog);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const p = gl.getAttribLocation(prog, 'p');
-  gl.enableVertexAttribArray(p);
-  gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-  gl.viewport(0, 0, canvas.width, canvas.height);
-  const at = Object.fromEntries([...NAMES, 'uT', 'uLeft', 'uPx', 'uCol', 'uA', 'uB', 'uHist'].map((n) => [n, gl.getUniformLocation(prog, n)]));
-
+function start(canvas: HTMLCanvasElement, now: () => Voice) {
+  const g = canvas.getContext('2d');
+  if (!g) return { wake() {}, stop() {} };
+  const w = canvas.width;
+  const R = w * 0.26;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const light = matchMedia('(prefers-color-scheme: light)');
+  const theme = () => (light.matches ? 'light' : 'dark');
   let state = now().state;
-  let cur = look(state);
+  let cur = look(state, theme());
   let from = cur;
   let changed = -1e9;
+  let rest = performance.now() + BREATHE;
   let total = 1; // the follow-up window's length, ms
-  let t = 0;
+  let t = 1.3; // the waves' own time: flows at the state's speed, so a change of speed never jumps
   let last = performance.now();
-  let drawn = '';
   let loud = 0;
-  let heard = 0;
-  const hist = new Float32Array(HIST);
+  const born = [0, 0, 0]; // how loud it was when each ripple left the rim
   let raf = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const ring = (r: number, width: number, color: string, a0 = 0, a1 = TURN) => {
+    g.beginPath();
+    g.arc(0, 0, r, a0 - TURN / 4, a1 - TURN / 4);
+    g.lineWidth = w * width;
+    g.strokeStyle = color;
+    g.stroke();
+  };
+
+  const draw = (left: number, breath: number, ms: number) => {
+    const [size, swing, , strength, bare, drain, spin, mic, voice, struck, notched, ...c] = cur as [number, number, number, number, number, number, number, number, number, number, number, ...number[]];
+    const dark = !light.matches;
+    const ink = tokens.color[theme()];
+    const mid = (a: number) => `rgba(${c[3]},${c[4]},${c[5]},${a})`;
+    const secs = calm.matches ? 0.7 : ms / 1000;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, w, w);
+    g.translate(w / 2, w / 2);
+    g.lineCap = 'round';
+    if (strength > 0) {
+      const r0 = R * size * breath;
+      const glow = g.createRadialGradient(0, 0, r0 * 0.72, 0, 0, r0 * 1.62);
+      glow.addColorStop(0, mid(0));
+      glow.addColorStop(0.3, mid((dark ? 0.3 : 0.17) * strength));
+      glow.addColorStop(1, mid(0));
+      g.fillStyle = glow;
+      g.fillRect(-w / 2, -w / 2, w, w);
+      g.globalCompositeOperation = dark ? 'lighter' : 'multiply';
+      const amp = swing * (1 + voice * (loud * 0.8 - 0.3));
+      for (let i = 0; i < STRANDS; i++) {
+        const u = i / (STRANDS - 1);
+        const mean = 1 - Math.abs(2 * u - 1); // the middle waves are the strongest
+        g.beginPath();
+        for (let j = 0; j < POINTS; j++) {
+          const a = (j / POINTS) * TURN;
+          const y = Math.sin(3 * a + t + u * 1.9) * 0.55 + Math.sin(5 * a - t * 0.8 + u * 2.6) * 0.28 + Math.sin(2 * a + t * 0.6 - u * 1.4) * 0.4;
+          const r = r0 * (1 + amp * y + (u - 0.5) * 0.1);
+          g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        g.closePath();
+        const k = u < 0.5 ? 0 : 3;
+        const f = u < 0.5 ? u * 2 : u * 2 - 1;
+        const [red, green, blue] = [0, 1, 2].map((n) => Math.round(c[k + n]! + (c[k + n + 3]! - c[k + n]!) * f));
+        // dimmed by alpha: a dimmed white would be the grey rim the owner saw
+        g.strokeStyle = `rgba(${red},${green},${blue},${(0.2 + 0.42 * mean) * strength})`;
+        g.lineWidth = w * (0.0032 + 0.0022 * mean);
+        g.stroke();
+      }
+      g.globalCompositeOperation = 'source-over';
+    }
+    if (drain > 0) {
+      ring(R * 1.36, 0.017, mid(0.18 * drain));
+      if (left > 0) ring(R * 1.36, 0.017, mid(drain), 0, TURN * left);
+    }
+    if (spin > 0) for (let i = 0; i < 46; i++) ring(R * 1.27, 0.021 * (1 - i / 60), mid(0.95 * (1 - i / 46) ** 1.6 * spin), secs * 5 - i * 0.045 - 0.05, secs * 5 - i * 0.045);
+    const out = mic + voice; // ripples: always faintly there, so the state shows in silence too
+    if (out > 0)
+      born.forEach((_, i) => {
+        const x = (secs * 0.55 + i / 3) % 1;
+        if (x < 0.06) born[i] = loud;
+        ring(R * (1.12 + x * 0.5), 0.008 * (1 - x * 0.5), mid((1 - x) * out * (0.35 + 0.65 * born[i]!) * (voice > mic ? 0.6 : 1)));
+      });
+    if (bare > 0) {
+      g.globalAlpha = bare;
+      const gap = 0.62 * notched;
+      ring(R, 0.009, ink.grey, gap, TURN - gap);
+      if (notched > 0) ring(R, 0.022, ink.bad, -0.42, 0.42);
+      if (struck > 0) {
+        g.beginPath();
+        g.moveTo(-R * 0.8, R * 0.8);
+        g.lineTo(R * 0.8, -R * 0.8);
+        g.lineWidth = w * 0.014;
+        g.strokeStyle = ink.bad;
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+    }
+  };
 
   const frame = (ms: number) => {
-    raf = requestAnimationFrame(frame);
+    raf = 0;
     const v = now();
     if (v.state !== state) {
       from = cur;
       state = v.state;
       changed = ms;
+      rest = ms + BREATHE;
       if (v.until) total = Math.max(1, v.until - Date.now());
     }
     const time = tokens.time[state === 'listening' ? 'listen' : state === 'idle' ? 'rest' : 'change'];
     const k = calm.matches ? 1 : Math.min(1, (ms - changed) / time);
-    const still = calm.matches || tokens.voice[state].motion === 'still';
-    const gap = 1000 / (k < 1 ? 60 : (FPS[state] ?? 32));
-    if (ms - last < gap - 4) return;
+    const moves = k < 1 || (!calm.matches && tokens.voice[state].motion !== 'still' && (state !== 'idle' || ms < rest));
+    if (moves && ms - last < (k < 1 ? 12 : state === 'idle' ? 46 : 29)) return void (raf = requestAnimationFrame(frame));
     const dt = Math.min(0.1, (ms - last) / 1000);
     last = ms;
-    const left = v.until ? Math.max(0, Math.min(1, (v.until - Date.now()) / total)) : 1;
-    const key = `${state} ${k} ${calm.matches && v.state === 'ready' ? left.toFixed(2) : ''}`;
-    if (still && key === drawn) return;
-    drawn = key;
-    const goal = look(state);
     const e = 1 - (1 - k) ** 3;
-    cur = goal.map((g, i) => from[i]! + (g - from[i]!) * e);
-    if (!still) t += dt * (FLOW[state] ?? 1);
+    cur = look(state, theme()).map((goal, i) => from[i]! + (goal - from[i]!) * e);
+    const fade = state === 'idle' ? Math.max(0, Math.min(1, (rest - ms) / 3000)) : 1;
+    if (!calm.matches) t += dt * cur[2]! * fade;
     loud += ((state === 'listening' || state === 'speaking' ? level.value : 0) - loud) * (1 - Math.exp(-dt / 0.06));
-    for (heard += dt; heard >= 0.05; heard -= 0.05) hist.copyWithin(1, 0);
-    hist[0] = loud;
-    const breath = state === 'idle' && !still ? 1 + 0.03 * Math.sin((ms / 6000) * 2 * Math.PI) : 1;
-    NAMES.forEach((n, i) => gl.uniform1f(at[n]!, cur[i]! * (n === 'uR' ? breath : 1) * (calm.matches && /Comet|Rim|Core/.test(n) ? 0 : 1)));
-    gl.uniform3fv(at.uCol!, cur.slice(11, 14));
-    gl.uniform3fv(at.uA!, cur.slice(14, 17));
-    gl.uniform3fv(at.uB!, cur.slice(17, 20));
-    gl.uniform1f(at.uT!, t);
-    gl.uniform1f(at.uLeft!, left);
-    gl.uniform1f(at.uPx!, 2 / canvas.width);
-    gl.uniform1fv(at.uHist!, hist);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    draw(v.until ? Math.max(0, Math.min(1, (v.until - Date.now()) / total)) : 1, state === 'idle' && !calm.matches ? 1 + 0.02 * fade * Math.sin(((rest - ms) / 6000) * TURN) : 1, ms);
+    if (moves) raf = requestAnimationFrame(frame);
+    else if (state === 'ready') timer = setTimeout(wake, 500); // without motion the time left still goes down, in steps
   };
-  raf = requestAnimationFrame(frame);
-  return () => {
-    cancelAnimationFrame(raf);
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  /** Something changed: draw again. */
+  function wake() {
+    clearTimeout(timer);
+    raf ||= requestAnimationFrame(frame);
+  }
+  const back = () => {
+    rest = performance.now() + BREATHE; // the window is in front again: a breath to show it is alive
+    wake();
+  };
+  document.addEventListener('visibilitychange', back);
+  calm.addEventListener('change', wake);
+  light.addEventListener('change', wake);
+  wake();
+  return {
+    wake,
+    stop() {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', back);
+      calm.removeEventListener('change', wake);
+      light.removeEventListener('change', wake);
+    },
   };
 }
 
@@ -175,15 +195,15 @@ export function Orb({ voice, size }: { voice: Voice; size: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const now = useRef(voice);
   now.current = voice;
-  const [flat, setFlat] = useState(false);
+  const orb = useRef<ReturnType<typeof start>>(null);
   useEffect(() => {
-    const stop = start(canvas.current!, () => now.current);
-    if (!stop) setFlat(true);
-    return () => stop?.();
+    orb.current = start(canvas.current!, () => now.current);
+    return () => orb.current?.stop();
   }, [size]);
+  useEffect(() => orb.current?.wake(), [voice.state, voice.until]);
   const px = Math.round(size * Math.min(2, window.devicePixelRatio || 1));
   return (
-    <div className={`orb${flat ? ' flat' : ''}`} style={{ width: size, height: size }} data-state={voice.state} aria-hidden="true">
+    <div className="orb" style={{ width: size, height: size }} data-state={voice.state} aria-hidden="true">
       <canvas key={size} ref={canvas} width={px} height={px} style={{ width: size, height: size }} />
       <Word />
     </div>

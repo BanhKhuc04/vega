@@ -120,6 +120,73 @@ test('Hôm nay: the countdown ring stays clear of its caption, and nothing moves
   expect(await top('.hero .state')).toBeGreaterThan(ring + 2);
 });
 
+/** What the orb's canvas shows as grey levels (0..255) over the page's ground: the mean of each of 40 x 40 cells. Averaged here: how a browser scales a canvas down differs between its renderers. */
+const grey = (page: Page) =>
+  page.locator('.voice canvas').evaluate((c: HTMLCanvasElement) => {
+    const ground = getComputedStyle(document.body).backgroundColor.match(/\d+/g)!.map(Number);
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.width).data;
+    const sum = new Array<number>(1600).fill(0);
+    const count = new Array<number>(1600).fill(0);
+    for (let i = 0; i < d.length / 4; i++) {
+      const cell = Math.floor((Math.floor(i / c.width) * 40) / c.width) * 40 + Math.floor(((i % c.width) * 40) / c.width);
+      const alpha = d[i * 4 + 3]! / 255;
+      [0.2126, 0.7152, 0.0722].forEach((k, n) => (sum[cell]! += k * (d[i * 4 + n]! * alpha + ground[n]! * (1 - alpha))));
+      count[cell]!++;
+    }
+    return sum.map((s, i) => s / count[i]!);
+  });
+const STATES = ['idle', 'ready', 'listening', 'thinking', 'speaking', 'muted', 'off', 'error'];
+for (const theme of ['dark', 'light'] as const)
+  test(`the orb, ${theme}: without colour and without motion every state still looks different, and nothing covers its middle`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
+    await shell(page);
+    await open(page, '#tro-chuyen', { api: false, mqtt: false });
+    const seen: Record<string, number[]> = {};
+    for (const state of STATES) {
+      await voice(page, { state, ...(state === 'ready' && { until: (await page.evaluate(() => Date.now())) + 60_000 }) });
+      await expect(page.locator('.voice .orb')).toHaveAttribute('data-state', state);
+      await page.waitForTimeout(150);
+      seen[state] = await grey(page);
+    }
+    const middle = seen.idle![20 * 40 + 20]!;
+    if (theme === 'light') expect(middle).toBeGreaterThan(250); // no dark ball on white
+    else expect(middle).toBeLessThan(20);
+    for (const a of STATES)
+      for (const b of STATES.slice(STATES.indexOf(a) + 1)) {
+        const apart = seen[a]!.filter((x, i) => Math.abs(x - seen[b]![i]!) > 12).length; // cells a person can tell apart
+        expect(apart, `${a} and ${b}`).toBeGreaterThan(12);
+      }
+  });
+
+test('the orb: at rest it breathes for a moment and then draws nothing, until something happens', async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const clear = CanvasRenderingContext2D.prototype.clearRect;
+    Object.assign(window, { drawn: 0 });
+    CanvasRenderingContext2D.prototype.clearRect = function (...a) {
+      (window as unknown as { drawn: number }).drawn++;
+      return clear.apply(this, a);
+    };
+  });
+  await shell(page);
+  await open(page, '#tro-chuyen', { api: false, mqtt: false });
+  await expect(page.locator('.voice .orb')).toHaveAttribute('data-state', 'idle');
+  const drawn = async (ms: number) => {
+    const n = () => page.evaluate(() => (window as unknown as { drawn: number }).drawn);
+    const before = await n();
+    await page.clock.runFor(ms);
+    return (await n()) - before;
+  };
+  expect(await drawn(3000)).toBeGreaterThan(20);
+  await drawn(12_000);
+  expect(await drawn(5000)).toBe(0);
+  await voice(page, { state: 'thinking' });
+  expect(await drawn(1000)).toBeGreaterThan(15);
+  await voice(page, { state: 'muted' });
+  await drawn(1000);
+  expect(await drawn(5000)).toBe(0);
+});
+
 test('Trò chuyện: an answer without AI claims none, a private turn is one line, and both are there after a reload', async ({ page }) => {
   await open(page, '#tro-chuyen');
   const log = page.getByRole('log');
