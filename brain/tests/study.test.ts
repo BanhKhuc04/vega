@@ -329,3 +329,67 @@ describe('brief 0049: the study plan', () => {
     expect(await t.say('hạn đồ án 15/1')).not.toContain('kế hoạch học');
   });
 });
+
+describe('15 minutes before a class', () => {
+  const setup = (h: number, m: number) => {
+    const clock = { now: new Date(2026, 11, 24, h, m).getTime() }; // Thursday
+    const store = new Store(':memory:');
+    store.addClass({ weekday: 4, start: 750, end: 900, periods: '7-9', subject: 'Giải tích', room: 'D9' }); // 12:30
+    const rec = recordingBus();
+    const pushed: string[] = [];
+    const config = { ...loadConfig({ LLM_ROUTER: 'mock' }), lang: 'vi' as const };
+    const a = new Assistant({ bus: rec.bus, registry: simRegistry(), store, config, google: null, now: () => clock.now, push: (_, label) => void pushed.push(label) });
+    const tick = async (hh: number, mm: number, ss = 0) => {
+      clock.now = new Date(2026, 11, 24, hh, mm, ss).getTime();
+      rec.said.length = 0;
+      await a.tick();
+      return [...rec.said];
+    };
+    return { a, store, tick, pushed, ...rec };
+  };
+  const SAID = '15 phút nữa sếp học Giải tích, phòng D9.';
+
+  it('is said once, on screen and sent to the phone', async () => {
+    const t = setup(10, 0);
+    expect(await t.tick(12, 14, 50)).toEqual([]);
+    expect(await t.tick(12, 15, 5)).toEqual([SAID]);
+    expect(t.pushed).toEqual(['Giờ học']);
+    expect(t.scenes.at(-1)).toMatchObject({ scene: 'alert', data: { error: SAID } });
+    expect(await t.tick(12, 15, 20)).toEqual([]);
+    expect(await t.tick(12, 31)).toEqual([]);
+  });
+
+  it('is quiet when VEGAS starts after that moment, on another day, or when the class was only just added', async () => {
+    expect(await setup(12, 20).tick(12, 20, 15)).toEqual([]);
+    const t = setup(10, 0);
+    t.store.addClass({ weekday: 5, start: 1080, end: 1130, periods: null, subject: 'Vật lý', room: null });
+    expect(await t.tick(12, 10)).toEqual([]);
+    t.store.addClass({ weekday: 4, start: 740, end: 745, periods: null, subject: 'Tin', room: null }); // 12:20, its moment is past
+    expect(await t.tick(12, 10, 15)).toEqual([]);
+    // the PC slept through it: the minutes left are the real ones, and a class already begun is not announced
+    expect(await t.tick(12, 25)).toEqual(['5 phút nữa sếp học Giải tích, phòng D9.']);
+    const late = setup(10, 0);
+    expect(await late.tick(12, 40)).toEqual([]);
+  });
+
+  it('speaks during Focus and leaves the Focus screen up', async () => {
+    const t = setup(12, 0);
+    t.a.startFocus(50);
+    const n = t.scenes.length;
+    expect(await t.tick(12, 15)).toEqual([SAID]);
+    expect(t.scenes).toHaveLength(n);
+  });
+
+  it('is switched off and on by voice, with no AI', async () => {
+    for (const x of ['tắt nhắc giờ học', 'đừng nhắc giờ học nữa', 'tắt nhắc nhở giờ học đi']) expect(parseStudy(x, NOW), x).toEqual({ do: 'class_remind', on: false });
+    for (const x of ['bật nhắc giờ học', 'bật lại nhắc giờ học']) expect(parseStudy(x, NOW), x).toEqual({ do: 'class_remind', on: true });
+    for (const x of ['tắt nhạc', 'nhắc giờ học tiếng Anh lúc 8 giờ']) expect(parseStudy(x, NOW)?.do, x).not.toBe('class_remind');
+    const t = setup(10, 0);
+    const agent = makeAgent({ deps: { now: () => NOW, store: t.store } });
+    expect((await agent.agent.handle(owner('tắt nhắc giờ học'))).answer).toBe('Em sẽ không nhắc trước giờ học nữa. Nói "bật nhắc giờ học" để bật lại.');
+    expect(await t.tick(12, 15)).toEqual([]);
+    expect((await agent.agent.handle(owner('bật nhắc giờ học'))).answer).toBe('Em sẽ nhắc sếp 15 phút trước mỗi lớp.');
+    expect(await t.tick(12, 15, 15)).toEqual([]);
+    expect(agent.llm.calls).toBe(0);
+  });
+});

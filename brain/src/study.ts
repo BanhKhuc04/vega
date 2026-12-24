@@ -23,6 +23,7 @@ export type StudyCall =
   | { do: 'class_add'; classes: Omit<ClassRow, 'id'>[]; skipped: number }
   | { do: 'class_list'; when: 'now' | 'week' | number } // number: a weekday, 0 = Sunday
   | { do: 'class_clear'; subject?: string }
+  | { do: 'class_remind'; on: boolean }
   | { do: 'spend_add'; amount: number; note: string; category: Category }
   | { do: 'spend_sum'; from: string; to: string; label: string; category?: Category }
   | { do: 'spend_undo' };
@@ -255,6 +256,8 @@ export function parseStudy(input: string, now: number): StudyCall | null {
   }
 
   // the timetable
+  m = /^(tat|dung|bo|thoi|khong|bat)\s+(?:lai\s+)?nhac(?: nho)?(?: truoc)? gio hoc(?:\s+(?:nua|di|nhe|lai))*$/.exec(ask);
+  if (m) return { do: 'class_remind', on: m[1] === 'bat' };
   if (/^(?:xoá|xóa|xoa)\s+(?:hết\s+|het\s+|toàn bộ\s+|toan bo\s+)?(?:thời khoá biểu|thời khóa biểu|thoi khoa bieu|tkb|lịch học|lich hoc)$/iu.test(text)) return { do: 'class_clear' };
   m = /^(?:xoá|xóa|xoa|bỏ|bo)\s+(?:môn|mon|lớp|lop)\s+(?:học\s+|hoc\s+)?(.+)$/iu.exec(text);
   if (m) return { do: 'class_clear', subject: clip(m[1]!, 80) };
@@ -464,6 +467,9 @@ export class Study {
         const label = ahead === 0 ? 'Hôm nay' : ahead === 1 ? 'Mai' : cap(WEEKDAY[c.when]!);
         return { ok: true, text: ks.length ? `${label} sếp có ${ks.length} lớp: ${ks.map(classText).join('; ')}.` : `${label} sếp không có lớp nào.` };
       }
+      case 'class_remind':
+        s.setSetting(REMIND_KEY, c.on ? undefined : false, now);
+        return { ok: true, text: c.on ? `Em sẽ nhắc sếp ${REMIND_MIN} phút trước mỗi lớp.` : 'Em sẽ không nhắc trước giờ học nữa. Nói "bật nhắc giờ học" để bật lại.' };
       case 'class_clear': {
         const q = c.subject ? fold(c.subject) : '';
         const ids = s.classes().filter((k) => !q || fold(k.subject) === q || fold(k.subject).includes(q)).map((k) => k.id);
@@ -493,6 +499,22 @@ export class Study {
       }
     }
   }
+}
+
+const REMIND_MIN = 15;
+/** Stored only while the owner has it off. */
+const REMIND_KEY = 'class.remind';
+
+/** The class whose reminder came due after `since`, said with the minutes really left; null when none, or it has begun. */
+export function classReminder(store: Store, since: number, now: number): string | null {
+  const today = new Date(now);
+  for (const c of store.classes().filter((k) => k.weekday === today.getDay())) {
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, c.start).getTime();
+    const due = start - REMIND_MIN * 60_000;
+    if (due <= since || due > now || now >= start || store.settings()[REMIND_KEY] === false) continue;
+    return `${Math.ceil((start - now) / 60_000)} phút nữa sếp học ${c.subject}${c.room ? `, phòng ${c.room}` : ''}.`;
+  }
+  return null;
 }
 
 /** Brief 0047 D8: today's classes and the deadlines of the next 3 days, for the morning briefing; empty when there are none. */
