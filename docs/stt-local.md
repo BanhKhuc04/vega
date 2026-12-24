@@ -39,8 +39,21 @@ Whisper's misses are the same on the PC and on Groq (same model): "ổ đĩa C" 
 màn hình". Zipformer misses the English words ("Spotify", "Chrome", "mail" → "mèo") and "CO2". Both get the short
 commands right.
 
-**Limits:** synthetic voices, not the owner's; no room noise (the Intel array mic's own noise suppression returned digital
-silence for the room). To bench real speech: record commands into `DIR\*.wav` with `DIR\transcripts.tsv`, then
+**Through the Intel array mic.** The 18 first clips played on the laptop's speaker (Realtek) and recorded by the Intel
+Smart Sound array mic, the Windows default today:
+
+| Engine | WER | Notes |
+|---|---|---|
+| Whisper large-v3-turbo, raw | 128 % | 11 of 18 became video outros: "Hãy subscribe cho kênh La La School…", "Cảm ơn bạn đã theo dõi" |
+| Whisper, after `ear.clean` | 78 % | the made-up sentences are dropped (nothing is acted on), the rest stays |
+| Zipformer-vi 30M | 49.5 % | wrong words rather than made-up sentences ("cô này rất là tử vong") |
+
+That path is the array's worst case: its echo canceller works against the PC's own speaker, which is exactly what was
+played, so these numbers say little about a voice in the room. What they do show is that Whisper invents whole sentences
+on mangled audio, as Groq did (the brain already drops them, `cleanTranscript`); pc-agent now drops them the same way.
+
+**Limits:** synthetic voices, not the owner's; the room's own noise was not added (the array's noise suppression returned
+digital silence for the room). To bench real speech: record commands into `DIR\*.wav` with `DIR\transcripts.tsv`, then
 `pc-agent\.venv\Scripts\python pc-agent\bench_stt.py DIR` (it also asks Groq, so use sentences with nothing private).
 
 ## What pc-agent does now
@@ -50,8 +63,9 @@ silence for the room). To bench real speech: record commands into `DIR\*.wav` wi
   `[ear] whisper speech to text (on this PC) 0.52 s: 12 chars` (never the words).
 - **No cloud fallback.** Every engine failing → VEGAS says "Em chưa nghe được, sếp nói lại giúp em nhé." No engine
   installed → "Máy này chưa cài bộ nghe giọng nói nên em chưa nghe được sếp." Nothing is sent anywhere.
-- Whisper's segments it marks as non-speech and unsure (`no_speech_prob > 0.6` and `avg_logprob < -1`) are dropped: words
-  made up from noise never become a command.
+- What Whisper makes up never becomes a command: segments it marks as non-speech and unsure (`no_speech_prob > 0.6` and
+  `avg_logprob < -1`) are dropped, then `ear.clean` drops video outros, a word repeated four times and the prompt read
+  back, with the same list as the brain's `cleanTranscript` (one phrase heard today added to both).
 - The word hint is the brain's `STT_PROMPT`, copied in `ear.PROMPT`.
 - Install (`install-windows.ps1` does it): `faster-whisper`, `nvidia-cublas-cu12`, `nvidia-cudnn-cu12==9.*`, `sherpa-onnx`
   in `.venv` (~1.3 GB, E:), the models in `pc-agent\models\` (1.6 GB + 33 MB). Removing `models\whisper` leaves Zipformer only

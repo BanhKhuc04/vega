@@ -87,6 +87,7 @@ describe('cleanTranscript: what Whisper invents on noise is dropped', () => {
   it('video outros, alone or after a real command', () => {
     expect(cleanTranscript('Cảm ơn các bạn đã theo dõi và hẹn gặp lại.', prompt)).toBe('');
     expect(cleanTranscript('Để không bỏ lỡ những video hấp dẫn.', prompt)).toBe('');
+    expect(cleanTranscript('Cảm ơn bạn đã theo dõi.', prompt)).toBe(''); // heard on the PC's Intel array mic, 2026-12-24
     expect(cleanTranscript('Hãy subscribe cho kênh Ghiền Mì Gõ để không bỏ lỡ những video hấp dẫn', prompt)).toBe('');
     expect(cleanTranscript('Bật đèn phòng khách. Cảm ơn các bạn đã theo dõi.', prompt)).toBe('Bật đèn phòng khách.');
   });

@@ -10,8 +10,10 @@ import glob
 import json
 import math
 import os
+import re
 import sys
 import threading
+import unicodedata
 import time
 from collections import deque
 
@@ -49,6 +51,43 @@ def transcribe(audio, engines, log=print):
     raise SttError("unheard" if engines else "no_stt")
 
 
+# Whisper invents these on noise, scored like speech (heard() misses them): the brain's list, brain/src/voice.ts cleanTranscript.
+# Keep the two lists together.
+HALLUCINATIONS = (
+    "cảm ơn các bạn đã theo dõi",
+    "cám ơn các bạn đã theo dõi",
+    "cảm ơn bạn đã theo dõi",
+    "hẹn gặp lại các bạn",
+    "để không bỏ lỡ những video",
+    "đăng ký kênh",
+    "subscribe cho kênh",
+    "ghiền mì gõ",
+    "la la school",
+    "thanks for watching",
+    "thank you for watching",
+    "subtitles by",
+    "please subscribe",
+)
+
+
+def norm(s):
+    return " ".join(re.sub(r"[^\w\s]|_", " ", unicodedata.normalize("NFC", s).lower()).split())
+
+
+def clean(text, prompt=PROMPT):
+    """What was said, without what Whisper invents (video outros, one word over and over, the prompt read back); '' when
+    nothing is left. Better to ask again than to act on a sentence nobody said. Same rules as the brain's cleanTranscript."""
+    kept = []
+    for s in re.split(r"(?<=[.!?…])\s+", text.strip()):
+        n = norm(s)
+        w = n.split()
+        if n and not any(h in n for h in HALLUCINATIONS) and not any(w[i] == w[i - 1] == w[i - 2] == w[i - 3] for i in range(3, len(w))):
+            kept.append(s)
+    out = " ".join(kept).strip()
+    p, parts = norm(prompt), [f for f in (norm(x) for x in re.split(r"[,.;!?…]", out)) if f]
+    return "" if p and len(parts) >= 2 and all(f in p for f in parts) else out
+
+
 def heard(segment):
     """Whisper's own test against words made up from noise: a segment it thinks is not speech and is unsure of."""
     return not (segment.no_speech_prob > 0.6 and segment.avg_logprob < -1.0)
@@ -72,7 +111,7 @@ def whisper_stt(log=print):
 
         def stt(audio):
             segments, _ = model.transcribe(f32(audio), language="vi", initial_prompt=PROMPT, condition_on_previous_text=False, without_timestamps=True)
-            return " ".join(s.text.strip() for s in segments if heard(s)).strip()
+            return clean(" ".join(s.text.strip() for s in segments if heard(s)))
 
         stt(np.zeros(RATE, dtype=np.int16))  # loads cuBLAS/cuDNN now, not on the owner's first command
     except Exception as e:  # noqa: BLE001 - ImportError, no CUDA, out of GPU memory: Zipformer on the CPU hears instead

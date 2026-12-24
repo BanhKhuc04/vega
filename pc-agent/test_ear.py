@@ -38,6 +38,14 @@ class TranscribeTest(unittest.TestCase):
             ear.transcribe(secs(2), [], lambda m: None)
         self.assertEqual(e.exception.code, "no_stt")
 
+    def test_invented_sentences_are_dropped_as_the_brain_does(self):
+        # what Whisper wrote for commands played through the laptop speaker into the Intel array mic (docs/stt-local.md)
+        for made_up in ["Hãy subscribe cho kênh La La School Để không bỏ lỡ những video hấp dẫn", "Cảm ơn bạn đã theo dõi.", "Hãy đăng ký kênh để ủng hộ kênh của mình nhé.", "Độ ẩm, CO2. Nhắc tôi 3 giờ chiều.", "nguồn, nguồn, nguồn, nguồn."]:
+            self.assertEqual(ear.clean(made_up), "", made_up)
+        self.assertEqual(ear.clean("Bật đèn phòng khách. Cảm ơn các bạn đã theo dõi."), "Bật đèn phòng khách.")
+        for real in ["Mấy giờ rồi?", "Lịch hôm nay.", "Phòng ngủ mấy độ, bật đèn giúp.", "Tắt máy tính sau 10 phút."]:
+            self.assertEqual(ear.clean(real), real)
+
     def test_whisper_words_made_up_from_noise_are_dropped(self):
         self.assertTrue(ear.heard(SimpleNamespace(no_speech_prob=0.1, avg_logprob=-0.3)))
         self.assertTrue(ear.heard(SimpleNamespace(no_speech_prob=0.9, avg_logprob=-0.2)))  # sure of the words: kept
