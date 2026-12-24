@@ -27,6 +27,15 @@ function look(state: VoiceState, theme: 'dark' | 'light'): number[] {
   ];
 }
 
+/** Whether the browser draws without a graphics card (a virtual machine, remote desktop, CI). There the waves queue up faster than they get drawn and the page stands still, so they are drawn 5 times a second. */
+const SLOW = (() => {
+  const gl = document.createElement('canvas').getContext('webgl');
+  const info = gl?.getExtension('WEBGL_debug_renderer_info');
+  const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return /swiftshader|llvmpipe|basic render/i.test(name);
+})();
+
 function start(canvas: HTMLCanvasElement, now: () => Voice) {
   const g = canvas.getContext('2d');
   if (!g) return { wake() {}, stop() {} };
@@ -139,7 +148,7 @@ function start(canvas: HTMLCanvasElement, now: () => Voice) {
     const time = tokens.time[state === 'listening' ? 'listen' : state === 'idle' ? 'rest' : 'change'];
     const k = calm.matches ? 1 : Math.min(1, (ms - changed) / time);
     const moves = k < 1 || (!calm.matches && tokens.voice[state].motion !== 'still' && (state !== 'idle' || ms < rest));
-    if (moves && ms - last < (k < 1 ? 12 : state === 'idle' ? 46 : 29)) return void (raf = requestAnimationFrame(frame));
+    if (moves && ms - last < (SLOW ? 190 : k < 1 ? 12 : state === 'idle' ? 46 : 29)) return void (raf = requestAnimationFrame(frame));
     const dt = Math.min(0.1, (ms - last) / 1000);
     last = ms;
     const e = 1 - (1 - k) ** 3;

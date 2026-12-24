@@ -551,7 +551,7 @@ class FloatingOrb:
             dim += (dim_to - dim) * min(1.0, dt / 0.4)
             mix = curve(min(1.0, (now - changed) / dur)) if dur and now - changed < dur else 1.0
             L = LOOKS[cur]
-            left = 1 - (now - self.since) / max(0.1, self.follow_s)
+            left = min(1.0, 1 - (now - self.since) / max(0.1, self.follow_s))  # the state may have changed just after `now`
             text = label(cur, left * self.follow_s, self.problem)
             speed = pace(cur, now - self.active_at)
             t += min(dt, 0.1) * speed

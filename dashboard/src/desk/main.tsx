@@ -4,7 +4,7 @@
  * without the voice buttons. Every value goes in as text (React escapes it).
  */
 import './theme.css';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowUp, House, Maximize2, MessageCircle, SlidersHorizontal, TriangleAlert } from 'lucide-react';
@@ -26,12 +26,16 @@ const SCREENS: { id: string; label: string; icon: LucideIcon }[] = [
 ];
 const NARROW = matchMedia('(max-width: 639px)');
 
-function useNow(): number {
-  const [now, set] = useState(Date.now);
-  useEffect(() => {
-    const t = setInterval(() => set(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
+/** The time at this very render, and a render each second: just as the seconds left until `until` change, so a countdown never says more than is left. */
+function useNow(until: number | null | undefined): number {
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  const now = Date.now();
+  const left = (until ?? 0) - now;
+  // with the text, not after the paint: on a busy PC that is late
+  useLayoutEffect(() => {
+    const t = setTimeout(tick, left > 0 ? left % 1000 || 1000 : 1000);
+    return () => clearTimeout(t);
+  });
   return now;
 }
 
@@ -217,7 +221,7 @@ function Compact({ v, desk, voice, day, now, settled }: { v: Vegas; desk: Desk; 
 function App() {
   const v = useVegas();
   const { desk, voice } = useDesk();
-  const now = useNow();
+  const now = useNow(v.ask?.until ?? voice.until);
   const day = useDay(v.answers);
   const [narrow, setNarrow] = useState(NARROW.matches);
   const [hash, setHash] = useState(location.hash);
