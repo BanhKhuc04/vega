@@ -102,6 +102,10 @@ thu, nên "không có gì đáng nhớ" là **đúng**. Không phải lỗi cấ
 | 40 lệnh thiết bị | `NONE` | 0 (đúng) |
 | 37 lệnh thiết bị + 3 câu có thông tin (mẹ tên Lan, thích cà phê đen, sinh nhật vợ 3/5) | `NEW` cà phê, **`UPDATE #1`** sinh nhật vợ, `NEW` "nhắc nhở gọi cho mẹ…" | 2/3, mất đúng điều quan trọng nhất |
 
+*Đính chính:* trên Pi, câu về mẹ và vợ không tới AI nào: luật M9 (`levelOf`) coi chữ chỉ người thân là riêng tư, nên lệnh được ghi
+là `(riêng tư)` và bị lọc khỏi đầu vào học. Chỉ "nhớ là…" mới dạy được những điều đó. Phép thử trên PC vẫn cho thấy lỗi
+`UPDATE` (lỗi 1), nhưng ví dụ thật sẽ là sở thích hay thói quen, không phải người thân.
+
 Ba lỗi chất lượng:
 1. **`UPDATE #N` với số không có** (danh sách đã biết đang trống) bị bỏ im lặng (`lessons.ts`, `facts()`). Nên coi là `NEW`.
 2. Model viết "Chủ nhân thích…" thay vì "Tôi thích…" như prompt yêu cầu, và ghi một lời nhắc một lần thành sự thật lâu dài. Prompt
@@ -110,6 +114,9 @@ Ba lỗi chất lượng:
    ký tự), bỏ lệnh router đã hiểu.
 
 Nên có một bộ đo nhỏ cố định, khoảng 20 lệnh với 8 điều đáng nhớ, chạy bằng `npm run bench`, để biết sửa prompt có tốt hơn không.
+
+**Cập nhật:** PR 231 (chưa merge) sửa cả ba lỗi và thêm `npm run bench:facts` (20 lệnh, 8 điều): trên `qwen3.5:4b` từ 5/8 kèm 1
+mục rác lên 7/8, không rác, giống nhau qua 3 lần chạy.
 Với lượng dùng hiện tại (vài câu tự do mỗi ngày), trí nhớ sẽ chỉ có giá trị khi chủ nói chuyện với VEGAS nhiều hơn (mục 4).
 
 ## 4. Vẫn sai hoặc còn thiếu
@@ -119,7 +126,7 @@ Với lượng dùng hiện tại (vài câu tự do mỗi ngày), trí nhớ s�
 | R1 | Router bắt nhầm "những gì" | mục 3.1 | Cao (sai, mất tin) | Sửa S, hôm nay |
 | R2 | STT trên Groq cho mọi câu nói | `stt_usage`: 58/58 `groq` | Cao (riêng tư) | STT trên PC, phiên đã đề xuất |
 | R3 | 8192 chưa thấy trên Pi | Không lượt AI nào sau 07:50 | Trung bình | Lượt AI đầu tiên: xem `tokens_in` có vượt 4.096 được không, `/api/ps` báo `context_length` 8192; cảnh báo trong log khi `tokens_in` > 90 % `numCtx` |
-| R4 | Trí nhớ tự học gần như rỗng | 1 mục nhớ, 0 điều tự học | Trung bình | Mục 3.3 |
+| R4 | Trí nhớ tự học gần như rỗng | 1 mục nhớ, 0 điều tự học | Trung bình | Mục 3.3; PR 231 |
 | R5 | Câu chào vẫn qua AI (5–13 s) | Thăm dò: "xin chào", "chào em", "hi" → không tầng nào bắt | Trung bình (cảm giác chậm) | Thêm câu chào vào router không AI |
 | R6 | Wake word lọt vào chữ: "Hai Vegas", "Hoi Vegas" | Chỉ gọt "hey vegas", "vegas ơi" (`memory.ts`, `lists.ts`, `ear.ts`) | Thấp | Gọt cả các biến thể STT hay nghe nhầm, một chỗ dùng chung |
 | R7 | Model 4B gọi tool kém ở hội thoại nhiều lượt, và chậm hơn khi có đủ tool | M25 14/20 không đổi; M24 đủ tool p50 8,4 s | Trung bình | Few-shot từ lời sửa (0045 B2) đang đúng hướng; đo lại M25 sau 1 tuần dữ liệu thật |
