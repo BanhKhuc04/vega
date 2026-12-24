@@ -22,7 +22,7 @@ cloud. Không đổi tin MQTT nào: không tăng contract (thẻ gợi ý là sc
 
 | # | Quyết định |
 |---|---|
-| A1 | Cột mới `memory.source`: `owner` (chủ dặn, như trước) hoặc `auto` (VEGAS tự rút ra). Mục `auto` có nhãn "tự học" ở trang quản trị › Trí nhớ, hai nút **Giữ** (thành `owner`) và **Quên** |
+| A1 | Cột mới `memory.auto`: 0 (chủ dặn, như trước) hoặc 1 (VEGAS tự rút ra). Mục `auto` có nhãn "tự học" ở trang quản trị › Trí nhớ, hai nút **Giữ** (thành `owner`) và **Quên** |
 | A2 | **Việc học đêm** (`brain/src/lessons.ts`, chung với bài học M25): mỗi ngày một lần, từ 03:00, ngay khi AI trên PC sẵn sàng (PC tắt ban đêm thì chạy lúc PC bật buổi sáng). Đọc lệnh của chủ từ lần học trước (tối đa 3 ngày, mốc lưu trong SQLite nên khởi động lại không mất ngày), bỏ câu `(riêng tư)` và câu chạm mục riêng tư. Một lần gọi model PC cho tối đa 40 câu |
 | A3 | Model trả từng dòng `NEW: …` hoặc `UPDATE #id: …`. **Chống trùng**: bỏ câu trùng (gấp dấu) hoặc gần trùng (≥ 70 % từ chung) với mục đã có; `UPDATE` chỉ sửa mục `auto` (không bao giờ đè lời chủ dặn), qua `Memory.edit` nên vẫn kiểm mật khẩu và đặt bí danh. Tối đa 5 mục mới mỗi đêm |
 | A4 | Mức riêng tư như M9: `levelOf` quyết định; câu mật khẩu/số thẻ bị bỏ. Mục `auto` **chỉ tới model PC**: nằm trong một khối system riêng, bị gỡ khỏi lượt nào chạy trên cloud (PC lỗi giữa chừng rồi chạy lại trên cloud cũng không mang theo). Chủ bấm **Giữ** thì nó là mục thường như lời chủ dặn |
@@ -57,7 +57,7 @@ cloud. Không đổi tin MQTT nào: không tăng contract (thẻ gợi ý là sc
 | # | Việc | Commit |
 |---|---|---|
 | T1 | Brief này | bfe618e |
-| T2 | `memory.source`, việc học đêm trên model PC, chống trùng, `MEMORY_AUTO`, M25 sang model PC | 21b0228 |
+| T2 | `memory.auto`, việc học đêm trên model PC, chống trùng, `MEMORY_AUTO`, M25 sang model PC | 21b0228 |
 | T3 | Ví dụ sửa: lưu, router, few-shot, JSONL | 21b0228 |
 | T4 | Gợi ý đúng lúc, cài đặt | 21b0228 |
 | T5 | Trang Trí nhớ (tự học, ví dụ sửa), dòng nghiệm thu | 21b0228 + docs |
@@ -67,4 +67,5 @@ cloud. Không đổi tin MQTT nào: không tăng contract (thẻ gợi ý là sc
 - "Dùng PC liền" là PC online liền (theo `pc_state`), không biết chủ có ngồi trước máy không.
 - Ví dụ sửa chỉ khớp nguyên câu (gấp dấu); "bật đèn đi" và "bật đèn" là hai câu.
 - Bench (`npm run bench`) bắt đầu không có ví dụ nào, nên few-shot không đổi điểm bench; nó giúp dần theo lời sửa thật.
+- Thẻ gợi ý là scene `alert` như thẻ gợi ý luật M16: màn chính vẫn ghi "CRITICAL //" và tông đỏ cho mọi thẻ `alert` (đã thử trên bộ não chạy thử: thẻ CO₂ 1.180 ppm hiện đúng câu, nút Dismiss).
 - Model 4B có thể rút ra "sự thật" sai: vì thế mục `auto` chỉ tới model PC tới khi chủ bấm Giữ, và chỉ 5 mục mỗi đêm.
