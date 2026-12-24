@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-24 |
-| **Trạng thái** | Đang làm trên nhánh, chưa triển khai |
+| **Trạng thái** | Xong trên nhánh (bộ não, trang quản trị, test); chưa triển khai lên Pi |
 | **Dựa trên** | 0015 (M9 trí nhớ, mức riêng tư, `relevant()`), 0028 (M25 bài học từ lời sửa), 0022 (M16 gợi ý luật mỗi tuần), 0043 (chia việc AI, câu lệnh gộp "đi ngủ", nhật ký PC), PR 216 (Ollama qua gate), PR 219 ("không" huỷ thẻ Confirm không phải lời sửa) |
 | **Nhánh** | `claude/memory-proactive-7c57ca` |
 
@@ -35,7 +35,7 @@ cloud. Không đổi tin MQTT nào: không tăng contract (thẻ gợi ý là sc
 | B1 | **Ví dụ sửa** (bảng `examples`): khi chủ sửa VEGAS ("không, đèn phòng khách cơ") trong 2 phút sau một lệnh, và lệnh sửa làm được việc, bộ não lưu ngay `(câu đã nói → các tool call của lệnh sửa)`. Không cần AI. "Không" trả lời thẻ Confirm là huỷ, không phải lời sửa (PR 219, giữ nguyên) |
 | B2 | **Router không AI dùng ví dụ** (sửa đường tắt M25): câu chủ nói trùng (gấp dấu, bỏ "vegas ơi") câu của một ví dụ thì chạy luôn các call đã lưu, trước `routeLocal`. Chỉ call thiết bị (`set_device`, `set_ac`, `run_scene`); call cần Confirm vẫn chờ Confirm như mọi lệnh. Ví dụ mới hơn thắng |
 | B3 | **Few-shot cho model PC**: 6 ví dụ mới nhất thành một khối system "các lần chủ đã sửa", cùng khối với mục `auto` (A4): chỉ tới model PC |
-| B4 | **Xuất JSONL** cho LoRA sau này: `GET /api/examples.jsonl` (trang Trí nhớ có nút tải), mỗi dòng `{"messages":[system, user, assistant + tool_calls]}` theo dạng chat của OpenAI/Ollama. Không train gì bây giờ |
+| B4 | **Xuất JSONL** cho LoRA sau này: `GET /api/examples` trả `{rows, jsonl}` (trang Trí nhớ có nút "Tải JSONL"; từ dòng lệnh: `curl -H "authorization: Bearer $CONSOLE_TOKEN" …/api/examples \| jq -r .jsonl`), mỗi dòng `{"messages":[system, user, assistant + tool_calls]}` theo dạng chat của OpenAI/Ollama. Không train gì bây giờ |
 | B5 | Trang Trí nhớ có bảng "Ví dụ sửa": câu đã nói, VEGAS làm gì lần sau, nút Quên. Bài học M25 vẫn chạy nhưng giờ gọi **model PC**, không gọi cloud |
 
 **Đường LoRA (chưa làm):** khi có ≥ 200 ví dụ, tải JSONL, fine-tune LoRA cho `qwen3.5:4b` trên PC (ví dụ Unsloth, 4-bit, RTX
@@ -56,11 +56,11 @@ cloud. Không đổi tin MQTT nào: không tăng contract (thẻ gợi ý là sc
 
 | # | Việc | Commit |
 |---|---|---|
-| T1 | Brief này | |
-| T2 | `memory.source`, việc học đêm trên model PC, chống trùng, `MEMORY_AUTO`, M25 sang model PC | |
-| T3 | Ví dụ sửa: lưu, router, few-shot, JSONL | |
-| T4 | Gợi ý đúng lúc, cài đặt | |
-| T5 | Trang Trí nhớ (tự học, ví dụ sửa), dòng nghiệm thu | |
+| T1 | Brief này | bfe618e |
+| T2 | `memory.source`, việc học đêm trên model PC, chống trùng, `MEMORY_AUTO`, M25 sang model PC | 21b0228 |
+| T3 | Ví dụ sửa: lưu, router, few-shot, JSONL | 21b0228 |
+| T4 | Gợi ý đúng lúc, cài đặt | 21b0228 |
+| T5 | Trang Trí nhớ (tự học, ví dụ sửa), dòng nghiệm thu | 21b0228 + docs |
 
 ## 4. Giới hạn đã biết
 
