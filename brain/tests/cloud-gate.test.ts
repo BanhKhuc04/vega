@@ -17,10 +17,35 @@ import { FrameCache } from '../src/vision';
 import type { Camera } from '../src/vision';
 import { makeAgent } from './harness';
 
-const SRC = fileURLToPath(new URL('../src/', import.meta.url));
-const sources = readdirSync(SRC)
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const SRC = join(ROOT, 'brain/src');
+const stripTs = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+// every folder level (review L3): a module in brain/src/<sub>/ is scanned too; names are relative, with "/"
+const sources = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
   .filter((f) => f.endsWith('.ts'))
-  .map((f) => ({ f, code: readFileSync(join(SRC, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '') }));
+  .map((f) => ({ f: f.replaceAll('\\', '/'), code: stripTs(readFileSync(join(SRC, f), 'utf8')) }));
+
+/** Any way of reaching llm.ts's chat: a named or namespace import, a re-export, import() or require(), with ' or ", .js or .ts or none, from any folder. */
+const LLM = String.raw`\s*['"](?:\.{1,2}\/)+(?:[\w.-]+\/)*llm(?:\.[jt]s)?['"]`;
+const CHAT_PATHS = [
+  new RegExp(String.raw`import\s*\{[^}]*\bchat\b[^}]*\}\s*from` + LLM),
+  new RegExp(String.raw`import\s*\*\s*as\s+\w+\s*from` + LLM),
+  new RegExp(String.raw`export\s*(?:\*|\{[^}]*\bchat\b[^}]*\})\s*from` + LLM),
+  new RegExp(String.raw`\b(?:import|require)\s*\(` + LLM + String.raw`\s*\)`),
+];
+const reachesChat = (code: string) => CHAT_PATHS.some((r) => r.test(code));
+/** The shapes the review found slipping through the old regex and ESLint pattern (L3), plus the obvious relatives. */
+const BYPASSES = [
+  "import { chat } from './llm.js';",
+  'import { chat } from "./llm";',
+  "import { costUsd, chat as c } from '../llm.js';",
+  "import * as llm from './llm';",
+  "export { chat } from './llm.ts';",
+  "export * from '../../llm';",
+  "const { chat } = await import('./llm');",
+  "const m = await import( \"../llm.js\" );",
+  "const { chat } = require('./llm');",
+];
 
 const prov = (name: string, baseUrl: string): Provider => ({ name, baseUrl, model: 'm', priceIn: 0, priceOut: 0, api: 'chat', maxOut: 512 });
 const answer = { message: { role: 'assistant' as const, content: 'ok' }, usage: { in: 1, out: 1 } };
@@ -51,10 +76,23 @@ describe('cloud-gate: the one place that decides', () => {
 });
 
 describe('cloud-gate: no other way out (source scan)', () => {
-  it('only cloud-gate.ts imports the HTTP chat client (ESLint no-restricted-imports says the same)', () => {
-    const importers = sources.filter((s) => /import\s*\{[^}]*\bchat\b[^}]*\}\s*from\s*'\.\/llm'/.test(s.code)).map((s) => s.f);
-    expect(importers).toEqual(['cloud-gate.ts']);
+  it('only cloud-gate.ts reaches the HTTP chat client, by any import shape, in any folder (ESLint says the same)', () => {
+    expect(sources.filter((s) => reachesChat(s.code)).map((s) => s.f)).toEqual(['cloud-gate.ts']);
+    // the scan itself: every known bypass is caught, the type-only and other-name imports the brain really has are not
+    for (const b of BYPASSES) expect(reachesChat(b), b).toBe(true);
+    for (const ok of ["import type { ChatRequest } from './llm';", "import { LlmUnavailable, costUsd } from './llm';", "import { chatLabel } from './chat';"]) expect(reachesChat(ok), ok).toBe(false);
   });
+
+  it('ESLint refuses every bypass shape, in brain/src and in a sub-folder (review L3)', async () => {
+    const { ESLint } = await import('eslint');
+    const eslint = new ESLint({ cwd: ROOT });
+    for (const [i, code] of BYPASSES.filter((b) => !b.includes('require(')).entries())
+      for (const file of [`brain/src/leak${i}.ts`, `brain/src/sub/leak${i}.ts`]) {
+        const [r] = await eslint.lintText(`${code}\nexport {};\n`, { filePath: join(ROOT, file) });
+        const rules = r!.messages.map((m) => m.ruleId);
+        expect(rules.some((id) => id === 'no-restricted-imports' || id === 'no-restricted-syntax'), `${file}: ${code} -> ${JSON.stringify(rules)}`).toBe(true);
+      }
+  }, 60_000);
 
   it("the calls that may carry data to a cloud as 'public' are exactly these", () => {
     const pub = sources.flatMap((s) => [...s.code.matchAll(/,\s*'public'\s*\)/g)].map(() => s.f));
@@ -78,6 +116,24 @@ describe('cloud-gate: no other way out (source scan)', () => {
       'weather.ts': 'weather forecast: the home latitude and longitude',
     };
     const users = sources.filter((s) => /(?<![\w.-])fetch\b/.test(s.code)).map((s) => s.f).sort();
+    expect(users).toEqual(Object.keys(KNOWN).sort());
+  });
+
+  it('the Python services: every module that may talk to the network is known, with what leaves the home (review L3)', () => {
+    // a network library imported anywhere, at any indent (lazy imports included); comments and strings with "import" do not count
+    const NET = /^\s*(?:import|from)\s+(?:urllib\.request|urllib3|requests|httpx|aiohttp|edge_tts|paho|websockets?|http\.client|socket|ssl|ftplib|smtplib|openai|anthropic|groq|google|huggingface_hub|ollama)\b/m;
+    const KNOWN: Record<string, string> = {
+      'pc-agent/agent.py': "the brain's own /voice/stt and /voice/tts on the Pi (VEGA_STT_URL, VEGA_TTS_URL), over Tailscale",
+      'pc-agent/main.py': "MQTT to the Pi's broker (wss through its nginx); socket: this PC's own name",
+      'voice/server.py': 'edge-tts (Microsoft): answer text; private answers are read by Piper only (security.md §10f)',
+      'infra/pi/mini-screen/vega_mini.py': "MQTT to the broker on the same Pi (127.0.0.1)",
+    };
+    // a virtualenv or cache is not ours (and large): skipped, not walked
+    const walk = (d: string): string[] =>
+      readdirSync(join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (/^(\.venv|venv|node_modules|__pycache__|\.pio)$/.test(e.name) ? [] : walk(`${d}/${e.name}`)) : [`${d}/${e.name}`]));
+    const py = ['pc-agent', 'vision', 'voice', 'infra'].flatMap(walk).filter((f) => f.endsWith('.py') && !/\/(test_[^/]*|tests\/.*)$/.test(f));
+    expect(py.length).toBeGreaterThan(20); // the walk found the services
+    const users = py.filter((f) => NET.test(readFileSync(join(ROOT, f), 'utf8'))).sort();
     expect(users).toEqual(Object.keys(KNOWN).sort());
   });
 });
