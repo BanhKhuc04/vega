@@ -84,4 +84,9 @@ heal $((T + 480))
 heal $((T + 540))
 [ "$(wc -l <"$W/ops")" = 2 ] || { echo "no second restart after 3 more unhealthy minutes"; exit 1; }
 
+# the brain's healthcheck asks /health (503 when MQTT is lost or the loop stalls), not a route that answers regardless:
+# else the self-heal above never sees a stuck brain
+sed -n '/^  vega-brain:/,/^  [a-z]/p' "$ROOT/infra/pi/docker-compose.yml" | grep -q "fetch('http://127.0.0.1:8091/health')" ||
+  { echo "vega-brain's healthcheck does not ask /health"; exit 1; }
+
 echo "health-test: ok"

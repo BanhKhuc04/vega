@@ -25,12 +25,16 @@ CMDLINE="$W/cmdline.txt"
 CGROUP_CTL="$W/controllers"
 echo 'cpuset cpu io pids' >"$CGROUP_CTL"
 HERE="$W/pi"
-compose() { printf 'services:\n  vega-voice:\n    image: vega-voice:local\n    mem_limit: %s\n  vega-vision:\n    mem_limit: 384m\n' "$1" >"$HERE/docker-compose.yml"; }
+compose() { printf 'services:\n  vega-brain:\n    mem_limit: %s\n  vega-voice:\n    image: vega-voice:local\n    mem_limit: %s\n  vega-vision:\n    mem_limit: 384m\n' "${2:-256m}" "$1" >"$HERE/docker-compose.yml"; }
 printf 'console=tty1 root=PARTUUID=abc-02 rootfstype=ext4 fsck.repair=yes rootwait cgroup_disable=memory\n' >"$CMDLINE"
 compose 512m
 out="$(step_memory_cgroup 2>&1)"
 ! grep -q cgroup_enable "$CMDLINE" || fail "turned the cgroup on with vega-voice at 512m"
 grep -q 'under the 768 MB' <<<"$out" || fail "no note about the limit: $out"
+compose 768m 160m
+out="$(step_memory_cgroup 2>&1)"
+! grep -q cgroup_enable "$CMDLINE" || fail "turned the cgroup on with vega-brain at 160m"
+grep -q "vega-brain's mem_limit is 160 MB, under the 256 MB" <<<"$out" || fail "no note about the brain's limit: $out"
 compose 768m
 out="$(step_memory_cgroup)"
 [ "$(cat "$CMDLINE")" = 'console=tty1 root=PARTUUID=abc-02 rootfstype=ext4 fsck.repair=yes rootwait cgroup_disable=memory cgroup_enable=memory' ] ||
@@ -46,6 +50,7 @@ out="$(step_memory_cgroup)"
 grep -q '^   on: ' <<<"$out" || fail "after the reboot it is not reported on: $out"
 grep -qx '^step_memory_cgroup$' "$ROOT/infra/pi/setup.sh" || fail "setup.sh never calls step_memory_cgroup"
 sed -n '/^  vega-voice:/,/^  [a-z]/p' "$ROOT/infra/pi/docker-compose.yml" | grep -qx '    mem_limit: 768m' || fail "the repo's vega-voice limit is not 768m"
+sed -n '/^  vega-brain:/,/^  [a-z]/p' "$ROOT/infra/pi/docker-compose.yml" | grep -qx '    mem_limit: 256m' || fail "the repo's vega-brain limit is not 256m"
 
 # --- root file system errors ---------------------------------------------------------------------------------------------
 touch "$W/root-dev"

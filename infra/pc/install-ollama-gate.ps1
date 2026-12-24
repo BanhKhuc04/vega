@@ -71,8 +71,10 @@ $arguments = "`"$Script`" $PcIp $($AllowIp -join ' ')"
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)).Repetition
 $action = New-ScheduledTaskAction -Execute $Python -Argument $arguments -WorkingDirectory $dir
+# Priority 4 = normal CPU and disk priority. The default 7 is below normal: on a busy PC pc-agent's task had not loaded
+# after 10 minutes at 7, and took 52 s at 4 (PR #270).
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) `
-  -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
+  -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew -Priority 4
 
 Write-Host "Task '$task': $Python $arguments (in $dir), at sign-in of $env:USERNAME and every 5 min, restart 1 min after a failure"
 Invoke-Step "register the task '$task'" {

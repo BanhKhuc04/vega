@@ -220,12 +220,13 @@ CONF
 # Stability review P2 #14: Raspberry Pi OS boots with the memory cgroup off (cgroup_disable=memory), so no mem_limit in
 # docker-compose.yml is applied and `docker stats` shows no RAM. It is turned on with cgroup_enable=memory, a later word on
 # the kernel command line, at the next reboot. Limits first: vega-voice ran at 553 MB, so with its old 512m it would be
-# OOM-killed again and again; this step refuses while its limit is under 768m. No reboot here: the owner picks the moment.
+# OOM-killed again and again; this step refuses while its limit is under 768m, and vega-brain's under 256m (107 MB RSS
+# before brain/src/disk.ts added a worker and an in-memory brain.db). No reboot here: the owner picks the moment.
 CMDLINE="${CMDLINE:-}"
 CGROUP_CTL="${CGROUP_CTL:-/sys/fs/cgroup/cgroup.controllers}" # the controllers the running kernel has
 step_memory_cgroup() {
   say "Memory cgroup (container RAM limits)"
-  local file="$CMDLINE" voice_mb
+  local file="$CMDLINE" need svc min mb
   if [ -z "$file" ]; then file=/boot/firmware/cmdline.txt; [ -f "$file" ] || file=/boot/cmdline.txt; fi
   if [ ! -f "$file" ]; then
     echo "   no $file (not a Raspberry Pi?): skipped"
@@ -239,11 +240,14 @@ step_memory_cgroup() {
     fi
     return 0
   fi
-  voice_mb="$(sed -n '/^  vega-voice:/,/^  [a-z]/p' "$HERE/docker-compose.yml" | sed -n 's/^ *mem_limit: *\([0-9]*\)m *$/\1/p')"
-  if [ -z "$voice_mb" ] || [ "$voice_mb" -lt 768 ]; then
-    echo "   vega-voice's mem_limit is ${voice_mb:-unknown} MB, under the 768 MB it needs: left off (raise it first)" >&2
-    return 0
-  fi
+  for need in vega-voice:768 vega-brain:256; do
+    svc="${need%:*}" min="${need#*:}"
+    mb="$(sed -n "/^  $svc:/,/^  [a-z]/p" "$HERE/docker-compose.yml" | sed -n 's/^ *mem_limit: *\([0-9]*\)m *$/\1/p')"
+    if [ -z "$mb" ] || [ "$mb" -lt "$min" ]; then
+      echo "   $svc's mem_limit is ${mb:-unknown} MB, under the $min MB it needs: left off (raise it first)" >&2
+      return 0
+    fi
+  done
   [ -f "$file.before-vega" ] || run cp "$file" "$file.before-vega"
   # one line: the word goes at its end, after anything the firmware or the owner put there
   if [ "$DRY" = 1 ]; then
