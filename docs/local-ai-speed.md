@@ -45,8 +45,8 @@ Whisper alone takes 0.48-0.54 s, so a command that needs no AI is not slowed by 
 
 This change does not alter what the model is sent for a question: same model, system prompt and tools as `main`. M25 moves by 2
 between runs of the same code, so it shows no drop. M24 is 1 below the round 2 code: "cây được tưới lần cuối khi nào" now asks for
-the soil history. `main` gave the AI two more tools since then (`screen_ask`, `screen_read`) and reworded `pc_query`; that they are
-the cause was not tested. M25 can still turn a light on when the condition is not met ("CO2 ... cao quá thì bật đèn").
+the soil history (`main` has since added `screen_ask` and `screen_read`, see below). M25 can still turn a light on
+when the condition is not met ("CO2 ... cao quá thì bật đèn").
 
 p50 is 2.7 s (M24) and 6.5 s (M25) with either code. Round 2's 8.4 s for M24 did not come back, so it is not a gain of this change.
 
@@ -57,6 +57,9 @@ p50 is 2.7 s (M24) and 6.5 s (M25) with either code. Round 2's 8.4 s for M24 did
   falls from ~1,050 to ~80 tokens/s: over 60 s. With room left for Whisper (2,000 MiB) only 10-11 layers fit, no gain.
 - **A smaller safety margin** (`LLAMA_ARG_FIT_TARGET=400`): overfull even without Whisper, 57 tokens/s.
 - **The picture encoder on the CPU** (`LLAMA_ARG_MMPROJ_OFFLOAD=0`): Ollama keeps its room anyway, 11 layers.
+- **`screen_ask` and `screen_read` only for questions that may be about the screen** (1 run each): M24
+  28/32 (29 with the two never offered) and the soil question right again, M25 14/20, but the 65 cases fell from 51 to 48 (one a
+  timeout, one "mở đèn lên nào"), and a screen question and the one after it each read the whole prompt again (4 s, not 0.6 s).
 
 ## What this card can do
 
