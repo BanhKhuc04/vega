@@ -1,7 +1,7 @@
 # Build context is the repository root:  docker build -f brain/Dockerfile -t vega-brain .
 # Multi-arch: the bundle is built on the build machine, the runtime stage is plain node:22-alpine, so
 # `docker buildx build --platform linux/arm64 ...` needs no emulation and the image runs on a Pi 3 (64-bit OS).
-FROM --platform=$BUILDPLATFORM node:22-alpine AS build
+FROM --platform=$BUILDPLATFORM node:26-alpine AS build
 WORKDIR /repo
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/contract/package.json packages/contract/
@@ -13,7 +13,7 @@ COPY packages/contract packages/contract
 COPY brain brain
 RUN npm run build -w brain && mkdir -p /out/data
 
-FROM node:22-alpine
+FROM node:26-alpine
 ENV NODE_ENV=production BRAIN_DB=/data/brain.db
 WORKDIR /app
 COPY --from=build /repo/brain/dist/brain.mjs ./brain.mjs
