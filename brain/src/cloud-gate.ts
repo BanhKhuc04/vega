@@ -6,7 +6,7 @@
  * module, and brain/tests/cloud-gate.test.ts walks every call site, so a new path that skips the gate fails CI.
  */
 import type { Provider } from './config';
-import { chat as httpChat } from './llm';
+import { LlmUnavailable, chat as httpChat } from './llm';
 import type { ChatOptions, ChatRequest, ChatResponse } from './llm';
 
 /** `public`: nothing of the owner's (a web question, the news). `private`: anything else; the safe default. */
@@ -36,6 +36,9 @@ export function isHomeUrl(url: string): boolean {
 export function cloudAllowed(kind: DataKind): boolean {
   return kind === 'public';
 }
+
+/** The AI was reached but gave no answer in time: "too slow", never "the PC is off" (llm.ts ends such a message in ": timeout"). */
+export const timedOut = (e: unknown): boolean => e instanceof LlmUnavailable && e.message.endsWith(': timeout');
 
 /** Private data was about to leave for a cloud AI: nothing was sent. */
 export class CloudRefused extends Error {

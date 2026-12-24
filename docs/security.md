@@ -12,7 +12,7 @@ Lệnh đi vào bộ não qua đúng một topic: `vega/system/command`.
 | Mạng | Trên Pi, trang dashboard (`8080`) và MQTT thường (`1883`) **chỉ nghe ở `127.0.0.1` và địa chỉ Tailscale** (`TAILSCALE_IP` trong `infra/pi/.env`, `setup.sh` tự điền bằng `tailscale ip -4`). Cổng WebSocket của Mosquitto (`9001`) **chỉ nghe ở `127.0.0.1`**: trình duyệt đi qua `/mqtt` của nginx, nơi kiểm `Origin` (mosquitto không kiểm). Máy khác trong mạng LAN không mở được dashboard, không nối được MQTT. Không có Tailscale thì chỉ chính Pi (kiosk, màn mini) dùng được (review bảo mật 2026-12-24 L1, L2). **Khi có mạch ESP32**: đặt `MQTT_LAN_IP` (địa chỉ LAN của Pi) trong `infra/pi/.env` để mở `1883` trên LAN; tốt hơn là listener TLS `8883` với CA riêng ghim trong firmware trước khi có khoá cửa thật. CI (bước "Pi compose file") kiểm các cổng này |
 | Vì sao chặn cả `8080` | Trang dashboard chứa mật khẩu của user `ui` (trong `/config.js`), và `ui` được quyền publish `vega/system/command`. Ai mở được trang là gửi được lệnh, nên trang phải có cùng phạm vi với WebSocket |
 | Tài khoản MQTT | ACL (`infra/pi/mosquitto/acl`): chỉ `brain` và `ui` ghi được `vega/system/command`. Mỗi mạch ESP có user riêng mang tên id (`plant`, `door`, `ac`): chỉ ghi được topic của chính nó, không gửi được lệnh |
-| Phát lại | Bộ não bỏ qua lệnh **retained** và lệnh có `ts` lệch quá 30 giây so với giờ của Pi, nên một lệnh cũ bị kẹt trên broker không chạy lại khi bộ não khởi động |
+| Phát lại | Bộ não bỏ qua lệnh **retained** và lệnh có `ts` lệch quá 30 giây so với giờ của Pi, nên một lệnh cũ bị kẹt trên broker không chạy lại khi bộ não khởi động Lệnh nói bị bỏ vì cũ thì vẫn không chạy, nhưng VEGAS báo cho chủ biết. |
 | Tần suất | Tối đa **10 lệnh tốn tiền mỗi phút** (cửa sổ trượt, `RATE_LIMIT_PER_MIN`), từ mọi nguồn (màn hình, giọng nói, Telegram, trang quản trị). Bị đếm: lệnh đi qua AI (gồm mọi lệnh có nội dung bên ngoài), tìm web, nghiên cứu, phát nhạc (có thể tìm web), camera nhìn bằng model thị giác, giải thích CI, và kiểm tra ảnh dạy đồ vật. Không bị đếm: chỉ các lệnh cục bộ không gọi AI và không tốn tiền: bật/tắt thiết bị (cả từ trang quản trị), danh sách, nhắc, có/không cho thẻ xác nhận, xem camera trực tiếp, và lệnh thiết bị khi mất mạng. Lệnh tốn tiền thứ 11 bị từ chối trước khi tốn tiền, màn hiện lý do và số giây phải chờ: `Rate limit: at most 10 commands per minute. Try again in N s.`; ảnh dạy quá giới hạn vẫn được lưu nhưng không được kiểm tra |
 
 Lưu ý: Docker chỉ bind được vào địa chỉ Tailscale khi Tailscale đã có địa chỉ. Nếu Docker khởi động trước Tailscale,
@@ -115,7 +115,13 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   nó qua mạng Docker. Log truy cập của `/voice/tts` bị tắt (ở nginx lẫn `vega-voice`), vì URL chứa câu VEGAS nói. Chữ tối đa 500 ký tự, `lang` chỉ
   nhận `vi` hoặc `en`.
 - **Âm thanh lời bạn nói chỉ tới STT trên máy của chủ** (`STT_BASE_URL` là localhost hay địa chỉ Tailscale; Groq, OpenAI bị tắt lúc
-  khởi động, §10f), chỉ khi bạn giữ hoặc chạm nút mic. Không có chế độ nghe liên tục. Bộ não không lưu âm thanh; SQLite chỉ ghi số giây và số tiền của mỗi lần nghe (bảng `stt_usage`).
+  khởi động, §10f), chỉ khi bạn giữ hoặc chạm nút mic. Dashboard không còn dùng nhận giọng của trình duyệt (Chrome gửi giọng lên
+  Google): bộ não chưa có STT thì nút mic báo tắt.
+- **STT trên PC cho bộ não** (`pc-agent/stt_server.py`, `docs/stt-local.md`): chỉ nghe trên địa chỉ Tailscale của PC (không bao giờ
+  mọi địa chỉ), chỉ cho IP trong `STT_SERVE_ALLOW` (Pi 4) và `Authorization: Bearer <STT_SERVE_TOKEN>` (so trong thời gian cố định),
+  một đường duy nhất `POST /v1/audio/transcriptions`, thân tối đa 2 MiB (từ chối theo `Content-Length` trước khi đọc, không nhận
+  chunked), âm thanh tối đa 65 s. Chữ chỉ nằm trong câu trả lời, không vào `agent.log`. PC tắt: bộ não nói thật là chưa nghe được,
+  không gửi lên cloud (test trong `telegram.test.ts`, `test_stt_server.py`). Không có chế độ nghe liên tục. Bộ não không lưu âm thanh; SQLite chỉ ghi số giây và số tiền của mỗi lần nghe (bảng `stt_usage`).
 - `STT_API_KEY` chỉ nằm trong `.env` / `brain.env` và header `Authorization` tới nhà cung cấp. Không bao giờ tới trình duyệt, log hay
   câu báo lỗi (lỗi của nhà cung cấp có nhắc lại key cũng bị che; có test trong `brain/tests/voice.test.ts`). Trình duyệt chỉ nhận
   `{ text }` hoặc một mã lỗi như `budget`, `minutes`.
@@ -464,7 +470,7 @@ gì) **và** `/v1/models` của Ollama trả lời (một lần thử 1,5 s, nh�
 | Ảnh camera ("nhìn phòng khách"), ảnh khi dạy đồ vật | `LLM_VISION` nếu là model trong nhà, không thì model PC | Không AI nào: "Máy tính đang tắt nên em chưa xem ảnh camera được…" | `cloud-gate.test.ts` |
 | Bài học từ lời chủ sửa (`lessons.ts`) | Model PC | Không chạy, chờ PC bật | `lessons.test.ts` |
 | Ngân sách hết hoặc mất internet | PC làm cả việc công khai | Chỉ lệnh cục bộ; câu riêng tư nhận câu "Máy tính đang tắt…" | `local-ai.test.ts` |
-| Model PC hết 30 s hay lỗi giữa lượt | Lượt có kết quả `pc_query`: câu bộ não tự dựng, không lên cloud. Lượt không có chữ từ PC: lượt công khai chạy lại trên cloud, lượt riêng tư nhận câu "Máy tính đang tắt…" | — | `local-ai.test.ts` |
+| Model PC hết giờ (30 s; lượt nói tối đa 25 s cho cả lượt, trừ việc chỉ đọc là hỏi/đọc màn hình và nghiên cứu: chạy tiếp rồi trả lời, nhưng sau 25 s không tool nào chạy và không thẻ Confirm nào mở) hay lỗi giữa lượt | Lượt có kết quả `pc_query`: câu bộ não tự dựng, không lên cloud. Lượt không có chữ từ PC: lượt công khai chạy lại trên cloud; lượt riêng tư nhận đúng lý do: "AI trên máy tính trả lời chậm quá…" (hết giờ), "AI trên máy tính đang lỗi…", "Máy tính đang bật nhưng AI trên đó không trả lời…". "Máy tính đang tắt…" chỉ khi PC thật sự không liên lạc được | — | `local-ai.test.ts`, `voice-turn.test.ts` |
 | Làm ấm khi PC vừa bật | Một lần gọi 1 token, chữ "ok", không có gì của chủ | — | `local-ai.test.ts` |
 
 **Giới hạn đã biết:** `isPublicQuestion` đoán theo từ: câu riêng tư không có từ nào chỉ chủ ("thủ đô của Úc là gì" thật ra là đố
@@ -492,8 +498,11 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
   danh sách trong `cloud-gate.test.ts` để người review thấy.
 - **Giọng nói thành chữ:** pc-agent nghe trên PC, không lên cloud (`docs/stt-local.md`). STT của bộ não (nút mic dashboard, tin thoại
   Telegram) chỉ bật khi `STT_BASE_URL` là máy của chủ (`isHomeUrl` trong `cloud-gate.ts`, `voice.test.ts`); Groq bị tắt kèm cảnh báo.
+  Máy của chủ ở đây là `stt_server.py` trong pc-agent (§8).
+- **Model giọng nói không hỏi mạng:** pc-agent đặt `HF_HUB_OFFLINE=1` trước khi nạp VieNeu-TTS và Whisper, nên lúc khởi động không
+  có request nào tới huggingface.co (đã thử khi chặn mọi kết nối ra ngoài, `docs/stt-local.md`).
 - **Chưa phủ (làm tiếp):** đọc câu trả lời (Azure/edge-tts) vẫn lên cloud khi câu không bị đoán là riêng tư (đề xuất trong
-  `docs/stt-local.md`); nhận giọng trong trình duyệt của dashboard do trình duyệt quyết. `tts.ts` nằm trong danh sách `fetch` kèm ghi chú.
+  `docs/stt-local.md`). `tts.ts` nằm trong danh sách `fetch` kèm ghi chú.
 
 ## 10e. Trang quản trị (brief 0034)
 
@@ -524,12 +533,16 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
   vision, voice), `docker-compose` (`infra/pi`) và `github-actions`; bản minor và patch gộp một PR mỗi loại, bản major từng PR. Chủ
   merge sau khi CI xanh.
 - `npm audit`: 0 lỗ sau `npm audit fix` (`cross-spawn`, `minimatch`, cả hai là phụ thuộc phát triển).
+- **Ghim:** action theo SHA đầy đủ (`@<sha> # vX.Y.Z`), image theo tag chính xác và digest (`node:26.15.1-alpine@sha256:…`, cả
+  `eclipse-mosquitto` trong compose). Dependabot đổi SHA, tag, digest cùng lúc. Cố ý giữ lại (mục `ignore` trong `dependabot.yml`):
+  TypeScript 7 (typescript-eslint chưa hỗ trợ), Node major (chỉ LTS, chọn tay), Python minor của image (wheel ghim phải có trước).
+- Bộ não chạy Node 26 (LTS từ 2026-10-28). CI chạy test trên Node 26 và job `images` (máy arm64) khởi động image bộ não như trên Pi:
+  SQLite tạo bảng, `/voice/stt` trả lời.
 
 ## 11. Việc còn lại
 
 - TLS cho MQTT ngoài Tailscale.
 - User MQTT và ACL riêng cho từng thiết bị (M2), để một ESP không tự khai `risk: low` thay cho thiết bị khác.
 - Báo cả khi mất điện hay mất internet cả nhà: cần một máy ngoài nhà (brief 0014, rủi ro 1).
-- Ghim action theo SHA đầy đủ và image theo `@sha256:` (L5): làm sau khi phần image build trong CI vào main.
 - `pc-agent/requirements.txt` còn `>=`, chưa khoá hash (`pip-compile --generate-hashes`); `pip install` trong Dockerfile của
   `vision`, `voice` đã ghim phiên bản nhưng Dependabot không theo dõi được dòng đó.

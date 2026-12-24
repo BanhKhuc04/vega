@@ -1,39 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Voice, langOf, pickVoice } from '../src/ui/speech';
-import type { ListenHandlers, SpeechWindow } from '../src/ui/speech';
+import type { SpeechWindow } from '../src/ui/speech';
 
 class FakeUtter {
   lang = '';
   voice: unknown = null;
   constructor(readonly text: string) {}
 }
-function fakeWindow(opts: { voices?: { lang: string; name: string }[]; listen?: boolean; stored?: string | null; storageThrows?: boolean } = {}) {
+function fakeWindow(opts: { voices?: { lang: string; name: string }[]; stored?: string | null; storageThrows?: boolean } = {}) {
   const spoken: FakeUtter[] = [];
   let cancels = 0;
   const store = new Map<string, string>(opts.stored != null ? [['vega.speak', opts.stored]] : []);
-  const recs: FakeRec[] = [];
-  class FakeRec {
-    lang = '';
-    interimResults = false;
-    continuous = true;
-    onresult: ((e: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null = null;
-    onerror: ((e: { error: string }) => void) | null = null;
-    onend: (() => void) | null = null;
-    started = false;
-    constructor() {
-      recs.push(this);
-    }
-    start() {
-      this.started = true;
-    }
-    stop() {
-      this.onend?.();
-    }
-  }
   const win = {
     speechSynthesis: { speak: (u: FakeUtter) => spoken.push(u), cancel: () => cancels++, getVoices: () => opts.voices ?? [] },
     SpeechSynthesisUtterance: FakeUtter,
-    ...(opts.listen && { webkitSpeechRecognition: FakeRec }),
     localStorage: {
       getItem: (k: string) => {
         if (opts.storageThrows) throw new Error('blocked');
@@ -45,7 +25,7 @@ function fakeWindow(opts: { voices?: { lang: string; name: string }[]; listen?: 
       },
     },
   } as unknown as SpeechWindow;
-  return { win, spoken, recs, store, cancels: () => cancels };
+  return { win, spoken, store, cancels: () => cancels };
 }
 
 describe('speech helpers', () => {
@@ -97,29 +77,7 @@ describe('Voice', () => {
   it('without speech support nothing breaks', async () => {
     const v = new Voice({} as SpeechWindow);
     expect(v.canSpeak).toBe(false);
-    expect(v.canListen).toBe(false);
     expect(await v.speak('hi')).toBe(true);
-    expect(v.listen({ onText() {}, onError() {}, onEnd() {} })).toBe(false);
-  });
-
-  it('listens in Vietnamese, streams interim text, stops reading first', () => {
-    const f = fakeWindow({ listen: true });
-    const v = new Voice(f.win);
-    expect(v.canListen).toBe(true);
-    const got: [string, boolean][] = [];
-    let ended = false;
-    const h: ListenHandlers = { onText: (t, final) => got.push([t, final]), onError() {}, onEnd: () => (ended = true) };
-    expect(v.listen(h)).toBe(true);
-    expect(v.listen(h)).toBe(false); // already listening
-    const rec = f.recs[0]!;
-    expect(rec).toMatchObject({ lang: 'vi-VN', interimResults: true, continuous: false, started: true });
-    expect(f.cancels()).toBe(1);
-    rec.onresult!({ results: [{ isFinal: false, 0: { transcript: 'phòng mấy' } }] });
-    rec.onresult!({ results: [{ isFinal: true, 0: { transcript: 'phòng mấy độ' } }] });
-    expect(got).toEqual([['phòng mấy', false], ['phòng mấy độ', true]]);
-    v.stopListening();
-    expect(ended).toBe(true);
-    expect(v.listening).toBe(false);
   });
 
   describe('Piper on the Pi (/voice/tts)', () => {

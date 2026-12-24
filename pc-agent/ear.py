@@ -35,10 +35,18 @@ CED_DIR = os.path.join(MODELS, "ced-tiny")  # model.int8.onnx, class_labels_indi
 PROMPT = "Vegas ơi, phòng ngủ mấy độ? Bật đèn phòng khách, tắt quạt. Độ ẩm, CO2. Nhắc tôi 3 giờ chiều. Lịch hôm nay, mail mới. Sao fail? Nghiên cứu, tập trung 25 phút."
 
 
+HEARING = threading.Lock()  # the wake word's command and the brain's (stt_server.py) share one model on one GPU
+
+
 def transcribe(audio, engines, log=print):
     """Words for `audio` (int16, 16 kHz) from the first engine on this PC that answers. Never the cloud: the owner's voice
     is the owner's data (CLAUDE.md), so when every engine fails VEGAS says it could not hear (SttError), and when none is
     installed it says so too."""
+    with HEARING:
+        return _transcribe(audio, engines, log)
+
+
+def _transcribe(audio, engines, log):
     for name, stt in engines:
         t = time.perf_counter()
         try:

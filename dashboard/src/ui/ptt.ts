@@ -1,6 +1,6 @@
 /**
  * Push-to-talk (M5, brief 0008 V5–V7): record at most 15 s with MediaRecorder, post it to `/voice/stt` on the page's
- * own address (the brain transcribes it, the key stays there), hand back the words. Every way it can fail ends in one
+ * own address (the brain has it heard on the PC, never a cloud), hand back the words. Every way it can fail ends in one
  * sentence for the chat: VEGA never goes silent.
  */
 export const MAX_RECORD_MS = 15_000;
@@ -13,13 +13,13 @@ export const MIC_TEXT: Record<MicProblem, string> = {
   denied: 'Microphone blocked: allow it for this page in the browser, then hold the mic again.',
   no_mic: 'No microphone found. Plug one in (or switch it on), then hold the mic again.',
   busy: 'The microphone is in use by another app, or was just unplugged.',
-  off: 'Voice input is off: the brain has no STT_API_KEY (README, M5). Typing still works.',
+  off: 'Voice input is off: the PC’s speech to text is not set up for the brain (STT_API_KEY, pc-agent README). Typing still works.',
   too_big: 'That recording was too long. Hold the mic for 15 seconds at most.',
   not_audio: 'The recording could not be read. Try again.',
   budget: 'Daily AI budget reached: voice input is paused until tomorrow. Typing still works.',
   minutes: 'Today’s minutes of voice input are used up. Typing still works.',
-  offline: 'Voice input needs the internet, and it is not reachable right now. Typing still works.',
-  provider: 'The speech service did not answer. Try again in a moment, or type.',
+  offline: 'Máy tính đang tắt hoặc mất mạng nên em chưa nghe được sếp. Em không gửi giọng sếp lên cloud, sếp gõ chữ giúp em nhé.',
+  provider: 'The PC could not hear that (its speech to text failed). Try again in a moment, or type.',
   empty: 'I did not catch that. Hold the mic while you speak.',
   failed: 'Voice input failed. Try again, or type.',
 };

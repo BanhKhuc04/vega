@@ -1,5 +1,5 @@
 # Build context is the repository root:  docker build -f dashboard/Dockerfile -t vega-ui .
-FROM node:22-alpine AS build
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /repo
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/contract/package.json packages/contract/
@@ -11,7 +11,7 @@ COPY packages/contract packages/contract
 COPY dashboard dashboard
 RUN npm run build -w dashboard
 
-FROM nginx:alpine
+FROM nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 COPY dashboard/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY dashboard/docker/40-vega-config.sh /docker-entrypoint.d/40-vega-config.sh
 COPY --from=build /repo/dashboard/dist /usr/share/nginx/html
