@@ -42,6 +42,9 @@ export interface PcWatchDeps {
   /** Item 4: whether the day's journal is on (PC_JOURNAL), and one more minute of `app` in it. */
   journalOn(): boolean;
   journal(app: string): void;
+  /** Item 3: the day a drive was last said nearly full (kept in the store, so a restart does not say it again). */
+  toldOn(drive: string): string | null;
+  told(drive: string, day: string): void;
   log(msg: string): void;
   now(): number;
 }
@@ -53,8 +56,6 @@ export class PcWatch {
   private disk: Disk | null = null;
   private diskAt = 0;
   private asking = false;
-  /** Drive → the day it was said (RAM: after a restart it may be said once more that day). */
-  private readonly told = new Map<string, string>();
   private windowAt = 0;
   /** The distraction in front now (RAM only): its word, the app, since when, whether it was said. */
   private streak: { word: string; app: string; since: number; said: boolean } | null = null;
@@ -132,8 +133,8 @@ export class PcWatch {
       const day = dayOf(this.d.now());
       const lang = this.d.config.lang;
       for (const x of fixed) {
-        if (x.usedPct < this.d.config.diskAlertPct || this.told.get(x.drive) === day) continue;
-        this.told.set(x.drive, day);
+        if (x.usedPct < this.d.config.diskAlertPct || this.d.toldOn(x.drive) === day) continue;
+        this.d.told(x.drive, day);
         const gb = Math.round(x.freeGb);
         const text = L(lang, `Ổ ${x.drive[0]} đã dùng ${x.usedPct}% (còn ${gb} GB). Nói "thư mục nào nặng nhất" để xem; VEGAS không xoá gì.`, `Drive ${x.drive} is ${x.usedPct}% full (${gb} GB free). Say "what's using my disk" to see; VEGAS deletes nothing.`);
         this.d.log(`[pc] drive ${x.drive} ${x.usedPct}% used: told the owner`);

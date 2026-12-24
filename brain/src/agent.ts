@@ -362,6 +362,8 @@ export class Agent {
       nudge: (word, app, minutes) => this.focusNudge(word, app, minutes),
       journalOn: () => deps.config.pcJournal,
       journal: (app) => deps.store.addPcMinute(friendlyApp(app), this.now()),
+      toldOn: (drive) => deps.store.diskToldOn(drive),
+      told: (drive, day) => deps.store.setDiskTold(drive, day),
       ask: (what) => (this.pcInfo?.online ? this.pcAwait(this.queryWaits, what === 'space' ? PC_SPACE_MS : PC_QUERY_MS, 'watch', (id) => deps.bus.pcQuery(what, id)) : Promise.resolve(null)),
       notify: (title, text, speech) => deps.assistant?.notify({ scene: 'alert', ttl: 300, level: 'medium', status: 'PC disk', data: { title: clip(title, 60), ref: 'vega · pc', error: clip(text, 300) } }, clip(title, 80), clip(speech, 300)),
       config: deps.config,

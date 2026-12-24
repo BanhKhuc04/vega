@@ -245,6 +245,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS pc_journal (day TEXT NOT NULL, app TEXT NOT NULL, minutes INTEGER NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL, PRIMARY KEY (day, app));
       -- brief 0045 B1: corrected commands; calls is JSON
       CREATE TABLE IF NOT EXISTS examples (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, said TEXT NOT NULL, key TEXT NOT NULL, fix TEXT NOT NULL, calls TEXT NOT NULL);
+      -- brief 0043 item 3: the day a full drive was last said, so a restart does not say it again that day
+      CREATE TABLE IF NOT EXISTS pc_disk_told (drive TEXT PRIMARY KEY, day TEXT NOT NULL);
     `);
     // brief 0045 A1: items VEGAS learned by itself
     if (!(this.db.prepare('PRAGMA table_info(memory)').all() as { name: string }[]).some((c) => c.name === 'auto')) this.db.exec('ALTER TABLE memory ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
@@ -409,6 +411,14 @@ export class Store {
     } finally {
       this.db.exec('PRAGMA secure_delete = OFF');
     }
+  }
+
+  /** The day drive `drive` was last said to be nearly full, or null. */
+  diskToldOn(drive: string): string | null {
+    return (this.db.prepare('SELECT day FROM pc_disk_told WHERE drive = ?').get(drive) as { day: string } | undefined)?.day ?? null;
+  }
+  setDiskTold(drive: string, day: string): void {
+    this.db.prepare('INSERT INTO pc_disk_told (drive, day) VALUES (?, ?) ON CONFLICT (drive) DO UPDATE SET day = excluded.day').run(drive, day);
   }
 
   saveConfigFile(name: string, text: string | null, ts: number, keep = 20): void {
