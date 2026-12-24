@@ -330,6 +330,9 @@ function wake() {
 /** ms to rest before the next frame; Infinity = stop until kicked. */
 function restBefore(now) {
   if (now < busyUntil) return 0;
+  const dbg = new URLSearchParams(location.search).get('loopdbg'); // CI PROBE ONLY
+  if (dbg === 'keep60') return 0;
+  if (dbg === 'keep20' && reduced) return REST_MS;
   if (reduced) return Infinity;
   if (MOVING.has(mode)) return 0;
   return now - touchedAt > UNTOUCHED_MS ? IDLE_REST_MS : REST_MS;
@@ -345,6 +348,7 @@ function schedule() {
 }
 
 function frame(nowMs) {
+  window.__hudFrames = (window.__hudFrames || 0) + 1; // CI PROBE ONLY
   watchFps(nowMs || performance.now(), rest);
   const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime, speed = reduced ? .25 : 1;
   ringPhase += dt * (S.ring + S.warp * 8) * speed;
