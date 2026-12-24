@@ -1,8 +1,12 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { Assistant } from '../src/assistant';
 import { loadConfig } from '../src/config';
 import { Store } from '../src/store';
-import { parseAmount, parseStudy, periodStart, vnd } from '../src/study';
+import { parseAmount, parseStudy, periodStart, planSessions, vnd } from '../src/study';
 import { spokenNumbers } from '../src/text';
 import { simRegistry } from '../bench/registry';
 import { makeAgent, recordingBus } from './harness';
@@ -199,5 +203,129 @@ describe('brief 0047: the morning briefing', () => {
     expect(speech).toContain('Hôm nay có 1 lớp: 7:00 Giải tích.');
     expect(speech).toContain('Hạn: báo cáo lab 25/12.');
     expect(speech).not.toContain('đồ án');
+  });
+});
+
+describe('brief 0049: the study plan', () => {
+  const at = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).getTime();
+  const due = (id: number, day: string) => ({ id, day });
+  const cls = (weekday: number, start: number, end: number) => ({ weekday, start, end });
+  const show = (ss: { id: number; at: number }[]) => ss.map((x) => `${x.id}: ${new Date(x.at).getDate()} ${new Date(x.at).getHours()}:${String(new Date(x.at).getMinutes()).padStart(2, '0')}`);
+
+  it('reads the three sentences, before the timetable', () => {
+    for (const t of ['lập kế hoạch học', 'Lập kế hoạch học đi', 'xếp lại kế hoạch học cho tôi', 'lên kế hoạch học tập']) expect(parseStudy(t, NOW), t).toEqual({ do: 'plan' });
+    for (const t of ['kế hoạch học của tôi', 'kế hoạch học có gì?', 'xem kế hoạch học']) expect(parseStudy(t, NOW), t).toEqual({ do: 'plan_list' });
+    for (const t of ['xoá kế hoạch học', 'huỷ kế hoạch học']) expect(parseStudy(t, NOW), t).toEqual({ do: 'plan_clear' });
+    for (const t of ['lịch học', 'thời khoá biểu']) expect(parseStudy(t, NOW), t).toEqual({ do: 'class_list', when: 'week' });
+    for (const t of ['lập kế hoạch học tiếng Anh trong 3 tháng', 'kế hoạch học bổng là gì']) expect(parseStudy(t, NOW), t).toBeNull();
+  });
+
+  it('two hours for each deadline, on different days, away from the classes', () => {
+    expect(show(planSessions([due(1, '2026-12-26'), due(2, '2026-12-28')], [], [], NOW))).toEqual(['1: 24 19:30', '1: 25 19:30', '2: 26 19:30', '2: 27 19:30']);
+    // an evening class on Friday: 19:30 and 20:45 are too close to it
+    expect(show(planSessions([due(1, '2026-12-26')], [cls(5, 1080, 1230)], [], NOW))).toEqual(['1: 24 19:30', '1: 25 14:00']);
+    // due tomorrow: both today; two deadlines never share an hour, and a day has two sessions at most
+    expect(show(planSessions([due(1, '2026-12-25'), due(2, '2026-12-25')], [], [], NOW))).toEqual(['1: 24 19:30', '1: 24 20:45']);
+    expect(show(planSessions([due(1, '2026-12-26')], [], [at(24, 19, 30)], NOW))).toEqual(['1: 24 20:45', '1: 25 19:30']);
+    expect(show(planSessions([due(1, '2026-12-26')], [], [at(24, 19, 30), at(24, 20, 45)], NOW))).toEqual(['1: 25 19:30', '1: 25 20:45']);
+    expect(planSessions([due(1, '2026-12-25')], [], [], at(24, 21))).toEqual([]);
+    expect(show(planSessions([due(1, '2026-12-25')], [], [], at(24, 19)))).toEqual(['1: 24 20:45']);
+  });
+
+  const setup = async (...said: string[]) => {
+    const clock = { now: NOW };
+    const lines: string[] = [];
+    const t = makeAgent({ deps: { now: () => clock.now, log: (m) => lines.push(m) } });
+    const say = async (text: string, remote = false) => (await t.agent.handle(owner(text, remote))).answer;
+    for (const x of said) await say(x);
+    const plan = () => t.store.pendingReminders().filter((r) => r.text.startsWith('Đến giờ')).map((r) => `${new Date(r.at).getDate()} ${new Date(r.at).toTimeString().slice(0, 5)} ${r.text}`);
+    return { ...t, clock, lines, say, plan };
+  };
+  const PLAN = 'Báo cáo lab: tối nay 19:30, mai 19:30. Đồ án: thứ bảy 19:30, chủ nhật 19:30. Em chưa có thời khoá biểu nên có thể trùng giờ học. Sếp đồng ý không?';
+
+  it('is saved only on "có", with the hours that were read, up to 90 seconds later', async () => {
+    const t = await setup('nộp báo cáo lab 26/12', 'nộp đồ án 28/12');
+    expect(await t.say('lập kế hoạch học')).toBe(PLAN);
+    expect(t.plan()).toEqual([]);
+    const card = t.scenes.at(-1)!;
+    expect(card.ttl).toBe(90);
+    expect(JSON.stringify(card)).not.toContain('high risk');
+    t.clock.now += 85_000;
+    expect(await t.say('có')).toBe('Đã lưu 4 buổi học, em sẽ nhắc sếp đúng giờ.');
+    expect(t.plan()).toEqual([
+      '24 19:30 Đến giờ làm báo cáo lab, 60 phút. Hạn thứ bảy 26/12.',
+      '25 19:30 Đến giờ làm báo cáo lab, 60 phút. Hạn thứ bảy 26/12.',
+      '26 19:30 Đến giờ làm đồ án, 60 phút. Hạn thứ hai 28/12.',
+      '27 19:30 Đến giờ làm đồ án, 60 phút. Hạn thứ hai 28/12.',
+    ]);
+    expect(await t.say('kế hoạch học của tôi')).toBe('Sắp tới sếp có 4 buổi học: tối nay 19:30 báo cáo lab; mai 19:30 báo cáo lab; thứ bảy 19:30 đồ án; chủ nhật 19:30 đồ án.');
+    // again: replaced, not added
+    await t.say('lập kế hoạch học');
+    await t.say('đồng ý');
+    expect(t.plan()).toHaveLength(4);
+    expect(await t.say('đã nộp báo cáo lab')).toBe('Xong hạn báo cáo lab. Em đã bỏ lời nhắc của nó.');
+    expect(t.store.pendingReminders().filter((r) => r.text.includes('báo cáo lab'))).toEqual([]);
+    expect(t.plan()).toHaveLength(2);
+    expect(await t.say('xoá kế hoạch học')).toBe('Đã bỏ 2 buổi học. Các hạn vẫn còn nguyên.');
+    expect(t.plan()).toEqual([]);
+    expect(t.store.pendingReminders()).toHaveLength(2); // the deadline's own
+    expect(await t.say('kế hoạch học có gì')).toContain('chưa có buổi học nào');
+    expect(t.llm.calls).toBe(0);
+  });
+
+  it('"không", no answer in time, or a "có" from the other channel saves nothing', async () => {
+    const t = await setup('nộp báo cáo lab 26/12', 'lập kế hoạch học');
+    expect(await t.say('không')).toBe('Đã huỷ.');
+    await t.say('lập kế hoạch học');
+    expect(await t.say('có', true)).toBe('Không có gì để xác nhận.');
+    t.clock.now += 91_000;
+    expect(await t.say('có')).toBe('Không có gì để xác nhận.');
+    expect(t.plan()).toEqual([]);
+    await t.say('lập kế hoạch học', true);
+    expect(await t.say('có', true)).toContain('Đã lưu 2 buổi');
+  });
+
+  it('other cards still wait CONFIRM_TTL_S', async () => {
+    const t = await setup('tắt máy tính');
+    expect(t.scenes.at(-1)?.ttl).toBe(30);
+  });
+
+  it('says what it could not place, and the deadlines of today', async () => {
+    const t = await setup();
+    expect(await t.say('lập kế hoạch học')).toBe('Em chưa có hạn nào trong 14 ngày tới, sếp ạ.');
+    await t.say('hôm nay nộp tiểu luận');
+    expect(await t.say('lập kế hoạch học')).toBe('Tiểu luận là hạn hôm nay nên em không xếp giờ nữa, sếp ạ.');
+    await t.say('thứ 2 tiết 1-3 Giải tích phòng D9');
+    t.clock.now = at(24, 19);
+    await t.say('mai nộp báo cáo lab');
+    expect(await t.say('lập kế hoạch học')).toBe('Báo cáo lab: tối nay 20:45 (em mới tìm được 1 buổi). Tiểu luận là hạn hôm nay. Sếp đồng ý không?');
+    t.clock.now = at(24, 21);
+    expect(await t.say('lập kế hoạch học')).toBe('Em không còn giờ trống nào trước hạn báo cáo lab. Tiểu luận là hạn hôm nay.');
+    expect(await t.say('có')).toBe('Không có gì để xác nhận.');
+  });
+
+  it('keeps long titles inside a spoken answer, and titles out of the log while the card waits', async () => {
+    const t = await setup();
+    for (const d of [28, 29, 30]) await t.say(`nộp bài tập lớn môn cơ sở dữ liệu phân tán nâng cao ${d}/12`);
+    expect((await t.say('lập kế hoạch học')).length).toBeLessThanOrEqual(300);
+    expect(t.lines.join('\n')).not.toMatch(/bài tập lớn|Bài tập lớn/);
+  });
+
+  it('opens a database from before the plan and keeps its deadlines', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vega-plan-'));
+    const path = join(dir, 'brain.db');
+    const db = new DatabaseSync(path);
+    db.exec("CREATE TABLE deadlines (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, day TEXT NOT NULL, reminders TEXT NOT NULL, created INTEGER NOT NULL); INSERT INTO deadlines (title, day, reminders, created) VALUES ('đồ án', '2027-01-15', '4,5', 0)");
+    db.close();
+    const store = new Store(path);
+    expect(store.deadlines('2027-01-01', '2027-12-31')).toEqual([{ id: 1, title: 'đồ án', day: '2027-01-15', reminders: [4, 5], plan: [] }]);
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('a new deadline within two weeks offers the plan', async () => {
+    const t = await setup();
+    expect(await t.say('nộp báo cáo lab 28/12')).toMatch(/Nói "lập kế hoạch học" để em xếp giờ làm\.$/);
+    expect(await t.say('hạn đồ án 15/1')).not.toContain('kế hoạch học');
   });
 });

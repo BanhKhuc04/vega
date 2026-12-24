@@ -6,7 +6,7 @@
 import { L } from './assistant';
 import type { Lang } from './assistant';
 import { dayOf } from './store';
-import type { ClassRow, Store } from './store';
+import type { ClassRow, Deadline, Store } from './store';
 import { clip, fold, spokenNumbers } from './text';
 
 export const CATEGORIES = ['ăn uống', 'đi lại', 'học tập', 'nhà ở', 'giải trí', 'mua sắm', 'khác'] as const;
@@ -16,12 +16,22 @@ export type StudyCall =
   | { do: 'deadline_add'; title: string; day: string }
   | { do: 'deadline_list'; from: string; to: string; label: string }
   | { do: 'deadline_done'; id?: number; title?: string }
+  | { do: 'plan' }
+  | { do: 'plan_save'; sessions: Session[]; said: string } // held until the owner agrees, with the very hours that were read (0049 K6)
+  | { do: 'plan_list' }
+  | { do: 'plan_clear' }
   | { do: 'class_add'; classes: Omit<ClassRow, 'id'>[]; skipped: number }
   | { do: 'class_list'; when: 'now' | 'week' | number } // number: a weekday, 0 = Sunday
   | { do: 'class_clear'; subject?: string }
   | { do: 'spend_add'; amount: number; note: string; category: Category }
   | { do: 'spend_sum'; from: string; to: string; label: string; category?: Category }
   | { do: 'spend_undo' };
+
+/** An hour of work planned for the deadline `id`. */
+export interface Session {
+  id: number;
+  at: number;
+}
 
 const DAY_MS = 86_400_000;
 const WEEKDAY = ['chủ nhật', 'thứ hai', 'thứ ba', 'thứ tư', 'thứ năm', 'thứ sáu', 'thứ bảy'];
@@ -217,6 +227,12 @@ export function parseStudy(input: string, now: number): StudyCall | null {
   const f = flat(text.replace(NEXT_WD, '$1nxt'));
   const question = text.includes('?') || QUESTION.test(text);
 
+  // brief 0049: the study plan, before the timetable ("lịch học" stays the timetable)
+  const ask = f.replace(/[\s?]+$/, '');
+  if (/^(?:lap|len|tao|xep)\s+(?:lai\s+)?ke hoach hoc(?: tap)?(?:\s+(?:lai|di|nhe|cho (?:toi|minh|em)|giup (?:toi|minh)))*$/.test(ask)) return { do: 'plan' };
+  if (/^(?:xoa|huy|bo)\s+(?:het\s+)?ke hoach hoc(?: tap)?(?:\s+(?:cua (?:toi|minh)|di|nhe))*$/.test(ask)) return { do: 'plan_clear' };
+  if (/^(?:xem\s+|doc\s+)?ke hoach hoc(?: tap)?(?:\s+cua (?:toi|minh))?(?:\s+(?:co gi|co nhung gi|the nao|ra sao))?$/.test(ask)) return { do: 'plan_list' };
+
   // deadlines: done, list, add
   let m = /^(?:(?:đã|da)\s+)?(?:nộp xong|nop xong|xong|xoá|xóa|xoa|bỏ|bo|huỷ|hủy|huy)\s+(?:hạn|han|deadline)\s+(?:số\s+|so\s+)?#?(\d{1,6})$/iu.exec(text);
   if (m) return { do: 'deadline_done', id: Number(m[1]) };
@@ -269,6 +285,42 @@ export function parseStudy(input: string, now: number): StudyCall | null {
   return null;
 }
 
+// --- brief 0049: the study plan ---
+
+const PLAN_DAYS = 14;
+const PLAN_DEADLINES = 3;
+const SESSION_MIN = 60;
+// shortcut: fixed hours, first choice first; make them settings if they do not suit the owner
+const SLOTS = [19 * 60 + 30, 20 * 60 + 45, 14 * 60, 15 * 60 + 15, 9 * 60];
+
+/**
+ * Two one-hour sessions per deadline (soonest first), from today to the day before it: on two days, those with nothing
+ * planned yet first, or both on the only day left. Not within 30 minutes of a class, at most two a day, none sooner than in
+ * an hour. `taken`: sessions of other deadlines that stay.
+ */
+export function planSessions(deadlines: Pick<Deadline, 'id' | 'day'>[], classes: Pick<ClassRow, 'weekday' | 'start' | 'end'>[], taken: number[], now: number): Session[] {
+  const out: Session[] = [];
+  const onDay = (day: number) => [...taken, ...out.map((x) => x.at)].filter((t) => atDay(t) === day);
+  const free = (day: number): number | undefined => {
+    const busy = onDay(day);
+    if (busy.length >= 2) return undefined;
+    const d = new Date(day);
+    return SLOTS.filter((m) => !classes.some((c) => c.weekday === d.getDay() && m < c.end + 30 && m + SESSION_MIN > c.start - 30))
+      .map((m) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m).getTime())
+      .find((t) => t >= now + SESSION_MIN * 60_000 && !busy.some((b) => Math.abs(b - t) < SESSION_MIN * 60_000));
+  };
+  for (const { id, day } of deadlines) {
+    const days: number[] = [];
+    for (let i = 0; atDay(now, i) < toMs(day); i++) if (free(atDay(now, i)) !== undefined) days.push(atDay(now, i));
+    const pick = days.length === 1 ? [days[0]!, days[0]!] : [...days.filter((d) => !onDay(d).length), ...days.filter((d) => onDay(d).length)].slice(0, 2);
+    for (const d of pick) {
+      const t = free(d);
+      if (t !== undefined) out.push({ id, at: t });
+    }
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
 // --- answers ---
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -283,6 +335,13 @@ function when(day: string, now: number): string {
   const rel = ahead === 0 ? 'hôm nay' : ahead === 1 ? 'mai' : ahead > 1 ? `còn ${ahead} ngày` : 'đã qua';
   return `${WEEKDAY[new Date(toMs(day)).getDay()]} ${short(day)} (${rel})`;
 }
+/** "tối nay 19:30", "mai 14:00", "thứ bảy 19:30", "thứ bảy 2/1 19:30". */
+function sessionTime(at: number, now: number): string {
+  const d = new Date(at);
+  const ahead = Math.round((atDay(at) - atDay(now)) / DAY_MS);
+  const day = ahead === 0 ? (d.getHours() >= 18 ? 'tối nay' : 'hôm nay') : ahead === 1 ? 'mai' : `${WEEKDAY[d.getDay()]}${ahead > 6 ? ` ${short(dayOf(at))}` : ''}`;
+  return `${day} ${hm(d.getHours() * 60 + d.getMinutes())}`;
+}
 const classText = (c: ClassRow) => `${hm(c.start)}–${hm(c.end)} ${c.subject}${c.room ? ` phòng ${c.room}` : ''}${c.periods ? ` (tiết ${c.periods})` : ''}`;
 
 export class Study {
@@ -291,7 +350,17 @@ export class Study {
     private readonly now: () => number = Date.now,
   ) {}
 
-  run(c: StudyCall): { ok: boolean; text: string } {
+  /** Planned sessions still to come, soonest first. */
+  private planned(): { at: number; deadline: Deadline }[] {
+    const pending = new Map(this.store.pendingReminders().map((r) => [r.id, r.at]));
+    return this.store
+      .deadlines(dayOf(this.now()), '9999-12-31')
+      .flatMap((d) => d.plan.filter((id) => pending.has(id)).map((id) => ({ at: pending.get(id)!, deadline: d })))
+      .sort((a, b) => a.at - b.at);
+  }
+
+  /** `hold`: what to do once the owner agrees. */
+  run(c: StudyCall): { ok: boolean; text: string; hold?: StudyCall } {
     const now = this.now();
     const s = this.store;
     switch (c.do) {
@@ -305,7 +374,8 @@ export class Study {
         const ids = reminders.filter(([at]) => at > now).map(([at, text]) => s.addReminder(at, text, now).id);
         const d = s.addDeadline(c.title, c.day, ids, now);
         const told = ids.length === 2 ? ' Em sẽ nhắc 20 giờ hôm trước và 7 giờ sáng hôm đó.' : ids.length ? ' Em sẽ nhắc 7 giờ sáng hôm đó.' : '';
-        return { ok: true, text: `Đã ghi hạn #${d.id}: ${c.title}, ${when(c.day, now)}.${told}` };
+        const offer = due > atDay(now) && due <= atDay(now, PLAN_DAYS) ? ' Nói "lập kế hoạch học" để em xếp giờ làm.' : '';
+        return { ok: true, text: `Đã ghi hạn #${d.id}: ${c.title}, ${when(c.day, now)}.${told}${offer}` };
       }
       case 'deadline_list': {
         const list = s.deadlines(c.from, c.to);
@@ -318,9 +388,51 @@ export class Study {
         const has = (a: string, b: string) => ` ${a} `.includes(` ${b} `);
         const hit = c.id !== undefined ? all.find((d) => d.id === c.id) : (all.find((d) => fold(d.title) === q) ?? all.find((d) => has(fold(d.title), q) || has(q, fold(d.title))));
         if (!hit) return { ok: false, text: `Em không thấy hạn ${c.id !== undefined ? `#${c.id}` : `"${clip(c.title ?? '', 60)}"`} nào.` };
-        for (const id of hit.reminders) s.cancelReminder(id);
+        for (const id of [...hit.reminders, ...hit.plan]) s.cancelReminder(id);
         s.deleteDeadline(hit.id);
         return { ok: true, text: `Xong hạn ${hit.title}. Em đã bỏ lời nhắc của nó.` };
+      }
+      case 'plan': {
+        const all = s.deadlines(dayOf(now), dayOf(atDay(now, PLAN_DAYS)));
+        const name = (d: Deadline) => clip(d.title, 24);
+        const today = all.filter((d) => d.day === dayOf(now)).map(name).join(', ');
+        const next = all.filter((d) => d.day !== dayOf(now)).slice(0, PLAN_DEADLINES);
+        if (!next.length) return { ok: true, text: today ? `${cap(today)} là hạn hôm nay nên em không xếp giờ nữa, sếp ạ.` : `Em chưa có hạn nào trong ${PLAN_DAYS} ngày tới, sếp ạ.` };
+        const classes = s.classes();
+        const others = this.planned().filter((x) => !next.some((d) => d.id === x.deadline.id));
+        const sessions = planSessions(next, classes, others.map((x) => x.at), now);
+        const note = today ? ` ${cap(today)} là hạn hôm nay.` : '';
+        const full = next.filter((d) => !sessions.some((x) => x.id === d.id)).map(name);
+        const none = full.length ? ` Em không còn giờ trống nào trước hạn ${full.join(', ')}.` : '';
+        if (!sessions.length) return { ok: true, text: (none + note).trim() };
+        const lines = next.flatMap((d) => {
+          const mine = sessions.filter((x) => x.id === d.id);
+          return mine.length ? [`${cap(name(d))}: ${mine.map((x) => sessionTime(x.at, now)).join(', ')}${mine.length === 1 ? ' (em mới tìm được 1 buổi)' : ''}.`] : [];
+        });
+        const blind = classes.length ? '' : ' Em chưa có thời khoá biểu nên có thể trùng giờ học.';
+        return { ok: true, text: '', hold: { do: 'plan_save', sessions, said: lines.join(' ') + none + note + blind } };
+      }
+      case 'plan_save': {
+        let n = 0;
+        for (const d of s.deadlines(dayOf(now), '9999-12-31')) {
+          const mine = c.sessions.filter((x) => x.id === d.id);
+          if (!mine.length) continue;
+          for (const id of d.plan) s.cancelReminder(id);
+          s.setDeadlinePlan(d.id, mine.map((x) => s.addReminder(x.at, `Đến giờ làm ${d.title}, ${SESSION_MIN} phút. Hạn ${WEEKDAY[new Date(toMs(d.day)).getDay()]} ${short(d.day)}.`, now).id));
+          n += mine.length;
+        }
+        return { ok: true, text: `Đã lưu ${n} buổi học, em sẽ nhắc sếp đúng giờ.` };
+      }
+      case 'plan_list': {
+        const list = this.planned();
+        if (!list.length) return { ok: true, text: 'Sếp chưa có buổi học nào trong kế hoạch. Nói "lập kế hoạch học" để em xếp giờ làm.' };
+        return { ok: true, text: clip(`Sắp tới sếp có ${list.length} buổi học: ${list.map((x) => `${sessionTime(x.at, now)} ${x.deadline.title}`).join('; ')}.`, 600) };
+      }
+      case 'plan_clear': {
+        const list = s.deadlines('0000-01-01', '9999-12-31').filter((d) => d.plan.length);
+        const n = list.flatMap((d) => d.plan).filter((id) => s.cancelReminder(id)).length;
+        for (const d of list) s.setDeadlinePlan(d.id, []);
+        return { ok: true, text: n ? `Đã bỏ ${n} buổi học. Các hạn vẫn còn nguyên.` : 'Kế hoạch học vốn đang trống.' };
       }
       case 'class_add': {
         for (const k of c.classes) s.addClass(k);

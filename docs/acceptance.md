@@ -292,6 +292,17 @@ giả lập (kết quả ở brief 0048 mục 5).
 | [ ] | Mở `/desk.html` trên điện thoại | Một cột, không có nút giọng của PC, ô lệnh chạy | 0048 mục 5 |
 | [ ] | Dùng thật một ngày, rồi đếm lệnh có mã bắt đầu bằng `APP-` ở trang Lệnh | Từ 10 lệnh trở lên | kế hoạch §5 |
 
+## 9h. Kế hoạch học (brief 0049)
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | Có thời khoá biểu thật và hai hạn; nói "lập kế hoạch học", rồi "có" | Hạn gần được xếp trước, không buổi nào trùng lớp; sau "có", danh sách nhắc có đúng các giờ đã đọc; không chip LLM | 0049 K3–K7 |
+| [ ] | Nói "lập kế hoạch học", rồi "không"; làm lại và để hết giờ chờ | Không có lời nhắc nào được thêm | 0049 K6 |
+| [ ] | Nhắn Telegram "lập kế hoạch học", bấm nút đồng ý | Lưu như khi nói | 0049 K6 |
+| [ ] | Tới giờ một buổi | Lời nhắc tới đúng giờ trên màn, loa và Telegram | 0049 K7 |
+| [ ] | "Đã nộp báo cáo lab" | Các buổi còn lại của hạn đó biến mất khỏi danh sách nhắc | 0049 K8 |
+| [ ] | Dùng một tuần | Chủ đồng ý ít nhất một kế hoạch và làm theo ít nhất nửa số buổi (hỏi chủ). Không đạt thì đổi hoặc bỏ, không thêm tính năng lên trên | 0049 |
+
 ## 10. Sau khi xong
 
 - Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.
