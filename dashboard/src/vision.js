@@ -194,7 +194,7 @@ function makeNoise() {
 export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPhase, onLive } = {}) {
   const g = canvas.getContext('2d');
   let painted = null, noise = null, raf = 0, active = false, t0 = 0, last = 0, grade = null, boot5 = null;
-  const FIX = VD.includes('fix') || VD.includes('fixboot');
+  const FIX = VD.some((v) => v.startsWith('fix')); let pending = false;
   function gradeFor(cw, ch, dpr) {
     if (grade && grade.width === canvas.width && grade.height === canvas.height) return grade;
     const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
@@ -283,6 +283,7 @@ export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPh
   }
   function frame(now) {
     if (!active) return;
+    if ((pending && VD.includes('fixbp')) || (VD.includes('fix30') && now - last < 30)) { raf = requestAnimationFrame(frame); return; }
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const t = (now - t0) / 1000;
     const dpr = Math.min(window.devicePixelRatio, 2), cw = canvas.clientWidth, ch = canvas.clientHeight;
@@ -323,6 +324,8 @@ export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPh
     g.fillStyle = 'rgba(40,110,200,0.06)'; g.fillRect(0, 0, cw, ch);
     if (!VD.includes('nograde')) { g.globalAlpha = 0.8; g.drawImage(noise, (Math.random() * 128) | 0, (Math.random() * 128) | 0, 128, 128, 0, 0, cw, ch); g.globalAlpha = 1; }
     if (FIX) g.drawImage(gradeFor(cw, ch, dpr), 0, 0, cw, ch);
+    if (VD.includes('fixbp')) { pending = true; createImageBitmap(canvas).then((b) => { b.close(); pending = false; }, () => { pending = false; }); }
+    if (VD.includes('fixrb')) g.getImageData(0, 0, 1, 1);
     if (!FIX && !VD.includes('noscan') && !VD.includes('nograde')) { g.fillStyle = 'rgba(0,0,0,0.10)'; for (let y = 0; y < ch; y += 3) g.fillRect(0, y, cw, 1); }
     const vg = g.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.3, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); g.fillStyle = vg; if (!FIX && !VD.includes('nograde')) g.fillRect(0, 0, cw, ch);
