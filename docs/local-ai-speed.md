@@ -21,14 +21,32 @@ The warm-up sent only "ok" when the PC came on: the model was loaded, but the fi
    4 minutes: the model loads while the owner is still talking.
 3. A prompt over 90 % of `num_ctx` is a line in the log (review r2, R3).
 
-A voice turn, timed from the end of speech (3 s of speech, Whisper, then a 28-token answer), one run each:
+A voice turn, timed from the end of speech (3 s of speech, Whisper, then a 28-token answer), 14 layers on the GPU:
 
-| | Whisper | Answer |
-|---|---|---|
-| Nothing loaded, load after the words are heard (before) | 0.78 s | 17.1 s |
-| Nothing loaded, load at the wake word (now) | 0.55 s | 11.2 s |
+| | Runs | Whisper | Answer |
+|---|---|---|---|
+| Nothing loaded, load after the words are heard (before) | 2 | 0.78 / 0.69 s | 17.1 / 14.3 s |
+| Nothing loaded, load at the wake word (now) | 2 | 0.55 / 0.54 s | 11.2 / 10.2 s |
+| Loaded, first question after the old "ok" warm-up (before) | 1 | 0.67 s | 7.6 s, 4.9 s of it reading the prompt |
+| Loaded, first question after the new warm-up (now) | 1 | 0.70 s | 4.2 s, 1.1 s of it reading the prompt |
 
-Whisper alone takes 0.50-0.54 s, so a command that needs no AI is not slowed by loading at the wake word.
+Whisper alone takes 0.48-0.54 s, so a command that needs no AI is not slowed by loading at the wake word.
+
+## Accuracy
+
+`bench.ts --full-tools` on this branch, same model, one run, no errors:
+
+| Set | Round 2 (`da35bbb`) | Now | p50, round 2 / now |
+|---|---|---|---|
+| Original 50 cases | 42/50 | 42/50 | 3.8 s / about 3.5 s |
+| All 65 cases | - | 51/65 | - / about 3.5 s |
+| M24 | 29/32 | 27/32 | 8.4 s / 2.7 s |
+| M25, several turns | 14/20 | 13/20 | 7.2 s / 6.6 s |
+
+This change touches neither the model, the system prompt nor the tools. Since round 2 `main` gave the AI two more tools
+(`screen_ask`, `screen_read`) and reworded `pc_query`; whether that cost the 3 answers or it is chance was not tested. M25 still turns a light on when the condition is
+not met ("nếu trên 30 độ thì bật đèn"): wrong actions, not only wrong words. The sets were run in parts, so p50 is the middle of
+the parts' p50s.
 
 ## Tried and rejected
 
@@ -41,5 +59,5 @@ Whisper alone takes 0.50-0.54 s, so a command that needs no AI is not slowed by 
 ## What this card can do
 
 A warm short answer (one call, up to ~40 tokens) is under 6 s; at ~10 tokens/s a 128-token answer takes 12-14 s whatever the
-prompt costs. A cold voice question is about 11 s. Only a longer `OLLAMA_KEEP_ALIVE` on the PC (30 minutes today) avoids more
+prompt costs. A cold voice question is 10-11 s. Only a longer `OLLAMA_KEEP_ALIVE` on the PC (30 minutes today) avoids more
 cold starts.
