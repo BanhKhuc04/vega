@@ -9,6 +9,11 @@ const dockTo = async (page: Page, name: string) => {
   await expect(page.locator(`.tpl[data-tpl="${name}"]`)).toHaveClass(/\bon\b/);
 };
 
+// Scene layout runs with reduced motion: the HUD then jumps the orb to its place (no flight), so `orbAtRest` checks a
+// settled screen at once instead of racing a software-drawn animation on a slow runner (flaky @1440 before).
+test.describe('scene layout', () => {
+test.use({ reducedMotion: 'reduce' });
+
 for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']] as const) {
   test(`SIM mode: all 12 scenes switch via #hash, no console errors, no external requests @${tag}`, async ({ page }) => {
     test.slow(); // quality=full in software WebGL on CI: a scene can take seconds per frame, and orbAtRest waits for drawn frames
@@ -58,6 +63,7 @@ test('1440px: no text drawn over other text in any of the 12 scenes', async ({ p
     if (o.length) problems[name] = o;
   }
   expect(problems).toEqual({});
+});
 });
 
 test('the demo controls are gone; #hash still switches scenes by hand', async ({ page }) => {

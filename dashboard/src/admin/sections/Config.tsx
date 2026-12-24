@@ -79,7 +79,7 @@ function Editor({ name }: { name: ConfigName }) {
       const status = e instanceof ApiError ? e.status : 0;
       if (status === 409) {
         // keeps the draft and loads what is in use now: "Thay đổi" then shows what saving again would overwrite
-        toast({ body: 'Bản đang dùng vừa được lưu ở nơi khác (tab khác?). Đã tải bản đó, phần bạn sửa vẫn giữ: xem "Thay đổi" rồi lưu lại.', type: 'error' });
+        toast({ body: 'Bản đang dùng vừa được lưu ở nơi khác (tab khác?). Đã tải bản đó, phần sếp sửa vẫn giữ: xem "Thay đổi" rồi lưu lại.', type: 'error' });
         reload();
       }
       else if (status === 422) setCheck({ text, r: ((e as ApiError).body as { check: ConfigCheck }).check });
@@ -178,7 +178,7 @@ function Editor({ name }: { name: ConfigName }) {
             {name === 'pc'
               ? 'Luôn có một thẻ Confirm chung trên màn VEGAS. Bước nào lỗi thì các bước khác vẫn chạy. Telegram không chạy được câu lệnh gộp có bước pc hay close.'
               : name === 'scenes'
-              ? 'Khoá cửa và bơm tưới không bao giờ bị cảnh bật/tắt. Thiết bị rủi ro cao vẫn hỏi xác nhận trên màn VEGAS. "Chạy thử" gửi lệnh như khi bạn nói.'
+              ? 'Khoá cửa và bơm tưới không bao giờ bị cảnh bật/tắt. Thiết bị rủi ro cao vẫn hỏi xác nhận trên màn VEGAS. "Chạy thử" gửi lệnh như khi sếp nói.'
               : 'Luật không bao giờ bật/tắt thiết bị rủi ro cao. Luật tạo từ gợi ý (nút Tạo của VEGAS) nằm riêng, không ở đây.'}
           </Note>
         </>

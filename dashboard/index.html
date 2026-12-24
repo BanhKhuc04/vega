@@ -14,7 +14,7 @@
 <div id="app" data-mode="idle">
   <canvas id="gl" aria-hidden="true"></canvas>
   <canvas id="rain" aria-hidden="true"></canvas>
-  <svg id="callouts" aria-hidden="true"><g class="co" id="co1"><polyline/><circle r="2.5"/><text text-anchor="end" data-live="coText">CORE TEMP · 52°C</text><text class="s" text-anchor="end">thermal nominal</text></g><g class="co" id="co2c"><polyline/><circle r="2.5"/><text data-live="meshText">MESH · 6/6 ONLINE</text><text class="s" data-live="meshSub">esp8266 ×5 · esp32-s3 ×1</text></g><g class="co" id="co3"><polyline/><circle r="2.5"/><text data-live="latText">LATENCY · 38 MS</text><text class="s">pi → broker round trip</text></g></svg>
+  <svg id="callouts" aria-hidden="true"><g class="co" id="co1"><polyline/><circle r="2.5"/><text text-anchor="end" data-live="coText">CORE TEMP · —</text><text class="s" text-anchor="end">pi cpu temperature</text></g><g class="co" id="co2c"><polyline/><circle r="2.5"/><text data-live="meshText">MESH · —</text><text class="s" data-live="meshSub">Chưa có cảm biến</text></g><g class="co" id="co3"><polyline/><circle r="2.5"/><text data-live="latText">LATENCY · —</text><text class="s">pi → broker round trip</text></g></svg>
   <div class="vignette" aria-hidden="true"></div>
   <div class="scanlines" aria-hidden="true"></div>
   <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -29,9 +29,9 @@
   <header class="top">
     <div class="brand">
       <span class="logo">VEGAS</span>
-      <span class="status"><b class="dot"></b><span id="status">All systems nominal</span></span>
+      <span class="status"><b class="dot"></b><span id="status" aria-live="polite" aria-atomic="true">Status unknown</span></span>
     </div>
-    <div class="meta"><span id="clock">--:--:--</span><span class="pi" data-live="piText">PI · 52°C</span></div>
+    <div class="meta"><span id="clock">--:--:--</span><span class="pi" data-live="piText">PI · —</span></div>
     <div class="sys">
       <span class="conn" id="conn" role="status" aria-live="polite" data-state="sim" title="Data connection"><i></i><b id="connTxt">SIM</b></span>
       <span class="conn mic" id="micChip" role="status" aria-live="polite" hidden><i></i><b>MIC OFF</b></span>
@@ -45,15 +45,15 @@
   <!-- IDLE -->
   <section class="tpl" data-tpl="idle">
     <aside class="side left" aria-label="Room">
-      <div class="ro"><span class="k" data-live="roomName">Bedroom</span><span class="v"><span data-count="28.4" data-dec="1" data-live="temp">0</span>°C</span><span class="s">humidity <span data-count="72" data-live="hum">0</span>%</span></div>
-      <div class="ro warn" data-live="co2row"><span class="k">CO₂</span><span class="v"><span data-count="1180" data-sep="1" data-live="co2">0</span><small> ppm</small></span><span class="spark" id="spark"></span><span class="s" data-live="co2note">above threshold · open a window</span></div>
-      <div class="ro"><span class="k">Presence</span><span class="v sm" data-live="presence">Occupied</span><span class="s">radar · desk zone</span></div>
+      <div class="ro"><span class="k" data-live="roomName">Room</span><span class="v"><span data-dec="1" data-live="temp">—</span>°C</span><span class="s">humidity <span data-live="hum">—</span>%</span></div>
+      <div class="ro" data-live="co2row"><span class="k">CO₂</span><span class="v"><span data-sep="1" data-live="co2">—</span><small> ppm</small></span><span class="spark" id="spark"></span><span class="s" data-live="co2note">Chưa có cảm biến</span></div>
+      <div class="ro"><span class="k">Presence</span><span class="v sm" data-live="presence">—</span><span class="s" data-live="presenceSub">Chưa có cảm biến</span></div>
     </aside>
     <aside class="side right" aria-label="System">
-      <div class="ro r"><span class="k">Device mesh</span><span class="v">MQTT <span data-count="6" data-live="meshOn">0</span>/<span data-live="meshTotal">6</span></span><span class="s" data-live="meshKinds">esp8266 ×5 · esp32-s3 ×1</span></div>
-      <div class="ro r bad" data-live="cirow"><span class="k">CI/CD</span><span class="v sm" data-live="ci">1 failed build</span><span class="s" data-live="ciSub">firmware-esp · 4 min ago</span></div>
-      <div class="ro r" data-live="airow"><span class="k">AI budget · today</span><span class="v sm" data-live="ai">no AI calls yet</span><span class="s" data-live="aiSub">daily limit set in .env</span></div>
-      <div class="ro r"><span class="k">Up next</span><span class="v sm" data-live="next">16:30 lab report</span><span class="s" data-live="nextSub">computer networks</span></div>
+      <div class="ro r"><span class="k">Device mesh</span><span class="v">MQTT <span data-live="meshOn">—</span>/<span data-live="meshTotal">—</span></span><span class="s" data-live="meshKinds">Chưa có cảm biến</span></div>
+      <div class="ro r" data-live="cirow"><span class="k">CI/CD</span><span class="v sm" data-live="ci">—</span><span class="s" data-live="ciSub">Chưa có dữ liệu</span></div>
+      <div class="ro r" data-live="airow"><span class="k">AI budget · today</span><span class="v sm" data-live="ai">—</span><span class="s" data-live="aiSub">Chưa có dữ liệu</span></div>
+      <div class="ro r"><span class="k">Up next</span><span class="v sm" data-live="next">—</span><span class="s" data-live="nextSub">Chưa có dữ liệu</span></div>
     </aside>
     <p class="caption" id="caption" data-text="Standing by · say “Hey Vegas”">Standing by · say “Hey Vegas”</p>
     <p class="sample-tag" id="sampleTag" hidden>sample data</p>

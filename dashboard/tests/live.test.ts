@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { LiveBinder, fmtAgo, fmtIn, liveText } from '../src/ui/live';
+import { LiveBinder, NO_DATA, NO_SENSOR, fmtAgo, fmtIn, liveText, statusLine } from '../src/ui/live';
 import { CONN_LABEL, nextTier, renderCam, renderConn, renderLocalAi, renderMic, renderQuality } from '../src/ui/chrome';
 import { emptySnapshot, sampleSnapshot } from '../src/data/sample';
 import type { Snapshot } from '../src/data/types';
@@ -33,11 +33,13 @@ describe('liveText', () => {
       piText: 'PI · 52°C', coText: 'CORE TEMP · 52°C', meshText: 'MESH · 6/6 ONLINE', latText: 'LATENCY · 38 MS', sample: true,
     });
   });
-  it('an empty MQTT snapshot changes nothing and stays labelled sample', () => {
+  it('an empty MQTT snapshot shows "—" and says why, never the sample figures, and is not sample data', () => {
     const t = liveText(emptySnapshot('mqtt'), NOW);
-    expect(t.sample).toBe(true);
-    expect(t.temp).toBeUndefined();
-    expect(t.meshOn).toBeUndefined();
+    expect(t).toMatchObject({
+      sample: false, temp: '—', hum: '—', co2: '—', co2note: NO_SENSOR, co2Warn: false, presence: '—', presenceSub: NO_SENSOR,
+      meshOn: '—', meshKinds: NO_SENSOR, ci: '—', ciSub: NO_DATA, ciBad: false, ai: '—', next: '—', nextSub: NO_DATA,
+      piText: 'PI · —', coText: 'CORE TEMP · —', meshText: 'MESH · —', latText: 'LATENCY · —',
+    });
   });
   it('a complete real snapshot is not labelled sample', () => {
     const s: Snapshot = { ...sampleSnapshot(NOW), isSample: false, sourceKind: 'mqtt', conn: 'live' };
@@ -74,7 +76,7 @@ describe('liveText', () => {
     expect(liveText(ai({}), NOW)).toMatchObject({ ai: '$0.0012 used', aiSub: '$0.0488 left of $0.05 · 4 calls', aiBad: false });
     expect(liveText(ai({ spentUsd: 0.0503, calls: 1 }), NOW)).toMatchObject({ ai: '$0.0503 used', aiSub: 'daily limit $0.05 reached · local only', aiBad: true });
     expect(liveText(ai({ day: '2020-01-01', spentUsd: 0.05 }), NOW)).toMatchObject({ ai: '$0.00 used', aiSub: '$0.05 left of $0.05 · 0 calls', aiBad: false });
-    expect(liveText(emptySnapshot('mqtt'), NOW).ai).toBeUndefined(); // no brain yet: the template text stays
+    expect(liveText(emptySnapshot('mqtt'), NOW).ai).toBe('—'); // no brain yet: nothing to show
   });
   it('next event without detail shows the countdown', () => {
     const s = { ...sampleSnapshot(NOW), next: { title: 'call', detail: null, at: NOW + 20 * 60_000 } };
@@ -129,13 +131,47 @@ describe('LiveBinder', () => {
     expect(document.querySelector<HTMLElement>('#sampleTag')!.hidden).toBe(true);
   });
 
-  it('an empty snapshot leaves the template values alone', () => {
+  it('an empty snapshot shows none of the template sample figures (review 2026-12-24 item 1)', () => {
     const { binder } = mk();
     const before = document.body.innerHTML;
     binder.render(emptySnapshot('mqtt'), NOW);
-    const after = document.body.innerHTML.replaceAll(' hidden=""', '');
-    expect(after).toBe(before.replaceAll(' hidden=""', ''));
-    expect(document.querySelector<HTMLElement>('#sampleTag')!.hidden).toBe(false);
+    const text = document.body.textContent!;
+    for (const fake of ['28.4', '1,180', '1180', 'lab report', 'thermal nominal', 'desk zone', 'Occupied']) expect(text).not.toContain(fake);
+    expect($('temp').textContent).toBe('—');
+    expect($('co2note').textContent).toBe(NO_SENSOR);
+    expect($('co2row').classList.contains('warn')).toBe(false);
+    expect($('cirow').classList.contains('bad')).toBe(false);
+    expect(document.querySelectorAll('[data-count]')).toHaveLength(0); // the intro has no fake figure to count up to
+    expect(document.querySelector<HTMLElement>('#sampleTag')!.hidden).toBe(true);
+    expect(document.body.innerHTML).toBe(before); // the template itself already says the same before any data
+  });
+
+  it('a reading that goes stale drops its count-up target, so the intro cannot count to the old figure', () => {
+    const { binder } = mk('research');
+    const s = sampleSnapshot(NOW);
+    binder.render(s, NOW);
+    expect($('temp').dataset.count).toBe('28.4');
+    binder.render({ ...s, env: { ...s.env!, ts: NOW - 60 * 60_000 } }, NOW);
+    expect($('temp').textContent).toBe('—');
+    expect($('temp').dataset.count).toBeUndefined();
+  });
+});
+
+describe('statusLine (review 2026-12-24 item 2)', () => {
+  const real = (o: Partial<Snapshot> = {}): Snapshot => ({ ...sampleSnapshot(NOW), isSample: false, sourceKind: 'mqtt', conn: 'live', ...o });
+  it('says the real problems and offline devices, never a fixed "all fine"', () => {
+    expect(statusLine(real(), [])).toBe('All systems nominal');
+    expect(statusLine(real(), ['Pi 3 watchdog silent'])).toBe('Pi 3 watchdog silent');
+    expect(statusLine(real(), ['a', 'b'])).toBe('2 problems');
+    const s = real();
+    s.devices = s.devices.map((d, i) => (i < 2 ? { ...d, online: false } : d));
+    expect(statusLine(s, ['Pi 3 watchdog silent'])).toBe('Pi 3 watchdog silent · 2 devices offline');
+    expect(statusLine({ ...s, devices: s.devices.slice(1) }, [])).toBe('1 device offline');
+  });
+  it('no answer from the brain: unknown, not nominal; SIM keeps its sample line', () => {
+    expect(statusLine(real(), null)).toBe('Status unknown');
+    expect(statusLine(emptySnapshot('mqtt'), null)).toBe('Status unknown');
+    expect(statusLine(sampleSnapshot(NOW), null)).toBe('All systems nominal');
   });
 });
 

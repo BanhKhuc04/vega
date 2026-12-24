@@ -94,7 +94,7 @@ export default function Memory() {
               },
             ]}
           />
-          <Note>Mục riêng tư không bao giờ rời Pi. Mục thường chỉ gửi cho AI trên cloud khi câu hỏi liên quan, tên người đã thay bằng bí danh. Mục "tự học" do AI trên PC rút ra từ các lệnh gần đây: chỉ tới AI trên PC, không bao giờ lên cloud, tới khi bạn bấm Giữ.</Note>
+          <Note>Mục riêng tư không bao giờ rời Pi. Mục thường chỉ gửi cho AI trên cloud khi câu hỏi liên quan, tên người đã thay bằng bí danh. Mục "tự học" do AI trên PC rút ra từ các lệnh gần đây: chỉ tới AI trên PC, không bao giờ lên cloud, tới khi sếp bấm Giữ.</Note>
         </>
       ) : (
         <Empty title="VEGAS chưa nhớ gì" hint={'Nói "nhớ là tôi dậy lúc 6 giờ" để dạy nó.'} icon={Brain} />
@@ -161,7 +161,7 @@ export default function Memory() {
           </div>
         </>
       ) : (
-        <Note>Chưa có ví dụ: khi bạn sửa VEGAS ("không, ý tôi là đèn phòng khách") trong 2 phút và lệnh sửa làm được, câu đầu sẽ làm đúng việc đó lần sau, không cần AI.</Note>
+        <Note>Chưa có ví dụ: khi sếp sửa VEGAS ("không, ý tôi là đèn phòng khách") trong 2 phút và lệnh sửa làm được, câu đầu sẽ làm đúng việc đó lần sau, không cần AI.</Note>
       )}
 
       <Title>Thói quen</Title>

@@ -10,6 +10,8 @@ export interface HudApi {
   /** M26: tints the Idle orb and sets its rhythm. */
   setMood(mood: string): void;
   setStatusOverride(text: string | null): void;
+  /** The status line shown in Idle (real problems, or "Status unknown"). */
+  setIdleStatus(text: string): void;
   setLog(entries: [string, string][] | null): void;
   setVision(photo: Parameters<import('./scene/render').Hooks['setVision']>[0]): void;
   zap(el: Element, text: string): void;

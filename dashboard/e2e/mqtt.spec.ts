@@ -304,14 +304,17 @@ function shoot() {
   return process.env.SHOTS === '1';
 }
 
-test('no broker at all: OFFLINE with sample data, nothing breaks', async ({ browser }) => {
+test('no broker at all: OFFLINE, "—" instead of any sample figure, status unknown, nothing breaks', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   opened.push(ctx);
   const page = await ctx.newPage();
   const w = await watch(page);
   await page.goto(`/?quality=css&source=mqtt&mqtt=${encodeURIComponent('ws://127.0.0.1:1')}`);
   await expect(page.locator('#connTxt')).toHaveText('OFFLINE', { timeout: 8000 });
-  await expect(page.locator('#sampleTag')).toBeVisible();
+  await expect(page.locator('#sampleTag')).toBeHidden(); // nothing on screen is sample data any more (review 2026-12-24)
+  await expect(live(page, 'temp')).toHaveText('—');
+  await expect(live(page, 'co2note')).toHaveText('Chưa có cảm biến');
+  await expect(page.locator('#status')).toHaveText('Status unknown');
   await expect(page.locator('#app')).toHaveAttribute('data-mode', 'idle');
   expect(w.errors.filter((e) => !/WebSocket|ERR_CONNECTION/i.test(e))).toEqual([]);
 });
