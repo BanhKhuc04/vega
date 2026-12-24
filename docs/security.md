@@ -515,8 +515,18 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
 | Module | `GET/PUT /api/modules`: danh sách module **cố định** trong `brain/src/modules.ts`. Bật/tắt chỉ cho module dịch vụ (khoá `module.<id>`); tắt là đặt phần config của nó về `null`, không xoá khoá nào. Phần cứng (cây, cửa, điều hoà) và camera không bật/tắt được từ trang (`400`). Cấu hình chỉ nhận 5 khoá **không bí mật** (`TELEGRAM_CHAT_ID`, `GITHUB_REPOS`, `WEATHER_LAT/LON`, `LLM_LOCAL`), kiểm cùng luật với `brain.env`, áp dụng lần khởi động sau; lúc khởi động `main.ts` chỉ gộp đúng 5 khoá đó, bỏ mọi thứ khác. Route ghi như route cấu hình (JSON, không cross-site), ghi Nhật ký; không tool AI nào gọi được | `brain/tests/modules.test.ts`, `brain/tests/api.test.ts`, `dashboard/e2e/m8.spec.ts` |
 | Xem chi tiết chỉ đọc | `GET /api/command?id=`, `GET /api/device?key=`: đọc một lệnh (cùng các lần gọi AI và chi phí) hay một thiết bị (mọi trường registry, sự kiện cửa, cây). Thiết bị không gửi bí mật nào; lệnh chỉ là những gì đã ghi vào log | `brain/tests/api.test.ts` |
 
+## 10g. Phụ thuộc (đánh giá bảo mật L5)
+
+- `.github/dependabot.yml`: mỗi thứ Hai mở PR cập nhật cho `npm`, `pip` (`pc-agent`), `docker` (Dockerfile của brain, dashboard,
+  vision, voice), `docker-compose` (`infra/pi`) và `github-actions`; bản minor và patch gộp một PR mỗi loại, bản major từng PR. Chủ
+  merge sau khi CI xanh.
+- `npm audit`: 0 lỗ sau `npm audit fix` (`cross-spawn`, `minimatch`, cả hai là phụ thuộc phát triển).
+
 ## 11. Việc còn lại
 
 - TLS cho MQTT ngoài Tailscale.
 - User MQTT và ACL riêng cho từng thiết bị (M2), để một ESP không tự khai `risk: low` thay cho thiết bị khác.
 - Báo cả khi mất điện hay mất internet cả nhà: cần một máy ngoài nhà (brief 0014, rủi ro 1).
+- Ghim action theo SHA đầy đủ và image theo `@sha256:` (L5): làm sau khi phần image build trong CI vào main.
+- `pc-agent/requirements.txt` còn `>=`, chưa khoá hash (`pip-compile --generate-hashes`); `pip install` trong Dockerfile của
+  `vision`, `voice` đã ghim phiên bản nhưng Dependabot không theo dõi được dòng đó.
