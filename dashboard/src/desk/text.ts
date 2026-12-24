@@ -8,9 +8,14 @@ export const hhmm = (t: number) => `${p2(new Date(t).getHours())}:${p2(new Date(
 /** Minutes of the day (the timetable's unit) as "07:30". */
 export const minutes = (m: number) => `${p2(Math.floor(m / 60))}:${p2(m % 60)}`;
 export const dateText = (t: number) => `${WEEKDAY[new Date(t).getDay()]}, ${new Date(t).getDate()}/${new Date(t).getMonth() + 1}`;
-export const vnd = (n: number) => `${n.toLocaleString('vi-VN')} đ`;
+export const vnd = (n: number) => `${n.toLocaleString('vi-VN')}\u00a0đ`;
 export const decimal = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
-export const took = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${decimal(ms / 1000)} giây`);
+/** "28 phút nữa", "3 giờ 5 phút nữa". */
+export function inText(ms: number): string {
+  const m = Math.max(1, Math.ceil(ms / 60_000));
+  return `${[m >= 60 && `${Math.floor(m / 60)} giờ`, m % 60 && `${m % 60} phút`].filter(Boolean).join(' ')} nữa`;
+}
+export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0);
 /** Whole days from today to `t`'s day (rounded: a day is 23 or 25 h where clocks change). */
@@ -21,10 +26,8 @@ export function dayText(t: number, now: number): string {
   return d === 0 ? 'Hôm nay' : d === 1 ? 'Ngày mai' : d === -1 ? 'Hôm qua' : dateText(t);
 }
 
-export function dueText(day: string, now: number): string {
-  const d = daysTo(new Date(`${day}T00:00`).getTime(), now);
-  return d <= 0 ? 'hôm nay' : d === 1 ? 'ngày mai' : `còn ${d} ngày`;
-}
+/** A day the brain keeps as "2026-12-28". */
+export const dayOf = (day: string) => new Date(`${day}T00:00`).getTime();
 
 export function greeting(now: number): string {
   const h = new Date(now).getHours();

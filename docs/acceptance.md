@@ -288,8 +288,8 @@ giả lập (kết quả ở brief 0048 mục 5).
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
 | [ ] | `Ctrl+Alt+V` hai lần rồi `Esc` hai lần; mở lại | Gọn (sát khay) → đầy đủ → gọn → ẩn; mở lại đúng cỡ và vị trí cũ | 0048 mục 5 |
-| [ ] | Gõ "mấy giờ rồi" ở ô lệnh, rồi nói "Hey VEGAS, phòng ngủ mấy độ" | Cả hai vào cùng một dòng chat, có nhãn "Không AI"; tải lại cửa sổ vẫn còn | 0048 mục 5 |
-| [ ] | Nói "Hey VEGAS", hỏi một câu, im, chờ hết cửa sổ nghe tiếp | Thanh trạng thái: Đang nghe → Đang nghĩ → Đang trả lời → Sẵn sàng đếm ngược → Nghỉ, khớp quả cầu | review §6.1 |
+| [ ] | Gõ "mấy giờ rồi" ở ô lệnh, rồi nói "Hey VEGAS, phòng ngủ mấy độ" | Cả hai vào cùng một dòng chat, không có nhãn AI; tải lại cửa sổ vẫn còn | 0048 mục 5 |
+| [ ] | Nói "Hey VEGAS", hỏi một câu, im, chờ hết cửa sổ nghe tiếp | Dưới quả cầu ở Trò chuyện: Đang nghe → Đang nghĩ → Đang trả lời → Sẵn sàng đếm ngược → Nghỉ, khớp quả cầu | review §6.1 |
 | [ ] | Bấm Dừng, rồi thử lại bằng `Ctrl+Alt+N`, khi VEGAS đang đọc | Im ngay, về Nghỉ | 0048 mục 5 |
 | [ ] | "Khoá máy tính", một lần khi cửa sổ mở, một lần khi cửa sổ ẩn | Hộp xác nhận trong app, con trỏ ở Huỷ; khi ẩn, cửa sổ gọn tự hiện lên với hộp đó mà không cướp bàn phím | 0020, 0048 D6 |
 | [ ] | Tắt Tailscale trên PC, mở app | Đồng hồ và "Pi 4 mất liên lạc…"; bật lại thì tự vào app trong 10 giây | 0048 D4 |

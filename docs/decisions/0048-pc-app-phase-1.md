@@ -25,10 +25,11 @@ này là khung app và hai màn dùng hằng ngày.
 | D7 | **Token thiết kế** `packages/brand/tokens.json` → `tokens.css` và `pc-agent/tokens.py`: màu tối và sáng, cỡ chữ, khoảng cách, nhịp, bảng trạng thái giọng. Quả cầu nổi vẽ từ cùng bảng đó, hình không đổi một điểm ảnh. Chữ Segoe UI Variable, viết hoa đầu câu, nhỏ nhất 12 px. Nền sáng hay tối theo Windows |
 | D8 | **Không số mẫu**: thiếu dữ liệu thì "—" kèm lý do. Không có broker thì trang trống, không chạy bản mô phỏng như HUD |
 | D9 | Lệnh gửi từ app mang mã `APP-…` (HUD là `UI-…`), để đếm được chủ dùng app bao nhiêu |
+| D10 | **Bố cục theo [docs/design.md](../design.md)** (chủ duyệt 24/12): câu lớn về việc tiếp theo, một dòng thời gian cho cả ngày, không đóng khung, không dãy đèn trạng thái. Thẻ Máy tính và Nhà rời khỏi Hôm nay: ổ đĩa đầy từ 90% thành một dòng cần để ý, máy tính hay Pi mất nối thành một dòng ở đầu màn; hai nút âm lượng còn trong Ctrl+K |
 
 **AI và riêng tư:** trang không gọi AI. Câu gõ đi đúng đường của ô chat hiện có (`vega/system/command`), nên định tuyến của bộ não và gate áp dụng như
-cũ. Lớp, hạn, chi tiêu đọc từ `GET /api/study` trên Pi, không qua AI nào. Nhãn dưới mỗi câu trả lời nói câu đó không dùng AI, dùng AI cục bộ hay
-cloud, theo nhật ký của bộ não.
+cũ. Lớp, hạn, chi tiêu đọc từ `GET /api/study` trên Pi, không qua AI nào. Dưới câu trả lời chỉ có nhãn khi có AI viết: ngay trên
+máy của sếp hay trên cloud, theo nhật ký của bộ não.
 
 ## 3. Câu hỏi của kế hoạch §9 đã lấy theo mặc định
 
@@ -39,7 +40,7 @@ Dùng đề xuất của kế hoạch; đổi được:
 
 ## 4. Để lại cho giai đoạn sau
 
-CPU, RAM và app dùng nhiều nhất ở thẻ Máy tính; thanh kéo âm lượng (đang là hai nút); thẻ Bản tin; thẻ tìm hiểu và bản đồ trong chat; nút tắt đọc to; giữ
+CPU, RAM và app dùng nhiều nhất của máy tính; số đo trong nhà; thanh kéo âm lượng (đang là hai lệnh trong Ctrl+K); danh sách trong câu trả lời thành bảng gọn (cần bộ não gửi dạng dữ liệu, contract mới); thẻ Bản tin; thẻ tìm hiểu và bản đồ trong chat; nút tắt đọc to; giữ
 phím để nói; giờ còn lại của phiên Tập trung (cần contract mới, GĐ 2). Menu "Cài đặt" vẫn mở trang quản trị.
 
 ## 5. Đã thử
@@ -50,7 +51,7 @@ Với bộ não thật chạy cùng nhà giả lập, cửa sổ thật trên Wi
 |---|---|
 | Phím thật: mở, đầy đủ, ẩn, mở lại; thu nhỏ rồi gọi lại; Esc | Đúng thứ tự, đúng cỡ và chỗ cũ; ẩn xong bàn phím về lại app trước đó. Lần mở đầu khoảng 2 giây (lúc máy bận tới 8 giây), các lần sau tức thì |
 | Pi tắt rồi bật; Pi tắt khi trang đang mở | Màn chờ, tự vào sau 10,2 giây; tải lại khi Pi tắt thì về màn chờ |
-| Câu qua đường giọng nói và câu gõ | Cùng một dòng chat, "Không AI" |
+| Câu qua đường giọng nói và câu gõ | Cùng một dòng chat |
 | Trạng thái giọng | Đang nghĩ → Đang trả lời → Nghỉ; Đang nghe; Sẵn sàng đếm ngược (đặt tay vì câu gõ không mở nghe tiếp) |
 | `Ctrl+Alt+N` lúc đang đọc | Im và về Nghỉ trong 0,7 giây |
 

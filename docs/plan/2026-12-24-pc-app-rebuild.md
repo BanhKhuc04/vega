@@ -285,6 +285,8 @@ tiếng Việt, vòng focus rõ, bấm được bằng Tab.
 
 ### 3.5 Từng màn
 
+Bố cục của Hôm nay và Trò chuyện nay theo [docs/design.md](../design.md) (chủ duyệt 24/12); hai mục dưới là bản đầu, giữ để biết từng phần lấy dữ liệu ở đâu.
+
 **Hôm nay** (màn mở mặc định)
 - Trái: lõi plasma nhỏ, lời chào theo giờ ("Chào buổi sáng, sếp"), một câu tóm tắt ngày. Buổi sáng có thẻ Bản tin (cảnh `briefing`).
 - Giữa: **Việc tiếp theo** (lịch + nhắc, 5 mục), **Tập trung hôm nay** (phút đã làm, phiên đang chạy), **Máy tính** (ổ đầy nhất, CPU,
