@@ -2,6 +2,8 @@ import { copyFileSync, existsSync, readdirSync, renameSync, rmSync } from 'node:
 import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { localDay } from '@vega/contract';
+import { MemoryFirst } from './disk';
+import type { Sql, Unsaved } from './disk';
 
 /** M27: object sightings are kept this long. */
 export const SEEN_MS = 7 * 86_400_000;
@@ -42,6 +44,9 @@ export interface CommandRow {
   llmCalls: number;
   /** From the command arriving to its answer, ms (brief 0035 T4); null for rows logged before it was measured. */
   ms?: number | null;
+  /** Who spoke (security review L4): `owner` or `unknown` from pc-agent's voice check, `unchecked` for a voice with no check set
+   * up, null for a typed command (the screen, the admin page, Telegram) and rows from before it was kept. */
+  speaker?: 'owner' | 'unknown' | 'unchecked' | null;
 }
 export interface Reminder {
   id: number;
@@ -55,6 +60,24 @@ export type ListName = 'shop' | 'todo';
 export interface ListItem {
   id: number;
   text: string;
+}
+/** Brief 0047: one weekly class; start and end are minutes of the day, `periods` the "tiết" as said ("1-3"). */
+export interface ClassRow {
+  id: number;
+  weekday: number;
+  start: number;
+  end: number;
+  periods: string | null;
+  subject: string;
+  room: string | null;
+}
+export interface Deadline {
+  id: number;
+  title: string;
+  /** `YYYY-MM-DD`. */
+  day: string;
+  /** Its reminders' ids, cancelled with it. */
+  reminders: number[];
 }
 export interface Location {
   device: string;
@@ -153,18 +176,18 @@ function quickCheck(db: DatabaseSync): string | null {
 
 /** Command log and LLM cost ledger in SQLite (`node:sqlite`, built into Node: no extra dependency). */
 export class Store {
-  private readonly db: DatabaseSync;
+  private readonly db: Sql;
   /** Where a corrupt database found at start was moved (finding 53); null when it opened fine. */
   readonly corruptMovedTo: string | null = null;
   /**
    * What `PRAGMA quick_check` found at start when it is not "ok" (finding 109): a broken page past the header opens fine and
    * fails later, so it is not moved aside (most of it still reads, the backups are older); health says to restore. null = ok.
    */
-  readonly damaged: string | null = null;
-  constructor(path: string, now: () => number = Date.now) {
-    this.db = new DatabaseSync(path);
+  damaged: string | null = null;
+  constructor(path: string, now: () => number = Date.now, log: (msg: string) => void = () => {}) {
+    let file = new DatabaseSync(path);
     try {
-      this.init();
+      this.init(file);
     } catch (e) {
       // a power cut that broke brain.db must not crash-loop the brain (which sends every alert): keep the file for a
       // restore or a look, start empty, and let the health check say so
@@ -173,18 +196,39 @@ export class Store {
       const to = `${path}.corrupt-${new Date(now()).toISOString().replace(/[-:]/g, '').slice(0, 15)}`;
       // closing deletes the WAL and its index: copied first, so the kept copy is whole
       for (const x of ['-wal', '-shm']) if (existsSync(path + x)) copyFileSync(path + x, to + x);
-      this.db.close();
+      file.close();
       renameSync(path, to);
       for (const x of ['-wal', '-shm']) rmSync(path + x, { force: true });
       this.corruptMovedTo = to;
-      this.db = new DatabaseSync(path);
-      this.init();
+      file = new DatabaseSync(path);
+      this.init(file);
     }
-    if (path !== ':memory:') this.damaged = quickCheck(this.db);
+    if (path !== ':memory:') this.damaged = quickCheck(file);
+    // a damaged file cannot be copied whole: the brain works on it directly, as before, until the restore
+    if (path === ':memory:' || this.damaged) this.db = file;
+    else {
+      file.close();
+      this.db = new MemoryFirst(path, log, (code, message) => {
+        if (code === SQLITE_CORRUPT || code === SQLITE_NOTADB) this.damaged = message; // health asks for a restore
+      });
+    }
   }
 
-  private init(): void {
-    this.db.exec(`
+  /** Writes not on disk yet (the SD card is slow or full); 0 when all is saved. */
+  get waiting(): number {
+    return this.db instanceof MemoryFirst ? this.db.waiting : 0;
+  }
+  /** The writes not on disk yet and for how long, null when all is saved. */
+  get unsaved(): Unsaved | null {
+    return this.db instanceof MemoryFirst ? this.db.unsaved : null;
+  }
+  /** Blocks until every write so far is on disk. */
+  flush(): void {
+    if (this.db instanceof MemoryFirst) this.db.flush();
+  }
+
+  private init(db: DatabaseSync): void {
+    db.exec(`
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS commands (
         id TEXT NOT NULL, ts INTEGER NOT NULL, day TEXT NOT NULL, text TEXT NOT NULL, origin TEXT NOT NULL,
@@ -247,21 +291,27 @@ export class Store {
       CREATE TABLE IF NOT EXISTS examples (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, said TEXT NOT NULL, key TEXT NOT NULL, fix TEXT NOT NULL, calls TEXT NOT NULL);
       -- brief 0043 item 3: the day a full drive was last said, so a restart does not say it again that day
       CREATE TABLE IF NOT EXISTS pc_disk_told (drive TEXT PRIMARY KEY, day TEXT NOT NULL);
+      -- brief 0047: a student's deadlines, weekly timetable and spending (đồng); never sent to any AI
+      CREATE TABLE IF NOT EXISTS deadlines (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, day TEXT NOT NULL, reminders TEXT NOT NULL, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS classes (id INTEGER PRIMARY KEY AUTOINCREMENT, weekday INTEGER NOT NULL, start INTEGER NOT NULL, "end" INTEGER NOT NULL, periods TEXT, subject TEXT NOT NULL, room TEXT);
+      CREATE TABLE IF NOT EXISTS spends (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, amount INTEGER NOT NULL, note TEXT NOT NULL, category TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS spends_ts ON spends (ts);
     `);
     // brief 0045 A1: items VEGAS learned by itself
-    if (!(this.db.prepare('PRAGMA table_info(memory)').all() as { name: string }[]).some((c) => c.name === 'auto')) this.db.exec('ALTER TABLE memory ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
+    if (!(db.prepare('PRAGMA table_info(memory)').all() as { name: string }[]).some((c) => c.name === 'auto')) db.exec('ALTER TABLE memory ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
     // daily alarms: a database from before them gets the column here
-    if (!(this.db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) this.db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
+    if (!(db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
     // processing time (brief 0035 T4): older rows keep null
-    if (!(this.db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'ms')) this.db.exec('ALTER TABLE commands ADD COLUMN ms INTEGER');
+    if (!(db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'ms')) db.exec('ALTER TABLE commands ADD COLUMN ms INTEGER');
+    if (!(db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'speaker')) db.exec('ALTER TABLE commands ADD COLUMN speaker TEXT');
     // the words of a search are not kept (only the count is needed): older databases kept them, private ones included
-    this.db.exec("UPDATE searches SET query = '' WHERE query <> ''");
+    db.exec("UPDATE searches SET query = '' WHERE query <> ''");
   }
 
   logCommand(r: CommandRow): void {
     this.db
-      .prepare('INSERT INTO commands (id, ts, day, text, origin, path, answer, tools, llm_calls, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(r.id, r.ts, dayOf(r.ts), r.text, r.origin, r.path, r.answer, JSON.stringify(r.tools), r.llmCalls, r.ms ?? null);
+      .prepare('INSERT INTO commands (id, ts, day, text, origin, path, answer, tools, llm_calls, ms, speaker) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(r.id, r.ts, dayOf(r.ts), r.text, r.origin, r.path, r.answer, JSON.stringify(r.tools), r.llmCalls, r.ms ?? null, r.speaker ?? null);
   }
 
   logUsage(r: UsageRow): void {
@@ -339,7 +389,7 @@ export class Store {
   }
 
   lastCommands(limit = 20): CommandRow[] {
-    const rows = this.db.prepare('SELECT id, ts, text, origin, path, answer, tools, llm_calls, ms FROM commands ORDER BY ts DESC, rowid DESC LIMIT ?').all(limit) as (Omit<CommandRow, 'tools' | 'llmCalls'> & { tools: string; llm_calls: number })[];
+    const rows = this.db.prepare('SELECT id, ts, text, origin, path, answer, tools, llm_calls, ms, speaker FROM commands ORDER BY ts DESC, rowid DESC LIMIT ?').all(limit) as (Omit<CommandRow, 'tools' | 'llmCalls'> & { tools: string; llm_calls: number })[];
     return rows.map(({ tools, llm_calls, ...r }) => ({ ...r, tools: JSON.parse(tools) as string[], llmCalls: llm_calls }));
   }
 
@@ -513,6 +563,64 @@ export class Store {
 
   clearList(list: ListName): number {
     return Number(this.db.prepare('DELETE FROM list_items WHERE list = ?').run(list).changes);
+  }
+
+  // --- brief 0047: deadlines, timetable, spending ---
+
+  addDeadline(title: string, day: string, reminders: number[], now: number): Deadline {
+    const r = this.db.prepare('INSERT INTO deadlines (title, day, reminders, created) VALUES (?, ?, ?, ?)').run(title, day, reminders.join(','), now);
+    return { id: Number(r.lastInsertRowid), title, day, reminders };
+  }
+
+  /** Deadlines from `from` to `to` (days, both included), soonest first. */
+  deadlines(from: string, to: string): Deadline[] {
+    const rows = this.db.prepare('SELECT id, title, day, reminders FROM deadlines WHERE day >= ? AND day <= ? ORDER BY day, id').all(from, to) as { id: number; title: string; day: string; reminders: string }[];
+    return rows.map((r) => ({ ...r, reminders: r.reminders ? r.reminders.split(',').map(Number) : [] }));
+  }
+
+  deleteDeadline(id: number): void {
+    this.db.prepare('DELETE FROM deadlines WHERE id = ?').run(id);
+  }
+
+  /** A class at the same weekday and start replaces the old one. */
+  addClass(c: Omit<ClassRow, 'id'>): void {
+    this.db.prepare('DELETE FROM classes WHERE weekday = ? AND start = ?').run(c.weekday, c.start);
+    this.db.prepare('INSERT INTO classes (weekday, start, "end", periods, subject, room) VALUES (?, ?, ?, ?, ?, ?)').run(c.weekday, c.start, c.end, c.periods, c.subject, c.room);
+  }
+
+  classes(): ClassRow[] {
+    return this.db.prepare('SELECT id, weekday, start, "end", periods, subject, room FROM classes ORDER BY weekday, start').all() as unknown as ClassRow[];
+  }
+
+  deleteClass(id: number): void {
+    this.db.prepare('DELETE FROM classes WHERE id = ?').run(id);
+  }
+
+  addSpend(ts: number, amount: number, note: string, category: string): void {
+    this.db.prepare('INSERT INTO spends (ts, amount, note, category) VALUES (?, ?, ?, ?)').run(ts, amount, note, category);
+  }
+
+  /** Spent from `from` (included) to `to` (excluded), ms. */
+  spendTotal(from: number, to: number): number {
+    return (this.db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM spends WHERE ts >= ? AND ts < ?').get(from, to) as { n: number }).n;
+  }
+
+  /** Per category, largest first. */
+  spendByCategory(from: number, to: number): { category: string; total: number; n: number }[] {
+    return this.db.prepare('SELECT category, SUM(amount) AS total, COUNT(*) AS n FROM spends WHERE ts >= ? AND ts < ? GROUP BY category ORDER BY total DESC').all(from, to) as { category: string; total: number; n: number }[];
+  }
+
+  /** The newest entries, for the admin page. */
+  spends(limit: number): { id: number; ts: number; amount: number; note: string; category: string }[] {
+    return this.db.prepare('SELECT id, ts, amount, note, category FROM spends ORDER BY ts DESC, id DESC LIMIT ?').all(limit) as { id: number; ts: number; amount: number; note: string; category: string }[];
+  }
+
+  /** Removes the entry logged last ("xoá khoản vừa rồi"). */
+  deleteLastSpend(): { amount: number; note: string } | null {
+    const r = this.db.prepare('SELECT id, amount, note FROM spends ORDER BY id DESC LIMIT 1').get() as { id: number; amount: number; note: string } | undefined;
+    if (!r) return null;
+    this.db.prepare('DELETE FROM spends WHERE id = ?').run(r.id);
+    return { amount: r.amount, note: r.note };
   }
 
   // --- memory (M9, brief 0015): stays on the Pi; memory_sent keeps which items went to a cloud AI, never their text ---

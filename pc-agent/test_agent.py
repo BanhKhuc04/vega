@@ -153,6 +153,8 @@ class AgentTest(unittest.TestCase):
     def test_wake_word_but_no_speech_sends_nothing(self):
         r = Rig()
         r.feed(frames(WAKE, 0.2), frames(QUIET, 3.5))
+        self.assertEqual(r.states, ["listening"])  # still waiting: the owner may pause after the wake word
+        r.feed(frames(QUIET, 1))
         self.assertEqual(r.sent, [])
         self.assertEqual(r.states, ["listening", "idle"])
 

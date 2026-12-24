@@ -89,7 +89,7 @@ Tiêu chí của 0002 cho M8 vẫn giữ nguyên: **xoá thẻ nhớ, dựng l�
 ## 6. Câu hỏi mở
 
 1. **Bản backup ra khỏi Pi để ở đâu?** Đề xuất Google Drive qua `rclone` (miễn phí, đã có tài khoản). Khác: ổ cứng của PC (chỉ khi PC
-   bật, có thể lỡ nhiều đêm), NAS (`nasvanhkhuc` trong tailnet đang offline), hoặc chỉ giữ trên Pi.
+   bật, có thể lỡ nhiều đêm), NAS (NAS trong tailnet đang offline), hoặc chỉ giữ trên Pi.
 2. **Điện thoại là Android hay iPhone?** OwnTracks trên iOS gửi vị trí ít hơn khi app chạy nền (dựa vào thay đổi vị trí đáng kể của
    iOS), nên vào/ra vùng có thể trễ vài phút.
 3. **Pi đã chạy trên SSD chưa?** Nếu vẫn là thẻ nhớ, nên mua SSD trước khi làm W1. Thẻ nhớ ghi SQLite mỗi ngày là thứ hỏng nhanh nhất.

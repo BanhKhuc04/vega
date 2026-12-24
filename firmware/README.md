@@ -41,7 +41,7 @@ chỉnh là hằng số ở đầu `main.cpp`.
 
 Mạch không cần biết IP của Pi nữa. `MQTT_HOST "vega.local"`: mỗi lần nối lại MQTT, mạch hỏi mDNS địa chỉ hiện tại của Pi
 (`avahi-daemon` trên Pi trả lời, `setup.sh` cài nếu thiếu). Đổi router hay đổi IP do DHCP thì không phải nạp lại. Log có
-`[net] vega.local is 192.168.0.243`. Không tìm thấy thì mạch dùng địa chỉ lần trước, rồi thử lại. Ghi IP trần vào `MQTT_HOST`
+`[net] vega.local is 192.0.2.10`. Không tìm thấy thì mạch dùng địa chỉ lần trước, rồi thử lại. Ghi IP trần vào `MQTT_HOST`
 vẫn chạy như cũ. Pi đặt tên khác `vega` (`hostname` trên Pi) thì dùng `<tên>.local`.
 
 **Riêng mạch khoá cửa chỉ dùng IP trần** (`MQTT_HOST_DOOR`, brief 0042 E1), cho tới khi MQTT có TLS. Trên Wi-Fi dùng chung (phòng

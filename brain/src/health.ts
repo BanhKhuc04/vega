@@ -8,7 +8,9 @@ import { basename } from 'node:path';
 import { backupState, systemHealth, watchBeat } from '@vega/contract';
 import type { BackupState, SystemHealth, WatchBeat } from '@vega/contract';
 import type { SceneOut } from './bus';
+import type { Unsaved } from './disk';
 import { Rearm } from './rearm';
+import { clip } from './text';
 
 const MIN = 60_000;
 const RESTART_WINDOW = 10 * MIN;
@@ -20,6 +22,12 @@ const DISK_MIN_PCT = 10;
 const HEALTH_STALE = 5 * MIN;
 /** The Pi 3 watchdog beats every minute (brief 0014 P4). */
 const WATCH_STALE = 5 * MIN;
+/** brain.db has not taken a write for this long: no longer a slow SD card (the worst stall seen was 68 s). */
+const UNSAVED_MAX = 5 * MIN;
+/** An open problem rings again once a day at this local hour until it is fixed (stability review P0 #3: "Pi 3 watchdog
+ * silent" sat unseen for 10 days), if it has been open this long: one that started at 08:50 already rang. */
+const DAILY_HOUR = 9;
+const DAILY_MIN_AGE = 3 * 60 * MIN;
 /** `vcgencmd get_throttled` bits 0 (under-voltage now) and 16 (under-voltage since boot). */
 const UNDER_VOLTAGE = 0x1 | 0x10000;
 
@@ -38,10 +46,14 @@ export interface HealthDeps {
   diskFreePct(): number | null;
   /** The last failure of phone alerts (M10), null when fine or off. */
   phoneError?: () => string | null;
+  /** The open problems for the screens (retained `health` event, v27), when the list changes. */
+  publish?: (problems: { key: string; title: string }[]) => void;
   /** Where a corrupt brain.db was moved at start, null when it opened fine. */
   dbCorrupt?: () => string | null;
   /** What quick_check found in the brain.db the brain runs on, null when ok (finding 109). */
   dbDamaged?: () => string | null;
+  /** Writes brain.db has not taken yet (disk.ts), null when all is saved. */
+  dbUnsaved?: () => Unsaved | null;
   now?: () => number;
 }
 
@@ -66,6 +78,12 @@ export class HealthWatch {
   /** The Pi 3's own health from that beat (v20); fields a v9 watchdog does not send stay undefined. */
   private watchBeat: WatchBeat | null = null;
   private active = new Map<string, Problem>();
+  /** When each open problem started (by key). */
+  private since = new Map<string, number>();
+  /** The local day of the last 09:00 reminder round, so it runs once a day. */
+  private dailyDay: string | null = null;
+  /** The last list sent to `publish`, as JSON; null = send at the next check. */
+  private published: string | null = null;
   private readonly rearm = new Rearm();
   private readonly startedAt: number;
 
@@ -142,6 +160,8 @@ export class HealthWatch {
     if (moved) out.push({ key: 'db-corrupt', title: 'brain.db was corrupt', detail: `The brain runs on an empty database; the broken one is kept as ${basename(moved)}. Nightly backups stop until a restore, so the good ones are kept: setup.sh --restore.` });
     const damaged = this.d.dbDamaged?.() ?? null;
     if (damaged) out.push({ key: 'db-damaged', title: 'brain.db is corrupt', detail: `quick_check at start: ${damaged}. The brain still runs on it, but some reads and saves fail, and nightly backups stop so the good ones are kept: run setup.sh --restore.` });
+    const unsaved = this.d.dbUnsaved?.() ?? null;
+    if (unsaved && unsaved.ms > UNSAVED_MAX) out.push({ key: 'db-unsaved', title: 'brain.db is not being saved', detail: `The disk has taken no change for ${ago(unsaved.ms)}${unsaved.error ? ` (${clip(unsaved.error, 80)})` : ''}: ${unsaved.writes} are only in memory and a restart loses them. Check the SD card and its free space before you restart anything.` });
     const phoneErr = this.d.phoneError?.() ?? null;
     if (phoneErr) out.push({ key: 'phone', title: 'Telegram alerts failing', detail: `Telegram refused or did not answer (${phoneErr}).` });
     const maxMs = this.d.backupMaxH * 60 * MIN;
@@ -158,13 +178,27 @@ export class HealthWatch {
     return out;
   }
 
-  /** Compares with the last check: one Alert per new problem (not again until it has been clear 15 minutes), a log line per cleared one. */
+  /**
+   * Compares with the last check: one Alert per new problem (not again until it has been clear 15 minutes), a log line per
+   * cleared one, and once a day at 09:00 the Alert again for each problem still open.
+   */
   check(): void {
     const now = this.problems();
     const at = this.now();
+    const local = new Date(at);
+    const daily = local.getHours() >= DAILY_HOUR && this.dailyDay !== local.toDateString();
+    if (daily) this.dailyDay = local.toDateString();
     for (const p of now) {
       const was = this.active.get(p.key);
-      if (was?.title === p.title) continue;
+      if (was?.title === p.title) {
+        const open = at - (this.since.get(p.key) ?? at);
+        if (daily && open >= DAILY_MIN_AGE) {
+          this.d.log(`[health] still open after ${ago(open)}: ${p.title}`);
+          this.alert(p, `Still not fixed after ${ago(open)}. ${p.detail}`);
+        }
+        continue;
+      }
+      this.since.set(p.key, at);
       // same key, new problem ("backup too old" → "backup failed", finding 51b): the old one ends, the new one is new
       if (was) {
         this.rearm.ended(`${p.key}:${was.title}`, at);
@@ -172,11 +206,7 @@ export class HealthWatch {
       }
       const alert = this.rearm.starts(`${p.key}:${p.title}`, at); // one key covers several problems (backup: failed / too old)
       this.d.log(`[health] ${p.title}: ${p.detail}${alert ? '' : ' (back within 15 min of clearing: no new alert)'}`);
-      if (!alert) continue;
-      this.d.notify(
-        { scene: 'alert', ttl: 300, level: 'high', status: 'System health', id: `health-${p.key}`, data: { title: p.title.slice(0, 60), ref: 'vega · pi', error: p.detail.slice(0, 300), note: 'Say "/status" for the whole picture, or open the admin page (/admin).' } },
-        `Health: ${p.title}`.slice(0, 80),
-      );
+      if (alert) this.alert(p, p.detail);
     }
     for (const key of this.active.keys())
       if (!now.some((p) => p.key === key)) {
@@ -184,6 +214,26 @@ export class HealthWatch {
         this.d.log(`[health] cleared: ${this.active.get(key)!.title}`);
       }
     this.active = new Map(now.map((p) => [p.key, p]));
+    for (const key of [...this.since.keys()]) if (!this.active.has(key)) this.since.delete(key);
+    const list = now.map((p) => ({ key: p.key.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 60), title: p.title.slice(0, 60) })).slice(0, 20);
+    const json = JSON.stringify(list);
+    if (this.d.publish && json !== this.published) {
+      this.published = json;
+      this.d.publish(list);
+    }
+  }
+
+  /** The broker may have lost the retained `health` event: send it again at the next check. */
+  republish(): void {
+    this.published = null;
+  }
+
+  /** The Alert for `p` (ids `health-…` ring on the phone, phone.ts). */
+  private alert(p: Problem, detail: string): void {
+    this.d.notify(
+      { scene: 'alert', ttl: 300, level: 'high', status: 'System health', id: `health-${p.key}`, data: { title: p.title.slice(0, 60), ref: 'vega · pi', error: detail.slice(0, 300), note: 'Say "/status" for the whole picture, or open the admin page (/admin).' } },
+      `Health: ${p.title}`.slice(0, 80),
+    );
   }
 
   /** For the Console: the latest reports as they came, plus the problems. */

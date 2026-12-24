@@ -6,7 +6,7 @@
  * module, and brain/tests/cloud-gate.test.ts walks every call site, so a new path that skips the gate fails CI.
  */
 import type { Provider } from './config';
-import { chat as httpChat } from './llm';
+import { LlmUnavailable, chat as httpChat } from './llm';
 import type { ChatOptions, ChatRequest, ChatResponse } from './llm';
 
 /** `public`: nothing of the owner's (a web question, the news). `private`: anything else; the safe default. */
@@ -25,12 +25,20 @@ const HOME_URL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|100\.(6[4-9]|[7-9]
  * cloud provider named in LLM_LOCAL nor a localhost proxy to a cloud API (named anything else) counts as local.
  */
 export function isLocal(p: Provider, localAi: string | null | undefined): boolean {
-  return p.baseUrl === 'mock://' || (p.name === localAi && HOME_URL.test(p.baseUrl));
+  return p.baseUrl === 'mock://' || (p.name === localAi && isHomeUrl(p.baseUrl));
+}
+
+/** On the owner's own machines. Speech to text must be (config.ts): the owner's voice is the owner's data. */
+export function isHomeUrl(url: string): boolean {
+  return HOME_URL.test(url);
 }
 
 export function cloudAllowed(kind: DataKind): boolean {
   return kind === 'public';
 }
+
+/** The AI was reached but gave no answer in time: "too slow", never "the PC is off" (llm.ts ends such a message in ": timeout"). */
+export const timedOut = (e: unknown): boolean => e instanceof LlmUnavailable && e.message.endsWith(': timeout');
 
 /** Private data was about to leave for a cloud AI: nothing was sent. */
 export class CloudRefused extends Error {

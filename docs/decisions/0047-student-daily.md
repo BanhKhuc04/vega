@@ -1,0 +1,39 @@
+# Decision Brief 0047: việc hằng ngày của sinh viên (hạn nộp, thời khoá biểu, chi tiêu)
+
+| | |
+|---|---|
+| **Ngày** | 2026-12-24 |
+| **Trạng thái** | Bộ não, trang quản trị, bench trên nhánh; contract không đổi (không có tin MQTT mới) |
+| **Dựa trên** | Đánh giá chuyên gia vòng 1 §10 (#1, #2, #3), vòng 2 R9; 0006 (nhắc việc, bản tin sáng), 0033 (Telegram), 0034 (trang quản trị) |
+| **Nhánh** | `claude/student-daily-54a2d1` |
+
+## 1. Vấn đề
+
+Chủ là sinh viên và gần như không dùng VEGAS hằng ngày (R9: +8 lệnh một buổi sáng). Hai vòng đánh giá đều nói lý do mở VEGAS
+mỗi ngày là ba việc: hạn nộp, thời khoá biểu, sổ chi tiêu. Bản này là bản nhỏ nhất dùng được của cả ba.
+
+## 2. Cách làm
+
+| # | Quyết định |
+|---|---|
+| D1 | **Không AI, chạy trên Pi.** `brain/src/study.ts` hiểu các mẫu câu thường gặp bằng regex và trả lời ngay bằng câu tự dựng; dữ liệu ở SQLite của bộ não (bảng `deadlines`, `classes`, `spends`). Không có tool cho AI ở bản này: câu không khớp mẫu đi đường cũ (AI trên PC qua gate, PC tắt thì "Máy tính đang tắt…"), AI không đọc được ba bảng này, nên dữ liệu không bao giờ tới cloud |
+| D2 | Một lệnh gọi nội bộ `study` (như `list_add`), hiểu **trước** danh sách và router thiết bị, chỉ cho lệnh trực tiếp của chủ (`trusted`). Thuộc `NO_HISTORY`: câu trả lời không vào lịch sử hội thoại. Không bị chặn từ Telegram, giống danh sách (`REMOTE_DENY` không có `list_add`): "ăn trưa 35k" gõ từ điện thoại là cách dùng chính. Telegram vẫn chỉ nhận lời nhắc như mọi lời nhắc |
+| D3 | **Ngày tiếng Việt** (`parseDay`): hôm nay, mai, ngày kia/mốt, thứ hai…chủ nhật (cả "thứ 2", "T3", "CN"; hôm nay đúng thứ đó thì là hôm nay), "thứ sáu tuần sau", "tuần sau" (7 ngày nữa), dd/mm, dd/mm/yyyy, "ngày 15" (tháng này, đã qua thì tháng sau), "15 tháng 1". Ngày đã qua trong năm thì sang năm sau |
+| D4 | **Hạn nộp**: câu có ngày và một trong "hạn", "deadline", "nộp", "thi", "kiểm tra" mà không phải câu hỏi → lưu ("thứ sáu nộp báo cáo lab", "hạn đồ án 15/1", "thi giải tích thứ 5"). Hai lời nhắc dùng đường nhắc việc sẵn có (`reminders`, `notify`, điện thoại, Telegram): 20:00 hôm trước và 07:00 hôm đó, chỉ những mốc còn ở tương lai. "Tuần này có hạn gì", "mai có thi không", "hạn sắp tới" liệt kê (mặc định 30 ngày tới). "Đã nộp báo cáo lab", "xoá hạn 3" xoá hạn và huỷ hai lời nhắc |
+| D5 | **Thời khoá biểu**: "thứ 3 tiết 1-3 Giải tích phòng D9", "T5 13h-15h Vật lý D3-201"; dán nhiều dòng thì mỗi dòng một lớp (dòng không hiểu được bỏ qua và được đếm). Cùng thứ, cùng giờ bắt đầu thì lớp mới thay lớp cũ. Hỏi "mai học gì", "hôm nay học gì", "thứ 5 học gì", "giờ này học gì" (đang học, không thì lớp tiếp theo hôm nay), "thời khoá biểu" (cả tuần). "Xoá thời khoá biểu" (sang học kỳ mới), "xoá môn Giải tích" |
+| D6 | **Tiết → giờ** (cần cho "giờ này học gì" và bản tin): tiết 1–6 bắt đầu 07:00, 7–12 bắt đầu 12:30, 13–15 bắt đầu 18:00, mỗi tiết 50 phút liền nhau. Mỗi trường một khác: chủ nói giờ thật ("7h-9h30") thì dùng giờ đó |
+| D7 | **Chi tiêu**: câu có số tiền với đơn vị (k, nghìn/ngàn, tr/triệu/củ, đ/đồng/vnd; "2tr5", "1 triệu 2", "35.000đ") và không phải câu hỏi, không có "đổi" (đổi tiền là việc của `convert`) → lưu kèm loại theo từ khoá: ăn uống, đi lại, học tập, nhà ở, giải trí, mua sắm, khác. Chỉ VND. "Tuần này tiêu bao nhiêu", "tháng này ăn uống hết bao nhiêu", "hôm qua chi bao nhiêu" (hôm nay, hôm qua, tuần này/trước, tháng này/trước; mặc định tháng này) → tổng và ba loại lớn nhất. "Xoá khoản vừa rồi" xoá khoản ghi cuối |
+| D8 | **Bản tin sáng** có thêm các lớp hôm nay và các hạn trong 3 ngày tới, khi có |
+| D9 | **Trang quản trị**: mục mới "Học & chi tiêu", ba bảng chỉ đọc (hạn sắp tới, thời khoá biểu, 50 khoản chi gần nhất kèm tổng tháng), một ô gửi câu như khi nói. React chèn chữ bằng text, không HTML. `GET /api/study` chỉ là API của trang quản trị (như `/api/lists`), không phải contract MQTT |
+
+## 3. Chia việc giữa các AI
+
+Cả ba tính năng **không gọi AI nào**: đọc câu, lưu, cộng, trả lời đều trên Pi. Câu nói khác mẫu đi đường riêng tư sẵn có (AI
+trên PC qua `cloud-gate.ts`), và AI đó không có tool đọc hay ghi ba bảng này ở bản này.
+
+## 4. Giới hạn đã biết
+
+- Bảng tiết → giờ cố định (D6); trường khác giờ thì nói giờ thật. Nâng cấp: một cài đặt khi chủ cần.
+- Hạn chỉ có ngày, không có giờ ("23h59" bị bỏ qua); lời nhắc theo D4.
+- Không sửa một hạn hay một lớp: xoá rồi nói lại. Không có trần chi tiêu tháng, không nhập TKB từ ảnh hay Excel.
+- Câu tự do ("tuần này em có phải nộp gì không nhỉ") có thể không khớp mẫu và đi AI trên PC, AI đó không thấy dữ liệu.

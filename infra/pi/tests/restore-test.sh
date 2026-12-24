@@ -40,6 +40,8 @@ compose() {
 COMPOSE=(compose)
 eval "$(sed -n '/^step_restore_db() {/,/^}/p' "$ROOT/infra/pi/setup.sh" | sed "s#cd /data#cd '$W/data'#")"
 say() { :; }
+# shellcheck disable=SC2329,SC2034 # called by the eval'd step_restore_db, which reads TO_BUILD; pulling is setup-net-test.sh's
+pull_images() { TO_BUILD=(); }
 export RESTORE=backup.tar.gz.age RESTORED="$W/restored" DRY=0
 
 fail() {

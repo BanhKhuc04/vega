@@ -220,15 +220,22 @@ export class TelegramBot {
   /** A voice note → its words (also sent back so the owner sees what was heard); null when there is nothing to run. */
   private async hear(v: NonNullable<Message['voice']>): Promise<string | null> {
     const lang = this.d.lang;
-    if (!this.d.stt) return void (await this.send(L(lang, 'Chưa bật nghe giọng nói (STT_API_KEY), hãy gõ chữ.', 'Voice is not set up (STT_API_KEY): please type.'))), null;
+    if (!this.d.stt) return void (await this.send(L(lang, 'Em chưa được cài nghe giọng nói trên máy tính (STT_API_KEY), sếp gõ chữ giúp em nhé.', 'Voice is not set up on the PC (STT_API_KEY): please type.'))), null;
     if ((v.duration ?? 0) > MAX_VOICE_S || (v.file_size ?? 0) > MAX_AUDIO_BYTES) return void (await this.send(L(lang, `Tin thoại dài quá: tối đa ${MAX_VOICE_S} giây.`, `Voice note too long: at most ${MAX_VOICE_S} s.`))), null;
     let text: string;
     try {
       text = await this.d.stt(await this.d.api.download(v.file_id, MAX_AUDIO_BYTES), v.mime_type?.startsWith('audio/') ? v.mime_type : 'audio/ogg');
     } catch (e) {
-      const capped = e instanceof SttFailed && (e.code === 'budget' || e.code === 'minutes');
+      const code = e instanceof SttFailed ? e.code : null;
       this.d.log(`[telegram] voice note: ${this.d.api.hide((e as Error).message)}`);
-      return void (await this.send(capped ? L(lang, 'Hết hạn mức nghe giọng nói hôm nay, hãy gõ chữ.', 'Speech limit for today reached: please type.') : L(lang, 'Không nghe được tin thoại, hãy gõ chữ.', 'Could not transcribe the voice note: please type.'))), null;
+      // the voice is heard on the PC only (docs/stt-local.md): PC off means not heard, never a cloud in its place
+      const why =
+        code === 'budget' || code === 'minutes'
+          ? L(lang, 'Hết hạn mức nghe giọng nói hôm nay, sếp gõ chữ giúp em nhé.', 'Speech limit for today reached: please type.')
+          : code === 'offline'
+            ? L(lang, 'Máy tính đang tắt hoặc mất mạng nên em chưa nghe được tin thoại. Em không gửi giọng sếp lên cloud, sếp gõ chữ giúp em nhé.', 'The PC is off or unreachable, so the voice note was not heard (it never goes to a cloud): please type.')
+            : L(lang, 'Em không nghe được tin thoại, sếp gõ chữ giúp em nhé.', 'Could not transcribe the voice note: please type.');
+      return void (await this.send(why)), null;
     }
     if (!text) return void (await this.send(L(lang, 'Em không nghe rõ, nói lại nhé.', 'I did not catch that, please say it again.'))), null;
     await this.send(`🎤 ${text}`);

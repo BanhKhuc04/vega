@@ -1,0 +1,384 @@
+/**
+ * A student's day (brief 0047), no AI: deadlines ("thứ sáu nộp báo cáo lab"), the timetable ("thứ 3 tiết 1-3 Giải tích
+ * phòng D9") and spending ("ăn trưa 35k"). Parsed here, kept in the brain's SQLite, answered with built sentences. No AI
+ * tool reads these tables, so they never reach any model.
+ */
+import { L } from './assistant';
+import type { Lang } from './assistant';
+import { dayOf } from './store';
+import type { ClassRow, Store } from './store';
+import { clip, fold } from './text';
+
+export const CATEGORIES = ['ăn uống', 'đi lại', 'học tập', 'nhà ở', 'giải trí', 'mua sắm', 'khác'] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+export type StudyCall =
+  | { do: 'deadline_add'; title: string; day: string }
+  | { do: 'deadline_list'; from: string; to: string; label: string }
+  | { do: 'deadline_done'; id?: number; title?: string }
+  | { do: 'class_add'; classes: Omit<ClassRow, 'id'>[]; skipped: number }
+  | { do: 'class_list'; when: 'now' | 'week' | number } // number: a weekday, 0 = Sunday
+  | { do: 'class_clear'; subject?: string }
+  | { do: 'spend_add'; amount: number; note: string; category: Category }
+  | { do: 'spend_sum'; from: string; to: string; label: string; category?: Category }
+  | { do: 'spend_undo' };
+
+const DAY_MS = 86_400_000;
+const WEEKDAY = ['chủ nhật', 'thứ hai', 'thứ ba', 'thứ tư', 'thứ năm', 'thứ sáu', 'thứ bảy'];
+/** Brief 0047 D4: the deadline's reminders, the evening before and the morning of. */
+const EVENING_H = 20;
+const MORNING_H = 7;
+
+/** Lower case without accents, one character for one (so an index in it is an index in the text): "Thứ Sáu" → "thu sau". */
+const flat = (s: string) => [...s.toLowerCase()].map((c) => (c === 'đ' ? 'd' : c.normalize('NFD').replace(/\p{M}/gu, ''))).join('');
+const atDay = (ms: number, plus = 0) => {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + plus).getTime();
+};
+const toMs = (day: string) => new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))).getTime();
+const B = '(?<![a-z0-9])';
+const E = '(?![a-z0-9])';
+const W = (s: string) => new RegExp(`${B}(?:${s})${E}`);
+/** Same, with the accents kept: words that collide once folded ("thi"/"thì", "chi"/"chị", "hạn"/"hàn"). */
+const WA = (s: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${s})(?![\\p{L}\\p{N}])`, 'iu');
+
+const WD = String.raw`thu\s*(hai|ba|tu|nam|sau|bay|[2-7])|t([2-7])|(chu\s*nhat|cn)`;
+const WD_NUM: Record<string, number> = { hai: 1, ba: 2, tu: 3, nam: 4, sau: 5, bay: 6 };
+/** "thứ sáu" / "t6" / "cn" groups → 0–6 (0 = Sunday). */
+const weekdayOf = (word?: string, digit?: string, sun?: string): number => (sun ? 0 : digit ? Number(digit) - 1 : (WD_NUM[word!] ?? Number(word) - 1));
+const mondayOf = (now: number) => atDay(now, -((new Date(now).getDay() + 6) % 7));
+
+/** A real date, or null ("31/2"). A date without a year that has passed this year is next year's. */
+function dateOf(d: number, m: number, y: number | undefined, now: number): string | null {
+  const year = y === undefined ? new Date(now).getFullYear() : y < 100 ? 2000 + y : y;
+  const t = new Date(year, m - 1, d);
+  if (t.getMonth() !== m - 1 || t.getDate() !== d) return null;
+  if (y === undefined && t.getTime() < atDay(now)) return dateOf(d, m, year + 1, now);
+  return dayOf(t.getTime());
+}
+
+const DAY_RE = new RegExp(
+  [
+    String.raw`(?:${WD})(?:\s+(tuan\s+(?:sau|toi)))?`,
+    String.raw`(?:ngay\s+)?(\d{1,2})\s*[/-]\s*(\d{1,2})(?:\s*[/-]\s*(\d{2,4}))?`,
+    String.raw`(?:ngay\s+)?(\d{1,2})\s+thang\s+(\d{1,2})`,
+    String.raw`ngay\s+(\d{1,2})`,
+    String.raw`(hom nay|ngay mai|mai|ngay kia|ngay mot|tuan sau|tuan toi)`,
+  ]
+    .map((x) => `${B}(?:${x})${E}`)
+    .join('|'),
+);
+
+/** The first day word in the folded text: the day and where the words are. Brief 0047 D3. */
+export function parseDay(f: string, now: number): { day: string; index: number; length: number } | null {
+  const m = DAY_RE.exec(f);
+  if (!m) return null;
+  const [, wdWord, wdDigit, wdSun, nextWeek, d1, m1, y1, d2, m2, d3, word] = m;
+  let day: string | null = null;
+  if (wdWord || wdDigit || wdSun) {
+    const wd = weekdayOf(wdWord, wdDigit, wdSun);
+    day = dayOf(nextWeek ? atDay(mondayOf(now), 7 + ((wd + 6) % 7)) : atDay(now, (wd - new Date(now).getDay() + 7) % 7));
+  } else if (d1) day = dateOf(Number(d1), Number(m1), y1 ? Number(y1) : undefined, now);
+  else if (d2) day = dateOf(Number(d2), Number(m2), undefined, now);
+  else if (d3) {
+    const n = new Date(now);
+    day = dateOf(Number(d3), n.getMonth() + 1, n.getFullYear(), now);
+    if (day && toMs(day) < atDay(now)) day = dateOf(Number(d3), n.getMonth() + 2 > 12 ? 1 : n.getMonth() + 2, n.getMonth() + 2 > 12 ? n.getFullYear() + 1 : n.getFullYear(), now);
+  } else if (word) day = dayOf(atDay(now, word === 'hom nay' ? 0 : /mai/.test(word) ? 1 : /kia|mot/.test(word) ? 2 : 7));
+  return day ? { day, index: m.index, length: m[0].length } : null;
+}
+
+/** A period for a question: today, tomorrow, this or next week or month, a weekday; `fallback` days ahead otherwise. */
+function rangeOf(f: string, now: number, past: boolean): { from: string; to: string; label: string } | null {
+  const d = (ms: number) => dayOf(ms);
+  if (W('hom nay').test(f)) return { from: d(now), to: d(now), label: 'Hôm nay' };
+  if (W('hom qua').test(f)) return { from: d(atDay(now, -1)), to: d(atDay(now, -1)), label: 'Hôm qua' };
+  if (W('tuan nay').test(f)) return { from: d(past ? mondayOf(now) : now), to: d(atDay(mondayOf(now), 6)), label: 'Tuần này' };
+  if (W('tuan (?:sau|toi)').test(f)) return { from: d(atDay(mondayOf(now), 7)), to: d(atDay(mondayOf(now), 13)), label: 'Tuần sau' };
+  if (W('tuan truoc').test(f)) return { from: d(atDay(mondayOf(now), -7)), to: d(atDay(mondayOf(now), -1)), label: 'Tuần trước' };
+  const n = new Date(now);
+  if (W('thang nay').test(f)) return { from: d(past ? new Date(n.getFullYear(), n.getMonth(), 1).getTime() : now), to: d(new Date(n.getFullYear(), n.getMonth() + 1, 0).getTime()), label: 'Tháng này' };
+  if (W('thang truoc').test(f)) return { from: d(new Date(n.getFullYear(), n.getMonth() - 1, 1).getTime()), to: d(new Date(n.getFullYear(), n.getMonth(), 0).getTime()), label: 'Tháng trước' };
+  if (W('ngay mai|mai').test(f)) return { from: d(atDay(now, 1)), to: d(atDay(now, 1)), label: 'Mai' };
+  const wd = new RegExp(`${B}(?:${WD})${E}`).exec(f);
+  if (wd) {
+    const day = parseDay(wd[0], now)!.day;
+    return { from: day, to: day, label: `${cap(WEEKDAY[new Date(toMs(day)).getDay()]!)} ${short(day)}` };
+  }
+  return null;
+}
+
+// --- the owner's words → a StudyCall ---
+
+const QUESTION = WA('gì|gi|nào|nao|không|khong|chưa|bao giờ|mấy|sao|hả|nhỉ|bao nhiêu|bao nhieu');
+// "kiểm tra" alone is "check" ("kiểm tra giúp mình mấy cái repo"): only a test when named as one
+const DEADLINE_WORD = WA('hạn|han|deadline|nộp|nop|thi|bài kiểm tra|bai kiem tra|kiểm tra (?:giữa|cuối|\\d+)|kiem tra (?:giua|cuoi|\\d+)');
+/** Words around a deadline's title: "hạn nộp đồ án là 15/1" → "đồ án". */
+const LEAD = /^(?:(?:hạn|han)(?:\s+(?:nộp|nop|chót|chot|cuối|cuoi))?|deadline|nộp|nop|là|la|vào|vao|ngày|ngay|:|,|-)(?:\s+|$)/iu;
+const TAIL = /(?:^|\s+)(?:hạn|han|nộp|nop|là|la|vào|vao|ngày|ngay|nhé|nhe|nha|nhá|trước|truoc|:|,|-|\.)$/iu;
+const NOT_OURS = /^(?:nhắc|nhac|remind|thêm lịch|them lich|tạo lịch|tao lich|đặt lịch|dat lich|nhớ|nho là|nhớ là)(?:\s|$)/iu;
+
+function deadlineTitle(text: string): string {
+  let t = text.replace(/\s+/g, ' ').trim();
+  for (let prev = ''; prev !== t; ) {
+    prev = t;
+    t = t.replace(LEAD, '').replace(TAIL, '').trim();
+  }
+  return clip(t, 100);
+}
+
+/** One line of a timetable: weekday, periods or clock times, subject, room. */
+const CLASS_RE = new RegExp(
+  String.raw`^\s*(?:[-•*+]\s*)?(?:${WD})\s*[,:.-]?\s*(?:(?:tiet|t)\s*(\d{1,2})(?:\s*(?:-|–|den|toi)\s*(\d{1,2}))?|(\d{1,2})\s*(?:h|g|:|gio)\s*(\d{2})?\s*(?:-|–|den|toi)\s*(\d{1,2})\s*(?:h|g|:|gio)?\s*(\d{2})?)\s*[,:.-]?\s*(\S.*)$`,
+);
+/** Brief 0047 D6: when tiết n starts, as minutes of the day (tiết 1–6 from 07:00, 7–12 from 12:30, 13–15 from 18:00; 50 minutes each). */
+// shortcut: one fixed table for every school; add a setting if the owner's school keeps other hours
+export const periodStart = (n: number) => (n <= 6 ? 420 : n <= 12 ? 750 : 1080) + 50 * ((n - 1) % 6);
+
+function parseClass(line: string): Omit<ClassRow, 'id'> | null {
+  const f = flat(line);
+  const m = CLASS_RE.exec(f);
+  if (!m) return null;
+  const [, wdWord, wdDigit, wdSun, p1, p2, h1, min1, h2, min2] = m;
+  const weekday = weekdayOf(wdWord, wdDigit, wdSun);
+  let start: number;
+  let end: number;
+  let periods: string | null = null;
+  if (p1) {
+    const a = Number(p1);
+    const b = p2 ? Number(p2) : a;
+    if (a < 1 || b < a || b > 15) return null;
+    [start, end, periods] = [periodStart(a), periodStart(b) + 50, a === b ? String(a) : `${a}-${b}`];
+  } else {
+    start = Number(h1) * 60 + Number(min1 ?? 0);
+    end = Number(h2) * 60 + Number(min2 ?? 0);
+    if (end <= start || end > 24 * 60 || Number(min1 ?? 0) > 59 || Number(min2 ?? 0) > 59) return null;
+  }
+  let rest = line.slice(m.index + m[0].length - m[m.length - 1]!.length).trim();
+  if (DEADLINE_WORD.test(rest)) return null; // "thứ 6 tiết 3 kiểm tra giữa kỳ" is a deadline, not a weekly class
+  let room: string | null = null;
+  const r = /\s*(?:[,(-]\s*)?(?:phòng|phong|p\.|tại|tai)\s*(\S+)\)?\s*$/iu.exec(rest) ?? /\s+\(?(\p{L}{1,3}\d[\w.-]*)\)?$/u.exec(rest);
+  if (r) {
+    room = clip(r[1]!, 30);
+    rest = rest.slice(0, r.index);
+  }
+  const subject = clip(rest.replace(/^[\s,:.-]+|[\s,:.-]+$/g, ''), 80);
+  return subject ? { weekday, start, end, periods, subject, room } : null;
+}
+
+const AMOUNT = /(?<![\w.,])(\d+(?:[.,]\d+)*)\s*(k|nghin|ngan|tr|trieu|cu|d|dong|vnd)(?:\s*(\d{1,3}))?(?![a-z])|(?<![\w.,])(\d{1,3}(?:[.,]\d{3})+|\d+000)\s*$/;
+const UNIT: Record<string, number> = { k: 1e3, nghin: 1e3, ngan: 1e3, tr: 1e6, trieu: 1e6, cu: 1e6, d: 1, dong: 1, vnd: 1 };
+
+/** "35k", "50 nghìn", "2tr5", "1 triệu 2", "35.000đ", "35000" → đồng; on the folded text. */
+export function parseAmount(f: string): { amount: number; index: number; length: number } | null {
+  const m = AMOUNT.exec(f);
+  if (!m) return null;
+  const [, num, unit, extra, bare] = m;
+  const unitMs = unit ? UNIT[unit]! : 1;
+  // đồng and a bare amount are whole: their dots and commas group thousands; with k or triệu they are decimals ("1,5tr")
+  const n = unitMs === 1 ? Number((num ?? bare)!.replace(/[.,]/g, '')) : Number(num!.replace(',', '.'));
+  const amount = Math.round(n * unitMs + (extra ? (Number(extra) * unitMs) / 10 ** extra.length : 0));
+  return Number.isFinite(amount) && amount >= 1000 && amount <= 1e9 ? { amount, index: m.index, length: m[0].length } : null;
+}
+
+/** First category with a word in the note; the order settles overlaps ("mua sách" is study, "tiền nước" is home). */
+const CATEGORY_WORDS: [Category, RegExp][] = [
+  ['nhà ở', W('tien (?:dien|nuoc|nha|tro|mang|phong)|tro|thue nha|internet|wifi|gas|dien nuoc')],
+  ['học tập', W('hoc phi|sach|giao trinh|photo|in tai lieu|tai lieu|vo|but|khoa hoc|hoc them|lab')],
+  ['đi lại', W('xang|grab|xe om|taxi|xe buyt|bus|ve xe|gui xe|sua xe|rua xe|ve tau|ve may bay|gojek|xanh sm')],
+  ['ăn uống', W('an|com|pho|bun|mi|mien|banh|canh|xoi|chao|cafe|ca phe|cf|tra sua|tra da|nuoc|uong|nhau|lau|che|kem|do an|trua|an vat|bia|sinh to|hoa qua|trai cay|di cho')],
+  ['giải trí', W('phim|game|netflix|spotify|youtube|karaoke|du lich|choi|xem')],
+  ['mua sắm', W('quan|ao|giay|dep|tui|shopee|lazada|tiki|tiktok shop|my pham|do dung|mua')],
+];
+const CATEGORY_NAMES: [Category, RegExp][] = CATEGORIES.map((c) => [c, W(fold(c))]);
+export const categoryOf = (note: string): Category => CATEGORY_WORDS.find(([, r]) => r.test(flat(note)))?.[0] ?? 'khác';
+
+/** A study command of the owner, read before the lists and the device router; null = not one. */
+export function parseStudy(input: string, now: number): StudyCall | null {
+  const text = input.normalize('NFC').trim().replace(/[.!]+$/, '').trim();
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  // a pasted timetable: one class per line; header lines are counted as skipped
+  if (lines.length > 1) {
+    const classes = lines.map(parseClass);
+    const ok = classes.filter((c): c is Omit<ClassRow, 'id'> => c !== null);
+    return ok.length ? { do: 'class_add', classes: ok.slice(0, 60), skipped: lines.length - ok.length } : null;
+  }
+  if (NOT_OURS.test(text)) return null;
+  const f = flat(text);
+  const question = text.includes('?') || QUESTION.test(text);
+
+  // deadlines: done, list, add
+  let m = /^(?:(?:đã|da)\s+)?(?:nộp xong|nop xong|xong|xoá|xóa|xoa|bỏ|bo|huỷ|hủy|huy)\s+(?:hạn|han|deadline)\s+(?:số\s+|so\s+)?#?(\d{1,6})$/iu.exec(text);
+  if (m) return { do: 'deadline_done', id: Number(m[1]) };
+  m = /^(?:(?:đã|da)\s+nộp|(?:đã|da)\s+nop|nộp xong|nop xong|(?:đã|da)\s+thi xong|thi xong)\s+(.+?)(?:\s+(?:rồi|roi))?$/iu.exec(text) ?? /^(?:xoá|xóa|xoa|bỏ|bo|huỷ|hủy|huy)\s+(?:hạn|han|deadline)\s+(?:(?:nộp|nop)\s+)?(.+)$/iu.exec(text);
+  if (m && !question) return { do: 'deadline_done', title: clip(m[1]!, 100) };
+  if (DEADLINE_WORD.test(text) && (question || W('xem|liet ke|danh sach|sap toi|sap den|cac han|nhung han|lich thi').test(f) || /^(?:hạn nộp|han nop|deadline|lịch thi|lich thi)$/iu.test(text))) {
+    if (!WA('tiêu|tieu|chi|xài|xai|học gì|hoc gi').test(text) && !parseAmount(f)) {
+      const r = rangeOf(f, now, false) ?? { from: dayOf(now), to: dayOf(atDay(now, 30)), label: 'Sắp tới' };
+      return { do: 'deadline_list', ...r };
+    }
+  }
+  const day = !question && DEADLINE_WORD.test(text) ? parseDay(f, now) : null;
+  if (day) {
+    const title = deadlineTitle(`${text.slice(0, day.index)} ${text.slice(day.index + day.length)}`);
+    // "deadline tuần sau", "hạn nộp tuần này": nothing but the day, so a question
+    if (!title) {
+      const r = rangeOf(f, now, false);
+      if (r) return { do: 'deadline_list', ...r };
+    } else if (toMs(day.day) >= atDay(now)) return { do: 'deadline_add', title, day: day.day };
+  }
+
+  // the timetable
+  if (/^(?:xoá|xóa|xoa)\s+(?:hết\s+|het\s+|toàn bộ\s+|toan bo\s+)?(?:thời khoá biểu|thời khóa biểu|thoi khoa bieu|tkb|lịch học|lich hoc)$/iu.test(text)) return { do: 'class_clear' };
+  m = /^(?:xoá|xóa|xoa|bỏ|bo)\s+(?:môn|mon|lớp|lop)\s+(?:học\s+|hoc\s+)?(.+)$/iu.exec(text);
+  if (m) return { do: 'class_clear', subject: clip(m[1]!, 80) };
+  const one = parseClass(text);
+  if (one && !question) return { do: 'class_add', classes: [one], skipped: 0 };
+  if (W('hoc gi|hoc mon gi|hoc mon nao|co tiet|co lop|co hoc|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi').test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
+    if (W('gio nay|bay gio|luc nay|hien tai|dang hoc|tiep theo|sap toi').test(f)) return { do: 'class_list', when: 'now' };
+    const r = rangeOf(f, now, false);
+    if (r && r.from === r.to) return { do: 'class_list', when: new Date(toMs(r.from)).getDay() };
+    return { do: 'class_list', when: W('tuan|thoi khoa bieu|tkb|lich hoc').test(f) && !W('hom nay').test(f) ? 'week' : new Date(now).getDay() };
+  }
+
+  // spending
+  if (/^(?:xoá|xóa|xoa|huỷ|hủy|huy|bỏ|bo)\s+(?:khoản|khoan)\s+(?:chi\s+)?(?:vừa rồi|vua roi|vừa ghi|vua ghi|vừa xong|vua xong|cuối|cuoi|mới ghi|moi ghi)$/iu.test(text)) return { do: 'spend_undo' };
+  if (WA('tiêu|tieu|xài|xai|chi tiêu|chi tieu|chi|tiền|tien').test(text) || (WA('hết|het|tốn|ton|mất|mat').test(text) && rangeOf(f, now, true))) {
+    if (question || W('tong|thong ke').test(f)) {
+      const r = rangeOf(f, now, true) ?? rangeOf('thang nay', now, true)!;
+      const named = CATEGORY_NAMES.find(([, re]) => re.test(f))?.[0];
+      const guess = categoryOf(f);
+      return { do: 'spend_sum', ...r, ...((named ?? (guess !== 'khác' ? guess : undefined)) && { category: named ?? guess }) };
+    }
+  }
+  const amt = !question && !WA('đổi|doi|quy đổi|tỷ giá|ty gia|usd|đô|euro|eur|yên|yen').test(text) ? parseAmount(f) : null;
+  if (amt) {
+    const note = clip(`${text.slice(0, amt.index)} ${text.slice(amt.index + amt.length)}`.replace(/\s+/g, ' ').replace(/^(?:[\s,:-]|hết|het|mất|mat|tốn|ton|là|la|giá|gia)+(?=\s|$)|(?:[\s,:-]|hết|het|mất|mat|tốn|ton|là|la|nhé|nhe|nha)+$/giu, '').trim(), 80);
+    if (note) return { do: 'spend_add', amount: amt.amount, note, category: categoryOf(note) };
+  }
+  return null;
+}
+
+// --- answers ---
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const short = (day: string) => `${Number(day.slice(8, 10))}/${Number(day.slice(5, 7))}`;
+const hm = (min: number) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
+const dec = (x: number, d: number) => String(Math.round(x * 10 ** d) / 10 ** d).replace('.', ',');
+/** Said aloud: "35 nghìn", "1,25 triệu". VND only (brief 0047 D7). */
+export const vnd = (n: number) => (n >= 1e6 ? `${dec(n / 1e6, 2)} triệu` : n >= 1000 ? `${dec(n / 1000, 1)} nghìn` : `${n} đồng`);
+/** "thứ sáu 25/12 (mai)". */
+function when(day: string, now: number): string {
+  const ahead = Math.round((toMs(day) - atDay(now)) / DAY_MS);
+  const rel = ahead === 0 ? 'hôm nay' : ahead === 1 ? 'mai' : ahead > 1 ? `còn ${ahead} ngày` : 'đã qua';
+  return `${WEEKDAY[new Date(toMs(day)).getDay()]} ${short(day)} (${rel})`;
+}
+const classText = (c: ClassRow) => `${hm(c.start)}–${hm(c.end)} ${c.subject}${c.room ? ` phòng ${c.room}` : ''}${c.periods ? ` (tiết ${c.periods})` : ''}`;
+
+export class Study {
+  constructor(
+    private readonly store: Store,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  run(c: StudyCall): { ok: boolean; text: string } {
+    const now = this.now();
+    const s = this.store;
+    switch (c.do) {
+      case 'deadline_add': {
+        const due = toMs(c.day);
+        // brief 0047 D4: the reminders that still lie ahead, through the reminder path every reminder takes
+        const reminders = [
+          [due - DAY_MS + EVENING_H * 3_600_000, `Mai là hạn: ${c.title}`],
+          [due + MORNING_H * 3_600_000, `Hôm nay là hạn: ${c.title}`],
+        ] as const;
+        const ids = reminders.filter(([at]) => at > now).map(([at, text]) => s.addReminder(at, text, now).id);
+        const d = s.addDeadline(c.title, c.day, ids, now);
+        const told = ids.length === 2 ? ' Em sẽ nhắc 20 giờ hôm trước và 7 giờ sáng hôm đó.' : ids.length ? ' Em sẽ nhắc 7 giờ sáng hôm đó.' : '';
+        return { ok: true, text: `Đã ghi hạn #${d.id}: ${c.title}, ${when(c.day, now)}.${told}` };
+      }
+      case 'deadline_list': {
+        const list = s.deadlines(c.from, c.to);
+        if (!list.length) return { ok: true, text: `${c.label} không có hạn nào, sếp ạ.` };
+        return { ok: true, text: clip(`${c.label} có ${list.length} hạn: ${list.map((d) => `#${d.id} ${d.title}, ${when(d.day, now)}`).join('; ')}.`, 600) };
+      }
+      case 'deadline_done': {
+        const all = s.deadlines(dayOf(atDay(now, -60)), '9999-12-31');
+        const q = c.title ? fold(c.title) : '';
+        const has = (a: string, b: string) => ` ${a} `.includes(` ${b} `);
+        const hit = c.id !== undefined ? all.find((d) => d.id === c.id) : (all.find((d) => fold(d.title) === q) ?? all.find((d) => has(fold(d.title), q) || has(q, fold(d.title))));
+        if (!hit) return { ok: false, text: `Em không thấy hạn ${c.id !== undefined ? `#${c.id}` : `"${clip(c.title ?? '', 60)}"`} nào.` };
+        for (const id of hit.reminders) s.cancelReminder(id);
+        s.deleteDeadline(hit.id);
+        return { ok: true, text: `Xong hạn ${hit.title}. Em đã bỏ lời nhắc của nó.` };
+      }
+      case 'class_add': {
+        for (const k of c.classes) s.addClass(k);
+        const skipped = c.skipped ? ` Bỏ qua ${c.skipped} dòng em không hiểu.` : '';
+        if (c.classes.length === 1) {
+          const k = c.classes[0]!;
+          return { ok: true, text: `Đã thêm vào thời khoá biểu: ${WEEKDAY[k.weekday]} ${classText({ ...k, id: 0 })}.${skipped}` };
+        }
+        return { ok: true, text: `Đã thêm ${c.classes.length} lớp vào thời khoá biểu.${skipped}` };
+      }
+      case 'class_list': {
+        const all = s.classes();
+        if (!all.length) return { ok: true, text: 'Em chưa có thời khoá biểu. Sếp nói "thứ 3 tiết 1-3 Giải tích phòng D9", hoặc dán cả danh sách, mỗi lớp một dòng.' };
+        if (c.when === 'week') {
+          const days = [1, 2, 3, 4, 5, 6, 0].map((wd) => [wd, all.filter((k) => k.weekday === wd)] as const).filter(([, ks]) => ks.length);
+          return { ok: true, text: clip(days.map(([wd, ks]) => `${cap(WEEKDAY[wd]!)}: ${ks.map(classText).join(', ')}`).join('. '), 900) };
+        }
+        const d = new Date(now);
+        const today = all.filter((k) => k.weekday === d.getDay());
+        if (c.when === 'now') {
+          const min = d.getHours() * 60 + d.getMinutes();
+          const cur = today.find((k) => k.start <= min && min < k.end);
+          if (cur) return { ok: true, text: `Giờ này sếp học ${cur.subject}${cur.room ? ` ở phòng ${cur.room}` : ''}, tới ${hm(cur.end)}.` };
+          const next = today.find((k) => k.start > min);
+          return { ok: true, text: next ? `Giờ này không có lớp. Tiếp theo là ${classText(next)}.` : 'Giờ này không có lớp, hôm nay cũng hết lớp rồi.' };
+        }
+        const ks = all.filter((k) => k.weekday === c.when);
+        const ahead = (c.when - d.getDay() + 7) % 7;
+        const label = ahead === 0 ? 'Hôm nay' : ahead === 1 ? 'Mai' : cap(WEEKDAY[c.when]!);
+        return { ok: true, text: ks.length ? `${label} sếp có ${ks.length} lớp: ${ks.map(classText).join('; ')}.` : `${label} sếp không có lớp nào.` };
+      }
+      case 'class_clear': {
+        const q = c.subject ? fold(c.subject) : '';
+        const ids = s.classes().filter((k) => !q || fold(k.subject) === q || fold(k.subject).includes(q)).map((k) => k.id);
+        for (const id of ids) s.deleteClass(id);
+        const n = ids.length;
+        if (c.subject) return n ? { ok: true, text: `Đã xoá ${n} lớp ${c.subject}.` } : { ok: false, text: `Thời khoá biểu không có môn "${clip(c.subject, 60)}".` };
+        return { ok: true, text: n ? `Đã xoá cả thời khoá biểu (${n} lớp).` : 'Thời khoá biểu vốn đang trống.' };
+      }
+      case 'spend_add': {
+        s.addSpend(now, c.amount, c.note, c.category);
+        const month = s.spendTotal(new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime(), atDay(now, 1));
+        return { ok: true, text: `Đã ghi ${vnd(c.amount)} ${c.note} (${c.category}). Tháng này sếp đã tiêu ${vnd(month)}.` };
+      }
+      case 'spend_sum': {
+        const rows = s.spendByCategory(toMs(c.from), atDay(toMs(c.to), 1));
+        if (c.category) {
+          const r = rows.find((x) => x.category === c.category);
+          return { ok: true, text: r ? `${c.label} sếp tiêu cho ${c.category} ${vnd(r.total)}, ${r.n} lần.` : `${c.label} sếp chưa tiêu gì cho ${c.category}.` };
+        }
+        const total = rows.reduce((a, r) => a + r.total, 0);
+        if (!total) return { ok: true, text: `${c.label} sếp chưa ghi khoản chi nào.` };
+        return { ok: true, text: `${c.label} sếp tiêu ${vnd(total)}: ${rows.slice(0, 3).map((r) => `${r.category} ${vnd(r.total)}`).join(', ')}${rows.length > 3 ? ', còn lại khác' : ''}.` };
+      }
+      case 'spend_undo': {
+        const r = s.deleteLastSpend();
+        return r ? { ok: true, text: `Đã xoá khoản ${vnd(r.amount)} ${r.note}.` } : { ok: false, text: 'Chưa có khoản chi nào để xoá.' };
+      }
+    }
+  }
+}
+
+/** Brief 0047 D8: today's classes and the deadlines of the next 3 days, for the morning briefing; empty when there are none. */
+export function briefingParts(store: Store, now: number, lang: Lang): string[] {
+  const parts: string[] = [];
+  const ks = store.classes().filter((k) => k.weekday === new Date(now).getDay());
+  if (ks.length) parts.push(L(lang, `Hôm nay có ${ks.length} lớp: `, `${ks.length} class${ks.length === 1 ? '' : 'es'} today: `) + `${ks.slice(0, 3).map((k) => `${hm(k.start)} ${clip(k.subject, 30)}`).join(', ')}.`);
+  const ds = store.deadlines(dayOf(now), dayOf(atDay(now, 3)));
+  if (ds.length) parts.push(L(lang, 'Hạn: ', 'Due: ') + `${ds.slice(0, 3).map((d) => `${clip(d.title, 30)} ${short(d.day)}`).join(', ')}.`);
+  return parts;
+}

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { routeIntent } from '../src/intent';
-import { routeLocal } from '../src/local';
-import { fold, clip } from '../src/text';
+import { greetText, routeLocal } from '../src/local';
+import { fold, clip, stripWake } from '../src/text';
 import { simRegistry } from '../bench/registry';
+import { makeAgent } from './harness';
 
 const reg = simRegistry();
 const route = (t: string) => routeLocal(t, reg, { defaultRoom: 'bedroom' });
@@ -175,5 +176,70 @@ describe('routeLocal: question and filler words around an action (finding 62)', 
     }
     expect(names('nhiệt độ là bao nhiêu')).toEqual(['get_sensor']); // reads keep "là" as a filler
     expect(names('bật chế độ ngủ là gì')).toEqual([]);
+  });
+});
+
+// expert review r2: a quick wrong answer is worse than a slow right one
+describe('no-AI router: "những gì" is not always the device list (R1)', () => {
+  const both = (t: string) => route(t) ?? routeIntent(t, reg, { defaultRoom: 'bedroom' });
+  it.each([
+    'dựa vào những gì em nhớ, chiều nay tôi nên làm gì',
+    'dựa vào những gì em biết, tối nay nên làm gì',
+    'em nhớ những gì về thói quen của tôi',
+    'những gì tôi đã làm hôm nay',
+    'kể những gì em làm được',
+    'em giúp được những gì',
+    'những gì cần mua',
+    'phòng tối quá, tôi nên làm gì',
+  ])('"%s" goes to the AI', (t) => {
+    expect(both(t)).toBeNull();
+  });
+  it.each(['những gì đang bật', 'có những thiết bị gì', 'thiết bị nào đang mở', 'cái gì đang chạy', 'what devices do i have'])('"%s" still lists the devices', (t) => {
+    expect(both(t)).toEqual([{ name: 'list_devices', args: {} }]);
+  });
+});
+
+describe('greetings, no AI (R5)', () => {
+  const morning = new Date(2026, 11, 24, 8).getTime();
+  const evening = new Date(2026, 11, 24, 20).getTime();
+  it.each(['xin chào', 'Chào em', 'chào VEGAS', 'chào buổi sáng', 'chào em nhé'])('"%s" gets VEGAS\'s own Vietnamese greeting', (t) => {
+    expect(greetText(t, morning)).toBe('Chào buổi sáng sếp, em nghe đây.');
+    expect(greetText(t, evening)).toBe('Chào buổi tối sếp, em nghe đây.');
+  });
+  it.each(['hi', 'Hello', 'hello Vegas', 'good morning'])('"%s" is answered in English', (t) => {
+    expect(greetText(t, evening)).toBe("Good evening! I'm listening.");
+  });
+  it.each(['chào em, bật đèn', 'hi, turn on the light', 'chào mừng', 'good night', 'bạn khỏe không'])('"%s" is more than a greeting', (t) => {
+    expect(greetText(t, morning)).toBeNull();
+  });
+  it('the agent answers it with no LLM call', async () => {
+    const { agent, llm } = makeAgent();
+    const out = await agent.handle({ id: 'g1', text: 'Hey Vegas, xin chào', origin: 'owner' });
+    expect(out.answer).toMatch(/^Chào buổi .+ sếp, em nghe đây\.$/);
+    expect(out.answer).not.toContain('bạn');
+    expect(llm.calls).toBe(0);
+  });
+});
+
+describe('wake word misheard by STT (R6)', () => {
+  it.each([
+    ['Hai Vegas, bật đèn', 'bật đèn'],
+    ['Hoi Vegas bật đèn', 'bật đèn'],
+    ['Hây Vegas, nhớ là tôi thích cà phê', 'nhớ là tôi thích cà phê'],
+    ['Hey Vega tắt đèn', 'tắt đèn'],
+    ['hey vegas, thêm sữa vào danh sách mua sắm', 'thêm sữa vào danh sách mua sắm'],
+    ['Vegas ơi, mấy độ', 'mấy độ'],
+    ['vê ga ơi bật đèn', 'bật đèn'],
+    ['Vegas', ''],
+    ['hay là bật đèn', 'hay là bật đèn'],
+    ['hai cái đèn', 'hai cái đèn'],
+  ])('"%s" -> "%s"', (t, want) => {
+    expect(stripWake(t)).toBe(want);
+  });
+  it('the agent routes the request without it, no AI', async () => {
+    const { agent, llm } = makeAgent();
+    const out = await agent.handle({ id: 'w1', text: 'Hai Vegas, bật đèn phòng khách', origin: 'owner' });
+    expect(out.calls).toEqual([{ name: 'set_device', args: { device: 'livingroom/light', on: true } }]);
+    expect(llm.calls).toBe(0);
   });
 });

@@ -62,10 +62,22 @@ cloud. Không đổi tin MQTT nào: không tăng contract (thẻ gợi ý là sc
 | T4 | Gợi ý đúng lúc, cài đặt | 0cdc279 |
 | T5 | Trang Trí nhớ (tự học, ví dụ sửa), dòng nghiệm thu | 0cdc279 + docs |
 
+## 3b. Sửa sau review vòng 2 (2026-12-24, `docs/review/2026-12-24-expert-review-r2.md` §3.3)
+
+Trên Pi: "learned 0 facts from 40 commands" vì đầu vào toàn lệnh thiết bị và lệnh thử. Thử lại trên PC: model trả `UPDATE #1` cho một số không có, nên sự thật quan trọng nhất bị bỏ.
+
+| # | Sửa |
+|---|---|
+| R1 | `UPDATE` của số không có, hay của mục chủ tự dặn, vẫn là một sự thật: giữ thành mục mới (sau khi chống trùng) |
+| R2 | Chỉ đọc câu tự do mà AI trả lời (`path: llm`, dài hơn 25 ký tự): không lệnh thiết bị, không thẻ đã huỷ, không câu ngắn |
+| R3 | Prompt có 4 ví dụ (2 sự thật, 1 lời nhắc, 1 lệnh) và nói rõ lời nhắc, hẹn giờ, danh sách không phải sự thật. "Chủ nhân…", "Sếp…" ở đầu câu đổi thành "Tôi…" (`ownVoice`; không đụng "Chủ nhật") |
+| R4 | Bench cố định `npm run bench:facts` (`brain/bench/facts.ts`): 2 đêm, 20 câu, 8 sự thật. `qwen3.5:4b` trên PC: trước 5/8 và 1 mục rác; sau 7/8, 0 rác, 3 lần chạy như nhau, ~10 s |
+
 ## 4. Giới hạn đã biết
 
 - "Dùng PC liền" là PC online liền (theo `pc_state`), không biết chủ có ngồi trước máy không.
 - Ví dụ sửa chỉ khớp nguyên câu (gấp dấu); "bật đèn đi" và "bật đèn" là hai câu.
 - Bench (`npm run bench`) bắt đầu không có ví dụ nào, nên few-shot không đổi điểm bench; nó giúp dần theo lời sửa thật.
 - Thẻ gợi ý là scene `alert` như thẻ gợi ý luật M16: màn chính vẫn ghi "CRITICAL //" và tông đỏ cho mọi thẻ `alert` (đã thử trên bộ não chạy thử: thẻ CO₂ 1.180 ppm hiện đúng câu, nút Dismiss).
+- Câu có tên người hay từ M9 coi là riêng tư ("mẹ", "vợ", "đường"…) không bao giờ tới AI nào, nên không được học tự động; sếp vẫn dặn được bằng "nhớ là…".
 - Model 4B có thể rút ra "sự thật" sai: vì thế mục `auto` chỉ tới model PC tới khi chủ bấm Giữ, và chỉ 5 mục mỗi đêm.

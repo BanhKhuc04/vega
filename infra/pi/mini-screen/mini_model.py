@@ -55,6 +55,7 @@ class State:
     ci: dict | None = None  # repo, failed
     next: dict | None = None  # title, detail, at (epoch s)
     pc: dict | None = None  # online, host, disk (drive, free, used), focus (VEGAS's Focus mode); None until vega/system/pc_summary arrives
+    health: list = field(default_factory=list)  # keys of the Pi's open health problems (the retained `health` event, v27)
 
 
 def text(v, limit: int) -> str | None:
@@ -123,6 +124,17 @@ def pc_of(d: dict) -> dict | None:
     }
 
 
+def health_chip(s: State) -> str | None:
+    """The red chip of the header while the Pi has open health problems (stability review P0 #3): it stays until they are
+    fixed, so a silent watchdog is not forgotten for days. None when all is well."""
+    n = len(s.health)
+    if not n:
+        return None
+    if "watch" in s.health:
+        return "Pi 3 im lặng" + (f" +{n - 1}" if n > 1 else "")
+    return f"{n} lỗi hệ thống"
+
+
 def pc_on(s: State) -> bool:
     return bool(s.pc and s.pc["online"])
 
@@ -156,6 +168,8 @@ def apply(s: State, topic: str, raw: bytes, now: float):
             s.next = {"title": text(d["title"], 80), "detail": text(d.get("detail"), 80), "at": when(d["at"], now)}
         elif t == "co2_series" and num(d.get("threshold_ppm"), 1) is not None:
             s.co2_threshold = num(d["threshold_ppm"])
+        elif t == "health" and isinstance(d.get("problems"), list):
+            s.health = [p["key"] for p in d["problems"][:20] if isinstance(p, dict) and isinstance(p.get("key"), str) and ID.match(p["key"])]
         elif t == "llm_usage" and num(d.get("spent_usd"), 0) is not None and num(d.get("budget_usd"), 0) is not None:
             s.ai = {"spent": d["spent_usd"], "budget": d["budget_usd"]}
         return None

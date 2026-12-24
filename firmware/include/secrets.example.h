@@ -4,7 +4,8 @@
 #define WIFI_SSID "your-wifi"
 #define WIFI_PASS "your-wifi-password"
 // the Pi 4 by its mDNS name (avahi on the Pi, brief 0042): found again on every reconnect, so a new router or a new DHCP
-// address needs no reflash. A plain IP still works. Port 1883 (plain MQTT stays open on the LAN for the ESPs, docs/security.md)
+// address needs no reflash. A plain IP still works. Port 1883: off the LAN until
+// MQTT_LAN_IP is set in infra/pi/.env (plain MQTT, no TLS yet; docs/security.md §1)
 #define MQTT_HOST "vega.local"
 // The door lock never uses a name (brief 0042 E1): on a shared Wi-Fi any machine can answer mDNS for vega.local, then
 // collect the lock's MQTT password and send it "unlock". Its own entry, the Pi's bare IP (keep it fixed in the router if

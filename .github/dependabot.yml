@@ -1,0 +1,58 @@
+# Security review 2026-12-24, L5: weekly update PRs, one grouped PR per ecosystem for minor and patch bumps (majors come one by
+# one, they may break). Only the owner merges; CI runs on each PR as usual.
+# Actions are pinned by full SHA (`@<sha> # vX.Y.Z`) and images by exact tag and digest (`name:X.Y.Z-alpine@sha256:…`):
+# Dependabot moves the SHA, tag and digest together. Held back on purpose (ignore below), each with its reason.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /  # one lockfile for the workspaces: brain, dashboard, packages/contract, tools/sim
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Ho_Chi_Minh }
+    open-pull-requests-limit: 5
+    groups:
+      npm:
+        update-types: [minor, patch]
+    ignore:
+      # TypeScript 7 (the Go compiler): typescript-eslint 8.77 still wants typescript <6.1, so npm ci fails (PR 258). Lift
+      # when typescript-eslint supports 7.
+      - dependency-name: typescript
+        versions: [">=7"]
+
+  - package-ecosystem: pip
+    directory: /pc-agent
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Ho_Chi_Minh }
+    open-pull-requests-limit: 5
+    groups:
+      # the floors (>=) only: one PR a week, majors included (the WinRT epoch jumps came one PR each)
+      pip:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: [/brain, /dashboard, /vision, /voice]
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Ho_Chi_Minh }
+    open-pull-requests-limit: 5
+    groups:
+      docker:
+        update-types: [minor, patch]
+    ignore:
+      # a Node major is a choice (LTS only, the brain's node:sqlite on the Pi), not a weekly bump
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      # Python 3.x minor is a new language version: the pinned wheels (onnxruntime, opencv, piper) must exist for it first
+      - dependency-name: python
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+
+  - package-ecosystem: docker-compose
+    directory: /infra/pi
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Ho_Chi_Minh }
+    open-pull-requests-limit: 5
+    groups:
+      compose:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Ho_Chi_Minh }
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]

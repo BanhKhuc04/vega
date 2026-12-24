@@ -81,8 +81,19 @@ const mood = z.object({
   ts,
 });
 
+/**
+ * What is wrong with the Pi right now (v27, retained, from the brain's health watch): the mini screen keeps a red chip on
+ * while the list is not empty, so a problem left for days stays in sight (stability review P0 #3). Empty = all clear.
+ */
+const health = z.object({
+  v,
+  type: z.literal('health'),
+  problems: z.array(z.object({ key: z.string().regex(/^[a-z0-9-]{1,60}$/), title: z.string().min(1).max(60) })).max(20),
+  ts,
+});
+
 /** `vega/system/events`: one topic, discriminated by `type`. */
-export const systemEvent = z.discriminatedUnion('type', [ci, nextEvent, co2Series, commandResult, llmUsage, announce, mood]);
+export const systemEvent = z.discriminatedUnion('type', [ci, nextEvent, co2Series, commandResult, llmUsage, announce, mood, health]);
 
 /** Local calendar day `YYYY-MM-DD` (the brain's budget day; the display compares against it). */
 export function localDay(ms: number): string {

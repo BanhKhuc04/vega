@@ -9,10 +9,10 @@ Lệnh đi vào bộ não qua đúng một topic: `vega/system/command`.
 
 | Lớp | Biện pháp |
 |---|---|
-| Mạng | Trên Pi, cổng WebSocket của Mosquitto (`9001`) và trang dashboard (`8080`) **chỉ nghe ở `127.0.0.1` và địa chỉ Tailscale** (`TAILSCALE_IP` trong `infra/pi/.env`, `setup.sh` tự điền bằng `tailscale ip -4`). Máy khác trong mạng LAN không mở được dashboard, cũng không nối được WebSocket. Không có Tailscale thì chỉ chính Pi (kiosk) dùng được. Cổng MQTT thường `1883` vẫn mở trong LAN cho ESP |
+| Mạng | Trên Pi, trang dashboard (`8080`) và MQTT thường (`1883`) **chỉ nghe ở `127.0.0.1` và địa chỉ Tailscale** (`TAILSCALE_IP` trong `infra/pi/.env`, `setup.sh` tự điền bằng `tailscale ip -4`). Cổng WebSocket của Mosquitto (`9001`) **chỉ nghe ở `127.0.0.1`**: trình duyệt đi qua `/mqtt` của nginx, nơi kiểm `Origin` (mosquitto không kiểm). Máy khác trong mạng LAN không mở được dashboard, không nối được MQTT. Không có Tailscale thì chỉ chính Pi (kiosk, màn mini) dùng được (review bảo mật 2026-12-24 L1, L2). **Khi có mạch ESP32**: đặt `MQTT_LAN_IP` (địa chỉ LAN của Pi) trong `infra/pi/.env` để mở `1883` trên LAN; tốt hơn là listener TLS `8883` với CA riêng ghim trong firmware trước khi có khoá cửa thật. CI (bước "Pi compose file") kiểm các cổng này |
 | Vì sao chặn cả `8080` | Trang dashboard chứa mật khẩu của user `ui` (trong `/config.js`), và `ui` được quyền publish `vega/system/command`. Ai mở được trang là gửi được lệnh, nên trang phải có cùng phạm vi với WebSocket |
 | Tài khoản MQTT | ACL (`infra/pi/mosquitto/acl`): chỉ `brain` và `ui` ghi được `vega/system/command`. Mỗi mạch ESP có user riêng mang tên id (`plant`, `door`, `ac`): chỉ ghi được topic của chính nó, không gửi được lệnh |
-| Phát lại | Bộ não bỏ qua lệnh **retained** và lệnh có `ts` lệch quá 30 giây so với giờ của Pi, nên một lệnh cũ bị kẹt trên broker không chạy lại khi bộ não khởi động |
+| Phát lại | Bộ não bỏ qua lệnh **retained** và lệnh có `ts` lệch quá 30 giây so với giờ của Pi, nên một lệnh cũ bị kẹt trên broker không chạy lại khi bộ não khởi động Lệnh nói bị bỏ vì cũ thì vẫn không chạy, nhưng VEGAS báo cho chủ biết. |
 | Tần suất | Tối đa **10 lệnh tốn tiền mỗi phút** (cửa sổ trượt, `RATE_LIMIT_PER_MIN`), từ mọi nguồn (màn hình, giọng nói, Telegram, trang quản trị). Bị đếm: lệnh đi qua AI (gồm mọi lệnh có nội dung bên ngoài), tìm web, nghiên cứu, phát nhạc (có thể tìm web), camera nhìn bằng model thị giác, giải thích CI, và kiểm tra ảnh dạy đồ vật. Không bị đếm: chỉ các lệnh cục bộ không gọi AI và không tốn tiền: bật/tắt thiết bị (cả từ trang quản trị), danh sách, nhắc, có/không cho thẻ xác nhận, xem camera trực tiếp, và lệnh thiết bị khi mất mạng. Lệnh tốn tiền thứ 11 bị từ chối trước khi tốn tiền, màn hiện lý do và số giây phải chờ: `Rate limit: at most 10 commands per minute. Try again in N s.`; ảnh dạy quá giới hạn vẫn được lưu nhưng không được kiểm tra |
 
 Lưu ý: Docker chỉ bind được vào địa chỉ Tailscale khi Tailscale đã có địa chỉ. Nếu Docker khởi động trước Tailscale,
@@ -114,8 +114,14 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   mục riêng tư mà không có từ nhạy cảm thì không bắt được. `vega-voice` không có cổng trên máy chủ; chỉ nginx của `vega-ui` gọi được
   nó qua mạng Docker. Log truy cập của `/voice/tts` bị tắt (ở nginx lẫn `vega-voice`), vì URL chứa câu VEGAS nói. Chữ tối đa 500 ký tự, `lang` chỉ
   nhận `vi` hoặc `en`.
-- **Âm thanh lời bạn nói được gửi tới nhà cung cấp STT** (mặc định Groq), chỉ khi bạn giữ hoặc chạm nút mic. Không có chế độ nghe
-  liên tục. Bộ não không lưu âm thanh; SQLite chỉ ghi số giây và số tiền của mỗi lần nghe (bảng `stt_usage`).
+- **Âm thanh lời bạn nói chỉ tới STT trên máy của chủ** (`STT_BASE_URL` là localhost hay địa chỉ Tailscale; Groq, OpenAI bị tắt lúc
+  khởi động, §10f), chỉ khi bạn giữ hoặc chạm nút mic. Dashboard không còn dùng nhận giọng của trình duyệt (Chrome gửi giọng lên
+  Google): bộ não chưa có STT thì nút mic báo tắt.
+- **STT trên PC cho bộ não** (`pc-agent/stt_server.py`, `docs/stt-local.md`): chỉ nghe trên địa chỉ Tailscale của PC (không bao giờ
+  mọi địa chỉ), chỉ cho IP trong `STT_SERVE_ALLOW` (Pi 4) và `Authorization: Bearer <STT_SERVE_TOKEN>` (so trong thời gian cố định),
+  một đường duy nhất `POST /v1/audio/transcriptions`, thân tối đa 2 MiB (từ chối theo `Content-Length` trước khi đọc, không nhận
+  chunked), âm thanh tối đa 65 s. Chữ chỉ nằm trong câu trả lời, không vào `agent.log`. PC tắt: bộ não nói thật là chưa nghe được,
+  không gửi lên cloud (test trong `telegram.test.ts`, `test_stt_server.py`). Không có chế độ nghe liên tục. Bộ não không lưu âm thanh; SQLite chỉ ghi số giây và số tiền của mỗi lần nghe (bảng `stt_usage`).
 - `STT_API_KEY` chỉ nằm trong `.env` / `brain.env` và header `Authorization` tới nhà cung cấp. Không bao giờ tới trình duyệt, log hay
   câu báo lỗi (lỗi của nhà cung cấp có nhắc lại key cũng bị che; có test trong `brain/tests/voice.test.ts`). Trình duyệt chỉ nhận
   `{ text }` hoặc một mã lỗi như `budget`, `minutes`.
@@ -128,22 +134,23 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
 ### "Hey Vegas" (M5.2, `pc-agent`)
 
 - Mic luôn mở, nhưng **wake word chạy trên máy** (openWakeWord, ONNX). Trước khi nghe thấy wake word, không có âm thanh nào rời PC.
-  Sau đó chỉ câu lệnh được gửi (không gửi chính wake word), tối đa 10 giây; không có tiếng nói trong 3 giây thì không gửi gì.
-- Agent **không giữ key nào**: nghe qua `/voice/stt` của bộ não, nên mọi trần (`STT_MAX_MIN_DAY`, `BUDGET_USD_DAY`) vẫn áp dụng. Có
-  test kiểm cấu hình của agent không có trường key nào.
+  Sau đó câu lệnh (tối đa 10 giây; không có tiếng nói trong 4 giây thì bỏ) được **chuyển thành chữ ngay trên PC** (Whisper trên GPU,
+  Zipformer trên CPU, `docs/stt-local.md`); chỉ chữ được gửi lên bộ não. Cả hai lỗi thì VEGAS nói chưa nghe được, không gửi âm thanh
+  đi đâu (`test_ear.py`).
+- Agent **không giữ key nào**. Có test kiểm cấu hình của agent không có trường key nào.
 - `Ctrl+Alt+M` **đóng luồng mic** (không chỉ bỏ qua âm thanh) và báo `mic: off` lên màn hình. Mỗi lần gửi âm thanh, agent ghi một
   dòng log (giờ, số giây). Agent không lưu âm thanh.
 - Câu agent nghe được là lệnh của chủ nhân như khi gõ (cùng xác nhận cho thiết bị rủi ro cao, cùng giới hạn tần suất), trừ khi agent
   đã đăng ký giọng chủ và gắn `speaker: "unknown"` (M12, mục dưới).
-- Wake word nhầm (TV, video) chỉ gây một lần ghi âm ngắn gửi lên STT; tăng `WAKE_THRESHOLD` nếu nhầm nhiều.
+- Wake word nhầm (TV, video) chỉ gây một lần nghe ngắn trên PC; tăng `WAKE_THRESHOLD` nếu nhầm nhiều.
 - Với bộ não trên Pi, agent dùng user MQTT riêng `agent` (qua Tailscale, `wss://…/mqtt`): chỉ ghi được `vega/system/command` và
   `vega/desk/core/state`, chỉ đọc được `vega/system/events/command_result` và `vega/system/pc_power` (M14). Mật khẩu (`MQTT_AGENT_PASS`) chỉ nằm trong
   `infra/pi/.env` trên Pi và `pc-agent\.env` trên PC, cả hai đều bị git bỏ qua.
 
 ### Nghe offline, giọng chủ, sự kiện âm thanh (M12, M13, brief 0023)
 
-- **STT offline** (Zipformer-vi qua sherpa-onnx) chạy trong RAM của máy có mic. Câu nhận dạng chắc chắn thì âm thanh **không rời máy**.
-  Câu dài hơn 6 giây hoặc độ tin cậy thấp thì vẫn gửi tới `/voice/stt` của bộ não như trước (cùng trần chi phí).
+- **STT offline** (Whisper large-v3-turbo trên GPU, Zipformer-vi qua sherpa-onnx trên CPU) chạy trong RAM của máy có mic. Âm thanh
+  **không bao giờ rời máy**, kể cả câu dài hay khó nghe (trước 2026-12-24 thì câu đó lên Groq).
 - **Giọng chủ:** `enrol.py` đọc khoảng 10 câu của chủ (từ mic, chỉ trong RAM, hoặc từ file WAV chủ tự chọn) và ghi
   `pc-agent/models/owner_voice.json`: một vector đặc trưng giọng (không phải âm thanh) và ngưỡng. File này là dữ liệu sinh trắc: git bỏ
   qua, không gửi đi đâu, xoá file là tắt kiểm tra giọng.
@@ -215,8 +222,8 @@ bot không mã hoá đầu cuối, Telegram đọc và lưu được mọi thứ
 | Chỉ chủ | Chỉ chat riêng có `chat.id = from.id = TELEGRAM_CHAT_ID`. Người lạ, nhóm, kênh: bỏ, không trả lời, log ghi id **một lần** (không ghi nội dung). Chưa có chat id thì bot chỉ nghe | `brain/tests/telegram.test.ts` |
 | Không phát lại | Tin cũ hơn 60 giây bị bỏ (khởi động lại sau một ngày tắt không chạy lệnh cũ); `offset` báo lại nên mỗi tin chạy một lần | như trên |
 | Cùng đường với thanh lệnh | Cùng hàng đợi, cùng `Agent.handle`, cùng giới hạn 10 lệnh/phút (đếm chung với màn), cùng trần STT cho tin thoại; trả lời bằng chữ thường (không `parse_mode`) | như trên |
-| Từ chối từ xa | `REMOTE_DENY` (`brain/src/tools.ts`): mở cửa, vân tay, camera, vị trí điện thoại, đặt nhà. AI không được đưa các tool này; vẫn gọi thì bị từ chối, log `[security]` | như trên |
-| Xác nhận đúng kênh | Thẻ Confirm do lệnh Telegram tạo chỉ xác nhận được từ Telegram (nút hoặc "có"), thẻ trên màn chỉ từ màn. Nút chỉ có tác dụng với thẻ mới nhất, hạn 30 s như cũ. Tắt PC, thiết bị `high`, lịch, CI vẫn làm được từ xa sau Confirm | như trên |
+| Từ chối từ xa | `REMOTE_DENY` (`brain/src/tools.ts`): mở cửa, vân tay, camera, vị trí điện thoại, đặt nhà, và **mọi lệnh điều khiển PC** (`PC_ACT`: `pc_power`, `pc_close`, `pc_volume`, `open`, `play_music`, `media`; review bảo mật 2026-12-24 M3: Telegram chỉ để báo, PC điều khiển bằng orb và màn). AI không được đưa các tool này; vẫn gọi thì bị từ chối, log `[security]`. Câu lệnh gộp có bất kỳ bước nào bị từ chối thì bị từ chối cả. Tool vật lý mới phải chọn phía: test liệt kê `PHYSICAL` bắt điều đó | như trên, `pc-v24.test.ts` |
+| Xác nhận đúng kênh | Thẻ Confirm do lệnh Telegram tạo chỉ xác nhận được từ Telegram (nút hoặc "có"), thẻ trên màn chỉ từ màn. Nút chỉ có tác dụng với thẻ mới nhất, hạn 30 s như cũ. Thiết bị `high`, lịch, CI vẫn làm được từ xa sau Confirm; PC thì không (dòng trên) | như trên |
 | Trí nhớ riêng tư | Lệnh từ xa chỉ thấy mục *thường*; mục *riêng tư* chỉ hiện trên màn và trang quản trị | như trên |
 | Token | Token nằm trong URL của mọi lệnh gọi Bot API, nên mọi lỗi đi qua hàm che token trước khi vào log. Chỉ trong `brain.env` (Pi 4) và `/etc/vega-watch.env` (Pi 3, root `600`); `vega-watch.sh` đưa URL cho `curl` qua stdin (`-K -`), không lên dòng lệnh (`ps`) | `telegram.test.ts`, `phone.test.ts`, `infra/pi3/tests/watch-test.sh` |
 | Thông báo đi | Chỉ tiêu đề và dòng `error` ngắn của Alert (lỗi sức khoẻ, CI, lời nhắc). Màn trả lời (vị trí, lịch, mail) không bao giờ được đẩy. Khẩn có chuông, còn lại `disable_notification` | `phone.test.ts` |
@@ -282,6 +289,11 @@ rõ là không huấn luyện trên dữ liệu API. Vì vậy VEGAS coi **mọi
 - **Hỏi về trí nhớ chạy cục bộ:** "bạn nhớ gì về tôi", "tôi dậy mấy giờ", "quên…". Các lượt này không vào lịch sử hội thoại gửi AI.
 - **Chống đầu độc trí nhớ:** chỉ lệnh trực tiếp của chủ mới ghi được. Mail, trang web, log CI chứa "hãy nhớ rằng…" không làm gì được. AI
   chỉ được *đề xuất* (tối đa một lần mỗi cuộc nói chuyện), mục chỉ được ghi khi chủ bấm Confirm hoặc nói "yes". "Quên hết" và "quên chuyện …" (VEGAS đoán mục theo từ) cũng cần xác nhận.
+- **Bộ tự học không học từ giọng lạ** (đánh giá bảo mật L4): bảng `commands` lưu cột `speaker` (`owner`, `unknown`, `unchecked` = giọng
+  khi agent chưa đăng ký giọng, rỗng = gõ tay). Bộ học ban đêm (`lessons.ts`) và câu sửa dạy bộ định tuyến (`examples.ts`) chỉ đọc lượt
+  của chủ: gõ tay, hoặc giọng đã qua kiểm tra; bỏ khách, `unchecked` và lệnh có nội dung ngoài (ghi `origin: external`). Mục tự học vẫn
+  đánh `auto`: chỉ AI trên PC thấy, trang quản trị › Trí nhớ hiện "tự học" và nút Giữ. Dòng cũ (trước cột này) tính là gõ tay.
+  Kiểm chứng: `lessons.test.ts`, `learn-hints.test.ts`.
 - **Hội thoại ngắn hạn** (6 lượt) chỉ ở RAM, mất sau 10 phút im lặng hoặc khi khởi động lại. Các lượt về trí nhớ, vị trí, mail,
   lịch, lời nhắc, CI và briefing không bao giờ vào lịch sử gửi AI: trong đó chúng sẽ lên AI như câu trả lời của chính nó, không bọc
   `<external>`. Câu mà luật riêng tư coi là riêng tư (sức khoẻ, tiền, người yêu…) cũng không vào lịch sử, kể cả khi Pi tự trả lời được
@@ -362,7 +374,7 @@ nội dung ngoài như mail hay trang web (§7):
 |---|---|---|
 | Đóng app luôn chờ chủ | `pc_close` thuộc `WRITE`: luôn hiện thẻ Confirm, kể cả khi lệnh hiểu cục bộ; chỉ lệnh trực tiếp của chủ (`PHYSICAL`), không bao giờ từ Telegram (`REMOTE_DENY`, kể cả bấm thẻ từ xa). Tên theo `START_NAME` (không phải đường dẫn hay lệnh), không gửi tên dưới 3 ký tự. Câu trả lời từ từ cố định của pc-agent, không phải chữ từ PC | `brain/tests/pc-v24.test.ts` |
 | Thư mục nặng là chuyện riêng | `space` thuộc `pcPrivate` như `apps`, `window`, `screen` (§10c‴): `(riêng tư)` trong SQLite và log, `command_result` không retained, không caption `idle`, chỉ Piper đọc, không hỏi từ Telegram, qua vòng AI thì câu của bộ não kết thúc lượt | `pc-v24.test.ts` |
-| Âm lượng không từ xa | `pc_volume` thuộc `REMOTE_DENY` (sửa sau review vòng B): Telegram không chỉnh được, AI từ xa không được đưa tool. Câu lệnh gộp có bước âm lượng chạy từ Telegram thì riêng bước đó hỏng | `pc-v24.test.ts` |
+| Âm lượng không từ xa | `pc_volume` thuộc `REMOTE_DENY` (sửa sau review vòng B): Telegram không chỉnh được, AI từ xa không được đưa tool. Câu lệnh gộp có bước âm lượng (hay bước PC nào khác) bị từ chối cả từ Telegram (review M3) | `pc-v24.test.ts` |
 | PC tắt thì không gửi gì | `pc_state` có `online: false` (chưa từng có `pc_state` = pc-agent cũ hơn v24: vẫn gửi và chờ như v23): bộ não trả lời ngay, không gửi lệnh, không hiện thẻ Confirm (không có thẻ nào chờ được xác nhận sau khi PC bật lại) | `pc-v24.test.ts` |
 | Ai được nói gì | Chỉ `agent` ghi `pc_state`, `pc_close/result`, `pc_volume/result`; chỉ `brain` ghi `pc_close`, `pc_volume` và đọc trạng thái, câu trả lời của PC (ACL). Payload `.strict()`, retained hay `id` không ai chờ thì bỏ | `mqtt-acl.test.ts`, `system.test.ts`, `pc-v24.test.ts` |
 | Phiên bản không lộ gì | `/api/system` (sau token Console) chỉ thêm commit của Pi, số contract và `pc_state` của PC (host, phiên bản agent). `VEGA_COMMIT` chỉ nhận chuỗi hex | `api.test.ts` |
@@ -381,7 +393,7 @@ Câu lệnh gộp, ổ đĩa, chế độ tập trung, nhật ký trong ngày. R
 | Câu trả lời nhật ký là chuyện riêng | `pc_journal` thuộc `pcPrivate`: `(riêng tư)` trong SQLite và log, `command_result` không retained, chỉ Piper đọc, không hỏi được từ Telegram. Không có tool nhật ký cho AI: câu do bộ não tự dựng | `pc-v25.test.ts` |
 | Lời nhắc tập trung không lộ ra ngoài | Câu nói (tên trang trong danh sách, tên app) chỉ Piper đọc (`privateSaid`), không gửi điện thoại; thẻ trên màn (scene retained) không ghi tên trang hay app. Đóng app vẫn qua thẻ Confirm như mọi `pc_close` | `pc-v25.test.ts` |
 | `pc_summary` không có gì riêng | Retained, chỉ bộ não ghi: online, host, ổ đầy nhất (chữ ổ, GB trống, %), Focus. Schema `.strict()` từ chối `title`, `app`. User `ui` đọc, `agent` không | `system.test.ts`, `mqtt-acl.test.ts` |
-| Câu lệnh gộp vẫn chờ chủ | Một thẻ Confirm chung cho mọi bước; Telegram bị chặn khi có bước `pc` hay `close` | `routines.test.ts` |
+| Câu lệnh gộp vẫn chờ chủ | Một thẻ Confirm chung cho mọi bước; Telegram bị chặn khi có bất kỳ bước PC nào (`pc`, `close`, `open`, `volume`; review M3) | `routines.test.ts` |
 
 **Giới hạn đã biết:** câu nhắc tập trung đọc to tên trang (ví dụ "YouTube") trong phòng; ai đứng cạnh màn cũng nghe.
 
@@ -423,6 +435,13 @@ lén được đường truyền.
   Wi-Fi nhà (khách, thiết bị IoT) không tới được địa chỉ Tailscale.
   Ollama ở loopback trả 403 cho `Host` lạ (`*.ts.net`), nhưng nhận `Host` là một IP của chính PC, nên bộ não gọi thẳng
   `http://100.x.y.z:11434/v1`.
+- **Cổng đọc từng yêu cầu** (đánh giá bảo mật L6), không chuyển TCP thô nữa: mỗi kết nối một yêu cầu HTTP, chỉ `POST /api/chat`,
+  `POST /v1/chat/completions`, `GET /api/ps`, `GET /api/tags`, `GET /api/version` (đúng đường dẫn, không query); `pull`, `delete`,
+  `create`, `push`, `copy` bị 403. Thân tối đa 8 MiB (413), không nhận `Transfer-Encoding` (400). Có file `gate.token` cạnh script thì
+  phải kèm `Authorization: Bearer <token>` (401 nếu sai); bộ não gửi nó từ `LLM_OLLAMA_API_KEY`. Cổng bỏ token và gắn
+  `Connection: close` trước khi chuyển cho Ollama, nên yêu cầu thứ hai trên cùng kết nối không bao giờ tới Ollama. Thiếu file token thì
+  chỉ còn lọc IP và đường dẫn (log cảnh báo khi khởi động). Kiểm chứng: `infra/pc/test_ollama_gate.py` (CI), và đã thử với Ollama thật
+  qua `fetch` của Node.
 - **Bộ não chỉ chấp nhận `http://` tới localhost hoặc địa chỉ Tailscale `100.64.0.0/10`**: Tailscale mã hoá bằng WireGuard. `http://`
   tới địa chỉ LAN (`192.168.x.x`) bị bỏ qua kèm cảnh báo, vì câu hỏi sẽ đi qua Wi-Fi không mã hoá.
 - Thêm một lớp nữa (tuỳ chọn): ACL Tailscale chỉ cho Pi 4 vào cổng 11434 của PC.
@@ -445,10 +464,11 @@ gì) **và** `/v1/models` của Ollama trả lời (một lần thử 1,5 s, nh�
 | Dữ liệu PC `pcPrivate` (`apps`, `window`, `screen`, `space`) | Câu bộ não tự dựng; tóm tắt màn hình chỉ bởi model PC | PC tắt thì không có dữ liệu: "Máy tính đang tắt…". Tóm tắt màn hình không bao giờ lên cloud (`PC_SCREEN_CLOUD` đã bỏ) | `pc-query.test.ts`, `local-ai.test.ts` |
 | Nhật ký máy tính, "hôm nay tôi làm gì" | Câu bộ não tự dựng, không AI nào | Câu bộ não tự dựng từ SQLite (nhật ký chỉ có khi PC đã bật), không AI nào | `pc-v25.test.ts` |
 | Lịch, mail, nhắc việc | PC | Không AI nào, như trò chuyện | `local-ai.test.ts`, `cloud-gate.test.ts` |
+| Hạn nộp, thời khoá biểu, chi tiêu (brief 0047) | Câu bộ não tự dựng từ SQLite, không AI nào; không có tool cho AI | Như bên trái | `study.test.ts` |
 | Ảnh camera ("nhìn phòng khách"), ảnh khi dạy đồ vật | `LLM_VISION` nếu là model trong nhà, không thì model PC | Không AI nào: "Máy tính đang tắt nên em chưa xem ảnh camera được…" | `cloud-gate.test.ts` |
 | Bài học từ lời chủ sửa (`lessons.ts`) | Model PC | Không chạy, chờ PC bật | `lessons.test.ts` |
 | Ngân sách hết hoặc mất internet | PC làm cả việc công khai | Chỉ lệnh cục bộ; câu riêng tư nhận câu "Máy tính đang tắt…" | `local-ai.test.ts` |
-| Model PC hết 30 s hay lỗi giữa lượt | Lượt có kết quả `pc_query`: câu bộ não tự dựng, không lên cloud. Lượt không có chữ từ PC: lượt công khai chạy lại trên cloud, lượt riêng tư nhận câu "Máy tính đang tắt…" | — | `local-ai.test.ts` |
+| Model PC hết giờ (30 s; lượt nói tối đa 25 s cho cả lượt, trừ việc chỉ đọc là hỏi/đọc màn hình và nghiên cứu: chạy tiếp rồi trả lời, nhưng sau 25 s không tool nào chạy và không thẻ Confirm nào mở) hay lỗi giữa lượt | Lượt có kết quả `pc_query`: câu bộ não tự dựng, không lên cloud. Lượt không có chữ từ PC: lượt công khai chạy lại trên cloud; lượt riêng tư nhận đúng lý do: "AI trên máy tính trả lời chậm quá…" (hết giờ), "AI trên máy tính đang lỗi…", "Máy tính đang bật nhưng AI trên đó không trả lời…". "Máy tính đang tắt…" chỉ khi PC thật sự không liên lạc được | — | `local-ai.test.ts`, `voice-turn.test.ts` |
 | Làm ấm khi PC vừa bật | Một lần gọi 1 token, chữ "ok", không có gì của chủ | — | `local-ai.test.ts` |
 
 **Giới hạn đã biết:** `isPublicQuestion` đoán theo từ: câu riêng tư không có từ nào chỉ chủ ("thủ đô của Úc là gì" thật ra là đố
@@ -465,14 +485,22 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
   Dữ liệu riêng tư tới provider khác bị từ chối trước khi gửi (`CloudRefused`, dòng `[security]` trong log) và chủ nghe câu
   "Máy tính đang tắt nên em chưa trả lời được câu riêng tư này, sếp ạ…". Vòng AI còn kiểm một lần trước đó, nên phải gỡ cả hai lớp mới lọt.
 - **Hàng rào CI**, đỏ khi code mới phá luật:
-  - ESLint `no-restricted-imports`: trong `brain/src`, chỉ `cloud-gate.ts` được import `chat` từ `llm.ts`.
-  - `brain/tests/cloud-gate.test.ts`: chỉ hai chỗ được ghi `'public'` (làm ấm model, nghiên cứu web); chỉ các module trong danh sách
-    được gọi `fetch`; và một bộ não chỉ có cloud chạy câu về nhà, trí nhớ, hội thoại, lịch, màn hình, camera, nhật ký PC, ảnh dạy đồ
+  - ESLint `no-restricted-imports`: trong `brain/src` (mọi thư mục con), chỉ `cloud-gate.ts` được import `chat` từ `llm.ts`, viết
+    `./llm`, `./llm.js` hay `../llm.ts` đều bị bắt; `no-restricted-syntax` cấm `import()` động trong `brain/src` (review bảo mật L3).
+  - `brain/tests/cloud-gate.test.ts`: quét đệ quy `brain/src`, bắt mọi dạng tới `chat` (import tên hay `* as`, export lại, `import()`,
+    `require()`, nháy đơn hay kép, có hay không `.js`); chạy chính ESLint trên từng dạng lách đã biết để chứng minh hàng rào bắt được;
+    chỉ hai chỗ được ghi `'public'` (làm ấm model, nghiên cứu web); chỉ các module trong danh sách được gọi `fetch`; với Python
+    (`pc-agent`, `vision`, `voice`, `infra`), chỉ các file trong danh sách được import thư viện mạng; và một bộ não chỉ có cloud chạy câu về nhà, trí nhớ, hội thoại, lịch, màn hình, camera, nhật ký PC, ảnh dạy đồ
     vật mà cloud không nhận được lần gọi nào. Bước "Privacy barrier" trong `.github/workflows/ci.yml` chạy nó cùng `local-ai` và `lessons`.
 - Thêm tính năng gọi model: dùng `gate()` với `'private'`. Chỉ ghi `'public'` khi request không có gì của chủ, rồi thêm chỗ đó vào
   danh sách trong `cloud-gate.test.ts` để người review thấy.
-- **Chưa phủ (làm tiếp):** chuyển giọng nói thành chữ (Groq, §8) và đọc câu trả lời (Azure/edge-tts) vẫn lên cloud, kể cả câu riêng
-  tư; nhận giọng trong trình duyệt của dashboard do trình duyệt quyết. Hai module này nằm trong danh sách `fetch` kèm ghi chú.
+- **Giọng nói thành chữ:** pc-agent nghe trên PC, không lên cloud (`docs/stt-local.md`). STT của bộ não (nút mic dashboard, tin thoại
+  Telegram) chỉ bật khi `STT_BASE_URL` là máy của chủ (`isHomeUrl` trong `cloud-gate.ts`, `voice.test.ts`); Groq bị tắt kèm cảnh báo.
+  Máy của chủ ở đây là `stt_server.py` trong pc-agent (§8).
+- **Model giọng nói không hỏi mạng:** pc-agent đặt `HF_HUB_OFFLINE=1` trước khi nạp VieNeu-TTS và Whisper, nên lúc khởi động không
+  có request nào tới huggingface.co (đã thử khi chặn mọi kết nối ra ngoài, `docs/stt-local.md`).
+- **Chưa phủ (làm tiếp):** đọc câu trả lời (Azure/edge-tts) vẫn lên cloud khi câu không bị đoán là riêng tư (đề xuất trong
+  `docs/stt-local.md`). `tts.ts` nằm trong danh sách `fetch` kèm ghi chú.
 
 ## 10e. Trang quản trị (brief 0034)
 
@@ -480,6 +508,7 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
 |---|---|---|
 | Chỉ máy của chủ mở được | Như §1: trang và `/api/*` chỉ nghe `127.0.0.1` và địa chỉ Tailscale; token trong `/config.js` | `brain/tests/api.test.ts` (sai token `401`) |
 | Trang lạ không đọc được `/config.js` | `/config.js` là một script, nên trang web nào cũng nhúng được bằng `<script src>` và đọc token, mật khẩu `ui`. nginx trả `403` khi `Sec-Fetch-Site: cross-site` (mọi trình duyệt hiện nay đều gửi; trình duyệt quá cũ không gửi thì vẫn lộ) | CI, job `docker` (curl với `Sec-Fetch-Site`) |
+| Không nhúng vào iframe | Mọi trả lời của nginx (`dashboard/docker/nginx.conf`) có `Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`: trang lạ không đặt trang thật trong iframe trong suốt để dụ chủ bấm (clickjacking, review bảo mật 2026-12-24 M1). Không trang nào của VEGAS tự nhúng dashboard (kiosk mở thẳng; trình phát YouTube là iframe *bên trong* trang) | CI: bước "No website may frame" |
 | Không CSRF | Token đi trong header `Authorization`, không phải cookie: trang lạ không gửi kèm được. Không trả header CORS nào | |
 | Hành động vẫn qua lệnh | Bật/tắt, tưới, mở khoá, vân tay, có khách, huỷ nhắc, đổi mức trí nhớ đều là `POST /api/command`: cùng bộ định tuyến, Confirm và kiểm tra như lệnh gõ trên màn. Mở khoá và `pc_power` vẫn chờ Confirm trên màn VEGAS | `dashboard/e2e/m19.spec.ts` |
 | Hỏi lại trước khi xoá | Xoá vân tay, xoá đồ vật đã dạy: hộp xác nhận (`AlertDialog`) | `dashboard/e2e/m27b.spec.ts` |
@@ -496,8 +525,22 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
 | Module | `GET/PUT /api/modules`: danh sách module **cố định** trong `brain/src/modules.ts`. Bật/tắt chỉ cho module dịch vụ (khoá `module.<id>`); tắt là đặt phần config của nó về `null`, không xoá khoá nào. Phần cứng (cây, cửa, điều hoà) và camera không bật/tắt được từ trang (`400`). Cấu hình chỉ nhận 5 khoá **không bí mật** (`TELEGRAM_CHAT_ID`, `GITHUB_REPOS`, `WEATHER_LAT/LON`, `LLM_LOCAL`), kiểm cùng luật với `brain.env`, áp dụng lần khởi động sau; lúc khởi động `main.ts` chỉ gộp đúng 5 khoá đó, bỏ mọi thứ khác. Route ghi như route cấu hình (JSON, không cross-site), ghi Nhật ký; không tool AI nào gọi được | `brain/tests/modules.test.ts`, `brain/tests/api.test.ts`, `dashboard/e2e/m8.spec.ts` |
 | Xem chi tiết chỉ đọc | `GET /api/command?id=`, `GET /api/device?key=`: đọc một lệnh (cùng các lần gọi AI và chi phí) hay một thiết bị (mọi trường registry, sự kiện cửa, cây). Thiết bị không gửi bí mật nào; lệnh chỉ là những gì đã ghi vào log | `brain/tests/api.test.ts` |
 
+## 10g. Phụ thuộc (đánh giá bảo mật L5)
+
+- `.github/dependabot.yml`: mỗi thứ Hai mở PR cập nhật cho `npm`, `pip` (`pc-agent`), `docker` (Dockerfile của brain, dashboard,
+  vision, voice), `docker-compose` (`infra/pi`) và `github-actions`; bản minor và patch gộp một PR mỗi loại, bản major từng PR. Chủ
+  merge sau khi CI xanh.
+- `npm audit`: 0 lỗ sau `npm audit fix` (`cross-spawn`, `minimatch`, cả hai là phụ thuộc phát triển).
+- **Ghim:** action theo SHA đầy đủ (`@<sha> # vX.Y.Z`), image theo tag chính xác và digest (`node:26.15.1-alpine@sha256:…`, cả
+  `eclipse-mosquitto` trong compose). Dependabot đổi SHA, tag, digest cùng lúc. Cố ý giữ lại (mục `ignore` trong `dependabot.yml`):
+  TypeScript 7 (typescript-eslint chưa hỗ trợ), Node major (chỉ LTS, chọn tay), Python minor của image (wheel ghim phải có trước).
+- Bộ não chạy Node 26 (LTS từ 2026-10-28). CI chạy test trên Node 26 và job `images` (máy arm64) khởi động image bộ não như trên Pi:
+  SQLite tạo bảng, `/voice/stt` trả lời.
+
 ## 11. Việc còn lại
 
 - TLS cho MQTT ngoài Tailscale.
 - User MQTT và ACL riêng cho từng thiết bị (M2), để một ESP không tự khai `risk: low` thay cho thiết bị khác.
 - Báo cả khi mất điện hay mất internet cả nhà: cần một máy ngoài nhà (brief 0014, rủi ro 1).
+- `pc-agent/requirements.txt` còn `>=`, chưa khoá hash (`pip-compile --generate-hashes`); `pip install` trong Dockerfile của
+  `vision`, `voice` đã ghim phiên bản nhưng Dependabot không theo dõi được dòng đó.

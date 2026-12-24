@@ -14,8 +14,8 @@ Script `infra/pi/setup.sh` và `infra/pi/docker-compose.yml` được viết và
   `setup.sh` bật), nên router cho Pi IP khác cũng không sao. Giữ hostname của Pi là `vega`, hoặc đổi `MQTT_HOST` trên mạch thành
   `<hostname>.local`. Mạch nạp trước brief 0042 còn ghi IP cũ: nạp lại một lần (`firmware/README.md`). DHCP reservation vẫn
   nên đặt nếu router cho phép. Pi 3 vẫn cần IP cố định khi làm DNS (P3.2).
-- **Tailscale** trên Pi và PC (khuyến nghị): từ M1, dashboard (8080) và WebSocket MQTT (9001) chỉ nghe ở `localhost` và địa chỉ
-  Tailscale của Pi, không nghe ở LAN (`docs/security.md`). Cài Tailscale trước khi chạy `setup.sh` để script tự điền `TAILSCALE_IP`.
+- **Tailscale** trên Pi và PC (khuyến nghị): từ M1, dashboard (8080) và MQTT (1883) chỉ nghe ở `localhost` và địa chỉ
+  Tailscale của Pi, không nghe ở LAN; WebSocket MQTT (9001) chỉ `localhost`, trình duyệt đi qua `/mqtt` (`docs/security.md`). Cài Tailscale trước khi chạy `setup.sh` để script tự điền `TAILSCALE_IP`.
 
 ## Cài
 
@@ -26,7 +26,7 @@ sudo ./infra/pi/setup.sh             # cài Docker, zram, tạo mật khẩu, b�
 sudo reboot                          # kiosk lên sau khi khởi động lại
 ```
 
-Chạy lại `setup.sh` sau khi cập nhật code: nếu kiosk đang chạy (không có `--mini-screen`), script khởi động lại `vega-kiosk.service` để màn hình nạp bản dashboard mới.
+Chạy lại `setup.sh` sau khi cập nhật code (xem "Cập nhật" bên dưới: image tải từ CI): nếu kiosk đang chạy (không có `--mini-screen`), script khởi động lại `vega-kiosk.service` để màn hình nạp bản dashboard mới.
 
 `setup.sh` chạy lại được nhiều lần (idempotent): chỉ làm bước còn thiếu, giữ nguyên `.env` đã có.
 
@@ -42,12 +42,15 @@ Các bước và nơi chỉnh:
 | Mosquitto | `mosquitto/passwd` dựng lại từ `.env`; ACL ở `mosquitto/acl` |
 | Stack | `infra/pi/docker-compose.yml`: `mosquitto` (64 MB), `vega-brain` (160 MB, SQLite ở volume `brain-data`), `vega-ui` nginx (48 MB), `vega-voice` Piper (512 MB, giọng nói có sẵn trong image ~130 MB), `restart: unless-stopped` |
 | HTTPS | `tailscale serve --bg http://127.0.0.1:8080`: trang có `https://<tên-máy>.<tailnet>.ts.net`, để trình duyệt cho dùng mic (M5). Cần bật **MagicDNS** và **HTTPS Certificates** trong trang quản trị Tailscale trước; thiếu thì script báo và đi tiếp |
+| Journal | `/etc/systemd/journald.conf.d/vega.conf`: `Storage=persistent`, `SystemMaxUse=100M`. Log còn lại sau khi mất điện hay reboot (`journalctl -b -1`); tên file xếp sau `40-rpi-volatile-storage.conf` của Raspberry Pi OS nên thắng nó |
+| Dọn đĩa | mỗi lần deploy và Chủ nhật 04:30 (timer `vega-prune`): `docker image prune -f` (chỉ image không tên) và `docker builder prune -f --keep-storage 1GB` (cache build không quá 1 GB). Không bao giờ đụng volume hay image `:prev` |
+| Tự chữa | `health.sh` (mỗi phút) thấy `vega-brain` unhealthy 3 phút liền thì nhờ `ops.sh` restart nó, cách nhau ít nhất 60 s; một dòng `vega-ops: restarting vega-brain (vega-health-…)` trong `journalctl -u vega-health` |
 | Kiosk | `cage` + Chromium, unit `vega-kiosk.service`, mở `http://localhost:8080/?quality=css&player=1` (`player`: nhạc tự phát ở màn này, brief 0031) |
 
 Biến môi trường tùy chọn của script: `KIOSK_URL`, `KIOSK_USER` (mặc định `vega-kiosk`, một user hệ thống riêng
 không có sudo, không thuộc nhóm docker, script tự tạo). Đừng đặt nó là tài khoản quản trị: trên Raspberry Pi OS user đầu tiên có
 sudo không cần mật khẩu, nên trình duyệt kiosk (tải YouTube, bản đồ) chạy bằng user đó chỉ cách quyền root một bước.
-`--no-kiosk` bỏ qua phần kiosk. `--mini-screen` thay màn HDMI bằng màn SPI 2.8" và nút xoay của hộp homeserver
+`--no-kiosk` bỏ qua phần kiosk. `--build` build image trên Pi thay vì tải từ CI. `--mini-screen` thay màn HDMI bằng màn SPI 2.8" và nút xoay của hộp homeserver
 (trang `/mini`, nối dây và sửa lỗi: `docs/mini-screen.md`).
 
 ## MQTT: người dùng và quyền
@@ -79,7 +82,7 @@ curl -s http://localhost:8080/config.js                                        #
 Từ PC (cùng LAN), bắn một cảnh vào broker của Pi: màn Pi và mọi tab dashboard trên PC cùng đổi.
 
 ```bash
-MQTT_URL=mqtt://<ip-pi>:1883 MQTT_USER=brain MQTT_PASS=<mật khẩu brain> npm run scene -- briefing
+MQTT_URL=mqtt://<ip-tailscale-pi>:1883 MQTT_USER=brain MQTT_PASS=<mật khẩu brain> npm run scene -- briefing
 ```
 
 Mở dashboard trên PC bằng `http://<ip-tailscale-của-pi>:8080/` (mức `full`) để xem cùng một cảnh với Pi. Gõ
@@ -107,6 +110,51 @@ không đọc được.
   trang quản trị ghi "chỉ trên Pi".
 - Thử giải mã một lần ngay sau khi cài, trên PC: `age -d -i vega-backup-key.txt vega-….tar.gz.age | tar -tzf -`.
 
+## Cập nhật: image từ CI, không build trên Pi
+
+```bash
+cd ~/vega && git pull && sudo ./infra/pi/setup.sh    # khoảng 2–5 phút: tải image của đúng commit này
+```
+
+CI (`.github/workflows/ci.yml`, job `images`) build 4 image `vega-brain`, `vega-ui`, `vega-voice`, `vega-vision` cho arm64
+trên máy arm64 của GitHub và đẩy lên `ghcr.io/banhkhuc04/vega-<tên>:<commit đầy đủ>` sau mỗi lần push vào `main` (PR chỉ
+build, không đẩy). `setup.sh` tải image của commit đang checkout, gắn tag `vega-<tên>:local` rồi `up -d --no-build`. Pi không
+còn build 10–20 phút và ghi hàng GB lên thẻ mỗi lần deploy.
+
+- **CI chưa xong:** commit đã nằm trong `origin/main` mà image chưa có thì script chờ, thử lại mỗi 30 s, tối đa 15 phút
+  (`VEGA_PULL_WAIT=<giây>` để đổi), rồi build tại chỗ. Một job CI thường xong trong 5–10 phút.
+- **Build tại chỗ (như trước)** khi: `--build`, không có mạng hay GHCR từ chối, commit không thuộc `main` (một nhánh, CI
+  không đẩy), hoặc checkout có sửa đổi chưa commit ngoài `infra/` và `docs/` (image của CI không có chúng). Chỉ image không tải
+  được mới build, mấy cái kia vẫn tải.
+
+```bash
+sudo ./infra/pi/setup.sh --build     # bỏ qua GHCR, build cả 4 image trên Pi (mất mạng, hay đang thử code sửa trên Pi)
+```
+
+- Image công khai (repo công khai): chỉ chứa những gì đã commit. `.dockerignore` bỏ `infra/` và mọi `.env`, `brain.env`,
+  `google-token.json`, `*.db`, `secrets.h`; bí mật đến từ `infra/pi/.env` và `brain.env` lúc chạy. Model (giọng Piper,
+  YOLOX, DINOv2) được tải lúc build trên CI và giữ trong cache lớp (`type=gha`), không tải lại mỗi lần.
+- Fork của repo: `sudo VEGA_REGISTRY=ghcr.io/<owner> ./infra/pi/setup.sh`.
+- Lần đầu trên GitHub (chủ repo làm một lần): sau lần push vào `main` đầu tiên, vào **Profile › Packages**, mở từng gói
+  `vega-brain`, `vega-ui`, `vega-voice`, `vega-vision` › **Package settings** › **Change visibility** › **Public** (Pi tải
+  không cần đăng nhập). Gói chưa public thì Pi nhận "denied" và tự build tại chỗ.
+
+## Lùi về bản trước (rollback)
+
+Mỗi lần `setup.sh` deploy bản mới (tải hay build), nó gắn tag các image đang chạy thành `:prev` (`vega-brain:local` → `vega-brain:prev`, chỉ image
+VEGAS tự build) và ghi commit của chúng vào `VEGA_COMMIT_PREV` trong `.env`. Chạy lại `setup.sh` trên cùng commit thì giữ nguyên
+`:prev` cũ. Bản mới lỗi thì:
+
+```bash
+cd ~/vega && sudo ./infra/pi/setup.sh --rollback     # khoảng 1 phút: gắn :prev về :local, up -d không build, không cần mạng
+```
+
+- Trang quản trị › Hệ thống hiện commit cũ. Kiosk đang chạy thì được khởi động lại để nạp dashboard cũ.
+- Chỉ các container lùi lại. Checkout, `setup.sh`, `health.sh`, `ops.sh` và màn mini vẫn là bản mới. Muốn giữ hẳn bản cũ:
+  `git checkout <VEGA_COMMIT_PREV>` rồi chạy lại `setup.sh`. Muốn quay về bản mới: `git checkout main && git pull && sudo ./infra/pi/setup.sh`.
+- Lần deploy đầu tiên sau khi có tính năng này chưa có `:prev` (chưa có gì để lùi). Image `:prev` chiếm thêm đĩa: chỉ các lớp khác bản
+  mới, thường vài trăm MB.
+
 ## Dựng lại từ đầu (M8)
 
 Thẻ nhớ hỏng, mua Pi mới, hay chỉ muốn chắc backup dùng được. Mục tiêu: dưới 1 giờ. Ghi lại thời gian thật của bạn vào bảng.
@@ -116,7 +164,7 @@ Thẻ nhớ hỏng, mua Pi mới, hay chỉ muốn chắc backup dùng được.
 | 1 | Ghi Pi OS Lite 64-bit bằng Raspberry Pi Imager (cùng tên máy và user như cũ, bật SSH bằng khoá, đặt Wi-Fi nếu cần) | ~10 phút |
 | 2 | Cài Tailscale và đăng nhập (`sudo tailscale up --hostname=vega`), xem "Tên trong tailnet" bên dưới | ~3 phút |
 | 3 | `git clone` repo, chép file backup mới nhất (từ Google Drive hoặc ổ khác) và `vega-backup-key.txt` sang Pi | ~5 phút |
-| 4 | `sudo ./infra/pi/setup.sh --restore vega-….tar.gz.age` (thêm `--kiosk` nếu Pi có màn hình; hỏi đường dẫn file khoá, hoặc đặt sẵn `AGE_KEY=…`) | ~25 phút (build) |
+| 4 | `sudo ./infra/pi/setup.sh --restore vega-….tar.gz.age` (thêm `--kiosk` nếu Pi có màn hình; hỏi đường dẫn file khoá, hoặc đặt sẵn `AGE_KEY=…`) | ~10 phút (tải image từ CI; ~25 phút nếu phải build) |
 | 5 | Kiểm tra: `/status`, trang quản trị › Nhắc còn lời nhắc cũ, hỏi "lịch hôm nay" (Google không cần đăng nhập lại), trang quản trị › Hôm nay › Backup ghi "có cả bản ngoài Pi" sau lần backup kế tiếp | ~5 phút |
 
 `--restore` đặt lại `.env`, `brain.env`, `mosquitto/passwd` và cấu hình rclone (bản cũ giữ lại thành `*.before-restore`), nạp
@@ -180,6 +228,13 @@ khoẻ cho thấy `vega-brain` không chạy, unhealthy hoặc khởi động l�
 được). Nếu `brain.db` hỏng, bộ não chuyển nó sang `brain.db.corrupt-<giờ>`, chạy với db trống và báo "brain.db was corrupt";
 sao lưu hằng đêm dừng lại (báo "backup failed") để giữ các bản tốt. Khôi phục bằng `setup.sh --restore`: file hỏng thành
 `brain.db.before-restore-<giờ>-corrupt-…`, cảnh báo tắt và sao lưu chạy lại. Cập nhật Pi 3: `cd ~/vega && git pull && sudo ./infra/pi3/setup.sh`.
+
+**Thẻ SD chậm và mất điện:** bộ não đọc và ghi trên một bản của `brain.db` trong RAM; một luồng riêng ghi lại từng thay đổi xuống file,
+đúng thứ tự, mỗi lần đều `fsync`. Thẻ kẹt thì VEGAS vẫn trả lời ngay, và file không hỏng thêm kiểu nào so với trước. Mất điện thì mất
+những thay đổi thẻ chưa kịp nhận, **kể cả lời nhắc hay sự kiện cửa vừa báo xong**: thường là vài mili giây, lúc thẻ kẹt là cả đoạn kẹt.
+Log báo `[store] the disk is behind: N writes waiting` hoặc `not saved to disk`. Quá 5 phút file vẫn không nhận (thẻ hỏng, đầy, hệ thống file
+thành chỉ đọc) thì có cảnh báo **brain.db is not being saved** kèm lý do: **đừng khởi động lại** trước khi xem thẻ, vì phần chưa ghi chỉ còn trong RAM. Tắt bộ não thì nó chờ ghi nốt (Docker chỉ cho 10 giây nếu
+compose không đặt `stop_grace_period`).
 
 Giới hạn: **mất điện hay mất internet cả nhà** thì Pi 3 cũng tắt hoặc không gửi được (như ntfy trước đây: điện thoại ở ngoài cũng chỉ tới
 được nó qua internet nhà).
@@ -291,7 +346,10 @@ lệnh bị gửi hai lần. Muốn tắt mic thì gạt công tắc trên mic. 
 ## Mất điện, rút điện cắm lại
 
 Docker tự bật lại các container (`restart: unless-stopped`) và `vega-kiosk.service` tự mở trình duyệt. Kiosk chờ nginx
-sẵn sàng rồi mới mở trang.
+sẵn sàng rồi mới mở trang. Log của lần chạy trước khi mất điện: `journalctl -b -1` (journal lưu qua reboot, bảng "Các bước").
+
+Cảnh báo sức khoẻ còn mở (ví dụ "Pi 3 watchdog silent") gửi lại Telegram **có chuông** mỗi ngày lúc 09:00 cho tới khi hết lỗi, và màn
+mini giữ một chip đỏ ở thanh trên ("Pi 3 im lặng", hay "2 lỗi hệ thống") suốt thời gian đó.
 
 ## Hiệu năng trên Pi 3 (cần kiểm tra thật)
 

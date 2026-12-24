@@ -1,5 +1,6 @@
 /** Brain settings, read once from the environment (`.env` in dev, `infra/pi/brain.env` + compose on the Pi). */
 import { dirname, join } from 'node:path';
+import { isHomeUrl } from './cloud-gate';
 import type { TelegramConfig } from './telegram';
 
 export interface Provider {
@@ -275,9 +276,11 @@ function stt(env: Env, warnings: string[]): SttConfig | null {
   const baseUrl = (env.STT_BASE_URL?.trim() || PRESETS[provider] || '').replace(/\/+$/, '');
   const model = env.STT_MODEL?.trim() || (provider === 'groq' ? 'whisper-large-v3-turbo' : '');
   const usdPerHour = Number(env.STT_USD_PER_HOUR);
-  const off = (why: string) => (warnings.push(`STT_API_KEY set but ${why}: voice input uses the browser`), null);
+  const off = (why: string) => (warnings.push(`STT_API_KEY set but ${why}: voice input is off`), null);
   if (!baseUrl) return off(`STT_PROVIDER=${provider} is unknown and STT_BASE_URL is empty`);
-  if (!SAFE_URL.test(baseUrl)) return off('STT_BASE_URL must be https (or http on localhost)');
+  // every sentence spoken to VEGAS is the owner's data: never to a cloud AI, even Groq (docs/security.md §10f). http is
+  // fine there: Tailscale encrypts the way to the PC, as for the Ollama gate
+  if (!isHomeUrl(baseUrl)) return off(`STT_BASE_URL ${baseUrl} is not on the owner's machines (localhost, Tailscale 100.x): the voice stays off the cloud`);
   if (!model) return off('STT_MODEL is empty');
   // without a price the daily budget could not count speech
   if (!env.STT_USD_PER_HOUR || !(usdPerHour >= 0)) return off('STT_USD_PER_HOUR (USD per hour of audio) is missing');

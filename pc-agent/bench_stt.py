@@ -1,8 +1,9 @@
-"""Word error rate and latency of speech to text, offline (models/stt-vi) and through the brain (Groq), brief 0023.
+"""Word error rate and latency of speech to text: Whisper (models/whisper), Zipformer (models/stt-vi), the brain (Groq).
 
     .venv\\Scripts\\python bench_stt.py DIR    # DIR/transcripts.tsv: "file.wav<TAB>what was said", one line per clip
 
-Clips are only read. The brain part needs VEGA_STT_URL (pc-agent/.env) to answer; it spends STT minutes like a command.
+Clips are only read. The brain part sends them to a cloud AI: use clips without anything private. It needs VEGA_STT_URL
+(pc-agent/.env) and spends STT minutes like a command. docs/stt-local.md has the 2026-12-24 results.
 """
 
 import argparse
@@ -37,14 +38,15 @@ def main():
     folder = ap.parse_args().dir
     load_env_file(os.path.join(ear.HERE, ".env"), os.environ)
     cfg = Config.from_env()
-    local = ear.local_stt()
-    if not local:
-        sys.exit(f"no offline model in {ear.STT_DIR} (README)")
+    engines = [(n, f) for n, f in (("whisper", ear.whisper_stt()), ("zipformer", ear.local_stt())) if f]
+    if not engines:
+        sys.exit(f"no model in {ear.WHISPER_DIR} nor {ear.STT_DIR} (README)")
+    engines.append(("cloud", lambda a: post_stt(cfg.stt_url, to_wav([a]))))
     rows = [line.rstrip("\n").split("\t", 1) for line in open(os.path.join(folder, "transcripts.tsv"), encoding="utf-8") if "\t" in line]
-    tot = {"local": [0.0, 0.0, 0], "cloud": [0.0, 0.0, 0]}  # sum of WER, sum of seconds, clips
+    tot = {kind: [0.0, 0.0, 0] for kind, _ in engines}  # sum of WER, sum of seconds, clips
     for name, ref in rows:
         audio = read_wav(os.path.join(folder, name))
-        for kind, fn in (("local", lambda a: local(a)[0]), ("cloud", lambda a: post_stt(cfg.stt_url, to_wav([a])))):
+        for kind, fn in engines:
             t = time.perf_counter()
             try:
                 hyp = fn(audio)

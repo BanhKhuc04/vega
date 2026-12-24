@@ -10,7 +10,7 @@
 ## 1. Vấn đề
 
 Màn Vision hiện là cảnh **vẽ sẵn**: một mặt bàn giả, khung và nhãn cố định (`dashboard/src/vision.js`). Pi 4 giờ đã chạy VEGA
-(stack lên ngày 2026-11-21, `https://vega.taila01e39.ts.net`) và có camera USB thật: Jieli `1224:2a25` ở `/dev/video0`, MJPEG tới
+(stack lên ngày 2026-11-21, `https://vega.<tailnet>.ts.net`) và có camera USB thật: Jieli `1224:2a25` ở `/dev/video0`, MJPEG tới
 1920×1080 30 fps, chụp thử 1280×720 được (khoảng 110 KB một khung).
 
 Còn thiếu cả đường đi: chụp khi được gọi → model thị giác → khung và nhãn → màn Vision vẽ ảnh thật; rút camera thì VEGA nói rõ.

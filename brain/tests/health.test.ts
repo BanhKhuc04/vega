@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { parseScene } from '@vega/contract';
 import { HealthWatch, ago } from '../src/health';
+import type { HealthDeps } from '../src/health';
 
 const MIN = 60_000;
 const T0 = Date.parse('2026-11-21T10:00:00Z');
 
-function watch(opts: { disk?: number | null; backupMaxH?: number; phoneError?: () => string | null; dbCorrupt?: () => string | null; dbDamaged?: () => string | null } = {}) {
-  let now = T0;
+function watch(opts: { disk?: number | null; backupMaxH?: number; phoneError?: () => string | null; dbCorrupt?: () => string | null; dbDamaged?: () => string | null; dbUnsaved?: HealthDeps['dbUnsaved']; t0?: number; publish?: (p: { key: string; title: string }[]) => void } = {}) {
+  let now = opts.t0 ?? T0;
   const alerts: { title: string; label: string }[] = [];
   const logs: string[] = [];
   const disk = { pct: opts.disk === undefined ? 50 : opts.disk };
@@ -22,6 +23,8 @@ function watch(opts: { disk?: number | null; backupMaxH?: number; phoneError?: (
     ...(opts.phoneError && { phoneError: opts.phoneError }),
     ...(opts.dbCorrupt && { dbCorrupt: opts.dbCorrupt }),
     ...(opts.dbDamaged && { dbDamaged: opts.dbDamaged }),
+    ...(opts.dbUnsaved && { dbUnsaved: opts.dbUnsaved }),
+    ...(opts.publish && { publish: opts.publish }),
     now: () => now,
   });
   const at = (iso: number) => new Date(iso).toISOString();
@@ -52,6 +55,23 @@ describe('HealthWatch', () => {
     expect(h.alerts.map((a) => a.title)).toEqual(['brain.db is corrupt']);
     expect(h.w.problems()[0]!.detail).toContain('database disk image is malformed');
     expect(h.w.problems()[0]!.detail).toContain('run setup.sh --restore');
+  });
+
+  it('brain.db takes no write for more than 5 minutes: one Alert with the reason; a shorter stall says nothing', () => {
+    let unsaved: ReturnType<NonNullable<HealthDeps['dbUnsaved']>> = { ms: 5 * MIN, writes: 9, error: null };
+    const h = watch({ dbUnsaved: () => unsaved });
+    h.w.onHealth(h.services());
+    h.w.onBackup(h.backup());
+    h.w.check();
+    expect(h.alerts).toEqual([]);
+    unsaved = { ms: 7 * MIN, writes: 12, error: 'attempt to write a readonly database' };
+    h.w.check();
+    h.w.check();
+    expect(h.alerts.map((a) => a.title)).toEqual(['brain.db is not being saved']);
+    expect(h.w.problems()[0]!.detail).toMatch(/for 7 min \(attempt to write a readonly database\): 12 are only in memory and a restart loses them/);
+    unsaved = null;
+    h.w.check();
+    expect(h.logs.at(-1)).toBe('[health] cleared: brain.db is not being saved');
   });
 
   it('a flapping healthcheck (finding 51): one urgent Alert, again only after 15 minutes clear; a new problem at once', () => {
@@ -287,5 +307,67 @@ describe('HealthWatch: the Pi 3 watchdog and phone alerts (M10)', () => {
     expect(h.w.summary()).toContain('Telegram alerts failing');
     err = null;
     expect(h.w.problems()).toEqual([]);
+  });
+});
+
+describe('HealthWatch: an open problem rings again every day at 09:00 (stability review P0 #3)', () => {
+  const beat = (ms: number) => JSON.stringify({ v: 1, ts: new Date(ms).toISOString() });
+  // local time: the reminder goes by the Pi's clock (TZ in docker-compose.yml)
+  const local = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).getTime();
+  const until = (h: ReturnType<typeof watch>, end: number, beating = false) => {
+    while (h.now() < end) {
+      h.tick(10 * MIN);
+      if (beating) h.w.onWatch(beat(h.now()));
+      h.w.onHealth(h.services());
+      h.w.onBackup(h.backup());
+      h.w.check();
+    }
+  };
+
+  it('a silent watchdog: one Alert, then one a day at 09:00 until it beats again; the open list is published', () => {
+    const lists: { key: string; title: string }[][] = [];
+    const h = watch({ t0: local(23, 20), publish: (p) => lists.push(p) });
+    h.w.onHealth(h.services());
+    h.w.onBackup(h.backup());
+    h.w.onWatch(beat(h.now()));
+    h.w.check();
+    expect(lists).toEqual([[]]); // the first check clears a stale retained list
+    until(h, local(24, 8, 50));
+    expect(h.alerts.map((a) => a.title)).toEqual(['Pi 3 watchdog silent']);
+    expect(lists).toEqual([[], [{ key: 'watch', title: 'Pi 3 watchdog silent' }]]); // sent when it changes, not every minute
+    until(h, local(24, 9, 0));
+    expect(h.alerts).toHaveLength(2);
+    expect(h.logs.at(-1)).toContain('still open after 13 h: Pi 3 watchdog silent');
+    until(h, local(25, 8, 50));
+    expect(h.alerts).toHaveLength(2);
+    until(h, local(25, 9, 0));
+    expect(h.alerts).toHaveLength(3);
+    h.w.onWatch(beat(h.now()));
+    h.w.check();
+    expect(lists.at(-1)).toEqual([]);
+    until(h, local(26, 10, 0), true);
+    expect(h.alerts).toHaveLength(3);
+  });
+
+  it('a problem open less than 3 hours at 09:00 waits for the next day: its first Alert just rang', () => {
+    const h = watch({ t0: local(24, 8, 20) });
+    h.w.onHealth(h.services());
+    h.w.onBackup(h.backup());
+    h.w.onWatch(beat(h.now()));
+    h.w.check();
+    until(h, local(24, 23, 0));
+    expect(h.alerts).toHaveLength(1);
+    until(h, local(25, 9, 0));
+    expect(h.alerts).toHaveLength(2);
+  });
+
+  it('republish sends the same list again at the next check (a broker that lost it)', () => {
+    const lists: unknown[] = [];
+    const h = watch({ publish: (p) => lists.push(p) });
+    h.w.check();
+    h.w.check();
+    h.w.republish();
+    h.w.check();
+    expect(lists).toEqual([[], []]);
   });
 });

@@ -4,23 +4,25 @@ on:
     branches: [main]
   pull_request:
 
-# every job only checks out and builds; artifacts and caches use the runtime token, not GITHUB_TOKEN
+# every job only checks out and builds; artifacts and caches use the runtime token, not GITHUB_TOKEN. One exception: the
+# images job pushes the Pi's images to GHCR on main (packages: write, its own permissions block)
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # every push to main must finish and publish its images: the Pi deploy pulls the image of the commit it checked out
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
       - run: npm run lint
@@ -29,7 +31,7 @@ jobs:
       # also inside npm test; its own step so a red run names the rule (security.md §10f)
       - name: Privacy barrier (cloud-gate, the owner's data never reaches a cloud AI)
         run: npx vitest run brain/tests/cloud-gate.test.ts brain/tests/local-ai.test.ts brain/tests/lessons.test.ts
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: vega-mini, the mini screen's program (drawing with Pillow, no Pi)
@@ -68,10 +70,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
@@ -79,7 +81,7 @@ jobs:
         env:
           CI: "true"
           MQTT_E2E: "1"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: e2e-report
@@ -90,8 +92,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build vega-ui image
         run: docker build -f dashboard/Dockerfile -t vega-ui:ci .
       - name: Image serves the dashboard
@@ -100,6 +102,15 @@ jobs:
           for i in $(seq 1 20); do curl -fs http://localhost:8080/ >/dev/null && break || sleep 1; done
           curl -fs http://localhost:8080/ | grep -q "VEGAS Core"
           curl -fs http://localhost:8080/config.js | grep -q 'source: "mock"'
+      - name: No website may frame the dashboard or the admin page (security review M1)
+        run: |
+          asset="$(curl -fs http://localhost:8080/ | grep -o '/assets/[^"]*\.js' | head -1)"
+          for path in / /admin /config.js "$asset" /api/health /nothing-here; do
+            h="$(curl -s -o /dev/null -D - "http://localhost:8080$path" | tr -d '\r')"
+            grep -qix "content-security-policy: frame-ancestors 'none'" <<<"$h" || { echo "no frame-ancestors on $path"; exit 1; }
+            grep -qix 'x-frame-options: DENY' <<<"$h" || { echo "no X-Frame-Options on $path"; exit 1; }
+            grep -qix 'x-content-type-options: nosniff' <<<"$h" || { echo "no nosniff on $path"; exit 1; }
+          done
       - name: Admin page (brief 0034), the old Console address redirects, another site cannot load /config.js
         run: |
           curl -fs http://localhost:8080/admin | grep -q "VEGAS · Quản trị"
@@ -121,8 +132,8 @@ jobs:
       - name: DNS rebinding, a foreign Host name is refused; the Pi's own names still work
         run: |
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example.com' http://localhost:8080/config.js)" = 421
-          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 100.87.86.18.nip.io:8080' http://localhost:8080/)" = 421
-          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 100.87.86.18:8080' http://localhost:8080/config.js)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 100.64.0.10.nip.io:8080' http://localhost:8080/)" = 421
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 100.64.0.10:8080' http://localhost:8080/config.js)" = 200
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: vega.tail1234.ts.net' http://localhost:8080/config.js)" = 200
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: vega' http://localhost:8080/)" = 200
       - name: Image routes /voice/* without vega-voice or the brain (502, nginx still starts)
@@ -131,9 +142,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/voice/stt)" = 502
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/vision/frame/abcdefgh12)" = 502
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/vision/live)" = 502
-      - uses: docker/setup-qemu-action@v3 # vega-voice runs pip on arm64: wheels only, nothing compiled
-      - name: Build vega-voice image (amd64 + arm64 for the Pi)
-        run: docker buildx build --platform linux/amd64,linux/arm64 -f voice/Dockerfile -t vega-voice:ci .
+      # the arm64 builds for the Pi: the images job below, natively on an arm64 runner
       - name: vega-voice speaks Vietnamese
         run: |
           docker buildx build --load -f voice/Dockerfile -t vega-voice:ci .
@@ -144,8 +153,6 @@ jobs:
           file hi.wav | grep -q 'WAVE audio'
           test "$(stat -c %s hi.wav)" -gt 10000
           docker run --rm vega-voice:ci python -c "import edge_tts"
-      - name: Build vega-vision image (amd64 + arm64 for the Pi)
-        run: docker buildx build --platform linux/amd64,linux/arm64 -f vision/Dockerfile -t vega-vision:ci .
       - name: vega-vision streams the sample photo and runs YOLO on it (CAMERA=sim)
         run: |
           docker buildx build --load -f vision/Dockerfile -t vega-vision:ci .
@@ -158,10 +165,14 @@ jobs:
           test "$(grep -c 'Content-Type: image/jpeg' live.bin)" -gt 5
           grep -q '"status": "live"' objects.txt
           curl -fs -o snap.jpg http://localhost:8092/snapshot && file snap.jpg | grep -q JPEG
-      - name: Pi compose file is valid
-        run: MQTT_BRAIN_PASS=x MQTT_UI_PASS=x docker compose -f infra/pi/docker-compose.yml config -q
-      - name: Build vega-brain image (amd64 + arm64 for the Pi)
-        run: docker buildx build --platform linux/amd64,linux/arm64 -f brain/Dockerfile -t vega-brain:ci .
+      - name: Pi compose file is valid; MQTT is never on every address (security review L1, L2)
+        run: |
+          MQTT_BRAIN_PASS=x MQTT_UI_PASS=x docker compose -f infra/pi/docker-compose.yml config -q
+          ports="$(MQTT_BRAIN_PASS=x MQTT_UI_PASS=x TAILSCALE_IP=100.64.0.10 docker compose -f infra/pi/docker-compose.yml config --format json | jq -c '.services.mosquitto.ports[] | {host_ip, target}')"
+          echo "$ports"
+          # 1883 on loopback and Tailscale, plus the LAN switch's loopback default; 9001 on loopback only (the page uses /mqtt)
+          test "$(jq -r 'select(.target == 1883) | .host_ip' <<<"$ports" | sort | tr '\n' ' ')" = "100.64.0.10 127.0.0.1 127.0.0.3 "
+          test "$(jq -r 'select(.target == 9001) | .host_ip' <<<"$ports" | tr '\n' ' ')" = "127.0.0.1 "
       - name: Brain image starts and reaches a broker
         run: |
           docker buildx build --load -f brain/Dockerfile -t vega-brain:ci .
@@ -172,6 +183,82 @@ jobs:
           docker logs brain
           docker logs brain 2>&1 | grep -q 'connected to mqtt://mq:1883'
 
+  # Stability review P1 #10: the Pi pulls its images instead of building them on its SD card (10-20 min a deploy). Built
+  # natively for arm64 on every run; pushed to ghcr.io/<owner>/vega-<svc>:<commit sha> only on a push to main. The repo is
+  # public, so are these images: they hold only what is committed (.dockerignore drops infra/ and every .env), secrets
+  # come from env files on the Pi at run time. The layer cache (type=gha) keeps the Piper voices and models from being
+  # downloaded again on every run (HTTP 429, stability review).
+  images:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { svc: brain, file: brain/Dockerfile }
+          - { svc: ui, file: dashboard/Dockerfile }
+          - { svc: voice, file: voice/Dockerfile }
+          - { svc: vision, file: vision/Dockerfile }
+    env:
+      PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Image name (GHCR wants it lower case)
+        id: name
+        run: echo "ref=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vega-${{ matrix.svc }}" >>"$GITHUB_OUTPUT"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: env.PUSH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # this job runs on arm64: start the brain image as the Pi would (no broker), so a Node bump is proven on the Pi's CPU,
+      # its built-in SQLite included: migrations make the tables, /voice/stt answers (the compose healthcheck)
+      - name: The brain image starts on arm64 and opens its database
+        if: matrix.svc == 'brain'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: linux/arm64
+          load: true
+          tags: vega-brain:smoke
+          cache-from: type=gha,scope=${{ matrix.svc }}
+      - name: Run the brain image on arm64
+        if: matrix.svc == 'brain'
+        run: |
+          docker run -d --name brain -e MQTT_URL=mqtt://127.0.0.1:1 -e VOICE_PORT=8091 -e VOICE_HOST=127.0.0.1 vega-brain:smoke
+          for i in $(seq 1 20); do
+            docker exec brain node -e "fetch('http://127.0.0.1:8091/voice/stt').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && break
+            sleep 1
+          done
+          docker exec brain node --disable-warning=ExperimentalWarning -e "
+            const { DatabaseSync } = require('node:sqlite');
+            const n = new DatabaseSync('/data/brain.db').prepare(\"SELECT count(*) AS n FROM sqlite_master WHERE type = 'table'\").get().n;
+            console.log(process.version, process.arch, n, 'tables');
+            process.exit(process.arch === 'arm64' && n >= 20 ? 0 : 1);"
+          docker exec brain node -e "fetch('http://127.0.0.1:8091/voice/stt').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+          test "$(docker inspect -f '{{.State.Running}}' brain)" = true
+          docker logs brain 2>&1 | tail -n 20
+      - name: Build vega-${{ matrix.svc }} for the Pi (linux/arm64), pushed on main
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: linux/arm64
+          push: ${{ env.PUSH == 'true' }}
+          tags: ${{ steps.name.outputs.ref }}:${{ github.sha }}
+          # links the package to this repository (its page, and the repository's access settings)
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.svc }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.svc }}
+
   firmware:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -179,11 +266,11 @@ jobs:
       run:
         working-directory: firmware
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.platformio
           key: pio-${{ hashFiles('firmware/platformio.ini') }}
@@ -209,7 +296,7 @@ jobs:
   shell:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash -n infra/pi/setup.sh dashboard/docker/40-vega-config.sh
       - run: shellcheck -x infra/pi/setup.sh infra/pi/backup.sh infra/pi/health.sh infra/pi/ops.sh infra/pi/tests/ops-test.sh infra/pi/tests/kiosk-test.sh infra/pi/tests/restore-test.sh infra/pi/tests/passwd-test.sh infra/pi/tests/backup-corrupt-test.sh infra/pi/tests/setup-net-test.sh dashboard/docker/40-vega-config.sh infra/pi3/setup.sh infra/pi3/vega-watch.sh infra/pi3/tests/watch-test.sh infra/pi3/tests/setup-secrets-test.sh infra/pi3/vega-ble.sh infra/pi3/tests/ble-test.sh infra/pi3/tests/mqtt-real-test.sh infra/pi3/tests/rsyslog-real-test.sh infra/acceptance.sh infra/tests/acceptance-test.sh infra/tests/health-test.sh infra/tests/mqtt-pass-argv-test.sh firmware/flash-ota.sh
       - name: Mini screen overlay and knob service compile

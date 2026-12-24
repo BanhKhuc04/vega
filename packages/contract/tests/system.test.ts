@@ -12,6 +12,8 @@ describe('systemEvent', () => {
     expect(ok(systemEvent, { v: 1, type: 'co2_series', room: 'bedroom', values: [1, 2, 3] })).toBe(true);
     expect(ok(systemEvent, { v: 1, type: 'command_result', id: 'a', result: 'done' })).toBe(true);
     expect(ok(systemEvent, { v: 1, type: 'mood', mood: 'worried', valence: -0.5, arousal: 0.7, reason: 'CO₂ 1250 ppm', ts: '2026-12-07T09:00:00Z' })).toBe(true);
+    expect(ok(systemEvent, { v: 1, type: 'health', problems: [{ key: 'watch', title: 'Pi 3 watchdog silent' }], ts: '2026-12-24T09:00:00Z' })).toBe(true);
+    expect(ok(systemEvent, { v: 1, type: 'health', problems: [], ts: '2026-12-24T09:00:00Z' })).toBe(true);
   });
   it.each([
     ['unknown type', { v: 1, type: 'weather' }],
@@ -28,6 +30,7 @@ describe('systemEvent', () => {
     ['command_result local_ai false', { v: 1, type: 'command_result', id: 'a', result: 'x', local_ai: false }],
     ['llm_usage bad day', { v: 1, type: 'llm_usage', day: 'today', spent_usd: 0, budget_usd: 0.05, calls: 0, tokens_in: 0, tokens_out: 0 }],
     ['llm_usage negative spend', { v: 1, type: 'llm_usage', day: '2026-11-19', spent_usd: -1, budget_usd: 0.05, calls: 0, tokens_in: 0, tokens_out: 0 }],
+    ['health key with spaces', { v: 1, type: 'health', problems: [{ key: 'pi 3', title: 'x' }], ts: '2026-12-24T09:00:00Z' }],
     ['mood unknown', { v: 1, type: 'mood', mood: 'angry', valence: 0, arousal: 0, reason: '', ts: '2026-12-07T09:00:00Z' }],
     ['mood valence out of range', { v: 1, type: 'mood', mood: 'happy', valence: 2, arousal: 0, reason: '', ts: '2026-12-07T09:00:00Z' }],
     ['no version', { type: 'ci', repo: 'r', failed: 0 }],
@@ -129,7 +132,7 @@ describe('M8: health, backup, presence, OwnTracks', () => {
   });
 
   it('v26: look (lines with boxes, the mouse, a picture) and pc_draw', () => {
-    expect(CONTRACT_VERSION).toBe(26);
+    expect(CONTRACT_VERSION).toBeGreaterThanOrEqual(26);
     expect(SYSTEM_PC_DRAW).toBe('vega/system/pc_draw');
     expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what: 'look' })).toBe(true);
     const r = { v: 1, ts, id: 'a.1', ok: true };

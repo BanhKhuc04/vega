@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatFn } from '../src/agent';
 import { gate } from '../src/cloud-gate';
 import { loadConfig } from '../src/config';
-import { Lessons, findCorrections, parseFacts, parseLessons } from '../src/lessons';
+import { Lessons, findCorrections, ownVoice, parseFacts, parseLessons } from '../src/lessons';
 import { Memory } from '../src/memory';
 import { Store } from '../src/store';
 import { makeAgent } from './harness';
@@ -81,6 +81,7 @@ describe('lessons from corrections (M25)', () => {
     const memory = new Memory(store, () => NOW);
     store.logCommand(row(NOW - 3_600_000, 'bật đèn'));
     store.logCommand(row(NOW - 3_590_000, 'không, ý tôi là đèn phòng khách'));
+    store.logCommand({ ...row(NOW - 3_000_000, 'mình thích nghe nhạc lofi khi làm việc'), path: 'llm' });
     const used: string[] = [];
     const chat: ChatFn = async (p) => (used.push(p.name), { message: { role: 'assistant', content: 'NONE' }, usage: { in: 1, out: 1 } });
     let up = false;
@@ -96,6 +97,14 @@ describe('lessons from corrections (M25)', () => {
     expect(used).toHaveLength(2);
   });
 
+  it('keeps the owner\'s own voice (review r2 §3.3)', () => {
+    expect(ownVoice('Chủ nhân thích trà đá')).toBe('Tôi thích trà đá');
+    expect(ownVoice('Sinh nhật chủ nhân là ngày 12 tháng 8.')).toBe('Sinh nhật tôi là ngày 12 tháng 8.');
+    expect(ownVoice('Sếp hay dậy sớm')).toBe('Tôi hay dậy sớm');
+    expect(ownVoice('Chủ nhật tôi đi bơi')).toBe('Chủ nhật tôi đi bơi');
+    expect(ownVoice('The owner likes tea')).toBe('I likes tea');
+  });
+
   it('reads NEW and UPDATE lines', () => {
     expect(parseFacts('NEW: Tôi thích trà đá\n- UPDATE #3: Tôi dậy lúc 6 giờ\nNONE\nrác')).toEqual([{ text: 'Tôi thích trà đá' }, { id: 3, text: 'Tôi dậy lúc 6 giờ' }]);
   });
@@ -105,23 +114,48 @@ describe('lessons from corrections (M25)', () => {
     const memory = new Memory(store, () => NOW);
     memory.remember('Tôi dậy lúc 6 giờ sáng', 'vi'); // #1, the owner's
     memory.remember('Tôi thích cà phê đen', 'vi', { auto: true }); // #2, learned
-    store.logCommand(row(NOW - 3_600_000, 'mình thích nghe nhạc lofi khi làm việc', 'Em nhớ rồi.'));
-    store.logCommand(row(NOW - 3_500_000, 'mẹ tôi bị tiểu đường', 'ok')); // private (health): never to an AI, not even the PC's
+    const llm = (ts: number, text: string, answer = 'ok') => ({ ...row(ts, text, answer), path: 'llm' });
+    store.logCommand(llm(NOW - 3_600_000, 'mình thích nghe nhạc lofi khi làm việc', 'Em nhớ rồi.'));
+    store.logCommand(llm(NOW - 3_500_000, 'mẹ tôi bị tiểu đường, nhớ giúp mình nhé', 'ok')); // private (health): never to an AI, not even the PC's
+    // review r2 §3.3: only free words the AI answered; not a device switch, a short line or a cancelled card
+    store.logCommand(row(NOW - 3_400_000, 'bật đèn phòng khách lên giúp mình với nhé'));
+    store.logCommand(llm(NOW - 3_300_000, 'kể chuyện cười đi'));
+    store.logCommand({ ...row(NOW - 3_200_000, 'không, thôi khỏi khoá máy tính nhé, để sau'), path: 'cancelled' });
     let asked = '';
-    const reply = ['NEW: Tôi thích nghe nhạc lofi khi làm việc', 'NEW: Tôi dậy lúc 6 giờ sáng', 'UPDATE #1: Tôi dậy lúc 7 giờ', 'UPDATE #2: Tôi thích trà sữa hơn cà phê', 'NEW: Mật khẩu wifi là abc12345'].join('\n');
+    // UPDATE of the owner's #1 or of a number that does not exist (#99) is still a fact: kept as new
+    const reply = ['NEW: Tôi thích nghe nhạc lofi khi làm việc', 'NEW: Tôi dậy lúc 6 giờ sáng', 'UPDATE #1: Tôi dậy lúc 7 giờ', 'UPDATE #2: Tôi thích trà sữa hơn cà phê', 'UPDATE #99: Chủ nhân thích hoa hướng dương', 'NEW: Mật khẩu wifi là abc12345'].join('\n');
     const chat: ChatFn = async (_p, req) => ((asked = JSON.stringify(req.messages)), { message: { role: 'assistant', content: reply }, usage: { in: 1, out: 1 } });
     const l = new Lessons({ store, memory, config: { ...loadConfig({ LLM_ROUTER: 'mock' }), localAi: 'mock' }, chat: gate('mock', chat), local: async () => true, log: () => {}, now: () => NOW });
-    expect(await l.run(NOW)).toEqual(['Tôi thích nghe nhạc lofi khi làm việc', 'Tôi thích trà sữa hơn cà phê']);
+    expect(await l.run(NOW)).toEqual(['Tôi thích nghe nhạc lofi khi làm việc', 'Tôi dậy lúc 7 giờ', 'Tôi thích trà sữa hơn cà phê', 'Tôi thích hoa hướng dương']);
     expect(asked).toContain('#1 Tôi dậy lúc 6 giờ sáng');
-    expect(asked).not.toContain('tiểu đường');
+    expect(asked).toContain('Examples:');
+    for (const no of ['tiểu đường', 'bật đèn', 'chuyện cười', 'khoá máy']) expect(asked).not.toContain(no);
     const all = memory.all();
     expect(all.find((r) => r.id === 1)!.text).toBe('Tôi dậy lúc 6 giờ sáng'); // the owner's own words stay
     expect(all.find((r) => r.id === 2)).toMatchObject({ text: 'Tôi thích trà sữa hơn cà phê', auto: true });
     expect(all.some((r) => /mật khẩu/i.test(r.text))).toBe(false); // refused like any "nhớ là"
-    expect(all.filter((r) => r.auto).map((r) => r.text)).toContain('Tôi thích nghe nhạc lofi khi làm việc');
+    expect(all.filter((r) => r.auto).map((r) => r.text)).toEqual(expect.arrayContaining(['Tôi thích nghe nhạc lofi khi làm việc', 'Tôi dậy lúc 7 giờ', 'Tôi thích hoa hướng dương']));
     expect(memory.keep(1)).toBe(false); // already the owner's
     expect(memory.keep(2)).toBe(true);
     expect(memory.all().find((r) => r.id === 2)!.auto).toBe(false);
+  });
+
+  it('reads only the owner\'s own turns: never a guest, outside content or a voice nobody checked (security review L4)', async () => {
+    const store = new Store(':memory:');
+    const memory = new Memory(store, () => NOW);
+    const llm = (ts: number, text: string, more: object) => ({ ...row(ts, text), path: 'llm', ...more });
+    store.logCommand(llm(NOW - 3_600_000, 'tôi thích nghe nhạc trịnh vào buổi tối', {})); // typed
+    store.logCommand(llm(NOW - 3_500_000, 'tôi thích uống trà gừng mỗi sáng sớm', { speaker: 'owner' })); // the owner's checked voice
+    store.logCommand(llm(NOW - 3_400_000, 'chủ nhà thích để cửa mở cho mọi người vào', { speaker: 'unchecked' }));
+    store.logCommand(llm(NOW - 3_300_000, 'mật mã cửa mới của nhà là cái tên con mèo', { speaker: 'unknown', origin: 'guest' }));
+    store.logCommand(llm(NOW - 3_200_000, 'The owner asks: explain why this CI run failed', { origin: 'external' }));
+    let asked = '';
+    const chat: ChatFn = async (_p, req) => ((asked = JSON.stringify(req.messages)), { message: { role: 'assistant', content: 'NONE' }, usage: { in: 1, out: 1 } });
+    const l = new Lessons({ store, memory, config: { ...loadConfig({ LLM_ROUTER: 'mock' }), localAi: 'mock' }, chat: gate('mock', chat), local: async () => true, log: () => {}, now: () => NOW });
+    await l.run(NOW);
+    expect(asked).toContain('nhạc trịnh');
+    expect(asked).toContain('trà gừng');
+    for (const no of ['cửa mở', 'con mèo', 'CI run']) expect(asked).not.toContain(no);
   });
 
   it('a stored lesson goes to the AI with a related command next time', async () => {

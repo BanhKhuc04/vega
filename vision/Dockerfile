@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # vega-vision: the camera, live video and YOLO on the Pi (M7.1, brief 0011). Build context is the repository root:
 #   docker build -f vision/Dockerfile -t vega-vision .
-FROM python:3.12-slim
+FROM python:3.12.16-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 RUN apt-get update && apt-get install -y --no-install-recommends v4l-utils && rm -rf /var/lib/apt/lists/*
 # arm64 (Pi) and amd64 wheels exist for all three: nothing to compile. Versions as benchmarked on the Pi (2026-11-21).
 RUN pip install --no-cache-dir onnxruntime==1.32.0 opencv-python-headless==5.1.0.95 numpy==2.5.5
