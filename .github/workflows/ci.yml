@@ -19,8 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -31,7 +31,7 @@ jobs:
       # also inside npm test; its own step so a red run names the rule (security.md §10f)
       - name: Privacy barrier (cloud-gate, the owner's data never reaches a cloud AI)
         run: npx vitest run brain/tests/cloud-gate.test.ts brain/tests/local-ai.test.ts brain/tests/lessons.test.ts
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: vega-mini, the mini screen's program (drawing with Pillow, no Pi)
@@ -70,8 +70,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -81,7 +81,7 @@ jobs:
         env:
           CI: "true"
           MQTT_E2E: "1"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-report
@@ -92,8 +92,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - name: Build vega-ui image
         run: docker build -f dashboard/Dockerfile -t vega-ui:ci .
       - name: Image serves the dashboard
@@ -205,19 +205,19 @@ jobs:
     env:
       PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - name: Image name (GHCR wants it lower case)
         id: name
         run: echo "ref=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vega-${{ matrix.svc }}" >>"$GITHUB_OUTPUT"
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         if: env.PUSH == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build vega-${{ matrix.svc }} for the Pi (linux/arm64), pushed on main
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ${{ matrix.file }}
@@ -238,11 +238,11 @@ jobs:
       run:
         working-directory: firmware
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.platformio
           key: pio-${{ hashFiles('firmware/platformio.ini') }}
@@ -268,7 +268,7 @@ jobs:
   shell:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: bash -n infra/pi/setup.sh dashboard/docker/40-vega-config.sh
       - run: shellcheck -x infra/pi/setup.sh infra/pi/backup.sh infra/pi/health.sh infra/pi/ops.sh infra/pi/tests/ops-test.sh infra/pi/tests/kiosk-test.sh infra/pi/tests/restore-test.sh infra/pi/tests/passwd-test.sh infra/pi/tests/backup-corrupt-test.sh infra/pi/tests/setup-net-test.sh dashboard/docker/40-vega-config.sh infra/pi3/setup.sh infra/pi3/vega-watch.sh infra/pi3/tests/watch-test.sh infra/pi3/tests/setup-secrets-test.sh infra/pi3/vega-ble.sh infra/pi3/tests/ble-test.sh infra/pi3/tests/mqtt-real-test.sh infra/pi3/tests/rsyslog-real-test.sh infra/acceptance.sh infra/tests/acceptance-test.sh infra/tests/health-test.sh infra/tests/mqtt-pass-argv-test.sh firmware/flash-ota.sh
       - name: Mini screen overlay and knob service compile
