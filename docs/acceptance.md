@@ -295,6 +295,7 @@ giả lập (kết quả ở brief 0048 mục 5).
 | [ ] | "Khoá máy tính", một lần khi cửa sổ mở, một lần khi cửa sổ ẩn | Hộp xác nhận trong app, con trỏ ở Huỷ; khi ẩn, cửa sổ gọn tự hiện lên với hộp đó mà không cướp bàn phím | 0020, 0048 D6 |
 | [ ] | Tắt Tailscale trên PC, mở app | Đồng hồ và "Pi 4 mất liên lạc…"; bật lại thì tự vào app trong 10 giây | 0048 D4 |
 | [ ] | Mở `/desk.html` trên điện thoại | Một cột, không có nút giọng của PC, ô lệnh chạy | 0048 mục 5 |
+| [ ] | Nói một câu với VEGAS khi mở màn Trò chuyện, ở nền tối rồi nền sáng; để yên một phút, xem mục GPU của cửa sổ VEGAS trong Task Manager | Sóng mượt, không viền xám, nền sáng không có cục đen; nhìn từ xa vẫn biết đang nghe, nghĩ, trả lời hay tắt mic; khi nghỉ GPU của cửa sổ về 0% | lộ trình 14 |
 | [ ] | Dùng thật một ngày, rồi đếm lệnh có mã bắt đầu bằng `APP-` ở trang Lệnh | Từ 10 lệnh trở lên | kế hoạch §5 |
 
 ## 9h. Kế hoạch học (brief 0049)
