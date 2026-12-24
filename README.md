@@ -364,6 +364,7 @@ hết, thay vì chỉ còn lệnh cục bộ. PC tắt thì như cũ; VEGAS khô
    (`tailscale ip -4` trên PC). Đặt biến môi trường người dùng `OLLAMA_KEEP_ALIVE=30m`, mở lại Ollama. Tạo shortcut trong thư mục
    Startup chạy `pythonw ollama_gate.py 100.x.y.z <IP Tailscale của Pi>`. Trong `infra/pi/brain.env` thêm như bước 2 và
    `LLM_OLLAMA_BASE_URL=http://100.x.y.z:11434/v1`. Không đặt `OLLAMA_HOST` (Ollama không có mật khẩu, `docs/security.md` §10d).
+   Khoá cổng: một chuỗi ngẫu nhiên trong file `gate.token` cạnh `ollama_gate.py`, cùng giá trị ở `LLM_OLLAMA_API_KEY` trong `brain.env`.
 4. Đo trước khi tin: `npm run bench -- --provider ollama` (cần ≥ 85% để model PC được chọn tool).
 
 ### Chỉ màn hình, không broker
