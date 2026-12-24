@@ -429,6 +429,13 @@ lén được đường truyền.
   Wi-Fi nhà (khách, thiết bị IoT) không tới được địa chỉ Tailscale.
   Ollama ở loopback trả 403 cho `Host` lạ (`*.ts.net`), nhưng nhận `Host` là một IP của chính PC, nên bộ não gọi thẳng
   `http://100.x.y.z:11434/v1`.
+- **Cổng đọc từng yêu cầu** (đánh giá bảo mật L6), không chuyển TCP thô nữa: mỗi kết nối một yêu cầu HTTP, chỉ `POST /api/chat`,
+  `POST /v1/chat/completions`, `GET /api/ps`, `GET /api/tags`, `GET /api/version` (đúng đường dẫn, không query); `pull`, `delete`,
+  `create`, `push`, `copy` bị 403. Thân tối đa 8 MiB (413), không nhận `Transfer-Encoding` (400). Có file `gate.token` cạnh script thì
+  phải kèm `Authorization: Bearer <token>` (401 nếu sai); bộ não gửi nó từ `LLM_OLLAMA_API_KEY`. Cổng bỏ token và gắn
+  `Connection: close` trước khi chuyển cho Ollama, nên yêu cầu thứ hai trên cùng kết nối không bao giờ tới Ollama. Thiếu file token thì
+  chỉ còn lọc IP và đường dẫn (log cảnh báo khi khởi động). Kiểm chứng: `infra/pc/test_ollama_gate.py` (CI), và đã thử với Ollama thật
+  qua `fetch` của Node.
 - **Bộ não chỉ chấp nhận `http://` tới localhost hoặc địa chỉ Tailscale `100.64.0.0/10`**: Tailscale mã hoá bằng WireGuard. `http://`
   tới địa chỉ LAN (`192.168.x.x`) bị bỏ qua kèm cảnh báo, vì câu hỏi sẽ đi qua Wi-Fi không mã hoá.
 - Thêm một lớp nữa (tuỳ chọn): ACL Tailscale chỉ cho Pi 4 vào cổng 11434 của PC.
