@@ -87,7 +87,7 @@ heal $((T + 540))
 # a deploy holds setup.sh's lock: the brain it slows down is not restarted, and the 3 minutes count from the deploy's end
 if command -v flock >/dev/null; then
   : >"$W/ops"
-  flock "$W/deploy.lock" sleep 30 &
+  flock -o "$W/deploy.lock" sleep 30 & # -o: the lock stays with flock, so killing it frees the lock
   holder=$!
   sleep 0.5
   heal $((T + 600))
