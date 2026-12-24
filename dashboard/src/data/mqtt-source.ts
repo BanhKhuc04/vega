@@ -28,6 +28,8 @@ export interface MqttOptions {
   primaryRoom?: string;
   username?: string;
   password?: string;
+  /** Start of the ids of its commands: the brain's log then tells the PC app's from the dashboard's. */
+  idPrefix?: string;
   factory?: ClientFactory;
   now?: () => number;
   warn?: (msg: string) => void;
@@ -135,7 +137,7 @@ export class MqttSource implements VegaDataSource {
     const clean = text.trim();
     if (!clean || !this.connected || !this.client) return null;
     const ts = this.now();
-    const id = `UI-${ts.toString(36)}-${this.seq++}`;
+    const id = `${this.opts.idPrefix ?? 'UI'}-${ts.toString(36)}-${this.seq++}`;
     this.client.publish(SYSTEM_COMMAND, JSON.stringify({ v: PAYLOAD_VERSION, id, text: clean, ts: new Date(ts).toISOString() }));
     return id;
   }
