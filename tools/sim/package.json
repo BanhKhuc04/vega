@@ -7,7 +7,7 @@
   "scripts": { "check": "tsc --noEmit -p tsconfig.json" },
   "dependencies": {
     "@vega/contract": "*",
-    "aedes": "^1.2.0",
+    "aedes": "^2.1.0",
     "mqtt": "^5.16.1",
     "ws": "^8.23.0"
   },
