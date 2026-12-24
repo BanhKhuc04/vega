@@ -9,16 +9,9 @@ import { useToast } from '@astryxdesign/core/Toast';
 import { VStack } from '@astryxdesign/core/VStack';
 import { api, errorText, put, useLoad } from '../api';
 import type { SettingRow, SettingsInfo } from '../api';
-import { OPTION, SETTING } from '../labels';
+import { OPTION, SETTING, SETTING_GROUPS } from '../labels';
 import { Choice, Clock, Loading, Note, Problem, RestartBrain, Rows, Title, useDraft } from '../ui';
 
-const GROUPS: [string, string[]][] = [
-  ['AI và chi phí', ['BUDGET_USD_DAY', 'TASK_MAX_USD']],
-  ['Lệnh và xác nhận', ['RATE_LIMIT_PER_MIN', 'CONFIRM_TTL_S']],
-  ['Hằng ngày', ['BRIEFING_AT', 'DOOR_ALARM']],
-  ['Tính cách', ['MOOD', 'MEMORY_SUGGEST']],
-  ['Giọng và ngôn ngữ', ['VEGA_LANG', 'TTS_VOICE_VI', 'TTS_VOICE_EN']],
-];
 const SOURCE: Record<SettingRow['source'], [string, 'neutral' | 'info' | 'warning']> = { default: ['mặc định', 'neutral'], env: ['brain.env', 'info'], page: ['sửa trên trang', 'warning'] };
 
 /** Cài đặt: the brain settings the page may change (brief 0034 S4, C1–C4); secrets only as set or not. */
@@ -46,7 +39,7 @@ export default function Settings() {
         <Problem key={w} error={`Lúc khởi động bỏ qua: ${w}`} />
       ))}
       <Note>Giá trị lưu ở đây đè lên brain.env và nằm trong cơ sở dữ liệu (có trong backup). "Về brain.env" bỏ giá trị của trang. Mọi thay đổi ghi vào Nhật ký.</Note>
-      {GROUPS.map(([title, keys]) => (
+      {SETTING_GROUPS.map(([title, keys]) => (
         <section key={title}>
           <Title>{title}</Title>
           <div className="admin-grid-cards admin-grid-wide">
