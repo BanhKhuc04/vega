@@ -207,6 +207,8 @@ const READ_END = ['Em đọc hết phần đang hiện trên màn rồi. Sếp c
 const PC_SPACE_MS = 10_000;
 /** How long a private answer about the PC is recognised when the page asks to read it aloud (brief 0040). */
 const PRIVATE_TTS_MS = 10 * 60_000;
+/** Brief 0049: how long a study plan waits for the owner's yes, at least; every other card waits CONFIRM_TTL_S. */
+const PLAN_CONFIRM_S = 90;
 /** The shortest program name the brain sends in `start` (brief 0040). */
 const START_MIN = 3;
 /** Why pc-agent did not open `x` (contract v17: a fixed word, never text from the PC). */
@@ -724,23 +726,26 @@ export class Agent {
     }
     if (run.pending.length) {
       const what = run.pending.map((c) => this.describe(c)).join(', ');
-      this.pending.set(run.remote, { calls: run.pending, expires: this.now() + config.confirmTtlS * 1000 });
+      // brief 0049: up to six hours to hear before saying yes
+      const plan = run.pending.some((c) => c.name === 'study');
+      const ttl = plan ? Math.max(PLAN_CONFIRM_S, config.confirmTtlS) : config.confirmTtlS;
+      this.pending.set(run.remote, { calls: run.pending, expires: this.now() + ttl * 1000 });
       run.screen = {
         scene: 'alert',
-        ttl: config.confirmTtlS,
+        ttl,
         status: 'Waiting for your confirmation',
         data: {
           title: 'confirm action',
           confirm: true,
-          ref: clip(`${run.pending.map((c) => (c.name === 'set_device' ? c.args.device : c.name)).join(', ')} · high risk`, 60),
-          error: clip(`${what[0]!.toUpperCase()}${what.slice(1)}?`, 300),
-          note: `Press Confirm or type "yes" within ${config.confirmTtlS} s. Anything else cancels.`,
+          ref: plan ? 'study plan' : clip(`${run.pending.map((c) => (c.name === 'set_device' ? c.args.device : c.name)).join(', ')} · high risk`, 60),
+          error: clip(plan ? what : `${what[0]!.toUpperCase()}${what.slice(1)}?`, 300),
+          note: `Press Confirm or type "yes" within ${ttl} s. Anything else cancels.`,
         },
       };
       const said = run.pending.map((c) => this.describe(c, run.lang)).join(', ');
       // the card replaces the answer: what already ran (a light switched on before the AI stopped) is still named (69b)
       const did = run.done.length ? `${L(run.lang, 'Đã làm', 'Done')}: ${clip(run.done.join(' · '), 150)}. ` : '';
-      out = { ...out, path: 'confirm', answer: did + clip(L(run.lang, `Xác nhận: ${said}? Trả lời "có" trong ${config.confirmTtlS} giây.`, `Confirm: ${said}? Reply "yes" within ${config.confirmTtlS} s.`), 200) };
+      out = { ...out, path: 'confirm', answer: plan ? `${said} Sếp đồng ý không?` : did + clip(L(run.lang, `Xác nhận: ${said}? Trả lời "có" trong ${config.confirmTtlS} giây.`, `Confirm: ${said}? Reply "yes" within ${config.confirmTtlS} s.`), 200) };
     }
     return done(out);
   }
@@ -1024,6 +1029,8 @@ export class Agent {
         return L(lang, `${c.args.on ? 'bật' : 'tắt'} ${label(this.deps.registry.get(c.args.device)!)}`, `turn ${c.args.on ? 'on' : 'off'} ${label(this.deps.registry.get(c.args.device)!)}`);
       case 'unlock_door':
         return L(lang, 'mở khoá', 'unlock') + ` ${label(doors(this.deps.registry)[0]!)}`;
+      case 'study':
+        return c.args.do === 'plan_save' ? c.args.said : chipLabel(c);
       case 'remember':
         return `${L(lang, 'ghi nhớ', 'remember')} "${clip(c.args.text, 120)}"`;
       case 'forget_all':
@@ -1661,8 +1668,11 @@ export class Agent {
         return { ok: true, text: this.lists.show(c.args.list, run.lang) };
       case 'list_done':
         return this.lists.done(c.args.list, c.args, run.lang);
-      case 'study':
-        return this.study.run(c.args);
+      case 'study': {
+        const { hold, ...answer } = this.study.run(c.args);
+        if (hold) run.pending.push({ name: 'study', args: hold });
+        return hold ? { ok: true, text: 'Waiting for the owner to agree to the study plan', data: { pending: true } } : answer;
+      }
       case 'system_status': {
         const p = reg.pi;
         const days = p?.uptimeS != null ? p.uptimeS / 86400 : null;

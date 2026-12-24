@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Ngày** | 2026-12-24 |
-| **Trạng thái** | Brief, chưa có code. Làm sau khi bản sửa câu nói ở `study.ts` (lộ trình 2.1) đã gộp |
+| **Trạng thái** | Có code và test; chưa nghiệm thu trên máy thật |
 | **Dựa trên** | 0047 (hạn nộp, thời khoá biểu, nhắc việc), lộ trình `docs/plan/2026-12-24-roadmap.md` mục 18 |
 | **Nhóm** | Giọng nói + AI (code), sản phẩm (nghiệm thu) |
 
@@ -20,11 +20,11 @@ thể nói trước: "tối mai sếp rảnh, làm báo cáo lab lúc 19 giờ 3
 | K2 | **Ba câu.** "Lập kế hoạch học" → đề xuất. "Kế hoạch học của tôi", "kế hoạch học có gì" → đọc các buổi sắp tới. "Xoá kế hoạch học" → bỏ các buổi còn lại, giữ hạn. Phải đọc trước mẫu thời khoá biểu; "lịch học" vẫn là thời khoá biểu |
 | K3 | **Hạn nào:** ba hạn gần nhất trong 14 ngày tới, gần trước. Hạn hôm nay không xếp nữa, chỉ được nhắc tên trong câu trả lời |
 | K4 | **Mỗi hạn hai buổi, mỗi buổi 60 phút**, mỗi ngày một buổi cho cùng một hạn, tính từ hôm nay tới hôm trước ngày nộp. Nếu chỉ còn một ngày thì cả hai buổi vào ngày đó |
-| K5 | **Giờ rảnh:** thử lần lượt 19:30, 20:45, 14:00, 15:15, 9:00. Bỏ giờ chạm vào một lớp (tính thêm 30 phút trước và sau lớp), giờ đã xếp, và giờ còn chưa tới 60 phút nữa. Nhiều nhất hai buổi một ngày. Không đủ chỗ thì nói rõ hạn nào mới xếp được mấy buổi |
-| K6 | **Chủ đồng ý mới lưu:** dùng thẻ xác nhận đang có (nói "có", bấm Đồng ý, hoặc nút ở Telegram). Lệnh được giữ mang theo đúng các giờ đã đọc, không tính lại lúc xác nhận. Không trả lời hoặc nói "không" thì không lưu gì |
+| K5 | **Giờ rảnh:** thử lần lượt 19:30, 20:45, 14:00, 15:15, 9:00. Bỏ giờ chạm vào một lớp (tính thêm 30 phút trước và sau lớp), giờ đã xếp, và giờ còn chưa tới 60 phút nữa. Nhiều nhất hai buổi một ngày; chọn trước ngày chưa có buổi nào. Không đủ chỗ thì nói rõ hạn nào mới xếp được mấy buổi |
+| K6 | **Chủ đồng ý mới lưu:** dùng thẻ xác nhận đang có (nói "có", bấm Đồng ý, hoặc nút ở Telegram). Lệnh được giữ mang theo đúng các giờ đã đọc, không tính lại lúc xác nhận. Thẻ này chờ 90 giây vì có tới sáu buổi phải nghe (`PLAN_CONFIRM_S`); thẻ khác vẫn theo `CONFIRM_TTL_S`. Không trả lời hoặc nói "không" thì không lưu gì |
 | K7 | **Mỗi buổi là một lời nhắc** qua đường nhắc việc sẵn có: "Đến giờ làm báo cáo lab, 60 phút. Hạn thứ sáu 25/12." Nhờ vậy nó tự hiện ở danh sách nhắc, màn Hôm nay của app và Telegram |
 | K8 | **Lưu:** cột mới `plan` ở bảng `deadlines`, là danh sách id lời nhắc, tách khỏi `reminders` (hai lời nhắc của 0047 D4). "Đã nộp báo cáo lab" bỏ cả hai loại. Lập lại kế hoạch thì các buổi cũ của những hạn đó được thay, không cộng dồn |
-| K9 | Sau khi ghi một hạn mới, câu trả lời thêm: "Nói lập kế hoạch học để em xếp giờ làm." |
+| K9 | Sau khi ghi một hạn mới trong 14 ngày tới, câu trả lời thêm: "Nói lập kế hoạch học để em xếp giờ làm." |
 
 Ví dụ câu đề xuất: "Báo cáo lab: tối nay 19:30, mai 19:30. Đồ án: thứ bảy 19:30, chủ nhật 19:30. Sếp đồng ý không?"
 
@@ -42,11 +42,8 @@ Câu khi thiếu dữ liệu:
 | `brain/tests/study.test.ts` | Test ở mục 4 |
 | `docs/acceptance.md` | Chép bảng ở mục 5 |
 
-Không đổi contract, ACL hay giao diện. Hai giới hạn có sẵn cần để ý: câu xác nhận bị cắt ở 200 ký tự (sáu buổi phải vừa, nên cắt
-ngắn tên hạn), và thẻ chỉ chờ `CONFIRM_TTL_S` (mặc định 30 giây). Dòng nhỏ trên thẻ đang ghi "high risk" cho mọi lệnh; với kế hoạch
-học thì không ghi chữ đó.
-
-`agent.ts` và `study.ts` đang có phiên khác sửa: hỏi nhóm kỹ thuật thứ tự trước khi bắt đầu.
+Không đổi contract, ACL hay giao diện. Câu đề xuất không bị cắt ở 200 ký tự như thẻ khác; tên hạn trong câu cắt còn 24 ký tự.
+Dòng nhỏ trên thẻ không ghi "high risk".
 
 ## 4. Test
 
