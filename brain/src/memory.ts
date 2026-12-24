@@ -7,7 +7,7 @@ import { L } from './assistant';
 import type { Lang } from './assistant';
 import { kindOf, levelOf, namesIn } from './privacy';
 import type { MemoryLevel, MemoryRow, Store } from './store';
-import { clip, fold } from './text';
+import { clip, fold, stripWake } from './text';
 import type { ToolCall } from './tools';
 
 const DAY = 86_400_000;
@@ -35,7 +35,7 @@ const QUESTION = /\?|(?:^|\s)(?:gì|mấy|nào|đâu|bao giờ|khi nào|ai|bao n
 
 /** Memory commands of the owner, read before the device router. null = not one. */
 export function parseMemoryCommand(text: string): ToolCall | null {
-  const t = text.trim().replace(/^(?:vegas? ơi|hey vegas?|vegas?)[,\s]+/iu, '');
+  const t = stripWake(text).trim();
   let m = /^(?:hãy\s+|làm ơn\s+)?(?:quên|xoá|xóa)\s+(?:hết|tất cả)(?:\s+(?:trí nhớ|những gì (?:bạn )?nhớ))?\s*[.!]?$|^forget everything\s*[.!]?$/iu.exec(t);
   if (m) return { name: 'forget_all', args: {} };
   m = /^(?:quên|forget)\s+(?:mục|item)\s*#?(\d{1,6})\s*[.!]?$/iu.exec(t);

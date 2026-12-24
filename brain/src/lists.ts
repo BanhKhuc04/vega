@@ -5,7 +5,7 @@
 import { L } from './assistant';
 import type { Lang } from './assistant';
 import type { ListItem, ListName, Store } from './store';
-import { clip, fold } from './text';
+import { clip, fold, stripWake } from './text';
 import type { ToolCall } from './tools';
 
 export const LIST_NAMES = ['shop', 'todo'] as const;
@@ -48,7 +48,7 @@ export class Lists {
 
   /** A list command of the owner, read before the device router. null = not one. */
   parse(text: string): ToolCall | null {
-    const t = text.trim().replace(/^(?:vegas? ơi|hey vegas?|vegas?)[,\s]+/iu, '').replace(/[.!]+$/, '').trim();
+    const t = stripWake(text).trim().replace(/[.!]+$/, '').trim();
     for (const [r, list, what] of FORMS) {
       const m = r.exec(t);
       if (!m) continue;

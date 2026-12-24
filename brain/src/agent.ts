@@ -17,7 +17,7 @@ import { LlmUnavailable, Reachability, costUsd } from './llm';
 import { CloudRefused, cloudAllowed, gate, isLocal } from './cloud-gate';
 import type { ChatFn, DataKind, GatedChat } from './cloud-gate';
 import type { ChatMessage, ChatResponse, ToolSpec } from './llm';
-import { adminText, clockText, helpText, pcAppKey, routeClose, routeLocal, routeStart } from './local';
+import { adminText, clockText, greetText, helpText, pcAppKey, routeClose, routeLocal, routeStart } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
@@ -39,7 +39,7 @@ import { acs, doors, label, needsConfirm, plants, roomLabel } from './registry';
 import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
-import { clip, fold, wrapExternal } from './text';
+import { clip, fold, stripWake, wrapExternal } from './text';
 import { START_NAME, pcCloseResult, pcOpenResult, pcQueryResult, pcState, pcVolumeResult, youtubeId } from '@vega/contract';
 import type { MediaKey, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenResult, PcQueryResult, PcVolumeError, PcVolumeResult, SourceRef } from '@vega/contract';
 import type { ZodType } from 'zod';
@@ -563,6 +563,9 @@ export class Agent {
   }
 
   async handle(cmd: Command): Promise<Outcome> {
+    // "Hai Vegas, bật đèn": every route and the LLM see the request without the misheard wake word (review r2 R6)
+    const said = stripWake(cmd.text).trim();
+    if (said) cmd = { ...cmd, text: said };
     const { config } = this.deps;
     const now = this.now();
     const guest = cmd.speaker === 'unknown';
@@ -602,6 +605,9 @@ export class Agent {
     if (guests !== null) return done({ answer: this.deps.visitors!.command(guests, run.lang, now), path: 'local', calls: [], llmCalls: 0 });
     // M26: asked about its feelings, VEGAS answers plainly that they are simulated, never through the AI
     if (feelingsQuestion(cmd.text)) return done({ answer: this.deps.mood?.honest(run.lang) ?? L(run.lang, 'Không. Em không có cảm xúc.', 'No. I have no feelings.'), path: 'local', calls: [], llmCalls: 0 });
+    // "xin chào", "hi": answered at once in VEGAS's voice, not after 5–13 s of AI (review r2 R5); only the owner is "sếp"
+    const hi = run.trusted ? greetText(cmd.text, now) : null;
+    if (hi) return done({ answer: hi, path: 'local', calls: [], llmCalls: 0 });
 
     const chips: Chip[] = [{ label: 'Parse intent', state: 'run' }];
     this.think(run, chips);
