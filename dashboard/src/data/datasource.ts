@@ -9,6 +9,8 @@ export interface RuntimeConfig {
   username?: string;
   password?: string;
   room?: string;
+  /** Set by the page itself, not /config.js (see MqttOptions). */
+  idPrefix?: string;
 }
 declare global {
   interface Window {
@@ -45,6 +47,7 @@ export function createDataSource(
   return new MqttSource({
     url,
     ...(room && { primaryRoom: room }),
+    ...(cfg.idPrefix && { idPrefix: cfg.idPrefix }),
     ...(cfg.username && { username: cfg.username }),
     ...(cfg.password !== undefined && { password: cfg.password }),
   });

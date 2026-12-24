@@ -5,13 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VEGAS trên PC: hình mẫu</title>
 <meta name="claude:search" content="Static mock-ups of a Windows desktop assistant app called VEGAS: Today, Chat and voice, Deep Work timer, Camera, Home devices, Settings, and a compact tray window with a floating plasma orb. Dark navy UI with a blue plasma ring, Vietnamese labels, sample data.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#010207;--panel:#07101f;--line:#13233d;--ink:#DDEBFF;--dim:#7F93B6;--acc:#4FC3FF;--ok:#5EF0A0;--vio:#B48CFF;--warn:#FFC266;--bad:#FF5C77;
-  --sans:'Segoe UI Variable','Be Vietnam Pro',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace}
+  --sans:'Segoe UI Variable','Segoe UI',system-ui,sans-serif;--mono:var(--sans)}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:#000610;color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip}
+body{margin:0;background:#000610;color:var(--ink);font:16px/1.55 var(--sans);font-variant-numeric:tabular-nums;overflow-x:clip}
 header.page{max-width:1240px;margin:0 auto;padding:40px 20px 8px}
 header.page h1{font-size:clamp(28px,4vw,44px);line-height:1.08;margin:0 0 10px;font-weight:700}
 header.page p{color:var(--dim);max-width:70ch;margin:0}
@@ -60,7 +58,7 @@ nav.jump a:hover,nav.jump a:focus-visible{border-color:var(--acc);outline:none}
   box-shadow:0 0 60px rgba(79,195,255,.25)}
 .orb::before{content:"";position:absolute;inset:6%;border-radius:50%;border:1.5px solid rgba(214,242,255,.7);filter:blur(.5px)}
 .orb span{font:600 15px var(--sans);letter-spacing:.32em;padding-left:.32em;color:#F2F8FF}
-.orb.ok{background:radial-gradient(circle,rgba(1,2,7,1) 54%,transparent 55%,rgba(94,240,160,.9) 58%,rgba(94,240,160,.3) 64%,transparent 72%);box-shadow:0 0 60px rgba(94,240,160,.25)}
+.orb.ok{background:radial-gradient(circle,rgba(1,2,7,1) 54%,transparent 55%,rgba(64,232,200,.9) 58%,rgba(64,232,200,.3) 64%,transparent 72%);box-shadow:0 0 60px rgba(64,232,200,.25)}
 .bubble{max-width:72%;padding:10px 14px;border-radius:14px;font-size:15px}
 .me{align-self:flex-end;background:#0d2342;border-bottom-right-radius:4px}
 .ve{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px}
@@ -73,17 +71,18 @@ nav.jump a:hover,nav.jump a:focus-visible{border-color:var(--acc);outline:none}
 .set div{flex:1}.set b{display:block;font-weight:500;font-size:15px}.set small{color:var(--dim);font-size:13px}
 .val{font:13px var(--mono);border:1px solid var(--line);border-radius:7px;padding:5px 10px;color:var(--ink)}
 .note{max-width:1240px;margin:0 auto;padding:4px 20px 40px;color:var(--dim);font-size:13px}
+.orbs{display:flex;flex-wrap:wrap;gap:24px}.orbs figure{margin:0;width:136px;display:grid;justify-items:center;gap:8px;text-align:center}.orbs figcaption{font-size:13px}.orbs small{display:block;color:var(--dim)}
 @media (prefers-reduced-motion:no-preference){.orb.live::before{animation:wob 4s ease-in-out infinite}}
 @keyframes wob{50%{transform:scale(1.03) rotate(8deg)}}
 </style>
 </head>
 <body>
 <header class="page">
-  <h1>VEGAS trên PC: sáu màn chính</h1>
+  <h1>VEGAS trên PC: các màn chính</h1>
   <p>Hình mẫu tĩnh cho kế hoạch <code>docs/plan/2026-12-24-pc-app-rebuild.md</code>. Cửa sổ đầy đủ 1200×760, chữ tiếng Việt theo §3.8, màu theo logo VEGΛS. Mọi số là dữ liệu mẫu.</p>
 </header>
 <nav class="jump" aria-label="Các màn">
-  <a href="#hom-nay">Hôm nay</a><a href="#tro-chuyen">Trò chuyện</a><a href="#tap-trung">Tập trung</a><a href="#camera">Camera</a><a href="#nha">Nhà</a><a href="#cai-dat">Cài đặt</a><a href="#gon">Chế độ gọn</a>
+  <a href="#hom-nay">Hôm nay</a><a href="#tro-chuyen">Trò chuyện</a><a href="#tap-trung">Tập trung</a><a href="#camera">Camera</a><a href="#nha">Nhà</a><a href="#cai-dat">Cài đặt</a><a href="#gon">Chế độ gọn</a><a href="#qua-cau">Quả cầu</a>
 </nav>
 
 <!-- 1 HÔM NAY -->
@@ -149,7 +148,7 @@ nav.jump a:hover,nav.jump a:focus-visible{border-color:var(--acc);outline:none}
         <b style="font-size:20px;color:var(--acc)">Sẵn sàng</b>
         <span class="muted" style="text-align:center">Sếp nói tiếp, không cần gọi lại.<br>Còn 5 giây.</span>
         <div style="display:flex;gap:8px"><span class="btn pri">Giữ để nói</span><span class="btn bad">Dừng</span></div>
-        <span class="muted"><span class="k">Ctrl+Alt+Space</span> nói hoặc dừng</span>
+        <span class="muted"><span class="k">Ctrl+Alt+N</span> nói hoặc dừng</span>
       </div>
     </div>
   </div></div>
@@ -195,7 +194,7 @@ nav.jump a:hover,nav.jump a:focus-visible{border-color:var(--acc);outline:none}
           <circle cx="640" cy="170" r="38" fill="#c9d3df"/><circle cx="640" cy="170" r="26" fill="#6b4a33"/>
           <rect x="590" y="330" width="70" height="130" rx="12" fill="#0e1520"/><rect x="100" y="300" width="120" height="160" rx="6" fill="#d8c7a5"/>
           <g fill="none" stroke-width="2.5"><rect x="240" y="140" width="320" height="220" stroke="#4FC3FF"/><rect x="594" y="124" width="92" height="92" stroke="#5EF0A0"/><rect x="580" y="320" width="90" height="150" stroke="#5EF0A0"/><rect x="90" y="290" width="140" height="180" stroke="#4FC3FF"/></g>
-          <g font-family="Be Vietnam Pro, sans-serif" font-size="17" fill="#fff"><text x="246" y="132">laptop 0,97</text><text x="594" y="116">cốc 0,91</text><text x="580" y="490">điện thoại 0,88</text><text x="92" y="282">sổ 0,74</text></g>
+          <g font-family="Segoe UI Variable, Segoe UI, sans-serif" font-size="17" fill="#fff"><text x="246" y="132">laptop 0,97</text><text x="594" y="116">cốc 0,91</text><text x="580" y="490">điện thoại 0,88</text><text x="92" y="282">sổ 0,74</text></g>
         </svg>
         <span style="position:absolute;left:16px;top:14px;font-size:13px;background:rgba(1,2,7,.7);padding:5px 10px;border-radius:7px"><b style="color:var(--bad)">●</b> Đang mở camera bàn · 12 khung/giây</span>
         <span style="position:absolute;right:16px;top:14px;font-size:13px;background:rgba(1,2,7,.7);padding:5px 10px;border-radius:7px">4 đồ vật</span>
@@ -216,13 +215,13 @@ nav.jump a:hover,nav.jump a:focus-visible{border-color:var(--acc);outline:none}
   <p>Phòng, thiết bị, cây và cửa, cảnh và luật. Hôm nay chưa có board ESP32 nên thiết bị hiện "chưa trực tuyến", không giả số.</p>
   <div class="fit"><div class="win" data-on="Nhà" data-voice="Nghỉ · gọi Hey VEGAS">
     <div class="main" style="grid-template-columns:1fr 1fr 1fr;align-content:start">
-      <div class="card"><h4>Phòng ngủ</h4><div class="big">24,5 <small style="font-size:18px">°C</small></div>
-        <div class="row" style="margin-top:10px"><span>Độ ẩm</span><span>68 %</span></div><div class="row"><span>CO₂</span><span style="color:var(--warn)">1.180 ppm · nên mở cửa sổ</span></div><div class="row"><span>Có người</span><span>có</span></div>
-        <div class="muted" style="margin-top:8px">Dữ liệu mẫu: chưa có cảm biến thật.</div></div>
+      <div class="card"><h4>Phòng ngủ</h4><div class="big">—</div>
+        <div class="row" style="margin-top:10px"><span>Độ ẩm</span><span>—</span></div><div class="row"><span>CO₂</span><span>—</span></div><div class="row"><span>Có người</span><span>—</span></div>
+        <div class="muted" style="margin-top:8px">Chưa có cảm biến nào trực tuyến.</div></div>
       <div class="card"><h4>Thiết bị</h4>
-        <div class="set"><div><b>Đèn bàn</b><small>Phòng ngủ</small></div><span class="sw"></span></div>
-        <div class="set"><div><b>Quạt</b><small>Phòng ngủ</small></div><span class="sw off"></span></div>
-        <div class="set"><div><b>Điều hoà</b><small>26 °C · làm mát · tự động</small></div><span class="val">26 °C</span></div>
+        <div class="set"><div><b>Đèn bàn</b><small>Chưa trực tuyến</small></div><span class="muted">—</span></div>
+        <div class="set"><div><b>Quạt</b><small>Chưa trực tuyến</small></div><span class="muted">—</span></div>
+        <div class="set"><div><b>Điều hoà</b><small>Chưa trực tuyến</small></div><span class="muted">—</span></div>
         <div class="set" style="border:0"><div><b>Khoá cửa</b><small>Chưa trực tuyến · mở khoá luôn cần xác nhận</small></div><span class="muted">—</span></div></div>
       <div style="display:grid;gap:14px">
         <div class="card"><h4>Cây & cửa</h4><span class="muted">Chưa có thiết bị nào trực tuyến. Khi board ESP32 về, em sẽ hiện ở đây.</span></div>
@@ -275,7 +274,22 @@ nav.jump a:hover,nav.jump a:focus-visible{border-color:var(--acc);outline:none}
         <div class="in" style="border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--dim);font-size:14px">Sếp cần gì?</div>
       </div>
     </div>
-    <div style="display:grid;justify-items:center;gap:8px"><div class="orb ok live" style="width:130px"><span style="font-size:12px">VEGΛS</span></div><span class="muted" style="color:var(--ok)">Đang nghe…</span><span class="muted">Quả cầu nổi, 160 px</span></div>
+    <div style="display:grid;justify-items:center;gap:8px"><div class="orb ok live" style="width:130px"><span style="font-size:12px">VEGΛS</span></div><span class="muted" style="color:#40E8C8">Đang nghe</span><span class="muted">Quả cầu nổi, 160 px</span></div>
+  </div>
+</section>
+<!-- 8 QUẢ CẦU -->
+<section class="shot" id="qua-cau">
+  <h2>8 · Quả cầu, từng trạng thái</h2>
+  <p>Theo §3.3: mỗi cặp khác nhau ở ít nhất hai trong ba thứ hình, chuyển động, độ sáng. Nhìn bản đen trắng vẫn phân biệt được. Bản thật: quả cầu nổi (<code>pc-agent/orb.py</code>) và trong app (<code>dashboard/src/desk/orb.tsx</code>).</p>
+  <div class="orbs">
+    <figure><svg viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Giọng nói tắt" fill="none" stroke-linecap="round" opacity="0.45"><circle cx="60" cy="60" r="38" stroke="#96A2B4" stroke-width="1.2"/><text x="60" y="64" text-anchor="middle" font-size="10" letter-spacing="2.5" fill="#F2F8FF" stroke="none">VEGΛS</text></svg><figcaption>Giọng nói tắt<small><code>off</code></small></figcaption></figure>
+    <figure><svg viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Mic tắt" fill="none" stroke-linecap="round" opacity="0.6"><circle cx="60" cy="60" r="38" stroke="#96A2B4" stroke-width="1.2"/><path d="M34 86L86 34" stroke="#FF5454" stroke-width="3"/><text x="60" y="64" text-anchor="middle" font-size="10" letter-spacing="2.5" fill="#F2F8FF" stroke="none">VEGΛS</text></svg><figcaption>Mic tắt<small><code>muted</code></small></figcaption></figure>
+    <figure><svg viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Nghỉ (quả cầu không chữ)" fill="none" stroke-linecap="round" opacity="0.7"><circle cx="60" cy="60" r="31" fill="#4FC3FF" fill-opacity=".22"/><circle cx="60" cy="60" r="32" stroke="#4FC3FF" stroke-width="2"/><text x="60" y="64" text-anchor="middle" font-size="10" letter-spacing="2.5" fill="#F2F8FF" stroke="none">VEGΛS</text></svg><figcaption>Nghỉ (quả cầu không chữ)<small><code>idle</code></small></figcaption></figure>
+    <figure><svg viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Sẵn sàng · 0:04" fill="none" stroke-linecap="round" opacity="0.85"><circle cx="60" cy="60" r="37" fill="#4FC3FF" fill-opacity=".22"/><circle cx="60" cy="60" r="38" stroke="#4FC3FF" stroke-width="1.5"/><path d="M60 12A48 48 0 1 1 18.4 84" stroke="#4FC3FF" stroke-width="5"/><text x="60" y="64" text-anchor="middle" font-size="10" letter-spacing="2.5" fill="#F2F8FF" stroke="none">VEGΛS</text></svg><figcaption>Sẵn sàng · 0:04<small><code>ready</code></small></figcaption></figure>
+    <figure><svg viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Đang nghe" fill="none" stroke-linecap="round" opacity="1"><circle cx="60" cy="60" r="37" fill="#40E8C8" fill-opacity=".22"/><circle cx="60" cy="60" r="38" stroke="#40E8C8" stroke-width="3"/><circle cx="60" cy="60" r="45" stroke="#40E8C8" stroke-width="1.6" opacity=".7"/><circle cx="60" cy="60" r="52" stroke="#40E8C8" stroke-width="1.2" opacity=".4"/><text x="60" y="64" text-anchor="middle" font-size="10" letter-spacing="2.5" fill="#F2F8FF" stroke="none">VEGΛS</text></svg><figcaption>Đang nghe<small><code>listening</code></small></figcaption></figure>
+    <figure><svg viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Đang nghĩ" fill="none" stroke-linecap="round" opacity="0.8"><circle cx="60" cy="60" r="40" stroke="#B07CFF" stroke-width="1.2" opacity=".5"/><path d="M20 60A40 40 0 0 1 88.3 31.7" stroke="#B07CFF" stroke-width="4"/><circle cx="88.3" cy="31.7" r="4.5" fill="#B07CFF"/><text x="60" y="64" text-anchor="middle" font-size="10" letter-spacing="2.5" fill="#F2F8FF" stroke="none">VEGΛS</text></svg><figcaption>Đang nghĩ<small><code>thinking</code></small></figcaption></figure>
+    <figure><svg viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Đang trả lời" fill="none" stroke-linecap="round" opacity="1"><circle cx="60" cy="60" r="37" fill="#CEA0FF" fill-opacity=".22"/><circle cx="60" cy="60" r="16" stroke="#CEA0FF" stroke-width="2.4"/><circle cx="60" cy="60" r="25" stroke="#CEA0FF" stroke-width="2" opacity=".75"/><circle cx="60" cy="60" r="34" stroke="#CEA0FF" stroke-width="1.6" opacity=".5"/><path d="M60 18c10-2 14 6 23 8s13 9 14 18 6 14 1 24-7 15-15 20-13 11-23 11-15-4-24-9-14-11-15-21-6-14-1-24 5-14 13-19 13-7 27-8z" stroke="#CEA0FF" stroke-width="3"/><text x="60" y="64" text-anchor="middle" font-size="10" letter-spacing="2.5" fill="#F2F8FF" stroke="none">VEGΛS</text></svg><figcaption>Đang trả lời<small><code>speaking</code></small></figcaption></figure>
+    <figure><svg viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Có lỗi: một câu nói chuyện gì, làm gì" fill="none" stroke-linecap="round" opacity="0.85"><circle cx="60" cy="60" r="38" stroke="#96A2B4" stroke-width="3" stroke-dasharray="200 39" transform="rotate(-60 60 60)"/><path d="M57 14v14M63 14v14" stroke="#FF5454" stroke-width="2.5"/><text x="60" y="64" text-anchor="middle" font-size="10" letter-spacing="2.5" fill="#F2F8FF" stroke="none">VEGΛS</text></svg><figcaption>Có lỗi: một câu nói chuyện gì, làm gì<small><code>error</code></small></figcaption></figure>
   </div>
 </section>
 <p class="note">Dữ liệu trên các màn là mẫu. Bản vẽ không phải code sản phẩm; code thật viết bằng React trong <code>dashboard/src/desk/</code> (kế hoạch §4).</p>

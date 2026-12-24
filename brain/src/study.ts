@@ -7,7 +7,7 @@ import { L } from './assistant';
 import type { Lang } from './assistant';
 import { dayOf } from './store';
 import type { ClassRow, Store } from './store';
-import { clip, fold } from './text';
+import { clip, fold, spokenNumbers } from './text';
 
 export const CATEGORIES = ['ăn uống', 'đi lại', 'học tập', 'nhà ở', 'giải trí', 'mua sắm', 'khác'] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -46,6 +46,10 @@ const WD = String.raw`thu\s*(hai|ba|tu|nam|sau|bay|[2-7])|t([2-7])|(chu\s*nhat|c
 const WD_NUM: Record<string, number> = { hai: 1, ba: 2, tu: 3, nam: 4, sau: 5, bay: 6 };
 /** "thứ sáu" / "t6" / "cn" groups → 0–6 (0 = Sunday). */
 const weekdayOf = (word?: string, digit?: string, sun?: string): number => (sun ? 0 : digit ? Number(digit) - 1 : (WD_NUM[word!] ?? Number(word) - 1));
+/** "thứ sáu", "thứ sáu tuần sau", "thứ sáu này", and "thứ sáu tới" (which `parseStudy` marks as "nxt"). */
+const WD_WHEN = String.raw`(?:${WD})(?:\s+(tuan\s+(?:sau|toi)|nxt|nay))?`;
+/** "thứ sáu tới": folded, "tới" is also "tôi" ("thứ sáu tôi phải nộp…"), so it is marked first, letter for letter. */
+const NEXT_WD = /(?<![\p{L}\p{N}])((?:thứ\s*(?:hai|ba|tư|năm|sáu|bảy|[2-7])|t[2-7]|chủ\s*nhật|cn)\s+)tới(?!\p{L})/giu;
 const mondayOf = (now: number) => atDay(now, -((new Date(now).getDay() + 6) % 7));
 
 /** A real date, or null ("31/2"). A date without a year that has passed this year is next year's. */
@@ -59,9 +63,9 @@ function dateOf(d: number, m: number, y: number | undefined, now: number): strin
 
 const DAY_RE = new RegExp(
   [
-    String.raw`(?:${WD})(?:\s+(tuan\s+(?:sau|toi)))?`,
+    WD_WHEN,
     String.raw`(?:ngay\s+)?(\d{1,2})\s*[/-]\s*(\d{1,2})(?:\s*[/-]\s*(\d{2,4}))?`,
-    String.raw`(?:ngay\s+)?(\d{1,2})\s+thang\s+(\d{1,2})`,
+    String.raw`(?:ngay\s+)?(\d{1,2})\s+thang\s+(\d{1,2})(?:\s+nam\s+(\d{4}))?`,
     String.raw`ngay\s+(\d{1,2})`,
     String.raw`(hom nay|ngay mai|mai|ngay kia|ngay mot|tuan sau|tuan toi)`,
   ]
@@ -73,13 +77,15 @@ const DAY_RE = new RegExp(
 export function parseDay(f: string, now: number): { day: string; index: number; length: number } | null {
   const m = DAY_RE.exec(f);
   if (!m) return null;
-  const [, wdWord, wdDigit, wdSun, nextWeek, d1, m1, y1, d2, m2, d3, word] = m;
+  const [, wdWord, wdDigit, wdSun, which, d1, m1, y1, d2, m2, y2, d3, word] = m;
   let day: string | null = null;
   if (wdWord || wdDigit || wdSun) {
     const wd = weekdayOf(wdWord, wdDigit, wdSun);
-    day = dayOf(nextWeek ? atDay(mondayOf(now), 7 + ((wd + 6) % 7)) : atDay(now, (wd - new Date(now).getDay() + 7) % 7));
+    const ahead = (wd - new Date(now).getDay() + 7) % 7;
+    // "thứ năm tới" said on a Thursday is not today
+    day = dayOf(which?.startsWith('tuan') ? atDay(mondayOf(now), 7 + ((wd + 6) % 7)) : atDay(now, which === 'nxt' && ahead === 0 ? 7 : ahead));
   } else if (d1) day = dateOf(Number(d1), Number(m1), y1 ? Number(y1) : undefined, now);
-  else if (d2) day = dateOf(Number(d2), Number(m2), undefined, now);
+  else if (d2) day = dateOf(Number(d2), Number(m2), y2 ? Number(y2) : undefined, now);
   else if (d3) {
     const n = new Date(now);
     day = dateOf(Number(d3), n.getMonth() + 1, n.getFullYear(), now);
@@ -100,7 +106,7 @@ function rangeOf(f: string, now: number, past: boolean): { from: string; to: str
   if (W('thang nay').test(f)) return { from: d(past ? new Date(n.getFullYear(), n.getMonth(), 1).getTime() : now), to: d(new Date(n.getFullYear(), n.getMonth() + 1, 0).getTime()), label: 'Tháng này' };
   if (W('thang truoc').test(f)) return { from: d(new Date(n.getFullYear(), n.getMonth() - 1, 1).getTime()), to: d(new Date(n.getFullYear(), n.getMonth(), 0).getTime()), label: 'Tháng trước' };
   if (W('ngay mai|mai').test(f)) return { from: d(atDay(now, 1)), to: d(atDay(now, 1)), label: 'Mai' };
-  const wd = new RegExp(`${B}(?:${WD})${E}`).exec(f);
+  const wd = new RegExp(`${B}(?:${WD_WHEN})${E}`).exec(f);
   if (wd) {
     const day = parseDay(wd[0], now)!.day;
     return { from: day, to: day, label: `${cap(WEEKDAY[new Date(toMs(day)).getDay()]!)} ${short(day)}` };
@@ -114,7 +120,7 @@ const QUESTION = WA('gì|gi|nào|nao|không|khong|chưa|bao giờ|mấy|sao|hả
 // "kiểm tra" alone is "check" ("kiểm tra giúp mình mấy cái repo"): only a test when named as one
 const DEADLINE_WORD = WA('hạn|han|deadline|nộp|nop|thi|bài kiểm tra|bai kiem tra|kiểm tra (?:giữa|cuối|\\d+)|kiem tra (?:giua|cuoi|\\d+)');
 /** Words around a deadline's title: "hạn nộp đồ án là 15/1" → "đồ án". */
-const LEAD = /^(?:(?:hạn|han)(?:\s+(?:nộp|nop|chót|chot|cuối|cuoi))?|deadline|nộp|nop|là|la|vào|vao|ngày|ngay|:|,|-)(?:\s+|$)/iu;
+const LEAD = /^(?:(?:tôi|toi|mình|minh|tớ|em)(?=\s+(?:phải|phai|cần|sẽ|có|nộp|nop|thi)(?:\s|$))|phải|phai|cần|sẽ|có|(?:hạn|han)(?:\s+(?:nộp|nop|chót|chot|cuối|cuoi))?|deadline|nộp|nop|là|la|vào|vao|ngày|ngay|:|,|-)(?:\s+|$)/iu;
 const TAIL = /(?:^|\s+)(?:hạn|han|nộp|nop|là|la|vào|vao|ngày|ngay|nhé|nhe|nha|nhá|trước|truoc|:|,|-|\.)$/iu;
 const NOT_OURS = /^(?:nhắc|nhac|remind|thêm lịch|them lich|tạo lịch|tao lich|đặt lịch|dat lich|nhớ|nho là|nhớ là)(?:\s|$)/iu;
 
@@ -129,7 +135,7 @@ function deadlineTitle(text: string): string {
 
 /** One line of a timetable: weekday, periods or clock times, subject, room. */
 const CLASS_RE = new RegExp(
-  String.raw`^\s*(?:[-•*+]\s*)?(?:${WD})\s*[,:.-]?\s*(?:(?:tiet|t)\s*(\d{1,2})(?:\s*(?:-|–|den|toi)\s*(\d{1,2}))?|(\d{1,2})\s*(?:h|g|:|gio)\s*(\d{2})?\s*(?:-|–|den|toi)\s*(\d{1,2})\s*(?:h|g|:|gio)?\s*(\d{2})?)\s*[,:.-]?\s*(\S.*)$`,
+  String.raw`^\s*(?:[-•*+]\s*)?(?:${WD})\s*[,:.-]?\s*(?:tu\s+)?(?:(?:tiet|t)\s*(\d{1,2})(?:\s*(?:-|–|den|toi)\s*(?:tiet\s*)?(\d{1,2}))?|(\d{1,2})\s*(?:h|gio|g|:)\s*(\d{2})?\s*(?:-|–|den|toi)\s*(\d{1,2})\s*(?:h|gio|g|:)?\s*(\d{2})?)\s*[,:.-]?\s*(\S.*)$`,
 );
 /** Brief 0047 D6: when tiết n starts, as minutes of the day (tiết 1–6 from 07:00, 7–12 from 12:30, 13–15 from 18:00; 50 minutes each). */
 // shortcut: one fixed table for every school; add a setting if the owner's school keeps other hours
@@ -162,22 +168,22 @@ function parseClass(line: string): Omit<ClassRow, 'id'> | null {
     room = clip(r[1]!, 30);
     rest = rest.slice(0, r.index);
   }
-  const subject = clip(rest.replace(/^[\s,:.-]+|[\s,:.-]+$/g, ''), 80);
+  const subject = clip(rest.replace(/^[\s,:.-]+|[\s,:.-]+$/g, '').replace(/^(?:học\s+)?môn\s+|\s+(?:ở|tại)$/giu, ''), 80);
   return subject ? { weekday, start, end, periods, subject, room } : null;
 }
 
-const AMOUNT = /(?<![\w.,])(\d+(?:[.,]\d+)*)\s*(k|nghin|ngan|tr|trieu|cu|d|dong|vnd)(?:\s*(\d{1,3}))?(?![a-z])|(?<![\w.,])(\d{1,3}(?:[.,]\d{3})+|\d+000)\s*$/;
+const AMOUNT = /(?<![\w.,])(\d+(?:[.,]\d+)*)\s*(k|nghin|ngan|tr|trieu|cu|d|dong|vnd)(?:\s*(\d{1,3})(?:\s*(k|nghin|ngan)(?![a-z]))?)?(?![a-z])|(?<![\w.,])(\d{1,3}(?:[.,]\d{3})+|\d+000)\s*$/;
 const UNIT: Record<string, number> = { k: 1e3, nghin: 1e3, ngan: 1e3, tr: 1e6, trieu: 1e6, cu: 1e6, d: 1, dong: 1, vnd: 1 };
 
-/** "35k", "50 nghìn", "2tr5", "1 triệu 2", "35.000đ", "35000" → đồng; on the folded text. */
+/** "35k", "50 nghìn", "2tr5", "1 triệu 2", "1 triệu 50 nghìn", "35.000đ", "35000" → đồng; on the folded text. */
 export function parseAmount(f: string): { amount: number; index: number; length: number } | null {
   const m = AMOUNT.exec(f);
   if (!m) return null;
-  const [, num, unit, extra, bare] = m;
+  const [, num, unit, extra, thousands, bare] = m;
   const unitMs = unit ? UNIT[unit]! : 1;
   // đồng and a bare amount are whole: their dots and commas group thousands; with k or triệu they are decimals ("1,5tr")
   const n = unitMs === 1 ? Number((num ?? bare)!.replace(/[.,]/g, '')) : Number(num!.replace(',', '.'));
-  const amount = Math.round(n * unitMs + (extra ? (Number(extra) * unitMs) / 10 ** extra.length : 0));
+  const amount = Math.round(n * unitMs + (extra ? (thousands ? Number(extra) * 1e3 : (Number(extra) * unitMs) / 10 ** extra.length) : 0));
   return Number.isFinite(amount) && amount >= 1000 && amount <= 1e9 ? { amount, index: m.index, length: m[0].length } : null;
 }
 
@@ -193,10 +199,14 @@ const CATEGORY_WORDS: [Category, RegExp][] = [
 const CATEGORY_NAMES: [Category, RegExp][] = CATEGORIES.map((c) => [c, W(fold(c))]);
 export const categoryOf = (note: string): Category => CATEGORY_WORDS.find(([, r]) => r.test(flat(note)))?.[0] ?? 'khác';
 
+/** "đổ xăng năm chục" is fifty thousand: said for something bought, not a level ("âm lượng năm chục"). */
+const cash = (line: string) =>
+  /(?<!\p{L})(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín)\s+(?:chục|trăm)$/iu.test(line) && categoryOf(line) !== 'khác' && !WA('âm lượng|độ sáng|mức|lên|xuống|đến|tới|còn|mở|bật|tắt|tua').test(line) ? `${line} nghìn` : line;
+
 /** A study command of the owner, read before the lists and the device router; null = not one. */
 export function parseStudy(input: string, now: number): StudyCall | null {
-  const text = input.normalize('NFC').trim().replace(/[.!]+$/, '').trim();
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const lines = input.normalize('NFC').trim().replace(/[.!]+$/, '').split(/\r?\n/).map((l) => spokenNumbers(cash(l.trim()))).filter(Boolean);
+  const text = lines[0] ?? '';
   // a pasted timetable: one class per line; header lines are counted as skipped
   if (lines.length > 1) {
     const classes = lines.map(parseClass);
@@ -204,7 +214,7 @@ export function parseStudy(input: string, now: number): StudyCall | null {
     return ok.length ? { do: 'class_add', classes: ok.slice(0, 60), skipped: lines.length - ok.length } : null;
   }
   if (NOT_OURS.test(text)) return null;
-  const f = flat(text);
+  const f = flat(text.replace(NEXT_WD, '$1nxt'));
   const question = text.includes('?') || QUESTION.test(text);
 
   // deadlines: done, list, add
@@ -234,7 +244,7 @@ export function parseStudy(input: string, now: number): StudyCall | null {
   if (m) return { do: 'class_clear', subject: clip(m[1]!, 80) };
   const one = parseClass(text);
   if (one && !question) return { do: 'class_add', classes: [one], skipped: 0 };
-  if (W('hoc gi|hoc mon gi|hoc mon nao|co tiet|co lop|co hoc|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi').test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
+  if (W('hoc gi|hoc mon gi|hoc mon nao|co tiet|co lop|co hoc|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi|may gio (?:(?:toi|minh|em|to) )?(?:vao |bat dau |tan |di )?hoc(?! bai)|hoc (?:luc )?may gio').test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
     if (W('gio nay|bay gio|luc nay|hien tai|dang hoc|tiep theo|sap toi').test(f)) return { do: 'class_list', when: 'now' };
     const r = rangeOf(f, now, false);
     if (r && r.from === r.to) return { do: 'class_list', when: new Date(toMs(r.from)).getDay() };

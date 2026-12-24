@@ -8,6 +8,7 @@ COPY brain/package.json brain/
 COPY tools/sim/package.json tools/sim/
 RUN npm ci --workspace dashboard --include-workspace-root
 COPY packages/contract packages/contract
+COPY packages/brand packages/brand
 COPY dashboard dashboard
 RUN npm run build -w dashboard
 

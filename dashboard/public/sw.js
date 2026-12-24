@@ -1,7 +1,9 @@
 // VEGA service worker (M8, brief 0013 B13): only the page's shell is cached, so the app opens offline and shows OFFLINE.
 // Data never is: /api, /voice, /vision, /mqtt and /config.js (it carries passwords that may change) always go to the network.
-const CACHE = 'vega-shell-v3';
-const SHELL = ['/', '/admin', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/favicon.svg'];
+const CACHE = 'vega-shell-v4';
+const SHELL = ['/', '/admin', '/desk', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/favicon.svg'];
+// each page has its own shell; anything else is the dashboard
+const shell = (path) => /^\/(admin|desk)(?=\.html$|$)/.exec(path)?.[0] ?? '/';
 const NEVER = /^\/(api|voice|vision|mqtt)(\/|$)|^\/config\.js$/;
 
 self.addEventListener('install', (e) => {
@@ -26,10 +28,10 @@ self.addEventListener('fetch', (e) => {
       fetch(e.request)
         .then((r) => {
           const copy = r.clone();
-          if (r.ok) caches.open(CACHE).then((c) => c.put(url.pathname === '/admin' || url.pathname === '/admin.html' ? '/admin' : '/', copy));
+          if (r.ok) caches.open(CACHE).then((c) => c.put(shell(url.pathname), copy));
           return r;
         })
-        .catch(() => caches.match(url.pathname.startsWith('/admin') ? '/admin' : '/').then((r) => r || Response.error())),
+        .catch(() => caches.match(shell(url.pathname)).then((r) => r || Response.error())),
     );
     return;
   }

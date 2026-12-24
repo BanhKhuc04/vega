@@ -1,22 +1,27 @@
-"""The VEGAS app on this PC: the orb floating over every app (orb.py) with its ask box (ask.py), the tray icon, and
-windows on the pages the Pi serves (index.html, the full dashboard; admin.html, settings). Everything is the Pi's own, so
-settings stay in sync: nothing is stored here but the windows' cookies and the orb's spot.
+"""The VEGAS app on this PC: the orb floating over every app (orb.py) with its ask box (ask.py), the tray icon, the app's
+window (appwindow.py: /desk.html, brief 0048) with its global hotkeys, and the settings window (admin.html). The pages are
+the Pi's own, so settings stay in sync: nothing is stored here but the windows' cookies and where they and the orb were.
 
-    python pc-agent/desktop.py "VEGAS" https://vega.example.ts.net/index.html   # one window (the tray starts these)
+    python pc-agent/desktop.py "VEGAS · Cài đặt" https://vega.example.ts.net/admin.html   # one window (the tray starts these)
 """
 
 import ctypes
+import json
 import os
+import queue
 import subprocess
 import sys
 import threading
+import time
+from ctypes import wintypes
 from urllib.parse import urlsplit
+
+from tokens import DARK, LIGHT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, ".webview")  # WebView2's profile and the orb's spot: on this drive, not in C:'s AppData
 CHAT, SETTINGS = "VEGAS", "VEGAS · Cài đặt"  # window titles, also how an open window is found again
-# the dashboard's own colours (dashboard/src/style.css): --bg, --ink, --accent and --hi (accent 55% with white)
-BG, INK, ACCENT, HI = (1, 2, 7), (221, 235, 255), (79, 195, 255), (158, 222, 255)
+BG, INK, ACCENT, HI = (DARK[k] for k in ("bg", "ink", "accent", "hi"))  # the shared design tokens (packages/brand/tokens.json)
 BRAND = os.path.join(HERE, "..", "packages", "brand")  # the project's one logo
 windows = []  # the window processes started, closed on Quit
 
@@ -44,51 +49,179 @@ def show(title, url):
     windows.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), title, url], creationflags=subprocess.CREATE_NO_WINDOW))
 
 
-def light_taskbar():
-    """True when Windows uses its light theme for the taskbar (then the logo needs its deeper blues)."""
+def light_theme(name="SystemUsesLightTheme"):
+    """True when Windows uses its light theme for the taskbar (then the logo needs its deeper blues), or with
+    "AppsUseLightTheme" for apps."""
     try:
         import winreg
 
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
-            return winreg.QueryValueEx(k, "SystemUsesLightTheme")[0] == 1
-    except (ImportError, OSError):  # not Windows, or never set: Windows' default dark taskbar
+            return winreg.QueryValueEx(k, name)[0] == 1
+    except (ImportError, OSError):  # not Windows, or never set: Windows' default, dark
         return False
 
 
 def icon_file(light=None):
     """The VEGAS logo as a .ico (16 to 256 px) for the taskbar's theme. shortcut: read once at start, so switching the
     theme takes an agent restart."""
-    light = light_taskbar() if light is None else light
+    light = light_theme() if light is None else light
     return os.path.join(BRAND, "vegas-on-light.ico" if light else "vegas.ico")
 
 
-def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, log):
-    """The VEGAS app on this PC: the orb floating over every app, its ask box, and the tray icon. `ask(text)` sends a
-    typed question (False: busy); `stop_talk()` ends a conversation (the voice stops, no follow-up). Returns the orb (to
-    feed it the agent's state and answers) and the tray icon (its Micro tick follows the hotkey); (None, None) when there
-    is no Pi dashboard to talk to."""
+MODS = {"alt": 1, "ctrl": 2, "shift": 4, "win": 8}
+
+
+def parse_hotkey(text):
+    """"ctrl+alt+v" -> (modifiers, virtual key) for RegisterHotKey; None when it is not one."""
+    *mods, key = (k.strip() for k in text.lower().split("+"))
+    if not mods or any(m not in MODS for m in mods):
+        return None
+    vk = 0x20 if key == "space" else ord(key.upper()) if len(key) == 1 and key.isascii() and key.isalnum() else None
+    return (sum({MODS[m] for m in mods}), vk) if vk else None
+
+
+def hotkeys(keys, log, taken=lambda key: None):
+    """Global hotkeys, {"ctrl+alt+v": action}, in a thread of their own. RegisterHotKey, not the `keyboard` library: Windows
+    then lets this process, and the window it names, take the foreground."""
+    def run():
+        u, msg, actions = ctypes.WinDLL("user32"), wintypes.MSG(), []
+        for text, action in keys.items():
+            k = parse_hotkey(text)
+            if not k or not u.RegisterHotKey(None, len(actions), k[0] | 0x4000, k[1]):  # MOD_NOREPEAT
+                log(f"[agent] no hotkey {text}: " + ("another program uses it" if k else "write it like ctrl+alt+v"))
+                taken(text)
+                continue
+            actions.append(action)
+        while u.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            if msg.message == 0x312:  # WM_HOTKEY
+                try:
+                    actions[msg.wParam]()
+                except Exception as e:  # noqa: BLE001 - one bad press must not end the hotkeys
+                    log(f"[agent] hotkey failed: {e}")
+
+    threading.Thread(target=run, daemon=True, name="hotkeys").start()
+
+
+class AppWindow:
+    """The app's window seen from the agent: its process (appwindow.py), started when first opened and then kept. `acts`:
+    what the window may ask for, {"stop", "talk", "settings", "mic"}."""
+
+    def __init__(self, url, acts, log):
+        self.url, self.acts, self.log = url, acts, log
+        self.orb = self.proc = None
+        self.talk_key = ""
+        self.lock = threading.Lock()  # the hotkey, the menu and the page may all open it
+        self.out = queue.Queue()
+        self.visible = False
+        self.up = True  # False while its process starts, 1 to 8 s: more presses then would only close it again
+        self.live = threading.Event()  # the window is seen while VEGAS listens or speaks: it gets the voice's level
+        threading.Thread(target=self.levels, daemon=True, name="app-level").start()
+
+    def open(self, what):
+        """"cycle" (the hotkey: small, full, hidden) or "show"."""
+        with self.lock:
+            started = not self.proc or self.proc.poll() is not None
+            if not started and not self.up:
+                return
+            if started:
+                self.up = False
+                os.makedirs(STORE, exist_ok=True)
+                with open(os.path.join(STORE, "app.log"), "w", encoding="utf-8") as err:
+                    self.proc = subprocess.Popen([sys.executable, os.path.join(HERE, "appwindow.py"), self.url, json.dumps({"orb": self.orb and self.orb.rect, "talkKey": "+".join(k.strip().capitalize() for k in self.talk_key.split("+"))})],
+                                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True, encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW)
+                self.out = queue.Queue(maxsize=200)
+                threading.Thread(target=self.write, args=(self.proc, self.out), daemon=True, name="app-write").start()
+                threading.Thread(target=self.hear, args=(self.proc,), daemon=True, name="app-window").start()
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)  # any: a venv's python.exe only starts the real one, whose id we do not have
+        self.changed()
+        self.tell(do=what)
+
+    def tell(self, **msg):
+        """Never waits: a window that hangs must not stop the microphone's thread."""
+        try:
+            self.out.put_nowait(msg)
+        except queue.Full:
+            pass
+
+    def write(self, proc, out):
+        try:
+            while proc.poll() is None:
+                proc.stdin.write(json.dumps(out.get()) + "\n")
+                proc.stdin.flush()
+        except OSError:
+            pass  # it is closing: the next open() starts it anew
+
+    def hear(self, proc):
+        for line in proc.stdout:
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                continue  # not ours: a library's own print
+            if "visible" in msg:
+                self.visible, self.up = msg["visible"], True
+                self.changed()
+            elif "mic" in msg:
+                self.acts["mic"](msg["mic"])
+            elif msg.get("do") in ("stop", "talk", "settings"):
+                self.acts[msg["do"]]()
+        self.visible = False
+        self.live.clear()
+
+    def changed(self):
+        """The orb's state changed: the window shows the same one."""
+        if not self.orb or not self.proc or self.proc.poll() is not None:
+            return
+        state = self.orb.shown()
+        left = self.orb.follow_s - (time.monotonic() - self.orb.since)
+        self.tell(voice={"state": state, "until": round((time.time() + left) * 1000) if state == "ready" else None, "problem": self.orb.problem})
+        (self.live.set if self.visible and state in ("listening", "speaking") else self.live.clear)()
+
+    def levels(self):
+        while self.live.wait():
+            self.tell(level=round(self.orb.loudness_now(), 2))
+            time.sleep(1 / 15)
+
+
+def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log):
+    """The VEGAS app on this PC: the orb floating over every app, its ask box, the app's window and the tray icon. `ask(text)`
+    sends a typed question (False: busy); `stop_talk()` ends a conversation (the voice stops, no follow-up; False: there was
+    none); `talk()` listens now, without the wake word. Returns the orb (to feed it the agent's state and answers) and the
+    tray icon (its Micro tick follows the hotkey); (None, None) when there is no Pi dashboard to talk to."""
     base = dashboard_url(mqtt_url, "")
     if not base:
         log(f"[agent] no VEGAS orb: MQTT_URL {mqtt_url} is not the Pi's wss:// address, so there is no VEGAS to talk to")
         return None, None
     import orb as orb_module
 
+    settings = lambda: show(SETTINGS, base + "admin.html")  # noqa: E731
+    app = AppWindow(base + "desk.html", {"stop": stop_talk, "talk": talk, "settings": settings, "mic": lambda on: on == mic_on() or toggle_mic()}, log)
+
     def stop():
+        app.tell(do="quit")  # and when this process ends, its stdin does too
         for p in windows:
             p.terminate()
         quit()
 
     def items():
         return [
-            ("Mở VEGAS", None, lambda: show(CHAT, base + "index.html")),
-            ("Cài đặt", None, lambda: show(SETTINGS, base + "admin.html")),
+            ("Mở VEGAS", None, lambda: app.open("show")),
+            ("Cài đặt", None, settings),
             ("Dừng", None, stop_talk),
             ("Micro", mic_on, toggle_mic),
             None,
             ("Thoát", None, stop),
         ]
 
-    return orb_module.FloatingOrb(ask, items, log, stop_talk), tray(items, log)
+    app.orb = orb_module.FloatingOrb(ask, items, log, stop_talk, app.changed)
+    app_key, app.talk_key = os.environ.get("APP_HOTKEY", "ctrl+alt+v"), os.environ.get("TALK_HOTKEY", "ctrl+alt+n")
+
+    def taken(key):
+        if key == app.talk_key:
+            app.talk_key = ""  # the page must not name a key that does nothing
+
+    keys = {app_key: lambda: app.open("cycle"), app.talk_key: lambda: stop_talk() or talk()}
+    hotkeys({k: v for k, v in keys.items() if k}, log, taken)
+    return app.orb, tray(items, log)
 
 
 def tray(items, log):
@@ -139,14 +272,14 @@ def placement(work, scale, size=(1280, 820), margin=12):
     return int(right - w - margin), int(bottom - h - margin), w, h
 
 
-def frame(title):
-    """Windows 11 frame in the dashboard's colours: a dark title bar of the page's own black, its text in the page's ink,
-    a faint accent border and round corners."""
-    hwnd = ctypes.windll.user32.FindWindowW(None, title)
+def frame(hwnd, light=False):
+    """Windows 11 frame in the page's colours: its background on the title bar, its ink for the text, a faint border and
+    round corners."""
     ref = lambda rgb: rgb[0] | rgb[1] << 8 | rgb[2] << 16  # noqa: E731 (COLORREF is 0x00BBGGRR)
+    c = LIGHT if light else DARK
     # 20 dark mode, 33 round corners, 34 border, 35 caption, 36 caption text (Windows 11; older builds ignore them)
-    for attr, value in ((20, 1), (33, 2), (34, ref((30, 74, 102))), (35, ref(BG)), (36, ref(INK))):
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(ctypes.c_int(value)), 4)
+    for attr, value in ((20, int(not light)), (33, 2), (34, ref(c["line"] if light else (30, 74, 102))), (35, ref(c["bg"])), (36, ref(c["ink"]))):
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(ctypes.c_int(value)), 4)
 
 
 def window(title, url):
@@ -160,7 +293,7 @@ def window(title, url):
     x, y, w, h = placement(tuple(work), user32.GetDpiForSystem() / 96)
     # the page's black from the first frame: no white flash while WebView2 starts
     win = webview.create_window(title, url, x=x, y=y, width=w, height=h, min_size=(420, 560), background_color="#010207")
-    win.events.before_show += lambda *_: frame(title)
+    win.events.before_show += lambda *_: frame(user32.FindWindowW(None, title))
     # not private: the dashboard's choices (quality, voice) and the mic permission are kept between windows
     webview.start(private_mode=False, storage_path=STORE, icon=icon_file())
 

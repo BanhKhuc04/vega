@@ -53,3 +53,16 @@ msg="{\"v\":1,\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"services\":[${services
 PUB='XDG_CONFIG_HOME="$(mktemp -d)" && export XDG_CONFIG_HOME && trap "rm -rf \"$XDG_CONFIG_HOME\"" EXIT && cat >"$XDG_CONFIG_HOME/mosquitto_pub" && mosquitto_pub "$@"'
 printf -- '-P %s\n' "$(sed -n 's/^MQTT_HEALTH_PASS=//p' "$ENV_FILE" | head -n1)" |
   "${COMPOSE[@]}" exec -T mosquitto sh -c "$PUB" sh -u health -r -t vega/system/health -m "$msg"
+
+# Dead man's switch: with DEADMAN_URL set (.env), a bare GET each minute to a service outside the home, which messages the
+# phone once the pings stop: power or internet gone, this Pi dead, the broker down (set -e: a failed publish above never gets
+# here) or the brain down, since the brain sends every other alert. Nothing of the owner's is sent: no body, no names. The
+# URL is a secret (whoever has it can hide an outage), so it goes to curl on stdin and never into a log.
+url="$(sed -n 's/^DEADMAN_URL=//p' "$ENV_FILE" | head -n1)"
+if [ -n "$url" ]; then
+  if ! [[ "$url" =~ ^https://[A-Za-z0-9./_-]+$ ]]; then
+    echo "vega-health: DEADMAN_URL in .env is not a plain https:// address: no ping sent" >&2
+  elif [[ "$services" == *'"name":"vega-brain","state":"running"'* && "$services" != *'"name":"vega-brain","state":"running","health":"unhealthy"'* ]]; then
+    printf 'url = "%s"\n' "$url" | curl -fsS -m 10 -A '' -o /dev/null -K - || echo "vega-health: the dead man's ping did not go out" >&2
+  fi
+fi

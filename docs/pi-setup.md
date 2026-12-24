@@ -40,10 +40,12 @@ Các bước và nơi chỉnh:
 | Tailscale | điền `TAILSCALE_IP` trong `.env` bằng `tailscale ip -4` (trống = dashboard chỉ mở được trên chính Pi) |
 | Bộ não | tạo `infra/pi/brain.env` (quyền 600, **không commit**) từ `brain.env.example`: nhà cung cấp AI, trần chi phí ngày. Để `LLM_ROUTER=none` thì chỉ chạy lệnh cục bộ |
 | Mosquitto | `mosquitto/passwd` dựng lại từ `.env`; ACL ở `mosquitto/acl` |
-| Stack | `infra/pi/docker-compose.yml`: `mosquitto` (64 MB), `vega-brain` (160 MB, SQLite ở volume `brain-data`), `vega-ui` nginx (48 MB), `vega-voice` Piper (512 MB, giọng nói có sẵn trong image ~130 MB), `restart: unless-stopped` |
+| Stack | `infra/pi/docker-compose.yml`: `mosquitto` (64 MB), `vega-brain` (256 MB, SQLite ở volume `brain-data`), `vega-ui` nginx (48 MB), `vega-voice` Piper (768 MB, giọng nói có sẵn trong image ~130 MB), `restart: unless-stopped` |
 | HTTPS | `tailscale serve --bg http://127.0.0.1:8080`: trang có `https://<tên-máy>.<tailnet>.ts.net`, để trình duyệt cho dùng mic (M5). Cần bật **MagicDNS** và **HTTPS Certificates** trong trang quản trị Tailscale trước; thiếu thì script báo và đi tiếp |
 | Journal | `/etc/systemd/journald.conf.d/vega.conf`: `Storage=persistent`, `SystemMaxUse=100M`. Log còn lại sau khi mất điện hay reboot (`journalctl -b -1`); tên file xếp sau `40-rpi-volatile-storage.conf` của Raspberry Pi OS nên thắng nó |
 | Dọn đĩa | mỗi lần deploy và Chủ nhật 04:30 (timer `vega-prune`): `docker image prune -f` (chỉ image không tên) và `docker builder prune -f --keep-storage 1GB` (cache build không quá 1 GB). Không bao giờ đụng volume hay image `:prev` |
+| RAM container | `cgroup_enable=memory` thêm vào cuối dòng `/boot/firmware/cmdline.txt` (bản cũ giữ ở `cmdline.txt.before-vega`), chỉ khi `mem_limit` của `vega-voice` đã ≥ 768m (RSS thật 553 MB) và của `vega-brain` ≥ 256m (107 MB, thêm worker ghi `brain.db`). **Cần reboot** mới có hiệu lực: script in "NEEDS A REBOOT" và không tự reboot. Sau reboot `docker stats` có cột RAM và giới hạn trong compose được áp. Bỏ: xoá chữ đó khỏi `cmdline.txt` rồi reboot |
+| Lỗi đĩa gốc | `tune2fs -e remount-ro` trên ext4 của `/`: gặp lỗi hệ thống file thì chuyển sang chỉ-đọc ngay, không ghi tiếp lên dữ liệu hỏng. Có hiệu lực ngay, không reboot. Bỏ: `ROOT_FS_ERRORS=continue` trong `.env` rồi chạy lại `setup.sh` |
 | Tự chữa | `health.sh` (mỗi phút) thấy `vega-brain` unhealthy 3 phút liền thì nhờ `ops.sh` restart nó, cách nhau ít nhất 60 s; một dòng `vega-ops: restarting vega-brain (vega-health-…)` trong `journalctl -u vega-health` |
 | Kiosk | `cage` + Chromium, unit `vega-kiosk.service`, mở `http://localhost:8080/?quality=css&player=1` (`player`: nhạc tự phát ở màn này, brief 0031) |
 
@@ -253,6 +255,21 @@ dùng toạ độ thời tiết (thường làm tròn, lệch tới ~750 m). Ch�
    `HOME_RADIUS_M` (mặc định 150 m) trong `brain.env`, hoặc nhà lưu bằng "đây là nhà".
 4. Hỏi "tôi đang ở đâu". Ra khỏi nhà vài phút thì header hiện **AWAY**. iPhone gửi vị trí thưa hơn khi app chạy nền, nên có thể trễ vài
    phút.
+
+## Báo khi Pi 4 chết: nhịp ping ra ngoài nhà
+
+Mỗi phút `health.sh` gọi một địa chỉ ở ngoài nhà. Quá 8 phút không có nhịp thì dịch vụ đó nhắn điện thoại. Bắt được cả khi mất điện hay
+mất internet cả nhà, thứ mà Pi 3 không báo được. Nhịp cũng ngừng khi broker chết, hoặc `vega-brain` không chạy hay unhealthy.
+
+Thứ rời khỏi nhà: một yêu cầu HTTPS rỗng, không nội dung, không tên máy. Dịch vụ thấy địa chỉ IP của nhà và giờ của từng nhịp.
+
+1. Tạo tài khoản ở [healthchecks.io](https://healthchecks.io) (gói miễn phí đủ dùng), thêm một check: **Period 1 minute**, **Grace Time 7 minutes**.
+   Đặt tên không lộ gì về nhà. Trong **Integrations** bật Telegram hoặc email.
+2. Trên Pi 4, mở `sudo nano ~/vega/infra/pi/.env`, điền `DEADMAN_URL=https://hc-ping.com/<uuid>`. Không gửi địa chỉ này vào chat: ai có nó
+   giả được nhịp và che việc Pi chết. Không phải khởi động lại gì, nhịp bắt đầu trong vòng một phút.
+3. Kiểm: check chuyển xanh; `journalctl -u vega-health -n 20` không có dòng `ping did not go out`.
+
+Tắt: để trống `DEADMAN_URL`, và bấm Pause ở trang của dịch vụ để nó không báo nhầm. Triển khai làm bộ não dừng quá 8 phút cũng sẽ có tin.
 
 ## Pi 3: người gác (M10)
 

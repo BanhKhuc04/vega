@@ -138,6 +138,8 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 | [ ] | `sudo reboot` Pi 4, rồi `journalctl --list-boots` và `journalctl -b -1 -n 20` | Có cả lần chạy trước khi reboot (journal lưu qua reboot, `vega.conf`) | Gia cố P0 #5 |
 | [ ] | `sudo docker system df` sau một lần deploy | Build Cache ≤ 1 GB | Gia cố P0 #4 |
 | [ ] | Để cảnh báo "Pi 3 watchdog silent" mở qua 09:00 hôm sau | Telegram có một tin **có chuông** lúc 09:00 ("Still not fixed after …"), chỉ một tin mỗi ngày; màn mini có chip đỏ "Pi 3 im lặng" tới khi Pi 3 sống lại | Gia cố P0 #3 |
+| [ ] | `sudo ./infra/pi/setup.sh`, rồi `sudo reboot`; sau đó `docker info \| grep -i memory` và `docker stats --no-stream` | Không còn "No memory limit support"; cột MEM LIMIT hiện 768MiB cho vega-voice, 256MiB cho vega-brain; voice và brain không bị OOM-kill (`docker inspect -f '{{.State.OOMKilled}}'`) sau một ngày | Gia cố P2 #14 |
+| [ ] | `sudo tune2fs -l $(findmnt -no SOURCE /) \| grep 'Errors behavior'` | `Remount read-only` | Gia cố P2 #15 |
 | [ ] | Deploy hai commit liên tiếp, rồi `sudo ./infra/pi/setup.sh --rollback` | Trong khoảng 1 phút mọi container chạy lại; trang quản trị › Hệ thống hiện commit cũ (`VEGA_COMMIT_PREV`) | Gia cố P1 #9 |
 | [ ] | Từ lần deploy thứ hai sau PR này (lần đầu tạo lại mọi container một lần vì thiết lập log mới): deploy một commit chỉ sửa `docs/`, rồi `cat /etc/docker/daemon.json /proc/sys/vm/dirty_bytes` | Cả bốn image "unchanged … keeps running" (brain vẫn được tạo lại vì `VEGA_COMMIT` đổi), voice/vision/ui không khởi động lại (`docker ps` Up lâu); `max-concurrent-downloads: 1`, `16777216` | Thẻ SD chậm |
 | [ ] | Trong lúc một `setup.sh` đang chạy, chạy `sudo ./infra/pi/setup.sh` ở cửa sổ ssh thứ hai | Lần thứ hai dừng ngay: "another setup.sh is running (pid …)"; lần đầu chạy tiếp bình thường | Thẻ SD chậm |
@@ -226,6 +228,7 @@ Cần một thẻ nhớ hay SSD trống. Thẻ cũ cất đi, không xoá: hỏn
 | [ ] | Trên PC: tải bản backup mới nhất (Google Drive hoặc `/var/backups/vega`), `age -d -i vega-backup-key.txt vega-….tar.gz.age \| tar -tzf -` | Liệt kê được `./brain.db`, `./infra/.env`, `./infra/brain.env`, `./infra/mosquitto/passwd`; `./google-token.json` chỉ có nếu bộ não đang dùng file đó (token Google thường nằm trong `brain.env`) | 0037 A5 |
 | [ ] | Làm đủ 5 bước "Dựng lại từ đầu" trong `docs/pi-setup.md` lên thẻ mới (đổi tên máy cũ thành `vega-old` trong Tailscale trước) | Dưới 1 giờ; `/status` chạy, Nhắc và Trí nhớ còn mục cũ, "lịch hôm nay" không cần đăng nhập Google lại. Ghi thời gian thật vào bảng của `pi-setup.md` | 0037 A5, 0013 |
 | [ ] | Cắm lại thẻ cũ (hoặc giữ thẻ mới nếu mọi thứ chạy), dọn máy thừa trong Tailscale | Chỉ còn một máy tên `vega` | 0037 A5 |
+| [ ] | Đã đặt `DEADMAN_URL` (`docs/pi-setup.md`, "Báo khi Pi 4 chết"): rút điện Pi 4, ghi giờ; cắm lại sau khi có tin | Điện thoại có tin trong 10 phút; cắm lại thì mọi container healthy và dịch vụ báo đã trở lại | Đánh giá độ ổn định P0 #2 |
 
 ## 9c. Màn mini: trang Máy tính (brief 0044)
 
@@ -273,7 +276,24 @@ trên PC có `qwen3.5:4b`.
 | [ ] | Nói (không gõ) "thứ ba tiết một đến ba giải tích phòng D9", rồi "mai mấy giờ vào học" vào hôm trước một ngày có lớp (số đọc bằng chữ, lộ trình 2.1) | Lưu lớp thứ ba 07:00–09:30, tiết 1-3, phòng D9; câu sau trả lời giờ bắt đầu lớp đầu tiên ngày mai, không chip LLM | 0047 D5, D6 |
 | [ ] | Nói "thứ sáu tới tôi phải nộp bài tập lớn", rồi "tuần này có hạn gì" hoặc "hạn sắp tới" (lộ trình 2.1) | Hạn tên "bài tập lớn", đúng ngày thứ sáu gần nhất; tên không có "tới tôi phải nộp" | 0047 D4 |
 | [ ] | Nói "đổ xăng năm chục", "mua sách hết hai trăm nghìn", rồi "hôm nay tiêu bao nhiêu" (lộ trình 2.1) | Ghi 50.000đ loại đi lại và 200.000đ loại học tập; tổng đúng, không chip LLM. "Xoá khoản vừa rồi" xoá được khoản thử | 0047 D7 |
+| [ ] | Nói 10 câu trong `brain/bench/cases-voice.jsonl`, mỗi câu 3 lần, sau "Hey VEGAS" | VEGAS làm đúng việc ít nhất 27 trên 30 lần; ghi câu nào sai và chữ VEGAS nghe được | 0047 |
 | [ ] | Nhập thời khoá biểu thật và các hạn thật, dùng 7 ngày; đếm số ngày có lệnh của chủ ở trang Lệnh, bỏ các câu chạy thử (lộ trình, thước đo chung) | Ít nhất 5 trên 7 ngày có lệnh thật; không lớp hay hạn nào bị nhắc sai giờ hoặc bị bỏ sót | 0047 |
+
+## 9g. App trên PC, giai đoạn 1 (brief 0048)
+
+Cần trước: Pi đã triển khai bản có `/desk.html`, agent trên PC đã khởi động lại. Các dòng này thử với nhà thật; trong lúc làm mới chỉ thử với nhà
+giả lập (kết quả ở brief 0048 mục 5).
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | `Ctrl+Alt+V` hai lần rồi `Esc` hai lần; mở lại | Gọn (sát khay) → đầy đủ → gọn → ẩn; mở lại đúng cỡ và vị trí cũ | 0048 mục 5 |
+| [ ] | Gõ "mấy giờ rồi" ở ô lệnh, rồi nói "Hey VEGAS, phòng ngủ mấy độ" | Cả hai vào cùng một dòng chat, có nhãn "Không AI"; tải lại cửa sổ vẫn còn | 0048 mục 5 |
+| [ ] | Nói "Hey VEGAS", hỏi một câu, im, chờ hết cửa sổ nghe tiếp | Thanh trạng thái: Đang nghe → Đang nghĩ → Đang trả lời → Sẵn sàng đếm ngược → Nghỉ, khớp quả cầu | review §6.1 |
+| [ ] | Bấm Dừng, rồi thử lại bằng `Ctrl+Alt+N`, khi VEGAS đang đọc | Im ngay, về Nghỉ | 0048 mục 5 |
+| [ ] | "Khoá máy tính", một lần khi cửa sổ mở, một lần khi cửa sổ ẩn | Hộp xác nhận trong app, con trỏ ở Huỷ; khi ẩn, cửa sổ gọn tự hiện lên với hộp đó mà không cướp bàn phím | 0020, 0048 D6 |
+| [ ] | Tắt Tailscale trên PC, mở app | Đồng hồ và "Pi 4 mất liên lạc…"; bật lại thì tự vào app trong 10 giây | 0048 D4 |
+| [ ] | Mở `/desk.html` trên điện thoại | Một cột, không có nút giọng của PC, ô lệnh chạy | 0048 mục 5 |
+| [ ] | Dùng thật một ngày, rồi đếm lệnh có mã bắt đầu bằng `APP-` ở trang Lệnh | Từ 10 lệnh trở lên | kế hoạch §5 |
 
 ## 10. Sau khi xong
 
