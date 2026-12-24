@@ -111,6 +111,15 @@ describe('brief 0047: through the agent, no AI', () => {
     expect(t.llm.calls).toBe(0);
   });
 
+  it("keeps the owner's spending, classes and deadlines out of docker's log", async () => {
+    const lines: string[] = [];
+    const t = makeAgent({ deps: { now: () => NOW, log: (m) => lines.push(m) } });
+    for (const said of ['ăn trưa 35k', 'hạn đồ án 15/1', 'tháng này tiêu bao nhiêu']) await t.agent.handle(owner(said));
+    const log = lines.filter((l) => l.includes(' LLM, '));
+    expect(log).toHaveLength(3);
+    for (const l of log) expect(l).toMatch(/"<\d+ chars>" -> <\d+ chars>$/);
+  });
+
   it('keeps the answers out of the conversation the AI sees, and a guest cannot use it', async () => {
     const t = makeAgent({ deps: { now: () => NOW } });
     await t.agent.handle(owner('ăn trưa 35k'));
