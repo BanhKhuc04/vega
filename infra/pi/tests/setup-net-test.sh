@@ -209,6 +209,9 @@ pull_case 0 "" vega-brain
 pull_case 2 "Error response from daemon: manifest unknown" vega-brain
 [ "$(grep -c '^sleep 30$' "$W/ran")" = 2 ] || fail "did not wait for CI: $(cat "$W/ran")"
 grep -qx "docker tag ghcr.io/owner/vega-brain:$sha vega-brain:local" "$W/ran" || fail "not pulled after the wait"
+# the Pi's docker 29 (containerd image store) words it differently
+pull_case 2 "Error response from daemon: failed to resolve reference \"ghcr.io/owner/vega-brain:$sha\": ghcr.io/owner/vega-brain:$sha: not found" vega-brain
+[ "$(grep -c '^sleep 30$' "$W/ran")" = 2 ] || fail "did not wait for CI on docker 29's 'not found': $(cat "$W/ran")"
 # ... but not for ever
 PULL_WAIT=0 pull_case 99 "Error response from daemon: manifest unknown" vega-brain
 [ "${TO_BUILD[*]}" = vega-brain ] || fail "not built after the wait ran out: ${TO_BUILD[*]}"
