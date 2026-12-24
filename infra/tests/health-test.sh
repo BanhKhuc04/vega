@@ -84,4 +84,42 @@ heal $((T + 480))
 heal $((T + 540))
 [ "$(wc -l <"$W/ops")" = 2 ] || { echo "no second restart after 3 more unhealthy minutes"; exit 1; }
 
+# dead man's switch: one bare GET a minute while the brain runs and the report went out; the address never on a command line
+# or in a log
+cat >"$W/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >>"$FAKE/curl-args"
+cat >>"$FAKE/curl-stdin"
+exit "$(cat "$FAKE/curl-exit" 2>/dev/null || echo 0)"
+EOF
+chmod +x "$W/bin/curl"
+run() { FAKE="$W" PATH="$W/bin:$PATH" ENV_FILE="$W/env" HEAL_DIR="$W/heal" OPS_SH="$W/bin/ops-fake" bash "$ROOT/infra/pi/health.sh" 2>"$W/err"; }
+no_ping() { [ ! -e "$W/curl-args" ] || { echo "pinged although $1"; exit 1; }; }
+echo healthy >"$W/brain"
+run
+no_ping "DEADMAN_URL is not set"
+printf 'MQTT_HEALTH_PASS=s3cret-health\nDEADMAN_URL=https://ping.example/s3cret-id\n' >"$W/env"
+run
+[ "$(cat "$W/curl-stdin")" = 'url = "https://ping.example/s3cret-id"' ] || { echo "not exactly one ping of the address:"; cat "$W/curl-stdin"; exit 1; }
+if grep -E 's3cret|-d|--data|-T' "$W/curl-args"; then echo "the ping shows its address or carries data"; exit 1; fi
+echo 7 >"$W/curl-exit"
+run || { echo "a failed ping failed the health report"; exit 1; }
+grep -q 'ping did not go out' "$W/err" || { echo "a failed ping is not in the journal"; exit 1; }
+if grep -q s3cret "$W/err"; then echo "the ping address is in the journal"; exit 1; fi
+rm -f "$W"/curl-*
+echo unhealthy >"$W/brain"
+run
+no_ping "the brain is unhealthy"
+echo healthy >"$W/brain"
+mv "$W/bin/mosquitto_pub" "$W/bin/mosquitto_pub.ok"
+printf '#!/bin/sh\ncat >/dev/null\nexit 1\n' >"$W/bin/mosquitto_pub"
+chmod +x "$W/bin/mosquitto_pub"
+if run; then echo "a failed publish passed"; exit 1; fi
+no_ping "the report could not be published"
+mv "$W/bin/mosquitto_pub.ok" "$W/bin/mosquitto_pub"
+printf 'MQTT_HEALTH_PASS=s3cret-health\nDEADMAN_URL=http://ping.example/s3cret-id\n' >"$W/env"
+run
+no_ping "the address is not https"
+grep -q 'not a plain https' "$W/err" || { echo "no note for a bad address"; exit 1; }
+
 echo "health-test: ok"

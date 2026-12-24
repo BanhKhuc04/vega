@@ -223,6 +223,7 @@ Cần một thẻ nhớ hay SSD trống. Thẻ cũ cất đi, không xoá: hỏn
 | [ ] | Trên PC: tải bản backup mới nhất (Google Drive hoặc `/var/backups/vega`), `age -d -i vega-backup-key.txt vega-….tar.gz.age \| tar -tzf -` | Liệt kê được `./brain.db`, `./infra/.env`, `./infra/brain.env`, `./infra/mosquitto/passwd`; `./google-token.json` chỉ có nếu bộ não đang dùng file đó (token Google thường nằm trong `brain.env`) | 0037 A5 |
 | [ ] | Làm đủ 5 bước "Dựng lại từ đầu" trong `docs/pi-setup.md` lên thẻ mới (đổi tên máy cũ thành `vega-old` trong Tailscale trước) | Dưới 1 giờ; `/status` chạy, Nhắc và Trí nhớ còn mục cũ, "lịch hôm nay" không cần đăng nhập Google lại. Ghi thời gian thật vào bảng của `pi-setup.md` | 0037 A5, 0013 |
 | [ ] | Cắm lại thẻ cũ (hoặc giữ thẻ mới nếu mọi thứ chạy), dọn máy thừa trong Tailscale | Chỉ còn một máy tên `vega` | 0037 A5 |
+| [ ] | Đã đặt `DEADMAN_URL` (`docs/pi-setup.md`, "Báo khi Pi 4 chết"): rút điện Pi 4, ghi giờ; cắm lại sau khi có tin | Điện thoại có tin trong 10 phút; cắm lại thì mọi container healthy và dịch vụ báo đã trở lại | Đánh giá độ ổn định P0 #2 |
 
 ## 9c. Màn mini: trang Máy tính (brief 0044)
 

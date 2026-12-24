@@ -203,6 +203,21 @@ dùng toạ độ thời tiết (thường làm tròn, lệch tới ~750 m). Ch�
 4. Hỏi "tôi đang ở đâu". Ra khỏi nhà vài phút thì header hiện **AWAY**. iPhone gửi vị trí thưa hơn khi app chạy nền, nên có thể trễ vài
    phút.
 
+## Báo khi Pi 4 chết: nhịp ping ra ngoài nhà
+
+Mỗi phút `health.sh` gọi một địa chỉ ở ngoài nhà. Quá 8 phút không có nhịp thì dịch vụ đó nhắn điện thoại. Bắt được cả khi mất điện hay
+mất internet cả nhà, thứ mà Pi 3 không báo được. Nhịp cũng ngừng khi broker chết, hoặc `vega-brain` không chạy hay unhealthy.
+
+Thứ rời khỏi nhà: một yêu cầu HTTPS rỗng, không nội dung, không tên máy. Dịch vụ thấy địa chỉ IP của nhà và giờ của từng nhịp.
+
+1. Tạo tài khoản ở [healthchecks.io](https://healthchecks.io) (gói miễn phí đủ dùng), thêm một check: **Period 1 minute**, **Grace Time 7 minutes**.
+   Đặt tên không lộ gì về nhà. Trong **Integrations** bật Telegram hoặc email.
+2. Trên Pi 4, mở `sudo nano ~/vega/infra/pi/.env`, điền `DEADMAN_URL=https://hc-ping.com/<uuid>`. Không gửi địa chỉ này vào chat: ai có nó
+   giả được nhịp và che việc Pi chết. Không phải khởi động lại gì, nhịp bắt đầu trong vòng một phút.
+3. Kiểm: check chuyển xanh; `journalctl -u vega-health -n 20` không có dòng `ping did not go out`.
+
+Tắt: để trống `DEADMAN_URL`, và bấm Pause ở trang của dịch vụ để nó không báo nhầm. Triển khai làm bộ não dừng quá 8 phút cũng sẽ có tin.
+
 ## Pi 3: người gác (M10)
 
 Pi 3 đứng ngoài trông Pi 4 (brief 0014). Pi 4 mất điện, treo hay rớt mạng quá 3 phút thì Pi 3 **tự nhắn Telegram** một tin có chuông;
