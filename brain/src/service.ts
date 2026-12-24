@@ -207,7 +207,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (m.temp_c !== undefined) anomalies.reading(d.key, 'temp', label(d), m.temp_c);
   };
   const health = cfg.health.on
-    ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => (survive('device events', () => store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null })), assistant!.notify(s, label)), log, diskFreePct: () => diskFreeOf(dbDir), publish: (p) => bus.health(p), phoneError: () => phone?.error ?? null, dbCorrupt: () => corruptCopies(cfg.dbPath)[0] ?? null, dbDamaged: () => store.damaged, ...(opts.now && { now: opts.now }) })
+    ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => (survive('device events', () => store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null })), assistant!.notify(s, label)), log, diskFreePct: () => diskFreeOf(dbDir), publish: (p) => bus.health(p), phoneError: () => phone?.error ?? null, dbCorrupt: () => corruptCopies(cfg.dbPath)[0] ?? null, dbDamaged: () => store.damaged, dbUnsaved: () => store.unsaved, ...(opts.now && { now: opts.now }) })
     : null;
   let healthTimer: ReturnType<typeof setInterval> | null = null;
   let autoTimer: ReturnType<typeof setInterval> | null = null;
@@ -256,20 +256,31 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     bus.scene({ scene: 'idle', data: { caption: a.slice(0, 80) } });
     return { answer: a };
   };
+  const voiceFailed = (id: string, e: unknown, tell: boolean): void => {
+    log(`[brain] command ${id} failed: ${(e as Error).stack ?? e}`);
+    if (tell) bus.result(id, L(cfg.lang, 'Em bị lỗi khi làm lệnh này, sếp thử lại sau nhé.', 'Something broke while I was doing that. Please try again later.'), { once: true });
+  };
   /** Queues a voice command with its one time limit, which also counts the wait behind another command; the queue goes on without a turn that passed it. */
   const voiceTurn = (cmd: Command, ms: number): Promise<unknown> => {
     const ctl = new AbortController();
     const c: Command = { ...cmd, deadline: Date.now() + ms, signal: ctl.signal };
     let timer: ReturnType<typeof setTimeout>;
+    let told = true;
     const limit = new Promise<void>((res) => {
       timer = setTimeout(() => {
         log(`[brain] ${cmd.id} passed the ${VOICE_TURN_MS / 1000} s limit of a voice turn`);
-        survive('voice limit', () => agent.tooLate(c));
+        survive('voice limit', () => (told = agent.tooLate(c)));
+        if (!told) log(`[brain] ${cmd.id} only reads: it goes on and answers when done`);
         ctl.abort();
         res();
       }, ms);
     });
-    return queue.then(() => (ctl.signal.aborted ? undefined : Promise.race([handle(c), limit]))).finally(() => clearTimeout(timer));
+    const run = () =>
+      handle(c).catch((e: unknown) => {
+        if (!ctl.signal.aborted) throw e;
+        voiceFailed(cmd.id, e, !told); // the queue has moved on: nobody else hears of it
+      });
+    return queue.then(() => (ctl.signal.aborted ? undefined : Promise.race([run(), limit]))).finally(() => clearTimeout(timer));
   };
   const vh = cfg.voiceHttp;
   /** A command as the owner (Console; Telegram = remote), through the same queue as MQTT commands; resolves with the answer. */
@@ -431,10 +442,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     }
     const cmd: Command = { id: r.data.id, text: r.data.text, origin: 'owner', receivedAt: now(), ...(r.data.speaker && { speaker: r.data.speaker }), ...(r.data.via && { via: r.data.via }) };
     const spoken = r.data.via === 'voice';
-    queue = (spoken ? voiceTurn(cmd, Math.max(1000, VOICE_TURN_MS - Math.max(0, age))) : queue.then(() => handle(cmd))).catch((e: unknown) => {
-      log(`[brain] command ${cmd.id} failed: ${(e as Error).stack ?? e}`);
-      if (spoken) bus.result(cmd.id, L(cfg.lang, 'Em bị lỗi khi làm lệnh này, sếp thử lại sau nhé.', 'Something broke while I was doing that. Please try again later.'), { once: true });
-    });
+    queue = (spoken ? voiceTurn(cmd, Math.max(1000, VOICE_TURN_MS - Math.max(0, age))) : queue.then(() => handle(cmd))).catch((e: unknown) => voiceFailed(cmd.id, e, spoken));
   };
   client.on('message', (topic, payload, packet) => survive('mqtt', () => onMessage(topic, payload, packet)));
 

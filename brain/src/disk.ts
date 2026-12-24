@@ -15,6 +15,11 @@ export interface Sql {
   prepare(sql: string): Pick<StatementSync, 'run' | 'get' | 'all'>;
   close(): void;
 }
+export interface Unsaved {
+  ms: number;
+  writes: number;
+  error: string | null;
+}
 /** One statement (no args: `exec`); a unit of several is one transaction. */
 type Write = [sql: string, args?: SQLInputValue[]];
 
@@ -64,6 +69,9 @@ export class MemoryFirst implements Sql {
   private readonly state = new Int32Array(new SharedArrayBuffer(8));
   private worker: Worker | null = null;
   private posted = 0;
+  /** When each write still waiting was made (performance.now(): the Pi's clock jumps when it first gets the time). */
+  private since: number[] = [];
+  private error: string | null = null;
   private tx: Write[] | null = null;
   private closed = false;
 
@@ -86,6 +94,12 @@ export class MemoryFirst implements Sql {
   /** Writes the file has not taken yet. */
   get waiting(): number {
     return this.posted - Atomics.load(this.state, 0);
+  }
+
+  /** How long the oldest waiting write has waited (ms) and the file's last error, for the health check; null when all is saved. */
+  get unsaved(): Unsaved | null {
+    this.since.splice(0, this.since.length - this.waiting);
+    return this.since.length ? { ms: performance.now() - this.since[0]!, writes: this.since.length, error: this.error } : null;
   }
 
   exec(sql: string): void {
@@ -119,12 +133,15 @@ export class MemoryFirst implements Sql {
     if (!this.worker) {
       this.worker = new Worker(WRITER, { eval: true, workerData: { path: this.path, state: this.state.buffer } });
       this.worker.on('message', (m: { ok: true } | { error: string; code: number }) => {
+        this.error = 'ok' in m ? null : m.error;
         if ('ok' in m) return this.log('[store] saving to disk works again');
         this.log(`[store] not saved to disk: ${m.error} (${this.waiting} waiting, still trying)`);
         this.failed(m.code, m.error);
       });
       this.worker.unref(); // after on(): listening holds the process open again
     }
+    this.since.splice(0, this.since.length - this.waiting);
+    this.since.push(performance.now());
     this.posted++;
     this.worker.postMessage(unit);
   }

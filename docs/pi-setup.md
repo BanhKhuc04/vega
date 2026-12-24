@@ -232,7 +232,8 @@ sao lưu hằng đêm dừng lại (báo "backup failed") để giữ các bản
 **Thẻ SD chậm và mất điện:** bộ não đọc và ghi trên một bản của `brain.db` trong RAM; một luồng riêng ghi lại từng thay đổi xuống file,
 đúng thứ tự, mỗi lần đều `fsync`. Thẻ kẹt thì VEGAS vẫn trả lời ngay, và file không hỏng thêm kiểu nào so với trước. Mất điện thì mất
 những thay đổi thẻ chưa kịp nhận, **kể cả lời nhắc hay sự kiện cửa vừa báo xong**: thường là vài mili giây, lúc thẻ kẹt là cả đoạn kẹt.
-Log báo `[store] the disk is behind: N writes waiting` hoặc `not saved to disk`. Tắt bộ não thì nó chờ ghi nốt (Docker chỉ cho 10 giây nếu
+Log báo `[store] the disk is behind: N writes waiting` hoặc `not saved to disk`. Quá 5 phút file vẫn không nhận (thẻ hỏng, đầy, hệ thống file
+thành chỉ đọc) thì có cảnh báo **brain.db is not being saved** kèm lý do: **đừng khởi động lại** trước khi xem thẻ, vì phần chưa ghi chỉ còn trong RAM. Tắt bộ não thì nó chờ ghi nốt (Docker chỉ cho 10 giây nếu
 compose không đặt `stop_grace_period`).
 
 Giới hạn: **mất điện hay mất internet cả nhà** thì Pi 3 cũng tắt hoặc không gửi được (như ntfy trước đây: điện thoại ở ngoài cũng chỉ tới

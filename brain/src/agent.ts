@@ -140,6 +140,10 @@ interface Run {
   signal?: AbortSignal;
   /** Every tool this run started, finished or not: what a turn stopped by its limit may still be doing. */
   asked: ToolCall[];
+  /** Reading that may take longer than a voice turn (the screen, research): past the limit it goes on alone and still answers. */
+  long?: boolean;
+  /** A step was refused because the limit had passed. */
+  skipped?: boolean;
   /** Text from the PC is in the conversation (brief 0040): the LLM gets no tool from here on, not even a reading one. */
   sealed?: boolean;
 }
@@ -227,8 +231,8 @@ const PC_VOLUME_WHY: Record<PcVolumeError, [string, string]> = {
 };
 /** The AI gives up this long before the turn's limit, so its own reason is the answer and not the general one. */
 const AI_MARGIN_MS = 1000;
-/** `ms`, or what is left of a voice turn if that is less. */
-const left = (run: Run, ms: number): number => (run.deadline === undefined ? ms : Math.max(1, Math.min(ms, run.deadline - AI_MARGIN_MS - Date.now())));
+/** `ms`, or what is left of a voice turn if that is less (a `long` run is not cut). */
+const left = (run: Run, ms: number): number => (run.deadline === undefined || run.long ? ms : Math.max(1, Math.min(ms, run.deadline - AI_MARGIN_MS - Date.now())));
 const PC_NO_ANSWER: [string, string] = ['Đã gửi lệnh nhưng máy tính chưa trả lời (có thể đang tắt hoặc chưa chạy pc-agent).', 'Sent, but the PC has not answered (it may be off, or pc-agent is not running).'];
 const START_SHORT: [string, string] = ['Tên phần mềm ngắn quá: nói đủ tên, ít nhất 3 chữ.', 'That program name is too short: say at least 3 letters.'];
 /** A message from pc-agent, or null if it is not JSON or not what the contract says. */
@@ -598,9 +602,15 @@ export class Agent {
   /**
    * The voice turn `cmd` passed its limit (service.ts), running or still waiting behind another command: the owner hears why
    * now, while pc-agent still listens. Called before `cmd.signal` aborts, which silences what is left of the turn.
+   * False for a `long` run: it goes on beside the next commands and answers when done. Nothing is sent for it here, as a
+   * page shows only the first result of an id; pc-agent itself says at 30 s that the result will be on screen.
    */
-  tooLate(cmd: Command): void {
+  tooLate(cmd: Command): boolean {
     const run = this.current?.cmdId === cmd.id ? this.current : null;
+    if (run?.long) {
+      run.besideHomeCard = true; // a later command's Confirm card is not this run's to cover
+      return false;
+    }
     const done = run?.done.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${run.done.join(' · ')}.` : '';
     const r = run ?? this.newRun(cmd);
     const answer = !run
@@ -609,6 +619,7 @@ export class Agent {
         ? L(r.lang, 'Việc này lâu quá nên em không chờ nữa; bước đang làm dở có thể vẫn chạy, sếp đừng nhắc lại ngay.', 'This took too long, so I stopped waiting. A step already started may still finish: do not repeat it right away.')
         : L(r.lang, 'Em xử lý chậm quá nên chưa có câu trả lời, sếp hỏi lại sau nhé.', 'I was too slow to answer. Please ask again later.');
     this.answer(cmd, { answer: clip(answer + done, 500), path: 'error', calls: run?.asked ?? [], llmCalls: 0 }, r);
+    return true;
   }
 
   async handle(cmd: Command): Promise<Outcome> {
@@ -619,7 +630,7 @@ export class Agent {
     const now = this.now();
     const run = this.newRun(cmd);
     this.current = run;
-    const done = (out: Outcome) => (run.signal?.aborted || (this.answer(cmd, out, run), this.track(cmd, out, run), this.felt(out)), out);
+    const done = (out: Outcome) => (this.silenced(run) || (this.answer(cmd, out, run), this.track(cmd, out, run), this.felt(out)), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
     // the limit caps what costs money (LLM, web search, vision): taken only on those paths, so yes/no and free local routes
@@ -706,7 +717,11 @@ export class Agent {
       const x = await this.explainCi(cmd, chips, run);
       out = local!.length > 1 ? { ...x, answer: `${out.answer} · ${x.answer}`, calls: [...out.calls, ...x.calls] } : x;
     }
-    if (run.signal?.aborted) return out; // the owner was already told: no card may open now
+    if (run.signal?.aborted) {
+      // past the limit no card may open; a long run still answers, and says what it left undone
+      const undone = run.pending.length || run.skipped ? L(run.lang, ' Việc còn lại em chưa làm vì đã quá lâu, sếp nói lại nhé.', ' The rest was not done: it took too long. Please say it again.') : '';
+      return done({ ...out, answer: out.answer + undone });
+    }
     if (run.pending.length) {
       const what = run.pending.map((c) => this.describe(c)).join(', ');
       this.pending.set(run.remote, { calls: run.pending, expires: this.now() + config.confirmTtlS * 1000 });
@@ -758,6 +773,7 @@ export class Agent {
 
   /** Research with sources (M6): the pages are outside content, so the run is no longer trusted and offers no tool. */
   private async runResearch(question: string, cmd: Command, run: Run): Promise<Outcome> {
+    run.long = true;
     run.trusted = false;
     const call: ToolCall = { name: 'web_search', args: { query: clip(question, 300) } };
     if (!this.search) return { answer: NO_SEARCH(run.lang), path: 'local', calls: [], llmCalls: 0 };
@@ -984,7 +1000,8 @@ export class Agent {
         lastTexts.push(result.text);
         if (result.ok && !result.external && (result.data as { pending?: boolean } | undefined)?.pending !== true) doneTexts.push(result.text); // a held call is not done
         if (parsed.ok && (parsed.call.name === 'pc_query' || parsed.call.name === 'screen_ask' || parsed.call.name === 'screen_read')) run.sealed = true; // PC text may hold anything: no tool at all from here on
-        if (parsed.ok && pcPrivate(parsed.call) && result.ok) privateSaid = result.text;
+        // past the limit there is no other turn: a failed look is the answer too
+        if (parsed.ok && pcPrivate(parsed.call) && (result.ok || (run.signal?.aborted && privateSaid === null))) privateSaid = result.text;
         if (result.external) {
           run.trusted = false; // outside text is now in the conversation: no physical tool from here on
           result = { ...result, text: wrapExternal({ source: result.external, content: result.text }) };
@@ -1044,7 +1061,10 @@ export class Agent {
 
   /** Runs any tool: the CI ones talk to GitHub, calendar and mail may refresh first (async); the rest is local. */
   private async execAny(c: ToolCall, run: Run): Promise<ToolResult> {
-    if (run.signal?.aborted) return { ok: false, text: 'Refused: this turn ran out of time.' };
+    if (run.signal?.aborted) {
+      run.skipped = true;
+      return { ok: false, text: 'Refused: this turn ran out of time.' };
+    }
     run.asked.push(c);
     if (run.guest && !GUEST_TOOLS.has(c.name)) {
       this.log(`[security] refused ${chipLabel(c)}: not the owner's voice`);
@@ -1353,6 +1373,7 @@ export class Agent {
    * cloud AI (cloud-gate.ts): without the PC's model, the app and the title.
    */
   private async screenAsk(c: Extract<ToolCall, { name: 'screen_ask' }>, run: Run): Promise<ToolResult> {
+    run.long = true;
     const got = await this.screenLook(run);
     if ('res' in got) return got.res;
     const plain = pcQueryText('look', got.r, run.lang);
@@ -1405,6 +1426,7 @@ export class Agent {
    * model only, for a summary of a page with little text (a picture, a game).
    */
   private async screenRead(part: ScreenPart, run: Run): Promise<ToolResult> {
+    run.long = true;
     const lang = run.lang;
     const now = this.now();
     let s = this.reading && this.reading.until > now ? this.reading : null;
@@ -1800,10 +1822,15 @@ export class Agent {
     else if (out.calls.length && ['local', 'llm', 'confirmed'].includes(out.path)) this.deps.mood?.outcome(true);
   }
 
+  /** Past the limit of its voice turn, with the owner already told why: nothing more is said or shown. */
+  private silenced(run: Run): boolean {
+    return !!run.signal?.aborted && !run.long;
+  }
+
   /** The kiosk scene for a run, except that a Telegram run never covers the home card: Confirm or "có" at home fires what
    * the home card asked, so that card must stay on screen until it is answered or expires (review of #182). */
   private show(run: Run, s: Parameters<Bus['scene']>[0]): void {
-    if (run.signal?.aborted) return;
+    if (this.silenced(run)) return;
     if (run.besideHomeCard && (this.pending.get(false)?.expires ?? 0) > this.now()) return;
     this.deps.bus.scene(s);
   }
@@ -1818,7 +1845,7 @@ export class Agent {
    * Turns about the memory, reminders and the calendar never go in: their answers can show private items.
    */
   private track(cmd: Command, out: Outcome, run: Run): void {
-    if (!run.trusted) return;
+    if (!run.trusted || run.signal?.aborted) return; // a late answer: the conversation has moved on
     const c = this.convo;
     c.at = this.now();
     const devices = out.calls.flatMap((x) => (x.name === 'set_device' ? [x.args.device] : []));
@@ -1879,7 +1906,7 @@ export class Agent {
     const origin = run.guest ? 'guest' : cmd.external?.length ? 'external' : cmd.origin;
     this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin, path: out.path, answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls, ms: this.now() - run.startedAt, speaker });
     // review L4: only a turn known to be the owner's teaches anything (typed, or a voice that passed the check)
-    if (run.trusted && !run.remote && speaker !== 'unchecked') this.learnFrom(cmd.text, out, hide);
+    if (run.trusted && !run.remote && speaker !== 'unchecked' && !run.signal?.aborted) this.learnFrom(cmd.text, out, hide);
     // stdout reaches docker's log and the Pi 3's log book, which "quên" cannot clean: a memory command's words stay out of it
     // (SQLite keeps the "nhớ là …" row: deleteMemory removes it with the item); so do deadlines, classes and spending (0047)
     const quiet = (s: string) => (!hide && out.calls.some((x) => MEMORY_TOOLS.has(x.name) || x.name === 'study') ? `<${s.length} chars>` : s);

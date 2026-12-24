@@ -3,7 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { localDay } from '@vega/contract';
 import { MemoryFirst } from './disk';
-import type { Sql } from './disk';
+import type { Sql, Unsaved } from './disk';
 
 /** M27: object sightings are kept this long. */
 export const SEEN_MS = 7 * 86_400_000;
@@ -217,6 +217,10 @@ export class Store {
   /** Writes not on disk yet (the SD card is slow or full); 0 when all is saved. */
   get waiting(): number {
     return this.db instanceof MemoryFirst ? this.db.waiting : 0;
+  }
+  /** The writes not on disk yet and for how long, null when all is saved. */
+  get unsaved(): Unsaved | null {
+    return this.db instanceof MemoryFirst ? this.db.unsaved : null;
   }
   /** Blocks until every write so far is on disk. */
   flush(): void {
