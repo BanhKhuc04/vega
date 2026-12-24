@@ -13,8 +13,8 @@ Chương trình Python nhỏ, luôn nghe mic của PC nhưng **chỉ trên máy*
 `Ctrl+Alt+M` đóng mic thật sự (màn hình hiện **MIC OFF**), bấm lần nữa để mở. Rút mic thì màn hình hiện **NO MIC**, agent thử mở
 lại mỗi 5 giây.
 
-**Quả cầu VEGAS trên PC:** khi agent chạy, một quả cầu (vòng sóng khoảng 84 px) nổi đè lên mọi ứng dụng, mặc định ở góc phải dưới: vòng
-plasma xanh lượn sóng như trên bảng điều khiển (cùng hàm nhiễu), chữ VEGΛS của logo ở giữa, vài tia sáng. Kéo nó đi đâu thì lần sau nó vẫn ở đó. Quả cầu không
+**Quả cầu VEGAS trên PC:** khi agent chạy, một quả cầu (vòng sóng khoảng 126 px) nổi đè lên mọi ứng dụng, mặc định ở góc phải dưới: vòng
+plasma lượn sóng như quả cầu của bảng điều khiển (cùng mặt cầu, cùng hàm nhiễu, có quầng sáng; sóng to và chậm hơn cho vừa cỡ nhỏ), chữ VEGΛS của logo ở giữa, vài tia sáng. Kéo nó đi đâu thì lần sau nó vẫn ở đó. Quả cầu không
 lấy focus, không hiện trên taskbar hay Alt+Tab; bấm ra ngoài vòng (kể cả quầng sáng) là bấm vào ứng dụng bên dưới. Mỗi trạng thái
 một màu và một dòng chữ nhỏ bên dưới:
 

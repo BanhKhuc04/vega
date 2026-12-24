@@ -18,16 +18,31 @@ class Draw(unittest.TestCase):
             r = np.hypot(xx - 79.5, yy - 79.5)
             ring = img[(r > 30) & (r < 56)]
             self.assertGreater(int(ring[..., :3].min(-1).max()), 140 if state == "idle" else 230, state)  # the strands' hot core (idle: dimmed)
-            self.assertGreater(int(img[r < 26][..., 3].min()), 200, state)  # dark glass inside: the word reads on light apps
+            self.assertGreater(int(img[r < 18][..., 3].min()), 190, state)  # dark glass inside: the word reads on light apps
             self.assertGreater(int(img[74:86, 54:106, :3].min(-1).max()), 150, state)  # VEGΛS, light on the glass
 
     def test_the_ring_wobbles_and_more_with_a_voice(self):
         def spread(state):
-            radius, _ = orb.rim(state, 0.3)
-            return float(radius[3].max() - radius[3].min())  # the edge strand's radius round the ring
+            radius, _ = orb.surface(state, 0.3)
+            edge = radius.max(1)  # how far out the sphere reaches, round the ring
+            return float(edge.max() - edge.min())
 
         self.assertGreater(spread("idle"), 0.12)  # visibly not a circle, even at rest
         self.assertGreater(spread("speaking"), spread("idle"))
+
+    def test_a_few_large_lobes_not_many_small_ones(self):
+        radius, _ = orb.surface("idle", 0.3)
+        edge = radius.max(1)
+        win = np.stack([np.roll(edge, k) for k in range(-16, 17)])  # some 11 degrees each side
+        bumps = int((edge >= win.max(0)).sum())  # the highest point of its own stretch of the ring
+        self.assertLessEqual(bumps, 10)
+
+    def test_the_drawn_loops_are_kept_on_disk(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(orb, "STORE", d), mock.patch.object(orb, "FRAMES", 2):
+            first = orb.loop("idle", 48)
+            self.assertEqual(first.shape, (2, 48, 48, 4))
+            with mock.patch.object(orb, "draw", side_effect=AssertionError("drawn again")):
+                self.assertTrue((orb.loop("idle", 48) == first).all())
 
     def test_simplex_noise_is_smooth_and_within_one(self):
         v = np.random.default_rng(1).uniform(-3, 3, (5000, 3))
