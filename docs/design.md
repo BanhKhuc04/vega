@@ -109,8 +109,11 @@ Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không r�
 - Lời VEGAS là chữ trên nền, lời chủ là bong bóng. Danh sách trong câu trả lời là bảng gọn, không phải đoạn văn dài.
 - Dưới câu trả lời chỉ ghi nơi chạy khi có AI viết. Không ghi mili giây.
 - Một lượt riêng tư là một dòng ở giữa có hình khoá, không phải hai bong bóng rỗng.
-- Quả cầu lớn bên phải, không đóng khung, dưới nó là trạng thái và câu đang nói.
-- **Chưa chốt:** hiện chữ ngay khi chủ còn đang nói. Cần nhóm giọng nói xác nhận làm được; nếu không, hiện cả câu ngay khi chủ nói xong.
+- Quả cầu lớn bên phải, không đóng khung, dưới nó là trạng thái và câu của lượt này.
+- Khi chủ đang nói, quả cầu gợn theo mic, chưa hiện chữ: bộ nghe chỉ nhận cả đoạn đã nói xong. Nói xong, cả câu nghe được hiện dưới quả cầu để
+  chủ thấy ngay nếu em nghe nhầm và bấm Dừng.
+- Câu nghe được chỉ hiện trên màn của chủ, không ghi vào log.
+- Chờ AI thì không hiện phần trăm hay đếm ngược, vì không đoán được bao lâu.
 
 ## Khi đăng nhập Windows
 

@@ -81,7 +81,7 @@ b{font-weight:600}
 <ul class="states dark"></ul><ul class="states light"></ul>
 <h2>Hôm nay</h2><p>Một câu lớn nói việc tiếp theo. Dưới đó là dòng thời gian của cả ngày, mỗi việc chỉ hiện một lần.</p>
 <div class="fit" id="today-dark"></div><div class="fit" id="today-light"></div>
-<h2>Trò chuyện</h2><p>Lời em là chữ trên nền, lời sếp là bong bóng. Khi nghe, chữ sếp đang nói hiện ngay dưới quả cầu.</p>
+<h2>Trò chuyện</h2><p>Lời em là chữ trên nền, lời sếp là bong bóng. Sếp nói xong, câu em nghe được hiện ngay dưới quả cầu.</p>
 <div class="fit" id="chat-dark"></div><div class="fit" id="chat-light"></div>
 <h2 style="margin-bottom:16px">Bốn luật</h2>
 <div class="rules">
@@ -108,7 +108,7 @@ const chat=(t,s,st,hear,btn)=>`<div class="win chat ${t}">${rail(1)}<div class="
 <div class="voice">${orb(s,t)}<p class="st" style="color:var(--${s=='listening'?'teal':'violet'})">${st}</p><p class="hear">${hear}</p><div class="btns"><span>${btn}</span><span>Tắt mic</span></div></div></div><div class="foot">${cmd}</div></div>`;
 const put=(id,h)=>{document.getElementById(id).innerHTML=h};
 put('today-dark',today('dark'));put('today-light',today('light'));
-put('chat-dark',chat('dark','listening','Đang nghe','"Nhắc sếp làm slide đồ án tối mai…"','Dừng nghe'));
+put('chat-dark',chat('dark','listening','Đang nghe','Sếp cứ nói. Nói xong em hiện lại câu để sếp xem.','Dừng nghe'));
 put('chat-light',chat('light','speaking','Đang trả lời','Tối mai 20:00 em nhắc sếp làm slide đồ án.','Dừng nói'));
 const fit=()=>document.querySelectorAll('.fit').forEach(f=>{f.firstElementChild.style.zoom=Math.max(.6,Math.min(1,f.clientWidth/1180))});fit();addEventListener('resize',fit);
 
