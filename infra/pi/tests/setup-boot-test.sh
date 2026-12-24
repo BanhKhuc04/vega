@@ -49,8 +49,8 @@ echo 'cpuset cpu io memory pids' >"$CGROUP_CTL"
 out="$(step_memory_cgroup)"
 grep -q '^   on: ' <<<"$out" || fail "after the reboot it is not reported on: $out"
 grep -qx '^step_memory_cgroup$' "$ROOT/infra/pi/setup.sh" || fail "setup.sh never calls step_memory_cgroup"
-sed -n '/^  vega-voice:/,/^  [a-z]/p' "$ROOT/infra/pi/docker-compose.yml" | grep -qx '    mem_limit: 768m' || fail "the repo's vega-voice limit is not 768m"
-sed -n '/^  vega-brain:/,/^  [a-z]/p' "$ROOT/infra/pi/docker-compose.yml" | grep -qx '    mem_limit: 256m' || fail "the repo's vega-brain limit is not 256m"
+grep -qx '    mem_limit: 768m' <<<"$(sed -n '/^  vega-voice:/,/^  [a-z]/p' "$ROOT/infra/pi/docker-compose.yml")" || fail "the repo's vega-voice limit is not 768m"
+grep -qx '    mem_limit: 256m' <<<"$(sed -n '/^  vega-brain:/,/^  [a-z]/p' "$ROOT/infra/pi/docker-compose.yml")" || fail "the repo's vega-brain limit is not 256m"
 
 # --- root file system errors ---------------------------------------------------------------------------------------------
 touch "$W/root-dev"

@@ -57,6 +57,11 @@ FAKE="$W" PATH="$W/bin:$PATH" ENV_FILE="$W/env" bash "$ROOT/infra/pi/health.sh" 
 FAKE="$W" PATH="$W/bin:$PATH" ENV_FILE="$W/env" DISK_WARN_PCT=80 bash "$ROOT/infra/pi/health.sh" 2>"$W/err"
 grep -q '82% full (above 80%)' "$W/err" || { echo "DISK_WARN_PCT ignored:"; cat "$W/err"; exit 1; }
 
+# the brain's healthcheck asks /health (503 when MQTT is lost or the loop stalls), not a route that answers regardless:
+# else the self-heal below never sees a stuck brain
+grep -q "fetch('http://127.0.0.1:8091/health')" <<<"$(sed -n '/^  vega-brain:/,/^  [a-z]/p' "$ROOT/infra/pi/docker-compose.yml")" ||
+  { echo "vega-brain's healthcheck does not ask /health"; exit 1; }
+
 # stability review P1 #12: vega-brain unhealthy for 3 minutes is restarted through ops.sh (a fake here), once; healthy
 # again resets the count
 cat >"$W/bin/ops-fake" <<'EOF'
@@ -83,10 +88,5 @@ heal $((T + 480))
 [ "$(wc -l <"$W/ops")" = 1 ] || { echo "a healthy minute did not reset the count"; exit 1; }
 heal $((T + 540))
 [ "$(wc -l <"$W/ops")" = 2 ] || { echo "no second restart after 3 more unhealthy minutes"; exit 1; }
-
-# the brain's healthcheck asks /health (503 when MQTT is lost or the loop stalls), not a route that answers regardless:
-# else the self-heal above never sees a stuck brain
-sed -n '/^  vega-brain:/,/^  [a-z]/p' "$ROOT/infra/pi/docker-compose.yml" | grep -q "fetch('http://127.0.0.1:8091/health')" ||
-  { echo "vega-brain's healthcheck does not ask /health"; exit 1; }
 
 echo "health-test: ok"
