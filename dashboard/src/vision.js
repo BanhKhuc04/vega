@@ -192,7 +192,17 @@ function makeNoise() {
  */
 export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPhase, onLive } = {}) {
   const g = canvas.getContext('2d');
-  let painted = null, noise = null, raf = 0, active = false, t0 = 0, last = 0;
+  let painted = null, noise = null, raf = 0, active = false, t0 = 0, last = 0, grade = null, drawn = 0;
+  // scanlines and vignette never change for a canvas size: drawn once, then one drawImage a frame instead of ~300 fills
+  function gradeFor(cw, ch, dpr) {
+    if (grade && grade.width === canvas.width && grade.height === canvas.height) return grade;
+    const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
+    const q = c.getContext('2d'); q.setTransform(dpr, 0, 0, dpr, 0, 0);
+    q.fillStyle = 'rgba(0,0,0,0.10)'; for (let y = 0; y < ch; y += 3) q.fillRect(0, y, cw, 1);
+    const vg = q.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.3, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); q.fillStyle = vg; q.fillRect(0, 0, cw, ch);
+    return (grade = c);
+  }
   let zt = 0, zTarget = 0, userView = null;
   // M7: a real photo from the brain ({ frame, objects, status }) instead of the painted desk; null = the painted desk
   let photo = null, img = null, failed = false, objs = OBJECTS;
@@ -304,9 +314,7 @@ export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPh
     // grade: cool tint, grain, scanlines, vignette
     g.fillStyle = 'rgba(40,110,200,0.06)'; g.fillRect(0, 0, cw, ch);
     g.globalAlpha = 0.8; g.drawImage(noise, (Math.random() * 128) | 0, (Math.random() * 128) | 0, 128, 128, 0, 0, cw, ch); g.globalAlpha = 1;
-    g.fillStyle = 'rgba(0,0,0,0.10)'; for (let y = 0; y < ch; y += 3) g.fillRect(0, y, cw, 1);
-    const vg = g.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.3, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); g.fillStyle = vg; g.fillRect(0, 0, cw, ch);
+    g.drawImage(gradeFor(cw, ch, dpr), 0, 0, cw, ch);
     // dim everything but the Pi while inspecting
     if (ez > 0.01) {
       const [px0, py0] = S(PI.x - 20, PI.y - 20), [px1, py1] = S(PI.x + piW + 40, PI.y + 56 * PI.k + 30);
@@ -386,6 +394,11 @@ export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPh
       leader(cx, cy, left ? ex + ew : ex, ey + eh / 2, accent, a);
     });
 
+    // Canvas 2D work queues on the GPU with no backpressure: on a software renderer (SwiftShader, a GPU-less kiosk) a
+    // few seconds of this full-screen loop left ~15 s of drawing queued, and every later scene froze until it drained.
+    // A 1 px read every 8th frame waits for that queue, so it never holds more than 8 frames; a real GPU keeps 60 fps
+    // (a read every frame would halve it).
+    if (++drawn % 8 === 0) g.getImageData(0, 0, 1, 1);
     raf = requestAnimationFrame(frame);
   }
   return {
