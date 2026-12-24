@@ -103,6 +103,18 @@ def clean(text, prompt=PROMPT):
     return "" if p and len(parts) >= 2 and all(f in p for f in parts) else out
 
 
+UNSURE = -0.4  # avg_logprob: real commands that contain a hint phrase scored -0.27 or better, made-up ones -0.46 and -0.98
+
+
+def echoes_prompt(text, logprob, prompt=PROMPT):
+    """A whole phrase of the hint ("tập trung 25 phút") in what Whisper is unsure of: on mangled audio it reads its hint
+    back as a command (docs/stt-local.md). A single phrase gets past clean(), so the confidence decides."""
+    if logprob >= UNSURE:
+        return False
+    t = f" {norm(text)} "
+    return any(f" {f} " in t for f in (norm(x) for x in re.split(r"[,.;!?…]", prompt)) if len(f.split()) >= 2)
+
+
 def heard(segment):
     """Whisper's own test against words made up from noise: a segment it thinks is not speech and is unsure of."""
     return not (segment.no_speech_prob > 0.6 and segment.avg_logprob < -1.0)
@@ -126,7 +138,13 @@ def whisper_stt(log=print):
 
         def stt(audio):
             segments, _ = model.transcribe(f32(audio), language="vi", initial_prompt=PROMPT, condition_on_previous_text=False, without_timestamps=True)
-            return clean(" ".join(s.text.strip() for s in segments if heard(s)))
+            kept = [s for s in segments if heard(s)]
+            text = clean(" ".join(s.text.strip() for s in kept))
+            unsure = min((s.avg_logprob for s in kept), default=0.0)
+            if text and echoes_prompt(text, unsure):
+                log(f"[ear] Whisper unsure ({unsure:.2f}) of a phrase from its hint: dropped, not acted on")
+                return ""
+            return text
 
         stt(np.zeros(RATE, dtype=np.int16))  # loads cuBLAS/cuDNN now, not on the owner's first command
     except Exception as e:  # noqa: BLE001 - ImportError, no CUDA, out of GPU memory: Zipformer on the CPU hears instead
