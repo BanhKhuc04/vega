@@ -81,6 +81,8 @@ export const SIM_PC = {
   ],
   window: { app: 'Visual Studio Code', title: 'agent.ts - vega' },
   screen: { app: 'Visual Studio Code', title: 'agent.ts - vega', text: 'export class Agent {\n  // brief 0040: pc_query\n  pcQueryResult(payload: string) {' },
+  // v26: a sign-up page, no picture (the brain then asks its model with the text and boxes only)
+  look: { app: 'Chrome', title: 'Tạo tài khoản - VEGAS Shop', lines: [{ t: 'VEGAS Shop', b: [40, 30, 200, 40] }, { t: 'Đăng nhập', b: [760, 35, 90, 30] }, { t: 'Đăng ký', b: [870, 35, 90, 30] }], cursor: [500, 400] },
   system: { cpu_pct: 23, mem_pct: 64, uptime_h: 7.5, battery_pct: 88, plugged: true },
   space: { drive: 'D:', items: [{ path: 'D:\\Games', gb: 412.3 }, { path: 'D:\\Videos', gb: 220.8 }, { path: 'D:\\Backup', gb: 98.1 }], partial: false },
 } as const;

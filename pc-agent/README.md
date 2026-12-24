@@ -70,10 +70,11 @@ vega/system/pc_open/result` cho user `agent`).
 | `apps` | Tối đa 30 app **có cửa sổ trên màn**, tên thân thiện (FileDescription hoặc tên exe), RAM riêng của mọi process cùng app cộng lại, xếp giảm dần |
 | `window` | App và tiêu đề của cửa sổ đang ở trước |
 | `screen` | App, tiêu đề và chữ trên cửa sổ đang ở trước, đọc bằng OCR của Windows **ngay trên PC**, chỉ chụp chính cửa sổ đó (`PrintWindow`: thông báo hay cửa sổ nổi đè lên không bị chụp): ảnh chỉ nằm trong RAM, không ghi ra đĩa, không gửi đi; chỉ chữ được gửi |
+| `look` (v26) | Như `screen`, cho câu hỏi về màn hình ("cái này là gì", brief 0046): từng dòng OCR kèm khung `[x, y, w, h]` (0–1000 theo cửa sổ, tối đa 150 dòng), vị trí con trỏ nếu nó nằm trên cửa sổ, và một ảnh JPEG ≤ 1280 px. Ảnh chỉ đi tới bộ não để gửi cho AI trên chính PC này (Ollama qua gate), không bao giờ lên cloud; `PC_SCREEN_PICTURE=off` giữ ảnh lại trên PC. Cửa sổ của pc-agent (ô hỏi, quả cầu) bị bỏ qua. Bộ não trả lời bằng `vega/system/pc_draw`: `overlay.py` khoanh vùng trên đúng cửa sổ đó bằng một lớp trong suốt, click xuyên qua, khoảng 6 giây rồi mờ đi |
 | `system` | CPU %, RAM %, số giờ đã bật máy, pin % và cắm sạc (khi máy có pin) |
 | `space` (v24) | Ổ cố định đầy nhất: tối đa 15 thư mục (hoặc file lớn ở gốc ổ như `hiberfil.sys`) chiếm chỗ nhiều nhất, GB: các thư mục cấp 1 của ổ, thư mục người dùng và các thư mục cấp 1 của nó, và các thư mục hay phình (`AppData\Local`, `Temp`, `Downloads`, `Packages`, `Windows\Temp`, `SoftwareDistribution`, `WinSxS`). Chỉ đọc. Không đi qua junction hay symlink, bỏ qua thư mục không có quyền, file OneDrive chỉ trên mây tính 0. Các thư mục được đo xen kẽ nhau; sau 5 giây trả phần đã đo với `partial:true` (số là mức tối thiểu), việc đo chạy tiếp ở nền tới 60 giây và được dùng lại 5 phút, nên hỏi lại sau ít phút sẽ đủ hơn. Thư mục lồng nhau được tính cả trong thư mục cha (`C:\Users` gồm cả `C:\Users\bạn`) |
 
-`window` và `screen` trả `denied` khi màn đang khoá, khi app ở trước (tên, exe hoặc tiêu đề) có một chữ trong `PC_SCREEN_DENY` (mặc định các
+`window`, `screen` và `look` trả `denied` khi màn đang khoá, khi app ở trước (tên, exe hoặc tiêu đề) có một chữ trong `PC_SCREEN_DENY` (mặc định các
 trình quản lý mật khẩu: 1Password, Bitwarden, KeePass, LastPass…), hoặc khi `PC_SCREEN=off` trong `.env` (tiêu đề cửa sổ cũng có thể
 lộ điều riêng tư). Không có cửa sổ nào ở trước thì cả hai trả chuỗi rỗng. OCR đọc tiếng Việt khi máy
 có gói OCR tiếng Việt, không thì đọc tiếng Anh (chữ Việt mất dấu). Cài gói (PowerShell **quản trị**):
@@ -162,6 +163,7 @@ Lần chạy đầu tải model của openWakeWord (vài MB, từ GitHub của d
 | `VOICE_ROBOT` | `0.6` | Màu robot của `VOICE_LOCAL` (vang kim loại + rè): 0 = giọng gốc, 1 = rất robot |
 | `PC_SCREEN` | `on` | `off`: không bao giờ đọc màn hình hay tiêu đề cửa sổ (`pc_query` `screen` và `window` trả `denied`) |
 | `PC_SCREEN_DENY` | các trình quản lý mật khẩu | Danh sách cách nhau bằng dấu phẩy; có chữ nào trong tên app, exe hoặc tiêu đề cửa sổ ở trước thì không đọc màn. Để trống: không chặn app nào |
+| `PC_SCREEN_PICTURE` | `on` | `off`: `look` chỉ gửi chữ và khung, không gửi ảnh cửa sổ (AI trả lời kém hơn với hình, game) |
 
 `mic_check.py` hiện mức mic và điểm của từng model trong `models/` sau mỗi câu nói. `record_wake.py` thu giọng bạn ("Hey Vegas" và câu khác) vào `voice_clips/` để train lại model. Các file này là giọng của bạn: đừng commit.
 

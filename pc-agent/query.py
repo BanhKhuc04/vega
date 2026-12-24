@@ -1,7 +1,8 @@
 """Answer the brain's questions about this PC (contract v23): `vega/system/pc_query` -> `vega/system/pc_query/result`.
 
 What: the disks, the apps with a window, the window in front, the text on it (read here by Windows OCR: the picture stays in
-memory, is never written to disk and never sent), and CPU / memory / battery. Same checks as opener.py: never a retained or
+memory, is never written to disk and never sent), and CPU / memory / battery. v26 `look` (brief 0046): the window's OCR lines with their boxes, the mouse, and a JPEG of it for
+the PC's own model, sent to the brain only (PC_SCREEN_PICTURE=off keeps it here). Same checks as opener.py: never a retained or
 stale request, nothing off Windows (pc-agent also runs on the Pi 3), and an answer only to a request with a valid `id`.
 Every string from the PC (window titles, screen text, disk labels) is untrusted for the brain: control characters out, cut
 to the contract's length in UTF-16 units (what zod's .max() counts).
@@ -22,12 +23,15 @@ from opener import MAX_AGE_S, POWERSHELL, order_id, windir
 
 TOPIC = "vega/system/pc_query"
 RESULT_TOPIC = "vega/system/pc_query/result"
-WHATS = ("disks", "apps", "window", "screen", "system", "space")
+WHATS = ("disks", "apps", "window", "screen", "system", "space", "look")
 KEYS = {"v", "ts", "id", "what"}
 # never read the screen of these (matched in the app's name, its exe and the window title, case ignored); PC_SCREEN_DENY overrides
 DENY = "1Password,Bitwarden,KeePass,LastPass,Dashlane,Enpass,NordPass,Proton Pass,RoboForm"
 # seconds a probe may take before the answer is "failed": the brain waits 8 s for screen, 5 s for the others
-LIMIT_S = {"screen": 6.0, "space": 7.0}
+LIMIT_S = {"screen": 6.0, "space": 7.0, "look": 6.0}
+# v26: the window each `look` read, by its order id, so pc_draw (overlay.py) draws over it: {id: (hwnd, rect, monotonic)}
+SEEN = {}
+SEEN_S = 120
 DEFAULT_LIMIT_S = 4.0
 # probes still running (stuck on a dead network drive, a hung window...): past this many, new questions fail at once
 RUNNING = threading.BoundedSemaphore(4)
@@ -124,6 +128,12 @@ def handle(payload, retained, log, reply, platform=None, env=os.environ, probes=
         log(f"[query] {what} failed: {type(e).__name__}: {e}")
         reply(oid, "failed", None)
         return None
+    if what == "look" and "_window" in data:
+        now = time.monotonic()
+        for k in [k for k, (_, _, t) in SEEN.items() if now - t > SEEN_S]:
+            del SEEN[k]
+        data = dict(data)
+        SEEN[oid] = (*data.pop("_window"), now)
     log(f"[query] {what} answered")  # never the titles or the text (finding 77): they stay off the log
     reply(oid, None, {what: data})
     return what
@@ -190,6 +200,7 @@ def api():
         GetWindowThreadProcessId=fn(u, "GetWindowThreadProcessId", W.DWORD, W.HWND, POINTER(W.DWORD)),
         GetForegroundWindow=fn(u, "GetForegroundWindow", W.HWND),
         GetWindowRect=fn(u, "GetWindowRect", W.BOOL, W.HWND, POINTER(W.RECT)),
+        GetCursorPos=fn(u, "GetCursorPos", W.BOOL, POINTER(W.POINT)),
         GetDC=fn(u, "GetDC", W.HDC, W.HWND),
         ReleaseDC=fn(u, "ReleaseDC", ctypes.c_int, W.HWND, W.HDC),
         SetThreadDpiAwarenessContext=fn(u, "SetThreadDpiAwarenessContext", P, P),
@@ -283,20 +294,19 @@ def windows():
     """Top-level windows the owner can see: visible, with a title, not cloaked (another virtual desktop, a hidden Store
     app), not a tool window, not owned by another window, not the desktop itself."""
     a = api()
-    ct, byref = a["ctypes"], a["byref"]
     out = []
-
-    def keep(h, _):
-        cls, cloaked = ct.create_unicode_buffer(64), ct.c_int(0)
-        a["GetClassNameW"](h, cls, 64)
-        a["DwmGetWindowAttribute"](h, 14, byref(cloaked), 4)  # DWMWA_CLOAKED
-        if (a["IsWindowVisible"](h) and a["GetWindowTextLengthW"](h) and not a["GetWindow"](h, 4)  # GW_OWNER
-                and not a["GetWindowLongW"](h, -20) & 0x80 and not cloaked.value and cls.value not in ("Progman", "WorkerW")):  # GWL_EXSTYLE, WS_EX_TOOLWINDOW
-            out.append(h)
-        return True
-
-    a["EnumWindows"](a["ENUM"](keep), 0)
+    a["EnumWindows"](a["ENUM"](lambda h, _: (shown(h) and out.append(h)) or True), 0)
     return out
+
+
+def shown(h):
+    a = api()
+    ct, byref = a["ctypes"], a["byref"]
+    cls, cloaked = ct.create_unicode_buffer(64), ct.c_int(0)
+    a["GetClassNameW"](h, cls, 64)
+    a["DwmGetWindowAttribute"](h, 14, byref(cloaked), 4)  # DWMWA_CLOAKED
+    return bool(a["IsWindowVisible"](h) and a["GetWindowTextLengthW"](h) and not a["GetWindow"](h, 4)  # GW_OWNER
+                and not a["GetWindowLongW"](h, -20) & 0x80 and not cloaked.value and cls.value not in ("Progman", "WorkerW"))  # GWL_EXSTYLE, WS_EX_TOOLWINDOW
 
 
 def all_pids():
@@ -348,8 +358,15 @@ def apps(_env):
 
 
 def front():
-    """(window, app name, exe path, title) of the window in front; window 0 when there is none."""
-    h = api()["GetForegroundWindow"]()
+    """(window, app name, exe path, title) of the window in front; window 0 when there is none. pc-agent's own windows (the
+    orb, its ask box, the drawing layer) never count: the owner asks about what is under them (v26)."""
+    a = api()
+    h = a["GetForegroundWindow"]()
+    mine = os.getpid()
+    while h and pid_of(h) == mine:
+        h = a["GetWindow"](h, 2)  # GW_HWNDNEXT: the next window down the z-order
+        while h and not (shown(h) and pid_of(h) != mine):
+            h = a["GetWindow"](h, 2)
     if not h:
         return 0, "", "", ""
     path = exe_of(app_pid(h))
@@ -436,6 +453,11 @@ def grab(hwnd):
 
 def ocr(w, h, pixels):
     """The words Windows OCR reads in the picture, Vietnamese if its language pack is installed, else English."""
+    return " ".join(t for t, _ in ocr_lines(w, h, pixels))
+
+
+def ocr_lines(w, h, pixels):
+    """[(text, (x, y, w, h) in pixels)] per line Windows OCR reads, in reading order."""
     from winrt.windows.globalization import Language
     from winrt.windows.graphics.imaging import BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap
     from winrt.windows.media.ocr import OcrEngine
@@ -450,7 +472,12 @@ def ocr(w, h, pixels):
     memoryview(buf)[:] = memoryview(pixels).cast("B")
     bmp = SoftwareBitmap.create_copy_from_buffer(buf, BitmapPixelFormat.BGRA8, w, h, BitmapAlphaMode.IGNORE)
     try:
-        return " ".join(line.text for line in engine.recognize_async(bmp).get().lines)
+        out = []
+        for line in engine.recognize_async(bmp).get().lines:
+            rs = [wd.bounding_rect for wd in line.words]
+            x0, y0 = min(r.x for r in rs), min(r.y for r in rs)
+            out.append((line.text, (x0, y0, max(r.x + r.width for r in rs) - x0, max(r.y + r.height for r in rs) - y0)))
+        return out
     finally:
         bmp.close()
 
@@ -484,6 +511,80 @@ def screen(env):
     text = ocr(*shot) if shot else ""  # minimized: nothing on screen to read
     del shot  # the picture lives only here, for the OCR
     return {"app": clean(app or ntpath.basename(path), 60), "title": clean(title, 200), "text": clean(text, 3000)}
+
+
+LOOK_LINES, LOOK_CHARS = 150, 4000  # what one look sends at most (contract v26)
+PICTURE_SIDE, PICTURE_MAX = 1280, 600_000  # the JPEG's longest side; its base64 length at most
+
+
+def unit(v, size):
+    """A pixel coordinate as 0-1000 of `size` (contract v26)."""
+    return max(0, min(1000, round(v * 1000 / size))) if size else 0
+
+
+def lines_of(found, w, h):
+    """OCR lines as the contract's {t, b}, cleaned, within LOOK_LINES and LOOK_CHARS."""
+    out, chars = [], 0
+    for text, (x, y, bw, bh) in found:
+        t = clean(text, 300)
+        if not t:
+            continue
+        chars += len(t)
+        if chars > LOOK_CHARS or len(out) == LOOK_LINES:
+            break
+        out.append({"t": t, "b": [unit(x, w), unit(y, h), unit(bw, w), unit(bh, h)]})
+    return out
+
+
+def picture(w, h, pixels, side=PICTURE_SIDE, limit=PICTURE_MAX):
+    """The BGRA picture as a base64 JPEG no wider than `side`, within `limit` characters (smaller and coarser until it fits)."""
+    import base64
+    import io
+
+    from PIL import Image
+
+    img = Image.frombuffer("RGBA", (w, h), bytes(pixels), "raw", "BGRA", 0, 1).convert("RGB")
+    for q, s in ((70, side), (55, side), (50, side * 3 // 4), (45, side // 2)):
+        im = img.copy()
+        im.thumbnail((s, s))
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=q)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        if len(b64) <= limit:
+            return b64
+    return None
+
+
+def look(env):
+    """The window in front for a question about it (v26): its OCR lines with boxes, the mouse when over it, and its picture
+    unless PC_SCREEN_PICTURE=off. `_window` (its handle and rectangle) stays here: handle() keeps it for pc_draw."""
+    hwnd, app, path, title = allowed(env)
+    data = {"app": clean(app or ntpath.basename(path), 60), "title": clean(title, 200), "lines": []}
+    if not hwnd:
+        return {**data, "_window": (0, (0, 0, 0, 0))}
+    if hung(hwnd):
+        raise OSError("the window in front is not responding")
+    a = api()
+    old = a["SetThreadDpiAwarenessContext"](-4)  # per-monitor v2, as grab(): real pixels on every monitor
+    try:
+        r, pt = a["W"].RECT(), a["W"].POINT()
+        a["GetWindowRect"](hwnd, a["byref"](r))
+        got = a["GetCursorPos"](a["byref"](pt))
+    finally:
+        a["SetThreadDpiAwarenessContext"](old)
+    rect = (r.left, r.top, r.right - r.left, r.bottom - r.top)
+    shot = grab(hwnd)
+    if shot:
+        w, h, pixels = shot
+        data["lines"] = lines_of(ocr_lines(w, h, pixels), w, h)
+        if env.get("PC_SCREEN_PICTURE", "on").strip().lower() != "off":
+            img = picture(w, h, pixels)
+            if img:
+                data["image"] = img
+        del shot, pixels  # the picture lives only here and in the answer
+    if got and rect[2] > 0 and rect[3] > 0 and r.left <= pt.x < r.right and r.top <= pt.y < r.bottom:
+        data["cursor"] = [unit(pt.x - r.left, rect[2]), unit(pt.y - r.top, rect[3])]
+    return {**data, "_window": (hwnd, rect)}
 
 
 # Get-PhysicalDisk's health per drive letter, through the partition's disk number; one PowerShell (~4 s), at most 15 s
@@ -749,4 +850,4 @@ def system(_env, wait=0.5):
     return out
 
 
-PROBES = {"disks": disks, "apps": apps, "window": window, "screen": screen, "system": system, "space": space}
+PROBES = {"disks": disks, "apps": apps, "window": window, "screen": screen, "system": system, "space": space, "look": look}

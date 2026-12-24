@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DASHBOARD_SUBSCRIPTIONS, SYSTEM_PC_SUMMARY, pcSummary } from '../src';
+import { DASHBOARD_SUBSCRIPTIONS, SYSTEM_PC_DRAW, SYSTEM_PC_SUMMARY, pcDraw, pcSummary } from '../src';
 import { CONTRACT_VERSION, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_STATE, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, pcClose, pcCloseResult, pcState, pcVolume, pcVolumeResult, SYSTEM_PRESENCE, backupState, earMode, pcOpen, pcOpenResult, pcPower, pcQuery, pcQueryResult, soundEvent, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
 
 const ok = (schema: { safeParse: (x: unknown) => { success: boolean } }, v: unknown) => schema.safeParse(v).success;
@@ -117,7 +117,7 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what: 'disks', path: 'C:\\' })).toBe(false);
   });
   it('v25: pc_summary, for the screens, never a title or an app name', () => {
-    expect(CONTRACT_VERSION).toBe(25);
+    expect(CONTRACT_VERSION).toBeGreaterThanOrEqual(25);
     const ts = '2026-12-23T10:00:00+07:00';
     expect(ok(pcSummary, { v: 1, ts, online: true, host: 'DESKTOP-1', disk: { drive: 'C:', freeGb: 12.5, usedPct: 93 }, focus: true })).toBe(true);
     expect(ok(pcSummary, { v: 1, ts, online: false })).toBe(true);
@@ -126,6 +126,24 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(DASHBOARD_SUBSCRIPTIONS).toContain(SYSTEM_PC_SUMMARY);
     expect(parseMessage(SYSTEM_PC_SUMMARY, JSON.stringify({ v: 1, ts, online: true, disk: { drive: 'D:', freeGb: 3, usedPct: 97 } }))).toEqual({ type: 'pcSummary', online: true, host: null, disk: { drive: 'D:', freeGb: 3, usedPct: 97 }, focus: false });
     expect(parseMessage(SYSTEM_PC_SUMMARY, '{"v":1,"online":true}')).toBeNull();
+  });
+
+  it('v26: look (lines with boxes, the mouse, a picture) and pc_draw', () => {
+    expect(CONTRACT_VERSION).toBe(26);
+    expect(SYSTEM_PC_DRAW).toBe('vega/system/pc_draw');
+    expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what: 'look' })).toBe(true);
+    const r = { v: 1, ts, id: 'a.1', ok: true };
+    const look = { app: 'Chrome', title: 'VnExpress', lines: [{ t: 'Đăng ký', b: [900, 20, 60, 30] }], cursor: [500, 500], image: 'AAAA/+9=' };
+    expect(ok(pcQueryResult, { ...r, look })).toBe(true);
+    expect(ok(pcQueryResult, { ...r, look: { app: '', title: '', lines: [] } })).toBe(true);
+    for (const bad of [{ lines: [{ t: 'x', b: [0, 0, 1001, 1] }] }, { lines: [{ t: 'x', b: [0, 0, 1] }] }, { lines: [{ t: '', b: [0, 0, 1, 1] }] }, { lines: [{ t: 'x', b: [0.5, 0, 1, 1] }] }, { cursor: [1, 2, 3] }, { image: 'not base64!' }, { image: 'A'.repeat(600_001) }, { text: 'x' }])
+      expect(ok(pcQueryResult, { ...r, look: { ...look, ...bad } }), JSON.stringify(bad).slice(0, 60)).toBe(false);
+    expect(ok(pcQueryResult, { ...r, look, screen: { app: '', title: '', text: '' } })).toBe(false);
+    const d = { v: 1, ts, id: 'a.1' };
+    expect(ok(pcDraw, { ...d, shapes: [{ kind: 'circle', b: [900, 20, 60, 30], label: 'Đăng ký' }, { kind: 'arrow', b: [0, 0, 10, 10] }] })).toBe(true);
+    for (const shapes of [[], Array(6).fill({ kind: 'box', b: [0, 0, 1, 1] }), [{ kind: 'html', b: [0, 0, 1, 1] }], [{ kind: 'box', b: [0, 0, 1, 1], label: 'x'.repeat(41) }], [{ kind: 'box', b: [0, 0, 1, 1], color: 'red' }]])
+      expect(ok(pcDraw, { ...d, shapes }), JSON.stringify(shapes).slice(0, 60)).toBe(false);
+    expect(ok(pcDraw, { v: 1, ts, shapes: [{ kind: 'box', b: [0, 0, 1, 1] }] })).toBe(false);
   });
 
   it('v24: pc_state (retained, Last Will), space, pc_close, pc_volume', () => {

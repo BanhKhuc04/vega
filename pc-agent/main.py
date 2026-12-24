@@ -30,6 +30,7 @@ import desktop
 import ear
 import glow
 import opener
+import overlay
 import power
 import query
 from agent import FRAME, RATE, Agent, Config, Robot, SttError, get_tts, lang_of, load_env_file, post_stt, to_wav
@@ -41,7 +42,7 @@ CORE = "vega/desk/core/state"
 SOUND = "vega/system/sound"  # M13: the sound events heard (to the brain)
 EAR = "vega/system/ear"  # M13: the brain's switch for listening to them (retained)
 PC_STATE = "vega/system/pc_state"  # v24: this PC's agent is up (retained); its Last Will says it went away
-AGENT_VERSION = "pc-agent 24.1"  # at most 20 characters (contract v24)
+AGENT_VERSION = "pc-agent 26.1"  # at most 20 characters (contract v24)
 OFFLINE = json.dumps({"v": 1, "online": False})
 
 
@@ -119,7 +120,7 @@ class Bus:
                 log(f"[agent] MQTT refused the connection to {self.url}: {rc} (check MQTT_USER and MQTT_PASS)")
             return
         self.refused = None
-        c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0), (query.TOPIC, 1), (control.CLOSE_TOPIC, 1), (control.VOLUME_TOPIC, 1)])  # QoS 1: not lost on a flaky link
+        c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0), (query.TOPIC, 1), (control.CLOSE_TOPIC, 1), (control.VOLUME_TOPIC, 1), (overlay.TOPIC, 1)])  # QoS 1: not lost on a flaky link
         if sys.platform == "win32":
             query.health_now(wait=0)  # the disks' health is ready before the first question
             threading.Thread(target=opener.warm_store, daemon=True).start()  # and the Store apps (Get-StartApps takes ~2 s)
@@ -130,7 +131,7 @@ class Bus:
         log(f"[agent] connected to {self.url}")
 
     def pc_state(self):
-        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 24, "host": query.clean(socket.gethostname(), 40) or "PC"}
+        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 26, "host": query.clean(socket.gethostname(), 40) or "PC"}
 
     def close(self):
         """A clean stop says offline itself (a killed agent leaves it to the Last Will), then leaves MQTT. If the broker did
@@ -168,6 +169,8 @@ class Bus:
             act, topic = (control.handle_close, control.CLOSE_RESULT) if close else (control.handle_volume, control.VOLUME_RESULT)
             reply = lambda oid, error: self.open_result(oid, error, topic=topic)  # noqa: E731
             return threading.Thread(target=act, args=(msg.payload, msg.retain, log, reply), daemon=True).start()
+        if msg.topic == overlay.TOPIC:  # v26: shapes over the window a look read (the drawing runs in its own thread)
+            return overlay.handle(msg.payload, msg.retain, log)
         if msg.topic == query.TOPIC:
             # off paho's network thread: disk health and OCR take seconds, and MQTT must keep flowing meanwhile
             return threading.Thread(target=query.handle, args=(msg.payload, msg.retain, log, self.query_result), daemon=True).start()

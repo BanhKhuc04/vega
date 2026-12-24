@@ -240,6 +240,20 @@ Cần Pi 4 chạy bản có brief 0045 và AI trên PC (`LLM_LOCAL`, Ollama qua 
 | [ ] | Thổi vào cảm biến CO₂ cho quá 1000 ppm lúc ban ngày, chủ ở nhà; nói "không nhắc nữa" khi thẻ còn trên màn (0045 C1–C3) | Thẻ "không khí" hiện một lần, không hiện lại trong 2 giờ; sau "không nhắc nữa" không còn thẻ CO₂; Cài đặt › Gợi ý tắt rồi bật thì có lại | 0045 C1–C3 |
 | [ ] | Sau 23:00 để PC bật (0045 C1, C4) | Thẻ "khuya rồi" có Confirm; không gì chạy tới khi bấm Confirm hay nói "có"; "có" chạy "đi ngủ" (khoá PC, tắt tiếng, tắt điều hoà, cảnh ngủ) | 0045 C4 |
 
+## 9e. Máy tính nhìn màn hình (brief 0046, contract v26)
+
+Sau `sudo infra/pi/setup.sh` (ACL: `agent` đọc `vega/system/pc_draw`), bộ não mới trên Pi và pc-agent 26.1 trên PC, Ollama
+trên PC có `qwen3.5:4b`.
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [x] | Mở một bài báo, hỏi "tóm tắt bài này", rồi để con trỏ trên một đoạn và hỏi "giải thích đoạn này" (0046 S1, S5, S6) | Câu trả lời đúng bài và đúng đoạn; vòng tròn hay khung hiện đúng chỗ trên đúng cửa sổ, click xuyên qua được, mờ đi sau vài giây | 0046 mục 5 |
+| [x] | Mở github.com chưa đăng nhập, hỏi "nút nào để đăng ký?" (0046 S5, S6) | VEGAS nói nút Sign up ở góc phải trên; nút đó được khoanh | 0046 mục 5 |
+| [x] | Mở một bài báo dài, nói "đọc cái này cho tôi", rồi "đọc hết", "đọc tiếp", "phần sau nói gì" (0046 S8) | Tóm tắt 2–4 câu tiếng Việt; "đọc hết" đọc chính chữ của bài (có dấu, không đọc menu, tab, quảng cáo), dừng ở cuối câu và mời "đọc tiếp"; "đọc tiếp" đọc phần sau; "phần sau nói gì" tóm tắt phần chưa đọc | 0046 mục 5 |
+| [ ] | Qua Pi bằng giọng nói: "đọc hết" một bài dài tới khi VEGAS nhắc cuộn, cuộn xuống, nói "đọc tiếp" (0046 S8) | Đọc tiếp từ câu sau câu cuối đã đọc, không đọc lại; trang Lệnh ghi `(riêng tư)` | 0046 S8 |
+| [ ] | Nói "Hey VEGAS, cái này là gì?" khi chuột chỉ vào một hình; gõ "giải thích đoạn này" trong ô hỏi của quả cầu (0046 S4, S7) | Giọng trả lời về đúng thứ dưới chuột, hình được khoanh; câu gõ trong ô hỏi hỏi về trang phía sau ô hỏi, không phải ô hỏi | 0046 S4, S7 |
+| [ ] | Xem trang Lệnh của admin sau một câu hỏi màn hình; nhắn bot Telegram "cái này là gì"; khoá màn PC rồi hỏi lại (0046 S3, S4) | Câu trả lời ghi `(riêng tư)`, log Pi không có chữ hay ảnh màn hình; Telegram từ chối; màn khoá: câu "không cho đọc màn hình…", không vẽ | 0046 S3, S4 |
+
 ## 10. Sau khi xong
 
 - Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.

@@ -216,12 +216,16 @@ export type PcOpenResult = z.infer<typeof pcOpenResult>;
  * `vega/system/pc_query` (v23, not retained, QoS 1): the brain asks pc-agent about the PC. pc-agent on Windows alone answers,
  * and drops an order older than 30 s.
  */
-export const PC_QUERIES = ['disks', 'apps', 'window', 'screen', 'system', 'space'] as const;
+export const PC_QUERIES = ['disks', 'apps', 'window', 'screen', 'system', 'space', 'look'] as const;
 export type PcQueryWhat = (typeof PC_QUERIES)[number];
 export const pcQuery = z.object({ v, ts, id: z.string().regex(/^[\w.-]{1,64}$/), what: z.enum(PC_QUERIES) }).strict();
 export type PcQuery = z.infer<typeof pcQuery>;
 const pct = num.min(0).max(100);
 const appName = z.string().max(60);
+/** v26: a point or a length on the picture of a window, 0–1000 of its width or height (0,0 its top left) */
+const unit = z.number().int().min(0).max(1000);
+/** v26: a rectangle `[x, y, w, h]` on the window's picture, in `unit` */
+export const screenBox = z.tuple([unit, unit, unit, unit]);
 const pcData = {
   disks: z
     .array(
@@ -246,6 +250,20 @@ const pcData = {
   system: z.object({ cpu_pct: pct, mem_pct: pct, uptime_h: num.min(0), battery_pct: pct.optional(), plugged: z.boolean().optional() }).strict(),
   /** v24: the heaviest folders of the fullest fixed drive; `partial`: the scan stopped before the end (time, access) */
   space: z.object({ drive: z.string().regex(/^[A-Z]:$/), items: z.array(z.object({ path: z.string().max(120), gb: num.min(0) }).strict()).max(15), partial: z.boolean() }).strict(),
+  /**
+   * v26 (brief 0046): the window in front for a question about it: its OCR lines in reading order, each with its box; the
+   * mouse when it is over the window; and, unless the owner keeps it on the PC (`PC_SCREEN_PICTURE=off`), its picture as a
+   * base64 JPEG for the PC's own model. The brain holds the picture for that one call: never stored, logged or sent to a cloud.
+   */
+  look: z
+    .object({
+      app: appName,
+      title: z.string().max(200),
+      lines: z.array(z.object({ t: z.string().min(1).max(300), b: screenBox }).strict()).max(150),
+      cursor: z.tuple([unit, unit]).optional(),
+      image: z.string().max(600_000).regex(/^[A-Za-z0-9+/]+={0,2}$/).optional(),
+    })
+    .strict(),
 };
 /**
  * `vega/system/pc_query/result` (v23, not retained): pc-agent's answer, matched by `id`. When `ok`, exactly one more field,
@@ -268,6 +286,7 @@ export const pcQueryResult = z
     screen: pcData.screen.optional(),
     system: pcData.system.optional(),
     space: pcData.space.optional(),
+    look: pcData.look.optional(),
   })
   .strict()
   .refine((r) => PC_QUERIES.filter((k) => r[k] !== undefined).length === (r.ok ? 1 : 0) && (r.ok ? r.error === undefined : true), 'ok carries exactly one data field, a failure none');
@@ -304,6 +323,17 @@ export const PC_VOLUME_ERRORS = ['failed', 'stale', 'invalid'] as const;
 export type PcVolumeError = (typeof PC_VOLUME_ERRORS)[number];
 export const pcVolumeResult = z.object({ v, ts, id: resultId, ok: z.boolean(), error: z.enum(PC_VOLUME_ERRORS).optional() }).strict();
 export type PcVolumeResult = z.infer<typeof pcVolumeResult>;
+/**
+ * `vega/system/pc_draw` (v26, not retained, QoS 1, brief 0046): shapes pc-agent draws for a few seconds over the window it
+ * read for the `look` of this `id` (wherever that window is now), on a click-through layer. `label` is drawn as text only.
+ * An unknown or old `id` (over 2 min) is dropped. No answer.
+ */
+export const DRAW_SHAPES = ['box', 'circle', 'arrow', 'highlight'] as const;
+export type DrawShape = (typeof DRAW_SHAPES)[number];
+export const pcDraw = z
+  .object({ v, ts, id: resultId, shapes: z.array(z.object({ kind: z.enum(DRAW_SHAPES), b: screenBox, label: z.string().min(1).max(40).optional() }).strict()).min(1).max(5) })
+  .strict();
+export type PcDraw = z.infer<typeof pcDraw>;
 /**
  * `vega/system/pc_summary` (v25, retained, the brain alone writes it): the PC in a few words for the screens (the mini
  * screen): online, its host, the fullest fixed drive, whether Focus is on. Never a window title or an app name: a retained
