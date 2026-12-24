@@ -2,15 +2,15 @@ import { test } from '@playwright/test';
 // CI PROBE ONLY (throwaway branch): the smoke @1440 walk, logging what each scene gets, for three loop variants.
 const SCENES = ['idle', 'listen', 'think', 'research', 'locate', 'vision', 'briefing'];
 test.use({ reducedMotion: 'reduce' });
-const V = ['none', 'nobf', 'noscroll', 'noshadow', 'nogl'];
-for (const [i, variant] of [...V, ...V].entries()) {
+const V = ['none', 'novis', 'nobf', 'nogl'];
+for (const [i, variant] of [...V, ...V, ...V, ...V, ...V, ...V].entries()) {
   test(`walk 1440 lite dbg=${variant} #${i}`, async ({ page }) => {
     test.setTimeout(400_000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/?quality=lite&dbg=${variant}`);
     await page.waitForTimeout(3000);
     const line: string[] = [];
-    for (const s of SCENES) {
+    for (const s of SCENES.filter((x) => !(variant === 'novis' && x === 'vision'))) {
       await page.evaluate((m) => (location.hash = `#${m}`), s);
       await page.waitForTimeout(2800);
       const r = await page.evaluate(() => new Promise<string>((done) => {
