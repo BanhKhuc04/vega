@@ -9,7 +9,7 @@ import type { SoundName } from '@vega/contract';
 import { L } from './assistant';
 import type { Lang } from './assistant';
 import type { SceneOut } from './bus';
-import { fold } from './text';
+import { fold, stripWake } from './text';
 
 const NAMES: Record<SoundName, [vi: string, en: string]> = {
   smoke_alarm: ['Có tiếng báo khói hoặc báo cháy', 'Smoke or fire alarm'],
@@ -27,7 +27,7 @@ const EAR_CMD = /^(?:(bat|mo|tat|ngung|dung) (?:che do )?nghe (?:su kien )?(?:am
 
 /** "bật nghe âm thanh" -> true, "tắt nghe sự kiện âm thanh" / "stop listening for sounds" -> false, anything else -> null. */
 export function parseEarCommand(text: string): boolean | null {
-  const m = EAR_CMD.exec(fold(text).replace(/^(?:vegas? oi|hey vegas?) /, ''));
+  const m = EAR_CMD.exec(fold(stripWake(text)));
   return m ? ['bat', 'mo', 'turn on', 'start', 'listen'].includes((m[1] ?? m[2] ?? m[3])!) : null;
 }
 

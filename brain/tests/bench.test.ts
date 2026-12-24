@@ -6,8 +6,8 @@ import { MOCK } from '../src/config';
 const cases = loadCases(fileURLToPath(new URL('../bench/cases.jsonl', import.meta.url)));
 
 describe('bench', () => {
-  it('has 50 Vietnamese sample commands, each with the expected tools', () => {
-    expect(cases).toHaveLength(50);
+  it('has 65 Vietnamese sample commands, each with the expected tools', () => {
+    expect(cases).toHaveLength(65);
     for (const c of cases) expect(Array.isArray(c.expect)).toBe(true);
     expect(cases.filter((c) => c.expect.length === 0).length).toBeGreaterThanOrEqual(8); // questions that need no tool
   });
@@ -33,7 +33,7 @@ describe('bench', () => {
 
   it('runs the mock provider and prints the table', async () => {
     const row = await benchProvider(MOCK, cases);
-    expect(row.total).toBe(50);
+    expect(row.total).toBe(65);
     expect(row.errors).toBe(0);
     expect(row.correct).toBeGreaterThanOrEqual(45); // the mock is a fixed baseline: a drop means a regression
     expect(row.usdPer100).toBeGreaterThan(0);

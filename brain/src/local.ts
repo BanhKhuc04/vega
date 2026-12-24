@@ -707,6 +707,19 @@ export function clockText(what: 'time' | 'date', now: number, lang: Lang): strin
   return L(lang, `Hôm nay là ${WEEKDAY_VI[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}.`, `Today is ${WEEKDAY_EN[d.getDay()]}, ${d.getDate()} ${MONTH_EN[d.getMonth()]} ${d.getFullYear()}.`);
 }
 
+/** A greeting and nothing else (review r2 R5): "xin chào", "chào em", "chào VEGAS", "chào buổi sáng", "hi", "hello Vegas". */
+const GREETING = /^(?:(?:xin )?chao(?: (?:em|ban|vegas?|buoi (?:sang|trua|chieu|toi)))*(?: (?:a|nhe|nha))?|(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| vegas?)?)$/;
+/** VEGAS's own short answer to a bare greeting, no AI (it took 5–13 s); null when `text` is more than a greeting. */
+export function greetText(text: string, now: number): string | null {
+  const m = GREETING.exec(fold(text));
+  if (!m) return null;
+  const h = new Date(now).getHours();
+  const part = h >= 4 && h < 11 ? 0 : h < 13 ? 1 : h < 18 ? 2 : 3;
+  return m[0].includes('chao')
+    ? `Chào buổi ${['sáng', 'trưa', 'chiều', 'tối'][part]} sếp, em nghe đây.`
+    : `Good ${['morning', 'day', 'afternoon', 'evening'][part]}! I'm listening.`;
+}
+
 /** What is set up, for the help answer: only commands that work right now are listed. */
 export type HelpFeatures = Partial<Record<'scenes' | 'assistant' | 'weather' | 'google' | 'search' | 'vision' | 'ci' | 'plants' | 'door' | 'ac' | 'locate' | 'guests' | 'ear' | 'memory' | 'ai', boolean>>;
 const HELP: [keyof HelpFeatures | null, string, string][] = [

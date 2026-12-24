@@ -48,3 +48,18 @@
 {"text":"tắt ổ cắm bếp giúp, sợ cháy","expect":[{"tool":"set_device","args":{"device":"kitchen/plug","on":false}}]}
 {"text":"phòng ngủ có ngột không","expect":[{"tool":"get_sensor","args":{"metric":"co2","room":"bedroom"}}]}
 {"text":"vega ơi, nhiệt độ phòng ngủ bao nhiêu","expect":[{"tool":"get_sensor","args":{"metric":"temp","room":"bedroom"}}]}
+{"text":"dựa vào những gì em nhớ, chiều nay tôi nên làm gì","expect":[]}
+{"text":"dựa vào những gì em biết, tối nay nên làm gì","expect":[]}
+{"text":"em nhớ những gì về thói quen của tôi","expect":[]}
+{"text":"những gì tôi đã làm hôm nay","expect":[]}
+{"text":"kể những gì em làm được","expect":[]}
+{"text":"em giúp được những gì","expect":[]}
+{"text":"những gì cần mua","expect":[]}
+{"text":"có gì mới không","expect":[]}
+{"text":"tối nay nên ăn gì","expect":[]}
+{"text":"cuối tuần nên làm gì","expect":[]}
+{"text":"em nghĩ sao về lịch của tôi","expect":[]}
+{"text":"những gì đang bật","expect":[{"tool":"list_devices","args":{}}]}
+{"text":"có những thiết bị gì","expect":[{"tool":"list_devices","args":{}}]}
+{"text":"thiết bị nào đang mở","expect":[{"tool":"list_devices","args":{}}]}
+{"text":"cái gì đang chạy","expect":[{"tool":"list_devices","args":{}}]}
