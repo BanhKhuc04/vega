@@ -14,10 +14,10 @@ import type { HealthWatch } from './health';
 import type { Locator } from './locate';
 import { RateLimiter, reply } from './guard';
 import { LlmUnavailable, Reachability, costUsd } from './llm';
-import { CloudRefused, cloudAllowed, gate, isLocal } from './cloud-gate';
+import { CloudRefused, cloudAllowed, gate, isLocal, timedOut } from './cloud-gate';
 import type { ChatFn, DataKind, GatedChat } from './cloud-gate';
 import type { ChatMessage, ChatResponse, ToolSpec } from './llm';
-import { adminText, clockText, greetText, helpText, pcAppKey, routeClose, routeLocal, routeStart } from './local';
+import { adminText, clockText, greetText, helpText, isKettleCommand, kettles, pcAppKey, routeClose, routeLocal, routeStart } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
@@ -82,6 +82,10 @@ export interface Command {
   remote?: boolean;
   /** When the brain took it in, before the queue (finding 99): a "yes" said in time confirms even if it waits behind a slow command. No value = now. */
   receivedAt?: number;
+  /** A voice turn (service.ts): when pc-agent stops waiting for the answer, less a margin (wall clock, ms). No value = no limit. */
+  deadline?: number;
+  /** Aborted when the deadline passed and the owner was told: the turn shows, says and does nothing more. */
+  signal?: AbortSignal;
 }
 /** What a voice that is not the owner's may ask (M12, brief 0023): readings only, nothing private, nothing that acts. */
 const GUEST_TOOLS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather', 'clock', 'convert']);
@@ -131,6 +135,11 @@ interface Run {
   searched: boolean;
   /** The last AI call of this run went to the PC model (M15): the screen shows LOCAL AI. */
   localAi: boolean;
+  /** The turn's one time limit, from the command (`deadline`, `signal`). */
+  deadline?: number;
+  signal?: AbortSignal;
+  /** Every tool this run started, finished or not: what a turn stopped by its limit may still be doing. */
+  asked: ToolCall[];
   /** Text from the PC is in the conversation (brief 0040): the LLM gets no tool from here on, not even a reading one. */
   sealed?: boolean;
 }
@@ -216,6 +225,10 @@ const PC_VOLUME_WHY: Record<PcVolumeError, [string, string]> = {
   stale: PC_WHY.stale(''),
   invalid: PC_WHY.invalid(''),
 };
+/** The AI gives up this long before the turn's limit, so its own reason is the answer and not the general one. */
+const AI_MARGIN_MS = 1000;
+/** `ms`, or what is left of a voice turn if that is less. */
+const left = (run: Run, ms: number): number => (run.deadline === undefined ? ms : Math.max(1, Math.min(ms, run.deadline - AI_MARGIN_MS - Date.now())));
 const PC_NO_ANSWER: [string, string] = ['Đã gửi lệnh nhưng máy tính chưa trả lời (có thể đang tắt hoặc chưa chạy pc-agent).', 'Sent, but the PC has not answered (it may be off, or pc-agent is not running).'];
 const START_SHORT: [string, string] = ['Tên phần mềm ngắn quá: nói đủ tên, ít nhất 3 chữ.', 'That program name is too short: say at least 3 letters.'];
 /** A message from pc-agent, or null if it is not JSON or not what the contract says. */
@@ -341,6 +354,8 @@ export class Agent {
   /** The PC model (M15), when LLM_LOCAL is set. */
   private readonly pc: Reachability | null;
   private cloudDownUntil = 0;
+  /** The run being answered (commands go one at a time). */
+  private current: Run | null = null;
   /** pc_open orders waiting for pc-agent's answer (brief 0031), by id. */
   private readonly pcWaits = new Map<string, (r: PcOpenResult) => void>();
   /** Private answers just given (brief 0040), as the page asks to read them aloud: read by Piper on the Pi, never a cloud voice. */
@@ -481,12 +496,18 @@ export class Agent {
     return config.localAi && (await this.localReady()) ? config.providers[config.localAi]! : null;
   }
 
-  /** A private turn with only a cloud AI left (the PC off, or no PC model): nothing is sent, and the owner is told why. */
-  private privateOff(run: Run, doneTexts: string[], calls: ToolCall[], llmCalls: number): Outcome {
+  /** Why the PC's AI cannot be asked now. "Off" only when the PC itself does not answer: pc-agent says so, or was never heard and the AI is unreachable. */
+  private noPcAi(lang: Lang, broke = false): string {
+    if (!this.deps.config.localAi) return L(lang, 'Chưa có AI trên máy tính', 'There is no AI on the PC');
+    if (broke) return L(lang, 'AI trên máy tính đang lỗi', 'The AI on the PC failed');
+    if (this.pcInfo?.online) return L(lang, 'Máy tính đang bật nhưng AI trên đó không trả lời', 'The PC is on but its AI does not answer');
+    return L(lang, 'Máy tính đang tắt', 'The PC is off');
+  }
+
+  /** A private turn with only a cloud AI left (the PC off, or no PC model): nothing is sent, and the owner is told why. `broke`: the PC's AI answered with an error in this turn. */
+  private privateOff(run: Run, doneTexts: string[], calls: ToolCall[], llmCalls: number, broke = false): Outcome {
     const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
-    const why = this.deps.config.localAi
-      ? L(run.lang, 'Máy tính đang tắt nên em chưa trả lời được câu riêng tư này, sếp ạ: dữ liệu của sếp không lên cloud. Lệnh trong nhà vẫn chạy.', 'The PC is off, so I cannot answer this private question: your data never goes to the cloud. Home commands still work.')
-      : L(run.lang, 'Chưa có AI trên máy tính nên em chưa trả lời được câu riêng tư này, sếp ạ: dữ liệu của sếp không lên cloud. Lệnh trong nhà vẫn chạy.', 'There is no AI on the PC, so I cannot answer this private question: your data never goes to the cloud. Home commands still work.');
+    const why = this.noPcAi(run.lang, broke) + L(run.lang, ' nên em chưa trả lời được câu riêng tư này, sếp ạ: dữ liệu của sếp không lên cloud. Lệnh trong nhà vẫn chạy.', ', so I cannot answer this private question: your data never goes to the cloud. Home commands still work.');
     return { answer: clip(why + done, 500), path: 'no_llm', calls, llmCalls };
   }
 
@@ -567,16 +588,38 @@ export class Agent {
     return { ok: false, text: L(run.lang, ...PC_WHY[r.error ?? 'failed'](name)) };
   }
 
+  private newRun(cmd: Command): Run {
+    const guest = cmd.speaker === 'unknown';
+    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, remote: !!cmd.remote, lang: commandLang(cmd.text, this.deps.config.lang), cmdId: cmd.id, startedAt: this.now(), sources: [], searched: false, localAi: false, done: [], besideHomeCard: false, asked: [], ...(cmd.deadline !== undefined && { deadline: cmd.deadline }), ...(cmd.signal && { signal: cmd.signal }) };
+    run.besideHomeCard = run.remote || !run.trusted;
+    return run;
+  }
+
+  /**
+   * The voice turn `cmd` passed its limit (service.ts), running or still waiting behind another command: the owner hears why
+   * now, while pc-agent still listens. Called before `cmd.signal` aborts, which silences what is left of the turn.
+   */
+  tooLate(cmd: Command): void {
+    const run = this.current?.cmdId === cmd.id ? this.current : null;
+    const done = run?.done.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${run.done.join(' · ')}.` : '';
+    const r = run ?? this.newRun(cmd);
+    const answer = !run
+      ? L(r.lang, 'Em đang bận việc trước nên chưa làm lệnh này, sếp nói lại sau nhé.', 'I was still busy with the command before, so this one was not done. Please say it again later.')
+      : run.asked.length
+        ? L(r.lang, 'Việc này lâu quá nên em không chờ nữa; bước đang làm dở có thể vẫn chạy, sếp đừng nhắc lại ngay.', 'This took too long, so I stopped waiting. A step already started may still finish: do not repeat it right away.')
+        : L(r.lang, 'Em xử lý chậm quá nên chưa có câu trả lời, sếp hỏi lại sau nhé.', 'I was too slow to answer. Please ask again later.');
+    this.answer(cmd, { answer: clip(answer + done, 500), path: 'error', calls: run?.asked ?? [], llmCalls: 0 }, r);
+  }
+
   async handle(cmd: Command): Promise<Outcome> {
     // "Hai Vegas, bật đèn": every route and the LLM see the request without the misheard wake word (review r2 R6)
     const said = stripWake(cmd.text).trim();
     if (said) cmd = { ...cmd, text: said };
     const { config } = this.deps;
     const now = this.now();
-    const guest = cmd.speaker === 'unknown';
-    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, remote: !!cmd.remote, lang: commandLang(cmd.text, config.lang), cmdId: cmd.id, startedAt: this.now(), sources: [], searched: false, localAi: false, done: [], besideHomeCard: false };
-    run.besideHomeCard = run.remote || !run.trusted;
-    const done = (out: Outcome) => (this.answer(cmd, out, run), this.track(cmd, out, run), this.felt(out), out);
+    const run = this.newRun(cmd);
+    this.current = run;
+    const done = (out: Outcome) => (run.signal?.aborted || (this.answer(cmd, out, run), this.track(cmd, out, run), this.felt(out)), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
     // the limit caps what costs money (LLM, web search, vision): taken only on those paths, so yes/no and free local routes
@@ -645,6 +688,9 @@ export class Agent {
       const hit = this.deps.memory.recall(cmd.text);
       if (hit) local = [{ name: 'recall', args: { id: hit.id } }];
     }
+    // "đun nước", "bật ấm" with no kettle in the house: said plainly, no AI (one kettle: routeLocal switched it like any plug)
+    if (!local && isKettleCommand(cmd.text) && !kettles(this.deps.registry).length)
+      return done({ answer: L(run.lang, 'Em chưa đun nước được vì nhà chưa có ấm nào nối với em. Cần một ổ cắm thông minh chịu được tải của ấm, đặt tên là "ấm đun nước", rồi em bật được.', 'I cannot boil water: no kettle is connected to me yet. It needs a smart plug rated for a kettle, named "kettle"; then I can switch it on.'), path: 'local', calls: [], llmCalls: 0 });
     const question = !local && run.trusted ? researchQuestion(cmd.text) : null;
     // said differently or misheard ("cho đèn sáng lên", "phòng mỹ độ"): understood by meaning, still no AI (M11)
     if (!local && !question && run.trusted) local = routeIntent(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
@@ -660,6 +706,7 @@ export class Agent {
       const x = await this.explainCi(cmd, chips, run);
       out = local!.length > 1 ? { ...x, answer: `${out.answer} · ${x.answer}`, calls: [...out.calls, ...x.calls] } : x;
     }
+    if (run.signal?.aborted) return out; // the owner was already told: no card may open now
     if (run.pending.length) {
       const what = run.pending.map((c) => this.describe(c)).join(', ');
       this.pending.set(run.remote, { calls: run.pending, expires: this.now() + config.confirmTtlS * 1000 });
@@ -723,6 +770,7 @@ export class Agent {
       scene: (s) => this.show(run, s),
       publishUsage: () => this.publishUsage(),
       log: this.log,
+      left: (ms) => left(run, ms),
     });
     run.screen = r.screen;
     return { answer: r.answer, path: r.path, calls: [call], llmCalls: r.llmCalls, sources: r.sources, ...(r.speak && { speak: r.speak }) };
@@ -819,7 +867,8 @@ export class Agent {
     let taskUsd = 0;
     const memoSentTo = new Set<string>();
     void this.localReady(); // M15: probe the PC now (not at all while pc_state says it is off)
-    for (let turn = 0; turn < MAX_TURNS; turn++) {
+    let broke = false; // the PC's AI answered this turn with an error
+    for (let turn = 0; turn < MAX_TURNS && !run.signal?.aborted; turn++) {
       const task = turn === 0 ? 'router' : 'chat';
       const cloud = config.tasks[task] ?? config.tasks.router;
       // brief 0043: the PC's AI routes and writes everything while it is on, but a public question goes to the cloud; the
@@ -829,7 +878,7 @@ export class Agent {
       const provider = config.providers[local ? config.localAi! : cloud!]!;
       const kind: DataKind = publicTask ? 'public' : 'private';
       // the owner's rule (cloud-gate.ts): a private turn never goes to the cloud, not even when the PC is off; said honestly
-      if (!local && !isLocal(provider, config.localAi) && !cloudAllowed(kind)) return this.privateOff(run, doneTexts, calls, llmCalls);
+      if (!local && !isLocal(provider, config.localAi) && !cloudAllowed(kind)) return this.privateOff(run, doneTexts, calls, llmCalls, broke);
       // M25: a multi-step task has its own ceiling, inside the daily budget
       if (turn > 0 && taskUsd >= config.taskMaxUsd) {
         this.log(`[brain] task ceiling reached ($${taskUsd.toFixed(4)} of $${config.taskMaxUsd}) for ${cmd.id}`);
@@ -858,7 +907,7 @@ export class Agent {
         store.logMemorySent(this.now(), cmd.id, provider.name, sentIds);
       }
       try {
-        res = await this.chat(provider, { messages: local || !homeOnly ? messages : messages.filter((m) => m !== homeOnly), tools: tools(publicTask && !local) }, { timeoutMs: local ? config.localAiTimeoutMs : config.llmTimeoutMs }, kind);
+        res = await this.chat(provider, { messages: local || !homeOnly ? messages : messages.filter((m) => m !== homeOnly), tools: tools(publicTask && !local) }, { timeoutMs: left(run, local ? config.localAiTimeoutMs : config.llmTimeoutMs) }, kind);
       } catch (e) {
         if (e instanceof CloudRefused) return (this.log(`[security] ${e.message}`), this.privateOff(run, doneTexts, calls, llmCalls));
         const offline = e instanceof LlmUnavailable && e.kind === 'offline';
@@ -872,6 +921,14 @@ export class Agent {
           const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
           return { answer: clip(L(run.lang, 'Máy tính đang bận, chưa trả lời kịp. Thử lại sau nhé.', 'The PC is busy and did not answer in time. Please try again later.') + done, 500), path: 'error', calls, llmCalls };
         }
+        // out of time is not "off": a private turn has no other AI to ask, so the owner hears the real reason, and the next
+        // question tries the PC again (its model may just have been loading)
+        const slow = timedOut(e);
+        if (local && slow && !publicTask) {
+          const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
+          return { answer: clip(L(run.lang, 'AI trên máy tính trả lời chậm quá nên em chưa có câu trả lời, sếp hỏi lại sau nhé.', 'The AI on the PC was too slow, so I have no answer yet. Please ask again later.') + done, 500), path: 'error', calls, llmCalls };
+        }
+        broke ||= local && !offline;
         // M15 (L6): the PC went off (today's behaviour from here), or no internet while the PC is on: this turn again
         if (local || (offline && (await this.localReady()))) {
           if (local) this.pc!.down();
@@ -882,7 +939,7 @@ export class Agent {
         // a tool already ran (finding 69): say what, and never "try again", or a retry repeats it (a second reminder, the light back)
         const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
         return offline
-          ? { answer: clip(L(run.lang, 'Mất kết nối AI. Lệnh thiết bị vẫn chạy.', 'Offline: AI is unreachable. Device commands still work.') + done, 500), path: 'offline', calls, llmCalls }
+          ? { answer: clip((slow ? L(run.lang, 'AI trả lời chậm quá. Lệnh thiết bị vẫn chạy.', 'The AI was too slow to answer. Device commands still work.') : L(run.lang, 'Mất kết nối AI. Lệnh thiết bị vẫn chạy.', 'Offline: AI is unreachable. Device commands still work.')) + done, 500), path: 'offline', calls, llmCalls }
           : { answer: clip(done ? L(run.lang, 'AI bị lỗi giữa chừng.', 'AI error partway through.') + done : L(run.lang, 'AI bị lỗi, thử lại sau nhé.', 'AI error, please try again later.'), 500), path: 'error', calls, llmCalls };
       }
       llmCalls++;
@@ -987,6 +1044,8 @@ export class Agent {
 
   /** Runs any tool: the CI ones talk to GitHub, calendar and mail may refresh first (async); the rest is local. */
   private async execAny(c: ToolCall, run: Run): Promise<ToolResult> {
+    if (run.signal?.aborted) return { ok: false, text: 'Refused: this turn ran out of time.' };
+    run.asked.push(c);
     if (run.guest && !GUEST_TOOLS.has(c.name)) {
       this.log(`[security] refused ${chipLabel(c)}: not the owner's voice`);
       return { ok: false, text: L(run.lang, 'Mình không nhận ra giọng chủ nhà: giọng khác chỉ được hỏi giờ, thời tiết và cảm biến.', "I do not recognise the owner's voice: other voices may only ask the time, the weather and the sensors.") };
@@ -1088,7 +1147,7 @@ export class Agent {
     const provider = await this.visionProvider();
     if (!provider) {
       show({ status: 'offline' });
-      return { ok: false, text: L2('Máy tính đang tắt nên em chưa xem ảnh camera được: ảnh trong nhà không gửi lên cloud.', 'The PC is off, so I cannot look at a camera photo: photos of the home never go to the cloud.') };
+      return { ok: false, text: this.noPcAi(run.lang) + L2(' nên em chưa xem ảnh camera được: ảnh trong nhà không gửi lên cloud.', ', so I cannot look at a camera photo: photos of the home never go to the cloud.') };
     }
     if (store.callsOn(day, 'vision') >= config.camera.maxDay) return { ok: false, text: L2(`Đã nhìn đủ ${config.camera.maxDay} lần hôm nay.`, `${config.camera.maxDay} photos today already.`) };
     let jpeg: Buffer;
@@ -1102,12 +1161,12 @@ export class Agent {
     const frame = `/vision/frame/${v.frames.put(jpeg)}`;
     let res: ChatResponse;
     try {
-      res = await this.chat(provider, { messages: visionMessages(jpeg, question, run.lang) }, { timeoutMs: provider.name === config.localAi ? config.localAiTimeoutMs : config.llmTimeoutMs }, 'private');
+      res = await this.chat(provider, { messages: visionMessages(jpeg, question, run.lang) }, { timeoutMs: left(run, provider.name === config.localAi ? config.localAiTimeoutMs : config.llmTimeoutMs) }, 'private');
     } catch (e) {
       const offline = e instanceof LlmUnavailable && e.kind === 'offline';
       this.log(`[vision] ${offline ? 'offline' : 'error'}: ${(e as Error).message}`);
       show({ frame, status: 'offline' });
-      return { ok: false, text: offline ? L2('Mất mạng: chụp được ảnh nhưng chưa nhìn được.', 'Offline: photo taken, but it could not be looked at.') : L2('Model thị giác lỗi, thử lại sau.', 'Vision model error, try again later.') };
+      return { ok: false, text: timedOut(e) ? L2('Chụp được ảnh nhưng AI nhìn chậm quá, chưa có kết quả.', 'Photo taken, but the AI was too slow to look at it.') : offline ? L2('Mất mạng: chụp được ảnh nhưng chưa nhìn được.', 'Offline: photo taken, but it could not be looked at.') : L2('Model thị giác lỗi, thử lại sau.', 'Vision model error, try again later.') };
     }
     store.logUsage({ ts: this.now(), commandId: run.cmdId, task: 'vision', provider: provider.name, model: provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(provider, res.usage) });
     this.publishUsage();
@@ -1276,7 +1335,7 @@ export class Agent {
     if (!config.localAi || !(await this.localReady())) return plain;
     const provider = config.providers[config.localAi]!;
     try {
-      const res = await this.chat(provider, { messages: screenMessages(s, run.lang) }, { timeoutMs: config.localAiTimeoutMs }, 'private');
+      const res = await this.chat(provider, { messages: screenMessages(s, run.lang) }, { timeoutMs: left(run, config.localAiTimeoutMs) }, 'private');
       store.logUsage({ ts: this.now(), commandId: run.cmdId, task: 'chat', provider: provider.name, model: provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(provider, res.usage) });
       this.publishUsage();
       run.localAi = true;
@@ -1328,7 +1387,7 @@ export class Agent {
   private async screenChat(ai: Provider, messages: ChatMessage[], run: Run, what: string): Promise<string | null> {
     const { config, store } = this.deps;
     try {
-      const res = await this.chat(ai, { messages }, { timeoutMs: Math.max(config.localAiTimeoutMs, SCREEN_AI_MS) }, 'private');
+      const res = await this.chat(ai, { messages }, { timeoutMs: left(run, Math.max(config.localAiTimeoutMs, SCREEN_AI_MS)) }, 'private');
       store.logUsage({ ts: this.now(), commandId: run.cmdId, task: 'chat', provider: ai.name, model: ai.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(ai, res.usage) });
       this.publishUsage();
       run.localAi = true;
@@ -1744,6 +1803,7 @@ export class Agent {
   /** The kiosk scene for a run, except that a Telegram run never covers the home card: Confirm or "có" at home fires what
    * the home card asked, so that card must stay on screen until it is answered or expires (review of #182). */
   private show(run: Run, s: Parameters<Bus['scene']>[0]): void {
+    if (run.signal?.aborted) return;
     if (run.besideHomeCard && (this.pending.get(false)?.expires ?? 0) > this.now()) return;
     this.deps.bus.scene(s);
   }
@@ -1780,7 +1840,7 @@ export class Agent {
     const now = this.now();
     this.lastOwn = { text, ts: now, path: out.path, hidden };
     // a "no" to a Confirm card cancelled it (PR 219): the owner declined, VEGAS was not wrong
-    if (!prev || hidden || prev.hidden || now - prev.ts > WITHIN_MS || prev.path === 'cancelled' || out.path === 'cancelled' || !isCorrection(text) || isCorrection(prev.text)) return;
+    if (!prev || hidden || prev.hidden || now - prev.ts > WITHIN_MS || prev.path === 'cancelled' || out.path === 'cancelled' || out.path === 'error' || !isCorrection(text) || isCorrection(prev.text)) return;
     const calls = learnable(prev.text, out.calls);
     if (!calls) return;
     this.deps.store.addExample({ ts: now, said: prev.text, key: exampleKey(prev.text), fix: text, calls });

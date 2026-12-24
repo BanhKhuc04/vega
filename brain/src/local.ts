@@ -408,10 +408,26 @@ const ENDS_ASKING = /\S\s+(?:à|hả)\s*$/u;
 export const asks = (folded: string, text = '') =>
   ASKS.test(` ${folded} `) || text.normalize('NFC').toLowerCase().split(/[,;.!?\n]+|\s(?:và|and)\s/u).some((p) => ENDS_ASKING.test(p));
 
+/** "đun nước", "bật ấm", and "đu nước" as Whisper heard it on 2026-12-24: folded, longest first. */
+const KETTLE_ON = ['bat am sieu toc', 'bat am dun nuoc', 'bat binh dun nuoc', 'turn on the kettle', 'bat am dien', 'bat am nuoc', 'boil some water', 'dun nuoc soi', 'dun am nuoc', 'dun soi nuoc', 'boil water', 'dun nuoc', 'du nuoc', 'bat am'];
+/** The whole sentence asks to boil water now; "đừng đun nước", "đun nước lúc 7 giờ" and "bật âm" (sound) do not. */
+export function isKettleCommand(text: string): boolean {
+  if (negated(text) || asks(fold(text), text) || asksBack(text) || /âm|đủ/iu.test(text.normalize('NFC'))) return false;
+  const c = new Clause(fold(dropOpener(text)));
+  while (c.take(FILLER_PHRASES));
+  return c.take(KETTLE_ON) !== null && !QUESTION.test(` ${fold(text)} `) && c.words().every((w) => POLITE.has(w));
+}
+/** Plugs whose name, alias or id says kettle. */
+export const kettles = (reg: Registry) => reg.switches().filter((d) => [d.name ?? '', d.id, ...d.aliases].some((n) => /^ am $| (?:(?:am|binh) (?:dun|dien|nuoc|sieu toc)|dun nuoc|kettle) /.test(` ${fold(n)} `)));
+
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
   const ask = screenRead(text) ?? screenQuestion(text);
   if (ask) return [ask];
+  if (isKettleCommand(text)) {
+    const k = kettles(reg);
+    if (k.length === 1) return [{ name: 'set_device', args: { device: k[0]!.key, on: true } }]; // several: the AI asks which
+  }
   const calls = route(text, reg, opts);
   if (!calls) return null;
   // a cancel says "huỷ"/"cancel" itself; any other negation ("huỷ nhắc 3, à thôi") still leaves it to the LLM

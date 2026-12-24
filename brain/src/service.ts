@@ -16,6 +16,7 @@ import { Ear } from './ear';
 import { CiWatcher, GithubClient, ciEvent, ciScene } from './github';
 import { HealthWatch, diskFreeOf } from './health';
 import { History } from './history';
+import { L } from './assistant';
 import { Visitors } from './visitors';
 import { routeLocal } from './local';
 import { Locator } from './locate';
@@ -48,6 +49,9 @@ import { ZIGBEE_SUBSCRIPTIONS, Zigbee, parseBook } from './zigbee';
 
 /** A command older than this (or retained) is a replay, not the owner speaking now. */
 const MAX_AGE_MS = 30_000;
+/** One limit for a whole voice turn, from the moment it was said: under the 30 s pc-agent waits (`ask()` in pc-agent/main.py), with
+ * room for the way back, so the owner always hears the answer or the reason. */
+const VOICE_TURN_MS = 25_000;
 
 /** The Zigbee keys saved by the last run (finding 52); anything that is not a valid room/id is dropped. */
 const zigbeeKeys = (v: unknown): string[] => (Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string' && parseDeviceTopic(`vega/${k}/meta`) !== null) : []);
@@ -79,7 +83,7 @@ export interface Brain {
 export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; chat?: ChatFn; now?: () => number } = {}): Brain {
   const log = opts.log ?? (() => {});
   const registry = new Registry();
-  const store = new Store(cfg.dbPath);
+  const store = new Store(cfg.dbPath, opts.now, log);
   const survive = surviving(log); // finding 108: a full disk must not crash-loop the brain
   const corrupt = corruptCopies(cfg.dbPath)[0];
   if (corrupt) log(`[store] ${cfg.dbPath} was corrupt and is kept as ${corrupt}: running on an empty database until setup.sh --restore`);
@@ -211,6 +215,13 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   let beatAt = Date.now();
   let started = false;
   let piTimer: ReturnType<typeof setInterval> | null = null;
+  // nothing else says that the brain itself stood still (2026-12-24: 68 s in one disk write)
+  let lagAt = performance.now();
+  const lagTimer = setInterval(() => {
+    const blocked = performance.now() - lagAt - 1000;
+    lagAt = performance.now();
+    if (blocked > 2000) log(`[brain] the event loop was blocked for ${(blocked / 1000).toFixed(1)} s`);
+  }, 1000);
   const cam = cfg.camera;
   const vision = { camera: cam.sim ? fileCamera(fileURLToPath(SAMPLE_PHOTO)) : httpCamera(cam.device, cam.url), frames: new FrameCache(120_000, opts.now) };
   const memory = new Memory(store, opts.now ?? Date.now);
@@ -244,6 +255,21 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     bus.result(cmd.id, a);
     bus.scene({ scene: 'idle', data: { caption: a.slice(0, 80) } });
     return { answer: a };
+  };
+  /** Queues a voice command with its one time limit, which also counts the wait behind another command; the queue goes on without a turn that passed it. */
+  const voiceTurn = (cmd: Command, ms: number): Promise<unknown> => {
+    const ctl = new AbortController();
+    const c: Command = { ...cmd, deadline: Date.now() + ms, signal: ctl.signal };
+    let timer: ReturnType<typeof setTimeout>;
+    const limit = new Promise<void>((res) => {
+      timer = setTimeout(() => {
+        log(`[brain] ${cmd.id} passed the ${VOICE_TURN_MS / 1000} s limit of a voice turn`);
+        survive('voice limit', () => agent.tooLate(c));
+        ctl.abort();
+        res();
+      }, ms);
+    });
+    return queue.then(() => (ctl.signal.aborted ? undefined : Promise.race([handle(c), limit]))).finally(() => clearTimeout(timer));
   };
   const vh = cfg.voiceHttp;
   /** A command as the owner (Console; Telegram = remote), through the same queue as MQTT commands; resolves with the answer. */
@@ -319,6 +345,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     // each on its own: one that cannot write (a full disk) must not stop the others, watering above all
     autoTimer ??= setInterval(() => {
       beatAt = Date.now();
+      if (store.waiting) log(`[store] the disk is behind: ${store.waiting} writes waiting`);
       survive('rules', () => rules.tick());
       survive('presence', () => presence.check());
       survive('anomalies', () => anomalies.tick(registry.all()));
@@ -395,9 +422,19 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (!r.success) return log('[brain] ignored command: does not match the contract');
     if (packet.retain) return log(`[security] ignored retained command ${r.data.id}`);
     const age = Date.now() - Date.parse(r.data.ts);
-    if (!(Math.abs(age) <= MAX_AGE_MS)) return log(`[security] ignored stale command ${r.data.id} (${Math.round(age / 1000)} s old)`);
+    if (!(Math.abs(age) <= MAX_AGE_MS)) {
+      log(`[security] ignored stale command ${r.data.id} (${Math.round(age / 1000)} s old)`);
+      if (r.data.via !== 'voice') return;
+      const why = L(cfg.lang, 'Câu sếp vừa nói tới em trễ hơn 30 giây (hoặc đồng hồ máy tính bị lệch) nên em bỏ qua, chưa làm gì. Sếp nói lại giúp em nhé.', 'What you just said reached me over 30 seconds late (or the PC clock is off), so I ignored it and did nothing. Please say it again.');
+      bus.result(r.data.id, why, { once: true }); // pc-agent says it if it still waits (a wrong clock)
+      return bus.announce(why); // else it gave up already: every open screen shows and reads it
+    }
     const cmd: Command = { id: r.data.id, text: r.data.text, origin: 'owner', receivedAt: now(), ...(r.data.speaker && { speaker: r.data.speaker }), ...(r.data.via && { via: r.data.via }) };
-    queue = queue.then(() => handle(cmd)).catch((e: unknown) => log(`[brain] command ${cmd.id} failed: ${(e as Error).stack ?? e}`));
+    const spoken = r.data.via === 'voice';
+    queue = (spoken ? voiceTurn(cmd, Math.max(1000, VOICE_TURN_MS - Math.max(0, age))) : queue.then(() => handle(cmd))).catch((e: unknown) => {
+      log(`[brain] command ${cmd.id} failed: ${(e as Error).stack ?? e}`);
+      if (spoken) bus.result(cmd.id, L(cfg.lang, 'Em bị lỗi khi làm lệnh này, sếp thử lại sau nhé.', 'Something broke while I was doing that. Please try again later.'), { once: true });
+    });
   };
   client.on('message', (topic, payload, packet) => survive('mqtt', () => onMessage(topic, payload, packet)));
 
@@ -422,6 +459,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
         if (piTimer) clearInterval(piTimer);
         if (camTimer) clearInterval(camTimer);
         rules.stop();
+        clearInterval(lagTimer);
         if (autoTimer) clearInterval(autoTimer);
         if (healthTimer) clearInterval(healthTimer);
         client.end(false, {}, () => {
