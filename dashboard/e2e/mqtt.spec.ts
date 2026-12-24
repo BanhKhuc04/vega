@@ -57,7 +57,7 @@ async function openPage(browser: Browser, opts: { width?: number; height?: numbe
 }
 
 const mode = (p: Page) => p.locator('#app').getAttribute('data-mode');
-const live = (p: Page, k: string) => p.locator(`[data-live="${k}"]`);
+const live = (p: Page, k: string) => p.locator(`[data-live="${k}"]`).first(); // temp, CO2 and next also show in the phone strip
 const pubState = (topic: string, o: object) => spy.publish(topic, JSON.stringify({ v: 1, ts: new Date().toISOString(), ...o }), { retain: true });
 
 test('connects, shows LIVE, drops the sample tag once real data is in, and talks to nothing but the broker', async ({ browser }) => {
@@ -140,7 +140,7 @@ test('a scene sent over MQTT changes every open tab within 1 s, uses the file da
     await expect(page.locator('#rtitle')).toHaveText('Research: standing desk height for a 178 cm user', { timeout: T(1500) });
   }
   console.log(`both tabs switched ${Date.now() - t0} ms after the publish`);
-  await expect(a.page.locator('#status')).toHaveText(/Researching/);
+  await expect(a.page.locator('#status')).toHaveText(/Đang tìm hiểu/);
   await expect(a.page.locator('[data-tpl=research] .rstep')).toHaveText('step 4/5 · comparing sources');
   await expect(a.page.locator('.cmp tbody tr').first().locator('td').first()).toHaveText('Height range');
   expect(await a.page.locator('#bars i').count()).toBe(24);

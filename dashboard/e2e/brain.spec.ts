@@ -173,7 +173,7 @@ test('M5.2: the voice agent wakes (Listen), its command and the answer show in t
   // the agent heard its wake word
   spy.publish('vega/desk/core/state', JSON.stringify({ v: 1, state: 'listening', mic: 'on' }), { retain: true });
   await expect.poll(() => mode(page), { timeout: T(2000) }).toBe('listen');
-  await expect(page.locator('#micChip')).toHaveText('MIC: WAKE');
+  await expect(page.locator('#micChip')).toHaveText('Mic: từ gọi');
   // what it heard, sent as a command the way pc-agent does
   spy.publish(SYSTEM_COMMAND, JSON.stringify({ v: 1, id: 'VOICE-e2e-1', text: 'nhắc nhở của tôi', ts: new Date().toISOString(), via: 'voice' }));
   await expect(page.locator('#chat .msg.you span')).toHaveText(['nhắc nhở của tôi'], { timeout: T(4000) });
@@ -186,7 +186,7 @@ test('M5.2: the voice agent wakes (Listen), its command and the answer show in t
   await expect(page.locator('#micChip')).toBeVisible({ timeout: T(2000) });
   await expect(page.locator('#micChip')).toHaveText('Mic tắt');
   spy.publish('vega/desk/core/state', JSON.stringify({ v: 1, state: 'idle', mic: 'on', events: true }), { retain: true });
-  await expect(page.locator('#micChip')).toHaveText('MIC: EVENTS', { timeout: T(2000) });
+  await expect(page.locator('#micChip')).toHaveText('Mic: sự kiện', { timeout: T(2000) });
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
@@ -219,7 +219,7 @@ test('M7: "trên bàn có gì?" shows the photo just taken (sim camera) with a b
   // unplugged: the chip in the header, and the scene the brain sends when asked
   spy.publish('vega/desk/camera/state', JSON.stringify({ v: 1, camera: 'missing' }), { retain: true });
   await expect(page.locator('#camChip')).toBeVisible({ timeout: T(2000) });
-  await expect(page.locator('#camChip')).toHaveText('CAM OFF');
+  await expect(page.locator('#camChip')).toHaveText('Camera tắt');
   spy.publish(UI_SCENE, JSON.stringify({ v: 1, scene: 'vision', ttl: 60, data: { camera: 'CAM-01', status: 'unplugged' } }), { retain: true });
   await expect(page.locator('#feed')).toHaveAttribute('aria-label', 'Camera unplugged', { timeout: T(2000) });
   await expect(page.locator('#vlayer .vcard')).toHaveCount(0);
@@ -312,7 +312,7 @@ test('a command typed while the broker is unreachable is not lost: it says so an
   await expect(page.locator('#connTxt')).not.toHaveText('Trực tuyến', { timeout: 8000 });
   await page.locator('#q').fill('bật đèn');
   await page.locator('#q').press('Enter');
-  await expect(page.locator('#chat .msg.sys span')).toHaveText([/^Not sent — not connected/]);
+  await expect(page.locator('#chat .msg.sys span')).toHaveText([/^Chưa gửi được: chưa có kết nối/]);
   await expect(page.locator('#q')).toHaveValue('bật đèn');
   broker = await startBroker({ port: 0, wsPort: -1 }); // something for afterEach to close
 });
@@ -394,7 +394,7 @@ test('M4: calendar and mail answered locally, the briefing on screen, a reminder
   try {
     const { page, w } = await openPage(browser);
     // the real calendar replaces the simulator's made-up next event
-    await expect(page.locator('[data-live="next"]')).toHaveText('14:00 Họp nhóm', { timeout: T(4000) });
+    await expect(page.locator('[data-live="next"]').first()).toHaveText('14:00 Họp nhóm', { timeout: T(4000) });
 
     let id = await say(page, 'hôm nay có lịch gì');
     await expect(page.locator('#chat .msg.vega span').last()).toHaveText('Hôm nay: 14:00 Họp nhóm.', { timeout: T(4000) });

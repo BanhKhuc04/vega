@@ -102,7 +102,7 @@ test('typing a command no longer routes the screen by itself: the brain decides 
   await page.locator('#q').fill('research CO2 sensors');
   await page.locator('#q').press('Enter');
   // SIM mode has no brain: the command is not lost, the panel says it was not sent and it stays in the box
-  await expect(page.locator('#chat .msg.sys span')).toHaveText([/^Not sent — not connected/]);
+  await expect(page.locator('#chat .msg.sys span')).toHaveText([/^Chưa gửi được: chưa có kết nối/]);
   await expect(page.locator('#q')).toHaveValue('research CO2 sensors');
   await page.waitForTimeout(2500); // the old demo went think -> research after 1.8 s
   await expect(page.locator('#app')).toHaveAttribute('data-mode', 'idle');
