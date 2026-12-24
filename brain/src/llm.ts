@@ -133,7 +133,6 @@ type ResponsesOut = {
 /** One chat turn. Plain `fetch`, no SDK, Chat Completions, Responses API or Ollama's `/api/chat`. Never logs or returns the API key. */
 export async function chat(p: Provider, req: ChatRequest, opts: ChatOptions = {}): Promise<ChatResponse> {
   if (p.baseUrl === 'mock://') return mockChat(req);
-  if (p.visionModel && req.messages.some((m) => m.role === 'user' && typeof m.content !== 'string')) p = { ...p, model: p.visionModel };
   const f = opts.fetchImpl ?? fetch;
   const responses = p.api === 'responses';
   const native = !!p.numCtx;

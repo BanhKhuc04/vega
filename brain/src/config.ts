@@ -20,8 +20,6 @@ export interface Provider {
   reasoning?: 'none' | 'low' | 'medium' | 'high';
   /** Ollama only: context window in tokens. Set = native `/api/chat` with `options.num_ctx` (its OpenAI API ignores it and stays at 4096). */
   numCtx?: number;
-  /** Model for requests with a photo, when `model` is a text-only copy (more of it fits on the PC's GPU). Unset = `model`. */
-  visionModel?: string;
 }
 
 export const TASKS = ['router', 'chat', 'research', 'vision'] as const;
@@ -324,7 +322,6 @@ function providers(env: Env, warnings: string[]): Record<string, Provider> {
     const get = (f: string) => env[`LLM_${N}_${f}`]?.trim() || undefined;
     const baseUrl = get('BASE_URL') ?? PRESETS[name];
     const model = get('MODEL');
-    const visionModel = get('VISION_MODEL');
     const priceIn = Number(get('PRICE_IN'));
     const priceOut = Number(get('PRICE_OUT'));
     const apiKey = get('API_KEY');
@@ -342,7 +339,7 @@ function providers(env: Env, warnings: string[]): Record<string, Provider> {
     else if (numCtx !== undefined && (!Number.isInteger(numCtx) || numCtx < 2048 || numCtx > 131072 || api !== 'chat')) skip(`LLM_${N}_NUM_CTX must be a whole number from 2048 to 131072, with the chat API`);
     // without prices the daily budget could not be enforced
     else if (!(priceIn >= 0) || !(priceOut >= 0) || get('PRICE_IN') === undefined || get('PRICE_OUT') === undefined) skip(`set LLM_${N}_PRICE_IN and LLM_${N}_PRICE_OUT (USD per 1M tokens)`);
-    else out[name] = { name, baseUrl: baseUrl.replace(/\/+$/, ''), model, priceIn, priceOut, api, maxOut, ...(apiKey && { apiKey }), ...(reasoning && { reasoning: reasoning as Provider['reasoning'] }), ...(numCtx && { numCtx }), ...(visionModel && { visionModel }) };
+    else out[name] = { name, baseUrl: baseUrl.replace(/\/+$/, ''), model, priceIn, priceOut, api, maxOut, ...(apiKey && { apiKey }), ...(reasoning && { reasoning: reasoning as Provider['reasoning'] }), ...(numCtx && { numCtx }) };
   }
   return out;
 }

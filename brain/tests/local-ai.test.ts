@@ -310,18 +310,8 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const fetchImpl = (async (u: string, init: { body: string }) => ((url = u), (body = JSON.parse(init.body) as typeof body), new Response(JSON.stringify({ message: { content: 'một con mèo' }, prompt_eval_count: 9, eval_count: 3 })))) as unknown as typeof fetch;
     const r = await chat(c.providers.pc!, { messages: [{ role: 'user', content: [{ type: 'text', text: 'có gì?' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,/9j/AA==' } }] }] }, { fetchImpl });
     expect(url).toBe('http://127.0.0.1:11434/api/chat');
-    expect((body as { model?: string }).model).toBe('m');
     expect(body.messages[0]).toEqual({ role: 'user', content: 'có gì?', images: ['/9j/AA=='] });
     expect(r).toEqual({ message: { role: 'assistant', content: 'một con mèo' }, usage: { in: 9, out: 3 } });
-  });
-
-  it('VISION_MODEL: only a request with a photo goes to it', async () => {
-    const c = makeAgent({ env: { LLM_ROUTER: 'mock', LLM_PC_BASE_URL: 'http://127.0.0.1:11434/v1', LLM_PC_MODEL: 'm-text', LLM_PC_VISION_MODEL: 'm', LLM_PC_PRICE_IN: '0', LLM_PC_PRICE_OUT: '0', LLM_PC_NUM_CTX: '8192' } }).config;
-    const models: string[] = [];
-    const fetchImpl = (async (_u: string, init: { body: string }) => (models.push((JSON.parse(init.body) as { model: string }).model), new Response(JSON.stringify({ message: { content: 'ok' } })))) as unknown as typeof fetch;
-    await chat(c.providers.pc!, { messages: [{ role: 'user', content: 'chào' }] }, { fetchImpl });
-    await chat(c.providers.pc!, { messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,/9j/AA==' } }] }] }, { fetchImpl });
-    expect(models).toEqual(['m-text', 'm']);
   });
 
   it('NUM_CTX: a prompt over 90% of it is a warning in the log, with numbers only', async () => {
