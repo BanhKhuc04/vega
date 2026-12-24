@@ -1,8 +1,9 @@
 import { test } from '@playwright/test';
 // CI PROBE ONLY (throwaway branch): the smoke @1440 walk, logging what each scene gets, for three loop variants.
-const SCENES = ['idle', 'listen', 'think', 'research', 'locate', 'vision', 'briefing', 'focus', 'alert'];
+const SCENES = ['idle', 'listen', 'think', 'research', 'locate', 'vision', 'briefing'];
 test.use({ reducedMotion: 'reduce' });
-for (const [i, variant] of ['a', 'b', 'c', 'd', 'e'].entries()) {
+const V = ['none', 'nobf', 'noscroll', 'noshadow', 'nogl'];
+for (const [i, variant] of [...V, ...V].entries()) {
   test(`walk 1440 lite dbg=${variant} #${i}`, async ({ page }) => {
     test.setTimeout(400_000);
     await page.setViewportSize({ width: 1440, height: 900 });
