@@ -7,7 +7,7 @@
 import type { SourceRef } from '@vega/contract';
 import { researchData } from '@vega/contract';
 import type { ChatFn } from './agent';
-import { L } from './assistant';
+import { L, VI_ADDRESS } from './assistant';
 import type { Lang } from './assistant';
 import type { SceneOut } from './bus';
 import type { Config, Provider } from './config';
@@ -253,6 +253,7 @@ export async function research(question: string, commandId: string, lang: Lang, 
         ' "answer": "the answer in under 900 characters, plain text, citing sources inline as [1], [2]; cite at least 3 different sources when they support it",',
         ' "compare": optional, only for a comparison: {"title": "...", "columns": ["Item", "A", "B"], "rows": [{"label": "...", "cells": [{"text": "..."}, {"text": "..."}]}]} with at most 4 columns and 8 rows}',
         "Write in the language of the question. Do not write URLs. If the sources do not answer the question, say so.",
+        VI_ADDRESS,
       ].join(' '),
       `Question: ${question}\n\n${wrapExternal({ source: 'web', content: numbered })}`,
     );

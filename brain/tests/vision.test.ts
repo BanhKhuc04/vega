@@ -131,6 +131,7 @@ describe('camera and photo cache', () => {
     const m = visionMessages(JPEG, 'cái cốc màu gì', 'vi');
     expect(m[0]!.content).toContain('cái cốc màu gì');
     expect(m[0]!.content).toContain('Vietnamese');
+    expect(m[0]!.content).toContain('"sếp"');
     expect(m[1]).toEqual({ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${JPEG.toString('base64')}` } }] });
   });
 });

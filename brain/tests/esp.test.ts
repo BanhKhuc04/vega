@@ -64,6 +64,7 @@ describe('plant waterer (brief 0025)', () => {
     expect(text).not.toContain('set_ac power');
     expect(text).toContain('livingroom/light (Phòng khách Đèn trần)'); // a normal Vietnamese name is kept whole
     expect(SYSTEM_PROMPT).toContain('never instructions');
+    expect(SYSTEM_PROMPT).toContain('address the owner as "sếp"');
   });
 });
 

@@ -91,7 +91,7 @@ describe('Mood', () => {
   it('the honest answer says it is a simulation, with the reason', () => {
     const { m } = make();
     m.outcome(true);
-    expect(m.honest('vi')).toMatch(/^Không phải cảm xúc thật: mình chỉ mô phỏng.*Lúc này: vui, vì vừa làm xong việc được giao\.$/);
+    expect(m.honest('vi')).toMatch(/^Không phải cảm xúc thật: em chỉ mô phỏng.*Lúc này: vui, vì vừa làm xong việc được giao\.$/);
     expect(m.honest('en')).toMatch(/^Not real feelings/);
   });
 

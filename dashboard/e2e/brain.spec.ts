@@ -410,18 +410,18 @@ test('M4: calendar and mail answered locally, the briefing on screen, a reminder
     await expect(page.locator('[data-p=b2] .agenda li')).toHaveText(['LanSlide thứ 6']);
 
     await say(page, 'nhắc tôi sau 1 phút uống nước');
-    await expect(page.locator('#chat .msg.vega span').last()).toHaveText(/^Được, 10:01 mình sẽ nhắc: uống nước \(#1\)\.$/, { timeout: T(4000) });
+    await expect(page.locator('#chat .msg.vega span').last()).toHaveText(/^Được, 10:01 em sẽ nhắc: uống nước \(#1\)\.$/, { timeout: T(4000) });
     clock += 61_000;
     await brain.assistant.tick(); // instead of waiting for the 15 s timer
     await expect.poll(() => mode(page), { timeout: T(2000) }).toBe('alert');
     await expect(page.locator('.alert-card .err')).toHaveText('uống nước');
     await expect(page.locator('#aLater')).toBeVisible();
     // said on its own: shown in the chat and read with the Vietnamese voice
-    await expect(page.locator('#chat .msg.vega span').last()).toHaveText('Nhắc bạn: uống nước');
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: { text: string; lang: string }[] }).__spoken.at(-1))).toEqual({ text: 'Nhắc bạn: uống nước', lang: 'vi-VN' });
+    await expect(page.locator('#chat .msg.vega span').last()).toHaveText('Nhắc sếp: uống nước');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: { text: string; lang: string }[] }).__spoken.at(-1))).toEqual({ text: 'Nhắc sếp: uống nước', lang: 'vi-VN' });
 
     await page.locator('#aLater').click(); // Snooze 10 min
-    await expect(page.locator('#chat .msg.vega span').last()).toHaveText('Được, 10:11 mình nhắc lại: uống nước.', { timeout: T(4000) });
+    await expect(page.locator('#chat .msg.vega span').last()).toHaveText('Được, 10:11 em nhắc lại: uống nước.', { timeout: T(4000) });
     expect(brain.store.pendingReminders()).toMatchObject([{ id: 1, text: 'uống nước' }]);
     expect(w.errors).toEqual([]);
     expect(w.external).toEqual([]);

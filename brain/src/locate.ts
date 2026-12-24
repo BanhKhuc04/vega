@@ -137,8 +137,8 @@ export class Locator {
     const kmText = km === null ? '' : km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1).replace('.', lang === 'vi' ? ',' : '.')} km`;
     const upd = updatedText(this.now() - l.ts, lang);
     const text =
-      this.home ? L(lang, `Bạn đang ở nhà (${upd}).`, `You are home (${upd}).`)
-      : km !== null ? L(lang, `Bạn đang cách nhà ${kmText}${region ? `, ở ${region}` : ''} (${upd}).`, `You are ${kmText} from home${region ? `, at ${region}` : ''} (${upd}).`)
+      this.home ? L(lang, `Sếp đang ở nhà (${upd}).`, `You are home (${upd}).`)
+      : km !== null ? L(lang, `Sếp đang cách nhà ${kmText}${region ? `, ở ${region}` : ''} (${upd}).`, `You are ${kmText} from home${region ? `, at ${region}` : ''} (${upd}).`)
       : L(lang, `Đã có vị trí điện thoại (${upd}), xem trên màn Locate.`, `Phone located (${upd}), see the Locate screen.`);
     const coord = `${Math.abs(l.lat).toFixed(4)}° ${l.lat >= 0 ? 'N' : 'S'} · ${Math.abs(l.lon).toFixed(4)}° ${l.lon >= 0 ? 'E' : 'W'}`;
     const steps = [km !== null ? `${kmText} from home` : 'home not set: say "đây là nhà" (or HOME_LAT / HOME_LON)', l.accM !== null ? `accuracy ±${Math.round(l.accM)} m` : 'accuracy unknown', `updated ${since} ago`, ...(l.regions.length ? [`in ${l.regions.join(', ')}`.slice(0, 80)] : [])];

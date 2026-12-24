@@ -69,6 +69,7 @@ describe('parseMemoryCommand', () => {
   });
   it('list, forget, levels', () => {
     expect(parseMemoryCommand('bạn nhớ gì về tôi?')).toEqual({ name: 'memory_list', args: {} });
+    expect(parseMemoryCommand('em nhớ gì về tôi')).toEqual({ name: 'memory_list', args: {} }); // the phrase VEGAS suggests
     expect(parseMemoryCommand('What do you remember about me?')).toEqual({ name: 'memory_list', args: {} });
     expect(parseMemoryCommand('quên hết')).toEqual({ name: 'forget_all', args: {} });
     expect(parseMemoryCommand('quên mục 3')).toEqual({ name: 'forget', args: { id: 3 } });
@@ -184,7 +185,7 @@ describe('Agent with memory (M9)', () => {
     // a new agent on the same database = the brain restarted
     t = makeAgent({ deps: { memory: new Memory(store), store } });
     const r = await t.agent.handle(owner('tôi dậy mấy giờ?'));
-    expect(r.answer).toBe('Bạn đã dặn: tôi dậy lúc 6 giờ');
+    expect(r.answer).toBe('Sếp đã dặn: tôi dậy lúc 6 giờ');
     expect((await t.agent.handle(owner('bạn nhớ gì về tôi'))).answer).toContain('tôi dậy lúc 6 giờ');
     expect(t.llm.calls).toBe(0);
   });

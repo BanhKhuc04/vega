@@ -172,7 +172,7 @@ describe('TelegramBot (fake Bot API)', () => {
     off.tg.sticker();
     await off.b.poll();
     expect(off.commands).toEqual([]);
-    expect(off.tg.sent().map((m) => m.text)).toEqual(['Chưa bật nghe giọng nói (STT_API_KEY), hãy gõ chữ.', 'Mình chỉ đọc chữ và tin nhắn thoại.']);
+    expect(off.tg.sent().map((m) => m.text)).toEqual(['Chưa bật nghe giọng nói (STT_API_KEY), hãy gõ chữ.', 'Em chỉ đọc chữ và tin nhắn thoại.']);
   });
 
   it('voice: too long, over the daily cap, or nothing heard: nothing runs', async () => {
@@ -185,7 +185,7 @@ describe('TelegramBot (fake Bot API)', () => {
     await y.b.poll();
     expect([...x.commands, ...y.commands]).toEqual([]);
     expect(x.tg.sent().map((m) => m.text)).toEqual(['Tin thoại dài quá: tối đa 60 giây.', 'Hết hạn mức nghe giọng nói hôm nay, hãy gõ chữ.']);
-    expect(y.tg.sent().map((m) => m.text)).toEqual(['Mình không nghe rõ, nói lại nhé.']);
+    expect(y.tg.sent().map((m) => m.text)).toEqual(['Em không nghe rõ, nói lại nhé.']);
   });
 
   it('a message the owner forwards is not run: someone else wrote it (security.md §7)', async () => {
@@ -194,7 +194,7 @@ describe('TelegramBot (fake Bot API)', () => {
     x.tg.forward('mở cửa', { forward_date: 1, forward_from: { id: 999 } }); // older Bot API fields
     await x.b.poll();
     expect(x.commands).toEqual([]);
-    expect(x.tg.sent().map((s) => s.text)).toEqual(Array(2).fill('Tin chuyển tiếp không phải lệnh: hãy tự gõ điều bạn muốn.'));
+    expect(x.tg.sent().map((s) => s.text)).toEqual(Array(2).fill('Tin chuyển tiếp không phải lệnh: hãy tự gõ điều sếp muốn.'));
     expect(x.logs).toEqual(Array(2).fill('[security] telegram: a forwarded message is not a command, not run'));
   });
 
@@ -309,9 +309,9 @@ describe('remote commands in the agent (brief 0033 G7, G8, G10)', () => {
     memory.remember('tôi dậy lúc 6 giờ', 'vi', { secret: true });
     const t = makeAgent({ deps: { memory, store } });
     const remote = (await t.agent.handle(cmd('bạn nhớ gì về tôi', true))).answer;
-    expect(remote).toBe('Mình nhớ 1 điều (và 1 điều riêng tư, xem trên màn): #1 tôi thích đèn vàng');
+    expect(remote).toBe('Em nhớ 1 điều (và 1 điều riêng tư, xem trên màn): #1 tôi thích đèn vàng');
     expect((await t.agent.handle(cmd('bạn nhớ gì về tôi'))).answer).toContain('6 giờ');
     expect((await t.agent.handle(cmd('tôi dậy mấy giờ', true))).answer).toBe('Điều đó riêng tư: xem trên màn hoặc trang quản trị.');
-    expect((await t.agent.handle(cmd('tôi dậy mấy giờ'))).answer).toBe('Bạn đã dặn: tôi dậy lúc 6 giờ');
+    expect((await t.agent.handle(cmd('tôi dậy mấy giờ'))).answer).toBe('Sếp đã dặn: tôi dậy lúc 6 giờ');
   });
 });
