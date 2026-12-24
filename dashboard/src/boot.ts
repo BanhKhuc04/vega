@@ -142,13 +142,13 @@ const showHeard = (text: string) => {
   transcript.dataset.text = ''; // the Listen intro would otherwise type the template's sample sentence
   transcript.textContent = text;
 };
-const micLabel = (s: PttState | 'browser') =>
-  mic.setAttribute('aria-label', s === 'recording' || s === 'browser' ? 'Listening: release (or tap) to send' : s === 'sending' ? 'Transcribing…' : s === 'starting' ? 'Opening the microphone…' : 'Talk: hold to speak');
+const micLabel = (s: PttState) =>
+  mic.setAttribute('aria-label', s === 'recording' ? 'Listening: release (or tap) to send' : s === 'sending' ? 'Transcribing…' : s === 'starting' ? 'Opening the microphone…' : 'Talk: hold to speak');
 micLabel('idle');
 let serverStt = false;
 void sttAvailable((...a) => fetch(...a)).then((on) => {
   serverStt = on;
-  mic.dataset.stt = on ? 'server' : 'browser'; // the e2e waits for this instead of a fixed delay
+  mic.dataset.stt = on ? 'server' : 'off'; // the e2e waits for this instead of a fixed delay
 });
 const ptt = new PushToTalk(browserMicEnv(), {
   onState(s) {
@@ -167,47 +167,16 @@ const ptt = new PushToTalk(browserMicEnv(), {
   },
   onProblem: (p) => chat.note(MIC_TEXT[p]),
 });
-let heard = '';
-const browserListen = () =>
-  voice.listen({
-    onText(text, final) {
-      heard = text;
-      input.value = text;
-      showHeard(text);
-      if (final) voice.stopListening();
-    },
-    onError(error) {
-      if (error === 'no-speech' || error === 'aborted') return;
-      chat.note(error === 'not-allowed' || error === 'service-not-allowed' ? MIC_TEXT.denied : `Voice input failed (${error}). It needs Chrome or Edge and an internet connection.`);
-    },
-    onEnd() {
-      mic.classList.remove('on');
-      micLabel('idle');
-      if (hud.api.getMode() === 'listen') hud.api.setMode('idle');
-      if (heard.trim()) {
-        input.value = '';
-        chat.submit(heard);
-      }
-      heard = '';
-    },
-  });
-const talking = () => ptt.state !== 'idle' || voice.listening;
+const talking = () => ptt.state !== 'idle';
 const beginTalk = () => {
   if (talking()) return;
   voice.stop(); // the mic must not hear VEGA's own voice
+  // only the brain, which hears on the PC: never the browser's recognition, which sends the voice to Google (docs/stt-local.md)
   if (serverStt) return void ptt.start();
-  if (voice.canListen && browserListen()) {
-    mic.classList.add('on');
-    micLabel('browser');
-    showHeard('');
-    hud.api.setMode('listen');
-    return;
-  }
   chat.note(window.isSecureContext ? MIC_TEXT.off : MIC_TEXT.insecure);
 };
 const endTalk = () => {
   if (ptt.state !== 'idle') ptt.stop();
-  else if (voice.listening) voice.stopListening();
 };
 let downAt = 0;
 let latched = false; // a short tap keeps listening until the next tap
