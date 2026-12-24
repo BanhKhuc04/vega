@@ -139,6 +139,9 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 | [ ] | `sudo docker system df` sau một lần deploy | Build Cache ≤ 1 GB | Gia cố P0 #4 |
 | [ ] | Để cảnh báo "Pi 3 watchdog silent" mở qua 09:00 hôm sau | Telegram có một tin **có chuông** lúc 09:00 ("Still not fixed after …"), chỉ một tin mỗi ngày; màn mini có chip đỏ "Pi 3 im lặng" tới khi Pi 3 sống lại | Gia cố P0 #3 |
 | [ ] | Deploy hai commit liên tiếp, rồi `sudo ./infra/pi/setup.sh --rollback` | Trong khoảng 1 phút mọi container chạy lại; trang quản trị › Hệ thống hiện commit cũ (`VEGA_COMMIT_PREV`) | Gia cố P1 #9 |
+| [ ] | Từ lần deploy thứ hai sau PR này (lần đầu tạo lại mọi container một lần vì thiết lập log mới): deploy một commit chỉ sửa `docs/`, rồi `cat /etc/docker/daemon.json /proc/sys/vm/dirty_bytes` | Cả bốn image "unchanged … keeps running" (brain vẫn được tạo lại vì `VEGA_COMMIT` đổi), voice/vision/ui không khởi động lại (`docker ps` Up lâu); `max-concurrent-downloads: 1`, `16777216` | Thẻ SD chậm |
+| [ ] | Trong lúc một `setup.sh` đang chạy, chạy `sudo ./infra/pi/setup.sh` ở cửa sổ ssh thứ hai | Lần thứ hai dừng ngay: "another setup.sh is running (pid …)"; lần đầu chạy tiếp bình thường | Thẻ SD chậm |
+| [ ] | Deploy một commit đổi image brain, trong lúc đó hỏi VEGAS bằng giọng nói | Trả lời trong vài giây (trước đây 41–98 s); `journalctl -k` không có "blocked for more than 120 seconds" | Thẻ SD chậm |
 | [ ] | (Sau khi đổi healthcheck sang `/health`) `sudo docker exec vega-vega-brain-1 kill -STOP 1`: brain đơ nhưng vẫn "running" (`docker pause` thì không restart được) | Brain chuyển unhealthy (khoảng 3 phút); 3 phút sau `journalctl -u vega-health` có `vega-ops: restarting vega-brain (vega-health-…)` và brain chạy lại | Gia cố P1 #12 |
 
 ## 8. Lộ trình 0026 trên máy thật (M18–M22)

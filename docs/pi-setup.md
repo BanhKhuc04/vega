@@ -155,6 +155,57 @@ cd ~/vega && sudo ./infra/pi/setup.sh --rollback     # khoảng 1 phút: gắn :
 - Lần deploy đầu tiên sau khi có tính năng này chưa có `:prev` (chưa có gì để lùi). Image `:prev` chiếm thêm đĩa: chỉ các lớp khác bản
   mới, thường vài trăm MB.
 
+## Thẻ SD chậm: deploy không được làm đơ Pi
+
+Đo trên Pi 4 ngày 2026-12-24, lúc `setup.sh` tải image: thẻ "SD16G" sản xuất 06/2018 ghi khoảng **2 MB/s**; mỗi lần ghi
+chờ trung bình **4,7 s** (227 lần ghi cộng lại 1.072 s chờ trong 12 s, tức gần 90 lần ghi xếp hàng cùng lúc); iowait
+**60 %**, 7 tiến trình bị chặn; kernel báo "dockerd blocked for more than 120/241 seconds" (21:14–21:20, lúc build tại
+chỗ); brain trả lời sau **41–98 s**. Image của một commit: brain 62 MB nén (236 MB giải nén), ui 31 (107), vision 156
+(589), voice 249 (748). Tải đủ 4 cái là ghi khoảng 2,2 GB, gần 18 phút thẻ chạy hết sức.
+
+`setup.sh` giờ làm như sau (bước `step_docker_io`, `pull_images`, khoá deploy):
+
+- **Mỗi lúc tải một lớp** (`/etc/docker/daemon.json`: `"max-concurrent-downloads": 1`, mặc định là 3). containerd vốn đã
+  giải nén từng lớp một (dockerd không bật giải nén song song), và `setup.sh` tải từng image một. Đổi file này chỉ
+  `systemctl reload docker`, container không khởi động lại. Thiết lập khác đã có trong file được giữ.
+- **Tối đa 16 MB dữ liệu chờ ghi trong RAM** (`/etc/sysctl.d/90-vega-dirty.conf`: `vm.dirty_bytes` 16 MB,
+  `vm.dirty_background_bytes` 4 MB; mặc định là 20 % RAM, cỡ vài trăm MB). Ai ghi nhanh hơn thẻ (containerd giải nén)
+  phải tự chờ, thay vì lần fsync tiếp theo của brain xếp sau hàng trăm MB. Ở 2 MB/s, 16 MB là tối đa khoảng 8 s chờ.
+- **Không tải lại image đã có, không tạo lại container không đổi.** CI đẩy cả 4 image sau mỗi commit, mỗi cái gắn nhãn
+  commit nên id luôn khác, và compose sẽ tạo lại mọi container (voice, vision nạp lại model từ thẻ). Giờ image có nhãn
+  đúng commit đang checkout thì bỏ qua; image tải về mà lớp và thiết lập chạy giống hệt image đang có thì bỏ, container
+  cứ chạy tiếp. Riêng brain vẫn được tạo lại mỗi lần deploy: `VEGA_COMMIT` của nó đổi (trang quản trị và `--rollback`
+  dựa vào đó).
+- **Hai lần deploy không chạy chồng nhau:** lần thứ hai dừng ngay, báo pid của lần đang chạy (khoá `/run/vega-setup.lock`,
+  tự nhả khi tiến trình kết thúc, kể cả khi bị kill). Trong lúc deploy, `health.sh` không tự khởi động lại brain.
+- **Log container không chặn chương trình** (`docker-compose.yml`, `mode: non-blocking`, đệm 4 MB): journal nằm trên thẻ,
+  journald kẹt thì dòng log tràn đệm bị bỏ, brain không đứng chờ dòng log của chính nó. Lần deploy đầu tiên có thiết lập
+  này tạo lại mọi container một lần.
+- **brain có 2 phút để dừng** (`stop_grace_period: 2m`, mặc định của Docker là 10 s): mỗi lần deploy brain được tạo lại,
+  và thẻ đang kẹt vẫn phải nhận nốt những gì brain chưa ghi vào `brain.db`.
+
+Đã cân nhắc mà **không** dùng: `IOWriteBandwidthMax` cho docker/containerd (cgroup v2 chỉ tính dữ liệu ghi qua bộ đệm
+cho một service khi bật memory controller, kernel này tắt nó nếu thiếu `cgroup_enable=memory`; kể cả khi bật, bóp
+write-back có thể làm journal ext4 của mọi tiến trình chờ theo), `IOSchedulingClass`/`Nice` cho containerd (shim và mọi
+container thừa hưởng: chính brain bị chậm), đổi scheduler sang bfq (trọng số của nó cũng cần memory controller; ionice
+cùng vấn đề thừa hưởng).
+
+**Thẻ mới hay SSD thay đổi gì** (ước lượng theo số đo trên, chưa đo thật):
+
+| | Thẻ hiện tại (2018) | Thẻ A1/A2 mới | SSD qua USB 3 |
+|---|---|---|---|
+| Ghi tuần tự | ~2 MB/s khi tải image | ≥ 10 MB/s (chuẩn A1/A2) | 200–350 MB/s |
+| Ghi ngẫu nhiên 4 KB | ~19 lần/s đo được (4,7 s chờ mỗi lần) | ≥ 500 lần/s (A1) | hàng nghìn lần/s, < 1 ms |
+| Thời gian đĩa bận ghi khi tải cả 4 image (~2,2 GB) | ~18 phút, Pi đơ | ~4 phút | ~10 s |
+| ... khi chỉ brain đổi (~300 MB) | ~2,5 phút | ~30 s | ~1 s |
+
+- Thẻ A2 trên Pi 4 chạy gần như A1 khi ghi ngẫu nhiên: Pi 4 không bật hàng đợi lệnh và bộ đệm của chuẩn A2 (Pi 5 có).
+  Mua thẻ A1 hay A2 của hãng lớn đều được; khác biệt lớn là so với thẻ không có hạng A.
+- SSD: Pi 4 khởi động được từ USB (bootloader từ 09/2020), cắm cổng USB 3 (xanh), bộ chuyển SATA có UASP. Chuyển sang
+  thẻ mới hay SSD: làm như "Dựng lại từ đầu (M8)" bên dưới, từ backup mới nhất. Các thiết lập trên không hại gì khi đĩa
+  nhanh: giữ nguyên.
+- Với đĩa nhanh, thứ giới hạn deploy là mạng và giải nén (CPU), không còn là ghi: Pi không đơ nữa.
+
 ## Dựng lại từ đầu (M8)
 
 Thẻ nhớ hỏng, mua Pi mới, hay chỉ muốn chắc backup dùng được. Mục tiêu: dưới 1 giờ. Ghi lại thời gian thật của bạn vào bảng.

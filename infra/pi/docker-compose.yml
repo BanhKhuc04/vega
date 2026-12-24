@@ -3,10 +3,15 @@
 name: vega
 # container logs go to the journal (docker logs still works), and from there to the Pi 3 log book when LOG_HOST is set
 # (setup.sh, brief 0017 O9). Not the syslog driver: a Pi 3 that is down would stop these containers from starting.
+# non-blocking: the journal is on the SD card, which can stall for a minute (docs/pi-setup.md, "Thẻ SD chậm"). In the
+# default blocking mode a stalled journald fills the container's stdout pipe, and node writes to a pipe synchronously: the
+# brain's whole event loop would wait on its own log line. Lines that overflow the 4 MB buffer are dropped instead.
 x-logging: &journald
   driver: journald
   options:
     tag: "{{.Name}}"
+    mode: non-blocking
+    max-buffer-size: 4m
 services:
   mosquitto:
     image: eclipse-mosquitto:2
@@ -71,6 +76,9 @@ services:
       dockerfile: brain/Dockerfile
     image: vega-brain:local
     restart: unless-stopped
+    # a stop (every deploy recreates the brain) lets it hand its last brain.db writes to a stalled SD card: Docker's 10 s
+    # default would kill it with them unwritten
+    stop_grace_period: 2m
     environment:
       MQTT_URL: mqtt://mosquitto:1883
       MQTT_USER: brain
