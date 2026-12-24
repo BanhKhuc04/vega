@@ -8,7 +8,7 @@ export const hhmm = (t: number) => `${p2(new Date(t).getHours())}:${p2(new Date(
 /** Minutes of the day (the timetable's unit) as "07:30". */
 export const minutes = (m: number) => `${p2(Math.floor(m / 60))}:${p2(m % 60)}`;
 export const dateText = (t: number) => `${WEEKDAY[new Date(t).getDay()]}, ${new Date(t).getDate()}/${new Date(t).getMonth() + 1}`;
-export const vnd = (n: number) => `${n.toLocaleString('vi-VN')} đ`;
+export const vnd = (n: number) => `${n.toLocaleString('vi-VN')}\u00a0đ`;
 export const decimal = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
 /** "28 phút nữa", "3 giờ 5 phút nữa". */
 export function inText(ms: number): string {

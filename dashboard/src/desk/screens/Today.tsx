@@ -45,6 +45,8 @@ interface Item {
   end?: number;
   title: string;
   sub: string;
+  /** What is known once it is past: only a class says when it ends. */
+  past: string;
   /** The same as a sentence's end: "sếp học Giải tích, phòng D9". */
   say: string;
 }
@@ -57,9 +59,9 @@ export function agenda(snap: Snapshot, day: DayData, now: number): Item[] {
   const items: Item[] = [
     ...classes
       .filter((c) => c.weekday === new Date(now).getDay())
-      .map((c) => ({ at: clock(c.start), end: clock(c.end), title: c.subject, sub: c.room ? `Phòng ${c.room}` : 'Lớp học', say: `sếp học ${c.subject}${c.room ? `, phòng ${c.room}` : ''}` })),
-    ...(day.reminders.data ?? []).filter((r) => !auto.has(r.text)).map((r) => ({ at: r.at, title: r.text, sub: r.daily ? 'Em nhắc mỗi ngày' : 'Sếp nhờ em nhắc', say: `em nhắc sếp: ${r.text}` })),
-    ...(snap.next ? [{ at: snap.next.at, title: snap.next.title, sub: snap.next.detail ?? 'Trong lịch', say: `sếp có lịch: ${snap.next.title}` }] : []),
+      .map((c) => ({ at: clock(c.start), end: clock(c.end), title: c.subject, sub: c.room ? `Phòng ${c.room}` : 'Lớp học', past: 'Đã xong', say: `sếp học ${c.subject}${c.room ? `, phòng ${c.room}` : ''}` })),
+    ...(day.reminders.data ?? []).filter((r) => !auto.has(r.text)).map((r) => ({ at: r.at, title: r.text, sub: r.daily ? 'Em nhắc mỗi ngày' : 'Sếp nhờ em nhắc', past: 'Em đã nhắc', say: `em nhắc sếp: ${r.text}` })),
+    ...(snap.next ? [{ at: snap.next.at, title: snap.next.title, sub: snap.next.detail ?? 'Trong lịch', past: 'Đã tới giờ', say: `sếp có lịch: ${snap.next.title}` }] : []),
   ];
   return items.filter((i) => daysTo(i.at, now) >= 0).sort((a, b) => a.at - b.at);
 }
@@ -83,9 +85,10 @@ const Group = ({ title, children }: { title: string; children: ReactNode }) => (
     {children}
   </section>
 );
-const Unknown = ({ of }: { of: Loaded<unknown> }) => (
+/** `of`: says why; without it the reason already stands in "Cả ngày". */
+const Unknown = ({ of }: { of?: Loaded<unknown> }) => (
   <p className="dim">
-    <b>—</b> {of.error ?? 'Em đang tải…'}
+    <b>—</b> {of && (of.error ?? 'Em đang tải…')}
   </p>
 );
 
@@ -100,7 +103,7 @@ function Day({ day, items, now }: { day: DayData; items: Item[]; now: number }) 
       <i aria-hidden="true" />
       <div>
         <b>{capital(i.title)}</b>
-        <small>{over(i, now) ? 'Đã xong' : [!isToday(i, now) && dayText(i.at, now), i.sub, i.end && `tới ${hhmm(i.end)}`].filter(Boolean).join(', ')}</small>
+        <small>{over(i, now) ? i.past : [!isToday(i, now) && dayText(i.at, now), i.sub, i.end && `tới ${hhmm(i.end)}`].filter(Boolean).join(', ')}</small>
       </div>
     </li>
   );
@@ -139,7 +142,7 @@ function Deadlines({ day, now }: { day: DayData; now: number }) {
   return (
     <Group title="Hạn nộp">
       {!data ? (
-        <Unknown of={day.study} />
+        <Unknown />
       ) : !data.deadlines.length ? (
         <p className="dim">Không có hạn nào. Sếp nói: "hạn đồ án 15/1".</p>
       ) : (
@@ -158,6 +161,7 @@ function Deadlines({ day, now }: { day: DayData; now: number }) {
               </li>
             );
           })}
+          {data.deadlines.length > 5 && <li className="dim more">Còn {data.deadlines.length - 5} hạn nữa</li>}
         </ul>
       )}
     </Group>
@@ -170,7 +174,7 @@ function Spending({ day, now }: { day: DayData; now: number }) {
   return (
     <Group title={`Chi tiêu tháng ${new Date(now).getMonth() + 1}`}>
       {!data ? (
-        <Unknown of={day.study} />
+        <Unknown />
       ) : !parts.length ? (
         <p className="dim">Tháng này chưa ghi khoản nào. Sếp nói: "ăn trưa 35k".</p>
       ) : (
@@ -188,7 +192,7 @@ function Spending({ day, now }: { day: DayData; now: number }) {
   );
 }
 
-/** What is wrong and not urgent, in one quiet line; what to do about it opens under it. */
+/** What is wrong and not urgent, in one quiet line; the details open under it. */
 function Care({ snap, day }: { snap: Snapshot; day: DayData }) {
   const health = day.overview.data?.health;
   const disk = snap.pc?.online ? snap.pc.disk : null;
@@ -203,7 +207,7 @@ function Care({ snap, day }: { snap: Snapshot; day: DayData }) {
         <TriangleAlert size={18} aria-hidden="true" />
         <span>
           {all[0]![0]}
-          {all.length > 1 && ` và ${all.length - 1} việc khác`}. <u>Xem cách sửa</u>
+          {all.length > 1 && ` và ${all.length - 1} việc khác`}. <u>Xem chi tiết</u>
         </span>
       </summary>
       <ul>
@@ -239,8 +243,8 @@ export function Today({ v, day, voice, now }: { v: Vegas; day: DayData; voice: V
       <header className="hero">
         {voice && (
           <div>
-            <Orb voice={voice} size={240} />
-            {voice.state !== 'idle' && <p className={`state s-${voice.state}`}>{caption(voice, now)}</p>}
+            <Orb voice={voice} size={220} />
+            <p className={`state s-${voice.state}`}>{voice.state !== 'idle' && caption(voice, now)}</p>
           </div>
         )}
         <div className="lead">

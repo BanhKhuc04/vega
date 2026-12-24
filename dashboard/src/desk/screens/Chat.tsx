@@ -67,7 +67,8 @@ function Exchange({ t, place }: { t: Turn; place?: Where }) {
   );
 }
 
-export function Timeline({ v, now, last }: { v: Vegas; now: number; last?: number }) {
+/** `ears`: the microphone is open, so calling VEGAS works. */
+export function Timeline({ v, now, last, ears }: { v: Vegas; now: number; last?: number; ears: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const list = last ? v.turns.slice(-last) : v.turns;
   // follow the newest message, unless the owner has scrolled up to read
@@ -85,7 +86,7 @@ export function Timeline({ v, now, last }: { v: Vegas; now: number; last?: numbe
       onScroll={(e) => (stuck.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 40)}
     >
       {v.logError && <p className="note">— Chưa có lịch sử. {v.logError}</p>}
-      {!list.length && !v.logError && <p className="note">Chưa có câu nào. Sếp gõ ở ô bên dưới, hoặc gọi "Hey VEGAS".</p>}
+      {!list.length && !v.logError && <p className="note">Chưa có câu nào. Sếp gõ ở ô bên dưới{ears && ', hoặc gọi "Hey VEGAS"'}.</p>}
       {list.map((t, i) => (
         <div className="turn" key={t.id}>
           {(i === 0 || daysTo(t.ts, list[i - 1]!.ts)) !== 0 && <h2>{dayText(t.ts, now)}</h2>}
@@ -96,10 +97,12 @@ export function Timeline({ v, now, last }: { v: Vegas; now: number; last?: numbe
   );
 }
 
+export const hears = (voice: Voice) => !['muted', 'off', 'error'].includes(voice.state);
+
 /** Talk, stop and the microphone: only inside the PC app. */
 export function VoiceButtons({ desk, voice }: { desk: Desk; voice: Voice }) {
   const busy = ['listening', 'thinking', 'speaking', 'ready'].includes(voice.state);
-  const mic = !['muted', 'off', 'error'].includes(voice.state);
+  const mic = hears(voice);
   return (
     <div className="voice-buttons">
       {busy ? (
@@ -122,7 +125,7 @@ const HINT: Partial<Record<Voice['state'], string>> = {
   idle: 'Gọi "Hey VEGAS", hoặc bấm Nói.',
   ready: 'Sếp nói tiếp, không cần gọi lại.',
   muted: 'Em không nghe gì, kể cả "Hey VEGAS".',
-  off: 'Micro chưa mở.',
+  off: 'Micro chưa mở. Sếp gõ ở ô bên dưới nhé.',
 };
 
 /** This turn's sentence under the orb: what was heard while VEGAS thinks (a misheard one is seen in time to stop), then the answer it reads. */
@@ -135,7 +138,7 @@ export function Chat({ v, desk, voice, now }: { v: Vegas; desk: Desk | null; voi
   return (
     <div className={`chat${desk ? '' : ' alone'}`}>
       <h1 className="sr">Trò chuyện</h1>
-      <Timeline v={v} now={now} />
+      <Timeline v={v} now={now} ears={!!desk && hears(voice)} />
       {desk && (
         <section className="voice" aria-label="Giọng nói">
           <Orb voice={voice} size={330} />

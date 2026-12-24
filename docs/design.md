@@ -97,7 +97,7 @@ Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không r�
 
 - Đầu màn: quả cầu, câu lớn về việc tiếp theo (còn bao lâu, môn gì, phòng nào), đồng hồ và ngày âm lịch bên phải. Hết việc thì câu lớn nói là hết việc.
 - Dưới: dòng thời gian cả ngày (việc đã qua mờ đi, vạch "Bây giờ", việc kế tiếp màu nhấn), hạn nộp với số ngày còn lại, chi tiêu tháng.
-- Lỗi đã biết và chưa gấp là một dòng màu cam có liên kết "Xem cách sửa".
+- Lỗi đã biết và chưa gấp là một dòng màu cam có liên kết "Xem chi tiết".
 - Nút nhanh nằm ngay trên ô lệnh.
 - Đạt khi: ở 1280×800, việc kế tiếp là câu chữ lớn nhất (chỉ đồng hồ to hơn), mỗi việc hiện một lần, không gì bị cắt, ở cả hai nền.
 

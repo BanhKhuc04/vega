@@ -89,20 +89,35 @@ test('no data: every group says "—" and why, and nothing shows a sample value'
   for (const name of ['Cả ngày', 'Hạn nộp']) await expect(card(page, name), name).toContainText('—');
   await expect(page.getByRole('main')).toContainText('Pi 4 mất liên lạc', { timeout: T(6000) });
   await expect(page.getByRole('region', { name: /^Chi tiêu tháng/ })).toContainText('—');
-  await expect(page.getByRole('main')).not.toContainText(/\d+(,\d)? ?(°C|%|ppm|GB)|\d đ\b/);
+  await expect(page.getByRole('main')).not.toContainText(/\d+(,\d)? ?(°C|%|ppm|GB)|\d\sđ/);
+  await expect(page.getByText('Bộ não trên Pi không trả lời')).toHaveCount(1); // the reason once
   await ask(page, 'mấy giờ rồi');
   await expect(box(page)).toHaveValue('mấy giờ rồi'); // not sent, so it is not lost
 });
 
-test('Hôm nay: a known problem is one quiet line, and what to do about it opens under it', async ({ page }) => {
+test('Hôm nay: a known problem is one quiet line, and the details open under it', async ({ page }) => {
   await open(page);
   await page.route('**/api/overview', (r) => r.fulfill({ json: { health: { diskFreePct: 4, backup: null, problems: [{ key: 'disk', title: 'disk', detail: 'x' }, { key: 'hot', title: 'hot', detail: 'x' }] } } }));
   await page.reload();
-  const line = page.getByText('Ổ đĩa Pi sắp đầy và 1 việc khác. Xem cách sửa');
+  const line = page.getByText('Ổ đĩa Pi sắp đầy và 1 việc khác. Xem chi tiết');
   await expect(line).toBeVisible({ timeout: T(6000) });
   await expect(page.getByText('Kiểm tra quạt')).toBeHidden();
   await line.click();
   await expect(page.getByText('Kiểm tra quạt')).toBeVisible();
+});
+
+test('Hôm nay: the countdown ring stays clear of its caption, and nothing moves when the caption comes', async ({ page }) => {
+  await page.setViewportSize({ width: 1264, height: 761 });
+  await shell(page);
+  await open(page);
+  const top = async (css: string) => (await page.locator(css).boundingBox())!.y;
+  const idle = await top('.today');
+  await voice(page, { state: 'ready', until: (await page.evaluate(() => Date.now())) + 20_000 });
+  await expect(page.locator('.hero .state')).toContainText('Sẵn sàng');
+  expect(await top('.today')).toBe(idle);
+  const orb = (await page.locator('.hero .orb').boundingBox())!;
+  const ring = orb.y + (orb.height / 2) * (1 + 0.52 * 1.36); // orb.tsx: the arc's radius
+  expect(await top('.hero .state')).toBeGreaterThan(ring + 2);
 });
 
 test('Trò chuyện: an answer without AI claims none, a private turn is one line, and both are there after a reload', async ({ page }) => {

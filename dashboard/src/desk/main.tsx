@@ -13,7 +13,7 @@ import tokens from '../../../packages/brand/tokens.json';
 import { useDesk } from './bridge';
 import type { Desk, Voice } from './bridge';
 import { caption } from './orb';
-import { Chat, Timeline, VoiceButtons } from './screens/Chat';
+import { Chat, Timeline, VoiceButtons, hears } from './screens/Chat';
 import { Today, VOLUME, agenda, headline, quick, useDay } from './screens/Today';
 import type { DayData } from './screens/Today';
 import { capital, fold } from './text';
@@ -206,7 +206,7 @@ function Compact({ v, desk, voice, day, now, settled }: { v: Vegas; desk: Desk; 
       {settled && <Notice v={v} />}
       {v.snap.pc?.focus && <p className="dim">Sếp đang tập trung, em giữ thông báo.</p>}
       <h1>{headline(day, agenda(v.snap, day, now), now)}</h1>
-      <Timeline v={v} now={now} last={10} />
+      <Timeline v={v} now={now} last={10} ears={hears(voice)} />
       <VoiceButtons desk={desk} voice={voice} />
       <Quick v={v} />
       <CommandBox v={v} go={() => {}} short />

@@ -83,6 +83,11 @@ describe('Hôm nay', () => {
     // the deadlines did not load: the reminder is then all that is known about it
     expect(agenda(none, { study: { error: 'x' }, reminders: { data: reminders } } as never, NOW)).toHaveLength(2);
   });
+  it('past is not the same as done: only a class says when it ends', () => {
+    const snap = { next: { title: 'họp nhóm', detail: null, at: at(24, 10) } } as unknown as Snapshot;
+    const day = { study: { data: study }, reminders: { data: [{ id: 1, text: 'gọi mẹ', at: at(24, 10, 20) }] } } as never;
+    expect(agenda(snap, day, NOW).slice(0, 3).map((i) => `${i.title}: ${i.past}`)).toEqual(['Giải tích: Đã xong', 'họp nhóm: Đã tới giờ', 'gọi mẹ: Em đã nhắc']);
+  });
   it('the large sentence: the next thing, what runs now, a deadline, then nothing left', () => {
     const day = { study: { data: study }, reminders: { data: reminders } };
     expect(say(day, at(24, 17, 32))).toBe('28 phút nữa sếp học Mạng, phòng B2.');
