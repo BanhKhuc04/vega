@@ -63,16 +63,16 @@ const pubState = (topic: string, o: object) => spy.publish(topic, JSON.stringify
 test('connects, shows LIVE, drops the sample tag once real data is in, and talks to nothing but the broker', async ({ browser }) => {
   await bringUp();
   const { page, w, sockets } = await openPage(browser);
-  await expect(page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
+  await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
   await expect(page.locator('#conn')).toHaveAttribute('data-state', 'live');
   await expect(page.locator('#sampleTag')).toBeHidden({ timeout: 8000 }); // sim has published every group
   await expect(live(page, 'meshOn')).toHaveText('6');
   await expect(live(page, 'meshTotal')).toHaveText('6');
   await expect(live(page, 'meshKinds')).toHaveText('esp8266 ×5 · esp32-s3 ×1');
   await expect(live(page, 'roomName')).toHaveText('Bedroom');
-  await expect(live(page, 'presence')).toHaveText(/Occupied|Away/);
+  await expect(live(page, 'presence')).toHaveText(/Có người|Không có ai/);
   await expect(live(page, 'piText')).toHaveText(/^PI · \d+°C$/);
-  await expect(live(page, 'latText')).toHaveText(/^LATENCY · \d+ MS$/);
+  await expect(live(page, 'latText')).toHaveText(/^Độ trễ · \d+ ms$/);
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
   expect(new Set(sockets.map((u) => new URL(u).href))).toEqual(new Set([new URL(mqttUrl()).href]));
@@ -81,7 +81,7 @@ test('connects, shows LIVE, drops the sample tag once real data is in, and talks
 test('Idle values update within 2 s of a publish; a device going offline lowers the mesh at once', async ({ browser }) => {
   await bringUp({ simEvery: 60_000 });
   const { page } = await openPage(browser);
-  await expect(page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
+  await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
   await expect(live(page, 'meshOn')).toHaveText('6', { timeout: 6000 });
   await page.waitForTimeout(T(2000)); // the intro count-up must be over before exact values are asserted
 
@@ -103,21 +103,21 @@ test('Idle values update within 2 s of a publish; a device going offline lowers 
   spy.publish('vega/system/pi', JSON.stringify({ v: 1, cpu_pct: 40, temp_c: 61 }), { retain: true });
   spy.publish('vega/system/net', JSON.stringify({ v: 1, latency_ms: 77 }), { retain: true });
   await expect(live(page, 'piText')).toHaveText('PI · 61°C', { timeout: T(2000) });
-  await expect(live(page, 'coText')).toHaveText('CORE TEMP · 61°C', { timeout: T(2000) });
-  await expect(live(page, 'latText')).toHaveText('LATENCY · 77 MS', { timeout: T(2000) });
+  await expect(live(page, 'coText')).toHaveText('Nhiệt Pi · 61°C', { timeout: T(2000) });
+  await expect(live(page, 'latText')).toHaveText('Độ trễ · 77 ms', { timeout: T(2000) });
 
   // a device dies: its Last Will says offline and the mesh drops within 2 s
   const t1 = Date.now();
   await sim!.killDevice('balcony/env');
   await expect(live(page, 'meshOn')).toHaveText('5', { timeout: T(2000) });
-  await expect(live(page, 'meshText')).toHaveText('MESH · 5/6 ONLINE', { timeout: T(2000) });
+  await expect(live(page, 'meshText')).toHaveText('Thiết bị · 5/6 trực tuyến', { timeout: T(2000) });
   console.log(`mesh dropped ${Date.now() - t1} ms after the device died`);
   await sim!.reviveDevice('balcony/env');
   await expect(live(page, 'meshOn')).toHaveText('6', { timeout: 3000 });
 
   // CI and next event
   spy.publish('vega/system/events', JSON.stringify({ v: 1, type: 'ci', repo: 'vega-brain', failed: 2, ts: new Date().toISOString() }), { retain: true });
-  await expect(live(page, 'ci')).toHaveText('2 failed builds', { timeout: T(2000) });
+  await expect(live(page, 'ci')).toHaveText('2 build lỗi', { timeout: T(2000) });
   await expect(live(page, 'ciSub')).toContainText('vega-brain');
   await expect(live(page, 'cirow')).toHaveClass(/bad/);
 });
@@ -126,8 +126,8 @@ test('a scene sent over MQTT changes every open tab within 1 s, uses the file da
   await bringUp({ sim: false });
   const a = await openPage(browser);
   const b = await openPage(browser);
-  await expect(a.page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
-  await expect(b.page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
+  await expect(a.page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
+  await expect(b.page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
   await a.page.waitForTimeout(2000); // let the boot animation finish
 
   // resolve from the repository root, not from the cwd (CI runs this from dashboard/)
@@ -163,7 +163,7 @@ test('a tab opened later gets the retained scene; one that already expired is no
   spy.publish(UI_SCENE, stale, { retain: true });
   await new Promise((r) => setTimeout(r, 100));
   const second = await openPage(browser);
-  await expect(second.page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
+  await expect(second.page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
   await second.page.waitForTimeout(1500);
   expect(await mode(second.page)).toBe('idle');
 });
@@ -171,7 +171,7 @@ test('a tab opened later gets the retained scene; one that already expired is no
 test('wrong scenes are ignored: no crash, no change, a single console warning', async ({ browser }) => {
   await bringUp({ sim: false });
   const { page, w } = await openPage(browser);
-  await expect(page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
+  await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
   await page.waitForTimeout(1500);
   spy.publish(UI_SCENE, JSON.stringify({ v: 1, scene: 'research' }), { retain: true });
   await expect.poll(() => mode(page), { timeout: T(1500) }).toBe('research');
@@ -192,8 +192,8 @@ test('a CI failure event makes the sim raise the alert scene on every tab', asyn
   await bringUp();
   const a = await openPage(browser);
   const b = await openPage(browser);
-  await expect(a.page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
-  await expect(b.page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
+  await expect(a.page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
+  await expect(b.page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
   await a.page.waitForTimeout(1800);
   expect(await mode(a.page)).toBe('idle');
   spy.publish('vega/system/events', JSON.stringify({ v: 1, type: 'ci', repo: 'firmware-esp', failed: 1, ts: new Date().toISOString() }), { retain: true });
@@ -209,7 +209,7 @@ for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']] as const) {
   test(`all 12 scenes arrive over MQTT and render their data (no layout breakage) @${tag}`, async ({ browser }) => {
     await bringUp({ sim: false });
     const { page, w: wt } = await openPage(browser, { width: w, height: h, quality: 'css' }); // the 1 s switch is an app criterion; software WebGL on a GPU-less runner cannot hold it at `full` (that tier is covered by the SIM test)
-    await expect(page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
+    await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
     await page.waitForTimeout(1800);
     const problems: Record<string, string[]> = {};
     for (const name of SCENE_NAMES) {
@@ -234,7 +234,7 @@ for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']] as const) {
 test('each scene shows text taken from its data', async ({ browser }) => {
   await bringUp({ sim: false });
   const { page } = await openPage(browser);
-  await expect(page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
+  await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
   const send = async (name: string) => {
     spy.publish(UI_SCENE, buildPayload(parseArgs([name, '--ttl', '120'], {})), { retain: true });
     await expect.poll(() => mode(page), { timeout: T(1000), intervals: [25] }).toBe(name);
@@ -267,7 +267,7 @@ test('each scene shows text taken from its data', async ({ browser }) => {
 test('losing the broker: header RECONNECTING, last scene and data stay, nothing goes blank; LIVE again by itself', async ({ browser }) => {
   await bringUp({ simEvery: 60_000 });
   const { page, w } = await openPage(browser);
-  await expect(page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
+  await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
   await page.waitForTimeout(T(2000)); // the intro count-up must be over before exact values are asserted
   pubState('vega/bedroom/env/state', { temp_c: 30.2, humidity: 61, co2_ppm: 1500 });
   await expect(live(page, 'co2')).toHaveText('1,500', { timeout: T(2000) });
@@ -282,7 +282,7 @@ test('losing the broker: header RECONNECTING, last scene and data stay, nothing 
   await broker!.close();
   broker = null;
 
-  await expect(page.locator('#connTxt')).toHaveText('RECONNECTING', { timeout: 6000 });
+  await expect(page.locator('#connTxt')).toHaveText('Đang nối lại', { timeout: 6000 });
   await expect(page.locator('#conn')).toHaveAttribute('data-state', 'reconnecting');
   expect(await mode(page)).toBe('research'); // last scene kept
   await expect(page.locator('#rtitle')).toHaveText('Research: before the outage');
@@ -292,7 +292,7 @@ test('losing the broker: header RECONNECTING, last scene and data stay, nothing 
   await page.screenshot({ path: shoot() ? `${process.cwd()}/../docs/screenshots/m0/reconnecting.png` : '/dev/null' }).catch(() => {});
 
   await bringUp({ sim: false, port, wsPort });
-  await expect(page.locator('#connTxt')).toHaveText('LIVE', { timeout: 15_000 });
+  await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 15_000 });
   pubState('vega/bedroom/env/state', { co2_ppm: 777 });
   await expect(live(page, 'co2')).toHaveText('777', { timeout: T(2000) });
   // While the broker is down Chromium itself logs each refused reconnect; that is the browser's report of the outage
@@ -310,11 +310,11 @@ test('no broker at all: OFFLINE, "—" instead of any sample figure, status unkn
   const page = await ctx.newPage();
   const w = await watch(page);
   await page.goto(`/?quality=css&source=mqtt&mqtt=${encodeURIComponent('ws://127.0.0.1:1')}`);
-  await expect(page.locator('#connTxt')).toHaveText('OFFLINE', { timeout: 8000 });
+  await expect(page.locator('#connTxt')).toHaveText('Mất kết nối', { timeout: 8000 });
   await expect(page.locator('#sampleTag')).toBeHidden(); // nothing on screen is sample data any more (review 2026-12-24)
   await expect(live(page, 'temp')).toHaveText('—');
   await expect(live(page, 'co2note')).toHaveText('Chưa có cảm biến');
-  await expect(page.locator('#status')).toHaveText('Status unknown');
+  await expect(page.locator('#status')).toHaveText('Chưa rõ trạng thái');
   await expect(page.locator('#app')).toHaveAttribute('data-mode', 'idle');
   expect(w.errors.filter((e) => !/WebSocket|ERR_CONNECTION/i.test(e))).toEqual([]);
 });
@@ -322,7 +322,7 @@ test('no broker at all: OFFLINE, "—" instead of any sample figure, status unkn
 test('the command bar publishes vega/system/command while connected', async ({ browser }) => {
   await bringUp({ sim: false });
   const { page } = await openPage(browser);
-  await expect(page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
+  await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
   await spy.subscribeAsync('vega/system/command');
   await page.locator('#q').fill('turn off the main light');
   await page.locator('#q').press('Enter');

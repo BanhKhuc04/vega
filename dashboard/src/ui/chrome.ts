@@ -4,16 +4,16 @@ import type { Quality } from '../quality';
 import type { HudApi } from '../hud';
 
 export const CONN_LABEL: Record<ConnState, string> = {
-  live: 'LIVE',
-  reconnecting: 'RECONNECTING',
-  offline: 'OFFLINE',
-  sim: 'SIM',
+  live: 'Trực tuyến',
+  reconnecting: 'Đang nối lại',
+  offline: 'Mất kết nối',
+  sim: 'Mô phỏng',
 };
 const CONN_TITLE: Record<ConnState, string> = {
-  live: 'Connected to the broker',
-  reconnecting: 'Lost the broker, retrying. Showing the last known state',
-  offline: 'Broker unreachable. Showing sample data',
-  sim: 'Simulated data, no broker',
+  live: 'Đã nối với broker',
+  reconnecting: 'Mất broker, đang thử lại. Đang hiện trạng thái biết gần nhất',
+  offline: 'Không tới được broker. Đang hiện dữ liệu mẫu',
+  sim: 'Dữ liệu mô phỏng, không có broker',
 };
 
 export function renderConn(s: Pick<Snapshot, 'conn'>, root: ParentNode = document): void {
@@ -50,11 +50,11 @@ export function renderMic(s: Pick<Snapshot, 'mic' | 'events'>, root: ParentNode 
   chip.hidden = s.mic === null;
   chip.dataset.state = s.mic ?? '';
   chip.title =
-    s.mic === 'missing' ? 'The voice agent has no microphone (unplugged?)'
-    : s.mic === 'off' ? 'Microphone closed by the hotkey (Ctrl+Alt+M opens it)'
-    : s.events ? 'Listening for the wake word and for sounds (smoke alarm, doorbell…); no audio is stored'
-    : 'Listening only for the wake word; no audio leaves before it';
-  chip.querySelector('b')!.textContent = s.mic === 'missing' ? 'NO MIC' : s.mic === 'off' ? 'MIC OFF' : s.events ? 'MIC: EVENTS' : 'MIC: WAKE';
+    s.mic === 'missing' ? 'Trợ lý giọng nói không có micro (bị rút ra?)'
+    : s.mic === 'off' ? 'Micro đã tắt bằng phím tắt (Ctrl+Alt+M để mở)'
+    : s.events ? 'Đang nghe từ gọi và âm thanh (chuông báo khói, chuông cửa…); không lưu âm thanh'
+    : 'Chỉ nghe từ gọi; không có âm thanh nào ra ngoài trước đó';
+  chip.querySelector('b')!.textContent = s.mic === 'missing' ? 'Không có mic' : s.mic === 'off' ? 'Mic tắt' : s.events ? 'Mic: sự kiện' : 'Mic: từ gọi';
 }
 
 export function nextTier(q: Quality): Quality {
@@ -67,8 +67,8 @@ export function renderQuality(q: Quality, auto: boolean, root: ParentNode = docu
   const txt = root.querySelector<HTMLElement>('#qTxt');
   if (!btn || !txt) return;
   txt.textContent = q.toUpperCase();
-  btn.setAttribute('aria-label', `Render quality: ${q}${auto ? ' (set automatically)' : ''}. Activate to change`);
-  btn.title = auto ? 'Lowered automatically because the display was slow. Click to change' : 'Render quality: full / lite. Click to change';
+  btn.setAttribute('aria-label', `Chất lượng hình: ${q}${auto ? ' (tự chọn)' : ''}. Bấm để đổi`);
+  btn.title = auto ? 'Tự hạ vì màn hình vẽ chậm. Bấm để đổi' : 'Chất lượng hình: full / lite. Bấm để đổi';
 }
 
 /** Manual change: remembered, then the page reloads so WebGL can be created (or not) from scratch. */

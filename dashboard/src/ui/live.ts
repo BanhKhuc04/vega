@@ -9,17 +9,17 @@ const n2 = (n: number) => String(n).padStart(2, '0');
 
 export function fmtAgo(ms: number): string {
   const min = Math.max(0, Math.floor(ms / 60_000));
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
+  if (min < 1) return 'vừa xong';
+  if (min < 60) return `${min} phút trước`;
   const h = Math.floor(min / 60);
-  return h < 24 ? `${h} h ago` : `${Math.floor(h / 24)} d ago`;
+  return h < 24 ? `${h} giờ trước` : `${Math.floor(h / 24)} ngày trước`;
 }
 
 export function fmtIn(ms: number): string {
-  if (ms <= 0) return 'now';
+  if (ms <= 0) return 'bây giờ';
   const min = Math.floor(ms / 60_000);
   const h = Math.floor(min / 60);
-  return h ? `in ${h} h ${n2(min % 60)} min` : `in ${min} min`;
+  return h ? `sau ${h} giờ ${n2(min % 60)} phút` : `sau ${min} phút`;
 }
 
 const clock = (ts: number) => {
@@ -80,14 +80,14 @@ export function liveText(s: Snapshot, now: number): LiveText {
     out.co2 = s.env.co2Ppm === null || old ? '—' : fmtInt(s.env.co2Ppm);
     const warn = !old && s.env.co2Ppm !== null && s.env.co2Ppm > s.co2Threshold;
     out.co2Warn = warn;
-    out.co2note = old ? `no reading since ${clock(s.env.ts)}` : warn ? 'above threshold · open a window' : 'within range';
+    out.co2note = old ? `không có số đo từ ${clock(s.env.ts)}` : warn ? 'vượt ngưỡng · mở cửa sổ' : 'trong ngưỡng';
     if (s.co2Spark.length) out.spark = s.co2Spark;
   } else {
-    Object.assign(out, { roomName: s.roomNames[s.primaryRoom] ?? 'Room', temp: '—', hum: '—', co2: '—', co2note: NO_SENSOR, co2Warn: false, spark: [] });
+    Object.assign(out, { roomName: s.roomNames[s.primaryRoom] ?? 'Phòng', temp: '—', hum: '—', co2: '—', co2note: NO_SENSOR, co2Warn: false, spark: [] });
   }
 
-  out.presence = s.presence === null ? '—' : s.presence ? 'Occupied' : 'Away';
-  out.presenceSub = s.presence === null ? NO_SENSOR : 'presence sensor';
+  out.presence = s.presence === null ? '—' : s.presence ? 'Có người' : 'Không có ai';
+  out.presenceSub = s.presence === null ? NO_SENSOR : 'cảm biến hiện diện';
 
   if (s.devices.length) {
     const online = s.devices.filter((d) => d.online).length;
@@ -96,15 +96,15 @@ export function liveText(s: Snapshot, now: number): LiveText {
     const counts = new Map<string, number>();
     for (const d of s.devices) counts.set(d.kind, (counts.get(d.kind) ?? 0) + 1);
     out.meshKinds = [...counts].map(([k, n]) => `${k} ×${n}`).join(' · ');
-    out.meshText = `MESH · ${online}/${s.devices.length} ONLINE`;
+    out.meshText = `Thiết bị · ${online}/${s.devices.length} trực tuyến`;
     out.meshSub = out.meshKinds;
-  } else Object.assign(out, { meshOn: '—', meshTotal: '—', meshKinds: NO_SENSOR, meshText: 'MESH · —', meshSub: NO_SENSOR });
+  } else Object.assign(out, { meshOn: '—', meshTotal: '—', meshKinds: NO_SENSOR, meshText: 'Thiết bị · —', meshSub: NO_SENSOR });
 
   if (s.ci) {
     out.ciBad = s.ci.failed > 0;
-    out.ci = s.ci.failed > 0 ? `${s.ci.failed} failed build${s.ci.failed > 1 ? 's' : ''}` : 'all builds passing';
+    out.ci = s.ci.failed > 0 ? `${s.ci.failed} build lỗi` : 'build đều qua';
     // the brain re-checks every minute; 5 minutes without news means GitHub (or the network) is not answering
-    out.ciSub = `${s.ci.repo} · ${fmtAgo(now - s.ci.ts)}${now - s.ci.ts > 5 * 60_000 ? ' · stale' : ''}`;
+    out.ciSub = `${s.ci.repo} · ${fmtAgo(now - s.ci.ts)}${now - s.ci.ts > 5 * 60_000 ? ' · số cũ' : ''}`;
   } else Object.assign(out, { ci: '—', ciSub: NO_DATA, ciBad: false });
 
   if (s.next) {
@@ -119,26 +119,26 @@ export function liveText(s: Snapshot, now: number): LiveText {
     const calls = today ? s.ai.calls : 0;
     const left = Math.max(0, s.ai.budgetUsd - spent);
     out.aiBad = spent >= s.ai.budgetUsd;
-    out.ai = `${usd(spent)} used`;
-    out.aiSub = out.aiBad ? `daily limit ${usd(s.ai.budgetUsd)} reached · local only` : `${usd(left)} left of ${usd(s.ai.budgetUsd)} · ${calls} call${calls === 1 ? '' : 's'}`;
+    out.ai = `đã dùng ${usd(spent)}`;
+    out.aiSub = out.aiBad ? `hết hạn mức ngày ${usd(s.ai.budgetUsd)} · chỉ chạy cục bộ` : `còn ${usd(left)} / ${usd(s.ai.budgetUsd)} · ${calls} lượt gọi`;
   } else Object.assign(out, { ai: '—', aiSub: NO_DATA, aiBad: false });
 
   const pi = s.pi?.tempC == null ? '—' : `${Math.round(s.pi.tempC)}°C`;
   out.piText = `PI · ${pi}`;
-  out.coText = `CORE TEMP · ${pi}`;
-  out.latText = `LATENCY · ${s.net ? `${Math.round(s.net.latencyMs)} MS` : '—'}`;
+  out.coText = `Nhiệt Pi · ${pi}`;
+  out.latText = `Độ trễ · ${s.net ? `${Math.round(s.net.latencyMs)} ms` : '—'}`;
   return out;
 }
 
 /** The header's status line in Idle: real problems (the brain's health checks, offline devices), never a fixed "all fine". */
 export function statusLine(s: Snapshot, problems: string[] | null): string {
-  if (s.isSample) return 'All systems nominal'; // SIM: the template's own line, under the sample tag
+  if (s.isSample) return 'Mọi thứ ổn'; // SIM: the template's own line, under the sample tag
   const off = s.devices.filter((d) => !d.online).length;
   const parts: string[] = [];
-  if (problems?.length) parts.push(problems.length === 1 ? problems[0]! : `${problems.length} problems`);
-  if (off) parts.push(`${off} device${off > 1 ? 's' : ''} offline`);
+  if (problems?.length) parts.push(problems.length === 1 ? problems[0]! : `${problems.length} vấn đề`);
+  if (off) parts.push(`${off} thiết bị mất kết nối`);
   if (parts.length) return parts.join(' · ');
-  return problems === null ? 'Status unknown' : 'All systems nominal';
+  return problems === null ? 'Chưa rõ trạng thái' : 'Mọi thứ ổn';
 }
 
 const COUNTED = new Set(['temp', 'hum', 'co2', 'meshOn']);
@@ -157,18 +157,19 @@ export class LiveBinder {
     const visible = ['idle', 'listen', 'think'].includes(this.hud.getMode());
     const set = (key: string, value: string | undefined) => {
       if (value === undefined) return;
-      const el = this.root.querySelector<HTMLElement>(`[data-live="${key}"]`);
-      if (!el) return;
       if (this.last.get(key) === value) return;
       this.last.set(key, value);
-      if (COUNTED.has(key)) {
-        // the intro counts up to data-count: a number to count to, or none at all for "—" (no fake figure)
-        const num = Number(value.replace(/,/g, ''));
-        if (value !== '—' && Number.isFinite(num)) el.dataset.count = String(num);
-        else delete el.dataset.count;
+      // a key can show twice: the side columns and, on a phone, the strip under the core
+      for (const el of this.root.querySelectorAll<HTMLElement>(`[data-live="${key}"]`)) {
+        if (COUNTED.has(key)) {
+          // the intro counts up to data-count: a number to count to, or none at all for "—" (no fake figure)
+          const num = Number(value.replace(/,/g, ''));
+          if (value !== '—' && Number.isFinite(num)) el.dataset.count = String(num);
+          else delete el.dataset.count;
+        }
+        if (visible && !this.first) this.hud.zap(el, value);
+        else el.textContent = value;
       }
-      if (visible && !this.first) this.hud.zap(el, value);
-      else el.textContent = value;
     };
     for (const k of ['roomName', 'temp', 'hum', 'co2', 'co2note', 'presence', 'presenceSub', 'meshOn', 'meshTotal', 'meshKinds', 'ci', 'ciSub', 'ai', 'aiSub', 'next', 'nextSub', 'piText', 'coText', 'meshText', 'meshSub', 'latText'] as const) {
       set(k, t[k]);

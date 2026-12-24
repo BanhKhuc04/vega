@@ -22,9 +22,9 @@ for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']] as const) {
     await page.goto('/?quality=full');
     await expect(page).toHaveTitle('VEGAS Core');
     await expect(page.locator('#conn')).toHaveAttribute('data-state', 'sim');
-    await expect(page.locator('#connTxt')).toHaveText('SIM');
+    await expect(page.locator('#connTxt')).toHaveText('Mô phỏng');
     await expect(page.locator('#sampleTag')).toBeVisible();
-    await expect(page.locator('#sampleTag')).toHaveText('sample data');
+    await expect(page.locator('#sampleTag')).toHaveText('dữ liệu mẫu');
     for (const name of SCENE_NAMES) {
       await dockTo(page, name);
       await settle(page);
@@ -121,7 +121,7 @@ test('the room readings are visible even when the Idle intro is restarted right 
 
 test('accessibility basics', async ({ page }) => {
   await page.goto('/?quality=css');
-  await expect(page.getByLabel('Ask VEGAS')).toBeVisible();
+  await expect(page.getByLabel('Hỏi VEGAS')).toBeVisible();
   const names = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('button')].filter((b) => !(b.textContent ?? '').trim() && !b.getAttribute('aria-label')).length,
   );

@@ -87,7 +87,7 @@ async function openPage(browser: Browser, before?: (page: Page) => Promise<void>
   const w = await watch(page);
   await before?.(page); // routes added after watch() take precedence over it
   await page.goto(`/?quality=css&source=mqtt&mqtt=${encodeURIComponent(`ws://127.0.0.1:${broker.wsPort}`)}`);
-  await expect(page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
+  await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
   return { page, w };
 }
 
@@ -184,7 +184,7 @@ test('M5.2: the voice agent wakes (Listen), its command and the answer show in t
   // the owner pressed the hotkey
   spy.publish('vega/desk/core/state', JSON.stringify({ v: 1, state: 'idle', mic: 'off' }), { retain: true });
   await expect(page.locator('#micChip')).toBeVisible({ timeout: T(2000) });
-  await expect(page.locator('#micChip')).toHaveText('MIC OFF');
+  await expect(page.locator('#micChip')).toHaveText('Mic tắt');
   spy.publish('vega/desk/core/state', JSON.stringify({ v: 1, state: 'idle', mic: 'on', events: true }), { retain: true });
   await expect(page.locator('#micChip')).toHaveText('MIC: EVENTS', { timeout: T(2000) });
   expect(w.errors).toEqual([]);
@@ -309,7 +309,7 @@ test('"phòng mấy độ, bật đèn giúp": the sim temperature on screen, th
 test('a command typed while the broker is unreachable is not lost: it says so and stays in the box', async ({ browser }) => {
   const { page } = await openPage(browser);
   await broker.close(); // the broker goes away
-  await expect(page.locator('#connTxt')).not.toHaveText('LIVE', { timeout: 8000 });
+  await expect(page.locator('#connTxt')).not.toHaveText('Trực tuyến', { timeout: 8000 });
   await page.locator('#q').fill('bật đèn');
   await page.locator('#q').press('Enter');
   await expect(page.locator('#chat .msg.sys span')).toHaveText([/^Not sent — not connected/]);
@@ -351,7 +351,7 @@ test('M3: a broken build on (fake) GitHub raises the Alert with Explain / Open; 
   brain = startBrain(loadConfig({ MQTT_URL: `mqtt://127.0.0.1:${broker.port}`, LLM_ROUTER: 'mock', BRAIN_DB: ':memory:', GITHUB_TOKEN: gh.token, GITHUB_REPOS: 'me/vega', GITHUB_API_URL: gh.apiUrl }));
   try {
     const { page, w } = await openPage(browser);
-    await expect(page.locator('[data-live="ci"]')).toHaveText('all builds passing', { timeout: T(4000) });
+    await expect(page.locator('[data-live="ci"]')).toHaveText('build đều qua', { timeout: T(4000) });
     await expect(page.locator('[data-live="ciSub"]')).toHaveText(/^me\/vega · /);
 
     gh.setRuns('me/vega', [{ id: 2, workflow_id: 1, name: 'ci', conclusion: 'failure', message: 'feat: relay timeout', actor: 'khuc' }]);
@@ -361,7 +361,7 @@ test('M3: a broken build on (fake) GitHub raises the Alert with Explain / Open; 
     await expect(page.locator('.alert-card .hd .id')).toHaveText('me/vega · ci');
     await expect(page.locator('#aOpen')).toBeVisible();
     await expect(page.locator('#aOpen')).toHaveAttribute('data-url', 'https://github.com/me/vega/actions/runs/2');
-    await expect(page.locator('[data-live="ci"]')).toHaveText('1 failed build');
+    await expect(page.locator('[data-live="ci"]')).toHaveText('1 build lỗi');
 
     await page.locator('#aExplain').click(); // same as asking "sao fail"
     await expect(page.locator('#chat .msg.you span').last()).toHaveText('sao fail');

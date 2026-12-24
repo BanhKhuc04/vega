@@ -488,7 +488,7 @@ test('M8 Locate: "tôi đang ở đâu" shows the phone on an OpenStreetMap map;
     return r.fulfill({ contentType: 'image/png', body: PNG });
   });
   await page.goto(`/?quality=css&source=mqtt&mqtt=${encodeURIComponent(`ws://127.0.0.1:${broker.wsPort}`)}`);
-  await expect(page.locator('#connTxt')).toHaveText('LIVE', { timeout: 6000 });
+  await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
 
   await expect.poll(() => brain.locator.latest !== null, { timeout: T(3000) }).toBe(true);
   const before = last.get(SYSTEM_COMMAND);

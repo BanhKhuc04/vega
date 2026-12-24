@@ -22,11 +22,11 @@ describe('Chat', () => {
     const c = make();
     c.heard('VOICE-1', 'phòng mấy độ');
     c.heard('VOICE-1', 'phòng mấy độ'); // the same message twice (retained, reconnect): one line
-    expect(lines()).toEqual(['msg you wait voice | Youphòng mấy độ']);
+    expect(lines()).toEqual(['msg you wait voice | Sếpphòng mấy độ']);
     vi.advanceTimersByTime(60_000);
     expect(lines()).toHaveLength(1); // no "is the brain running?": the agent tells the owner itself
     expect(c.result('VOICE-1', 'Bedroom 25.0°C')).toBe(false);
-    expect(lines()).toEqual(['msg you voice | Youphòng mấy độ', 'msg vega | VEGASBedroom 25.0°C']);
+    expect(lines()).toEqual(['msg you voice | Sếpphòng mấy độ', 'msg vega | VEGASBedroom 25.0°C']);
   });
 
   it('is hidden until something is said; pairs the answer with its command', () => {
@@ -34,9 +34,9 @@ describe('Chat', () => {
     expect(root.hidden).toBe(true);
     expect(c.submit('  xin chào ')).toBe('UI-1');
     expect(root.hidden).toBe(false);
-    expect(lines()).toEqual(['msg you wait | Youxin chào']);
+    expect(lines()).toEqual(['msg you wait | Sếpxin chào']);
     expect(c.result('UI-1', 'Xin chào! Tôi có thể giúp gì?')).toBe(true);
-    expect(lines()).toEqual(['msg you | Youxin chào', 'msg vega | VEGASXin chào! Tôi có thể giúp gì?']);
+    expect(lines()).toEqual(['msg you | Sếpxin chào', 'msg vega | VEGASXin chào! Tôi có thể giúp gì?']);
   });
 
   it('cited sources become links that open in a new tab; text stays text', () => {
@@ -67,14 +67,14 @@ describe('Chat', () => {
     input.value = '';
     expect(c.submit('bật đèn')).toBeNull();
     expect(input.value).toBe('bật đèn');
-    expect(lines()).toEqual(['msg you fail | Youbật đèn', 'msg sys | VEGASNot sent — not connected. Try again when the header shows LIVE.']);
+    expect(lines()).toEqual(['msg you fail | Sếpbật đèn', 'msg sys | VEGASChưa gửi được: chưa có kết nối. Sếp thử lại khi góc trên hiện Trực tuyến nhé.']);
   });
 
   it('says when no answer came within 30 s, not to send it again (the brain may still act, finding 100), and still shows a late one', () => {
     const c = make();
     c.submit('phòng mấy độ');
     vi.advanceTimersByTime(30_001);
-    expect(lines().at(-1)).toBe('msg sys | VEGASNo answer yet — it may still be working. Do not send it again; the answer shows here when it comes.');
+    expect(lines().at(-1)).toBe('msg sys | VEGASEm chưa trả lời được, có thể vẫn đang làm. Sếp đừng gửi lại; có câu trả lời em sẽ hiện ở đây.');
     expect(c.result('UI-1', 'Bedroom 25.0°C')).toBe(true);
     expect(lines().at(-1)).toBe('msg vega | VEGASBedroom 25.0°C');
   });

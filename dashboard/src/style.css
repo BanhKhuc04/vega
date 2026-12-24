@@ -33,7 +33,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-off
 
 #orbLabel{position:absolute;left:0;top:0;z-index:3;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:8px;transform:translate(-50%,-50%);will-change:transform}
 .wm{font-family:'Michroma',sans-serif;font-size:22px;letter-spacing:.34em;margin-right:-.34em;color:#F6FBFF;text-shadow:0 0 14px var(--accent),0 0 32px var(--a55),0 0 2px #fff;white-space:nowrap}
-.sub{display:flex;align-items:center;gap:8px;font-size:9px;letter-spacing:.34em;margin-right:-.34em;color:var(--hi);text-transform:uppercase;white-space:nowrap}
+.sub{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.04em;color:var(--hi);white-space:nowrap}
 .sub::before,.sub::after{content:"";width:16px;height:1px;background:var(--a55)}
 .burst{position:absolute;left:50%;top:50%;width:0;height:0}
 .burst i{position:absolute;left:-60px;top:-60px;width:120px;height:120px;border-radius:50%;border:1.5px solid var(--accent);opacity:0}
@@ -44,7 +44,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-off
 .top{position:absolute;left:28px;right:28px;top:20px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;z-index:10}
 .brand{display:flex;align-items:center;gap:14px;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
 .logo{font-family:'Michroma',sans-serif;font-size:15px;letter-spacing:.4em;color:#F2F8FF;text-shadow:0 0 12px var(--accent)}
-.status{display:flex;align-items:center;gap:8px;color:var(--sys-hi)}
+.status{display:flex;align-items:center;gap:8px;color:var(--sys-hi);text-transform:none;letter-spacing:.02em}
 .dot{width:6px;height:6px;border-radius:50%;background:var(--sys);box-shadow:0 0 10px var(--sys);animation:blink 1.6s ease-in-out infinite}
 @keyframes blink{50%{opacity:.25}}
 .dock{display:flex;gap:4px;padding:4px;border-radius:999px;border:1px solid var(--a20);background:rgba(3,6,14,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);overflow-x:auto;scrollbar-width:none}
@@ -65,7 +65,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-off
 .side.left{left:36px}.side.right{right:36px;align-items:flex-end;text-align:right}
 .ro{display:flex;flex-direction:column;gap:3px;padding-left:12px;border-left:1px solid var(--a35)}
 .ro.r{padding-left:0;padding-right:12px;border-left:0;border-right:1px solid var(--a35);align-items:flex-end}
-.ro .k,.k{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.ro .k,.k{font-size:11px;letter-spacing:.02em;color:var(--dim)}
 .ro .v{font:600 24px/1.1 'Chakra Petch',sans-serif;color:#F2F8FF}
 .ro .v.sm{font-size:18px}.ro .v small{font-size:12px;color:var(--dim)}
 .ro .s{font-size:11px;color:var(--dim)}
@@ -73,16 +73,16 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-off
 .ro.bad{border-color:rgba(255,92,119,.6)}.ro.bad .v{color:var(--bad)}
 .spark{display:flex;align-items:flex-end;gap:2px;height:22px;width:130px;margin:3px 0}
 .spark i{flex:1;background:rgba(159,214,255,.5)}.spark i.w{background:var(--warn)}
-.caption{position:absolute;left:0;right:0;bottom:96px;margin:0;text-align:center;font-size:11px;letter-spacing:.26em;text-transform:uppercase;color:var(--hi)}
+.caption{position:absolute;left:0;right:0;bottom:96px;margin:0;text-align:center;font-size:13px;letter-spacing:.02em;color:var(--hi)}
 
 .wave{display:flex;align-items:center;justify-content:center;gap:3px;height:44px}
 .wave i{width:3px;height:100%;border-radius:2px;background:var(--accent);box-shadow:0 0 8px var(--accent);transform-origin:center;transform:scaleY(.1)}
 .transcript{margin:0;font:500 19px/1.4 'Chakra Petch',sans-serif;color:#F2F8FF;min-height:1.4em}
 .transcript .q{color:var(--accent)}
-.hint{margin:0;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.hint{margin:0;font-size:12px;letter-spacing:.02em;color:var(--dim)}
 .hint b{color:var(--hi);font-weight:500}
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
-.chip{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid var(--a35);background:rgba(4,8,18,.7);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.chip{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid var(--a35);background:rgba(4,8,18,.7);font-size:11px;letter-spacing:.02em;color:var(--dim)}
 .chip::before{content:"";width:7px;height:7px;border-radius:50%;border:1px solid currentColor}
 .chip.done{color:var(--hi)}.chip.done::before{background:var(--accent);border-color:var(--accent)}
 .chip.run{color:#fff;border-color:var(--accent)}.chip.run::before{background:var(--accent);animation:blink .8s infinite}
@@ -152,7 +152,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-off
 .timer{font:600 64px/1 'Chakra Petch',sans-serif;letter-spacing:.06em;color:#F4FAFF;text-shadow:0 0 24px var(--a55);font-variant-numeric:tabular-nums}
 .tbar{width:min(320px,80%);height:3px;border-radius:2px;background:var(--a20)}.tbar i{display:block;height:100%;width:0;border-radius:2px;background:var(--accent);box-shadow:0 0 10px var(--accent)}
 .acts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
-.pill{min-height:38px;padding:0 18px;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:#03050B;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.pill{min-height:38px;padding:0 18px;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:#03050B;font-size:12px;font-weight:700;letter-spacing:.02em}
 .pill.ghost{background:transparent;color:var(--hi);border-color:var(--a55);font-weight:500}
 .pill.danger{background:var(--bad);border-color:var(--bad)}
 .alert-card{width:100%;border-color:rgba(255,92,119,.6)}
@@ -175,7 +175,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-off
 #app:not([data-mode=idle]) .chat{opacity:0;pointer-events:none}
 #app.chatting .caption{visibility:hidden}
 .chat .msg{margin:0;display:flex;gap:10px;align-items:baseline}
-.chat .msg b{flex:none;width:38px;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.chat .msg b{flex:none;width:38px;font-size:10px;letter-spacing:.02em;color:var(--dim)}
 .chat .msg span{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
 .chat .vega b{color:var(--accent)}
 .chat .vega span{color:#fff}
@@ -213,7 +213,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-off
 #app[data-mode=idle] .co,#app[data-mode=listen] .co,#app[data-mode=think] .co{opacity:1}
 .co polyline{fill:none;stroke:var(--a55);stroke-width:1}
 .co circle{fill:var(--accent)}
-.co text{font:500 11px 'JetBrains Mono',monospace;letter-spacing:.14em;fill:#EAF4FF}
+.co text{font:500 11px 'JetBrains Mono',monospace;letter-spacing:.04em;fill:#EAF4FF}
 .co text.s{font-size:9.5px;letter-spacing:.1em;fill:var(--dim)}
 .backing{position:absolute;left:50%;top:50%;width:150px;height:84px;margin:-42px 0 0 -75px;border-radius:50%;background:radial-gradient(ellipse,rgba(1,3,10,.42) 0,rgba(1,3,10,.18) 45%,transparent 70%);z-index:-1}
 .split{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(280px,1fr);gap:16px;max-width:1280px;align-items:start}
@@ -294,7 +294,7 @@ svg text.zap{animation:zapsvg .5s steps(1) 1}
 @media (max-width:1199px){#callouts{display:none}}
 
 /* ===== M0: connection chip, quality control, sample tag, css-tier orb ===== */
-.conn{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;border:1px solid var(--sys35);background:rgba(3,6,14,.6);font-size:10px;letter-spacing:.16em;color:var(--sys-hi)}
+.conn{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;border:1px solid var(--sys35);background:rgba(3,6,14,.6);font-size:10.5px;letter-spacing:.02em;color:var(--sys-hi)}
 .conn i{width:7px;height:7px;border-radius:50%;background:var(--sys);box-shadow:0 0 8px var(--sys)}
 .conn b{font-weight:500}
 .conn[data-state=reconnecting]{color:var(--warn);border-color:rgba(255,194,102,.6)}.conn[data-state=reconnecting] i{background:var(--warn);box-shadow:0 0 8px var(--warn);animation:cpulse 1s ease-in-out infinite}
@@ -304,10 +304,13 @@ svg text.zap{animation:zapsvg .5s steps(1) 1}
 .conn.mic[data-state=on]{color:var(--sys-hi);border-color:var(--sys35)}.conn.mic[data-state=on] i{background:var(--sys)}
 .conn.ai[hidden]{display:none}
 @keyframes cpulse{50%{opacity:.25}}
-.qbtn{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--a20);background:rgba(3,6,14,.6);color:var(--dim);font-size:10px;letter-spacing:.14em}
+.qbtn{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--a20);background:rgba(3,6,14,.6);color:var(--dim);font-size:10.5px;letter-spacing:.02em}
 .qbtn b{font-weight:500;color:var(--hi)}.qbtn:hover{color:#fff;border-color:var(--a55)}
-.sample-tag{position:absolute;left:0;right:0;bottom:78px;margin:0;text-align:center;font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim)}
+.sample-tag{position:absolute;left:0;right:0;bottom:78px;margin:0;text-align:center;font-size:10.5px;letter-spacing:.04em;color:var(--dim)}
 .sample-tag[hidden]{display:none}
+/* phone: the side columns are gone, the three numbers that matter sit under the core (review 2026-12-24 item 7) */
+.keys{display:none}
+@media (max-width:900px){.keys{position:absolute;left:12px;right:12px;bottom:124px;margin:0;display:flex;justify-content:center;gap:18px;font:600 15px/1.2 'Chakra Petch',sans-serif;color:#F2F8FF;white-space:nowrap}.keys>span{overflow:hidden;text-overflow:ellipsis}.keys>span:last-child{min-width:0;font-weight:500;color:var(--hi)}}
 .panel[hidden]{display:none}
 #app[data-quality=lite] .scanlines,#app[data-quality=css] .scanlines{display:none}
 #app[data-quality=lite] #rain,#app[data-quality=css] #rain{display:none}
@@ -338,7 +341,7 @@ svg text.zap{animation:zapsvg .5s steps(1) 1}
 .sys{position:fixed;left:28px;bottom:30px;z-index:30;display:flex;align-items:center;gap:8px}
 @media (max-width:1100px){.sys{position:static;order:2;gap:6px}.research{top:var(--top-h,124px)}}
 @media (min-width:901px) and (max-width:1100px){.brief{top:var(--top-h,124px)}}
-@media (max-width:600px){.conn{letter-spacing:.06em;font-size:9px;padding:3px 8px}.qbtn{letter-spacing:.06em;padding:0 8px}}
+@media (max-width:600px){.conn{font-size:9.5px;padding:3px 8px}.qbtn{padding:0 8px}}
 /* M0-6: the template's own reduced-motion rule covers `*` only; pseudo-elements (e.g. the typing cursor) kept blinking */
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* Narrow screens: the briefing list fills the lower half, exactly where research/locate/vision park the orb, so the

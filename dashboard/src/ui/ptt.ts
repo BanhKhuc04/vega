@@ -8,20 +8,20 @@ export const MAX_RECORD_MS = 15_000;
 export type MicProblem = 'insecure' | 'unsupported' | 'denied' | 'no_mic' | 'busy' | 'off' | 'too_big' | 'not_audio' | 'budget' | 'minutes' | 'offline' | 'provider' | 'empty' | 'failed';
 
 export const MIC_TEXT: Record<MicProblem, string> = {
-  insecure: 'The microphone only works on an HTTPS page (or localhost). Open VEGAS at its https://…ts.net address (README, M5).',
-  unsupported: 'This browser cannot record audio. Type instead, or use a recent Chrome, Edge, Firefox or Safari.',
-  denied: 'Microphone blocked: allow it for this page in the browser, then hold the mic again.',
-  no_mic: 'No microphone found. Plug one in (or switch it on), then hold the mic again.',
-  busy: 'The microphone is in use by another app, or was just unplugged.',
-  off: 'Voice input is off: the brain has no STT_API_KEY (README, M5). Typing still works.',
-  too_big: 'That recording was too long. Hold the mic for 15 seconds at most.',
-  not_audio: 'The recording could not be read. Try again.',
-  budget: 'Daily AI budget reached: voice input is paused until tomorrow. Typing still works.',
-  minutes: 'Today’s minutes of voice input are used up. Typing still works.',
-  offline: 'Voice input needs the internet, and it is not reachable right now. Typing still works.',
-  provider: 'The speech service did not answer. Try again in a moment, or type.',
-  empty: 'I did not catch that. Hold the mic while you speak.',
-  failed: 'Voice input failed. Try again, or type.',
+  insecure: 'Micro chỉ chạy trên trang HTTPS (hoặc localhost). Sếp mở VEGAS bằng địa chỉ https://…ts.net (README, M5).',
+  unsupported: 'Trình duyệt này không ghi âm được. Sếp gõ chữ, hoặc dùng Chrome, Edge, Firefox, Safari bản mới.',
+  denied: 'Micro đang bị chặn: sếp cho phép micro cho trang này trong trình duyệt, rồi giữ nút mic lại.',
+  no_mic: 'Không thấy micro. Sếp cắm (hoặc bật) micro, rồi giữ nút mic lại.',
+  busy: 'Micro đang bị app khác dùng, hoặc vừa bị rút ra.',
+  off: 'Nhập giọng nói đang tắt: brain chưa có STT_API_KEY (README, M5). Gõ chữ vẫn được.',
+  too_big: 'Đoạn ghi âm dài quá. Sếp giữ mic tối đa 15 giây thôi.',
+  not_audio: 'Em không đọc được đoạn ghi âm. Sếp thử lại nhé.',
+  budget: 'Hết ngân sách AI hôm nay: nhập giọng nói tạm dừng tới mai. Gõ chữ vẫn được.',
+  minutes: 'Hết số phút nhập giọng nói hôm nay. Gõ chữ vẫn được.',
+  offline: 'Nhập giọng nói cần internet, mà giờ đang mất mạng. Gõ chữ vẫn được.',
+  provider: 'Dịch vụ nhận giọng nói không trả lời. Sếp thử lại sau chút, hoặc gõ chữ.',
+  empty: 'Em chưa nghe rõ. Sếp giữ nút mic trong lúc nói nhé.',
+  failed: 'Nhập giọng nói bị lỗi. Sếp thử lại, hoặc gõ chữ.',
 };
 
 const SERVER_CODES = new Set<MicProblem>(['off', 'too_big', 'not_audio', 'budget', 'minutes', 'offline', 'provider']);
