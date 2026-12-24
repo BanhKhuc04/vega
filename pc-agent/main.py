@@ -32,7 +32,7 @@ import glow
 import opener
 import power
 import query
-from agent import FRAME, RATE, Agent, Config, Robot, SttError, get_tts, lang_of, load_env_file, post_stt, to_wav
+from agent import FRAME, RATE, Agent, Config, Robot, SttError, get_tts, lang_of, load_env_file
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COMMAND = "vega/system/command"
@@ -456,16 +456,19 @@ def main():
         tag = ear.tagger(log)
     except ImportError:
         local = who = tag = None
-        log("[agent] sherpa-onnx is not installed: no offline speech to text, voice check or sound events (README)")
+        log("[agent] sherpa-onnx is not installed: no Zipformer speech to text, voice check or sound events (README)")
+    engines = [(name, stt) for name, stt in (("whisper", ear.whisper_stt(log)), ("zipformer", local)) if stt]
+    if not engines:
+        log("[agent] no speech to text on this PC: VEGAS cannot hear commands, and never sends the voice to the cloud (README)")
     who = ear.require_voice(who, os.environ.get("VOICE_REQUIRED") == "1", log)
     bus = Bus(cfg)
     try:
-        serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag)
+        serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag)
     finally:
         bus.close()
 
 
-def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
+def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     """The agent itself: the mic (or a WAV file) through to the brain."""
     listener = ear.EventListener(tag, ear.Events(), bus.sound, log) if tag else None
     bus.can_hear = listener is not None
@@ -487,7 +490,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
         wake=wake,
         wake_reset=wake_reset,
         vad=lambda f: float(vad_model.predict(f)),
-        stt=lambda audio: ear.transcribe(audio, local, lambda a: post_stt(cfg.stt_url, to_wav([a])), log)[0],
+        stt=lambda audio: ear.transcribe(audio, engines, log),
         ask=bus.ask,
         who=who,
         speak=speak,

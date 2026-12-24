@@ -6,7 +6,8 @@ import { Store, dayOf } from '../src/store';
 import { SttFailed, cleanTranscript, speechToText, transcribe, voiceServer } from '../src/voice';
 
 const KEY = 'gsk_secret_stt_key';
-const env = { STT_API_KEY: KEY, STT_USD_PER_HOUR: '0.04', BRAIN_DB: ':memory:' };
+const HOME = 'http://100.101.102.103:8000/v1'; // a speech to text server on the PC, through Tailscale
+const env = { STT_API_KEY: KEY, STT_USD_PER_HOUR: '0.04', STT_BASE_URL: HOME, BRAIN_DB: ':memory:' };
 const audio = new Uint8Array([1, 2, 3, 4]);
 
 /** A stand-in for /audio/transcriptions that records what it got. */
@@ -26,11 +27,16 @@ function deps(cfg: Config, f: typeof fetch, store = new Store(':memory:')) {
 }
 
 describe('config', () => {
-  it('Groq by default: preset URL and model; off without a key or a price', () => {
-    const c = loadConfig(env).stt!;
-    expect(c).toMatchObject({ provider: 'groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'whisper-large-v3-turbo', usdPerHour: 0.04, maxMinDay: 30 });
+  it('on the owner\'s machines only: Groq, OpenAI and any cloud are refused (§10f); off without a key or a price', () => {
+    expect(loadConfig(env).stt).toMatchObject({ baseUrl: HOME, model: 'whisper-large-v3-turbo', usdPerHour: 0.04, maxMinDay: 30 });
+    for (const cloud of [{ STT_PROVIDER: 'groq' }, { STT_PROVIDER: 'openai', STT_MODEL: 'whisper-1' }, { STT_BASE_URL: 'https://stt.example.com/v1' }]) {
+      const c = loadConfig({ ...env, STT_BASE_URL: '', ...cloud });
+      expect(c.stt).toBeNull();
+      expect(c.warnings.join()).toMatch(/voice stays off the cloud/);
+    }
+    expect(loadConfig({ ...env, STT_BASE_URL: 'http://localhost:8000/v1' }).stt).not.toBeNull();
     expect(loadConfig({}).stt).toBeNull();
-    const noPrice = loadConfig({ STT_API_KEY: KEY });
+    const noPrice = loadConfig({ STT_API_KEY: KEY, STT_BASE_URL: HOME });
     expect(noPrice.stt).toBeNull();
     expect(noPrice.warnings.join()).toMatch(/STT_USD_PER_HOUR/);
     expect(noPrice.warnings.join()).not.toContain(KEY);
@@ -47,7 +53,7 @@ describe('transcribe', () => {
     const { f, seen } = fakeFetch();
     const r = await transcribe(loadConfig(env).stt!, audio, 'audio/webm', { fetchImpl: f });
     expect(r).toEqual({ text: 'phòng mấy độ', seconds: 2.5 });
-    expect(seen[0]!.url).toBe('https://api.groq.com/openai/v1/audio/transcriptions');
+    expect(seen[0]!.url).toBe(`${HOME}/audio/transcriptions`);
     expect(seen[0]!.auth).toBe(`Bearer ${KEY}`);
     expect(seen[0]!.form.get('model')).toBe('whisper-large-v3-turbo');
     expect(seen[0]!.form.get('response_format')).toBe('verbose_json');

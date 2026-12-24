@@ -1,8 +1,8 @@
 """The listening loop of pc-agent (brief 0009), free of hardware so it can be tested with fake audio.
 
 Frames of 80 ms (1280 samples, 16 kHz, int16) go in through Agent.feed(). Nothing leaves the machine until the wake word
-is heard: then the command is recorded until 0.7 s of silence, turned into words (on this machine, or by the brain's
-/voice/stt; ear.transcribe), tagged with the owner's voice check when enrolled (brief 0023), sent as a command over MQTT,
+is heard: then the command is recorded until 0.7 s of silence, turned into words on this machine only (ear.transcribe:
+the owner's voice never goes to a cloud AI), tagged with the owner's voice check when enrolled (brief 0023), sent as a command over MQTT,
 and the answer is read aloud. For FOLLOW_UP_S after an answer the next sentence needs no wake word.
 """
 
@@ -27,12 +27,12 @@ FRAME_S = FRAME / RATE
 
 @dataclass
 class Config:
-    """Everything pc-agent needs. On purpose no API key: speech to text goes through the brain, which holds it."""
+    """Everything pc-agent needs. On purpose no API key: speech to text runs on this PC (ear.py)."""
 
     mqtt_url: str = "mqtt://127.0.0.1:1883"
     mqtt_user: str = ""
     mqtt_pass: str = ""
-    stt_url: str = "http://127.0.0.1:8091/voice/stt"
+    stt_url: str = "http://127.0.0.1:8091/voice/stt"  # the brain's (cloud) speech to text: bench_stt.py only
     tts_url: str = "http://127.0.0.1:5002/voice/tts"
     voice_local: str = ""  # a VieNeu-TTS preset voice on this PC ("Hải Đăng"); empty = Piper on the Pi only
     voice_robot: float = 0.6  # 0 = plain voice .. 1 = strong robot
@@ -42,7 +42,7 @@ class Config:
     follow_up_s: float = 6.0
     hotkey: str = "ctrl+alt+m"
     end_silence_s: float = 0.7
-    no_speech_s: float = 3.0
+    no_speech_s: float = 4.0  # after the wake word; 3 s left 31 % of wakes without a command (agent.log, 2026-12-24)
     # noise must not become a command: a follow-up needs this much uninterrupted speech, a command this much in all
     follow_start_s: float = 0.24
     min_speech_s: float = 0.4
@@ -105,7 +105,7 @@ class SttError(Exception):
 # what VEGA says when hearing failed (read aloud if possible, always logged): never silent
 PROBLEM = {
     "off": "Chưa bật nhận dạng giọng nói: bộ não chưa có STT_API_KEY.",
-    "budget": "Hết ngân sách AI hôm nay, mai mình nghe tiếp nhé.",
+    "budget": "Hết ngân sách AI hôm nay, mai em nghe tiếp nhé sếp.",
     "minutes": "Hết phút nghe giọng nói của hôm nay.",
     "offline": "Mất mạng, chưa nghe được.",
     "provider": "Dịch vụ nhận dạng không trả lời, thử lại sau nhé.",
@@ -113,7 +113,10 @@ PROBLEM = {
     # one brain command may take minutes (6 AI turns, a queue): it may still act, so the owner must not say it again (finding 100)
     "no_answer": "Bộ não chưa trả lời, có thể vẫn đang làm. Đừng nhắc lại, kết quả sẽ hiện trên màn hình.",
     # the command never left this PC (MQTT down): nothing can run it, so saying it again is safe (finding 107)
-    "not_sent": "Chưa gửi được tới bộ não, bạn nói lại sau nhé.",
+    "not_sent": "Chưa gửi được tới bộ não, sếp nói lại sau nhé.",
+    # speech to text runs on this PC only (ear.transcribe): when it fails nothing is sent to the cloud instead
+    "unheard": "Em chưa nghe được, sếp nói lại giúp em nhé.",
+    "no_stt": "Máy này chưa cài bộ nghe giọng nói nên em chưa nghe được sếp.",
 }
 
 
@@ -221,6 +224,7 @@ class Agent:
         self.speech = 0  # speech frames in the command being recorded
         self.run_len = 0  # uninterrupted speech frames in the follow window
         self.answered = 0
+        self.vad_best = 0.0  # the highest VAD score since listening started (logged when no speech came)
 
     def frames_for(self, seconds):
         return max(1, round(seconds / FRAME_S))
@@ -243,7 +247,9 @@ class Agent:
                 self.beep("wake")
                 self.start(heard=False)
             return
-        speech = self.vad(frame) >= self.cfg.vad_threshold
+        level = self.vad(frame)
+        speech = level >= self.cfg.vad_threshold
+        self.vad_best = max(self.vad_best, level)
         self.count += 1
         if self.mode == "follow":
             self.pre.append(frame)
@@ -265,13 +271,14 @@ class Agent:
         if self.heard and self.silent >= self.frames_for(self.cfg.end_silence_s) or self.count >= self.frames_for(self.cfg.max_command_s):
             self.finish()
         elif not self.heard and self.count >= self.frames_for(self.cfg.no_speech_s):
-            self.log("[agent] wake word but no speech: nothing sent")
+            # the best VAD score tells a quiet owner (just under the threshold: the mic) from no one speaking (near 0)
+            self.log(f"[agent] wake word but no speech (best VAD {self.vad_best:.2f}): nothing sent")
             self.to_idle()
 
     def start(self, heard, keep=False):
         if not keep:
             self.frames = []
-        self.mode, self.heard, self.silent, self.count, self.speech, self.run_len = "listening", heard, 0, 0, 0, 0
+        self.mode, self.heard, self.silent, self.count, self.speech, self.run_len, self.vad_best = "listening", heard, 0, 0, 0, 0, 0.0
         self.publish("listening")
 
     def to_idle(self):

@@ -114,8 +114,8 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   mục riêng tư mà không có từ nhạy cảm thì không bắt được. `vega-voice` không có cổng trên máy chủ; chỉ nginx của `vega-ui` gọi được
   nó qua mạng Docker. Log truy cập của `/voice/tts` bị tắt (ở nginx lẫn `vega-voice`), vì URL chứa câu VEGAS nói. Chữ tối đa 500 ký tự, `lang` chỉ
   nhận `vi` hoặc `en`.
-- **Âm thanh lời bạn nói được gửi tới nhà cung cấp STT** (mặc định Groq), chỉ khi bạn giữ hoặc chạm nút mic. Không có chế độ nghe
-  liên tục. Bộ não không lưu âm thanh; SQLite chỉ ghi số giây và số tiền của mỗi lần nghe (bảng `stt_usage`).
+- **Âm thanh lời bạn nói chỉ tới STT trên máy của chủ** (`STT_BASE_URL` là localhost hay địa chỉ Tailscale; Groq, OpenAI bị tắt lúc
+  khởi động, §10f), chỉ khi bạn giữ hoặc chạm nút mic. Không có chế độ nghe liên tục. Bộ não không lưu âm thanh; SQLite chỉ ghi số giây và số tiền của mỗi lần nghe (bảng `stt_usage`).
 - `STT_API_KEY` chỉ nằm trong `.env` / `brain.env` và header `Authorization` tới nhà cung cấp. Không bao giờ tới trình duyệt, log hay
   câu báo lỗi (lỗi của nhà cung cấp có nhắc lại key cũng bị che; có test trong `brain/tests/voice.test.ts`). Trình duyệt chỉ nhận
   `{ text }` hoặc một mã lỗi như `budget`, `minutes`.
@@ -128,22 +128,23 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
 ### "Hey Vegas" (M5.2, `pc-agent`)
 
 - Mic luôn mở, nhưng **wake word chạy trên máy** (openWakeWord, ONNX). Trước khi nghe thấy wake word, không có âm thanh nào rời PC.
-  Sau đó chỉ câu lệnh được gửi (không gửi chính wake word), tối đa 10 giây; không có tiếng nói trong 3 giây thì không gửi gì.
-- Agent **không giữ key nào**: nghe qua `/voice/stt` của bộ não, nên mọi trần (`STT_MAX_MIN_DAY`, `BUDGET_USD_DAY`) vẫn áp dụng. Có
-  test kiểm cấu hình của agent không có trường key nào.
+  Sau đó câu lệnh (tối đa 10 giây; không có tiếng nói trong 4 giây thì bỏ) được **chuyển thành chữ ngay trên PC** (Whisper trên GPU,
+  Zipformer trên CPU, `docs/stt-local.md`); chỉ chữ được gửi lên bộ não. Cả hai lỗi thì VEGAS nói chưa nghe được, không gửi âm thanh
+  đi đâu (`test_ear.py`).
+- Agent **không giữ key nào**. Có test kiểm cấu hình của agent không có trường key nào.
 - `Ctrl+Alt+M` **đóng luồng mic** (không chỉ bỏ qua âm thanh) và báo `mic: off` lên màn hình. Mỗi lần gửi âm thanh, agent ghi một
   dòng log (giờ, số giây). Agent không lưu âm thanh.
 - Câu agent nghe được là lệnh của chủ nhân như khi gõ (cùng xác nhận cho thiết bị rủi ro cao, cùng giới hạn tần suất), trừ khi agent
   đã đăng ký giọng chủ và gắn `speaker: "unknown"` (M12, mục dưới).
-- Wake word nhầm (TV, video) chỉ gây một lần ghi âm ngắn gửi lên STT; tăng `WAKE_THRESHOLD` nếu nhầm nhiều.
+- Wake word nhầm (TV, video) chỉ gây một lần nghe ngắn trên PC; tăng `WAKE_THRESHOLD` nếu nhầm nhiều.
 - Với bộ não trên Pi, agent dùng user MQTT riêng `agent` (qua Tailscale, `wss://…/mqtt`): chỉ ghi được `vega/system/command` và
   `vega/desk/core/state`, chỉ đọc được `vega/system/events/command_result` và `vega/system/pc_power` (M14). Mật khẩu (`MQTT_AGENT_PASS`) chỉ nằm trong
   `infra/pi/.env` trên Pi và `pc-agent\.env` trên PC, cả hai đều bị git bỏ qua.
 
 ### Nghe offline, giọng chủ, sự kiện âm thanh (M12, M13, brief 0023)
 
-- **STT offline** (Zipformer-vi qua sherpa-onnx) chạy trong RAM của máy có mic. Câu nhận dạng chắc chắn thì âm thanh **không rời máy**.
-  Câu dài hơn 6 giây hoặc độ tin cậy thấp thì vẫn gửi tới `/voice/stt` của bộ não như trước (cùng trần chi phí).
+- **STT offline** (Whisper large-v3-turbo trên GPU, Zipformer-vi qua sherpa-onnx trên CPU) chạy trong RAM của máy có mic. Âm thanh
+  **không bao giờ rời máy**, kể cả câu dài hay khó nghe (trước 2026-12-24 thì câu đó lên Groq).
 - **Giọng chủ:** `enrol.py` đọc khoảng 10 câu của chủ (từ mic, chỉ trong RAM, hoặc từ file WAV chủ tự chọn) và ghi
   `pc-agent/models/owner_voice.json`: một vector đặc trưng giọng (không phải âm thanh) và ngưỡng. File này là dữ liệu sinh trắc: git bỏ
   qua, không gửi đi đâu, xoá file là tắt kiểm tra giọng.
@@ -471,8 +472,10 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
     vật mà cloud không nhận được lần gọi nào. Bước "Privacy barrier" trong `.github/workflows/ci.yml` chạy nó cùng `local-ai` và `lessons`.
 - Thêm tính năng gọi model: dùng `gate()` với `'private'`. Chỉ ghi `'public'` khi request không có gì của chủ, rồi thêm chỗ đó vào
   danh sách trong `cloud-gate.test.ts` để người review thấy.
-- **Chưa phủ (làm tiếp):** chuyển giọng nói thành chữ (Groq, §8) và đọc câu trả lời (Azure/edge-tts) vẫn lên cloud, kể cả câu riêng
-  tư; nhận giọng trong trình duyệt của dashboard do trình duyệt quyết. Hai module này nằm trong danh sách `fetch` kèm ghi chú.
+- **Giọng nói thành chữ:** pc-agent nghe trên PC, không lên cloud (`docs/stt-local.md`). STT của bộ não (nút mic dashboard, tin thoại
+  Telegram) chỉ bật khi `STT_BASE_URL` là máy của chủ (`isHomeUrl` trong `cloud-gate.ts`, `voice.test.ts`); Groq bị tắt kèm cảnh báo.
+- **Chưa phủ (làm tiếp):** đọc câu trả lời (Azure/edge-tts) vẫn lên cloud khi câu không bị đoán là riêng tư (đề xuất trong
+  `docs/stt-local.md`); nhận giọng trong trình duyệt của dashboard do trình duyệt quyết. `tts.ts` nằm trong danh sách `fetch` kèm ghi chú.
 
 ## 10e. Trang quản trị (brief 0034)
 

@@ -4,8 +4,8 @@ Brief: `docs/decisions/0009-m5.2-wake-word.md`.
 
 Chương trình Python nhỏ, luôn nghe mic của PC nhưng **chỉ trên máy**: một model wake word chờ chữ gọi VEGAS. Nghe thấy thì:
 
-1. kêu "bíp", ghi câu lệnh tới khi bạn im lặng 0,7 giây (tối đa 10 giây; không nói gì trong 3 giây thì bỏ, không gửi gì);
-2. gửi âm thanh tới `/voice/stt` của bộ não (agent **không giữ key nào**, mọi trần chi phí vẫn áp dụng);
+1. kêu "bíp", ghi câu lệnh tới khi bạn im lặng 0,7 giây (tối đa 10 giây; không nói gì trong 4 giây thì bỏ, không gửi gì);
+2. chuyển thành chữ **ngay trên PC** (Whisper trên GPU, Zipformer trên CPU khi GPU lỗi; `docs/stt-local.md`). Âm thanh không bao giờ lên cloud: không nghe được thì VEGAS nói thật là chưa nghe được;
 3. publish lệnh lên `vega/system/command` với `via: "voice"`, chờ câu trả lời;
 4. đọc câu trả lời bằng Piper (`vega-voice`) ra loa PC; màn hình hiện câu hỏi và câu trả lời trong khung chat;
 5. nghe tiếp 6 giây: câu tiếp theo không cần gọi lại. Trong lúc VEGAS đang đọc, agent không nghe.
@@ -156,7 +156,7 @@ Lần chạy đầu tải model của openWakeWord (vài MB, từ GitHub của d
 | `HOTKEY` | `ctrl+alt+m` | Phím đóng/mở mic. Để trống để tắt |
 | `MQTT_URL` | `mqtt://127.0.0.1:1883` | Broker. Với Pi qua Tailscale: `wss://vega.<tailnet>.ts.net/mqtt` |
 | `MQTT_USER`, `MQTT_PASS` | trống | Với Pi: `agent` và `MQTT_AGENT_PASS` của Pi. User này chỉ gửi được lệnh và trạng thái mic |
-| `VEGA_STT_URL` | `http://127.0.0.1:8091/voice/stt` | `/voice/stt` của bộ não |
+| `VEGA_STT_URL` | `http://127.0.0.1:8091/voice/stt` | `/voice/stt` của bộ não: chỉ `bench_stt.py` dùng để so (agent không gửi giọng đi đâu) |
 | `VEGA_TTS_URL` | `http://127.0.0.1:5002/voice/tts` | `vega-voice`. Để trống: chỉ hiện chữ, không đọc |
 | `VOICE_LOCAL` | trống | Giọng VieNeu-TTS đọc ngay trên PC (`pip install vieneu`), ví dụ `Hải Đăng`. Nói ngay sau ~0.2 s, đọc được câu lẫn Anh–Việt. Khi đang nạp (~7 s lúc khởi động) hoặc lỗi thì `vega-voice` đọc |
 | `VOICE_ROBOT` | `0.6` | Màu robot của `VOICE_LOCAL` (vang kim loại + rè): 0 = giọng gốc, 1 = rất robot |
@@ -183,20 +183,22 @@ openWakeWord có notebook huấn luyện tự động chạy trên Google Colab 
 
 ## Nghe offline, giọng chủ, sự kiện âm thanh (M12, M13)
 
-Brief: `docs/decisions/0023-m12-m13-voice-ear.md`. Ba phần, mỗi phần tự bật khi có model trong `models\` (không có thì agent chạy như
-trên). Mọi model chạy trong RAM, không ghi âm thanh xuống đĩa.
+Brief: `docs/decisions/0023-m12-m13-voice-ear.md`, `docs/stt-local.md`. Mỗi phần tự bật khi có model trong `models\`. Mọi model chạy
+trong RAM, không ghi âm thanh xuống đĩa. `install-windows.ps1` cài thư viện và tải hai model STT.
 
 | Phần | Model (k2-fsa sherpa-onnx, GitHub Releases) | Đặt ở |
 |---|---|---|
-| STT tiếng Việt offline | `asr-models/sherpa-onnx-zipformer-vi-30M-int8-2026-02-09.tar.bz2` (25 MB) | giải nén thành `models\stt-vi\` |
+| STT chính (GPU) | Hugging Face `mobiuslabsgmbh/faster-whisper-large-v3-turbo` (1,6 GB; `pip install faster-whisper nvidia-cublas-cu12 "nvidia-cudnn-cu12==9.*"`) | `models\whisper\` |
+| STT dự phòng (CPU) | `asr-models/sherpa-onnx-zipformer-vi-30M-int8-2026-02-09.tar.bz2` (25 MB) | giải nén thành `models\stt-vi\` |
 | Nhận giọng chủ | `speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` (26 MB) | `models\speaker.onnx` |
 | Sự kiện âm thanh | `audio-tagging-models/sherpa-onnx-ced-tiny-audio-tagging-2024-04-19.tar.bz2` (27 MB, dùng `model.int8.onnx` 6 MB) | giải nén thành `models\ced-tiny\` |
 
 Link đầy đủ: `https://github.com/k2-fsa/sherpa-onnx/releases/download/<tên ở cột giữa>`. Cài thư viện: `pc-agent\.venv\Scripts\pip install sherpa-onnx`.
 
-- **STT:** câu ngắn (≤ 6 giây) nhận dạng ngay trên máy; câu dài hoặc độ tin cậy thấp thì gửi `/voice/stt` của bộ não (Groq) như cũ. Mất
-  mạng thì giữ chữ nhận dạng trên máy. Đo tỉ lệ lỗi từ và độ trễ: thu câu lệnh của bạn thành `DIR\*.wav` (16 kHz mono) kèm
-  `DIR\transcripts.tsv` (`tên.wav<Tab>câu đã nói`), rồi `pc-agent\.venv\Scripts\python pc-agent\bench_stt.py DIR`.
+- **STT:** Whisper large-v3-turbo trên GPU (lỗi 4,8 %, 0,55 s, thêm ~1 GB bộ nhớ GPU), Zipformer trên CPU khi Whisper lỗi (6,2 %,
+  0,04 s). Không bao giờ gửi lên cloud; `agent.log` ghi engine nào đã nghe (không ghi chữ). Xoá `models\whisper` để chỉ dùng CPU. Đo tỉ lệ
+  lỗi từ và độ trễ: thu câu lệnh thành `DIR\*.wav` (16 kHz mono) kèm `DIR\transcripts.tsv` (`tên.wav<Tab>câu đã nói`), rồi
+  `pc-agent\.venv\Scripts\python pc-agent\bench_stt.py DIR` (nó hỏi cả Groq để so: chỉ dùng câu không riêng tư).
 - **Giọng chủ:** `pc-agent\.venv\Scripts\python pc-agent\enrol.py` (đọc 10 câu vào chính mic agent dùng; chỉ giữ trong RAM). Script chấm
   giọng bạn với các giọng VieNeu-TTS có sẵn trên máy (hoặc `--others DIR`), chọn ngưỡng cao hơn mọi giọng khác ít nhất 0,02 (từ chối ít câu của bạn nhất trong số đó) và ghi `models\owner_voice.json`
   (vector giọng, không phải âm thanh). Từ đó mỗi lệnh mang `speaker`; giọng lạ chỉ hỏi được giờ, thời tiết, cảm biến (bộ não chặn phần

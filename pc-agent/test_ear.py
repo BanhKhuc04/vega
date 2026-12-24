@@ -17,38 +17,31 @@ def secs(s):
 
 
 class TranscribeTest(unittest.TestCase):
-    def run_it(self, audio, local, cloud):
-        calls = []
+    def test_first_engine_that_answers_and_never_the_cloud(self):
+        def broken(a):
+            raise RuntimeError("CUDA out of memory")
 
-        def cloud_fn(a):
-            calls.append(len(a))
-            if isinstance(cloud, Exception):
-                raise cloud
-            return cloud
+        lines = []
+        self.assertEqual(ear.transcribe(secs(2), [("whisper", broken), ("zipformer", lambda a: "mấy giờ rồi")], lines.append), "mấy giờ rồi")
+        self.assertIn("whisper speech to text failed", lines[0])
+        self.assertIn("zipformer speech to text (on this PC)", lines[1])
+        self.assertNotIn("mấy giờ", " ".join(lines))  # the words never reach the log (finding 77)
 
-        return ear.transcribe(audio, local, cloud_fn, log=lambda m: None), calls
+    def test_every_engine_failing_or_none_installed_is_said_not_sent(self):
+        def broken(a):
+            raise RuntimeError("no GPU")
 
-    def test_sure_local_words_never_leave_the_machine(self):
-        out, calls = self.run_it(secs(2), lambda a: ("bật đèn", 0.9), "x")
-        self.assertEqual((out, calls), (("bật đèn", "local"), []))
+        with self.assertRaises(SttError) as e:
+            ear.transcribe(secs(2), [("whisper", broken)], lambda m: None)
+        self.assertEqual(e.exception.code, "unheard")
+        with self.assertRaises(SttError) as e:
+            ear.transcribe(secs(2), [], lambda m: None)
+        self.assertEqual(e.exception.code, "no_stt")
 
-    def test_unsure_or_empty_local_words_ask_the_cloud(self):
-        self.assertEqual(self.run_it(secs(2), lambda a: ("bật đèn", 0.3), "bật đèn phòng khách")[0], ("bật đèn phòng khách", "cloud"))
-        self.assertEqual(self.run_it(secs(2), lambda a: ("", 1.0), "tắt đèn")[0], ("tắt đèn", "cloud"))
-
-    def test_long_sentences_and_no_model_go_to_the_cloud(self):
-        local = lambda a: self.fail("a long sentence must not be decoded locally")  # noqa: E731
-        self.assertEqual(self.run_it(secs(ear.LONG_S + 0.5), local, "câu dài")[0], ("câu dài", "cloud"))
-        self.assertEqual(self.run_it(secs(2), None, "ok")[0], ("ok", "cloud"))
-
-    def test_cloud_down_keeps_unsure_local_words_or_reports_the_problem(self):
-        self.assertEqual(self.run_it(secs(2), lambda a: ("bật đèn", 0.3), SttError("offline"))[0], ("bật đèn", "local"))
-        with self.assertRaises(SttError):
-            self.run_it(secs(2), lambda a: ("", 0.0), SttError("offline"))
-
-    def test_confidence_from_token_log_probs(self):
-        self.assertAlmostEqual(ear.confidence(SimpleNamespace(ys_log_probs=[np.log(0.5), np.log(0.5)])), 0.5)
-        self.assertEqual(ear.confidence(SimpleNamespace(text="x")), 1.0)  # not reported: length alone decides
+    def test_whisper_words_made_up_from_noise_are_dropped(self):
+        self.assertTrue(ear.heard(SimpleNamespace(no_speech_prob=0.1, avg_logprob=-0.3)))
+        self.assertTrue(ear.heard(SimpleNamespace(no_speech_prob=0.9, avg_logprob=-0.2)))  # sure of the words: kept
+        self.assertFalse(ear.heard(SimpleNamespace(no_speech_prob=0.9, avg_logprob=-1.5)))
 
 
 class WerTest(unittest.TestCase):

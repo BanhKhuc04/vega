@@ -10,6 +10,7 @@ import glob
 import json
 import math
 import os
+import sys
 import threading
 import time
 from collections import deque
@@ -20,6 +21,7 @@ from agent import FRAME, RATE, SttError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.join(HERE, "models")
+WHISPER_DIR = os.path.join(MODELS, "whisper")  # faster-whisper large-v3-turbo (CTranslate2), run on the GPU
 STT_DIR = os.path.join(MODELS, "stt-vi")  # a sherpa-onnx-zipformer-vi-*-int8 folder: encoder/decoder/joiner .onnx, tokens.txt
 SPEAKER_MODEL = os.path.join(MODELS, "speaker.onnx")  # 3D-Speaker CAM++
 VOICEPRINT = os.path.join(MODELS, "owner_voice.json")  # written by enrol.py: a voiceprint, not audio
@@ -27,41 +29,61 @@ CED_DIR = os.path.join(MODELS, "ced-tiny")  # model.int8.onnx, class_labels_indi
 
 # --- speech to text (M12) ---
 
-LONG_S = 6.0  # a longer sentence goes to the cloud (Groq through the brain), which does better on long free speech
-MIN_CONF = 0.6  # mean token probability under which the cloud is asked instead (brief 0023: set from the PC bench)
+# words to spell right, the brain's STT_PROMPT (brain/src/config.ts): it halves Whisper's word errors (docs/stt-local.md)
+PROMPT = "Vegas ơi, phòng ngủ mấy độ? Bật đèn phòng khách, tắt quạt. Độ ẩm, CO2. Nhắc tôi 3 giờ chiều. Lịch hôm nay, mail mới. Sao fail? Nghiên cứu, tập trung 25 phút."
 
 
-def transcribe(audio, local, cloud, log=print):
-    """Words for `audio` (int16, 16 kHz) and where they came from ('local' or 'cloud'). Local first; the cloud when there is
-    no local model, the sentence is long or the local words are unsure. Cloud unreachable: unsure local words beat nothing."""
-    text = ""
-    if local and len(audio) <= LONG_S * RATE:
+def transcribe(audio, engines, log=print):
+    """Words for `audio` (int16, 16 kHz) from the first engine on this PC that answers. Never the cloud: the owner's voice
+    is the owner's data (CLAUDE.md), so when every engine fails VEGAS says it could not hear (SttError), and when none is
+    installed it says so too."""
+    for name, stt in engines:
         t = time.perf_counter()
-        text, conf = local(audio)
-        log(f"[ear] local speech to text {time.perf_counter() - t:.2f} s, confidence {conf:.2f}: {len(text)} chars")
-        if text and conf >= MIN_CONF:
-            return text, "local"
-    try:
-        return cloud(audio), "cloud"
-    except SttError:
-        if text:
-            log("[ear] cloud speech to text failed: keeping the local words")
-            return text, "local"
-        raise
+        try:
+            text = stt(audio)
+        except Exception as e:  # noqa: BLE001 - a GPU taken by a game, a missing DLL: the next engine tries
+            log(f"[ear] {name} speech to text failed: {type(e).__name__} {e}")
+            continue
+        log(f"[ear] {name} speech to text (on this PC) {time.perf_counter() - t:.2f} s: {len(text)} chars")
+        return text
+    raise SttError("unheard" if engines else "no_stt")
 
 
-def confidence(result):
-    """Mean token probability of a sherpa-onnx result; 1.0 when the build does not report it (then only length decides)."""
-    lp = list(getattr(result, "ys_log_probs", None) or [])
-    return math.exp(sum(lp) / len(lp)) if lp else 1.0
+def heard(segment):
+    """Whisper's own test against words made up from noise: a segment it thinks is not speech and is unsure of."""
+    return not (segment.no_speech_prob > 0.6 and segment.avg_logprob < -1.0)
 
 
 def f32(audio):
     return audio.astype(np.float32) / 32768
 
 
+def whisper_stt(log=print):
+    """faster-whisper from models/whisper on the GPU, or None (not installed, no model, no CUDA): stt(audio) -> text."""
+    if not os.path.isdir(WHISPER_DIR):
+        return None
+    for d in glob.glob(os.path.join(sys.prefix, "Lib", "site-packages", "nvidia", "*", "bin")):  # cuBLAS, cuDNN (pip nvidia-*-cu12)
+        os.add_dll_directory(d)
+        os.environ["PATH"] = d + os.pathsep + os.environ["PATH"]
+    try:
+        from faster_whisper import WhisperModel
+
+        model = WhisperModel(WHISPER_DIR, device="cuda", compute_type="int8_float16")
+
+        def stt(audio):
+            segments, _ = model.transcribe(f32(audio), language="vi", initial_prompt=PROMPT, condition_on_previous_text=False, without_timestamps=True)
+            return " ".join(s.text.strip() for s in segments if heard(s)).strip()
+
+        stt(np.zeros(RATE, dtype=np.int16))  # loads cuBLAS/cuDNN now, not on the owner's first command
+    except Exception as e:  # noqa: BLE001 - ImportError, no CUDA, out of GPU memory: Zipformer on the CPU hears instead
+        log(f"[ear] Whisper not loaded ({type(e).__name__} {e})")
+        return None
+    log("[ear] speech to text: Whisper large-v3-turbo on the GPU")
+    return stt
+
+
 def local_stt(log=print, threads=2):
-    """Zipformer-vi (sherpa-onnx offline transducer) from models/stt-vi, or None: stt(audio) -> (text, confidence)."""
+    """Zipformer-vi (sherpa-onnx offline transducer) from models/stt-vi, or None: stt(audio) -> text."""
     if not os.path.isdir(STT_DIR):
         return None
     import sherpa_onnx
@@ -78,7 +100,7 @@ def local_stt(log=print, threads=2):
         s = rec.create_stream()
         s.accept_waveform(RATE, f32(audio))
         rec.decode_stream(s)
-        return s.result.text.strip().lower(), confidence(s.result)
+        return s.result.text.strip().lower()
 
     return stt
 
