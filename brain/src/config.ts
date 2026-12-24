@@ -37,6 +37,14 @@ export interface Config {
   ratePerMin: number;
   /** The AI may offer to remember a preference the owner stated (M9, always confirmed). MEMORY_SUGGEST=0 turns it off. */
   memorySuggest: boolean;
+  /** Brief 0045 A5: the nightly learning notes facts from conversation on the PC's AI (MEMORY_AUTO=0 turns it off). */
+  memoryAuto: boolean;
+  /** Brief 0045 C: in-the-moment hints (HINTS=0 turns them off), their quiet hours (`HH:MM`), CO₂ line (ppm) and PC break (minutes). */
+  hints: boolean;
+  hintQuietFrom: string;
+  hintQuietTo: string;
+  hintCo2Ppm: number;
+  hintBreakMin: number;
   /** Brief 0043: a fixed drive of the PC used past this % is said once a day (DISK_ALERT_PCT, 90). */
   diskAlertPct: number;
   /** Brief 0043: Focus's eye on the PC always on, not only while a timed Focus runs (PC_FOCUS=1, the admin page); off by default. */
@@ -292,6 +300,7 @@ export const PRESETS: Record<string, string> = {
 export const MOCK: Provider = { name: 'mock', baseUrl: 'mock://', model: 'mock-1', priceIn: 0.5, priceOut: 1.5 };
 
 type Env = Record<string, string | undefined>;
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const num = (v: string | undefined, def: number, min = 0): number => {
   const n = v === undefined || v === '' ? def : Number(v);
@@ -373,6 +382,12 @@ export function loadConfig(env: Env = process.env): Config {
     taskMaxUsd: num(env.TASK_MAX_USD, 0.02),
     ratePerMin: num(env.RATE_LIMIT_PER_MIN, 10, 1),
     memorySuggest: env.MEMORY_SUGGEST !== '0',
+    memoryAuto: env.MEMORY_AUTO !== '0',
+    hints: env.HINTS !== '0',
+    hintQuietFrom: HHMM.test(env.HINT_QUIET_FROM ?? '') ? env.HINT_QUIET_FROM! : '00:30',
+    hintQuietTo: HHMM.test(env.HINT_QUIET_TO ?? '') ? env.HINT_QUIET_TO! : '07:00',
+    hintCo2Ppm: Math.min(5000, num(env.HINT_CO2_PPM, 1000, 600)),
+    hintBreakMin: Math.min(480, num(env.HINT_BREAK_MIN, 90, 30)),
     diskAlertPct: Math.min(99, num(env.DISK_ALERT_PCT, 90, 50)),
     pcFocus: env.PC_FOCUS === '1',
     pcJournal: env.PC_JOURNAL === '1',

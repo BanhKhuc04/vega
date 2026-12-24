@@ -227,6 +227,19 @@ Cần Pi 4 đã có `vega/system/pc_summary` và dòng ACL của `user ui` (0044
 |---|---|---|---|
 | [ ] | Xoay tới trang Máy tính khi PC bật; tắt pc-agent; bật lại | Dải trên ghi tên máy và "Đang bật", ô ổ đĩa đúng số GB trống (cam nếu ổ dùng trên 90 %); tắt pc-agent: "Đã tắt", ba nút mờ, chạm nút chỉ hiện "Máy tính đang tắt"; bật lại: nút sáng. Chạm **Tắt tiếng** / **Bật tiếng**: loa PC tắt / bật lại. Chạm **Khoá máy**: hộp hỏi Huỷ / Đồng ý, Huỷ không khoá, Đồng ý thì khoá màn PC | 0044 |
 
+## 9d. Tự nhớ, tự học, gợi ý đúng lúc (brief 0045)
+
+Cần Pi 4 chạy bản có brief 0045 và AI trên PC (`LLM_LOCAL`, Ollama qua gate).
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | Nói vài câu có sở thích ("mình thích nghe nhạc lofi khi làm việc"); sáng hôm sau bật PC (0045 A2) | Log `[memory] learned N facts` sau 03:00 khi PC bật; trang quản trị › Trí nhớ có mục "thường · tự học", nút Giữ và Quên; không có dòng usage nào của provider cloud cho `memory`/`lessons` | 0045 A2–A3 |
+| [ ] | Tắt PC, hỏi một câu liên quan tới mục tự học; bật PC, hỏi lại (0045 A4) | Trang Trí nhớ: cột "Gửi cho AI" của mục tự học chỉ tăng khi PC bật; mục bấm Giữ thì tăng cả khi PC tắt | 0045 A4 |
+| [ ] | Nói một câu VEGAS hiểu sai, rồi trong 2 phút "không, ý tôi là bật đèn phòng khách"; nói lại câu đầu (0045 B1–B2) | Trang Trí nhớ › Ví dụ sửa có dòng mới; câu đầu bật đèn phòng khách ngay, trang Lệnh ghi `local`, 0 LLM. "Không" trả lời thẻ Confirm không tạo ví dụ | 0045 B1–B2 |
+| [ ] | Bấm "Tải JSONL (cho LoRA)" (0045 B4) | File `vega-examples.jsonl`, mỗi dòng một `{"messages": …}` có `tool_calls` | 0045 B4 |
+| [ ] | Thổi vào cảm biến CO₂ cho quá 1000 ppm lúc ban ngày, chủ ở nhà; nói "không nhắc nữa" khi thẻ còn trên màn (0045 C1–C3) | Thẻ "không khí" hiện một lần, không hiện lại trong 2 giờ; sau "không nhắc nữa" không còn thẻ CO₂; Cài đặt › Gợi ý tắt rồi bật thì có lại | 0045 C1–C3 |
+| [ ] | Sau 23:00 để PC bật (0045 C1, C4) | Thẻ "khuya rồi" có Confirm; không gì chạy tới khi bấm Confirm hay nói "có"; "có" chạy "đi ngủ" (khoá PC, tắt tiếng, tắt điều hoà, cảnh ngủ) | 0045 C4 |
+
 ## 10. Sau khi xong
 
 - Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.
