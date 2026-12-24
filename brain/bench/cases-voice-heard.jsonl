@@ -1,0 +1,20 @@
+{"text":"Hoi Vegas! Mấy giờ rồi?","expect":[{"tool":"clock","args":{"what":"time"}}]}
+{"text":"Mấy giờ rồi nhỉ?","expect":[{"tool":"clock","args":{"what":"time"}}]}
+{"text":"Đu nước cho tôi.","expect":[]}
+{"text":"Hai Vegas, đun nước đi.","expect":[]}
+{"text":"Hoi Vegas, tắt đèn phòng khách.","expect":[{"tool":"set_device","args":{"device":"livingroom/light","on":false}}]}
+{"text":"Tắt đèn đi em.","expect":[{"tool":"set_device","args":{"device":"livingroom/light","on":false}}]}
+{"text":"Tuần này có hạn gì không?","expect":[{"tool":"study","args":{"do":"deadline_list","from":"2026-12-24","to":"2026-12-27","label":"Tuần này"}}]}
+{"text":"Hạn nộp tuần này.","expect":[{"tool":"study","args":{"do":"deadline_list","from":"2026-12-24","to":"2026-12-27","label":"Tuần này"}}]}
+{"text":"Hôm nay tôi học gì?","expect":[{"tool":"study","args":{"do":"class_list","when":4}}]}
+{"text":"Lịch học hôm nay.","expect":[{"tool":"study","args":{"do":"class_list","when":4}}]}
+{"text":"Lập kế hoạch học đi em.","expect":[{"tool":"study","args":{"do":"plan"}}]}
+{"text":"Lên kế hoạch học giúp anh.","expect":[{"tool":"study","args":{"do":"plan"}}]}
+{"text":"Tuần này tôi tiêu bao nhiêu rồi?","expect":[{"tool":"study","args":{"do":"spend_sum","from":"2026-12-21","to":"2026-12-27","label":"Tuần này"}}]}
+{"text":"Chi tiêu tuần này.","expect":[{"tool":"study","args":{"do":"spend_sum","from":"2026-12-21","to":"2026-12-27","label":"Tuần này"}}]}
+{"text":"Mở YouTube.","expect":[{"tool":"open","args":{"url":"https://www.youtube.com/"}}]}
+{"text":"Hai Vegas, mở YouTube đi.","expect":[{"tool":"open","args":{"url":"https://www.youtube.com/"}}]}
+{"text":"Ổ đĩa C còn bao nhiêu?","expect":[{"tool":"pc_query","args":{"what":"disks","drive":"C"}}]}
+{"text":"Ổ đĩa xế còn bao nhiêu?","expect":[{"tool":"pc_query","args":{"what":"disks","drive":"C"}}]}
+{"text":"Thôi được rồi.","expect":[]}
+{"text":"Thôi, dừng lại.","expect":[]}

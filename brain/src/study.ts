@@ -230,7 +230,7 @@ export function parseStudy(input: string, now: number): StudyCall | null {
 
   // brief 0049: the study plan, before the timetable ("lịch học" stays the timetable)
   const ask = f.replace(/[\s?]+$/, '');
-  if (/^(?:lap|len|tao|xep)\s+(?:lai\s+)?ke hoach hoc(?: tap)?(?:\s+(?:lai|di|nhe|cho (?:toi|minh|em)|giup (?:toi|minh)))*$/.test(ask)) return { do: 'plan' };
+  if (/^(?:lap|len|tao|xep)\s+(?:lai\s+)?ke hoach hoc(?: tap)?(?:\s+(?:lai|di|nhe|nha|a|em|(?:cho|giup)(?: (?:toi|minh|em|anh))?))*$/.test(ask)) return { do: 'plan' };
   if (/^(?:xoa|huy|bo)\s+(?:het\s+)?ke hoach hoc(?: tap)?(?:\s+(?:cua (?:toi|minh)|di|nhe))*$/.test(ask)) return { do: 'plan_clear' };
   if (/^(?:xem\s+|doc\s+)?ke hoach hoc(?: tap)?(?:\s+cua (?:toi|minh))?(?:\s+(?:co gi|co nhung gi|the nao|ra sao))?$/.test(ask)) return { do: 'plan_list' };
 
@@ -239,7 +239,7 @@ export function parseStudy(input: string, now: number): StudyCall | null {
   if (m) return { do: 'deadline_done', id: Number(m[1]) };
   m = /^(?:(?:đã|da)\s+nộp|(?:đã|da)\s+nop|nộp xong|nop xong|(?:đã|da)\s+thi xong|thi xong)\s+(.+?)(?:\s+(?:rồi|roi))?$/iu.exec(text) ?? /^(?:xoá|xóa|xoa|bỏ|bo|huỷ|hủy|huy)\s+(?:hạn|han|deadline)\s+(?:(?:nộp|nop)\s+)?(.+)$/iu.exec(text);
   if (m && !question) return { do: 'deadline_done', title: clip(m[1]!, 100) };
-  if (DEADLINE_WORD.test(text) && (question || W('xem|liet ke|danh sach|sap toi|sap den|cac han|nhung han|lich thi').test(f) || /^(?:hạn nộp|han nop|deadline|lịch thi|lich thi)$/iu.test(text))) {
+  if (DEADLINE_WORD.test(text) && (question || W('xem|liet ke|danh sach|sap toi|sap den|cac han|nhung han|lich thi').test(f) || /^(?:hạn nộp|han nop|deadline|lịch thi|lich thi)(?:\s+(?:hôm nay|hom nay|mai|tuần này|tuan nay|tuần sau|tuan sau|tháng này|thang nay))?$/iu.test(text))) {
     if (!WA('tiêu|tieu|chi|xài|xai|học gì|hoc gi').test(text) && !parseAmount(f)) {
       const r = rangeOf(f, now, false) ?? { from: dayOf(now), to: dayOf(atDay(now, 30)), label: 'Sắp tới' };
       return { do: 'deadline_list', ...r };
@@ -273,7 +273,7 @@ export function parseStudy(input: string, now: number): StudyCall | null {
   // spending
   if (/^(?:xoá|xóa|xoa|huỷ|hủy|huy|bỏ|bo)\s+(?:khoản|khoan)\s+(?:chi\s+)?(?:vừa rồi|vua roi|vừa ghi|vua ghi|vừa xong|vua xong|cuối|cuoi|mới ghi|moi ghi)$/iu.test(text)) return { do: 'spend_undo' };
   if (WA('tiêu|tieu|xài|xai|chi tiêu|chi tieu|chi|tiền|tien').test(text) || (WA('hết|het|tốn|ton|mất|mat').test(text) && rangeOf(f, now, true))) {
-    if (question || W('tong|thong ke').test(f)) {
+    if (question || W('tong|thong ke').test(f) || /^chi tieu (?:hom nay|hom qua|tuan nay|tuan truoc|thang nay|thang truoc)$/.test(f)) {
       const r = rangeOf(f, now, true) ?? rangeOf('thang nay', now, true)!;
       const named = CATEGORY_NAMES.find(([, re]) => re.test(f))?.[0];
       const guess = categoryOf(f);
