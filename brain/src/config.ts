@@ -278,7 +278,7 @@ function stt(env: Env, warnings: string[]): SttConfig | null {
   const baseUrl = (env.STT_BASE_URL?.trim() || PRESETS[provider] || '').replace(/\/+$/, '');
   const model = env.STT_MODEL?.trim() || (provider === 'groq' ? 'whisper-large-v3-turbo' : '');
   const usdPerHour = Number(env.STT_USD_PER_HOUR);
-  const off = (why: string) => (warnings.push(`STT_API_KEY set but ${why}: voice input uses the browser`), null);
+  const off = (why: string) => (warnings.push(`STT_API_KEY set but ${why}: voice input is off`), null);
   if (!baseUrl) return off(`STT_PROVIDER=${provider} is unknown and STT_BASE_URL is empty`);
   // every sentence spoken to VEGAS is the owner's data: never to a cloud AI, even Groq (docs/security.md §10f). http is
   // fine there: Tailscale encrypts the way to the PC, as for the Ollama gate

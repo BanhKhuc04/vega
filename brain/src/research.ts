@@ -6,6 +6,7 @@
  */
 import type { SourceRef } from '@vega/contract';
 import { researchData } from '@vega/contract';
+import { timedOut } from './cloud-gate';
 import type { GatedChat } from './cloud-gate';
 import { L, VI_ADDRESS } from './assistant';
 import type { Lang } from './assistant';
@@ -28,6 +29,8 @@ export interface ResearchDeps {
   scene(s: SceneOut): void;
   publishUsage(): void;
   log(msg: string): void;
+  /** The time an AI call may take: the one given, or less in a voice turn. */
+  left(ms: number): number;
 }
 
 export interface ResearchResult {
@@ -161,7 +164,7 @@ export async function research(question: string, commandId: string, lang: Lang, 
   let spent = 0;
   let llmCalls = 0;
   const call = async (task: string, p: Provider, system: string, user: string): Promise<ChatResponse> => {
-    const res = await deps.chat(p, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }, { timeoutMs: Math.max(config.llmTimeoutMs, 45_000) }, 'public'); // a web question and web pages: public (cloud-gate.ts)
+    const res = await deps.chat(p, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }, { timeoutMs: deps.left(Math.max(config.llmTimeoutMs, 45_000)) }, 'public'); // a web question and web pages: public (cloud-gate.ts)
     llmCalls++;
     const usd = costUsd(p, res.usage);
     spent += usd;
@@ -172,7 +175,7 @@ export async function research(question: string, commandId: string, lang: Lang, 
   const llmFailed = (e: unknown): ResearchResult => {
     const offline = e instanceof LlmUnavailable && e.kind === 'offline';
     deps.log(`[research] LLM ${offline ? 'offline' : 'error'}: ${(e as Error).message}`);
-    return fail(offline ? 'offline' : 'error', offline ? L(lang, 'Mất mạng: không gọi được AI.', 'Offline: AI is unreachable.') : L(lang, 'AI lỗi, thử lại sau nhé.', 'AI error, please try again later.'), llmCalls);
+    return fail(offline ? 'offline' : 'error', timedOut(e) ? L(lang, 'AI trả lời chậm quá nên em chưa nghiên cứu xong, sếp thử lại sau nhé.', 'The AI was too slow to finish the research. Please try again later.') : offline ? L(lang, 'Mất mạng: không gọi được AI.', 'Offline: AI is unreachable.') : L(lang, 'AI lỗi, thử lại sau nhé.', 'AI error, please try again later.'), llmCalls);
   };
 
   // 1. plan: up to 3 short searches

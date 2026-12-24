@@ -8,7 +8,7 @@ colour comes fourth, so they read from the corner of the eye and without colour.
 
     off        thin grey ring, no core, still, 25 %           "Giọng nói tắt" (the mic is not open yet)
     muted      thin ring struck through in red, still, 35 %   "Mic tắt"
-    idle       small core, breathing over 6 s, 45 %, blue     no caption; fades to 40 % after 2 minutes
+    idle       small core, breathing over 6 s, 70 %, blue     no caption; fades to 80 % after 2 minutes
     ready      full core and a thick arc draining with the follow-up time left, 75 %, blue   "Sẵn sàng · 0:06"
     listening  smooth round core, ripples out from the rim as loud as the mic really is, 100 %, teal   "Đang nghe"
     thinking   still core, a comet running round it every 1.25 s, 70 %, violet   "Đang nghĩ"
@@ -51,7 +51,7 @@ PAL = {"blue": (hexf("#4FB8FF"), hexf("#0A2A66")), "teal": (hexf("#4FF0D2"), hex
 LOOKS = {
     "off": dict(shape="thin", motion="still", light=0.25, col=GREY, caption="Giọng nói tắt"),
     "muted": dict(shape="struck", motion="still", light=0.35, col=GREY, caption="Mic tắt"),
-    "idle": dict(shape="small", motion="breathe", light=0.45, col=BLUE, caption="", pal="blue", core=0.85, amp=0.09, freq=1.5, flow=0.3, loop=(6.0, 12), fps=12),
+    "idle": dict(shape="small", motion="breathe", light=0.7, col=BLUE, caption="", pal="blue", core=0.85, amp=0.09, freq=1.5, flow=0.3, loop=(6.0, 12), fps=12),
     "ready": dict(shape="arc", motion="drain", light=0.75, col=BLUE, caption="Sẵn sàng · {left}", pal="blue", core=1.0, amp=0.09, freq=1.5, flow=0.5, loop=(2.5, 32), fps=32),
     "listening": dict(shape="rim ripples", motion="mic", light=1.0, col=TEAL, caption="Đang nghe", pal="teal", core=1.0, amp=0.04, freq=1.4, flow=0.5, loop=(2.5, 32), fps=32),
     "thinking": dict(shape="comet", motion="spin", light=0.7, col=VIOLET, caption="Đang nghĩ", pal="violet", core=1.0, amp=0.09, freq=1.6, flow=0.0, loop=(2.5, 32), fps=32),
@@ -63,7 +63,7 @@ ACTIVE = ("ready", "listening", "thinking", "speaking")  # a tap stops these
 PASSIVE = ("off", "muted", "idle", "error")  # hidden behind a full-screen app
 MIC = {None: "off", "off": "muted", "missing": "error"}  # the mic's state shown while VEGAS is not talking
 PROBLEM = {"missing": "Không thấy micro\nsếp cắm lại giúp em"}
-DIM_AFTER, DIM = 120.0, 0.4  # idle this long: fades to 40 %
+DIM_AFTER, DIM = 120.0, 0.8  # idle this long: fades to 80 %; at the review's 45 % x 40 % the owner saw a dead grey ring
 RING = 1.36  # the ready arc's radius, times the plasma ring's: outside its wobble, above the caption
 COMET_TURNS = 2  # in the thinking loop's 2.5 s: 1.25 s a turn
 # the sphere in polar form: angles round the ring, and from the eye (0, the centre) to the edge (pi/2)

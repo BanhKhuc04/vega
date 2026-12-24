@@ -172,10 +172,10 @@ describe('TelegramBot (fake Bot API)', () => {
     off.tg.sticker();
     await off.b.poll();
     expect(off.commands).toEqual([]);
-    expect(off.tg.sent().map((m) => m.text)).toEqual(['Chưa bật nghe giọng nói (STT_API_KEY), hãy gõ chữ.', 'Em chỉ đọc chữ và tin nhắn thoại.']);
+    expect(off.tg.sent().map((m) => m.text)).toEqual(['Em chưa được cài nghe giọng nói trên máy tính (STT_API_KEY), sếp gõ chữ giúp em nhé.', 'Em chỉ đọc chữ và tin nhắn thoại.']);
   });
 
-  it('voice: too long, over the daily cap, or nothing heard: nothing runs', async () => {
+  it('voice: too long, over the daily cap, nothing heard, or the PC off: nothing runs', async () => {
     const x = bot({ stt: async () => Promise.reject(new SttFailed('minutes', '30 min of speech today reached')) });
     x.tg.voice('long', new Uint8Array([1]), 120);
     x.tg.voice('capped', new Uint8Array([1]));
@@ -183,8 +183,12 @@ describe('TelegramBot (fake Bot API)', () => {
     const y = bot({ stt: async () => '' });
     y.tg.voice('silence', new Uint8Array([1]));
     await y.b.poll();
-    expect([...x.commands, ...y.commands]).toEqual([]);
-    expect(x.tg.sent().map((m) => m.text)).toEqual(['Tin thoại dài quá: tối đa 60 giây.', 'Hết hạn mức nghe giọng nói hôm nay, hãy gõ chữ.']);
+    const pcOff = bot({ stt: async () => Promise.reject(new SttFailed('offline', 'pc: fetch failed')) });
+    pcOff.tg.voice('pc off', new Uint8Array([1]));
+    await pcOff.b.poll();
+    expect([...x.commands, ...y.commands, ...pcOff.commands]).toEqual([]);
+    expect(x.tg.sent().map((m) => m.text)).toEqual(['Tin thoại dài quá: tối đa 60 giây.', 'Hết hạn mức nghe giọng nói hôm nay, sếp gõ chữ giúp em nhé.']);
+    expect(pcOff.tg.sent().map((m) => m.text)).toEqual(['Máy tính đang tắt hoặc mất mạng nên em chưa nghe được tin thoại. Em không gửi giọng sếp lên cloud, sếp gõ chữ giúp em nhé.']);
     expect(y.tg.sent().map((m) => m.text)).toEqual(['Em không nghe rõ, nói lại nhé.']);
   });
 

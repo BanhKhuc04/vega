@@ -90,23 +90,24 @@ describe('brain service over a real (in-process) broker with the simulator', () 
     expect(brain.store.deviceEvents('livingroom/light', 5)[0]).toMatchObject({ event: 'on' });
   });
 
+  // stability review P2 #16: it timed out once on CI. One brain only (the shared one would answer and confirm too), each step
+  // waits for the MQTT message it needs, and the test has its own longer budget: a sim restart and a brain start come first
   it('door lock (brief 0025): "mở cửa" + "yes" unlocks through the confirm; a finger unlock is announced by name', async () => {
+    const url = `mqtt://127.0.0.1:${broker.port}`;
+    await brain.stop();
     await sim.stop();
-    sim = await runSim({ url: `mqtt://127.0.0.1:${broker.port}`, intervalMs: 60_000, piIntervalMs: 60_000, esp: true });
-    const b2 = startBrain(loadConfig({ MQTT_URL: `mqtt://127.0.0.1:${broker.port}`, LLM_ROUTER: 'mock', BRAIN_DB: ':memory:', FINGER_NAMES: '3:Mẹ' }));
-    try {
-      await wait(() => b2.registry.get('entry/door')?.locked === true); // a sim restart and a second brain start first (finding 93)
-      cmd('UI-D1', 'mở cửa');
-      await wait(() => JSON.parse(result() ?? '{}').id === 'UI-D1');
-      expect(last.get(deviceTopic('entry', 'door', 'set'))).toBeUndefined(); // nothing before the owner confirms
-      cmd('UI-D2', 'yes');
-      await wait(() => b2.registry.get('entry/door')?.locked === false);
-      sim.finger(3);
-      await wait(() => announces.some((a) => a.includes('Mẹ mở cửa')));
-    } finally {
-      await b2.stop();
-    }
-  });
+    sim = await runSim({ url, intervalMs: 60_000, piIntervalMs: 60_000, esp: true });
+    brain = startBrain(loadConfig({ MQTT_URL: url, LLM_ROUTER: 'mock', BRAIN_DB: ':memory:', FINGER_NAMES: '3:Mẹ' })); // afterEach stops it
+    const door = () => JSON.parse(last.get(deviceTopic('entry', 'door', 'state')) ?? '{}') as { locked?: boolean };
+    await wait(() => door().locked === true && brain.registry.get('entry/door')?.locked === true, 25_000);
+    cmd('UI-D1', 'mở cửa');
+    await wait(() => JSON.parse(result() ?? '{}').id === 'UI-D1', 25_000);
+    expect(last.get(deviceTopic('entry', 'door', 'set'))).toBeUndefined(); // nothing before the owner confirms
+    cmd('UI-D2', 'yes');
+    await wait(() => last.has(deviceTopic('entry', 'door', 'set')) && door().locked === false, 25_000);
+    sim.finger(3);
+    await wait(() => announces.some((a) => a.includes('Mẹ mở cửa')), 25_000);
+  }, 60_000);
 
   it('watches GitHub: the CI/CD row follows the real runs, a broken build raises the Alert scene', async () => {
     const gh = await fakeGithub();

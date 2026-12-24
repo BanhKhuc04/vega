@@ -58,7 +58,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
   it('budget spent and the PC off: a private question is refused before any budget talk, local commands still run', async () => {
     const p = await thePc(true);
     const r = recorder();
-    const t = makeAgent({ env: p.env, config: { budgetUsdDay: 0 }, chat: r.fn });
+    const t = makeAgent({ noPcState: true, env: p.env, config: { budgetUsdDay: 0 }, chat: r.fn });
     expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF, llmCalls: 0 });
     expect(r.who).toEqual([]);
     expect(t.results[0]).not.toHaveProperty('localAi');
@@ -86,7 +86,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
   it('no internet and the PC off: a private question is never tried on the cloud; a public one says "offline"', async () => {
     const p = await thePc(true);
     const r = recorder({ cloudDown: true });
-    const t = makeAgent({ env: p.env, chat: r.fn });
+    const t = makeAgent({ noPcState: true, env: p.env, chat: r.fn });
     expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF });
     expect(r.who).toEqual([]);
     expect(await t.agent.handle(owner(PUBLIC, 'UI-2'))).toMatchObject({ path: 'offline', answer: expect.stringMatching(/^Mất kết nối AI/) });
@@ -107,7 +107,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
   it('the owner\'s rule, the PC off: a private question never goes to the cloud (said honestly), a public one does', async () => {
     const p = await thePc(true);
     const r = recorder();
-    const t = makeAgent({ env: p.env, chat: r.fn, temp: 27.2 });
+    const t = makeAgent({ noPcState: true, env: p.env, chat: r.fn, temp: 27.2 });
     expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF, llmCalls: 0 });
     expect(r.who).toEqual([]);
     expect(t.results[0]).not.toHaveProperty('localAi');
@@ -123,12 +123,12 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(r.who).toEqual([]);
   });
 
-  it('the PC model fails mid-answer: never retried on the cloud, and the PC counts as off', async () => {
+  it('the PC model fails mid-answer: never retried on the cloud, said as it is, and not asked again for a minute', async () => {
     const p = await thePc();
     p.state.failChat = true;
     const r = recorder();
     const t = makeAgent({ env: p.env, chat: r.fn, temp: 27.2 });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF });
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF.replace('Máy tính đang tắt', 'AI trên máy tính đang lỗi') });
     expect(r.who).toEqual(['ollama']);
     expect(t.results[0]).not.toHaveProperty('localAi');
     r.who.length = 0;
@@ -184,7 +184,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     };
     const t = makeAgent({ env: p.env, chat: fn, temp: 27.2 });
     expect(t.config.localAiTimeoutMs).toBe(30_000);
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF });
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'error', answer: expect.stringMatching(/^AI trên máy tính trả lời chậm quá/) });
     expect(waited).toEqual([['ollama', 30_000]]);
     expect(t.results[0]).not.toHaveProperty('localAi');
   });
@@ -236,7 +236,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const p = await thePc();
     const m = midTurn({ name: 'get_sensor', args: { metric: 'temp', room: 'bedroom' } });
     const t = makeAgent({ env: p.env, chat: m.fn, temp: 27.2 });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: `${OFF} Đã làm: Bedroom 27.2°C.` });
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'error', answer: 'AI trên máy tính trả lời chậm quá nên em chưa có câu trả lời, sếp hỏi lại sau nhé. Đã làm: Bedroom 27.2°C.' });
     expect(m.cloud).toEqual([]);
   });
 

@@ -71,9 +71,11 @@ describe('Store', () => {
     for (let i = 0; i < 50; i++) s.addPcMinute(`Zqxapp${i}`, t + i * 60_000);
     (s as unknown as { db: DatabaseSync }).db.exec('PRAGMA wal_checkpoint(PASSIVE)'); // some of it in brain.db, as after a day of use
     for (let i = 50; i < 60; i++) s.addPcMinute(`Zqxapp${i}`, t + i * 60_000);
+    s.flush(); // the disk follows the memory
     const raw = () => [path, `${path}-wal`].filter(existsSync).map((f) => readFileSync(f).toString('latin1')).join('');
     expect(raw()).toContain('Zqxapp');
     expect(s.clearPcJournal()).toBe(60);
+    s.flush();
     expect(raw()).not.toContain('Zqxapp');
     s.close();
     expect(raw()).not.toContain('Zqxapp');
@@ -94,6 +96,28 @@ describe('Store', () => {
     expect(again.corruptMovedTo).toBeNull(); // most of it still reads, and the backups are older: kept in place
     expect(again.damaged).toMatch(/malformed|corrupt|page|tree/i);
     again.close();
+  });
+
+  it('the file repeats the memory: same ids after a rolled back transaction and a restart, nothing left out', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vega-brain-'));
+    const path = join(dir, 'brain.db');
+    const s = new Store(path);
+    s.saveConfigFile('scenes', 'a', 1);
+    expect(() => s.addReadings([{ device: 'a/b', metric: 'temp', ts: 1, avg: 1, min: 1, max: 1 }, { device: 'a/b', metric: 'temp', ts: 2, avg: null as never, min: 1, max: 1 }])).toThrow();
+    const gone = s.addReminder(10, 'x', 1);
+    s.cancelReminder(gone.id);
+    s.close();
+    s.close(); // once more at exit: nothing to do
+    const again = new Store(path);
+    expect(again.configFile('scenes')).toMatchObject({ id: 1, text: 'a' });
+    expect(again.readings('temp', 0, 10)).toEqual([]);
+    expect(again.addReminder(20, 'y', 2).id).toBe(gone.id + 1); // AUTOINCREMENT remembers the deleted one
+    again.close();
+    const file = new DatabaseSync(path);
+    expect(file.prepare('SELECT id, text FROM reminders').all()).toEqual([{ id: gone.id + 1, text: 'y' }]);
+    expect(file.prepare('PRAGMA quick_check').get()).toEqual({ quick_check: 'ok' });
+    file.close();
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it('a corrupt brain.db at start (finding 53): moved aside with its WAL, the brain starts on an empty one', () => {
