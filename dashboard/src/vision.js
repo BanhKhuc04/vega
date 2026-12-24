@@ -1,6 +1,7 @@
 // Full-screen simulated overhead camera: painted desk scene, detections with leader-line callouts,
 // and an "inspect" pass that zooms into the Raspberry Pi 3 and labels its parts.
-const W = 1920, H = 1080, RES = 2;
+const VD = (new URLSearchParams(location.search).get('dbg') || '').split(','); // CI PROBE ONLY
+const W = 1920, H = 1080, RES = VD.includes('res1') ? 1 : 2;
 const LIVE_URL = '/vision/live'; // vega-vision, through nginx (M7.1)
 const PI = { x: 705, y: 372, k: 6 }; // Pi origin (px) and px per mm
 const mm = (x, y) => [PI.x + x * PI.k, PI.y + y * PI.k];
@@ -29,7 +30,7 @@ export const PARTS = [
 
 /* ---------------- scene painting (top-down, at 2× for zoom) ---------------- */
 function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
-function shadow(g, fn, blur = 18, ox = 10, oy = 14) { g.save(); g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowBlur = blur; g.shadowOffsetX = ox; g.shadowOffsetY = oy; fn(); g.restore(); }
+function shadow(g, fn, blur = 18, ox = 10, oy = 14) { if (VD.includes('noshadow')) { fn(); return; } g.save(); g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowBlur = blur; g.shadowOffsetX = ox; g.shadowOffsetY = oy; fn(); g.restore(); }
 function wire(g, pts, col, w = 6) {
   g.save(); g.lineCap = 'round'; g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = w + 2; g.beginPath(); g.moveTo(pts[0] + 6, pts[1] + 8);
   g.bezierCurveTo(pts[2] + 6, pts[3] + 8, pts[4] + 6, pts[5] + 8, pts[6] + 6, pts[7] + 8); g.stroke();
@@ -303,10 +304,10 @@ export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPh
     if (t < 0.8) for (let i = 0; i < 5; i++) g.drawImage(noise, Math.random() * -200, Math.random() * -200, cw + 400, ch + 400);
     // grade: cool tint, grain, scanlines, vignette
     g.fillStyle = 'rgba(40,110,200,0.06)'; g.fillRect(0, 0, cw, ch);
-    g.globalAlpha = 0.8; g.drawImage(noise, (Math.random() * 128) | 0, (Math.random() * 128) | 0, 128, 128, 0, 0, cw, ch); g.globalAlpha = 1;
-    g.fillStyle = 'rgba(0,0,0,0.10)'; for (let y = 0; y < ch; y += 3) g.fillRect(0, y, cw, 1);
+    if (!VD.includes('nograde')) { g.globalAlpha = 0.8; g.drawImage(noise, (Math.random() * 128) | 0, (Math.random() * 128) | 0, 128, 128, 0, 0, cw, ch); g.globalAlpha = 1; }
+    if (!VD.includes('noscan') && !VD.includes('nograde')) { g.fillStyle = 'rgba(0,0,0,0.10)'; for (let y = 0; y < ch; y += 3) g.fillRect(0, y, cw, 1); }
     const vg = g.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.3, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); g.fillStyle = vg; g.fillRect(0, 0, cw, ch);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); g.fillStyle = vg; if (!VD.includes('nograde')) g.fillRect(0, 0, cw, ch);
     // dim everything but the Pi while inspecting
     if (ez > 0.01) {
       const [px0, py0] = S(PI.x - 20, PI.y - 20), [px1, py1] = S(PI.x + piW + 40, PI.y + 56 * PI.k + 30);
