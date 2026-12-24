@@ -14,8 +14,8 @@ Script `infra/pi/setup.sh` và `infra/pi/docker-compose.yml` được viết và
   `setup.sh` bật), nên router cho Pi IP khác cũng không sao. Giữ hostname của Pi là `vega`, hoặc đổi `MQTT_HOST` trên mạch thành
   `<hostname>.local`. Mạch nạp trước brief 0042 còn ghi IP cũ: nạp lại một lần (`firmware/README.md`). DHCP reservation vẫn
   nên đặt nếu router cho phép. Pi 3 vẫn cần IP cố định khi làm DNS (P3.2).
-- **Tailscale** trên Pi và PC (khuyến nghị): từ M1, dashboard (8080) và WebSocket MQTT (9001) chỉ nghe ở `localhost` và địa chỉ
-  Tailscale của Pi, không nghe ở LAN (`docs/security.md`). Cài Tailscale trước khi chạy `setup.sh` để script tự điền `TAILSCALE_IP`.
+- **Tailscale** trên Pi và PC (khuyến nghị): từ M1, dashboard (8080) và MQTT (1883) chỉ nghe ở `localhost` và địa chỉ
+  Tailscale của Pi, không nghe ở LAN; WebSocket MQTT (9001) chỉ `localhost`, trình duyệt đi qua `/mqtt` (`docs/security.md`). Cài Tailscale trước khi chạy `setup.sh` để script tự điền `TAILSCALE_IP`.
 
 ## Cài
 
@@ -79,7 +79,7 @@ curl -s http://localhost:8080/config.js                                        #
 Từ PC (cùng LAN), bắn một cảnh vào broker của Pi: màn Pi và mọi tab dashboard trên PC cùng đổi.
 
 ```bash
-MQTT_URL=mqtt://<ip-pi>:1883 MQTT_USER=brain MQTT_PASS=<mật khẩu brain> npm run scene -- briefing
+MQTT_URL=mqtt://<ip-tailscale-pi>:1883 MQTT_USER=brain MQTT_PASS=<mật khẩu brain> npm run scene -- briefing
 ```
 
 Mở dashboard trên PC bằng `http://<ip-tailscale-của-pi>:8080/` (mức `full`) để xem cùng một cảnh với Pi. Gõ

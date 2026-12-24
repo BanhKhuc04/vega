@@ -100,6 +100,15 @@ jobs:
           for i in $(seq 1 20); do curl -fs http://localhost:8080/ >/dev/null && break || sleep 1; done
           curl -fs http://localhost:8080/ | grep -q "VEGAS Core"
           curl -fs http://localhost:8080/config.js | grep -q 'source: "mock"'
+      - name: No website may frame the dashboard or the admin page (security review M1)
+        run: |
+          asset="$(curl -fs http://localhost:8080/ | grep -o '/assets/[^"]*\.js' | head -1)"
+          for path in / /admin /config.js "$asset" /api/health /nothing-here; do
+            h="$(curl -s -o /dev/null -D - "http://localhost:8080$path" | tr -d '\r')"
+            grep -qix "content-security-policy: frame-ancestors 'none'" <<<"$h" || { echo "no frame-ancestors on $path"; exit 1; }
+            grep -qix 'x-frame-options: DENY' <<<"$h" || { echo "no X-Frame-Options on $path"; exit 1; }
+            grep -qix 'x-content-type-options: nosniff' <<<"$h" || { echo "no nosniff on $path"; exit 1; }
+          done
       - name: Admin page (brief 0034), the old Console address redirects, another site cannot load /config.js
         run: |
           curl -fs http://localhost:8080/admin | grep -q "VEGAS · Quản trị"
@@ -158,8 +167,14 @@ jobs:
           test "$(grep -c 'Content-Type: image/jpeg' live.bin)" -gt 5
           grep -q '"status": "live"' objects.txt
           curl -fs -o snap.jpg http://localhost:8092/snapshot && file snap.jpg | grep -q JPEG
-      - name: Pi compose file is valid
-        run: MQTT_BRAIN_PASS=x MQTT_UI_PASS=x docker compose -f infra/pi/docker-compose.yml config -q
+      - name: Pi compose file is valid; MQTT is never on every address (security review L1, L2)
+        run: |
+          MQTT_BRAIN_PASS=x MQTT_UI_PASS=x docker compose -f infra/pi/docker-compose.yml config -q
+          ports="$(MQTT_BRAIN_PASS=x MQTT_UI_PASS=x TAILSCALE_IP=100.64.0.10 docker compose -f infra/pi/docker-compose.yml config --format json | jq -c '.services.mosquitto.ports[] | {host_ip, target}')"
+          echo "$ports"
+          # 1883 on loopback and Tailscale, plus the LAN switch's loopback default; 9001 on loopback only (the page uses /mqtt)
+          test "$(jq -r 'select(.target == 1883) | .host_ip' <<<"$ports" | sort | tr '\n' ' ')" = "100.64.0.10 127.0.0.1 127.0.0.3 "
+          test "$(jq -r 'select(.target == 9001) | .host_ip' <<<"$ports" | tr '\n' ' ')" = "127.0.0.1 "
       - name: Build vega-brain image (amd64 + arm64 for the Pi)
         run: docker buildx build --platform linux/amd64,linux/arm64 -f brain/Dockerfile -t vega-brain:ci .
       - name: Brain image starts and reaches a broker
