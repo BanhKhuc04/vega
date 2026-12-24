@@ -41,8 +41,13 @@ hình đang ở trước mà VEGAS không trò chuyện. Rê chuột lên thẻ 
   trả lời hiện cạnh quả cầu vài giây rồi mờ đi, và VEGAS đọc nó như khi hỏi bằng giọng. Không có lịch sử chat.
 - **Nói "Hey VEGAS" khi VEGAS đang đọc**: nó im và nghe bạn (`BARGE_IN`). Chỉ câu gọi, không phải giọng bất kỳ: loa của PC lọt vào mic,
   và không có bộ khử tiếng vọng thì VEGAS sẽ tưởng giọng của chính nó là bạn.
-- **Chuột phải** (trên quả cầu hoặc icon ở khay): Mở VEGAS (màn đầy đủ), Cài đặt (trang quản trị), Dừng, Micro (như `Ctrl+Alt+M`),
+- **Chuột phải** (trên quả cầu hoặc icon ở khay): Mở VEGAS (cửa sổ app), Cài đặt (trang quản trị), Dừng, Micro (như `Ctrl+Alt+M`),
   Thoát.
+
+**Cửa sổ VEGAS (brief 0048):** `Ctrl+Alt+V` mở cửa sổ gọn sát khay, bấm lần nữa thì đầy đủ, lần nữa thì ẩn; `Esc` đi ngược lại (đầy đủ → gọn
+→ ẩn). Nút X chỉ ẩn nó; muốn tắt hẳn thì chọn Thoát ở menu. Nó nhớ chỗ và cỡ của từng kiểu. `Ctrl+Alt+N` để nói ngay không cần gọi "Hey VEGAS"; đang nghe
+hay đang đọc thì phím đó là Dừng. Pi mất liên lạc thì cửa sổ hiện đồng hồ và tự thử lại mỗi 10 giây. Cửa sổ là một tiến trình riêng (`appwindow.py`), hỏng thì
+mic và giọng vẫn chạy; lỗi của nó ghi ở `.webview\app.log`. Nền sáng hay tối theo Windows.
 
 Mọi thứ đều là của Pi: câu gõ đi đường của giọng nói (MQTT lên bộ não), cửa sổ là trang Pi phục vụ, nên cài đặt đổi ở đây là đổi trên
 Pi. Địa chỉ lấy từ `MQTT_URL` (`wss://<pi>/mqtt` → `https://<pi>/`); với `mqtt://` (chạy cục bộ) thì không có quả cầu. Cửa sổ dùng
@@ -164,6 +169,8 @@ Lần chạy đầu tải model của openWakeWord (vài MB, từ GitHub của d
 | `BARGE_IN` | `1` | Nói "Hey VEGAS" lúc VEGAS đang đọc thì nó im và nghe. `0` để tắt. Log ghi điểm cao nhất của câu gọi trong lúc đọc |
 | `BARGE_THRESHOLD` | `0` | Ngưỡng riêng cho lúc VEGAS đang đọc, nếu cao hơn `WAKE_THRESHOLD` (`0`: dùng `WAKE_THRESHOLD`) |
 | `HOTKEY` | `ctrl+alt+m` | Phím đóng/mở mic. Để trống để tắt |
+| `APP_HOTKEY` | `ctrl+alt+v` | Phím mở cửa sổ VEGAS: gọn, đầy đủ, ẩn. Để trống để tắt |
+| `TALK_HOTKEY` | `ctrl+alt+n` | Phím nói ngay, hoặc dừng. Để trống để tắt. App khác đã giữ phím thì `agent.log` ghi `no hotkey` |
 | `MQTT_URL` | `mqtt://127.0.0.1:1883` | Broker. Với Pi qua Tailscale: `wss://vega.<tailnet>.ts.net/mqtt` |
 | `MQTT_USER`, `MQTT_PASS` | trống | Với Pi: `agent` và `MQTT_AGENT_PASS` của Pi. User này chỉ gửi được lệnh và trạng thái mic |
 | `VEGA_STT_URL` | `http://127.0.0.1:8091/voice/stt` | `/voice/stt` của bộ não: chỉ `bench_stt.py` dùng để so (agent không gửi giọng đi đâu) |
