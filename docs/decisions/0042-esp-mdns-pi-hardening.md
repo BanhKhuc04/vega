@@ -10,7 +10,7 @@
 
 ## 1. Vấn đề
 
-1. **Ba mạch ESP32 ghi cứng IP của Pi.** Chủ vừa chuyển sang phòng trọ. Pi 4 giờ là `192.168.0.243` (DHCP, gateway `192.168.0.1`),
+1. **Ba mạch ESP32 ghi cứng IP của Pi.** Chủ vừa chuyển sang phòng trọ. Pi 4 giờ là `192.0.2.10` (DHCP, gateway `192.0.2.1`),
    router dùng chung nên thường không đặt được DHCP reservation. `firmware/include/secrets.h` của cả ba mạch (plant, door, ac)
    vẫn trỏ `MQTT_HOST` và Wi-Fi về nhà cũ, nên không mạch nào nối được. Lần sau router cấp IP khác cho Pi thì lại hỏng y như vậy.
 2. **Pi không có đồng hồ chạy khi tắt (RTC).** Sau mỗi lần khởi động, container chạy với giờ lưu lúc tắt máy khoảng 2 phút,

@@ -35,7 +35,7 @@ class GateTest(unittest.IsolatedAsyncioTestCase):
         writer.close()
 
     async def test_other_peer_is_closed_at_once(self):
-        port = await self.gate({"100.87.86.18"})
+        port = await self.gate({"100.64.0.10"})
         reader, writer = await asyncio.open_connection("127.0.0.1", port)
         writer.write(b"GET /v1/models")
         try:
@@ -46,10 +46,10 @@ class GateTest(unittest.IsolatedAsyncioTestCase):
         writer.close()
 
     def test_allowed(self):
-        self.assertTrue(allowed(("100.87.86.18", 5000), {"100.87.86.18"}))
-        self.assertFalse(allowed(("100.87.86.19", 5000), {"100.87.86.18"}))
-        self.assertFalse(allowed(("192.168.0.243", 5000), {"100.87.86.18"}))
-        self.assertFalse(allowed(None, {"100.87.86.18"}))
+        self.assertTrue(allowed(("100.64.0.10", 5000), {"100.64.0.10"}))
+        self.assertFalse(allowed(("100.64.0.11", 5000), {"100.64.0.10"}))
+        self.assertFalse(allowed(("192.0.2.10", 5000), {"100.64.0.10"}))
+        self.assertFalse(allowed(None, {"100.64.0.10"}))
 
 
 if __name__ == "__main__":

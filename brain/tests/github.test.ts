@@ -19,7 +19,7 @@ describe('config', () => {
 });
 
 describe('ciEvent / ciScene', () => {
-  const run = (o: Partial<Run>): Run => ({ repo: 'me/vega', workflow: 'ci', conclusion: 'failure', runId: 4, url: 'https://github.com/me/vega/actions/runs/4', sha: 'abcdef4', message: 'feat: break it', actor: 'khuc', at: 2, ...o });
+  const run = (o: Partial<Run>): Run => ({ repo: 'me/vega', workflow: 'ci', conclusion: 'failure', runId: 4, url: 'https://github.com/me/vega/actions/runs/4', sha: 'abcdef4', message: 'feat: break it', actor: 'dev', at: 2, ...o });
   it('one slot for every watched repo', () => {
     expect(ciEvent({ failing: [], passing: [], checkedAt: 0 }, ['me/vega'])).toEqual({ repo: 'me/vega', failed: 0 });
     expect(ciEvent({ failing: [], passing: [], checkedAt: 0 }, ['me/vega', 'me/fw'])).toEqual({ repo: '2 repos', failed: 0 });
@@ -28,7 +28,7 @@ describe('ciEvent / ciScene', () => {
   it('alert names the newest broken run and offers Explain / Open; success lists the green workflows; both are valid scenes', () => {
     const state: CiState = { failing: [run({ runId: 3, at: 1, workflow: 'old' }), run({})], passing: [], checkedAt: 0 };
     const a = ciScene(state, 'failed');
-    expect(a).toMatchObject({ scene: 'alert', data: { title: 'build failed', ref: 'me/vega · ci', error: 'abcdef4 feat: break it — khuc', explain: true, url: 'https://github.com/me/vega/actions/runs/4' } });
+    expect(a).toMatchObject({ scene: 'alert', data: { title: 'build failed', ref: 'me/vega · ci', error: 'abcdef4 feat: break it — dev', explain: true, url: 'https://github.com/me/vega/actions/runs/4' } });
     expect(parseScene({ v: 1, ...a }).ok).toBe(true);
     const s = ciScene({ failing: [], passing: [run({ conclusion: 'success' })], checkedAt: 0 }, 'recovered');
     expect(s).toMatchObject({ scene: 'success', data: { title: 'me/vega', checks: ['ci · me/vega'] } });
@@ -83,13 +83,13 @@ describe('CiWatcher over a fake GitHub', () => {
     expect(states.at(-1)!.state.passing.map((r) => r.workflow)).toEqual(['ci', 'docs']);
 
     gh.setRuns('me/vega', [
-      { id: 4, workflow_id: 1, name: 'ci', conclusion: 'failure', message: 'feat: break the build\n\nlong body', actor: 'khuc' },
+      { id: 4, workflow_id: 1, name: 'ci', conclusion: 'failure', message: 'feat: break the build\n\nlong body', actor: 'dev' },
       { id: 3, workflow_id: 2, name: 'docs', conclusion: 'success' },
     ]);
     await w.pollOnce();
     expect(states.at(-1)!.change).toBe('failed');
     expect(states.at(-1)!.state.failing).toEqual([
-      expect.objectContaining({ repo: 'me/vega', workflow: 'ci', runId: 4, url: 'https://github.com/me/vega/actions/runs/4', message: 'feat: break the build', actor: 'khuc', sha: 'abcdef4' }),
+      expect.objectContaining({ repo: 'me/vega', workflow: 'ci', runId: 4, url: 'https://github.com/me/vega/actions/runs/4', message: 'feat: break the build', actor: 'dev', sha: 'abcdef4' }),
     ]);
 
     await w.pollOnce();

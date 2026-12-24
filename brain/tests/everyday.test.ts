@@ -42,9 +42,9 @@ describe('help and clock: local, offline', () => {
   );
 
   it('the admin page: its address when the Pi gives it, else the path', () => {
-    expect(adminText('http://100.87.86.18:8080/admin.html', 'vi')).toBe('Trang quản trị: http://100.87.86.18:8080/admin.html (mở từ máy có Tailscale).');
+    expect(adminText('http://100.64.0.10:8080/admin.html', 'vi')).toBe('Trang quản trị: http://100.64.0.10:8080/admin.html (mở từ máy có Tailscale).');
     expect(adminText(null, 'en')).toBe('The admin page is at /admin.html, on the same address as the VEGAS screen.');
-    expect(loadConfig({ ADMIN_URL: 'http://100.87.86.18:8080/admin.html' }).adminUrl).toBe('http://100.87.86.18:8080/admin.html');
+    expect(loadConfig({ ADMIN_URL: 'http://100.64.0.10:8080/admin.html' }).adminUrl).toBe('http://100.64.0.10:8080/admin.html');
     expect(loadConfig({ ADMIN_URL: 'javascript:alert(1)' }).adminUrl).toBeNull();
   });
 

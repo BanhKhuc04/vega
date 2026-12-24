@@ -123,7 +123,7 @@ describe('B7 · rate limit', () => {
     async function agentWith(clock: { now: number }) {
       chats = 0;
       const ci = new CiWatcher(new GithubClient({ token: gh.token, apiUrl: gh.apiUrl }), { repos: ['me/vega'], onState() {} });
-      gh.setRuns('me/vega', [{ id: 9, workflow_id: 1, name: 'ci', conclusion: 'failure', message: 'feat: relay', actor: 'khuc' }]);
+      gh.setRuns('me/vega', [{ id: 9, workflow_id: 1, name: 'ci', conclusion: 'failure', message: 'feat: relay', actor: 'dev' }]);
       gh.setLog(9, 'FAIL tests/relay.test.ts');
       await ci.pollOnce();
       const camera = { present: () => true, capture: async () => Buffer.from([0xff, 0xd8, 1, 0xff, 0xd9]) };
