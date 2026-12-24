@@ -4,7 +4,7 @@
 |---|---|
 | **Ngày** | 2026-12-24 |
 | **Trạng thái** | Xong trên nhánh (bộ não, trang quản trị, test); chưa triển khai lên Pi |
-| **Dựa trên** | 0015 (M9 trí nhớ, mức riêng tư, `relevant()`), 0028 (M25 bài học từ lời sửa), 0022 (M16 gợi ý luật mỗi tuần), 0043 (chia việc AI, câu lệnh gộp "đi ngủ", nhật ký PC), PR 216 (Ollama qua gate), PR 219 ("không" huỷ thẻ Confirm không phải lời sửa) |
+| **Dựa trên** | 0015 (M9 trí nhớ, mức riêng tư, `relevant()`), 0028 (M25 bài học từ lời sửa), 0022 (M16 gợi ý luật mỗi tuần), 0043 (chia việc AI, câu lệnh gộp "đi ngủ", nhật ký PC), PR 216 (Ollama qua gate), PR 219 ("không" huỷ thẻ Confirm không phải lời sửa), nhánh `claude/privacy-guard` (`cloud-gate.ts`: mọi lời gọi AI nói rõ `public`/`private`; `private` tới provider không phải PC bị chặn trước khi gửi) |
 | **Nhánh** | `claude/memory-proactive-7c57ca` |
 
 ## 1. Vấn đề
@@ -15,7 +15,7 @@ sáng nay CO₂ 1.180 ppm mà VEGAS im lặng.
 
 ## 2. Cách làm
 
-Mọi thứ ở đây chạm dữ liệu của chủ: **chỉ AI trên PC** (Ollama qua gate, `LLM_LOCAL`). PC tắt thì việc học chờ, không bao giờ lên
+Mọi thứ ở đây chạm dữ liệu của chủ: **chỉ AI trên PC** (Ollama qua gate, `LLM_LOCAL`). Việc học đêm gọi model qua `GatedChat` của `cloud-gate.ts` với loại `'private'`: dù cấu hình sai, lời gọi tới cloud bị chặn trước khi gửi. PC tắt thì việc học chờ, không bao giờ lên
 cloud. Không đổi tin MQTT nào: không tăng contract (thẻ gợi ý là scene `alert` sẵn có).
 
 ### Trí nhớ tự học (mục 1)
@@ -56,11 +56,11 @@ cloud. Không đổi tin MQTT nào: không tăng contract (thẻ gợi ý là sc
 
 | # | Việc | Commit |
 |---|---|---|
-| T1 | Brief này | bfe618e |
-| T2 | `memory.auto`, việc học đêm trên model PC, chống trùng, `MEMORY_AUTO`, M25 sang model PC | 21b0228 |
-| T3 | Ví dụ sửa: lưu, router, few-shot, JSONL | 21b0228 |
-| T4 | Gợi ý đúng lúc, cài đặt | 21b0228 |
-| T5 | Trang Trí nhớ (tự học, ví dụ sửa), dòng nghiệm thu | 21b0228 + docs |
+| T1 | Brief này | c5842b6 |
+| T2 | `memory.auto`, việc học đêm trên model PC, chống trùng, `MEMORY_AUTO`, M25 sang model PC | 0cdc279 |
+| T3 | Ví dụ sửa: lưu, router, few-shot, JSONL | 0cdc279 |
+| T4 | Gợi ý đúng lúc, cài đặt | 0cdc279 |
+| T5 | Trang Trí nhớ (tự học, ví dụ sửa), dòng nghiệm thu | 0cdc279 + docs |
 
 ## 4. Giới hạn đã biết
 
