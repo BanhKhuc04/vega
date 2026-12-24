@@ -426,7 +426,7 @@ npm run scene -- research bad.json --raw       # gửi nguyên văn một file s
 Trong cửa sổ `npm run sim`, gõ `fail` hoặc `pass` để phát sự kiện CI (sim bắn cảnh `alert` / `success`),
 `kill bedroom/env` để một thiết bị mất kết nối (Last Will `offline`, mesh giảm ngay), `revive bedroom/env` để bật lại.
 
-Trỏ vào broker của Pi: `MQTT_URL=mqtt://pi.local:1883 MQTT_USER=brain MQTT_PASS=… npm run scene -- briefing`
+Trỏ vào broker của Pi (qua Tailscale): `MQTT_URL=mqtt://vega:1883 MQTT_USER=brain MQTT_PASS=… npm run scene -- briefing`
 (hoặc các cờ `--url`, `--user`, `--pass`).
 
 ### Ba mức chất lượng
@@ -463,7 +463,7 @@ npm run compare                                # ảnh cạnh nhau với templat
 - Chỉ dashboard, chế độ SIM: `docker compose -f infra/docker-compose.yml up --build` → http://localhost:8080
 - Raspberry Pi 4 (Mosquitto có mật khẩu và ACL, `vega-brain`, dashboard, kiosk Chromium ở mức `css`): xem **`docs/pi-setup.md`**.
   Ảnh `vega-brain` build được cho cả amd64 và arm64: `docker buildx build --platform linux/arm64 -f brain/Dockerfile .`
-- Dashboard (8080) và WebSocket MQTT (9001) trên Pi chỉ nghe ở `localhost` và địa chỉ Tailscale, không nghe ở LAN.
+- Dashboard (8080) và MQTT (1883) trên Pi chỉ nghe ở `localhost` và địa chỉ Tailscale, không nghe ở LAN; WebSocket MQTT (9001) chỉ `localhost`.
   HTTPS (để dùng mic) qua `tailscale serve`; trang HTTPS nối MQTT bằng `wss://<cùng host>/mqtt`.
 
 ## Tài liệu

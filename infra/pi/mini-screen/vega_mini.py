@@ -821,7 +821,8 @@ def mqtt_client(q: queue.Queue, wake: int):
     c.on_connect = on_connect
     c.on_disconnect = lambda *_: put(("conn", "down"))
     c.on_message = lambda _c, _ud, msg: put(("msg", msg.topic, msg.payload))
-    c.connect_async(os.environ.get("VEGA_MQTT_HOST", "localhost"), int(os.environ.get("VEGA_MQTT_PORT", "1883")), keepalive=30)
+    # IPv4 loopback, not "localhost" (may be ::1): the Pi binds 1883 on 127.0.0.1 and Tailscale only (security review L1)
+    c.connect_async(os.environ.get("VEGA_MQTT_HOST", "127.0.0.1"), int(os.environ.get("VEGA_MQTT_PORT", "1883")), keepalive=30)
     c.loop_start()
     return c
 

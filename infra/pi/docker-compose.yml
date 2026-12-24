@@ -12,12 +12,14 @@ services:
     image: eclipse-mosquitto:2
     restart: unless-stopped
     ports:
-      # plain MQTT on the LAN, for ESP devices (the board users cannot publish commands)
-      - "${MQTT_PORT:-1883}:1883"
-      # WebSocket for dashboards: localhost (kiosk) and Tailscale only, never the LAN (docs/security.md).
-      # Without TAILSCALE_IP the second line binds 127.0.0.2, another loopback address: localhost only.
+      # plain MQTT (security review L1): localhost (the mini screen, tools) and Tailscale (the Pi 3), not the LAN, where it
+      # would travel without TLS. Without TAILSCALE_IP that line binds 127.0.0.2, another loopback address: localhost only.
+      - "127.0.0.1:${MQTT_PORT:-1883}:1883"
+      - "${TAILSCALE_IP:-127.0.0.2}:${MQTT_PORT:-1883}:1883"
+      # the ESP boards (none yet): set MQTT_LAN_IP to this Pi's LAN address in .env. Default 127.0.0.3: loopback, off
+      - "${MQTT_LAN_IP:-127.0.0.3}:${MQTT_PORT:-1883}:1883"
+      # WebSocket: localhost only (L2). Browsers go through the page's nginx (/mqtt), which checks Origin; mosquitto does not
       - "127.0.0.1:${MQTT_WS_PORT:-9001}:9001"
-      - "${TAILSCALE_IP:-127.0.0.2}:${MQTT_WS_PORT:-9001}:9001"
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./mosquitto/acl:/mosquitto/config/acl:ro
@@ -31,6 +33,9 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      # brain and ui wait for "healthy": checks every 5 s while starting, so they are not held back a whole interval
+      start_period: 60s
+      start_interval: 5s
     environment:
       MQTT_BRAIN_PASS: ${MQTT_BRAIN_PASS:?run setup.sh first}
 
@@ -53,8 +58,10 @@ services:
       VEGA_ROOM: ${VEGA_ROOM:-bedroom}
       # the Console's API token (M8): same exposure as the `ui` password above
       VEGA_CONSOLE_TOKEN: ${CONSOLE_TOKEN:-}
+    # stability review P1-11: start once the broker answers, not merely once its container exists
     depends_on:
-      - mosquitto
+      mosquitto:
+        condition: service_healthy
     mem_limit: 48m
     logging: *journald
 
@@ -106,7 +113,8 @@ services:
       - ./scenes.yaml:/config/scenes.yaml:ro
       - ./pc.yaml:/config/pc.yaml:ro
     depends_on:
-      - mosquitto
+      mosquitto:
+        condition: service_healthy
     mem_limit: 160m
     logging: *journald
     healthcheck:
