@@ -73,7 +73,7 @@ describe('cloud-gate: no other way out (source scan)', () => {
       'search.ts': 'web search (Tavily) and YouTube: the search words, public work',
       'telegram.ts': "Telegram: the owner's own chat, the channel they chose",
       'tts.ts': 'Azure speech: answer text; private answers are read by Piper only (security.md §10f, known gap)',
-      'voice.ts': 'speech to text: the voice (security.md §10f, known gap until speech to text runs on the PC)',
+      'voice.ts': 'speech to text: the voice, only to STT_BASE_URL on the owner\'s machines (config.ts isHomeUrl, security.md §10f)',
       'vision.ts': 'vega-vision on the Pi itself (camera frames stay home)',
       'weather.ts': 'weather forecast: the home latitude and longitude',
     };

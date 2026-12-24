@@ -67,6 +67,7 @@ export async function transcribe(c: SttConfig, audio: Uint8Array<ArrayBuffer>, m
 const HALLUCINATIONS = [
   'cảm ơn các bạn đã theo dõi',
   'cám ơn các bạn đã theo dõi',
+  'cảm ơn bạn đã theo dõi',
   'hẹn gặp lại các bạn',
   'để không bỏ lỡ những video',
   'đăng ký kênh',

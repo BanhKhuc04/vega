@@ -25,7 +25,12 @@ const HOME_URL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|100\.(6[4-9]|[7-9]
  * cloud provider named in LLM_LOCAL nor a localhost proxy to a cloud API (named anything else) counts as local.
  */
 export function isLocal(p: Provider, localAi: string | null | undefined): boolean {
-  return p.baseUrl === 'mock://' || (p.name === localAi && HOME_URL.test(p.baseUrl));
+  return p.baseUrl === 'mock://' || (p.name === localAi && isHomeUrl(p.baseUrl));
+}
+
+/** On the owner's own machines. Speech to text must be (config.ts): the owner's voice is the owner's data. */
+export function isHomeUrl(url: string): boolean {
+  return HOME_URL.test(url);
 }
 
 export function cloudAllowed(kind: DataKind): boolean {
