@@ -235,6 +235,9 @@ bot không mã hoá đầu cuối, Telegram đọc và lưu được mọi thứ
 - Cần internet ở nhà (như ntfy: điện thoại ở ngoài cũng chỉ tới được ntfy qua internet nhà).
 - **User MQTT `watch`** chỉ đọc `vega/system/health` và chỉ ghi `vega/system/watch`. Lộ mật khẩu này thì người khác chỉ giả được nhịp tim
   (che việc Pi 3 chết) và đọc được tên container.
+- **Nhịp ping ra ngoài nhà** (`DEADMAN_URL`, `infra/pi/health.sh`, mặc định tắt): mỗi phút một GET rỗng tới dịch vụ chủ chọn, không kèm dữ
+  liệu nào của chủ, không phải AI. Dịch vụ thấy IP của nhà và giờ Pi chạy. Địa chỉ ping là bí mật (có nó thì che được việc Pi chết): chỉ
+  nằm trong `.env`, tới `curl` qua stdin, không vào log. Kiểm chứng: `infra/tests/health-test.sh`.
 - Pi 3 không giữ bí mật nào khác của VEGAS ngoài token bot: không key AI, không token Google, không khoá backup.
 
 ### Trạm điều hành trên Pi 3 (P3.1, brief 0017)
