@@ -17,7 +17,7 @@ pywebview>=5; sys_platform == "win32"
 # reading the screen (pc_query "screen", query.py): Windows' own OCR, through its WinRT API (their versions carry the epoch 4!)
 winrt-runtime>=4; sys_platform == "win32"
 winrt-Windows.Media.Ocr>=4!0; sys_platform == "win32"
-winrt-Windows.Graphics.Imaging>=4!0; sys_platform == "win32"
+winrt-Windows.Graphics.Imaging>=4!10.0.28000.3231; sys_platform == "win32"
 winrt-Windows.Storage.Streams>=4!0; sys_platform == "win32"
 winrt-Windows.Globalization>=4!0; sys_platform == "win32"
 winrt-Windows.Foundation>=4!0; sys_platform == "win32"
