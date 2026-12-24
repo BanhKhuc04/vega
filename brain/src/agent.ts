@@ -1821,8 +1821,8 @@ export class Agent {
     // review L4: only a turn known to be the owner's teaches anything (typed, or a voice that passed the check)
     if (run.trusted && !run.remote && speaker !== 'unchecked') this.learnFrom(cmd.text, out, hide);
     // stdout reaches docker's log and the Pi 3's log book, which "quên" cannot clean: a memory command's words stay out of it
-    // (SQLite keeps the "nhớ là …" row: deleteMemory removes it with the item)
-    const quiet = (s: string) => (!hide && out.calls.some((x) => MEMORY_TOOLS.has(x.name)) ? `<${s.length} chars>` : s);
+    // (SQLite keeps the "nhớ là …" row: deleteMemory removes it with the item); so do deadlines, classes and spending (0047)
+    const quiet = (s: string) => (!hide && out.calls.some((x) => MEMORY_TOOLS.has(x.name) || x.name === 'study') ? `<${s.length} chars>` : s);
     this.log(`[brain] ${cmd.id} ${out.path} (${out.llmCalls} LLM, ${this.now() - run.startedAt} ms) "${quiet(text)}" -> ${quiet(answer)}`);
   }
 }
