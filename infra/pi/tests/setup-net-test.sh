@@ -78,19 +78,19 @@ out="$(step_time_sync)"
 grep -q 'skipped' <<<"$out" || fail "no skip note without time-wait-sync"
 [ ! -f "$W/root/system/docker.service.d/vega-time-sync.conf" ] || fail "ordered docker after a target nothing holds"
 
-# the journal: kept across reboots, capped at 100M, in a file sorting after Raspberry Pi OS's 40-rpi-volatile-storage.conf
-# (stability review P0 #5); the old vega.conf goes; journald restarted only when something changed
+# the journal: kept across reboots, capped at 100M, in vega.conf, which sorts after Raspberry Pi OS's
+# 40-rpi-volatile-storage.conf (stability review P0 #5); a hand-made 90-vega.conf goes; journald restarted only on a change
 rm -f "$W/ran"
-echo '[Journal]' >"$W/root/journald.conf.d/vega.conf"
+echo '[Journal]' >"$W/root/journald.conf.d/90-vega.conf"
 step_journald >/dev/null
-grep -qx 'SystemMaxUse=100M' "$W/root/journald.conf.d/90-vega.conf" || fail "no journal ceiling"
-grep -qx 'Storage=persistent' "$W/root/journald.conf.d/90-vega.conf" || fail "journal not kept across reboots"
-[ "$(printf '%s\n' 40-rpi-volatile-storage.conf 90-vega.conf | LC_ALL=C sort | tail -n1)" = 90-vega.conf ] || fail "90-vega.conf does not sort last"
-grep -qx "rm -f $W/root/journald.conf.d/vega.conf" "$W/ran" || fail "the old vega.conf is left: $(cat "$W/ran")"
+grep -qx 'SystemMaxUse=100M' "$W/root/journald.conf.d/vega.conf" || fail "no journal ceiling"
+grep -qx 'Storage=persistent' "$W/root/journald.conf.d/vega.conf" || fail "journal not kept across reboots"
+[ "$(printf '%s\n' 40-rpi-volatile-storage.conf vega.conf | LC_ALL=C sort | tail -n1)" = vega.conf ] || fail "vega.conf does not sort last"
+grep -qx "rm -f $W/root/journald.conf.d/90-vega.conf" "$W/ran" || fail "the stray 90-vega.conf is left: $(cat "$W/ran")"
 grep -qx 'systemctl restart systemd-journald' "$W/ran" || fail "journald not restarted"
 grep -qx 'journalctl --flush' "$W/ran" || fail "the journal in RAM not flushed to disk"
 rm -f "$W/ran"
-rm -f "$W/root/journald.conf.d/vega.conf" # run only records: the rm above did not happen
+rm -f "$W/root/journald.conf.d/90-vega.conf" # run only records: the rm above did not happen
 step_journald >/dev/null
 ! grep -q 'restart systemd-journald' "$W/ran" || fail "journald restarted on a re-run with nothing new"
 

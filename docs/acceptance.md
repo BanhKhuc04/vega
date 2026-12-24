@@ -135,7 +135,7 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 | [ ] | Bật router lại sau khi trang đã mở, không ai vào trang | Sau tối đa 5 phút trang tắt, mạch tự vào Wi-Fi cũ | 0042 2.2 |
 | [ ] | `sudo reboot` Pi 4, rồi `journalctl -b -u docker` và `systemctl status systemd-time-wait-sync` | Docker bắt đầu sau khi giờ đã đồng bộ; log container đầu tiên có giờ đúng | 0042 2.3 |
 | [ ] | `journalctl --disk-usage`; `systemctl list-timers vega-prune.timer` | Journal ≤ 100 MB; timer có lần chạy kế tiếp vào Chủ nhật | 0042 2.3 |
-| [ ] | `sudo reboot` Pi 4, rồi `journalctl --list-boots` và `journalctl -b -1 -n 20` | Có cả lần chạy trước khi reboot (journal lưu qua reboot, `90-vega.conf`) | Gia cố P0 #5 |
+| [ ] | `sudo reboot` Pi 4, rồi `journalctl --list-boots` và `journalctl -b -1 -n 20` | Có cả lần chạy trước khi reboot (journal lưu qua reboot, `vega.conf`) | Gia cố P0 #5 |
 | [ ] | `sudo docker system df` sau một lần deploy | Build Cache ≤ 1 GB | Gia cố P0 #4 |
 | [ ] | Để cảnh báo "Pi 3 watchdog silent" mở qua 09:00 hôm sau | Telegram có một tin **có chuông** lúc 09:00 ("Still not fixed after …"), chỉ một tin mỗi ngày; màn mini có chip đỏ "Pi 3 im lặng" tới khi Pi 3 sống lại | Gia cố P0 #3 |
 | [ ] | Deploy hai commit liên tiếp, rồi `sudo ./infra/pi/setup.sh --rollback` | Trong khoảng 1 phút mọi container chạy lại; trang quản trị › Hệ thống hiện commit cũ (`VEGA_COMMIT_PREV`) | Gia cố P1 #9 |

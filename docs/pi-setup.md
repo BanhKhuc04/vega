@@ -42,7 +42,7 @@ Các bước và nơi chỉnh:
 | Mosquitto | `mosquitto/passwd` dựng lại từ `.env`; ACL ở `mosquitto/acl` |
 | Stack | `infra/pi/docker-compose.yml`: `mosquitto` (64 MB), `vega-brain` (160 MB, SQLite ở volume `brain-data`), `vega-ui` nginx (48 MB), `vega-voice` Piper (512 MB, giọng nói có sẵn trong image ~130 MB), `restart: unless-stopped` |
 | HTTPS | `tailscale serve --bg http://127.0.0.1:8080`: trang có `https://<tên-máy>.<tailnet>.ts.net`, để trình duyệt cho dùng mic (M5). Cần bật **MagicDNS** và **HTTPS Certificates** trong trang quản trị Tailscale trước; thiếu thì script báo và đi tiếp |
-| Journal | `/etc/systemd/journald.conf.d/90-vega.conf`: `Storage=persistent`, `SystemMaxUse=100M`. Log còn lại sau khi mất điện hay reboot (`journalctl -b -1`); tên file xếp sau `40-rpi-volatile-storage.conf` của Raspberry Pi OS nên thắng nó |
+| Journal | `/etc/systemd/journald.conf.d/vega.conf`: `Storage=persistent`, `SystemMaxUse=100M`. Log còn lại sau khi mất điện hay reboot (`journalctl -b -1`); tên file xếp sau `40-rpi-volatile-storage.conf` của Raspberry Pi OS nên thắng nó |
 | Dọn đĩa | mỗi lần deploy và Chủ nhật 04:30 (timer `vega-prune`): `docker image prune -f` (chỉ image không tên) và `docker builder prune -f --keep-storage 1GB` (cache build không quá 1 GB). Không bao giờ đụng volume hay image `:prev` |
 | Tự chữa | `health.sh` (mỗi phút) thấy `vega-brain` unhealthy 3 phút liền thì nhờ `ops.sh` restart nó, cách nhau ít nhất 60 s; một dòng `vega-ops: restarting vega-brain (vega-health-…)` trong `journalctl -u vega-health` |
 | Kiosk | `cage` + Chromium, unit `vega-kiosk.service`, mở `http://localhost:8080/?quality=css&player=1` (`player`: nhạc tự phát ở màn này, brief 0031) |

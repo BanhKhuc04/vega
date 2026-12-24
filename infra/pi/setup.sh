@@ -187,20 +187,20 @@ UNIT
 # The 14 GB SD card was 82 % full (brief 0042): the journal gets a ceiling, and a weekly timer (step_timers) removes
 # dangling Docker images and old build cache. Volumes (brain.db, the MQTT store) are never touched.
 # The journal is kept across reboots (stability review P0 #5: a 4-hour outage left no logs): Raspberry Pi OS keeps it in RAM
-# (40-rpi-volatile-storage.conf), and a later file in the same folder wins, so this one's name must sort after it.
+# (40-rpi-volatile-storage.conf), and a later file in the same folder wins: vega.conf sorts after it.
 step_journald() {
   say "Journal: kept across reboots, at most 100 MB on disk"
   local changed=0
   run install -d -m 0755 /etc/systemd/journald.conf.d
-  if write_if_changed /etc/systemd/journald.conf.d/90-vega.conf 0644 <<'CONF'; then changed=1; fi
+  if write_if_changed /etc/systemd/journald.conf.d/vega.conf 0644 <<'CONF'; then changed=1; fi
 # managed by VEGA infra/pi/setup.sh (brief 0042, stability review P0 #5)
 [Journal]
 Storage=persistent
 SystemMaxUse=100M
 CONF
-  # the name before 90-vega.conf
-  if [ -f /etc/systemd/journald.conf.d/vega.conf ]; then
-    run rm -f /etc/systemd/journald.conf.d/vega.conf
+  # a stopgap made by hand on the Pi (2026-12-24): one file only, this one
+  if [ -f /etc/systemd/journald.conf.d/90-vega.conf ]; then
+    run rm -f /etc/systemd/journald.conf.d/90-vega.conf
     changed=1
   fi
   if [ "$changed" = 1 ]; then
