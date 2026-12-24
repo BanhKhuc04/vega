@@ -14,12 +14,15 @@ const dockTo = async (page: Page, name: string) => {
 test.describe('scene layout', () => {
 test.use({ reducedMotion: 'reduce' });
 
-for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']] as const) {
+// The WebGL tiers in software (SwiftShader): `full` at 1440 px draws ~5 frames/s on a fast PC with the CPU slowed 4x, and
+// on a CI runner a frame can take seconds, long enough for orbAtRest to see none at all. So 1440 runs `lite` (WebGL,
+// shaders and particles, no bloom: ~3x cheaper) and 390 keeps `full`; quality.spec checks the full tier on its own.
+for (const [w, h, tag, tier] of [[1440, 900, '1440', 'lite'], [390, 844, '390', 'full']] as const) {
   test(`SIM mode: all 12 scenes switch via #hash, no console errors, no external requests @${tag}`, async ({ page }) => {
-    test.slow(); // quality=full in software WebGL on CI: a scene can take seconds per frame, and orbAtRest waits for drawn frames
+    test.slow(); // software WebGL on CI: a scene can take seconds per frame, and orbAtRest waits for drawn frames
     const wt = await watch(page);
     await page.setViewportSize({ width: w, height: h });
-    await page.goto('/?quality=full');
+    await page.goto(`/?quality=${tier}`);
     await expect(page).toHaveTitle('VEGAS Core');
     await expect(page.locator('#conn')).toHaveAttribute('data-state', 'sim');
     await expect(page.locator('#connTxt')).toHaveText('Mô phỏng');
