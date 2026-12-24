@@ -7,6 +7,8 @@ const p2 = (n: number) => String(n).padStart(2, '0');
 export const hhmm = (t: number) => `${p2(new Date(t).getHours())}:${p2(new Date(t).getMinutes())}`;
 /** Minutes of the day (the timetable's unit) as "07:30". */
 export const minutes = (m: number) => `${p2(Math.floor(m / 60))}:${p2(m % 60)}`;
+/** 0 = Sunday. */
+export const weekday = (day: number) => WEEKDAY[day]!;
 export const dateText = (t: number) => `${WEEKDAY[new Date(t).getDay()]}, ${new Date(t).getDate()}/${new Date(t).getMonth() + 1}`;
 export const vnd = (n: number) => `${n.toLocaleString('vi-VN')}\u00a0đ`;
 export const decimal = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 1 });

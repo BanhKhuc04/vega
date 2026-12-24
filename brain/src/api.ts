@@ -16,6 +16,7 @@ import { fold } from './text';
 import { doors, plants } from './registry';
 import type { Device, Registry } from './registry';
 import { dayOf } from './store';
+import { newClasses, readTimetable } from './study';
 import type { Visitors } from './visitors';
 import { habits } from './home';
 import { JSONL_SYSTEM, toJsonl } from './examples';
@@ -213,6 +214,16 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         month: { total: d.store.spendTotal(month, now + 1), byCategory: d.store.spendByCategory(month, now + 1) },
       });
     }
+    case 'POST /api/study/classes':
+      // brief 0047 D5: a whole timetable, longer than a command may be. Without `save` it only says what it would store
+      return void readJson(req, res).then((body) => {
+        const { text, save } = (body ?? {}) as { text?: unknown; save?: unknown };
+        if (typeof text !== 'string' || !text.trim()) return json(res, 400, { error: 'text: the timetable' });
+        const { classes, unread } = readTimetable(text);
+        const { fresh } = newClasses(d.store, classes);
+        if (save === true) d.store.addClasses(fresh);
+        json(res, 200, { classes: fresh, stored: classes.length - fresh.length, unread });
+      });
     case 'GET /api/habits':
       // M24: the habits the AI is told about; the owner removes a wrong one
       return json(res, 200, habits(d.store, d.registry, d.config.fingers, now));

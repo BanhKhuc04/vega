@@ -12,6 +12,8 @@ import { clip, fold, spokenNumbers } from './text';
 export const CATEGORIES = ['ăn uống', 'đi lại', 'học tập', 'nhà ở', 'giải trí', 'mua sắm', 'khác'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
+type NewClass = Omit<ClassRow, 'id'>;
+
 export type StudyCall =
   | { do: 'deadline_add'; title: string; day: string }
   | { do: 'deadline_list'; from: string; to: string; label: string }
@@ -20,7 +22,9 @@ export type StudyCall =
   | { do: 'plan_save'; sessions: Session[]; said: string } // held until the owner agrees, with the very hours that were read (0049 K6)
   | { do: 'plan_list' }
   | { do: 'plan_clear' }
-  | { do: 'class_add'; classes: Omit<ClassRow, 'id'>[]; skipped: number }
+  | { do: 'class_add'; class: NewClass }
+  | { do: 'class_paste'; classes: NewClass[]; unread: string[] }
+  | { do: 'class_save'; classes: NewClass[]; said: string } // held until the owner agrees, like plan_save
   | { do: 'class_list'; when: 'now' | 'week' | number } // number: a weekday, 0 = Sunday
   | { do: 'class_clear'; subject?: string }
   | { do: 'class_remind'; on: boolean }
@@ -152,7 +156,7 @@ const CLASS_RE = new RegExp(
 // shortcut: one fixed table for every school; add a setting if the owner's school keeps other hours
 export const periodStart = (n: number) => (n <= 6 ? 420 : n <= 12 ? 750 : 1080) + 50 * ((n - 1) % 6);
 
-function parseClass(line: string): Omit<ClassRow, 'id'> | null {
+function parseClass(line: string): NewClass | null {
   const f = flat(line);
   const m = CLASS_RE.exec(f);
   if (!m) return null;
@@ -182,6 +186,32 @@ function parseClass(line: string): Omit<ClassRow, 'id'> | null {
   const subject = clip(rest.replace(/^[\s,:.-]+|[\s,:.-]+$/g, '').replace(/^(?:học\s+)?môn\s+|\s+(?:ở|tại)$/giu, ''), 80);
   return subject ? { weekday, start, end, periods, subject, room } : null;
 }
+
+const MAX_CLASSES = 60;
+/**
+ * A pasted timetable: one class per line or between semicolons, its parts apart by spaces, tabs or commas. `unread`: every
+ * line that will not be stored, word for word: not understood, or at the start time of another class in the same text.
+ */
+export function readTimetable(input: string): { classes: NewClass[]; unread: string[] } {
+  const classes: NewClass[] = [];
+  const unread: string[] = [];
+  for (const line of input.normalize('NFC').split(/[\r\n;]+/).map((l) => l.trim()).filter(Boolean)) {
+    const c = parseClass(spokenNumbers(line.replace(/[\s.!]+$/, '')));
+    if (c && classes.some((k) => sameClass(k, c))) continue;
+    if (c && classes.length < MAX_CLASSES && !classes.some((k) => sameStart(k, c))) classes.push(c);
+    else unread.push(line);
+  }
+  return { classes, unread };
+}
+const sameStart = (a: NewClass, b: NewClass) => a.weekday === b.weekday && a.start === b.start;
+const sameClass = (a: NewClass, b: NewClass) => sameStart(a, b) && a.end === b.end && fold(a.subject) === fold(b.subject) && fold(a.room ?? '') === fold(b.room ?? '');
+/** What is not stored yet. A class at the start time of a stored one takes its place (Store.addClass): `replaces`. */
+export function newClasses(store: Store, classes: NewClass[]): { fresh: NewClass[]; replaces: ClassRow[] } {
+  const stored = store.classes();
+  const fresh = classes.filter((c) => !stored.some((k) => sameClass(k, c)));
+  return { fresh, replaces: stored.filter((k) => fresh.some((c) => sameStart(k, c))) };
+}
+const STARTS_WITH_DAY = new RegExp(`^\\s*(?:[-•*+]\\s*)?(?:${WD})${E}`);
 
 const AMOUNT = /(?<![\w.,])(\d+(?:[.,]\d+)*)\s*(k|nghin|ngan|tr|trieu|cu|d|dong|vnd)(?:\s*(\d{1,3})(?:\s*(k|nghin|ngan)(?![a-z]))?)?(?![a-z])|(?<![\w.,])(\d{1,3}(?:[.,]\d{3})+|\d+000)\s*$/;
 const UNIT: Record<string, number> = { k: 1e3, nghin: 1e3, ngan: 1e3, tr: 1e6, trieu: 1e6, cu: 1e6, d: 1, dong: 1, vnd: 1 };
@@ -218,11 +248,12 @@ const cash = (line: string) =>
 export function parseStudy(input: string, now: number): StudyCall | null {
   const lines = input.normalize('NFC').trim().replace(/[.!]+$/, '').split(/\r?\n/).map((l) => spokenNumbers(cash(l.trim()))).filter(Boolean);
   const text = lines[0] ?? '';
-  // a pasted timetable: one class per line; header lines are counted as skipped
-  if (lines.length > 1) {
-    const classes = lines.map(parseClass);
-    const ok = classes.filter((c): c is Omit<ClassRow, 'id'> => c !== null);
-    return ok.length ? { do: 'class_add', classes: ok.slice(0, 60), skipped: lines.length - ok.length } : null;
+  const parts = input.split(/[\r\n;]+/).filter((l) => l.trim());
+  if (parts.length > 1) {
+    const t = readTimetable(input);
+    // a timetable in a shape not read here is still the owner's: said so, never left to an AI
+    if (t.classes.length || parts.filter((l) => STARTS_WITH_DAY.test(flat(l.normalize('NFC'))) && !DEADLINE_WORD.test(l)).length > 1) return { do: 'class_paste', ...t };
+    if (lines.length > 1) return null;
   }
   if (NOT_OURS.test(text)) return null;
   const f = flat(text.replace(NEXT_WD, '$1nxt'));
@@ -262,7 +293,7 @@ export function parseStudy(input: string, now: number): StudyCall | null {
   m = /^(?:xoá|xóa|xoa|bỏ|bo)\s+(?:môn|mon|lớp|lop)\s+(?:học\s+|hoc\s+)?(.+)$/iu.exec(text);
   if (m) return { do: 'class_clear', subject: clip(m[1]!, 80) };
   const one = parseClass(text);
-  if (one && !question) return { do: 'class_add', classes: [one], skipped: 0 };
+  if (one && !question) return { do: 'class_add', class: one };
   if (W('hoc gi|hoc mon gi|hoc mon nao|co tiet|co lop|co hoc|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi|may gio (?:(?:toi|minh|em|to) )?(?:vao |bat dau |tan |di )?hoc(?! bai)|hoc (?:luc )?may gio').test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
     if (W('gio nay|bay gio|luc nay|hien tai|dang hoc|tiep theo|sap toi').test(f)) return { do: 'class_list', when: 'now' };
     const r = rangeOf(f, now, false);
@@ -345,7 +376,7 @@ function sessionTime(at: number, now: number): string {
   const day = ahead === 0 ? (d.getHours() >= 18 ? 'tối nay' : 'hôm nay') : ahead === 1 ? 'mai' : `${WEEKDAY[d.getDay()]}${ahead > 6 ? ` ${short(dayOf(at))}` : ''}`;
   return `${day} ${hm(d.getHours() * 60 + d.getMinutes())}`;
 }
-const classText = (c: ClassRow) => `${hm(c.start)}–${hm(c.end)} ${c.subject}${c.room ? ` phòng ${c.room}` : ''}${c.periods ? ` (tiết ${c.periods})` : ''}`;
+const classText = (c: NewClass) => `${hm(c.start)}–${hm(c.end)} ${c.subject}${c.room ? ` phòng ${c.room}` : ''}${c.periods ? ` (tiết ${c.periods})` : ''}`;
 
 export class Study {
   constructor(
@@ -438,14 +469,24 @@ export class Study {
         return { ok: true, text: n ? `Đã bỏ ${n} buổi học. Các hạn vẫn còn nguyên.` : 'Kế hoạch học vốn đang trống.' };
       }
       case 'class_add': {
-        for (const k of c.classes) s.addClass(k);
-        const skipped = c.skipped ? ` Bỏ qua ${c.skipped} dòng em không hiểu.` : '';
-        if (c.classes.length === 1) {
-          const k = c.classes[0]!;
-          return { ok: true, text: `Đã thêm vào thời khoá biểu: ${WEEKDAY[k.weekday]} ${classText({ ...k, id: 0 })}.${skipped}` };
-        }
-        return { ok: true, text: `Đã thêm ${c.classes.length} lớp vào thời khoá biểu.${skipped}` };
+        const line = `${WEEKDAY[c.class.weekday]} ${classText(c.class)}`;
+        if (!newClasses(s, [c.class]).fresh.length) return { ok: true, text: `Thời khoá biểu đã có lớp này rồi: ${line}.` };
+        s.addClass(c.class);
+        return { ok: true, text: `Đã thêm vào thời khoá biểu: ${line}.` };
       }
+      case 'class_paste': {
+        const { fresh, replaces } = newClasses(s, c.classes);
+        const list = (ks: NewClass[]) => ks.map((k) => `\n- ${cap(WEEKDAY[k.weekday]!)} ${classText(k)}`).join('');
+        const unread = c.unread.length ? `\nEm không đọc được ${c.unread.length} dòng, sẽ không lưu:${c.unread.map((l) => `\n- ${l}`).join('')}` : '';
+        if (!c.classes.length) return { ok: false, text: `Em không đọc được lớp nào.${unread}\nMỗi lớp một dòng, ví dụ: thứ 3 tiết 1-3 Giải tích phòng D9.` };
+        const had = c.classes.length - fresh.length;
+        if (!fresh.length) return { ok: true, text: `Thời khoá biểu đã có đủ ${had} lớp này rồi.${unread}` };
+        const said = `Em đọc được ${fresh.length} lớp mới:${list(fresh)}${had ? `\n${had} lớp đã có sẵn, em không thêm lần nữa.` : ''}${replaces.length ? `\nSẽ thay lớp cũ cùng giờ:${list(replaces)}` : ''}${unread}\n`;
+        return { ok: true, text: '', hold: { do: 'class_save', classes: fresh, said } };
+      }
+      case 'class_save':
+        s.addClasses(newClasses(s, c.classes).fresh);
+        return { ok: true, text: `Đã lưu ${c.classes.length} lớp vào thời khoá biểu.` };
       case 'class_list': {
         const all = s.classes();
         if (!all.length) return { ok: true, text: 'Em chưa có thời khoá biểu. Sếp nói "thứ 3 tiết 1-3 Giải tích phòng D9", hoặc dán cả danh sách, mỗi lớp một dòng.' };

@@ -596,6 +596,18 @@ export class Store {
     this.db.prepare('INSERT INTO classes (weekday, start, "end", periods, subject, room) VALUES (?, ?, ?, ?, ?, ?)').run(c.weekday, c.start, c.end, c.periods, c.subject, c.room);
   }
 
+  /** A pasted timetable: every class of it, or none. */
+  addClasses(list: Omit<ClassRow, 'id'>[]): void {
+    this.db.exec('BEGIN');
+    try {
+      for (const c of list) this.addClass(c);
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
   classes(): ClassRow[] {
     return this.db.prepare('SELECT id, weekday, start, "end", periods, subject, room FROM classes ORDER BY weekday, start').all() as unknown as ClassRow[];
   }

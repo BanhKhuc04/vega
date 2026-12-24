@@ -1,13 +1,13 @@
 /** Hôm nay (docs/design.md): one large sentence about what is next, then the day. What is not known says so, never a made-up value. */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { TriangleAlert } from 'lucide-react';
-import { api, problemText, useLoad } from '../../api';
-import type { Overview, Reminder, StudyData } from '../../api';
+import { api, errorText, post, problemText, useLoad } from '../../api';
+import type { Overview, Pasted, Reminder, StudyData } from '../../api';
 import type { Snapshot } from '../../data/types';
 import { Orb, caption } from '../orb';
 import type { Voice } from '../bridge';
-import { capital, dateText, dayOf, dayText, daysTo, decimal, greeting, hhmm, inText, lunarText, vnd } from '../text';
+import { capital, dateText, dayOf, dayText, daysTo, decimal, greeting, hhmm, inText, lunarText, minutes, vnd, weekday } from '../text';
 import type { Vegas } from '../vegas';
 
 export interface Loaded<T> {
@@ -15,7 +15,7 @@ export interface Loaded<T> {
   error?: string;
 }
 export interface DayData {
-  study: Loaded<StudyData>;
+  study: Loaded<StudyData> & { reload: () => void };
   reminders: Loaded<Reminder[]>;
   overview: Loaded<Overview>;
 }
@@ -92,6 +92,77 @@ const Unknown = ({ of }: { of?: Loaded<unknown> }) => (
   </p>
 );
 
+/** The whole timetable at once: pasted, shown as it was read, saved only on the button. */
+function PasteClasses({ saved }: { saved: () => void }) {
+  const [text, setText] = useState('');
+  const [read, setRead] = useState<Pasted>();
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ask = async (save: boolean) => {
+    setBusy(true);
+    setNote('');
+    try {
+      const r = await post<Pasted>('/api/study/classes', { text, save });
+      setRead(save ? undefined : r);
+      if (save) saved();
+    } catch (e) {
+      setNote(errorText(e));
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="paste">
+      <label htmlFor="classes">Em chưa có thời khoá biểu. Sếp dán cả vào đây, mỗi lớp một dòng:</label>
+      <textarea
+        id="classes"
+        rows={4}
+        value={text}
+        placeholder="thứ 3 tiết 1-3 Giải tích phòng D9"
+        onChange={(e) => {
+          setText(e.target.value);
+          setRead(undefined); // what was shown is no longer what would be saved
+        }}
+      />
+      <div role="status">
+        {read && read.classes.length > 0 && (
+          <>
+            <p>Em đọc được {read.classes.length} lớp:</p>
+            <ul>
+              {read.classes.map((c) => (
+                <li key={`${c.weekday}-${c.start}`}>
+                  {weekday(c.weekday)} {minutes(c.start)}–{minutes(c.end)} {c.subject}
+                  {c.room && `, phòng ${c.room}`}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {read && !read.classes.length && <p>Em không đọc được lớp nào.</p>}
+        {read && read.unread.length > 0 && (
+          <>
+            <p>{read.unread.length} dòng em không đọc được, sẽ không lưu:</p>
+            <ul className="unread">
+              {read.unread.map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {note && <p>{note}</p>}
+      </div>
+      {read?.classes.length ? (
+        <button type="button" className="primary" disabled={busy} onClick={() => void ask(true)}>
+          Lưu {read.classes.length} lớp
+        </button>
+      ) : (
+        <button type="button" disabled={busy || !text.trim()} onClick={() => void ask(false)}>
+          Đọc thử
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Day({ day, items, now }: { day: DayData; items: Item[]; now: number }) {
   const today = items.filter((i) => isToday(i, now));
   const next = today.find((i) => !over(i, now));
@@ -132,7 +203,7 @@ function Day({ day, items, now }: { day: DayData; items: Item[]; now: number }) 
         <Unknown key={l.error ?? ''} of={l} />
       ))}
       {!items.length && !failed.length && <p className="dim">Không có lớp, lịch hay lời nhắc nào.</p>}
-      {day.study.data && !day.study.data.classes.length && <p className="dim">Em chưa có thời khoá biểu. Sếp nói: "thứ 3 tiết 1-3 Giải tích phòng D9".</p>}
+      {day.study.data && !day.study.data.classes.length && <PasteClasses saved={day.study.reload} />}
     </Group>
   );
 }

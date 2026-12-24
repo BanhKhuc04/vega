@@ -132,6 +132,8 @@ export interface StudyData {
   spends: { id: number; ts: number; amount: number; note: string; category: string }[];
   month: { total: number; byCategory: { category: string; total: number; n: number }[] };
 }
+/** POST /api/study/classes: what a pasted timetable says; `unread` is word for word, `stored` counts classes it already had. */
+export interface Pasted { classes: Omit<StudyData['classes'][number], 'id'>[]; stored: number; unread: string[] }
 export type ConfigName = 'scenes' | 'rules' | 'pc' | 'devices';
 export interface ConfigText { text: string; source: 'page' | 'repo'; ts: number | null; hash: string; file: string | null }
 export interface ConfigVersion { id: number; ts: number; repo: boolean; hash: string; lines: number }

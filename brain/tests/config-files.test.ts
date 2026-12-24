@@ -185,4 +185,19 @@ describe('GET /api/study', () => {
       month: { total: 35_000, byCategory: [{ category: 'ăn uống', total: 35_000, n: 1 }] },
     });
   });
+  it('POST /api/study/classes shows a pasted timetable and stores it only with save', async () => {
+    const { call, store } = await start();
+    const text = 'Thứ 2\ttiết 1-3\tGiải tích\tD9\nkỳ 2';
+    const read = { classes: [{ weekday: 1, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9' }], stored: 0, unread: ['kỳ 2'] };
+    const send = (body: object) => call('/api/study/classes', 'POST', body);
+    expect((await send({ text })).body).toEqual(read);
+    expect((await send({ text, save: 'yes' })).body).toEqual(read);
+    expect(store.classes()).toEqual([]);
+    expect((await send({ text, save: true })).body).toEqual(read);
+    expect((await send({ text, save: true })).body).toEqual({ ...read, classes: [], stored: 1 });
+    expect(store.classes()).toHaveLength(1);
+    expect((await send({ text: ' ' })).status).toBe(400);
+    expect((await send({ text: 'x'.repeat(5000) })).status).toBe(413);
+    expect((await call('/api/study/classes', 'POST', {}, { authorization: 'Bearer no' })).status).toBe(401);
+  });
 });
