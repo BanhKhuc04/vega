@@ -336,7 +336,7 @@ The camera feed (`vision`) shows a real photo when the scene carries `frame` (M7
 | `vega/system/pi` (cho `/status`) | `vega/system/events/ci` (retained, M3): trạng thái CI thật từ GitHub, mỗi 60 giây |
 | | `vega/system/pi` (retained, khi `PI_STATS=1`): nhiệt độ, CPU, RAM, uptime của Pi, mỗi 30 giây |
 | | `vega/system/events/next_event` (retained, M4): lịch Google sắp tới, thay số giả của sim |
-| | `vega/system/events/announce` (M4): lời nhắc, Briefing, "Focus done" |
+| | `vega/system/events/announce` (M4): lời nhắc, Briefing, "Focus done"; pc-agent hiện các lời nhắc thành thông báo Windows |
 | | `vega/system/events/mood` (retained, M26): cảm xúc mô phỏng của VEGAS, màn hình đổi màu và nhịp quả cầu Idle |
 | `vega/system/sound` (M13): sự kiện âm thanh agent nghe được → cảnh `alert`, điện thoại, log | `vega/system/ear` (retained, M13): bật hay tắt nghe sự kiện âm thanh |
 | `vega/system/pc_open/result`, `vega/system/pc_query/result`, `vega/system/pc_close/result`, `vega/system/pc_volume/result` (v17, v23, v24): pc-agent trả lời, khớp theo `id` | `vega/system/pc_open`, `vega/system/pc_query`, `vega/system/pc_close`, `vega/system/pc_volume` (v16, v23, v24): mở app hay trang, hỏi ổ cứng, app, cửa sổ, màn hình, tình trạng máy, thư mục nặng; đóng app (sau Confirm), âm lượng |
