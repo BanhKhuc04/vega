@@ -41,14 +41,14 @@ import { clip, fold, wrapExternal } from './text';
 import { START_NAME, pcCloseResult, pcOpenResult, pcQueryResult, pcState, pcVolumeResult, youtubeId } from '@vega/contract';
 import type { MediaKey, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenResult, PcQueryResult, PcVolumeError, PcVolumeResult, SourceRef } from '@vega/contract';
 import type { ZodType } from 'zod';
-import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, readScreenAnswer, screenAskMessages, screenMessages, screenPlain } from './pc';
+import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, READ_PART, pageLines, readScreenAnswer, readingPart, screenAskMessages, screenMessages, screenPlain, screenReadMessages } from './pc';
 import { TTS_MAX_CHARS } from './tts';
 import { PcWatch } from './pcwatch';
 import { OWNER_DATA_SPEC, PUBLIC_TOOLS, isPublicQuestion } from './ai-split';
 import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
-import type { ToolCall, ToolName } from './tools';
+import type { ScreenPart, ToolCall, ToolName } from './tools';
 
 /** Memory tools whose answer holds an item's words. */
 const READ_BACK: ReadonlySet<ToolName> = new Set(['memory_list', 'recall', 'forget', 'forget_all']);
@@ -178,6 +178,11 @@ const PC_REPLY_MS = 3000;
 /** Brief 0040: how long the brain waits for pc-agent's answer to a question (OCR of the screen takes longer), or to find a program by name. */
 const PC_QUERY_MS = 5000;
 const PC_SCREEN_MS = 8000;
+/** Brief 0045: the PC's model on a picture or a page (seen 17-40 s on a 4 GB card), longer than a chat's LLM_LOCAL_TIMEOUT_MS. */
+const SCREEN_AI_MS = 90_000;
+/** How long "đọc tiếp" / "phần sau nói gì" go on from the page read last, kept in RAM only. */
+const READING_MS = 15 * 60_000;
+const READ_END = ['Em đọc hết phần đang hiện trên màn rồi. Sếp cuộn xuống rồi nói "đọc tiếp" nhé.', 'I have read all that is on screen. Scroll down and say "read on".'] as const;
 /** v24: pc-agent answers `space` within 7 s, cutting the scan short (`partial`) if need be (brief 0041); pc_close within 4 s, pc_volume within 2.5 s. */
 const PC_SPACE_MS = 10_000;
 /** How long a private answer about the PC is recognised when the page asks to read it aloud (brief 0040). */
@@ -282,7 +287,7 @@ const PC_DONE = {
 } as const;
 
 /** Calls a local route can make that spend money: the vision model, web search (music falls back to it), the CI explanation (LLM), the screen's summary (LLM). */
-const spends = (c: ToolCall) => c.name === 'web_search' || c.name === 'play_music' || c.name === 'ci_explain' || (c.name === 'look' && !c.args.live) || (c.name === 'pc_query' && c.args.what === 'screen') || c.name === 'screen_ask';
+const spends = (c: ToolCall) => c.name === 'web_search' || c.name === 'play_music' || c.name === 'ci_explain' || (c.name === 'look' && !c.args.live) || (c.name === 'pc_query' && c.args.what === 'screen') || c.name === 'screen_ask' || c.name === 'screen_read';
 
 const NO_SEARCH = (lang: Lang) => L(lang, 'Tìm web đang tắt: bật ở mục Module của trang quản trị, hoặc thêm TAVILY_API_KEY vào brain.env (README, mục M6).', 'Web search is off: turn it on under Modules on the admin page, or add TAVILY_API_KEY to brain.env (README, section M6).');
 
@@ -331,6 +336,8 @@ export class Agent {
   private readonly pcWaits = new Map<string, (r: PcOpenResult) => void>();
   /** Private answers just given (brief 0040), as the page asks to read them aloud: read by Piper on the Pi, never a cloud voice. */
   private privateSaid: { text: string; until: number }[] = [];
+  /** Brief 0045: the page read last (its OCR lines and how far "đọc hết" got), for "đọc tiếp"; RAM only, never logged. */
+  private reading: { app: string; title: string; lines: string[]; at: number; until: number } | null = null;
   /** pc_query questions waiting for pc-agent's answer (brief 0040), by id. */
   private readonly queryWaits = new Map<string, (r: PcQueryResult) => void>();
   /** pc_close and pc_volume orders waiting for pc-agent's answer (v24), by id. */
@@ -852,7 +859,7 @@ export class Agent {
         } else result = { ok: false, text: parsed.error };
         lastTexts.push(result.text);
         if (result.ok && !result.external && (result.data as { pending?: boolean } | undefined)?.pending !== true) doneTexts.push(result.text); // a held call is not done
-        if (parsed.ok && (parsed.call.name === 'pc_query' || parsed.call.name === 'screen_ask')) run.sealed = true; // PC text may hold anything: no tool at all from here on
+        if (parsed.ok && (parsed.call.name === 'pc_query' || parsed.call.name === 'screen_ask' || parsed.call.name === 'screen_read')) run.sealed = true; // PC text may hold anything: no tool at all from here on
         if (parsed.ok && pcPrivate(parsed.call) && result.ok) privateSaid = result.text;
         if (result.external) {
           run.trusted = false; // outside text is now in the conversation: no physical tool from here on
@@ -929,6 +936,7 @@ export class Agent {
     if (c.name === 'open' || c.name === 'play_music' || c.name === 'media') return this.openPlay(c, run);
     if (c.name === 'pc_query') return this.pcQuery(c, run);
     if (c.name === 'screen_ask') return this.screenAsk(c, run);
+    if (c.name === 'screen_read') return this.screenRead(c.args.part, run);
     if (c.name === 'pc_volume') return this.pcVolume(c, run);
     if (c.name === 'pc_journal') {
       // brief 0043: private like the open apps; built here, never by an AI
@@ -1218,35 +1226,100 @@ export class Agent {
    * the cloud (PC_SCREEN_CLOUD=1 with the PC's model off) gets the text alone. Without an AI, the app and the title.
    */
   private async screenAsk(c: Extract<ToolCall, { name: 'screen_ask' }>, run: Run): Promise<ToolResult> {
-    if (!run.trusted) return { ok: false, text: 'Refused: questions about the PC need a direct command from the owner.' };
+    const got = await this.screenLook(run);
+    if ('res' in got) return got.res;
+    const plain = pcQueryText('look', got.r, run.lang);
+    const ai = await this.screenAi();
+    if (!ai) return { ok: true, text: `${plain} ${L(run.lang, 'Em cần AI trên máy tính để trả lời câu hỏi về màn hình.', 'I need the AI on the PC to answer questions about the screen.')}`, external: 'pc' };
+    const content = await this.screenChat(ai, screenAskMessages(got.look, c.args.question, run.lang, ai.local), run, 'question');
+    if (content === null) return { ok: true, text: `${plain} ${L(run.lang, 'Em chưa trả lời được câu hỏi về màn hình lúc này.', 'I could not answer about the screen just now.')}`, external: 'pc' };
+    const { say, shapes } = readScreenAnswer(content, got.look, run.lang);
+    if (shapes.length) this.deps.bus.pcDraw(got.r.id, shapes);
+    this.log(`[pc] screen question answered, ${shapes.length} marks`); // never the question, the answer or the screen
+    return { ok: true, text: say || plain, external: 'pc' };
+  }
+
+  /** The window in front as pc-agent's `look` (v26), or the result to give when it cannot be had. */
+  private async screenLook(run: Run): Promise<{ r: PcQueryResult; look: NonNullable<PcQueryResult['look']> } | { res: ToolResult }> {
+    if (!run.trusted) return { res: { ok: false, text: 'Refused: questions about the PC need a direct command from the owner.' } };
     const off = this.pcOff(run);
-    if (off) return off;
+    if (off) return { res: off };
     const r = await this.pcAwait(this.queryWaits, PC_SCREEN_MS, run.cmdId, (id) => this.deps.bus.pcQuery('look', id));
     if (!r) {
       this.log('[pc] no answer to look from pc-agent');
-      return { ok: false, text: PC_SILENT(run.lang) };
+      return { res: { ok: false, text: PC_SILENT(run.lang) } };
     }
     if (!r.ok || !r.look) {
       this.log(`[pc] look: ${r.ok ? 'an answer to another question' : (r.error ?? 'no reason')}`);
-      return { ok: false, text: pcQueryWhy(r.ok ? 'failed' : r.error, 'look', run.lang) };
+      return { res: { ok: false, text: pcQueryWhy(r.ok ? 'failed' : r.error, 'look', run.lang) } };
     }
-    const plain = pcQueryText('look', r, run.lang);
-    const ai = await this.screenAi();
-    if (!ai) return { ok: true, text: `${plain} ${L(run.lang, 'Em cần AI trên máy tính để trả lời câu hỏi về màn hình.', 'I need the AI on the PC to answer questions about the screen.')}`, external: 'pc' };
+    return { r, look: r.look };
+  }
+
+  /** One tool-less call to the screen's AI, its cost logged; its reply, or null when it failed (logged without the screen). */
+  private async screenChat(ai: { provider: Provider; local: boolean }, messages: ChatMessage[], run: Run, what: string): Promise<string | null> {
     const { config, store } = this.deps;
     try {
-      const res = await this.chat(ai.provider, { messages: screenAskMessages(r.look, c.args.question, run.lang, ai.local) }, { timeoutMs: ai.local ? config.localAiTimeoutMs : config.llmTimeoutMs });
+      const res = await this.chat(ai.provider, { messages }, { timeoutMs: ai.local ? Math.max(config.localAiTimeoutMs, SCREEN_AI_MS) : config.llmTimeoutMs });
       store.logUsage({ ts: this.now(), commandId: run.cmdId, task: 'chat', provider: ai.provider.name, model: ai.provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(ai.provider, res.usage) });
       this.publishUsage();
       run.localAi = ai.local;
-      const { say, shapes } = readScreenAnswer(res.message.content ?? '', r.look, run.lang);
-      if (shapes.length) this.deps.bus.pcDraw(r.id, shapes);
-      this.log(`[pc] screen question answered, ${shapes.length} marks`); // never the question, the answer or the screen
-      return { ok: true, text: say || plain, external: 'pc' };
+      return res.message.content?.trim() ?? '';
     } catch (e) {
-      this.log(`[pc] screen question failed: ${(e as Error).message}`);
-      return { ok: true, text: `${plain} ${L(run.lang, 'Em chưa trả lời được câu hỏi về màn hình lúc này.', 'I could not answer about the screen just now.')}`, external: 'pc' };
+      this.log(`[pc] screen ${what} failed: ${(e as Error).message}`);
+      return null;
     }
+  }
+
+  /**
+   * Brief 0045: read the page in front. `summary` reads it and sums it up; `all` reads its own words from the top, a part
+   * at a time, and `next` goes on (after a scroll, from the line after the last one read, if it is still on screen);
+   * `rest` sums up what is not read yet. The page's lines stay in RAM for READING_MS. The PC's picture goes to the PC's
+   * model only, for a summary of a page with little text (a picture, a game).
+   */
+  private async screenRead(part: ScreenPart, run: Run): Promise<ToolResult> {
+    const lang = run.lang;
+    const now = this.now();
+    let s = this.reading && this.reading.until > now ? this.reading : null;
+    let image: string | undefined;
+    if (part === 'summary' || part === 'all' || !s || s.at >= s.lines.length) {
+      const got = await this.screenLook(run);
+      if ('res' in got) return got.res;
+      const lines = pageLines(got.look);
+      const last = s && (part === 'next' || part === 'rest') ? s.lines[s.at - 1] : undefined;
+      s = { app: got.look.app, title: got.look.title, lines, at: last === undefined ? 0 : lines.lastIndexOf(last) + 1, until: 0 };
+      image = got.look.image;
+    } else if (!run.trusted) return { ok: false, text: 'Refused: questions about the PC need a direct command from the owner.' };
+    s.until = now + READING_MS;
+    this.reading = s;
+    const ai = await this.screenAi();
+    const page = { app: s.app, title: s.title };
+    if (part === 'summary' || part === 'rest') {
+      const text = s.lines.slice(s.at).join('\n');
+      if (!text && !(part === 'summary' && image)) return { ok: true, text: L(lang, 'Em không thấy chữ nào trên cửa sổ phía trước.', 'I see no text in the window in front.'), external: 'pc' };
+      if (part === 'rest' && !text) return { ok: true, text: L(lang, ...READ_END), external: 'pc' };
+      if (!ai) return { ok: true, text: L(lang, 'Em cần AI trên máy tính để tóm tắt màn hình.', 'I need the AI on the PC to sum up the screen.'), external: 'pc' };
+      // the picture only for a page with little text, and only to the PC's own model: a picture is slow to read
+      const said = await this.screenChat(ai, screenReadMessages(part, text, page, lang, ai.local && text.length < 200 ? image : undefined), run, part);
+      if (!said) return { ok: true, text: L(lang, 'Em chưa tóm tắt được màn hình lúc này.', 'I could not sum up the screen just now.'), external: 'pc' };
+      if (part === 'rest') s.at = s.lines.length;
+      this.log(`[pc] screen ${part} said`); // never the page or the answer
+      const more = part === 'summary' && text.length > READ_PART ? L(lang, ' Sếp muốn nghe nguyên văn thì nói "đọc hết".', ' Say "read it all" to hear the text itself.') : '';
+      return { ok: true, text: `${clip(said, 600)}${more}`, external: 'pc' };
+    }
+    if (!s.lines.length) return { ok: true, text: L(lang, 'Em không thấy chữ nào trên cửa sổ phía trước.', 'I see no text in the window in front.'), external: 'pc' };
+    if (s.at >= s.lines.length) return { ok: true, text: L(lang, ...READ_END), external: 'pc' };
+    // the page's own words, a part at a time; a part that is only menus and ads comes back empty, so the next is read
+    let said = '';
+    for (let tries = 0; !said && s.at < s.lines.length && tries < 3; tries++) {
+      const { text, to } = readingPart(s.lines, s.at);
+      s.at = to;
+      said = ai ? ((await this.screenChat(ai, screenReadMessages('all', text, page, lang), run, 'reading')) ?? text) : text;
+    }
+    this.log(`[pc] screen read to line ${s.at} of ${s.lines.length}`);
+    if (!said) return { ok: true, text: L(lang, ...READ_END), external: 'pc' };
+    const tail = s.at < s.lines.length ? L(lang, ' … Sếp nói "đọc tiếp" để em đọc tiếp.', ' … Say "read on" for more.') : L(lang, ' Hết phần trên màn.', ' That is all on screen.');
+    return { ok: true, text: `${clip(said, 1200)}${tail}`, external: 'pc' };
   }
 
   /**
@@ -1431,6 +1504,7 @@ export class Agent {
       case 'convert':
       case 'pc_query':
       case 'screen_ask':
+      case 'screen_read':
         return { ok: false, text: `${c.name} runs asynchronously` }; // handled by execAny
       case 'list_add':
         return this.lists.add(c.args.list, c.args.items, run.lang);

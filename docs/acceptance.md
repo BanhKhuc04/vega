@@ -236,6 +236,8 @@ trên PC có `qwen3.5:4b`.
 |---|---|---|---|
 | [x] | Mở một bài báo, hỏi "tóm tắt bài này", rồi để con trỏ trên một đoạn và hỏi "giải thích đoạn này" (0045 S1, S5, S6) | Câu trả lời đúng bài và đúng đoạn; vòng tròn hay khung hiện đúng chỗ trên đúng cửa sổ, click xuyên qua được, mờ đi sau vài giây | 0045 mục 5 |
 | [x] | Mở github.com chưa đăng nhập, hỏi "nút nào để đăng ký?" (0045 S5, S6) | VEGAS nói nút Sign up ở góc phải trên; nút đó được khoanh | 0045 mục 5 |
+| [x] | Mở một bài báo dài, nói "đọc cái này cho tôi", rồi "đọc hết", "đọc tiếp", "phần sau nói gì" (0045 S8) | Tóm tắt 2–4 câu tiếng Việt; "đọc hết" đọc chính chữ của bài (có dấu, không đọc menu, tab, quảng cáo), dừng ở cuối câu và mời "đọc tiếp"; "đọc tiếp" đọc phần sau; "phần sau nói gì" tóm tắt phần chưa đọc | 0045 mục 5 |
+| [ ] | Qua Pi bằng giọng nói: "đọc hết" một bài dài tới khi VEGAS nhắc cuộn, cuộn xuống, nói "đọc tiếp" (0045 S8) | Đọc tiếp từ câu sau câu cuối đã đọc, không đọc lại; trang Lệnh ghi `(riêng tư)` | 0045 S8 |
 | [ ] | Nói "Hey VEGAS, cái này là gì?" khi chuột chỉ vào một hình; gõ "giải thích đoạn này" trong ô hỏi của quả cầu (0045 S4, S7) | Giọng trả lời về đúng thứ dưới chuột, hình được khoanh; câu gõ trong ô hỏi hỏi về trang phía sau ô hỏi, không phải ô hỏi | 0045 S4, S7 |
 | [ ] | Xem trang Lệnh của admin sau một câu hỏi màn hình; nhắn bot Telegram "cái này là gì"; khoá màn PC rồi hỏi lại (0045 S3, S4) | Câu trả lời ghi `(riêng tư)`, log Pi không có chữ hay ảnh màn hình; Telegram từ chối; màn khoá: câu "không cho đọc màn hình…", không vẽ | 0045 S3, S4 |
 

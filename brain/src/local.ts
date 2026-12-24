@@ -6,7 +6,7 @@ import { clip, fold } from './text';
 import { acs } from './registry';
 import type { Metric, Registry } from './registry';
 import { SITES } from './tools';
-import type { SceneName, ToolCall } from './tools';
+import type { SceneName, ScreenPart, ToolCall } from './tools';
 
 /**
  * Local router (no LLM, works offline): understands everyday device commands in Vietnamese and English.
@@ -131,11 +131,28 @@ const SCREEN_ASK = [
   'nut nao', 'bam vao dau', 'bam cho nao', 'nhan vao dau', 'nhan cho nao', 'click vao dau', 'click cho nao', 'o dau tren man hinh', 'tren man hinh nay',
   // not a bare "bài này" ("bật lại bài này" is a song), "từ nay" ("từ nay về sau") or "chỗ này"
   'trang nay', 'doan nay', 'dong nay', 'hinh nay', 'bai nay noi', 'bai nay viet', 'bai nay la gi', 'tu nay la gi', 'tu nay nghia la gi', 'cho nay la gi', 'cho nay nghia la gi',
-  'tom tat trang', 'tom tat bai', 'doc doan', 'doc bai', 'doc to',
+  'doc doan',
   'what is this', 'what s this', 'whats this', 'explain this', 'which button', 'what button', 'where do i click', 'where should i click', 'where do i press',
-  'this page', 'this article', 'this paragraph', 'this word', 'this picture', 'summarize this', 'summarise this', 'read this',
+  'this page', 'this article', 'this paragraph', 'this word', 'this picture',
 ];
 const NOT_SCREEN = ['camera', 'tren ban', 'ban co', 'desk'];
+/**
+ * Brief 0045: read what is on the screen. "Đọc cái này cho tôi" means read it and sum it up; the text itself only when asked
+ * ("đọc hết", "đọc nguyên văn"), a part at a time ("đọc tiếp"); "phần sau nói gì" sums up the part not read yet. Checked
+ * before SCREEN_ASK. A phrase of `exact` must be the whole sentence ("đọc hết tin tức" is not the screen).
+ */
+const SCREEN_READ: [ScreenPart, string[], string[]][] = [
+  ['rest', ['phan sau noi gi', 'phan tiep theo noi gi', 'phan tiep noi gi', 'doan sau noi gi', 'doan tiep theo noi gi', 'phan con lai noi gi', 'phia duoi noi gi', 'ben duoi noi gi', 'what does the next part say', 'what does the rest say', 'what comes next on the page'], []],
+  ['next', ['doc tiep', 'keep reading', 'continue reading', 'read on'], ['tiep tuc doc']],
+  ['all', ['doc het bai', 'doc het trang', 'doc het tai lieu', 'doc het noi dung', 'doc het cho toi', 'doc het cho minh', 'doc het di', 'doc toan bo', 'doc nguyen van', 'doc ca bai', 'doc ca trang', 'doc tu dau', 'doc to', 'read it all', 'read the whole', 'read everything', 'read it word for word', 'read it out'], ['doc het']],
+  ['summary', ['tom tat man hinh', 'tom tat cai nay', 'tom tat tai lieu', 'tom tat trang', 'tom tat bai', 'tom tat noi dung', 'doc cai nay', 'doc tai lieu', 'doc bai', 'doc trang nay', 'doc roi tom tat', 'doc va tom tat', 'doc giup toi cai nay', 'doc giup minh cai nay', 'summarize my screen', 'summarise my screen', 'summarize this', 'summarise this', 'summarize the page', 'summarise the page', 'read this'], []],
+];
+export function screenRead(text: string): ToolCall | null {
+  const f = fold(dropOpener(text)).trim();
+  if (NOT_SCREEN.some((p) => ` ${f} `.includes(` ${p} `))) return null;
+  const hit = SCREEN_READ.find(([, any, exact]) => exact.includes(f) || any.some((p) => ` ${f} `.includes(` ${p} `)));
+  return hit ? { name: 'screen_read', args: { part: hit[0] } } : null;
+}
 export function screenQuestion(text: string): ToolCall | null {
   const f = ` ${fold(dropOpener(text))} `;
   if (!SCREEN_ASK.some((p) => f.includes(` ${p} `)) || NOT_SCREEN.some((p) => f.includes(` ${p} `))) return null;
@@ -393,7 +410,7 @@ export const asks = (folded: string, text = '') =>
 
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
-  const ask = screenQuestion(text);
+  const ask = screenRead(text) ?? screenQuestion(text);
   if (ask) return [ask];
   const calls = route(text, reg, opts);
   if (!calls) return null;

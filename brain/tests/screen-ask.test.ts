@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeAgent, script } from './harness';
 import { routeLocal } from '../src/local';
-import { readScreenAnswer, screenAskMessages } from '../src/pc';
+import { pageLines, readScreenAnswer, readingPart, screenAskMessages } from '../src/pc';
 import { HIDDEN } from '../src/privacy';
 import { simRegistry } from '../bench/registry';
 import { fakeOllama } from './fakeollama';
@@ -25,7 +25,7 @@ const LOOK: NonNullable<PcQueryResult['look']> = {
 };
 
 describe('brief 0045 · the local router sends questions about the screen to screen_ask', () => {
-  it.each(['cái này là gì', 'Đây là gì vậy', 'giải thích đoạn này cho anh', 'nút nào để đăng ký', 'bấm vào đâu để tải về', 'tóm tắt bài này', 'trang này nói gì', 'đọc đoạn này', 'what is this', 'which button signs me up', 'summarize this page'])('%s', (text) =>
+  it.each(['cái này là gì', 'Đây là gì vậy', 'giải thích đoạn này cho anh', 'nút nào để đăng ký', 'bấm vào đâu để tải về', 'trang này nói gì', 'đọc đoạn này', 'what is this', 'which button signs me up'])('%s', (text) =>
     expect(route(text)).toEqual([{ name: 'screen_ask', args: { question: text } }]),
   );
   it.each([
@@ -155,5 +155,149 @@ describe('brief 0045 · screen_ask end to end', () => {
     h.pcq.reply = () => ({ ok: true, look: LOOK });
     await h.agent.handle({ id: 'TG-1', text: 'cái này là gì', origin: 'owner', remote: 'telegram' } as never);
     expect(h.queries).toEqual([]);
+  });
+});
+
+describe('brief 0045 · reading the screen: sum up, read aloud, go on', () => {
+  it.each([
+    ['tóm tắt bài này', 'summary'],
+    ['tóm tắt màn hình này', 'summary'],
+    ['đọc cái này cho tôi', 'summary'],
+    ['Hey VEGAS, đọc tài liệu này giúp mình', 'summary'],
+    ['summarize this page', 'summary'],
+    ['read this for me', 'summary'],
+    ['đọc hết', 'all'],
+    ['đọc to bài này', 'all'],
+    ['đọc nguyên văn cho tôi', 'all'],
+    ['đọc toàn bộ trang này', 'all'],
+    ['read it all', 'all'],
+    ['đọc tiếp', 'next'],
+    ['đọc tiếp đi em', 'next'],
+    ['keep reading', 'next'],
+    ['phần sau nói gì', 'rest'],
+    ['đoạn tiếp theo nói gì vậy', 'rest'],
+  ])('%s → %s', (text, part) => expect(route(text)).toEqual([{ name: 'screen_read', args: { part } }]));
+
+  it.each([['đọc hết tin tức', null], ['đọc màn hình', 'pc_query'], ['tóm tắt', 'briefing'], ['tóm tắt đoạn này', 'screen_ask'], ['đọc tiếp camera', null]])('not reading the screen: %s', (text, name) => {
+    const r = route(text);
+    expect(r?.some((c) => c.name === 'screen_read') ?? false).toBe(false);
+    if (name) expect(r?.[0]?.name).toBe(name);
+  });
+
+  it('reads whole lines, about 700 characters a part, at least one line, not stopping mid-sentence', () => {
+    const lines = Array.from({ length: 30 }, (_, i) => `${i}`.padEnd(99, '.'));
+    expect(readingPart(lines, 0)).toEqual({ text: lines.slice(0, 7).join('\n'), to: 7 });
+    expect(readingPart(lines, 28).to).toBe(30);
+    expect(readingPart(['x'.repeat(2000)], 0).to).toBe(1);
+    // a sentence running on is finished, up to half as much again
+    expect(readingPart(Array<string>(30).fill('a'.repeat(99)), 0).to).toBe(10);
+    expect(readingPart([...Array<string>(8).fill('a'.repeat(99)), 'end.', ...Array<string>(9).fill('b'.repeat(99))], 0).to).toBe(9);
+  });
+
+  it('keeps the page\'s own lines: not the title bar, an address, a menu in capitals or a lone word', () => {
+    const b = (y: number): [number, number, number, number] => [100, y, 800, 20];
+    const look = { app: 'Edge', title: 'Bài', lines: [
+      { t: 'Designer thời AI: Khi ai cũng có thể thiết kế X +', b: b(10) },
+      { t: 'https://tuoitre.vn/designer-thoi-ai.htm', b: b(43) },
+      { t: 'XEM VIDEO THỜI SỰ THẾ GIỚI PHÁP LUẬT', b: b(68) },
+      { t: 'Quảng cáo', b: b(300) },
+      { t: 'Designer thời AI: Khi ai cũng có thể thiết kế', b: b(368) },
+      { t: 'Đó là khác biệt giữa sáng tạo và sản xuất hình ảnh.', b: b(609) },
+    ] };
+    expect(pageLines(look)).toEqual(['Designer thời AI: Khi ai cũng có thể thiết kế', 'Đó là khác biệt giữa sáng tạo và sản xuất hình ảnh.']);
+  });
+
+  const PAGE = (from: number, n: number): NonNullable<PcQueryResult['look']> => ({
+    app: 'Edge',
+    title: 'Bài báo',
+    lines: Array.from({ length: n }, (_, i) => ({ t: `Dòng ${from + i} của bài báo, nói về thiết kế thời AI và các công cụ mới.`, b: [100, 60 + i * 22, 800, 20] as [number, number, number, number] })),
+    image: 'AAAA',
+  });
+
+  it('sums up, reads a part at a time, goes on without a new look, then after a scroll from the line after the last one read', async () => {
+    const o = await fakeOllama();
+    try {
+      const reqs: ChatRequest[] = [];
+      const logs: string[] = [];
+      const said = (req: ChatRequest) => {
+        const sys = String(req.messages[0]!.content);
+        return sys.startsWith('Sum up') ? 'Bài nói về thiết kế thời AI.' : sys.startsWith('This is the next part') ? 'Phần sau nói về công cụ mới.' : `Nguyên văn ${reqs.length}.`;
+      };
+      const h = makeAgent({ env: o.env, chat: async (_p, req) => (reqs.push(req), { message: { role: 'assistant', content: said(req) }, usage: { in: 1, out: 1 } }), deps: { log: (s: string) => logs.push(s) } });
+      let page = PAGE(0, 40);
+      const p1 = readingPart(page.lines.map((l) => l.t), 0).to;
+      const p2 = readingPart(page.lines.map((l) => l.t), p1).to;
+      expect([p1 > 1, p2 < 39]).toEqual([true, true]);
+      h.pcq.reply = (what) => (what === 'look' ? { ok: true, look: page } : null);
+
+      const sum = await h.agent.handle(owner('đọc cái này cho tôi'));
+      expect(sum.answer).toBe('Bài nói về thiết kế thời AI. Sếp muốn nghe nguyên văn thì nói "đọc hết".');
+      expect(JSON.stringify(reqs[0]!.messages)).not.toContain('base64'); // plenty of text: no picture, it is slow
+      expect(reqs[0]!.tools ?? []).toEqual([]);
+
+      const all = await h.agent.handle(owner('đọc hết'));
+      expect(all.answer).toBe('Nguyên văn 2. … Sếp nói "đọc tiếp" để em đọc tiếp.');
+      expect(String(reqs[1]!.messages[0]!.content)).toContain('put back Vietnamese diacritics');
+      expect(String(reqs[1]!.messages[0]!.content)).not.toContain('sếp'); // the page's "bạn" stays as written
+      expect(JSON.stringify(reqs[1]!.messages[1])).toContain('Dòng 0 ');
+      expect(JSON.stringify(reqs[1]!.messages[1])).not.toContain(`Dòng ${p1} `);
+
+      const next = await h.agent.handle(owner('đọc tiếp'));
+      expect(next.answer).toContain('Nguyên văn 3.');
+      expect(JSON.stringify(reqs[2]!.messages[1])).toContain(`Dòng ${p1} `);
+      expect(h.queries).toEqual(['look', 'look']); // "đọc tiếp" goes on from the page read
+
+      expect((await h.agent.handle(owner('phần sau nói gì'))).answer).toBe('Phần sau nói về công cụ mới.');
+      expect(JSON.stringify(reqs[3]!.messages[1])).toContain('Dòng 39 ');
+      expect(JSON.stringify(reqs[3]!.messages[1])).toContain(`Dòng ${p2} `);
+      expect(JSON.stringify(reqs[3]!.messages[1])).not.toContain(`Dòng ${p2 - 1} `);
+
+      // all read: a new look; not scrolled, nothing new
+      expect((await h.agent.handle(owner('đọc tiếp'))).answer).toContain('cuộn xuống');
+      // scrolled: lines 30-69 on screen, the last one read was 39, so it goes on from 40
+      page = PAGE(30, 40);
+      await h.agent.handle(owner('đọc tiếp'));
+      expect(JSON.stringify(reqs.at(-1)!.messages[1])).toContain('Dòng 40 ');
+      expect(JSON.stringify(reqs.at(-1)!.messages[1])).not.toContain('Dòng 39 ');
+
+      for (const c of h.store.lastCommands(10)) expect(c.answer).toBe(HIDDEN);
+      expect([...logs, JSON.stringify(h.store.lastCommands(10))].join('\n')).not.toMatch(/Dòng \d|Nguyên văn|thiết kế thời AI/);
+    } finally {
+      await o.close();
+    }
+  });
+
+  it('a page with little text: the summary sees the picture, on the PC\'s model only', async () => {
+    const o = await fakeOllama();
+    try {
+      const reqs: ChatRequest[] = [];
+      const h = makeAgent({ env: o.env, chat: async (_p, req) => (reqs.push(req), { message: { role: 'assistant', content: 'Một trò chơi xếp hình.' }, usage: { in: 1, out: 1 } }) });
+      h.pcq.reply = () => ({ ok: true, look: PAGE(0, 1) });
+      expect((await h.agent.handle(owner('tóm tắt màn hình này'))).answer).toBe('Một trò chơi xếp hình.');
+      expect(JSON.stringify(reqs[0]!.messages)).toContain('data:image/jpeg;base64,AAAA');
+    } finally {
+      await o.close();
+    }
+  });
+
+  it('without an AI: no summary, but the text itself is read as OCR gave it', async () => {
+    const h = makeAgent();
+    h.pcq.reply = () => ({ ok: true, look: PAGE(0, 3) });
+    expect((await h.agent.handle(owner('tóm tắt bài này'))).answer).toContain('cần AI trên máy tính');
+    const out = await h.agent.handle(owner('đọc hết'));
+    expect(out.answer).toContain('Dòng 0 của bài báo');
+    expect(out.answer).toContain('Hết phần trên màn.');
+    expect(h.llm.calls).toBe(0);
+  });
+
+  it('refused by pc-agent (locked screen); from Telegram, not even the page already read', async () => {
+    const h = makeAgent();
+    h.pcq.reply = () => ({ ok: true, look: PAGE(0, 40) });
+    expect((await h.agent.handle(owner('đọc hết'))).answer).toContain('Dòng 0');
+    const t = await h.agent.handle({ id: 'TG-2', text: 'đọc tiếp', origin: 'owner', remote: 'telegram' } as never);
+    expect(t.answer).not.toContain('Dòng');
+    h.pcq.reply = () => ({ ok: false, error: 'denied' });
+    expect((await h.agent.handle(owner('đọc hết'))).answer).toContain('không cho đọc màn hình');
+    expect(h.queries).toEqual(['look', 'look']);
   });
 });
