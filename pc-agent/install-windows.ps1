@@ -31,7 +31,7 @@ if (-not (Test-Path (Join-Path $here '.env'))) { Copy-Item (Join-Path $here '.en
 # pythonw: no console window; the agent writes pc-agent\agent.log instead
 $action = New-ScheduledTaskAction -Execute "$venv\Scripts\pythonw.exe" -Argument "`"$here\main.py`"" -WorkingDirectory $here
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
-$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
 Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Description 'VEGA: wake word on this PC (docs/decisions/0009)' -Force | Out-Null
 Start-ScheduledTask -TaskName $task
 Write-Host "Installed and started '$task'. It starts again at every sign-in. Log: $here\agent.log"
