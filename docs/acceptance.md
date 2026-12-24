@@ -259,6 +259,15 @@ trên PC có `qwen3.5:4b`.
 | [ ] | Nói "Hey VEGAS, cái này là gì?" khi chuột chỉ vào một hình; gõ "giải thích đoạn này" trong ô hỏi của quả cầu (0046 S4, S7) | Giọng trả lời về đúng thứ dưới chuột, hình được khoanh; câu gõ trong ô hỏi hỏi về trang phía sau ô hỏi, không phải ô hỏi | 0046 S4, S7 |
 | [ ] | Xem trang Lệnh của admin sau một câu hỏi màn hình; nhắn bot Telegram "cái này là gì"; khoá màn PC rồi hỏi lại (0046 S3, S4) | Câu trả lời ghi `(riêng tư)`, log Pi không có chữ hay ảnh màn hình; Telegram từ chối; màn khoá: câu "không cho đọc màn hình…", không vẽ | 0046 S3, S4 |
 
+## 9f. Việc hằng ngày của sinh viên (brief 0047)
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | Nói "thứ sáu nộp báo cáo lab", "hạn đồ án 15/1", rồi "tuần này có hạn gì", "đã nộp báo cáo lab" (0047 D3, D4) | Trả lời ngay, Think ghi `Local command · no AI call`; trang Danh sách & nhắc có hai lời nhắc 20:00 hôm trước và 07:00 hôm đó; "đã nộp" bỏ cả hai | 0047 D4 |
+| [ ] | Nói "thứ 3 tiết 1-3 Giải tích phòng D9", dán một TKB nhiều dòng qua Telegram, hỏi "mai học gì", "giờ này học gì" (0047 D5, D6) | Mỗi lớp đúng thứ, giờ, phòng; dòng tiêu đề được đếm là bỏ qua | 0047 D5 |
+| [ ] | Nhắn Telegram "ăn trưa 35k", "đổ xăng 50 nghìn", hỏi "tuần này tiêu bao nhiêu", "tháng này ăn uống hết bao nhiêu" (0047 D7) | Ghi đúng số và loại; tổng đúng; trang quản trị › Học & chi tiêu hiện khoản và tổng tháng | 0047 D7, D9 |
+| [ ] | Có lớp hôm nay và một hạn trong 3 ngày, đợi bản tin sáng (0047 D8) | Câu đọc có "Hôm nay có N lớp: …" và "Hạn: …" | 0047 D8 |
+
 ## 10. Sau khi xong
 
 - Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.

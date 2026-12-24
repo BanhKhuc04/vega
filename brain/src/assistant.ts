@@ -12,6 +12,7 @@ import type { Registry } from './registry';
 import type { Reminder, Store } from './store';
 import { clip, fold } from './text';
 import { surviving } from './survive';
+import { briefingParts } from './study';
 import { weatherText } from './weather';
 import type { Weather } from './weather';
 
@@ -396,6 +397,7 @@ export class Assistant {
     if (st?.failing.length) parts.push(L(lang, `${st.failing.length} build đang hỏng.`, `${plural(st.failing.length, 'build')} failing.`));
     const todo = this.deps.store.listItems('todo');
     if (todo.length) parts.push(L(lang, `${todo.length} việc cần làm: `, `${plural(todo.length, 'task')} to do: `) + `${todo.slice(0, 3).map((i) => clip(i.text, 40)).join(', ')}${todo.length > 3 ? '…' : ''}.`);
+    parts.push(...briefingParts(this.deps.store, now, lang)); // brief 0047 D8
     const speech = clip(parts.join(' '), 300);
 
     const room = config.defaultRoom;

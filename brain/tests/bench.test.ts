@@ -31,6 +31,14 @@ describe('bench', () => {
     expect(localTable([exact!, meaning!])).toMatch(/^\| tier \| right with no AI \|/);
   });
 
+  it('brief 0047: deadlines, timetable and spending need no AI, and no tool is ever wrong', () => {
+    const study = loadCases(fileURLToPath(new URL('../bench/cases-study.jsonl', import.meta.url)));
+    const [exact, meaning] = benchLocal(study);
+    expect(exact!.wrong).toBe(0);
+    expect(meaning!.wrong).toBe(0);
+    expect(meaning!.correct).toBe(meaning!.commands);
+  });
+
   it('runs the mock provider and prints the table', async () => {
     const row = await benchProvider(MOCK, cases);
     expect(row.total).toBe(65);

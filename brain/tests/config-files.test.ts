@@ -168,3 +168,21 @@ describe('GET /api/lists', () => {
     expect(body).toEqual({ shop: [{ id: 1, text: 'sữa' }, { id: 2, text: 'trứng' }], todo: [{ id: 3, text: 'gọi thợ' }] });
   });
 });
+
+describe('GET /api/study', () => {
+  it('brief 0047: upcoming deadlines, the timetable, recent spending and the month by category', async () => {
+    const { call, store } = await start();
+    const now = Date.now();
+    store.addDeadline('đồ án', '9999-01-01', [], now);
+    store.addDeadline('đã qua', '2000-01-01', [], now);
+    store.addClass({ weekday: 2, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9' });
+    store.addSpend(now, 35_000, 'ăn trưa', 'ăn uống');
+    const { body } = await call('/api/study');
+    expect(body).toMatchObject({
+      deadlines: [{ title: 'đồ án', day: '9999-01-01' }],
+      classes: [{ weekday: 2, subject: 'Giải tích', room: 'D9' }],
+      spends: [{ amount: 35_000, note: 'ăn trưa', category: 'ăn uống' }],
+      month: { total: 35_000, byCategory: [{ category: 'ăn uống', total: 35_000, n: 1 }] },
+    });
+  });
+});

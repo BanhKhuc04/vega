@@ -56,6 +56,24 @@ export interface ListItem {
   id: number;
   text: string;
 }
+/** Brief 0047: one weekly class; start and end are minutes of the day, `periods` the "tiết" as said ("1-3"). */
+export interface ClassRow {
+  id: number;
+  weekday: number;
+  start: number;
+  end: number;
+  periods: string | null;
+  subject: string;
+  room: string | null;
+}
+export interface Deadline {
+  id: number;
+  title: string;
+  /** `YYYY-MM-DD`. */
+  day: string;
+  /** Its reminders' ids, cancelled with it. */
+  reminders: number[];
+}
 export interface Location {
   device: string;
   lat: number;
@@ -247,6 +265,11 @@ export class Store {
       CREATE TABLE IF NOT EXISTS examples (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, said TEXT NOT NULL, key TEXT NOT NULL, fix TEXT NOT NULL, calls TEXT NOT NULL);
       -- brief 0043 item 3: the day a full drive was last said, so a restart does not say it again that day
       CREATE TABLE IF NOT EXISTS pc_disk_told (drive TEXT PRIMARY KEY, day TEXT NOT NULL);
+      -- brief 0047: a student's deadlines, weekly timetable and spending (đồng); never sent to any AI
+      CREATE TABLE IF NOT EXISTS deadlines (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, day TEXT NOT NULL, reminders TEXT NOT NULL, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS classes (id INTEGER PRIMARY KEY AUTOINCREMENT, weekday INTEGER NOT NULL, start INTEGER NOT NULL, "end" INTEGER NOT NULL, periods TEXT, subject TEXT NOT NULL, room TEXT);
+      CREATE TABLE IF NOT EXISTS spends (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, amount INTEGER NOT NULL, note TEXT NOT NULL, category TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS spends_ts ON spends (ts);
     `);
     // brief 0045 A1: items VEGAS learned by itself
     if (!(this.db.prepare('PRAGMA table_info(memory)').all() as { name: string }[]).some((c) => c.name === 'auto')) this.db.exec('ALTER TABLE memory ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
@@ -513,6 +536,64 @@ export class Store {
 
   clearList(list: ListName): number {
     return Number(this.db.prepare('DELETE FROM list_items WHERE list = ?').run(list).changes);
+  }
+
+  // --- brief 0047: deadlines, timetable, spending ---
+
+  addDeadline(title: string, day: string, reminders: number[], now: number): Deadline {
+    const r = this.db.prepare('INSERT INTO deadlines (title, day, reminders, created) VALUES (?, ?, ?, ?)').run(title, day, reminders.join(','), now);
+    return { id: Number(r.lastInsertRowid), title, day, reminders };
+  }
+
+  /** Deadlines from `from` to `to` (days, both included), soonest first. */
+  deadlines(from: string, to: string): Deadline[] {
+    const rows = this.db.prepare('SELECT id, title, day, reminders FROM deadlines WHERE day >= ? AND day <= ? ORDER BY day, id').all(from, to) as { id: number; title: string; day: string; reminders: string }[];
+    return rows.map((r) => ({ ...r, reminders: r.reminders ? r.reminders.split(',').map(Number) : [] }));
+  }
+
+  deleteDeadline(id: number): void {
+    this.db.prepare('DELETE FROM deadlines WHERE id = ?').run(id);
+  }
+
+  /** A class at the same weekday and start replaces the old one. */
+  addClass(c: Omit<ClassRow, 'id'>): void {
+    this.db.prepare('DELETE FROM classes WHERE weekday = ? AND start = ?').run(c.weekday, c.start);
+    this.db.prepare('INSERT INTO classes (weekday, start, "end", periods, subject, room) VALUES (?, ?, ?, ?, ?, ?)').run(c.weekday, c.start, c.end, c.periods, c.subject, c.room);
+  }
+
+  classes(): ClassRow[] {
+    return this.db.prepare('SELECT id, weekday, start, "end", periods, subject, room FROM classes ORDER BY weekday, start').all() as unknown as ClassRow[];
+  }
+
+  deleteClass(id: number): void {
+    this.db.prepare('DELETE FROM classes WHERE id = ?').run(id);
+  }
+
+  addSpend(ts: number, amount: number, note: string, category: string): void {
+    this.db.prepare('INSERT INTO spends (ts, amount, note, category) VALUES (?, ?, ?, ?)').run(ts, amount, note, category);
+  }
+
+  /** Spent from `from` (included) to `to` (excluded), ms. */
+  spendTotal(from: number, to: number): number {
+    return (this.db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM spends WHERE ts >= ? AND ts < ?').get(from, to) as { n: number }).n;
+  }
+
+  /** Per category, largest first. */
+  spendByCategory(from: number, to: number): { category: string; total: number; n: number }[] {
+    return this.db.prepare('SELECT category, SUM(amount) AS total, COUNT(*) AS n FROM spends WHERE ts >= ? AND ts < ? GROUP BY category ORDER BY total DESC').all(from, to) as { category: string; total: number; n: number }[];
+  }
+
+  /** The newest entries, for the admin page. */
+  spends(limit: number): { id: number; ts: number; amount: number; note: string; category: string }[] {
+    return this.db.prepare('SELECT id, ts, amount, note, category FROM spends ORDER BY ts DESC, id DESC LIMIT ?').all(limit) as { id: number; ts: number; amount: number; note: string; category: string }[];
+  }
+
+  /** Removes the entry logged last ("xoá khoản vừa rồi"). */
+  deleteLastSpend(): { amount: number; note: string } | null {
+    const r = this.db.prepare('SELECT id, amount, note FROM spends ORDER BY id DESC LIMIT 1').get() as { id: number; amount: number; note: string } | undefined;
+    if (!r) return null;
+    this.db.prepare('DELETE FROM spends WHERE id = ?').run(r.id);
+    return { amount: r.amount, note: r.note };
   }
 
   // --- memory (M9, brief 0015): stays on the Pi; memory_sent keeps which items went to a cloud AI, never their text ---

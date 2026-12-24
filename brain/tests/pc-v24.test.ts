@@ -188,7 +188,7 @@ describe('brief 0041 · space, close, volume', () => {
 
   it('M3: every physical tool is either refused from Telegram or on the reviewed allow list (a new tool must pick a side)', () => {
     // home devices, reminders, lists and the calendar stay remote (behind the channel's Confirm card); the PC, door, camera do not
-    const REMOTE_OK = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'routine', 'water_plant', 'set_ac', 'ir_learn', 'list_add', 'list_done']);
+    const REMOTE_OK = new Set(['set_device', 'run_scene', 'add_reminder', 'cancel_reminder', 'remember', 'forget', 'forget_all', 'memory_level', 'calendar_add', 'calendar_move', 'ci_rerun', 'routine', 'water_plant', 'set_ac', 'ir_learn', 'list_add', 'list_done', 'study']);
     for (const t of PHYSICAL) expect(REMOTE_DENY.has(t) !== REMOTE_OK.has(t), t).toBe(true);
     for (const t of PC_ACT) expect(REMOTE_DENY.has(t), t).toBe(true);
   });
