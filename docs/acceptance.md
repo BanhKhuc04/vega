@@ -190,6 +190,7 @@ Trên PC: `git pull`, khởi động lại pc-agent. Trên Pi 4: `sudo infra/pi/
 | [ ] | Nói "bạn làm được gì", "mấy giờ rồi" (#63) | Danh sách chỉ gồm việc đã cài (không có `TAVILY_API_KEY` thì không có tìm web); giờ đúng theo đồng hồ Pi, không chip LLM, giọng khách cũng hỏi được giờ | #63 |
 | [ ] | Nói "hẹn giờ 10 phút", rồi "báo thức 6 giờ sáng mỗi ngày", "danh sách báo thức" (#63) | 10 phút sau VEGAS nói "Nhắc bạn: Hết giờ" trên màn và loa; danh sách có `06:00 mỗi ngày`; sáng hôm sau và hôm sau nữa đều reo lúc 06:00; "huỷ báo thức 2" xoá được | #63 |
 | [ ] | Khởi động lại bộ não với `NTFY_URL` trống và `DOOR_ALARM=log`; gõ `/status` (#63) | Log khởi động có các dòng `[brain] warning: no phone alerts (NTFY_URL not set)`, `… door alarm only logged (DOOR_ALARM=log)`; `/status` liệt kê cùng các dòng đó. Đặt lại cấu hình thật, khởi động lại: các dòng đó biến mất | #63 |
+| [ ] | Khởi động lại pc-agent, đợi giọng PC sẵn sàng. Hỏi một câu riêng tư cần AI trên PC, một câu "mấy giờ rồi", rồi hỏi lại câu đầu và chạm quả cầu sau 1 giây | Câu đầu: "Để em xem" khoảng 2 giây sau khi nói xong, đúng một lần, câu trả lời đọc đủ từ đầu. "Mấy giờ rồi": không có. Chạm để dừng: không có. VEGAS không tự nghe câu đó thành lệnh | lộ trình 7 |
 
 ## 9b. Máy tính, vòng B (brief 0041, contract v24)
 

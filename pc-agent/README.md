@@ -7,8 +7,10 @@ Chương trình Python nhỏ, luôn nghe mic của PC nhưng **chỉ trên máy*
 1. kêu "bíp", ghi câu lệnh tới khi bạn im lặng 0,7 giây (tối đa 10 giây; không nói gì trong 4 giây thì bỏ, không gửi gì);
 2. chuyển thành chữ **ngay trên PC** (Whisper trên GPU, Zipformer trên CPU khi GPU lỗi; `docs/stt-local.md`). Âm thanh không bao giờ lên cloud: không nghe được thì VEGAS nói thật là chưa nghe được;
 3. publish lệnh lên `vega/system/command` với `via: "voice"`, chờ câu trả lời;
-4. đọc câu trả lời bằng Piper (`vega-voice`) ra loa PC; màn hình hiện câu hỏi và câu trả lời trong khung chat;
-5. nghe tiếp 6 giây: câu tiếp theo không cần gọi lại. Trong lúc VEGAS đang đọc, agent không nghe.
+4. sau 2 giây kể từ lúc sếp nói xong mà chưa có câu trả lời thì nói "Để em xem", một lần, rồi chờ tiếp. Câu này do giọng `VOICE_LOCAL` dựng
+   sẵn trên PC lúc khởi động; chưa có giọng đó thì im, vì `vega-voice` có thể gửi chữ lên cloud. Câu trả lời tới thì nó dừng ngay;
+5. đọc câu trả lời bằng Piper (`vega-voice`) ra loa PC; màn hình hiện câu hỏi và câu trả lời trong khung chat;
+6. nghe tiếp 6 giây: câu tiếp theo không cần gọi lại. Trong lúc VEGAS đang đọc, agent không nghe.
 
 `Ctrl+Alt+M` đóng mic thật sự (màn hình hiện **MIC OFF**), bấm lần nữa để mở. Rút mic thì màn hình hiện **NO MIC**, agent thử mở
 lại mỗi 5 giây.

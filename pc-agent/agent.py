@@ -11,6 +11,7 @@ import json
 import os
 import re
 import threading
+import time
 import wave
 from collections import deque
 from dataclasses import dataclass
@@ -47,6 +48,7 @@ class Config:
     follow_start_s: float = 0.24
     min_speech_s: float = 0.4
     max_command_s: float = 10.0
+    hum_after_s: float = 2.0  # no answer this long after the owner stopped talking: "Để em xem"
     # barge-in: "Hey VEGAS" while VEGAS speaks stops it and listens. Only the wake word, with a higher bar: VEGAS's own
     # voice from the speakers reaches the mic, and plain speech detection would take it for the owner (no echo canceller)
     barge_in: bool = True
@@ -205,13 +207,16 @@ class Agent:
     `hush()` cuts the voice short. stop() (a click on the orb, "thôi") ends it all: no speech, no follow-up, idle.
     """
 
-    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None):
+    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None):
         self.cfg = cfg
         self.who = who  # audio -> ("owner" | "unknown", score); None = no voiceprint, commands go untagged
         self.wake, self.wake_reset, self.vad = wake, wake_reset, vad
         self.stt, self.ask, self.speak, self.beep, self.publish = stt, ask, speak, beep, state
         self.log = log
         self.hush = hush or (lambda: None)
+        self.hum = hum  # starts "Để em xem" and returns at once, False when it cannot; None = never said
+        self.hum_lock = threading.Lock()  # it never starts after the answer came or the owner said stop
+        self.waiting = False  # the brain has the question: is the owner still talking?
         self.cancelled = self.barged = self.speaking = False
         self.barge_best = 0.0  # the wake word's best score while VEGAS spoke, for the log: is barge-in close?
         self.run = run or (lambda fn: threading.Thread(target=fn, daemon=True).start())
@@ -231,6 +236,8 @@ class Agent:
 
     def feed(self, frame):
         if self.mode == "busy":
+            if self.waiting:
+                self.silent = 0 if self.vad(frame) >= self.cfg.vad_threshold else self.silent + 1
             if self.speaking and self.cfg.barge_in and not self.barged:
                 score = self.wake(frame)
                 self.barge_best = max(self.barge_best, score)
@@ -292,6 +299,7 @@ class Agent:
             return self.to_idle()
         frames, self.frames = self.frames, []
         self.mode, self.cancelled, self.barged = "busy", False, False
+        self.ended = time.monotonic() - self.silent * FRAME_S  # when the owner stopped talking
         self.publish("thinking")
         self.run(lambda: self.handle(frames))
 
@@ -313,7 +321,8 @@ class Agent:
             return False
         self.log(f"[agent] stopped by the owner ({self.mode})")
         if self.mode == "busy":
-            self.cancelled = True  # handle() ends in idle
+            with self.hum_lock:
+                self.cancelled = True  # handle() ends in idle
             self.hush()
         else:
             self.wake_reset()
@@ -342,7 +351,7 @@ class Agent:
                 who = self.speaker(audio)
             else:
                 text, who = typed, None
-            r = self.ask(text, who)
+            r = self.ask(text, who) if typed is not None or not self.hum else self.ask_aloud(text, who)
             if self.cancelled:
                 return
             if r is None:
@@ -378,6 +387,39 @@ class Agent:
                 self.publish("follow")
             else:
                 self.to_idle()
+
+    def ask_aloud(self, text, who):
+        """ask(), with "Để em xem" once when the answer takes long. The microphone is not listened to meanwhile (busy), so
+        it is never a command; what is left of it is cut when the answer comes, which is not delayed."""
+        done, hummed = threading.Event(), []
+
+        def wait():
+            # a slow hearing used the time up: still a moment for a quick answer, or it would be cut at its first word
+            if done.wait(max(self.cfg.hum_after_s / 4, self.ended + self.cfg.hum_after_s - time.monotonic())):
+                return
+            while self.silent < self.frames_for(self.cfg.end_silence_s):  # the owner is talking again
+                if done.wait(FRAME_S):
+                    return
+            with self.hum_lock:
+                if done.is_set() or self.cancelled:
+                    return
+                try:
+                    if self.hum():
+                        hummed.append(1)
+                        self.log("[agent] no answer yet: said so")
+                except Exception as e:  # noqa: BLE001 - the answer is what matters
+                    self.log(f"[agent] could not say it is still thinking: {e}")
+
+        self.waiting = True
+        threading.Thread(target=wait, daemon=True).start()
+        try:
+            return self.ask(text, who)
+        finally:
+            self.waiting = False
+            with self.hum_lock:
+                done.set()
+            if hummed:
+                self.hush()
 
     def speaker(self, audio):
         """The voice check, or None when not enrolled. A failing check counts as a stranger: the brain then refuses actions."""
