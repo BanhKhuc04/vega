@@ -244,8 +244,8 @@ class Agent:
             if score >= self.cfg.wake_threshold:
                 self.log(f"[agent] wake word ({score:.2f})")
                 self.wake_reset()  # its score stays high for a while: do not trigger twice
+                self.start(heard=False)  # shown before the beep, which takes 120 ms
                 self.beep("wake")
-                self.start(heard=False)
             return
         level = self.vad(frame)
         speech = level >= self.cfg.vad_threshold
