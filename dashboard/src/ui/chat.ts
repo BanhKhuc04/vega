@@ -61,11 +61,11 @@ export class Chat {
   submit(text: string): string | null {
     const clean = text.trim();
     if (!clean) return null;
-    const line = this.add('you', 'You', clean);
+    const line = this.add('you', 'Sếp', clean);
     const id = this.deps.send(clean);
     if (id === null) {
       line.classList.add('fail');
-      this.add('sys', 'VEGAS', 'Not sent — not connected. Try again when the header shows LIVE.');
+      this.add('sys', 'VEGAS', 'Chưa gửi được: chưa có kết nối. Sếp thử lại khi góc trên hiện Trực tuyến nhé.');
       this.deps.input.value = clean;
       return null;
     }
@@ -75,7 +75,7 @@ export class Chat {
       if (!p) return;
       p.timer = null;
       p.line.classList.remove('wait');
-      this.add('sys', 'VEGAS', 'No answer yet — it may still be working. Do not send it again; the answer shows here when it comes.'); // finding 100
+      this.add('sys', 'VEGAS', 'Em chưa trả lời được, có thể vẫn đang làm. Sếp đừng gửi lại; có câu trả lời em sẽ hiện ở đây.'); // finding 100
     }, this.timeoutMs);
     this.pending.set(id, { line, timer });
     return id;
@@ -84,7 +84,7 @@ export class Chat {
   /** A command the voice agent heard: shown like a typed one, but its answer is read aloud by the agent, not here. */
   heard(id: string, text: string): void {
     if (this.pending.has(id)) return;
-    const line = this.add('you', 'You', text);
+    const line = this.add('you', 'Sếp', text);
     line.classList.add('wait', 'voice');
     this.pending.set(id, { line, timer: null, quiet: true });
   }

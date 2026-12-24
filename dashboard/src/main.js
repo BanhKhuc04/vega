@@ -11,7 +11,7 @@ import { NOISE } from './noise.js';
 import { createRain } from './rain.js';
 import { createVision } from './vision.js';
 import { mapSVG, nmeaLine } from './locate.js';
-import { FpsMeter, nextQuality, resolveInitialQuality } from './quality';
+import { FpsMeter, QualityWatch, resolveInitialQuality } from './quality';
 import { createCssOrb } from './orbcss';
 
 gsap.registerPlugin(Flip);
@@ -28,18 +28,18 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /* ---------------- scenarios ---------------- */
 const MODES = {
-  idle:     { label: 'Idle',      c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 2.2, swirl: 0,   spread: 0,    ring: 1,   glow: 1,    bloom: .9,  dim: 1 },   place: 'center', s: 1,   status: 'Status unknown',                 sub: 'Standby' },
-  listen:   { label: 'Listen',    c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 1.8, swirl: .1,  spread: .05,  ring: 1.8, glow: 1.1,  bloom: 1,   dim: 1 },   place: 'high',   s: .82, status: 'Listening',                      sub: 'Listening' },
-  think:    { label: 'Think',     c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .14, freq: 2.8, swirl: 1,   spread: .12,  ring: 4,   glow: .95,  bloom: .8,  dim: 1 },   place: 'high',   s: .82, status: 'Reasoning',                      sub: 'Thinking' },
-  research: { label: 'Research',  c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .12, freq: 2.2, swirl: .35, spread: 0,    ring: 2.5, glow: 1,    bloom: .9,  dim: 1 },   place: 'park',   s: .3,  status: 'Researching · step 3/5',         sub: 'Research' },
-  locate:   { label: 'Locate',    c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 2,   swirl: .25, spread: 0,    ring: 2,   glow: 1,    bloom: .85, dim: 1 },   place: 'park',   s: .3,  status: 'Locating · GPS lock',            sub: 'Locate' },
-  vision:   { label: 'Vision',    c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 2.2, swirl: .2,  spread: 0,    ring: 2.2, glow: 1,    bloom: .85, dim: 1 },   place: 'park',   s: .3,  status: 'Vision · scanning cam-01',       sub: 'Vision' },
-  briefing: { label: 'Briefing',  c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .08, freq: 1.4, swirl: .05, spread: 0,    ring: .8,  glow: 1,    bloom: .9,  dim: 1 },   place: 'left',   s: .72, status: 'Morning briefing',               sub: 'Good morning' },
-  focus:    { label: 'Focus',     c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .04, freq: 1.2, swirl: 0,   spread: -.04, ring: .4,  glow: .8,   bloom: .75, dim: .8 },  place: 'high',   s: .74, status: 'Deep work · notifications held', sub: 'Focus' },
-  alert:    { label: 'Alert',     c: '#FF5C77', pal: ['#FF5C77', '#4A0614', '#FF9AAA', '#FF5C77', '#060103'], look: { amp: .13, freq: 3.2, swirl: .2,  spread: .08,  ring: 3,   glow: 1,    bloom: .85, dim: 1 },  place: 'high',   s: .72, status: 'Critical · build failed',        sub: 'Alert' },
-  success:  { label: 'Success',   c: '#5EF0A0', pal: ['#5EF0A0', '#05361A', '#A6FFC9', '#5EF0A0', '#010603'], look: { amp: .08, freq: 1.6, swirl: .1,  spread: 0,    ring: 1.5, glow: 1.1,  bloom: 1,   dim: 1 },   place: 'high',   s: .76, status: 'Deploy complete',                sub: 'Deployed' },
-  sleep:    { label: 'Sleep',     c: '#5B8CFF', pal: ['#4F86FF', '#081A4A', '#7FA8FF', '#3F6FE0', '#010104'], look: { amp: .03, freq: 1,   swirl: 0,   spread: 0,    ring: .2,  glow: .35,  bloom: .6,  dim: .35 }, place: 'high',   s: .7,  status: 'Night mode',                     sub: 'Good night' },
-  media:    { label: 'Media',     c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 1.6, swirl: .1,  spread: 0,    ring: 1.6, glow: .9,   bloom: .85, dim: .9 },  place: 'high',   s: .55, status: 'Now playing',                    sub: 'Music' }
+  idle:     { label: 'Idle',      c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 2.2, swirl: 0,   spread: 0,    ring: 1,   glow: 1,    bloom: .9,  dim: 1 },   place: 'center', s: 1,   status: 'Chưa rõ trạng thái',             sub: 'Đang chờ' },
+  listen:   { label: 'Listen',    c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 1.8, swirl: .1,  spread: .05,  ring: 1.8, glow: 1.1,  bloom: 1,   dim: 1 },   place: 'high',   s: .82, status: 'Em đang nghe',                   sub: 'Đang nghe' },
+  think:    { label: 'Think',     c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .14, freq: 2.8, swirl: 1,   spread: .12,  ring: 4,   glow: .95,  bloom: .8,  dim: 1 },   place: 'high',   s: .82, status: 'Em đang suy luận',               sub: 'Đang nghĩ' },
+  research: { label: 'Research',  c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .12, freq: 2.2, swirl: .35, spread: 0,    ring: 2.5, glow: 1,    bloom: .9,  dim: 1 },   place: 'park',   s: .3,  status: 'Đang tìm hiểu · bước 3/5',       sub: 'Tìm hiểu' },
+  locate:   { label: 'Locate',    c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 2,   swirl: .25, spread: 0,    ring: 2,   glow: 1,    bloom: .85, dim: 1 },   place: 'park',   s: .3,  status: 'Đang định vị · đã có GPS',       sub: 'Định vị' },
+  vision:   { label: 'Vision',    c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 2.2, swirl: .2,  spread: 0,    ring: 2.2, glow: 1,    bloom: .85, dim: 1 },   place: 'park',   s: .3,  status: 'Camera · đang quét cam-01',      sub: 'Camera' },
+  briefing: { label: 'Briefing',  c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .08, freq: 1.4, swirl: .05, spread: 0,    ring: .8,  glow: 1,    bloom: .9,  dim: 1 },   place: 'left',   s: .72, status: 'Bản tin buổi sáng',              sub: 'Chào buổi sáng' },
+  focus:    { label: 'Focus',     c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .04, freq: 1.2, swirl: 0,   spread: -.04, ring: .4,  glow: .8,   bloom: .75, dim: .8 },  place: 'high',   s: .74, status: 'Tập trung · đang giữ thông báo', sub: 'Tập trung' },
+  alert:    { label: 'Alert',     c: '#FF5C77', pal: ['#FF5C77', '#4A0614', '#FF9AAA', '#FF5C77', '#060103'], look: { amp: .13, freq: 3.2, swirl: .2,  spread: .08,  ring: 3,   glow: 1,    bloom: .85, dim: 1 },  place: 'high',   s: .72, status: 'Nghiêm trọng · build lỗi',        sub: 'Cảnh báo' },
+  success:  { label: 'Success',   c: '#5EF0A0', pal: ['#5EF0A0', '#05361A', '#A6FFC9', '#5EF0A0', '#010603'], look: { amp: .08, freq: 1.6, swirl: .1,  spread: 0,    ring: 1.5, glow: 1.1,  bloom: 1,   dim: 1 },   place: 'high',   s: .76, status: 'Triển khai xong',                sub: 'Đã triển khai' },
+  sleep:    { label: 'Sleep',     c: '#5B8CFF', pal: ['#4F86FF', '#081A4A', '#7FA8FF', '#3F6FE0', '#010104'], look: { amp: .03, freq: 1,   swirl: 0,   spread: 0,    ring: .2,  glow: .35,  bloom: .6,  dim: .35 }, place: 'high',   s: .7,  status: 'Chế độ đêm',                     sub: 'Chúc ngủ ngon' },
+  media:    { label: 'Media',     c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 1.6, swirl: .1,  spread: 0,    ring: 1.6, glow: .9,   bloom: .85, dim: .9 },  place: 'high',   s: .55, status: 'Đang phát',                      sub: 'Nhạc' }
 };
 
 const LEVELS = {
@@ -242,6 +242,7 @@ function placeOrb(dur = 1.2) {
   }
   lastSmall = small;
   gsap.to(S, { x, y, s, duration: dur, ease: 'expo.inOut', overwrite: 'auto' });
+  kick();
 }
 
 function resize() {
@@ -250,10 +251,11 @@ function resize() {
   camera.aspect = w / h; camera.fov = w < 700 ? 58 : 45; camera.updateProjectionMatrix();
   rain.resize();
   if (booted) placeOrb(0);
+  kick();
 }
 
 const mouse = { x: 0, y: 0 };
-window.addEventListener('pointermove', (e) => { mouse.x = (e.clientX / innerWidth) * 2 - 1; mouse.y = (e.clientY / innerHeight) * 2 - 1; });
+window.addEventListener('pointermove', (e) => { mouse.x = (e.clientX / innerWidth) * 2 - 1; mouse.y = (e.clientY / innerHeight) * 2 - 1; touch(); });
 
 const label = $('#orbLabel'), wm = $('#wm'), sub = $('#orbSub');
 const rainEl = $('#rain'); const rain = createRain(rainEl);
@@ -268,20 +270,26 @@ const waveBars = [];
 const clock = new THREE.Clock();
 let ringPhase = 0, glitch = 0;
 const fpsMeter = new FpsMeter();
+const qualityWatch = new QualityWatch(Q.quality);
 const qualityListeners = [];
-document.addEventListener('visibilitychange', () => fpsMeter.reset()); // a hidden tab stops animation frames: do not measure that
-function watchFps(now) {
+document.addEventListener('visibilitychange', () => { fpsMeter.reset(); if (!document.hidden) touch(); }); // a hidden tab stops animation frames: do not measure that
+function watchFps(now, rest) {
   if (!Q.auto || document.hidden) return;
-  const fps = fpsMeter.tick(now);
+  const fps = fpsMeter.tick(now, rest);
   if (fps === null) return;
-  const nq = nextQuality(quality, fps);
+  const nq = qualityWatch.feed(quality, fps, now);
   if (nq) applyQuality(nq);
 }
 function applyQuality(q) {
   if (q === quality) return;
+  if (q === 'full' && quality === 'lite' && renderer) {
+    // back up after RECOVER_MS of good frames (quality.ts); only a page that started at full gets here, with its particles
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); pU.uPix.value = renderer.getPixelRatio(); bloom.enabled = true;
+    particles.geometry.setDrawRange(0, N);
+    renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight);
+  }
   const order = ['full', 'lite', 'css'];
-  if (order.indexOf(q) < order.indexOf(quality)) return; // only ever step down at runtime; stepping up reloads
-  if (q === 'lite' && renderer) {
+  if (order.indexOf(q) > order.indexOf(quality) && q === 'lite' && renderer) {
     renderer.setPixelRatio(1); pU.uPix.value = 1; bloom.enabled = false;
     particles.geometry.setDrawRange(0, 1500);
     renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight);
@@ -299,10 +307,45 @@ function applyQuality(q) {
   quality = q;
   $('#app').dataset.quality = q;
   fpsMeter.reset();
+  kick();
   qualityListeners.forEach((f) => f(q));
 }
+
+/* ---------------- frame budget (review 2026-12-24 item 8) ----------------
+   Full rate while something moves (a scene change, the orb's flight, a voice state); 20 fps at rest; 5 fps after
+   2 minutes without input; no frames at all with reduced motion once a transition is over. The plasma, rings and
+   callouts at rest move slowly enough for that; the kiosk Pi stops redrawing the whole screen 60 times a second. */
+const MOVING = new Set(['listen', 'think', 'alert']); // the wave bars, the reasoning swirl, the alarm glitch
+const HOLD_MS = 2600; // longer than any transition (the start-up glow, 2.4 s)
+const REST_MS = 50, IDLE_REST_MS = 200, UNTOUCHED_MS = 120_000;
+let busyUntil = 0, touchedAt = performance.now(), loopTimer = 0, loopOn = false, rest = 0;
+function kick(ms = HOLD_MS) { busyUntil = Math.max(busyUntil, performance.now() + ms); wake(); }
+function touch() { touchedAt = performance.now(); kick(800); }
+['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((e) => window.addEventListener(e, touch, { passive: true }));
+function wake() {
+  if (!started) return;
+  if (loopTimer) { clearTimeout(loopTimer); loopTimer = 0; rest = 0; requestAnimationFrame(frame); return; }
+  if (!loopOn) { loopOn = true; rest = 0; fpsMeter.reset(); requestAnimationFrame(frame); } // after a stop the gap means nothing
+}
+/** ms to rest before the next frame; Infinity = stop until kicked. */
+function restBefore(now) {
+  if (now < busyUntil) return 0;
+  if (reduced) return Infinity;
+  if (MOVING.has(mode)) return 0;
+  return now - touchedAt > UNTOUCHED_MS ? IDLE_REST_MS : REST_MS;
+}
+function schedule() {
+  const ms = restBefore(performance.now());
+  if (ms === 0) { rest = 0; requestAnimationFrame(frame); }
+  else if (ms === Infinity) loopOn = false;
+  else {
+    rest = ms - 1000 / 60; // the frame itself waits for the next vsync
+    loopTimer = setTimeout(() => { loopTimer = 0; requestAnimationFrame(frame); }, rest);
+  }
+}
+
 function frame(nowMs) {
-  watchFps(nowMs || performance.now());
+  watchFps(nowMs || performance.now(), rest);
   const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime, speed = reduced ? .25 : 1;
   ringPhase += dt * (S.ring + S.warp * 8) * speed;
 
@@ -420,7 +463,7 @@ function frame(nowMs) {
   }
 
   if (mode === 'listen') waveBars.forEach((b, i) => { const n = .5 + .5 * Math.sin(t * (7 + i * .37) + i * 1.7); b.style.transform = `scaleY(${(.12 + S.audio * (.3 + .7 * n)).toFixed(3)})`; });
-  requestAnimationFrame(frame);
+  schedule();
 }
 
 /* ---------------- HUD helpers ---------------- */
@@ -604,7 +647,7 @@ const INTRO = {
     revealPanels($$('.brief .panel'), .7, .15);
   },
   focus() {
-    const total = (+$('#timer').dataset.total || 25 * 60), el = $('#timer'), bar = $('#tbar'); let spent = 0, lastT = Date.now(); focusPaused = false; $('#fPause').textContent = 'Pause';
+    const total = (+$('#timer').dataset.total || 25 * 60), el = $('#timer'), bar = $('#tbar'); let spent = 0, lastT = Date.now(); focusPaused = false; $('#fPause').textContent = 'Tạm dừng';
     const tick = () => { const now = Date.now(); if (!focusPaused) spent += (now - lastT) / 1000; lastT = now; const left = Math.max(0, total - spent); const m = Math.floor(left / 60), s = Math.floor(left % 60); el.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; bar.style.width = `${((total - left) / total * 100).toFixed(2)}%`; };
     tick(); timers.push(setInterval(tick, 250));
     gsap.fromTo('[data-tpl=focus] > *', { opacity: 0, y: 12 }, { opacity: 1, y: 0, stagger: .1, duration: .7, ease: 'expo.out', delay: .4 });
@@ -641,8 +684,9 @@ function setMood(m) {
   const look = lookOf('idle');
   if (cssOrbLive) cssOrbLive.setSpeed(look.ring);
   gsap.to(S, { ...look, duration: 2, ease: 'power2.out', overwrite: 'auto' });
+  kick();
 }
-function setLevel(l) { if (!LEVELS[l] || FIXED[mode]) return; level = l; applyColour(); }
+function setLevel(l) { if (!LEVELS[l] || FIXED[mode]) return; level = l; applyColour(); kick(); }
 
 let statusOverride = null;
 // the scrambled line is aria-hidden; screen readers get the final text once, in a polite live region (never the glyph
@@ -659,7 +703,7 @@ function setMode(m, force) {
   setStatus(statusOverride || cfg.status);
   const look = lookOf(m);
   if (cssOrbLive) cssOrbLive.setSpeed(look.ring);
-  scramble(sub, cfg.sub.toUpperCase(), .6);
+  scramble(sub, cfg.sub, .6);
   gsap.to(S, { ...look, duration: 1.1, ease: 'power3.out', overwrite: 'auto' });
   placeOrb();
   clearTimers();
@@ -674,7 +718,7 @@ function setMode(m, force) {
 
 // keyboard clicks only (detail 0): pointer press-and-hold on the mic is handled in boot.ts
 $('#micBtn').addEventListener('click', (e) => { if (e.detail === 0 && hooks.onMic) hooks.onMic(); });
-$('#fPause').addEventListener('click', () => { focusPaused = !focusPaused; $('#fPause').textContent = focusPaused ? 'Resume' : 'Pause'; sfx.click(); });
+$('#fPause').addEventListener('click', () => { focusPaused = !focusPaused; $('#fPause').textContent = focusPaused ? 'Tiếp tục' : 'Tạm dừng'; sfx.click(); });
 $('#fEnd').addEventListener('click', () => setMode('idle'));
 // confirmation card (scene alert with `confirm`): the buttons answer the brain like typing yes / no would
 $('#aConfirm').addEventListener('click', () => hooks.onCommand && hooks.onCommand('yes'));
@@ -716,7 +760,7 @@ export function start() {
   scramble(wm, 'VEGAS', 1.4);
   window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (MODES[h]) setMode(h); });
   if (reduced) gsap.globalTimeline.timeScale(4);
-  frame();
+  kick();
 }
 
 /* ---------------- API for the data layer, scene renderer and header controls (boot.ts) ---------------- */

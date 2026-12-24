@@ -14,17 +14,20 @@ const dockTo = async (page: Page, name: string) => {
 test.describe('scene layout', () => {
 test.use({ reducedMotion: 'reduce' });
 
-for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']] as const) {
+// The WebGL tiers in software (SwiftShader): `full` at 1440 px draws ~5 frames/s on a fast PC with the CPU slowed 4x, and
+// on a CI runner a frame can take seconds, long enough for orbAtRest to see none at all. So 1440 runs `lite` (WebGL,
+// shaders and particles, no bloom: ~3x cheaper) and 390 keeps `full`; quality.spec checks the full tier on its own.
+for (const [w, h, tag, tier] of [[1440, 900, '1440', 'lite'], [390, 844, '390', 'full']] as const) {
   test(`SIM mode: all 12 scenes switch via #hash, no console errors, no external requests @${tag}`, async ({ page }) => {
-    test.slow(); // quality=full in software WebGL on CI: a scene can take seconds per frame, and orbAtRest waits for drawn frames
+    test.slow(); // software WebGL on CI: a scene can take seconds per frame, and orbAtRest waits for drawn frames
     const wt = await watch(page);
     await page.setViewportSize({ width: w, height: h });
-    await page.goto('/?quality=full');
+    await page.goto(`/?quality=${tier}`);
     await expect(page).toHaveTitle('VEGAS Core');
     await expect(page.locator('#conn')).toHaveAttribute('data-state', 'sim');
-    await expect(page.locator('#connTxt')).toHaveText('SIM');
+    await expect(page.locator('#connTxt')).toHaveText('Mô phỏng');
     await expect(page.locator('#sampleTag')).toBeVisible();
-    await expect(page.locator('#sampleTag')).toHaveText('sample data');
+    await expect(page.locator('#sampleTag')).toHaveText('dữ liệu mẫu');
     for (const name of SCENE_NAMES) {
       await dockTo(page, name);
       await settle(page);
@@ -102,7 +105,7 @@ test('typing a command no longer routes the screen by itself: the brain decides 
   await page.locator('#q').fill('research CO2 sensors');
   await page.locator('#q').press('Enter');
   // SIM mode has no brain: the command is not lost, the panel says it was not sent and it stays in the box
-  await expect(page.locator('#chat .msg.sys span')).toHaveText([/^Not sent — not connected/]);
+  await expect(page.locator('#chat .msg.sys span')).toHaveText([/^Chưa gửi được: chưa có kết nối/]);
   await expect(page.locator('#q')).toHaveValue('research CO2 sensors');
   await page.waitForTimeout(2500); // the old demo went think -> research after 1.8 s
   await expect(page.locator('#app')).toHaveAttribute('data-mode', 'idle');
@@ -121,7 +124,7 @@ test('the room readings are visible even when the Idle intro is restarted right 
 
 test('accessibility basics', async ({ page }) => {
   await page.goto('/?quality=css');
-  await expect(page.getByLabel('Ask VEGAS')).toBeVisible();
+  await expect(page.getByLabel('Hỏi VEGAS')).toBeVisible();
   const names = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('button')].filter((b) => !(b.textContent ?? '').trim() && !b.getAttribute('aria-label')).length,
   );

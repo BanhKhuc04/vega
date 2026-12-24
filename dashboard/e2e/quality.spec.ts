@@ -109,7 +109,7 @@ test('a slow display is lowered automatically: full -> lite, and never to css', 
   await expect.poll(() => tier(page), { timeout: 15_000, intervals: [250] }).toBe('lite');
   await page.waitForTimeout(8000); // two more measuring windows at ~10 fps
   expect(await tier(page)).toBe('lite');
-  await expect(page.locator('#qBtn')).toHaveAttribute('aria-label', /set automatically/);
+  await expect(page.locator('#qBtn')).toHaveAttribute('aria-label', /tự chọn/);
 });
 
 test('an explicit ?quality is never lowered automatically', async ({ page }) => {
