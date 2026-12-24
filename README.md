@@ -356,9 +356,10 @@ hết, thay vì chỉ còn lệnh cục bộ. PC tắt thì như cũ; VEGAS khô
 2. Bộ não chạy ngay trên PC (`npm run vega`): thêm vào `.env`
    `LLM_LOCAL=ollama`, `LLM_OLLAMA_MODEL=qwen3:4b-instruct-2507-q4_K_M`, `LLM_OLLAMA_PRICE_IN=0`, `LLM_OLLAMA_PRICE_OUT=0`
    (preset `ollama` đã trỏ `http://localhost:11434/v1`).
-3. Bộ não trên Pi: Ollama phải nghe ở **địa chỉ Tailscale của PC** (`tailscale ip -4` trên PC). Thoát Ollama, đặt biến môi trường
-   người dùng `OLLAMA_HOST=100.x.y.z:11434` và `OLLAMA_KEEP_ALIVE=30m`, mở lại Ollama. Trong `infra/pi/brain.env` thêm như bước 2 và
-   `LLM_OLLAMA_BASE_URL=http://100.x.y.z:11434/v1`. Không đặt `OLLAMA_HOST=0.0.0.0` (Ollama không có mật khẩu, `docs/security.md` §10d).
+3. Bộ não trên Pi: Ollama vẫn chỉ nghe localhost; cổng `infra/pc/ollama_gate.py` cho riêng Pi vào qua **địa chỉ Tailscale của PC**
+   (`tailscale ip -4` trên PC). Đặt biến môi trường người dùng `OLLAMA_KEEP_ALIVE=30m`, mở lại Ollama. Tạo shortcut trong thư mục
+   Startup chạy `pythonw ollama_gate.py 100.x.y.z <IP Tailscale của Pi>`. Trong `infra/pi/brain.env` thêm như bước 2 và
+   `LLM_OLLAMA_BASE_URL=http://100.x.y.z:11434/v1`. Không đặt `OLLAMA_HOST` (Ollama không có mật khẩu, `docs/security.md` §10d).
 4. Đo trước khi tin: `npm run bench -- --provider ollama` (cần ≥ 85% để model PC được chọn tool).
 
 ### Chỉ màn hình, không broker
