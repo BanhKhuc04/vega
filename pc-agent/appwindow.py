@@ -299,6 +299,9 @@ class App:
                 self.to(after_hotkey(self.mode, self.visible(), front))
             elif msg.get("do") == "show":
                 self.to(self.mode if self.visible() else "compact")
+            elif msg.get("do") == "today":
+                self.to("full")
+                self.script("location.hash = 'hom-nay'")
             elif msg.get("do") == "quit":
                 break
         # told to quit, or the agent is gone
@@ -307,9 +310,11 @@ class App:
         self.win.destroy()
 
     def event(self, name, detail):
+        self.script(f"window.dispatchEvent(new CustomEvent({json.dumps(name)}, {{ detail: {json.dumps(detail)} }}))")
+
+    def script(self, js):
         """Sent without waiting for the page (run_js waits): a minimized page answers late, and the hotkey is read after this."""
         if self.loaded_at:
-            js = f"window.dispatchEvent(new CustomEvent({json.dumps(name)}, {{ detail: {json.dumps(detail)} }}))"
             self.win.native.BeginInvoke(self.Action(lambda: self.win.native.browser.webview.ExecuteScriptAsync(js)))
 
 

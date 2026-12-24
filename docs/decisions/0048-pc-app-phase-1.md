@@ -43,6 +43,11 @@ Dùng đề xuất của kế hoạch; đổi được:
 CPU, RAM và app dùng nhiều nhất của máy tính; số đo trong nhà; thanh kéo âm lượng (đang là hai lệnh trong Ctrl+K); danh sách trong câu trả lời thành bảng gọn (cần bộ não gửi dạng dữ liệu, contract mới); thẻ Bản tin; thẻ tìm hiểu và bản đồ trong chat; nút tắt đọc to; giữ
 phím để nói; giờ còn lại của phiên Tập trung (cần contract mới, GĐ 2). Menu "Cài đặt" vẫn mở trang quản trị.
 
+**Đã thêm sau giai đoạn 1: lời nhắc trên PC** (`pc-agent/remind.py`). Bộ não đọc lời nhắc, hạn nộp hay lớp sắp tới (`vega/system/events/announce`,
+contract không đổi) thì PC hiện một thông báo Windows không tiếng, kể cả khi cửa sổ app đóng; bấm vào mở app ở Hôm nay. Có app toàn màn hình thì chờ tối đa
+10 phút. Bộ não vẫn quyết định lúc nào nhắc, nên Tập trung giữ lời nhắc như cũ và vẫn báo lớp. Dữ liệu chỉ đi từ Pi tới PC, không qua AI, không vào log. Cần
+triển khai Pi trước, vì `mosquitto/acl` phải cho pc-agent đọc tin này.
+
 ## 5. Đã thử
 
 Với bộ não thật chạy cùng nhà giả lập, cửa sổ thật trên Windows 11 (2560×1440):

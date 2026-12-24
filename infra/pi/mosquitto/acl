@@ -98,6 +98,8 @@ topic read vega/system/pc_volume
 topic write vega/system/pc_volume/result
 # ... and draws the shapes the brain sends over the window it read for a question about the screen (v26, brief 0046)
 topic read vega/system/pc_draw
+# ... and shows the reminders among what the brain announces as a Windows notification
+topic read vega/system/events/announce
 
 # Zigbee2MQTT on the Pi 3 (M2, brief 0021, P3.3): publishes its devices, receives the brain's commands
 user zigbee

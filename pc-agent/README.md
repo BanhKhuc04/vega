@@ -44,6 +44,9 @@ hình đang ở trước mà VEGAS không trò chuyện. Rê chuột lên thẻ 
 - **Chuột phải** (trên quả cầu hoặc icon ở khay): Mở VEGAS (cửa sổ app), Cài đặt (trang quản trị), Dừng, Micro (như `Ctrl+Alt+M`),
   Thoát.
 
+**Lời nhắc (`remind.py`):** bộ não nhắc việc, hạn nộp hay lớp sắp tới thì Windows hiện một thông báo không tiếng, kể cả khi cửa sổ app đóng; bấm vào mở
+app ở Hôm nay. Có app toàn màn hình thì chờ, tối đa 10 phút. Nội dung không vào `agent.log`.
+
 **Cửa sổ VEGAS (brief 0048):** `Ctrl+Alt+V` mở cửa sổ gọn sát khay, bấm lần nữa thì đầy đủ, lần nữa thì ẩn; `Esc` đi ngược lại (đầy đủ → gọn
 → ẩn). Nút X chỉ ẩn nó; muốn tắt hẳn thì chọn Thoát ở menu. Nó nhớ chỗ và cỡ của từng kiểu. `Ctrl+Alt+N` để nói ngay không cần gọi "Hey VEGAS"; đang nghe
 hay đang đọc thì phím đó là Dừng. Pi mất liên lạc thì cửa sổ hiện đồng hồ và tự thử lại mỗi 10 giây. Cửa sổ là một tiến trình riêng (`appwindow.py`), hỏng thì

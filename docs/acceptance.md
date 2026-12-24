@@ -293,6 +293,8 @@ giả lập (kết quả ở brief 0048 mục 5).
 | [ ] | Bấm Dừng, rồi thử lại bằng `Ctrl+Alt+N`, khi VEGAS đang đọc | Im ngay, về Nghỉ | 0048 mục 5 |
 | [ ] | "Khoá máy tính", một lần khi cửa sổ mở, một lần khi cửa sổ ẩn | Hộp xác nhận trong app, con trỏ ở Huỷ; khi ẩn, cửa sổ gọn tự hiện lên với hộp đó mà không cướp bàn phím | 0020, 0048 D6 |
 | [ ] | Tắt Tailscale trên PC, mở app | Đồng hồ và "Pi 4 mất liên lạc…"; bật lại thì tự vào app trong 10 giây | 0048 D4 |
+| [ ] | "Nhắc em uống nước sau 2 phút nữa", rồi chờ một lời nhắc hạn và một lớp, khi cửa sổ app đang ẩn | Thông báo Windows "Nhắc sếp · giờ" (lớp: "Sắp tới giờ học · giờ") hiện đúng lúc, không kêu; bấm vào mở app ở Hôm nay | 0048 mục 4 |
+| [ ] | Một lời nhắc tới khi đang mở game hay video toàn màn hình | Không hiện đè lên; thoát toàn màn hình trong 10 phút thì mới hiện | 0048 mục 4 |
 | [ ] | Mở `/desk.html` trên điện thoại | Một cột, không có nút giọng của PC, ô lệnh chạy | 0048 mục 5 |
 | [ ] | Dùng thật một ngày, rồi đếm lệnh có mã bắt đầu bằng `APP-` ở trang Lệnh | Từ 10 lệnh trở lên | kế hoạch §5 |
 

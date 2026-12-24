@@ -33,6 +33,7 @@ import opener
 import overlay
 import power
 import query
+import remind
 import stt_server
 from agent import FRAME, RATE, Agent, Config, Robot, SttError, get_tts, lang_of, load_env_file
 
@@ -92,6 +93,7 @@ class Bus:
         self.mic = "on"
         self.state = "idle"
         self.wanted = False  # sound events, as the brain says on EAR
+        self.remind = None  # set by serve() where there is a tray icon: shows the brain's reminders
         self.can_hear = False  # set by main() once the sound model is loaded
         self.connected = threading.Event()
         self.url, self.refused = cfg.mqtt_url, None
@@ -121,7 +123,7 @@ class Bus:
                 log(f"[agent] MQTT refused the connection to {self.url}: {rc} (check MQTT_USER and MQTT_PASS)")
             return
         self.refused = None
-        c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0), (query.TOPIC, 1), (control.CLOSE_TOPIC, 1), (control.VOLUME_TOPIC, 1), (overlay.TOPIC, 1)])  # QoS 1: not lost on a flaky link
+        c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0), (query.TOPIC, 1), (control.CLOSE_TOPIC, 1), (control.VOLUME_TOPIC, 1), (overlay.TOPIC, 1), (remind.TOPIC, 0)])  # QoS 1: not lost on a flaky link
         if sys.platform == "win32":
             query.health_now(wait=0)  # the disks' health is ready before the first question
             threading.Thread(target=opener.warm_store, daemon=True).start()  # and the Store apps (Get-StartApps takes ~2 s)
@@ -172,6 +174,8 @@ class Bus:
             return threading.Thread(target=act, args=(msg.payload, msg.retain, log, reply), daemon=True).start()
         if msg.topic == overlay.TOPIC:  # v26: shapes over the window a look read (the drawing runs in its own thread)
             return overlay.handle(msg.payload, msg.retain, log)
+        if msg.topic == remind.TOPIC:
+            return self.remind and self.remind(msg.payload, msg.retain)
         if msg.topic == query.TOPIC:
             # off paho's network thread: disk health and OCR take seconds, and MQTT must keep flowing meanwhile
             return threading.Thread(target=query.handle, args=(msg.payload, msg.retain, log, self.query_result), daemon=True).start()
@@ -516,6 +520,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         orb, icon = desktop.start(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus),
                                   lambda text: agent.type(text, orb.answer), lambda: agent.stop(), lambda: talk(agent, orb), log)
         if orb:
+            bus.remind = orb.remind
             orb.follow_s = cfg.follow_up_s  # the ring that runs down while VEGAS waits for the next sentence
     speak = make_speak(cfg, play_wav, None if args.wav else local_voice(cfg, orb and orb.out))
     agent = Agent(

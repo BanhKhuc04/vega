@@ -16,6 +16,7 @@ import time
 from ctypes import wintypes
 from urllib.parse import urlsplit
 
+import remind
 from tokens import DARK, LIGHT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -118,7 +119,7 @@ class AppWindow:
         threading.Thread(target=self.levels, daemon=True, name="app-level").start()
 
     def open(self, what):
-        """"cycle" (the hotkey: small, full, hidden) or "show"."""
+        """"cycle" (the hotkey: small, full, hidden), "show", or "today" (Hôm nay, full size)."""
         with self.lock:
             started = not self.proc or self.proc.poll() is not None
             if not started and not self.up:
@@ -186,7 +187,8 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log):
     """The VEGAS app on this PC: the orb floating over every app, its ask box, the app's window and the tray icon. `ask(text)`
     sends a typed question (False: busy); `stop_talk()` ends a conversation (the voice stops, no follow-up; False: there was
     none); `talk()` listens now, without the wake word. Returns the orb (to feed it the agent's state and answers) and the
-    tray icon (its Micro tick follows the hotkey); (None, None) when there is no Pi dashboard to talk to."""
+    tray icon (its Micro tick follows the hotkey); (None, None) when there is no Pi dashboard to talk to. `orb.remind` takes
+    the brain's announcements (remind.py), None without a tray icon."""
     base = dashboard_url(mqtt_url, "")
     if not base:
         log(f"[agent] no VEGAS orb: MQTT_URL {mqtt_url} is not the Pi's wss:// address, so there is no VEGAS to talk to")
@@ -221,7 +223,9 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log):
 
     keys = {app_key: lambda: app.open("cycle"), app.talk_key: lambda: stop_talk() or talk()}
     hotkeys({k: v for k, v in keys.items() if k}, log, taken)
-    return app.orb, tray(items, log)
+    icon = tray(items, log)
+    app.orb.remind = remind.Reminders(notice(icon, lambda: app.open("today")), lambda: app.orb.full, log).handle if icon else None
+    return app.orb, icon
 
 
 def tray(items, log):
@@ -262,6 +266,22 @@ def tray(items, log):
     threading.Thread(target=icon.run, daemon=True, name="tray").start()
     log("[agent] VEGAS is in the tray and floats over the screen")
     return icon
+
+
+def notice(icon, on_click):
+    """show(title, text): a Windows notification from the tray icon, without a sound; a click on it calls `on_click`."""
+    # shortcut: pystray's private parts, as its notify() plays Windows' sound and never tells about a click; test_remind.py
+    # checks they are still there
+    ours = icon._message_handlers[0x40B]  # WM_NOTIFY
+
+    def heard(wparam, lparam):
+        if lparam == 0x405:  # NIN_BALLOONUSERCLICK
+            return on_click()
+        return ours(wparam, lparam)
+
+    icon._message_handlers[0x40B] = heard
+    # NIM_MODIFY, NIF_INFO; NIIF_USER (the V, not a blue "i") and NIIF_NOSOUND
+    return lambda title, text: icon._message(1, 0x10, szInfo=text, szInfoTitle=title, dwInfoFlags=0x4 | 0x10)
 
 
 def placement(work, scale, size=(1280, 820), margin=12):
