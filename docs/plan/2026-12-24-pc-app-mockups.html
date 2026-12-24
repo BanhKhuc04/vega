@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VEGAS trên PC: hình mẫu</title>
+<meta name="claude:search" content="Static mock-ups of a Windows desktop assistant app called VEGAS: Today, Chat and voice, Deep Work timer, Camera, Home devices, Settings, and a compact tray window with a floating plasma orb. Dark navy UI with a blue plasma ring, Vietnamese labels, sample data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#010207;--panel:#07101f;--line:#13233d;--ink:#DDEBFF;--dim:#7F93B6;--acc:#4FC3FF;--ok:#5EF0A0;--vio:#B48CFF;--warn:#FFC266;--bad:#FF5C77;
+  --sans:'Segoe UI Variable','Be Vietnam Pro',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#000610;color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip}
+header.page{max-width:1240px;margin:0 auto;padding:40px 20px 8px}
+header.page h1{font-size:clamp(28px,4vw,44px);line-height:1.08;margin:0 0 10px;font-weight:700}
+header.page p{color:var(--dim);max-width:70ch;margin:0}
+nav.jump{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;gap:8px;overflow-x:auto}
+nav.jump a{flex:none;color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:99px;padding:8px 14px;font-size:14px}
+nav.jump a:hover,nav.jump a:focus-visible{border-color:var(--acc);outline:none}
+.shot{max-width:1240px;margin:0 auto;padding:28px 20px}
+.shot h2{font-size:22px;margin:0 0 4px}.shot>p{color:var(--dim);margin:0 0 14px;max-width:80ch}
+.fit{position:relative;width:100%}
+.win{position:absolute;left:0;top:0;width:1200px;height:760px;transform-origin:0 0;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  display:grid;grid-template-columns:188px 1fr;grid-template-rows:44px 1fr 58px;box-shadow:0 30px 80px rgba(0,40,120,.25)}
+.rail{grid-row:1/4;background:#030914;border-right:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;gap:2px}
+.rail .logo{height:30px;margin:2px 6px 16px}
+.rail a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:var(--dim);font-size:14px;text-decoration:none}
+.rail a b{font:11px var(--mono);margin-left:auto;opacity:.6;font-weight:400}
+.rail a.on{background:rgba(79,195,255,.12);color:var(--ink)}
+.rail a.on i{background:var(--acc)}
+.rail i{width:8px;height:8px;border-radius:50%;background:var(--line);flex:none}
+.rail hr{border:0;border-top:1px solid var(--line);margin:10px 4px;width:auto}
+.rail .sp{flex:1}
+.top{display:flex;align-items:center;gap:14px;padding:0 18px;border-bottom:1px solid var(--line);font-size:13px;color:var(--dim)}
+.top h3{margin:0;font-size:16px;color:var(--ink);font-weight:600;margin-right:auto}
+.chip{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.chip.ai i{background:var(--acc);border-radius:2px;transform:rotate(45deg)}
+.chip.voice i{background:var(--acc);box-shadow:0 0 0 3px rgba(79,195,255,.25)}
+.top .clock{font:600 14px var(--mono);color:var(--ink)}
+.cmd{grid-column:2;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 18px}
+.cmd .in{flex:1;border:1px solid var(--line);border-radius:10px;padding:9px 14px;color:var(--dim);font-size:14px;background:#050c19}
+.cmd kbd,.k{font:12px var(--mono);color:var(--dim);border:1px solid var(--line);border-radius:5px;padding:2px 6px}
+.main{padding:18px;overflow:hidden;display:grid;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card h4{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--dim)}
+.big{font:600 40px/1 var(--mono)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #0d1a2e;font-size:14px}
+.row:last-child{border:0}.row span:last-child{color:var(--dim)}
+.row .t{font:600 13px var(--mono);color:var(--acc);width:52px;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:14px;background:#081427;color:var(--ink)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#001428;font-weight:600}
+.btn.bad{border-color:rgba(255,92,119,.5);color:var(--bad)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.muted{color:var(--dim);font-size:13px}
+.bar{height:6px;border-radius:9px;background:#0d1a2e;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.orb{position:relative;border-radius:50%;aspect-ratio:1;display:grid;place-items:center;
+  background:radial-gradient(circle at 50% 50%,rgba(1,2,7,1) 54%,rgba(79,195,255,.0) 55%,rgba(79,195,255,.9) 58%,rgba(43,134,255,.35) 63%,transparent 72%);
+  box-shadow:0 0 60px rgba(79,195,255,.25)}
+.orb::before{content:"";position:absolute;inset:6%;border-radius:50%;border:1.5px solid rgba(214,242,255,.7);filter:blur(.5px)}
+.orb span{font:600 15px var(--sans);letter-spacing:.32em;padding-left:.32em;color:#F2F8FF}
+.orb.ok{background:radial-gradient(circle,rgba(1,2,7,1) 54%,transparent 55%,rgba(94,240,160,.9) 58%,rgba(94,240,160,.3) 64%,transparent 72%);box-shadow:0 0 60px rgba(94,240,160,.25)}
+.bubble{max-width:72%;padding:10px 14px;border-radius:14px;font-size:15px}
+.me{align-self:flex-end;background:#0d2342;border-bottom-right-radius:4px}
+.ve{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px}
+.tag{display:inline-block;font:11px var(--mono);color:var(--dim);margin-top:6px}
+.tag.loc{color:var(--acc)}
+.sw{width:38px;height:22px;border-radius:99px;background:var(--acc);position:relative;flex:none}
+.sw::after{content:"";position:absolute;right:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#001428}
+.sw.off{background:#1b2a44}.sw.off::after{left:3px;right:auto;background:var(--dim)}
+.set{display:flex;align-items:center;gap:14px;padding:11px 0;border-bottom:1px solid #0d1a2e}
+.set div{flex:1}.set b{display:block;font-weight:500;font-size:15px}.set small{color:var(--dim);font-size:13px}
+.val{font:13px var(--mono);border:1px solid var(--line);border-radius:7px;padding:5px 10px;color:var(--ink)}
+.note{max-width:1240px;margin:0 auto;padding:4px 20px 40px;color:var(--dim);font-size:13px}
+@media (prefers-reduced-motion:no-preference){.orb.live::before{animation:wob 4s ease-in-out infinite}}
+@keyframes wob{50%{transform:scale(1.03) rotate(8deg)}}
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>VEGAS trên PC: sáu màn chính</h1>
+  <p>Hình mẫu tĩnh cho kế hoạch <code>docs/plan/2026-12-24-pc-app-rebuild.md</code>. Cửa sổ đầy đủ 1200×760, chữ tiếng Việt theo §3.8, màu theo logo VEGΛS. Mọi số là dữ liệu mẫu.</p>
+</header>
+<nav class="jump" aria-label="Các màn">
+  <a href="#hom-nay">Hôm nay</a><a href="#tro-chuyen">Trò chuyện</a><a href="#tap-trung">Tập trung</a><a href="#camera">Camera</a><a href="#nha">Nhà</a><a href="#cai-dat">Cài đặt</a><a href="#gon">Chế độ gọn</a>
+</nav>
+
+<!-- 1 HÔM NAY -->
+<section class="shot" id="hom-nay">
+  <h2>1 · Hôm nay</h2>
+  <p>Màn mở mặc định. Một cái nhìn: việc tiếp theo, tập trung, máy tính, nút nhanh. Nhà chỉ hiện khi có thiết bị trực tuyến.</p>
+  <div class="fit"><div class="win" data-on="Hôm nay" data-voice="Nghỉ · gọi Hey VEGAS">
+    <div class="main" style="grid-template-columns:300px 1fr 280px">
+      <div style="display:grid;gap:14px;align-content:start">
+        <div class="card" style="display:grid;justify-items:center;gap:10px;padding:22px">
+          <div class="orb live" style="width:170px"><span>VEGΛS</span></div>
+          <b style="font-size:22px">Chào buổi chiều, sếp.</b>
+          <span class="muted" style="text-align:center">Chiều nay sếp có 2 việc, hạn nộp báo cáo lúc 16:30.</span>
+        </div>
+        <div class="card"><h4>Đồng hồ</h4><div class="big">14:32</div><div class="muted" style="margin-top:6px">Thứ Năm, 24/12 · 24 tháng Mười Một âm lịch</div></div>
+      </div>
+      <div style="display:grid;gap:14px;align-content:start">
+        <div class="card"><h4>Việc tiếp theo</h4>
+          <div class="row"><b class="t">15:00</b><span style="flex:1">Họp nhóm đồ án</span><span>Lịch</span></div>
+          <div class="row"><b class="t" style="color:var(--warn)">16:30</b><span style="flex:1">Nộp báo cáo thực hành mạng</span><span>Nhắc việc</span></div>
+          <div class="row"><b class="t">19:00</b><span style="flex:1">Gọi về nhà</span><span>Nhắc việc</span></div>
+          <div class="row"><b class="t">Mai</b><span style="flex:1">07:30 Toán rời rạc, phòng B204</span><span>Lịch</span></div>
+        </div>
+        <div class="grid2">
+          <div class="card"><h4>Tập trung hôm nay</h4><div class="big">1:40</div><div class="muted" style="margin:6px 0 10px">4 phiên · mục tiêu 3 giờ</div><div class="bar"><i style="width:55%"></i></div></div>
+          <div class="card"><h4>Máy tính</h4>
+            <div class="row"><span>Ổ C</span><span style="color:var(--warn)">còn 3,1 GB</span></div>
+            <div class="row"><span>CPU · RAM</span><span>12 % · 61 %</span></div>
+            <div class="row"><span>Dùng nhiều nhất</span><span>VS Code 2 giờ 05</span></div>
+          </div>
+        </div>
+        <div class="card"><h4>Bản tin sáng · đã đọc 07:00</h4><span class="muted">Trời Hà Nội 17 °C, chiều có mưa nhỏ. 2 thư quan trọng: lịch thi tuần 12 đã đổi; GitHub mời review PR.</span></div>
+      </div>
+      <div style="display:grid;gap:14px;align-content:start">
+        <div class="card"><h4>Nút nhanh</h4><div style="display:grid;gap:8px">
+          <span class="btn pri">Tập trung 25 phút</span><span class="btn">Bản tin</span><span class="btn">Chế độ ngủ</span><span class="btn">Khoá máy</span>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:4px"><span class="muted">Âm lượng</span><div class="bar" style="flex:1"><i style="width:40%"></i></div><span class="muted">40</span></div>
+        </div></div>
+        <div class="card" style="border-color:rgba(255,92,119,.4)"><h4 style="color:var(--bad)">Cảnh báo</h4><span style="font-size:14px">Pi 3 gác chưa báo 10 ngày. Pi 4 chết thì không ai nhắn sếp.</span></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 2 TRÒ CHUYỆN -->
+<section class="shot" id="tro-chuyen">
+  <h2>2 · Trò chuyện và giọng nói</h2>
+  <p>Giọng và chữ chung một dòng thời gian, có lịch sử. Mỗi câu trả lời ghi rõ chạy ở đâu. Bên phải là lõi phản ánh trạng thái thật của mic.</p>
+  <div class="fit"><div class="win" data-on="Trò chuyện" data-voice="Sẵn sàng 0:05">
+    <div class="main" style="grid-template-columns:1fr 300px">
+      <div class="card" style="display:flex;flex-direction:column;gap:12px;overflow:hidden">
+        <span class="muted" style="text-align:center">Hôm nay</span>
+        <div class="bubble me">Phòng ngủ mấy độ? <span class="tag" style="display:block;margin:2px 0 0">bằng giọng</span></div>
+        <div class="bubble ve">Phòng ngủ 24,5 °C, độ ẩm 68 %, sếp.<br><span class="tag">Không AI · 180 ms</span></div>
+        <div class="bubble me">Tóm tắt giúp em mail của khoa sáng nay</div>
+        <div class="bubble ve">Khoa báo lịch thi tuần 12 dời sang thứ Ba 14/1, phòng thi giữ nguyên. Không cần làm gì thêm.<br><span class="tag loc">AI cục bộ · trên máy tính của sếp · 3,1 s</span></div>
+        <div class="bubble me">Giá RAM DDR5 16GB bây giờ khoảng bao nhiêu?</div>
+        <div class="bubble ve">Khoảng 1,1–1,4 triệu đồng tuỳ hãng, theo 3 cửa hàng em vừa xem.<br><span class="tag">Cloud · câu công khai, không kèm trí nhớ · 4 nguồn</span></div>
+        <div class="card" style="align-self:flex-start;max-width:72%;border-color:rgba(255,194,102,.5)"><b>Sếp muốn khoá máy tính bây giờ?</b><div style="display:flex;gap:8px;margin-top:10px"><span class="btn pri" style="background:#0d2342;border-color:var(--acc);color:var(--ink)">Huỷ</span><span class="btn">Khoá máy</span></div></div>
+      </div>
+      <div class="card" style="display:grid;justify-items:center;align-content:center;gap:14px">
+        <div class="orb live" style="width:220px"><span>VEGΛS</span></div>
+        <b style="font-size:20px;color:var(--acc)">Sẵn sàng</b>
+        <span class="muted" style="text-align:center">Sếp nói tiếp, không cần gọi lại.<br>Còn 5 giây.</span>
+        <div style="display:flex;gap:8px"><span class="btn pri">Giữ để nói</span><span class="btn bad">Dừng</span></div>
+        <span class="muted"><span class="k">Ctrl+Alt+Space</span> nói hoặc dừng</span>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 3 TẬP TRUNG -->
+<section class="shot" id="tap-trung">
+  <h2>3 · Tập trung (Deep Work)</h2>
+  <p>Đếm theo giờ kết thúc nên tải lại không chạy lại từ 25:00. Thông báo được giữ, nhắc nhẹ khi trang gây xao nhãng chiếm quá lâu.</p>
+  <div class="fit"><div class="win" data-on="Tập trung" data-voice="Nghỉ · gọi Hey VEGAS">
+    <div class="main" style="grid-template-columns:1fr 340px">
+      <div class="card" style="display:grid;justify-items:center;align-content:center;gap:16px">
+        <span class="muted">Ôn mạng máy tính, chương 5 · tới 15:25</span>
+        <div style="font:600 120px/1 var(--mono);letter-spacing:-.02em">17:42</div>
+        <div class="bar" style="width:70%;height:8px"><i style="width:29%"></i></div>
+        <div style="display:flex;gap:10px"><span class="btn">Tạm dừng</span><span class="btn">+5 phút</span><span class="btn bad">Kết thúc</span></div>
+        <span class="muted">Em đang giữ 3 thông báo · <span class="k">Ctrl+Alt+F</span> bắt đầu hoặc dừng</span>
+      </div>
+      <div style="display:grid;gap:14px;align-content:start">
+        <div class="card"><h4>Đang giữ</h4><div class="row"><span>Zalo</span><span>2</span></div><div class="row"><span>Lời nhắc 15:00</span><span>1</span></div></div>
+        <div class="card"><h4>Nhắc nhẹ gần nhất</h4><span style="font-size:14px">14:51 · YouTube mở 6 phút. Em nhắc một lần thôi.</span></div>
+        <div class="card"><h4>Hôm nay theo app (nhật ký máy tính)</h4>
+          <div class="row"><span>VS Code</span><span>2:05</span></div><div class="row"><span>Edge</span><span>1:12</span></div><div class="row"><span>Zalo</span><span>0:20</span></div></div>
+        <div class="card"><h4>Tuần này</h4>
+          <div style="display:flex;align-items:flex-end;gap:8px;height:80px">
+            <i style="flex:1;height:40%;background:#13304f;border-radius:4px"></i><i style="flex:1;height:70%;background:#13304f;border-radius:4px"></i><i style="flex:1;height:30%;background:#13304f;border-radius:4px"></i><i style="flex:1;height:55%;background:var(--acc);border-radius:4px"></i><i style="flex:1;height:4%;background:#13304f;border-radius:4px"></i><i style="flex:1;height:4%;background:#13304f;border-radius:4px"></i><i style="flex:1;height:4%;background:#13304f;border-radius:4px"></i>
+          </div><div class="muted" style="display:flex;justify-content:space-between;margin-top:4px"><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span></div></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 4 CAMERA -->
+<section class="shot" id="camera">
+  <h2>4 · Camera</h2>
+  <p>Camera bàn cắm Pi (YOLOX chạy trên Pi), webcam PC nếu sếp bật. Câu hỏi về ảnh đi AI trên PC, không lên cloud. Rời màn là tắt camera.</p>
+  <div class="fit"><div class="win" data-on="Camera" data-voice="Nghỉ · gọi Hey VEGAS">
+    <div class="main" style="grid-template-columns:1fr 300px">
+      <div class="card" style="padding:0;position:relative;overflow:hidden;background:#0a1220">
+        <svg viewBox="0 0 800 560" style="width:100%;height:100%;display:block" role="img" aria-label="Ảnh camera mẫu nhìn từ trên xuống một bàn học có laptop, cốc, điện thoại, sổ, mỗi thứ có khung và nhãn">
+          <rect width="800" height="560" fill="#1a2433"/><rect x="40" y="40" width="720" height="480" rx="18" fill="#2a3446"/>
+          <rect x="250" y="150" width="300" height="200" rx="10" fill="#3b4658"/><rect x="265" y="165" width="270" height="150" rx="4" fill="#15202f"/>
+          <circle cx="640" cy="170" r="38" fill="#c9d3df"/><circle cx="640" cy="170" r="26" fill="#6b4a33"/>
+          <rect x="590" y="330" width="70" height="130" rx="12" fill="#0e1520"/><rect x="100" y="300" width="120" height="160" rx="6" fill="#d8c7a5"/>
+          <g fill="none" stroke-width="2.5"><rect x="240" y="140" width="320" height="220" stroke="#4FC3FF"/><rect x="594" y="124" width="92" height="92" stroke="#5EF0A0"/><rect x="580" y="320" width="90" height="150" stroke="#5EF0A0"/><rect x="90" y="290" width="140" height="180" stroke="#4FC3FF"/></g>
+          <g font-family="Be Vietnam Pro, sans-serif" font-size="17" fill="#fff"><text x="246" y="132">laptop 0,97</text><text x="594" y="116">cốc 0,91</text><text x="580" y="490">điện thoại 0,88</text><text x="92" y="282">sổ 0,74</text></g>
+        </svg>
+        <span style="position:absolute;left:16px;top:14px;font-size:13px;background:rgba(1,2,7,.7);padding:5px 10px;border-radius:7px"><b style="color:var(--bad)">●</b> Đang mở camera bàn · 12 khung/giây</span>
+        <span style="position:absolute;right:16px;top:14px;font-size:13px;background:rgba(1,2,7,.7);padding:5px 10px;border-radius:7px">4 đồ vật</span>
+      </div>
+      <div style="display:grid;gap:14px;align-content:start">
+        <div class="card"><h4>Nguồn</h4><div style="display:grid;gap:8px"><span class="btn pri">Camera bàn (Pi)</span><span class="btn">Webcam máy tính</span></div></div>
+        <div class="card"><h4>Hỏi</h4><div style="display:grid;gap:8px"><span class="btn pri">Cái gì đây?</span><span class="btn">Dạy đồ vật</span><span class="btn">Tìm đồ</span></div></div>
+        <div class="card"><h4>Câu trả lời gần nhất</h4><span style="font-size:14px">Một cốc cà phê sữa, còn khoảng nửa cốc, đặt cạnh laptop.</span><br><span class="tag loc">AI cục bộ · ảnh không lưu</span></div>
+        <div class="card"><h4>Thấy lần cuối</h4><div class="row"><span>Điện thoại</span><span>14:05</span></div><div class="row"><span>Bình nước</span><span>hôm qua 21:40</span></div></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 5 NHÀ -->
+<section class="shot" id="nha">
+  <h2>5 · Nhà</h2>
+  <p>Phòng, thiết bị, cây và cửa, cảnh và luật. Hôm nay chưa có board ESP32 nên thiết bị hiện "chưa trực tuyến", không giả số.</p>
+  <div class="fit"><div class="win" data-on="Nhà" data-voice="Nghỉ · gọi Hey VEGAS">
+    <div class="main" style="grid-template-columns:1fr 1fr 1fr;align-content:start">
+      <div class="card"><h4>Phòng ngủ</h4><div class="big">24,5 <small style="font-size:18px">°C</small></div>
+        <div class="row" style="margin-top:10px"><span>Độ ẩm</span><span>68 %</span></div><div class="row"><span>CO₂</span><span style="color:var(--warn)">1.180 ppm · nên mở cửa sổ</span></div><div class="row"><span>Có người</span><span>có</span></div>
+        <div class="muted" style="margin-top:8px">Dữ liệu mẫu: chưa có cảm biến thật.</div></div>
+      <div class="card"><h4>Thiết bị</h4>
+        <div class="set"><div><b>Đèn bàn</b><small>Phòng ngủ</small></div><span class="sw"></span></div>
+        <div class="set"><div><b>Quạt</b><small>Phòng ngủ</small></div><span class="sw off"></span></div>
+        <div class="set"><div><b>Điều hoà</b><small>26 °C · làm mát · tự động</small></div><span class="val">26 °C</span></div>
+        <div class="set" style="border:0"><div><b>Khoá cửa</b><small>Chưa trực tuyến · mở khoá luôn cần xác nhận</small></div><span class="muted">—</span></div></div>
+      <div style="display:grid;gap:14px">
+        <div class="card"><h4>Cây & cửa</h4><span class="muted">Chưa có thiết bị nào trực tuyến. Khi board ESP32 về, em sẽ hiện ở đây.</span></div>
+        <div class="card"><h4>Cảnh & luật</h4><div class="row"><span>Đi ngủ</span><span>tắt đèn, khoá cửa</span></div><div class="row"><span>CO₂ cao ban đêm</span><span>bật quạt</span></div><span class="btn" style="margin-top:8px">Sửa YAML</span></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 6 CÀI ĐẶT -->
+<section class="shot" id="cai-dat">
+  <h2>6 · Cài đặt</h2>
+  <p>Các nhóm của trang quản trị cũ, thêm nhóm "Trên PC này" do pc-agent giữ (ghi vào <code>pc-agent/.env</code> qua danh sách khoá cho phép).</p>
+  <div class="fit"><div class="win" data-on="Cài đặt" data-voice="Nghỉ · gọi Hey VEGAS">
+    <div class="main" style="grid-template-columns:220px 1fr">
+      <div class="card" style="display:grid;gap:4px;align-content:start;font-size:14px">
+        <b style="color:var(--acc);padding:6px 8px;background:rgba(79,195,255,.1);border-radius:7px">Trên PC này</b>
+        <span style="padding:6px 8px">AI và chi phí</span><span style="padding:6px 8px">Lệnh và xác nhận</span><span style="padding:6px 8px">Hằng ngày</span><span style="padding:6px 8px">Máy tính</span><span style="padding:6px 8px">Tính cách</span><span style="padding:6px 8px">Giọng và ngôn ngữ</span><span style="padding:6px 8px">Module</span>
+      </div>
+      <div class="card">
+        <div class="set"><div><b>Mic</b><small>Tắt thì em không nghe gì, kể cả "Hey VEGAS".</small></div><span class="sw"></span></div>
+        <div class="set"><div><b>Nghe tiếp sau câu trả lời</b><small>Sếp nói tiếp không cần gọi lại trong khoảng này.</small></div><span class="val">8 giây</span></div>
+        <div class="set"><div><b>Nhận dạng giọng</b><small>Chạy trên máy tính của sếp. Cloud chỉ khi sếp bật bên dưới.</small></div><span class="val">PhoWhisper-small · GPU</span></div>
+        <div class="set"><div><b>Cho phép nhận dạng trên cloud</b><small>Câu dài nhận dạng nhanh hơn, nhưng giọng sếp rời khỏi nhà.</small></div><span class="sw off"></span></div>
+        <div class="set"><div><b>Giọng đọc</b><small>Đọc ngay trên PC; lỗi thì Pi đọc bằng Piper.</small></div><span class="val">Hải Đăng</span></div>
+        <div class="set"><div><b>Đọc màn hình</b><small>Không bao giờ đọc khi màn khoá hoặc đang mở trình quản lý mật khẩu.</small></div><span class="sw"></span></div>
+        <div class="set"><div><b>Webcam máy tính</b><small>Chỉ mở khi sếp vào màn Camera. Ảnh chỉ trong RAM.</small></div><span class="sw off"></span></div>
+        <div class="set"><div><b>Phím tắt</b><small>Mở VEGAS · nói hoặc dừng · mic · tập trung</small></div><span class="val">Ctrl+Alt+V · Space · M · F</span></div>
+        <div class="set" style="border:0"><div><b>Mở cửa sổ khi đăng nhập Windows</b><small>Tắt: chỉ quả cầu hiện, mở app bằng Ctrl+Alt+V.</small></div><span class="sw off"></span></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 7 GỌN -->
+<section class="shot" id="gon">
+  <h2>7 · Chế độ gọn và quả cầu</h2>
+  <p>Ctrl+Alt+V lần đầu mở cửa sổ gọn sát khay. Quả cầu (PR 213) vẫn nổi trên mọi app; lúc này nó đang nghe.</p>
+  <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end">
+    <div style="width:400px;max-width:100%;border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden">
+      <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)"><svg viewBox="0 0 64 64" width="22" height="22" aria-hidden="true"><path d="M7 11H17.5L32 44V55Z" fill="#D6F2FF"/><path d="M17.5 11H25L32 27V44Z" fill="#4FC3FF"/><path d="M57 11H46.5L32 44V55Z" fill="#1554D6"/><path d="M46.5 11H39L32 27V44Z" fill="#2B86FF"/></svg><b>VEGAS</b><span class="chip voice" style="margin-left:auto;font-size:13px;color:var(--ok)"><i style="background:var(--ok)"></i>Đang nghe</span><span class="k">⤢</span></div>
+      <div style="padding:12px 14px;display:grid;gap:10px">
+        <div class="card" style="padding:10px 12px"><span class="muted">Tập trung · còn 17:42</span><div class="bar" style="margin-top:6px"><i style="width:29%"></i></div></div>
+        <div class="row" style="font-size:13px"><b class="t">16:30</b><span style="flex:1">Nộp báo cáo thực hành mạng</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px;min-height:180px;justify-content:flex-end">
+          <div class="bubble me" style="font-size:14px">Mở Spotify trên máy tính</div>
+          <div class="bubble ve" style="font-size:14px">Em mở Spotify rồi, sếp.<span class="tag" style="display:block">Không AI · 220 ms</span></div>
+          <div class="bubble me" style="font-size:14px;opacity:.7">“tăng âm lượng lên…”</div>
+        </div>
+        <div class="in" style="border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--dim);font-size:14px">Sếp cần gì?</div>
+      </div>
+    </div>
+    <div style="display:grid;justify-items:center;gap:8px"><div class="orb ok live" style="width:130px"><span style="font-size:12px">VEGΛS</span></div><span class="muted" style="color:var(--ok)">Đang nghe…</span><span class="muted">Quả cầu nổi, 160 px</span></div>
+  </div>
+</section>
+<p class="note">Dữ liệu trên các màn là mẫu. Bản vẽ không phải code sản phẩm; code thật viết bằng React trong <code>dashboard/src/desk/</code> (kế hoạch §4).</p>
+
+<script>
+{
+  const items = [['Hôm nay','1'],['Trò chuyện','2'],['Tập trung','3'],['Camera','4'],['Nhà','5'],['Việc','6'],['Trí nhớ','7'],['-'],['Hệ thống',''],['Cài đặt',',']];
+  const logo = '<svg class="logo" viewBox="0 0 212 64" aria-label="VEGΛS"><path d="M7 11H17.5L32 44V55Z" fill="#D6F2FF"/><path d="M17.5 11H25L32 27V44Z" fill="#4FC3FF"/><path d="M57 11H46.5L32 44V55Z" fill="#1554D6"/><path d="M46.5 11H39L32 27V44Z" fill="#2B86FF"/><g fill="none" stroke="#F2F8FF" stroke-width="2.2"><path d="M84 23L92 41L100 23"/><path d="M111 23H127M111 32H124M111 41H127"/><path d="M152.8 25.1A9 9 0 1 0 156 32H148"/><path d="M167 41L175 23L183 41"/><path d="M210 23H198.5A4.5 4.5 0 0 0 194 27.5A4.5 4.5 0 0 0 198.5 32H205.5A4.5 4.5 0 0 1 210 36.5A4.5 4.5 0 0 1 205.5 41H194"/></g></svg>';
+  for (const w of document.querySelectorAll('.win')) {
+    const on = w.dataset.on, voice = w.dataset.voice;
+    const rail = document.createElement('nav'); rail.className = 'rail';
+    rail.innerHTML = logo + items.map(([n, k]) => n === '-' ? '<span class="sp"></span><hr>' : `<a class="${n === on ? 'on' : ''}"><i></i>${n}${k ? `<b>Ctrl+${k}</b>` : ''}</a>`).join('');
+    const top = document.createElement('div'); top.className = 'top';
+    top.innerHTML = `<h3>${on}</h3><span class="chip"><i></i>Pi</span><span class="chip"><i></i>PC</span><span class="chip ai"><i></i>AI cục bộ</span><span class="chip voice"><i></i>${voice}</span><span class="clock">14:32</span>`;
+    const cmd = document.createElement('div'); cmd.className = 'cmd';
+    cmd.innerHTML = '<span class="in">Sếp cần gì? Gõ hoặc nói "Hey VEGAS"…</span><kbd>Ctrl+K</kbd>';
+    const main = w.querySelector('.main');
+    w.prepend(rail, top); main.after(cmd);
+  }
+  const fit = () => { for (const f of document.querySelectorAll('.fit')) { const s = Math.min(1, f.clientWidth / 1200); const w = f.firstElementChild; w.style.transform = `scale(${s})`; f.style.height = 760 * s + 'px'; } };
+  const ro = new ResizeObserver(fit); ro.observe(document.body); fit();
+}
+</script>
+</body>
+</html>
