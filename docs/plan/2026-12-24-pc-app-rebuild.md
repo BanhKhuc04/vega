@@ -591,7 +591,7 @@ Thêm: gọt "hey/hai/hoi vegas" ở đầu transcript trước khi gửi brain 
 | Q1 | PC tắt thì câu riêng tư làm gì? (a) nghiêm ngặt: chỉ lệnh không AI; (b) như hôm nay: lên cloud | **(a)** mặc định, có công tắc `PRIVATE_CLOUD_FALLBACK` |
 | Q2 | Đồng ý vỏ **pywebview + WebView2 trong pc-agent** (không Tauri/Electron)? | Đồng ý |
 | Q3 | Camera: chỉ camera bàn cắm Pi, hay thêm webcam PC trong GĐ 4? | Camera Pi trước; webcam PC chỉ nếu sếp thật sự dùng |
-| Q4 | Màn chính `/` sau GĐ 6: giữ làm kiosk (có màn nào cắm Pi không?) hay chỉ cho điện thoại? | Giữ, không phát triển thêm |
-| Q5 | Bỏ `dashboard/mini.html` (bản xem thử trùng của màn mini)? | Bỏ ở GĐ 6 |
-| Q6 | Thứ tự: GĐ 2 (Tập trung) trước GĐ 4 (Camera) như kế hoạch? | Đúng: Tập trung dùng hằng ngày, camera thỉnh thoảng |
+| Q4 | Màn chính `/` sau GĐ 6: giữ làm kiosk (có màn nào cắm Pi không?) hay chỉ cho điện thoại? | Giữ, không phát triển thêm. **Chủ đồng ý 24/12** |
+| Q5 | Bỏ `dashboard/mini.html` (bản xem thử trùng của màn mini)? | Bỏ ở GĐ 6. **Chủ đồng ý 24/12** |
+| Q6 | Thứ tự: GĐ 2 (Tập trung) trước GĐ 4 (Camera) như kế hoạch? | Đúng: Tập trung dùng hằng ngày, camera thỉnh thoảng. **Chủ đồng ý 24/12** |
 | Q7 | Mở app tự động khi đăng nhập Windows, hay chỉ quả cầu và mở app khi cần? | Chỉ quả cầu; app mở bằng `Ctrl+Alt+V` |
