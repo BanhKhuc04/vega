@@ -551,8 +551,7 @@ Việc: màn chính `/` thành chế độ kiosk (giữ cảnh, lõi, trang trí
 
 **Lỗ 1: lượt riêng tư rơi lên cloud khi PC tắt** (`agent.ts` ~755, `security.md` §10d). Đề xuất như review: **riêng tư nghiêm ngặt
 làm mặc định**. PC tắt, hoặc model PC lỗi giữa lượt: lệnh không AI vẫn chạy (98 % lệnh thiết bị), còn câu cần AI thì "Máy tính đang
-tắt nên em không dùng AI riêng được. Lệnh trong nhà vẫn chạy." Một cài đặt `PRIVATE_CLOUD_FALLBACK` (mặc định tắt, hiện ở Cài đặt ›
-AI và chi phí với lời cảnh báo) cho ai muốn tiện hơn. App hiện chip "Không có AI" để chủ thấy ngay vì sao. Việc ở brain, làm ở GĐ 0
+tắt nên em không dùng AI riêng được. Lệnh trong nhà vẫn chạy." Không có cài đặt nào cho phép lên cloud (chủ quyết 24/12). App hiện chip "Không có AI" để chủ thấy ngay vì sao. Việc ở brain, làm ở GĐ 0
 (quyết) và GĐ 5 (code + test bảng trong `ai-split`).
 
 **Lỗ 2: STT trên Groq.** pc-agent **đã có** sherpa-onnx zipformer tiếng Việt 30M (25 MB, CPU) cho câu ≤ 6 giây; câu dài hoặc tin cậy thấp
@@ -588,10 +587,10 @@ Thêm: gọt "hey/hai/hoi vegas" ở đầu transcript trước khi gửi brain 
 
 | # | Câu hỏi | Đề xuất |
 |---|---|---|
-| Q1 | PC tắt thì câu riêng tư làm gì? (a) nghiêm ngặt: chỉ lệnh không AI; (b) như hôm nay: lên cloud | **(a)** mặc định, có công tắc `PRIVATE_CLOUD_FALLBACK` |
+| Q1 | PC tắt thì câu riêng tư làm gì? (a) nghiêm ngặt: chỉ lệnh không AI; (b) như hôm nay: lên cloud | **(a)**, không có công tắc cho lên cloud. **Chủ quyết 24/12: "Không lên cloud"**; code đã làm đúng (`brain/src/cloud-gate.ts`) |
 | Q2 | Đồng ý vỏ **pywebview + WebView2 trong pc-agent** (không Tauri/Electron)? | Đồng ý |
 | Q3 | Camera: chỉ camera bàn cắm Pi, hay thêm webcam PC trong GĐ 4? | Camera Pi trước; webcam PC chỉ nếu sếp thật sự dùng |
-| Q4 | Màn chính `/` sau GĐ 6: giữ làm kiosk (có màn nào cắm Pi không?) hay chỉ cho điện thoại? | Giữ, không phát triển thêm |
-| Q5 | Bỏ `dashboard/mini.html` (bản xem thử trùng của màn mini)? | Bỏ ở GĐ 6 |
-| Q6 | Thứ tự: GĐ 2 (Tập trung) trước GĐ 4 (Camera) như kế hoạch? | Đúng: Tập trung dùng hằng ngày, camera thỉnh thoảng |
-| Q7 | Mở app tự động khi đăng nhập Windows, hay chỉ quả cầu và mở app khi cần? | Chỉ quả cầu; app mở bằng `Ctrl+Alt+V` |
+| Q4 | Màn chính `/` sau GĐ 6: giữ làm kiosk (có màn nào cắm Pi không?) hay chỉ cho điện thoại? | Giữ, không phát triển thêm. **Chủ đồng ý 24/12** |
+| Q5 | Bỏ `dashboard/mini.html` (bản xem thử trùng của màn mini)? | Bỏ ở GĐ 6. **Chủ đồng ý 24/12** |
+| Q6 | Thứ tự: GĐ 2 (Tập trung) trước GĐ 4 (Camera) như kế hoạch? | Đúng: Tập trung dùng hằng ngày, camera thỉnh thoảng. **Chủ đồng ý 24/12** |
+| Q7 | Mở app tự động khi đăng nhập Windows, hay chỉ quả cầu và mở app khi cần? | Chỉ quả cầu; app mở bằng `Ctrl+Alt+V`. **Chủ đồng ý 24/12** |

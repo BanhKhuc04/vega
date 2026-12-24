@@ -14,7 +14,7 @@ x-logging: &journald
     max-buffer-size: 4m
 services:
   mosquitto:
-    image: eclipse-mosquitto:2
+    image: eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
     restart: unless-stopped
     ports:
       # plain MQTT (security review L1): localhost (the mini screen, tools) and Tailscale (the Pi 3), not the LAN, where it

@@ -22,6 +22,7 @@ for (const w of offNotes(cfg)) log(`[brain] warning: ${w}`);
 log(`[brain] LLM router=${cfg.tasks.router ?? 'none'} chat=${cfg.tasks.chat ?? 'none'} · budget $${cfg.budgetUsdDay}/day · db ${cfg.dbPath}`);
 
 const brain = startBrain(cfg, { log });
+process.on('exit', () => brain.store.close()); // a crash too: what the disk has not taken yet is still written
 const stop = () => void brain.stop().then(() => process.exit(0));
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);
