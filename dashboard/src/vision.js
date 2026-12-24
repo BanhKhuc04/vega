@@ -193,7 +193,24 @@ function makeNoise() {
  */
 export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPhase, onLive } = {}) {
   const g = canvas.getContext('2d');
-  let painted = null, noise = null, raf = 0, active = false, t0 = 0, last = 0;
+  let painted = null, noise = null, raf = 0, active = false, t0 = 0, last = 0, grade = null, boot5 = null;
+  const FIX = VD.includes('fix') || VD.includes('fixboot');
+  function gradeFor(cw, ch, dpr) {
+    if (grade && grade.width === canvas.width && grade.height === canvas.height) return grade;
+    const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
+    const q = c.getContext('2d'); q.setTransform(dpr, 0, 0, dpr, 0, 0);
+    q.fillStyle = 'rgba(0,0,0,0.10)'; for (let y = 0; y < ch; y += 3) q.fillRect(0, y, cw, 1);
+    const vg = q.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.3, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); q.fillStyle = vg; q.fillRect(0, 0, cw, ch);
+    return (grade = c);
+  }
+  function bootNoise() {
+    if (boot5) return boot5;
+    const c = document.createElement('canvas'); c.width = c.height = 512; const q = c.getContext('2d');
+    for (let i = 0; i < 5; i++) for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) q.drawImage(noise, x * 256 + ((Math.random() * 256) | 0) % 256, y * 256 + ((Math.random() * 256) | 0) % 256, 512, 512);
+    return (boot5 = c);
+  }
+
   let zt = 0, zTarget = 0, userView = null;
   // M7: a real photo from the brain ({ frame, objects, status }) instead of the painted desk; null = the painted desk
   let photo = null, img = null, failed = false, objs = OBJECTS;
@@ -301,13 +318,14 @@ export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPh
     const boot = Math.min(1, t / 0.8);
     // shortcut: the photo is stretched to 16:9 (the camera shoots 1280x720); other aspect ratios would look squashed
     g.save(); g.globalAlpha = boot; const [ox, oy] = S(0, 0); g.drawImage(pic, ox, oy, W * sc, H * sc); g.restore();
-    if (t < 0.8) for (let i = 0; i < 5; i++) g.drawImage(noise, Math.random() * -200, Math.random() * -200, cw + 400, ch + 400);
+    if (t < 0.8) { if (VD.includes('fixboot')) g.drawImage(bootNoise(), Math.random() * -200, Math.random() * -200, cw + 400, ch + 400); else for (let i = 0; i < 5; i++) g.drawImage(noise, Math.random() * -200, Math.random() * -200, cw + 400, ch + 400); }
     // grade: cool tint, grain, scanlines, vignette
     g.fillStyle = 'rgba(40,110,200,0.06)'; g.fillRect(0, 0, cw, ch);
     if (!VD.includes('nograde')) { g.globalAlpha = 0.8; g.drawImage(noise, (Math.random() * 128) | 0, (Math.random() * 128) | 0, 128, 128, 0, 0, cw, ch); g.globalAlpha = 1; }
-    if (!VD.includes('noscan') && !VD.includes('nograde')) { g.fillStyle = 'rgba(0,0,0,0.10)'; for (let y = 0; y < ch; y += 3) g.fillRect(0, y, cw, 1); }
+    if (FIX) g.drawImage(gradeFor(cw, ch, dpr), 0, 0, cw, ch);
+    if (!FIX && !VD.includes('noscan') && !VD.includes('nograde')) { g.fillStyle = 'rgba(0,0,0,0.10)'; for (let y = 0; y < ch; y += 3) g.fillRect(0, y, cw, 1); }
     const vg = g.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.3, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); g.fillStyle = vg; if (!VD.includes('nograde')) g.fillRect(0, 0, cw, ch);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); g.fillStyle = vg; if (!FIX && !VD.includes('nograde')) g.fillRect(0, 0, cw, ch);
     // dim everything but the Pi while inspecting
     if (ez > 0.01) {
       const [px0, py0] = S(PI.x - 20, PI.y - 20), [px1, py1] = S(PI.x + piW + 40, PI.y + 56 * PI.k + 30);
