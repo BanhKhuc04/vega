@@ -1,0 +1,10 @@
+{"text":"hôm nay tôi học gì","expect":[{"tool":"study","args":{"do":"class_list","when":4}}]}
+{"text":"mai mấy giờ vào học","expect":[{"tool":"study","args":{"do":"class_list","when":5}}]}
+{"text":"thứ ba tiết một đến ba giải tích phòng D9","expect":[{"tool":"study","args":{"do":"class_add","classes":[{"weekday":2,"start":420,"end":570,"periods":"1-3","subject":"giải tích","room":"D9"}],"skipped":0}}]}
+{"text":"thứ sáu tới tôi phải nộp bài tập lớn","expect":[{"tool":"study","args":{"do":"deadline_add","title":"bài tập lớn","day":"2026-12-25"}}]}
+{"text":"tuần này có hạn gì không","expect":[{"tool":"study","args":{"do":"deadline_list","from":"2026-12-24","to":"2026-12-27","label":"Tuần này"}}]}
+{"text":"đã nộp báo cáo vật lý rồi","expect":[{"tool":"study","args":{"do":"deadline_done","title":"báo cáo vật lý"}}]}
+{"text":"bây giờ là mấy giờ rồi","expect":[{"tool":"clock","args":{"what":"time"}}]}
+{"text":"bật đèn phòng khách lên","expect":[{"tool":"set_device","args":{"device":"livingroom/light","on":true}}]}
+{"text":"tắt hết đèn đi","expect":[{"tool":"set_device","args":{"device":"livingroom/light","on":false}}]}
+{"text":"mở nhạc lofi trên youtube đi","expect":[{"tool":"play_music","args":{"query":"lofi"}}]}

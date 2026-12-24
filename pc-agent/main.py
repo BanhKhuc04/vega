@@ -3,7 +3,7 @@
     python pc-agent/main.py                 # listen to the microphone (settings: pc-agent/.env)
     python pc-agent/main.py --wav file.wav  # feed a 16 kHz mono WAV instead of the mic, stop after one answer (tests)
 
-Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again. The VEGAS orb floats over the screen (orb.py); a tap opens
+Ctrl+Alt+M (HOTKEY) closes the microphone and opens it again; Ctrl+Alt+V opens the app's window (appwindow.py), Ctrl+Alt+N talks or stops. The VEGAS orb floats over the screen (orb.py); a tap opens
 a line to type a question (ask.py); a blue light waves round the screen while you talk (glow.py). Offline speech to text, the owner's voice
 check and sound events (brief 0023) switch on by themselves when their models are in models/ (README).
 """
@@ -380,6 +380,15 @@ def toggle_mic(muted):
         log("[agent] microphone OFF (closed)")
 
 
+def talk(agent, orb):
+    """The talk hotkey and the app's button: listens now, as if the wake word had been said. Not without a microphone, nor
+    while VEGAS is already listening or answering."""
+    if orb.mic_state == "on" and agent.mode in ("idle", "follow"):
+        agent.wake_reset()
+        agent.start(heard=False)
+        agent.beep("wake")
+
+
 def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None, edge=None, orb=None):
     """Opens the mic and feeds the agent (and the sound listener while the brain wants it). Closed for real while muted
     (sound events stop too); reopened every 5 s while missing. `icon`: the tray icon, whose Micro tick follows the hotkey;
@@ -397,6 +406,8 @@ def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None, edge=None, o
             log(f"[agent] no hotkey ({e}): pip install keyboard")
     while True:
         if muted.is_set():
+            if agent.mode in ("listening", "follow"):
+                agent.stop()  # closed while it listened: what was said so far is dropped, and nothing shows "Đang nghe"
             bus.publish_core("idle", "off")
             orb and orb.mic("off")
             while muted.is_set():
@@ -503,7 +514,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     orb, icon = (None, None)
     if on_pc:
         orb, icon = desktop.start(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus),
-                                  lambda text: agent.type(text, orb.answer), lambda: agent.stop(), log)
+                                  lambda text: agent.type(text, orb.answer), lambda: agent.stop(), lambda: talk(agent, orb), log)
         if orb:
             orb.follow_s = cfg.follow_up_s  # the ring that runs down while VEGAS waits for the next sentence
     speak = make_speak(cfg, play_wav, None if args.wav else local_voice(cfg, orb and orb.out))

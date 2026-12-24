@@ -39,6 +39,14 @@ describe('bench', () => {
     expect(meaning!.correct).toBe(meaning!.commands);
   });
 
+  it('the ten sentences of the voice yardstick are all done right with no AI', () => {
+    const voice = loadCases(fileURLToPath(new URL('../bench/cases-voice.jsonl', import.meta.url)));
+    expect(voice).toHaveLength(10);
+    const [, meaning] = benchLocal(voice);
+    expect(meaning!.misses).toEqual([]);
+    expect(meaning!.wrong).toBe(0);
+  });
+
   it('runs the mock provider and prints the table', async () => {
     const row = await benchProvider(MOCK, cases);
     expect(row.total).toBe(65);

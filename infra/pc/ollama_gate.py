@@ -8,7 +8,8 @@ delete, create, push, copy), a body up to MAX_BODY, and, when gate.token sits be
 <token>` (the brain's LLM_<NAME>_API_KEY). The token is not passed on; Ollama gets `Connection: close`, so a second request on
 the same connection never reaches it unchecked.
 
-Stdlib only. Runs from the user's Startup folder, no admin: the Tailscale-In firewall rule already lets the tailnet in.
+Stdlib only. Runs as the Scheduled Task "VEGA Ollama gate" (install-ollama-gate.ps1: at sign-in, restarted when it dies), no
+admin: the Tailscale-In firewall rule already lets the tailnet in.
 """
 import asyncio
 import errno

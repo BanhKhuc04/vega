@@ -1,13 +1,14 @@
 // Fails when a page's JavaScript in the production build exceeds its budget (gzip; fonts and CSS not counted).
 // Budgets: the VEGAS screen 300 KB (Decision Brief 0003, it runs on the Pi kiosk): every chunk it imports, also later ones;
 // the small front screen 60 KB (it shares the 33 KB data-source chunk), counted the same way.
+// The PC app 250 KB (brief 0048; a PC and a phone), counted the same way.
 // The admin page 450 KB (brief 0034 A3, phone and PC only) per view: what a phone downloads to open one section, the page
 // and that section's lazy chunk with what it imports. Sections load only when opened, so their sum is printed, not budgeted.
 import { existsSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-const BUDGETS = { 'index.html': [Number(process.env.JS_BUDGET_KB ?? 300), false], 'admin.html': [450, true], 'mini.html': [60, false] };
+const BUDGETS = { 'index.html': [Number(process.env.JS_BUDGET_KB ?? 300), false], 'admin.html': [450, true], 'desk.html': [250, false], 'mini.html': [60, false] };
 const dist = fileURLToPath(new URL('../dashboard/dist/', import.meta.url));
 const manifestFile = `${dist}.vite/manifest.json`;
 if (!existsSync(manifestFile)) {

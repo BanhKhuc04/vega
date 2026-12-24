@@ -235,6 +235,9 @@ bot không mã hoá đầu cuối, Telegram đọc và lưu được mọi thứ
 - Cần internet ở nhà (như ntfy: điện thoại ở ngoài cũng chỉ tới được ntfy qua internet nhà).
 - **User MQTT `watch`** chỉ đọc `vega/system/health` và chỉ ghi `vega/system/watch`. Lộ mật khẩu này thì người khác chỉ giả được nhịp tim
   (che việc Pi 3 chết) và đọc được tên container.
+- **Nhịp ping ra ngoài nhà** (`DEADMAN_URL`, `infra/pi/health.sh`, mặc định tắt): mỗi phút một GET rỗng tới dịch vụ chủ chọn, không kèm dữ
+  liệu nào của chủ, không phải AI. Dịch vụ thấy IP của nhà và giờ Pi chạy. Địa chỉ ping là bí mật (có nó thì che được việc Pi chết): chỉ
+  nằm trong `.env`, tới `curl` qua stdin, không vào log. Kiểm chứng: `infra/tests/health-test.sh`.
 - Pi 3 không giữ bí mật nào khác của VEGAS ngoài token bot: không key AI, không token Google, không khoá backup.
 
 ### Trạm điều hành trên Pi 3 (P3.1, brief 0017)
@@ -430,8 +433,10 @@ lén được đường truyền.
   địa chỉ Tailscale của PC, cổng 11434, và chỉ nối tiếp tới Ollama khi máy gọi là Pi 4 (IP Tailscale của Pi); máy khác bị đóng ngay
   và ghi một dòng `refused` vào `ollama-gate.log`. Lý do: rule `Tailscale-In` mà Tailscale tự thêm vào Windows Firewall cho mọi máy
   trong tailnet vào mọi cổng của PC, nên chỉ nghe ở địa chỉ Tailscale là chưa đủ. Cổng không cần quyền admin: chạy bằng `pythonw`
-  từ một shortcut trong thư mục Startup của người dùng
-  (`pythonw ollama_gate.py <IP Tailscale của PC> <IP Tailscale của Pi>`), chờ địa chỉ Tailscale lên khi khởi động máy. Máy trong
+  (`pythonw ollama_gate.py <IP Tailscale của PC> <IP Tailscale của Pi>`) từ Scheduled Task `VEGA Ollama gate`, chờ địa chỉ
+  Tailscale lên khi khởi động máy. Task bật lúc đăng nhập, tự chạy lại 1 phút sau khi cổng chết và kiểm tra mỗi 5 phút
+  (đánh giá độ ổn định P1 #13). Cài bằng `infra\pc\install-ollama-gate.ps1` (thêm `-DryRun` để xem trước): nó lấy đường dẫn và
+  địa chỉ từ shortcut Startup cũ `VEGA Ollama gate.lnk` rồi xoá shortcut đó. Máy trong
   Wi-Fi nhà (khách, thiết bị IoT) không tới được địa chỉ Tailscale.
   Ollama ở loopback trả 403 cho `Host` lạ (`*.ts.net`), nhưng nhận `Host` là một IP của chính PC, nên bộ não gọi thẳng
   `http://100.x.y.z:11434/v1`.
