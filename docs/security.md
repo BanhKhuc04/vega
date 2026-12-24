@@ -115,7 +115,13 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   nó qua mạng Docker. Log truy cập của `/voice/tts` bị tắt (ở nginx lẫn `vega-voice`), vì URL chứa câu VEGAS nói. Chữ tối đa 500 ký tự, `lang` chỉ
   nhận `vi` hoặc `en`.
 - **Âm thanh lời bạn nói chỉ tới STT trên máy của chủ** (`STT_BASE_URL` là localhost hay địa chỉ Tailscale; Groq, OpenAI bị tắt lúc
-  khởi động, §10f), chỉ khi bạn giữ hoặc chạm nút mic. Không có chế độ nghe liên tục. Bộ não không lưu âm thanh; SQLite chỉ ghi số giây và số tiền của mỗi lần nghe (bảng `stt_usage`).
+  khởi động, §10f), chỉ khi bạn giữ hoặc chạm nút mic. Dashboard không còn dùng nhận giọng của trình duyệt (Chrome gửi giọng lên
+  Google): bộ não chưa có STT thì nút mic báo tắt.
+- **STT trên PC cho bộ não** (`pc-agent/stt_server.py`, `docs/stt-local.md`): chỉ nghe trên địa chỉ Tailscale của PC (không bao giờ
+  mọi địa chỉ), chỉ cho IP trong `STT_SERVE_ALLOW` (Pi 4) và `Authorization: Bearer <STT_SERVE_TOKEN>` (so trong thời gian cố định),
+  một đường duy nhất `POST /v1/audio/transcriptions`, thân tối đa 2 MiB (từ chối theo `Content-Length` trước khi đọc, không nhận
+  chunked), âm thanh tối đa 65 s. Chữ chỉ nằm trong câu trả lời, không vào `agent.log`. PC tắt: bộ não nói thật là chưa nghe được,
+  không gửi lên cloud (test trong `telegram.test.ts`, `test_stt_server.py`). Không có chế độ nghe liên tục. Bộ não không lưu âm thanh; SQLite chỉ ghi số giây và số tiền của mỗi lần nghe (bảng `stt_usage`).
 - `STT_API_KEY` chỉ nằm trong `.env` / `brain.env` và header `Authorization` tới nhà cung cấp. Không bao giờ tới trình duyệt, log hay
   câu báo lỗi (lỗi của nhà cung cấp có nhắc lại key cũng bị che; có test trong `brain/tests/voice.test.ts`). Trình duyệt chỉ nhận
   `{ text }` hoặc một mã lỗi như `budget`, `minutes`.
@@ -490,8 +496,11 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
   danh sách trong `cloud-gate.test.ts` để người review thấy.
 - **Giọng nói thành chữ:** pc-agent nghe trên PC, không lên cloud (`docs/stt-local.md`). STT của bộ não (nút mic dashboard, tin thoại
   Telegram) chỉ bật khi `STT_BASE_URL` là máy của chủ (`isHomeUrl` trong `cloud-gate.ts`, `voice.test.ts`); Groq bị tắt kèm cảnh báo.
+  Máy của chủ ở đây là `stt_server.py` trong pc-agent (§8).
+- **Model giọng nói không hỏi mạng:** pc-agent đặt `HF_HUB_OFFLINE=1` trước khi nạp VieNeu-TTS và Whisper, nên lúc khởi động không
+  có request nào tới huggingface.co (đã thử khi chặn mọi kết nối ra ngoài, `docs/stt-local.md`).
 - **Chưa phủ (làm tiếp):** đọc câu trả lời (Azure/edge-tts) vẫn lên cloud khi câu không bị đoán là riêng tư (đề xuất trong
-  `docs/stt-local.md`); nhận giọng trong trình duyệt của dashboard do trình duyệt quyết. `tts.ts` nằm trong danh sách `fetch` kèm ghi chú.
+  `docs/stt-local.md`). `tts.ts` nằm trong danh sách `fetch` kèm ghi chú.
 
 ## 10e. Trang quản trị (brief 0034)
 

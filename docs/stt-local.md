@@ -74,9 +74,52 @@ digital silence for the room). To bench real speech: record commands into `DIR\*
 ## The brain
 
 `config.ts` turns speech to text off unless `STT_BASE_URL` is on the owner's machines (`isHomeUrl` in `cloud-gate.ts`:
-localhost or Tailscale 100.64.0.0/10), with a warning at start. So Groq, OpenAI or any cloud service is refused: dashboard
-push-to-talk and Telegram voice notes are off until a speech to text server runs on the PC (follow-up below), the dashboard
-then uses the browser's recognition as it did without a key.
+localhost or Tailscale 100.64.0.0/10), with a warning at start. So Groq, OpenAI or any cloud service is refused.
+
+### The dashboard's mic and Telegram voice notes, heard on the PC (2026-12-25)
+
+pc-agent answers the brain's speech to text itself (`pc-agent/stt_server.py`): `POST /v1/audio/transcriptions` on the PC's
+Tailscale address, the same OpenAI-compatible call the brain already makes (`voice.ts transcribe`), so the brain needs no new
+code, only its settings:
+
+| Pi `brain.env` | PC `pc-agent/.env` |
+|---|---|
+| `STT_BASE_URL=http://<PC tailscale IP>:8092/v1` | `STT_SERVE=<PC tailscale IP>:8092` |
+| `STT_API_KEY=<token>` | `STT_SERVE_TOKEN=<the same token>` (16+ characters, e.g. `python -c "import secrets; print(secrets.token_urlsafe(32))"`) |
+| `STT_PROVIDER=pc`, `STT_MODEL=whisper-large-v3-turbo`, `STT_USD_PER_HOUR=0` | `STT_SERVE_ALLOW=<Pi tailscale IP>` |
+
+**Why this path, not MQTT.** The brain already has the client, its caps (1 MiB, `STT_MAX_MIN_DAY`, the daily budget) and its
+home-only guard; an HTTP endpoint reuses all of it and changes no message, so the contract stays as it is. Over MQTT the
+audio (up to 1 MiB) would need new topics, an ACL for them, request ids and timeouts: more code for the same result. As for
+Ollama (`infra/pc/ollama_gate.py`), only the listed Tailscale peers get in, each with the token (checked in constant time).
+The endpoint runs inside pc-agent, not as its own service, so Whisper sits in GPU memory once (`ear.HEARING` takes turns
+between the wake word's command and the brain's).
+
+**Limits.** Body up to 2 MiB (the brain sends 1 MiB of audio at most), refused by its `Content-Length` before reading; audio up
+to 65 s once decoded (Telegram notes: 60 s, the dashboard: 15 s); 30 s socket timeout. No chunked bodies. Any format the
+browser or Telegram records (WebM or OGG Opus, m4a, wav) is decoded by PyAV, which faster-whisper already installs. The words
+are only in the reply; `agent.log` gets `[stt-server] 5.3 s of audio from 100.x: 26 chars`. Never bound to every address.
+
+**PC off.** The brain's call fails (`offline`), nothing goes to a cloud, and the owner is told why: the dashboard says "Máy tính
+đang tắt hoặc mất mạng nên em chưa nghe được sếp. Em không gửi giọng sếp lên cloud, sếp gõ chữ giúp em nhé.", Telegram the
+same for a voice note. A PC that is on but cannot hear (no engine, every engine failed) answers 503: "the PC could not hear".
+
+**The browser's recognition is gone.** Without the brain's speech to text the dashboard used Chrome's `SpeechRecognition`,
+which sends the voice to Google. It now says voice input is off instead (`boot.ts`, `speech.ts`).
+
+**Text from a voice note** goes through the same `runCommand(text, remote=true)` as a typed Telegram message, so REMOTE_DENY
+and the private-answer rules apply to it unchanged (`service.ts`).
+
+**Tried live** (2026-12-25, a test copy on port 8093 with Zipformer, the live agent left alone): from inside the brain's
+container on the Pi, an OGG Opus and a WebM Opus clip came back in 0.2–0.3 s; a wrong token got 401, the PC itself (not an
+allowed peer) 403.
+
+### Nothing leaves at start
+
+pc-agent sets `HF_HUB_OFFLINE=1` before anything imports `huggingface_hub`, so VieNeu-TTS and Whisper load from disk and never
+ask huggingface.co (the HEAD requests and the "unauthenticated requests to the HF Hub" warning in `agent.log`). Checked with
+every outgoing connection and DNS lookup blocked: offline, VieNeu spoke and Whisper heard with nothing attempted; with the flag
+off, VieNeu tried huggingface.co 22 times. `HF_HUB_OFFLINE=0` in `.env` lets a first download through (a new VieNeu voice).
 
 ## Voice flow
 
@@ -101,9 +144,8 @@ rest. pc-agent then needs nothing: it keeps VieNeu first and the brain's `/voice
 
 ## Follow-ups
 
-- A speech to text server on the PC for the brain (OpenAI-compatible `/v1/audio/transcriptions` in pc-agent, reached
-  through the PC's gate like Ollama), so push-to-talk and Telegram voice come back, locally.
-- The dashboard's browser recognition fallback is cloud (Chrome → Google): refuse it, or route it to the PC server.
+- VieNeu's Hugging Face cache sits on drive C (`%USERPROFILE%\.cache\huggingface`, the default): moving it to E needs
+  `HF_HOME` set for the agent and the folder moved, while the agent is stopped.
 - The Pi 3 ear needs `sherpa-onnx` and `models/stt-vi` in `infra/pi3/setup.sh --ear` (untested on a Pi 3).
 - PhoWhisper: once the owner accepts the terms on Hugging Face, convert with `ct2-transformers-converter` and rerun the bench.
 - Private answers read only by local voices (above).
