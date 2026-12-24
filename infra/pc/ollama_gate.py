@@ -29,6 +29,7 @@ ROUTES = {
     ("GET", "/api/ps"),
     ("GET", "/api/tags"),
     ("GET", "/api/version"),
+    ("GET", "/v1/models"),  # the brain's "is the PC's AI up" probe (llm.ts Reachability): refused = no private answers at all
 }
 MAX_HEAD = 16 * 1024
 MAX_BODY = 8 * 1024 * 1024  # a chat with a few camera photos in base64

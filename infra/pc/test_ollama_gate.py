@@ -79,14 +79,14 @@ class GateTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_read_only_calls_pass(self):
         port = await self.gate()
-        for path in ("/api/tags", "/api/ps", "/api/version"):
+        for path in ("/api/tags", "/api/ps", "/api/version", "/v1/models"):
             self.assertTrue((await self.send(port, request("GET", path, body=b""))).startswith(b"HTTP/1.1 200"), path)
         self.assertTrue((await self.send(port, request(path="/api/chat"))).startswith(b"HTTP/1.1 200"))
 
     async def test_pull_delete_create_and_odd_methods_are_refused(self):
         port = await self.gate()
         for method, path in [("POST", "/api/pull"), ("DELETE", "/api/delete"), ("POST", "/api/create"), ("POST", "/api/push"),
-                             ("POST", "/api/copy"), ("GET", "/api/chat"), ("POST", "/api/chat/../delete"), ("POST", "/api/chat?x=1"),
+                             ("POST", "/api/copy"), ("DELETE", "/v1/models"), ("GET", "/api/chat"), ("POST", "/api/chat/../delete"), ("POST", "/api/chat?x=1"),
                              ("GET", "/")]:
             got = await self.send(port, request(method, path))
             self.assertTrue(got.startswith(b"HTTP/1.1 403"), f"{method} {path}: {got[:40]!r}")
