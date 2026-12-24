@@ -34,19 +34,21 @@ Whisper alone takes 0.48-0.54 s, so a command that needs no AI is not slowed by 
 
 ## Accuracy
 
-`bench.ts --full-tools` on this branch, same model, one run, no errors:
+`bench.ts --full-tools`, same model, no errors in any run. "Round 2 code" is `da35bbb`, run again the same night on the same card:
 
-| Set | Round 2 (`da35bbb`) | Now | p50, round 2 / now |
+| Set | Round 2 report | Round 2 code again (1 run) | This branch |
 |---|---|---|---|
-| Original 50 cases | 42/50 | 42/50 | 3.8 s / about 3.5 s |
-| All 65 cases | - | 51/65 | - / about 3.5 s |
-| M24 | 29/32 | 27/32 | 8.4 s / 2.7 s |
-| M25, several turns | 14/20 | 13/20 | 7.2 s / 6.6 s |
+| Original 50 cases | 42/50 | - | 42/50 (1 run) |
+| All 65 cases | - | - | 51/65 (1 run) |
+| M24 | 29/32 | 28/32 | 27/32, 27/32 (2 runs, the same 5 misses) |
+| M25, several turns | 14/20 | 15/20 | 13/20, 15/20 (2 runs) |
 
-This change touches neither the model, the system prompt nor the tools. Since round 2 `main` gave the AI two more tools
-(`screen_ask`, `screen_read`) and reworded `pc_query`; whether that cost the 3 answers or it is chance was not tested. M25 still turns a light on when the condition is
-not met ("nếu trên 30 độ thì bật đèn"): wrong actions, not only wrong words. The sets were run in parts, so p50 is the middle of
-the parts' p50s.
+This change does not alter what the model is sent for a question: same model, system prompt and tools as `main`. M25 moves by 2
+between runs of the same code, so it shows no drop. M24 is 1 below the round 2 code: "cây được tưới lần cuối khi nào" now asks for
+the soil history. `main` gave the AI two more tools since then (`screen_ask`, `screen_read`) and reworded `pc_query`; that they are
+the cause was not tested. M25 can still turn a light on when the condition is not met ("CO2 ... cao quá thì bật đèn").
+
+p50 is 2.7 s (M24) and 6.5 s (M25) with either code. Round 2's 8.4 s for M24 did not come back, so it is not a gain of this change.
 
 ## Tried and rejected
 
