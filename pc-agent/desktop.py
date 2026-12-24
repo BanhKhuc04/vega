@@ -62,10 +62,11 @@ def icon_file(light=None):
     return os.path.join(BRAND, "vegas-on-light.ico" if light else "vegas.ico")
 
 
-def start(mqtt_url, mic_on, toggle_mic, quit, ask, log):
+def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, log):
     """The VEGAS app on this PC: the orb floating over every app, its ask box, and the tray icon. `ask(text)` sends a
-    typed question (False: busy). Returns the orb (to feed it the agent's state and answers) and the tray icon (its
-    Micro tick follows the hotkey); (None, None) when there is no Pi dashboard to talk to."""
+    typed question (False: busy); `stop_talk()` ends a conversation (the voice stops, no follow-up). Returns the orb (to
+    feed it the agent's state and answers) and the tray icon (its Micro tick follows the hotkey); (None, None) when there
+    is no Pi dashboard to talk to."""
     base = dashboard_url(mqtt_url, "")
     if not base:
         log(f"[agent] no VEGAS orb: MQTT_URL {mqtt_url} is not the Pi's wss:// address, so there is no VEGAS to talk to")
@@ -81,12 +82,13 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, log):
         return [
             ("Mở VEGAS", None, lambda: show(CHAT, base + "index.html")),
             ("Cài đặt", None, lambda: show(SETTINGS, base + "admin.html")),
+            ("Dừng", None, stop_talk),
             ("Micro", mic_on, toggle_mic),
             None,
             ("Thoát", None, stop),
         ]
 
-    return orb_module.FloatingOrb(ask, items, log), tray(items, log)
+    return orb_module.FloatingOrb(ask, items, log, stop_talk), tray(items, log)
 
 
 def tray(items, log):

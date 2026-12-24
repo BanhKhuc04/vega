@@ -271,7 +271,7 @@ def local_voice(cfg):
             tts = Vieneu(precision="int8")  # int8 needs AVX-VNNI (12th-gen Intel has it); fp32 is ~1.6x slower
             rate = tts.sample_rate
 
-            def say(text):
+            def say(text, quiet=None):
                 # generated in its own thread, ahead of playback: out.write() returns once the chunk fits the sound card's
                 # small buffer, so generating the next chunk between writes would leave the speaker empty (stutter)
                 fx = Robot(rate, cfg.voice_robot)
@@ -298,9 +298,13 @@ def local_voice(cfg):
                 gaps = 0
                 with sd.OutputStream(samplerate=rate, channels=1, dtype="float32", latency="high") as out:
                     for c in head:
+                        if quiet and quiet.is_set():
+                            break
                         gaps += out.write(c)
-                    while chunk is not None and (chunk := q.get()) is not None:
+                    while chunk is not None and not (quiet and quiet.is_set()) and (chunk := q.get()) is not None:
                         gaps += out.write(chunk)
+                    if quiet and quiet.is_set():
+                        out.abort()  # now, not after the buffered audio
                 if gaps:
                     log(f"[agent] voice stuttered {gaps} times (CPU busy?)")
                 return True
@@ -315,10 +319,13 @@ def local_voice(cfg):
 
 
 def make_speak(cfg, play_wav, local=None):
+    """speak(text) reads an answer aloud; speak.hush() (any thread) cuts it short."""
     told = []
     local = {} if local is None else local
+    quiet = threading.Event()
 
     def speak(text):
+        quiet.clear()
         if not text.strip():
             return
         log(f"[agent] VEGAS: answered, {len(text)} chars")  # never the words (finding 77)
@@ -326,19 +333,29 @@ def make_speak(cfg, play_wav, local=None):
             return
         if "say" in local:
             try:
-                if local["say"](text):
+                if local["say"](text, quiet) or quiet.is_set():
                     return
             except Exception as e:  # noqa: BLE001
                 log(f"[agent] local voice failed ({e}): Piper reads it")
         if not cfg.tts_url:
             return
         data = get_tts(cfg.tts_url, text, lang_of(text))
+        if quiet.is_set():
+            return
         if data:
             play_wav(data)
         elif not told:
             told.append(1)
             log(f"[agent] no vega-voice at {cfg.tts_url}: answers are shown, not read aloud (docker start vega-voice)")
 
+    def hush():
+        quiet.set()
+        if play_wav:
+            import sounddevice as sd
+
+            sd.stop()  # Piper's sd.play(), and a beep
+
+    speak.hush = hush
     return speak
 
 
@@ -461,7 +478,10 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
     orb, icon = (None, None)
     if on_pc:
         orb, icon = desktop.start(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus),
-                                  lambda text: agent.type(text, orb.answer), log)
+                                  lambda text: agent.type(text, orb.answer), lambda: agent.stop(), log)
+        if orb:
+            orb.follow_s = cfg.follow_up_s  # the ring that runs down while VEGAS waits for the next sentence
+    speak = make_speak(cfg, play_wav, None if args.wav else local_voice(cfg))
     agent = Agent(
         cfg,
         wake=wake,
@@ -470,9 +490,11 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, local, who, tag):
         stt=lambda audio: ear.transcribe(audio, local, lambda a: post_stt(cfg.stt_url, to_wav([a])), log)[0],
         ask=bus.ask,
         who=who,
-        speak=make_speak(cfg, play_wav, None if args.wav else local_voice(cfg)),
+        speak=speak,
+        hush=speak.hush,
         beep=beep,
-        state=lambda s: (bus.publish_core(s), edge and edge.state(s), orb and orb.state(s)),
+        # "follow" is the PC's own: the contract's core states have no such thing, the screens see idle
+        state=lambda s: (bus.publish_core("idle" if s == "follow" else s), edge and edge.state(s), orb and orb.state(s)),
         log=log,
         run=(lambda fn: fn()) if args.wav else None,
     )

@@ -47,6 +47,10 @@ class Config:
     follow_start_s: float = 0.24
     min_speech_s: float = 0.4
     max_command_s: float = 10.0
+    # barge-in: "Hey VEGAS" while VEGAS speaks stops it and listens. Only the wake word, with a higher bar: VEGAS's own
+    # voice from the speakers reaches the mic, and plain speech detection would take it for the owner (no echo canceller)
+    barge_in: bool = True
+    barge_threshold: float = 0.0
 
     @classmethod
     def from_env(cls, env=None):
@@ -64,6 +68,8 @@ class Config:
             wake_model=env.get("WAKE_MODEL") or c.wake_model,
             wake_threshold=num("WAKE_THRESHOLD", c.wake_threshold),
             follow_up_s=num("FOLLOW_UP_S", c.follow_up_s),
+            barge_in=env.get("BARGE_IN", "1").strip() not in ("0", "false", "no", "off"),
+            barge_threshold=num("BARGE_THRESHOLD", c.barge_threshold),
             hotkey=env.get("HOTKEY", c.hotkey),
         )
 
@@ -173,6 +179,13 @@ VI = set("àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềế�
 
 # ends the conversation: back to needing the wake word right after the answer
 BYE = re.compile(r"\b(tạm biệt|bye|goodbye|good night|chúc ngủ ngon|thôi nhé|dừng lại|stop listening)\b", re.I)
+# a whole sentence that only means "stop": nothing goes to the brain, back to idle. Only the whole sentence, so "tắt đèn thôi"
+# stays a command. Vietnamese speech to text writes these as "Thôi.", "Thôi, dừng lại.", "Dừng!", "Thôi được rồi."
+STOP = re.compile(r"^\W*(?:(?:ok|thôi|vậy)\W+)*(?:thôi|dừng|dừng lại|ngừng|ngừng lại|im|im đi|đủ rồi|được rồi|không cần nữa|stop|"
+                  r"cancel|that'?s all)(?:\W+(?:đi|nhé|nha|ạ|lại|nào|đã|được rồi|vegas))*\W*$", re.I)
+# the wake word said again (the owner did not know VEGAS was still listening): speech to text writes "Hey VEGAS" as "Hoi Vegas!",
+# "Hai Vegas.", "Ê Vê-ga"... Cut from the start of a sentence; alone, it means "listen", not a question
+WAKE_AGAIN = re.compile(r"^\W*(?:(?:hey|hây|hê|hi|hai|hoi|ê|ơi|này|ok)\W+)?v[eê]\W?ga(?:s|x|z)?\b\W*", re.I)
 
 
 def lang_of(text):
@@ -183,16 +196,21 @@ class Agent:
     """
     idle      waiting for the wake word (nothing is sent anywhere)
     listening recording a command until silence
-    follow    after an answer: a sentence without the wake word starts a command
-    busy      transcribing, asking, speaking: the mic is not listened to (VEGA must not hear itself)
+    follow    after an answer: a sentence without the wake word starts a command (published as "follow")
+    busy      transcribing, asking, speaking: the mic is only listened to for the wake word while speaking (barge_in), as
+              VEGAS must not take its own voice for a command
+    `hush()` cuts the voice short. stop() (a click on the orb, "thôi") ends it all: no speech, no follow-up, idle.
     """
 
-    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None):
+    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None):
         self.cfg = cfg
         self.who = who  # audio -> ("owner" | "unknown", score); None = no voiceprint, commands go untagged
         self.wake, self.wake_reset, self.vad = wake, wake_reset, vad
         self.stt, self.ask, self.speak, self.beep, self.publish = stt, ask, speak, beep, state
         self.log = log
+        self.hush = hush or (lambda: None)
+        self.cancelled = self.barged = self.speaking = False
+        self.barge_best = 0.0  # the wake word's best score while VEGAS spoke, for the log: is barge-in close?
         self.run = run or (lambda fn: threading.Thread(target=fn, daemon=True).start())
         self.mode = "idle"
         self.pre = deque(maxlen=4)  # 320 ms before speech starts in the follow window, so the first word is not cut
@@ -209,6 +227,13 @@ class Agent:
 
     def feed(self, frame):
         if self.mode == "busy":
+            if self.speaking and self.cfg.barge_in and not self.barged:
+                score = self.wake(frame)
+                self.barge_best = max(self.barge_best, score)
+                if score >= max(self.cfg.wake_threshold, self.cfg.barge_threshold):
+                    self.log(f"[agent] wake word while speaking ({score:.2f}): stops and listens")
+                    self.barged = True
+                    self.hush()
             return
         if self.mode == "idle":
             score = self.wake(frame)
@@ -259,7 +284,7 @@ class Agent:
             self.log(f"[agent] only {self.speech * FRAME_S:.2f} s of speech (noise?): nothing sent")
             return self.to_idle()
         frames, self.frames = self.frames, []
-        self.mode = "busy"
+        self.mode, self.cancelled, self.barged = "busy", False, False
         self.publish("thinking")
         self.run(lambda: self.handle(frames))
 
@@ -269,9 +294,23 @@ class Agent:
         text = text.strip()[:500]
         if not text or self.mode == "busy":
             return False
-        self.frames, self.mode = [], "busy"
+        self.frames, self.mode, self.cancelled, self.barged = [], "busy", False, False
         self.publish("thinking")
         self.run(lambda: self.handle(None, text, shown))
+        return True
+
+    def stop(self):
+        """The owner's stop, from any thread (a click on the orb, its menu): the voice stops, no follow-up, back to idle.
+        An answer still on its way is not read. False when there was nothing to stop."""
+        if self.mode == "idle":
+            return False
+        self.log(f"[agent] stopped by the owner ({self.mode})")
+        if self.mode == "busy":
+            self.cancelled = True  # handle() ends in idle
+            self.hush()
+        else:
+            self.wake_reset()
+            self.to_idle()
         return True
 
     def handle(self, frames, typed=None, shown=None):
@@ -285,18 +324,34 @@ class Agent:
                     self.log("[agent] heard nothing")
                     return
                 self.log(f"[agent] heard: {len(text)} chars")  # never the words (finding 77): a private sentence stays off disk
+                if STOP.match(text):
+                    self.log("[agent] the owner said stop: nothing sent")
+                    return
+                text = WAKE_AGAIN.sub("", text, count=1).strip()
+                if not text:
+                    self.log("[agent] the wake word again: listening")
+                    self.barged = True  # listen once more, as after a barge-in
+                    return
                 who = self.speaker(audio)
             else:
                 text, who = typed, None
             r = self.ask(text, who)
+            if self.cancelled:
+                return
             if r is None:
                 return self.say_problem("no_answer", shown)
             reply = r.get("speak") or r.get("result") or ""
             if shown:
                 shown(reply)
             self.publish("speaking")
-            self.speak(reply)
-            answered = typed is None and not BYE.search(text)
+            self.speaking, self.barge_best = True, 0.0
+            try:
+                self.speak(reply)
+            finally:
+                self.speaking = False
+            if self.cfg.barge_in and not self.barged:
+                self.log(f"[agent] wake word while speaking: best {self.barge_best:.2f}")
+            answered = typed is None and not BYE.search(text) and not self.cancelled
             self.answered += 1
         except SttError as e:
             self.say_problem(e.code, shown)
@@ -307,10 +362,13 @@ class Agent:
             self.beep("error")
         finally:
             self.wake_reset()
-            if answered:
+            if self.barged and not self.cancelled:
+                self.beep("wake")
+                self.start(heard=False)
+            elif answered and not self.cancelled:  # a stop can land between the end of the voice and here
                 self.mode, self.count, self.run_len = "follow", 0, 0
                 self.pre.clear()
-                self.publish("idle")
+                self.publish("follow")
             else:
                 self.to_idle()
 

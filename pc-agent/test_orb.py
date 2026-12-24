@@ -17,7 +17,7 @@ class Draw(unittest.TestCase):
             yy, xx = np.mgrid[0:160, 0:160]
             r = np.hypot(xx - 79.5, yy - 79.5)
             ring = img[(r > 30) & (r < 56)]
-            self.assertGreater(int(ring[..., :3].min(-1).max()), 230, state)  # the strands' white-hot core
+            self.assertGreater(int(ring[..., :3].min(-1).max()), 140 if state == "idle" else 230, state)  # the strands' hot core (idle: dimmed)
             self.assertGreater(int(img[r < 26][..., 3].min()), 200, state)  # dark glass inside: the word reads on light apps
             self.assertGreater(int(img[74:86, 54:106, :3].min(-1).max()), 150, state)  # VEGΛS, light on the glass
 
@@ -43,6 +43,32 @@ class Draw(unittest.TestCase):
             for b in frames:
                 if a < b:
                     self.assertGreater(np.abs(frames[a] - frames[b]).mean(), 1, (a, b))
+
+    def test_each_state_has_its_own_colour_and_caption(self):
+        hue = {}
+        for state, look in orb.LOOKS.items():
+            img = np.asarray(orb.draw(state, 0.25, 160), dtype=int)
+            ring = img[40:120, 20:40, :3].reshape(-1, 3)  # the ring's left side
+            hue[state] = ring.mean(0)  # r, g, b
+            bottom = img[140:, 40:120, 3]
+            self.assertEqual(bool(look["caption"]), int(bottom.max()) > 150, state)  # a caption pill under the ring
+        r, g, b = range(3)
+        self.assertGreater(hue["idle"][b], hue["idle"][g])  # blue
+        self.assertGreater(hue["listening"][g], hue["listening"][b])  # green
+        self.assertGreater(hue["speaking"][r], hue["speaking"][g])  # violet
+        self.assertGreater(hue["follow"].sum(), hue["idle"].sum())  # ready is brighter than asleep
+        self.assertEqual(set(orb.ACTIVE), set(orb.LOOKS) - {"idle"})
+
+    def test_the_follow_ring_runs_down(self):
+        frame = orb.premultiplied(orb.draw("follow", 0.0, 160))
+        ring = orb.countdown(160)
+
+        def lit(left):
+            return int(orb.run_down(frame, left, ring)[..., 3].astype(int).sum() - frame[..., 3].astype(int).sum())
+
+        self.assertGreater(lit(1.0), lit(0.5))
+        self.assertGreater(lit(0.5), lit(0.0))
+        self.assertGreater(lit(0.0), 0)  # the faint track stays, so the run-down reads
 
     def test_the_loop_closes(self):
         first, last = (np.asarray(orb.draw("thinking", p, 64), dtype=int) for p in (0.0, 1.0))

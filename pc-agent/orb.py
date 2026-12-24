@@ -2,8 +2,11 @@
 kept), never takes the focus and is not in the taskbar or Alt+Tab. Only the orb takes clicks: anywhere else, even on
 its glow, the click goes to the app under it. A tap opens the ask box beside it (ask.py), a right click the menu.
 
-It is the dashboard's plasma ring with VEGAS inside: calm when idle, wilder and brighter while listening or speaking.
-Each state is a loop of frames drawn once, so showing it costs a copy.
+It is the dashboard's plasma ring with VEGAS inside. Each voice state has its own colour and a caption, so the owner
+can tell them apart at a glance: idle dim blue and calm; follow (ready for the next sentence, no wake word needed) bright
+blue with a ring running down the time left; listening green, moving with a voice; thinking and speaking violet. While
+VEGAS is busy with a conversation a tap stops it (ask.py's box opens only from idle). Each state is a loop of frames drawn
+once, so showing it costs a copy; only the follow ring is drawn live.
 """
 
 import ctypes
@@ -21,18 +24,23 @@ LOOP_S, FPS = 5.0, 16  # every motion below repeats exactly in one loop
 FRAMES = int(LOOP_S * FPS)
 SIDE = 160  # the window, in logical px; the ring is about 52 % of it (some 84 px), the rest is room for its wobble and glow
 WHITE = np.array((0.80, 0.92, 1.0), np.float32)  # the strands' hot core, white with the dashboard's blue in it
-ACCENT_F, INK_F = np.array(ACCENT, np.float32) / 255, np.array(INK, np.float32) / 255
+INK_F = np.array(INK, np.float32) / 255
 GLASS = np.array((4, 12, 30), np.float32) / 255  # the dark blue inside the ring
 POS_FILE = os.path.join(STORE, "orb.json")
 
 # the dashboard's core (dashboard/src/main.js, MODES[...].look): noise amplitude and frequency, plus here how fast the
-# noise flows, how bright it is, and whether a voice drives it (the dashboard's fake voice envelope while listening)
+# noise flows, how bright it is, whether a voice drives it (the dashboard's fake voice envelope while listening), its
+# colour (the dashboard's idle blue, success green for listening, a violet for VEGAS's own turn) and the caption under it
+BLUE, GREEN, VIOLET = ACCENT, (94, 240, 160), (176, 124, 255)
 LOOKS = {
-    "idle": dict(amp=0.1, freq=2.2, flow=1.0, light=0.9, voice=False, sparks=1),
-    "listening": dict(amp=0.1, freq=1.8, flow=1.5, light=1.1, voice=True, sparks=2),
-    "thinking": dict(amp=0.14, freq=2.8, flow=1.3, light=0.95, voice=False, sparks=2),
-    "speaking": dict(amp=0.1, freq=2.0, flow=1.5, light=1.1, voice=True, sparks=3),
+    "idle": dict(amp=0.08, freq=2.2, flow=0.7, light=0.6, voice=False, sparks=0, col=BLUE, caption=""),
+    "follow": dict(amp=0.1, freq=2.2, flow=1.0, light=1.0, voice=False, sparks=1, col=BLUE, caption="Sẵn sàng"),
+    "listening": dict(amp=0.1, freq=1.8, flow=1.5, light=1.1, voice=True, sparks=2, col=GREEN, caption="Đang nghe…"),
+    "thinking": dict(amp=0.14, freq=2.8, flow=1.3, light=0.95, voice=False, sparks=2, col=VIOLET, caption="Đang nghĩ…"),
+    "speaking": dict(amp=0.1, freq=2.0, flow=1.5, light=1.1, voice=True, sparks=3, col=VIOLET, caption="Đang trả lời"),
 }
+ACTIVE = ("follow", "listening", "thinking", "speaking")  # a tap stops these
+RING = 1.36  # the follow ring's radius, times the plasma ring's: outside its wobble, above the caption
 # the strands: the sphere's normals just off the edge (latitudes, radians), each drawn where it ends up after the noise
 # pushes it out; the dashboard gets the same layered lightning from its fresnel rim
 LATS = np.array((-0.55, -0.36, -0.18, 0.0, 0.18, 0.36, 0.55), np.float32)
@@ -158,6 +166,8 @@ def draw(state, phase, size):
     breath = 0.5 + 0.5 * np.sin(tau - np.pi / 2)
     light = L["light"] * (0.92 + 0.08 * breath) * ((1 + voice(phase) * 0.35) if L["voice"] else 1)
 
+    col = np.array(L["col"], np.float32) / 255
+    core = WHITE * 0.7 + col * 0.3  # the strands' hot core, white with the state's colour in it
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
     dx, dy = xx - c + 0.5, yy - c + 0.5
     r = np.hypot(dx, dy)
@@ -170,13 +180,13 @@ def draw(state, phase, size):
         slope = np.gradient(np.concatenate([rs[-1:], rs, rs[:1]]))[1:-1] * N / (2 * np.pi) / rs  # steep parts: across the line
         d = np.abs(r - rs[idx]) / np.sqrt(1 + slope[idx] ** 2)
         fi = f[idx]
-        lit += (np.exp(-((d / w) ** 2)) * fi)[..., None] * WHITE * 0.75 + (0.2 * np.exp(-d / gw) * fi)[..., None] * ACCENT_F
-    lit += (0.3 * (0.85 + 0.3 * breath) * np.exp(-(((r - R) / (R * 0.32)) ** 2)))[..., None] * ACCENT_F  # soft light round it
-    lit += (0.18 * np.exp(-(((r - R) / (R * 0.45)) ** 2)) * (r < R))[..., None] * ACCENT_F  # its light in the glass
+        lit += (np.exp(-((d / w) ** 2)) * fi)[..., None] * core * 0.75 + (0.2 * np.exp(-d / gw) * fi)[..., None] * col
+    lit += (0.3 * (0.85 + 0.3 * breath) * np.exp(-(((r - R) / (R * 0.32)) ** 2)))[..., None] * col  # soft light round it
+    lit += (0.18 * np.exp(-(((r - R) / (R * 0.45)) ** 2)) * (r < R))[..., None] * col  # its light in the glass
     for a, rr, o in SPARK:  # a few sparks leaving the ring and fading out
         q = (phase * L["sparks"] + o) % 1
         sx, sy = c + np.cos(a + q * 0.6) * R * (rr + 0.45 * q), c + np.sin(a + q * 0.6) * R * (rr + 0.45 * q)
-        lit += (np.exp(-(((xx - sx) ** 2 + (yy - sy) ** 2) / (S / 130) ** 2)) * np.sin(np.pi * q) ** 2)[..., None] * WHITE
+        lit += (np.exp(-(((xx - sx) ** 2 + (yy - sy) ** 2) / (S / 130) ** 2)) * np.sin(np.pi * q) ** 2)[..., None] * core * (L["sparks"] > 0)
     lit *= light
 
     # the glass inside the ring: a dark blue disc, so the word reads over light apps too
@@ -187,11 +197,56 @@ def draw(state, phase, size):
     P, A = lc + P * (1 - la)[..., None], la + A * (1 - la)
     text, halo = word(S)
     tg = np.clip(halo * 0.8 * light, 0, 1)
-    P, A = ACCENT_F * tg[..., None] + P * (1 - tg)[..., None], tg + A * (1 - tg)
+    P, A = col * tg[..., None] + P * (1 - tg)[..., None], tg + A * (1 - tg)
     t = text * min(1.0, 0.8 + 0.2 * light)
     P, A = INK_F * t[..., None] + P * (1 - t)[..., None], t + A * (1 - t)
+    if L["caption"]:  # a dark pill under the ring, so it reads over light and dark apps
+        pill, ink = caption(L["caption"], S)
+        h, w = pill.shape
+        y0 = min(round(S * 0.875), S - h)
+        x0 = (S - w) // 2
+        sl = np.s_[y0:y0 + h, x0:x0 + w]
+        P[sl], A[sl] = GLASS * pill[..., None] + P[sl] * (1 - pill)[..., None], pill + A[sl] * (1 - pill)
+        P[sl], A[sl] = col * ink[..., None] + P[sl] * (1 - ink)[..., None], ink + A[sl] * (1 - ink)
     rgb = P / np.maximum(A, 1e-6)[..., None]
     return Image.fromarray(np.dstack([rgb * 255, A * 255]).clip(0, 255).round().astype(np.uint8), "RGBA")
+
+
+def caption(text, S):
+    """A caption's pill and ink (two 0..1 masks of the same size) for a window `S` px square."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    size = max(8, round(S * 0.075))
+    try:
+        font = ImageFont.truetype("seguisb.ttf", size)  # Segoe UI Semibold
+    except OSError:
+        font = ImageFont.load_default(size)
+    x0, y0, x1, y1 = font.getbbox(text)
+    pad = round(size * 0.55)
+    w, h = min(S, x1 - x0 + 2 * pad), round(size * 1.45)
+    pill, ink = Image.new("L", (w, h), 0), Image.new("L", (w, h), 0)
+    ImageDraw.Draw(pill).rounded_rectangle((0, 0, w - 1, h - 1), radius=h // 2, fill=225)
+    ImageDraw.Draw(ink).text(((w - (x1 - x0)) // 2 - x0, (h - (y1 - y0)) // 2 - y0), text, fill=255, font=font)
+    return np.asarray(pill, np.float32) / 255, np.asarray(ink, np.float32) / 255
+
+
+def countdown(S):
+    """For the follow ring: each pixel's place round it (0 at the top, clockwise to 1) and how much of the ring it is."""
+    yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
+    dx, dy = xx - S / 2 + 0.5, yy - S / 2 + 0.5
+    place = (np.arctan2(dx, -dy) / (2 * np.pi)) % 1
+    line = np.exp(-(((np.hypot(dx, dy) - S * 0.26 * RING) / max(1.0, S / 110)) ** 2))
+    return place, line
+
+
+def run_down(frame, left, ring):
+    """The follow ring over a premultiplied BGRA frame: a faint track, and in full the `left` part (1..0) of the time."""
+    place, line = ring
+    a = line * np.where(place <= left, 0.95, 0.18)
+    out = frame.astype(np.float32) * (1 - a)[..., None]
+    out[..., :3] += a[..., None] * np.array(BLUE[::-1], np.float32)
+    out[..., 3] += a * 255
+    return out.clip(0, 255).astype(np.uint8)
 
 
 def premultiplied(img):
@@ -232,10 +287,11 @@ class FloatingOrb:
     """The orb's window, in its own thread. `on_ask(text)` sends a question typed in its ask box (False: busy);
     `items()` gives the right-click menu as (label, checked() or None, action) tuples, None for a line."""
 
-    def __init__(self, on_ask, items, log):
+    def __init__(self, on_ask, items, log, on_stop=None):
         import ask
 
-        self.items, self.log = items, log
+        self.items, self.log, self.on_stop = items, log, on_stop
+        self.follow_s, self.since = 6.0, time.monotonic()  # the follow window, and when the state last changed
         self.box = ask.AskBox(on_ask, log)
         self.mode = "idle"
         self.loops, self.rect = {}, None  # rect: (left, top, side) in pixels, once the window exists
@@ -244,7 +300,10 @@ class FloatingOrb:
         threading.Thread(target=self.run, daemon=True, name="orb").start()
 
     def state(self, s):
-        self.mode = s if s in LOOKS else "idle"
+        s = s if s in LOOKS else "idle"
+        if s != self.mode:
+            self.since = time.monotonic()
+        self.mode = s
 
     def answer(self, text):
         """Any thread: shows the answer beside the orb for a few seconds."""
@@ -266,6 +325,7 @@ class FloatingOrb:
         scale = u.GetDpiForSystem() / 96
         side = int(SIDE * scale) // 2 * 2
         self.loops["idle"] = loop("idle", side)
+        ring = countdown(side)
         threading.Thread(target=self.draw_rest, args=(side,), daemon=True, name="orb-draw").start()
 
         proc = glow.WNDPROC(self.proc)
@@ -290,6 +350,8 @@ class FloatingOrb:
             if blend < 1:
                 blend = min(1.0, blend + 1 / (0.3 * FPS))
                 frame = (self.loops[prev][i] * (1 - blend) + frame * blend).astype(np.uint8)
+            if cur == "follow":
+                frame = run_down(frame, 1 - (start - self.since) / max(0.1, self.follow_s), ring)
             self.pane.px[:] = frame
             self.pane.push(255 * fade)
             self.follow_cursor()
@@ -303,7 +365,7 @@ class FloatingOrb:
             self.box.tick(self.rect, self.work())
 
     def draw_rest(self, side):
-        for s in ("listening", "speaking", "thinking"):
+        for s in ("listening", "follow", "speaking", "thinking"):
             self.loops[s] = loop(s, side)
 
     def start_pos(self, u, W, side):
@@ -373,6 +435,8 @@ class FloatingOrb:
                 x, y = clamp(x, y, side, self.work_area(u, W, (x + side // 2, y + side // 2)))
                 self.move(x, y)
                 save_pos(x, y)
+            elif self.mode in ACTIVE and self.on_stop:
+                self.safe(self.on_stop)  # a conversation going on: the tap ends it
             else:
                 self.safe(lambda: self.box.toggle(self.rect, self.work()))
             return 0
