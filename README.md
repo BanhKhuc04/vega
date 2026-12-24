@@ -366,6 +366,7 @@ hết, thay vì chỉ còn lệnh cục bộ. PC tắt thì như cũ; VEGAS khô
    `LLM_OLLAMA_BASE_URL=http://100.x.y.z:11434/v1`. Không đặt `OLLAMA_HOST` (Ollama không có mật khẩu, `docs/security.md` §10d).
    Khoá cổng: một chuỗi ngẫu nhiên trong file `gate.token` cạnh `ollama_gate.py`, cùng giá trị ở `LLM_OLLAMA_API_KEY` trong `brain.env`.
 4. Đo trước khi tin: `npm run bench -- --provider ollama` (cần ≥ 85% để model PC được chọn tool).
+5. Trả lời nhanh hơn trên GPU 4 GB: bản model chỉ chữ (không tốn thêm ổ đĩa), xem `docs/local-ai-speed.md`.
 
 ### Chỉ màn hình, không broker
 

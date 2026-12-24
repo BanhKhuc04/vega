@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatFn } from '../src/agent';
+import { SYSTEM_PROMPT } from '../src/agent';
 import { LlmUnavailable, chat } from '../src/llm';
 import { mockChat } from '../src/mock';
 import { fakeOllama } from './fakeollama';
@@ -239,15 +240,42 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(m.cloud).toEqual([]);
   });
 
-  it('the PC comes on (pc_state): one tiny call loads the model, once per switch-on, and nothing of the owner\'s in it', async () => {
+  it('the PC comes on (pc_state): one tiny call loads the model, once per switch-on, with the tools and system prompt every private turn starts with', async () => {
     const p = await thePc();
-    const t = makeAgent({ env: p.env });
+    const t = makeAgent({ env: p.env, temp: 27.2 });
     await vi.waitFor(() => expect(p.hits.chat).toBe(1)); // the harness's pc_state online
     t.agent.pcStateMsg(JSON.stringify({ v: 1, online: true, ts: new Date().toISOString(), agent: 'test', contract: 24, host: 'TEST-PC' }));
     t.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
     t.agent.pcStateMsg(JSON.stringify({ v: 1, online: true, ts: new Date().toISOString(), agent: 'test', contract: 24, host: 'TEST-PC' }));
     await vi.waitFor(() => expect(p.hits.chat).toBe(2));
-    expect(p.last.chat).toMatchObject({ max_tokens: 1, messages: [{ role: 'user', content: 'ok' }] });
+    const warm = p.last.chat as { max_tokens: number; messages: unknown[]; tools: unknown[] };
+    expect(warm).toMatchObject({ max_tokens: 1, messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: 'ok' }] });
+    // Ollama reuses what it has read only while the start is the same: the first real question must begin exactly like this
+    const s = script();
+    const u = makeAgent({ env: p.env, temp: 27.2, chat: s });
+    await u.agent.handle(owner(ASK));
+    expect(warm.tools.length).toBeGreaterThan(10);
+    expect(s.reqs[0]!.tools).toEqual(warm.tools);
+    expect(s.reqs[0]!.messages[0]).toEqual(warm.messages[0]);
+  });
+
+  it('the owner starts speaking to the PC: the model is loaded while they talk, not again right after it was used', async () => {
+    const p = await thePc();
+    let now = Date.now();
+    const t = makeAgent({ env: p.env, temp: 27.2, deps: { now: () => now } });
+    await vi.waitFor(() => expect(p.hits.chat).toBe(1)); // pc_state online
+    t.agent.coreListening();
+    await t.agent.handle(owner(ASK)); // two turns
+    expect(p.hits.chat).toBe(3);
+    now += 5 * 60_000;
+    t.agent.coreListening();
+    t.agent.coreListening(); // the wake word twice: one load
+    await vi.waitFor(() => expect(p.hits.chat).toBe(4));
+    now += 5 * 60_000;
+    t.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
+    t.agent.coreListening();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(p.hits.chat).toBe(4);
   });
 
   it('LLM_<NAME>_REASONING_EFFORT: sent as reasoning_effort (none turns qwen3.5 thinking off); anything else drops the provider', async () => {
@@ -282,8 +310,29 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const fetchImpl = (async (u: string, init: { body: string }) => ((url = u), (body = JSON.parse(init.body) as typeof body), new Response(JSON.stringify({ message: { content: 'một con mèo' }, prompt_eval_count: 9, eval_count: 3 })))) as unknown as typeof fetch;
     const r = await chat(c.providers.pc!, { messages: [{ role: 'user', content: [{ type: 'text', text: 'có gì?' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,/9j/AA==' } }] }] }, { fetchImpl });
     expect(url).toBe('http://127.0.0.1:11434/api/chat');
+    expect((body as { model?: string }).model).toBe('m');
     expect(body.messages[0]).toEqual({ role: 'user', content: 'có gì?', images: ['/9j/AA=='] });
     expect(r).toEqual({ message: { role: 'assistant', content: 'một con mèo' }, usage: { in: 9, out: 3 } });
+  });
+
+  it('VISION_MODEL: only a request with a photo goes to it', async () => {
+    const c = makeAgent({ env: { LLM_ROUTER: 'mock', LLM_PC_BASE_URL: 'http://127.0.0.1:11434/v1', LLM_PC_MODEL: 'm-text', LLM_PC_VISION_MODEL: 'm', LLM_PC_PRICE_IN: '0', LLM_PC_PRICE_OUT: '0', LLM_PC_NUM_CTX: '8192' } }).config;
+    const models: string[] = [];
+    const fetchImpl = (async (_u: string, init: { body: string }) => (models.push((JSON.parse(init.body) as { model: string }).model), new Response(JSON.stringify({ message: { content: 'ok' } })))) as unknown as typeof fetch;
+    await chat(c.providers.pc!, { messages: [{ role: 'user', content: 'chào' }] }, { fetchImpl });
+    await chat(c.providers.pc!, { messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,/9j/AA==' } }] }] }, { fetchImpl });
+    expect(models).toEqual(['m-text', 'm']);
+  });
+
+  it('NUM_CTX: a prompt over 90% of it is a warning in the log, with numbers only', async () => {
+    const c = makeAgent({ env: { LLM_ROUTER: 'mock', LLM_PC_BASE_URL: 'http://127.0.0.1:11434/v1', LLM_PC_MODEL: 'm', LLM_PC_PRICE_IN: '0', LLM_PC_PRICE_OUT: '0', LLM_PC_NUM_CTX: '8192' } }).config;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ask = (n: number) => chat(c.providers.pc!, { messages: [{ role: 'user', content: 'bí mật' }] }, { fetchImpl: (async () => new Response(JSON.stringify({ message: { content: 'ok' }, prompt_eval_count: n }))) as unknown as typeof fetch });
+    await ask(7372);
+    expect(warn).not.toHaveBeenCalled();
+    await ask(7373);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/pc: the prompt is 7373 tokens, 90% of num_ctx 8192/));
+    warn.mockRestore();
   });
 
   it('the PC is probed at most once a minute', async () => {

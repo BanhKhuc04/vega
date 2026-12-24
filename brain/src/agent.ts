@@ -229,6 +229,8 @@ function parsed<T>(schema: ZodType<T>, payload: string): T | null {
 }
 /** After the cloud was unreachable while the PC was on, the PC answers straight away for this long (M15, L6). */
 const CLOUD_DOWN_MS = 60_000;
+/** The PC model was asked this recently: no warm-up when the owner speaks (Ollama keeps it loaded longer than this). */
+const WARM_AGAIN_MS = 4 * 60_000;
 /** The conversation (M9, T7): 6 turns, in RAM only, gone after 10 minutes of silence. */
 const CONVO_TURNS = 6;
 const CONVO_IDLE_MS = 10 * 60_000;
@@ -341,6 +343,8 @@ export class Agent {
   /** The PC model (M15), when LLM_LOCAL is set. */
   private readonly pc: Reachability | null;
   private cloudDownUntil = 0;
+  /** When the PC model was last asked anything by a turn or a warm-up. */
+  private localAt = -Infinity;
   /** pc_open orders waiting for pc-agent's answer (brief 0031), by id. */
   private readonly pcWaits = new Map<string, (r: PcOpenResult) => void>();
   /** Private answers just given (brief 0040), as the page asks to read them aloud: read by Piper on the Pi, never a cloud voice. */
@@ -420,18 +424,24 @@ export class Agent {
     if (s.online && !before?.online) this.warmLocal();
   }
 
+  /** The owner started speaking to the PC (`core/state` listening): load the PC model while they talk, unless it was used just now. */
+  coreListening(): void {
+    if (this.now() - this.localAt > WARM_AGAIN_MS && this.pcInfo?.online !== false) this.warmLocal();
+  }
+
   /**
-   * The PC just came on (brief 0043 S5): one tiny call (one token out, nothing of the owner's) so Ollama loads the model now,
-   * not during the owner's first question (a cold load can pass the 30 s limit). Free, and failures are ignored.
+   * One call with one token out, so Ollama loads the model now (~8 s) and reads the start every private turn shares, the tools
+   * and the system prompt (~4,200 tokens, ~4.5 s), not during the owner's first question. Free, and failures are ignored.
    */
   private warmLocal(): void {
     const name = this.deps.config.localAi;
     if (!name) return;
     const p = this.deps.config.providers[name]!;
-    // straight to the PC (no test stand-in, no aliases): the word "ok" is nothing of the owner's
-    void gate(name)({ ...p, maxOut: 1 }, { messages: [{ role: 'user', content: 'ok' }] }, { timeoutMs: 120_000 }, 'public').then(
+    this.localAt = this.now();
+    // straight to the PC (no test stand-in, no aliases); the tools name the home's devices and scenes: private
+    void gate(name)({ ...p, maxOut: 1 }, { messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: 'ok' }], tools: this.toolsFor({ trusted: true, guest: false, remote: false, searched: false }) }, { timeoutMs: 120_000 }, 'private').then(
       () => this.log('[brain] the PC model is loaded'),
-      () => {},
+      () => void (this.localAt = -Infinity),
     );
   }
 
@@ -774,6 +784,21 @@ export class Agent {
     return { ...out, calls: [call, ...out.calls], answer: offline ? clip(`${summary}.${firstError ? ` ${firstError}` : ''}`, 500) : out.answer };
   }
 
+  /** The tools a private turn is offered; the warm-up sends the same ones, so the PC model has already read them. */
+  private toolsFor(run: Pick<Run, 'trusted' | 'guest' | 'remote' | 'searched'>): ToolSpec[] {
+    const { config, registry } = this.deps;
+    return toolSpecs(registry, {
+      physical: run.trusted,
+      ciRepos: this.deps.ci ? config.github?.repos ?? [] : [],
+      ...(this.deps.assistant && { personal: { google: !!config.google, weather: !!config.weather } }),
+      search: run.trusted && !!this.search && !run.searched,
+      scenes: this.deps.scenes?.map((s) => s.name),
+      music: !!config.youtube || (!!this.search && !run.searched),
+      camera: !!this.deps.vision && (!!config.tasks.vision || !!config.localAi),
+      suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested,
+    }).filter((t) => (!run.guest || GUEST_TOOLS.has(t.function.name as ToolName)) && !(run.remote && REMOTE_DENY.has(t.function.name as ToolName)));
+  }
+
   private async runLlm(cmd: Command, chips: Chip[], run: Run): Promise<Outcome> {
     const { config, registry, store } = this.deps;
     const calls: ToolCall[] = [];
@@ -803,13 +828,10 @@ export class Agent {
     const privateNote = run.trusted && this.deps.memory?.touchesPrivate(cmd.text) ? L(run.lang, ' (Phần riêng tư không gửi cho AI.)', ' (Private details were not sent to the AI.)') : '';
     const ciRepos = this.deps.ci ? this.deps.config.github?.repos ?? [] : [];
     const a = this.deps.assistant;
-    const personal = a ? { google: !!config.google, weather: !!config.weather } : undefined;
     // with outside content in play, physical tools are not even offered (recomputed: a tool result can taint the run)
     // brief 0043 §5 (review C2): a public turn on the cloud gets the public tools only, and `owner_data` to give it back
     const tools = (cloudPublic = false): ToolSpec[] =>
-      run.sealed ? [] : cloudPublic ? [...toolSpecs(registry, { search: run.trusted && !!this.search && !run.searched }).filter((t) => PUBLIC_TOOLS.has(t.function.name as ToolName)), OWNER_DATA_SPEC] : toolSpecs(registry, { physical: run.trusted, ciRepos, ...(personal && { personal }), search: run.trusted && !!this.search && !run.searched, scenes: this.deps.scenes?.map((s) => s.name), music: !!config.youtube || (!!this.search && !run.searched), camera: !!this.deps.vision && (!!config.tasks.vision || !!config.localAi), suggestMemory: !!this.deps.memory && config.memorySuggest && !this.convo.suggested }).filter(
-        (t) => (!run.guest || GUEST_TOOLS.has(t.function.name as ToolName)) && !(run.remote && REMOTE_DENY.has(t.function.name as ToolName)),
-      );
+      run.sealed ? [] : cloudPublic ? [...toolSpecs(registry, { search: run.trusted && !!this.search && !run.searched }).filter((t) => PUBLIC_TOOLS.has(t.function.name as ToolName)), OWNER_DATA_SPEC] : this.toolsFor(run);
     // the date and time, so the LLM can turn "Friday at 5" into a reminder time
     if (a) messages.splice(1, 0, { role: 'system', content: `Local time now: ${new Date(this.now()).toString()}.` });
     let lastTexts: string[] = [];
@@ -887,6 +909,7 @@ export class Agent {
       }
       llmCalls++;
       run.localAi = local;
+      if (local) this.localAt = this.now();
       taskUsd += costUsd(provider, res.usage);
       store.logUsage({ ts: this.now(), commandId: cmd.id, task, provider: provider.name, model: provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(provider, res.usage) });
       this.publishUsage();

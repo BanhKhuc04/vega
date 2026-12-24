@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_STATE, SYSTEM_PC_VOLUME_RESULT, SYSTEM_PI, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
+import { CORE_STATE, SYSTEM_BACKUP, SYSTEM_COMMAND, SYSTEM_HEALTH, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_STATE, SYSTEM_PC_VOLUME_RESULT, SYSTEM_PI, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, parseDeviceTopic, parseMessage, systemCommand } from '@vega/contract';
 import { Agent, withAliases } from './agent';
 import { gate } from './cloud-gate';
 import { Lessons } from './lessons';
@@ -381,6 +381,11 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (topic === SYSTEM_PC_CLOSE_RESULT) return agent.pcCloseResult(payload.toString(), packet.retain);
     if (topic === SYSTEM_PC_VOLUME_RESULT) return agent.pcVolumeResult(payload.toString(), packet.retain);
     if (topic === SYSTEM_PC_STATE) return agent.pcStateMsg(payload.toString(), packet.retain);
+    if (topic === CORE_STATE) {
+      // the wake word was heard (or a follow-up sentence): the question is a few seconds away. A retained one is from before a restart
+      const u = packet.retain ? null : parseMessage(topic, payload.toString());
+      return void (u?.type === 'core' && u.state === 'listening' && agent.coreListening());
+    }
     if (topic === SYSTEM_OPS_STATE) return ops.onState(payload.toString());
     if (topic === SYSTEM_OPS_RESULT) return ops.onResult(payload.toString());
     if (topic.startsWith('zigbee2mqtt/')) return zigbee?.onMessage(topic, payload.toString(), packet.retain);

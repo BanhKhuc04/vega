@@ -133,6 +133,7 @@ type ResponsesOut = {
 /** One chat turn. Plain `fetch`, no SDK, Chat Completions, Responses API or Ollama's `/api/chat`. Never logs or returns the API key. */
 export async function chat(p: Provider, req: ChatRequest, opts: ChatOptions = {}): Promise<ChatResponse> {
   if (p.baseUrl === 'mock://') return mockChat(req);
+  if (p.visionModel && req.messages.some((m) => m.role === 'user' && typeof m.content !== 'string')) p = { ...p, model: p.visionModel };
   const f = opts.fetchImpl ?? fetch;
   const responses = p.api === 'responses';
   const native = !!p.numCtx;
@@ -174,10 +175,13 @@ export async function chat(p: Provider, req: ChatRequest, opts: ChatOptions = {}
   if (native) {
     const o = (await res.json().catch(() => null)) as { message?: { content?: string; tool_calls?: { function: { name: string; arguments: unknown } }[] }; prompt_eval_count?: number; eval_count?: number } | null;
     if (!o?.message) throw new LlmUnavailable('error', `${p.name}: response without message`);
+    // past the window Ollama drops the oldest text without an error: say so before it happens (review r2 R3)
+    const tokensIn = o.prompt_eval_count ?? 0;
+    if (tokensIn > 0.9 * p.numCtx!) console.warn(`${new Date().toISOString()} [brain] ${p.name}: the prompt is ${tokensIn} tokens, ${Math.round((100 * tokensIn) / p.numCtx!)}% of num_ctx ${p.numCtx} (raise LLM_${p.name.toUpperCase()}_NUM_CTX)`);
     const calls: ToolCallMsg[] = (o.message.tool_calls ?? []).map((t) => ({ id: `ollama_${++ollamaSeq}`, type: 'function', function: { name: t.function.name, arguments: JSON.stringify(t.function.arguments ?? {}) } }));
     return {
       message: { role: 'assistant', content: o.message.content || null, ...(calls.length && { tool_calls: calls }) },
-      usage: { in: o.prompt_eval_count ?? 0, out: o.eval_count ?? 0 },
+      usage: { in: tokensIn, out: o.eval_count ?? 0 },
     };
   }
   const data = (await res.json().catch(() => null)) as {
