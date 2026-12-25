@@ -29,6 +29,7 @@ import numpy as np
 import control
 import desktop
 import ear
+import enrol
 import glow
 import opener
 import overlay
@@ -339,6 +340,7 @@ def local_voice(cfg, level=None):
                 return True
 
             fx = Robot(rate, cfg.voice_robot)
+            ready["others"] = lambda: enrol.vieneu_voices(enrol.SENTENCES[:3], tts)
             ready["hum"] = np.concatenate([fx(c) for c in tts.infer_stream(HUM, voice=cfg.voice_local)]), rate
             ready["say"] = say
             log(f"[agent] voice {cfg.voice_local} (VieNeu-TTS, robot {cfg.voice_robot:g}) ready in {time.time() - t:.0f} s")
@@ -548,14 +550,18 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     orb, icon = (None, None)
     if on_pc:
         orb, icon = desktop.start(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus),
-                                  lambda text: agent.type(text, orb.answer), lambda: agent.stop(), lambda: talk(agent, orb), log)
+                                  lambda text: agent.type(text, orb.answer), lambda: agent.stop(), lambda: talk(agent, orb), log,
+                                  {"enrol": lambda: agent.enrol(), "forget": lambda: agent.voice.forget(agent, aloud=False)})
         if orb:
             bus.remind = orb.remind
             orb.follow_s = cfg.follow_up_s  # the ring that runs down while VEGAS waits for the next sentence
     local = None if args.wav else local_voice(cfg, orb and orb.out)
     speak = make_speak(cfg, play_wav, local)
+    # only here on the PC: the Pi 3's ear hears guests too, and a guest must not become its owner by asking
+    voice = enrol.Voice(orb.show_enrol, lambda: local.get("others", lambda: enrol.vieneu_voices(enrol.SENTENCES[:3]))(), log) if orb else None
     agent = Agent(
         cfg,
+        voice=voice,
         wake=wake,
         wake_reset=wake_reset,
         vad=lambda f: float(vad_model.predict(f)),
@@ -580,6 +586,8 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         for _ in range(50):  # 4 s of quiet so a command at the end of the file finishes
             agent.feed(silence)
         sys.exit(0 if agent.answered else 1)
+    if voice:
+        orb.show_enrol({"on": False, "at": voice.at()})
     mic_loop(agent, bus, cfg, listener, muted, icon, edge, orb)
 
 

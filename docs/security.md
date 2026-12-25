@@ -155,9 +155,11 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
 
 - **STT offline** (Whisper large-v3-turbo trên GPU, Zipformer-vi qua sherpa-onnx trên CPU) chạy trong RAM của máy có mic. Âm thanh
   **không bao giờ rời máy**, kể cả câu dài hay khó nghe (trước 2026-12-24 thì câu đó lên Groq).
-- **Giọng chủ:** `enrol.py` đọc khoảng 10 câu của chủ (từ mic, chỉ trong RAM, hoặc từ file WAV chủ tự chọn) và ghi
+- **Giọng chủ:** agent trên PC (nút Thu giọng, hoặc "thu giọng của tôi") hay `enrol.py` nghe 8 câu của chủ (từ mic, chỉ trong RAM, hoặc từ file WAV chủ tự chọn) và ghi
   `pc-agent/models/owner_voice.json`: một vector đặc trưng giọng (không phải âm thanh) và ngưỡng. File này là dữ liệu sinh trắc: git bỏ
-  qua, không gửi đi đâu, xoá file là tắt kiểm tra giọng.
+  qua, không gửi đi đâu, xoá file là tắt kiểm tra giọng. Trang của app chỉ nhận câu cần đọc và lời nhắc,
+  không nhận âm thanh hay vector, và không gửi gì về Pi. Mic trên Pi 3 không nghe lệnh này. Đã thu rồi thì giọng lạ không ra lệnh thu lại
+  hay xoá được; **chưa thu thì ai nói được với PC cũng thu trước được** (chủ xoá và thu lại bằng nút trong Cài đặt).
 - Mỗi lệnh giọng mang `speaker: "owner"` hoặc `"unknown"`. **Bộ não cưỡng chế** (`brain/src/agent.ts`, `GUEST_TOOLS`): giọng lạ chỉ chạy
   được `get_sensor` và `weather` (giờ thì AI đọc từ đồng hồ của bộ não). Không thiết bị, không cảnh, không xác nhận "có", không lời nhắc,
   không trí nhớ, không lịch, mail, vị trí, camera, tìm web; không đưa hội thoại trước hay trí nhớ vào AI. Lệnh ghi log với

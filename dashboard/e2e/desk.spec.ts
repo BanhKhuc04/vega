@@ -517,6 +517,44 @@ test('Cài đặt: a question that waits for a yes is asked there too, over what
   expect([...w.errors, ...w.external]).toEqual([]);
 });
 
+test('the owner\'s voice: a button records it sentence by sentence over any screen, Dừng ends it, and it can be deleted', async ({ page }) => {
+  await shell(page);
+  await page.addInitScript(() => {
+    const { calls } = window as unknown as { calls: unknown[][] };
+    Object.assign(window.vegaDesk!, { enrolled: async () => ({ on: false, at: null }), enrol: () => void calls.push(['enrol']), forget: () => void calls.push(['forget']) });
+  });
+  const step = (detail: object) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('vega:enrol', { detail: d })), detail);
+  await open(page, '#cai-dat');
+  const row = page.locator('.setting', { hasText: 'Giọng của sếp' });
+  await expect(row).toContainText('Giọng chỉ lưu trên máy tính này.', { timeout: T(6000) });
+  await expect(row.getByRole('button', { name: 'Xoá giọng' })).toHaveCount(0);
+  await row.getByRole('button', { name: 'Thu giọng' }).click();
+  await step({ on: true, say: 'Em đang nghe…', read: '<b>Phòng ngủ</b> bao nhiêu độ', n: 2, of: 8 });
+  const box = page.getByRole('dialog', { name: 'Thu giọng của sếp' });
+  await expect(box).toContainText('<b>Phòng ngủ</b> bao nhiêu độ'); // as text
+  await expect(box).toContainText('Câu 2 trong 8');
+  await page.keyboard.press('Escape'); // stops the recording, does not hide the window
+  expect((await calls(page)).map((c) => c[0])).toEqual(['enrol', 'stop']);
+  await step({ on: false, ok: false, say: '', at: null });
+  await expect(box).toHaveCount(0);
+
+  await page.evaluate(() => void (location.hash = 'hom-nay')); // by voice it starts on whatever screen is there
+  await step({ on: true, say: 'Hơi nhỏ, sếp đọc lại gần micro hơn nhé.', read: 'Hôm nay trời có mưa không', n: 1, of: 8 });
+  await expect(box.getByRole('status')).toHaveText('Hơi nhỏ, sếp đọc lại gần micro hơn nhé.');
+  await step({ on: false, ok: true, say: 'Đây đúng là giọng sếp. Em nhớ rồi.', at: '2026-12-25T19:00:00' });
+  await box.getByRole('button', { name: 'Xong' }).click();
+  await expect(box).toHaveCount(0);
+
+  await page.evaluate(() => void (window.vegaDesk!.enrolled = async () => ({ on: false, at: '2026-12-25T19:00:00' })));
+  await page.evaluate(() => void (location.hash = 'cai-dat'));
+  await expect(row).toContainText('Đã thu ngày 25/12/2026', { timeout: T(6000) });
+  await row.getByRole('button', { name: 'Xoá giọng' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Xoá giọng' }).click();
+  await expect.poll(async () => (await calls(page)).at(-1)![0]).toBe('forget');
+  await step({ on: false, at: null });
+  await expect(row.getByRole('button', { name: 'Thu giọng' })).toBeVisible();
+});
+
 test('Cài đặt on a phone: the parts are one list on top, nothing scrolls sideways, the mic is told but not switched', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page, '#cai-dat');

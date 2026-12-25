@@ -1,10 +1,14 @@
 """python -m unittest discover pc-agent  — the offline-hearing logic of ear.py with fake models: no sherpa-onnx needed."""
 
+import io
 import json
 import os
 import tempfile
+import threading
+import time
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
@@ -166,6 +170,120 @@ class EnrolTest(unittest.TestCase):
         exited, kept, files = self.run_enrol([0.8, 0.82, 0.85, 0.9, 0.91], [0.3, 0.4])
         self.assertEqual((exited, kept, files), (False, False, ["owner_voice.json"]))  # no .tmp left behind
 
+class Guided(unittest.TestCase):
+    """Recording the owner's voice in the running agent, sentence by sentence, with a fake microphone and model."""
+
+    def setUp(self):
+        import enrol
+        from test_agent import QUIET, Rig, frames
+
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.path = os.path.join(d.name, "owner_voice.json")
+        p = mock.patch.object(ear, "VOICEPRINT", self.path)
+        p.start()
+        self.addCleanup(p.stop)
+        self.enrol, self.steps, self.takes, self.saved_before = enrol, [], [], None
+        # the owner's frames are loud 2s, a stranger's 3s: the fake model tells them apart by the loudest sample
+        embed = lambda a: np.array([1.0, 0.1] if a.max() == 20000 else [0.1, 1.0], dtype=np.float32)  # noqa: E731
+        self.voice = enrol.Voice(self.steps.append, lambda: [np.full(16000, 9000, dtype=np.int16)], lambda m: None, embed)
+        self.rig = Rig(voice=self.voice)
+        self.quiet = frames(QUIET, 0.8)
+        self.rig.agent.vad = lambda f: 1.0 if f[0] >= 100 else 0.0
+        self.rig.agent.beep = lambda kind: self.play()
+
+    def play(self):
+        """After each beep, what the microphone hears next: (loudness, seconds); by default a good sentence of the owner."""
+        loud, secs_ = self.takes.pop(0) if self.takes else (20000, 2)
+        chunk = [np.full(1280, loud, dtype=np.int16) for _ in range(round(secs_ / 0.08))] + (self.quiet if loud else [])
+
+        def feed():
+            while not self.rig.agent.tap:
+                time.sleep(0.001)
+            for f in chunk:
+                self.rig.agent.feed(f)
+
+        threading.Thread(target=feed, daemon=True).start()
+
+    def test_reads_each_sentence_tries_it_and_knows_the_owner(self):
+        self.assertTrue(self.rig.agent.enrol())
+        self.assertEqual([s["read"] for s in self.steps if s.get("read")][::2], self.enrol.SENTENCES)
+        self.assertEqual({k: self.steps[-1][k] for k in ("on", "ok")}, {"on": False, "ok": True})
+        self.assertEqual(self.steps[-1]["at"], self.voice.at())
+        self.assertIn("Đây đúng là giọng sếp", self.rig.spoken[-1])
+        self.assertEqual(self.rig.agent.who(np.full(16000, 20000, dtype=np.int16))[0], "owner")  # at once, no restart
+        self.assertEqual(self.rig.agent.who(np.full(16000, 9000, dtype=np.int16))[0], "unknown")
+        self.assertEqual((self.rig.agent.mode, self.rig.asked), ("idle", []))  # nothing went to the brain
+        with open(self.path, encoding="utf-8") as f:
+            self.assertNotIn("audio", f.read())
+
+    def test_says_at_once_what_was_wrong_with_a_sentence(self):
+        self.takes = [(20000, 0.5), (900, 2), (0, 8)]
+        self.takes.insert(2, (20000, 2))  # the third try of the first sentence is good
+        self.rig.agent.enrol()
+        said = [s["say"] for s in self.steps]
+        again = [self.enrol.AGAIN[k] for k in ("short", "quiet", "nothing")]
+        self.assertEqual([s for s in said if s in again], again)
+        self.assertTrue(self.steps[-1]["ok"])
+
+    def test_three_bad_tries_end_it_and_the_old_voice_stays(self):
+        with open(self.path, "w", encoding="utf-8") as f:
+            f.write("old")
+        self.takes = [(900, 2)] * 3
+        self.rig.agent.enrol()
+        self.assertFalse(self.steps[-1]["ok"])
+        self.assertIn("chưa lưu gì", self.rig.spoken[-1])
+        with open(self.path, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "old")
+
+    def test_a_voice_it_does_not_know_in_the_try_out_is_not_saved(self):
+        self.takes = [(20000, 2)] * len(self.enrol.SENTENCES) + [(9000, 2)] * 3
+        self.rig.agent.enrol()
+        self.assertFalse(self.steps[-1]["ok"])
+        self.assertFalse(os.path.exists(self.path))
+        self.assertIsNone(self.rig.agent.who)
+
+    def test_stop_ends_it_without_a_word(self):
+        self.takes = []
+        self.rig.agent.beep = lambda kind: self.rig.agent.stop()
+        self.rig.agent.enrol()
+        self.assertEqual((self.steps[-1]["ok"], self.steps[-1]["say"], self.rig.agent.mode), (False, "", "idle"))
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_by_voice_and_never_for_a_stranger(self):
+        from agent import VOICE_ACT
+
+        for t in ("Thu giọng của tôi.", "đăng ký giọng nói của tôi nhé", "VEGAS, thu lại giọng của tôi", "ghi âm giọng tôi", "Học giọng của anh đi"):
+            self.assertTrue(VOICE_ACT.match(t) and VOICE_ACT.match(t)["enrol"], t)
+        for t in ("Xoá giọng của tôi", "xóa giọng nói của tôi đi", "quên giọng tôi đi"):
+            self.assertTrue(VOICE_ACT.match(t) and VOICE_ACT.match(t)["forget"], t)
+        for t in ("thu giọng", "đổi giọng của em", "nhớ giọng hát của mẹ tôi", "xoá ghi chú của tôi", "nhắc tôi thu giọng của tôi"):
+            self.assertFalse(VOICE_ACT.match(t), t)
+        a = self.rig.agent
+        a.who = lambda audio: ("unknown", 0.1)
+        for t in ("thu giọng của tôi", "xoá giọng của tôi"):
+            self.rig.text = t
+            a.mode = "busy"
+            a.handle([np.full(1280, 9000, dtype=np.int16)])
+            self.assertIn("chưa nhận ra giọng sếp", self.rig.spoken[-1])
+        self.assertEqual((self.steps, self.rig.asked), ([], []))
+
+    def test_forget_deletes_it_all(self):
+        a = self.rig.agent
+        a.enrol()
+        self.rig.text = "xoá giọng của tôi"
+        a.mode = "busy"
+        a.handle([np.full(1280, 20000, dtype=np.int16)])
+        self.assertEqual((os.path.exists(self.path), a.who, self.steps[-1]), (False, None, {"on": False, "at": None}))
+
+    def test_the_speaker_model_must_be_the_right_file(self):
+        with mock.patch.object(ear, "SPEAKER_MODEL", self.path + ".onnx"), mock.patch.object(ear, "urlopen", return_value=io.BytesIO(b"something else")):
+            with self.assertRaises(OSError):
+                ear.fetch_speaker_model(lambda m: None)
+            self.assertFalse(os.path.exists(self.path + ".onnx"))
+
+
+class LoadVoice(unittest.TestCase):
     def test_load_voice_owner_or_unknown(self):
         self.assertIsNone(ear.load_voice(lambda a: [1, 0], log=lambda m: None, path="nope.json"))
         with tempfile.TemporaryDirectory() as d:

@@ -7,6 +7,7 @@ fake scores (test_ear.py).
 """
 
 import glob
+import hashlib
 import json
 import math
 import os
@@ -16,6 +17,7 @@ import threading
 import unicodedata
 import time
 from collections import deque
+from urllib.request import urlopen
 
 import numpy as np
 
@@ -26,6 +28,8 @@ MODELS = os.path.join(HERE, "models")
 WHISPER_DIR = os.path.join(MODELS, "whisper")  # faster-whisper large-v3-turbo (CTranslate2), run on the GPU
 STT_DIR = os.path.join(MODELS, "stt-vi")  # a sherpa-onnx-zipformer-vi-*-int8 folder: encoder/decoder/joiner .onnx, tokens.txt
 SPEAKER_MODEL = os.path.join(MODELS, "speaker.onnx")  # 3D-Speaker CAM++
+SPEAKER_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
+SPEAKER_SHA = "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"
 VOICEPRINT = os.path.join(MODELS, "owner_voice.json")  # written by enrol.py: a voiceprint, not audio
 CED_DIR = os.path.join(MODELS, "ced-tiny")  # model.int8.onnx, class_labels_indices.csv
 
@@ -210,6 +214,22 @@ def pick_threshold(owner, others):
     return min(cuts, key=lambda t: (sum(x >= t for x in others), sum(x < t for x in owner), -t))
 
 
+def fetch_speaker_model(log=print):
+    """Puts models/speaker.onnx there when it is missing (28 MB, a public file: nothing of the owner goes out). OSError when
+    it cannot, or when what came is not that file."""
+    if os.path.exists(SPEAKER_MODEL):
+        return
+    log("[ear] downloading the speaker model (28 MB)")
+    with urlopen(SPEAKER_URL, timeout=30) as r:
+        data = r.read()
+    if hashlib.sha256(data).hexdigest() != SPEAKER_SHA:
+        raise OSError("the speaker model that came is not the right file")
+    os.makedirs(MODELS, exist_ok=True)
+    with open(SPEAKER_MODEL + ".tmp", "wb") as f:
+        f.write(data)
+    os.replace(SPEAKER_MODEL + ".tmp", SPEAKER_MODEL)
+
+
 def speaker_model(log=print, threads=1):
     """3D-Speaker CAM++ (sherpa-onnx speaker embeddings) from models/speaker.onnx, or None: embed(audio) -> vector."""
     if not os.path.exists(SPEAKER_MODEL):
@@ -232,12 +252,17 @@ def load_voice(embed, log=print, path=VOICEPRINT):
     """who(audio) -> ("owner" | "unknown", score) against the enrolled voiceprint, or None when not enrolled (no check)."""
     if not embed or not os.path.exists(path):
         if embed:
-            log("[ear] no voiceprint yet (python enrol.py): commands go without a speaker tag")
+            log("[ear] no voiceprint yet (\"thu giọng của tôi\", or Cài đặt): commands go without a speaker tag")
         return None
     with open(path, encoding="utf-8") as f:
         v = json.load(f)
+    log(f"[ear] owner's voice enrolled from {v.get('sentences', '?')} sentences, threshold {v['threshold']:.3f}")
+    return check(embed, v)
+
+
+def check(embed, v):
+    """who(audio) for the voiceprint `v` (enrol.fit)."""
     vp, t = unit(v["embedding"]), float(v["threshold"])
-    log(f"[ear] owner's voice enrolled from {v.get('sentences', '?')} sentences, threshold {t:.3f}")
 
     def who(audio):
         score = float(unit(embed(audio)) @ vp)

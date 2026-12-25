@@ -11,6 +11,7 @@ import { Activity, ArrowUp, House, Maximize2, MessageCircle, SlidersHorizontal, 
 import type { LucideIcon } from 'lucide-react';
 import tokens from '../../../packages/brand/tokens.json';
 import { SECTIONS, href, sectionOf } from '../admin/sections';
+import { OwnerVoice } from './OwnerVoice';
 import { useDesk } from './bridge';
 import type { Desk, Voice } from './bridge';
 import { caption } from './orb';
@@ -330,6 +331,7 @@ function App() {
           )}
         </div>
       )}
+      <OwnerVoice desk={desk} />
       {confirm}
       {spoken}
     </>

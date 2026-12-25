@@ -1,0 +1,53 @@
+import { useEffect, useRef, useState } from 'react';
+import { useEnrol } from './bridge';
+import type { Desk } from './bridge';
+
+/** Recording the owner's voice, over any screen: it starts by voice or from Cài đặt. VEGAS says every word here aloud too. */
+export function OwnerVoice({ desk }: { desk: Desk | null }) {
+  const step = useEnrol(desk);
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDialogElement>(null);
+  const on = !!step?.on;
+  const stopped = !on && !step?.say; // nothing to tell: it goes away by itself
+  useEffect(() => {
+    if (on) setOpen(true);
+    else if (stopped) setOpen(false);
+  }, [on, stopped]);
+  useEffect(() => {
+    if (open) box.current!.showModal();
+  }, [open]);
+  if (!open || !step) return null;
+  const close = () => (on ? void desk!.stop() : setOpen(false));
+  return (
+    <dialog
+      ref={box}
+      className="confirm enrol"
+      aria-labelledby="enrol"
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+    >
+      <h2 id="enrol">Thu giọng của sếp</h2>
+      {step.read && (
+        <>
+          <p className="read">{step.read}</p>
+          <p className="dim num">
+            Câu {step.n} trong {step.of}
+          </p>
+        </>
+      )}
+      <p role="status">{step.say}</p>
+      <div className="answers">
+        {!on && !step.ok && (
+          <button type="button" onClick={() => desk!.enrol!()}>
+            Thu lại
+          </button>
+        )}
+        <button type="button" className="primary" onClick={close}>
+          {on ? 'Dừng' : step.ok ? 'Xong' : 'Đóng'}
+        </button>
+      </div>
+    </dialog>
+  );
+}

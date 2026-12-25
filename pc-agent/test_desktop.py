@@ -117,7 +117,7 @@ class AppWindow(unittest.TestCase):
         self.assertIn(appwindow.MARK, (src / "desk.html").read_bytes()[:4096])  # else the window never leaves offline.html
         bridge = (src / "src" / "desk" / "bridge.ts").read_text(encoding="utf-8")
         body = bridge[bridge.index("interface Desk "):]
-        self.assertEqual(set(re.findall(r"^  (\w+)\(", body[:body.index("\n}")], re.M)), set(appwindow.CALLS))
+        self.assertEqual(set(re.findall(r"^  (\w+)\??\(", body[:body.index("\n}")], re.M)), set(appwindow.CALLS))
         for name in appwindow.CALLS:
             self.assertTrue(callable(getattr(appwindow.Bridge, name)), name)
 

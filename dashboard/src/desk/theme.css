@@ -177,6 +177,11 @@ dialog.confirm::backdrop { background: rgb(0 0 0 / .55); }
 dialog.confirm h2 { font: 600 var(--size-small)/1.4 var(--font-ui); color: var(--warn); }
 dialog.confirm p { margin-top: 6px; }
 dialog.confirm h2 + p { font: 600 var(--size-title)/1.35 var(--font-display); overflow-wrap: anywhere; }
+dialog.enrol { border-color: var(--line); }
+dialog.enrol h2 { color: var(--dim); }
+dialog.enrol h2 + p { font-size: var(--size-body); font-weight: 400; }
+dialog.enrol h2 + .read { font-size: var(--size-title); font-weight: 600; }
+dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-4); }
 .answers button { min-height: 44px; }
 

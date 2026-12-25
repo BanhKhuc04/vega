@@ -7,6 +7,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { useToast } from '@astryxdesign/core/Toast';
 import { api, errorText, post, put, useLoad } from '../api';
 import type { SettingRow, SettingsInfo } from '../api';
+import { useEnrol } from '../../desk/bridge';
 import { OPTION, SETTING, SETTING_GROUPS, VOICES_VI } from '../labels';
 import type { PageProps } from '../sections';
 import { Choice, Clock, Loading, Problem, RestartBrain, useConfirm, useDraft } from '../ui';
@@ -36,6 +37,10 @@ export default function Settings({ desk, mic, answers }: PageProps) {
   const { data, error, save } = useSettings(answers);
   const toast = useToast();
   const { dialog, ask } = useConfirm();
+  const voice = useEnrol(desk);
+  const forget = async () => {
+    if (await ask('Xoá giọng của sếp?', 'Em quên giọng sếp, từ đó ai nói em cũng nghe như nhau. Muốn dùng lại thì thu lại từ đầu.', 'Xoá giọng')) desk!.forget!();
+  };
   // brief 0043: the PC journal (app names and minutes, 7 days), cleared on request
   const clearJournal = async () => {
     if (!(await ask('Xoá hết nhật ký máy tính?', 'Tên phần mềm và số phút của mọi ngày bị xoá, không lấy lại được. Đang bật thì em vẫn ghi tiếp.', 'Xoá hết'))) return;
@@ -58,11 +63,17 @@ export default function Settings({ desk, mic, answers }: PageProps) {
         save={save}
         groups={SETTING_GROUPS}
         before={{
-          TTS_VOICE_VI: (
-            <Setting label="Nghe sếp nói" hint={desk ? 'Tắt thì em không nghe gì, kể cả "Hey VEGAS".' : 'Bật tắt trên máy tính.'}>
+          TTS_VOICE_VI: [
+            <Setting key="mic" label="Nghe sếp nói" hint={desk ? 'Tắt thì em không nghe gì, kể cả "Hey VEGAS".' : 'Bật tắt trên máy tính.'}>
               {mic === 'missing' || mic === null ? <span className="dim">{mic ? 'Micro chưa mở' : 'Em chưa rõ'}</span> : desk ? <Switch label="Nghe sếp nói" isLabelHidden value={mic === 'on'} onChange={(on) => void desk.mic(on)} /> : <span>{mic === 'on' ? 'Đang bật' : 'Đang tắt'}</span>}
-            </Setting>
-          ),
+            </Setting>,
+            voice && (
+              <Setting key="voice" label="Giọng của sếp" hint={`${voice.at ? `Đã thu ngày ${new Date(voice.at).toLocaleDateString('vi-VN')}. Giọng lạ chỉ hỏi được giờ, thời tiết và cảm biến.` : 'Thu rồi thì người khác không ra lệnh thay sếp bằng giọng nói được.'} Giọng chỉ lưu trên máy tính này.`}>
+                {voice.at && <Button label="Xoá giọng" size="sm" variant="ghost" onClick={() => void forget()} />}
+                <Button label={voice.at ? 'Thu lại' : 'Thu giọng'} size="sm" variant="secondary" isDisabled={mic !== 'on'} onClick={() => void desk!.enrol!()} />
+              </Setting>
+            ),
+          ],
         }}
         extra={{ PC_JOURNAL: <Button label="Xoá hết" size="sm" variant="secondary" onClick={() => void clearJournal()} /> }}
       />
@@ -71,8 +82,8 @@ export default function Settings({ desk, mic, answers }: PageProps) {
   );
 }
 
-/** Settings in their groups, and what waits for a restart. `before` stands above a setting's row, `extra` beside its control. */
-export function SettingList({ data, save, groups, before = {}, extra = {} }: { data: SettingsInfo; save: Save; groups: [string, string[]][]; before?: Record<string, ReactNode>; extra?: Record<string, ReactNode> }) {
+/** Settings in their groups, and what waits for a restart. `before` are rows above a setting's own, `extra` beside its control. */
+export function SettingList({ data, save, groups, before = {}, extra = {} }: { data: SettingsInfo; save: Save; groups: [string, string[]][]; before?: Record<string, ReactNode[]>; extra?: Record<string, ReactNode> }) {
   const by = new Map(data.settings.map((s) => [s.key, s]));
   const waiting = data.settings.filter((s) => !s.live && differs(s.running, s.value)).map((s) => SETTING[s.key]?.label ?? s.key);
   return (
@@ -83,7 +94,7 @@ export function SettingList({ data, save, groups, before = {}, extra = {} }: { d
           <h2>{title}</h2>
           <ul>
             {keys.flatMap((k) => [
-              before[k] && <li key={`${k}-before`}>{before[k]}</li>,
+              ...(before[k] ?? []).map((row, i) => row && <li key={`${k}-before-${i}`}>{row}</li>),
               by.has(k) && (
                 // remounts when the saved value changes, so the field shows it
                 <li key={`${k}:${JSON.stringify(by.get(k)!.value)}`}>

@@ -29,7 +29,7 @@ class Rig:
         self.answer = kw.pop("answer", {"result": "Bedroom 25.0°C"})
         self.stt_error = kw.pop("stt_error", None)
         self.speakers = []
-        who = kw.pop("who", None)
+        who, voice = kw.pop("who", None), kw.pop("voice", None)
 
         def stt(audio):
             self.sent.append(audio)
@@ -53,6 +53,7 @@ class Rig:
             log=lambda m: None,
             run=lambda fn: fn(),
             who=who,
+            voice=voice,
         )
 
     def feed(self, *chunks):

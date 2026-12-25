@@ -235,8 +235,12 @@ Link đầy đủ: `https://github.com/k2-fsa/sherpa-onnx/releases/download/<tê
   0,04 s). Không bao giờ gửi lên cloud; `agent.log` ghi engine nào đã nghe (không ghi chữ). Xoá `models\whisper` để chỉ dùng CPU. Đo tỉ lệ
   lỗi từ và độ trễ: thu câu lệnh thành `DIR\*.wav` (16 kHz mono) kèm `DIR\transcripts.tsv` (`tên.wav<Tab>câu đã nói`), rồi
   `pc-agent\.venv\Scripts\python pc-agent\bench_stt.py DIR` (nó hỏi cả Groq để so: chỉ dùng câu không riêng tư).
-- **Giọng chủ:** `pc-agent\.venv\Scripts\python pc-agent\enrol.py` (đọc 10 câu vào chính mic agent dùng; chỉ giữ trong RAM). Script chấm
-  giọng bạn với các giọng VieNeu-TTS có sẵn trên máy (hoặc `--others DIR`), chọn ngưỡng cao hơn mọi giọng khác ít nhất 0,02 (từ chối ít câu của bạn nhất trong số đó) và ghi `models\owner_voice.json`
+- **Giọng chủ:** nói "Hey VEGAS, thu giọng của tôi", hoặc bấm **Thu giọng** trong Cài đặt › Giọng nói. VEGAS hiện và đọc từng câu (8 câu), sếp đọc
+  lại sau tiếng bíp; câu nhỏ quá hay ngắn quá thì VEGAS nói ngay. Cuối cùng sếp nói thử một câu bất kỳ: VEGAS nhận ra thì mới lưu, dùng luôn, không cần
+  khởi động lại. Lần đầu nó tải `models\speaker.onnx` (28 MB, kiểm tra SHA-256). Xoá: "xoá giọng của tôi", hoặc nút **Xoá giọng**. Đã thu rồi thì
+  chỉ giọng của sếp ra lệnh thu lại hay xoá được; nút trong Cài đặt thì luôn được. Bản thu chỉ ở trong RAM.
+  Không có agent (tai trên Pi 3) thì chạy `pc-agent\.venv\Scripts\python pc-agent\enrol.py`. Cả hai chấm
+  giọng sếp với các giọng VieNeu-TTS có sẵn trên máy (hoặc `--others DIR`), chọn ngưỡng cao hơn mọi giọng khác ít nhất 0,02 (từ chối ít câu của sếp nhất trong số đó) và ghi `models\owner_voice.json`
   (vector giọng, không phải âm thanh). Từ đó mỗi lệnh mang `speaker`; giọng lạ chỉ hỏi được giờ, thời tiết, cảm biến (bộ não chặn phần
   còn lại). Xoá file để tắt.
 - **Sự kiện âm thanh:** tắt mặc định. Bộ não bật khi bạn vắng nhà, hoặc khi bạn nói "bật nghe âm thanh" ("tắt nghe âm thanh" để tắt).

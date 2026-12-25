@@ -9,9 +9,11 @@ and the answer is read aloud. For FOLLOW_UP_S after an answer the next sentence 
 import io
 import json
 import os
+import queue
 import re
 import threading
 import time
+import unicodedata
 import wave
 from collections import deque
 from dataclasses import dataclass
@@ -188,6 +190,9 @@ BYE = re.compile(r"\b(tạm biệt|bye|goodbye|good night|chúc ngủ ngon|thôi
 # stays a command. Vietnamese speech to text writes these as "Thôi.", "Thôi, dừng lại.", "Dừng!", "Thôi được rồi."
 STOP = re.compile(r"^\W*(?:(?:ok|thôi|vậy)\W+)*(?:thôi|dừng|dừng lại|ngừng|ngừng lại|im|im đi|đủ rồi|được rồi|không cần nữa|stop|"
                   r"cancel|that'?s all)(?:\W+(?:đi|nhé|nha|ạ|lại|nào|đã|được rồi|vegas))*\W*$", re.I)
+# the owner's voice for the voice check (enrol.py): a whole sentence, answered on this PC, never sent to the brain
+VOICE_ACT = re.compile(r"^\W*(?:(?:em|vegas|hãy|giúp|cho)\W+)*(?:(?P<enrol>(?:thu|ghi|đăng ký|học|nhớ)(?: lại)?(?: âm)?)|(?P<forget>(?:xoá|xóa|quên|bỏ)(?: hết)?))"
+                       r" giọng(?: nói)?(?: của)? (?:tôi|sếp|anh|chị|mình|tao)(?:\W+(?:đi|nhé|nha|ạ|lại|giúp tôi|vegas|em))*\W*$", re.I)
 # the wake word said again (the owner did not know VEGAS was still listening): speech to text writes "Hey VEGAS" as "Hoi Vegas!",
 # "Hai Vegas.", "Ê Vê-ga"... Cut from the start of a sentence; alone, it means "listen", not a question
 WAKE_AGAIN = re.compile(r"^\W*(?:(?:hey|hây|hê|hi|hai|hoi|ê|ơi|này|ok)\W+)?v[eê]\W?ga(?:s|x|z)?\b\W*", re.I)
@@ -207,9 +212,11 @@ class Agent:
     `hush()` cuts the voice short. stop() (a click on the orb, "thôi") ends it all: no speech, no follow-up, idle.
     """
 
-    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None):
+    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None, voice=None):
         self.cfg = cfg
         self.who = who  # audio -> ("owner" | "unknown", score); None = no voiceprint, commands go untagged
+        self.voice = voice  # enrol.Voice: records and forgets the owner's voice; None = not on this machine
+        self.tap = None  # a queue while listen() records: it gets the frames, nothing else does
         self.wake, self.wake_reset, self.vad = wake, wake_reset, vad
         self.stt, self.ask, self.speak, self.beep, self.publish = stt, ask, speak, beep, state
         self.log = log
@@ -236,6 +243,9 @@ class Agent:
 
     def feed(self, frame):
         if self.mode == "busy":
+            tap = self.tap
+            if tap:
+                return tap.put(frame)
             if self.waiting:
                 self.silent = 0 if self.vad(frame) >= self.cfg.vad_threshold else self.silent + 1
             if self.speaking and self.cfg.barge_in and not self.barged:
@@ -314,6 +324,36 @@ class Agent:
         self.run(lambda: self.handle(None, text, shown))
         return True
 
+    def enrol(self):
+        """The app's button: records the owner's voice, sentence by sentence. False while busy."""
+        if not self.voice or self.mode == "busy":
+            return False
+        self.frames, self.mode, self.cancelled, self.barged = [], "busy", False, False
+        self.run(lambda: self.handle(None, enrol=True))
+        return True
+
+    def listen(self, wait_s, max_s=12.0):
+        """One sentence from the microphone while busy (enrol.py), in the caller's thread: (audio, seconds of speech, the best
+        VAD score). No audio (None) when nobody spoke for `wait_s`. OSError when the microphone gives nothing."""
+        q = self.tap = queue.Queue()
+        frames, speech, silent, best = [], 0, 0, 0.0
+        self.publish("listening")
+        try:
+            while not self.cancelled and len(frames) < self.frames_for(max_s if speech else wait_s) and silent < self.frames_for(self.cfg.end_silence_s):
+                try:
+                    frames.append(q.get(timeout=2))
+                except queue.Empty:
+                    raise OSError("no audio from the microphone") from None
+                level = self.vad(frames[-1])
+                best = max(best, level)
+                if level >= self.cfg.vad_threshold:
+                    speech, silent = speech + 1, 0
+                elif speech:
+                    silent += 1
+        finally:
+            self.tap = None
+        return np.concatenate(frames) if speech and not self.cancelled else None, speech * FRAME_S, best
+
     def stop(self):
         """The owner's stop, from any thread (a click on the orb, its menu): the voice stops, no follow-up, back to idle.
         An answer still on its way is not read. False when there was nothing to stop."""
@@ -329,9 +369,14 @@ class Agent:
             self.to_idle()
         return True
 
-    def handle(self, frames, typed=None, shown=None):
+    def handle(self, frames, typed=None, shown=None, enrol=False):
         answered = False
         try:
+            if enrol:
+                return self.voice.enrol(self)
+            act = typed is not None and self.voice and VOICE_ACT.match(unicodedata.normalize("NFC", typed))
+            if act:
+                return self.voice.enrol(self) if act["enrol"] else self.voice.forget(self)
             if typed is None:
                 audio = np.concatenate(frames)
                 self.log(f"[agent] {len(frames) * FRAME_S:.1f} s of audio to speech to text")
@@ -349,6 +394,12 @@ class Agent:
                     self.barged = True  # listen once more, as after a barge-in
                     return
                 who = self.speaker(audio)
+                act = self.voice and VOICE_ACT.match(unicodedata.normalize("NFC", text))
+                if act and who == "unknown":  # or a guest could take the owner's place
+                    self.log("[agent] a stranger asked to change the owner's voice: refused")
+                    return self.speak("Em chưa nhận ra giọng sếp nên chưa làm. Sếp bấm nút trong Cài đặt, phần Giọng nói nhé.")
+                if act:
+                    return self.voice.enrol(self) if act["enrol"] else self.voice.forget(self)
             else:
                 text, who = typed, None
             r = self.ask(text, who) if typed is not None or not self.hum else self.ask_aloud(text, who)
