@@ -24,7 +24,9 @@ describe('home_state (M24)', () => {
     expect(eventText(ev(1, 'entry/door', 'unlock', 'finger', 150), registry, fingers)).toBe('Entry Front door opened by unknown finger #150');
     expect(eventText(ev(1, 'entry/door', 'unlock', 'button'), registry, fingers)).toBe('Entry Front door opened from inside');
     expect(eventText(ev(1, 'livingroom/light', 'off'), registry, fingers)).toMatch(/light turned off$/);
-    expect(eventText(ev(1, 'system/health', 'disk'), registry, fingers)).toBe('health alert: disk');
+    expect(eventText(ev(1, 'system/health', 'disk'), registry, fingers)).toBe("machine alert: the Pi's disk is almost full");
+    expect(eventText(ev(1, 'system/health', 'watch'), registry, fingers)).toBe('machine alert: the Pi 3 does not answer');
+    expect(eventText(ev(1, 'system/health', 'svc-vega-vision'), registry, fingers)).toBe('machine alert: vega-vision is down');
   });
 
   it('a habit needs the same hour on 7 of the last 14 days; a hidden one stays hidden', () => {
@@ -38,6 +40,15 @@ describe('home_state (M24)', () => {
     expect(h[0]!.text).toMatch(/light turned off$/);
     store.hideHabit(h[0]!.key, NOW);
     expect(habits(store, registry, fingers, NOW)).toEqual([]);
+  });
+
+  it('an alert that came all day is there once, and nothing calls it health or a watch', () => {
+    const { store, registry, fingers } = setup();
+    for (let h = 1; h <= 9; h++) store.addDeviceEvent(ev(at(0, h, 0), 'system/health', 'watch'));
+    const t = homeState({ registry, store, fingers, atHome: true, guests: false }, NOW);
+    expect(t.match(/machine alert/g)).toHaveLength(1);
+    expect(t).toContain('- 09:00 machine alert: the Pi 3 does not answer');
+    expect(t).not.toMatch(/health|watch/i);
   });
 
   it('puts presence, rooms, the last hours and habits in one text', () => {

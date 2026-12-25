@@ -24,9 +24,25 @@ export interface Habit {
 
 const name = (d: Device | undefined, key: string): string => (d ? `${d.roomName ?? d.room} ${d.name ?? d.id}` : key);
 
+/** What an alert of health.ts is about, by its key: a machine, named (an AI read "health alert: watch" as the owner's smartwatch). */
+const MACHINE: Record<string, string> = {
+  'health-stale': "the Pi's own report is silent",
+  watch: 'the Pi 3 does not answer',
+  'watch-power': 'the Pi 3 is short of power',
+  disk: "the Pi's disk is almost full",
+  hot: 'the Pi is too hot',
+  backup: 'the backup is late or failed',
+  'backup-offsite': 'the backup is on the Pi only',
+  phone: 'Telegram alerts do not go out',
+  'db-corrupt': "the brain's database was corrupt",
+  'db-damaged': "the brain's database is corrupt",
+  'db-unsaved': "the brain's database is not being saved",
+};
+const machine = (key: string) => MACHINE[key] ?? key.replace(/^svc-(.+)/, '$1 is down').replace(/^restart-(.+)/, '$1 keeps restarting');
+
 /** One line of the home's history, e.g. "Entry Front door opened by Mẹ". */
 export function eventText(e: DeviceEventRow, reg: Registry, fingers: Record<number, string>): string {
-  if (e.device === 'system/health') return `health alert: ${e.event}`;
+  if (e.device === 'system/health') return `machine alert: ${machine(e.event)}`;
   const n = name(reg.get(e.device), e.device);
   switch (e.event) {
     case 'unlock':
@@ -88,7 +104,9 @@ export function homeState(d: HomeStateDeps, now: number, hours = 24): string {
   const rooms = new Map<string, Device[]>();
   for (const x of d.registry.all()) rooms.set(x.roomName ?? x.room, [...(rooms.get(x.roomName ?? x.room) ?? []), x]);
   lines.push(rooms.size ? 'Rooms:' : 'No devices yet.', ...[...rooms].map(([r, ds]) => `- ${r}: ${ds.map(state).join('; ')}`));
-  const events = d.store.eventsSince(now - hours * HOUR).slice(-MAX_EVENTS);
+  const all = d.store.eventsSince(now - hours * HOUR);
+  const last = new Map(all.map((e) => [`${e.device} ${e.event}`, e]));
+  const events = all.filter((e) => e.device !== 'system/health' || last.get(`${e.device} ${e.event}`) === e).slice(-MAX_EVENTS); // an alert that keeps coming: its last time only
   lines.push(events.length ? `Last ${hours} h:` : `Nothing happened in the last ${hours} h.`);
   for (const e of events) lines.push(`- ${day(e.ts) === day(now) ? '' : `${day(e.ts)} `}${t(e.ts)} ${eventText(e, d.registry, d.fingers)}`);
   const seen = d.store.lastSeen(now - SEEN_MS);
