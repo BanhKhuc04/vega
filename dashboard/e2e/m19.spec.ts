@@ -70,9 +70,9 @@ test('M19 admin › Cây & cửa: water the plant, a finger in the door history,
   await expect(toast(page, brain.store.lastCommands(1)[0]!.answer)).toBeVisible({ timeout: T(3000) });
   expect(sets.filter((s) => s.startsWith('vega/entry/door/set'))).toEqual([]); // held for the owner's "yes" on the VEGAS screen
 
-  // deleting a finger asks first (brief 0034 B4): "Thôi" sends nothing
+  // deleting a finger asks first (brief 0034 B4): "Huỷ" sends nothing
   await page.getByRole('button', { name: 'Xoá', exact: true }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Thôi' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Huỷ' }).click();
   await expect(page.getByRole('alertdialog')).toBeHidden();
   expect(brain.store.lastCommands(1)[0]?.text).toBe('mở cửa');
 

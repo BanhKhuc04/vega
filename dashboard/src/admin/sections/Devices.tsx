@@ -13,7 +13,7 @@ const reading = (d: DeviceRow) =>
   [d.tempC !== undefined && `${d.tempC} °C`, d.humidity !== undefined && `${d.humidity}%`, d.co2Ppm !== undefined && `${d.co2Ppm} ppm`, d.presence !== undefined && (d.presence ? 'có người' : 'trống')].filter(Boolean).join(' · ');
 const MODES = [['cool', 'Làm lạnh', 'làm lạnh'], ['heat', 'Sưởi', 'sưởi'], ['dry', 'Hút ẩm', 'hút ẩm'], ['fan', 'Chỉ quạt', 'chỉ quạt'], ['auto', 'Tự động', 'tự động']] as const;
 const FANS = [['auto', 'Tự động', 'quạt tự động'], ['low', 'Nhẹ', 'quạt nhẹ'], ['medium', 'Vừa', 'quạt vừa'], ['high', 'Mạnh', 'quạt mạnh']] as const;
-const RISK: Record<string, string> = { low: 'thấp: bật/tắt ngay', high: 'cao: chờ Confirm trên màn VEGAS' };
+const RISK: Record<string, string> = { low: 'thấp: bật/tắt ngay', high: 'cao: chờ sếp xác nhận' };
 const KIND: Record<string, string> = { esp8266: 'ESP8266', esp32: 'ESP32', 'esp32-s3': 'ESP32-S3', zigbee: 'Zigbee' };
 
 /** Thiết bị: every device with search and sort; a row opens everything about it: fields, 24 h charts, events, controls. */
@@ -57,7 +57,7 @@ export default function Devices() {
           { key: 'updated', header: 'Cập nhật', sortable: true, renderCell: (d) => <Ago ms={d.updated} /> },
         ]}
       />
-      <Note>Thiết bị rủi ro cao vẫn hỏi xác nhận trên màn VEGAS.</Note>
+      <Note>Thiết bị rủi ro cao thì em hỏi xác nhận trước.</Note>
       <Detail title={detail.item ? `${detail.item.name} · ${detail.item.room}` : 'Thiết bị'} isOpen={detail.isOpen} onClose={detail.close}>
         {detail.item && <DeviceInfo key={detail.item.key} row={list.find((x) => x.key === detail.item!.key) ?? detail.item} series={series(detail.item.key)} send={command} acCount={acCount} />}
       </Detail>

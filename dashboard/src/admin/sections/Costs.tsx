@@ -43,6 +43,7 @@ export default function Costs() {
     <>
       {error && <Problem error={error} />}
       <Stats>
+        <Stat label="Hôm nay" icon={Wallet} value={usd(chrono[29]!.total)} sub={`trên ${usd(c.budgetUsd)}`} bar={{ value: chrono[29]!.total, max: budget }} tone={chrono[29]!.total >= budget ? 'error' : chrono[29]!.total >= budget * 0.8 ? 'warning' : undefined} />
         <Stat label="30 ngày qua" icon={Wallet} value={usd(sum)} sub={`${list.reduce((a, d) => a + d.calls, 0)} lần gọi`} />
         <Stat label="Trung bình mỗi ngày có dùng" icon={TrendingUp} value={usd(sum / list.length)} sub={`${list.length} ngày có chi`} bar={{ value: sum / list.length, max: budget }} />
         <Stat label="Ngân sách mỗi ngày" icon={PiggyBank} value={usd(c.budgetUsd)} sub={over ? `${over} ngày chạm trần` : 'chưa ngày nào chạm trần'} tone={over ? 'warning' : 'success'} />

@@ -163,7 +163,7 @@ export function System({ sys, snap, now }: { sys: Sys; snap: Snapshot; now: numb
         </div>
       )}
       <p className="tech">
-        <a href="/admin.html#system">Chi tiết kỹ thuật</a>
+        <a href="#cai-dat/system">Chi tiết kỹ thuật</a>
       </p>
     </>
   );

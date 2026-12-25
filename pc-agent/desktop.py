@@ -1,5 +1,5 @@
 """The VEGAS app on this PC: the orb floating over every app (orb.py) with its ask box (ask.py), the tray icon, the app's
-one window (appwindow.py, brief 0048: /desk.html, and its settings, /admin.html) with its global hotkeys. The pages are the
+one window (appwindow.py, brief 0048: /desk.html) with its global hotkeys. The page is the
 Pi's own, so settings stay in sync: nothing is stored here but the window's cookies and where it and the orb were.
 """
 
@@ -179,18 +179,25 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log):
         return None, None
     import orb as orb_module
 
-    app = AppWindow(base + "desk.html", {"stop": stop_talk, "talk": talk, "mic": lambda on: on == mic_on() or toggle_mic()}, log)
+    app = AppWindow(base + "desk.html", {"stop": stop_talk, "talk": talk, "mic": lambda on: on == mic_on() or mic()}, log)
 
     def stop():
         app.tell(do="quit")  # and when this process ends, its stdin does too
         quit()
+
+    icon = None
+
+    def mic():
+        toggle_mic()
+        if icon:
+            icon.update_menu()  # its Micro tick follows the page and the orb's menu too
 
     def items():
         return [
             ("Mở VEGAS", None, lambda: app.open("show")),
             ("Cài đặt", None, lambda: app.open("settings")),
             ("Dừng", None, stop_talk),
-            ("Micro", mic_on, toggle_mic),
+            ("Micro", mic_on, mic),
             None,
             ("Thoát", None, stop),
         ]

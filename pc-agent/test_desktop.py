@@ -47,10 +47,10 @@ class AppWindow(unittest.TestCase):
     """appwindow.py: the app's window (brief 0048). The real window is looked at by hand: docs/acceptance.md, "PC app"."""
 
     def test_no_other_site_gets_the_bridge(self):
-        for ok in (DESK, "https://vega.example.ts.net/desk.html?x#y", "https://vega.example.ts.net/admin.html#settings", "data:text/html;charset=utf-8;base64,xx", "about:blank"):
+        for ok in (DESK, "https://vega.example.ts.net/desk.html?x#y", "data:text/html;charset=utf-8;base64,xx", "about:blank"):
             self.assertTrue(appwindow.allowed(ok, DESK), ok)
         for bad in ("https://example.com/", "http://vega.example.ts.net/desk.html", "https://vega.example.ts.net:8443/", "https://vega.example.ts.net.evil.com/",
-                    "https://vega.example.ts.net@evil.com/", "https://evil.com/admin.html", "https://vega.example.ts.net/", "https://vega.example.ts.net/index.html", "file:///C:/x.html", "data:image/svg+xml,x", "javascript:1", ""):
+                    "https://vega.example.ts.net@evil.com/", "https://evil.com/desk.html", "https://vega.example.ts.net/admin.html", "https://vega.example.ts.net/", "https://vega.example.ts.net/index.html", "file:///C:/x.html", "data:image/svg+xml,x", "javascript:1", ""):
             self.assertFalse(appwindow.allowed(bad, DESK), bad)
 
     def test_the_hotkey_and_esc_walk_small_full_hidden(self):
@@ -62,7 +62,6 @@ class AppWindow(unittest.TestCase):
         self.assertIsNone(appwindow.after_hotkey(mode, visible=True, front=True))
         self.assertEqual(appwindow.after_esc("full"), "compact")
         self.assertIsNone(appwindow.after_esc("compact"))
-        self.assertEqual(appwindow.after_hotkey("full", visible=False, front=False, settings=True), "full")  # the settings have no small size
 
     def window(self, loaded=True):
         with mock.patch.object(appwindow.ctypes, "WinDLL", mock.MagicMock(), create=True):  # so it runs on Linux too
@@ -70,39 +69,32 @@ class AppWindow(unittest.TestCase):
         app.did, app.loaded_at = [], 1 if loaded else None
         app.to = lambda mode, quiet=False: app.did.append(mode)
         app.win = SimpleNamespace(load_url=app.did.append)
+        app.script = app.did.append
         return app
 
-    def test_the_settings_open_in_this_window_and_the_x_leaves_them(self):
-        app, admin = self.window(), "https://vega.example.ts.net/admin.html"
-        app.settings()
-        self.assertEqual(app.did, ["full", admin + "#settings"])
-        app.page = admin + "#config"  # the owner went on to another part of it
-        app.settings()
-        self.assertEqual(app.did[2:], ["full"])  # brought forward as it was
-        self.assertEqual(app.first(), "full")  # hidden with the hotkey: comes back as it was
-        app.close()
-        self.assertEqual(app.did[3:], [None, DESK])
-        self.assertEqual(app.first(), "compact")
-        app.close()
-        self.assertEqual(app.did[5:], [None])  # the app itself stays loaded
+    def test_a_screen_opens_in_the_page_that_is_there(self):
+        app = self.window()
+        app.open("cai-dat")
+        self.assertEqual(app.did, ["full", "if (!location.hash.startsWith('#cai-dat')) location.hash = 'cai-dat'"])  # nothing half typed is lost
+        self.assertEqual(app.page, DESK)  # the next load is the app, not the settings again
 
-    def test_the_settings_asked_for_before_the_pi_answers(self):
+    def test_a_screen_asked_for_before_the_pi_answers(self):
         app = self.window(loaded=False)
-        app.settings()
+        app.open("cai-dat")
         self.assertEqual(app.did, ["full"])
         with mock.patch.object(appwindow, "probe", return_value=None):
             app.connect()
-        self.assertEqual(app.did[1:], ["https://vega.example.ts.net/admin.html#settings"])
+        self.assertEqual(app.did[1:], [DESK + "#cai-dat"])
+        self.assertEqual(app.page, DESK)
 
-    def test_the_old_dashboard_opens_nowhere(self):
+    def test_only_the_app_opens_here(self):
         app = self.window()
         with mock.patch.object(appwindow.webbrowser, "open") as browser:
-            for uri, stopped in (("https://vega.example.ts.net/", True), ("https://vega.example.ts.net/admin.html", False), ("https://example.com/x", True)):
+            for uri, stopped in (("https://vega.example.ts.net/", True), (DESK + "#cai-dat", False), ("https://example.com/x", True)):
                 args = SimpleNamespace(Uri=uri, Cancel=False)
                 app.starting(None, args)
                 self.assertEqual(args.Cancel, stopped, uri)
         browser.assert_called_once_with("https://example.com/x")
-        self.assertTrue(app.at_settings())
 
     def test_a_remembered_place_stays_on_the_screen(self):
         work = (0, 0, 1920, 1032)

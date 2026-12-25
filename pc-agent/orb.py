@@ -591,6 +591,7 @@ class FloatingOrb:
             loops = {s: loop(s, side, light, 1) for s in LOOKS}
             self.light, self.loops = light, loops
             threading.Thread(target=self.draw_loops, args=(side, light, loops), daemon=True, name="orb-draw").start()
+            self.wake()  # the app's window frame follows too
 
     def draw_loops(self, side, light, loops):
         """Draws the moving states' loops into `loops`, unless the theme has changed meanwhile."""

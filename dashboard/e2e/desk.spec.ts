@@ -52,7 +52,7 @@ const shell = (page: Page) =>
     const calls: unknown[][] = [];
     const call = (n: string) => (...a: unknown[]) => void calls.push([n, ...a]);
     Object.assign(window, { calls });
-    window.vegaDesk = { version: 1, talkKey: 'Ctrl+Alt+N', voice: async () => ({ state: 'idle' }), stop: call('stop'), talk: call('talk'), mic: call('mic'), back: call('back'), full: call('full'), notify: call('notify'), settings: call('settings') };
+    window.vegaDesk = { version: 1, talkKey: 'Ctrl+Alt+N', voice: async () => ({ state: 'idle' }), stop: call('stop'), talk: call('talk'), mic: call('mic'), back: call('back'), full: call('full'), notify: call('notify') };
   });
 const calls = (page: Page) => page.evaluate(() => (window as unknown as { calls: unknown[][] }).calls);
 const voice = (page: Page, detail: object) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('vega:voice', { detail: d })), detail);
@@ -296,7 +296,7 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
   await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Gác cửa AI riêng' })).toContainText(/Em đang kiểm tra\..*Chưa rõ/);
   await expect(card(page, 'Giữ an toàn').getByRole('listitem').filter({ hasText: 'Sao lưu' })).toContainText(/chỉ nằm trên Pi.*Nên xem/);
   await expect(card(page, 'Nên xem')).toContainText('Ổ đĩa Pi sắp đầy');
-  await expect(page.getByRole('link', { name: 'Chi tiết kỹ thuật' })).toHaveAttribute('href', '/admin.html#system');
+  await expect(page.getByRole('link', { name: 'Chi tiết kỹ thuật' })).toHaveAttribute('href', '#cai-dat/system');
   await expect(page.getByRole('main').getByRole('button')).toHaveCount(0); // nothing here restarts anything
   // the brain goes away: nothing of the last answer stays
   await page.unroute('**/api/system');
@@ -426,40 +426,108 @@ test('a dangerous command: the box stands on Huỷ, Enter cancels, and the shell
   await expect(page.getByRole('log')).toContainText('Đã huỷ', { timeout: T(6000) });
 });
 
-test('Cài đặt in the app\'s window: the way back is the app, and a question that waits for a yes is asked there too', async ({ page }) => {
+/** What stands in the app's frame, and where: it must not move when Cài đặt opens. */
+const frame = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.frame > nav a, .frame > nav img, .command, .command input')].map((e) => {
+      const r = e.getBoundingClientRect();
+      const c = getComputedStyle(e);
+      return [r.x, r.y, r.width, r.height, c.fontFamily, c.fontSize, c.borderRadius].join(' ');
+    }),
+  );
+
+test('Cài đặt is a screen of the app: the frame stays where it is, the look follows Windows, the other screens are as before', async ({ page }) => {
   await shell(page);
-  const w = await open(page, '#settings', { at: 'admin' });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  const w = await open(page, '#he-thong');
+  await expect(page.getByRole('listitem').first()).toBeVisible({ timeout: T(6000) });
+  const before = await frame(page);
+  const heading = () => page.getByRole('heading', { level: 1 }).evaluate((e) => getComputedStyle(e).font);
+  const h1 = await heading();
+  await page.getByRole('navigation', { name: 'Các màn' }).getByRole('link', { name: 'Cài đặt' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeVisible({ timeout: T(6000) });
-  await expect(page.getByRole('link', { name: 'Về VEGAS' })).toHaveAttribute('href', '/desk.html');
-  await expect(page.locator('a[href="/"]')).toHaveCount(0);
-  const said = (text: string) => fetch(`http://127.0.0.1:${port}/api/command`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
-  const dialog = page.getByRole('alertdialog');
-  const waits = () => expect.poll(async () => (await page.evaluate(() => document.querySelector('[role=alertdialog]')?.textContent)) ?? '', { timeout: T(8000) });
-  await page.waitForTimeout(1500); // its own link to the broker is up
-  await said('khoá máy tính');
-  await waits().toMatch(/khoá máy tính\?.*Tự huỷ sau \d+ giây/);
-  await expect(dialog.getByRole('button', { name: 'Huỷ' })).toBeFocused();
-  await expect(dialog.getByRole('button')).toHaveText(['Huỷ', 'Khoá máy tính']);
-  expect((await calls(page)).map((c) => c[0])).toContain('notify');
-  await page.keyboard.press('Enter');
-  await expect(dialog).toHaveCount(0);
-  await expect.poll(async () => (await fetch(`http://127.0.0.1:${port}/api/commands?limit=5`, { headers: { authorization: `Bearer ${TOKEN}` } })).text(), { timeout: T(6000) }).toContain('Đã huỷ.');
-  // asked while the app was shown, then the settings opened: still asked
-  await said('khoá máy tính');
-  await waits().toContain('khoá máy tính');
-  await page.reload();
-  await waits().toContain('khoá máy tính');
-  await dialog.getByRole('button', { name: 'Khoá máy tính' }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('switch', { name: 'Nghe sếp nói' })).toBeVisible({ timeout: T(6000) });
+  expect(await frame(page)).toEqual(before);
+  expect(await heading()).toBe(h1);
+  // light and dark: a button of the settings has the app's own colours
+  const colours = () => page.evaluate(() => ['.settings-part .astryx-button[data-variant="primary"]', '.command .primary'].map((q) => getComputedStyle(document.querySelector(q)!).backgroundColor));
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect.poll(async () => new Set(await colours()).size).toBe(1);
+  }
+  // the first part shows no second to-do list, and its names are the app's
+  await expect(page.getByRole('main')).not.toContainText(/Quản trị|Module|brain\.env\.? *Mọi/);
+  await page.keyboard.press('Control+1');
+  await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Cài đặt');
+  await page.keyboard.press('Control+3');
+  expect(await frame(page)).toEqual(before);
+  await page.keyboard.press('Control+,');
+  await expect(page).toHaveURL(/#cai-dat$/);
   expect([...w.errors, ...w.external]).toEqual([]);
 });
 
-test('the admin page in a browser: back to the VEGAS screen as before, and no question on it', async ({ page }) => {
-  await open(page, '#settings', { at: 'admin' });
-  await expect(page.getByRole('link', { name: 'Về màn VEGAS' })).toHaveAttribute('href', '/', { timeout: T(6000) });
+test('Cài đặt: the mic is one switch everywhere, a setting changed elsewhere shows, and what is half typed is kept behind the small window', async ({ page }) => {
+  await shell(page);
+  await open(page, '#cai-dat');
+  const mic = page.getByRole('switch', { name: 'Nghe sếp nói' });
+  await expect(mic).toBeChecked({ timeout: T(6000) });
+  await mic.click();
+  expect(await calls(page)).toEqual([['mic', false]]);
+  await voice(page, { state: 'muted' }); // the agent says it is off: from here, the tray or the orb alike
+  await expect(mic).not.toBeChecked();
+  await voice(page, { state: 'idle' });
+  await expect(mic).toBeChecked();
+  // changed on the phone
+  const hints = page.getByRole('switch', { name: 'Gợi ý đúng lúc' });
+  const was = await hints.isChecked();
+  const put = await fetch(`http://127.0.0.1:${port}/api/settings`, { method: 'PUT', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ key: 'HINTS', value: !was }) });
+  expect(put.status).toBe(200);
+  await expect(hints).toBeChecked({ checked: !was, timeout: T(14_000) });
+  const briefing = page.getByRole('textbox', { name: 'Giờ bản tin sáng' });
+  await briefing.fill('6:1');
+  await page.setViewportSize({ width: 400, height: 640 });
+  await expect(page.getByRole('button', { name: 'Mở đầy đủ' })).toBeVisible();
+  await expect(briefing).toBeHidden();
+  await expect(box(page)).toHaveCount(1);
+  await page.setViewportSize({ width: 1264, height: 761 });
+  await expect(briefing).toHaveValue('6:1');
+});
+
+test('Cài đặt: a question that waits for a yes is asked there too, over what is open; an old link to the admin page lands on its part', async ({ page }) => {
+  await shell(page);
+  const w = await open(page, '#devices', { at: 'admin' });
+  await expect(page).toHaveURL(/desk\.html\?.*#cai-dat\/devices$/);
+  await page.getByRole('main').getByRole('button', { name: 'đèn', exact: true }).click({ timeout: T(8000) });
+  await expect(page.getByRole('dialog')).toContainText('livingroom/light', { timeout: T(4000) });
   await fetch(`http://127.0.0.1:${port}/api/command`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ text: 'khoá máy tính' }) });
-  await page.waitForTimeout(1500);
-  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  const ask = page.locator('dialog.confirm');
+  await expect(ask).toContainText('Khoá máy tính?', { timeout: T(8000) });
+  await expect(ask.getByRole('button', { name: 'Huỷ' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(ask).toHaveCount(0);
+  // Ctrl+K finds the parts too
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('listbox')).toHaveCount(0); // not behind the open box
+  await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await page.keyboard.press('Control+k');
+  await box(page).fill('chi phi');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Chi phí AI' })).toBeVisible({ timeout: T(6000) });
+  expect([...w.errors, ...w.external]).toEqual([]);
+});
+
+test('Cài đặt on a phone: the parts are one list on top, nothing scrolls sideways, the mic is told but not switched', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page, '#cai-dat');
+  await expect(page.getByText('Bật tắt trên máy tính.')).toBeVisible({ timeout: T(6000) });
+  await expect(page.getByRole('switch', { name: 'Nghe sếp nói' })).toHaveCount(0);
+  for (const part of ['Trí nhớ', 'Lịch học và chi tiêu', 'Giới hạn và khoá', 'Chung']) {
+    await page.getByRole('combobox', { name: 'Mục cài đặt' }).selectOption({ label: part });
+    await expect(page.getByRole('heading', { level: 1, name: part === 'Chung' ? 'Cài đặt' : part })).toBeVisible();
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => [document.documentElement, document.querySelector('main')!].map((e) => e.scrollWidth - e.clientWidth)), part).toEqual([0, 0]);
+  }
 });
 
 test('this PC\'s part of VEGAS has no link: said as that in its own window, and not that the PC is off', async ({ page }) => {

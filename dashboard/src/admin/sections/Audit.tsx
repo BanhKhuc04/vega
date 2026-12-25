@@ -4,7 +4,7 @@ import type { AuditRow } from '../api';
 import { MODULE, OPTION, SETTING } from '../labels';
 import { DataTable, Empty, Loading, Note, Problem, Title } from '../ui';
 
-const ACTION: Record<string, string> = { setting: 'Đổi cài đặt', 'setting.reset': 'Về brain.env', 'config.save': 'Lưu', 'config.restore': 'Khôi phục', 'reminder.move': 'Dời lời nhắc', restart: 'Khởi động lại', 'restart.result': 'Kết quả khởi động lại', module: 'Bật/tắt module', 'module.config': 'Cấu hình module', 'memory.edit': 'Sửa mục nhớ' };
+const ACTION: Record<string, string> = { setting: 'Đổi cài đặt', 'setting.reset': 'Về mặc định', 'config.save': 'Lưu', 'config.restore': 'Khôi phục', 'reminder.move': 'Dời lời nhắc', restart: 'Khởi động lại', 'restart.result': 'Kết quả khởi động lại', module: 'Bật/tắt tính năng', 'module.config': 'Cấu hình tính năng', 'memory.edit': 'Sửa mục nhớ' };
 const DONE: Record<string, string> = { asked: 'đã hỏi ops.sh', sent: 'đã gửi (không chờ trả lời)', ok: 'xong', too_soon: 'quá sớm', stale: 'quá trễ', failed: 'lỗi', unknown_service: 'tên lạ' };
 const FILE: Record<string, string> = { scenes: 'scenes.yaml', rules: 'rules.yaml' };
 
@@ -15,14 +15,14 @@ function value(r: AuditRow, v: string | null): string {
   return v === 'true' ? 'bật' : v === 'false' ? 'tắt' : (OPTION[v] ?? DONE[v] ?? v);
 }
 
-/** Nhật ký: every change made on the admin page (brief 0034 S7, B5): when, what, old → new. Never a secret. */
+/** Nhật ký thay đổi: every change made in Cài đặt (brief 0034 S7, B5): when, what, old → new. Never a secret. */
 export default function Audit() {
   const { data, error } = useLoad(() => api<AuditRow[]>('/api/audit?limit=1000'), 30_000);
   if (!data) return <Loading error={error} />;
   if (!data.length)
     return (
       <>
-        <Empty title="Chưa có thay đổi nào" hint="Đổi cài đặt, bật tắt module, lưu cảnh hay luật, dời lời nhắc, sửa mục nhớ trên trang này đều được ghi ở đây." icon={History} />
+        <Empty title="Chưa có thay đổi nào" hint="Đổi cài đặt, bật tắt tính năng, lưu cảnh hay luật, dời lời nhắc, sửa điều đã nhớ đều được ghi ở đây." icon={History} />
         <Alerts />
       </>
     );
@@ -31,7 +31,7 @@ export default function Audit() {
     <>
       {error && <Problem error={error} />}
       <DataTable
-        label="Nhật ký"
+        label="Nhật ký thay đổi"
         idKey="id"
         data={data as (AuditRow & Record<string, unknown>)[]}
         empty="Không có."
@@ -43,7 +43,7 @@ export default function Audit() {
           { key: 'change', header: 'Cũ → mới', renderCell: (r) => <span className="admin-wrap">{`${value(r, r.before)} → ${value(r, r.after)}`}</span> },
         ]}
       />
-      <Note>Giữ 1000 thay đổi gần nhất, có trong backup. Lệnh gửi từ trang (bật/tắt, tưới, huỷ nhắc) nằm ở mục Lệnh.</Note>
+      <Note>Giữ 1000 thay đổi gần nhất, có trong bản sao lưu. Lệnh gửi từ đây (bật/tắt, tưới, huỷ nhắc) nằm ở Lịch sử lệnh.</Note>
       <Alerts />
     </>
   );

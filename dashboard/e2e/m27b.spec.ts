@@ -110,9 +110,9 @@ test('0029 T3 admin › Trí nhớ › Dạy đồ vật: kind, used and unclear
 
   await page.getByRole('button', { name: 'Học lại' }).click();
   await toasted('Đang học lại các ảnh dạy.');
-  // deleting an object asks first (brief 0034 B4): "Thôi" keeps it, "Xoá" deletes it
+  // deleting an object asks first (brief 0034 B4): "Huỷ" keeps it, "Xoá" deletes it
   await row('Cốc của tôi').getByRole('button', { name: 'Xoá', exact: true }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Thôi' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Huỷ' }).click();
   expect(existsSync(join(dir, 'vision-set', 'teach', 'Cốc của tôi'))).toBe(true);
   await row('Cốc của tôi').getByRole('button', { name: 'Xoá', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Xoá', exact: true }).click();

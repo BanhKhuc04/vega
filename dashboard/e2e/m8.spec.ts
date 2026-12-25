@@ -88,26 +88,24 @@ async function forwardApi(page: Page): Promise<void> {
   });
 }
 
-const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name, exact: true }).click();
+const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Các mục cài đặt' }).getByRole('link', { name, exact: true }).click();
 const row = (page: Page, text: string) => page.locator('tr', { hasText: text });
 
 async function noSidewaysScroll(page: Page, hash: string): Promise<void> {
   await page.goto(`/admin.html#${hash}`);
   await expect(page.getByRole('main').locator('table, [data-stat], p').first()).toBeVisible({ timeout: T(4000) });
-  const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
-  expect(sw, `#${hash} scrolls sideways`).toBeLessThanOrEqual(iw);
+  const over = await page.evaluate(() => [document.documentElement, document.querySelector('main')!].map((e) => e.scrollWidth - e.clientWidth));
+  expect(over, `#${hash} scrolls sideways`).toEqual([0, 0]);
 }
 
-test('0034 Admin: Today, devices (switch one), reminders (cancel one), commands, costs, modules; no sideways scroll at 390 px', async ({ browser }) => {
+test('0034 Cài đặt: devices (switch one), reminders (cancel one), commands, costs, modules; no sideways scroll at 390 px', async ({ browser }) => {
   const page = await context(browser);
   const w = await watch(page);
   await forwardApi(page);
   const r = brain.store.addReminder(Date.now() + 3_600_000, 'gọi mẹ', Date.now());
 
   await page.goto('/admin.html');
-  await expect(page.locator('[data-stat="Thiết bị"]')).toHaveText('6/6', { timeout: T(4000) });
-  await expect(page.locator('[data-stat="Lời nhắc"]')).toHaveText('1');
-  await shot(page, 'admin/today');
+  await expect(page.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeVisible({ timeout: T(4000) });
 
   await nav(page, 'Thiết bị');
   const light = page.getByRole('switch', { name: 'đèn' });
@@ -131,12 +129,12 @@ test('0034 Admin: Today, devices (switch one), reminders (cancel one), commands,
   await drawer.getByRole('button', { name: 'Đóng' }).click();
   await expect(drawer).toBeHidden();
 
-  await nav(page, 'Danh sách & nhắc');
+  await nav(page, 'Danh sách và lời nhắc');
   await row(page, 'gọi mẹ').getByRole('button', { name: 'Huỷ' }).click();
   await expect(toast(page, `Đã huỷ lời nhắc #${r.id}.`)).toBeVisible({ timeout: T(3000) });
   expect(brain.store.pendingReminders()).toEqual([]);
 
-  await nav(page, 'Lệnh');
+  await nav(page, 'Lịch sử lệnh');
   await expect(page.locator('tbody tr').first()).toContainText(`huỷ nhắc ${r.id}`, { timeout: T(3000) });
   await page.locator('tbody tr').first().getByRole('button').first().click();
   await expect(page.getByRole('dialog')).toContainText('cục bộ, không AI', { timeout: T(3000) });
@@ -146,29 +144,23 @@ test('0034 Admin: Today, devices (switch one), reminders (cancel one), commands,
   await expect(page.getByRole('dialog')).toBeHidden();
   await page.getByRole('searchbox', { name: 'Tìm trong lệnh' }).fill('không có lệnh này');
   await expect(page.getByText('Không có dòng nào khớp.')).toBeVisible();
-  await nav(page, 'Chi phí');
+  await nav(page, 'Chi phí AI');
   await expect(page.getByRole('main')).toContainText('Không tiêu đồng AI', { timeout: T(3000) });
   // with spending: the chart against the budget, per day, per feature, per provider
   for (let d = 0; d < 5; d++) brain.store.logUsage({ ts: Date.now() - d * 86_400_000, commandId: `u${d}`, task: d % 2 ? 'chat' : 'router', provider: 'mock', model: 'm', tokensIn: 100, tokensOut: 50, usd: 0.01 * (d + 1) });
   await page.reload();
   await expect(page.getByRole('main')).toContainText('Theo nhà cung cấp', { timeout: T(4000) });
   await shot(page, 'admin/costs');
-  // Ctrl+K: the command palette jumps to a section
-  await page.keyboard.press('Control+k');
-  await page.getByRole('combobox', { name: 'Tìm mục hoặc thiết bị' }).fill('Modu');
-  await expect(page.getByRole('option', { name: 'Mở Module' })).toBeVisible({ timeout: T(3000) });
-  await shot(page, 'admin/palette');
-  await page.getByRole('option', { name: 'Mở Module' }).click();
-  await expect(page).toHaveURL(/#modules$/, { timeout: T(3000) });
-  // what was Quyền truy cập (brief 0035 T2) is the Đang dùng part of Module; an old #access link lands there
+  await nav(page, 'Tính năng');
+  await expect(page).toHaveURL(/#cai-dat\/modules$/, { timeout: T(3000) });
+  // what was Quyền truy cập (brief 0035 T2) is the Đang dùng part of Tính năng; an old #access link lands there
   await expect(page.getByRole('main')).toContainText('Vị trí điện thoại', { timeout: T(3000) });
   await page.goto('/admin.html#access');
   await expect(page.getByRole('main')).toContainText('Đang dùng', { timeout: T(3000) });
   await shot(page, 'admin/modules-in-use');
 
   await page.setViewportSize({ width: 390, height: 800 });
-  for (const hash of ['devices', 'commands', 'modules', 'costs', 'today']) await noSidewaysScroll(page, hash);
-  await shot(page, 'admin/today-phone');
+  for (const hash of ['devices', 'commands', 'modules', 'costs']) await noSidewaysScroll(page, hash);
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
@@ -281,7 +273,7 @@ test('0034 Admin › Cảnh & luật: a scene with an error is not saved; a good
   await save.click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Lưu' }).click();
   await expect(toast(page, 'Đã lưu scenes.yaml. VEGAS dùng bản mới ngay.')).toBeVisible({ timeout: T(3000) });
-  await expect(page.getByText('Đang dùng bản sửa trên trang', { exact: false })).toBeVisible({ timeout: T(3000) });
+  await expect(page.getByText('Đang dùng bản sửa ở đây', { exact: false })).toBeVisible({ timeout: T(3000) });
 
   // the brain was not restarted: the new scene runs now and switches the relay
   await row(page, 'xem phim').getByRole('button', { name: 'Chạy thử' }).click();
@@ -304,10 +296,8 @@ test('0034 T5 Admin › Cài đặt: the budget applies at once, secrets only se
   await forwardApi(page);
   await page.goto('/admin.html#settings');
   const budget = page.locator('[data-setting="BUDGET_USD_DAY"]');
-  const amount = page.getByRole('spinbutton', { name: 'Ngân sách AI mỗi ngày' });
+  const amount = page.getByRole('spinbutton', { name: 'Tiền AI mỗi ngày' });
   await expect(amount).toHaveValue(/^0[.,]5$/, { timeout: T(4000) });
-  await expect(row(page, 'CONSOLE_TOKEN')).toContainText('đã đặt');
-  await expect(row(page, 'TAVILY_API_KEY')).toContainText('chưa đặt');
   // Vietnamese numbers: a comma before the decimals
   // the field moves the caret to the end when it gets focus: select all after that
   await amount.click();
@@ -315,9 +305,9 @@ test('0034 T5 Admin › Cài đặt: the budget applies at once, secrets only se
   await amount.pressSequentially('1,25');
   await amount.press('Enter');
   await budget.getByRole('button', { name: 'Lưu' }).click();
-  await expect(toast(page, 'Ngân sách AI mỗi ngày: đã lưu, áp dụng ngay.')).toBeVisible({ timeout: T(3000) });
+  await expect(toast(page, 'Tiền AI mỗi ngày: đã lưu.')).toBeVisible({ timeout: T(3000) });
   expect(cfg.budgetUsdDay).toBe(1.25);
-  await expect(budget).toContainText('Về brain.env');
+  await expect(budget).toContainText('Về mặc định');
   // the usage chip of the VEGAS screen follows: the brain republishes the budget
   await expect.poll(() => last.get(eventTopic('llm_usage')) ?? '', { timeout: T(3000) }).toContain('"budget_usd":1.25');
   // a clock time: "6:45" is padded to 06:45
@@ -329,21 +319,22 @@ test('0034 T5 Admin › Cài đặt: the budget applies at once, secrets only se
   await expect.poll(() => cfg.mood, { timeout: T(3000) }).toBe(false);
   // a setting the brain reads only at start: the page says so and offers the restart (brief 0035 T2)
   const lang = page.locator('[data-setting="VEGA_LANG"]');
-  await lang.getByRole('button', { name: 'English' }).click();
-  await lang.getByRole('button', { name: 'Lưu' }).click();
-  await expect(page.getByText('Cần khởi động lại vega-brain: Ngôn ngữ VEGAS tự nói')).toBeVisible({ timeout: T(3000) });
-  await lang.getByRole('button', { name: 'Về brain.env' }).click();
-  await expect(page.getByText('Cần khởi động lại vega-brain', { exact: false })).toBeHidden({ timeout: T(3000) });
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await lang.getByRole('button', { name: 'English' }).click(); // a choice saves at once
+  await expect(page.getByText('Cần khởi động lại bộ não: Ngôn ngữ em tự nói')).toBeVisible({ timeout: T(3000) });
+  await lang.getByRole('button', { name: 'Về mặc định' }).click();
+  await expect(page.getByText('Cần khởi động lại bộ não', { exact: false })).toBeHidden({ timeout: T(3000) });
   await shot(page, 'admin/settings');
+  await nav(page, 'Giới hạn và khoá');
+  await expect(row(page, 'CONSOLE_TOKEN')).toContainText('đã đặt', { timeout: T(3000) });
+  await expect(row(page, 'TAVILY_API_KEY')).toContainText('chưa đặt');
 
-  await nav(page, 'Nhật ký');
-  await expect(row(page, 'Ngân sách AI mỗi ngày')).toContainText('0.5 → 1.25', { timeout: T(3000) });
+  await nav(page, 'Nhật ký thay đổi');
+  await expect(row(page, 'Tiền AI mỗi ngày')).toContainText('0.5 → 1.25', { timeout: T(3000) });
   await expect(row(page, 'Tâm trạng mô phỏng')).toContainText('bật → tắt');
   await shot(page, 'admin/audit');
 
-  await nav(page, 'Cài đặt');
-  await budget.getByRole('button', { name: 'Về brain.env' }).click();
+  await nav(page, 'Chung');
+  await budget.getByRole('button', { name: 'Về mặc định' }).click();
   await expect.poll(() => cfg.budgetUsdDay, { timeout: T(3000) }).toBe(0.5);
   await page.setViewportSize({ width: 390, height: 800 });
   await noSidewaysScroll(page, 'audit');
@@ -383,7 +374,7 @@ test('0034 T6 Admin › Hệ thống: restart is locked without ops.sh; with it,
   expect(orders.map((o) => (JSON.parse(o) as { service: string }).service)).toEqual(['vega-vision']);
   await shot(page, 'admin/system');
 
-  await nav(page, 'Nhật ký');
+  await nav(page, 'Nhật ký thay đổi');
   await expect(page.locator('tbody tr').first()).toContainText('vega-vision', { timeout: T(3000) });
   await page.setViewportSize({ width: 390, height: 800 });
   await noSidewaysScroll(page, 'system');
@@ -417,13 +408,12 @@ test('0034 T7 Admin › Module: web search off at once (VEGAS says so), on again
   const lat = page.locator('[data-config="WEATHER_LAT"]');
   await lat.getByRole('textbox').fill('21.03');
   await lat.getByRole('button', { name: 'Lưu' }).click();
-  await expect(toast(page, 'WEATHER_LAT: đã lưu, áp dụng khi khởi động lại vega-brain.')).toBeVisible({ timeout: T(3000) });
-  await expect(page.getByText('Cần khởi động lại vega-brain: Thời tiết')).toBeVisible();
+  await expect(toast(page, 'WEATHER_LAT: đã lưu, áp dụng khi khởi động lại bộ não.')).toBeVisible({ timeout: T(3000) });
+  await expect(page.getByText('Cần khởi động lại bộ não: Thời tiết')).toBeVisible();
   expect(cfg.weather).toBeNull();
-  await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'admin/modules');
 
-  await nav(page, 'Nhật ký');
+  await nav(page, 'Nhật ký thay đổi');
   await expect(row(page, 'Tìm web').first()).toContainText('tắt → bật', { timeout: T(3000) });
   await expect(row(page, 'WEATHER_LAT')).toContainText('— → 21.03');
   await page.setViewportSize({ width: 390, height: 800 });
@@ -434,16 +424,17 @@ test('0034 T7 Admin › Module: web search off at once (VEGAS says so), on again
   expect(w.errors).toEqual([]);
 });
 
-test('0034 Admin: a wrong token shows how to fix it; the side menu becomes a drawer on a phone', async ({ browser }) => {
+test('0034 Admin: a wrong token shows how to fix it; the list of parts is one line on a phone', async ({ browser }) => {
   const page = await context(browser, { width: 390, height: 800 });
   await page.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: 'window.__VEGA__ = { consoleToken: "wrong-token-wrong-token-00" };' }));
   await page.route('**/api/**', async (route) => route.fulfill({ response: await route.fetch({ url: `http://127.0.0.1:${port}${new URL(route.request().url()).pathname}` }) }));
   await page.goto('/admin.html');
   await expect(page.getByText('Token quản trị sai', { exact: false })).toBeVisible({ timeout: T(4000) });
-  await expect(page.getByRole('navigation').getByRole('link', { name: 'Thiết bị', exact: true })).toBeHidden();
+  await expect(page.getByRole('navigation', { name: 'Các mục cài đặt' })).toBeHidden();
+  await expect(page.getByRole('combobox', { name: 'Mục cài đặt' })).toBeVisible();
 });
 
-test('0034 Admin on a phone (460 px): the menu closes after a pick, table headers never break mid-word, names are whole, the drawer fits', async ({ browser }) => {
+test('0034 Admin on a phone (460 px): table headers never break mid-word, names are whole, the drawer fits', async ({ browser }) => {
   const page = await context(browser, { width: 460, height: 900 });
   const w = await watch(page);
   await forwardApi(page);
@@ -452,10 +443,8 @@ test('0034 Admin on a phone (460 px): the menu closes after a pick, table header
   const series = (metric: string, y: (i: number) => number) => ({ device: 'balcony/env', metric, points: hours.map((t, i) => [t, y(i)]) });
   await page.route('**/api/history**', (r) => r.fulfill({ json: { series: [series('temp', (i) => 24 + Math.sin(i / 4) * 3), series('humidity', (i) => 55 + i), series('co2', (i) => 420 + i * 40)] } }));
   await page.goto('/admin.html#today');
-  await page.getByRole('button', { name: 'Open navigation' }).click();
-  await page.getByRole('link', { name: 'Thiết bị', exact: true }).click();
-  await expect(page).toHaveURL(/#devices$/);
-  await expect(page.getByRole('dialog')).toBeHidden({ timeout: T(2000) });
+  await page.getByRole('combobox', { name: 'Mục cài đặt' }).selectOption({ label: 'Thiết bị' });
+  await expect(page).toHaveURL(/#cai-dat\/devices$/);
   const table = page.getByRole('region', { name: 'Thiết bị' }).locator('table');
   await expect(table.locator('tbody tr').first()).toBeVisible({ timeout: T(4000) });
   // every header on one line, every device name shown whole
