@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { Assistant } from '../src/assistant';
 import { loadConfig } from '../src/config';
 import { Store } from '../src/store';
-import { Study, briefingParts, classReminder, eveningMessage, parseAmount, parseStudy, periodStart, planSessions, vnd } from '../src/study';
+import { Study, briefingParts, parseAmount, parseStudy, periodStart, planSessions, takeClassReminder, takeEveningMessage, vnd } from '../src/study';
 import { spokenNumbers } from '../src/text';
 import { simRegistry } from '../bench/registry';
 import { makeAgent, recordingBus } from './harness';
@@ -406,10 +406,13 @@ describe('one class on one day', () => {
 
   it('cancelled: gone from every place a class is read, back the week after by itself, and on "vẫn học"', async () => {
     const t = setup();
-    const evening = () => eveningMessage(t.store, at(24, 19, 59), at(24, 20))?.text;
+    const evening = () => {
+      t.store.setSetting('evening.told', undefined, 0);
+      return takeEveningMessage(t.store, at(24, 19, 59), at(24, 20))?.text;
+    };
     expect(await t.say('mai nghỉ Giải tích')).toBe('Đã ghi thứ sáu 25/12 (mai) nghỉ Giải tích. Các tuần khác vẫn như cũ.');
-    expect(classReminder(t.store, at(25, 6, 44), at(25, 6, 45))).toBeNull();
-    expect(classReminder(t.store, at(32, 6, 44), at(32, 6, 45))).toBe('15 phút nữa sếp học Giải tích, phòng D9.');
+    expect(takeClassReminder(t.store, at(25, 6, 44), at(25, 6, 45))).toBeNull();
+    expect(takeClassReminder(t.store, at(32, 6, 44), at(32, 6, 45))).toBe('15 phút nữa sếp học Giải tích, phòng D9.');
     expect(briefingParts(t.store, at(25, 7), 'vi')).toEqual(['Hôm nay có 1 lớp: 13:00 Vật lý.']);
     expect(evening()).toBe('Mai sếp có 1 lớp: 13:00 Vật lý.');
     expect(await t.say('mai học gì')).toBe('Mai sếp có 1 lớp: 13:00–15:00 Vật lý phòng D3. Giải tích nghỉ.');
@@ -427,8 +430,8 @@ describe('one class on one day', () => {
     const t = setup();
     expect(await t.say('mai Giải tích dời sang 19 giờ')).toBe('Đã đổi riêng thứ sáu 25/12 (mai), 19:00–21:30 Giải tích phòng D9. Các tuần khác vẫn như cũ.');
     expect(await t.say('mai Giải tích đổi sang phòng D5')).toContain('19:00–21:30 Giải tích phòng D5.');
-    expect(classReminder(t.store, at(25, 6, 44), at(25, 6, 45))).toBeNull();
-    expect(classReminder(t.store, at(25, 18, 44), at(25, 18, 45))).toBe('15 phút nữa sếp học Giải tích, phòng D5.');
+    expect(takeClassReminder(t.store, at(25, 6, 44), at(25, 6, 45))).toBeNull();
+    expect(takeClassReminder(t.store, at(25, 18, 44), at(25, 18, 45))).toBe('15 phút nữa sếp học Giải tích, phòng D5.');
     expect(await t.say('mai học gì')).toBe('Mai sếp có 2 lớp: 13:00–15:00 Vật lý phòng D3; 19:00–21:30 Giải tích phòng D5.');
     await t.say('hạn báo cáo 26/12');
     expect(await t.say('lập kế hoạch học')).toContain('tối nay 19:30, mai 9:00'); // 19:30 and 20:45 are taken tomorrow
@@ -459,9 +462,8 @@ describe('one class on one day', () => {
 });
 
 describe('15 minutes before a class', () => {
-  const setup = (h: number, m: number) => {
+  const setup = (h: number, m: number, store = new Store(':memory:')) => {
     const clock = { now: new Date(2026, 11, 24, h, m).getTime() }; // Thursday
-    const store = new Store(':memory:');
     store.addClass({ weekday: 4, start: 750, end: 900, periods: '7-9', subject: 'Giải tích', room: 'D9' }); // 12:30
     const rec = recordingBus();
     const pushed: string[] = [];
@@ -476,6 +478,40 @@ describe('15 minutes before a class', () => {
     return { a, store, tick, pushed, ...rec };
   };
   const SAID = '15 phút nữa sếp học Giải tích, phòng D9.';
+  /** VEGAS started again at h:m on the same database. */
+  const restart = (t: ReturnType<typeof setup>, h: number, m: number) => setup(h, m, t.store);
+
+  it('due while VEGAS restarts: told once it is back, never again when it was told before', async () => {
+    const down = setup(12, 14);
+    await down.tick(12, 14, 50);
+    const back = restart(down, 12, 20);
+    expect(await back.tick(12, 20, 15)).toEqual(['10 phút nữa sếp học Giải tích, phòng D9.']);
+    expect(await back.tick(12, 20, 30)).toEqual([]);
+    expect(await restart(back, 12, 21).tick(12, 21, 15)).toEqual([]);
+    expect(await restart(setup(10, 0), 12, 30).tick(12, 30)).toEqual([]); // it has begun
+    // two classes close together, both told
+    const two = setup(12, 0);
+    two.store.addClass({ weekday: 4, start: 755, end: 760, periods: null, subject: 'Tin', room: null }); // 12:35
+    expect([...(await two.tick(12, 15)), ...(await two.tick(12, 20))]).toEqual([SAID, '15 phút nữa sếp học Tin.']);
+    expect(await restart(two, 12, 22).tick(12, 22)).toEqual([]);
+  });
+
+  it('the evening message comes up to 30 minutes late after a restart, once', async () => {
+    const t = setup(19, 58);
+    const study = new Study(t.store, () => new Date(2026, 11, 24, 10, 0).getTime());
+    study.run({ do: 'deadline_add', title: 'báo cáo lab', day: '2026-12-25' });
+    study.run({ do: 'plan_save', said: '', sessions: [{ id: 1, at: new Date(2026, 11, 24, 20, 10).getTime() }, { id: 1, at: new Date(2026, 11, 24, 21, 30).getTime() }] });
+    const back = restart(t, 20, 25);
+    const said = await back.tick(20, 25, 15);
+    expect(said.at(-1)).toBe('Nhắc sếp: Hạn sắp tới: báo cáo lab ngày mai. Tối nay 21:30 làm báo cáo lab.'); // 20:10 is past: it comes as its own late reminder
+    expect(said.filter((x) => x.includes('Mai là hạn'))).toEqual([]);
+    expect(await restart(back, 20, 27).tick(20, 27)).toEqual([]);
+    // nothing to say at 20:00, a class added after it: a restart does not bring the message
+    const quiet = setup(19, 58);
+    expect(await quiet.tick(20, 0)).toEqual([]);
+    quiet.store.addClass({ weekday: 5, start: 420, end: 570, periods: null, subject: 'Mạng', room: null });
+    expect(await restart(quiet, 20, 10).tick(20, 10)).toEqual([]);
+  });
 
   it('is said once, on screen and sent to the phone', async () => {
     const t = setup(10, 0);
@@ -487,8 +523,7 @@ describe('15 minutes before a class', () => {
     expect(await t.tick(12, 31)).toEqual([]);
   });
 
-  it('is quiet when VEGAS starts after that moment, on another day, or when the class was only just added', async () => {
-    expect(await setup(12, 20).tick(12, 20, 15)).toEqual([]);
+  it('is quiet on another day, once the class has begun, or when the class was only just added', async () => {
     const t = setup(10, 0);
     t.store.addClass({ weekday: 5, start: 1080, end: 1130, periods: null, subject: 'Vật lý', room: null });
     expect(await t.tick(12, 10)).toEqual([]);
@@ -530,9 +565,9 @@ describe('15 minutes before a class', () => {
     expect(await setup(19, 50).tick(20, 0)).toEqual([]);
     const OWN = 'Nhắc sếp: Mai là hạn: báo cáo lab';
     const lab = (t: ReturnType<typeof setup>) => new Study(t.store, () => new Date(2026, 11, 24, 10, 0).getTime()).run({ do: 'deadline_add', title: 'báo cáo lab', day: '2026-12-25' });
-    const missed = setup(20, 5); // VEGAS was off at 20:00
+    const missed = setup(20, 31); // VEGAS was off at 20:00, for too long
     lab(missed);
-    expect(await missed.tick(20, 5, 15)).toEqual([OWN]);
+    expect(await missed.tick(20, 31, 15)).toEqual([expect.stringContaining('Mai là hạn: báo cáo lab')]);
     const t = setup(19, 50);
     lab(t);
     const agent = makeAgent({ deps: { now: () => NOW, store: t.store } });

@@ -12,7 +12,7 @@ import type { Registry } from './registry';
 import type { Reminder, Store } from './store';
 import { clip, fold } from './text';
 import { surviving } from './survive';
-import { briefingParts, classReminder, eveningMessage } from './study';
+import { briefingParts, takeClassReminder, takeEveningMessage } from './study';
 import { weatherText } from './weather';
 import type { Weather } from './weather';
 
@@ -59,6 +59,9 @@ interface Held {
   speech?: string;
 }
 
+/** How late the evening message may be; a class reminder is never this late, the class has begun by then. */
+const CATCH_UP_MS = 30 * 60_000;
+
 export class Assistant {
   events: CalEvent[] = [];
   mail: Mail[] = [];
@@ -72,7 +75,7 @@ export class Assistant {
   private focus: { until: number; minutes: number; held: Held[] } | null = null;
   private lastFired: Reminder | null = null;
   private briefedDay = '';
-  /** The last tick; it starts now, so a class reminder or evening message due before VEGAS started stays quiet. */
+  /** The last tick; at the start CATCH_UP_MS ago, so a class reminder or evening message due during a restart still comes. */
   private lastTick: number;
   private timers: ReturnType<typeof setInterval>[] = [];
   private readonly now: () => number;
@@ -86,7 +89,7 @@ export class Assistant {
     this.log = deps.log ?? (() => {});
     this.survive = surviving(this.log);
     this.later = deps.later ?? ((fn, ms) => void setTimeout(fn, ms));
-    this.lastTick = this.now();
+    this.lastTick = this.now() - CATCH_UP_MS;
     // started after today's briefing time: no catching up (G6)
     if (this.now() >= this.briefingTime(this.now())) this.briefedDay = new Date(this.now()).toDateString();
   }
@@ -455,11 +458,11 @@ export class Assistant {
   /** Every 15 s: due reminders, the end of Focus, the daily briefing, the next event moving on. */
   async tick(): Promise<void> {
     const now = this.now();
-    const evening = eveningMessage(this.deps.store, this.lastTick, now);
+    const evening = takeEveningMessage(this.deps.store, this.lastTick, now);
     for (const r of this.deps.store.takeDueReminders(now)) if (!evening?.told.includes(r.id)) this.fire(r);
     if (evening) this.notify({ scene: 'alert', ttl: 600, status: 'Reminder', data: { title: 'tomorrow', ref: 'timetable', error: evening.text } }, 'Ngày mai', `Nhắc sếp: ${evening.text}`); // said like a reminder: pc-agent/remind.py shows those on Windows
     if (this.focus && now >= this.focus.until) this.endFocus();
-    const soon = classReminder(this.deps.store, this.lastTick, now);
+    const soon = takeClassReminder(this.deps.store, this.lastTick, now);
     this.lastTick = now;
     if (soon) this.classSoon(soon);
     const day = new Date(now).toDateString();

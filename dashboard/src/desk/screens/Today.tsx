@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { TriangleAlert } from 'lucide-react';
-import { api, errorText, post, problemText, useLoad } from '../../api';
+import { ApiError, api, errorText, post, problemText, useLoad } from '../../api';
 import type { Overview, Pasted, Reminder, StudyData } from '../../api';
 import type { Snapshot } from '../../data/types';
 import { Orb, caption } from '../orb';
@@ -109,7 +109,7 @@ function PasteClasses({ saved }: { saved: () => void }) {
       setRead(save ? undefined : r);
       if (save) saved();
     } catch (e) {
-      setNote(errorText(e));
+      setNote(e instanceof ApiError && e.status === 413 ? 'Đoạn này dài quá nên em chưa đọc. Sếp bỏ bớt phần không phải lịch học rồi thử lại.' : errorText(e));
     }
     setBusy(false);
   };

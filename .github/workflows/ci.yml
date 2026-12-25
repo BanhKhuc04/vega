@@ -142,6 +142,12 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/voice/stt)" = 502
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/vision/frame/abcdefgh12)" = 502
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/vision/live)" = 502
+      - name: Only a pasted timetable may be longer than 4 KB (16 KB)
+        run: |
+          size() { head -c "$1" /dev/zero | tr '\0' x | curl -s -o /dev/null -w '%{http_code}' --data-binary @- "http://localhost:8080$2"; }
+          test "$(size 16000 /api/study/classes)" = 502
+          test "$(size 17000 /api/study/classes)" = 413
+          test "$(size 5000 /api/command)" = 413
       # the arm64 builds for the Pi: the images job below, natively on an arm64 runner
       - name: vega-voice speaks Vietnamese
         run: |

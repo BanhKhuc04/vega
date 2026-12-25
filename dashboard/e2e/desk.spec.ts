@@ -87,6 +87,9 @@ test('Hôm nay: a pasted timetable is shown as it was read and saved on the butt
   const w = await open(page);
   const day = card(page, 'Cả ngày');
   const paste = day.getByRole('textbox', { name: /Sếp dán cả vào đây/ });
+  await paste.fill('x'.repeat(17_000));
+  await day.getByRole('button', { name: 'Đọc thử' }).click();
+  await expect(day.getByRole('status')).toContainText('Đoạn này dài quá', { timeout: T(4000) });
   await paste.fill('Thứ 2\ttiết 1-3\tGiải tích\tD9\nThứ 4, 13h-15h, <i>Vật lý</i>\nTuần 1-8');
   await paste.evaluate(() => window.dispatchEvent(new Event('focus'))); // back from the window it was copied in
   await expect(paste).toBeFocused();
@@ -105,7 +108,7 @@ test('Hôm nay: a pasted timetable is shown as it was read and saved on the butt
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   });
   await expect(box(page)).toHaveValue('thứ 3 tiết 1 Toán; thứ 5 tiết 2 Hoá');
-  expect(w.errors).toEqual([]);
+  expect(w.errors).toEqual([expect.stringContaining('413')]); // the browser's own line for the text that was too long
 });
 
 test('Hôm nay: a class cancelled for today by a sentence is struck through', async ({ page }) => {

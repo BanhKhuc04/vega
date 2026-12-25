@@ -205,7 +205,7 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   quản trị. Chấp nhận được với một người dùng. Chi tiết: §10e.
   API đọc SQLite; mọi hành động trên nhà đi qua cùng hàng đợi, bộ định tuyến và xác nhận như lệnh gõ trên màn. Thứ nó ghi
   thẳng là `scenes.yaml` / `rules.yaml` do chủ sửa và giờ của một lời nhắc đang chờ (hoãn, dời; không chạm thiết bị nào) (§10e). Không có lệnh shell, tham số được kiểm kiểu và độ dài, thân request tối đa
-  4 KB (riêng `/api/config/` 160 KB).
+  4 KB (riêng `/api/config/` 160 KB, `/api/study/classes` 16 KB).
 - **Vị trí điện thoại** là dữ liệu nhạy cảm: chỉ giữ **điểm mới nhất** (một dòng trong SQLite), không lịch sử, không ghi toạ độ vào log
   hay câu trả lời, không gửi cho model AI (lệnh "tôi đang ở đâu" chạy cục bộ). Toạ độ chỉ hiện trên màn Locate. User MQTT `phone` chỉ ghi
   được `owntracks/vega/+`; kết nối đi qua Tailscale (WireGuard) nên không cần TLS riêng.

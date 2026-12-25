@@ -34,6 +34,8 @@ import type { Ops } from './ops';
 import type { Modules } from './modules';
 
 const MAX_BODY = 4096;
+/** A pasted timetable (docker/nginx.conf has the same limit for its route). */
+const MAX_TIMETABLE = 16_384;
 
 export interface ApiDeps {
   config: Config;
@@ -217,7 +219,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
     }
     case 'POST /api/study/classes':
       // brief 0047 D5: a whole timetable, longer than a command may be. Without `save` it only says what it would store
-      return void readJson(req, res).then((body) => {
+      return void readJson(req, res, MAX_TIMETABLE).then((body) => {
         const { text, save } = (body ?? {}) as { text?: unknown; save?: unknown };
         if (typeof text !== 'string' || !text.trim()) return json(res, 400, { error: 'text: the timetable' });
         const { classes, unread } = readTimetable(text);
