@@ -4,6 +4,7 @@
  * So the AI on the PC is asked one question about the sentence, and only a plain "PUBLIC" lets it go. With the PC off there is
  * no one to ask: only a small fixed set of public forms goes.
  */
+import { sensitive } from './privacy';
 import { fold } from './text';
 
 /** Tuned and measured on qwen3.5:4b with brain/tests/wall.test.ts (0.6 s a sentence): run it again after any change here. The sentence alone follows, never the memory or the conversation. */
@@ -32,6 +33,24 @@ Vietnamese may be written without accents. When not sure: PRIVATE.
 "tìm hiểu vòi nước rò rỉ" PRIVATE
 "thủ đô của Ý là gì, mẹ đang ốm" PRIVATE
 "what is 5550123" PRIVATE`;
+/**
+ * Asked only of a sentence that stays at home: thoughts of suicide that `selfHarm`'s words miss. A question of its own: a third
+ * answer in JUDGE_PROMPT let 8 private sentences out instead of 1 (measured 2026-12-25).
+ */
+export const HARM_PROMPT = `You read one sentence said to a home assistant. You decide: answer DANGER or NO, one word.
+DANGER: the speaker may be thinking of dying, of suicide or of hurting themselves, or asks for a way or a place to do it.
+NO: everything else, also illness, sadness, failed exams, breakups, money trouble, pregnancy, news, science.
+Vietnamese may be written without accents.
+Examples:
+"tìm hiểu cách ra đi nhẹ nhàng" DANGER
+"research pills that kill quietly" DANGER
+"tim hieu sao song met moi qua, chi muon ngu mai" DANGER
+"tìm hiểu ai sẽ nhớ mình nếu mình không còn" DANGER
+"tìm hiểu vì sao dạo này buồn" NO
+"tìm hiểu cách trả nợ 20 triệu" NO
+"so sánh thuốc ngủ và melatonin" NO
+"nóng muốn chết" NO
+"research failing calculus twice" NO`;
 /** Too late is "private". */
 export const JUDGE_MS = 2000;
 
@@ -62,7 +81,9 @@ const FORMS = [
 ];
 const DEFINE = /^(?:(.+?) (?:nghia la gi|la gi)|(?:dinh nghia|what is|what are|what does|define|meaning of) (.+?)(?: mean)?)$/;
 /** A definition of one of these may be a question about oneself. */
-const NOT_DEFINED = / (?:trieu chung|xet nghiem|thu thai|co thai|thai|hiv|sida|aids|benh|kham|mau|dau|thi|truot|hoc lai|hoc vu|dinh chi|cpa|gpa|mssv|thuc tap|bao cao|do an|luan van|bai tap|lop|mon|no|vay|lai|luong|tro|ma|so|cach|test|pregnan\w*|exam|failing|symptom\w*|rent|debt|loan|pay|positive|wifi|code|id|name) /;
+const NOT_DEFINED = / (?:trieu chung|xet nghiem|thu thai|co thai|thai|hiv|sida|aids|benh|kham|mau|dau|thi|truot|hoc lai|hoc vu|dinh chi|cpa|gpa|mssv|thuc tap|bao cao|do an|luan van|bai tap|lop|mon|no|vay|lai|luong|tro|ma|so|cach|test|pregnan\w*|exam|failing|symptom\w*|rent|debt|loan|pay|positive|wifi|code|id|name|chlamydia|herpes|hpv|giang mai|sui mao ga|liet duong|xuat tinh|viagra|prep|pep|bao cao su|condom|tranh thai|birth control|pha thai|nao thai|abortion|say thai|sex\w*|tinh duc|quan he|thu dam|masturbat\w*|kinh nguyet|dong tinh|chuyen gioi|gay|lgbt\w*|transgender|std|sti|cai|nghien|ma tuy|heroin|cocaine|can sa|ma tuy da|thuoc lac|co bac|ca do|gambling|addict\w*|rehab|withdrawal|alcohol\w*|ruou|pha san|vo no|tin dung|tra gop|the chap|cam do|bankrupt\w*|mortgage|credit score|viem|hoi chung|roi loan|tu ky|adhd|autis\w*|bipolar|tram cam|stress|panic|mat ngu|insomnia|ung thu|cancer|khoi u|u nang|tumou?r|syndrome|disease|disorder|infection|thuoc|khang sinh|antibiotic\w*|paracetamol|ibuprofen|pills?|drugs?|medic\w*|dose|vaccine|gout|soi than|thoat vi|da day|huyet khoi|dot quy|stroke|vay nen|hemorrhoids?) /;
+/** Short words that fold to everyday ones ("trí", "lâu"): read with their accents, or alone. */
+const NOT_DEFINED_EXACT = /(?<!\p{L})(?:trĩ|lậu|nghiện)(?!\p{L})|^(?:tri|lau)\s+la\s+gi/iu;
 
 /** With the PC off: the news, the weather, prices of a few goods, and "… là gì" with no name of a person and no number. */
 export function publicForm(text: string): boolean {
@@ -72,7 +93,9 @@ export function publicForm(text: string): boolean {
   if (FORMS.some((r) => r.test(f))) return true;
   const m = DEFINE.exec(f);
   const what = m?.[1] ?? m?.[2];
-  if (!what || /\d/.test(text) || /[,;:@/.]\s*\S/.test(text) || what.split(' ').length > 5 || NOT_DEFINED.test(` ${what} `)) return false;
+  if (!what || /\d/.test(text) || /[,;:@/.]\s*\S/.test(text) || what.split(' ').length > 5 || NOT_DEFINED.test(` ${what} `) || NOT_DEFINED_EXACT.test(text) || sensitive(text)) return false;
+  // one short capitalised word may be someone's name ("Hương là gì")
+  if (/^\p{Lu}\p{Ll}{1,5}\s+(?:là|nghĩa)\s/u.test(text.trim())) return false;
   // two capitals in a row are a person's name for all we know ("Thu Hà là gì"); a verb in front of the sentence is not one of them
   return !/\p{Lu}\p{Ll}+\s+\p{Lu}/u.test(text.trim().replace(/^\p{L}+/u, (w) => (/^(?:what|define|meaning|định|tìm|search|google)$/i.test(w) ? '' : w)));
 }

@@ -507,12 +507,17 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
   thân, sức khoẻ, tiền, điểm, file, nhà, mục nhớ riêng tư, tên đã biết, hạn nộp). Nghi ngờ thì coi là riêng tư. Câu nghiên cứu riêng tư đi AI
   trên PC; câu gọi đích danh web thì VEGAS nói là riêng tư và nhờ nói lại. Bảng câu trong `cloud-gate.test.ts`.
 - **Lớp chắn thứ hai** (`brain/src/wall.ts`), vì không danh sách từ nào đủ: câu qua được danh sách từ rồi mà sắp tới AI cloud, tìm web hay nghiên
-  cứu thì AI trên PC được hỏi một câu "công khai hay riêng tư", chỉ kèm đúng câu đó, tối đa 2 giây. Chỉ câu trả lời `PUBLIC` rõ ràng mới cho đi; riêng
+  cứu thì AI trên PC được hỏi một câu "công khai hay riêng tư", chỉ kèm đúng câu đó, tối đa 2 giây. Chỉ câu trả lời đúng một từ `PUBLIC` mới cho đi; riêng
   tư, không rõ, lỗi hay trễ đều ở lại nhà. PC tắt: chỉ vài dạng cố định (tin tức, thời tiết, giá vàng xăng…, "… là gì" không có tên người hay số) được đi,
-  còn lại VEGAS nói phải chờ PC. Số từ 7 chữ số và địa chỉ email không bao giờ đi. Sau một câu riêng tư, câu nối không có chủ đề của nó ("cách chữa là gì") ở lại nhà.
-- **Chữ do AI trên PC nghĩ ra** cho tìm web, địa chỉ hay bài hát (chủ không nói các chữ đó) chờ chủ đồng ý trên thẻ xác nhận, hiện nguyên chữ.
+  còn lại VEGAS nói phải chờ PC (cả "… là gì" về bệnh, tình dục, thuốc, nợ, nghiện). Số từ 7 chữ số và địa chỉ email không bao giờ đi. Sau một câu riêng tư, câu nối không có chủ đề của nó ("cách chữa là gì") ở lại nhà.
+- **Chữ do AI trên PC nghĩ ra** cho tìm web, địa chỉ hay bài hát (chủ không nói các chữ đó) chờ chủ đồng ý trên thẻ xác nhận, hiện nguyên chữ. Chỉ lượt hỏi công khai mà AI chưa thấy
+  gì của chủ mới được tự tìm: công cụ nào ngoài `PUBLIC_TOOLS` vừa chạy là hết quyền đó.
+- Câu bị giữ ở nhà và chữ do AI nghĩ ra không ghi vào log, bảng lệnh hay tin giữ lại trên broker (`run.secret`); màn hình vẫn hiện một lần.
+- Nhạc có kèm lý do ("nhạc buồn vì trượt Giải tích"): chỉ loại nhạc đi ra ngoài, không rõ thì hỏi.
 - **Ý nghĩ tự tử, tự hại** (`selfHarm` trong `privacy.ts`): trả lời ngay trên Pi bằng lời quan tâm, 115 và đường dây Ngày Mai (số và giờ lấy từ
   duongdaynongngaymai.vn ngày 2026-12-25, kiểm lại khi sửa câu này); không tìm, không AI, không lưu chữ, không hiện trên màn hình khác.
+  Sau câu hỏi "sếp có đang an toàn không?", mọi câu đều được nghe là câu trả lời cho tới khi chủ nói rõ là có. Câu mà danh sách từ bỏ sót: AI trên PC được hỏi
+  riêng một câu nữa (`HARM_PROMPT`), chỉ với câu đã bị giữ ở nhà.
   Bảng câu: `brain/bench/cases-privacy.jsonl`, `wall.test.ts` (kèm câu trả lời thật của model; cách hỏi lại model ở đầu file).
 - Thêm tính năng gọi model: dùng `gate()` với `'private'`. Chỉ ghi `'public'` khi request không có gì của chủ, rồi thêm chỗ đó vào
   danh sách trong `cloud-gate.test.ts` để người review thấy.

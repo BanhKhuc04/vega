@@ -11,6 +11,7 @@ import type { Sim } from '../../tools/sim/src/simlib';
 import { loadConfig } from '../../brain/src/config';
 import { startBrain } from '../../brain/src/service';
 import { dayOf } from '../../brain/src/store';
+import { JUDGE_PROMPT } from '../../brain/src/wall';
 import type { Brain } from '../../brain/src/service';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -467,6 +468,7 @@ test('M6: "nghiên cứu …" walks the Research screen and answers with 3+ clic
   const summary = 'SCD40 dễ dùng nhất với ESP8266, MH-Z19B rẻ nhất, SenseAir S8 ổn định nhất.';
   const chat: ChatFn = async (_p, req) => {
     const system = req.messages.find((m) => m.role === 'system')?.content ?? '';
+    if (system === JUDGE_PROMPT) return { message: { role: 'assistant', content: 'PUBLIC' }, usage: { in: 1, out: 1 } };
     const content = system.startsWith('You plan web searches')
       ? JSON.stringify({ queries: ['cảm biến CO2 rẻ ESP8266', 'cheap CO2 sensor ESP8266'] })
       : JSON.stringify({ summary, answer: 'SCD40 dùng I2C, 3.3 V [1][4]. MH-Z19B rẻ nhất, khoảng 15 USD [2]. SenseAir S8 ổn định nhất [3].' });
