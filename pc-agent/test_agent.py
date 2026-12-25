@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
-from agent import FRAME, PROBLEM, Agent, Config, Robot, SttError, get_tts, lang_of, load_env_file, post_stt, to_wav
+from agent import FRAME, PROBLEM, Agent, Config, Robot, SttError, cards_of, get_tts, lang_of, load_env_file, post_stt, to_wav
 
 QUIET, WAKE, SPEECH = 0, 1, 2
 
@@ -30,6 +30,7 @@ class Rig:
         self.stt_error = kw.pop("stt_error", None)
         self.speakers = []
         who, voice = kw.pop("who", None), kw.pop("voice", None)
+        kw_agent = {k: kw.pop(k) for k in ("show", "read") if k in kw}
 
         def stt(audio):
             self.sent.append(audio)
@@ -54,6 +55,7 @@ class Rig:
             run=lambda fn: fn(),
             who=who,
             voice=voice,
+            **kw_agent,
         )
 
     def feed(self, *chunks):
@@ -347,6 +349,64 @@ class AgentTest(unittest.TestCase):
         r.agent.mode = "busy"
         self.assertFalse(r.agent.type("hello"))
         self.assertEqual(r.asked, [])
+
+
+PAGES = [{"n": 1, "title": "SCD40", "url": "https://a.example/1", "image": "/show/Zk3v0c9QeT1a"}, {"n": 2, "title": "MH-Z19B", "url": "https://b.example/2", "image": "https://evil.example/x.jpg"}]
+SHOWN = {"id": "VOICE-1", "result": "A [1]. B [2].", "speak": "A. B.", "sources": PAGES, "show": [{"n": 2, "say": "A."}, {"n": 1, "say": "B."}]}
+
+
+class ShowTest(unittest.TestCase):
+    """An answer shown while it is read (brief 0050): the cards follow the voice, and go with it."""
+
+    def rig(self, speak=None, can=True, **kw):
+        self.log = []
+        show = lambda cid, cards: (self.log.append((cid, [c["n"] for c in cards])), self.log.append if can else None)[1]  # noqa: E731
+        r = Rig(answer=SHOWN, show=show, read=lambda stopped: self.log.append(("read", stopped)), **kw)
+
+        def says(text, parts=None, at=None):
+            r.spoken.append(parts or text)
+            for i, _ in enumerate(parts or []):
+                at(i)
+                if speak:
+                    speak(r, i)
+
+        r.agent.speak = says
+        return r
+
+    def test_cards_in_the_order_they_are_read_with_a_picture_of_the_pi_only(self):
+        cards = cards_of(SHOWN)
+        self.assertEqual(cards[0], {"n": 2, "title": "MH-Z19B", "url": "https://b.example/2", "say": "A."})
+        self.assertEqual(cards[1], {"n": 1, "title": "SCD40", "url": "https://a.example/1", "say": "B.", "image": "/show/Zk3v0c9QeT1a"})
+
+    def test_what_does_not_fit_is_only_read(self):
+        page = PAGES[0]
+        for bad in ({"show": None}, {"show": []}, {"sources": None}, {"show": [{"n": 9, "say": "A."}]}, {"show": [{"n": 1, "say": "A."}] * 2}, {"show": [{"n": 1, "say": "x" * 301}]}, {"show": [{"n": 1, "say": ""}]},
+                    {"show": [{"n": 1, "say": 5}]}, {"show": "x"}, {"show": [{"n": [1], "say": "A."}]}, {"show": 3}, {"sources": [{**page, "url": "javascript:1"}], "show": [{"n": 1, "say": "A."}]},
+                    {"sources": [{**page, "n": n} for n in range(1, 6)], "show": [{"n": n, "say": "x"} for n in range(1, 6)]}):
+            self.assertIsNone(cards_of({**SHOWN, **bad}), bad)
+
+    def test_the_card_follows_the_voice_and_all_stand_at_the_end(self):
+        r = self.rig()
+        said = []
+        self.assertTrue(r.agent.type("tìm cảm biến", said.append))
+        self.assertEqual(self.log, [("VOICE-1", [2, 1]), 0, 1, 2, ("read", False)])
+        self.assertEqual((r.spoken, said), ([["A.", "B."]], []))  # the words are in the window, not beside the orb too
+
+    def test_read_as_before_when_it_may_not_be_shown(self):
+        r = self.rig(can=False)
+        said = []
+        r.agent.type("tìm cảm biến", said.append)
+        self.assertEqual((r.spoken, said, self.log[1:]), (["A. B."], ["A. B."], [("read", False)]))
+
+    def test_a_stop_or_hey_vegas_closes_it(self):
+        def hey(r, i):
+            r.agent.feed(np.full(FRAME, WAKE, dtype=np.int16))
+
+        for cut in (lambda r, i: r.agent.stop(), hey):
+            r = self.rig(speak=lambda r, i, cut=cut: i or cut(r, i), barge_in=True)
+            r.agent.type("tìm cảm biến")
+            self.assertEqual(self.log[-2:], [None, ("read", True)])
+            self.assertNotIn(2, self.log)
 
 
 class ConfigTest(unittest.TestCase):

@@ -63,6 +63,11 @@ Game đóng được một phút thì mọi thứ tự về như cũ, và Window
 **Mở lại Ollama:** nói hoặc gõ "mở lại AI riêng" ("mở lại Ollama" cũng được), hoặc nút "Mở lại" ở Hệ thống. pc-agent mở nó bằng lối tắt trong Start menu và ép nó
 chỉ nghe ở `127.0.0.1`. VEGAS không bao giờ tự mở. Lúc bộ cài `OllamaSetup` đang chạy thì nó báo "đang tự cập nhật" và không mở thêm lần nữa.
 
+**Vừa đọc vừa chiếu (brief 0050):** câu trả lời có thẻ (tìm trên mạng, mở nhạc) thì cửa sổ VEGAS hiện cạnh quả cầu, cỡ 1000 × 660, không lấy
+bàn phím. Thẻ đang được đọc phóng to. Đọc xong 8 giây thì cửa sổ trở lại như trước; chuột đang ở trên nó thì chờ. `Esc`, `Ctrl+Alt+N`,
+"Hey VEGAS" hoặc nút X dừng cả tiếng lẫn hình, và bài nhạc chưa mở thì không mở nữa. `Esc` chỉ bị giữ trong lúc chiếu. Đang chơi game, có
+chương trình toàn màn hình hoặc màn hình khoá thì chỉ đọc.
+
 **Cửa sổ VEGAS (brief 0048):** `Ctrl+Alt+V` mở cửa sổ gọn sát khay, bấm lần nữa thì đầy đủ, lần nữa thì ẩn; `Esc` đi ngược lại (đầy đủ → gọn
 → ẩn). Nút X chỉ ẩn nó; muốn tắt hẳn thì chọn Thoát ở menu. Cài đặt mở trong chính cửa sổ này; "Về VEGAS" hoặc nút X đưa nó về app. Nó nhớ chỗ và cỡ của từng kiểu. `Ctrl+Alt+N` để nói ngay không cần gọi "Hey VEGAS"; đang nghe
 hay đang đọc thì phím đó là Dừng. Pi mất liên lạc thì cửa sổ hiện đồng hồ và tự thử lại mỗi 10 giây. Cửa sổ là một tiến trình riêng (`appwindow.py`), hỏng thì
@@ -198,6 +203,7 @@ Lần chạy đầu tải model của openWakeWord (vài MB, từ GitHub của d
 | `BARGE_THRESHOLD` | `0` | Ngưỡng riêng cho lúc VEGAS đang đọc, nếu cao hơn `WAKE_THRESHOLD` (`0`: dùng `WAKE_THRESHOLD`) |
 | `HOTKEY` | `ctrl+alt+m` | Phím đóng/mở mic, xin Windows như hai phím dưới (không móc bàn phím). Để trống để tắt |
 | `APP_HOTKEY` | `ctrl+alt+v` | Phím mở cửa sổ VEGAS: gọn, đầy đủ, ẩn. Để trống để tắt |
+| `SHOW` | `1` | Vừa đọc vừa chiếu các trang của câu tìm trên mạng, hoặc bìa bài nhạc, cạnh quả cầu. Esc để dừng. `0`: chỉ đọc |
 | `TALK_HOTKEY` | `ctrl+alt+n` | Phím nói ngay, hoặc dừng. Để trống để tắt. App khác đã giữ phím thì `agent.log` ghi `no hotkey` |
 | `MQTT_URL` | `mqtt://127.0.0.1:1883` | Broker. Với Pi qua Tailscale: `wss://vega.<tailnet>.ts.net/mqtt` |
 | `MQTT_USER`, `MQTT_PASS` | trống | Với Pi: `agent` và `MQTT_AGENT_PASS` của Pi. User này chỉ gửi được lệnh và trạng thái mic |

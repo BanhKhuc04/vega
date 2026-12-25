@@ -17,6 +17,7 @@ import { Ear } from './ear';
 import { CiWatcher, GithubClient, ciEvent, ciScene } from './github';
 import { HealthWatch, diskFreeOf } from './health';
 import { History } from './history';
+import { Pictures } from './picture';
 import { Visitors } from './visitors';
 import { routeLocal } from './local';
 import { Locator } from './locate';
@@ -236,6 +237,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const vision = { camera: cam.sim ? fileCamera(fileURLToPath(SAMPLE_PHOTO)) : httpCamera(cam.device, cam.url), frames: new FrameCache(120_000, opts.now) };
   const memory = new Memory(store, opts.now ?? Date.now);
   const lessons = new Lessons({ store, memory, config: cfg, chat: gate(cfg.localAi, opts.chat, (c) => withAliases(c, () => memory.aliases())), local: () => agent.pcModelReady(), log, now }); // M25, brief 0045: the PC's AI only
+  const pictures = new Pictures({ log, ...(opts.now && { now: opts.now }) }); // brief 0050: for the cards of an answer
   const agent: Agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, mood, scenes, pc: pcFile, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
   const suggester = new Suggester({ store, registry, route: (text) => routeLocal(text, registry, { defaultRoom: cfg.defaultRoom }), notify: (s, label) => assistant!.notify(s, label), addRule: (r) => rules.rules.push(r), atHome: () => presence.home, lang: cfg.lang, log, now });
   // brief 0045 C: hints from the live sensors and the PC; an action waits on the agent's Confirm card
@@ -314,7 +316,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
         };
   const parts: Parts = new Parts({ config: cfg, health, pc: () => agent.pcStatus(), mqtt: () => client.connected, aiBack: () => agent.aiBack(), now });
   const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, configFiles, settings, ops, modules, pc: () => agent.pcStatus(), parts: () => parts.list(), onSetting: () => (agent.publishUsage(), mood.republish()), command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
-  const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), isPrivate: (t) => agent.isPrivateAnswer(t), frames: vision.frames, api, alive: () => (!client.connected ? 'mqtt_disconnected' : Date.now() - beatAt > 60_000 ? 'loop_stalled' : null), ...(opts.now && { now: opts.now }) }) : null;
+  const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), isPrivate: (t) => agent.isPrivateAnswer(t), frames: vision.frames, pictures, api, alive: () => (!client.connected ? 'mqtt_disconnected' : Date.now() - beatAt > 60_000 ? 'loop_stalled' : null), ...(opts.now && { now: opts.now }) }) : null;
   // plugged / unplugged, for the CAM OFF chip (D9)
   let camPresent: boolean | null = null;
   const checkCamera = () => {
