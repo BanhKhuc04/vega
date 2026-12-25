@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { Assistant } from '../src/assistant';
 import { loadConfig } from '../src/config';
 import { Store } from '../src/store';
-import { Study, parseAmount, parseStudy, periodStart, planSessions, vnd } from '../src/study';
+import { Study, briefingParts, classReminder, eveningMessage, parseAmount, parseStudy, periodStart, planSessions, vnd } from '../src/study';
 import { spokenNumbers } from '../src/text';
 import { simRegistry } from '../bench/registry';
 import { makeAgent, recordingBus } from './harness';
@@ -33,9 +33,9 @@ describe('brief 0047: parsing', () => {
     ['xoá hạn 3', { do: 'deadline_done', id: 3 }],
     ['thứ 3 tiết 1-3 Giải tích phòng D9', { do: 'class_add', class: { weekday: 2, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9' } }],
     ['T5 13h-15h Vật lý D3-201', { do: 'class_add', class: { weekday: 4, start: 780, end: 900, periods: null, subject: 'Vật lý', room: 'D3-201' } }],
-    ['mai học gì', { do: 'class_list', when: 5 }],
+    ['mai học gì', { do: 'class_list', when: '2026-12-25' }],
     ['giờ này học gì', { do: 'class_list', when: 'now' }],
-    ['thứ 2 học gì', { do: 'class_list', when: 1 }],
+    ['thứ 2 học gì', { do: 'class_list', when: '2026-12-28' }],
     ['thời khoá biểu', { do: 'class_list', when: 'week' }],
     ['xoá thời khoá biểu', { do: 'class_clear' }],
     ['ăn trưa 35k', { do: 'spend_add', amount: 35_000, note: 'ăn trưa', category: 'ăn uống' }],
@@ -96,9 +96,9 @@ describe('roadmap 2.1: said aloud', () => {
     ['thứ ba từ tiết một đến tiết ba môn giải tích ở phòng D9', calculus],
     ['thứ năm bảy giờ rưỡi đến chín giờ vật lý', { do: 'class_add', class: { weekday: 4, start: 450, end: 540, periods: null, subject: 'vật lý', room: null } }],
     ['thứ hai 13 giờ đến 15 giờ tin học', { do: 'class_add', class: { weekday: 1, start: 780, end: 900, periods: null, subject: 'tin học', room: null } }],
-    ['mai mấy giờ vào học', { do: 'class_list', when: 5 }],
-    ['thứ hai mấy giờ tôi vào học?', { do: 'class_list', when: 1 }],
-    ['sáng mai học lúc mấy giờ', { do: 'class_list', when: 5 }],
+    ['mai mấy giờ vào học', { do: 'class_list', when: '2026-12-25' }],
+    ['thứ hai mấy giờ tôi vào học?', { do: 'class_list', when: '2026-12-28' }],
+    ['sáng mai học lúc mấy giờ', { do: 'class_list', when: '2026-12-25' }],
     ['thứ sáu tới tôi phải nộp bài tập lớn', { do: 'deadline_add', title: 'bài tập lớn', day: '2026-12-25' }],
     ['tôi phải nộp bài tập lớn thứ sáu tới', { do: 'deadline_add', title: 'bài tập lớn', day: '2026-12-25' }],
     ['thứ sáu này mình cần nộp báo cáo lab', { do: 'deadline_add', title: 'báo cáo lab', day: '2026-12-25' }],
@@ -209,7 +209,6 @@ describe('brief 0047: the morning briefing', () => {
 describe('brief 0049: the study plan', () => {
   const at = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).getTime();
   const due = (id: number, day: string) => ({ id, day });
-  const cls = (weekday: number, start: number, end: number) => ({ weekday, start, end });
   const show = (ss: { id: number; at: number }[]) => ss.map((x) => `${x.id}: ${new Date(x.at).getDate()} ${new Date(x.at).getHours()}:${String(new Date(x.at).getMinutes()).padStart(2, '0')}`);
 
   it('reads the three sentences, before the timetable', () => {
@@ -221,15 +220,15 @@ describe('brief 0049: the study plan', () => {
   });
 
   it('two hours for each deadline, on different days, away from the classes', () => {
-    expect(show(planSessions([due(1, '2026-12-26'), due(2, '2026-12-28')], [], [], NOW))).toEqual(['1: 24 19:30', '1: 25 19:30', '2: 26 19:30', '2: 27 19:30']);
+    expect(show(planSessions([due(1, '2026-12-26'), due(2, '2026-12-28')], () => [], [], NOW))).toEqual(['1: 24 19:30', '1: 25 19:30', '2: 26 19:30', '2: 27 19:30']);
     // an evening class on Friday: 19:30 and 20:45 are too close to it
-    expect(show(planSessions([due(1, '2026-12-26')], [cls(5, 1080, 1230)], [], NOW))).toEqual(['1: 24 19:30', '1: 25 14:00']);
+    expect(show(planSessions([due(1, '2026-12-26')], (d) => (new Date(d).getDay() === 5 ? [{ start: 1080, end: 1230 }] : []), [], NOW))).toEqual(['1: 24 19:30', '1: 25 14:00']);
     // due tomorrow: both today; two deadlines never share an hour, and a day has two sessions at most
-    expect(show(planSessions([due(1, '2026-12-25'), due(2, '2026-12-25')], [], [], NOW))).toEqual(['1: 24 19:30', '1: 24 20:45']);
-    expect(show(planSessions([due(1, '2026-12-26')], [], [at(24, 19, 30)], NOW))).toEqual(['1: 24 20:45', '1: 25 19:30']);
-    expect(show(planSessions([due(1, '2026-12-26')], [], [at(24, 19, 30), at(24, 20, 45)], NOW))).toEqual(['1: 25 19:30', '1: 25 20:45']);
-    expect(planSessions([due(1, '2026-12-25')], [], [], at(24, 21))).toEqual([]);
-    expect(show(planSessions([due(1, '2026-12-25')], [], [], at(24, 19)))).toEqual(['1: 24 20:45']);
+    expect(show(planSessions([due(1, '2026-12-25'), due(2, '2026-12-25')], () => [], [], NOW))).toEqual(['1: 24 19:30', '1: 24 20:45']);
+    expect(show(planSessions([due(1, '2026-12-26')], () => [], [at(24, 19, 30)], NOW))).toEqual(['1: 24 20:45', '1: 25 19:30']);
+    expect(show(planSessions([due(1, '2026-12-26')], () => [], [at(24, 19, 30), at(24, 20, 45)], NOW))).toEqual(['1: 25 19:30', '1: 25 20:45']);
+    expect(planSessions([due(1, '2026-12-25')], () => [], [], at(24, 21))).toEqual([]);
+    expect(show(planSessions([due(1, '2026-12-25')], () => [], [], at(24, 19)))).toEqual(['1: 24 20:45']);
   });
 
   const setup = async (...said: string[]) => {
@@ -362,6 +361,100 @@ describe('brief 0049: the study plan', () => {
     const t = await setup();
     expect(await t.say('nộp báo cáo lab 28/12')).toMatch(/Nói "lập kế hoạch học" để em xếp giờ làm\.$/);
     expect(await t.say('hạn đồ án 15/1')).not.toContain('kế hoạch học');
+  });
+});
+
+describe('one class on one day', () => {
+  const SUBJECTS = ['Giải tích', 'Vật lý'];
+  const read = (t: string) => parseStudy(t, NOW, SUBJECTS);
+  const fri = { do: 'class_change', subject: 'Giải tích', day: '2026-12-25' };
+
+  it.each([
+    ['mai nghỉ Giải tích', 'off'],
+    ['mai Giải tích được nghỉ rồi', 'off'],
+    ['chiều mai nghỉ học môn Giải tích vì thầy ốm', 'off'],
+    ['mai không học Giải tích', 'off'],
+    ['mai Giải tích không học', 'off'],
+    ['thứ sáu này Giải tích dời sang 14 giờ', { start: 840 }],
+    ['dời Giải tích sang hai giờ rưỡi chiều mai', { start: 870 }],
+    ['mai Giải tích chuyển sang tiết 4-6 phòng D3', { start: 570, end: 720, periods: '4-6', room: 'D3' }],
+    ['mai đổi phòng Giải tích sang T5', { room: 'T5' }],
+    ['Giải tích đổi sang phòng T5 thứ sáu này', { room: 'T5' }],
+    ['dời Giải tích thứ sáu sang thứ bảy', null], // another day: said, not guessed
+    ['mai Giải tích dời sang t7', null],
+    ['mai vẫn học Giải tích', 'usual'],
+    ['mai Giải tích học như cũ', 'usual'],
+    ['mai không nghỉ Giải tích nữa', 'usual'],
+  ])('%s', (text, change) => expect(read(text)).toEqual({ ...fri, change }));
+
+  it('sentences that sound alike change nothing', () => {
+    for (const t of ['mai nghỉ', 'mai nghỉ nhé', 'nghỉ 10 phút', 'mai nghỉ 10 phút', 'mai nghỉ lễ', 'thứ sáu nghỉ Tết', 'mai nghỉ làm', 'nghỉ thôi', 'dời họp nhóm sang 3 giờ chiều mai', 'chuyển sang bài khác', 'đổi 50k sang đô', 'mai không có mưa', 'mai mình nghĩ nên học Giải tích', 'mai hội nghị Giải tích'])
+      expect(read(t), t).toBeNull();
+    for (const t of ['hạn Giải tích dời sang thứ sáu', 'mai nộp Giải tích', 'tắt nhắc giờ học', 'xoá môn Giải tích', 'thứ 6 tiết 1-3 Giải tích phòng D9']) expect(read(t)?.do, t).not.toBe('class_change');
+    for (const t of ['mai có nghỉ Giải tích không', 'mai vẫn học Giải tích chứ', 'mai Giải tích có học không']) expect(read(t)?.do ?? null, t).not.toBe('class_change');
+    expect(read('mai có nghỉ Giải tích không')).toEqual({ do: 'class_list', when: '2026-12-25' });
+  });
+
+  const setup = () => {
+    const t = makeAgent({ deps: { now: () => NOW } });
+    t.store.addClass({ weekday: 5, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9' });
+    t.store.addClass({ weekday: 5, start: 780, end: 900, periods: null, subject: 'Vật lý', room: 'D3' });
+    const say = async (text: string) => (await t.agent.handle(owner(text))).answer;
+    return { ...t, say };
+  };
+  const at = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).getTime();
+
+  it('cancelled: gone from every place a class is read, back the week after by itself, and on "vẫn học"', async () => {
+    const t = setup();
+    const evening = () => eveningMessage(t.store, at(24, 19, 59), at(24, 20))?.text;
+    expect(await t.say('mai nghỉ Giải tích')).toBe('Đã ghi thứ sáu 25/12 (mai) nghỉ Giải tích. Các tuần khác vẫn như cũ.');
+    expect(classReminder(t.store, at(25, 6, 44), at(25, 6, 45))).toBeNull();
+    expect(classReminder(t.store, at(32, 6, 44), at(32, 6, 45))).toBe('15 phút nữa sếp học Giải tích, phòng D9.');
+    expect(briefingParts(t.store, at(25, 7), 'vi')).toEqual(['Hôm nay có 1 lớp: 13:00 Vật lý.']);
+    expect(evening()).toBe('Mai sếp có 1 lớp: 13:00 Vật lý.');
+    expect(await t.say('mai học gì')).toBe('Mai sếp có 1 lớp: 13:00–15:00 Vật lý phòng D3. Giải tích nghỉ.');
+    expect(await t.say('thứ sáu tuần sau học gì')).toContain('Thứ sáu 1/1 sếp có 2 lớp: 7:00–9:30 Giải tích');
+    expect(await t.say('thời khoá biểu')).toBe('Thay đổi: thứ sáu 25/12 (mai) nghỉ Giải tích. Thứ sáu: 7:00–9:30 Giải tích phòng D9 (tiết 1-3), 13:00–15:00 Vật lý phòng D3');
+    // the class gets another room for good meanwhile: still cancelled tomorrow
+    t.store.addClass({ weekday: 5, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D7' });
+    expect(evening()).toBe('Mai sếp có 1 lớp: 13:00 Vật lý.');
+    expect(await t.say('mai vẫn học Giải tích')).toBe('Vẫn học như thời khoá biểu: thứ sáu 25/12 (mai), 7:00–9:30 Giải tích phòng D7 (tiết 1-3).');
+    expect(evening()).toBe('Mai sếp có 2 lớp: 7:00 Giải tích, 13:00 Vật lý.');
+    expect(t.llm.calls).toBe(0);
+  });
+
+  it('moved, then another room: both hold, and the reminder and the study plan follow', async () => {
+    const t = setup();
+    expect(await t.say('mai Giải tích dời sang 19 giờ')).toBe('Đã đổi riêng thứ sáu 25/12 (mai), 19:00–21:30 Giải tích phòng D9. Các tuần khác vẫn như cũ.');
+    expect(await t.say('mai Giải tích đổi sang phòng D5')).toContain('19:00–21:30 Giải tích phòng D5.');
+    expect(classReminder(t.store, at(25, 6, 44), at(25, 6, 45))).toBeNull();
+    expect(classReminder(t.store, at(25, 18, 44), at(25, 18, 45))).toBe('15 phút nữa sếp học Giải tích, phòng D5.');
+    expect(await t.say('mai học gì')).toBe('Mai sếp có 2 lớp: 13:00–15:00 Vật lý phòng D3; 19:00–21:30 Giải tích phòng D5.');
+    await t.say('hạn báo cáo 26/12');
+    expect(await t.say('lập kế hoạch học')).toContain('tối nay 19:30, mai 9:00'); // 19:30 and 20:45 are taken tomorrow
+  });
+
+  it('no class that day, two of them, no day, no subject or another day: said, and nothing changes', async () => {
+    const t = setup();
+    expect(await t.say('thứ bảy nghỉ Giải tích')).toBe('Thứ bảy 26/12 (còn 2 ngày) sếp không có lớp Giải tích, môn này học thứ sáu. Em chưa đổi gì.');
+    expect(await t.say('mai nghỉ Hoá')).toBe('Thời khoá biểu không có môn "Hoá". Em chưa đổi gì.');
+    expect(await t.say('nghỉ Giải tích')).toContain('ngày nào');
+    expect(await t.say('tuần sau nghỉ Giải tích')).toContain('ngày nào');
+    expect(await t.say('mai nghỉ học')).toContain('môn nào');
+    expect(await t.say('dời Giải tích thứ sáu sang thứ bảy')).toContain('trong cùng ngày');
+    t.store.addClass({ weekday: 5, start: 1080, end: 1130, periods: null, subject: 'Giải tích', room: null });
+    expect(await t.say('mai nghỉ Giải tích')).toContain('sếp có 2 lớp Giải tích');
+    expect(t.store.classChanges('2026-12-01')).toEqual([]);
+    expect(await makeAgent({ deps: { now: () => NOW } }).agent.handle(owner('mai nghỉ Giải tích'))).toMatchObject({ answer: 'Em chưa có thời khoá biểu nên chưa đổi gì, sếp ạ.' });
+  });
+
+  it('days gone by are cleaned up', async () => {
+    const t = setup();
+    await t.say('mai nghỉ Giải tích');
+    t.store.pruneClassChanges('2026-12-25');
+    expect(t.store.classChanges('2026-12-01')).toHaveLength(1);
+    t.store.pruneClassChanges('2026-12-26');
+    expect(t.store.classChanges('2026-12-01')).toEqual([]);
   });
 });
 

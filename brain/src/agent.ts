@@ -695,7 +695,7 @@ export class Agent {
     // brief 0043: a routine before the scenes ("good night" is also the sleep scene's phrase)
     const routine = run.trusted && !mem ? routineCommand(cmd.text, this.deps.pc?.routines ?? DEFAULT_PC.routines) : null;
     // brief 0047: deadlines, timetable, spending, before the lists ("đã nộp báo cáo" is not a to-do)
-    const study = run.trusted && !mem ? parseStudy(cmd.text, now) : null;
+    const study = run.trusted && !mem ? parseStudy(cmd.text, now, this.deps.store.classes().map((k) => k.subject)) : null;
     const mine = run.trusted ? (mem ?? (study && ({ name: 'study', args: study } as const)) ?? this.lists.parse(cmd.text) ?? (routine && ({ name: 'routine', args: { name: routine.name, steps: routineCalls(routine) } } as const)) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
     const own = mine ?? (run.trusted || run.guest ? parseConvert(cmd.text) : null);
     // brief 0045 B2: a sentence the owner once corrected does what the correction did, still no AI (and still Confirm when needed)

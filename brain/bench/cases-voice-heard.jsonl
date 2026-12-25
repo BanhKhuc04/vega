@@ -6,8 +6,8 @@
 {"text":"Tắt đèn đi em.","expect":[{"tool":"set_device","args":{"device":"livingroom/light","on":false}}]}
 {"text":"Tuần này có hạn gì không?","expect":[{"tool":"study","args":{"do":"deadline_list","from":"2026-12-24","to":"2026-12-27","label":"Tuần này"}}]}
 {"text":"Hạn nộp tuần này.","expect":[{"tool":"study","args":{"do":"deadline_list","from":"2026-12-24","to":"2026-12-27","label":"Tuần này"}}]}
-{"text":"Hôm nay tôi học gì?","expect":[{"tool":"study","args":{"do":"class_list","when":4}}]}
-{"text":"Lịch học hôm nay.","expect":[{"tool":"study","args":{"do":"class_list","when":4}}]}
+{"text":"Hôm nay tôi học gì?","expect":[{"tool":"study","args":{"do":"class_list","when":"2026-12-24"}}]}
+{"text":"Lịch học hôm nay.","expect":[{"tool":"study","args":{"do":"class_list","when":"2026-12-24"}}]}
 {"text":"Lập kế hoạch học đi em.","expect":[{"tool":"study","args":{"do":"plan"}}]}
 {"text":"Lên kế hoạch học giúp anh.","expect":[{"tool":"study","args":{"do":"plan"}}]}
 {"text":"Tuần này tôi tiêu bao nhiêu rồi?","expect":[{"tool":"study","args":{"do":"spend_sum","from":"2026-12-21","to":"2026-12-27","label":"Tuần này"}}]}

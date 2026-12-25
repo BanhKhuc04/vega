@@ -96,6 +96,15 @@ describe('Hôm nay', () => {
     expect(say({ ...day, reminders: { data: [] } }, at(24, 21))).toBe('Hôm nay là hạn báo cáo.');
     expect(say({ study: { data: { classes: [], deadlines: [] } }, reminders: { data: [] } }, NOW)).toBe('Hôm nay sếp không còn việc nào em biết.');
   });
+  it('a class cancelled today is shown as cancelled and is never what is next; a moved one stands at its new time', () => {
+    const change = (id: number, day: string, c: object) => ({ day, id, off: false, start: 18 * 60, end: 20 * 60 + 30, periods: null, room: 'B2', ...c });
+    const day = (...changes: object[]) => ({ study: { data: { ...study, deadlines: [], changes } }, reminders: { data: [] } });
+    const off = day(change(1, '2026-12-24', { off: true }));
+    expect(agenda(none, off as never, NOW).map((i) => [i.title, !!i.off])).toEqual([['Giải tích', false], ['Mạng', true]]);
+    expect(say(off, at(24, 18, 5))).toBe('Hôm nay sếp không còn việc nào em biết.');
+    expect(say(day(change(1, '2026-12-24', { start: 14 * 60, end: 16 * 60, room: 'D5' })), at(24, 13, 50))).toBe('10 phút nữa sếp học Mạng, phòng D5.');
+    expect(say(day(change(1, '2026-12-31', { off: true })), at(24, 17, 50))).toBe('10 phút nữa sếp học Mạng, phòng B2.'); // next week's change
+  });
   it('never says the day is clear when a list did not load', () => {
     expect(say({ study: { error: 'x' }, reminders: { data: [] } }, NOW)).toBe('Em chưa xem được lịch hôm nay.');
     expect(say({ study: {}, reminders: { data: [] } }, NOW)).toBe('Em đang xem lịch hôm nay…');
