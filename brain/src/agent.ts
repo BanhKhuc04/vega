@@ -162,6 +162,8 @@ interface Run {
   walls?: Map<string, Promise<Wall>>;
   /** Kept in words nowhere (the log, the commands table, the broker): thoughts of suicide, a sentence the wall kept at home, words an AI chose. */
   secret?: boolean;
+  /** A turn kept for the PC's AI alone (`home`) was in front of it: the answer may repeat it, so it is kept nowhere either. */
+  fromHome?: boolean;
   /** The PC's AI did not say in time whether the sentence is private. */
   unjudged?: boolean;
   /** The turn's one time limit, from the command (`deadline`, `signal`). */
@@ -305,7 +307,9 @@ const GAME_CUT_MS = 2 * 60_000;
 const CONVO_TURNS = 6;
 /** Ordinary talk has no tool list in front of it, so more of the conversation fits. */
 const TALK_TURNS = 12;
-/** What the PC's AI gets to say what a follow-up means; past it the sentence is taken as it was said. */
+/** The turns the PC's AI gets to say what a follow-up means. */
+const RESTATE_TURNS = 3;
+/** And the time; past it the sentence is taken as it was said. */
 const RESTATE_MS = 5000;
 /** Kept of an answer that held words from outside (mail, calendar titles, the PC's screen): that it was given, never what it said. */
 const ANSWERED = '(đã trả lời sếp, nội dung không giữ lại ở đây)';
@@ -939,12 +943,13 @@ export class Agent {
     // "thế còn thứ hai?", "à 15 phút cơ": the PC's AI says it in full, and what only reads or reminds is then done as if said so
     let replaced: number | undefined;
     if (!local && !question && !listening && run.trusted && run.lang === 'vi' && !saysWish(cmd.text) && !asksAdvice(cmd.text)) {
-      const follows = !!this.convo.turns.at(-1)?.did && leans(cmd.text);
+      const turns = this.heard(run);
+      const follows = !!turns.at(-1)?.did && leans(cmd.text);
       // a question with no word of the home or the owner's records: the PC's AI says whether it is only talk
       if (follows || (!needsTools(cmd.text) && asksSomething(cmd.text) && !isPublicQuestion(cmd.text, this.deps.registry) && !publicForm(cmd.text))) {
         const meant = await this.restate(cmd.text, run);
         // what the home, the calendar or the mail knows is looked up, never talked about from memory
-        const last = follows ? this.convo.turns.at(-1)! : null;
+        const last = follows ? turns.at(-1)! : null;
         const gone = last?.answer === ANSWERED;
         run.talk = !!meant?.talk && !needsTools(meant.full) && !gone;
         if (gone) run.meant = `${last!.user}: ${cmd.text}`; // "cái đó mấy giờ" after the calendar: its answer is not kept, so it is asked again
@@ -953,6 +958,7 @@ export class Agent {
           local = this.readAgain(meant.full, now);
           if (local?.[0]?.name === 'add_reminder' && replaces(cmd.text)) replaced = this.convo.reminder;
         }
+        if (run.meant && turns.slice(-RESTATE_TURNS).some((x) => x.home)) run.fromHome = true;
       }
     }
     // brief 0045 B6: nothing local knows it, but the owner once said what it means
@@ -986,7 +992,7 @@ export class Agent {
       // brief 0049: up to six hours to hear before saying yes
       const plan = run.pending.some((c) => c.name === 'study');
       const ttl = plan ? Math.max(PLAN_CONFIRM_S, config.confirmTtlS) : config.confirmTtlS;
-      this.pending.set(run.remote, { calls: run.pending, expires: this.now() + ttl * 1000, ...(run.secret && { secret: true }) });
+      this.pending.set(run.remote, { calls: run.pending, expires: this.now() + ttl * 1000, ...((run.secret || run.fromHome) && { secret: true }) });
       run.screen = {
         scene: 'alert',
         ttl,
@@ -1013,13 +1019,19 @@ export class Agent {
     const { config } = this.deps;
     if (!config.localAi || !(await this.localReady())) return null;
     try {
-      const res = await this.chat({ ...config.providers[config.localAi]!, maxOut: 80 }, { messages: restateMessages(this.convo.turns.slice(-3), text) }, { timeoutMs: left(run, RESTATE_MS) }, 'private');
+      const res = await this.chat({ ...config.providers[config.localAi]!, maxOut: 80 }, { messages: restateMessages(this.heard(run).slice(-RESTATE_TURNS), text) }, { timeoutMs: left(run, RESTATE_MS) }, 'private');
       this.localAt = this.now();
       return restated(res.message.content ?? '');
     } catch (e) {
       this.log(`[brain] a follow-up was not read (${timedOut(e) ? 'too slow' : 'error'})`);
       return null;
     }
+  }
+
+  /** The turns this run may lean on. An answer to Telegram leaves the home, so nothing up to the last private turn is seen from there. */
+  private heard(run: Run): Agent['convo']['turns'] {
+    const { turns } = this.convo;
+    return run.remote ? turns.slice(turns.map((x) => x.home).lastIndexOf(true) + 1) : turns;
   }
 
   /** The follow-up said in full by the AI: done without it when that only reads something or sets a reminder, never anything else. */
@@ -1269,7 +1281,8 @@ export class Agent {
     const auto = run.trusted && !publicTask ? (this.deps.memory?.relevant(cmd.text, true) ?? []) : [];
     const home = run.trusted && !publicTask ? homeBlock(auto, store.examples(SHOTS)) : null;
     const homeOnly: ChatMessage | null = home ? { role: 'system', content: home } : null;
-    const past = run.trusted && !publicTask ? this.convo.turns.slice(talk ? -TALK_TURNS : -CONVO_TURNS) : [];
+    const past = run.trusted && !publicTask ? this.heard(run).slice(talk ? -TALK_TURNS : -CONVO_TURNS) : [];
+    if (past.some((x) => x.home)) run.fromHome = true;
     const history = past.flatMap((t): ChatMessage[] => [{ role: 'user', content: t.user }, { role: 'assistant', content: t.answer }]);
     // it may name something private from the conversation, so it is a message of its own that no cloud AI gets
     const meant: ChatMessage | null = run.meant && !talk ? { role: 'user', content: `(${run.meant})` } : null;
@@ -2458,7 +2471,7 @@ export class Agent {
     // private (health, money, people, the timetable, reminders): kept for the PC's AI alone, no cloud AI ever gets it; words from
     // outside (mail, calendar titles, the PC) would come back as VEGAS's own with the tools beside them, so only that it answered
     const outside = !run.trusted || out.calls.some((x) => NO_HISTORY.has(x.name) && !OWN_WORDS.has(x.name)) || out.calls.some(pcPrivate);
-    const home = outside || names.some((n) => NO_HISTORY.has(n)) || levelOf(cmd.text) !== 'normal' || !!run.secret;
+    const home = outside || names.some((n) => NO_HISTORY.has(n)) || levelOf(cmd.text) !== 'normal' || !!run.secret || !!run.fromHome;
     // only the reminder of the very last turn is replaced by "à 15 phút cơ"
     c.reminder = !names.includes('add_reminder') ? undefined : this.deps.store.pendingReminders().reduce<number | undefined>((m, x) => (m === undefined || x.id > m ? x.id : m), undefined);
     c.turns = [...c.turns, { user: clip(cmd.text, 500), answer: outside ? ANSWERED : clip(out.answer, 500), home, did: out.path !== 'llm' || !!names.length }].slice(-TALK_TURNS);
@@ -2495,25 +2508,25 @@ export class Agent {
   }
 
   private answer(cmd: Command, out: Outcome, run: Run): void {
-    if (run.secret) cmd = { ...cmd, text: HIDDEN }; // levelOf calls HIDDEN private: `hide` below is true, and nothing is learned from it
+    if (run.secret || run.fromHome) cmd = { ...cmd, text: HIDDEN }; // levelOf calls HIDDEN private: `hide` below is true, and nothing is learned from it
     // during Focus an answer goes to the chat and the Focus screen comes back
     // brief 0040: the open apps, a window title or what is on the screen are never kept: not in SQLite (the admin page, backups), docker's
     // log, nor the broker's retained messages (saved to its disk, replayed to every screen that connects later)
-    const pcSecret = out.calls.some(pcPrivate) || !!run.secret;
+    // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in
+    // SQLite (the admin page, backups), the log nor the broker; the owner still saw the answer on screen
+    // and answers that read memory back or forget it: they would keep an item's words after "quên" (logged after the delete)
+    // nor is the name of a document (v28), however it was said, also when the turn ran out of time before it was looked for
+    const hide = levelOf(cmd.text) !== 'normal' || openFile(cmd.text) !== null || out.calls.some((x) => READ_BACK.has(x.name) || (x.name === 'open' && 'file' in x.args));
+    const unkept = hide || out.calls.some(pcPrivate);
     // before the answer goes out: the page asks /voice/tts for it right away
     // what the PC's AI wrote too: it was asked because the question is the owner's
     if (run.localAi || out.calls.some(keptHome)) for (const t of [out.answer, out.speak]) if (t) this.keepHome(t);
     // brief 0050 S8, whatever the paths above did: only a public sentence, asked at the PC and answered without the owner's data, has cards
-    const show = run.voice && !run.guest && !run.remote && !run.secret && !run.unjudged && !run.localAi && !run.confirmed && !pcSecret ? out.show : undefined;
-    this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: pcSecret ? {} : { caption: clip(out.answer, 80) } }, run.secret);
-    this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(show && { show }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }), ...(pcSecret && { once: true }) });
-    // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in
-    // SQLite (the admin page, backups) nor in the log; the owner still saw the answer on screen
-    // and answers that read memory back or forget it: they would keep an item's words after "quên" (logged after the delete)
-    // nor is the name of a document (v28), however it was said, also when the turn ran out of time before it was looked for
-    const hide = levelOf(cmd.text) !== 'normal' || openFile(cmd.text) !== null || out.calls.some((x) => READ_BACK.has(x.name) || (x.name === 'open' && 'file' in x.args));
+    const show = run.voice && !run.guest && !run.remote && !run.unjudged && !run.localAi && !run.confirmed && !unkept ? out.show : undefined;
+    this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: unkept ? {} : { caption: clip(out.answer, 80) } }, unkept && !!run.screen);
+    this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(show && { show }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }), ...(unkept && { once: true }) });
     const text = hide ? HIDDEN : cmd.text;
-    const answer = hide || pcSecret ? HIDDEN : out.answer;
+    const answer = unkept ? HIDDEN : out.answer;
     const speaker = cmd.speaker ?? (cmd.via === 'voice' ? 'unchecked' : null);
     const origin = run.guest ? 'guest' : cmd.external?.length ? 'external' : cmd.origin;
     this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin, path: out.path, answer, tools: out.calls.map((c) => (hide && WORDED.has(c.name) ? c.name : this.label(c, run))), llmCalls: out.llmCalls, ms: this.now() - run.startedAt, speaker });

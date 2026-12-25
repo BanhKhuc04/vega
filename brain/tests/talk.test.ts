@@ -40,11 +40,12 @@ function home(restate: Record<string, string> = {}, answers: string[] = []) {
   const assistant = new Assistant({ bus: recordingBus().bus, registry: simRegistry(), store, config: loadConfig(env), google: { auth: { dead: false } } as unknown as GoogleApi, now, later: () => {} });
   assistant.events = [{ id: 'e1', calendar: 'primary', title: 'Đá bóng', start: NOW + 3_600_000, end: NOW + 7_200_000, allDay: false, location: 'Sân Mỹ Đình' }];
   assistant.calendarAt = NOW;
-  const t = makeAgent({ env, chat, restate: (s) => restate[s], deps: { now, store, assistant, memory: new Memory(store, now) } });
+  const logs: string[] = [];
+  const t = makeAgent({ env, chat, restate: (s) => restate[s], deps: { now, store, assistant, memory: new Memory(store, now), log: (m) => logs.push(m) } });
   store.addClass({ weekday: 5, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9-301' });
   store.addClass({ weekday: 1, start: 540, end: 660, periods: null, subject: 'Kỹ thuật điện tử', room: 'B1-204' });
   let n = 0;
-  return { ...t, store, reqs, answersCall: (c: { name: string; args: Record<string, unknown> }) => void (call = c), say: (text: string) => t.agent.handle(owner(text, `T-${++n}`)) };
+  return { ...t, store, reqs, logs, answersCall: (c: { name: string; args: Record<string, unknown> }) => void (call = c), say: (text: string) => t.agent.handle(owner(text, `T-${++n}`)) };
 }
 
 describe('a short follow-up', () => {
@@ -112,6 +113,48 @@ describe('a short follow-up', () => {
     expect(held.sets).toEqual([]);
     await held.say('có');
     expect(held.sets).toHaveLength(1);
+  });
+
+  // review of 352 by the security lead: the AI may repeat a private turn in its answer to a harmless sentence
+  describe('an answer given with a private turn in front of the AI', () => {
+    const said = 'Dạ, chuyện viêm gan lúc nãy thì sếp hỏi bác sĩ nhé.';
+    const everywhere = (t: ReturnType<typeof home>) => JSON.stringify([t.store.lastCommands(20), t.logs, t.retained, t.results.filter((r) => !r.once)]);
+
+    it.each(['cái đó có lây không?', 'vừa nãy tôi nói gì ấy nhỉ', 'buồn ngủ ghê'])('"%s": said, and kept nowhere', async (text) => {
+      const t = home({}, ['Dạ, em nghe rồi ạ.', said, said]);
+      await t.say('tôi bị viêm gan B');
+      await t.say(text);
+      expect(JSON.stringify(t.results.at(-1))).toContain('viêm gan');
+      expect(everywhere(t)).not.toMatch(/viêm gan/);
+      const { turns } = (t.agent as unknown as { convo: { turns: { home: boolean }[] } }).convo;
+      expect(turns.map((x) => x.home)).toEqual([true, true]);
+    });
+
+    it('from Telegram: the AI sees nothing up to the last private turn, and a follow-up is not read with it', async () => {
+      const t = home({ 'thế còn cái đó thì sao': 'viêm gan B có lây không | TALK' });
+      await t.say('mấy giờ rồi');
+      await t.say('tôi bị viêm gan B');
+      const before = t.reqs.length;
+      for (const [i, text] of ['cái đó có lây không?', 'vừa nãy tôi nói gì ấy nhỉ', 'thế còn cái đó thì sao'].entries()) await t.agent.handle({ ...owner(text, `TG-${i}`), remote: true });
+      expect(t.reqs.length).toBeGreaterThan(before);
+      expect(JSON.stringify(t.reqs.slice(before))).not.toMatch(/viêm gan|mấy giờ rồi/);
+    });
+
+    it('a reminder it wrote from one is set, its words kept only there', async () => {
+      const t = home({ 'thế 9 giờ thì sao': 'nhắc tôi uống thuốc viêm gan lúc 21 giờ | DO' });
+      await t.say('tôi bị viêm gan B');
+      await t.say('mai học gì');
+      await t.say('thế 9 giờ thì sao');
+      expect(t.store.pendingReminders()).toHaveLength(1);
+      expect(everywhere(t)).not.toMatch(/viêm gan/);
+    });
+
+    it('a private sentence itself: its answer is not left with the broker either', async () => {
+      const t = home({}, [said]);
+      await t.say('tôi bị viêm gan B');
+      expect(t.results.at(-1)).toMatchObject({ text: said, once: true });
+      expect(everywhere(t)).not.toMatch(/viêm gan/);
+    });
   });
 
   it('asked again as it was when the AI is slow or writes something else', async () => {
