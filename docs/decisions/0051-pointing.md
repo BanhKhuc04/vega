@@ -21,7 +21,10 @@ không có chữ nào, và đọc nguyên văn một đoạn cũng phải qua AI
 | P1 | **Hỏi Windows trước, OCR sau.** `pointer.under(x, y, cửa sổ)` hỏi Windows UI Automation (thứ trình đọc màn hình dùng) phần tử dưới con chuột: loại, tên, đoạn chữ, khung. Gọi bằng `ctypes`, không thêm thư viện. Khi Windows chỉ trả về "cả trang" (PDF, trang lồng trong trang) thì tự đi xuống cây phần tử tới thứ nhỏ nhất dưới con chuột. Không có tên hay chữ thì AI dựa vào dòng OCR gần con chuột nhất, như 0046 |
 | P2 | **Không có đường mới.** `under` là một trường của `look`, chạy trong cùng lần hỏi; `screen_ask`, `screen_read`, `pc_draw` giữ nguyên. Chỉ đọc khi sếp hỏi, không có vòng lặp theo dõi chuột |
 | P3 | **Cửa sổ dưới con chuột** được đọc khi nó khác cửa sổ phía trước (hai cửa sổ cạnh nhau), trừ cửa sổ của VEGAS và các lớp phủ mà cú bấm đi xuyên qua. Trỏ ra nền màn hình thì vẫn đọc cửa sổ phía trước |
-| P4 | **Không đọc**: ô mật khẩu, cửa sổ riêng tư (InPrivate, Ẩn danh), trang ngân hàng và ví. Tiêu đề được kiểm trước, rồi địa chỉ trang trong trình duyệt (dù chuột ở đâu trong cửa sổ), rồi ô mật khẩu; cả ba trước khi chụp ảnh hay OCR, và đều trả `denied`. Áp cho cả `screen`; `window` kiểm tiêu đề. Trước đây (0046) cửa sổ riêng tư vẫn đọc được: đã đóng. Trình duyệt trả lời quá 1,5 s thì cả lần hỏi báo lỗi, không đọc bừa |
+| P4 | **Không đọc**: ô mật khẩu, cửa sổ riêng tư (InPrivate, Ẩn danh), trang ngân hàng và ví. Tiêu đề và dấu của trình duyệt được kiểm trước, rồi địa chỉ trang trong trình duyệt (dù chuột ở đâu trong cửa sổ), rồi ô mật khẩu; cả ba trước khi chụp ảnh hay OCR, và đều trả `denied`. Áp cho cả `screen`; `window` kiểm tiêu đề và dấu. Trước đây (0046) cửa sổ riêng tư vẫn đọc được: đã đóng. Trình duyệt trả lời quá 1,5 s thì cả lần hỏi báo lỗi, không đọc bừa |
+| P4a | **Dấu của cửa sổ ẩn danh.** Tiêu đề cửa sổ Chrome giống hệt nhau ở chế độ thường, ẩn danh và khách. Tên mà Chrome nói với trình đọc màn hình (`BrowserRootView`) thì có thêm "(Ẩn danh)" hay "(Khách)" ở cuối: so hai tên, nên không phụ thuộc ngôn ngữ. Trình duyệt nhân Chromium không cho tên đó thì từ chối |
+| P4b | **Chữ sếp không thấy thì không tin.** Trang có thể nói với trình đọc màn hình lời khác với lời đang hiện (chữ trắng 1px, nút "Xoá" tự xưng "An toàn"). Chữ Windows cho phải khớp với chữ OCR đọc được ở đó; không khớp thì bỏ `under`, AI dựa vào dòng OCR và ảnh |
+| P4c | **Mã và số thẻ ở lại PC.** Số thẻ (đúng Luhn), OTP, CVV, số tài khoản, "mật khẩu: …" bị thay bằng "•••" trong mọi dòng của `look` và `screen`; có một dòng như vậy thì không gửi ảnh. Ô nhập một dòng chỉ gửi tên, không gửi nội dung; ô có tên kiểu mật khẩu, OTP, số thẻ thì `denied`. Không dùng nguyên `levelOf`: nó coi "pin điện thoại" và mọi số dài là bí mật, sếp sẽ không hỏi được bài đọc nào có các từ đó |
 | P5 | **Hỏi về chính đoạn chữ** ("dịch chỗ này", "đọc đoạn này", "tóm tắt chỗ này") khi Windows cho từ 25 ký tự: AI trên PC chỉ nhận đoạn đó, không ảnh, không dòng nào khác. Tiếng đích của bản dịch do code chọn: tiếng sếp nói, không nói thì sang tiếng Việt, chữ đã là tiếng Việt thì sang tiếng Anh |
 | P6 | Chữ lấy được là nội dung ngoài: gói bằng `wrapExternal`, sau đó lượt hỏi bị khoá, không công cụ nào chạy (như 0046). Không lên cloud, không vào log |
 | P7 | Đang chơi game thì `look` bị từ chối trước khi chạm vào cửa sổ nào (`query.handle`, đã có). `under` chỉ được gọi từ trong `look`, nên không bao giờ hỏi tới cửa sổ game |
@@ -85,7 +88,11 @@ cửa sổ như các dòng OCR. `denied` thêm nghĩa: cửa sổ riêng tư, ng
 
 - Danh sách ngân hàng là danh sách tên, không đủ mọi ngân hàng. Sếp thêm được bằng `PC_SCREEN_DENY` (khớp cả tiêu đề cửa sổ). Tên miền có
   chữ "bank" mà không phải ngân hàng cũng bị từ chối: chọn sai về phía an toàn.
-- Cửa sổ riêng tư nhận ra theo tiêu đề tiếng Anh và tiếng Việt. Chạy thật mới có Edge; Chrome và Firefox chỉ có trong test chữ.
+- Cửa sổ riêng tư và khách: chạy thật trên Chrome và Edge, giao diện tiếng Anh và tiếng Việt, cửa sổ thường và cửa sổ kiểu app. Máy không có
+  Firefox và Cốc Cốc: Firefox chỉ có trong test chữ, Cốc Cốc nếu không cho dấu thì bị từ chối cả ở cửa sổ thường.
+- Mật khẩu đang hiện chữ mà cạnh nó không có chữ "mật khẩu" trên cùng dòng thì OCR và ảnh vẫn thấy; ô không có tên thì Windows không cho biết
+  đó là ô mật khẩu. Nó chỉ tới AI trên PC.
+- Chữ ẩn ngắn (dưới khoảng 23 chữ cái) có thể lọt; đo trên 288 đoạn thật thì 2,4 % đoạn bình thường bị coi là ẩn và quay về OCR.
 - Trình duyệt giữ cây phần tử sau lần hỏi đầu, tốn thêm chút CPU và RAM tới khi đóng. Chưa đo.
 - Trình duyệt không cho biết địa chỉ trang thì chỉ còn kiểm tiêu đề.
 - Phần mềm vẽ chữ bằng hình (canvas, game trên web) chỉ có OCR.
