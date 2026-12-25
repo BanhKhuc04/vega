@@ -95,10 +95,11 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   chỉ trong mạng nhà (`http://192.168…`, `localhost`). Ngoại lệ duy nhất là **hình của thẻ** (brief 0050, `brain/src/picture.ts`):
   - Chỉ `https`, cổng 443, gọi bằng tên. Chỉ IPv4: tên nào có một địa chỉ thuộc mạng nhà, máy này, Tailscale hay dải dành riêng thì bỏ,
     và kết nối đi đúng tới IP vừa kiểm. Không theo chuyển hướng, chứng chỉ phải đúng tên.
-  - Không cookie, không Referer, không lời của chủ. Tối đa 3 giây, 1 MB, 2 địa chỉ mỗi nguồn. Chỉ JPEG, PNG, WebP theo byte đầu của tệp.
+  - Không cookie, không Referer, không lời của chủ. Tối đa 3 giây, 1 MB, 16 triệu điểm ảnh (đọc từ đầu tệp, không đọc được thì bỏ),
+    2 địa chỉ mỗi nguồn. Chỉ JPEG, PNG, WebP theo byte đầu của tệp.
   - Chỉ nằm trong RAM (12 hình, 10 phút), phục vụ ở `/show/<mã>` kèm `nosniff`; log không ghi địa chỉ. App không bao giờ tải thẳng từ
     trang lạ. Kiểm chứng: `brain/tests/picture.test.ts`.
-  - **Giới hạn:** trang có hình thấy địa chỉ mạng của nhà. Kích thước điểm ảnh không được kiểm, chỉ dung lượng tệp.
+  - **Giới hạn:** trang có hình thấy địa chỉ mạng của nhà.
 - Câu tìm đi tới Tavily nhưng **không được giữ** trên Pi: bảng `searches` chỉ đếm số lần tìm trong tháng (cột `query` để trống, dữ liệu
   cũ được xoá khi bộ não khởi động), nên không nằm trong `brain.db` hay bản backup.
 - Đọc log CI để giải thích build lỗi chỉ giữ 1 MB cuối của log (`LOG_MAX`), để một log khổng lồ không làm bộ não (160 MB) hết RAM.

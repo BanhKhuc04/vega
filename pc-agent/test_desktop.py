@@ -263,6 +263,16 @@ class Show(unittest.TestCase):
             self.assertIsNone(self.w.show("Q1", self.CARDS))
         self.assertEqual((self.told(), self.keys), ([], []))
 
+    def test_the_window_is_started_before_a_slow_answer_only_where_it_may_show(self):
+        with mock.patch.object(self.w, "run", return_value=False) as run:
+            self.w.orb.unseen = lambda cur: True
+            self.w.warm()
+            run.assert_not_called()
+            self.w.orb.unseen = lambda cur: False
+            self.w.warm()
+            run.assert_called_once()
+        self.assertEqual((self.told(), self.keys), ([], []))  # hidden: nothing to show, and no key taken
+
     def test_esc_is_not_kept_when_the_window_dies(self):
         self.w.show("Q1", self.CARDS)
         self.w.hear(self.w.proc)
@@ -393,15 +403,26 @@ class Esc(unittest.TestCase):
         said = []
         for _ in range(3):
             release = desktop.esc_once(lambda: said.append("esc"), said.append)
-            for _ in range(100):  # until its thread has it
+            for _ in range(100):  # until its thread has it: asked only now and then, as asking holds the key too
+                desktop.time.sleep(0.02)
                 if not u.RegisterHotKey(None, 9, 0x4000, 0x1B):
                     break
                 u.UnregisterHotKey(None, 9)
-                desktop.time.sleep(0.01)
             else:
                 self.fail("Esc was not taken")
             release()
             self.assertTrue(u.RegisterHotKey(None, 9, 0x4000, 0x1B))
+            u.UnregisterHotKey(None, 9)
+        self.assertEqual(said, [])
+
+    def test_nothing_is_told_to_quit_when_another_program_holds_it(self):
+        u, said = desktop.ctypes.WinDLL("user32"), []
+        self.assertTrue(u.RegisterHotKey(None, 9, 0x4000, 0x1B))
+        try:
+            with mock.patch.object(desktop.ctypes.windll.user32, "PostThreadMessageW") as post:
+                desktop.esc_once(lambda: said.append("esc"), lambda m: None)()
+            post.assert_not_called()
+        finally:
             u.UnregisterHotKey(None, 9)
         self.assertEqual(said, [])
 
