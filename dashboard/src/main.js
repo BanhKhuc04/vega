@@ -36,20 +36,21 @@ const MODES = {
   vision:   { label: 'Vision',    c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 2.2, swirl: .2,  spread: 0,    ring: 2.2, glow: 1,    bloom: .85, dim: 1 },   place: 'park',   s: .3,  status: 'Camera · đang quét cam-01',      sub: 'Camera' },
   briefing: { label: 'Briefing',  c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .08, freq: 1.4, swirl: .05, spread: 0,    ring: .8,  glow: 1,    bloom: .9,  dim: 1 },   place: 'left',   s: .72, status: 'Bản tin buổi sáng',              sub: 'Chào buổi sáng' },
   focus:    { label: 'Focus',     c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .04, freq: 1.2, swirl: 0,   spread: -.04, ring: .4,  glow: .8,   bloom: .75, dim: .8 },  place: 'high',   s: .74, status: 'Tập trung · đang giữ thông báo', sub: 'Tập trung' },
-  alert:    { label: 'Alert',     c: '#FF5C77', pal: ['#FF5C77', '#4A0614', '#FF9AAA', '#FF5C77', '#060103'], look: { amp: .13, freq: 3.2, swirl: .2,  spread: .08,  ring: 3,   glow: 1,    bloom: .85, dim: 1 },  place: 'high',   s: .72, status: 'Nghiêm trọng · build lỗi',        sub: 'Cảnh báo' },
+  alert:    { label: 'Alert',     c: '#FF5C77', pal: ['#FF5C77', '#4A0614', '#FF9AAA', '#FF5C77', '#060103'], look: { amp: .13, freq: 3.2, swirl: .2,  spread: .08,  ring: 3,   glow: 1,    bloom: .85, dim: 1 },  place: 'high',   s: .72, status: 'Cảnh báo',                       sub: 'Cảnh báo' },
   success:  { label: 'Success',   c: '#5EF0A0', pal: ['#5EF0A0', '#05361A', '#A6FFC9', '#5EF0A0', '#010603'], look: { amp: .08, freq: 1.6, swirl: .1,  spread: 0,    ring: 1.5, glow: 1.1,  bloom: 1,   dim: 1 },   place: 'high',   s: .76, status: 'Triển khai xong',                sub: 'Đã triển khai' },
   sleep:    { label: 'Sleep',     c: '#5B8CFF', pal: ['#4F86FF', '#081A4A', '#7FA8FF', '#3F6FE0', '#010104'], look: { amp: .03, freq: 1,   swirl: 0,   spread: 0,    ring: .2,  glow: .35,  bloom: .6,  dim: .35 }, place: 'high',   s: .7,  status: 'Chế độ đêm',                     sub: 'Chúc ngủ ngon' },
   media:    { label: 'Media',     c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'], look: { amp: .1,  freq: 1.6, swirl: .1,  spread: 0,    ring: 1.6, glow: .9,   bloom: .85, dim: .9 },  place: 'high',   s: .55, status: 'Đang phát',                      sub: 'Nhạc' }
 };
 
 const LEVELS = {
-  normal: { label: 'Normal', c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'] },
-  medium: { label: 'Medium', c: '#FFC24A', pal: ['#FFC24A', '#3D2604', '#FFE2A0', '#FFAE1F', '#050302'] },
-  high:   { label: 'High',   c: '#B57BFF', pal: ['#B57BFF', '#24105C', '#D8C2FF', '#9B63FF', '#030109'] }
+  normal: { label: 'Normal', word: 'Thông tin',  c: '#4FC3FF', pal: ['#4FB8FF', '#0A2A66', '#8FD0FF', '#2F9BFF', '#010207'] },
+  medium: { label: 'Medium', word: 'Cần chú ý',  c: '#FFC24A', pal: ['#FFC24A', '#3D2604', '#FFE2A0', '#FFAE1F', '#050302'] },
+  high:   { label: 'High',   word: 'Khẩn',       c: '#B57BFF', pal: ['#B57BFF', '#24105C', '#D8C2FF', '#9B63FF', '#030109'] }
 };
-const DEFAULT_LVL = { think: 'high', briefing: 'medium' };
-const FIXED = { alert: true, success: true };
+const DEFAULT_LVL = { think: 'high', briefing: 'medium', alert: 'medium' };
 let level = 'normal';
+/** An urgent alert (contract v30): the only one that is red all over, moves and makes a sound. */
+const alarm = () => mode === 'alert' && level === 'high';
 // M26: the brain's simulated mood tints the Idle orb and sets its rhythm; calm is the plain Idle look
 const MOOD = {
   happy:   { col: MODES.success, look: { ring: 1.4, amp: .12, glow: 1.1 } },
@@ -57,7 +58,7 @@ const MOOD = {
   missing: { col: LEVELS.high,   look: { ring: .5, amp: .06, glow: .8 } }
 };
 let mood = 'calm';
-const lookOf = (m) => (m === 'idle' && MOOD[mood] ? { ...MODES.idle.look, ...MOOD[mood].look } : MODES[m].look);
+const lookOf = (m) => (m === 'idle' && MOOD[mood] ? { ...MODES.idle.look, ...MOOD[mood].look } : MODES[m === 'alert' && !alarm() ? 'idle' : m].look);
 
 /* ---------------- WebGL scene ---------------- */
 const canvas = $('#gl');
@@ -315,7 +316,7 @@ function applyQuality(q) {
    Full rate while something moves (a scene change, the orb's flight, a voice state); 20 fps at rest; 5 fps after
    2 minutes without input; no frames at all with reduced motion once a transition is over. The plasma, rings and
    callouts at rest move slowly enough for that; the kiosk Pi stops redrawing the whole screen 60 times a second. */
-const MOVING = new Set(['listen', 'think', 'alert']); // the wave bars, the reasoning swirl, the alarm glitch
+const MOVING = new Set(['listen', 'think']); // the wave bars, the reasoning swirl
 const HOLD_MS = 2600; // longer than any transition (the start-up glow, 2.4 s)
 const REST_MS = 50, IDLE_REST_MS = 200, UNTOUCHED_MS = 120_000;
 let busyUntil = 0, touchedAt = performance.now(), loopTimer = 0, loopOn = false, rest = 0;
@@ -331,7 +332,7 @@ function wake() {
 function restBefore(now) {
   if (now < busyUntil) return 0;
   if (reduced) return Infinity;
-  if (MOVING.has(mode)) return 0;
+  if (MOVING.has(mode) || alarm()) return 0; // the alarm's glitch
   return now - touchedAt > UNTOUCHED_MS ? IDLE_REST_MS : REST_MS;
 }
 function schedule() {
@@ -363,9 +364,9 @@ function frame(nowMs) {
   if (mode === 'listen') audio = Math.max(0, Math.sin(t * 6.3) * Math.sin(t * 2.1) * .6 + Math.sin(t * 13.7) * .25 + .35);
   S.audio += (audio - S.audio) * .18;
 
-  // glitch while in alert
+  // glitch during an alarm
   let jx = 0, jy = 0, gk = 1;
-  if (mode === 'alert' && !reduced) {
+  if (alarm() && !reduced) {
     if (glitch <= 0 && Math.random() < .035) glitch = .08 + Math.random() * .12;
     if (glitch > 0) { glitch -= dt; jx = (Math.random() - .5) * .12 * S.s; jy = (Math.random() - .5) * .06 * S.s; gk = 1.5 + Math.random(); }
   } else glitch = 0;
@@ -378,7 +379,7 @@ function frame(nowMs) {
   coreU.uGlow.value = S.glow * (1 + S.audio * .5) * gk * (.5 + .5 * K);
   pU.uTime.value = t * speed; pU.uSwirl.value = S.swirl; pU.uSpread.value = S.spread + S.audio * .45 + S.burst;
   pU.uK.value = K; pU.uDim.value = S.dim;
-  ringMats.forEach((m) => { m.opacity = Math.min(1, m.userData.base * 1.2) * clamp(S.dim * 1.3, .25, 1) * (mode === 'alert' && glitch > 0 ? .4 : 1); });
+  ringMats.forEach((m) => { m.opacity = Math.min(1, m.userData.base * 1.2) * clamp(S.dim * 1.3, .25, 1) * (glitch > 0 ? .4 : 1); });
   bloom.strength = S.bloom * (.35 + .65 * K);
 
   const ease3 = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
@@ -397,7 +398,7 @@ function frame(nowMs) {
   orb.scale.setScalar(Math.max(S.s, .001));
 
   // shockwaves
-  const every = mode === 'alert' ? .9 : mode === 'think' ? 1.4 : 1e9;
+  const every = alarm() ? .9 : mode === 'think' ? 1.4 : 1e9;
   waveClock += dt;
   if (waveClock > every) { waveClock = 0; waves[waveIdx].userData.t = 0; waveIdx = (waveIdx + 1) % waves.length; }
   waves.forEach((w, i) => {
@@ -445,7 +446,7 @@ function frame(nowMs) {
   // code rain, kept clear of the orb
   const orbPx = 2.6 * S.s / viewSize().h * innerHeight;
   rainEl.style.setProperty('--ox', px.toFixed(0) + 'px'); rainEl.style.setProperty('--oy', py.toFixed(0) + 'px'); rainEl.style.setProperty('--or', (orbPx * .9).toFixed(0) + 'px');
-  if (quality === 'full') rain.draw(dt, '#' + P.part.getHexString(), mode === 'think' ? .9 : mode === 'alert' ? .8 : .45);
+  if (quality === 'full') rain.draw(dt, '#' + P.part.getHexString(), mode === 'think' ? .9 : alarm() ? .8 : .45);
   if (cssOrbLive && !renderer) cssOrbLive.update(px, py, mode === 'vision' ? 0 : orbPx, S.glow, S.dim);
 
   // HUD callouts pinned to points on the orb
@@ -655,7 +656,7 @@ const INTRO = {
   },
   alert() {
     revealPanels($$('.alert-card'), .3, 0);
-    gsap.fromTo('.alert-card', { x: 0 }, { keyframes: { x: [0, -10, 9, -6, 4, 0] }, duration: .5, delay: .9 });
+    if (alarm()) gsap.fromTo('.alert-card', { x: 0 }, { keyframes: { x: [0, -10, 9, -6, 4, 0] }, duration: .5, delay: .9 });
   },
   success() {
     revealPanels($$('[data-tpl=success] .panel'), .5, 0);
@@ -673,7 +674,8 @@ const INTRO = {
 const app = $('#app');
 
 function applyColour() {
-  const col = FIXED[mode] ? MODES[mode] : (mode === 'idle' && level === 'normal' && MOOD[mood]?.col) || LEVELS[level];
+  const col = mode === 'success' || alarm() ? MODES[mode] : (mode === 'idle' && level === 'normal' && MOOD[mood]?.col) || LEVELS[level];
+  app.dataset.level = level;
   app.style.setProperty('--accent', col.c);
   setPalette(col.pal);
 }
@@ -687,21 +689,20 @@ function setMood(m) {
   gsap.to(S, { ...look, duration: 2, ease: 'power2.out', overwrite: 'auto' });
   kick();
 }
-function setLevel(l) { if (!LEVELS[l] || FIXED[mode]) return; level = l; applyColour(); kick(); }
 
 let statusOverride = null;
 // the scrambled line is aria-hidden; screen readers get the final text once, in a polite live region (never the glyph
 // noise: a live region rewritten every frame also swamps the browser's accessibility work)
 function setStatus(t) { scramble($('#status'), t, .5); $('#statusSr').textContent = t; }
-function setMode(m, force) {
+function setMode(m, force, lvl) {
   if (!MODES[m] || (m === mode && !force)) return;
   mode = m;
   const cfg = MODES[m];
   app.dataset.mode = m;
-  level = DEFAULT_LVL[m] || 'normal';
+  level = lvl || DEFAULT_LVL[m] || 'normal';
   applyColour();
-  sfx.mode(m);
-  setStatus(statusOverride || cfg.status);
+  if (m !== 'alert' || alarm()) sfx.mode(m);
+  setStatus(statusOverride || (m === 'alert' ? LEVELS[level].word : cfg.status));
   const look = lookOf(m);
   if (cssOrbLive) cssOrbLive.setSpeed(look.ring);
   scramble(sub, cfg.sub, .6);
@@ -771,7 +772,6 @@ export const api = {
   $$,
   setMode,
   getMode: () => mode,
-  setLevel,
   getLevel: () => level,
   setMood,
   setStatusOverride: (t) => { statusOverride = t || null; },

@@ -11,6 +11,7 @@ from unittest import mock
 import ear
 import game
 import main
+import orb
 import overlay
 import query
 
@@ -155,6 +156,13 @@ class HandsOffTest(unittest.TestCase):
         self.assertEqual(got, ["denied"] * 4 + ["system", None])
         order = json.dumps({"v": 1, "ts": ts, "id": "a", "shapes": [{"kind": "box", "b": [0, 0, 10, 10]}]})
         self.assertIsNone(overlay.handle(order, False, quiet, platform="win32", show=lambda *a: self.fail("drawn")))
+
+    def test_the_red_orb_waits_too(self):
+        o = SimpleNamespace(locked=False, screen_on=True, full=True)
+        self.assertTrue(orb.FloatingOrb.unseen(o, "urgent"))
+        game.ON.clear()  # a film, or the game is over: it shows
+        self.assertFalse(orb.FloatingOrb.unseen(o, "urgent"))
+        self.assertTrue(orb.FloatingOrb.unseen(o, "idle"))
 
 
 if __name__ == "__main__":

@@ -45,20 +45,22 @@ class Grammar(unittest.TestCase):
             self.assertNotIn("bạn", orb.label(s, 6.0, orb.PROBLEM["missing"]))  # VEGAS says sếp
 
     def test_what_is_shown(self):
-        def shown(mode, mic):
-            return orb.FloatingOrb.shown(SimpleNamespace(mode=mode, mic_state=mic))
+        def shown(mode, mic, urgent=0.0):
+            return orb.FloatingOrb.shown(SimpleNamespace(mode=mode, mic_state=mic, urgent_until=urgent))
 
         self.assertEqual(shown("idle", None), "off")  # the mic is not open yet
         self.assertEqual(shown("idle", "on"), "idle")
         self.assertEqual(shown("idle", "off"), "muted")
         self.assertEqual(shown("idle", "missing"), "error")
         self.assertEqual(shown("speaking", "off"), "speaking")  # a typed question still gets its answer shown
+        self.assertEqual(shown("idle", "off", 9.0), "urgent")  # an urgent alert, but not over a conversation
+        self.assertEqual(shown("listening", "on", 9.0), "listening")
         o = SimpleNamespace(mode="idle", since=0, active_at=0, wake=lambda: None)
         orb.FloatingOrb.state(o, "follow")
         self.assertEqual(o.mode, "ready")
         orb.FloatingOrb.state(o, "nonsense")
         self.assertEqual(o.mode, "idle")
-        self.assertEqual(set(orb.ACTIVE) | set(orb.PASSIVE), set(orb.LOOKS))
+        self.assertEqual(set(orb.ACTIVE) | set(orb.PASSIVE) | {"urgent"}, set(orb.LOOKS))
 
     def test_listening_comes_in_fast(self):
         self.assertLessEqual(orb.ease("listening")[0], 0.15)

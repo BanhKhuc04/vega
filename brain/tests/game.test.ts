@@ -6,7 +6,7 @@ import { routeLocal } from '../src/local';
 import { fakeOllama } from './fakeollama';
 import { makeAgent } from './harness';
 
-const state = (more: object = {}) => JSON.stringify({ v: 1, online: true, ts: new Date().toISOString(), agent: 'test', contract: 30, host: 'TEST-PC', ...more });
+const state = (more: object = {}) => JSON.stringify({ v: 1, online: true, ts: new Date().toISOString(), agent: 'test', contract: 31, host: 'TEST-PC', ...more });
 const GAME = state({ game: true });
 const OFF = JSON.stringify({ v: 1, online: false });
 const note = (id: string): SceneOut => ({ scene: 'alert', ttl: 60, id, data: { title: id } });
@@ -19,7 +19,7 @@ function home(aiOff = false) {
   return { ...h, assistant, pass: (ms: number) => ((t += ms), assistant.tick()) };
 }
 
-describe('the owner plays a game on the PC (contract v30)', () => {
+describe('the owner plays a game on the PC (contract v31)', () => {
   it('holds what VEGAS says on its own, except what the owner set and alarms; one short line after', async () => {
     const h = home();
     h.store.addReminder(Date.parse('2026-12-25T16:05:00'), 'gọi mẹ', Date.parse('2026-12-25T15:00:00'));
@@ -31,8 +31,9 @@ describe('the owner plays a game on the PC (contract v30)', () => {
     h.assistant.notify(note('disk'), 'disk', 'Ổ C sắp đầy.');
     expect(h.said).toEqual([]);
     h.assistant.notify(note('alarm-smoke_alarm'), 'smoke', 'Có tiếng báo khói.');
+    h.assistant.notify({ ...note('health'), level: 'high' }, 'pi', 'Pi 4 đang quá nóng.');
     await h.pass(5 * 60_000);
-    expect(h.said).toEqual(['Có tiếng báo khói.', 'Nhắc sếp: gọi mẹ']);
+    expect(h.said).toEqual(['Có tiếng báo khói.', 'Pi 4 đang quá nóng.', 'Nhắc sếp: gọi mẹ']);
     h.said.length = 0;
     h.agent.pcStateMsg(state());
     await h.pass(15_000);

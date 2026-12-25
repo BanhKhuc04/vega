@@ -7,16 +7,16 @@ import { gate } from './cloud-gate';
 import { Lessons } from './lessons';
 import type { Command } from './agent';
 import { Anomalies } from './anomaly';
-import { Assistant } from './assistant';
+import { Assistant, L } from './assistant';
 import type { ChatFn } from './agent';
 import { BRAIN_QOS1, BRAIN_SUBSCRIPTIONS, connect, mqttBus } from './bus';
+import type { SceneOut } from './bus';
 import type { Config } from './config';
 import { eventNotice } from './esp';
 import { Ear } from './ear';
 import { CiWatcher, GithubClient, ciEvent, ciScene } from './github';
 import { HealthWatch, diskFreeOf } from './health';
 import { History } from './history';
-import { L } from './assistant';
 import { Visitors } from './visitors';
 import { routeLocal } from './local';
 import { Locator } from './locate';
@@ -107,7 +107,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
           if (change) {
             log(`[ci] builds ${change}: ${state.failing.map((r) => `${r.repo}/${r.workflow}`).join(', ') || 'all green'}`);
             const label = change === 'failed' ? `CI failed: ${state.failing.map((r) => `${r.repo}/${r.workflow}`).join(', ')}` : 'CI green again';
-            assistant!.notify(ciScene(state, change), label.slice(0, 80));
+            assistant!.notify(ciScene(state, change, cfg.lang), label.slice(0, 80));
           }
         },
       })
@@ -189,7 +189,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     now,
   });
   if (scenes.length) log(`[scenes] ${scenes.map((s) => s.name).join(', ')}`);
-  const anomalies = new Anomalies({ notify: (s, label) => assistant!.notify(s, label), log, now });
+  const anomalies = new Anomalies({ lang: cfg.lang, notify: (s, label) => assistant!.notify(s, label), log, now });
   /** A device topic: Zigbee commands go out, states feed the registry, the rules, presence and the anomaly watch. */
   const onDevice = (topic: string, payload: string) => {
     const t = parseDeviceTopic(topic);
@@ -210,8 +210,14 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (m.co2_ppm !== undefined) anomalies.reading(d.key, 'co2', label(d), m.co2_ppm);
     if (m.temp_c !== undefined) anomalies.reading(d.key, 'temp', label(d), m.temp_c);
   };
+  const healthAlert = (s: SceneOut, label: string) => {
+    survive('device events', () => store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null }));
+    // one known for days is a line on the screens (their status line, the app) and a silent message on the phone, no card
+    if (s.level === 'normal') void phone?.push(s, label);
+    else assistant!.notify(s, label, s.level === 'high' ? `${label}. ${L(cfg.lang, 'Việc này khẩn, sếp xem ngay giúp em.', 'This is urgent, please look now.')}` : undefined);
+  };
   const health = cfg.health.on
-    ? new HealthWatch({ backupMaxH: cfg.health.backupMaxH, notify: (s, label) => (survive('device events', () => store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null })), assistant!.notify(s, label)), log, diskFreePct: () => diskFreeOf(dbDir), publish: (p) => bus.health(p), phoneError: () => phone?.error ?? null, dbCorrupt: () => corruptCopies(cfg.dbPath)[0] ?? null, dbDamaged: () => store.damaged, dbUnsaved: () => store.unsaved, ...(opts.now && { now: opts.now }) })
+    ? new HealthWatch({ lang: cfg.lang, backupMaxH: cfg.health.backupMaxH, notify: healthAlert, log, diskFreePct: () => diskFreeOf(dbDir), publish: (p) => bus.health(p), phoneError: () => phone?.error ?? null, dbCorrupt: () => corruptCopies(cfg.dbPath)[0] ?? null, dbDamaged: () => store.damaged, dbUnsaved: () => store.unsaved, ...(opts.now && { now: opts.now }) })
     : null;
   let healthTimer: ReturnType<typeof setInterval> | null = null;
   let autoTimer: ReturnType<typeof setInterval> | null = null;

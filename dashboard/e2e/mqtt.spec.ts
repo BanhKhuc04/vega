@@ -188,6 +188,22 @@ test('wrong scenes are ignored: no crash, no change, a single console warning', 
   await expect.poll(() => mode(page), { timeout: T(1500) }).toBe('success');
 });
 
+test('only an urgent alert reddens the screen; the others are calm cards in their own colour', async ({ browser }) => {
+  await bringUp({ simEvery: 60_000 });
+  const { page } = await openPage(browser);
+  await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
+  const opacity = () => page.locator('.vignette').evaluate((e) => Number(getComputedStyle(e).opacity));
+  for (const [level, word] of [['normal', 'Thông tin'], [undefined, 'Cần chú ý'], ['high', 'Khẩn']]) {
+    spy.publish(UI_SCENE, JSON.stringify({ v: 1, scene: 'alert', ts: new Date().toISOString(), ...(level && { level }), data: { title: 'thử' } }), { retain: true });
+    await expect(page.locator('.alert-card .hd [data-scr]')).toHaveText(`${word} // thử`, { timeout: T(4000) });
+    if (level === 'high') await expect.poll(opacity, { timeout: T(3000) }).toBeGreaterThan(0.4);
+    else {
+      await page.waitForTimeout(800); // longer than its fade
+      expect(await opacity(), word).toBe(0);
+    }
+  }
+});
+
 test('a CI failure event makes the sim raise the alert scene on every tab', async ({ browser }) => {
   await bringUp();
   const a = await openPage(browser);

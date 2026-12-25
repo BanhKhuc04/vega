@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LEVELS } from './scene';
 import { PAYLOAD_VERSION } from './version';
 
 const v = z.literal(PAYLOAD_VERSION);
@@ -64,6 +65,8 @@ const announce = z.object({
   v,
   type: z.literal('announce'),
   text: z.string().min(1).max(300),
+  /** v30: `high` = urgent, as the `alert` scene that comes with it. */
+  level: z.enum(LEVELS).optional(),
   ts,
 });
 
@@ -315,8 +318,8 @@ const resultId = z.string().regex(/^[\w.-]{1,64}$/);
 /**
  * `vega/system/pc_state` (v24, retained, pc-agent's Last Will `{"v":1,"online":false}`): whether pc-agent runs, which version,
  * which contract it speaks and on which host. The brain answers "the PC is off" at once instead of waiting for a reply.
- * `game` (v30): a game runs on it, never which one. `ollamaUpdating` (v30): Ollama's own installer runs. Both only sent as
- * `true`, so a brain older than v30 still reads every other state.
+ * `game` (v31): a game runs on it, never which one. `ollamaUpdating` (v31): Ollama's own installer runs. Both only sent as
+ * `true`, so a brain older than v31 still reads every other state.
  */
 export const pcState = z.union([
   z.object({ v, online: z.literal(true), ts, agent: z.string().min(1).max(20), contract: z.number().int().min(0), host: z.string().min(1).max(40), game: z.literal(true).optional(), ollamaUpdating: z.literal(true).optional() }).strict(),

@@ -317,10 +317,11 @@ export class Assistant {
       {
         scene: 'alert',
         ttl: 600,
-        status: missed ? 'Missed reminder' : 'Reminder',
-        data: { title: missed ? 'missed reminder' : 'reminder', ref: `#${r.id} · ${hhmm(r.at)}`, error: clip(r.text, 300), note: missed ? 'VEGAS was off when this was due.' : 'Snooze for 10 minutes or dismiss.', snooze: true },
+        level: 'normal',
+        status: missed ? L(lang, 'Lời nhắc bị lỡ', 'Missed reminder') : L(lang, 'Lời nhắc', 'Reminder'),
+        data: { title: missed ? L(lang, 'lời nhắc bị lỡ', 'missed reminder') : L(lang, 'nhắc sếp', 'reminder'), ref: `#${r.id} · ${hhmm(r.at)}`, error: clip(r.text, 300), note: missed ? L(lang, 'Lúc tới giờ thì em đang tắt.', 'VEGAS was off when this was due.') : L(lang, 'Bấm để em nhắc lại sau 10 phút, hoặc bỏ qua.', 'Snooze for 10 minutes or dismiss.'), snooze: true },
       },
-      clip(`Reminder: ${r.text}`, 80),
+      clip(`${L(lang, 'Nhắc sếp', 'Reminder')}: ${r.text}`, 80),
       clip(speech, 300),
       r.text,
     );
@@ -328,10 +329,10 @@ export class Assistant {
 
   // --- Focus: what VEGA shows on its own waits until it ends (G8) ---
 
-  /** `asked`: the owner set it (a reminder, a timer), in a few words: it also comes during a game, and is told again after. Not during Focus, as before. */
+  /** `asked`: the owner set it (a reminder, a timer), in a few words: it also comes during a game, and is told again after. Not during Focus, as before. What is urgent waits for neither. */
   notify(scene: SceneOut, label: string, speech?: string, asked?: string): void {
     this.deps.push?.(scene, label);
-    const wait = this.focus?.held ?? (this.deps.gaming?.() && !asked && !/^(?:door-)?alarm-/.test(scene.id ?? '') ? this.game().held : null);
+    const wait = scene.level === 'high' ? null : (this.focus?.held ?? (this.deps.gaming?.() && !asked && !/^(?:door-)?alarm-/.test(scene.id ?? '') ? this.game().held : null));
     if (wait) return void wait.push({ scene, label, ...(speech && { speech }) });
     this.show(scene, speech);
     if (asked) this.toldInGame(asked);
@@ -386,7 +387,7 @@ export class Assistant {
 
   /** Speech first: the dev broker (aedes) drops a retained publish (the scene) followed at once by a plain one. */
   private show(scene: SceneOut, speech?: string): void {
-    if (speech) this.deps.bus.announce(speech);
+    if (speech) this.deps.bus.announce(speech, scene.level === 'high' ? 'high' : undefined);
     this.deps.bus.scene(scene);
   }
 
@@ -538,7 +539,7 @@ export class Assistant {
 
   /** Not held back by Focus, where it would come after the class began: only said then, and the Focus screen stays. */
   private classSoon(text: string): void {
-    const scene: SceneOut = { scene: 'alert', ttl: 600, status: 'Reminder', data: { title: 'class', ref: 'timetable', error: clip(text, 300) } };
+    const scene: SceneOut = { scene: 'alert', ttl: 600, level: 'normal', status: 'Lời nhắc', data: { title: 'sắp tới giờ học', ref: 'thời khoá biểu', error: clip(text, 300) } };
     this.deps.push?.(scene, 'Giờ học');
     if (this.focus) this.deps.bus.announce(text);
     else this.show(scene, text);
@@ -550,7 +551,7 @@ export class Assistant {
     const now = this.now();
     const evening = takeEveningMessage(this.deps.store, this.lastTick, now);
     for (const r of this.deps.store.takeDueReminders(now)) if (!evening?.told.includes(r.id)) this.fire(r);
-    if (evening) this.notify({ scene: 'alert', ttl: 600, status: 'Reminder', data: { title: 'tomorrow', ref: 'timetable', error: evening.text } }, 'Ngày mai', `Nhắc sếp: ${evening.text}`, evening.text); // said like a reminder: pc-agent/remind.py shows those on Windows
+    if (evening) this.notify({ scene: 'alert', ttl: 600, level: 'normal', status: 'Lời nhắc', data: { title: 'ngày mai', ref: 'thời khoá biểu', error: evening.text } }, 'Ngày mai', `Nhắc sếp: ${evening.text}`, evening.text); // said like a reminder: pc-agent/remind.py shows those on Windows
     if (this.focus && now >= this.focus.until) this.endFocus();
     if (this.deps.gaming?.()) this.game();
     else if (this.played) this.endGame();

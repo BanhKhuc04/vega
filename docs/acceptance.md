@@ -327,7 +327,7 @@ giả lập (kết quả ở brief 0048 mục 5).
 | [ ] | "Đã nộp báo cáo lab" | Các buổi còn lại của hạn đó biến mất khỏi danh sách nhắc | 0049 K8 |
 | [ ] | Dùng một tuần | Chủ đồng ý ít nhất một kế hoạch và làm theo ít nhất nửa số buổi (hỏi chủ). Không đạt thì đổi hoặc bỏ, không thêm tính năng lên trên | 0049 |
 
-## 9i. Khi sếp chơi game (contract v30)
+## 9i. Khi sếp chơi game (contract v31)
 
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|

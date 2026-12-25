@@ -141,7 +141,7 @@ describe('device events (brief 0025)', () => {
   it('a finger in a slot VEGAS never enrols (0, >127) opening the door is an alert, urgent while nobody is home', () => {
     for (const finger of [0, 150]) {
       const n = ev({ event: 'unlock', by: 'finger', finger })!;
-      expect(n.scene).toMatchObject({ scene: 'alert', data: { title: 'unknown fingerprint' } });
+      expect(n.scene).toMatchObject({ scene: 'alert', data: { title: 'vân tay lạ' } });
       expect(n.speech).toContain(`vân tay lạ (ô số ${finger}`);
       expect(levelOf(ev({ event: 'unlock', by: 'finger', finger }, true)!.scene)).toBe('urgent');
     }
@@ -158,7 +158,7 @@ describe('device events (brief 0025)', () => {
   });
 
   it('a lockout and an empty tank are alerts', () => {
-    expect(ev({ event: 'lockout', tries: 5 })).toMatchObject({ scene: { scene: 'alert', data: { title: 'fingerprint lockout' } } });
+    expect(ev({ event: 'lockout', tries: 5 })).toMatchObject({ scene: { scene: 'alert', level: 'medium', data: { title: 'quét sai vân tay nhiều lần' } } });
     const u = parseMessage('vega/balcony/plant/event', j({ event: 'tank_empty' }));
     expect(u?.type === 'deviceEvent' && eventNotice(u, reg, {}, 'en')).toMatchObject({ scene: { scene: 'alert' }, speech: 'Balcony Plant: the water tank is empty, please refill it.' });
   });

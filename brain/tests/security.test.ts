@@ -45,7 +45,7 @@ describe('B7 · risk ranking and confirmation', () => {
     expect(out.path).toBe('confirm');
     expect(out.answer).toBe('Xác nhận: tắt Kitchen plug? Trả lời "có" trong 30 giây.');
     expect(t.sets).toEqual([]);
-    expect(t.scenes.at(-1)).toMatchObject({ scene: 'alert', ttl: 30, data: { title: 'confirm action', error: 'Turn off Kitchen plug?', confirm: true } });
+    expect(t.scenes.at(-1)).toMatchObject({ scene: 'alert', ttl: 30, data: { title: 'xác nhận', error: 'Turn off Kitchen plug?', confirm: true } });
     const yes = await t.agent.handle(owner('có'));
     expect(yes).toMatchObject({ path: 'confirmed', answer: 'Kitchen plug off' });
     expect(t.sets).toEqual([{ device: 'kitchen/plug', on: false }]);

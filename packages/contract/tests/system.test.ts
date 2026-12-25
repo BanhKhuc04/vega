@@ -157,8 +157,8 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(pcDraw, { v: 1, ts, shapes: [{ kind: 'box', b: [0, 0, 1, 1] }] })).toBe(false);
   });
 
-  it('v30: pc_state says a game or an Ollama update, only as true; pc_open may answer `updating`', () => {
-    const on = { v: 1, online: true, ts: '2026-12-25T08:00:00.000Z', agent: 'a', contract: 30, host: 'PC' };
+  it('v31: pc_state says a game or an Ollama update, only as true; pc_open may answer `updating`', () => {
+    const on = { v: 1, online: true, ts: '2026-12-25T08:00:00.000Z', agent: 'a', contract: 31, host: 'PC' };
     expect(pcState.safeParse({ ...on, game: true, ollamaUpdating: true }).success).toBe(true);
     for (const bad of [{ ...on, game: false }, { ...on, ollamaUpdating: false }, { ...on, game: 'valorant' }, { v: 1, online: false, game: true }]) expect(pcState.safeParse(bad).success).toBe(false);
     expect(pcOpenResult.safeParse({ v: 1, ts: on.ts, id: 'a', ok: false, error: 'updating' }).success).toBe(true);

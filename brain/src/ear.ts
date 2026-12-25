@@ -90,16 +90,17 @@ export class Ear {
       {
         scene: 'alert',
         ttl: 600,
+        level: URGENT.has(event) ? 'high' : 'medium',
         id: `${URGENT.has(event) ? 'alarm' : 'sound'}-${event}`,
-        status: `Sound · ${event.replace('_', ' ')}`,
+        status: L(this.d.lang, 'Tiếng động trong nhà', `Sound · ${event.replace('_', ' ')}`),
         data: {
-          title: 'sound event',
-          ref: `${event} · ${Math.round(score * 100)}%`,
+          title: L(this.d.lang, 'tiếng động', 'sound event'),
+          ref: `${L(this.d.lang, 'độ chắc', event)} ${Math.round(score * 100)}%`,
           error: text,
-          note: L(this.d.lang, 'Mic ở bàn nghe thấy. Không có âm thanh nào được lưu hay gửi đi.', 'Heard by the desk microphone. No audio is stored or sent.'),
+          note: (URGENT.has(event) ? L(this.d.lang, 'Kiểm tra ngay. ', 'Check it now. ') : '') + L(this.d.lang, 'Mic ở bàn nghe thấy. Không có âm thanh nào được lưu hay gửi đi.', 'Heard by the desk microphone. No audio is stored or sent.'),
         },
       },
-      en,
+      text,
       `${text}.`,
     );
   }

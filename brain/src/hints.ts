@@ -126,11 +126,11 @@ export class Hints {
         scene: 'alert',
         ttl,
         level: 'normal',
-        status: 'Hint',
+        status: L(lang, 'Gợi ý', 'Hint'),
         id: `hint-${h.kind}-${now}`,
-        data: { title: h.title, ref: L(lang, 'gợi ý', 'hint'), error: h.text.slice(0, 300), note: (h.calls ? L(lang, `Confirm = làm · Cancel = thôi · ${never}`, `Confirm = do it · Cancel = no · ${never}`) : never).slice(0, 160), ...(h.calls && { confirm: true }) },
+        data: { title: h.title, ref: L(lang, 'gợi ý', 'hint'), error: h.text.slice(0, 300), note: (h.calls ? L(lang, `Xác nhận = làm · Huỷ = thôi · ${never}`, `Confirm = do it · Cancel = no · ${never}`) : never).slice(0, 160), ...(h.calls && { confirm: true }) },
       },
-      'Hint',
+      L(lang, 'Gợi ý', 'Hint'),
       h.text,
     );
   }

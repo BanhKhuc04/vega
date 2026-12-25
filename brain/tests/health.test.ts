@@ -371,3 +371,71 @@ describe('HealthWatch: an open problem rings again every day at 09:00 (stability
     expect(lists).toEqual([[], []]);
   });
 });
+
+describe('HealthWatch: three levels (contract v30)', () => {
+  const HOUR = 60 * MIN;
+  const rig = (over: Partial<HealthDeps> = {}) => {
+    let now = new Date(2026, 11, 14, 12).getTime();
+    const sent: { level?: string; text: string }[] = [];
+    const w = new HealthWatch({
+      backupMaxH: 36, lang: 'vi', log: () => {}, diskFreePct: () => 50, now: () => now, ...over,
+      notify: (s) => sent.push({ level: s.level, text: `${(s.data as { title: string }).title}: ${(s.data as { error: string }).error}` }),
+    });
+    const fine = () => {
+      w.onHealth(JSON.stringify({ v: 1, ts: new Date(now).toISOString(), services: [{ name: 'vega-brain', state: 'running', health: 'healthy', restarts: 0 }] }));
+      w.onBackup(JSON.stringify({ v: 1, ts: new Date(now).toISOString(), ok: true, offsite: true, bytes: 1 }));
+    };
+    fine();
+    return { w, sent, fine, tick: (ms: number) => void (now += ms), at: () => now };
+  };
+
+  it('"Pi 3 im lặng": needs a look when it is new, known after a day, never urgent; it goes by the last heartbeat, not by the restart of the brain', () => {
+    const r = rig();
+    r.w.onWatch(JSON.stringify({ v: 1, ts: new Date(r.at() - 10 * MIN).toISOString() }));
+    r.w.check();
+    expect(r.w.problems()).toMatchObject([{ key: 'watch', title: 'Pi 3 im lặng', level: 'medium' }]);
+    r.tick(21 * HOUR); // 09:00 the next day
+    r.fine();
+    r.w.check();
+    r.tick(24 * HOUR);
+    r.fine();
+    r.w.check();
+    expect(r.sent.map((s) => s.level)).toEqual(['medium', 'medium', 'normal']);
+    expect(r.sent[2]!.text).toMatch(/^Pi 3 im lặng: Đã 45 giờ chưa xử lý\. .*Kiểm tra nguồn và Wi-Fi của Pi 3\.$/);
+    const again = rig();
+    again.w.onWatch(JSON.stringify({ v: 1, ts: new Date(again.at() - 11 * 24 * HOUR).toISOString() }));
+    again.w.check();
+    expect(again.sent).toMatchObject([{ level: 'normal', text: expect.stringContaining('11 ngày') }]);
+  });
+
+  it('data being lost is urgent and comes first; a day later it needs a look, like something new', () => {
+    const r = rig({ diskFreePct: () => 5, dbDamaged: () => 'malformed' });
+    r.w.check();
+    expect(r.w.problems().map((p) => [p.key, p.level])).toEqual([['db-damaged', 'high'], ['disk', 'medium']]);
+    r.tick(25 * HOUR);
+    r.fine();
+    expect(r.w.problems().map((p) => [p.key, p.level])).toEqual([['db-damaged', 'medium'], ['disk', 'normal']]);
+  });
+
+  it('every problem is said in Vietnamese', () => {
+    let clock = 0;
+    const all: string[] = [];
+    const collect = (over: Partial<HealthDeps>, act: (r: ReturnType<typeof rig>) => void = () => {}) => {
+      const r = rig(over);
+      act(r);
+      for (const p of r.w.problems()) all.push(p.key, `${p.title} ${p.detail}`);
+      clock++;
+    };
+    const msg = (o: object) => JSON.stringify({ v: 1, ts: '2026-12-14T05:00:00Z', ...o });
+    collect({ diskFreePct: () => 5, phoneError: () => 'HTTP 401', dbCorrupt: () => '/data/x', dbDamaged: () => 'malformed', dbUnsaved: () => ({ ms: 7 * MIN, writes: 2, error: null }) });
+    collect({}, (r) => r.tick(10 * MIN));
+    collect({}, (r) => (r.w.onHealth(msg({ services: [{ name: 'vega-ui', state: 'exited', health: 'none', restarts: 0 }] })), r.w.onHealth(msg({ services: [{ name: 'vega-ui', state: 'exited', health: 'none', restarts: 4 }] })), r.w.onTemp(85), r.tick(3 * MIN)));
+    collect({}, (r) => r.w.onWatch(JSON.stringify({ v: 1, ts: new Date(r.at()).toISOString(), throttled: 1 })));
+    collect({}, (r) => r.w.onWatch(msg({ ts: '2026-12-01T05:00:00Z' })));
+    for (const b of [{ ok: false, offsite: false }, { ok: true, offsite: false, error: 'đầy' }]) collect({}, (r) => r.w.onBackup(JSON.stringify({ v: 1, ts: new Date(r.at()).toISOString(), ...b })));
+    collect({}, (r) => (r.tick(40 * HOUR), r.w.onHealth(msg({ services: [] }))));
+    expect(clock).toBe(8);
+    expect(new Set(all.filter((_, i) => i % 2 === 0))).toEqual(new Set(['db-corrupt', 'db-damaged', 'db-unsaved', 'disk', 'phone', 'health-stale', 'svc-vega-ui', 'restart-vega-ui', 'hot', 'watch-power', 'watch', 'backup', 'backup-offsite']));
+    for (const text of all.filter((_, i) => i % 2)) expect(text).not.toMatch(/\b(the|is|was|for|last|no|silent|failed|days?|min)\b/i);
+  });
+});

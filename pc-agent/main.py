@@ -90,7 +90,7 @@ def wake_model(name):
 class Bus:
     """MQTT: publish commands (via voice) and the mic state, wait for command_result of our own ids, obey power orders (M14), open apps and pages (brief 0031), answer questions about the PC (v23)."""
 
-    flags = frozenset()  # of pc_state (v30), only ever sent as true: "game", "ollamaUpdating"
+    flags = frozenset()  # of pc_state (v31), only ever sent as true: "game", "ollamaUpdating"
 
     def __init__(self, cfg):
         import paho.mqtt.client as mqtt
@@ -150,8 +150,8 @@ class Bus:
         log(f"[agent] connected to {self.url}")
 
     def pc_state(self):
-        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 30, "host": query.clean(socket.gethostname(), 40) or "PC",
-                **dict.fromkeys(self.flags, True)}  # only when true: a brain older than v30 drops a message with a field it does not know
+        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 31, "host": query.clean(socket.gethostname(), 40) or "PC",
+                **dict.fromkeys(self.flags, True)}  # only when true: a brain older than v31 drops a message with a field it does not know
 
     def tell(self, **now):
         """Tells the brain when a game starts or ends, or Ollama's own update does."""

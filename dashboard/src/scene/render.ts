@@ -1,5 +1,6 @@
 import { SCENES } from '@vega/contract';
-import type { SceneMessage, SceneName } from '@vega/contract';
+import type { Level, SceneMessage, SceneName } from '@vega/contract';
+import { URGENCY } from '../desk/text';
 import { showOsm } from '../ui/osm';
 import { setMedia } from '../ui/player';
 
@@ -82,7 +83,7 @@ function setTail(el: Element | null, v: string | undefined): void {
 
 type Data = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- per-scene shape is validated by @vega/contract
 
-const R: Record<SceneName, (d: Data, q: Q, h: Hooks) => void> = {
+const R: Record<SceneName, (d: Data, q: Q, h: Hooks, level?: Level) => void> = {
   idle(d, q) {
     const cap = q('#caption');
     dataAttr(cap, 'text', d.caption);
@@ -281,8 +282,8 @@ const R: Record<SceneName, (d: Data, q: Q, h: Hooks) => void> = {
     if (timer) timer.textContent = d.minutes === undefined ? pr(timer).text : `${n2(d.minutes)}:00`;
     text(q('[data-tpl=focus] .hint'), d.hint);
   },
-  alert(d, q) {
-    heading(q('.alert-card .hd [data-scr]'), 'critical', d.title);
+  alert(d, q, _h, level = 'medium') {
+    heading(q('.alert-card .hd [data-scr]'), URGENCY[level], d.title);
     text(q('.alert-card .hd .id'), d.ref);
     text(q('.alert-card .err'), d.error);
     text(q('.alert-card > .t'), d.note);
@@ -332,7 +333,7 @@ export function renderScene(scene: SceneMessage, root: ParentNode, hooks: Hooks)
     if (el) pr(el);
     return el;
   };
-  R[scene.scene]((scene.data ?? {}) as Data, q, hooks);
+  R[scene.scene]((scene.data ?? {}) as Data, q, hooks, scene.level);
 }
 
 /** Remembers the template's own text everywhere a scene can write. Call once, before any animation runs. */

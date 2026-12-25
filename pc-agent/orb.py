@@ -43,12 +43,14 @@ HOP = 0.02  # the voice's loudness, every 20 ms
 
 # Each state's shape, motion, waves, colour and caption come from the design tokens (tokens.py), shared with the PC app.
 # Here is only how long its loop is: (seconds, frames a second).
-LOOPS = {"idle": (6.0, 12), "ready": (2.5, 32), "listening": (2.5, 32), "thinking": (2.5, 32), "speaking": (2.5, 32)}
+LOOPS = {"idle": (6.0, 12), "ready": (2.5, 32), "listening": (2.5, 32), "thinking": (2.5, 32), "speaking": (2.5, 32), "urgent": (1.0, 1)}  # urgent: one still picture
 LOOKS = {s: dict(v) for s, v in VOICE.items()}
 LOOKS["speaking"]["caption"] += "\nchạm để dừng"  # a tap on the orb; the app has a button for it
+LOOKS["urgent"]["caption"] += "\nchạm để xem"
+URGENT_S = 600.0  # an urgent alert stays on the orb this long, or until a tap
 AGENT = {"follow": "ready"}  # the agent's names for the orb's states
 ACTIVE = ("ready", "listening", "thinking", "speaking")  # a tap stops these
-PASSIVE = ("off", "muted", "idle", "error")  # hidden behind a full-screen app
+PASSIVE = ("off", "muted", "idle", "error")  # hidden behind a full-screen app; what is urgent is not
 MIC = {None: "off", "off": "muted", "missing": "error"}  # the mic's state shown while VEGAS is not talking
 PROBLEM = {"missing": "Không thấy micro\nsếp cắm lại giúp em"}
 DIM_AFTER, DIM = 120.0, 0.8  # idle this long: fades to 80 %; at the review's 45 % x 40 % the owner saw a dead grey ring
@@ -198,6 +200,8 @@ def draw(state, phase, size, light=False):
         over(ink[L["color"]], ring)
         if L["shape"] == "notched":
             over(ink["bad"], line(np.abs(r - R), S * 0.022) * np.clip((0.42 - top) * R + 1, 0, 1))
+    if L["shape"] == "ringed":  # a thick ring round the waves
+        over(ink["bad"], line(np.abs(r - R * 1.3), S * 0.024))
     if L["shape"] == "struck":  # from top right to bottom left, across the ring
         over(ink["bad"], line(np.abs(dx + dy) / np.sqrt(2), S * 0.014) * np.clip(R * 1.13 - np.abs(dx - dy) / np.sqrt(2), 0, 1))
     over(ink["ink"], word(S) * (0.5 if state in ("off", "muted") else 0.9))
@@ -421,6 +425,7 @@ class FloatingOrb:
         self.active_at = self.since  # the last state change or hover: idle dims a while after it
         self.box = ask.AskBox(on_ask, log)
         self.mode, self.mic_state, self.problem = "idle", None, ""
+        self.urgent_until, self.on_urgent = 0.0, None  # on_urgent: a tap on an urgent orb (the agent opens the app)
         self.mic_level, self.mic_t = 0.0, 0.0
         self.voice = (0.0, np.zeros(0, np.float32))  # the voice being played: (start, loudness every HOP)
         self.loops, self.rect, self.hwnd = {}, None, None  # rect: (left, top, side) in pixels, once the window exists
@@ -445,6 +450,12 @@ class FloatingOrb:
         self.active_at = time.monotonic()
         self.wake()
 
+    def urgent(self):
+        """Any thread: an urgent alert (contract v30) has just been announced."""
+        self.active_at = time.monotonic()
+        self.urgent_until = self.active_at + URGENT_S
+        self.wake()
+
     def hear(self, frame):
         """One int16 mic frame: its loudness drives the listening ripples."""
         if self.mode == "listening":
@@ -461,6 +472,15 @@ class FloatingOrb:
         else:
             drop = max(0, int((now - 1 - start) / HOP))  # the past, but for a second
             self.voice = (start + drop * HOP, np.concatenate([values[drop:], lv]))
+
+    def unseen(self, cur):
+        """Nobody sees the orb now. Over a game it never comes, urgent or not: what is urgent is said, and rings the phone."""
+        return self.locked or not self.screen_on or (self.full and cur in PASSIVE) or game.ON.is_set()
+
+    def calm(self):
+        """The urgent alert is seen, or old."""
+        self.urgent_until = 0.0
+        self.wake()
 
     def answer(self, text):
         """Any thread: shows the answer beside the orb for a few seconds."""
@@ -479,9 +499,11 @@ class FloatingOrb:
         return self.mic_level if state == "listening" and now - self.mic_t < 0.3 else at(self.voice, now) if state == "speaking" else 0.0
 
     def shown(self):
-        """The state to show: VEGAS's own while it talks, else what the mic says."""
+        """The state to show: VEGAS's own while it talks, else an urgent alert, else what the mic says."""
         if self.mode != "idle":
             return self.mode
+        if self.urgent_until:
+            return "urgent"
         return MIC.get(self.mic_state, "idle")
 
     # --- the orb's thread ----------------------------------------------------------------------------------------------
@@ -536,7 +558,7 @@ class FloatingOrb:
             if want != cur:
                 prev, cur, changed = cur, want, now
                 dur, curve = (0.0, None) if self.still else ease(cur)
-            if self.locked or not self.screen_on or (self.full and cur in PASSIVE) or away:  # nobody sees it: nothing drawn
+            if self.unseen(cur):  # nothing drawn
                 if visible:
                     self.pane.push(0)
                     visible, drawn = False, None
@@ -590,6 +612,8 @@ class FloatingOrb:
         self.still = not on.value
         busy = ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(quns)) == 0
         self.full = game.ON.is_set() or busy and quns.value in (2, 3, 4)  # QUNS_BUSY (full screen), RUNNING_D3D_FULL_SCREEN, PRESENTATION_MODE
+        if self.urgent_until and time.monotonic() > self.urgent_until:
+            self.calm()
         light = light_theme("AppsUseLightTheme")
         if light != self.light:  # the owner changed Windows' theme
             side = self.rect[2]
@@ -682,6 +706,9 @@ class FloatingOrb:
                 save_pos(x, y)
             elif self.mode in ACTIVE and self.on_stop:
                 self.safe(self.on_stop)  # a conversation going on: the tap ends it
+            elif self.urgent_until:
+                self.calm()
+                self.on_urgent and self.safe(self.on_urgent)
             else:
                 self.safe(lambda: self.box.toggle(self.rect, self.work()))
             return 0

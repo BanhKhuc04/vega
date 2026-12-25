@@ -44,6 +44,19 @@ class WhichTest(unittest.TestCase):
         for bad in (b"{", b"[1]", b"{}", said("Nhắc sếp: x", type="mood"), said(5), json.dumps({"v": 1, "type": "announce", "text": "Nhắc sếp: x"})):
             self.assertIsNone(remind.reminder_of(bad, False, NOW), bad)
 
+    def test_what_is_urgent_goes_to_the_orb_only(self):
+        """`level` high (contract v30), said just now: no other announcement turns the orb red."""
+        red, shown = [], []
+        r = remind.Reminders(lambda *a: shown.append(a), lambda: False, lambda _m: None, urgent=lambda: red.append(1))
+        now = datetime.now(timezone.utc)
+        r.handle(said("Có tiếng kính vỡ.", now), False)
+        r.handle(said("Có tiếng kính vỡ.", now, level="medium"), False)
+        r.handle(said("Có tiếng kính vỡ.", now, level="high"), True)
+        r.handle(said("Có tiếng kính vỡ.", now - timedelta(minutes=5), level="high"), False)
+        self.assertEqual(red, [])
+        r.handle(said("Có tiếng kính vỡ.", now, level="high"), False)
+        self.assertEqual((red, shown), ([1], []))
+
     def test_it_fits_what_windows_takes(self):
         title, text = remind.reminder_of(said("Nhắc sếp: " + "🎓a\n" * 200), False, NOW)
         self.assertLess(len(text.encode("utf-16-le")) // 2, 256)

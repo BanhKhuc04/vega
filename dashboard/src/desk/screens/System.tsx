@@ -1,11 +1,13 @@
 /** Hệ thống (docs/design.md): one sentence for the whole, then every part of VEGAS by what it does. What is not known says so and why, never "ổn"; what the brain said too long ago is not shown. */
 import { useEffect, useState } from 'react';
-import { CircleCheck, CircleHelp, CircleMinus, CircleX, TriangleAlert } from 'lucide-react';
+import { CircleCheck, CircleHelp, CircleMinus, CircleX, Info, OctagonAlert, TriangleAlert } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { ago, api, problemText, useLoad } from '../../api';
+import { LEVELS } from '@vega/contract';
+import type { Level as Urgency } from '@vega/contract';
+import { ago, api, useLoad } from '../../api';
 import type { Part, SystemInfo } from '../../api';
 import type { Snapshot } from '../../data/types';
-import { capital, decimal } from '../text';
+import { URGENCY, capital, decimal, known } from '../text';
 
 type Send = (text: string) => boolean;
 const EVERY = 30_000;
@@ -51,20 +53,28 @@ export function level(p: Part, mic: Snapshot['mic']): Level {
   return p.id === 'mic' && mic === 'off' ? 'off' : p.id === 'same-version' ? 'look' : 'bad';
 }
 
-/** What else is wrong: the Pi's health and the PC's disk, but not what a part of these levels says already. As [title, what to do]. */
-function others(s: SystemInfo, snap: Snapshot, told: Level[]): string[][] {
+export interface Warning { title: string; urgency: Urgency; how?: string }
+/** How each urgency looks (contract v30): its own shape, not only its colour. */
+export const ALARM: Record<Urgency, [look: string, icon: LucideIcon]> = { high: ['l-bad', OctagonAlert], medium: ['l-look', TriangleAlert], normal: ['l-off', Info] };
+
+/** What else is wrong: the Pi's health and the PC's disk, but not what a part of these levels says already. */
+function others(s: SystemInfo, snap: Snapshot, told: Level[]): Warning[] {
   const said = (key = '') => s.parts?.some((p) => p.id === TOLD[key] && told.includes(level(p, snap.mic)));
   const disk = snap.pc?.online ? snap.pc.disk : null;
   return [
-    ...(s.health?.problems.filter((p) => !said(p.key)).map((p) => problemText(p, s.health!)) ?? []),
-    ...(disk && disk.usedPct >= 90 ? [`Ổ ${disk.drive.replace(/:$/, '')} của máy tính sắp đầy · Còn ${decimal(disk.freeGb)} GB, đầy ${Math.round(disk.usedPct)}%. Sếp xoá bớt hoặc chuyển sang ổ khác.`] : []),
-  ].map((t) => t.split(' · '));
+    ...(s.health?.problems.filter((p) => !said(p.key)).map((p) => ({ title: known(p, s.now), urgency: p.level ?? 'medium', how: p.detail })) ?? []),
+    ...(disk && disk.usedPct >= 90
+      ? // the brain said it when it began (its PC disk card): from then on it is only known
+        [{ title: `Ổ ${disk.drive.replace(/:$/, '')} của máy tính sắp đầy`, urgency: 'normal' as const, how: `Còn ${decimal(disk.freeGb)} GB, đầy ${Math.round(disk.usedPct)}%. Sếp xoá bớt hoặc chuyển sang ổ khác.` }]
+      : []),
+  ];
 }
 
-/** What the warning line on every screen says: what is broken, and the health problems. What is only worth a look stays on the screen. */
-export function warnings(s: SystemInfo, snap: Snapshot): string[] {
+/** What the warning line on every screen says: what is broken, and the health problems, the most urgent first. What is only worth a look stays on the screen. */
+export function warnings(s: SystemInfo, snap: Snapshot): Warning[] {
   const broken = (s.parts ?? []).filter((p) => level(p, snap.mic) === 'bad' && !(p.id === 'pc-agent' && !snap.pc?.online)); // the PC being away has its own line
-  return [...broken.map((p) => p.problem ?? `${capital(does(p))}: hỏng hoặc tắt`), ...others(s, snap, ['bad']).map(([title]) => title!)].map((t) => t.replace(/\.$/, ''));
+  const all = [...broken.map((p): Warning => ({ title: (p.problem ?? `${capital(does(p))}: hỏng hoặc tắt`).replace(/\.$/, ''), urgency: 'medium' })), ...others(s, snap, ['bad'])];
+  return all.sort((a, b) => LEVELS.indexOf(b.urgency) - LEVELS.indexOf(a.urgency));
 }
 
 const does = (p: Part) => PARTS[p.id]?.[0] ?? p.id;
@@ -134,27 +144,32 @@ export function System({ sys, snap, now, send }: { sys: Sys; snap: Snapshot; now
   const s = !error && data && now - data.at < EVERY + TIMEOUT + 5000 ? data.s : null;
   const parts = s?.parts ?? [];
   const more = s ? others(s, snap, ['bad', 'look']) : [];
-  const known = new Set(GROUPS.flatMap(([, ids]) => ids));
-  const groups: [string, Part[]][] = [...GROUPS.map(([title, ids]): [string, Part[]] => [title, ids.flatMap((id) => parts.find((p) => p.id === id) ?? [])]), ['Phần khác', parts.filter((p) => !known.has(p.id))]];
+  const urgent = more.find((w) => w.urgency === 'high');
+  const grouped = new Set(GROUPS.flatMap(([, ids]) => ids));
+  const groups: [string, Part[]][] = [...GROUPS.map(([title, ids]): [string, Part[]] => [title, ids.flatMap((id) => parts.find((p) => p.id === id) ?? [])]), ['Phần khác', parts.filter((p) => !grouped.has(p.id))]];
   return (
     <>
       <header className="whole">
-        <h1>{s ? summary(parts, snap.mic, more.length) : error ? 'Em chưa hỏi được bộ não trên Pi 4, nên chưa rõ phần nào đang chạy.' : 'Em đang kiểm tra từng phần.'}</h1>
+        <h1>{urgent ? `Có việc khẩn: ${urgent.title}.` : s ? summary(parts, snap.mic, more.length) : error ? 'Em chưa hỏi được bộ não trên Pi 4, nên chưa rõ phần nào đang chạy.' : 'Em đang kiểm tra từng phần.'}</h1>
         {error && <p className="dim">{error}</p>}
       </header>
       {more.length > 0 && (
-        <section className="parts" aria-label="Nên xem">
-          <h2>Nên xem</h2>
+        <section className="parts" aria-label="Cảnh báo">
+          <h2>Cảnh báo</h2>
           <ul>
-            {more.map(([title, ...how]) => (
-              <li key={title} className="l-look">
-                <TriangleAlert size={18} aria-hidden="true" />
-                <div>
-                  <b>{title}</b>
-                  <p>{how.join(' · ')}</p>
-                </div>
-              </li>
-            ))}
+            {more.map((w) => {
+              const [look, Icon] = ALARM[w.urgency];
+              return (
+                <li key={w.title} className={look}>
+                  <Icon size={18} aria-hidden="true" />
+                  <div>
+                    <b>{w.title}</b>
+                    <p>{w.how}</p>
+                  </div>
+                  <span className="level">{URGENCY[w.urgency]}</span>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
