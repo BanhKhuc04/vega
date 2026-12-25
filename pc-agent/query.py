@@ -19,7 +19,7 @@ import time
 import unicodedata
 from datetime import datetime, timezone
 
-from opener import MAX_AGE_S, POWERSHELL, order_id, windir
+from opener import LINKS, MAX_AGE_S, POWERSHELL, order_id, windir
 
 TOPIC = "vega/system/pc_query"
 RESULT_TOPIC = "vega/system/pc_query/result"
@@ -677,7 +677,6 @@ SPACE_KEEP_S = 300  # a finished walk is reused this long
 SPACE_FILE_MIN = 2**30 // 10  # files at the drive's root shown from 0.1 GB (pagefile.sys, hiberfil.sys)
 SPACE = {"walk": None}
 SPACE_LOCK = threading.Lock()
-LINKS = (0xA0000003, 0xA000000C)  # IO_REPARSE_TAG_MOUNT_POINT (a junction), IO_REPARSE_TAG_SYMLINK
 NOT_HERE = 0x1000 | 0x40000 | 0x400000  # FILE_ATTRIBUTE_OFFLINE, RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS: a OneDrive file in the cloud
 
 

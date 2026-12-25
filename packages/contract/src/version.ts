@@ -22,8 +22,9 @@
  * `system/pc_volume` with their `/result` topics (brief 0041); v25 = `system/pc_summary` (retained, the brain's short word on
  * the PC for the screens, brief 0043); v26 = `pc_query` `look` (the window in front: OCR lines with their boxes, the mouse, a
  * picture for the PC's own model) and `system/pc_draw` (shapes drawn over that window), brief 0046; v27 = the `health` event (retained): the Pi's open health problems, for the
- * mini screen's red chip (stability review P0 #3).
+ * mini screen's red chip (stability review P0 #3); v28 = `pc_open` `file` (a document of the owner's folders on the PC, by its
+ * name) and its error `not_found`.
  */
-export const CONTRACT_VERSION = 27;
+export const CONTRACT_VERSION = 28;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

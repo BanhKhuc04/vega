@@ -212,13 +212,16 @@ export const pcOpen = z.union([
   z.object({ v, ts, id: orderId, url: httpsUrl }).strict(),
   z.object({ v, ts, id: orderId, key: z.enum(MEDIA_KEYS) }).strict(),
   z.object({ v, ts, id: orderId, start: z.string().regex(START_NAME) }).strict(),
+  // v28: words of a document's name, as the owner said them; pc-agent only compares them with the names in a few folders
+  z.object({ v, ts, id: orderId, file: z.string().regex(START_NAME) }).strict(),
 ]);
 export type PcOpen = z.infer<typeof pcOpen>;
 /**
  * `vega/system/pc_open/result` (v17, not retained): pc-agent on Windows answers an order that carried an `id`. `error` is a
- * fixed word, never text from the PC, so nothing the PC says reaches the owner or a model as is.
+ * fixed word, never text from the PC, so nothing the PC says reaches the owner or a model as is. `not_found` (v28): no
+ * document of that name, or none pc-agent may open.
  */
-export const PC_OPEN_ERRORS = ['not_installed', 'failed', 'stale', 'invalid'] as const;
+export const PC_OPEN_ERRORS = ['not_installed', 'not_found', 'failed', 'stale', 'invalid'] as const;
 export type PcOpenError = (typeof PC_OPEN_ERRORS)[number];
 export const pcOpenResult = z.object({ v, ts, id: z.string().regex(/^[\w.-]{1,64}$/), ok: z.boolean(), error: z.enum(PC_OPEN_ERRORS).optional() }).strict();
 export type PcOpenResult = z.infer<typeof pcOpenResult>;

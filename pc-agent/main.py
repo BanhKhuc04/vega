@@ -135,7 +135,7 @@ class Bus:
         log(f"[agent] connected to {self.url}")
 
     def pc_state(self):
-        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 26, "host": query.clean(socket.gethostname(), 40) or "PC"}
+        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 28, "host": query.clean(socket.gethostname(), 40) or "PC"}
 
     def close(self):
         """A clean stop says offline itself (a killed agent leaves it to the Last Will), then leaves MQTT. If the broker did
