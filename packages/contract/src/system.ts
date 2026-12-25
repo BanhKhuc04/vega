@@ -33,8 +33,14 @@ export const sourceRef = z.object({
   n: z.number().int().min(1).max(99),
   title: z.string().min(1).max(120),
   url: z.string().max(500).regex(/^https:\/\/\S+$/),
+  /** v33: the page's picture, fetched and checked by the brain and served by the Pi. Never an address outside. */
+  image: z.string().regex(/^\/show\/[\w-]{8,64}$/).optional(),
 });
 export type SourceRef = z.infer<typeof sourceRef>;
+
+/** One part of an answer that is shown while it is read (v33, brief 0050): `say` is read while the card of source `n` stands large. */
+export const showPart = z.object({ n: z.number().int().min(1).max(99), say: z.string().regex(/^\S(?:.*\S)?$/).max(300) });
+export type ShowPart = z.infer<typeof showPart>;
 
 const commandResult = z.object({
   v,
@@ -46,7 +52,11 @@ const commandResult = z.object({
   sources: z.array(sourceRef).min(1).max(8).optional(),
   /** The answer was written by the AI on the owner's PC (v10, M15): the header shows LOCAL AI. */
   local_ai: z.literal(true).optional(),
-});
+  /** v33: the answer in parts, each with the source it speaks of (its card), for the PC to show while it reads. Only for a
+   * public question. `speak` is the parts joined with a space, so a PC that does not know `show` reads the same words. */
+  show: z.array(showPart).min(1).max(4).optional(),
+}).refine((r) => !r.show || r.speak === r.show.map((p) => p.say).join(' '), { path: ['show'], message: 'speak is not the parts joined with a space' })
+  .refine((r) => !r.show || new Set(r.show.map((p) => p.n)).size === r.show.length && r.show.every((p) => r.sources?.some((s) => s.n === p.n)), { path: ['show'], message: 'each part needs a source of its own' });
 
 /** AI spending of the brain on one local day, from its cost ledger (published after every LLM call). */
 const llmUsage = z.object({
@@ -193,7 +203,8 @@ export type PcPower = z.infer<typeof pcPower>;
 /**
  * `vega/system/pc_open` (v16, not retained, brief 0031): the brain asks pc-agent to open an app of a fixed list (a name,
  * never a path), an https page in the default browser, or press a media key. Exactly one of the three. v17: an optional
- * `id` the answer on `vega/system/pc_open/result` carries back.
+ * `id` the answer on `vega/system/pc_open/result` carries back. v33: a page may wait for VEGAS to finish reading the answer
+ * to the command `after` (at most 15 s); a PC that is not answering that command opens it at once.
  */
 export const PC_APPS = ['chrome', 'edge', 'firefox', 'spotify', 'vscode', 'notepad', 'calculator', 'explorer', 'settings', 'terminal', 'word', 'excel', 'zalo', 'discord', 'steam'] as const;
 export type PcApp = (typeof PC_APPS)[number];
@@ -217,7 +228,7 @@ const orderId = z.string().regex(/^[\w.-]{1,64}$/).optional();
 export const START_NAME = /^[\p{L}\p{N} ._+&'-]{2,60}$/u;
 export const pcOpen = z.union([
   z.object({ v, ts, id: orderId, app: z.enum(PC_APPS) }).strict(),
-  z.object({ v, ts, id: orderId, url: httpsUrl }).strict(),
+  z.object({ v, ts, id: orderId, url: httpsUrl, after: orderId }).strict(),
   z.object({ v, ts, id: orderId, key: z.enum(MEDIA_KEYS) }).strict(),
   z.object({ v, ts, id: orderId, start: z.string().regex(START_NAME) }).strict(),
   // v28: words of a document's name, as the owner said them; pc-agent only compares them with the names in a few folders
@@ -227,9 +238,10 @@ export type PcOpen = z.infer<typeof pcOpen>;
 /**
  * `vega/system/pc_open/result` (v17, not retained): pc-agent on Windows answers an order that carried an `id`. `error` is a
  * fixed word, never text from the PC, so nothing the PC says reaches the owner or a model as is. `not_found` (v28): no
- * document of that name, or none pc-agent may open.
+ * document of that name, or none pc-agent may open. `stopped` (v33): the owner stopped VEGAS before an order with `after` was
+ * opened; nothing more is said about it.
  */
-export const PC_OPEN_ERRORS = ['not_installed', 'not_found', 'updating', 'failed', 'stale', 'invalid'] as const;
+export const PC_OPEN_ERRORS = ['not_installed', 'not_found', 'updating', 'stopped', 'failed', 'stale', 'invalid'] as const;
 export type PcOpenError = (typeof PC_OPEN_ERRORS)[number];
 export const pcOpenResult = z.object({ v, ts, id: z.string().regex(/^[\w.-]{1,64}$/), ok: z.boolean(), error: z.enum(PC_OPEN_ERRORS).optional() }).strict();
 export type PcOpenResult = z.infer<typeof pcOpenResult>;
