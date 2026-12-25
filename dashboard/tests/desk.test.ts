@@ -7,6 +7,7 @@ import type { CommandRow, StudyData } from '../src/api';
 import { MqttSource } from '../src/data/mqtt-source';
 import type { MqttLikeClient } from '../src/data/mqtt-source';
 import type { Snapshot } from '../src/data/types';
+import { sentence } from '../src/desk/done';
 import { agenda, headline } from '../src/desk/screens/Today';
 import { dayText, fold, inText, lunar } from '../src/desk/text';
 import { HIDDEN, asked, turns, where } from '../src/desk/turns';
@@ -107,6 +108,20 @@ describe('Hôm nay', () => {
     expect(agenda(none, span as never, NOW).map((i) => [i.title, !!i.off])).toEqual([['Giải tích', false], ['Mạng', true]]); // a day off, but for one class
     expect(agenda(none, span as never, at(25, 6)).map((i) => !!i.off)).toEqual([false]); // over
     expect(say(day(change(1, '2026-12-31', { off: true })), at(24, 17, 50))).toBe('10 phút nữa sếp học Mạng, phòng B2.'); // next week's change
+  });
+  it('a reminder or a deadline just taken off is not what is next, and one that is sent is gone', () => {
+    const day = (mark: string) => ({ study: { data: { ...study, classes: [], deadlines: [{ ...study.deadlines[0]!, mark }] } }, reminders: { data: [{ id: 1, text: 'gọi về nhà', at: at(24, 20), mark }] } });
+    expect(say(day('wait'), NOW)).toBe('Hôm nay sếp không còn việc nào em biết.');
+    expect(agenda(none, day('wait') as never, NOW).map((i) => !!i.off)).toEqual([true]);
+    expect(agenda(none, day('sent') as never, NOW)).toEqual([]);
+  });
+  it('dropping a reminder that comes again says it goes for good', () => {
+    const data = ['mỗi ngày', 'thứ hai hằng tuần', 'ngày 5 hằng tháng', null].map((every, id) => ({ id, text: 'x', at: at(24, 20) + id, every }));
+    expect(agenda(none, { study: {}, reminders: { data } } as never, NOW).map((i) => i.drop?.label)).toEqual(['Bỏ hẳn', 'Bỏ hẳn', 'Bỏ hẳn', 'Bỏ']);
+  });
+  it('the buttons say the sentence for that one item: a to-do by its name, also when the name is a number', () => {
+    const p = (kind: 'deadline' | 'reminder' | 'todo', title = 'x') => sentence({ kind, id: 3, title });
+    expect([p('deadline'), p('reminder'), p('todo', 'mua sữa'), p('todo', '5'), p('todo', 'số 12'), p('todo', 'gọi mẹ rồi')]).toEqual(['xong hạn 3', 'huỷ nhắc 3', 'xong việc mua sữa', 'xong 5', 'xong số 12', 'xong việc gọi mẹ rồi rồi']);
   });
   it('never says the day is clear when a list did not load', () => {
     expect(say({ study: { error: 'x' }, reminders: { data: [] } }, NOW)).toBe('Em chưa xem được lịch hôm nay.');
