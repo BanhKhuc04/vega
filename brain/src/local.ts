@@ -167,6 +167,14 @@ const JOURNAL: ['today' | 'time' | 'clear', string[]][] = [
   ['time', ['hom nay toi da dung may tinh bao lau', 'hom nay toi dung may tinh bao lau', 'hom nay minh dung may tinh bao lau', 'hom nay toi dung may bao lau', 'hom nay minh dung may bao lau', 'toi da dung may tinh bao lau', 'toi dung may tinh bao lau', 'minh dung may tinh bao lau', 'dung may tinh bao lau', 'dung may bao lau', 'thoi gian dung may tinh hom nay', 'thoi gian dung may hom nay', 'how long did i use the pc today', 'how long did i use my pc today', 'how long have i used the pc today', 'how long have i used my pc today', 'how long was i on the pc today', 'pc screen time today', 'screen time today']],
   ['today', ['hom nay toi da lam gi tren may tinh', 'hom nay toi lam gi tren may tinh', 'hom nay toi da lam gi', 'hom nay minh da lam gi', 'hom nay toi lam gi', 'hom nay minh lam gi', 'nhat ky may tinh hom nay', 'what did i do today', 'what have i done today', 'what did i do on my pc today']],
 ];
+/**
+ * "mở lại Ollama", "bật AI riêng": the PC's own AI, which the owner may have closed (a game). pc-agent opens it from its
+ * Start Menu shortcut; nothing else here ever does. The whole sentence only: "có nên mở lại Ollama không" asks.
+ */
+export const OLLAMA = 'Ollama';
+const OPEN_AI =
+  /^(?:(?:hey )?vegas? (?:oi )?)?(?:em )?(?:mo|bat|khoi dong|chay|open|start|restart|turn on)(?: lai)?(?: (?:ung dung|app))? (?:ol+ama|o la ma|o lama|(?:con )?ai (?:rieng|cuc bo|tren may|cua may|cua toi)(?: tinh)?|(?:my |your |the )?(?:own |private |local )ai)(?: (?:len|di|nhe|nha|voi|giup|toi|em|minh|cho|ho|ngay|tren may tinh|again|please))*$/;
+
 /** "khoá máy tính", "lock my pc" (v24, with no AI too): pc_power, held for the owner's Confirm. Always with the PC named. */
 const PC_POWER: [PcAction, string[]][] = [
   ['lock', ['khoa man hinh may tinh', 'khoa may tinh', 'khoa pc', 'lock my computer', 'lock the computer', 'lock my pc', 'lock the pc']],
@@ -427,6 +435,7 @@ export const kettles = (reg: Registry) => reg.switches().filter((d) => [d.name ?
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
   const ask = screenRead(text) ?? screenQuestion(text);
   if (ask) return [ask];
+  if (OPEN_AI.test(fold(dropOpener(text)).trim())) return [{ name: 'open', args: { start: OLLAMA } }];
   if (isKettleCommand(text)) {
     const k = kettles(reg);
     if (k.length === 1) return [{ name: 'set_device', args: { device: k[0]!.key, on: true } }]; // several: the AI asks which

@@ -297,7 +297,10 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
   await expect(card(page, 'Giữ an toàn').getByRole('listitem').filter({ hasText: 'Sao lưu' })).toContainText(/chỉ nằm trên Pi.*Nên xem/);
   await expect(card(page, 'Nên xem')).toContainText('Ổ đĩa Pi sắp đầy');
   await expect(page.getByRole('link', { name: 'Chi tiết kỹ thuật' })).toHaveAttribute('href', '/admin.html#system');
-  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0); // nothing here restarts anything
+  // the only button here opens the PC's own AI, by the sentence the owner would say
+  await expect(page.getByRole('main').getByRole('button')).toHaveCount(1);
+  await card(page, 'Suy nghĩ').getByRole('button', { name: 'Mở lại' }).click();
+  await expect(card(page, 'Suy nghĩ').getByRole('button', { name: 'Đang mở' })).toBeDisabled();
   // the brain goes away: nothing of the last answer stays
   await page.unroute('**/api/system');
   await page.route('**/api/system', (r) => r.fulfill({ status: 502 }));

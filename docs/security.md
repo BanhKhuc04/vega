@@ -405,6 +405,16 @@ Câu lệnh gộp, ổ đĩa, chế độ tập trung, nhật ký trong ngày. R
 
 **Giới hạn đã biết:** câu nhắc tập trung đọc to tên trang (ví dụ "YouTube") trong phòng; ai đứng cạnh màn cũng nghe.
 
+## 10c⁶. Khi chủ chơi game, mở lại Ollama (contract v30)
+
+| Quy tắc | Cách làm | Kiểm chứng |
+|---|---|---|
+| Không chạm vào game (anti-cheat) | Chỉ đọc danh sách tiến trình của Windows, cỡ cửa sổ ở trước và bộ đếm card đồ hoạ của Windows. Không mở tiến trình game, không đọc bộ nhớ, không chèn mã, không móc phím chuột (phím tắt mic nay xin Windows, thư viện `keyboard` đã bỏ), không cửa sổ nào của VEGAS nằm trên game | `pc-agent/test_game.py` |
+| Không nhìn vào game | Lúc chơi, `pc_query` `window`, `screen`, `look`, `apps` trả `denied`, `pc_draw` bị bỏ | `test_game.py` |
+| Chủ chơi gì là chuyện riêng | `pc_state` chỉ có `game: true`, không bao giờ có tên. Tên chỉ nằm trong `agent.log` trên PC | `system.test.ts`, `test_game.py` |
+| Không tự bật AI chủ đã tắt | Bộ não chỉ nói cách mở. Lệnh mở là cả câu của chủ, đi đường `pc_open` `start` như mọi phần mềm | `game.test.ts` |
+| Ollama chỉ nghe trên PC | pc-agent đặt `OLLAMA_HOST=127.0.0.1:11434` cho tiến trình nó mở. Lệnh nhả model gọi thẳng `127.0.0.1`, không qua proxy | `test_opener.py`, `test_game.py` |
+
 ## 10c″. Danh sách, cảnh của chủ, quy đổi
 
 | Quy tắc | Cách làm | Kiểm chứng |

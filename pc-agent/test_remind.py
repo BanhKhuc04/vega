@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import desktop
 import main
+import game
 import remind
 
 NOW = datetime(2026, 12, 28, 7, 0, tzinfo=timezone.utc)
@@ -54,6 +55,7 @@ class WhichTest(unittest.TestCase):
         code = "".join((src / f).read_text(encoding="utf-8") for f in ("assistant.ts", "study.ts"))
         for words in ("`Nhắc sếp: ${r.text}`", "`Lời nhắc bị lỡ lúc ${hhmm(r.at)}: ${r.text}`", "`Reminder: ${r.text}`", "`Missed reminder from ${hhmm(r.at)}: ${r.text}`", " phút nữa sếp học ${c.subject}"):
             self.assertIn(words, code)
+        self.assertIn("L(lang, 'Lúc sếp chơi có', 'While you played:')", code)
 
 
 class ShowTest(unittest.TestCase):
@@ -70,10 +72,48 @@ class ShowTest(unittest.TestCase):
         self.assertEqual([t for _, t in self.run_one(lambda: full.pop(0))], ["bí mật"])
         self.assertEqual(full, [])
 
-    def test_it_gives_up_when_that_app_stays(self):
-        old, remind.WAIT_S = remind.WAIT_S, 0
-        self.addCleanup(setattr, remind, "WAIT_S", old)
-        self.assertEqual(self.run_one(lambda: True, lambda s: time.sleep(0.01)), [])
+    def after(self, said_in, said_after, plays=True, away=3600):
+        """What shows after `away` seconds behind a full-screen app, on a clock of its own."""
+        now, shown, done = [0], [], threading.Event()
+        self.addCleanup(game.ON.clear)
+        game.ON.set() if plays else game.ON.clear()
+        ts = datetime.now(timezone.utc)
+
+        def full():
+            if now[0] >= away:
+                game.ON.clear()
+            return now[0] < away
+
+        def sleep(s):
+            now[0] += s
+            if said_after and now[0] >= away + 10:
+                r.handle(said(said_after.pop(), ts), False)
+
+        r = remind.Reminders.__new__(remind.Reminders)
+        r.show, r.full, r.log, r.sleep, r.clock, r.queue = (lambda *a: (shown.append(a), done.set())), full, lambda m: None, sleep, lambda: now[0], remind.queue.Queue()
+        for t in said_in[1:]:
+            r.handle(said(t, ts), False)
+        r.show(*remind.together(r.wait([remind.reminder_of(said(said_in[0], ts), False)])))
+        self.assertEqual(len(shown), 1)
+        self.assertLessEqual(len(shown[0][1]), 255)
+        return shown[0], f"{ts.astimezone():%H:%M}", now[0] - away
+
+    def test_after_a_game_one_notice_has_the_missed_ones_and_the_next_thing(self):
+        line = "Lúc sếp chơi có 2 lời nhắc: 20:05 gọi mẹ · 20:40 nộp bài. Tiếp theo là 07:00 ngày mai học Toán."
+        (title, text), at, _ = self.after(["Nhắc sếp: gọi mẹ", "Nhắc sếp: nộp bài"], [line])
+        self.assertEqual((title, text), (f"Sau khi chơi · {at}", line))
+        # the brain restarted during the game and knows of one only
+        (_, text), at, _ = self.after(["Nhắc sếp: gọi mẹ", "Nhắc sếp: nộp bài"], ["Lúc sếp chơi có 1 lời nhắc: 20:40 nộp bài."])
+        self.assertEqual(text, f"{at} gọi mẹ. Lúc sếp chơi có 1 lời nhắc: 20:40 nộp bài.")
+
+    def test_without_the_brains_line_they_show_alone_soon_after(self):
+        shown, at, late = self.after(["Nhắc sếp: gọi mẹ", "Nhắc sếp: nộp bài"], [])
+        self.assertEqual(shown, ("2 lời nhắc đã chờ", f"{at} gọi mẹ · {at} nộp bài"))
+        self.assertLessEqual(late, remind.AFTER_S + 3)
+
+    def test_a_film_of_hours_drops_nothing_and_waits_for_no_line(self):
+        shown, at, late = self.after(["Nhắc sếp: gọi mẹ"], [], plays=False, away=3 * 3600)
+        self.assertEqual((shown, late), ((f"Nhắc sếp · {at}", "gọi mẹ"), 0))
 
     def test_one_that_fails_does_not_end_the_next(self):
         shown, first, done = [], [True], threading.Event()

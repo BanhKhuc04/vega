@@ -60,6 +60,37 @@ def _transcribe(audio, engines, log):
     raise SttError("unheard" if engines else "no_stt")
 
 
+RESTING = []  # the engines off the graphics card while a game runs
+
+
+def make_room(engines, log=print):
+    """A game needs the graphics card: the engines on it leave, the ones on the CPU hear. Without one of those they stay: a
+    deaf VEGAS is worse. `engines` is changed in place, stt_server.py hears with the same list."""
+    with HEARING:  # not in the middle of a sentence
+        on_card = [e for e in engines if hasattr(e[1], "gpu")]
+        if not on_card or len(on_card) == len(engines):
+            return
+        for e in on_card:
+            e[1].gpu.unload_model()
+            engines.remove(e)
+            RESTING.append(e)
+            log(f"[ear] {e[0]} left the graphics card: {engines[0][0]} hears on the CPU")
+
+
+def come_back(engines, log=print):
+    """The game is over: back on the card, first in line again. An engine the card has no room for yet stays in RESTING for
+    the next call."""
+    with HEARING:
+        while RESTING:
+            name, stt = RESTING[-1]
+            try:
+                stt.gpu.load_model()
+            except Exception as e:  # noqa: BLE001 - the game has not let go of the card yet
+                return log(f"[ear] {name} not back on the graphics card yet: {type(e).__name__}")
+            engines.insert(0, RESTING.pop())
+            log(f"[ear] {name} hears again, on the graphics card")
+
+
 def level(audio):
     """How loud the mic was: the peak, and how much of it hit the top (a mic set too high cuts the peaks off)."""
     a = np.abs(audio.astype(np.int32))
@@ -146,6 +177,7 @@ def whisper_stt(log=print):
                 return ""
             return text
 
+        stt.gpu = model.model  # CTranslate2's: it can leave the graphics card and come back (make_room)
         stt(np.zeros(RATE, dtype=np.int16))  # loads cuBLAS/cuDNN now, not on the owner's first command
     except Exception as e:  # noqa: BLE001 - ImportError, no CUDA, out of GPU memory: Zipformer on the CPU hears instead
         log(f"[ear] Whisper not loaded ({type(e).__name__} {e})")

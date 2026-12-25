@@ -19,7 +19,8 @@ the corner of the eye and without colour. A short caption names the state.
 The waves of each state are a loop of frames drawn once at the start, so a frame costs a copy: idle 6 s at 12 fps, the
 others 2.5 s at 32 fps. The arc, the ripples and the caption are drawn live over it. At rest nothing is drawn at all. With
 Windows' animations off (reduced motion) every shape stays and nothing moves; ready counts down once a second. Nothing is
-drawn while the PC is locked or its screen is off, nor while a full-screen app is in front and VEGAS is not in a conversation.
+drawn while the PC is locked or its screen is off, nor while a full-screen app is in front and VEGAS is not in a conversation,
+nor at all while a game runs (game.py).
 """
 
 import ctypes
@@ -32,6 +33,7 @@ import time
 
 import numpy as np
 
+import game
 from desktop import STORE, light_theme
 from tokens import DARK, LIGHT, VOICE, WAVES
 
@@ -520,18 +522,21 @@ class FloatingOrb:
         t = 0.0  # the waves' own time
         self.poll()
         cur, prev, curve, dur = self.shown(), None, None, 0.0
-        fade, dim, level, hist, drawn, visible = 0.0, 1.0, 0.0, [], None, True
+        fade, dim, level, hist, drawn, visible, away = 0.0, 1.0, 0.0, [], None, True, False
         while True:
             now = time.monotonic()
             dt, last = now - last, now
             if now - polled >= 1:
                 self.poll()
                 polled = now
+                if away != game.ON.is_set():  # no window of ours over a game, not even an empty one
+                    away = not away
+                    u.ShowWindow(self.hwnd, 0 if away else 4)  # SW_HIDE, SW_SHOWNOACTIVATE
             want = self.shown()
             if want != cur:
                 prev, cur, changed = cur, want, now
                 dur, curve = (0.0, None) if self.still else ease(cur)
-            if self.locked or not self.screen_on or (self.full and cur in PASSIVE):  # nobody sees it: nothing drawn
+            if self.locked or not self.screen_on or (self.full and cur in PASSIVE) or away:  # nobody sees it: nothing drawn
                 if visible:
                     self.pane.push(0)
                     visible, drawn = False, None
@@ -584,7 +589,7 @@ class FloatingOrb:
         self.u.SystemParametersInfoW(0x1042, 0, ctypes.byref(on), 0)  # SPI_GETCLIENTAREAANIMATION
         self.still = not on.value
         busy = ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(quns)) == 0
-        self.full = busy and quns.value in (2, 3, 4)  # QUNS_BUSY (full screen), RUNNING_D3D_FULL_SCREEN, PRESENTATION_MODE
+        self.full = game.ON.is_set() or busy and quns.value in (2, 3, 4)  # QUNS_BUSY (full screen), RUNNING_D3D_FULL_SCREEN, PRESENTATION_MODE
         light = light_theme("AppsUseLightTheme")
         if light != self.light:  # the owner changed Windows' theme
             side = self.rect[2]

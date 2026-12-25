@@ -183,7 +183,7 @@ class PcStateTest(unittest.TestCase):
         self.assertEqual((topic, k), (main.PC_STATE, {"qos": 1, "retain": True}))
         state = json.loads(body)
         self.assertEqual(set(state), {"v", "online", "ts", "agent", "contract", "host"})
-        self.assertEqual((state["v"], state["online"], state["contract"]), (1, True, 29))
+        self.assertEqual((state["v"], state["online"], state["contract"]), (1, True, 30))
         self.assertRegex(state["agent"], r"^[\d.]+(\+[0-9a-f]{7})?$")  # the brain reads the commit after the +
         self.assertTrue(1 <= len(state["agent"]) <= 20 and 1 <= len(state["host"]) <= 40)
         self.assertRegex(state["ts"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")

@@ -189,6 +189,18 @@ class OpenerTest(unittest.TestCase):
         for none in ("steam", "uninstall", "go bo", "gỡ bỏ zalo", "cmd", "cmd.exe", "chrome", " ", "."):  # only .lnk, never an uninstaller
             self.assertEqual(name(none), "", none)
 
+    def test_ollama_is_not_started_while_it_updates_itself(self):
+        got = []
+        order = json.dumps({"v": 1, "ts": datetime.now(timezone.utc).isoformat(), "id": "a", "start": "Ollama"})
+        with unittest.mock.patch.object(opener, "shortcuts", lambda _: [("Ollama", "Ollama.lnk")]):
+            opener.handle(order, False, lambda _: None, start=self.fail, platform="win32", reply=lambda *a: got.append(a), updating=lambda: True)
+        self.assertEqual(got, [("a", "updating")])
+
+    def test_ollama_listens_on_this_pc_only(self):
+        with unittest.mock.patch.dict(os.environ, {"OLLAMA_HOST": "0.0.0.0"}), unittest.mock.patch.object(opener, "shortcuts", lambda _: [("Ollama", "Ollama.lnk")]):
+            self.go(order(id="S-0", start="Ollama"), start=lambda t: self.started.append((t, os.environ["OLLAMA_HOST"])))
+        self.assertEqual(self.started, [("Ollama.lnk", "127.0.0.1:11434")])
+
     def test_start_opens_only_a_found_shortcut(self):
         m = self.menus()
         self.assertEqual(self.go(order(id="S-1", start="Zalo"), menus=m), ("start", "Zalo"))

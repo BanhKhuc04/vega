@@ -17,7 +17,7 @@ import { LlmUnavailable, Reachability, costUsd } from './llm';
 import { CloudRefused, cloudAllowed, gate, isLocal, timedOut } from './cloud-gate';
 import type { ChatFn, DataKind, GatedChat } from './cloud-gate';
 import type { ChatMessage, ChatResponse, ToolSpec } from './llm';
-import { adminText, clockText, greetText, helpText, isKettleCommand, kettles, pcAppKey, routeClose, routeLocal, routeStart } from './local';
+import { OLLAMA, adminText, clockText, greetText, helpText, isKettleCommand, kettles, pcAppKey, routeClose, routeLocal, routeStart } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
@@ -225,6 +225,7 @@ const START_MIN = 3;
 const PC_WHY: Record<PcOpenError, (x: string) => [string, string]> = {
   not_installed: (x) => [`Máy tính chưa cài ${x}.`, `${x} is not installed on the PC.`],
   not_found: (x) => [`Em không thấy file nào tên "${x}" trên máy tính.`, `No file named "${x}" on the PC.`],
+  updating: (x) => [`${x} đang tự cập nhật, sếp chờ vài phút nhé. Xong là nó tự chạy lại.`, `${x} is updating itself: a few minutes, then it runs again by itself.`],
   failed: (x) => [`Máy tính không mở được ${x}.`, `The PC could not open ${x}.`],
   stale: () => ['Máy tính bỏ lệnh vì đồng hồ lệch quá 30 giây so với bộ não.', "The PC dropped the order: its clock is more than 30 s off the brain's."],
   invalid: () => ['Máy tính từ chối lệnh (không hợp lệ).', 'The PC refused the order (invalid).'],
@@ -264,6 +265,8 @@ function parsed<T>(schema: ZodType<T>, payload: string): T | null {
 const CLOUD_DOWN_MS = 60_000;
 /** The PC model was asked this recently: no warm-up when the owner speaks (Ollama keeps it loaded longer than this). */
 const WARM_AGAIN_MS = 4 * 60_000;
+/** pc-agent gone this long during a game: the PC was turned off, not a cut. */
+const GAME_CUT_MS = 2 * 60_000;
 /** The conversation (M9, T7): 6 turns, in RAM only, gone after 10 minutes of silence. */
 const CONVO_TURNS = 6;
 const CONVO_IDLE_MS = 10 * 60_000;
@@ -393,6 +396,8 @@ export class Agent {
   private cloudDownUntil = 0;
   /** When the PC model was last asked anything by a turn or a warm-up. */
   private localAt = -Infinity;
+  /** Warm-ups under way: the PC model is still loading. */
+  private warming = 0;
   /** The run being answered (commands go one at a time). */
   private current: Run | null = null;
   /** pc_open orders waiting for pc-agent's answer (brief 0031), by id. */
@@ -411,7 +416,7 @@ export class Agent {
   private readonly closeWaits = new Map<string, (r: PcCloseResult) => void>();
   private readonly volumeWaits = new Map<string, (r: PcVolumeResult) => void>();
   /** pc-agent's own word on `pc_state` (v24), null until it ever spoke. `at`: when it came online, or went off (null: not known). */
-  private pcInfo: { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null = null;
+  private pcInfo: { online: boolean; agent?: string; contract?: number; host?: string; game?: boolean; ollamaUpdating?: boolean; at: number | null } | null = null;
   /** The last song, if it was opened in the PC's browser, as far as the brain knows: the PC's only key for it is a toggle. Lost at a restart. */
   private songOnPc: 'playing' | 'paused' | null = null;
   private pcSeq = 0;
@@ -474,14 +479,27 @@ export class Agent {
     if (!s) return;
     const before = this.pcInfo;
     // off while the brain was not listening: when is not known
-    this.pcInfo = s.online ? { online: true, agent: s.agent, contract: s.contract, host: s.host, at: Date.parse(s.ts) } : { ...before, online: false, at: retained ? (before && !before.online ? before.at : null) : this.now() };
+    const news = s.online && before?.online && (!!s.game !== !!before.game || !!s.ollamaUpdating !== !!before.ollamaUpdating); // only that: the PC is up since as long as before
+    this.pcInfo = s.online ? { online: true, agent: s.agent, contract: s.contract, host: s.host, ...(s.game && { game: true }), ...(s.ollamaUpdating && { ollamaUpdating: true }), at: news ? before.at : Date.parse(s.ts) } : { ...before, online: false, at: retained ? (before && !before.online ? before.at : null) : this.now() };
     this.pcWatch.refresh();
-    if (s.online && !before?.online) this.warmLocal();
+    if (s.online && !s.game && (!before?.online || before.game)) this.warmLocal();
+  }
+
+  /** The owner plays on the PC (v30): nothing they did not ask for loads its AI or makes a sound. Still so in a short MQTT cut, not once the PC is off. */
+  gaming(): boolean {
+    const p = this.pcInfo;
+    return !!p?.game && (p.online || (p.at !== null && this.now() - p.at < GAME_CUT_MS));
   }
 
   /** The owner started speaking to the PC (`core/state` listening): load the PC model while they talk, unless it was used just now. */
   coreListening(): void {
-    if (this.now() - this.localAt > WARM_AGAIN_MS && this.pcInfo?.online !== false) this.warmLocal();
+    if (!this.gaming() && this.now() - this.localAt > WARM_AGAIN_MS && this.pcInfo?.online !== false) this.warmLocal();
+  }
+
+  /** The PC's AI answers again after it did not (parts.ts): it loads its model now, not during the owner's first question. */
+  aiBack(): void {
+    this.pc?.again();
+    if (!this.gaming()) this.warmLocal();
   }
 
   /**
@@ -493,11 +511,12 @@ export class Agent {
     if (!name) return;
     const p = this.deps.config.providers[name]!;
     this.localAt = this.now();
+    this.warming++;
     // straight to the PC (no test stand-in, no aliases); the tools name the home's devices and scenes: private
     void gate(name)({ ...p, maxOut: 1 }, { messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: 'ok' }], tools: this.toolsFor({ trusted: true, guest: false, remote: false, searched: false }) }, { timeoutMs: 120_000 }, 'private').then(
       () => this.log('[brain] the PC model is loaded'),
       () => void (this.localAt = -Infinity),
-    );
+    ).finally(() => this.warming--);
   }
 
   /**
@@ -506,6 +525,7 @@ export class Agent {
    * retained), and closing waits for the owner's "yes" as any pc_close.
    */
   private focusNudge(word: string, app: string, minutes: number): void {
+    if (this.gaming()) return;
     const { config, bus } = this.deps;
     const lang = config.lang;
     const site = word.charAt(0).toUpperCase() + word.slice(1);
@@ -550,6 +570,7 @@ export class Agent {
   private noPcAi(lang: Lang, broke = false): string {
     if (!this.deps.config.localAi) return L(lang, 'Chưa có AI trên máy tính', 'There is no AI on the PC');
     if (broke) return L(lang, 'AI trên máy tính đang lỗi', 'The AI on the PC failed');
+    if (this.pcInfo?.online && this.pcInfo.ollamaUpdating) return L(lang, 'Ollama trên máy tính đang tự cập nhật trong vài phút', 'Ollama on the PC is updating itself for a few minutes');
     if (this.pcInfo?.online) return L(lang, 'Máy tính đang bật nhưng AI trên đó không trả lời', 'The PC is on but its AI does not answer');
     return L(lang, 'Máy tính đang tắt', 'The PC is off');
   }
@@ -558,7 +579,9 @@ export class Agent {
   private privateOff(run: Run, doneTexts: string[], calls: ToolCall[], llmCalls: number, broke = false): Outcome {
     const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
     const why = this.noPcAi(run.lang, broke) + L(run.lang, ' nên em chưa trả lời được câu riêng tư này, sếp ạ: dữ liệu của sếp không lên cloud. Lệnh trong nhà vẫn chạy.', ', so I cannot answer this private question: your data never goes to the cloud. Home commands still work.');
-    return { answer: clip(why + done, 500), path: 'no_llm', calls, llmCalls };
+    // the owner may have closed it on purpose: offered, never opened alone
+    const offer = !broke && this.deps.config.localAi && this.pcInfo?.online && !this.pcInfo.ollamaUpdating ? L(run.lang, ' Sếp muốn em mở lại nó thì nói "mở lại Ollama".', ' Say "open Ollama" and I will start it.') : '';
+    return { answer: clip(why + offer + done, 500), path: 'no_llm', calls, llmCalls };
   }
 
   private async localReady(): Promise<boolean> {
@@ -567,8 +590,8 @@ export class Agent {
   }
 
   /** Brief 0045: whether the PC's AI answers now (the nightly learning runs only on it). */
-  pcModelReady(): Promise<boolean> {
-    return this.localReady();
+  async pcModelReady(): Promise<boolean> {
+    return !this.gaming() && this.localReady();
   }
 
   /** Brief 0045 C4: a hint's action waits for the owner's "yes" like any card (the screen's Confirm); null withdraws it. */
@@ -582,7 +605,7 @@ export class Agent {
   }
 
   /** For the admin page: what pc-agent last said about itself, or null. */
-  pcStatus(): { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null {
+  pcStatus(): { online: boolean; agent?: string; contract?: number; host?: string; ollamaUpdating?: boolean; at: number | null } | null {
     return this.pcInfo;
   }
 
@@ -1038,7 +1061,8 @@ export class Agent {
         const slow = timedOut(e);
         if (local && slow && !publicTask) {
           const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
-          return { answer: clip(L(run.lang, 'AI trên máy tính trả lời chậm quá nên em chưa có câu trả lời, sếp hỏi lại sau nhé.', 'The AI on the PC was too slow, so I have no answer yet. Please ask again later.') + done, 500), path: 'error', calls, llmCalls };
+          const why = !run.localAi && (this.warming || this.gaming()) ? L(run.lang, 'AI trên máy tính còn đang nạp model nên em chưa trả lời kịp, sếp hỏi lại giúp em nhé.', 'The AI on the PC is still loading its model. Please ask again.') : L(run.lang, 'AI trên máy tính trả lời chậm quá nên em chưa có câu trả lời, sếp hỏi lại sau nhé.', 'The AI on the PC was too slow, so I have no answer yet. Please ask again later.');
+          return { answer: clip(why + done, 500), path: 'error', calls, llmCalls };
         }
         broke ||= local && !offline;
         // M15 (L6): the PC went off (today's behaviour from here), or no internet while the PC is on: this turn again
@@ -1591,6 +1615,7 @@ export class Agent {
         if ('start' in c.args) {
           // pc-agent takes a prefix of 3 or more as one program: "mở ph" must not open whichever starts with it (contract v23)
           if ([...c.args.start].length < START_MIN) return { ok: false, text: L(run.lang, ...START_SHORT) };
+          if (c.args.start === OLLAMA) return this.pcDo({ start: OLLAMA }, OLLAMA, ['Em mở Ollama rồi, khoảng một phút nữa AI riêng trả lời được. Nếu nó tự cập nhật thì mất thêm vài phút.', 'Opened Ollama: your own AI answers in about a minute, or a few more if it updates itself first.'], run);
           return this.pcDo({ start: c.args.start }, c.args.start, [`Đã mở ${c.args.start} trên máy tính.`, `Opened ${c.args.start} on the PC.`], run);
         }
         if ('file' in c.args) {

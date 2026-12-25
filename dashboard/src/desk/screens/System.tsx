@@ -1,5 +1,5 @@
 /** Hệ thống (docs/design.md): one sentence for the whole, then every part of VEGAS by what it does. What is not known says so and why, never "ổn"; what the brain said too long ago is not shown. */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { CircleCheck, CircleHelp, CircleMinus, CircleX, TriangleAlert } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ago, api, problemText, useLoad } from '../../api';
@@ -7,6 +7,7 @@ import type { Part, SystemInfo } from '../../api';
 import type { Snapshot } from '../../data/types';
 import { capital, decimal } from '../text';
 
+type Send = (text: string) => boolean;
 const EVERY = 30_000;
 const TIMEOUT = 10_000;
 
@@ -98,7 +99,18 @@ export function useSystem(): Sys {
   return sys;
 }
 
-function Row({ p, l, now }: { p: Part; l: Level; now: number }) {
+/** The PC's AI, which the owner may have closed for a game: VEGAS never opens it alone. The answer shows over the command box. */
+function OpenAi({ send, now }: { send: Send; now: number }) {
+  const [at, setAt] = useState(0);
+  const opening = now - at < 90_000; // the brain looks once a minute, then this button is gone
+  return (
+    <button type="button" disabled={opening} onClick={() => send('mở lại Ollama') && setAt(now)}>
+      {opening ? 'Đang mở' : 'Mở lại'}
+    </button>
+  );
+}
+
+function Row({ p, l, now, send }: { p: Part; l: Level; now: number; send: Send }) {
   const [word, Icon] = LEVEL[l];
   const t = p.up === null ? p.seen && `đo lần cuối ${ago(p.seen, now)}` : p.since && `${p.id === 'backup' ? 'bản gần nhất' : 'từ'} ${ago(p.since, now)}`;
   return (
@@ -108,6 +120,7 @@ function Row({ p, l, now }: { p: Part; l: Level; now: number }) {
         <b>{capital(does(p))}</b>
         {p.problem && l !== 'off' && <p>{p.problem}</p>}
         <small className="num">{[PARTS[p.id]?.[1], WHERE[p.where], p.version, t].filter(Boolean).join(' · ')}</small>
+        {p.id === 'ollama' && l === 'bad' && <OpenAi send={send} now={now} />}
         {p.models && p.models.length > 0 && <small>Model: {p.models.map((m) => `${m.name}${m.loaded ? ' (đang nạp sẵn)' : ''}`).join(', ')}</small>}
       </div>
       <span className="level">{word}</span>
@@ -115,7 +128,7 @@ function Row({ p, l, now }: { p: Part; l: Level; now: number }) {
   );
 }
 
-export function System({ sys, snap, now }: { sys: Sys; snap: Snapshot; now: number }) {
+export function System({ sys, snap, now, send }: { sys: Sys; snap: Snapshot; now: number; send: Send }) {
   const { data, error } = sys;
   // an answer is believed until the next one is overdue
   const s = !error && data && now - data.at < EVERY + TIMEOUT + 5000 ? data.s : null;
@@ -154,7 +167,7 @@ export function System({ sys, snap, now }: { sys: Sys; snap: Snapshot; now: numb
                   <h2>{title}</h2>
                   <ul>
                     {list.map((p) => (
-                      <Row key={p.id} p={p} l={level(p, snap.mic)} now={now} />
+                      <Row key={p.id} p={p} l={level(p, snap.mic)} now={now} send={send} />
                     ))}
                   </ul>
                 </section>

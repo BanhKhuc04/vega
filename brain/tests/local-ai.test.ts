@@ -197,7 +197,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     };
     const t = makeAgent({ env: p.env, chat: fn, temp: 27.2 });
     expect(t.config.localAiTimeoutMs).toBe(30_000);
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'error', answer: expect.stringMatching(/^AI trên máy tính trả lời chậm quá/) });
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'error', answer: expect.stringMatching(/^AI trên máy tính (?:trả lời chậm quá|còn đang nạp model)/) }); // the warm-up may still run
     expect(waited).toEqual([['ollama', 30_000]]);
     expect(t.results[0]).not.toHaveProperty('localAi');
   });

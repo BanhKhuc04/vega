@@ -319,7 +319,7 @@ function App() {
         {settled && <Notice v={v} desk={desk} sys={sys} open={screen.id === 'he-thong' ? undefined : () => {}} />}
         {screen.id === 'hom-nay' && <Today v={v} day={day} voice={desk && voice} now={now} />}
         {screen.id === 'tro-chuyen' && <Chat v={v} desk={desk} voice={voice} now={now} fix={fix} />}
-        {screen.id === 'he-thong' && <System sys={sys} snap={v.snap} now={now} />}
+        {screen.id === 'he-thong' && <System sys={sys} snap={v.snap} now={now} send={v.send} />}
       </main>
       <footer>
         {screen.id !== 'tro-chuyen' && <LastReply v={v} now={now} go={go} />}

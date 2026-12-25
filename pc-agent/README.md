@@ -48,7 +48,20 @@ hình đang ở trước mà VEGAS không trò chuyện. Rê chuột lên thẻ 
   Thoát.
 
 **Lời nhắc (`remind.py`):** bộ não nhắc việc, hạn nộp hay lớp sắp tới thì Windows hiện một thông báo không tiếng, kể cả khi cửa sổ app đóng; bấm vào mở
-app ở Hôm nay. Có app toàn màn hình thì chờ, tối đa 10 phút. Nội dung không vào `agent.log`.
+app ở Hôm nay. Có app toàn màn hình thì chờ tới khi nó đóng, rồi hiện mọi lời nhắc đã chờ trong một thông báo. Nội dung không vào `agent.log`.
+
+**Khi sếp chơi game (`game.py`):** cứ 5 giây pc-agent nhìn từ bên ngoài xem có game không: tên chương trình trong danh sách (`PC_GAMES`), hoặc một
+cửa sổ phủ kín màn hình và dùng từ 30% card đồ hoạ mà không phải trình duyệt, trình phát phim, cuộc gọi hay phần mềm dựng hình. Nó không mở tiến
+trình của game, không đọc bộ nhớ, không móc phím hay chuột, không vẽ gì lên trên. Trong lúc chơi:
+
+- Model AI rời card đồ hoạ qua API của chính Ollama; Ollama vẫn chạy. Sếp hỏi riêng thì model nạp lại để trả lời, rồi lại rời card trong một phút.
+- **Nghe:** Whisper cũng rời card, Zipformer trên CPU nghe thay. Nó hiểu lệnh tiếng Việt thường, nhưng hay sai tên tiếng Anh ("Spotify", "Chrome").
+- Quả cầu, viền sáng và hình vẽ ẩn hết. Không tiếng, trừ lời nhắc sếp đặt, giờ học và báo động. Câu hỏi về màn hình, cửa sổ, app đang mở bị từ chối.
+
+Game đóng được một phút thì mọi thứ tự về như cũ, và Windows hiện một thông báo: lời nhắc và tin đã lỡ, cùng việc tiếp theo.
+
+**Mở lại Ollama:** nói hoặc gõ "mở lại Ollama", "bật AI riêng", hoặc nút "Mở lại" ở Hệ thống. pc-agent mở nó bằng lối tắt trong Start menu và ép nó
+chỉ nghe ở `127.0.0.1`. VEGAS không bao giờ tự mở. Lúc bộ cài `OllamaSetup` đang chạy thì nó báo "đang tự cập nhật" và không mở thêm lần nữa.
 
 **Cửa sổ VEGAS (brief 0048):** `Ctrl+Alt+V` mở cửa sổ gọn sát khay, bấm lần nữa thì đầy đủ, lần nữa thì ẩn; `Esc` đi ngược lại (đầy đủ → gọn
 → ẩn). Nút X chỉ ẩn nó; muốn tắt hẳn thì chọn Thoát ở menu. Cài đặt mở trong chính cửa sổ này; "Về VEGAS" hoặc nút X đưa nó về app. Nó nhớ chỗ và cỡ của từng kiểu. `Ctrl+Alt+N` để nói ngay không cần gọi "Hey VEGAS"; đang nghe
@@ -182,7 +195,7 @@ Lần chạy đầu tải model của openWakeWord (vài MB, từ GitHub của d
 | `FOLLOW_UP_S` | `6` | Số giây nói tiếp không cần gọi lại (đặt 30 để trò chuyện liên tục). Nói "tạm biệt", "bye" thì phải gọi lại |
 | `BARGE_IN` | `1` | Nói "Hey VEGAS" lúc VEGAS đang đọc thì nó im và nghe. `0` để tắt. Log ghi điểm cao nhất của câu gọi trong lúc đọc |
 | `BARGE_THRESHOLD` | `0` | Ngưỡng riêng cho lúc VEGAS đang đọc, nếu cao hơn `WAKE_THRESHOLD` (`0`: dùng `WAKE_THRESHOLD`) |
-| `HOTKEY` | `ctrl+alt+m` | Phím đóng/mở mic. Để trống để tắt |
+| `HOTKEY` | `ctrl+alt+m` | Phím đóng/mở mic, xin Windows như hai phím dưới (không móc bàn phím). Để trống để tắt |
 | `APP_HOTKEY` | `ctrl+alt+v` | Phím mở cửa sổ VEGAS: gọn, đầy đủ, ẩn. Để trống để tắt |
 | `TALK_HOTKEY` | `ctrl+alt+n` | Phím nói ngay, hoặc dừng. Để trống để tắt. App khác đã giữ phím thì `agent.log` ghi `no hotkey` |
 | `MQTT_URL` | `mqtt://127.0.0.1:1883` | Broker. Với Pi qua Tailscale: `wss://vega.<tailnet>.ts.net/mqtt` |
@@ -197,6 +210,8 @@ Lần chạy đầu tải model của openWakeWord (vài MB, từ GitHub của d
 | `VOICE_ROBOT` | `0.6` | Màu robot của `VOICE_LOCAL` (vang kim loại + rè): 0 = giọng gốc, 1 = rất robot |
 | `PC_SCREEN` | `on` | `off`: không bao giờ đọc màn hình hay tiêu đề cửa sổ (`pc_query` `screen` và `window` trả `denied`) |
 | `PC_SCREEN_DENY` | các trình quản lý mật khẩu | Danh sách cách nhau bằng dấu phẩy; có chữ nào trong tên app, exe hoặc tiêu đề cửa sổ ở trước thì không đọc màn. Để trống: không chặn app nào |
+| `PC_GAMES` | VALORANT, League of Legends, CS2, Dota 2, PUBG, GTA V, Roblox, Fortnite, Genshin | Tên chương trình của game (như trong Task Manager, mục Details), cách nhau bằng dấu phẩy. Đặt là thay cả danh sách |
+| `PC_NOT_GAMES` | trống | Chương trình toàn màn hình, nặng card đồ hoạ nhưng không phải game; thêm vào danh sách có sẵn |
 | `PC_SCREEN_PICTURE` | `on` | `off`: `look` chỉ gửi chữ và khung, không gửi ảnh cửa sổ (AI trả lời kém hơn với hình, game) |
 
 `mic_check.py` hiện mức mic và điểm của từng model trong `models/` sau mỗi câu nói. `record_wake.py` thu giọng bạn ("Hey Vegas" và câu khác) vào `voice_clips/` để train lại model. Các file này là giọng của bạn: đừng commit.

@@ -324,6 +324,18 @@ giả lập (kết quả ở brief 0048 mục 5).
 | [ ] | "Đã nộp báo cáo lab" | Các buổi còn lại của hạn đó biến mất khỏi danh sách nhắc | 0049 K8 |
 | [ ] | Dùng một tuần | Chủ đồng ý ít nhất một kế hoạch và làm theo ít nhất nửa số buổi (hỏi chủ). Không đạt thì đổi hoặc bỏ, không thêm tính năng lên trên | 0049 |
 
+## 9i. Khi sếp chơi game (contract v30)
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | Cập nhật Pi trước, rồi khởi động lại pc-agent. Mở VALORANT, chờ 10 giây, xem Task Manager | Model và Whisper rời card đồ hoạ, Ollama vẫn chạy; không quả cầu, không viền sáng trên game; Vanguard không báo gì | |
+| [ ] | Đặt hai lời nhắc rơi vào lúc chơi; chơi quá 10 phút rồi thoát | Khoảng một phút sau khi thoát, đúng một thông báo Windows có cả hai lời nhắc và việc tiếp theo | |
+| [ ] | Trong ván, nói "Hey VEGAS, bật đèn" | Vẫn nghe và làm (Zipformer trên CPU); `agent.log` không có tên game trong tin gửi Pi | |
+| [ ] | Mười lần vào và ra game | Ít nhất 9 lần đúng, không thì bỏ phần thông báo sau ván | |
+| [ ] | Xem phim toàn màn hình trong trình duyệt 10 phút | Không bị coi là game | |
+| [ ] | Tắt Ollama, nói "mở lại Ollama"; lần khác bấm "Mở lại" ở Hệ thống | Ollama chạy lại, chỉ nghe ở `127.0.0.1`; câu riêng tư đầu tiên trả lời được | |
+| [ ] | Lúc Ollama tự cập nhật, xem Hệ thống và nói "mở lại Ollama" | Cả hai nói nó đang tự cập nhật, không mở lần thứ hai | |
+
 ## 10. Sau khi xong
 
 - Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.

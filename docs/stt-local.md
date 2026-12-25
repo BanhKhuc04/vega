@@ -66,6 +66,10 @@ digital silence for the room). To bench real speech: record commands into `DIR\*
 - What Whisper makes up never becomes a command: segments it marks as non-speech and unsure (`no_speech_prob > 0.6` and
   `avg_logprob < -1`) are dropped, then `ear.clean` drops video outros, a word repeated four times and the prompt read
   back, with the same list as the brain's `cleanTranscript` (one phrase heard today added to both).
+- **While a game runs** (`game.py`, contract v30) Whisper leaves the graphics card (`ear.make_room`) and Zipformer on the CPU
+  hears alone, also for the brain (`stt_server.py`): Vietnamese orders as usual, English names worse (table above). A minute
+  after the game Whisper is back, first in line (`ear.come_back`, tried again until the card has room). Without Zipformer
+  Whisper stays on the card: a deaf VEGAS is worse.
 - The word hint is the brain's `STT_PROMPT`, copied in `ear.PROMPT`.
 - Install (`install-windows.ps1` does it): `faster-whisper`, `nvidia-cublas-cu12`, `nvidia-cudnn-cu12==9.*`, `sherpa-onnx`
   in `.venv` (~1.3 GB, E:), the models in `pc-agent\models\` (1.6 GB + 33 MB). Removing `models\whisper` leaves Zipformer only
