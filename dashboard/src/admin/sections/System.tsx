@@ -1,6 +1,7 @@
 import { Button } from '@astryxdesign/core/Button';
 import { useToast } from '@astryxdesign/core/Toast';
-import { Cpu, DatabaseBackup, GitCommitHorizontal, HardDrive, HeartPulse, Monitor, RotateCcw, Thermometer, Wrench } from 'lucide-react';
+import { pixel, proportional } from '@astryxdesign/core/Table';
+import { Cpu, DatabaseBackup, GitCommitHorizontal, HardDrive, HeartPulse, Monitor, Thermometer, Wrench } from 'lucide-react';
 import { ApiError, ago, api, errorText, post, useLoad } from '../api';
 import type { SystemInfo } from '../api';
 import { Ago, DataTable, Dot, Loading, Note, Problem, Stat, Stats, Title, useConfirm } from '../ui';
@@ -15,6 +16,8 @@ const AFTER: Record<string, string> = {
   'vega-ui': 'Các màn VEGAS không mở được khoảng 10 giây.',
   mosquitto: 'Mọi thiết bị, màn VEGAS và bộ não mất kết nối MQTT khoảng 10 giây rồi tự nối lại.',
 };
+const STATE: Record<string, string> = { running: 'đang chạy', exited: 'đã dừng', restarting: 'đang khởi động lại', paused: 'tạm dừng', healthy: 'tốt', unhealthy: 'lỗi', starting: 'đang mở' };
+const BANNER = { high: 'error', medium: 'warning', normal: 'info' } as const;
 const OPS_ERROR: Record<string, string> = { unknown_service: 'tên không có trong danh sách', stale: 'lệnh tới quá trễ', too_soon: 'vừa khởi động lại dưới 60 giây trước', failed: 'docker báo lỗi' };
 
 /** The Pi 3: when its watchdog last beat and, from contract v20, its temperature, memory and power (brief 0035 T1). */
@@ -33,8 +36,8 @@ function Pi3({ h, now }: { h: SystemInfo['health']; now: number }) {
       label="Pi 3"
       icon={HeartPulse}
       value={h?.watchAt != null ? ago(h.watchAt, now) : '—'}
-      sub={h?.watchAt == null ? 'watchdog chưa cài' : parts.length ? `nhịp tim · ${parts.join(' · ')}` : 'nhịp tim gần nhất'}
-      tone={h?.watchAt == null ? 'neutral' : silent ? 'error' : power && power !== 'đủ điện' ? 'warning' : 'success'}
+      sub={h?.watchAt == null ? 'chưa cài' : ['tín hiệu gần nhất', ...parts].join(' · ')}
+      tone={h?.watchAt == null ? 'neutral' : silent ? 'warning' : power && power !== 'đủ điện' ? 'warning' : 'success'}
       {...(w?.memPct != null && { bar: { value: w.memPct, max: 100 } })}
     />
   );
@@ -48,7 +51,7 @@ function Pc({ s }: { s: SystemInfo }) {
   const other = pc.online && mine != null && pc.contract !== mine;
   const when = pc.at == null ? '' : pc.online ? ` · bật ${ago(pc.at, s.now)}` : ` · lần cuối thấy ${ago(pc.at, s.now)}`;
   const about = [pc.host, pc.agent && `agent ${pc.agent}`, pc.contract != null && `contract v${pc.contract}${other ? ` (Pi v${mine})` : ''}`].filter(Boolean).join(' · ');
-  return <Stat label="Máy tính" icon={Monitor} value={pc.online ? 'online' : 'offline'} sub={`${about || 'pc-agent'}${when}`} tone={!pc.online ? 'error' : other ? 'warning' : 'success'} />;
+  return <Stat label="Máy tính" icon={Monitor} value={pc.online ? 'đang nối' : 'mất nối'} sub={`${about || 'pc-agent'}${when}`} tone={!pc.online ? 'error' : other ? 'warning' : 'success'} />;
 }
 
 /** Máy và dịch vụ: the Pi 4, its containers (restart one through ops.sh), the Pi 3 watchdog, backup, the ESP boards (brief 0034 S5). */
@@ -79,63 +82,64 @@ export default function System() {
     <>
       {error && <Problem error={error} />}
       {!s.ops.ready && <Problem error="Chưa có trợ giúp ops.sh trên Pi: nút khởi động lại bị khoá. Chạy lại sudo infra/pi/setup.sh để cài dịch vụ vega-ops." />}
-      {h?.problems.map((x) => <Problem key={x.title + x.detail} error={`${known(x, s.now)} · ${x.detail}`} />)}
+      {h?.problems.map((x) => <Problem key={x.title + x.detail} status={BANNER[x.level ?? 'medium']} error={`${known(x, s.now)} · ${x.detail}`} />)}
       <Stats>
         <Stat label="Pi 4" icon={Thermometer} value={p?.tempC != null ? `${Math.round(p.tempC)} °C` : '—'} sub={p ? `CPU ${p.cpuPct ?? '—'}% · RAM ${p.memPct ?? '—'}%` : 'chưa có số đo'} tone={p?.tempC != null && p.tempC >= 75 ? 'warning' : undefined} {...(p?.memPct != null && { bar: { value: p.memPct, max: 100 } })} />
-        <Stat label="Thời gian chạy" icon={Cpu} value={p?.uptimeS != null ? `${Math.floor(p.uptimeS / 86400)} ngày ${Math.floor((p.uptimeS % 86400) / 3600)} giờ` : '—'} sub="từ lần khởi động Pi gần nhất" />
+        <Stat label="Thời gian chạy" icon={Cpu} value={p?.uptimeS != null ? uptime(p.uptimeS) : '—'} sub="từ lần khởi động Pi gần nhất" />
         <Stat label="Ổ đĩa" icon={HardDrive} value={h?.diskFreePct != null ? `${Math.round(h.diskFreePct)}%` : '—'} sub="còn trống" tone={h?.diskFreePct != null && h.diskFreePct < 10 ? 'error' : undefined} {...(h?.diskFreePct != null && { bar: { value: 100 - h.diskFreePct, max: 100 } })} />
         <Pi3 h={h} now={s.now} />
-        <Stat label="Backup" icon={DatabaseBackup} value={!h ? 'không ở máy này' : !b ? 'chưa có' : b.ok ? ago(Date.parse(b.ts), s.now) : 'lỗi'} sub={b ? (b.ok ? (b.offsite ? 'có cả bản ngoài Pi' : 'chỉ trên Pi') : (b.error ?? '')) : ''} tone={!h ? 'neutral' : !b || !b.ok || !b.offsite ? 'warning' : 'success'} />
+        <Stat label="Sao lưu" icon={DatabaseBackup} value={!h ? 'không ở máy này' : !b ? 'chưa có' : b.ok ? ago(Date.parse(b.ts), s.now) : 'lỗi'} sub={b ? (b.ok ? (b.offsite ? 'có cả bản ngoài Pi' : 'chỉ trên Pi') : (b.error ?? '')) : ''} tone={!h ? 'neutral' : !b || !b.ok || !b.offsite ? 'warning' : 'success'} />
         <Pc s={s} />
         <Stat label="Phiên bản Pi 4" icon={GitCommitHorizontal} value={s.version?.commit ? s.version.commit.slice(0, 7) : '—'} sub={s.version ? `contract v${s.version.contract}${s.version.commit ? '' : ' · commit không rõ (chạy bằng setup.sh để biết)'}` : 'bộ não cũ, chưa báo'} />
-        <Stat label="Trợ giúp ops.sh" icon={Wrench} value={s.ops.ready ? 'sẵn sàng' : 'chưa chạy'} sub="khởi động lại container thay bộ não" tone={s.ops.ready ? 'success' : 'warning'} />
+        <Stat label="Khởi động lại từ đây" icon={Wrench} value={s.ops.ready ? 'sẵn sàng' : 'chưa được'} sub="nhờ ops.sh trên Pi 4" tone={s.ops.ready ? 'success' : 'warning'} />
       </Stats>
 
-      <Title>{`Container${h?.reportedAt ? ` · báo ${ago(h.reportedAt, s.now)}` : ''}`}</Title>
+      <Title>{`Dịch vụ trên Pi 4${h?.reportedAt ? `, đo ${ago(h.reportedAt, s.now)}` : ''}`}</Title>
       <DataTable
-        label="Container"
+        label="Dịch vụ"
         idKey="name"
         data={rows}
-        empty="Không có container nào."
-        search={(r) => `${r.name} ${r.state} ${r.health}`}
+        empty="Không có dịch vụ nào."
+        phone={['name', 'health', 'act']}
         columns={[
-          { key: 'name', header: 'Dịch vụ', sortable: true, renderCell: (r) => <code>{r.name}</code> },
-          { key: 'state', header: 'Trạng thái', sortable: true, renderCell: (r) => (r.state === '—' ? '—' : <Dot tone={r.state === 'running' ? 'success' : 'error'} label={r.state} />) },
-          { key: 'health', header: 'Sức khoẻ', sortable: true, renderCell: (r) => (r.health === '—' ? '—' : <Dot tone={health(r.health)} label={r.health} />) },
-          { key: 'restarts', header: 'Tự khởi động lại', align: 'end', sortable: true },
+          { key: 'name', header: 'Dịch vụ', width: proportional(1, { minWidth: 108 }), renderCell: (r) => <code>{r.name}</code> },
+          { key: 'state', header: 'Trạng thái', renderCell: (r) => (r.state === '—' ? '—' : <Dot tone={r.state === 'running' ? 'success' : 'error'} label={STATE[r.state] ?? r.state} />) },
+          { key: 'health', header: 'Sức khoẻ', width: proportional(1, { minWidth: 88 }), renderCell: (r) => (r.health === '—' ? '—' : <Dot tone={health(r.health)} label={STATE[r.health] ?? r.health} />) },
+          { key: 'restarts', header: 'Số lần tự khởi động lại', align: 'end', width: pixel(200) },
           {
             key: 'act',
             header: '',
+            width: pixel(140),
             renderCell: (r) =>
               s.ops.services.includes(r.name) ? (
                 // onClick, not clickAction: clickAction is a React transition, which would hold the dialog back until it ends
-                <Button label="Khởi động lại" size="sm" variant="secondary" icon={<RotateCcw size={14} aria-hidden="true" />} isDisabled={!s.ops.ready} onClick={() => void restart(r.name)} />
+                <Button label="Khởi động lại" size="sm" variant="secondary" isDisabled={!s.ops.ready} onClick={() => void restart(r.name)} />
               ) : null,
           },
         ]}
       />
-      {!h && <Note>Báo cáo container (health.sh) chỉ chạy trên Pi; ở đây chỉ hiện các container ops.sh được phép khởi động lại.</Note>}
+      {!h && <Note>Chưa có báo cáo sức khoẻ từ Pi: ở đây chỉ có các dịch vụ khởi động lại được.</Note>}
 
       <Title>Board ESP</Title>
       <DataTable
         label="Board ESP"
         idKey="key"
         data={s.boards}
-        empty="Chưa có board ESP nào gửi meta."
+        empty="Chưa có board ESP nào."
         search={(x) => `${x.name} ${x.room} ${x.key} ${x.kind}`}
         columns={[
           { key: 'name', header: 'Board', sortable: true },
           { key: 'room', header: 'Phòng', sortable: true },
           { key: 'kind', header: 'Loại', sortable: true, renderCell: (x) => x.kind.toUpperCase() },
-          { key: 'online', header: 'Online', sortable: true, renderCell: (x) => <Dot tone={x.online ? 'success' : 'error'} label={x.online ? 'có' : 'không'} /> },
+          { key: 'online', header: 'Kết nối', sortable: true, renderCell: (x) => <Dot tone={x.online ? 'success' : 'error'} label={x.online ? 'đang nối' : 'mất nối'} /> },
           { key: 'rssi', header: 'Wi-Fi', align: 'end', sortable: true, renderCell: (x) => (x.rssi == null ? '—' : <Dot tone={x.rssi >= -67 ? 'success' : x.rssi >= -75 ? 'warning' : 'error'} label={`${x.rssi} dBm`} />) },
           { key: 'uptimeS', header: 'Chạy được', align: 'end', sortable: true, renderCell: (x) => (x.uptimeS == null ? '—' : uptime(x.uptimeS)) },
           { key: 'fw', header: 'Firmware', sortable: true, renderCell: (x) => x.fw ?? '—' },
           { key: 'updated', header: 'Lần cuối báo', sortable: true, renderCell: (x) => <Ago ms={x.updated} /> },
         ]}
       />
-      <Note>Wi-Fi: từ −67 dBm trở lên là tốt, dưới −75 dBm hay rớt mạng. Board nạp firmware trước brief 0036 hiện "—"; nạp lại qua mạng bằng firmware/flash-ota.sh. Pi 3 (Uptime Kuma, Zigbee2MQTT, DNS, tai vệ tinh) chỉ hiện nhịp tim watchdog ở đây.</Note>
-      <Note>Chỉ khởi động lại được 5 container cố định, mỗi container tối đa một lần mỗi phút, luôn hỏi lại trước; lệnh nói không làm được việc này. Mọi lần khởi động lại ghi vào Nhật ký thay đổi.</Note>
+      {s.boards.length > 0 && <Note>Wi-Fi từ −67 dBm trở lên là tốt, dưới −75 dBm hay rớt mạng.</Note>}
+      <Note>Em luôn hỏi trước khi khởi động lại, mỗi dịch vụ nhiều nhất một lần mỗi phút, và ghi vào Nhật ký thay đổi.</Note>
       {dialog}
     </>
   );

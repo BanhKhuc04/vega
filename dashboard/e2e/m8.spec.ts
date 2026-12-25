@@ -137,7 +137,7 @@ test('0034 Cài đặt: devices (switch one), reminders (cancel one), commands, 
   await nav(page, 'Lịch sử lệnh');
   await expect(page.locator('tbody tr').first()).toContainText(`huỷ nhắc ${r.id}`, { timeout: T(3000) });
   await page.locator('tbody tr').first().getByRole('button').first().click();
-  await expect(page.getByRole('dialog')).toContainText('cục bộ, không AI', { timeout: T(3000) });
+  await expect(page.getByRole('dialog')).toContainText('Không cần AI', { timeout: T(3000) });
   await expect(page.getByRole('dialog')).toContainText('$0 (không gọi AI)', { timeout: T(3000) });
   await shot(page, 'admin/command-drawer');
   await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
@@ -329,13 +329,14 @@ test('0034 T5 Admin › Cài đặt: the budget applies at once, secrets only se
   await expect(page.getByText('Cần khởi động lại bộ não: Ngôn ngữ em tự nói')).toBeVisible({ timeout: T(3000) });
   await lang.getByRole('button', { name: 'Về mặc định' }).click();
   await expect(page.getByText('Cần khởi động lại bộ não', { exact: false })).toBeHidden({ timeout: T(3000) });
+  await expect(page.locator('[data-setting="TTS_VOICE_VI"]')).toHaveCount(0); // no Azure key: nothing to choose here
   await shot(page, 'admin/settings');
   await nav(page, 'Giới hạn và khoá');
-  await expect(row(page, 'CONSOLE_TOKEN')).toContainText('đã đặt', { timeout: T(3000) });
-  await expect(row(page, 'TAVILY_API_KEY')).toContainText('chưa đặt');
+  await expect(page.locator('[data-setting="CONSOLE_TOKEN"]')).toContainText('Đã đặt', { timeout: T(3000) });
+  await expect(page.locator('[data-setting="TAVILY_API_KEY"]')).toContainText('Chưa đặt');
 
   await nav(page, 'Nhật ký thay đổi');
-  await expect(row(page, 'Tiền AI mỗi ngày')).toContainText('0.5 → 1.25', { timeout: T(3000) });
+  await expect(row(page, 'Tiền AI mỗi ngày')).toContainText('0,5 → 1,25', { timeout: T(3000) });
   await expect(row(page, 'Tâm trạng mô phỏng')).toContainText('bật → tắt');
   await shot(page, 'admin/audit');
 
@@ -396,10 +397,12 @@ test('0034 T7 Admin › Module: web search off at once (VEGAS says so), on again
   const w = await watch(page);
   await forwardApi(page);
   await page.goto('/admin.html#modules');
-  const search = page.locator('[data-module="search"]');
-  await expect(search).toContainText('bật', { timeout: T(4000) });
-  await expect(page.getByText('TAVILY_API_KEY: đã đặt')).toBeVisible();
-  await expect(page.locator('[data-module="telegram"]')).toContainText('thiếu cấu hình');
+  const search = page.getByRole('switch', { name: 'Bật Tìm web' });
+  await expect(search).toBeChecked({ timeout: T(4000) });
+  const telegram = page.locator('[data-setting="telegram"]');
+  await expect(telegram).toContainText('Thiếu khoá TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.');
+  await expect(telegram).toContainText('Chưa dùng');
+  await expect(telegram.getByRole('switch')).toHaveCount(0); // a switch that cannot do anything is not shown
   await page.getByRole('switch', { name: 'Bật Tìm web' }).click();
   await expect(toast(page, 'Tìm web: đã tắt.')).toBeVisible({ timeout: T(3000) });
   expect(cfg.search).toBeNull();
@@ -411,21 +414,21 @@ test('0034 T7 Admin › Module: web search off at once (VEGAS says so), on again
   expect(cfg.search).not.toBeNull();
 
   // a non-secret setting: saved now, used from the next start
-  const lat = page.locator('[data-config="WEATHER_LAT"]');
+  const lat = page.locator('[data-setting="WEATHER_LAT"]');
   await lat.getByRole('textbox').fill('21.03');
   await lat.getByRole('button', { name: 'Lưu' }).click();
-  await expect(toast(page, 'WEATHER_LAT: đã lưu, áp dụng khi khởi động lại bộ não.')).toBeVisible({ timeout: T(3000) });
+  await expect(toast(page, 'Vĩ độ xem thời tiết: đã lưu, em dùng sau khi khởi động lại bộ não.')).toBeVisible({ timeout: T(3000) });
   await expect(page.getByText('Cần khởi động lại bộ não: Thời tiết')).toBeVisible();
   expect(cfg.weather).toBeNull();
   await shot(page, 'admin/modules');
 
   await nav(page, 'Nhật ký thay đổi');
   await expect(row(page, 'Tìm web').first()).toContainText('tắt → bật', { timeout: T(3000) });
-  await expect(row(page, 'WEATHER_LAT')).toContainText('— → 21.03');
+  await expect(row(page, 'Vĩ độ xem thời tiết')).toContainText('— → 21.03');
   await page.setViewportSize({ width: 390, height: 800 });
   await noSidewaysScroll(page, 'modules');
   await page.reload(); // without the toasts
-  await expect(search).toContainText('bật', { timeout: T(4000) });
+  await expect(search).toBeChecked({ timeout: T(4000) });
   await shot(page, 'admin/modules-phone');
   expect(w.errors).toEqual([]);
 });

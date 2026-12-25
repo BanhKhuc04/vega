@@ -1,11 +1,14 @@
 import { ProgressBar } from '@astryxdesign/core/ProgressBar';
+import { pixel, proportional } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { CalendarDays, PiggyBank, TrendingUp, Wallet } from 'lucide-react';
 import { api, usd, useLoad } from '../api';
 import type { Costs as CostRows } from '../api';
+import { TASK } from '../labels';
 import { DataTable, Empty, Loading, Note, Problem, Stat, Stats, Title } from '../ui';
 
-const TASK: Record<string, string> = { router: 'hiểu lệnh', chat: 'trò chuyện', research: 'nghiên cứu', vision: 'nhìn ảnh', stt: 'giọng nói → chữ', tts: 'đọc thành tiếng', briefing: 'bản tin', memory: 'trí nhớ', summary: 'tóm tắt' };
+const dm = (day: string) => `${Number(day.slice(8))}/${Number(day.slice(5, 7))}`;
+const PROVIDER: Record<string, string> = { ollama: 'AI riêng' };
 
 /** Chi phí: AI spending of the last 30 days: per day against the budget, per feature, per provider. */
 export default function Costs() {
@@ -38,7 +41,6 @@ export default function Costs() {
     const day = new Date(Date.now() - (29 - i) * 86_400_000).toLocaleDateString('sv-SE');
     return { day, total: days.get(day)?.total ?? 0 };
   });
-  const dm = (day: string) => `${day.slice(8)}/${day.slice(5, 7)}`;
   return (
     <>
       {error && <Problem error={error} />}
@@ -47,7 +49,7 @@ export default function Costs() {
         <Stat label="30 ngày qua" icon={Wallet} value={usd(sum)} sub={`${list.reduce((a, d) => a + d.calls, 0)} lần gọi`} />
         <Stat label="Trung bình mỗi ngày có dùng" icon={TrendingUp} value={usd(sum / list.length)} sub={`${list.length} ngày có chi`} bar={{ value: sum / list.length, max: budget }} />
         <Stat label="Ngân sách mỗi ngày" icon={PiggyBank} value={usd(c.budgetUsd)} sub={over ? `${over} ngày chạm trần` : 'chưa ngày nào chạm trần'} tone={over ? 'warning' : 'success'} />
-        <Stat label="Ngày tốn nhất" icon={CalendarDays} value={usd(top.total)} sub={top.day} />
+        <Stat label="Ngày tốn nhất" icon={CalendarDays} value={usd(top.total)} sub={dm(top.day)} />
       </Stats>
 
       <Title>Từng ngày</Title>
@@ -71,12 +73,12 @@ export default function Costs() {
         idKey="day"
         data={list}
         empty="Không có ngày nào."
-        search={(d) => `${d.day} ${d.parts.join(' ')}`}
+        phone={['day', 'total', 'parts']}
         columns={[
-          { key: 'day', header: 'Ngày', sortable: true },
-          { key: 'total', header: 'Tổng', align: 'end', sortable: true, renderCell: (d) => usd(d.total) },
-          { key: 'bar', header: 'So với ngân sách', renderCell: (d) => <ProgressBar label={`${d.day}: ${Math.round((d.total / budget) * 100)}% ngân sách ngày`} isLabelHidden value={Math.min(d.total, budget)} max={budget} variant={d.total >= budget ? 'error' : 'accent'} /> },
-          { key: 'parts', header: 'Theo việc', renderCell: (d) => <span className="admin-wrap">{d.parts.join(' · ')}</span> },
+          { key: 'day', header: 'Ngày', sortable: true, width: pixel(88), renderCell: (d) => dm(d.day) },
+          { key: 'total', header: 'Tổng', align: 'end', sortable: true, width: pixel(104), renderCell: (d) => usd(d.total) },
+          { key: 'bar', header: 'So với ngân sách', renderCell: (d) => <ProgressBar label={`${dm(d.day)}: ${Math.round((d.total / budget) * 100)}% ngân sách ngày`} isLabelHidden value={Math.min(d.total, budget)} max={budget} variant={d.total >= budget ? 'error' : 'accent'} /> },
+          { key: 'parts', header: 'Theo việc', width: proportional(3), renderCell: (d) => <span className="admin-wrap">{d.parts.join(' · ')}</span> },
         ]}
       />
 
@@ -86,6 +88,7 @@ export default function Costs() {
         idKey="task"
         data={[...tasks.values()].sort((a, b) => b.usd - a.usd)}
         empty="Không có."
+        phone={['task', 'usd', 'calls']}
         columns={[
           { key: 'task', header: 'Việc', sortable: true, renderCell: (t) => TASK[t.task] ?? t.task },
           { key: 'usd', header: 'Chi phí', align: 'end', sortable: true, renderCell: (t) => usd(t.usd) },
@@ -102,8 +105,9 @@ export default function Costs() {
             idKey="provider"
             data={c.providers}
             empty="Không có."
+            phone={['provider', 'usd', 'calls']}
             columns={[
-              { key: 'provider', header: 'Nhà cung cấp', sortable: true },
+              { key: 'provider', header: 'Nguồn', sortable: true, renderCell: (p) => PROVIDER[p.provider] ?? p.provider },
               { key: 'usd', header: 'Chi phí', align: 'end', sortable: true, renderCell: (p) => usd(p.usd) },
               { key: 'calls', header: 'Lần gọi', align: 'end', sortable: true },
               { key: 'share', header: 'Phần', renderCell: (p) => <ProgressBar label={`${p.provider}: ${Math.round((p.usd / Math.max(sum, 1e-9)) * 100)}%`} isLabelHidden value={p.usd} max={Math.max(sum, 1e-9)} /> },

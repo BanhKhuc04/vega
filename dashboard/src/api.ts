@@ -68,7 +68,7 @@ export const usd = (n: number) => {
   const s = n.toFixed(n < 0.01 ? 4 : 2);
   return Number(s) === 0 ? '$0' : `$${s.replace('.', ',')}`;
 };
-export const time = (ms: number) => new Date(ms).toLocaleString('vi-VN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+export const time = (ms: number) => new Date(ms).toLocaleString('vi-VN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function ago(ms: number, now = Date.now()): string {
   const m = Math.max(0, Math.round((now - ms) / 60_000));
   return m < 1 ? 'vừa xong' : m < 60 ? `${m} phút trước` : m < 48 * 60 ? `${Math.round(m / 60)} giờ trước` : `${Math.round(m / 1440)} ngày trước`;

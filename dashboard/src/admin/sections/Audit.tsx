@@ -1,18 +1,20 @@
 import { History } from 'lucide-react';
 import { api, time, useLoad } from '../api';
 import type { AuditRow } from '../api';
-import { MODULE, OPTION, SETTING } from '../labels';
+import { CONFIG, MODULE, OPTION, SETTING } from '../labels';
+import { pixel } from '@astryxdesign/core/Table';
 import { DataTable, Empty, Loading, Note, Problem, Title } from '../ui';
 
 const ACTION: Record<string, string> = { setting: 'Đổi cài đặt', 'setting.reset': 'Về mặc định', 'config.save': 'Lưu', 'config.restore': 'Khôi phục', 'reminder.move': 'Dời lời nhắc', restart: 'Khởi động lại', 'restart.result': 'Kết quả khởi động lại', module: 'Bật/tắt tính năng', 'module.config': 'Cấu hình tính năng', 'memory.edit': 'Sửa mục nhớ' };
-const DONE: Record<string, string> = { asked: 'đã hỏi ops.sh', sent: 'đã gửi (không chờ trả lời)', ok: 'xong', too_soon: 'quá sớm', stale: 'quá trễ', failed: 'lỗi', unknown_service: 'tên lạ' };
-const FILE: Record<string, string> = { scenes: 'scenes.yaml', rules: 'rules.yaml' };
+const DONE: Record<string, string> = { asked: 'đã gửi lệnh', sent: 'đã gửi (không chờ trả lời)', ok: 'xong', too_soon: 'quá sớm', stale: 'quá trễ', failed: 'lỗi', unknown_service: 'tên lạ' };
+const FILE: Record<string, string> = { scenes: 'Cảnh', rules: 'Luật', pc: 'Việc trên máy tính' };
 
 /** How a value reads: clock times for a reminder, on/off for a switch, names for options. */
 function value(r: AuditRow, v: string | null): string {
   if (v === null) return '—';
   if (r.action === 'reminder.move' && /^\d+$/.test(v)) return time(Number(v));
-  return v === 'true' ? 'bật' : v === 'false' ? 'tắt' : (OPTION[v] ?? DONE[v] ?? v);
+  if (r.action.startsWith('setting') && /^\d+\.\d+$/.test(v)) return v.replace('.', ',');
+  return v === 'true' ? 'bật' : v === 'false' ? 'tắt' : v === 'repo' ? 'bản gốc' : (OPTION[v] ?? DONE[v] ?? v);
 }
 
 /** Nhật ký thay đổi: every change made in Cài đặt (brief 0034 S7, B5): when, what, old → new. Never a secret. */
@@ -26,7 +28,7 @@ export default function Audit() {
         <Alerts />
       </>
     );
-  const target = (r: AuditRow) => SETTING[r.target]?.label ?? (r.action === 'module' ? MODULE[r.target]?.label : undefined) ?? FILE[r.target] ?? r.target;
+  const target = (r: AuditRow) => SETTING[r.target]?.label ?? CONFIG[r.target]?.label ?? (r.action === 'module' ? MODULE[r.target]?.label : undefined) ?? FILE[r.target] ?? r.target;
   return (
     <>
       {error && <Problem error={error} />}
@@ -35,15 +37,16 @@ export default function Audit() {
         idKey="id"
         data={data as (AuditRow & Record<string, unknown>)[]}
         empty="Không có."
+        phone={['ts', 'target', 'change']}
         search={(r) => `${ACTION[r.action] ?? r.action} ${target(r)} ${r.before ?? ''} ${r.after ?? ''}`}
         columns={[
-          { key: 'ts', header: 'Lúc', sortable: true, renderCell: (r) => time(r.ts) },
+          { key: 'ts', header: 'Lúc', sortable: true, width: pixel(112), renderCell: (r) => time(r.ts) },
           { key: 'action', header: 'Việc', sortable: true, renderCell: (r) => ACTION[r.action] ?? r.action },
           { key: 'target', header: 'Cái gì', sortable: true, renderCell: (r) => <span className="admin-wrap">{target(r)}</span> },
           { key: 'change', header: 'Cũ → mới', renderCell: (r) => <span className="admin-wrap">{`${value(r, r.before)} → ${value(r, r.after)}`}</span> },
         ]}
       />
-      <Note>Giữ 1000 thay đổi gần nhất, có trong bản sao lưu. Lệnh gửi từ đây (bật/tắt, tưới, huỷ nhắc) nằm ở Lịch sử lệnh.</Note>
+      <Note>Em giữ 1.000 thay đổi gần nhất. Lệnh bật tắt, tưới cây hay huỷ nhắc nằm ở Lịch sử lệnh.</Note>
       <Alerts />
     </>
   );
@@ -66,15 +69,16 @@ function Alerts() {
           idKey="key"
           data={data.map((a, i) => ({ ...a, key: `${a.ts}-${i}` }))}
           empty="Chưa gửi cảnh báo nào qua Telegram trong 30 ngày qua."
+          phone={['ts', 'label', 'ok']}
           columns={[
-            { key: 'ts', header: 'Lúc', sortable: true, renderCell: (a) => time(a.ts) },
+            { key: 'ts', header: 'Lúc', sortable: true, width: pixel(112), renderCell: (a) => time(a.ts) },
             { key: 'level', header: 'Mức', sortable: true, renderCell: (a) => LEVEL[a.level] ?? a.level },
             { key: 'label', header: 'Cảnh báo', renderCell: (a) => <span className="admin-wrap">{a.label}</span> },
             { key: 'ok', header: 'Kết quả', sortable: true, renderCell: (a) => (a.ok ? 'đã tới' : 'lỗi gửi') },
           ]}
         />
       )}
-      <Note>Chỉ ghi tiêu đề và mức, không ghi nội dung. Giữ 30 ngày. Ở nhà, cảnh báo thường chỉ hiện trên màn nên không có ở đây.</Note>
+      <Note>Gửi qua Telegram trong 30 ngày qua, chỉ có tiêu đề. Khi sếp ở nhà, cảnh báo thường chỉ hiện trên màn nên không có ở đây.</Note>
     </>
   );
 }

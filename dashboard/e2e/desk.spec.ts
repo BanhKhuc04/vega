@@ -328,7 +328,7 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
     [{ key: 'disk', title: 'Ổ đĩa Pi sắp đầy', detail: 'x', level: 'medium', since: Date.now() }],
   );
   await page.reload();
-  await expect(page.getByText('AI riêng trên máy tính không chạy và 1 việc khác.')).toBeVisible({ timeout: T(8000) });
+  await expect(page.getByText('AI riêng trên máy tính không chạy. Còn 1 việc khác.')).toBeVisible({ timeout: T(8000) });
   await page.getByRole('link', { name: 'Xem Hệ thống' }).last().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Có 1 phần hỏng hoặc tắt: trả lời bằng AI riêng, còn 1 phần em chưa rõ.');
   await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Gác cửa AI riêng' })).toContainText(/Em đang kiểm tra\..*Chưa rõ/);
@@ -348,8 +348,8 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
   await expect(page.getByRole('main')).not.toContainText('chạy tốt');
 });
 
-test('three levels of warning: an old problem is a plain line, an urgent alert a red one until it is seen', async ({ page }) => {
-  await open(page, '#tro-chuyen');
+test('three levels of warning: an old problem is a plain line on Hôm nay only, an urgent alert a red one until it is seen', async ({ page }) => {
+  await open(page);
   await system(page, Object.fromEntries(['ollama', 'gate', 'mic', 'pc-agent', 'same-version', 'voice', 'vision', 'ui', 'mqtt', 'health', 'backup'].map((id) => [id, {}])), [
     { key: 'watch', title: 'Pi 3 im lặng', detail: 'Kiểm tra nguồn và Wi-Fi của Pi 3.', level: 'normal', since: Date.now() - 11.1 * 86_400_000 },
   ]);
@@ -367,6 +367,9 @@ test('three levels of warning: an old problem is a plain line, an urgent alert a
   await page.getByRole('button', { name: 'Đã biết' }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(line).toBeVisible();
+  await page.evaluate(() => void (location.hash = 'cai-dat'));
+  await expect(page.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeVisible();
+  await expect(line).toHaveCount(0);
 });
 
 test("Hệ thống: the PC's AI closed for a game is off, not broken, and no screen warns of it", async ({ page }) => {

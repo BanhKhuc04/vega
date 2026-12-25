@@ -39,20 +39,47 @@ export const TECH_GROUPS: Groups = [
 
 /** Names of the optional modules (brief 0034 S6), shared by Tính năng and Nhật ký thay đổi. */
 export const MODULE: Record<string, { label: string; hint: string }> = {
-  search: { label: 'Tìm web', hint: 'Tìm kiếm và nghiên cứu nhiều nguồn qua Tavily.' },
+  search: { label: 'Tìm web', hint: 'Tìm và đọc nhiều trang qua Tavily.' },
   youtube: { label: 'YouTube', hint: 'Tìm và mở video, nhạc trên màn VEGAS.' },
-  tts: { label: 'Giọng Azure', hint: 'Giọng đọc tự nhiên; tắt thì dùng Piper trên Pi.' },
+  tts: { label: 'Giọng Azure', hint: 'Giọng đọc trên mạng. Không có thì em dùng giọng cài sẵn trong nhà.' },
   telegram: { label: 'Telegram', hint: 'Nhắn lệnh và nhận báo động qua bot riêng.' },
-  github: { label: 'GitHub', hint: 'CI, issue và pull request của các repo được phép.' },
-  google: { label: 'Google', hint: 'Lịch và Gmail (chỉ đọc).' },
-  weather: { label: 'Thời tiết', hint: 'Dự báo cho bản tin sáng. Toạ độ này chỉ cho thời tiết, không phải vị trí nhà ("đây là nhà").' },
-  ollama: { label: 'AI riêng', hint: 'Mô hình chạy trên máy trong nhà qua Ollama, không tốn tiền.' },
-  zigbee: { label: 'Zigbee', hint: 'Thiết bị Zigbee qua Zigbee2MQTT trên Pi 3.' },
-  vision: { label: 'Camera', hint: 'Nhận đồ vật và tìm đồ (vega-vision).' },
-  plant: { label: 'Tưới cây', hint: 'Board ESP đo độ ẩm đất và bơm nước.' },
-  door: { label: 'Khoá cửa', hint: 'Board ESP vân tay; mở khoá luôn chờ sếp xác nhận.' },
-  ac: { label: 'Điều hoà', hint: 'Board ESP phát hồng ngoại.' },
+  github: { label: 'GitHub', hint: 'Tình trạng các kho mã mà sếp cho em đọc.' },
+  google: { label: 'Google', hint: 'Đọc lịch và Gmail. Thêm hay dời sự kiện thì em hỏi trước.' },
+  weather: { label: 'Thời tiết', hint: 'Dự báo cho bản tin sáng.' },
+  ollama: { label: 'AI riêng', hint: 'AI chạy trên máy tính của sếp, không tốn tiền và không gửi gì lên mạng.' },
+  zigbee: { label: 'Zigbee', hint: 'Đèn, nút bấm và cảm biến Zigbee, nối qua Pi 3.' },
+  vision: { label: 'Camera', hint: 'Nhận đồ vật và tìm đồ.' },
+  plant: { label: 'Tưới cây', hint: 'Đo độ ẩm đất và bơm nước.' },
+  door: { label: 'Khoá cửa', hint: 'Mở bằng vân tay. Nhờ em mở thì em luôn hỏi trước.' },
+  ac: { label: 'Điều hoà', hint: 'Điều khiển bằng hồng ngoại.' },
 };
+
+/** The modules' own settings (never a secret), shared by Tính năng and Nhật ký thay đổi. */
+export const CONFIG: Record<string, { label: string; hint: string }> = {
+  GITHUB_REPOS: { label: 'Kho GitHub được đọc', hint: 'Dạng tên/kho, cách nhau bằng dấu phẩy.' },
+  WEATHER_LAT: { label: 'Vĩ độ xem thời tiết', hint: 'Chỉ để xem dự báo, không phải vị trí nhà.' },
+  WEATHER_LON: { label: 'Kinh độ xem thời tiết', hint: 'Chỉ để xem dự báo, không phải vị trí nhà.' },
+  LLM_LOCAL: { label: 'Phần mềm chạy AI riêng', hint: 'Tên trong cấu hình trên Pi, thường là ollama.' },
+};
+
+/** What each secret is for; the name itself is what brain.env takes. */
+export const SECRET: Record<string, string> = {
+  LLM_OLLAMA_API_KEY: 'AI riêng',
+  STT_API_KEY: 'Giọng nói thành chữ',
+  AZURE_SPEECH_KEY: 'Giọng Azure',
+  TAVILY_API_KEY: 'Tìm web',
+  YOUTUBE_API_KEY: 'YouTube',
+  GITHUB_TOKEN: 'GitHub',
+  GOOGLE_CLIENT_SECRET: 'Google',
+  GOOGLE_REFRESH_TOKEN: 'Google: phiên đăng nhập',
+  TELEGRAM_BOT_TOKEN: 'Telegram: bot',
+  TELEGRAM_CHAT_ID: 'Telegram: cuộc trò chuyện của sếp',
+  MQTT_PASS: 'Kết nối giữa các phần',
+  CONSOLE_TOKEN: 'Mở Cài đặt và dữ liệu',
+};
+
+/** What an AI call was for. */
+export const TASK: Record<string, string> = { router: 'hiểu lệnh', chat: 'trò chuyện', research: 'nghiên cứu', vision: 'nhìn ảnh', stt: 'giọng nói thành chữ', tts: 'đọc thành tiếng', briefing: 'bản tin', memory: 'trí nhớ', lessons: 'bài học', summary: 'tóm tắt', 'teach-check': 'xem ảnh dạy' };
 
 /** Azure's Vietnamese voices: all there are. */
 export const VOICES_VI = ['vi-VN-HoaiMyNeural', 'vi-VN-NamMinhNeural'];

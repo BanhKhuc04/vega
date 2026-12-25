@@ -38,16 +38,16 @@ const Settings = memo(lazy(() => import('../admin/screen')));
 const DESK_MIC: Partial<Record<Voice['state'], 'off' | 'missing'>> = { muted: 'off', off: 'missing', error: 'missing' };
 const NARROW = matchMedia('(max-width: 639px)');
 
-/** Quiet while all is well (docs/design.md): what is urgent right now until the owner has seen it; one line when the Pi or the PC is away, and what still works; one for the worst of what is broken. Each looks as urgent as it is, and the last two open Hệ thống. In the PC's own window the PC is plainly on: there it is VEGAS's part on it that has no link. */
-function Notice({ v, desk, sys, settled, open }: { v: Vegas; desk: Desk | null; sys: Sys; settled: boolean; open?: () => void }) {
+/** Quiet while all is well (docs/design.md): what is urgent right now until the owner has seen it; one line when the Pi or the PC is away, and what still works; one for the worst of what is broken (`info`: also what is only good to know). Each looks as urgent as it is, and the last two open Hệ thống. In the PC's own window the PC is plainly on: there it is VEGAS's part on it that has no link. */
+function Notice({ v, desk, sys, settled, info, open }: { v: Vegas; desk: Desk | null; sys: Sys; settled: boolean; info?: boolean; open?: () => void }) {
   const { conn, pc } = v.snap;
   const say = conn !== 'live' ? 'Pi 4 mất liên lạc. Em đang thử lại, số liệu bên dưới có thể đã cũ.' : pc?.online ? '' : desk ? 'Phần VEGAS chạy trên máy này chưa nối được Pi 4, em đang tự nối lại. Lúc này sếp gõ ở đây vẫn được, nhưng em chưa nghe sếp nói, chưa mở phần mềm hay khoá máy được.' : 'Máy tính chưa nối: em chưa mở phần mềm, khoá máy hay dùng AI riêng được. Lệnh khác vẫn chạy.';
-  const bad = conn === 'live' && !sys.error && sys.data ? warnings(sys.data.s, v.snap) : [];
+  const bad = conn === 'live' && !sys.error && sys.data ? warnings(sys.data.s, v.snap).filter((w) => info || w.urgency !== 'normal') : [];
   const [worst, ...rest] = open ? bad : [];
   const lines: (Warning & { seen?: () => void })[] = [
     ...(v.alarm ? [{ title: v.alarm.text, urgency: 'high' as const, seen: v.seen }] : []),
     ...(say && settled ? [{ title: say, urgency: 'medium' as const }] : []),
-    ...(worst && settled ? [{ ...worst, title: `${worst.title}${rest.length ? ` và ${rest.length} việc khác` : ''}.` }] : []),
+    ...(worst && settled ? [{ ...worst, title: `${worst.title}.${rest.length ? ` Còn ${rest.length} việc khác.` : ''}` }] : []),
   ];
   return lines.map(({ title, urgency, seen }) => {
     const [look, Icon] = ALARM[urgency];
@@ -73,7 +73,7 @@ function Notice({ v, desk, sys, settled, open }: { v: Vegas; desk: Desk | null; 
 }
 
 /** The command box at the bottom of every screen. Enter sends what is typed; Ctrl+K lists what can be done, and Enter does the picked one. */
-function CommandBox({ v, go, short, text, setText }: { v: Vegas; go: (id: string) => void; short?: boolean; text: string; setText: (text: string) => void }) {
+function CommandBox({ v, go, short, call, text, setText }: { v: Vegas; go: (id: string) => void; short?: boolean; /** "Hey VEGAS" works here. */ call?: boolean; text: string; setText: (text: string) => void }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -156,7 +156,7 @@ function CommandBox({ v, go, short, text, setText }: { v: Vegas; go: (id: string
           setText(`${text.slice(0, a ?? text.length)}${lines.join('; ')}${text.slice(b ?? text.length)}`.slice(0, 500));
         }}
         onBlur={close}
-        placeholder={short ? 'Sếp cần gì?' : 'Sếp cần gì? Gõ hoặc gọi "Hey VEGAS"'}
+        placeholder={call ? 'Sếp cần gì? Gõ hoặc gọi "Hey VEGAS"' : 'Sếp cần gì?'}
         aria-label="Ô lệnh"
         role="combobox"
         aria-expanded={found.length > 0}
@@ -305,7 +305,7 @@ function App() {
             ))}
           </nav>
           <main>
-            <Notice v={v} desk={desk} sys={sys} settled={settled} open={screen.id === 'he-thong' ? undefined : () => {}} />
+            <Notice v={v} desk={desk} sys={sys} settled={settled} info={screen.id === 'hom-nay'} open={screen.id === 'he-thong' ? undefined : () => {}} />
             {screen.id === 'hom-nay' && <Today v={v} day={day} voice={desk && voice} now={now} />}
             {screen.id === 'tro-chuyen' && <Chat v={v} desk={desk} voice={voice} now={now} fix={fix} />}
             {screen.id === 'he-thong' && <System sys={sys} snap={v.snap} now={now} send={v.send} />}
@@ -319,7 +319,7 @@ function App() {
             <footer>
               {screen.id !== 'tro-chuyen' && <LastReply v={v} now={now} go={go} />}
               {screen.id === 'hom-nay' && <Quick v={v} />}
-              <CommandBox v={v} go={go} {...box} />
+              <CommandBox v={v} go={go} call={!!desk} {...box} />
             </footer>
           )}
         </div>
