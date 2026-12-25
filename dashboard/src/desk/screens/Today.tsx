@@ -1,5 +1,5 @@
 /** Hôm nay (docs/design.md): one large sentence about what is next, then the day. What is not known says so, never a made-up value. */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { ApiError, api, errorText, post, problemText, useLoad } from '../../api';
@@ -102,6 +102,11 @@ function PasteClasses({ saved }: { saved: () => void }) {
   const [read, setRead] = useState<Pasted>();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const answer = useRef<HTMLDivElement>(null);
+  // the pressed button was disabled meanwhile and lost the focus: Tab goes on from the answer. Not to the button: a held Enter would save unread
+  useEffect(() => {
+    if ((read || note) && document.activeElement === document.body) answer.current?.focus();
+  }, [read, note]);
   const ask = async (save: boolean) => {
     setBusy(true);
     setNote('');
@@ -127,7 +132,7 @@ function PasteClasses({ saved }: { saved: () => void }) {
           setRead(undefined); // what was shown is no longer what would be saved
         }}
       />
-      <div role="status">
+      <div role="status" ref={answer} tabIndex={-1}>
         {read && read.classes.length > 0 && (
           <>
             <p>Em đọc được {read.classes.length} lớp:</p>
