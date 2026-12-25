@@ -166,13 +166,13 @@ export class Parts {
         since: ai.gate && ai.ollama !== null ? this.ollama.since : null,
         seen: ai.gate ? this.ollama.seen : null,
         problem: !ai.gate
-          ? t('Cổng gác không trả lời nên em chưa biết Ollama ra sao.', 'The gate does not answer, so I do not know about Ollama.')
+          ? t('Cổng gác không trả lời nên em chưa biết AI riêng ra sao.', 'The gate does not answer, so I do not know about Ollama.')
           : ai.ollama === null
-            ? t('Cổng gác không cho em hỏi Ollama: mật khẩu hai bên có thể đã lệch.', 'The gate refused my question to Ollama: the two sides may have different tokens.')
+            ? t('Cổng gác không cho em hỏi AI riêng: mật khẩu hai bên có thể đã lệch.', 'The gate refused my question to Ollama: the two sides may have different tokens.')
             : !ai.ollama
-              ? t('Ollama trên máy tính không chạy.', 'Ollama is not running on the PC.')
+              ? t('AI riêng trên máy tính không chạy.', 'Ollama is not running on the PC.')
               : missing
-                ? t('Ollama đang chạy nhưng thiếu model em dùng.', 'Ollama runs but the model I use is missing.')
+                ? t('AI riêng đang chạy nhưng thiếu model em dùng.', 'Ollama runs but the model I use is missing.')
                 : null,
         ...(ai.ollama && { models: ai.models }),
       };

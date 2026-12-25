@@ -225,7 +225,7 @@ describe('header chrome', () => {
     const chip = document.querySelector<HTMLElement>('#aiChip')!;
     expect(chip.hidden).toBe(true);
     renderLocalAi({ localAi: true });
-    expect([chip.hidden, chip.textContent]).toEqual([false, 'AI cục bộ']);
+    expect([chip.hidden, chip.textContent]).toEqual([false, 'AI riêng']);
     renderLocalAi({ localAi: false });
     expect(chip.hidden).toBe(true);
   });
