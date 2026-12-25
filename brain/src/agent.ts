@@ -4,7 +4,7 @@ import type { Bus, SceneOut } from './bus';
 import { offNotes } from './config';
 import type { Config, Provider } from './config';
 import { parseEarCommand } from './ear';
-import { HIDDEN, besideIdiom, levelOf, safeReply, selfHarm, sensitive } from './privacy';
+import { HIDDEN, besideIdiom, levelOf, safeReply, selfHarm, sensitive, veiledHarm } from './privacy';
 import { parseGuestCommand } from './visitors';
 import type { Visitors } from './visitors';
 import type { Ear } from './ear';
@@ -374,7 +374,7 @@ const NOT_ASKED = (lang: Lang, scene: string) => L(lang, `Em chưa bật gì c�
 const ASKS_BEFORE = /(?<!\p{L})(?:chưa|lúc nãy|hồi nãy|khi nãy|vừa rồi|vừa nãy|did you|have you)(?!\p{L})/iu;
 const PRIVATE_SEARCH = (lang: Lang) => L(lang, 'Câu này có phần riêng tư nên em không gửi lên mạng, sếp nói lại giúp em mà bỏ phần đó ra nhé.', 'That has something private in it, so I did not send it to the web. Please ask again without that part.');
 const PC_BUSY = (lang: Lang) => L(lang, 'Máy tính đang bận nên em chưa kịp xem câu này có gì riêng tư không, và em chưa gửi đi đâu cả. Sếp thử lại sau ít phút nhé.', 'The PC is busy, so I could not check in time whether this has anything private in it, and I sent nothing. Please try again in a few minutes.');
-const PC_DECIDES = (lang: Lang) => L(lang, 'Máy tính đang tắt nên em chưa chắc câu này không có gì riêng tư, và em chưa gửi đi đâu cả. Sếp hỏi lại khi bật máy nhé.', 'The PC is off, so I cannot be sure this has nothing private in it, and I sent nothing. Please ask again when the PC is on.');
+const PC_DECIDES = (lang: Lang) => L(lang, 'AI riêng trên máy tính đang nghỉ nên em chưa chắc câu này không có gì riêng tư, và em chưa gửi đi đâu cả. Sếp hỏi lại khi nó chạy nhé.', 'Your own AI on the PC is not running, so I cannot be sure this has nothing private in it, and I sent nothing. Please ask again when it is.');
 /** The Ngày Mai line and its hours: duongdaynongngaymai.vn, read 2026-12-25. */
 const CARE = (lang: Lang) =>
   L(
@@ -625,6 +625,7 @@ export class Agent {
   private noPcAi(lang: Lang, broke = false): string {
     if (!this.deps.config.localAi) return L(lang, 'Chưa có AI trên máy tính', 'There is no AI on the PC');
     if (broke) return L(lang, 'AI trên máy tính đang lỗi', 'The AI on the PC failed');
+    if (this.gaming()) return L(lang, 'Sếp đang chơi, AI riêng nhường card đồ hoạ cho game', 'You are playing, and your own AI leaves the graphics card to the game');
     if (this.pcInfo?.online && this.pcInfo.ollamaUpdating) return L(lang, 'AI riêng trên máy tính đang tự cập nhật trong vài phút', 'The AI on the PC is updating itself for a few minutes');
     if (this.pcInfo?.online) return L(lang, 'Máy tính đang bật nhưng AI trên đó không trả lời', 'The PC is on but its AI does not answer');
     return L(lang, 'Máy tính đang tắt', 'The PC is off');
@@ -635,18 +636,18 @@ export class Agent {
     const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
     const why = this.noPcAi(run.lang, broke) + L(run.lang, ' nên em chưa trả lời được câu riêng tư này, sếp ạ: dữ liệu của sếp không lên cloud. Lệnh trong nhà vẫn chạy.', ', so I cannot answer this private question: your data never goes to the cloud. Home commands still work.');
     // the owner may have closed it on purpose: offered, never opened alone
-    const offer = !broke && this.deps.config.localAi && this.pcInfo?.online && !this.pcInfo.ollamaUpdating ? L(run.lang, ' Sếp muốn em mở lại nó thì nói "mở lại AI riêng".', ' Say "open my own AI" and I will start it.') : '';
+    const offer = !broke && this.deps.config.localAi && this.pcInfo?.online && !this.pcInfo.ollamaUpdating && !this.gaming() ? L(run.lang, ' Sếp muốn em mở lại nó thì nói "mở lại AI riêng".', ' Say "open my own AI" and I will start it.') : '';
     return { answer: clip(why + offer + done, 500), path: 'no_llm', calls, llmCalls };
   }
 
   private async localReady(): Promise<boolean> {
-    if (!this.pc || this.pcInfo?.online === false) return false;
+    if (!this.pc || this.pcInfo?.online === false || this.gaming()) return false; // a question in a game waits: 20 s, and the model back on the card (2026-12-25)
     return this.pc.up();
   }
 
   /** Brief 0045: whether the PC's AI answers now (the nightly learning runs only on it). */
   async pcModelReady(): Promise<boolean> {
-    return !this.gaming() && this.localReady();
+    return this.localReady();
   }
 
   /** Brief 0045 C4: a hint's action waits for the owner's "yes" like any card (the screen's Confirm); null withdraws it. */
@@ -806,6 +807,8 @@ export class Agent {
     if (r) return done({ answer: pending ? L(run.lang, 'Đã huỷ.', 'Cancelled.') : L(run.lang, 'Không có gì để xác nhận.', 'Nothing to confirm.'), path: 'cancelled', calls: [], llmCalls: 0 });
     const beside = cmd.origin === 'owner' ? besideIdiom(cmd.text) : null;
     if (cmd.origin === 'owner' && (selfHarm(cmd.text) || (beside && (await this.askPc(HARM_PROMPT, beside, run)) !== 'NO'))) return done(this.care(run));
+    // a game runs or the PC is off: nobody can tell what this hints at, and it must not hear "ask me again later"
+    if (cmd.origin === 'owner' && veiledHarm(cmd.text) && !(await this.judgeOn())) return done(this.care(run));
     const ear = run.trusted && this.deps.ear ? parseEarCommand(cmd.text) : null;
     if (ear !== null) return done({ answer: this.deps.ear!.command(ear, run.lang), path: 'local', calls: [], llmCalls: 0 });
     const guests = run.trusted && this.deps.visitors ? parseGuestCommand(cmd.text) : null;
@@ -1227,7 +1230,7 @@ export class Agent {
         const slow = timedOut(e);
         if (local && slow && !publicTask) {
           const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
-          const why = !run.localAi && (this.warming || this.gaming()) ? L(run.lang, 'AI trên máy tính còn đang nạp model nên em chưa trả lời kịp, sếp hỏi lại giúp em nhé.', 'The AI on the PC is still loading its model. Please ask again.') : L(run.lang, 'AI trên máy tính trả lời chậm quá nên em chưa có câu trả lời, sếp hỏi lại sau nhé.', 'The AI on the PC was too slow, so I have no answer yet. Please ask again later.');
+          const why = !run.localAi && this.warming ? L(run.lang, 'AI trên máy tính còn đang nạp model nên em chưa trả lời kịp, sếp hỏi lại giúp em nhé.', 'The AI on the PC is still loading its model. Please ask again.') : L(run.lang, 'AI trên máy tính trả lời chậm quá nên em chưa có câu trả lời, sếp hỏi lại sau nhé.', 'The AI on the PC was too slow, so I have no answer yet. Please ask again later.');
           return { answer: clip(why + done, 500), path: 'error', calls, llmCalls };
         }
         broke ||= local && !offline;

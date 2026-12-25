@@ -125,12 +125,16 @@ describe('the owner plays a game on the PC (contract v31)', () => {
     const asked = vi.spyOn(globalThis, 'fetch');
     const warm = () => asked.mock.calls.filter(([url]) => String(url).endsWith('/chat/completions')).length;
     try {
-      const h = makeAgent({ env: p.env });
+      const h = makeAgent({ env: { LLM_ROUTER: 'cloud', LLM_CLOUD_BASE_URL: 'https://cloud.example.com/v1', LLM_CLOUD_MODEL: 'big', LLM_CLOUD_API_KEY: 'k', LLM_CLOUD_PRICE_IN: '0', LLM_CLOUD_PRICE_OUT: '0', ...p.env } });
       h.agent.pcStateMsg(GAME);
       const before = [warm(), h.queries.length];
       h.agent.coreListening();
       expect(await h.agent.pcModelReady()).toBe(false);
       await h.agent.pcWatch.tick();
+      const r = await h.agent.handle({ id: 'g1', text: 'với cái nóng thế này mình có nên mặc áo khoác không', origin: 'owner' });
+      expect(r).toMatchObject({ path: 'no_llm', llmCalls: 0 });
+      expect(r.answer).toMatch(/^Sếp đang chơi, AI riêng nhường card đồ hoạ cho game nên em chưa trả lời được/);
+      expect(r.answer).not.toContain('mở lại');
       expect([warm(), h.queries.length]).toEqual(before);
       h.agent.pcStateMsg(state());
       await vi.waitFor(() => expect(warm()).toBe(before[0]! + 1));
