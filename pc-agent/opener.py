@@ -6,6 +6,8 @@ order never runs, an app is a name of the fixed table below (never a path from t
 nothing runs off Windows (pc-agent also runs on the Pi 3).
 v23 `start`: any installed program, found only by its name among the shortcuts of the two Start Menu folders; the name from
 the message is compared with theirs, never used as a path or a command.
+v28 `file`: the newest document of that name in Desktop, Documents, Downloads and the folders of PC_FILE_DIRS, by the same rule:
+the name is only compared. Neither it nor a path goes to the log or back to the brain.
 An order with an `id` gets an answer on `vega/system/pc_open/result` (contract v17), from Windows only: opened, or a fixed reason.
 """
 
@@ -19,6 +21,7 @@ import sys
 import threading
 import time
 import unicodedata
+from collections import deque
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
@@ -58,6 +61,14 @@ APPS = {
 UNINSTALL = ("uninstall", "uninst", "remove", "go cai dat", "go bo", "deinstall")
 # Start Menu folders of system tools (services, disk tools, registry...): never searched, nor their own shortcuts
 SKIP_DIRS = {"administrative tools", "windows administrative tools", "windows tools", "system tools", "windows system"}
+# v28: the documents a `file` order may open. Never a program, shortcut, page or macro file, nor one that a second ending names
+FILE_TYPES = {"pdf", "docx", "xlsx", "pptx", "txt", "md", "csv", "png", "jpg"}
+RUNS = re.compile(r"\.(?:exe|com|bat|cmd|ps\w*|vb\w?|js\w?|ws\w|hta|html?|chm|scr|pif|cpl|ms[cip]|reg|lnk|url|jar|py\w?|sh|xll|xlsb|(?:do[ct]|xl[ast]|p[op]t|pp[as])m)\s*", re.I)
+# "User Shell Folders" of Explorer, right also when OneDrive or the owner moved them -> their place otherwise
+FILE_DIRS = {"Desktop": "Desktop", "Personal": "Documents", "{374DE290-123F-4565-9164-39C4925E467B}": "Downloads"}
+FILES_MAX = 50_000  # files and folders looked at for one order
+FILES_S = 3  # the brain waits 5 s
+LINKS = (0xA0000003, 0xA000000C)  # IO_REPARSE_TAG_MOUNT_POINT (a junction), IO_REPARSE_TAG_SYMLINK
 KEYS = {"play_pause": (0xB3, 1), "next": (0xB0, 1), "prev": (0xB1, 1), "vol_up": (0xAF, 5), "vol_down": (0xAE, 5), "mute": (0xAD, 1)}
 
 
@@ -227,6 +238,85 @@ def open_store(app_id, spawn=subprocess.Popen, env=os.environ):
     spawn([windir("explorer.exe", env=env), "shell:AppsFolder\\" + app_id], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
+def words(name):
+    """"BaoCao_Lab3" and "báo cáo lab 3" are the same words: accents out, a new one at a capital, a digit or a sign."""
+    name = unicodedata.normalize("NFC", name)
+    apart = "".join((" " if (a.islower() and b.isupper()) or a.isdigit() != b.isdigit() else "") + b for a, b in zip(" " + name, name))
+    return re.findall(r"[^\W_]+", plain(apart))
+
+
+def names(want, name):
+    """Whether the file `name` is a document whose name has the words `want` (joined) next to each other, whole ones only:
+    "lab" is in "Lab 1.pdf", not in "label.pdf". The ending may be said after them."""
+    stem, ext = os.path.splitext(name)
+    ext = ext[1:].lower()
+    if ext not in FILE_TYPES or RUNS.fullmatch(os.path.splitext(stem)[1]):  # "report.exe.pdf"
+        return False
+    parts = words(stem)
+    return any("".join((parts + [ext])[i:j]) == want for i in range(len(parts)) for j in range(i + 1, len(parts) + 2))
+
+
+def file_dirs(env=os.environ):
+    """The folders a `file` order looks in, full paths on a drive only (a share that does not answer would hold the search)."""
+    import winreg
+
+    dirs = []
+    for value, name in FILE_DIRS.items():
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+                dirs.append(os.path.expandvars(str(winreg.QueryValueEx(k, value)[0])))
+        except OSError:
+            dirs.append(ntpath.join(env.get("USERPROFILE", ""), name))
+    dirs += [d.strip().strip('"') for d in env.get("PC_FILE_DIRS", "").split(";")]
+    return [d for d in dirs if re.match(r"[A-Za-z]:[\\/]", d)]
+
+
+def find_file(name, folders, log=lambda _: None, clock=time.monotonic):
+    """The real path of the most recently changed document named so in `folders` or below, or None. Folders near the top
+    come first; past FILES_MAX or FILES_S the newest found so far is taken. Never through a link or a junction, and the real
+    path is checked again at the end."""
+    want = "".join(words(name))
+    if len(want) < 2:
+        return None
+    roots = [os.path.realpath(d) for d in folders]
+    todo, hits, seen, until = deque(roots), [], 0, clock() + FILES_S
+    while todo:
+        try:
+            with os.scandir(todo.popleft()) as entries:
+                for e in entries:
+                    seen += 1
+                    if seen > FILES_MAX or clock() > until:
+                        log("[open] too many files: not all of them were looked at")
+                        todo.clear()
+                        break
+                    if e.name.startswith((".", "$", "~$")) or e.name == "node_modules":  # "~$x.docx": Word's lock beside an open file
+                        continue
+                    try:
+                        st = e.stat(follow_symlinks=False)
+                        if e.is_symlink() or getattr(st, "st_reparse_tag", 0) in LINKS:
+                            continue
+                        if e.is_dir(follow_symlinks=False):
+                            todo.append(e.path)
+                        elif e.is_file(follow_symlinks=False) and names(want, e.name):
+                            hits.append((st.st_mtime, e.path))
+                    except OSError:
+                        continue
+        except OSError:  # gone, or not ours to look at
+            continue
+    for _, path in sorted(hits, reverse=True):
+        real = os.path.realpath(path)
+        if names(want, os.path.basename(real)) and any(inside(real, r) for r in roots):
+            return real
+    return None
+
+
+def inside(path, folder):
+    try:
+        return os.path.normcase(os.path.commonpath([path, folder])) == os.path.normcase(folder)
+    except ValueError:  # another drive
+        return False
+
+
 def safe_url(url):
     """https, a host with a dot, no user or password, no spaces or control characters, at most 500 characters."""
     if not isinstance(url, str) or len(url) > 500 or any(c.isspace() or ord(c) < 32 for c in url):
@@ -247,12 +337,12 @@ def order_of(payload, retained, now=None):
         ts = datetime.fromisoformat(msg["ts"].replace("Z", "+00:00"))
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):  # RecursionError: "[[[[..." too deep to parse
         return None, "invalid"
-    what = [k for k in ("app", "url", "key", "start") if k in msg]
+    what = [k for k in ("app", "url", "key", "start", "file") if k in msg]
     if msg.get("v") != 1 or len(what) != 1:
         return None, "invalid"
     kind, value = what[0], msg[what[0]]
     # a JSON list or object is unhashable: `in` would raise TypeError outside any try
-    if not isinstance(value, str) or (kind == "app" and value not in APPS) or (kind == "key" and value not in KEYS) or (kind == "url" and not safe_url(value)) or (kind == "start" and not start_name(value)):
+    if not isinstance(value, str) or (kind == "app" and value not in APPS) or (kind == "key" and value not in KEYS) or (kind == "url" and not safe_url(value)) or (kind in ("start", "file") and not start_name(value)):
         return None, "invalid"
     if ts.tzinfo is None or abs(((now or datetime.now(timezone.utc)) - ts).total_seconds()) > MAX_AGE_S:
         return None, "stale"
@@ -323,9 +413,9 @@ def press(key):
         ctypes.windll.user32.keybd_event(vk, 0, 2, 0)  # KEYEVENTF_KEYUP
 
 
-def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None, menus=None, store=None, launch=None, where=None):
+def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None, menus=None, store=None, launch=None, where=None, folders=None):
     """Runs the order if it passes every check; returns (kind, value) run, or None. On Windows, an order with an `id` is
-    answered with reply(id, error): error None (opened) or not_installed / failed / stale / invalid. Never a retained one,
+    answered with reply(id, error): error None (opened) or not_installed / not_found / failed / stale / invalid. Never a retained one,
     and never off Windows: the Pi 3's agent sees the same orders and must not answer for the PC."""
     oid = order_id(payload) if platform == "win32" and not retained else None
 
@@ -338,10 +428,11 @@ def handle(payload, retained, log, start=None, key=None, platform=sys.platform, 
         log(f"[open] ignored an order on {TOPIC}: {value}")
         answer(value if value in ("stale", "invalid") else None)
         return None
+    shown = "a document" if kind == "file" else value  # its name is the owner's: never logged
     if platform != "win32":
-        log(f"[open] ignored '{value}': only on Windows")
+        log(f"[open] ignored '{shown}': only on Windows")
         return None
-    log(f"[open] {kind} {value}")
+    log(f"[open] {kind} {shown}")
     target = (env.get(f"PC_APP_{value.upper()}") or APPS[value]) if kind == "app" else value
     app_id = None
     if kind == "start":
@@ -353,6 +444,12 @@ def handle(payload, retained, log, start=None, key=None, platform=sys.platform, 
         if not target and not app_id:
             log(f"[open] no Start Menu shortcut or Store app named '{value}'")
             answer("not_installed")
+            return None
+    if kind == "file":
+        target = find_file(value, file_dirs(env) if folders is None else folders, log)
+        if not target:
+            log("[open] no document of that name")
+            answer("not_found")
             return None
     if kind == "app" and bare(target):  # chrome.exe -> its full path, so no chrome.exe of the current folder is run
         target = (where or program)(target) or target
@@ -368,8 +465,8 @@ def handle(payload, retained, log, start=None, key=None, platform=sys.platform, 
         else:
             (start or os.startfile)(target)
     except OSError as e:
-        log(f"[open] could not open {value}: {e}")
-        answer("not_installed" if isinstance(e, FileNotFoundError) else "failed")
+        log(f"[open] could not open {shown}: {type(e).__name__ if kind == 'file' else e}")  # the error has the path in it
+        answer(("not_found" if kind == "file" else "not_installed") if isinstance(e, FileNotFoundError) else "failed")
         return None
     answer()
     return kind, value

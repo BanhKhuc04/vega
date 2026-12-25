@@ -118,6 +118,14 @@ tin nhắn không bao giờ được chạy như đường dẫn hay lệnh; sho
 "Problem with Shortcut"); hai shortcut trùng tên thì chọn cái còn dùng được. Không thấy thì
 trả `not_installed`.
 
+**Mở tài liệu theo tên (v28):** `vega/system/pc_open` nhận thêm `{"file": "<tên>"}` (cùng mẫu chữ với `start`). Agent tìm trong Desktop,
+Documents, Downloads (đúng chỗ cả khi OneDrive hay chủ đã dời chúng) và các thư mục trong `PC_FILE_DIRS` của `.env`, kể cả thư mục con,
+rồi mở file **mới sửa nhất** có tên chứa các từ đó liền nhau, không phân biệt hoa thường và dấu: "báo cáo lab" thấy `BaoCaoLab2_An.pdf`
+và `Báo cáo lab 1.docx`, "lab" không thấy `label.pdf`. Chỉ `pdf docx xlsx pptx txt md csv png jpg`; không bao giờ mở chương trình,
+shortcut, trang html, file có macro, kể cả tên hai đuôi (`x.exe.pdf`). Không đi qua symlink hay junction, và đường dẫn thật được kiểm
+lại trước khi mở. Một lệnh xem tối đa 50.000 file trong 3 giây; quá mức đó thì mở file mới nhất đã thấy và ghi log là chưa xem hết. Không
+thấy: `not_found`. Tên file và đường dẫn không vào log, không gửi về bộ não. Mở bằng `os.startfile`, như bấm đúp, không qua shell.
+
 Cần ACL mới trên Pi cho user `agent`: `topic read vega/system/pc_query` và `topic write vega/system/pc_query/result`; cài thư viện mới
 (`pc-agent\.venv\Scripts\pip install -r pc-agent\requirements.txt`) và khởi động lại agent.
 

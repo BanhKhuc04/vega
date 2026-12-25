@@ -218,6 +218,7 @@ const START_MIN = 3;
 /** Why pc-agent did not open `x` (contract v17: a fixed word, never text from the PC). */
 const PC_WHY: Record<PcOpenError, (x: string) => [string, string]> = {
   not_installed: (x) => [`Máy tính chưa cài ${x}.`, `${x} is not installed on the PC.`],
+  not_found: () => ['Em không thấy file nào tên như vậy trên máy tính.', 'No file with that name on the PC.'],
   failed: (x) => [`Máy tính không mở được ${x}.`, `The PC could not open ${x}.`],
   stale: () => ['Máy tính bỏ lệnh vì đồng hồ lệch quá 30 giây so với bộ não.', "The PC dropped the order: its clock is more than 30 s off the brain's."],
   invalid: () => ['Máy tính từ chối lệnh (không hợp lệ).', 'The PC refused the order (invalid).'],
@@ -374,6 +375,8 @@ export class Agent {
   private readonly pcWaits = new Map<string, (r: PcOpenResult) => void>();
   /** Private answers just given (brief 0040), as the page asks to read them aloud: read by Piper on the Pi, never a cloud voice. */
   private privateSaid: { text: string; until: number }[] = [];
+  /** Until then every text counts as private: the page may still ask for one from before the restart, which `privateSaid` lost. */
+  private readonly unsureUntil: number;
   /** The owner's last command (brief 0045 B1): a correction right after it teaches an example. */
   private lastOwn: { text: string; ts: number; path: string; hidden: boolean } | null = null;
   /** Brief 0046: the page read last (its OCR lines and how far "đọc hết" got), for "đọc tiếp"; RAM only, never logged. */
@@ -394,6 +397,7 @@ export class Agent {
     this.chat = gate(deps.config.localAi, deps.chat, (c) => withAliases(c, () => deps.memory?.aliases() ?? null));
     this.log = deps.log ?? (() => {});
     this.now = deps.now ?? Date.now;
+    this.unsureUntil = this.now() + PRIVATE_TTS_MS;
     this.pcWatch = new PcWatch({
       publish: (s) => deps.bus.pcSummary(s),
       state: () => this.pcInfo,
@@ -569,11 +573,11 @@ export class Agent {
     this.privateSaid = [...this.privateSaid, { text: text.slice(0, TTS_MAX_CHARS).trim(), until: this.now() + PRIVATE_TTS_MS }].slice(-20);
   }
 
-  /** Whether `text` (as /voice/tts gets it: the first TTS_MAX_CHARS, trimmed) is a private answer of the last few minutes. */
+  /** Whether `text` (as /voice/tts gets it: the first TTS_MAX_CHARS, trimmed) is a private answer of the last few minutes, or may be one from before the start. */
   isPrivateAnswer(text: string): boolean {
     const now = this.now();
     this.privateSaid = this.privateSaid.filter((p) => p.until > now);
-    return this.privateSaid.some((p) => p.text === text.trim());
+    return now < this.unsureUntil || this.privateSaid.some((p) => p.text === text.trim());
   }
 
   /** pc-agent's answer on `vega/system/pc_query/result` (contract v23); anything not awaited, retained or invalid is dropped. */

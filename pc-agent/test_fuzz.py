@@ -107,14 +107,16 @@ class FuzzTest(unittest.TestCase):
         lnk = os.path.join(tmp, "Zalo.lnk")
         open(lnk, "wb").close()
         now = lambda: datetime.now(timezone.utc).isoformat()  # noqa: E731
-        goods = [{"v": 1, "ts": now(), "id": "O-1", **w} for w in ({"app": "zalo"}, {"url": "https://www.youtube.com/"}, {"key": "mute"}, {"start": "Zalo"})]
+        goods = [{"v": 1, "ts": now(), "id": "O-1", **w} for w in ({"app": "zalo"}, {"url": "https://www.youtube.com/"}, {"key": "mute"}, {"start": "Zalo"}, {"file": "bao cao"})]
+        report = os.path.join(os.path.realpath(tmp), "bao cao.pdf")
+        open(report, "wb").close()
         for payload, retained in payloads(rng, goods):
             started, pressed, replies = [], [], []
             opener.handle(payload, retained, lambda m: None, start=started.append, key=pressed.append, platform="win32", env={},
                           reply=lambda *r: replies.append(r), found=lambda t: True, menus=[tmp],
-                          store=lambda: [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"), ("Evil", "cmd.exe")], launch=started.append, where=lambda n: None)
+                          store=lambda: [("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"), ("Evil", "cmd.exe")], launch=started.append, where=lambda n: None, folders=[tmp])
             for target in started:  # only a fixed app, an https page, or a shortcut found in the Start Menu
-                self.assertTrue(target in opener.APPS.values() or target == lnk or opener.safe_url(target) or target == "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", target)
+                self.assertTrue(target in opener.APPS.values() or target in (lnk, report) or opener.safe_url(target) or target == "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", target)
             self.assertTrue(all(k in opener.KEYS for k in pressed))
             oid = valid_id(payload)
             if retained or oid is None:
@@ -122,7 +124,7 @@ class FuzzTest(unittest.TestCase):
             else:
                 self.assertEqual(len(replies), 1, payload)
                 self.assertEqual(replies[0][0], oid)
-                self.assertIn(replies[0][1], (None, "invalid", "stale", "not_installed"))
+                self.assertIn(replies[0][1], (None, "invalid", "stale", "not_installed", "not_found"))
 
 
 if __name__ == "__main__":

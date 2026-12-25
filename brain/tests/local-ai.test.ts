@@ -165,7 +165,9 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const p = await thePc();
     const who: string[] = [];
     const chat: ChatFn = (prov) => (who.push(prov.name), Promise.resolve({ message: { role: 'assistant', content: `câu của ${prov.name}` }, usage: { in: 1, out: 1 } }));
-    const t = makeAgent({ env: p.env, chat });
+    let now = Date.now();
+    const t = makeAgent({ env: p.env, chat, deps: { now: () => now } });
+    now += 10 * 60_000; // past the first minutes after a start, when every text is private
     const mine = await t.agent.handle(owner(ASK));
     const open = await t.agent.handle(owner(PUBLIC, 'UI-2'));
     expect([who, mine.calls, open.calls]).toEqual([['ollama', 'cloud'], [], []]);
