@@ -52,6 +52,14 @@ describe('brief 0047: parsing', () => {
       expect(parseStudy(t, NOW), t).toBeNull();
   });
 
+  it('words that only fold to "môn", "thi", "hạn", "tiết", "lớp", "có học": not the timetable or a deadline', () => {
+    for (const t of ['mai ăn món gì ngon', 'mai an mon gi', 'tối nay nấu món gì nhỉ', 'có món gì ngon hôm nay', 'co mon gi ngon hom nay', 'chơi môn gì', 'nếu mai mưa thì ở nhà', 'mai thì sao', 'mai thi sao', 'neu mai mua thi o nha', 'mai ranh thi di xem phim', 'neu thu 6 troi dep thi di bien', 'giới hạn của hàm số là gì', 'làm sao hạn chế mụn', 'hạn hán ở miền Tây thế nào', 'hôm nay thời tiết gì lạ thế', 'tháng này có tiết kiệm được gì không', 'chiều nay có tiết mục gì', 'mai có lợp mái không', 'có lốp xe nào tốt không', 'cơ học là gì', 'ổn 30 phút nữa nhé'])
+      expect(parseStudy(t, NOW, ['Giải tích']), t).toBeNull();
+    for (const t of ['mai có môn gì', 'mai co mon gi', 'hom nay hoc mon gi', 'mai có tiết không', 'mai co lop khong', 'mai có học không']) expect(parseStudy(t, NOW), t).toMatchObject({ do: 'class_list' });
+    for (const t of ['mai thi giai tich', 'giai tich thi thu 6', 'thu 6 toi thi giai tich', 'ngay 8/1 thi triet', 'tuan sau thi cuoi ky giai tich']) expect(parseStudy(t, NOW), t).toMatchObject({ do: 'deadline_add' });
+    expect(parseStudy('học thì hiện tại đơn 45 phút', NOW)).toEqual({ do: 'session_start', subject: 'thì hiện tại đơn', minutes: 45 });
+  });
+
   it('reads amounts in đồng', () => {
     const a = (s: string) => parseAmount(s)?.amount;
     expect([a('35k'), a('50 nghin'), a('2tr5'), a('1 trieu 2'), a('1tr200'), a('1,5tr'), a('35.000d'), a('35000'), a('5 cu'), a('1 trieu 200 nghin'), a('1 trieu 50 nghin')]).toEqual([35_000, 50_000, 2_500_000, 1_200_000, 1_200_000, 1_500_000, 35_000, 35_000, 5_000_000, 1_200_000, 1_050_000]);

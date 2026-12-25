@@ -72,6 +72,12 @@ const W = (s: string) => new RegExp(`${B}(?:${s})${E}`);
 /** Same, with the accents kept: words that collide once folded ("thi"/"thì", "chi"/"chị", "hạn"/"hàn"). */
 const WA = (s: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${s})(?![\\p{L}\\p{N}])`, 'iu');
 
+/** Folded, but a word whose marks make it another one is blanked: "món" is not "môn", "cơ học" not "có học", "ổn" not "ôn". */
+const MARKED: Record<string, string> = { mon: 'môn', lop: 'lớp', tiet: 'tiết', co: 'có', hoc: 'học', on: 'ôn', thi: 'thi' };
+export const flatStrict = (s: string) => flat(s.replace(/\p{L}+/gu, (w) => (flat(w) !== w.toLowerCase() && (MARKED[flat(w)] ?? w.toLowerCase()) !== w.toLowerCase() ? '#'.repeat(w.length) : w)));
+/** Dishes, sports and the weather, also without marks: "mai an mon gi", "co mon gi ngon", "thoi tiet gi", "co tiet kiem". */
+const NOT_LESSON = /(?<![a-z])(?:(?:an|nau|goi|uong|mua|choi|tap)\s+(?:(?:them|may|nhung)\s+)?mon|mon\s+(?:gi|nao)\s+(?:de\s+)?(?:ngon|an)|mon\s+an|thoi\s+tiet|tiet\s+(?:kiem|muc))(?![a-z])/;
+
 const WD = String.raw`thu\s*(hai|ba|tu|nam|sau|bay|[2-7])|t([2-7])|(chu\s*nhat|cn)`;
 const WD_NUM: Record<string, number> = { hai: 1, ba: 2, tu: 3, nam: 4, sau: 5, bay: 6 };
 /** "thứ sáu" / "t6" / "cn" groups → 0–6 (0 = Sunday). */
@@ -148,7 +154,10 @@ export function rangeOf(f: string, now: number, past: boolean): { from: string; 
 
 const QUESTION = WA('gì|gi|nào|nao|không|khong|chưa|bao giờ|mấy|sao|hả|nhỉ|bao nhiêu|bao nhieu');
 // "kiểm tra" alone is "check" ("kiểm tra giúp mình mấy cái repo"): only a test when named as one
-const DEADLINE_WORD = WA('hạn|han|deadline|nộp|nop|thi|bài kiểm tra|bai kiem tra|kiểm tra (?:giữa|cuối|\\d+)|kiem tra (?:giua|cuoi|\\d+)');
+const DEADLINE_WORD = WA('(?<!(?:giới|vô|hữu|quyền|gioi|vo|huu|quyen) )(?:hạn|han)(?! (?:hán|chế|hẹp|han|che|hep))|deadline|nộp|nop|thi|bài kiểm tra|bai kiem tra|kiểm tra (?:giữa|cuối|\\d+)|kiem tra (?:giua|cuoi|\\d+)');
+/** Without marks "thi" is mostly "thì": an exam after a day or its subject, or before a day, never in an "if". */
+const THEN = /(?<=(?<![a-z0-9])(?!(?:toi|minh|em|phai|can|se|co|lich|ky|di|mai|kia|mot|nay|sau|hai|ba|tu|nam|bay|nhat|cn|on|sap|cac|[\d/]+)\s)[a-z0-9/]+\s+)thi(?!\s+(?:thu|ngay|mai|tuan|cuoi|giua|hom|vao|\d|t\d|cn|chu)(?![a-z]))(?![a-z])|(?<![a-z])thi(?=\s+(?:sao|the nao)(?![a-z]))|(?<=(?<![a-z])neu\s.*)thi(?![a-z])/gi;
+const namesDeadline = (text: string) => DEADLINE_WORD.test(flat(text) === text.toLowerCase() ? text.replace(THEN, ' ') : text);
 /** Words around a deadline's title: "hạn nộp đồ án là 15/1" → "đồ án". */
 const LEAD = /^(?:(?:tôi|toi|mình|minh|tớ|em)(?=\s+(?:phải|phai|cần|sẽ|có|nộp|nop|thi)(?:\s|$))|phải|phai|cần|sẽ|có|(?:hạn|han)(?:\s+(?:nộp|nop|chót|chot|cuối|cuoi))?|deadline|nộp|nop|là|la|vào|vao|ngày|ngay|:|,|-)(?:\s+|$)/iu;
 const TAIL = /(?:^|\s+)(?:hạn|han|nộp|nop|là|la|vào|vao|ngày|ngay|nhé|nhe|nha|nhá|trước|truoc|:|,|-|\.)$/iu;
@@ -191,7 +200,7 @@ function parseClass(line: string): NewClass | null {
     if (end <= start || end > 24 * 60 || Number(min1 ?? 0) > 59 || Number(min2 ?? 0) > 59) return null;
   }
   let rest = line.slice(m.index + m[0].length - m[m.length - 1]!.length).trim();
-  if (DEADLINE_WORD.test(rest)) return null; // "thứ 6 tiết 3 kiểm tra giữa kỳ" is a deadline, not a weekly class
+  if (namesDeadline(rest)) return null; // "thứ 6 tiết 3 kiểm tra giữa kỳ" is a deadline, not a weekly class
   let room: string | null = null;
   const r = /\s*(?:[,(-]\s*)?(?:phòng|phong|p\.|tại|tai)\s*(\S+)\)?\s*$/iu.exec(rest) ?? /\s+\(?(\p{L}{1,3}\d[\w.-]*)\)?$/u.exec(rest);
   if (r) {
@@ -237,7 +246,7 @@ export function readTimetable(input: string, headings = true): { classes: NewCla
       if (c && NOT_A_CLASS.test(c.subject)) c = null;
     }
     if (!c) {
-      if (DEADLINE_WORD.test(text) && !/^\W*(?:tiet\s*|t)?\d/.test(f)) headings = false;
+      if (namesDeadline(text) && !/^\W*(?:tiet\s*|t)?\d/.test(f)) headings = false;
       if (!headings || NAMES_DAY.test(f) || parseDay(f, 0) || (/:$/.test(f) && !DAY_PART.test(f))) under = null;
     }
     if (c && classes.some((k) => sameClass(k, c))) continue;
@@ -457,8 +466,7 @@ const asksRainTomorrow = (text: string) => {
   return RAIN_TOMORROW.test(flat(t)) && (t === flat(t) || !/(?<!\p{L})mua(?!\p{L})/u.test(t));
 };
 
-/** A study command of the owner, read before the lists and the device router; null = not one. `subjects`: the timetable's. */
-/** `subjects`: of the timetable; `studied`: of the sessions too. */
+/** A study command of the owner, read before the lists and the device router; null = not one. `subjects`: of the timetable; `studied`: of the sessions too. */
 export function parseStudy(input: string, now: number, subjects: string[] = [], studied: string[] = subjects): StudyCall | null {
   const lines = input.normalize('NFC').trim().replace(/[.!]+$/, '').split(/\r?\n/).map((l) => spokenNumbers(cash(l.trim()))).filter(Boolean);
   const text = lines[0] ?? '';
@@ -470,7 +478,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
     const lessons = !NOT_OURS.test(text) && (W('thoi khoa bieu|tkb|lich hoc').test(flat(input)) || headed.classes.some((k) => k.periods) || headed.classes.every((k) => k.room));
     const t = headed.classes.length && (plain.classes.length || lessons) ? headed : plain;
     // a timetable in a shape not read here is still the owner's: said so, never left to an AI
-    if (t.classes.length || parts.filter((l) => STARTS_WITH_DAY.test(flat(l.normalize('NFC'))) && !DEADLINE_WORD.test(l)).length > 1) return { do: 'class_paste', ...t };
+    if (t.classes.length || parts.filter((l) => STARTS_WITH_DAY.test(flat(l.normalize('NFC'))) && !namesDeadline(l)).length > 1) return { do: 'class_paste', ...t };
     if (lines.length > 1) return null;
   }
   if (NOT_OURS.test(text)) return null;
@@ -493,13 +501,13 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   if (m) return { do: 'deadline_done', id: Number(m[1]), ...dropped };
   m = /^(?:(?:đã|da)\s+nộp|(?:đã|da)\s+nop|nộp xong|nop xong|(?:đã|da)\s+thi xong|thi xong)\s+(.+?)(?:\s+(?:rồi|roi))?$/iu.exec(text) ?? /^(?:xoá|xóa|xoa|bỏ|bo|huỷ|hủy|huy)\s+(?:hạn|han|deadline)\s+(?:(?:nộp|nop)\s+)?(.+)$/iu.exec(text);
   if (m && !question) return { do: 'deadline_done', title: clip(m[1]!, 100), ...dropped };
-  if (DEADLINE_WORD.test(text) && (question || W('xem|liet ke|danh sach|sap toi|sap den|cac han|nhung han|lich thi').test(f) || /^(?:hạn nộp|han nop|deadline|lịch thi|lich thi)(?:\s+(?:hôm nay|hom nay|mai|tuần này|tuan nay|tuần sau|tuan sau|tháng này|thang nay))?$/iu.test(text))) {
+  if (namesDeadline(text) && (question || W('xem|liet ke|danh sach|sap toi|sap den|cac han|nhung han|lich thi').test(f) || /^(?:hạn nộp|han nop|deadline|lịch thi|lich thi)(?:\s+(?:hôm nay|hom nay|mai|tuần này|tuan nay|tuần sau|tuan sau|tháng này|thang nay))?$/iu.test(text))) {
     if (!WA('tiêu|tieu|chi|xài|xai|học gì|hoc gi').test(text) && !parseAmount(f)) {
       const r = rangeOf(f, now, false) ?? { from: dayOf(now), to: dayOf(atDay(now, 30)), label: 'Sắp tới' };
       return { do: 'deadline_list', ...r };
     }
   }
-  const day = !question && DEADLINE_WORD.test(text) ? parseDay(f, now) : null;
+  const day = !question && namesDeadline(text) ? parseDay(f, now) : null;
   if (day) {
     const title = deadlineTitle(`${text.slice(0, day.index)} ${text.slice(day.index + day.length)}`);
     // "deadline tuần sau", "hạn nộp tuần này": nothing but the day, so a question
@@ -518,11 +526,11 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   if (/^(?:xoá|xóa|xoa)\s+(?:hết\s+|het\s+|toàn bộ\s+|toan bo\s+)?(?:thời khoá biểu|thời khóa biểu|thoi khoa bieu|tkb|lịch học|lich hoc)$/iu.test(text)) return { do: 'class_clear' };
   m = /^(?:xoá|xóa|xoa|bỏ|bo)\s+(?:môn|mon|lớp|lop)\s+(?:học\s+|hoc\s+)?(.+)$/iu.exec(text);
   if (m) return { do: 'class_clear', subject: clip(m[1]!, 80) };
-  const change = DEADLINE_WORD.test(text) ? null : parseDaysOff(text, f, now) ?? parseChange(text, f, now, subjects);
+  const change = namesDeadline(text) ? null : parseDaysOff(text, f, now) ?? parseChange(text, f, now, subjects);
   if (change) return change;
   const one = parseClass(text);
   if (one && !question) return { do: 'class_add', class: one };
-  if (W('hoc gi|hoc mon gi|hoc mon nao|co tiet|co lop|co hoc|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi|may gio (?:(?:toi|minh|em|to) )?(?:vao |bat dau |tan |di )?hoc(?! bai)|hoc (?:luc )?may gio').test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
+  if (W('hoc gi|hoc mon gi|hoc mon nao|co tiet|co lop|co hoc|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi|may gio (?:(?:toi|minh|em|to) )?(?:vao |bat dau |tan |di )?hoc(?! bai)|hoc (?:luc )?may gio').test(flatStrict(text)) && !NOT_LESSON.test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
     if (W('gio nay|bay gio|luc nay|hien tai|dang hoc|tiep theo|sap toi').test(f)) return { do: 'class_list', when: 'now' };
     const r = rangeOf(f, now, false);
     if (r && r.from === r.to) return { do: 'class_list', when: r.from };

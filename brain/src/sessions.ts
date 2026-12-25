@@ -5,7 +5,7 @@
 import type { Lang } from './assistant';
 import type { Store } from './store';
 import { clip, fold } from './text';
-import { flat, rangeOf } from './study';
+import { flat, flatStrict, rangeOf } from './study';
 
 export type SessionCall =
   | { do: 'session_start'; subject: string; minutes: number } // '' when no subject was said
@@ -50,7 +50,7 @@ export function parseSession(said: string, now: number, known: readonly string[]
   // "học Giải tích 7 giờ tối" is a time of the day
   if (d && /^\s*(?:sang|trua|chieu|toi|dem)(?![a-z])/.test(f.slice(d.index + d[0].length))) return null;
   const rest = (d ? `${text.slice(0, d.index)} ${text.slice(d.index + d[0].length)}` : text).replace(/\s+/g, ' ').trim();
-  const lead = START.exec(flat(rest));
+  const lead = START.exec(flatStrict(rest));
   if (!lead) return null;
   const subject = rest.slice(lead[0].length).replace(EDGES, '').trim();
   if (subject.split(' ').length > 6 || subject.length > 60) return null;
