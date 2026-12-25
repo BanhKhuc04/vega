@@ -188,15 +188,30 @@ describe('GET /api/study', () => {
   it('POST /api/study/classes shows a pasted timetable and stores it only with save', async () => {
     const { call, store } = await start();
     const text = 'Thứ 2\ttiết 1-3\tGiải tích\tD9\nkỳ 2';
-    const read = { classes: [{ weekday: 1, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9' }], stored: 0, unread: ['kỳ 2'] };
+    const read = { classes: [{ weekday: 1, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9' }], stored: 0, unread: ['kỳ 2'], replaces: [], saved: false };
     const send = (body: object) => call('/api/study/classes', 'POST', body);
     expect((await send({ text })).body).toEqual(read);
     expect((await send({ text, save: 'yes' })).body).toEqual(read);
     expect(store.classes()).toEqual([]);
-    expect((await send({ text, save: true })).body).toEqual(read);
-    expect((await send({ text, save: true })).body).toEqual({ ...read, classes: [], stored: 1 });
+    expect((await send({ text, save: true })).body).toEqual({ ...read, saved: true });
+    expect((await send({ text, save: true })).body).toEqual({ ...read, classes: [], stored: 1, saved: true });
     expect(store.classes()).toHaveLength(1);
     expect((await send({ text: ' ' })).status).toBe(400);
+    // a class that would go is shown first, and goes only with `replace`
+    const other = 'Thứ 2 tiết 1-3 Cơ học D5';
+    expect((await send({ text: other, save: true })).body).toMatchObject({ saved: false, replaces: [{ subject: 'Giải tích' }] });
+    expect(store.classes().map((k) => k.subject)).toEqual(['Giải tích']);
+    expect((await send({ text: other, save: true, replace: true })).body).toMatchObject({ saved: true });
+    expect(store.classes().map((k) => k.subject)).toEqual(['Cơ học']);
+    // weeks by number are never stored without a date
+    const table = 'Thứ\tTiết\tMôn học\tTuần\n3\t1-3\tVật lý\t1-2,4';
+    expect((await send({ text: table, save: true })).body).toMatchObject({ ask: 1, saved: false, classes: [{ said: 'tuần 1-2 và 4' }] });
+    expect(store.classes()).toHaveLength(1);
+    expect((await send({ text: table, week: '2027-02-31' })).status).toBe(400);
+    expect((await send({ text: table, week: '2020-01-06' })).body).toMatchObject({ notes: [expect.stringContaining('chỉ ghi tiết'), expect.stringContaining('đã học hết')] });
+    expect((await send({ text: table, week: '2099-01-05', save: true })).body).toMatchObject({ saved: true });
+    expect(store.classes()[1]).toMatchObject({ subject: 'Vật lý', weeks: ['2099-01-05', '2099-01-12', '2099-01-26'] });
+    for (const k of store.classes()) store.deleteClass(k.id);
     const long = Array.from({ length: 60 }, (_, i) => `thứ ${2 + (i % 6)} ${6 + Math.floor(i / 6)}h-${7 + Math.floor(i / 6)}h Thí nghiệm kỹ thuật điện tử số ${i} phòng D9-${i}`).join('\n');
     expect(Buffer.byteLength(long)).toBeGreaterThan(4096);
     expect((await send({ text: long })).body).toMatchObject({ classes: { length: 60 }, unread: [] });
