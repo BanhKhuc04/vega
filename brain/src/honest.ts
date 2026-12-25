@@ -17,13 +17,13 @@ const B = '(?<![\\p{L}\\p{N}])';
 const E = '(?![\\p{L}\\p{N}])';
 const DO = '(?:bật|tắt|mở|đóng|chuyển|đặt|hẹn|nhắc|ghi|lưu(?! ý)|thêm|xoá|xóa|gửi|tìm|tra|kiểm tra|phát|chạy|khoá|khóa|chỉnh|điều chỉnh|tăng|giảm|gọi|cài|dừng|tạm dừng|kích hoạt|khởi động|thiết lập|chuẩn bị|báo|theo dõi|cập nhật|nhớ|xem|đọc|quét|làm|thực hiện|xử lý|sắp xếp|tạo|lên lịch|nhường|giúp|hỗ trợ)';
 const ME = '(?:em|mình|tôi|vegas)';
-const FILL = '(?:(?:ngay|liền|luôn|lập tức|tự động|tự|tiếp tục|xin|cũng|lại|giúp (?:sếp|anh|bạn)|cho (?:sếp|anh|bạn)) )*';
+const FILL = String.raw`(?:(?:ngay|liền|luôn|lập tức|tự động|tự|tiếp tục|xin|cũng|lại|giúp (?:sếp|anh|bạn)|cho (?:sếp|anh|bạn)) )*`;
 const PROMISE = new RegExp(
   [
     `${B}${ME} ${FILL}(?:sẽ|đã|vừa(?: mới)?|đang|xin phép|sắp) ${FILL}${DO}${E}`,
     `${B}để (?:em|mình|tôi) ${FILL}${DO}${E}`,
     `${B}(?<!(?:muốn|cần|nhờ|bảo|để|cho) )${ME} ${FILL}${DO}${E}[^.!?]* (?:ngay|rồi|liền|đây|nhé|nha)${E}`,
-    `^(?:(?:dạ|vâng|được|rồi|ok|oke|okay|xong|ạ)[,.! ]+|(?:sếp|anh|bạn)[,.!] *)*(?:đã|đang|sẽ) ${FILL}${DO}${E}`,
+    String.raw`^(?:(?:dạ|vâng|được|rồi|ok|oke|okay|xong|ạ)[,.! ]+|(?:sếp|anh|bạn)[,.!] *)*(?:đã|đang|sẽ) ${FILL}${DO}${E}`,
     `${B}(?:đã|sẽ|vừa|đang) được (?:bật|tắt|mở|lưu|thêm|gửi|khoá|khóa|kích hoạt|đặt)${E}`,
     `${B}chế độ [^.,!?]{0,40}${B}(?:đã|sẽ|đang) (?:bật|mở|chạy|kích hoạt|sẵn sàng)${E}`,
     "\\b(?:i['’]?ll|i will|i['’]?ve|i have|i['’]?m|i am|let me)\\s+(?:now |just |already |go ahead and |going to )*(?:turn|switch|set|open|clos|start|stopp?|add|sav|remind|remember|send|sent|play|activat|enabl|check|search|creat|schedul|lock|updat|do(?:ne|ing)? (?:it|that))",
