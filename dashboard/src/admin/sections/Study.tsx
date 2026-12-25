@@ -63,6 +63,7 @@ export default function Study() {
           { key: 'start', header: 'Giờ', renderCell: (k) => `${hm(k.start)}–${hm(k.end)}${k.periods ? ` (tiết ${k.periods})` : ''}` },
           { key: 'subject', header: 'Môn', renderCell: (k) => <span className="admin-wrap">{k.subject}</span> },
           { key: 'room', header: 'Phòng', renderCell: (k) => k.room ?? '—' },
+          { key: 'weeks', header: 'Tuần học', renderCell: (k) => (k.weeks ? `${k.weeks.length} tuần, từ tuần ${dmy(k.weeks[0]!)} đến tuần ${dmy(k.weeks.at(-1)!)}` : 'Mọi tuần') },
         ]}
       />
 

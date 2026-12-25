@@ -73,7 +73,11 @@ export interface ClassRow {
   periods: string | null;
   subject: string;
   room: string | null;
+  /** The Mondays (`YYYY-MM-DD`) of the weeks it runs in, soonest first; left out: every week. */
+  weeks?: string[];
 }
+/** Two classes at the same weekday and start in a week of both: only one of them can be stored. */
+export const clash = (a: Omit<ClassRow, 'id'>, b: Omit<ClassRow, 'id'>): boolean => a.weekday === b.weekday && a.start === b.start && (!a.weeks || !b.weeks || a.weeks.some((w) => b.weeks!.includes(w)));
 /** One class on one day (`YYYY-MM-DD`): cancelled, or at another time or in another room; `id` is the class. */
 export interface ClassChange extends Pick<ClassRow, 'id' | 'start' | 'end' | 'periods' | 'room'> {
   day: string;
@@ -335,6 +339,7 @@ export class Store {
     }
     // processing time (brief 0035 T4): older rows keep null
     if (!(db.prepare('PRAGMA table_info(deadlines)').all() as { name: string }[]).some((c) => c.name === 'plan')) db.exec("ALTER TABLE deadlines ADD COLUMN plan TEXT NOT NULL DEFAULT ''");
+    if (!(db.prepare('PRAGMA table_info(classes)').all() as { name: string }[]).some((c) => c.name === 'weeks')) db.exec('ALTER TABLE classes ADD COLUMN weeks TEXT');
     if (!(db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'ms')) db.exec('ALTER TABLE commands ADD COLUMN ms INTEGER');
     if (!(db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'speaker')) db.exec('ALTER TABLE commands ADD COLUMN speaker TEXT');
     // the words of a search are not kept (only the count is needed): older databases kept them, private ones included
@@ -639,11 +644,12 @@ export class Store {
     return (this.db.prepare("SELECT DISTINCT subject FROM study_sessions WHERE subject <> ''").all() as { subject: string }[]).map((r) => r.subject);
   }
 
-  /** A class at the same weekday and start replaces the old one. */
+  /** A class at the same weekday and start, in a week of both, replaces the old one. */
   addClass(c: Omit<ClassRow, 'id'>): void {
-    const old = this.db.prepare('SELECT id FROM classes WHERE weekday = ? AND start = ? AND subject = ?').get(c.weekday, c.start, c.subject) as { id: number } | undefined;
-    this.db.prepare('DELETE FROM classes WHERE weekday = ? AND start = ?').run(c.weekday, c.start);
-    const { lastInsertRowid } = this.db.prepare('INSERT INTO classes (weekday, start, "end", periods, subject, room) VALUES (?, ?, ?, ?, ?, ?)').run(c.weekday, c.start, c.end, c.periods, c.subject, c.room);
+    const gone = this.classes().filter((k) => clash(k, c));
+    const old = gone.find((k) => k.subject === c.subject);
+    for (const k of gone) this.db.prepare('DELETE FROM classes WHERE id = ?').run(k.id);
+    const { lastInsertRowid } = this.db.prepare('INSERT INTO classes (weekday, start, "end", periods, subject, room, weeks) VALUES (?, ?, ?, ?, ?, ?, ?)').run(c.weekday, c.start, c.end, c.periods, c.subject, c.room, c.weeks?.join(',') ?? null);
     // the same class with another room for good: a day it is cancelled stays cancelled
     if (old) this.db.prepare('UPDATE class_changes SET class = ? WHERE class = ?').run(lastInsertRowid, old.id);
   }
@@ -661,7 +667,8 @@ export class Store {
   }
 
   classes(): ClassRow[] {
-    return this.db.prepare('SELECT id, weekday, start, "end", periods, subject, room FROM classes ORDER BY weekday, start').all() as unknown as ClassRow[];
+    const rows = this.db.prepare('SELECT id, weekday, start, "end", periods, subject, room, weeks FROM classes ORDER BY weekday, start, weeks').all() as unknown as (Omit<ClassRow, 'weeks'> & { weeks: string | null })[];
+    return rows.map(({ weeks, ...k }) => ({ ...k, ...(weeks && { weeks: weeks.split(',') }) }));
   }
 
   /** Changes for single days from `from` on, soonest first, with what is unchanged filled in from the timetable. */

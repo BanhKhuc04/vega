@@ -73,7 +73,7 @@ export function agenda(snap: Snapshot, day: DayData, now: number): Item[] {
   const off = daysOff.some((x) => daysTo(dayOf(x.from), now) <= 0 && daysTo(dayOf(x.to), now) >= 0);
   const items: Item[] = [
     ...classes
-      .filter((c) => c.weekday === new Date(now).getDay())
+      .filter((c) => c.weekday === new Date(now).getDay() && (!c.weeks || c.weeks.some((w) => daysTo(now, dayOf(w)) >= 0 && daysTo(now, dayOf(w)) < 7)))
       .map((c) => ({ off, ...c, ...changes.find((x) => x.id === c.id && daysTo(dayOf(x.day), now) === 0) }))
       .map((c) => ({ off: c.off, at: clock(c.start), end: clock(c.end), title: c.subject, sub: c.room ? `Phòng ${c.room}` : 'Lớp học', past: 'Đã xong', say: `sếp học ${c.subject}${c.room ? `, phòng ${c.room}` : ''}` })),
     ...(day.reminders.data ?? []).filter((r) => !auto.has(r.text) && r.mark !== 'sent').map((r) => ({ off: !!r.mark, drop: { p: { kind: 'reminder' as const, id: r.id, title: r.text }, label: r.every ? 'Bỏ hẳn' : 'Bỏ', mark: r.mark }, at: r.at, title: r.text, sub: r.every ? `Em nhắc ${r.every}` : 'Sếp nhờ em nhắc', past: 'Em đã nhắc', say: `em nhắc sếp: ${r.text}` })),
@@ -140,9 +140,10 @@ function Rows<T>({ list, of, className, row }: { list: T[]; of: string; classNam
 }
 
 /** The whole timetable at once: pasted, shown as it was read, saved only on the button. */
-function PasteClasses({ saved }: { saved: () => void }) {
+function PasteClasses({ first, saved }: { first: boolean; saved: (n: number) => void }) {
   const [text, setText] = useState('');
   const [read, setRead] = useState<Pasted>();
+  const [week, setWeek] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const answer = useRef<HTMLDivElement>(null);
@@ -150,13 +151,14 @@ function PasteClasses({ saved }: { saved: () => void }) {
   useEffect(() => {
     if ((read || note) && document.activeElement === document.body) answer.current?.focus();
   }, [read, note]);
-  const ask = async (save: boolean) => {
+  const ask = async (save: boolean, of = week) => {
     setBusy(true);
     setNote('');
     try {
-      const r = await post<Pasted>('/api/study/classes', { text, save });
-      setRead(save ? undefined : r);
-      if (save) saved();
+      // `replace` only after what goes was on the screen; when something new would go, it is shown instead of saved
+      const r = await post<Pasted>('/api/study/classes', { text, save, ...(of && { week: of }), ...(read?.replaces.length && { replace: true }) });
+      setRead(r.saved ? undefined : r);
+      if (r.saved) saved(r.classes.length);
     } catch (e) {
       setNote(e instanceof ApiError && e.status === 413 ? 'Đoạn này dài quá nên em chưa đọc. Sếp bỏ bớt phần không phải lịch học rồi thử lại.' : errorText(e));
     }
@@ -164,7 +166,7 @@ function PasteClasses({ saved }: { saved: () => void }) {
   };
   return (
     <div className="paste">
-      <label htmlFor="classes">Em chưa có thời khoá biểu. Sếp dán cả vào đây, mỗi lớp một dòng:</label>
+      <label htmlFor="classes">{first && 'Em chưa có thời khoá biểu. '}Sếp chép nguyên bảng ở trang của trường rồi dán vào đây, hoặc gõ mỗi lớp một dòng:</label>
       <textarea
         id="classes"
         rows={4}
@@ -173,6 +175,7 @@ function PasteClasses({ saved }: { saved: () => void }) {
         onChange={(e) => {
           setText(e.target.value);
           setRead(undefined); // what was shown is no longer what would be saved
+          setWeek('');
         }}
       />
       <div role="status" ref={answer} tabIndex={-1}>
@@ -181,15 +184,32 @@ function PasteClasses({ saved }: { saved: () => void }) {
             <p>Em đọc được {read.classes.length} lớp:</p>
             <ul>
               {read.classes.map((c) => (
-                <li key={`${c.weekday}-${c.start}`}>
+                <li key={`${c.weekday}-${c.start}-${c.said ?? ''}`}>
                   {weekday(c.weekday)} {minutes(c.start)}–{minutes(c.end)} {c.subject}
                   {c.room && `, phòng ${c.room}`}
+                  {c.said && <small>, {c.said}</small>}
                 </li>
               ))}
             </ul>
           </>
         )}
-        {read && !read.classes.length && <p>Em không đọc được lớp nào.</p>}
+        {read && read.stored > 0 && <p>{read.stored} lớp đã có sẵn, em không thêm lần nữa.</p>}
+        {read && !read.classes.length && !read.stored && <p>Em không đọc được lớp nào.</p>}
+        {read && read.replaces.length > 0 && (
+          <>
+            <p>
+              <b>{read.replaces.length} lớp cũ cùng giờ sẽ bị thay, chỉ khi sếp bấm "Thay và lưu":</b>
+            </p>
+            <ul>
+              {read.replaces.map((c) => (
+                <li key={c.id}>
+                  {weekday(c.weekday)} {minutes(c.start)}–{minutes(c.end)} {c.subject}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {read?.notes?.map((n) => <p key={n}>{n}</p>)}
         {read && read.unread.length > 0 && (
           <>
             <p>{read.unread.length} dòng em không đọc được, sẽ không lưu:</p>
@@ -202,9 +222,15 @@ function PasteClasses({ saved }: { saved: () => void }) {
         )}
         {note && <p>{note}</p>}
       </div>
+      {read?.ask !== undefined && (
+        <p>
+          <label htmlFor="week">Bảng không ghi ngày. Tuần {read.ask} bắt đầu ngày nào? </label>
+          <input id="week" type="date" value={week} disabled={busy} onChange={(e) => (setWeek(e.target.value), /^20/.test(e.target.value) && void ask(false, e.target.value))} />
+        </p>
+      )}
       {read?.classes.length ? (
-        <button type="button" className="primary" disabled={busy} onClick={() => void ask(true)}>
-          Lưu {read.classes.length} lớp
+        <button type="button" className="primary" disabled={busy || read.ask !== undefined} onClick={() => void ask(true)}>
+          {read.replaces.length ? 'Thay và lưu' : 'Lưu'} {read.classes.length} lớp
         </button>
       ) : (
         <button type="button" disabled={busy || !text.trim()} onClick={() => void ask(false)}>
@@ -216,6 +242,8 @@ function PasteClasses({ saved }: { saved: () => void }) {
 }
 
 function Day({ day, items, now }: { day: DayData; items: Item[]; now: number }) {
+  const [pasting, setPasting] = useState(false);
+  const [stored, setStored] = useState(0);
   const today = items.filter((i) => isToday(i, now));
   const next = today.find((i) => !over(i, now) && !i.off);
   // shortcut: the last two things done and the next two of later days; show all when this list gets its own screen
@@ -256,7 +284,17 @@ function Day({ day, items, now }: { day: DayData; items: Item[]; now: number }) 
         <Unknown key={l.error ?? ''} of={l} />
       ))}
       {!items.length && !failed.length && <p className="dim">Không có lớp, lịch hay lời nhắc nào.</p>}
-      {day.study.data && !day.study.data.classes.length && <PasteClasses saved={day.study.reload} />}
+      {day.study.data &&
+        (pasting || !day.study.data.classes.length ? (
+          <PasteClasses first={!day.study.data.classes.length} saved={(n) => (setStored(n), setPasting(false), day.study.reload())} />
+        ) : (
+          <>
+            <p role="status">{stored > 0 && `Đã lưu ${stored} lớp vào thời khoá biểu.`}</p>
+            <button type="button" className="done-button" onClick={() => setPasting(true)}>
+              Dán thời khoá biểu mới
+            </button>
+          </>
+        ))}
     </Group>
   );
 }

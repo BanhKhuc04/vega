@@ -17,7 +17,7 @@ import { doors, plants } from './registry';
 import type { Device, Registry } from './registry';
 import { dayOf } from './store';
 import { nextRepeat, repeatText } from './remind';
-import { newClasses, readTimetable } from './study';
+import { mondayOf, newClasses, readTimetable, toMs } from './study';
 import type { Visitors } from './visitors';
 import { habits } from './home';
 import { JSONL_SYSTEM, toJsonl } from './examples';
@@ -215,7 +215,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       const month = new Date(n.getFullYear(), n.getMonth(), 1).getTime();
       return json(res, 200, {
         deadlines: d.store.deadlines(dayOf(now), '9999-12-31').map(({ id, title, day }) => ({ id, title, day })),
-        classes: d.store.classes(),
+        classes: d.store.classes().filter((k) => !k.weeks || k.weeks.at(-1)! >= dayOf(mondayOf(now))), // without what is over
         changes: d.store.classChanges(dayOf(now)),
         daysOff: d.store.daysOff(dayOf(now)),
         spends: d.store.spends(50),
@@ -225,12 +225,17 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
     case 'POST /api/study/classes':
       // brief 0047 D5: a whole timetable, longer than a command may be. Without `save` it only says what it would store
       return void readJson(req, res, MAX_TIMETABLE).then((body) => {
-        const { text, save } = (body ?? {}) as { text?: unknown; save?: unknown };
+        const { text, save, week, replace } = (body ?? {}) as { text?: unknown; save?: unknown; week?: unknown; replace?: unknown };
         if (typeof text !== 'string' || !text.trim()) return json(res, 400, { error: 'text: the timetable' });
-        const { classes, unread } = readTimetable(text);
-        const { fresh } = newClasses(d.store, classes);
-        if (save === true) d.store.addClasses(fresh);
-        json(res, 200, { classes: fresh, stored: classes.length - fresh.length, unread });
+        if (week !== undefined && (typeof week !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(week) || dayOf(toMs(week)) !== week)) return json(res, 400, { error: 'week: a day, YYYY-MM-DD' });
+        const { classes, ...rest } = readTimetable(text, true, week);
+        const { fresh, replaces } = newClasses(d.store, classes);
+        const over = fresh.length > 0 && fresh.every((k) => k.weeks && k.weeks.at(-1)! < dayOf(mondayOf(now)));
+        const notes = [...(rest.notes ?? []), ...(over ? ['Mọi lớp ở đây đều đã học hết. Sếp xem lại ngày của tuần đầu giúp em.'] : [])];
+        // never without the dates of its weeks, and a stored class only goes when the owner was shown that it would
+        const saved = save === true && rest.ask === undefined && (!replaces.length || replace === true);
+        if (saved) d.store.addClasses(fresh);
+        json(res, 200, { ...rest, ...(notes.length > 0 && { notes }), classes: fresh, stored: classes.length - fresh.length, replaces, saved });
       });
     case 'GET /api/habits':
       // M24: the habits the AI is told about; the owner removes a wrong one
