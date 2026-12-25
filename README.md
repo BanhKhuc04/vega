@@ -211,9 +211,12 @@ huấn luyện model: **`pc-agent/README.md`**.
 |---|---|
 | `mở spotify`, `mở chrome`, `khởi động zalo` | pc-agent mở app trên PC rồi báo lại: "Đã mở Spotify", "Máy tính chưa cài Zalo", hay "máy tính chưa trả lời" sau 3 giây (PC tắt, pc-agent không chạy). Chỉ app trong danh sách: chrome, edge, firefox, spotify, vscode, notepad, calculator, explorer, settings, terminal, word, excel, zalo, discord, steam |
 | `mở youtube`, `vào gmail`, `mở github` | mở trang trong trình duyệt mặc định của PC. Trang khác (AI tự điền URL) hiện thẻ **Confirm** ghi rõ URL |
-| `phát bài Nơi này có anh`, `mở nhạc Sơn Tùng`, `play Shape of You` | tìm trên YouTube (cần `YOUTUBE_API_KEY` hoặc `TAVILY_API_KEY`, xem dưới), phát ngay trên màn Pi; nhạc vẫn chạy khi màn đổi cảnh. `mở nhạc` không kèm tên: lofi chill |
-| `dừng nhạc`, `tắt nhạc` | tắt nhạc trên mọi màn |
+| `phát bài Nơi này có anh`, `mở nhạc Sơn Tùng`, `play Shape of You` | tìm trên YouTube (cần `YOUTUBE_API_KEY` hoặc `TAVILY_API_KEY`, xem dưới), PC đang bật thì mở bài đó trong trình duyệt của PC (có tự phát hay không là do trình duyệt, xem dưới), PC tắt thì phát trên màn Pi; nhạc vẫn chạy khi màn đổi cảnh. `mở nhạc` không kèm tên: lofi chill |
+| `dừng nhạc`, `tắt nhạc` | tắt nhạc trên mọi màn; bài vừa mở trên PC thì bấm phím tạm dừng của PC |
 | `bài tiếp`, `bài trước`, `tạm dừng nhạc`, `to lên`, `nhỏ xuống`, `tắt tiếng` | bấm phím media trên PC (Spotify, trình duyệt trên PC) |
+
+**Nhạc trên PC không tự phát?** Edge và Chrome mặc định chỉ tự phát có tiếng ở trang mình hay nghe. Cho phép hẳn trong Edge: mở
+`edge://settings/content/mediaAutoplay`, mục **Allow** bấm **Add site**, thêm `https://www.youtube.com`.
 
 Màn có `?player=1` (kiosk Pi, `setup.sh` thêm sẵn) tự phát có tiếng. Màn khác hiện tên bài và nút **▶ Phát ở đây**; muốn PC tự phát
 thì thêm `?player=1` vào địa chỉ dashboard trên PC. Pi đã cài trước brief 0031: chạy lại `sudo infra/pi/setup.sh` (URL kiosk mới,
