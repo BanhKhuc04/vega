@@ -293,7 +293,7 @@ export function toolSpecs(reg: Registry, opts: { physical?: boolean; ciRepos?: s
       fn('screen_read', "Read the document or page on the owner's PC screen now: summary (read it and sum it up, also for \"đọc cái này cho tôi\"), all (read its text aloud from the top), next (go on reading where the last part stopped), rest (sum up the part not read yet).", { part: { type: 'string', enum: [...SCREEN_PARTS] } }, ['part']),
       fn('media', "Media on the owner's PC (play_pause, next, prev, vol_up, vol_down, mute), or stop the music playing on the VEGAS screen (stop).", { key: { type: 'string', enum: [...MEDIA_KEYS, 'stop'] } }, ['key']),
     );
-    if (opts.music) specs.push(fn('play_music', 'Find a song or music on YouTube and play it on the VEGAS screen. Use it instead of answering with a link.', { query: { type: 'string', description: 'Song, artist or kind of music, in the words of the owner.' } }, ['query']));
+    if (opts.music) specs.push(fn('play_music', 'Find a song or music on YouTube and open it on the PC of the owner, or play it on the VEGAS screen when the PC is off. Use it instead of answering with a link.', { query: { type: 'string', description: 'Song, artist or kind of music, in the words of the owner.' } }, ['query']));
     if (opts.suggestMemory) {
       specs.push(
         fn('remember', 'Offer to remember a lasting preference or habit the owner just stated (e.g. "likes warm light", "wakes up at 6"). The owner must confirm; at most once per conversation. Never for passwords, numbers, health, money or other people.', { text: { type: 'string', description: 'One short sentence, in the words of the owner.' } }, ['text']),
