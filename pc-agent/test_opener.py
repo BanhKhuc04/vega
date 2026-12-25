@@ -197,7 +197,7 @@ class OpenerTest(unittest.TestCase):
         self.assertEqual(got, [("a", "updating")])
 
     def test_ollama_listens_on_this_pc_only(self):
-        with unittest.mock.patch.dict(os.environ, {"OLLAMA_HOST": "0.0.0.0"}), unittest.mock.patch.object(opener, "shortcuts", lambda _: [("Ollama", "Ollama.lnk")]):
+        with unittest.mock.patch.dict(os.environ, {"OLLAMA_HOST": "0.0.0.0"}), unittest.mock.patch.object(opener.game, "ollama_updating", lambda: False), unittest.mock.patch.object(opener, "shortcuts", lambda _: [("Ollama", "Ollama.lnk")]):
             self.go(order(id="S-0", start="Ollama"), start=lambda t: self.started.append((t, os.environ["OLLAMA_HOST"])))
         self.assertEqual(self.started, [("Ollama.lnk", "127.0.0.1:11434")])
 

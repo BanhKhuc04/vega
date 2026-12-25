@@ -12,7 +12,7 @@ const OFF = JSON.stringify({ v: 1, online: false });
 const note = (id: string): SceneOut => ({ scene: 'alert', ttl: 60, id, data: { title: id } });
 
 function home(aiOff = false) {
-  let t = Date.parse('2026-12-25T16:00:00+07:00');
+  let t = Date.parse('2026-12-25T16:00:00');
   const h = makeAgent({ deps: { now: () => t } });
   const assistant = new Assistant({ bus: h.bus, registry: h.registry, store: h.store, config: h.config, now: () => t, later: (fn) => fn(), gaming: () => h.agent.gaming(), pcAiOff: () => aiOff });
   (h.agent as unknown as { deps: AgentDeps }).deps.assistant = assistant;
@@ -22,7 +22,7 @@ function home(aiOff = false) {
 describe('the owner plays a game on the PC (contract v30)', () => {
   it('holds what VEGAS says on its own, except what the owner set and alarms; one short line after', async () => {
     const h = home();
-    h.store.addReminder(Date.parse('2026-12-25T16:05:00+07:00'), 'gọi mẹ', Date.parse('2026-12-25T15:00:00+07:00'));
+    h.store.addReminder(Date.parse('2026-12-25T16:05:00'), 'gọi mẹ', Date.parse('2026-12-25T15:00:00'));
     await h.pass(0);
     h.said.length = 0;
     h.agent.pcStateMsg(GAME);
@@ -45,8 +45,8 @@ describe('the owner plays a game on the PC (contract v30)', () => {
     const h = home();
     await h.pass(0);
     h.agent.pcStateMsg(GAME);
-    h.store.addReminder(Date.parse('2026-12-25T16:01:00+07:00'), 'uống thuốc', 0);
-    h.store.addReminder(Date.parse('2026-12-27T09:00:00+07:00'), 'quá xa', 0);
+    h.store.addReminder(Date.parse('2026-12-25T16:01:00'), 'uống thuốc', 0);
+    h.store.addReminder(Date.parse('2026-12-27T09:00:00'), 'quá xa', 0);
     await h.pass(2 * 60_000);
     const end = async () => {
       h.said.length = 0;
@@ -56,8 +56,8 @@ describe('the owner plays a game on the PC (contract v30)', () => {
     };
     expect(await end()).toEqual(['Lúc sếp chơi có 1 lời nhắc: 16:02 uống thuốc.']);
     h.agent.pcStateMsg(GAME);
-    h.store.addReminder(Date.parse('2026-12-25T16:03:00+07:00'), 'tắt bếp', 0);
-    h.store.addReminder(Date.parse('2026-12-26T13:00:00+07:00'), 'nộp bài', 0);
+    h.store.addReminder(Date.parse('2026-12-25T16:03:00'), 'tắt bếp', 0);
+    h.store.addReminder(Date.parse('2026-12-26T13:00:00'), 'nộp bài', 0);
     h.store.addClass({ weekday: 6, start: 7 * 60, end: 9 * 60, periods: '1-2', subject: 'Vật lý', room: 'A2' });
     await h.pass(2 * 60_000);
     expect(await end()).toEqual(['Lúc sếp chơi có 1 lời nhắc: 16:04 tắt bếp. Tiếp theo là 07:00 ngày mai học Vật lý, phòng A2.']);
@@ -69,8 +69,8 @@ describe('the owner plays a game on the PC (contract v30)', () => {
       await h.pass(0);
       h.agent.pcStateMsg(GAME);
       await h.pass(15_000);
-      for (let i = 0; i < 4; i++) h.store.addReminder(Date.parse('2026-12-25T16:02:00+07:00'), `${i} ${'nộp báo cáo '.repeat(12)}`, 0);
-      h.store.addReminder(Date.parse('2026-12-26T13:00:00+07:00'), 'học bài '.repeat(20), 0);
+      for (let i = 0; i < 4; i++) h.store.addReminder(Date.parse('2026-12-25T16:02:00'), `${i} ${'nộp báo cáo '.repeat(12)}`, 0);
+      h.store.addReminder(Date.parse('2026-12-26T13:00:00'), 'học bài '.repeat(20), 0);
       for (let i = 0; i < held; i++) h.assistant.notify(note(`n${i}`), 'x', 'Ổ C sắp đầy '.repeat(10));
       await h.pass(3 * 60_000);
       h.said.length = 0;
