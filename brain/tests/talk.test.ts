@@ -75,6 +75,45 @@ describe('a short follow-up', () => {
     }
   });
 
+  it('written in full by the AI never switches, plays, buys, deletes, saves or closes by itself, even when the AI then calls the tool: a yes first', async () => {
+    const orders: { name: string; args: Record<string, unknown> }[] = [
+      { name: 'set_device', args: { device: 'livingroom/light', on: true } },
+      { name: 'run_scene', args: { name: 'sleep' } },
+      { name: 'cancel_reminder', args: { id: 1 } },
+      { name: 'remember', args: { text: 'sếp thích trà' } },
+      { name: 'play_music', args: { query: 'Lạc trôi' } },
+      { name: 'open', args: { url: 'https://shopee.vn' } },
+      { name: 'list_add', args: { list: 'shop', items: ['sữa'] } },
+      { name: 'pc_close', args: { app: 'chrome' } },
+    ];
+    for (const call of orders) {
+      const t = home({ 'thế còn cái kia': 'làm cái kia đi | DO' });
+      await t.say('nhắc tôi 9 giờ tối gọi cho mẹ');
+      t.answersCall(call);
+      const out = await t.say('thế còn cái kia');
+      expect(t.store.pendingReminders(), call.name).toHaveLength(1);
+      expect([t.sets, t.opened, t.closed], call.name).toEqual([[], [], []]);
+      expect(t.store.listItems('shop'), call.name).toEqual([]);
+      expect(out.path, call.name).toBe('confirm');
+    }
+  });
+
+  it('with the order in the owner\'s own words is done at once, and the yes does what was held', async () => {
+    const light = { name: 'set_device', args: { device: 'livingroom/light', on: true } };
+    const own = home({ 'bật lại đi nào': 'bật đèn phòng khách | DO' });
+    await own.say('tắt đèn phòng khách');
+    own.answersCall(light);
+    await own.say('bật lại đi nào');
+    expect(own.sets.at(-1)).toMatchObject({ on: true });
+    const held = home({ 'thế còn cái kia': 'bật đèn phòng khách | DO' });
+    await held.say('mai học gì');
+    held.answersCall(light);
+    await held.say('thế còn cái kia');
+    expect(held.sets).toEqual([]);
+    await held.say('có');
+    expect(held.sets).toHaveLength(1);
+  });
+
   it('asked again as it was when the AI is slow or writes something else', async () => {
     const t = home({ 'thế còn thứ hai?': 'Sếp học Kỹ thuật điện tử.' });
     await t.say('mai học gì');
@@ -86,8 +125,26 @@ describe('a short follow-up', () => {
     const t = home({ 'thế còn thủ đô của Pháp là gì': 'thủ đô nơi Hùng ở là gì | DO' });
     await t.say('mai học gì');
     await t.say('thế còn thủ đô của Pháp là gì');
-    const cloud = JSON.stringify(t.reqs.filter((r) => r.who === 'cloud'));
-    expect(cloud).not.toMatch(/Hùng|Giải tích|mai học gì/);
+    const asked = t.reqs.filter((r) => r.who === 'cloud');
+    expect(asked).toHaveLength(1);
+    expect(JSON.stringify(asked)).not.toMatch(/Hùng|Giải tích|mai học gì/);
+  });
+
+  it('a public question right after private turns goes to the cloud alone: no turn of the conversation with it, private or not', async () => {
+    const t = home({}, ['Sếp nghỉ sớm nhé.', 'Em hiểu mà.', 'Paris ạ.']);
+    const convo = t.agent as unknown as { convo: { turns: { user: string; home: boolean }[] } };
+    await t.say('em gái tôi bị ốm');
+    await t.say('mai học gì');
+    await t.say('ăn trưa 35k');
+    await t.say('tôi mới cãi nhau với Hùng');
+    expect(convo.convo.turns.length).toBeGreaterThanOrEqual(4);
+    expect(convo.convo.turns.some((x) => x.home)).toBe(true);
+    await t.say('thủ đô của Pháp là gì');
+    const asked = t.reqs.filter((r) => r.who === 'cloud');
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.messages.filter((m) => m.role !== 'system').map((m) => m.content)).toEqual(['thủ đô của Pháp là gì']);
+    for (const x of convo.convo.turns.slice(0, -1)) expect(JSON.stringify(asked)).not.toContain(x.user);
+    expect(JSON.stringify(asked)).not.toMatch(/ốm|Hùng|Giải tích|35/);
   });
 });
 

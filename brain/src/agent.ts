@@ -57,7 +57,7 @@ import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
 import { openFile } from './open-file';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, keptHome, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
-import { asksSomething, lacksData, leans, needsTools, replaces, restateMessages, restated, soundsLike, talkPrompt, wantsNew, withoutFalseMemories } from './talk';
+import { asksSomething, lacksData, leans, needsTools, replaces, restateMessages, restated, soundsLike, switches, talkPrompt, wantsNew, withoutFalseMemories } from './talk';
 import type { ScreenPart, ToolCall, ToolName } from './tools';
 
 /** Memory tools whose answer holds an item's words. */
@@ -298,6 +298,8 @@ const ANSWERED = '(đã trả lời sếp, nội dung không giữ lại ở đ�
 const OWN_WORDS: ReadonlySet<ToolName> = new Set(['study', 'add_reminder', 'cancel_reminder', 'list_reminders']);
 /** What a follow-up may do as the PC's AI words it, with no AI choosing it: read. */
 const FOLLOW_READS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather', 'clock', 'list_reminders', 'calendar_list', 'door_status', 'plant_status', 'ac_status']);
+/** What the PC's AI may do from a follow-up it wrote in full, without a yes: nothing leaves, unlocks or is lost by it. */
+const AFTER_FOLLOW_UP: ReadonlySet<ToolName> = new Set(['add_reminder', 'media', 'pc_volume']);
 const STUDY_READS: ReadonlySet<string> = new Set(['class_list', 'rain_tomorrow', 'rain_later', 'spend_sum', 'deadline_list', 'plan_list', 'class_find']);
 const CONVO_IDLE_MS = 10 * 60_000;
 export const SYSTEM_PROMPT = [
@@ -1510,6 +1512,11 @@ export class Agent {
       this.log(`[security] refused ${this.refused(c, run)}: not a direct command from the owner`);
       return { ok: false, text: 'Refused: physical actions need a direct command from the owner.' };
     }
+    // a follow-up the PC's AI wrote in full: what it switches, locks, orders, deletes or sends was not said, so the owner says yes first
+    if (run.meant && run.byAi && !run.confirmed && PHYSICAL.has(c.name) && !AFTER_FOLLOW_UP.has(c.name) && !(c.name === 'set_device' && switches(run.said, c.args.on))) {
+      run.pending.push(c);
+      return { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } };
+    }
     if (WRITE.has(c.name)) return this.write(c, run);
     if (c.name === 'open' || c.name === 'play_music' || c.name === 'media') return this.openPlay(c, run);
     if (c.name === 'pc_query') return this.pcQuery(c, run);
@@ -2378,7 +2385,8 @@ export class Agent {
     // outside (mail, calendar titles, the PC) would come back as VEGAS's own with the tools beside them, so only that it answered
     const outside = !run.trusted || out.calls.some((x) => NO_HISTORY.has(x.name) && !OWN_WORDS.has(x.name)) || out.calls.some(pcPrivate);
     const home = outside || names.some((n) => NO_HISTORY.has(n)) || levelOf(cmd.text) !== 'normal' || !!run.secret;
-    if (names.includes('add_reminder')) c.reminder = this.deps.store.pendingReminders().reduce<number | undefined>((m, x) => (m === undefined || x.id > m ? x.id : m), undefined);
+    // only the reminder of the very last turn is replaced by "à 15 phút cơ"
+    c.reminder = !names.includes('add_reminder') ? undefined : this.deps.store.pendingReminders().reduce<number | undefined>((m, x) => (m === undefined || x.id > m ? x.id : m), undefined);
     c.turns = [...c.turns, { user: clip(cmd.text, 500), answer: outside ? ANSWERED : clip(out.answer, 500), home, did: out.path !== 'llm' || !!names.length }].slice(-TALK_TURNS);
   }
 
