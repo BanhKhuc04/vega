@@ -12,6 +12,7 @@ import functools
 import json
 import ntpath  # exe paths are Windows paths, also when the tests run on Linux CI
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -528,9 +529,19 @@ def allowed(env, pick=None):
     seen = f"{app}\n{ntpath.basename(path)}\n{title}".lower()
     if hwnd and any(w in seen for w in deny):
         raise Denied("an app of PC_SCREEN_DENY")
-    if pointer.private_window(title):
+    exe = ntpath.basename(path).lower()
+    if pointer.private_window(title) or hwnd and exe in pointer.BROWSERS and exe != "firefox.exe" and secret(lambda _: pointer.ordinary(hwnd)):
         raise Denied("a private window or a bank")
     return hwnd, app, path, title
+
+
+def secret(fn):
+    """Whether pointer.py found something private while it ran fn, in a thread of its own."""
+    try:
+        within(fn, None, UIA_S)
+    except pointer.Private:
+        return True
+    return False
 
 
 def no_bank(hwnd, path):
@@ -550,7 +561,68 @@ def screen(env):
     shot = grab(hwnd)
     text = ocr(*shot) if shot else ""  # minimized: nothing on screen to read
     del shot  # the picture lives only here, for the OCR
-    return {"app": clean(app or ntpath.basename(path), 60), "title": clean(title, 200), "text": clean(text, 3000)}
+    return {"app": clean(app or ntpath.basename(path), 60), "title": clean(title, 200), "text": clean(masked(text), 3000)}
+
+
+CODES = re.compile(r"\b(?:otp|ma (?:xac (?:thuc|nhan|minh)|pin)|(?:verification|security|pin) code|cvv2?|cvc2?|stk|so tai khoan|account number)\b\D{0,15}(\d(?:[ .-]?\d){2,})"
+                   r"|\b(?:mat khau|password|passcode)(?: \w+){0,2} ?(?:[:=] ?(\S{4,})|(?:la|is) (\S*\d\S*))")
+CARD = re.compile(r"(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)")
+
+
+def flat(s):
+    """Lower case and no accents, character for character: a place in it is the same place in s. OCR loses accents."""
+    return "".join({"đ": "d"}.get(c.lower(), unicodedata.normalize("NFD", c.lower())[0]) for c in s)
+
+
+def luhn(digits):
+    return sum(sum(divmod(int(d) * (1 + i % 2), 10)) for i, d in enumerate(reversed(digits))) % 10 == 0
+
+
+def masked(s):
+    """s without card numbers, one-time codes, account numbers and passwords that are named as such: no AI needs them."""
+    spans = [m.span(m.lastindex) for m in CODES.finditer(flat(s))] + [m.span() for m in CARD.finditer(s) if luhn(re.sub(r"\D", "", m[0]))]
+    for a, b in sorted(spans, reverse=True):
+        s = f"{s[:a]}•••{s[b:]}"
+    return s
+
+
+HIDDEN = 16  # letters in a row that nobody sees
+
+
+LOOKALIKE = str.maketrans("hl1j0b", "niiioo")  # what the OCR takes for one another in small Vietnamese text
+
+
+def letters(s):
+    return "".join(c for c in flat(s) if c.isalnum()).translate(LOOKALIKE)
+
+
+def shared(s, other, n):
+    """For each letter of s, whether it is in n letters in a row that `other` has too."""
+    out = [False] * len(s)
+    for i in range(len(s) - n + 1):
+        if s[i : i + n] in other:
+            out[i : i + n] = [True] * n
+    return out
+
+
+def visible(under, lines):
+    """Whether what Windows says of the thing under the mouse is also what the owner sees there: a page can give a screen
+    reader other words (text 1 px high, or white on white; a "Delete" button that calls itself "Safe"). `lines` is what the
+    OCR read, with boxes, in the same units. OCR misreads, so five letters in a row that it has too are enough: of
+    288 real paragraphs 2.4 % are taken for hidden (then the OCR lines do), and every hidden sentence of 23 letters or more was found.
+    shortcut: about half of the shorter ones pass, compare word boxes if that ever matters."""
+    said, page = letters(under.get("text", "")), " ".join(letters(ln["t"]) for ln in lines)
+    page += " " + page.replace(" ", "")  # a line broken elsewhere
+    seen = shared(said, page, 5)
+    if any(sum(seen[i : i + HIDDEN]) < HIDDEN * 0.3 for i in range(len(said) - HIDDEN + 1)):
+        return False
+    # a text without a name may come with the box of the whole page; a field shows what is in it, not what it is called
+    if "name" not in under or under["kind"] in ("edit", "choice"):
+        return True
+    x, y, w, h = under["b"]
+    here = letters("".join(ln["t"] for ln in lines if x <= ln["b"][0] + ln["b"][2] / 2 <= x + w and y <= ln["b"][1] + ln["b"][3] / 2 <= y + h and ln["b"][2] <= w * 1.2))
+    name = letters(under.get("name", "") + under.get("text", ""))
+    return len(here) < 5 or not name or sum(shared(here, name, 3)) >= len(here) * 0.4
 
 
 LOOK_LINES, LOOK_CHARS = 150, 4000  # what one look sends at most (contract v26)
@@ -566,7 +638,7 @@ def lines_of(found, w, h):
     """OCR lines as the contract's {t, b}, cleaned, within LOOK_LINES and LOOK_CHARS."""
     out, chars = [], 0
     for text, (x, y, bw, bh) in found:
-        t = clean(text, 300)
+        t = clean(masked(text), 300)
         if not t:
             continue
         chars += len(t)
@@ -607,7 +679,7 @@ def under(hwnd, pt, rect):
     except Exception:  # noqa: BLE001 - too slow, or a program that answers nonsense: the lines still do
         return None
     x, y, w, h = got["rect"] if got and got["rect"] else rect
-    said = {k: v for k in ("name", "text") if (v := clean(got[k], 200 if k == "name" else 600))} if got else {}
+    said = {k: v for k in ("name", "text") if (v := clean(masked(got[k]), 200 if k == "name" else 600))} if got else {}
     return {"kind": got["kind"], **said, "b": [unit(x - rect[0], rect[2]), unit(y - rect[1], rect[3]), unit(w, rect[2]), unit(h, rect[3])]} if said else None
 
 
@@ -636,13 +708,15 @@ def look(env):
         a["SetThreadDpiAwarenessContext"](old)
     rect = (r.left, r.top, r.right - r.left, r.bottom - r.top)
     found = under(hwnd, pt, rect) if got else None  # before any picture: it may be Denied
-    if found:
-        data["under"] = found
     shot = grab(hwnd)
     if shot:
         w, h, pixels = shot
-        data["lines"] = lines_of(ocr_lines(w, h, pixels), w, h)
-        if env.get("PC_SCREEN_PICTURE", "on").strip().lower() != "off":
+        read = ocr_lines(w, h, pixels)
+        data["lines"] = lines_of(read, w, h)
+        if found and visible(found, data["lines"]):
+            data["under"] = found
+        # a card number or a password is in the picture as well
+        if all(masked(t) == t for t, _ in read) and env.get("PC_SCREEN_PICTURE", "on").strip().lower() != "off":
             img = picture(w, h, pixels)
             if img:
                 data["image"] = img
