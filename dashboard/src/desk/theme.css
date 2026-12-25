@@ -193,6 +193,45 @@ dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1f
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-4); }
 .answers button { min-height: 44px; }
 
+/* --- vừa chiếu vừa nói: only transform and opacity move, no blur, so it stays smooth beside the AI on the graphics card.
+   x moves on the li and y on the article, on two curves: a card flies out of the orb in an arc --- */
+.show { position: fixed; inset: 0; z-index: 5; background: var(--bg); display: grid; place-items: center; }
+.stage { --cw: min(100cqw - 268px, 720px); --ch: calc(100cqh - 150px); --small: .27; --edge: var(--space-5); container-type: size; position: relative; width: min(100%, 1000px); height: min(100%, 660px); }
+.stage li, .stage article { position: absolute; left: 0; top: 0; width: var(--cw); transform-origin: 0 0; }
+.stage li { height: 0; z-index: calc(5 - var(--p)); transition: transform .62s cubic-bezier(.2, .95, .3, 1) calc(var(--p) * 60ms); transform: translateX(calc(var(--edge) * 2 + var(--cw))); }
+.stage article { height: var(--ch); overflow: hidden; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-l); opacity: .5; transform: translateY(calc(var(--edge) + (var(--p) - 1) * (var(--ch) * var(--small) + 12px))) scale(var(--small)); transition: transform .62s cubic-bezier(.34, 1.16, .4, 1) calc(var(--p) * 60ms), opacity var(--time-change); }
+.stage [data-p="0"] { transform: translateX(var(--edge)); }
+.stage [data-p="0"] article { transform: translateY(var(--edge)); opacity: 1; border-color: var(--accent); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 30%, transparent); }
+.stage [data-p="all"] { transform: translateX(calc(var(--edge) + var(--col) * (var(--cw) * .5 + 6px))); }
+.stage [data-p="all"] article { transform: translateY(calc(var(--edge) + var(--row) * (var(--ch) * .5 + 6px))) scale(.49); opacity: 1; }
+.stage [data-p="all"] article:has(a:hover), .stage [data-p="all"] article:has(a:focus-visible) { border-color: var(--accent); }
+@starting-style {
+  .stage li { transform: translateX(calc(100cqw - 124px)); }
+  .stage article { transform: translateY(calc(100cqh - 124px)) scale(.05); opacity: 0; }
+}
+.stage article > img { width: 100%; height: 100%; object-fit: cover; }
+.stage .letter { display: grid; place-items: center; background: var(--raised); color: var(--accent); font: 600 120px/1 var(--font-display); }
+.stage article > div { padding: var(--space-3) var(--space-4) var(--space-4); }
+.stage h2 { font: 600 24px/1.3 var(--font-display); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.stage article p { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 36px; }
+.stage article small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage article a { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.stage [data-p="all"] a { font-size: 26px; } /* half size there: as large as before to read, and the whole card opens the page */
+.stage [data-p="all"] a::after { content: ""; position: absolute; inset: 0; }
+.stage [data-p="all"] a svg { width: 26px; height: 26px; }
+.stage [data-p="all"] small { font-size: 26px; }
+.stage [data-p="all"] h2 { font-size: 34px; }
+.stage .words { position: absolute; left: var(--edge); bottom: var(--space-4); width: var(--cw); height: 94px; display: flex; align-items: center; gap: var(--space-4); }
+.stage .words p { flex: 1; font-size: 18px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; transition: opacity var(--time-change); }
+@starting-style { .stage .words p { opacity: 0; } }
+.stage > .orb { position: absolute; right: var(--space-5); bottom: var(--space-5); }
+/* a narrow window: the card being read alone, without the orb */
+@container (max-width: 639px) {
+  .stage ol, .stage .words { --cw: calc(100cqw - 48px); }
+  .stage li:not([data-p="0"]):not([data-p="all"]) { visibility: hidden; }
+  .stage > .orb { display: none; }
+}
+
 /* --- the small window by the tray --- */
 .compact { height: 100%; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-4); }
 .compact header { display: flex; align-items: center; gap: 10px; }
@@ -232,5 +271,8 @@ dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1f
   footer .quick button, .answers button, .paste button, .paste input, .parts button, .care button, .done-button, .fix { min-height: 44px; }
   .day-line .done-button, .due .done-button { margin-top: 0; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+  .stage li:not([data-p="0"]):not([data-p="all"]) { visibility: hidden; } /* nothing jumps about: one card, then the next */
+}
 }

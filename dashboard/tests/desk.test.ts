@@ -5,6 +5,7 @@ import { MqttSource } from '../src/data/mqtt-source';
 import type { MqttLikeClient } from '../src/data/mqtt-source';
 import type { Snapshot } from '../src/data/types';
 import { sentence } from '../src/desk/done';
+import { place, site } from '../src/desk/Show';
 import { agenda, headline } from '../src/desk/screens/Today';
 import { level, summary, warnings } from '../src/desk/screens/System';
 import { dayText, fold, inText, lunar } from '../src/desk/text';
@@ -181,5 +182,18 @@ describe('Hệ thống', () => {
     const lost = { key: 'db-damaged', title: 'brain.db bị hỏng', detail: 'x', level: 'high', since: s.now } as const;
     expect(warnings({ ...s, health: { ...s.health!, problems: [lost] } }, snap)[0]).toMatchObject({ title: 'brain.db bị hỏng', urgency: 'high' }); // before a part that is down
     expect(warnings({ ...s, parts: undefined }, snap)).toHaveLength(2); // an older brain: the health problems as before
+  });
+});
+
+describe('vừa chiếu vừa nói (brief 0050)', () => {
+  it('the card being read is first, the next one waits nearest, and all stand side by side at the end', () => {
+    expect([0, 1, 2].map((i) => place(i, 0, 3))).toEqual([0, 1, 2]);
+    expect([0, 1, 2].map((i) => place(i, 2, 3))).toEqual([1, 2, 0]);
+    expect([0, 1, 2].map((i) => place(i, 3, 3))).toEqual(['all', 'all', 'all']);
+    expect(place(0, 1, 1)).toBe(0); // a song stays as it is
+  });
+  it('only an https page can be opened', () => {
+    expect(site('https://www.vat-ly.example/a?b')).toBe('vat-ly.example');
+    for (const url of ['http://vat-ly.example/', 'javascript:alert(1)', '/show/abc', '']) expect(site(url), url).toBeNull();
   });
 });
