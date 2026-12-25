@@ -12,7 +12,7 @@ import { readTable, runsOn } from './timetable';
 import type { Timetable } from './timetable';
 import { LONGEST_MIN, hours, parseSession, runningFocus, studiedText, subjectName } from './sessions';
 import type { SessionCall } from './sessions';
-import { asksFor, clip, fold, spokenNumbers } from './text';
+import { asksFor, clip, fold, spokenNumbers, stripWake } from './text';
 import type { RainHour } from './weather';
 
 export const CATEGORIES = ['ăn uống', 'đi lại', 'học tập', 'nhà ở', 'giải trí', 'mua sắm', 'khác'] as const;
@@ -630,6 +630,228 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
     if (note) return { do: 'spend_add', amount: amt.amount, note, category: categoryOf(note) };
   }
   return null;
+}
+
+// --- brief 0047 D13: the answer to "Mai thứ hai sếp có lớp nào không?" ---
+
+/** `end` null: not said, so it is asked for, never guessed. */
+export type ToldClass = Omit<NewClass, 'end' | 'weeks'> & { end: number | null };
+export type EveningAnswer = { classes: ToldClass[] } | { none: true } | { stop: true };
+
+/** Common subjects, so "mai 7 giờ giải tích" is a class and "mai 7 giờ đá bóng" is not. Any other needs "học", "môn", "lớp", "tiết" or a room beside it. */
+const SUBJECTS =
+  'Toán,Toán cao cấp,Toán rời rạc,Giải tích,Đại số,Đại số tuyến tính,Hình học,Xác suất,Xác suất thống kê,Thống kê,Phương pháp tính,Vật lý,Vật lí,Lý,Cơ học,Nhiệt học,Điện từ,Quang học,Hoá,Hóa,Hoá học,Hóa học,Sinh học,Sinh,Văn,Ngữ văn,Lịch sử,Sử,Địa lý,Triết,Triết học,Tư tưởng Hồ Chí Minh,Chủ nghĩa xã hội khoa học,Kinh tế chính trị,Kinh tế,Kinh tế vi mô,Kinh tế vĩ mô,Pháp luật,Luật,Kế toán,Marketing,Quản trị,Tài chính,Tiếng Anh,Anh văn,Tiếng Nhật,Tiếng Hàn,Tiếng Trung,Tin học,Lập trình,Nhập môn lập trình,Kỹ thuật lập trình,Cấu trúc dữ liệu,Giải thuật,Thuật toán,Cơ sở dữ liệu,Hệ điều hành,Mạng máy tính,Mạng,Kiến trúc máy tính,Công nghệ phần mềm,Trí tuệ nhân tạo,Học máy,Học sâu,Khoa học dữ liệu,An toàn thông tin,Đồ hoạ máy tính,Vi xử lý,Điện tử,Mạch điện,Kỹ thuật số,Điều khiển tự động,Vẽ kỹ thuật,Sức bền vật liệu,Giáo dục thể chất,Thể dục,Quốc phòng,Kỹ năng mềm,Tâm lý học'.split(',');
+const SUBJECT_AT = new RegExp(`^(?:${SUBJECTS.map(fold).sort((a, b) => b.length - a.length).join('|')})(?= |$)`);
+
+/** A word with its marks, or the same word in a sentence typed without any. */
+const says = (words: string) => {
+  const marked = WA(words);
+  const plain = W(flat(words));
+  return (t: string) => marked.test(t) || (flat(t) === t.toLowerCase() && plain.test(flat(t)));
+};
+/** Orders, plans of one's own, changes and the past: never an answer about classes, whatever else is said. */
+const NO_ANSWER = says('nhắc|báo thức|đánh thức|gọi|bật|tắt|mở|tìm|hẹn|đặt|thêm|xoá|xóa|ghi|dời|đổi|chuyển|huỷ|hủy|nghỉ|nếu|định|muốn|nên|hôm nay|hôm qua|vừa|đã|bù|tự học|ở nhà|thư viện|quên|ghét|chán|buồn|mệt|sợ');
+/** What someone does at an hour that is no class, as a first word or, but in a known subject, anywhere. */
+const DOES = 'họp|gặp|khám|ăn|uống|đi|đón|ngủ|dậy|thức|xem|chơi|đá|tập|chạy|mua|nấu|về|làm|nghe|giặt|dọn|bay|ra|lên|xuống|tới|đến|đưa|chở|sửa|gửi|nhận|trả|lấy|phỏng vấn|trực|dạy|bài|nhóm|thuộc|ôn|hát|cưới|sinh nhật|tiệc|liên hoan|phim|trận|trời|mưa|có|cho|với|cùng|phải|bị|để|sẽ|còn|rồi|xong';
+const DOES_FIRST = says(`(?<!\\S )(?:${DOES})`);
+const DOES_ANY = says(DOES);
+
+const NEG = '(?:khong|chang|cha|ko|hong|khum)';
+const LEAD_IN = `(?:(?:em oi|a|da|u|um|uh|ok|thoi|the|thi|la|toi|minh|em|sep|anh|tui|chac|hinh nhu|lich|ngay do|hom do|hom ay|ca ngay|khong|co|mai|ngay mai|${WD}) )*`;
+const TAIL_OUT = '(?: (?:nhe|nha|a|em|em oi|ca|het|dau|day|roi|nua|ngay mai|mai|ca ngay|hom do|ngay do|luon))*';
+const NO_CLASS = `(?:${NEG}(?: (?:con|he|phai|can|di))*(?: (?:co|hoc|len lop|len truong|toi truong|den truong))+(?: (?:mot|1|bat ky|bat cu|lich|hoc|lop|nop|mon|tiet|buoi|cai|hoc phan))*(?: (?:nao|gi))?|(?:duoc )?nghi(?: hoc)?(?: o nha)?|trong(?: lich| tiet)?|ranh)`;
+const NONE = new RegExp(`^${LEAD_IN}${NO_CLASS}(?: ${NO_CLASS})?${TAIL_OUT}$`);
+const STOP = new RegExp(`^(?:(?:em oi|em|thoi|tu mai|tu nay|tu gio|toi mai|mai|lan sau) )*(?:(?:dung|khong can|khoi|khong phai|ngung|thoi)(?: (?:co|can|phai|em))* hoi|(?:tat|bo) (?:cau )?hoi)(?: (?:toi|minh|sep|anh|em|nua|ve|lich|lop|hoc|cau|chuyen|nay|do|dau|buoi|moi|hang|ngay|nhu|the|kieu|nhe|nha|di|a|cau hoi))*$|(?:^| )dung (?:co )?hoi(?: (?:toi|minh|sep|anh|em))? nua(?: (?:nhe|nha|em|a|di))*$`);
+
+interface Clock {
+  at: number;
+  to: number;
+  h?: number;
+  min?: number;
+  part?: string;
+  periods?: [number, number];
+  ends?: boolean;
+}
+const H = String.raw`(\d{1,2})(?:\s*(?:h|gio|g|:)(?![a-z])\s*(?:(\d{2})(?!\d)(?:\s*phut)?|kem\s+(\d{1,2})(?:\s*phut)?)?|\s+(ruoi))`;
+const CLOCKS = new RegExp(
+  `${B}(?:(?:tiet|tiec)\\s*(?:so\\s*)?(\\d{1,2}(?!\\d)(?:(?:\\s*(?:,|va)\\s*|\\s+)\\d{1,2}(?![\\d]|\\s*(?:h|gio|g|:)))*|\\d{3,5})(?:\\s*(?:-|–|den|toi)\\s*(?:tiet\\s*|tiec\\s*)?(\\d{1,2}))?|(?:(\\d|hai|ba|bon|nam) )?(tiet dau)|${H}|(\\d{1,2})(?=\\s*(?:-|–|den|toi)\\s*\\d{1,2}\\s*(?:h|gio|g|:|ruoi)))${E}`,
+  'g',
+);
+const LASTS = new RegExp(`${B}(?:trong\\s+)?(\\d|mot|hai|ba|bon)\\s+tieng(\\s+ruoi)?${E}`);
+const ENDS_AT = /(?:-|–|(?<![a-z])(?:den|toi|tan|xong|het|ket thuc|tan hoc|ra)(?:\s+(?:luc|vao|khoang|tam))?)\s*$/;
+const ROOM = /(?<![a-z0-9])(?:(?:o|tai)\s+)?phong\s+(?:hoc\s+|so\s+)?([a-z]{1,3}\s?-?\d[\w.-]*(?:\s\d{2,4})?|\d{1,4}[a-z]?|(?:lab|may|thi nghiem|thuc hanh|hoi truong)(?:\s?[a-z]?\d+)?|[a-z])(?![a-z0-9])|(?<![a-z0-9])(?:(?:o|tai)\s+)?([a-z]{1,2}\d[\w.-]*)(?![a-z0-9])/;
+const PART = String.raw`(?:buoi\s+)?(sang|trua|chieu|toi)`;
+/** "tối", not "tôi" or "tới". */
+const partIn = (text: string, f: string, at: number, len: number) => {
+  const m = new RegExp(`${B}${PART}${E}`).exec(f.slice(at, at + len));
+  if (!m) return undefined;
+  const w = text.slice(at + m.index, at + m.index + m[0].length).toLowerCase();
+  return m[1] === 'toi' && !w.endsWith('tối') ? undefined : m[1];
+};
+const EDGE = 'chứ|lịch|online|trực tuyến|giờ|lốp|lợp|mon|mồn|ừ|ờ|dạ|à|có|mai|ngày mai|hôm đó|thì|là|lúc|vào|vào lúc|từ|bắt đầu|bắt đầu từ|khoảng|tầm|học|môn|lớp|tiết|buổi|một|1|em|tôi|mình|sếp|anh|chỉ|ở|tại|và|rồi|sau đó|còn|tiếp theo|nữa|thêm|cả|đi học|đi|phải|sáng|trưa|chiều|buổi sáng|buổi trưa|buổi chiều|buổi tối|tối|phòng|đến|tới|nhé|nha|nhá|ạ|đó|thôi|hết|xong|nghe|đấy|luôn|cái';
+const EDGES = [EDGE, [...new Set(EDGE.split('|').map(flat))].join('|')].map((w) => [new RegExp(`^(?:${w}|\\d+ (?:lớp|môn|tiết|buổi|ca)|(?:hai|ba|bốn) (?:lớp|môn|tiết|buổi|ca)|[^\\p{L}\\p{N}]+)(?![\\p{L}\\p{N}])\\s*`, 'iu'), new RegExp(`(?:^|\\s+)(?:${w}|[^\\p{L}\\p{N}]+)$`, 'iu')]);
+
+/**
+ * What the owner says to the question of the evening, about the asked `day` only: its classes, that there is none, or "đừng hỏi
+ * nữa"; null = no answer, left to everything else. A sentence is read whole or not at all, and "có" or "không" alone says nothing.
+ */
+export function parseEveningAnswer(input: string, day: string, now: number, subjects: string[] = []): EveningAnswer | null {
+  const text = spokenNumbers(stripWake(input).replace(/\s+/g, ' ').trim().replace(/[\s.!,]+$/, '').replace(/^(.)/, (c) => c.toLowerCase())).replace(/(?<=phòng \p{L} )(\p{L}+)$/iu, (w) => String(DAY_WORDS[flat(w)] ?? w));
+  const f = flat(text);
+  const g = fold(text);
+  if (!g || text.includes('?') || /[\r\n;]/.test(input.trim())) return null;
+  if (STOP.test(g)) return { stop: true };
+  if (parseClass(text)) return null; // a weekday and its hours: D5's
+  // the room first: "phòng T5" is no Thursday
+  const blank = (s: string, at: number, len: number) => s.slice(0, at) + ' '.repeat(len) + s.slice(at + len);
+  const noRoom = f.replace(new RegExp(ROOM, 'g'), (x) => '_'.repeat(x.length));
+  let rest = text;
+  let named = false;
+  for (let left = noRoom, d = parseDay(left, now); d; d = parseDay(left, now)) {
+    if (d.day !== day) return null;
+    named = true;
+    left = blank(left, d.index, d.length);
+    rest = blank(rest, d.index, d.length);
+  }
+  if (NONE.test(g) && !/nghĩ|trong(?!\p{L})/iu.test(text) && (named || !/^(?:nghi|trong|ranh)$|^(?:khong|chang) co gi$/.test(g)) && !says('à|hả|nhỉ|chứ')(text.split(' ').at(-1)!)) return { none: true };
+  if (QUESTION.test(text) || /(?:^| )(?:à|chứ)$/iu.test(text) || NOT_OURS.test(text) || asksFor(text) || namesDeadline(text) || NO_ANSWER(text) || parseAmount(f)) return null;
+
+  const clocks = clocksOf(rest);
+  if (!clocks?.some((c) => !c.ends)) return null;
+  const pieces = split(rest, clocks);
+  if (!pieces) return null;
+  // "chiều mai …": for every hour that has no part of the day of its own
+  const wide = pieces.length > 1 ? undefined : partIn(rest, flat(rest), 0, rest.length);
+  const cue = says('học|môn|lớp|tiết')(text);
+  const classes: ToldClass[] = [];
+  for (const [at, to] of pieces) {
+    const c = toldClass(rest, at, to, clocks.filter((k) => k.at >= at && k.at < to), wide, cue, subjects);
+    if (!c || classes.some((k) => k.start === c.start)) return null;
+    classes.push({ weekday: new Date(toMs(day)).getDay(), ...c });
+  }
+  // "hai môn toán và lý từ 7 giờ": what was said does not add up
+  const count = /(?<![a-z0-9])(\d|mot|hai|ba|bon|nam)\s+(?:lop|mon)(?![a-z])/.exec(f)?.[1];
+  return count && (DAY_WORDS[count] ?? Number(count)) !== classes.length ? null : { classes };
+}
+
+/** Every hour and tiết said, in order; `ends`: the end of the one before it. null when one is no hour of a day. */
+function clocksOf(text: string): Clock[] | null {
+  const f = flat(text);
+  const out: Clock[] = [];
+  for (const m of f.matchAll(CLOCKS)) {
+    const [all, p1, p2, count, atFirst, h, min, less, half, bare] = m;
+    const c: Clock = { at: m.index, to: m.index + all.length };
+    const ends = out.length > 0 && !out.at(-1)!.ends && ENDS_AT.test(f.slice(out.at(-1)!.to, c.at)) && !/tối\s*$/iu.test(text.slice(out.at(-1)!.to, c.at));
+    if (p1 || atFirst) {
+      const ns = p1 ? (/^\d{3,}$/.test(p1) ? [...p1] : p1.match(/\d+/g)!).map(Number) : [1, DAY_WORDS[count!] ?? Number(count ?? 1)];
+      if (ns.some((n, i) => i > 0 && p1 && n !== ns[i - 1]! + 1)) return null;
+      const [a, b] = [ns[0]!, p2 ? Number(p2) : ns.at(-1)!];
+      if (a < 1 || b < a || b > 15) return null;
+      c.periods = [a, b];
+    } else {
+      c.h = Number(h ?? bare);
+      c.min = half ? 30 : Number(min ?? 0);
+      if (less) [c.h, c.min] = [c.h - 1, 60 - Number(less)];
+      if (c.h > 23 || c.h < 0 || c.min > 59) return null;
+      const part = new RegExp(`^\\s+${PART}${E}`).exec(f.slice(c.to));
+      if (part && partIn(text, f, c.to, part[0].length)) [c.part, c.to] = [part[1], c.to + part[0].length];
+      if (ends) c.ends = true;
+    }
+    out.push(c);
+  }
+  // "tiết 1-3, từ 7 giờ đến 9 giờ 30": one class
+  return out.filter((c, i) => {
+    const next = out[i + 1];
+    if (!c.periods || !next || next.periods || next.ends || !/^[\s,(]*(?:(?:tu|luc|la|vao|khoang)\s+)*$/.test(f.slice(c.to, next.at))) return true;
+    [next.periods, next.at] = [c.periods, c.at];
+    return false;
+  });
+}
+
+/** Where each class is said: cut at commas, "và", "rồi" …, a piece with no hour staying with the class it belongs to; null when two cannot be told apart. */
+function split(text: string, clocks: Clock[]): [number, number][] | null {
+  const starts = clocks.filter((c) => !c.ends);
+  if (starts.length === 1) return [[0, text.length]];
+  const f = flat(text);
+  const cuts = [...f.matchAll(/[,.]\s|(?<![a-z])(?:va|roi|sau do|con|tiep theo|xong)(?![a-z])/g)].map((m) => m.index).filter((i) => !clocks.some((c) => i >= c.at && i < c.to));
+  const has = (a: number, b: number) => starts.some((c) => c.at >= a && c.at < b);
+  const bare = (a: number, b: number) => !trim(text.slice(a, b));
+  // the subject comes before its hour when something is said before the first one
+  const subjectFirst = !bare(0, starts[0]!.at);
+  const out: [number, number][] = [];
+  if (!subjectFirst) starts.forEach((c, i) => out.push([i ? c.at : 0, starts[i + 1]?.at ?? text.length]));
+  else {
+    let from = 0;
+    for (const [i, c] of starts.entries()) {
+      const next = starts[i + 1];
+      // the last cut before the next hour that leaves something to be its subject, not only a room
+      const cut = next && cuts.filter((x) => x > c.at && x < next.at && !bare(x, next.at) && !new RegExp(`^${ROOM.source}\\s*$`).test(flat(trim(text.slice(x, next.at))))).at(-1);
+      if (next && cut === undefined) return null;
+      out.push([from, cut ?? text.length]);
+      from = cut ?? text.length;
+    }
+  }
+  return out.every(([a, b]) => has(a, b)) ? out : null;
+}
+
+const known = (s: string, subjects: string[]) => SUBJECT_AT.test(fold(s)) || subjects.some((x) => sameSubject(x, s));
+/** Without the small words around it; "học" stays in "học máy". */
+function trim(s: string, subjects: string[] = []): string {
+  const edges = flat(s) === s.toLowerCase() ? EDGES[1]! : EDGES[0]!;
+  let t = s.replace(/\s+/g, ' ').trim();
+  for (let prev = ''; prev !== t; ) {
+    prev = t;
+    if ([...SUBJECTS, ...subjects].some((x) => fold(x) === fold(t))) return t; // "tiếng Anh" keeps its "Anh"
+    if (!known(t, subjects)) t = t.replace(edges[0]!, '');
+    if (t === prev) t = t.replace(edges[1]!, '').trim(); // the front first: "một lớp tiếng Anh"
+  }
+  return t;
+}
+
+function toldClass(text: string, at: number, to: number, clocks: Clock[], wide: string | undefined, cue: boolean, subjects: string[]): Omit<ToldClass, 'weekday'> | null {
+  let s = text.slice(at, to);
+  const cut = (i: number, len: number) => (s = s.slice(0, i) + ' '.repeat(len) + s.slice(i + len));
+  const own = wide ?? partIn(s, flat(s), 0, s.length);
+  for (const c of clocks) cut(c.at - at, c.to - c.at);
+  const [first, last] = [clocks[0]!, clocks.find((c) => c.ends)];
+  const lasts = LASTS.exec(flat(s));
+  if (lasts) cut(lasts.index, lasts[0].length);
+  let room: string | null = null;
+  const r = ROOM.exec(flat(s));
+  if (r) {
+    const said = r[1] ?? r[2]!;
+    const i = r.index + r[0].lastIndexOf(said);
+    room = clip(s.slice(i, i + said.length).trim().replace(/^(\p{L}{1,2})\s(?=\d)/u, '$1').replace(/^\p{Ll}/u, (x) => x.toUpperCase()), 30);
+    cut(r.index, r[0].length);
+  }
+  const subject = trim(s.replace(/[,.()]/g, ' '), subjects);
+  const is = known(subject, subjects);
+  if (!subject || !/\p{L}{2}|^C$/iu.test(subject) || subject.split(' ').length > (is ? 9 : 6) || /\d{3}/.test(subject)) return null;
+  if (DOES_FIRST(subject) || (is ? DOES_ANY(fold(subject).replace(SUBJECT_AT, '')) : !cue && !room) || (!is && DOES_ANY(subject))) return null;
+  const canon = SUBJECTS.find((x) => fold(x) === fold(subject));
+
+  const minutes = (c: Clock, part?: string) => {
+    const p = c.part ?? part;
+    // no class is at 2 in the morning: "2 giờ" is 14:00
+    const pm = p === 'chieu' || p === 'toi' ? c.h! < 12 : p === 'trua' ? c.h! < 4 : p === 'sang' ? false : c.h! >= 1 && c.h! < 6;
+    return (c.h! + (pm ? 12 : 0)) * 60 + c.min!;
+  };
+  let start: number;
+  let end: number | null = null;
+  const periods = first.periods ? (first.periods[0] === first.periods[1] ? String(first.periods[0]) : first.periods.join('-')) : null;
+  if (first.h === undefined) {
+    const [a, b] = first.periods!;
+    [start, end] = [periodStart(a), periodStart(b) + 50];
+  } else {
+    // "6 đến 8 giờ tối": both in the evening; "10 giờ đến 1 giờ chiều": only the end
+    start = minutes(first, own ?? (last?.part && first.h < last.h! ? last.part : undefined));
+    if (last) {
+      end = minutes(last, first.part ?? own);
+      if (end <= start && last.h! < 12) end = (last.h! + 12) * 60 + last.min!;
+    } else if (lasts) end = start + (DAY_WORDS[lasts[1]!] ?? Number(lasts[1])) * 60 + (lasts[2] ? 30 : 0);
+  }
+  if (end !== null && (end <= start || end - start > 6 * 60 || end > 24 * 60)) return null;
+  return { start, end, periods, subject: canon ?? clip(subject, 80), room };
 }
 
 // --- brief 0049: the study plan ---
