@@ -1,5 +1,6 @@
 import json
 import re
+import sys
 import threading
 import unittest
 from pathlib import Path
@@ -195,6 +196,214 @@ class Pipe(unittest.TestCase):
         t.start()
         t.join(2)
         self.assertFalse(t.is_alive())
+
+
+class Show(unittest.TestCase):
+    """The agent's side of an answer shown while it is read (brief 0050)."""
+
+    CARDS = [{"n": 1, "title": "A", "url": "https://a.example/", "say": "A."}, {"n": 2, "title": "B", "url": "https://b.example/", "say": "B."}]
+
+    def setUp(self):
+        self.did, self.keys = [], []
+        self.w = desktop.AppWindow(DESK, {"stop": lambda: self.did.append("stop")}, self.did.append)
+        self.w.orb = SimpleNamespace(shown=lambda: "speaking", follow_s=6, since=0, problem="", rect=(1, 2, 3), unseen=lambda cur: False)
+        self.w.proc = SimpleNamespace(stdout=[], poll=lambda: None)
+        self.w.changed = lambda: None
+
+        def esc(action, log):
+            self.keys.append("taken")
+            return lambda: self.keys.append("free")
+
+        for p in (mock.patch.object(desktop, "esc_once", esc), mock.patch.dict(desktop.os.environ, SHOW="1")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def told(self):
+        out = []
+        while not self.w.out.empty():
+            out.append(self.w.out.get_nowait())
+        return [(m["show"]["id"], m["show"]["at"]) for m in out if "show" in m]
+
+    def test_the_window_hears_which_card_is_read_and_esc_is_given_back(self):
+        at = self.w.show("Q1", self.CARDS)
+        at(0)  # said already
+        at(1)
+        at(0)  # late: never back
+        at(2)
+        self.assertEqual(self.told(), [("Q1", 0), ("Q1", 1), ("Q1", 2)])
+        self.assertEqual(self.keys, ["taken"])
+        self.w.hear(SimpleNamespace(stdout=['{"shown": "Q0"}\n']))  # an older answer
+        self.assertEqual(self.keys, ["taken"])
+        self.w.hear(SimpleNamespace(stdout=['{"shown": "Q1"}\n']))
+        self.assertEqual((self.keys, self.w.showing), (["taken", "free"], None))
+        at(1)
+        self.assertEqual(self.told(), [])
+
+    def test_a_stop_closes_it_once(self):
+        at = self.w.show("Q1", self.CARDS)
+        self.w.end_show()
+        self.w.end_show()
+        at(None)
+        self.assertEqual(self.told(), [("Q1", 0), ("Q1", None)])
+        self.assertEqual(self.keys, ["taken", "free"])
+
+    def test_the_next_answer_takes_its_place(self):
+        old, new = self.w.show("Q1", self.CARDS), self.w.show("Q2", self.CARDS)
+        old(1)
+        old(None)
+        new(1)
+        self.assertEqual(self.told(), [("Q1", 0), ("Q2", 0), ("Q2", 1)])
+        self.assertEqual(self.keys, ["taken", "free", "taken"])
+
+    def test_only_read_over_a_game_a_full_screen_program_or_a_locked_screen_and_with_show_0(self):
+        self.w.orb.unseen = lambda cur: cur == "idle"  # orb.py: true for each of those
+        self.assertIsNone(self.w.show("Q1", self.CARDS))
+        self.w.orb.unseen = lambda cur: False
+        with mock.patch.dict(desktop.os.environ, SHOW="0"):
+            self.assertIsNone(self.w.show("Q1", self.CARDS))
+        self.assertEqual((self.told(), self.keys), ([], []))
+
+    def test_esc_is_not_kept_when_the_window_dies(self):
+        self.w.show("Q1", self.CARDS)
+        self.w.hear(self.w.proc)
+        self.assertEqual((self.keys, self.w.showing), (["taken", "free"], None))
+
+    def test_no_window_no_harm(self):
+        with mock.patch.object(self.w, "run", side_effect=OSError("no disk")):
+            self.assertIsNone(self.w.show("Q1", self.CARDS))
+        self.assertEqual(self.keys, [])
+
+
+class ShowWindow(unittest.TestCase):
+    """The window's side of it, with Windows played by a stand-in: hwnd 7 is ours, 9 is the program in front."""
+
+    def setUp(self):
+        with mock.patch.object(appwindow.ctypes, "WinDLL", mock.MagicMock(), create=True):
+            self.app = app = appwindow.App(DESK, orb=(1700, 800, 190))
+        self.seen, self.front, self.big = False, 9, False
+        app.hwnd, app.loaded_at, app.ready, app.mode = 7, appwindow.time.time(), True, "compact"
+        app.spots = {"compact": [10, 20, 410, 660, 0], "full": [0, 0, 1280, 800, 1]}
+        app.u.GetForegroundWindow = lambda: self.front
+        app.u.IsWindowVisible = lambda h: self.seen
+        app.u.IsIconic = lambda h: False
+        app.u.GetDpiForSystem = lambda: 96
+        app.work = lambda rect=None: (0, 0, 1920, 1032)
+        app.keep = lambda: self.did.append("keep")
+        self.did, self.told, self.events = [], [], []
+
+        def put(rect, show=4, flags=0):
+            self.seen = True
+            self.did.append((tuple(rect), show))
+
+        def hide(h, how):
+            self.seen = False
+            self.did.append(("hide", how))
+
+        app.put, app.over, app.u.ShowWindow = put, lambda: self.did.append("over"), hide
+        app.event = lambda name, d: self.events.append((d["id"], d["at"]))
+        for p in (mock.patch.object(appwindow, "tell", lambda **m: self.told.append(m)), mock.patch.object(desktop, "frame", lambda *a: None), mock.patch.object(desktop, "light_theme", lambda *a: False)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def show(self, at, id="Q1"):
+        self.app.shows({"id": id, "cards": [1, 2], "at": at}, [1700, 800, 190])
+
+    def test_beside_the_orb_without_the_keyboard_then_hidden_again(self):
+        self.show(0)
+        rect, how = self.did[1]
+        self.assertEqual((self.did[0], how, self.did[2]), ("keep", 4, "over"))  # 4: shown, not activated
+        self.assertEqual((rect[2] - rect[0], rect[3] - rect[1], rect[3]), (1000, 660, 1020))  # at the bottom
+        self.assertLess(rect[2], 1700 + 95)  # the orb stays free
+        self.show(1)
+        self.assertEqual(len(self.did), 3)  # stays where it is
+        self.show(None)
+        self.assertEqual(self.did[3:], [("hide", 0)])
+        self.assertEqual(self.events, [("Q1", 0), ("Q1", 1), ("Q1", None)])
+        self.assertEqual(self.told, [{"visible": True}, {"shown": "Q1"}, {"visible": False}])
+        self.app.u.SetForegroundWindow.assert_not_called()
+
+    def test_an_app_that_was_open_goes_back_to_its_place_behind_the_other(self):
+        self.seen = True
+        self.show(0)
+        self.show(None)
+        self.assertEqual(self.did[-1], ((10, 20, 410, 660), 4))
+        after = self.app.u.SetWindowPos.call_args[0]
+        self.assertEqual((after[0], after[1].value), (7, 9))
+        self.app.mode = "full"  # maximized
+        self.show(0)
+        self.show(None)
+        self.assertEqual(self.did[-1], ((0, 0, 1280, 800), 7))  # 7: on the taskbar
+
+    def test_the_full_app_in_front_stays_as_it_is(self):
+        self.seen, self.front, self.app.mode = True, 7, "full"
+        self.show(0)
+        self.show(None)
+        self.assertEqual((self.did, self.events), ([], [("Q1", 0), ("Q1", None)]))
+
+    def test_a_page_that_comes_late_gets_the_card_being_read(self):
+        self.app.ready = False
+        self.show(0)
+        self.show(1)
+        self.assertEqual((self.did, self.events), ([], []))
+        self.app.win = SimpleNamespace(get_current_url=lambda: DESK, run_js=lambda js: None)
+        self.app.loaded()
+        self.assertEqual(self.events, [("Q1", 1)])
+        self.assertEqual(self.did[-1], "over")
+
+    def test_all_read_it_stays_a_while_and_as_long_as_the_mouse_is_on_it(self):
+        mouse = [True]
+        self.app.pointed = lambda: mouse[0]
+        with mock.patch.object(appwindow, "SHOW_S", 0.1):
+            self.show(2)
+            appwindow.time.sleep(0.5)
+            self.assertEqual(self.events, [("Q1", 2)])
+            mouse[0] = False
+            appwindow.time.sleep(0.5)
+        self.assertEqual(self.events, [("Q1", 2), ("Q1", None)])
+        self.assertFalse(self.seen)
+
+    def test_the_next_answer_is_not_closed_by_the_clock_of_the_last(self):
+        self.app.pointed = lambda: False
+        with mock.patch.object(appwindow, "SHOW_S", 0.1):
+            self.show(2)
+            self.show(0, "Q2")
+            appwindow.time.sleep(0.5)
+        self.assertEqual(self.events, [("Q1", 2), ("Q2", 0)])
+        self.assertTrue(self.seen)
+
+    def test_the_hotkey_during_it_brings_the_app_and_a_question_stays_open_after_it(self):
+        self.show(0)
+        self.assertEqual(appwindow.after_hotkey(self.app.mode, self.app.visible(), False), "compact")  # it was hidden
+        self.app.to("compact")
+        self.assertEqual(self.did.count("keep"), 1)  # the show's place is never the app's own
+        self.assertEqual(self.did[-1], ((10, 20, 410, 660), 1))
+        self.assertIn({"shown": "Q1"}, self.told)
+        self.seen = False
+        self.show(0, "Q2")
+        self.app.notify()
+        self.show(None, "Q2")
+        self.assertTrue(self.seen)
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows only")
+class Esc(unittest.TestCase):
+    def test_taken_only_until_it_is_given_back(self):
+        """RegisterHotKey itself says who holds the key; nothing is pressed."""
+        u = desktop.ctypes.WinDLL("user32")
+        said = []
+        for _ in range(3):
+            release = desktop.esc_once(lambda: said.append("esc"), said.append)
+            for _ in range(100):  # until its thread has it
+                if not u.RegisterHotKey(None, 9, 0x4000, 0x1B):
+                    break
+                u.UnregisterHotKey(None, 9)
+                desktop.time.sleep(0.01)
+            else:
+                self.fail("Esc was not taken")
+            release()
+            self.assertTrue(u.RegisterHotKey(None, 9, 0x4000, 0x1B))
+            u.UnregisterHotKey(None, 9)
+        self.assertEqual(said, [])
 
 
 if __name__ == "__main__":
