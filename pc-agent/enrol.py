@@ -211,11 +211,14 @@ class Voice:
                     raise Refused("Em không nghe được micro nên chưa lưu gì. Sếp kiểm tra micro rồi thử lại nhé.") from None
                 if agent.cancelled:
                     raise Stopped
+                self.show({"on": True, "say": "Em nghe xong, đang xem lại câu này…", **more})  # the mic is closed
                 why = fault(audio, speech_s, best) or check(audio)
                 if not why:
                     return audio
                 self.log(f"[enrol] again: {why}")
                 ask = AGAIN[why]
+            if why == "stranger":
+                raise Refused("Em chưa nhận ra giọng sếp. Sếp thu lại giúp em nhé.")
             raise Refused("Em thử mấy lần chưa được nên dừng ở đây, chưa lưu gì. Sếp thử lại ở chỗ yên tĩnh, gần micro hơn nhé.")
 
         if not self.embed:
@@ -237,7 +240,7 @@ class Voice:
         sentence("Sếp nói thử một câu bất kỳ, để em xem có nhận ra không.", lambda a: None if who(a)[0] == "owner" else "stranger")
         save(voice)
         agent.who = who
-        return "Đây đúng là giọng sếp. Em nhớ rồi."
+        return "Em nhận ra giọng sếp rồi."
 
     def forget(self, agent, aloud=True):
         had = self.at()

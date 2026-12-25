@@ -207,10 +207,10 @@ class Guided(unittest.TestCase):
 
     def test_reads_each_sentence_tries_it_and_knows_the_owner(self):
         self.assertTrue(self.rig.agent.enrol())
-        self.assertEqual([s["read"] for s in self.steps if s.get("read")][::2], self.enrol.SENTENCES)
+        self.assertEqual([s["read"] for s in self.steps if s.get("read")][::3], self.enrol.SENTENCES)
         self.assertEqual({k: self.steps[-1][k] for k in ("on", "ok")}, {"on": False, "ok": True})
         self.assertEqual(self.steps[-1]["at"], self.voice.at())
-        self.assertIn("Đây đúng là giọng sếp", self.rig.spoken[-1])
+        self.assertEqual(self.rig.spoken[-1], "Em nhận ra giọng sếp rồi.")
         self.assertEqual(self.rig.agent.who(np.full(16000, 20000, dtype=np.int16))[0], "owner")  # at once, no restart
         self.assertEqual(self.rig.agent.who(np.full(16000, 9000, dtype=np.int16))[0], "unknown")
         self.assertEqual((self.rig.agent.mode, self.rig.asked), ("idle", []))  # nothing went to the brain
@@ -240,8 +240,18 @@ class Guided(unittest.TestCase):
         self.takes = [(20000, 2)] * len(self.enrol.SENTENCES) + [(9000, 2)] * 3
         self.rig.agent.enrol()
         self.assertFalse(self.steps[-1]["ok"])
+        self.assertEqual(self.steps[-1]["say"], "Em chưa nhận ra giọng sếp. Sếp thu lại giúp em nhé.")
         self.assertFalse(os.path.exists(self.path))
         self.assertIsNone(self.rig.agent.who)
+
+    def test_says_it_listens_only_while_the_microphone_is_open(self):
+        show, listen, now, seen = self.voice.show, self.rig.agent.listen, [], []
+        self.voice.show = lambda s: (show(s), now.append(s["say"]))
+        self.rig.agent.listen = lambda *a: (seen.append(now[-1]), listen(*a))[1]
+        self.voice.embed = lambda a, embed=self.voice.embed: (seen.append(now[-1]), embed(a))[1]
+        self.rig.agent.enrol()
+        sentences = len(self.enrol.SENTENCES)
+        self.assertEqual(seen[: 2 * sentences], ["Em đang nghe…", "Em nghe xong, đang xem lại câu này…"] * sentences)
 
     def test_stop_ends_it_without_a_word(self):
         self.takes = []

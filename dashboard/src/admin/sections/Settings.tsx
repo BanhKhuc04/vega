@@ -68,7 +68,7 @@ export default function Settings({ desk, mic, answers }: PageProps) {
               {mic === 'missing' || mic === null ? <span className="dim">{mic ? 'Micro chưa mở' : 'Em chưa rõ'}</span> : desk ? <Switch label="Nghe sếp nói" isLabelHidden value={mic === 'on'} onChange={(on) => void desk.mic(on)} /> : <span>{mic === 'on' ? 'Đang bật' : 'Đang tắt'}</span>}
             </Setting>,
             voice && (
-              <Setting key="voice" label="Giọng của sếp" hint={`${voice.at ? `Đã thu ngày ${new Date(voice.at).toLocaleDateString('vi-VN')}. Giọng lạ chỉ hỏi được giờ, thời tiết và cảm biến.` : 'Thu rồi thì người khác không ra lệnh thay sếp bằng giọng nói được.'} Giọng chỉ lưu trên máy tính này.`}>
+              <Setting key="voice" label="Giọng của sếp" hint={`${voice.at ? `Đã thu ngày ${new Date(voice.at).toLocaleDateString('vi-VN')}. Giọng lạ chỉ hỏi được giờ, thời tiết và cảm biến.` : 'Em nhớ giọng sếp để người lạ không ra lệnh được.'} Bản thu và dấu giọng chỉ ở trên máy tính này.`}>
                 {voice.at && <Button label="Xoá giọng" size="sm" variant="ghost" onClick={() => void forget()} />}
                 <Button label={voice.at ? 'Thu lại' : 'Thu giọng'} size="sm" variant="secondary" isDisabled={mic !== 'on'} onClick={() => void desk!.enrol!()} />
               </Setting>
