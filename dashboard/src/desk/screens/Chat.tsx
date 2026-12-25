@@ -134,7 +134,7 @@ const HINT: Partial<Record<Voice['state'], string>> = {
   idle: 'Gọi "Hey VEGAS", hoặc bấm Nói.',
   ready: 'Sếp nói tiếp, không cần gọi lại.',
   muted: 'Em không nghe gì, kể cả "Hey VEGAS".',
-  off: 'Micro chưa mở. Sếp gõ ở ô bên dưới nhé.',
+  off: 'Mic chưa mở. Sếp gõ ở ô bên dưới nhé.',
 };
 
 /** This turn's sentence under the orb: what was heard while VEGAS thinks (a misheard one is seen in time to stop), then the answer it reads. */

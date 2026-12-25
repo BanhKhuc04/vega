@@ -171,7 +171,7 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log):
     """The VEGAS app on this PC: the orb floating over every app, its ask box, the app's window and the tray icon. `ask(text)`
     sends a typed question (False: busy); `stop_talk()` ends a conversation (the voice stops, no follow-up; False: there was
     none); `talk()` listens now, without the wake word. Returns the orb (to feed it the agent's state and answers) and the
-    tray icon (its Micro tick follows the hotkey); (None, None) when there is no Pi dashboard to talk to. `orb.remind` takes
+    tray icon (its mic tick follows the hotkey); (None, None) when there is no Pi dashboard to talk to. `orb.remind` takes
     the brain's announcements (remind.py), None without a tray icon."""
     base = dashboard_url(mqtt_url, "")
     if not base:
@@ -190,14 +190,14 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log):
     def mic():
         toggle_mic()
         if icon:
-            icon.update_menu()  # its Micro tick follows the page and the orb's menu too
+            icon.update_menu()  # its mic tick follows the page and the orb's menu too
 
     def items():
         return [
             ("Mở VEGAS", None, lambda: app.open("show")),
             ("Cài đặt", None, lambda: app.open("settings")),
             ("Dừng", None, stop_talk),
-            ("Micro", mic_on, mic),
+            ("Nghe sếp nói", mic_on, mic),
             None,
             ("Thoát", None, stop),
         ]

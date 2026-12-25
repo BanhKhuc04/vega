@@ -17,7 +17,7 @@ const PARTS: Record<string, [does: string, name: string]> = {
   brain: ['hiểu và làm việc sếp nhờ', 'vega-brain'],
   ollama: ['trả lời bằng AI riêng', 'Ollama'],
   gate: ['gác cửa AI riêng', 'gate'],
-  mic: ['nghe sếp nói', 'micro'],
+  mic: ['nghe sếp nói', 'mic'],
   voice: ['đọc câu trả lời', 'vega-voice'],
   vision: ['nhìn qua camera', 'vega-vision'],
   'pc-agent': ['điều khiển máy tính', 'pc-agent'],
@@ -112,7 +112,8 @@ function Row({ p, l, now }: { p: Part; l: Level; now: number }) {
   const [word, Icon] = LEVEL[l];
   const t = p.up === null ? p.seen && `đo lần cuối ${ago(p.seen, now)}` : p.since && `${p.id === 'backup' ? 'bản gần nhất' : 'từ'} ${ago(p.since, now)}`;
   return (
-    <li className={`l-${l}`}>
+    // amber when it is down, as its line on the other screens: red is for what is urgent (ba mức cảnh báo)
+    <li className={`l-${l === 'bad' ? 'look' : l}`}>
       <Icon size={18} aria-hidden="true" />
       <div>
         <b>{capital(does(p))}</b>

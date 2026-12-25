@@ -103,7 +103,7 @@ describe('the list of parts', () => {
     s.ai = { gate: true, ollama: false, version: null, models: [] };
     await parts.tick();
     expect(get('gate').up).toBe(true);
-    expect(get('ollama')).toMatchObject({ up: false, since: down, problem: 'Ollama trên máy tính không chạy.' });
+    expect(get('ollama')).toMatchObject({ up: false, since: down, problem: 'AI riêng trên máy tính không chạy.' });
     s.now += MIN;
     s.ai = { gate: false, ollama: null, version: null, models: [] };
     await parts.tick();

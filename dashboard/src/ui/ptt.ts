@@ -8,11 +8,11 @@ export const MAX_RECORD_MS = 15_000;
 export type MicProblem = 'insecure' | 'unsupported' | 'denied' | 'no_mic' | 'busy' | 'off' | 'too_big' | 'not_audio' | 'budget' | 'minutes' | 'offline' | 'provider' | 'empty' | 'failed';
 
 export const MIC_TEXT: Record<MicProblem, string> = {
-  insecure: 'Micro chỉ chạy trên trang HTTPS (hoặc localhost). Sếp mở VEGAS bằng địa chỉ https://…ts.net (README, M5).',
+  insecure: 'Mic chỉ chạy trên trang HTTPS (hoặc localhost). Sếp mở VEGAS bằng địa chỉ https://…ts.net (README, M5).',
   unsupported: 'Trình duyệt này không ghi âm được. Sếp gõ chữ, hoặc dùng Chrome, Edge, Firefox, Safari bản mới.',
-  denied: 'Micro đang bị chặn: sếp cho phép micro cho trang này trong trình duyệt, rồi giữ nút mic lại.',
-  no_mic: 'Không thấy micro. Sếp cắm (hoặc bật) micro, rồi giữ nút mic lại.',
-  busy: 'Micro đang bị app khác dùng, hoặc vừa bị rút ra.',
+  denied: 'Mic đang bị chặn: sếp cho phép mic cho trang này trong trình duyệt, rồi giữ nút mic lại.',
+  no_mic: 'Không thấy mic. Sếp cắm (hoặc bật) mic, rồi giữ nút mic lại.',
+  busy: 'Mic đang bị app khác dùng, hoặc vừa bị rút ra.',
   off: 'Nhập giọng nói đang tắt: brain chưa được nối với phần nghe giọng trên PC (STT_API_KEY, README của pc-agent). Gõ chữ vẫn được.',
   too_big: 'Đoạn ghi âm dài quá. Sếp giữ mic tối đa 15 giây thôi.',
   not_audio: 'Em không đọc được đoạn ghi âm. Sếp thử lại nhé.',

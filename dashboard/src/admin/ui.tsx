@@ -1,7 +1,6 @@
 /** Pieces shared by the admin sections, built from Astryx components (brief 0034; the design pass of PR 3). */
 import { useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -24,6 +23,7 @@ import { RotateCcw } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { errorText, post } from './api';
 import type { Series } from './api';
+import { Question } from '../desk/Question';
 
 export type Tone = 'success' | 'warning' | 'error' | 'neutral';
 const TONE_LABEL: Record<Tone, string> = { success: 'tốt', warning: 'cần xem', error: 'lỗi', neutral: '' };
@@ -248,16 +248,22 @@ export function Choice<T extends string>({ label, value, options, onChange }: { 
 
 /** `ask(...)` opens a confirm dialog and resolves true on the action button; render `dialog` once in the section. */
 export function useConfirm(): { dialog: ReactNode; ask: (title: string, description: string, actionLabel: string) => Promise<boolean> } {
-  const [q, setQ] = useState<{ title: string; description: string; actionLabel: string; done: (ok: boolean) => void; open: boolean }>({ title: '', description: '', actionLabel: 'OK', done: () => {}, open: false });
-  const close = (ok: boolean) => {
-    if (!q.open) return;
-    q.done(ok);
-    setQ({ ...q, open: false }); // keeps the text while the dialog animates out
-  };
+  const [q, setQ] = useState<{ title: string; description: string; action: string; done: (yes: boolean) => void } | null>(null);
   return {
-    // stays mounted: AlertDialog animates in when isOpen turns true, not when it mounts already open
-    dialog: <AlertDialog isOpen={q.open} onOpenChange={(open) => !open && close(false)} title={q.title} description={q.description} actionLabel={q.actionLabel} cancelLabel="Huỷ" actionVariant="destructive" onAction={() => close(true)} />,
-    ask: (title, description, actionLabel) => new Promise((done) => setQ({ title, description, actionLabel, done, open: true })),
+    dialog: q && (
+      <Question
+        role="alertdialog"
+        title={q.title}
+        action={q.action}
+        answer={(yes) => {
+          setQ(null);
+          q.done(yes);
+        }}
+      >
+        <p>{q.description}</p>
+      </Question>
+    ),
+    ask: (title, description, action) => new Promise((done) => setQ({ title, description, action, done })),
   };
 }
 

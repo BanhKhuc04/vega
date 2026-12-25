@@ -44,7 +44,7 @@ hình đang ở trước mà VEGAS không trò chuyện. Rê chuột lên thẻ 
   trả lời hiện cạnh quả cầu vài giây rồi mờ đi, và VEGAS đọc nó như khi hỏi bằng giọng. Không có lịch sử chat.
 - **Nói "Hey VEGAS" khi VEGAS đang đọc**: nó im và nghe bạn (`BARGE_IN`). Chỉ câu gọi, không phải giọng bất kỳ: loa của PC lọt vào mic,
   và không có bộ khử tiếng vọng thì VEGAS sẽ tưởng giọng của chính nó là bạn.
-- **Chuột phải** (trên quả cầu hoặc icon ở khay): Mở VEGAS (cửa sổ app), Cài đặt (trang quản trị, ngay trong cửa sổ đó), Dừng, Micro (như `Ctrl+Alt+M`),
+- **Chuột phải** (trên quả cầu hoặc icon ở khay): Mở VEGAS (cửa sổ app), Cài đặt (trang quản trị, ngay trong cửa sổ đó), Dừng, Nghe sếp nói (bật tắt mic, như `Ctrl+Alt+M`),
   Thoát.
 
 **Lời nhắc (`remind.py`):** bộ não nhắc việc, hạn nộp hay lớp sắp tới thì Windows hiện một thông báo không tiếng, kể cả khi cửa sổ app đóng; bấm vào mở

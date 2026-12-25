@@ -91,6 +91,16 @@ Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không r�
 - **Nền sáng có công thức riêng:** không đĩa kính tối, sóng xanh đậm, chữ VEGΛS màu mực.
 - Đạt khi: lúc nghỉ không còn viền xám; ảnh đen trắng vẫn phân biệt được mọi trạng thái; CPU không cao hơn bản trước; chủ thấy đẹp trên máy thật.
 
+## Một app, một cách làm
+
+Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp thoại, quả cầu và ô hỏi của nó, menu ở khay, thông báo Windows) theo cùng một cách:
+
+- **Hộp hỏi có hay không** chỉ có một kiểu: `dashboard/src/desk/Question.tsx`. "Huỷ" đứng trước, là nút chính và được chọn sẵn; nút kia nói đúng việc sẽ làm ("Xoá giọng"), không phải "OK". Esc là Huỷ.
+- **Nút:** nút chính tô xanh, mỗi chỗ một nút, là việc nên làm tiếp. Nút phụ của màn thì tô nhạt. Nút của một dòng trong danh sách ("Xong", "Bỏ", "Mở lại", "Đã biết") chỉ có viền.
+- **Tên:** "mic", không "micro". Công tắc mic là "Nghe sếp nói" ở Cài đặt và menu. AI trên máy tính là "AI riêng"; tên kỹ thuật "Ollama" chỉ ở dòng chữ nhỏ. "Dừng" là ngừng việc đang chạy, "Đóng" là cất hộp, "Huỷ" là không làm.
+- **Màu đỏ** chỉ cho việc khẩn, lỗi giọng nói và câu chưa gửi được. Một phần hỏng hoặc tắt thì màu cam, như dòng báo của nó ở các màn khác.
+- Nền sáng hay tối theo Windows, ở mọi chỗ, kể cả ô hỏi và thẻ trả lời cạnh quả cầu.
+
 ## Hôm nay
 
 ![Hôm nay, nền tối](design/today-dark.png)

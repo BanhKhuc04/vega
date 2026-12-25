@@ -40,7 +40,7 @@ class Grammar(unittest.TestCase):
         self.assertEqual(orb.label("ready", 0.2), "Sẵn sàng · 0:01")
         self.assertEqual(orb.label("listening"), "Đang nghe")
         self.assertIn("chạm để dừng", orb.label("speaking"))
-        self.assertIn("micro", orb.label("error", problem=orb.PROBLEM["missing"]))
+        self.assertIn("mic", orb.label("error", problem=orb.PROBLEM["missing"]))
         for s in orb.LOOKS:
             self.assertNotIn("bạn", orb.label(s, 6.0, orb.PROBLEM["missing"]))  # VEGAS says sếp
 
