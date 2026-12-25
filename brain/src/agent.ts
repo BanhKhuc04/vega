@@ -57,6 +57,7 @@ import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
 import { openFile } from './open-file';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, keptHome, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
+import { asksSomething, lacksData, leans, needsTools, replaces, restateMessages, restated, soundsLike, talkPrompt, wantsNew, withoutFalseMemories } from './talk';
 import type { ScreenPart, ToolCall, ToolName } from './tools';
 
 /** Memory tools whose answer holds an item's words. */
@@ -164,6 +165,9 @@ interface Run {
   long?: boolean;
   /** A step was refused because the limit had passed. */
   skipped?: boolean;
+  /** What a follow-up is, as the PC's AI read it (talk.ts): only talk, or said in full (`meant`). */
+  talk?: boolean;
+  meant?: string;
   /** Text from the PC is in the conversation (brief 0040): the LLM gets no tool from here on, not even a reading one. */
   sealed?: boolean;
 }
@@ -282,8 +286,19 @@ const CLOUD_DOWN_MS = 60_000;
 const WARM_AGAIN_MS = 4 * 60_000;
 /** pc-agent gone this long during a game: the PC was turned off, not a cut. */
 const GAME_CUT_MS = 2 * 60_000;
-/** The conversation (M9, T7): 6 turns, in RAM only, gone after 10 minutes of silence. */
+/** The conversation (M9, T7): the last turns, in RAM only, gone after 10 minutes of silence. With the tools in front of the AI: */
 const CONVO_TURNS = 6;
+/** Ordinary talk has no tool list in front of it, so more of the conversation fits. */
+const TALK_TURNS = 12;
+/** What the PC's AI gets to say what a follow-up means; past it the sentence is taken as it was said. */
+const RESTATE_MS = 5000;
+/** Kept of an answer that held words from outside (mail, calendar titles, the PC's screen): that it was given, never what it said. */
+const ANSWERED = '(đã trả lời sếp, nội dung không giữ lại ở đây)';
+/** NO_HISTORY tools whose answer is made of the owner's own words. */
+const OWN_WORDS: ReadonlySet<ToolName> = new Set(['study', 'add_reminder', 'cancel_reminder', 'list_reminders']);
+/** What a follow-up may do as the PC's AI words it, with no AI choosing it: read. */
+const FOLLOW_READS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather', 'clock', 'list_reminders', 'calendar_list', 'door_status', 'plant_status', 'ac_status']);
+const STUDY_READS: ReadonlySet<string> = new Set(['class_list', 'rain_tomorrow', 'rain_later', 'spend_sum', 'deadline_list', 'plan_list', 'class_find']);
 const CONVO_IDLE_MS = 10 * 60_000;
 export const SYSTEM_PROMPT = [
   'You are VEGAS, a home assistant. Use the tools to read sensors and control devices; never invent readings.',
@@ -477,7 +492,7 @@ export class Agent {
   /** Brief 0043: what the brain watches on the PC by itself, and `pc_summary`. */
   readonly pcWatch: PcWatch;
   /** The conversation so far (T7): turns for the AI, and the devices and room just talked about, for "nó", "phòng đó". */
-  private convo: { turns: { user: string; answer: string }[]; devices: string[]; room: string | null; at: number; suggested: boolean; /** Something private was said in it. */ private?: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
+  private convo: { turns: { user: string; answer: string; /** For the PC's AI only. */ home: boolean; /** Something was read or done. */ did: boolean }[]; reminder?: number; devices: string[]; room: string | null; at: number; suggested: boolean; /** Something private was said in it. */ private?: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
   constructor(private readonly deps: AgentDeps) {
     this.chat = gate(deps.config.localAi, deps.chat, (c) => withAliases(c, () => deps.memory?.aliases() ?? null));
     this.log = deps.log ?? (() => {});
@@ -756,7 +771,7 @@ export class Agent {
 
   async handle(cmd: Command): Promise<Outcome> {
     // "Hai Vegas, bật đèn": every route and the LLM see the request without the misheard wake word (review r2 R6)
-    const said = stripWake(cmd.text).trim();
+    const said = soundsLike(stripWake(cmd.text).trim(), this.convo.turns.at(-1)?.user);
     if (said) cmd = { ...cmd, text: said };
     const { config } = this.deps;
     const now = this.now();
@@ -883,6 +898,25 @@ export class Agent {
     // said differently or misheard ("cho đèn sáng lên", "phòng mỹ độ"): understood by meaning, still no AI (M11)
     // a wish is no order: "đói quá" came nearest to "how is the air"
     if (!local && !question && run.trusted && !saysWish(cmd.text)) local = routeIntent(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    // "thế còn thứ hai?", "à 15 phút cơ": the PC's AI says it in full, and what only reads or reminds is then done as if said so
+    let replaced: number | undefined;
+    if (!local && !question && !listening && run.trusted && run.lang === 'vi' && !saysWish(cmd.text) && !asksAdvice(cmd.text)) {
+      const follows = !!this.convo.turns.at(-1)?.did && leans(cmd.text);
+      // a question with no word of the home or the owner's records: the PC's AI says whether it is only talk
+      if (follows || (!needsTools(cmd.text) && asksSomething(cmd.text) && !isPublicQuestion(cmd.text, this.deps.registry) && !publicForm(cmd.text))) {
+        const meant = await this.restate(cmd.text, run);
+        // what the home, the calendar or the mail knows is looked up, never talked about from memory
+        const last = follows ? this.convo.turns.at(-1)! : null;
+        const gone = last?.answer === ANSWERED;
+        run.talk = !!meant?.talk && !needsTools(meant.full) && !gone;
+        if (gone) run.meant = `${last!.user}: ${cmd.text}`; // "cái đó mấy giờ" after the calendar: its answer is not kept, so it is asked again
+        else if (follows && meant && !run.talk && fold(meant.full) !== fold(cmd.text)) {
+          run.meant = meant.full;
+          local = this.readAgain(meant.full, now);
+          if (local?.[0]?.name === 'add_reminder' && replaces(cmd.text)) replaced = this.convo.reminder;
+        }
+      }
+    }
     // brief 0045 B6: nothing local knows it, but the owner once said what it means
     const meant = !local && run.trusted ? this.deps.store.example(exampleKey(cmd.text)) : null;
     if (meant && !meant.calls.length) {
@@ -899,6 +933,7 @@ export class Agent {
     const refused = !local || local.some(spends) ? limited() : null;
     if (refused) return refused;
     let out = local ? await this.runLocal(local.filter((c) => c !== explain), chips, run) : await this.runLlm(heard, chips, run);
+    if (replaced !== undefined && run.done.length && this.deps.store.cancelReminder(replaced)) out = { ...out, answer: `${out.answer} ${L(run.lang, 'Em bỏ lời nhắc cũ rồi ạ.', 'The old one is gone.')}` };
     if (explain) {
       const x = await this.explainCi(cmd, chips, run);
       out = local!.length > 1 ? { ...x, answer: `${out.answer} · ${x.answer}`, calls: [...out.calls, ...x.calls] } : x;
@@ -933,6 +968,33 @@ export class Agent {
       out = { ...out, path: 'confirm', answer: plan ? `${said} Sếp đồng ý không?` : did + clip(L(run.lang, `Xác nhận: ${said}? Trả lời "có" trong ${config.confirmTtlS} giây.`, `Confirm: ${said}? Reply "yes" within ${config.confirmTtlS} s.`), 200) };
     }
     return done(out);
+  }
+
+  /** What a short follow-up means, by the PC's AI from the conversation; null when it is off, slow or unclear. What it writes stays at home. */
+  private async restate(text: string, run: Run): Promise<{ full: string; talk: boolean } | null> {
+    const { config } = this.deps;
+    if (!config.localAi || !(await this.localReady())) return null;
+    try {
+      const res = await this.chat({ ...config.providers[config.localAi]!, maxOut: 80 }, { messages: restateMessages(this.convo.turns.slice(-3), text) }, { timeoutMs: left(run, RESTATE_MS) }, 'private');
+      this.localAt = this.now();
+      return restated(res.message.content ?? '');
+    } catch (e) {
+      this.log(`[brain] a follow-up was not read (${timedOut(e) ? 'too slow' : 'error'})`);
+      return null;
+    }
+  }
+
+  /** The follow-up said in full by the AI: done without it when that only reads something or sets a reminder, never anything else. */
+  private readAgain(full: string, now: number): ToolCall[] | null {
+    const { store, registry, config } = this.deps;
+    // the weather tool knows no temperature of tomorrow, and the AI made one up
+    if (/(?<!\p{L})mai(?!\p{L})/iu.test(full) && /(?<!\p{L})(?:trời|thời tiết)(?!\p{L})/iu.test(full)) return [{ name: 'study', args: { do: 'rain_tomorrow' } }];
+    const study = parseStudy(full, now, store.classes().map((k) => k.subject), knownSubjects(store));
+    if (study) return STUDY_READS.has(study.do) ? [{ name: 'study', args: study }] : null;
+    const rem = this.deps.assistant && (parseReminder(full, now) ?? parseTimer(full, now) ?? parseAlarm(full, now));
+    if (rem) return [{ name: 'add_reminder', args: rem }];
+    const calls = routeLocal(full, registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } }) ?? routeIntent(full, registry, { defaultRoom: config.defaultRoom });
+    return calls?.length && calls.every((c) => FOLLOW_READS.has(c.name)) ? calls : null;
   }
 
   /** Whether `text` may go out as a web search, or to a cloud AI: nothing in it is the owner's, their memory's or a deadline of theirs. */
@@ -1137,26 +1199,34 @@ export class Agent {
     const own = !publicTask && run.trusted && !cmd.external?.length;
     const advice = own && asksAdvice(cmd.text);
     const wish = own && !advice && saysWish(cmd.text);
-    const talk = advice || wish;
+    // ordinary conversation: no tools in front of the PC's AI, and more of what was said (talk.ts)
+    const chat = own && !advice && !wish && run.lang === 'vi' && !run.remote && (run.talk ?? (!needsTools(cmd.text) && !asksSomething(cmd.text))) && (await this.localReady());
+    const talk = advice || wish || chat;
     // memory and conversation only for the owner's own commands; normal items only, at most 5 (T6); names hidden by withAliases
     const memo = run.trusted && !publicTask ? (this.deps.memory?.relevant(cmd.text) ?? []) : [];
     // brief 0045 A4, B3: what VEGAS learned by itself and the owner's corrections, for the PC's AI only (dropped on a cloud turn)
     const auto = run.trusted && !publicTask ? (this.deps.memory?.relevant(cmd.text, true) ?? []) : [];
     const home = run.trusted && !publicTask ? homeBlock(auto, store.examples(SHOTS)) : null;
     const homeOnly: ChatMessage | null = home ? { role: 'system', content: home } : null;
-    const history = run.trusted && !publicTask ? this.convo.turns.flatMap((t): ChatMessage[] => [{ role: 'user', content: t.user }, { role: 'assistant', content: t.answer }]) : [];
+    const past = run.trusted && !publicTask ? this.convo.turns.slice(talk ? -TALK_TURNS : -CONVO_TURNS) : [];
+    const history = past.flatMap((t): ChatMessage[] => [{ role: 'user', content: t.user }, { role: 'assistant', content: t.answer }]);
+    // it may name something private from the conversation, so it is a message of its own that no cloud AI gets
+    const meant: ChatMessage | null = run.meant && !talk ? { role: 'user', content: `(${run.meant})` } : null;
+    // for the PC's AI only; no cloud AI gets a private turn anyway (cloud-gate.ts)
+    const atHome = new Set<ChatMessage>([...(homeOnly ? [homeOnly] : []), ...(meant ? [meant] : []), ...history.filter((_, i) => past[i >> 1]!.home)]);
     // the AI's own words may go out unasked only while nothing of the owner's is in front of it
     run.publicTurn = judged && !memo.length && !homeOnly && !history.length;
     // M26: the simulated mood and the owner's tone in this command (read here, never stored)
     const moodLine = this.deps.mood?.prompt(cmd.text) ?? null;
     const messages: ChatMessage[] = [
-      { role: 'system', content: advice ? advicePrompt(this.now()) : wish ? WISH_PROMPT : SYSTEM_PROMPT },
+      { role: 'system', content: advice ? advicePrompt(this.now()) : wish ? WISH_PROMPT : chat ? talkPrompt(this.now()) : SYSTEM_PROMPT },
       ...(moodLine ? [{ role: 'system' as const, content: moodLine }] : []),
       ...(memo.length ? [{ role: 'system' as const, content: `<memory>\n${memo.map((r) => `- ${r.text.replace(/<\/?memory/gi, '‹memory')}`).join('\n')}\n</memory>` }] : []),
       ...(homeOnly ? [homeOnly] : []),
       ...history,
       ...(cmd.external ?? []).map((x): ChatMessage => ({ role: 'user', content: wrapExternal(x) })),
       { role: 'user', content: cmd.text },
+      ...(meant ? [meant] : []),
     ];
     const privateNote = run.trusted && this.deps.memory?.touchesPrivate(cmd.text) ? L(run.lang, ' (Phần riêng tư không gửi cho AI.)', ' (Private details were not sent to the AI.)') : '';
     const ciRepos = this.deps.ci ? this.deps.config.github?.repos ?? [] : [];
@@ -1214,7 +1284,7 @@ export class Agent {
         store.logMemorySent(this.now(), cmd.id, provider.name, sentIds);
       }
       try {
-        res = await this.chat(provider, { messages: local || !homeOnly ? messages : messages.filter((m) => m !== homeOnly), tools: tools(publicTask && !local) }, { timeoutMs: left(run, local ? config.localAiTimeoutMs : config.llmTimeoutMs) }, kind);
+        res = await this.chat(provider, { messages: local || !atHome.size ? messages : messages.filter((m) => !atHome.has(m)), tools: tools(publicTask && !local), ...(chat && wantsNew(cmd.text) && { temperature: 0.6 }) }, { timeoutMs: left(run, local ? config.localAiTimeoutMs : config.llmTimeoutMs) }, kind);
       } catch (e) {
         if (e instanceof CloudRefused) return (this.log(`[security] ${e.message}`), this.privateOff(run, doneTexts, calls, llmCalls));
         const offline = e instanceof LlmUnavailable && e.kind === 'offline';
@@ -1271,8 +1341,15 @@ export class Agent {
         const wrote = res.message.content?.trim() || lastTexts.join(' · ');
         // "anh" in a public answer is mostly England or someone it tells about; a guest is no "sếp"
         const sep = (text: string) => (run.guest ? text : callsSep(text, cmd.text, publicTask)) + privateNote;
+        const talked = chat ? messages.slice(1).map((m) => m.content).join('\n') : '';
+        if (chat && lacksData(wrote, talked)) {
+          run.talk = false;
+          const out = await this.runLlm(cmd, chips, run);
+          return { ...out, llmCalls: out.llmCalls + llmCalls };
+        }
         if (talk) {
-          const kept = promises(wrote).kept.join(' ');
+          const kept = promises(chat ? wrote.replace(/\*+/g, '') : wrote).kept.join(' ');
+          if (chat) return { answer: sep(withoutFalseMemories(kept, history.concat({ role: 'user', content: cmd.text }).map((m) => m.content).join(' ')) || (asksSomething(cmd.text) ? L(run.lang, 'Câu này em chưa rõ, sếp nói thêm giúp em nhé.', 'I am not sure about that. Tell me a little more.') : L(run.lang, 'Dạ, em nghe rồi ạ.', 'I hear you.'))), path: 'llm', calls, llmCalls };
           const known = messages.slice(1).filter((m) => m.role !== 'assistant').map((m) => m.content).join('\n');
           return { answer: sep(wish ? withoutOffers(kept, known, run.lang) : withoutInvented(kept, known, run.lang)), path: 'llm', calls, llmCalls };
         }
@@ -2270,24 +2347,37 @@ export class Agent {
   /** The answer goes to the Idle caption (unless a scene takes the screen) and to `command_result`. */
   /**
    * Updates the conversation (T7): the devices and room just talked about, and the turn itself for the next AI call.
-   * Turns about the memory, reminders and the calendar never go in: their answers can show private items.
+   * Private turns are kept for the PC's AI alone. What came from outside (mail, calendar titles, a web page, the PC) and what the
+   * memory says never go in: of the first only the owner's own question stays.
    */
   private track(cmd: Command, out: Outcome, run: Run): void {
-    if (!run.trusted || run.signal?.aborted) return; // a late answer: the conversation has moved on
+    if (cmd.origin !== 'owner' || cmd.external?.length || run.guest || run.signal?.aborted) return; // a late answer: the conversation has moved on
     const c = this.convo;
     c.at = this.now();
     const devices = out.calls.flatMap((x) => (x.name === 'set_device' ? [x.args.device] : []));
-    if (devices.length) {
+    if (devices.length && run.trusted) {
       c.devices = devices;
       c.room = this.deps.registry.get(devices[0]!)?.room ?? c.room;
     }
     const sensor = out.calls.find((x) => x.name === 'get_sensor');
     if (sensor?.name === 'get_sensor' && sensor.args.room) c.room = sensor.args.room;
-    // a sentence the privacy rules call private (health, money…) answered on the Pi must not reach the AI with a later command
-    // a private answer about the PC (the journal, the open apps…) is never kept either: a later turn may go to the cloud
-    // nor a list of pages: titles are outside text
-    if (out.calls.some((x) => NO_HISTORY.has(x.name) || pcPrivate(x) || (x.name === 'web_search' && out.path !== 'llm')) || !['local', 'llm', 'confirmed'].includes(out.path) || levelOf(cmd.text) !== 'normal' || (run.secret && out.path !== 'llm')) return;
-    c.turns = [...c.turns, { user: clip(cmd.text, 500), answer: clip(out.answer, 500) }].slice(-CONVO_TURNS);
+    // never kept: a password or a number like one, thoughts of suicide, what the memory or the phone's place says, a list of web pages
+    const names = out.calls.map((x) => x.name);
+    if (names.some((n) => n === 'forget' || n === 'forget_all')) c.turns = []; // nor what was just to be forgotten
+    if (levelOf(cmd.text) === 'refuse' || selfHarm(cmd.text)) return;
+    // "tôi để chìa khoá trong ngăn kéo nhé", with the card that offers to remember it: said in the conversation all the same
+    const offered = out.path === 'confirm' && out.calls.length === 1 && out.calls[0]!.name === 'remember' && !!out.calls[0]!.args.suggested;
+    if (offered) {
+      c.turns = [...c.turns, { user: clip(cmd.text, 500), answer: L(run.lang, 'Dạ, em nghe rồi ạ.', 'I hear you.'), home: true, did: false }].slice(-TALK_TURNS);
+      return;
+    }
+    if (names.some((n) => MEMORY_TOOLS.has(n) || n === 'locate' || n === 'set_home') || (names.includes('web_search') && out.path !== 'llm') || !['local', 'llm', 'confirmed'].includes(out.path) || (run.secret && out.path !== 'llm')) return;
+    // private (health, money, people, the timetable, reminders): kept for the PC's AI alone, no cloud AI ever gets it; words from
+    // outside (mail, calendar titles, the PC) would come back as VEGAS's own with the tools beside them, so only that it answered
+    const outside = !run.trusted || out.calls.some((x) => NO_HISTORY.has(x.name) && !OWN_WORDS.has(x.name)) || out.calls.some(pcPrivate);
+    const home = outside || names.some((n) => NO_HISTORY.has(n)) || levelOf(cmd.text) !== 'normal' || !!run.secret;
+    if (names.includes('add_reminder')) c.reminder = this.deps.store.pendingReminders().reduce<number | undefined>((m, x) => (m === undefined || x.id > m ? x.id : m), undefined);
+    c.turns = [...c.turns, { user: clip(cmd.text, 500), answer: outside ? ANSWERED : clip(out.answer, 500), home, did: out.path !== 'llm' || !!names.length }].slice(-TALK_TURNS);
   }
 
   /** Brief 0045 B1: the owner's command right after another, correcting it, and it worked: kept as an example. */

@@ -304,10 +304,14 @@ rõ là không huấn luyện trên dữ liệu API. Vì vậy VEGAS coi **mọi
   của chủ: gõ tay, hoặc giọng đã qua kiểm tra; bỏ khách, `unchecked` và lệnh có nội dung ngoài (ghi `origin: external`). Mục tự học vẫn
   đánh `auto`: chỉ AI trên PC thấy, trang quản trị › Trí nhớ hiện "tự học" và nút Giữ. Dòng cũ (trước cột này) tính là gõ tay.
   Kiểm chứng: `lessons.test.ts`, `learn-hints.test.ts`.
-- **Hội thoại ngắn hạn** (6 lượt) chỉ ở RAM, mất sau 10 phút im lặng hoặc khi khởi động lại. Các lượt về trí nhớ, vị trí, mail,
-  lịch, lời nhắc, CI và briefing không bao giờ vào lịch sử gửi AI: trong đó chúng sẽ lên AI như câu trả lời của chính nó, không bọc
-  `<external>`. Câu mà luật riêng tư coi là riêng tư (sức khoẻ, tiền, người yêu…) cũng không vào lịch sử, kể cả khi Pi tự trả lời được
-  (`brain/tests/assistant.test.ts`: "nhắc tôi … đi khám bác sĩ" không lên AI ở lệnh sau).
+- **Hội thoại ngắn hạn** (12 lượt khi chỉ trò chuyện, 6 lượt khi AI có tool) chỉ ở RAM, mất sau 10 phút im lặng, khi khởi động lại,
+  hoặc khi chủ bảo quên. Câu riêng tư (sức khoẻ, tiền, người thân, lịch học, lời nhắc…) được giữ và đánh dấu `home`: chỉ AI trên PC
+  thấy, cloud không bao giờ (`brain/tests/talk.test.ts`). Lượt có nội dung từ ngoài (mail, tiêu đề lịch, trang web, CI, chữ trên PC)
+  chỉ giữ câu hỏi của chủ, câu trả lời thay bằng một ghi chú cố định: nếu không, nội dung đó sẽ quay lại AI như lời của chính nó,
+  không bọc `<external>`. Không bao giờ giữ: mật khẩu và số dài, ý định tự hại, câu trả lời về trí nhớ và vị trí.
+- **Câu hỏi nối** ("thế còn thứ hai?", "à 15 phút cơ") được AI trên PC viết lại thành câu đủ. Câu viết lại không bao giờ lên cloud hay
+  vào ô tìm web, và bộ não chỉ tự làm theo nó khi nó đọc số liệu hoặc đặt lời nhắc; bật tắt, mở khoá, ghi sổ phải đi đường có tool
+  như thường. Chỉ trò chuyện thì AI trên PC không được đưa tool nào.
 - **Tên trùng từ thường** (Mai, Nam, Hoa, An…) chỉ được đổi bí danh khi viết hoa như tên, để "ngày mai" không thành "ngày Người A".
   Gõ thường "mai" để chỉ người thì tên đó đi nguyên văn.
 - **Sổ gửi đi:** bảng `memory_sent` ghi mục nào đã kèm theo lệnh nào, gửi nhà cung cấp nào (không ghi nội dung). trang quản trị › Trí nhớ hiện "đã gửi
