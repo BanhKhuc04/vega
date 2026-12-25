@@ -110,8 +110,8 @@ for s in step_time_sync step_journald; do grep -qx "$s" "$ROOT/infra/pi/setup.sh
 cat >"$W/bin/compose-fake" <<FAKE
 #!/usr/bin/env bash
 case "\$*" in
-  "ps -q vega-brain") cat "$W/brain-id" 2>/dev/null ;;
-  "ps -q") [ -f "$W/brain-id" ] && echo "b1 m1" ;;
+  "ps -aq vega-brain") cat "$W/brain-id" 2>/dev/null ;;
+  "ps -aq") [ -f "$W/brain-id" ] && echo "b1 m1" ;;
   "config --images") printf 'eclipse-mosquitto:2\nvega-brain:local\nvega-ui:local\n' ;;
   *) echo "compose \$* VEGA_COMMIT=\$VEGA_COMMIT" >>"$W/ran" ;;
 esac
@@ -119,13 +119,13 @@ FAKE
 cat >"$W/bin/docker" <<FAKE
 #!/usr/bin/env bash
 case "\$1 \$2" in
-  "inspect --format") case "\$3" in *Config.Env*) echo "PATH=/bin"; echo "VEGA_COMMIT=\$(cat "$W/commit")" ;; *) printf 'vega-brain:local sha256:new\neclipse-mosquitto:2 sha256:mq\nvega-vision:local sha256:gone\n' ;; esac ;;
+  "inspect --format") case "\$3" in *Config.Env*) echo "PATH=/bin"; echo "VEGA_COMMIT=\$(cat "$W/commit")" ;; *State*) printf 'eclipse-mosquitto:2 running unhealthy\nvega-brain:local %s\n' "\$(cat "$W/state")" ;; *) printf 'vega-brain:local sha256:new\neclipse-mosquitto:2 sha256:mq\nvega-vision:local sha256:gone\n' ;; esac ;;
   "image inspect") grep -qx "\$3" "$W/images" ;;
   tag*) echo "docker \$*" >>"$W/ran"; echo "\$3" >>"$W/images" ;;
 esac
 FAKE
 chmod +x "$W/bin/"*
-eval "$(sed -n '/^env_get() {/p; /^running_commit() {/,/^}/p; /^save_prev() {/,/^}/p; /^step_rollback() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
+eval "$(sed -n '/^env_get() {/p; /^running_commit() {/,/^}/p; /^keep_images() {/,/^}/p; /^save_prev() {/,/^}/p; /^step_rollback() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
 # shellcheck disable=SC2329 # called by the eval'd steps
 run() { "$@"; } # the fakes record what ran
 # shellcheck disable=SC2034 # read by the eval'd functions
@@ -136,6 +136,7 @@ echo sha256:new >"$W/images" # sha256:gone is not there: its container outlived 
 rm -f "$W/ran"
 echo b1 >"$W/brain-id"
 echo aaa111 >"$W/commit"
+echo running healthy >"$W/state"
 # shellcheck disable=SC2034 # read by the eval'd save_prev
 VEGA_COMMIT=bbb222
 save_prev >/dev/null
@@ -147,11 +148,26 @@ rm -f "$W/ran"
 out="$(save_prev)"
 [ ! -f "$W/ran" ] || fail "a re-run of the same commit overwrote :prev: $(cat "$W/ran")"
 grep -qx 'VEGA_COMMIT_PREV=aaa111' "$ENV_FILE" || fail "a re-run changed VEGA_COMMIT_PREV"
+# a version that is not well (stopped, crash looping, unhealthy, not up yet) never takes the place of the one that was
+for state in "exited none" "restarting unhealthy" "running unhealthy" "running starting"; do
+  echo "$state" >"$W/state"
+  VEGA_COMMIT=ccc333 save_prev >"$W/out"
+  [ ! -f "$W/ran" ] || fail "a version that is '$state' replaced :prev: $(cat "$W/ran")"
+  grep -q "not well: vega-brain ($state).*goes to aaa111" "$W/out" || fail "no word on what is not well: $(cat "$W/out")"
+done
+grep -qx 'VEGA_COMMIT_PREV=aaa111' "$ENV_FILE" || fail "a broken version was recorded as the previous one"
+echo running healthy >"$W/state"
 out="$(step_rollback)"
+grep -qx 'docker tag sha256:new vega-brain:next' "$W/ran" || fail "rollback did not keep what it left as :next: $(cat "$W/ran")"
+grep -qx 'VEGA_COMMIT_NEXT=bbb222' "$ENV_FILE" || fail "VEGA_COMMIT_NEXT not recorded: $(cat "$ENV_FILE")"
 grep -qx 'docker tag vega-brain:prev vega-brain:local' "$W/ran" || fail "rollback did not retag :prev: $(cat "$W/ran")"
 ! grep -q 'mosquitto\|vega-ui:prev' "$W/ran" || fail "rollback touched an image without :prev"
 grep -qx 'compose up -d --no-build VEGA_COMMIT=aaa111' "$W/ran" || fail "rollback did not start the old images without a build: $(cat "$W/ran")"
 grep -q 'no vega-ui:prev' <<<"$out" || fail "no note for an image without :prev"
+echo aaa111 >"$W/commit" # rolled back: a second --rollback must not call the old images the next ones
+rm -f "$W/ran"
+step_rollback >/dev/null
+! grep -q ':next' "$W/ran" || fail "a second rollback overwrote :next: $(cat "$W/ran")"
 : >"$W/images"
 (step_rollback >/dev/null 2>&1) && fail "rollback with no :prev images went ahead"
 rm -f "$W/brain-id" "$W/ran"
@@ -161,14 +177,14 @@ grep -qx '  step_rollback' "$ROOT/infra/pi/setup.sh" || fail "setup.sh never cal
 grep -qx '  save_prev' "$ROOT/infra/pi/setup.sh" || fail "step_stack never calls save_prev"
 
 # images from CI (stability review P1 #10): pulled by full commit sha and tagged :local; waited for only while a commit on
-# origin/main is not published yet; built here with --build, local changes, no network or a commit CI never built
+# origin/main is not published yet; built here with --build or local changes only: an image that cannot be pulled stops the deploy
 # image inspect prints $W/img/<name with / and : as _>.<format: rev or content>, and fails for an image not there
 mkdir -p "$W/img"
 cat >"$W/bin/docker" <<FAKE
 #!/usr/bin/env bash
 case "\$1" in
   image)
-    f="$W/img/\$(printf %s "\$5" | tr '/:' '__')"
+    f="$W/img/\$(printf %s "\${@: -1}" | tr '/:' '__')"
     case "\$4" in *revision*) f="\$f.rev" ;; *) f="\$f.content" ;; esac
     cat "\$f" 2>/dev/null ;;
   pull)
@@ -181,6 +197,9 @@ FAKE
 chmod +x "$W/bin/docker"
 eval "$(sed -n '/^TO_BUILD=()/p; /^REVISION=/p; /^image_content() {/,/^}/p; /^pull_images() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
 # shellcheck disable=SC2329 # called by the eval'd pull_images
+running_commit() { cat "$W/commit"; }
+echo aaa111 >"$W/commit"
+# shellcheck disable=SC2329
 repo_git() {
   case "$*" in
     "rev-parse HEAD") echo 0123456789abcdef0123456789abcdef01234567 ;;
@@ -197,7 +216,12 @@ pull_case() { # <times unpublished> <error> : runs pull_images vega-brain vega-u
   echo "$2" >"$W/pull-error"
   rm -f "$W/ran" "$W/pulls"
   touch "$W/ran"
-  pull_images "${@:3}" >"$W/out"
+  pull_images "${@:3}" >"$W/out" 2>&1
+}
+stops() { # <why> <pull_case arguments> : the deploy ends there, nothing built or tagged
+  if (pull_case "${@:2}"); then fail "$1: went on (${TO_BUILD[*]})"; fi
+  ! grep -q "docker tag" "$W/ran" || fail "$1: tagged an image: $(cat "$W/ran")"
+  grep -q 'nothing was built, and what runs (aaa111) keeps running' "$W/out" || fail "$1: no word on it: $(cat "$W/out")"
 }
 sha=0123456789abcdef0123456789abcdef01234567
 : >"$W/dirty"
@@ -220,18 +244,32 @@ grep -qx "docker tag ghcr.io/owner/vega-brain:$sha vega-brain:local" "$W/ran" ||
 pull_case 2 "Error response from daemon: failed to resolve reference \"ghcr.io/owner/vega-brain:$sha\": ghcr.io/owner/vega-brain:$sha: not found" vega-brain
 [ "$(grep -c '^sleep 30$' "$W/ran")" = 2 ] || fail "did not wait for CI on docker 29's 'not found': $(cat "$W/ran")"
 # ... but not for ever
-PULL_WAIT=0 pull_case 99 "Error response from daemon: manifest unknown" vega-brain
-[ "${TO_BUILD[*]}" = vega-brain ] || fail "not built after the wait ran out: ${TO_BUILD[*]}"
-# no network (or denied): built at once, no wait
-pull_case 99 "dial tcp: lookup ghcr.io: no such host" vega-brain vega-ui
+PULL_WAIT=0 stops "the wait ran out" 99 "Error response from daemon: manifest unknown" vega-brain
+# no network (or denied): never four builds on the SD card by surprise, and no wait
+stops "no network" 99 "dial tcp: lookup ghcr.io: no such host" vega-brain vega-ui
 ! grep -q sleep "$W/ran" || fail "waited without a network"
-[ "${TO_BUILD[*]}" = "vega-brain vega-ui" ] || fail "not built without a network: ${TO_BUILD[*]}"
 grep -q 'no such host' "$W/out" || fail "the pull error is not shown"
+# ... but the images that are here do: a re-run of the commit that runs (its unchanged images carry an older label)
+echo "${sha:0:12}" >"$W/commit"
+echo old | tee "$W/img/vega-brain_local.rev" >"$W/img/vega-brain_local.content"
+pull_case 99 "dial tcp: lookup ghcr.io: no such host" vega-brain
+[ "${#TO_BUILD[@]}" = 0 ] || fail "built what already runs"
+grep -q 'is what runs here: keeping its image' "$W/out" || fail "no word on the image kept: $(cat "$W/out")"
+echo aaa111 >"$W/commit"
+rm -f "$W/img/vega-brain_local."*
+# ... and coming forward after --rollback: its :next images, no pull; not when they are another commit's
+echo '[]' >"$W/img/vega-brain_next.rev"
+cp "$W/img/vega-brain_next.rev" "$W/img/vega-brain_next.content"
+echo "VEGA_COMMIT_NEXT=${sha:0:12}" >"$ENV_FILE"
+pull_case 99 "dial tcp: lookup ghcr.io: no such host" vega-brain
+[ "$(cat "$W/ran")" = "docker tag vega-brain:next vega-brain:local" ] || fail ":next not used: $(cat "$W/ran")"
+echo "VEGA_COMMIT_NEXT=bbb222" >"$ENV_FILE"
+stops ":next of another commit" 99 "dial tcp: lookup ghcr.io: no such host" vega-brain
+rm -f "$W/img/vega-brain_next."*
 # a commit that is not on main (a branch): CI never publishes it, so no wait
 rm -f "$W/onmain"
-pull_case 99 "Error response from daemon: manifest unknown" vega-brain
+stops "a branch commit" 99 "Error response from daemon: manifest unknown" vega-brain
 ! grep -q sleep "$W/ran" || fail "waited for a commit CI never builds"
-[ "${TO_BUILD[*]}" = vega-brain ] || fail "a branch commit not built"
 touch "$W/onmain"
 # local changes, --build: built here, nothing pulled
 echo " M brain/src/x.ts" >"$W/dirty"
@@ -271,7 +309,7 @@ grep -q 'image inspect --format "$REVISION" "$name"' "$ROOT/infra/pi/setup.sh" |
 # shellcheck disable=SC2016 # the literal workflow line
 grep -q 'org.opencontainers.image.revision=${{ github.sha }}' "$ROOT/.github/workflows/ci.yml" || fail "CI no longer labels the images with their commit: pull_images reads that label"
 # shellcheck disable=SC2016 # the literal lines in setup.sh
-grep -qx '  if \[ "${#TO_BUILD\[@\]}" -gt 0 \]; then run "${COMPOSE\[@\]}" build "${TO_BUILD\[@\]}"; fi' "$ROOT/infra/pi/setup.sh" || fail "step_stack does not build what could not be pulled"
+grep -qx '  if \[ "${#TO_BUILD\[@\]}" -gt 0 \]; then run "${COMPOSE\[@\]}" build "${TO_BUILD\[@\]}"; fi' "$ROOT/infra/pi/setup.sh" || fail "step_stack does not build --build or local changes"
 # shellcheck disable=SC2016
 grep -qx '  run "${COMPOSE\[@\]}" up -d --no-build "${fresh\[@\]}"' "$ROOT/infra/pi/setup.sh" || fail "step_stack still builds everything"
 grep -qx '  pull_images vega-brain' "$ROOT/infra/pi/setup.sh" || fail "--restore builds the brain instead of pulling it"

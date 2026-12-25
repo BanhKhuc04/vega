@@ -130,13 +130,14 @@ build, không đẩy). `setup.sh` tải image của commit đang checkout, gắn
 còn build 10–20 phút và ghi hàng GB lên thẻ mỗi lần deploy.
 
 - **CI chưa xong:** commit đã nằm trong `origin/main` mà image chưa có thì script chờ, thử lại mỗi 30 s, tối đa 15 phút
-  (`VEGA_PULL_WAIT=<giây>` để đổi), rồi build tại chỗ. Một job CI thường xong trong 5–10 phút.
-- **Build tại chỗ (như trước)** khi: `--build`, không có mạng hay GHCR từ chối, commit không thuộc `main` (một nhánh, CI
-  không đẩy), hoặc checkout có sửa đổi chưa commit ngoài `infra/` và `docs/` (image của CI không có chúng). Chỉ image không tải
-  được mới build, mấy cái kia vẫn tải.
+  (`VEGA_PULL_WAIT=<giây>` để đổi), rồi dừng. Một job CI thường xong trong 5–10 phút.
+- **Không tải được image** (mất mạng, GHCR từ chối, commit của một nhánh mà CI không đẩy): script dừng và báo lỗi, stack đang
+  chạy vẫn chạy, không tự build. Chạy lại khi có mạng. Chạy lại trên đúng commit đang chạy thì không cần mạng để lấy image.
+- **Chỉ build tại chỗ** (10–20 phút) khi có `--build`, hoặc checkout có sửa đổi chưa commit ngoài `infra/` và `docs/` (image của
+  CI không có chúng).
 
 ```bash
-sudo ./infra/pi/setup.sh --build     # bỏ qua GHCR, build cả 4 image trên Pi (mất mạng, hay đang thử code sửa trên Pi)
+sudo ./infra/pi/setup.sh --build     # bỏ qua GHCR, build cả 4 image trên Pi (thử một nhánh hay code sửa trên Pi)
 ```
 
 - Image công khai (repo công khai): chỉ chứa những gì đã commit. `.dockerignore` bỏ `infra/` và mọi `.env`, `brain.env`,
@@ -145,13 +146,14 @@ sudo ./infra/pi/setup.sh --build     # bỏ qua GHCR, build cả 4 image trên P
 - Fork của repo: `sudo VEGA_REGISTRY=ghcr.io/<owner> ./infra/pi/setup.sh`.
 - Lần đầu trên GitHub (chủ repo làm một lần): sau lần push vào `main` đầu tiên, vào **Profile › Packages**, mở từng gói
   `vega-brain`, `vega-ui`, `vega-voice`, `vega-vision` › **Package settings** › **Change visibility** › **Public** (Pi tải
-  không cần đăng nhập). Gói chưa public thì Pi nhận "denied" và tự build tại chỗ.
+  không cần đăng nhập). Gói chưa public thì Pi nhận "denied" và script dừng (`--build` để build tại chỗ).
 
 ## Lùi về bản trước (rollback)
 
 Mỗi lần `setup.sh` deploy bản mới (tải hay build), nó gắn tag các image đang chạy thành `:prev` (`vega-brain:local` → `vega-brain:prev`, chỉ image
-VEGAS tự build) và ghi commit của chúng vào `VEGA_COMMIT_PREV` trong `.env`. Chạy lại `setup.sh` trên cùng commit thì giữ nguyên
-`:prev` cũ. Bản mới lỗi thì:
+VEGAS tự build) và ghi commit của chúng vào `VEGA_COMMIT_PREV` trong `.env`. `:prev` luôn là
+bản **chạy tốt** gần nhất trước đó: nếu lúc deploy có container đã dừng, unhealthy hay chưa kịp healthy thì `:prev` cũ được giữ
+(script in ra container nào). Chạy lại `setup.sh` trên cùng commit cũng giữ nguyên `:prev`. Bản mới lỗi thì:
 
 ```bash
 cd ~/vega && sudo ./infra/pi/setup.sh --rollback     # khoảng 1 phút: gắn :prev về :local, up -d không build, không cần mạng
@@ -159,9 +161,35 @@ cd ~/vega && sudo ./infra/pi/setup.sh --rollback     # khoảng 1 phút: gắn :
 
 - Trang quản trị › Hệ thống hiện commit cũ. Kiosk đang chạy thì được khởi động lại để nạp dashboard cũ.
 - Chỉ các container lùi lại. Checkout, `setup.sh`, `health.sh`, `ops.sh` và màn mini vẫn là bản mới. Muốn giữ hẳn bản cũ:
-  `git checkout <VEGA_COMMIT_PREV>` rồi chạy lại `setup.sh`. Muốn quay về bản mới: `git checkout main && git pull && sudo ./infra/pi/setup.sh`.
+  `git checkout <VEGA_COMMIT_PREV>` rồi chạy lại `setup.sh`. Muốn quay về bản vừa rời: `sudo ./infra/pi/setup.sh` trên
+  checkout chưa đổi; `--rollback` đã giữ image của nó thành `:next` nên không tải, không build.
 - Lần deploy đầu tiên sau khi có tính năng này chưa có `:prev` (chưa có gì để lùi). Image `:prev` chiếm thêm đĩa: chỉ các lớp khác bản
   mới, thường vài trăm MB.
+
+### Diễn tập lùi bản
+
+Đã chạy trên máy arm64 của GitHub với đúng image của Pi (2026-12-25), chưa chạy trên Pi. Dành 10 phút, tránh 03:30 (backup) và
+04:30 Chủ nhật (dọn image), không ai khác đang deploy.
+
+1. Chỉ xem. Dừng lại nếu thiếu một `:prev`, `VEGA_COMMIT_PREV` trống, đĩa trên 80 % hay backup đêm qua lỗi:
+
+   ```bash
+   cd ~/vega && git status -sb && git rev-parse --short=12 HEAD
+   sudo docker ps && sudo docker images | grep vega-
+   sudo grep '^VEGA_COMMIT_PREV=' infra/pi/.env
+   df -h / && systemctl status vega-backup.service --no-pager | head -5
+   ```
+
+2. Lùi: `sudo ./infra/pi/setup.sh --rollback`.
+3. Kiểm: trang quản trị › Hệ thống hiện commit cũ, `sudo docker ps` đủ 5 container, hỏi "mấy giờ rồi", một món trong danh sách ghi
+   từ trước vẫn còn.
+4. Quay lại: `sudo ./infra/pi/setup.sh` (không đổi checkout). Kiểm lại như bước 3, lần này là commit mới.
+
+- **Đụng tới:** `vega-brain`, `vega-ui`, và `vega-voice`/`vega-vision` nếu image của chúng khác nhau. Volume (`brain.db`, dữ liệu MQTT)
+  giữ nguyên. Mosquitto chỉ khởi động lại ở bước 4, như mọi lần deploy.
+- **VEGAS vắng mặt:** 1–4 giây mỗi chiều trên máy GitHub. Trên Pi ước khoảng 1 phút, thêm tối đa 2 phút nếu thẻ SD khựng lúc brain dừng.
+- **Có thể mất:** đoạn trò chuyện đang dở, thẻ đang chờ "có", lệnh gửi đúng lúc đó. Dữ liệu bản mới ghi vẫn còn, bản cũ chỉ không hiện
+  phần nó chưa biết.
 
 ## Thẻ SD chậm: deploy không được làm đơ Pi
 
