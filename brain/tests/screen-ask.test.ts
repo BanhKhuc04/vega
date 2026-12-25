@@ -77,7 +77,7 @@ describe('brief 0046 · the model reply: what to say and what to draw', () => {
   });
 });
 
-describe('brief 0050 · what the mouse points at (v32)', () => {
+describe('brief 0051 · what the mouse points at (v32)', () => {
   const text = 'Lá cây có màu xanh vì chứa chất diệp lục, một chất hút ánh sáng.';
   const pointed = { ...LOOK, under: { kind: 'text', text, b: [40, 200, 800, 60] as [number, number, number, number] } };
   const sent = (look: typeof LOOK, q: string) => JSON.stringify(screenAskMessages(look, q, 'vi', true));

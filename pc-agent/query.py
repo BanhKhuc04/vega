@@ -534,7 +534,7 @@ def allowed(env, pick=None):
 
 
 def no_bank(hwnd, path):
-    """Denied when a browser's window shows a bank's page: its title may not say so, its address does (brief 0050). A browser
+    """Denied when a browser's window shows a bank's page: its title may not say so, its address does (brief 0051). A browser
     that names no address passes on its title; one too slow to answer does not."""
     if ntpath.basename(path).lower() in pointer.BROWSERS and pointer.private_window("", within(lambda _: pointer.address(hwnd), None, UIA_S) or ""):
         raise Denied("a bank")

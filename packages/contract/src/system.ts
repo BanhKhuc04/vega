@@ -276,7 +276,7 @@ const pcData = {
    * v26 (brief 0046): the window in front for a question about it: its OCR lines in reading order, each with its box; the
    * mouse when it is over the window; and, unless the owner keeps it on the PC (`PC_SCREEN_PICTURE=off`), its picture as a
    * base64 JPEG for the PC's own model. The brain holds the picture for that one call: never stored, logged or sent to a cloud.
-   * `under` (v32, brief 0050): the thing under the mouse as Windows names it, exact where the OCR is not: `kind` ("button",
+   * `under` (v32, brief 0051): the thing under the mouse as Windows names it, exact where the OCR is not: `kind` ("button",
    * "text"… or ""), its `name`, the paragraph there as `text`. The window read is then the one under the mouse.
    */
   look: z

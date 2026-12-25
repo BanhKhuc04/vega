@@ -74,7 +74,7 @@ disagree, the code wins and this page is a bug.
   Ollama is gone for some minutes and comes back by itself, so nobody is told it is off and nobody starts it (`pc_open/result`
   gains the error `updating`). Both payloads are strict and pc-agent sends the new words only then; the Pi's brain is still
   updated first, or it drops those messages and keeps the state it had.
-- Revision **32** (brief 0050) = `pc_query` `look` gains the optional `under`: what the mouse points at, as Windows itself names
+- Revision **32** (brief 0051) = `pc_query` `look` gains the optional `under`: what the mouse points at, as Windows itself names
   it. The window read is then the one under the mouse. Private windows, banks and a mouse on a password box answer `denied`.
   The payload is strict: the Pi's brain is updated before pc-agent, or it drops every `look`.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.

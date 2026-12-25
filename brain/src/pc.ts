@@ -187,7 +187,7 @@ const PARAGRAPH = 25; // characters: fewer are a button or a word, and those nee
  * with its box) and its picture are data from the screen, wrapped as external content. The model answers in JSON: what to
  * say, and at most 3 places to mark, by OCR line (its exact box) or by a box of its own (a thing in the picture).
  *
- * v32 (brief 0050): what the mouse points at, as Windows names it, goes first. A question about those words alone ("dịch chỗ
+ * v32 (brief 0051): what the mouse points at, as Windows names it, goes first. A question about those words alone ("dịch chỗ
  * này") gets them and nothing else: no picture and no other line, so the small model on the PC answers sooner and only about them.
  */
 export function screenAskMessages(s: Data['look'], question: string, lang: Lang, picture: boolean): ChatMessage[] {

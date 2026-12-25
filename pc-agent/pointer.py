@@ -1,4 +1,4 @@
-"""What the mouse points at (brief 0050): the element under a point of the screen, from Windows UI Automation, the way a
+"""What the mouse points at (brief 0051): the element under a point of the screen, from Windows UI Automation, the way a
 screen reader sees it. Asked once per question of the owner's, never in a loop; nothing is kept, logged or written.
 
 UI Automation is called through ctypes, like the rest of query.py: no new dependency. Order matters: what must stay private

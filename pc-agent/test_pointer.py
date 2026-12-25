@@ -1,5 +1,5 @@
 """The parts of pointer.py that need no Windows: what is private, and which text is really at the mouse. Reading real windows
-was measured by hand (brief 0050)."""
+was measured by hand (brief 0051)."""
 
 import unittest
 
