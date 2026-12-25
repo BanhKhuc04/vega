@@ -1554,6 +1554,8 @@ export class Agent {
    * is found by the brain on youtube.com and only its video id reaches the screen. Its title is outside content.
    */
   private async openPlay(c: Extract<ToolCall, { name: 'open' | 'play_music' | 'media' }>, run: Run): Promise<ToolResult> {
+    // an address the AI wrote, not the owner: its words go to that site
+    if (c.name === 'open' && 'url' in c.args && run.byAi && !run.said.includes(c.args.url) && !this.mayLeave(urlWords(c.args.url))) return { ok: false, text: PRIVATE_SEARCH(run.lang) };
     switch (c.name) {
       case 'open': {
         if ('app' in c.args) {
@@ -1565,8 +1567,6 @@ export class Agent {
           if ([...c.args.start].length < START_MIN) return { ok: false, text: L(run.lang, ...START_SHORT) };
           return this.pcDo({ start: c.args.start }, c.args.start, [`Đã mở ${c.args.start} trên máy tính.`, `Opened ${c.args.start} on the PC.`], run);
         }
-        // an address the AI wrote, not the owner: its words go to that site
-        if (run.byAi && !run.said.includes(c.args.url) && !this.mayLeave(urlWords(c.args.url))) return { ok: false, text: PRIVATE_SEARCH(run.lang) };
         if (!run.confirmed && !knownSite(c.args.url)) {
           run.pending.push(c);
           return { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } };
