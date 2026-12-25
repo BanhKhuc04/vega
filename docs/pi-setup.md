@@ -49,6 +49,12 @@ Các bước và nơi chỉnh:
 | Tự chữa | `health.sh` (mỗi phút) thấy `vega-brain` unhealthy 3 phút liền thì nhờ `ops.sh` restart nó, cách nhau ít nhất 60 s; một dòng `vega-ops: restarting vega-brain (vega-health-…)` trong `journalctl -u vega-health` |
 | Kiosk | `cage` + Chromium, unit `vega-kiosk.service`, mở `http://localhost:8080/?quality=css&player=1` (`player`: nhạc tự phát ở màn này, brief 0031) |
 
+Hai điều dễ vấp khi làm tay (gặp ngày 2026-12-25, trong `~/vega/infra/pi`):
+
+- Sau lần reboot đầu tiên có `cgroup_enable=memory`, container tạo từ trước vẫn **chưa có trần RAM** cho tới khi được tạo lại.
+- `docker compose up` gõ tay làm mất `VEGA_COMMIT` (trang quản trị và `--rollback` cần nó). Tạo lại đúng cách, xử lý cả hai:
+  `sudo env VEGA_COMMIT=$(git rev-parse --short=12 HEAD) docker compose up -d --no-build --force-recreate`
+
 Biến môi trường tùy chọn của script: `KIOSK_URL`, `KIOSK_USER` (mặc định `vega-kiosk`, một user hệ thống riêng
 không có sudo, không thuộc nhóm docker, script tự tạo). Đừng đặt nó là tài khoản quản trị: trên Raspberry Pi OS user đầu tiên có
 sudo không cần mật khẩu, nên trình duyệt kiosk (tải YouTube, bản đồ) chạy bằng user đó chỉ cách quyền root một bước.

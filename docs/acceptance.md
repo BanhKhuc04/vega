@@ -125,7 +125,7 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
-| [ ] | Trên Pi 4: `sudo infra/pi/setup.sh`; từ PC `ping vega.local` | Pi trả lời từ IP LAN hiện tại (`192.0.2.10`) | 0042 2.1 |
+| [x] | Trên Pi 4: `sudo infra/pi/setup.sh`; từ PC `ping vega.local` | Pi trả lời từ IP LAN hiện tại (`192.0.2.10`) | 0042 2.1 |
 | [ ] | Nạp USB từng mạch với `MQTT_HOST "vega.local"`, `MQTT_HOST_DOOR` là IP của Pi, và Wi-Fi phòng trọ | Log `[net] vega.local is 192.168.…`, rồi `[net] mqtt connected as …`; ba thiết bị online trong trang quản trị | 0042 2.1 |
 | [ ] | Đổi IP của Pi (gia hạn DHCP hoặc khởi động lại router), chờ mạch nối lại | Plant và ac tự vào lại MQTT với IP mới, không nạp lại. Khoá cửa thì không (chỉ IP trần): nhập IP mới qua trang cài Wi-Fi của nó | 0042 2.1 |
 | [ ] | Trang cài Wi-Fi của mạch khoá cửa: nhập host `vega.local` | Trang báo chỉ nhận IP, không lưu | 0042 E1 |
@@ -134,12 +134,12 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 | [ ] | Nhập Wi-Fi đúng, để trống mật khẩu, bấm Lưu | Mạch khởi động lại và vào MQTT; nạp lại firmware bằng `flash-ota.sh` vẫn giữ giá trị đã lưu | 0042 2.2 |
 | [ ] | Bật router lại sau khi trang đã mở, không ai vào trang | Sau tối đa 5 phút trang tắt, mạch tự vào Wi-Fi cũ | 0042 2.2 |
 | [ ] | `sudo reboot` Pi 4, rồi `journalctl -b -u docker` và `systemctl status systemd-time-wait-sync` | Docker bắt đầu sau khi giờ đã đồng bộ; log container đầu tiên có giờ đúng | 0042 2.3 |
-| [ ] | `journalctl --disk-usage`; `systemctl list-timers vega-prune.timer` | Journal ≤ 100 MB; timer có lần chạy kế tiếp vào Chủ nhật | 0042 2.3 |
-| [ ] | `sudo reboot` Pi 4, rồi `journalctl --list-boots` và `journalctl -b -1 -n 20` | Có cả lần chạy trước khi reboot (journal lưu qua reboot, `vega.conf`) | Gia cố P0 #5 |
+| [x] | `journalctl --disk-usage`; `systemctl list-timers vega-prune.timer` | Journal ≤ 100 MB; timer có lần chạy kế tiếp vào Chủ nhật | 0042 2.3 |
+| [x] | `sudo reboot` Pi 4, rồi `journalctl --list-boots` và `journalctl -b -1 -n 20` | Có cả lần chạy trước khi reboot (journal lưu qua reboot, `vega.conf`) | Gia cố P0 #5 |
 | [ ] | `sudo docker system df` sau một lần deploy | Build Cache ≤ 1 GB | Gia cố P0 #4 |
 | [ ] | Để cảnh báo "Pi 3 watchdog silent" mở qua 09:00 hôm sau | Telegram có một tin **có chuông** lúc 09:00 ("Still not fixed after …"), chỉ một tin mỗi ngày; màn mini có chip đỏ "Pi 3 im lặng" tới khi Pi 3 sống lại | Gia cố P0 #3 |
 | [ ] | `sudo ./infra/pi/setup.sh`, rồi `sudo reboot`; sau đó `docker info \| grep -i memory` và `docker stats --no-stream` | Không còn "No memory limit support"; cột MEM LIMIT hiện 768MiB cho vega-voice, 256MiB cho vega-brain; voice và brain không bị OOM-kill (`docker inspect -f '{{.State.OOMKilled}}'`) sau một ngày | Gia cố P2 #14 |
-| [ ] | `sudo tune2fs -l $(findmnt -no SOURCE /) \| grep 'Errors behavior'` | `Remount read-only` | Gia cố P2 #15 |
+| [x] | `sudo tune2fs -l $(findmnt -no SOURCE /) \| grep 'Errors behavior'` | `Remount read-only` | Gia cố P2 #15 |
 | [ ] | Deploy hai commit liên tiếp, rồi `sudo ./infra/pi/setup.sh --rollback` | Trong khoảng 1 phút mọi container chạy lại; trang quản trị › Hệ thống hiện commit cũ (`VEGA_COMMIT_PREV`) | Gia cố P1 #9 |
 | [ ] | Từ lần deploy thứ hai sau PR này (lần đầu tạo lại mọi container một lần vì thiết lập log mới): deploy một commit chỉ sửa `docs/`, rồi `cat /etc/docker/daemon.json /proc/sys/vm/dirty_bytes` | Cả bốn image "unchanged … keeps running" (brain vẫn được tạo lại vì `VEGA_COMMIT` đổi), voice/vision/ui không khởi động lại (`docker ps` Up lâu); `max-concurrent-downloads: 1`, `16777216` | Thẻ SD chậm |
 | [ ] | Trong lúc một `setup.sh` đang chạy, chạy `sudo ./infra/pi/setup.sh` ở cửa sổ ssh thứ hai | Lần thứ hai dừng ngay: "another setup.sh is running (pid …)"; lần đầu chạy tiếp bình thường | Thẻ SD chậm |
