@@ -174,7 +174,9 @@ rm -f "$W/brain-id" "$W/ran"
 save_prev >/dev/null
 [ ! -f "$W/ran" ] || fail "nothing running, yet something was tagged"
 grep -qx '  step_rollback' "$ROOT/infra/pi/setup.sh" || fail "setup.sh never calls step_rollback"
-grep -qx '  save_prev' "$ROOT/infra/pi/setup.sh" || fail "step_stack never calls save_prev"
+order="$(sed -n '/^step_stack() {/,/^}/p' "$ROOT/infra/pi/setup.sh" | grep -oE '^  (pull_images|save_prev|run "\$\{COMPOSE\[@\]\}" up)' | tr -d ' ' | paste -sd' ')"
+# shellcheck disable=SC2016 # the literal code
+[ "$order" = 'pull_images save_prev run"${COMPOSE[@]}"up' ] || fail "save_prev must run after the images are there and before they start: $order"
 
 # images from CI (stability review P1 #10): pulled by full commit sha and tagged :local; waited for only while a commit on
 # origin/main is not published yet; built here with --build or local changes only: an image that cannot be pulled stops the deploy

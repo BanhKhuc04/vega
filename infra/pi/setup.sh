@@ -852,7 +852,7 @@ pull_images() {
       continue
     fi
     ref="$REGISTRY/$svc:$sha"
-    next="$(env_get VEGA_COMMIT_NEXT)"
+    next="$(env_get VEGA_COMMIT_NEXT 2>/dev/null || true)" # no .env yet on a dry run
     if [ -n "$next" ] && [[ "$sha" == "$next"* ]] && docker image inspect "$svc:next" >/dev/null 2>&1; then
       run docker tag "$svc:next" "$name"
       echo "   $svc: ${sha:0:12} was kept by --rollback, not pulled"
@@ -915,9 +915,9 @@ step_stack() {
   # the commit the brain runs, for the admin page's System section (brief 0041); root reads the owner's checkout
   VEGA_COMMIT="$(repo_git rev-parse --short=12 HEAD 2>/dev/null || true)"
   export VEGA_COMMIT
-  save_prev
   pull_images
   if [ "${#TO_BUILD[@]}" -gt 0 ]; then run "${COMPOSE[@]}" build "${TO_BUILD[@]}"; fi
+  save_prev # only now: a deploy that stopped above must not make what still runs its own way back
   if limits_missing; then
     echo "   containers without their RAM limit (created before the memory cgroup was on): recreating them all"
     fresh=(--force-recreate)
