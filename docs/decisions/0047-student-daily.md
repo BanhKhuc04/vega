@@ -28,6 +28,21 @@ mỗi ngày là ba việc: hạn nộp, thời khoá biểu, sổ chi tiêu. B�
 | D10 | **Buổi học** (2026-12-25, `brain/src/sessions.ts`): "học Giải tích 45 phút", "tập trung học Vật lý 1 tiếng rưỡi" là chế độ tập trung có tên môn; "học xong rồi", "dừng tập trung" hay hết giờ thì kết thúc. Chỉ ghi số phút học thật; dưới 5 phút thì bỏ. Giờ bắt đầu và kết thúc nằm trong SQLite nên khởi động lại không mất buổi; buổi hết giờ lúc bộ não tắt được tính tới đúng giờ kết thúc. "Tuần này học được bao nhiêu" (hôm nay, hôm qua, tuần/tháng này, tuần/tháng trước, có thể kèm tên môn) → tổng và từng môn. **Tối Chủ nhật 20:00** một tin: giờ học từng môn, hạn đã xong, hạn tuần sau, rồi các dòng về nhà (service đỏ, tưới, cửa, gợi ý) nếu còn chỗ trong 300 ký tự. "Xoá hạn …" không tính là xong, "đã nộp", "xong hạn" thì có |
 | D11 | **Hỏi về một môn** (2026-12-25): "mai có Cơ học không", "tuần sau có Giải tích không" → "Có, 7:00 Giải tích, phòng D9." hoặc "Không, mai sếp không có Giải tích; buổi tới là thứ năm 9:00."; "hôm nào có Giải tích", "bao giờ học Vật lý" → buổi tới. Chỉ nhận môn có trong thời khoá biểu (hoặc một phần rõ của tên); ngày nghỉ, lớp nghỉ, lớp dời giờ hay đổi phòng đều được tính |
 | D12 | **Bảng chép từ trang của trường** (2026-12-25, `brain/src/timetable.ts`): dán nguyên bảng (các ô cách nhau bằng tab) thì VEGAS đọc theo tên cột. Có cột giờ thì lấy giờ đó, không thì tính từ tiết (D6) và nói rõ. Cột tuần ("1-8,10-16", "--\|42\|43\|", "12345678--"), hoặc ngày bắt đầu và kết thúc, cho biết lớp học tuần nào; mỗi lớp lưu các thứ Hai của tuần có học (`classes.weeks`, trống là mọi tuần), và mọi câu trả lời, lời nhắc, tin nhắn, kế hoạch học đi qua `classesOn` nên đều theo đó. Bảng ghi số tuần mà trang không ghi ngày thì VEGAS hỏi ngày của tuần đầu, chưa có thì không lưu. Dòng không hiểu chắc chắn (giờ lạ, thiếu ô, "cách tuần" không có ngày) thì đưa lại nguyên văn. Hai lớp cùng giờ khác tuần thì giữ cả hai; lớp cũ chỉ bị thay sau khi chủ đã thấy tên nó. Chưa đọc: bảng mỗi thứ một cột, ô nhiều dòng (KMA). Không AI. `/api/study` không thuộc contract MQTT (D9) nên không tăng phiên bản |
+| D13 | **Mỗi tối hỏi một câu** (2026-12-26, bước 1: chỉ bộ hiểu câu trả lời, chưa nối vào đâu): "Mai thứ hai sếp có lớp nào không?" Cách chấm, viết trước khi có code, ở mục 2.1 |
+
+### 2.1 Cách chấm bộ hiểu câu trả lời của D13 (viết ngày 2026-12-26, trước khi có code)
+
+Bộ đọc nhận câu nói và ngày được hỏi (ngày mai), trả về một trong bốn thứ: **các lớp**, **không có lớp**, **đừng hỏi nữa**, hoặc **không phải câu trả lời**.
+
+- **40 câu, sinh sau khi đã khoá code bằng một commit:** 20 câu trả lời và 20 câu thường. AI trên PC (`qwen3.5:4b`) viết, không phải người viết code. Nửa số câu mỗi loại được đọc bằng giọng máy rồi cho Whisper
+  trên PC nghe lại, và chấm đúng chữ Whisper ghi, kể cả sai dấu. Không câu nào được sửa cho dễ hơn.
+- **Đáp án gán trước khi chạy bộ đọc.** Chỉ được bỏ một câu trước khi chạy, với lý do ghi lại: câu trùng, câu không ai nói, câu không đúng loại đã đặt.
+- **Đúng với câu có lớp:** đủ số lớp; mỗi lớp đúng thứ, giờ bắt đầu, giờ kết thúc (câu không nói thì phải trả về "chưa biết", không được đoán), phòng, và tên môn. Tên môn so bằng chữ không dấu.
+  Câu Whisper nghe sai tên môn hay phòng thì đáp án là chữ Whisper ghi, vì sếp còn xem lại trên thẻ; câu nghe sai giờ thì đáp án cũng là giờ Whisper ghi. Câu mà chữ ghi được không còn đủ ý thì đáp án là "không phải câu trả lời".
+- **"có" và "không" nói trơ một mình** là "không phải câu trả lời": không bao giờ là một xác nhận ẩn.
+- **Câu thường** là lệnh, câu hỏi, lời nhắc, cuộc hẹn, hạn nộp hay chuyện trò, kể cả câu có "mai", có giờ hoặc có chữ "học". Bất kỳ kết quả nào khác "không phải câu trả lời" là nhận nhầm. Câu nói lịch tuần có tên thứ
+  ("thứ ba tiết 1-3 …") cũng là câu thường ở đây, vì D5 đã đọc.
+- **Đạt:** đúng từ 18 trên 20 câu trả lời **và** 0 trên 20 câu thường bị nhận nhầm, tính ở lần chạy đầu tiên. Không đạt thì dừng và báo, không sửa rồi chấm lại bằng chính các câu đó.
 
 ## 3. Chia việc giữa các AI
 
