@@ -150,6 +150,7 @@
 .admin-diff-del { color: var(--color-text-error); }
 /* a phone-narrow table scrolls sideways rather than breaking a header mid-word or cutting a name */
 .admin-scroll th { white-space: nowrap; }
+.admin-scroll th .astryx-button { min-height: 28px; } /* the app gives buttons 36 px: too tall for a heading row */
 .admin-open, .admin-open * { white-space: nowrap; overflow: visible; text-overflow: clip; }
 .admin-open { display: inline-block; min-width: max-content; }
 .admin-detail { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
