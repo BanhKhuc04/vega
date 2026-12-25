@@ -256,7 +256,7 @@ export function useConfirm(): { dialog: ReactNode; ask: (title: string, descript
   };
   return {
     // stays mounted: AlertDialog animates in when isOpen turns true, not when it mounts already open
-    dialog: <AlertDialog isOpen={q.open} onOpenChange={(open) => !open && close(false)} title={q.title} description={q.description} actionLabel={q.actionLabel} cancelLabel="Thôi" actionVariant="destructive" onAction={() => close(true)} />,
+    dialog: <AlertDialog isOpen={q.open} onOpenChange={(open) => !open && close(false)} title={q.title} description={q.description} actionLabel={q.actionLabel} cancelLabel="Huỷ" actionVariant="destructive" onAction={() => close(true)} />,
     ask: (title, description, actionLabel) => new Promise((done) => setQ({ title, description, actionLabel, done, open: true })),
   };
 }
@@ -278,17 +278,17 @@ export function useDraft<T>(initial: T): [T, (v: T) => void, { readonly current:
   ];
 }
 
-/** Saved changes vega-brain reads only when it starts (Cài đặt, Module): what waits, and a button that restarts it. */
+/** Saved changes the brain reads only when it starts: what waits, and a button that restarts it. */
 export function RestartBrain({ waiting }: { waiting: string[] }) {
   const toast = useToast();
   const { dialog, ask } = useConfirm();
   if (!waiting.length) return null;
   const restart = async () => {
     // onClick, not clickAction: the dialog must open now, not after a transition
-    if (!(await ask('Khởi động lại vega-brain?', 'VEGAS không nghe lệnh khoảng 20 giây; trang này mất kết nối một lúc rồi tự nối lại.', 'Khởi động lại'))) return;
+    if (!(await ask('Khởi động lại bộ não?', 'Em không nghe lệnh khoảng 20 giây, rồi tự nối lại.', 'Khởi động lại'))) return;
     try {
       await post('/api/system/restart', { service: 'vega-brain' });
-      toast({ body: 'Đã gửi lệnh khởi động lại vega-brain.' });
+      toast({ body: 'Em đang khởi động lại bộ não.' });
     } catch (e) {
       toast({ body: errorText(e), type: 'error' });
     }
@@ -297,8 +297,8 @@ export function RestartBrain({ waiting }: { waiting: string[] }) {
     <>
       <Banner
         status="warning"
-        title={`Cần khởi động lại vega-brain: ${waiting.join(', ')}`}
-        description="Các thay đổi này đã lưu, bộ não dùng chúng từ lần khởi động sau."
+        title={`Cần khởi động lại bộ não: ${waiting.join(', ')}`}
+        description="Em đã lưu, và dùng từ lần khởi động sau."
         endContent={<Button label="Khởi động lại" size="sm" variant="secondary" icon={<RotateCcw size={14} aria-hidden="true" />} onClick={() => void restart()} />}
       />
       {dialog}

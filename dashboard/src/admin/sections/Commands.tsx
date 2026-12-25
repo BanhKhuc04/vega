@@ -12,7 +12,7 @@ type Filter = 'all' | 'local' | 'ai';
 const took = (ms: number | null | undefined) =>
   ms == null ? '—' : ms < 1000 ? `${ms} ms` : ms < 10_000 ? `${(ms / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} s` : `${Math.round(ms / 1000)} s`;
 
-/** Lệnh: the latest 500 commands; search, sort, filter local / AI; a row opens its path, tools, AI calls and cost. */
+/** Lịch sử lệnh: the latest 500 commands; search, sort, filter local / AI; a row opens its path, tools, AI calls and cost. */
 export default function Commands() {
   const { data: list, error } = useLoad(() => api<CommandRow[]>('/api/commands?limit=500'), 30_000);
   const detail = useDetail<CommandRow>();

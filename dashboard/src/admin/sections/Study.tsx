@@ -6,8 +6,8 @@ import type { StudyData } from '../api';
 import { Loading, Note, Problem, Rows, Stat, Stats, Title } from '../ui';
 
 /**
- * Học & chi tiêu (brief 0047 D9): deadlines, the timetable and spending, read only. A change is a sentence sent as a
- * command, the same words as saying it; the full UI is the planned PC app.
+ * Lịch học và chi tiêu (brief 0047 D9): deadlines, the timetable and spending, read only. A change is a sentence sent as a
+ * command, the same words as saying it; Hôm nay shows what is next.
  */
 const WEEKDAY = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
 const hm = (min: number) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;

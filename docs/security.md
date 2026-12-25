@@ -527,7 +527,9 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
   như trạng thái thiết bị, danh sách mua sắm và việc cần làm, vẫn có thể do Azure hay edge-tts đọc (đề xuất trong
   `docs/stt-local.md`). `tts.ts` nằm trong danh sách `fetch` kèm ghi chú.
 
-## 10e. Trang quản trị (brief 0034)
+## 10e. Cài đặt, trước đây là trang quản trị (brief 0034)
+
+Từ 25/12/2026 đây là màn Cài đặt trong app (`/desk#cai-dat`); `/admin` chỉ còn chuyển tới đó. Quy tắc không đổi.
 
 | Quy tắc | Cách làm | Kiểm chứng |
 |---|---|---|

@@ -8,7 +8,7 @@ import type { Lists as ListData, Reminder } from '../api';
 import { Ago, Choice, Clock, DataTable, Detail, Facts, Loading, Note, Open, Problem, Rows, Title, useDetail } from '../ui';
 
 /**
- * Danh sách & nhắc (brief 0034 S3): the shopping and to-do lists, reminders, timers and alarms. Every change is a command,
+ * Danh sách và lời nhắc (brief 0034 S3): the shopping and to-do lists, reminders, timers and alarms. Every change is a command,
  * the same words as saying it, so it goes through the local router like a spoken one.
  */
 const LISTS = [
@@ -88,7 +88,7 @@ export default function Lists() {
       </Detail>
       <Choice label="Loại" value={kind} onChange={setKind} options={Object.entries(KINDS).map(([k, x]) => [k as keyof typeof KINDS, x.label])} />
       <Adder key={kind} label={`${KINDS[kind].label}: lúc nào, việc gì`} placeholder={KINDS[kind].placeholder} send={(t) => command(`${KINDS[kind].prefix} ${t}`)} />
-      <Note>{`Gửi "${KINDS[kind].prefix} …" như khi sếp nói; câu trả lời của VEGAS hiện ở góc màn.`}</Note>
+      <Note>{`Gửi "${KINDS[kind].prefix} …" như khi sếp nói; câu trả lời hiện ở góc màn.`}</Note>
     </>
   );
 }

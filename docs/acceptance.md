@@ -11,6 +11,8 @@ sudo ~/vega/infra/acceptance.sh pi3     # trên Pi 3
 sudo ~/vega/infra/acceptance.sh pi4     # trên Pi 4: cần sudo để đọc infra/pi/.env và gọi docker
 ```
 
+"Trang quản trị" trong các dòng dưới nay là màn **Cài đặt** trong app (`/admin` tự chuyển tới đó).
+
 ## 0. Chuẩn bị
 
 - [ ] Hai Pi cắm nguồn riêng (Pi 3: 5V/2.5A), cắm dây mạng.

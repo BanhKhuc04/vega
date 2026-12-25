@@ -1,112 +1,138 @@
-import { Badge } from '@astryxdesign/core/Badge';
+import { useEffect } from 'react';
+import type { ReactNode } from 'react';
 import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { Switch } from '@astryxdesign/core/Switch';
-import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useToast } from '@astryxdesign/core/Toast';
-import { VStack } from '@astryxdesign/core/VStack';
-import { api, errorText, put, useLoad } from '../api';
+import { api, errorText, post, put, useLoad } from '../api';
 import type { SettingRow, SettingsInfo } from '../api';
-import { OPTION, SETTING, SETTING_GROUPS } from '../labels';
-import { Choice, Clock, Loading, Note, Problem, RestartBrain, Rows, Title, useDraft } from '../ui';
+import { OPTION, SETTING, SETTING_GROUPS, VOICES_VI } from '../labels';
+import type { PageProps } from '../sections';
+import { Choice, Clock, Loading, Problem, RestartBrain, useConfirm, useDraft } from '../ui';
 
-const SOURCE: Record<SettingRow['source'], [string, 'neutral' | 'info' | 'warning']> = { default: ['mặc định', 'neutral'], env: ['brain.env', 'info'], page: ['sửa trên trang', 'warning'] };
+const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+type Save = (key: string, value: unknown) => Promise<void>;
 
-/** Cài đặt: the brain settings the page may change (brief 0034 S4, C1–C4); secrets only as set or not. */
-export default function Settings() {
-  const { data, error, reload } = useLoad(() => api<SettingsInfo>('/api/settings'));
+/** The brain's settings, asked again after each answer and every 10 s: one changed by voice, on the phone or in another window shows here too. */
+export function useSettings(answers: number): { data?: SettingsInfo; error?: string; save: Save } {
+  const { reload, ...state } = useLoad(() => api<SettingsInfo>('/api/settings'), 10_000);
   const toast = useToast();
-  if (!data) return <Loading error={error} />;
-  const save = async (key: string, value: unknown) => {
+  useEffect(() => void (answers && reload()), [answers]); // reload() only bumps a counter: any copy of it does
+  const save: Save = async (key, value) => {
     try {
       const r = await put<SettingRow>('/api/settings', { key, value });
-      const name = SETTING[key]?.label ?? key;
-      toast({ body: value === null ? `${name}: về giá trị của brain.env.` : r.live ? `${name}: đã lưu, áp dụng ngay.` : `${name}: đã lưu. Khởi động lại vega-brain để áp dụng.` });
+      toast({ body: `${SETTING[key]?.label ?? key}: ${value === null ? 'đã về mặc định.' : r.live ? 'đã lưu.' : 'đã lưu, em dùng sau khi khởi động lại bộ não.'}` });
     } catch (e) {
       toast({ body: errorText(e), type: 'error' });
     }
     reload();
   };
-  const by = new Map(data.settings.map((s) => [s.key, s]));
-  const waiting = data.settings.filter((s) => !s.live && JSON.stringify(s.running) !== JSON.stringify(s.value)).map((s) => SETTING[s.key]?.label ?? s.key);
+  return { ...state, save };
+}
+
+/** Cài đặt's first part (brief 0034 S4, C1–C4): what the owner changes. Limits, thresholds and keys are in Giới hạn và khoá. */
+export default function Settings({ desk, mic, answers }: PageProps) {
+  const { data, error, save } = useSettings(answers);
+  const toast = useToast();
+  const { dialog, ask } = useConfirm();
+  // brief 0043: the PC journal (app names and minutes, 7 days), cleared on request
+  const clearJournal = async () => {
+    if (!(await ask('Xoá hết nhật ký máy tính?', 'Tên phần mềm và số phút của mọi ngày bị xoá, không lấy lại được. Đang bật thì em vẫn ghi tiếp.', 'Xoá hết'))) return;
+    try {
+      const r = await post<{ rows: number }>('/api/pc/journal/clear', {});
+      toast({ body: `Đã xoá nhật ký máy tính (${r.rows} dòng).` });
+    } catch (e) {
+      toast({ body: errorText(e), type: 'error' });
+    }
+  };
+  if (!data) return <Loading error={error} />;
   return (
     <>
+      <p className="dim">
+        Việc cần làm, hạn và lịch học ở <a href="#hom-nay">Hôm nay</a>. Phần nào đang chạy ở <a href="#he-thong">Hệ thống</a>.
+      </p>
       {error && <Problem error={error} />}
-      <RestartBrain waiting={waiting} />
-      {data.warnings.map((w) => (
-        <Problem key={w} error={`Lúc khởi động bỏ qua: ${w}`} />
-      ))}
-      <Note>Giá trị lưu ở đây đè lên brain.env và nằm trong cơ sở dữ liệu (có trong backup). "Về brain.env" bỏ giá trị của trang. Mọi thay đổi ghi vào Nhật ký.</Note>
-      {SETTING_GROUPS.map(([title, keys]) => (
-        <section key={title}>
-          <Title>{title}</Title>
-          <div className="admin-grid-cards admin-grid-wide">
-            {keys.map((k) => by.get(k)).filter((s): s is SettingRow => !!s).map((s) => (
-              // remounts when the saved value changes, so the field shows it
-              <Line key={`${s.key}:${JSON.stringify(s.value)}`} s={s} save={save} />
-            ))}
-          </div>
-        </section>
-      ))}
-
-      <Title>Bí mật</Title>
-      <Rows
-        label="Bí mật"
-        idKey="key"
-        data={data.secrets}
-        columns={[
-          { key: 'key', header: 'Khoá', renderCell: (r) => <code>{r.key}</code> },
-          { key: 'set', header: 'Trạng thái', renderCell: (r) => <Badge label={r.set ? 'đã đặt' : 'chưa đặt'} variant={r.set ? 'success' : 'neutral'} /> },
-        ]}
+      <SettingList
+        data={data}
+        save={save}
+        groups={SETTING_GROUPS}
+        before={{
+          TTS_VOICE_VI: (
+            <Setting label="Nghe sếp nói" hint={desk ? 'Tắt thì em không nghe gì, kể cả "Hey VEGAS".' : 'Bật tắt trên máy tính.'}>
+              {mic === 'missing' || mic === null ? <span className="dim">{mic ? 'Micro chưa mở' : 'Em chưa rõ'}</span> : desk ? <Switch label="Nghe sếp nói" isLabelHidden value={mic === 'on'} onChange={(on) => void desk.mic(on)} /> : <span>{mic === 'on' ? 'Đang bật' : 'Đang tắt'}</span>}
+            </Setting>
+          ),
+        }}
+        extra={{ PC_JOURNAL: <Button label="Xoá hết" size="sm" variant="secondary" onClick={() => void clearJournal()} /> }}
       />
-      <Note>Trang không bao giờ hiện hay nhận giá trị bí mật. Đổi trong infra/pi/brain.env trên Pi rồi khởi động lại vega-brain. "Đã đặt" là bộ não đang dùng được khoá đó; đặt mà cấu hình sai thì xem cảnh báo ở đầu trang.</Note>
+      {dialog}
     </>
   );
 }
 
-/** One setting: name, where its value comes from, whether it applies now, and its control. */
-function Line({ s, save }: { s: SettingRow; save: (key: string, value: unknown) => Promise<void> }) {
+/** Settings in their groups, and what waits for a restart. `before` stands above a setting's row, `extra` beside its control. */
+export function SettingList({ data, save, groups, before = {}, extra = {} }: { data: SettingsInfo; save: Save; groups: [string, string[]][]; before?: Record<string, ReactNode>; extra?: Record<string, ReactNode> }) {
+  const by = new Map(data.settings.map((s) => [s.key, s]));
+  const waiting = data.settings.filter((s) => !s.live && differs(s.running, s.value)).map((s) => SETTING[s.key]?.label ?? s.key);
+  return (
+    <>
+      <RestartBrain waiting={waiting} />
+      {groups.map(([title, keys]) => (
+        <section key={title} aria-label={title} className="setting-list">
+          <h2>{title}</h2>
+          <ul>
+            {keys.flatMap((k) => [
+              before[k] && <li key={`${k}-before`}>{before[k]}</li>,
+              by.has(k) && (
+                // remounts when the saved value changes, so the field shows it
+                <li key={`${k}:${JSON.stringify(by.get(k)!.value)}`}>
+                  <Line s={by.get(k)!} save={save} extra={extra[k]} />
+                </li>
+              ),
+            ])}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+const Setting = ({ label, hint, name, children }: { label: string; hint: string; name?: string; children: ReactNode }) => (
+  <div className="setting" data-setting={name}>
+    <div>
+      <b>{label}</b>
+      <small>{hint}</small>
+    </div>
+    <div className="setting-control">{children}</div>
+  </div>
+);
+
+/** One setting: its name, what it does, its control. A switch and a choice save at once; what is typed has Lưu. */
+function Line({ s, save, extra }: { s: SettingRow; save: Save; extra?: ReactNode }) {
   const [draft, setDraft, latest] = useDraft<unknown>(s.value);
   const meta = SETTING[s.key] ?? { label: s.key, hint: '' };
-  const changed = JSON.stringify(draft) !== JSON.stringify(s.value);
-  const [src, tone] = SOURCE[s.source];
   const k = s.kind;
-  const control =
-    k.type === 'bool' ? (
-      <Switch label={meta.label} isLabelHidden value={s.value as boolean} changeAction={(v) => save(s.key, v)} />
-    ) : k.type === 'number' ? (
-      <NumberInput label={meta.label} isLabelHidden value={draft as number} onChange={setDraft} min={k.min} max={k.max} step={k.step} isIntegerOnly={k.step === 1} {...(meta.unit && { units: meta.unit })} width={170} />
-    ) : k.type === 'enum' ? (
-      <Choice label={meta.label} value={draft as string} options={k.options.map((o) => [o, OPTION[o] ?? o])} onChange={setDraft} />
-    ) : k.type === 'time' ? (
-      <Clock label={meta.label} isLabelHidden value={draft as string} onChange={setDraft} />
-    ) : (
-      <TextInput label={meta.label} isLabelHidden value={draft as string} onChange={setDraft} width={260} isDisabled={!!s.off} />
-    );
+  const options = k.type === 'enum' ? k.options : s.key === 'TTS_VOICE_VI' && !s.off && VOICES_VI.includes(s.value as string) ? VOICES_VI : null;
+  const typed = k.type !== 'bool' && !options;
+  const why = s.off ? `Chưa dùng được: thiếu ${s.off} trong brain.env.` : !s.live && differs(s.running, s.value) ? `Đang chạy với ${OPTION[s.running as string] ?? String(s.running)} tới khi khởi động lại bộ não.` : '';
   return (
-    <Card padding={3}>
-      <VStack gap={2}>
-        <div className="admin-row admin-between">
-          <Text type="body" weight="semibold">
-            {meta.label}
-          </Text>
-          <span className="admin-row">
-            <Badge label={src} variant={tone} />
-            <Badge label={s.live ? 'áp dụng ngay' : 'cần khởi động lại'} variant={s.live ? 'success' : 'warning'} />
-          </span>
-        </div>
-        <Text type="supporting">{meta.hint}</Text>
-        <div className="admin-row" data-setting={s.key}>
-          {control}
-          {/* enabled while typing too: a number field commits only on blur or Enter, and clicking here blurs it first */}
-          {k.type !== 'bool' && <Button label="Lưu" size="sm" variant={changed ? 'primary' : 'secondary'} isDisabled={!!s.off} clickAction={() => (JSON.stringify(latest.current) !== JSON.stringify(s.value) ? save(s.key, latest.current) : undefined)} />}
-          {s.source === 'page' && <Button label="Về brain.env" size="sm" variant="ghost" clickAction={() => save(s.key, null)} />}
-        </div>
-        {s.off && <Note>{`Chưa dùng: thiếu ${s.off} trong brain.env.`}</Note>}
-        {!s.live && JSON.stringify(s.running) !== JSON.stringify(s.value) && <Note>{`Đang chạy với ${OPTION[s.running as string] ?? String(s.running)}; khởi động lại vega-brain để dùng giá trị mới.`}</Note>}
-      </VStack>
-    </Card>
+    <Setting label={meta.label} hint={[meta.hint, why].filter(Boolean).join(' ')} name={s.key}>
+      {extra}
+      {s.source === 'page' && <Button label="Về mặc định" size="sm" variant="ghost" clickAction={() => save(s.key, null)} />}
+      {k.type === 'bool' ? (
+        <Switch label={meta.label} isLabelHidden value={s.value as boolean} changeAction={(v) => save(s.key, v)} />
+      ) : options ? (
+        <Choice label={meta.label} value={s.value as string} options={options.map((o) => [o, OPTION[o] ?? o])} onChange={(v) => void (v !== s.value && save(s.key, v))} />
+      ) : k.type === 'number' ? (
+        <NumberInput label={meta.label} isLabelHidden value={draft as number} onChange={setDraft} min={k.min} max={k.max} step={k.step} isIntegerOnly={k.step === 1} {...(meta.unit && { units: meta.unit })} width={140} />
+      ) : k.type === 'time' ? (
+        <Clock label={meta.label} isLabelHidden value={draft as string} onChange={setDraft} />
+      ) : (
+        <TextInput label={meta.label} isLabelHidden value={draft as string} onChange={setDraft} width={260} isDisabled={!!s.off} />
+      )}
+      {/* enabled while typing too: a number field commits only on blur or Enter, and clicking here blurs it first */}
+      {typed && <Button label="Lưu" size="sm" variant={differs(draft, s.value) ? 'primary' : 'secondary'} isDisabled={!!s.off} clickAction={() => (differs(latest.current, s.value) ? save(s.key, latest.current) : undefined)} />}
+    </Setting>
   );
 }

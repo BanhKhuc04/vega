@@ -1,11 +1,18 @@
 /* The PC app's look (docs/design.md): only the orb glows; spacing and headings group things, not boxes; a panel is for what
    takes typing or needs a look. Colours, sizes, spaces and times come from the shared tokens. */
+/* Cài đặt brings its components' own CSS (Astryx), in layers. The app's rules stand between their reset and the components:
+   a `button` or `h2` rule here never changes a component's own, and opening Cài đặt never changes the other screens. */
+@layer reset, app, astryx-base, astryx-theme;
 @import '../../../packages/brand/tokens.css';
+@import '@astryxdesign/core/reset.css';
+
+@layer app {
 
 * { box-sizing: border-box; min-width: 0; }
 html, body, #root { height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 var(--size-body)/1.5 var(--font-ui); overflow: hidden; -webkit-font-smoothing: antialiased; }
 h1, h2, p, ul, ol { margin: 0; padding: 0; }
+p { font: inherit; color: inherit; }
 ul, ol { list-style: none; }
 h1 { font: 600 var(--size-head)/1.25 var(--font-display); letter-spacing: -.01em; text-wrap: balance; }
 h2 { font: 600 var(--size-body)/1.4 var(--font-ui); }
@@ -25,18 +32,19 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* --- the frame --- */
+.frame[hidden] { display: none; }
 .frame { height: 100%; display: grid; grid-template: "nav main" minmax(0, 1fr) "nav foot" auto / 96px minmax(0, 1fr); --glow: color-mix(in srgb, var(--accent) 9%, transparent); background: radial-gradient(circle at 240px 130px, var(--glow), transparent 420px); }
 .frame.tro-chuyen { background: radial-gradient(circle at calc(100% - 200px) 40%, var(--glow), transparent 460px); }
-nav { grid-area: nav; border-right: 1px solid var(--line); padding: var(--space-5) var(--space-3) var(--space-4); display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
-nav img { margin-bottom: var(--space-4); }
-nav a { width: 100%; display: grid; justify-items: center; gap: 4px; padding: 10px 0; border-radius: var(--radius-m); color: var(--dim); text-decoration: none; font-size: var(--size-small); white-space: nowrap; }
-nav a:hover { color: var(--ink); }
-nav a[aria-current] { color: var(--ink); background: var(--raised); font-weight: 600; }
-nav a[aria-current] svg { color: var(--accent); }
-nav .settings { margin-top: auto; }
+.frame > nav { grid-area: nav; border-right: 1px solid var(--line); padding: var(--space-5) var(--space-3) var(--space-4); display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+.frame > nav img { margin-bottom: var(--space-4); }
+.frame > nav a { width: 100%; display: grid; justify-items: center; gap: 4px; padding: 10px 0; border-radius: var(--radius-m); color: var(--dim); text-decoration: none; font-size: var(--size-small); white-space: nowrap; }
+.frame > nav a:hover { color: var(--ink); }
+.frame > nav a[aria-current] { color: var(--ink); background: var(--raised); font-weight: 600; }
+.frame > nav a[aria-current] svg { color: var(--accent); }
+.frame > nav a:last-child { margin-top: auto; }
 
-main { grid-area: main; overflow: auto; padding: var(--space-4) var(--space-6) 0; display: flex; flex-direction: column; gap: var(--space-4); }
-footer { grid-area: foot; padding: var(--space-2) var(--space-6) var(--space-4); display: grid; gap: var(--space-2); }
+.frame > main { grid-area: main; overflow: auto; padding: var(--space-4) var(--space-6) 0; display: flex; flex-direction: column; gap: var(--space-4); }
+.frame > footer { grid-area: foot; padding: var(--space-2) var(--space-6) var(--space-4); display: grid; gap: var(--space-2); }
 .care { display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: var(--panel); border-radius: var(--radius-m); font-size: 14px; }
 .care svg { flex: none; color: var(--warn); }
 .care p { overflow-wrap: anywhere; }
@@ -164,11 +172,11 @@ footer { grid-area: foot; padding: var(--space-2) var(--space-6) var(--space-4);
 .tech { padding-bottom: var(--space-3); font-size: var(--size-small); }
 
 /* --- the Confirm card --- */
-dialog { width: min(420px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--warn); border-radius: var(--radius-l); padding: var(--space-5); }
-dialog::backdrop { background: rgb(0 0 0 / .55); }
-dialog h2 { font: 600 var(--size-small)/1.4 var(--font-ui); color: var(--warn); }
-dialog p { margin-top: 6px; }
-dialog h2 + p { font: 600 var(--size-title)/1.35 var(--font-display); overflow-wrap: anywhere; }
+dialog.confirm { width: min(420px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--warn); border-radius: var(--radius-l); padding: var(--space-5); }
+dialog.confirm::backdrop { background: rgb(0 0 0 / .55); }
+dialog.confirm h2 { font: 600 var(--size-small)/1.4 var(--font-ui); color: var(--warn); }
+dialog.confirm p { margin-top: 6px; }
+dialog.confirm h2 + p { font: 600 var(--size-title)/1.35 var(--font-display); overflow-wrap: anywhere; }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-4); }
 .answers button { min-height: 44px; }
 
@@ -196,12 +204,12 @@ dialog h2 + p { font: 600 var(--size-title)/1.35 var(--font-display); overflow-w
 /* a phone, or a very narrow window: one column, the screens as tabs on top */
 @media (max-width: 639px) {
   .frame { grid-template: "nav" auto "main" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); }
-  nav { flex-direction: row; border: 0; border-bottom: 1px solid var(--line); padding: 6px var(--space-3); }
-  nav img, .command kbd { display: none; }
-  nav a { min-height: 44px; padding: 4px 0; gap: 2px; }
-  nav .settings { margin: 0; }
-  main { padding: var(--space-4) var(--space-4) 0; }
-  footer { padding: var(--space-3); padding-bottom: max(var(--space-3), env(safe-area-inset-bottom)); }
+  .frame > nav { flex-direction: row; border: 0; border-bottom: 1px solid var(--line); padding: 6px var(--space-3); }
+  .frame > nav img, .command kbd { display: none; }
+  .frame > nav a { min-height: 44px; padding: 4px 0; gap: 2px; }
+  .frame > nav a:last-child { margin: 0; }
+  .frame > main { padding: var(--space-4) var(--space-4) 0; }
+  .frame > footer { padding: var(--space-3); padding-bottom: max(var(--space-3), env(safe-area-inset-bottom)); }
   .command input, .paste textarea { font-size: 16px; } /* below 16 px iOS zooms in on focus */
   .hero, .today, .chat, .groups { grid-template-columns: minmax(0, 1fr); }
   .lead:first-child { grid-column: 1; }
@@ -212,3 +220,4 @@ dialog h2 + p { font: 600 var(--size-title)/1.35 var(--font-display); overflow-w
   .day-line .done-button, .due .done-button { margin-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+}

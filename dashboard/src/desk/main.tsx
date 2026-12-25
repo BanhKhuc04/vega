@@ -1,15 +1,16 @@
 /**
- * VEGAS on the PC (docs/plan/2026-12-24-pc-app-rebuild.md, phase 1; brief 0048): the frame, Hôm nay and Trò chuyện. The Pi
+ * VEGAS on the PC (docs/plan/2026-12-24-pc-app-rebuild.md, phase 1; brief 0048): the frame and its screens. The Pi
  * serves it as /desk.html; pc-agent shows it in its own window and adds the bridge (bridge.ts). On a phone it is one column
  * without the voice buttons. Every value goes in as text (React escapes it).
  */
 import './theme.css';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, ArrowUp, House, Maximize2, MessageCircle, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import tokens from '../../../packages/brand/tokens.json';
+import { SECTIONS, href, sectionOf } from '../admin/sections';
 import { useDesk } from './bridge';
 import type { Desk, Voice } from './bridge';
 import { caption } from './orb';
@@ -27,7 +28,12 @@ const SCREENS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: 'hom-nay', label: 'Hôm nay', icon: House },
   { id: 'tro-chuyen', label: 'Trò chuyện', icon: MessageCircle },
   { id: 'he-thong', label: 'Hệ thống', icon: Activity },
+  { id: 'cai-dat', label: 'Cài đặt', icon: SlidersHorizontal },
 ];
+// its components weigh more than the rest of the app; memo: the app draws itself every second, long tables need not
+const Settings = memo(lazy(() => import('../admin/screen')));
+/** In the window the mic's state comes from this PC at once; elsewhere, from the brain. */
+const DESK_MIC: Partial<Record<Voice['state'], 'off' | 'missing'>> = { muted: 'off', off: 'missing', error: 'missing' };
 const NARROW = matchMedia('(max-width: 639px)');
 
 /** Quiet while all is well (docs/design.md): one amber line when the Pi or the PC is away, and what still works; one for what is broken. Both open Hệ thống. In the PC's own window the PC is plainly on: there it is VEGAS's part on it that has no link. */
@@ -59,6 +65,7 @@ function CommandBox({ v, go, short, text, setText }: { v: Vegas; go: (id: string
   const actions: [label: string, run: () => unknown][] = [
     ...(short ? [] : SCREENS.map((s): [string, () => void] => [`Màn ${s.label}`, () => go(s.id)])),
     ...[...quick(v.snap), ...VOLUME].map(([label, say]): [string, () => boolean] => [label, () => v.send(say)]),
+    ...(short ? [] : SECTIONS.slice(1).map((s): [string, () => void] => [`Cài đặt: ${s.label}`, () => go(href(s).slice(1))])),
   ];
   const found = open ? actions.filter(([label]) => fold(label).includes(fold(text))) : [];
   const picked = found[Math.min(at, found.length - 1)];
@@ -72,13 +79,14 @@ function CommandBox({ v, go, short, text, setText }: { v: Vegas; go: (id: string
       const slash = e.key === '/' && !(e.target as HTMLElement).closest('input, textarea');
       if (!palette && !slash) return;
       e.preventDefault();
+      if (document.querySelector('dialog:modal')) return; // the box in front goes first
       input.current?.focus();
       if (palette) setOpen(true);
     };
     window.addEventListener('keydown', key);
     window.addEventListener('focus', focus);
     function focus() {
-      if (document.activeElement?.tagName !== 'TEXTAREA') input.current?.focus(); // the window came forward: type at once
+      if (!document.activeElement?.closest('textarea, .settings-screen')) input.current?.focus(); // the window came forward: type at once
     }
     return () => {
       window.removeEventListener('keydown', key);
@@ -160,6 +168,7 @@ function Confirm({ ask, answer, now }: { ask: Ask; answer: (yes: boolean) => voi
   return (
     <dialog
       ref={box}
+      className="confirm"
       aria-labelledby="ask"
       onCancel={(e) => {
         e.preventDefault();
@@ -243,7 +252,7 @@ function App() {
   const [narrow, setNarrow] = useState(NARROW.matches);
   const [hash, setHash] = useState(location.hash);
   const [started] = useState(Date.now);
-  const screen = SCREENS.find((s) => `#${s.id}` === hash) ?? SCREENS[0]!;
+  const screen = SCREENS.find((s) => `#${s.id}` === hash.split('/')[0]) ?? SCREENS[0]!;
   const go = (id: string) => void (location.hash = id);
   const compact = !!desk && narrow;
   const settled = now - started > 4000; // the link needs a moment at the start: nothing is called away yet
@@ -266,7 +275,7 @@ function App() {
         go(n.id);
       } else if (desk && e.ctrlKey && e.key === ',') {
         e.preventDefault();
-        desk.settings();
+        go('cai-dat');
       } else if (desk && e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) {
         desk.back();
       }
@@ -286,49 +295,44 @@ function App() {
       {(tokens.voice[voice.state].caption || 'Nghỉ').replace(' · {left}', '')}
     </p>
   );
-  if (compact)
-    return (
-      <>
-        <Compact v={v} desk={desk} voice={voice} day={day} sys={sys} now={now} settled={settled} box={box} fix={fix} />
-        {confirm}
-        {spoken}
-      </>
-    );
+  // the small window keeps Cài đặt behind it: something may be half typed there
+  const behind = compact && screen.id === 'cai-dat';
   return (
-    <div className={`frame ${screen.id}`}>
-      <nav aria-label="Các màn">
-        <Mark />
-        {SCREENS.map(({ id, label, icon: Icon }, n) => (
-          <a key={id} href={`#${id}`} aria-current={id === screen.id ? 'page' : undefined} title={`Ctrl+${n + 1}`}>
-            <Icon size={22} strokeWidth={1.75} aria-hidden="true" /> {label}
-          </a>
-        ))}
-        <a
-          className="settings"
-          href="/admin.html"
-          onClick={(e) => {
-            if (!desk) return;
-            e.preventDefault();
-            desk.settings();
-          }}
-        >
-          <SlidersHorizontal size={22} strokeWidth={1.75} aria-hidden="true" /> Cài đặt
-        </a>
-      </nav>
-      <main>
-        {settled && <Notice v={v} desk={desk} sys={sys} open={screen.id === 'he-thong' ? undefined : () => {}} />}
-        {screen.id === 'hom-nay' && <Today v={v} day={day} voice={desk && voice} now={now} />}
-        {screen.id === 'tro-chuyen' && <Chat v={v} desk={desk} voice={voice} now={now} fix={fix} />}
-        {screen.id === 'he-thong' && <System sys={sys} snap={v.snap} now={now} send={v.send} />}
-      </main>
-      <footer>
-        {screen.id !== 'tro-chuyen' && <LastReply v={v} now={now} go={go} />}
-        {screen.id === 'hom-nay' && <Quick v={v} />}
-        <CommandBox v={v} go={go} {...box} />
-      </footer>
+    <>
+      {compact && <Compact v={v} desk={desk} voice={voice} day={day} sys={sys} now={now} settled={settled} box={box} fix={fix} />}
+      {(!compact || behind) && (
+        <div className={`frame ${screen.id}`} hidden={behind}>
+          <nav aria-label="Các màn">
+            <Mark />
+            {SCREENS.map(({ id, label, icon: Icon }, n) => (
+              <a key={id} href={`#${id}`} aria-current={id === screen.id ? 'page' : undefined} title={`Ctrl+${n + 1}`}>
+                <Icon size={22} strokeWidth={1.75} aria-hidden="true" /> {label}
+              </a>
+            ))}
+          </nav>
+          <main>
+            {settled && <Notice v={v} desk={desk} sys={sys} open={screen.id === 'he-thong' ? undefined : () => {}} />}
+            {screen.id === 'hom-nay' && <Today v={v} day={day} voice={desk && voice} now={now} />}
+            {screen.id === 'tro-chuyen' && <Chat v={v} desk={desk} voice={voice} now={now} fix={fix} />}
+            {screen.id === 'he-thong' && <System sys={sys} snap={v.snap} now={now} send={v.send} />}
+            {screen.id === 'cai-dat' && (
+              <Suspense fallback={null}>
+                <Settings section={sectionOf(hash)} desk={desk} mic={desk ? DESK_MIC[voice.state] ?? 'on' : v.snap.mic} answers={v.answers} />
+              </Suspense>
+            )}
+          </main>
+          {!behind && (
+            <footer>
+              {screen.id !== 'tro-chuyen' && <LastReply v={v} now={now} go={go} />}
+              {screen.id === 'hom-nay' && <Quick v={v} />}
+              <CommandBox v={v} go={go} {...box} />
+            </footer>
+          )}
+        </div>
+      )}
       {confirm}
       {spoken}
-    </div>
+    </>
   );
 }
 
