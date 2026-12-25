@@ -131,6 +131,8 @@ một link mở ở tab mới. VEGAS chỉ đọc to phần tóm tắt.
 
 - **Tìm kiếm:** gõ `tìm kiếm …`, `search …` (hoặc `/search …`) để có ngay danh sách tối đa 8 trang, mỗi trang một dòng
   `[n] Tiêu đề — đoạn trích` kèm link. Một lượt tìm web, không gọi AI, không tốn ngân sách AI. Chữ `tìm …` một mình vẫn là tìm điện thoại.
+  **Nói** `tìm kiếm …` hay `tìm … trên mạng` thì VEGAS đọc 3–4 câu ngắn, mỗi câu lấy từ một trang (một lượt AI cloud); hết ngân sách hay
+  AI lỗi thì đọc tiêu đề 3 trang đầu. PC từ contract v33 vừa đọc vừa hiện thẻ của trang đang nói (brief 0050).
 
 - **Trích dẫn kiểm tra được:** số trích dẫn không có thật bị xoá, URL do AI tự viết bị xoá, link luôn lấy từ kết quả tìm. Dưới 3
   website thì câu trả lời ghi rõ "chỉ tìm được N nguồn".
@@ -215,6 +217,8 @@ huấn luyện model: **`pc-agent/README.md`**.
 | `phát bài Nơi này có anh`, `mở nhạc Sơn Tùng`, `play Shape of You` | tìm trên YouTube (cần `YOUTUBE_API_KEY` hoặc `TAVILY_API_KEY`, xem dưới), PC đang bật thì mở bài đó trong trình duyệt của PC (có tự phát hay không là do trình duyệt, xem dưới), PC tắt thì phát trên màn Pi; nhạc vẫn chạy khi màn đổi cảnh. `mở nhạc` không kèm tên: lofi chill |
 | `dừng nhạc`, `tắt nhạc` | tắt nhạc trên mọi màn; bài vừa mở trên PC thì bấm phím tạm dừng của PC |
 | `bài tiếp`, `bài trước`, `tạm dừng nhạc`, `to lên`, `nhỏ xuống`, `tắt tiếng` | bấm phím media trên PC (Spotify, trình duyệt trên PC) |
+
+Nói "mở bài …" thì VEGAS trả lời trước, PC đọc xong mới mở trang (từ contract v33); gõ chữ thì mở ngay.
 
 **Nhạc trên PC không tự phát?** Edge và Chrome mặc định chỉ tự phát có tiếng ở trang mình hay nghe. Cho phép hẳn trong Edge: mở
 `edge://settings/content/mediaAutoplay`, mục **Allow** bấm **Add site**, thêm `https://www.youtube.com`.

@@ -96,9 +96,9 @@ describe('cloud-gate: no other way out (source scan)', () => {
 
   it("the calls that may carry data to a cloud as 'public' are exactly these", () => {
     const pub = sources.flatMap((s) => [...s.code.matchAll(/,\s*'public'\s*\)/g)].map(() => s.f));
-    // research.ts: a web question and the pages found.
+    // research.ts: a web question and the pages found. show.ts: the same for a spoken search, whose sentence the wall called public.
     // The AI loop's kind comes from isPublicQuestion (ai-split.ts, its own tests) and is not a literal.
-    expect(pub.sort()).toEqual(['research.ts']);
+    expect(pub.sort()).toEqual(['research.ts', 'show.ts']);
   });
 
   it('every module that talks to the network is known, with what leaves the home', () => {
@@ -110,6 +110,7 @@ describe('cloud-gate: no other way out (source scan)', () => {
       'google.ts': "the owner's own Google account: reads the calendar and mail headers, adds or moves events on Confirm",
       'parts.ts': "the gate and Ollama on the owner's PC (isHomeUrl): version and model names, no content",
       'search.ts': 'web search (Tavily) and YouTube: the search words, public work',
+      'show.ts': "nothing itself: names picture.ts's `fetch`, which gets the addresses of public pages' pictures (brief 0050)",
       'telegram.ts': "Telegram: the owner's own chat, the channel they chose",
       'tts.ts': 'Azure speech: answer text; private answers are read by Piper only (security.md §10f, known gap)',
       'voice.ts': 'speech to text: the voice, only to STT_BASE_URL on the owner\'s machines (config.ts isHomeUrl, security.md §10f)',
