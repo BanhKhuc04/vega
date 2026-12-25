@@ -34,7 +34,7 @@ export default function HomeEsp() {
   const [finger, setFinger] = useState(1);
   if (!data) return <Loading error={error} />;
   const [h, hist] = data;
-  if (!h.plants.length && !h.doors.length) return <Note>Chưa có máy tưới cây hay khoá cửa (brief 0025).</Note>;
+  if (!h.plants.length && !h.doors.length) return <Note>Chưa có máy tưới cây hay khoá cửa nào.</Note>;
   return (
     <>
       {error && <Problem error={error} />}
@@ -67,7 +67,7 @@ export default function HomeEsp() {
           </Stats>
           <div className="admin-row">
             <Button label="Mở khoá" isDisabled={!d.online} clickAction={() => command('mở cửa')} />
-            <Note>VEGAS hỏi xác nhận trên màn của nó trước.</Note>
+            <Note>Em hỏi xác nhận trước khi mở.</Note>
           </div>
           <div className="admin-row">
             <NumberInput label="Số vân tay" value={finger} onChange={setFinger} min={1} max={127} isIntegerOnly width={140} />

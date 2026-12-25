@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Trạng thái** | Chủ duyệt ngày 24/12/2026: hướng nhìn của app, quả cầu sóng mượt, và chỉ hiện quả cầu khi đăng nhập Windows |
-| **Áp dụng cho** | App PC và quả cầu. HUD cũ (`index.html`) không làm thêm; trang quản trị đổi khi vào app |
+| **Áp dụng cho** | App PC (có Cài đặt) và quả cầu. HUD cũ (`index.html`) không làm thêm |
 | **Bản vẽ** | [`design/mockup.html`](design/mockup.html), mở bằng trình duyệt, quả cầu chạy thật, dữ liệu mẫu |
 | **Giá trị trong code** | `packages/brand/tokens.json`. File đó có sau khi app PC giai đoạn 1 gộp; tài liệu này nói giá trị nên là gì và vì sao |
 
@@ -121,7 +121,16 @@ Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không r�
 - Câu lớn nói chung cả hệ: phần nào hỏng hoặc tắt, còn mấy phần chưa rõ. Chỉ nói "tốt" khi biết rõ mọi phần.
 - Dưới là từng phần, gọi theo việc nó làm ("Nghe sếp nói"); tên kỹ thuật, máy, bản và thời gian ở dòng chữ nhỏ.
 - Trạng thái luôn có chữ, màu chỉ đi kèm: Đang chạy tốt, Nên xem, Hỏng hoặc tắt, Chưa rõ (kèm lý do), Sếp đang tắt (mic, không phải lỗi).
-- Bộ não không trả lời thì màn nói vậy và không hiện số liệu cũ. Không có nút khởi động lại; "Chi tiết kỹ thuật" mở trang quản trị.
+- Bộ não không trả lời thì màn nói vậy và không hiện số liệu cũ. Không có nút khởi động lại; "Chi tiết kỹ thuật" mở Cài đặt › Máy và dịch vụ.
+
+## Cài đặt
+
+- Là một màn của app: thanh trái và ô lệnh đứng yên khi mở. Danh sách mục nằm trong màn; màn hẹp thì danh sách là một ô chọn ở trên.
+- Trang đầu là thứ chủ hay đổi: giọng nói và mic, thông báo, riêng tư, AI. Thứ kỹ thuật nằm dưới nhóm "Chi tiết kỹ thuật".
+- Một tên cho một thứ. Việc, hạn, lịch học đã có ở Hôm nay, tình trạng các phần đã có ở Hệ thống: Cài đặt chỉ dẫn tới, không hiện lại.
+- Thành phần (Astryx) lấy màu, cỡ chữ, góc bo từ `packages/brand/tokens.css` qua `dashboard/src/admin/admin.css`. File đó không có mã màu riêng (có test).
+- Mic là một công tắc chung cho app, quả cầu, khay và Cài đặt. Cài đặt đổi ở máy khác thì hiện ra trong 10 giây.
+- Địa chỉ cũ `/admin` và `/console` tự chuyển tới đúng mục.
 
 ## Khi đăng nhập Windows
 

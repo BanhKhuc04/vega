@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VEGAS · Cài đặt</title>
+<!-- The settings are a screen of the app now: old links and bookmarks go to the same part there. -->
+<script>
+const part = location.hash.slice(1);
+location.replace(`/desk.html${location.search}#cai-dat${part ? `/${part}` : ''}`);
+</script>
+</head>
+<body><a href="/desk.html#cai-dat">Mở Cài đặt</a></body>
+</html>

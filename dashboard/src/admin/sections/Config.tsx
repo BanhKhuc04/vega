@@ -17,7 +17,7 @@ const ITEM: Record<ConfigName, [string, string, string, string]> = {
   pc: ['Mỗi câu lệnh gộp làm gì', 'Các câu lệnh gộp', 'Chưa có câu lệnh gộp nào.', 'Câu lệnh gộp'],
   devices: ['', '', '', ''],
 };
-const NOTE = { missing: ['chưa có thiết bị', 'warning'], skipped: ['bỏ qua', 'neutral'], confirm: ['cần Confirm', 'info'] } as const;
+const NOTE = { missing: ['chưa có thiết bị', 'warning'], skipped: ['bỏ qua', 'neutral'], confirm: ['cần xác nhận', 'info'] } as const;
 
 /** Cảnh & luật (brief 0034 S2, Y1–Y4): edit scenes.yaml, rules.yaml and pc.yaml (brief 0043), check, save, history; devices.yaml only to read. */
 export default function Config() {
@@ -124,7 +124,7 @@ function Editor({ name }: { name: ConfigName }) {
         {!editable
           ? `${c.file ?? 'DEVICES_FILE chưa đặt'}: chỉ xem. File này đặt tên topic MQTT cho Zigbee2MQTT, sửa sai là mất điều khiển thiết bị; sửa trong repo.`
           : c.source === 'page'
-            ? `Đang dùng bản sửa trên trang (lưu ${time(c.ts!)}). File của repo (${c.file ?? 'chưa đặt'}) là bản gốc.`
+            ? `Đang dùng bản sửa ở đây (lưu ${time(c.ts!)}). File của repo (${c.file ?? 'chưa đặt'}) là bản gốc.`
             : `Đang dùng file của repo (${c.file ?? `chưa đặt ${ENV[name]}: ${name === 'pc' ? 'dùng mặc định' : 'trống'}`}). Lưu ở đây thì bản sửa được dùng thay nó.`}
       </Note>
       <div className="admin-mono" ref={box} onKeyUp={where} onMouseUp={where}>
@@ -176,9 +176,9 @@ function Editor({ name }: { name: ConfigName }) {
           />
           <Note>
             {name === 'pc'
-              ? 'Luôn có một thẻ Confirm chung trên màn VEGAS. Bước nào lỗi thì các bước khác vẫn chạy. Telegram không chạy được câu lệnh gộp có bước pc hay close.'
+              ? 'Em luôn hỏi xác nhận một lần cho cả câu. Bước nào lỗi thì các bước khác vẫn chạy. Telegram không chạy được câu lệnh gộp có bước pc hay close.'
               : name === 'scenes'
-              ? 'Khoá cửa và bơm tưới không bao giờ bị cảnh bật/tắt. Thiết bị rủi ro cao vẫn hỏi xác nhận trên màn VEGAS. "Chạy thử" gửi lệnh như khi sếp nói.'
+              ? 'Khoá cửa và bơm tưới không bao giờ bị cảnh bật/tắt. Thiết bị rủi ro cao thì em hỏi xác nhận trước. "Chạy thử" gửi lệnh như khi sếp nói.'
               : 'Luật không bao giờ bật/tắt thiết bị rủi ro cao. Luật tạo từ gợi ý (nút Tạo của VEGAS) nằm riêng, không ở đây.'}
           </Note>
         </>
@@ -190,7 +190,7 @@ function Editor({ name }: { name: ConfigName }) {
             label="Lịch sử"
             idKey="id"
             data={history as (ConfigVersion & Record<string, unknown>)[]}
-            empty="Chưa lưu bản nào trên trang."
+            empty="Chưa lưu bản nào ở đây."
             columns={[
               { key: 'ts', header: 'Lúc', renderCell: (v) => time(v.ts) },
               { key: 'repo', header: 'Bản', renderCell: (v) => (v.repo ? 'về file của repo' : `${v.lines} dòng`) },

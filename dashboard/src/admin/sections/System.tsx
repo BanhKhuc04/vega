@@ -8,10 +8,10 @@ import type { Tone } from '../ui';
 
 /** What each restart costs, said in the confirmation (brief 0034 O4). */
 const AFTER: Record<string, string> = {
-  'vega-brain': 'VEGAS không nghe lệnh khoảng 20 giây; trang này mất kết nối một lúc rồi tự nối lại.',
+  'vega-brain': 'Em không nghe lệnh khoảng 20 giây, rồi tự nối lại.',
   'vega-voice': 'Giọng đọc Piper tạm dừng khoảng 20 giây; VEGAS vẫn trả lời bằng chữ.',
   'vega-vision': 'Camera và nhận đồ vật tạm dừng khoảng 30 giây.',
-  'vega-ui': 'Màn VEGAS và trang này tải lại, mất khoảng 10 giây.',
+  'vega-ui': 'Các màn VEGAS không mở được khoảng 10 giây.',
   mosquitto: 'Mọi thiết bị, màn VEGAS và bộ não mất kết nối MQTT khoảng 10 giây rồi tự nối lại.',
 };
 const OPS_ERROR: Record<string, string> = { unknown_service: 'tên không có trong danh sách', stale: 'lệnh tới quá trễ', too_soon: 'vừa khởi động lại dưới 60 giây trước', failed: 'docker báo lỗi' };
@@ -50,7 +50,7 @@ function Pc({ s }: { s: SystemInfo }) {
   return <Stat label="Máy tính" icon={Monitor} value={pc.online ? 'online' : 'offline'} sub={`${about || 'pc-agent'}${when}`} tone={!pc.online ? 'error' : other ? 'warning' : 'success'} />;
 }
 
-/** Hệ thống: the Pi 4, its containers (restart one through ops.sh), the Pi 3 watchdog, backup, the ESP boards (brief 0034 S5). */
+/** Máy và dịch vụ: the Pi 4, its containers (restart one through ops.sh), the Pi 3 watchdog, backup, the ESP boards (brief 0034 S5). */
 export default function System() {
   const { data: s, error, reload } = useLoad(() => api<SystemInfo>('/api/system'), 15_000);
   const toast = useToast();
@@ -73,16 +73,6 @@ export default function System() {
       toast({ body: why ? `${name}: không khởi động lại, ${why}.` : errorText(e), type: 'error' });
     }
     reload();
-  };
-  // brief 0043: the PC journal (app names and minutes, 7 days), cleared on request
-  const clearJournal = async () => {
-    if (!(await ask('Xoá hết nhật ký máy tính?', 'Mọi ngày trong nhật ký (tên app và số phút) bị xoá, không khôi phục được. Việc ghi vẫn chạy nếu đang bật.', 'Xoá hết'))) return;
-    try {
-      const r = await post<{ rows: number }>('/api/pc/journal/clear', {});
-      toast({ body: `Đã xoá nhật ký máy tính (${r.rows} dòng).` });
-    } catch (e) {
-      toast({ body: errorText(e), type: 'error' });
-    }
   };
   return (
     <>
@@ -144,12 +134,7 @@ export default function System() {
         ]}
       />
       <Note>Wi-Fi: từ −67 dBm trở lên là tốt, dưới −75 dBm hay rớt mạng. Board nạp firmware trước brief 0036 hiện "—"; nạp lại qua mạng bằng firmware/flash-ota.sh. Pi 3 (Uptime Kuma, Zigbee2MQTT, DNS, tai vệ tinh) chỉ hiện nhịp tim watchdog ở đây.</Note>
-      <Title>Nhật ký máy tính</Title>
-      <Note>Bật hay tắt ở mục Cài đặt (mặc định tắt). Chỉ có tên app và số phút, không có tiêu đề cửa sổ; giữ 7 ngày. Nói "xoá nhật ký" cũng được.</Note>
-      <div>
-        <Button label="Xoá hết nhật ký" size="sm" variant="secondary" onClick={() => void clearJournal()} />
-      </div>
-      <Note>Chỉ khởi động lại được 5 container cố định, mỗi container tối đa một lần mỗi phút, luôn hỏi lại trước; lệnh nói không làm được việc này. Mọi lần khởi động lại ghi vào Nhật ký.</Note>
+      <Note>Chỉ khởi động lại được 5 container cố định, mỗi container tối đa một lần mỗi phút, luôn hỏi lại trước; lệnh nói không làm được việc này. Mọi lần khởi động lại ghi vào Nhật ký thay đổi.</Note>
       {dialog}
     </>
   );

@@ -111,9 +111,9 @@ jobs:
             grep -qix 'x-frame-options: DENY' <<<"$h" || { echo "no X-Frame-Options on $path"; exit 1; }
             grep -qix 'x-content-type-options: nosniff' <<<"$h" || { echo "no nosniff on $path"; exit 1; }
           done
-      - name: Admin page (brief 0034), the old Console address redirects, another site cannot load /config.js
+      - name: The old admin page leads to Cài đặt (brief 0034), the old Console address redirects, another site cannot load /config.js
         run: |
-          curl -fs http://localhost:8080/admin | grep -q "VEGAS · Quản trị"
+          curl -fs http://localhost:8080/admin | grep -q '/desk.html.*#cai-dat'
           test "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost:8080/console)" = "301 http://localhost:8080/admin"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/console.html)" = 301
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: cross-site' http://localhost:8080/config.js)" = 403
