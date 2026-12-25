@@ -65,7 +65,8 @@ class AppWindow(unittest.TestCase):
         self.assertEqual(appwindow.after_hotkey("full", visible=False, front=False, settings=True), "full")  # the settings have no small size
 
     def window(self, loaded=True):
-        app = appwindow.App(DESK)
+        with mock.patch.object(appwindow.ctypes, "WinDLL", mock.MagicMock(), create=True):  # so it runs on Linux too
+            app = appwindow.App(DESK)
         app.did, app.loaded_at = [], 1 if loaded else None
         app.to = lambda mode, quiet=False: app.did.append(mode)
         app.win = SimpleNamespace(load_url=app.did.append)
