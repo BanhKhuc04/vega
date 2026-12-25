@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { Assistant } from '../src/assistant';
 import { loadConfig } from '../src/config';
 import { Store } from '../src/store';
-import { Study, briefingParts, parseAmount, parseStudy, periodStart, planSessions, takeClassReminder, takeEveningMessage, vnd, readTimetable } from '../src/study';
+import { Study, briefingParts, parseAmount, parseStudy, periodStart, planSessions, takeClassReminder, takeEveningMessage, vnd, readTimetable, saveRain } from '../src/study';
 import { spokenNumbers } from '../src/text';
 import { simRegistry } from '../bench/registry';
 import { makeAgent, recordingBus } from './harness';
@@ -530,6 +530,58 @@ describe('one class on one day', () => {
     expect(await t.say('mai vẫn học Giải tích')).toBe('Vẫn học như thời khoá biểu: thứ sáu 25/12 (mai), 7:00–9:30 Giải tích phòng D7 (tiết 1-3).');
     expect(evening()).toBe('Mai sếp có 2 lớp: 7:00 Giải tích, 13:00 Vật lý.');
     expect(t.llm.calls).toBe(0);
+  });
+
+  /** Tomorrow's hours from the 24th at 20:00: `pct` by the hour that ends then. */
+  const rain = (store: Parameters<typeof saveRain>[0], pct: Record<number, number>, read = at(24, 20)) =>
+    saveRain(store, Array.from({ length: 48 }, (_, i) => ({ at: at(24, 20 + i), pct: (i > 4 && i <= 28 && pct[i - 4]) || 5 })), read);
+
+  it('the evening message says rain of 50 % or more at the time of a class, and only then', () => {
+    const t = setup();
+    const evening = () => {
+      t.store.setSetting('evening.told', undefined, 0);
+      return takeEveningMessage(t.store, at(24, 19, 59), at(24, 20))?.text;
+    };
+    const plain = 'Mai sếp có 2 lớp: 7:00 Giải tích, 13:00 Vật lý.';
+    expect(evening()).toBe(plain); // no forecast
+    rain(t.store, { 7: 49, 9: 90 });
+    expect(evening()).toBe(plain);
+    rain(t.store, { 7: 50 });
+    expect(evening()).toBe(`${plain} Mai 7:00 khả năng mưa 50%, sếp mang áo mưa nhé.`);
+    rain(t.store, { 13: 70 });
+    expect(evening()).toBe(`${plain} Mai 13:00 khả năng mưa 70%, sếp mang áo mưa nhé.`);
+    rain(t.store, { 7: 90 }, at(24, 17)); // 3 hours old: still told
+    expect(evening()).toContain('90%');
+    rain(t.store, { 7: 90 }, at(24, 17) - 1);
+    expect(evening()).toBe(plain);
+    // a full message is cut, the rain is not
+    rain(t.store, { 7: 100, 13: 100 });
+    for (const d of ['2026-12-25', '2026-12-26', '2026-12-27']) t.store.addDeadline('báo cáo thí nghiệm rất dài của môn học này', d, [], 0);
+    for (const h of [9, 10, 11, 12]) t.store.addClass({ weekday: 5, start: h * 60, end: h * 60 + 30, periods: null, subject: `Môn học tên rất dài ${h}`, room: null });
+    const full = evening()!;
+    expect(full.length).toBeLessThanOrEqual(288);
+    expect(full).toMatch(/… Mai 7:00 khả năng mưa 100%, sếp mang áo mưa nhé\.$/);
+    // no class tomorrow: no rain either
+    for (const k of t.store.classes()) t.store.deleteClass(k.id);
+    expect(evening()).not.toContain('mưa');
+  });
+
+  it('"mai có mưa không" is answered without an AI; "mai có mua không" is about buying', async () => {
+    const t = setup();
+    const none = 'Em chưa có dự báo mưa mới cho ngày mai, sếp ạ.';
+    expect(await t.say('mai có mưa không')).toBe(none);
+    const day = NOW; // the 24th, 10:00
+    rain(t.store, { 14: 70 }, day);
+    for (const text of ['mai có mưa không', 'Ngày mai trời có mưa không?', 'mai mưa không nhỉ', 'mai co mua khong', 'mai có cần mang áo mưa không'])
+      expect(await t.say(text), text).toBe('Mai có thể mưa, khả năng cao nhất 70% vào khoảng 14 giờ, sếp mang áo mưa nhé.');
+    rain(t.store, { 14: 30 }, day);
+    expect(await t.say('mai có mưa không')).toBe('Mai có thể mưa, khả năng cao nhất 30% vào khoảng 14 giờ.');
+    rain(t.store, {}, day);
+    expect(await t.say('mai có mưa không')).toBe('Mai ít khả năng mưa, cao nhất 5%.');
+    rain(t.store, { 14: 70 }, day - 3 * 3_600_000 - 1);
+    expect(await t.say('mai có mưa không')).toBe(none);
+    expect(t.llm.calls).toBe(0);
+    for (const text of ['mai có mua không', 'mai mua sữa', 'có mưa không', 'hôm nay có mưa không']) expect(parseStudy(text, NOW)?.do, text).not.toBe('rain_tomorrow');
   });
 
   it('moved, then another room: both hold, and the reminder and the study plan follow', async () => {
