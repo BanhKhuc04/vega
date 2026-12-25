@@ -12,10 +12,10 @@
 {"text":"xoá hạn 3","expect":[{"tool":"study","args":{"do":"deadline_done","id":3}}]}
 {"text":"thứ 3 tiết 1-3 Giải tích phòng D9","expect":[{"tool":"study","args":{"do":"class_add","class":{"weekday":2,"start":420,"end":570,"periods":"1-3","subject":"Giải tích","room":"D9"}}}]}
 {"text":"T5 13h-15h Vật lý D3-201","expect":[{"tool":"study","args":{"do":"class_add","class":{"weekday":4,"start":780,"end":900,"periods":null,"subject":"Vật lý","room":"D3-201"}}}]}
-{"text":"mai học gì","expect":[{"tool":"study","args":{"do":"class_list","when":5}}]}
-{"text":"hôm nay có tiết gì không","expect":[{"tool":"study","args":{"do":"class_list","when":4}}]}
+{"text":"mai học gì","expect":[{"tool":"study","args":{"do":"class_list","when":"2026-12-25"}}]}
+{"text":"hôm nay có tiết gì không","expect":[{"tool":"study","args":{"do":"class_list","when":"2026-12-24"}}]}
 {"text":"giờ này học gì","expect":[{"tool":"study","args":{"do":"class_list","when":"now"}}]}
-{"text":"thứ 2 học môn gì","expect":[{"tool":"study","args":{"do":"class_list","when":1}}]}
+{"text":"thứ 2 học môn gì","expect":[{"tool":"study","args":{"do":"class_list","when":"2026-12-28"}}]}
 {"text":"xem thời khoá biểu","expect":[{"tool":"study","args":{"do":"class_list","when":"week"}}]}
 {"text":"ăn trưa 35k","expect":[{"tool":"study","args":{"do":"spend_add","amount":35000,"note":"ăn trưa","category":"ăn uống"}}]}
 {"text":"đổ xăng 50 nghìn","expect":[{"tool":"study","args":{"do":"spend_add","amount":50000,"note":"đổ xăng","category":"đi lại"}}]}

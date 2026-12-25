@@ -108,6 +108,19 @@ test('Hôm nay: a pasted timetable is shown as it was read and saved on the butt
   expect(w.errors).toEqual([]);
 });
 
+test('Hôm nay: a class cancelled for today by a sentence is struck through', async ({ page }) => {
+  const now = new Date();
+  brain.store.addClass({ weekday: now.getDay(), start: 1439, end: 1440, periods: null, subject: 'Giải tích', room: 'D9' }); // 23:59: still ahead
+  await open(page);
+  const line = card(page, 'Cả ngày').getByRole('listitem').filter({ hasText: 'Giải tích' });
+  await expect(line).toContainText('Phòng D9', { timeout: T(4000) });
+  await ask(page, 'hôm nay nghỉ Giải tích');
+  await expect(line).toContainText('Hôm nay nghỉ', { timeout: T(6000) });
+  await expect(line.locator('b')).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(page.getByRole('heading', { level: 1 })).not.toContainText('Giải tích');
+  await page.screenshot({ path: test.info().outputPath('off.png') });
+});
+
 test('no data: every group says "—" and why, and nothing shows a sample value', async ({ page }) => {
   await open(page, '', { api: false, mqtt: false });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Em chưa xem được lịch hôm nay.', { timeout: T(6000) });

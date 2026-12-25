@@ -71,6 +71,11 @@ export interface ClassRow {
   subject: string;
   room: string | null;
 }
+/** One class on one day (`YYYY-MM-DD`): cancelled, or at another time or in another room; `id` is the class. */
+export interface ClassChange extends Pick<ClassRow, 'id' | 'start' | 'end' | 'periods' | 'room'> {
+  day: string;
+  off: boolean;
+}
 export interface Deadline {
   id: number;
   title: string;
@@ -296,6 +301,8 @@ export class Store {
       -- brief 0047: a student's deadlines, weekly timetable and spending (đồng); never sent to any AI
       CREATE TABLE IF NOT EXISTS deadlines (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, day TEXT NOT NULL, reminders TEXT NOT NULL, created INTEGER NOT NULL, plan TEXT NOT NULL DEFAULT '');
       CREATE TABLE IF NOT EXISTS classes (id INTEGER PRIMARY KEY AUTOINCREMENT, weekday INTEGER NOT NULL, start INTEGER NOT NULL, "end" INTEGER NOT NULL, periods TEXT, subject TEXT NOT NULL, room TEXT);
+      -- one class on one day; null = as in the timetable
+      CREATE TABLE IF NOT EXISTS class_changes (day TEXT NOT NULL, class INTEGER NOT NULL, off INTEGER NOT NULL, start INTEGER, "end" INTEGER, periods TEXT, room TEXT, PRIMARY KEY (day, class));
       CREATE TABLE IF NOT EXISTS spends (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, amount INTEGER NOT NULL, note TEXT NOT NULL, category TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS spends_ts ON spends (ts);
     `);
@@ -592,8 +599,11 @@ export class Store {
 
   /** A class at the same weekday and start replaces the old one. */
   addClass(c: Omit<ClassRow, 'id'>): void {
+    const old = this.db.prepare('SELECT id FROM classes WHERE weekday = ? AND start = ? AND subject = ?').get(c.weekday, c.start, c.subject) as { id: number } | undefined;
     this.db.prepare('DELETE FROM classes WHERE weekday = ? AND start = ?').run(c.weekday, c.start);
-    this.db.prepare('INSERT INTO classes (weekday, start, "end", periods, subject, room) VALUES (?, ?, ?, ?, ?, ?)').run(c.weekday, c.start, c.end, c.periods, c.subject, c.room);
+    const { lastInsertRowid } = this.db.prepare('INSERT INTO classes (weekday, start, "end", periods, subject, room) VALUES (?, ?, ?, ?, ?, ?)').run(c.weekday, c.start, c.end, c.periods, c.subject, c.room);
+    // the same class with another room for good: a day it is cancelled stays cancelled
+    if (old) this.db.prepare('UPDATE class_changes SET class = ? WHERE class = ?').run(lastInsertRowid, old.id);
   }
 
   /** A pasted timetable: every class of it, or none. */
@@ -610,6 +620,34 @@ export class Store {
 
   classes(): ClassRow[] {
     return this.db.prepare('SELECT id, weekday, start, "end", periods, subject, room FROM classes ORDER BY weekday, start').all() as unknown as ClassRow[];
+  }
+
+  /** Changes for single days from `from` on, soonest first, with what is unchanged filled in from the timetable. */
+  classChanges(from: string): ClassChange[] {
+    const rows = this.db
+      .prepare(
+        `SELECT x.day, c.id, x.off, COALESCE(x.start, c.start) AS start, COALESCE(x."end", c."end") AS "end", CASE WHEN x.start IS NULL THEN c.periods ELSE x.periods END AS periods, COALESCE(x.room, c.room) AS room
+         FROM class_changes x JOIN classes c ON c.id = x.class WHERE x.day >= ? ORDER BY x.day, c.start`,
+      )
+      .all(from) as unknown as (Omit<ClassChange, 'off'> & { off: number })[];
+    return rows.map((r) => ({ ...r, off: r.off === 1 }));
+  }
+
+  /** Adds to what is already changed that day: a new room keeps a new time. null: as in the timetable again. */
+  changeClass(day: string, id: number, c: { off: boolean; start?: number; end?: number; periods?: string | null; room?: string } | null): void {
+    if (!c) return void this.db.prepare('DELETE FROM class_changes WHERE day = ? AND class = ?').run(day, id);
+    this.db
+      .prepare(
+        `INSERT INTO class_changes (day, class, off, start, "end", periods, room) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (day, class) DO UPDATE SET off = excluded.off, periods = CASE WHEN excluded.start IS NULL THEN periods ELSE excluded.periods END,
+           start = COALESCE(excluded.start, start), "end" = COALESCE(excluded."end", "end"), room = COALESCE(excluded.room, room)`,
+      )
+      .run(day, id, c.off ? 1 : 0, c.start ?? null, c.end ?? null, c.periods ?? null, c.room ?? null);
+  }
+
+  /** Daily: the changes of days gone by. */
+  pruneClassChanges(before: string): void {
+    this.db.prepare('DELETE FROM class_changes WHERE day < ?').run(before);
   }
 
   deleteClass(id: number): void {

@@ -49,28 +49,31 @@ interface Item {
   past: string;
   /** The same as a sentence's end: "sếp học Giải tích, phòng D9". */
   say: string;
+  /** A class cancelled for today: shown, never what is next. */
+  off?: boolean;
 }
 /** Today's classes, reminders and calendar event (the brain sends one), then what comes on later days; soonest first. */
 export function agenda(snap: Snapshot, day: DayData, now: number): Item[] {
-  const { classes = [], deadlines = [] } = day.study.data ?? {};
+  const { classes = [], changes = [], deadlines = [] } = day.study.data ?? {};
   const clock = (minute: number) => new Date(now).setHours(0, minute, 0, 0);
   // the reminders a deadline brings with it (brain/src/study.ts): the deadline has its own list
   const auto = new Set(deadlines.flatMap((d) => [`Mai là hạn: ${d.title}`, `Hôm nay là hạn: ${d.title}`]));
   const items: Item[] = [
     ...classes
       .filter((c) => c.weekday === new Date(now).getDay())
-      .map((c) => ({ at: clock(c.start), end: clock(c.end), title: c.subject, sub: c.room ? `Phòng ${c.room}` : 'Lớp học', past: 'Đã xong', say: `sếp học ${c.subject}${c.room ? `, phòng ${c.room}` : ''}` })),
+      .map((c) => ({ off: false, ...c, ...changes.find((x) => x.id === c.id && daysTo(dayOf(x.day), now) === 0) }))
+      .map((c) => ({ off: c.off, at: clock(c.start), end: clock(c.end), title: c.subject, sub: c.room ? `Phòng ${c.room}` : 'Lớp học', past: 'Đã xong', say: `sếp học ${c.subject}${c.room ? `, phòng ${c.room}` : ''}` })),
     ...(day.reminders.data ?? []).filter((r) => !auto.has(r.text)).map((r) => ({ at: r.at, title: r.text, sub: r.daily ? 'Em nhắc mỗi ngày' : 'Sếp nhờ em nhắc', past: 'Em đã nhắc', say: `em nhắc sếp: ${r.text}` })),
     ...(snap.next ? [{ at: snap.next.at, title: snap.next.title, sub: snap.next.detail ?? 'Trong lịch', past: 'Đã tới giờ', say: `sếp có lịch: ${snap.next.title}` }] : []),
   ];
   return items.filter((i) => daysTo(i.at, now) >= 0).sort((a, b) => a.at - b.at);
 }
-const over = (i: Item, now: number) => (i.end ?? i.at) <= now;
+const over = (i: Item, now: number) => ((!i.off && i.end) || i.at) <= now;
 const isToday = (i: Item, now: number) => daysTo(i.at, now) === 0;
 
 /** The one large sentence: what is next today. It says the day is clear only when every list did load. */
 export function headline(day: DayData, items: Item[], now: number): string {
-  const next = items.find((i) => isToday(i, now) && !over(i, now));
+  const next = items.find((i) => isToday(i, now) && !over(i, now) && !i.off);
   if (next) return next.at <= now ? `${next.say.replace('sếp', 'Sếp đang')}, tới ${hhmm(next.end!)}.` : `${inText(next.at - now)} ${next.say.replace(/\.+$/, '')}.`;
   const { study, reminders } = day;
   const due = study.data?.deadlines.find((d) => daysTo(dayOf(d.day), now) <= 0);
@@ -165,16 +168,16 @@ function PasteClasses({ saved }: { saved: () => void }) {
 
 function Day({ day, items, now }: { day: DayData; items: Item[]; now: number }) {
   const today = items.filter((i) => isToday(i, now));
-  const next = today.find((i) => !over(i, now));
+  const next = today.find((i) => !over(i, now) && !i.off);
   // shortcut: the last two things done and the next two of later days; show all when this list gets its own screen
   const past = today.filter((i) => over(i, now)).slice(-2);
   const line = (i: Item) => (
-    <li key={`${i.at}${i.title}`} className={i === next ? 'next' : over(i, now) ? 'done' : undefined}>
+    <li key={`${i.at}${i.title}`} className={i.off ? 'off' : i === next ? 'next' : over(i, now) ? 'done' : undefined}>
       <time className="num">{hhmm(i.at)}</time>
       <i aria-hidden="true" />
       <div>
         <b>{capital(i.title)}</b>
-        <small>{over(i, now) ? i.past : [!isToday(i, now) && dayText(i.at, now), i.sub, i.end && `tới ${hhmm(i.end)}`].filter(Boolean).join(', ')}</small>
+        <small>{i.off ? 'Hôm nay nghỉ' : over(i, now) ? i.past : [!isToday(i, now) && dayText(i.at, now), i.sub, i.end && `tới ${hhmm(i.end)}`].filter(Boolean).join(', ')}</small>
       </div>
     </li>
   );

@@ -1,4 +1,5 @@
 import type { Device } from './registry';
+import { dayOf } from './store';
 import type { ReadingRow, Store } from './store';
 
 /**
@@ -60,6 +61,7 @@ export class History {
     if (day !== this.prunedDay) {
       this.prunedDay = day;
       this.store.pruneReadings(now - KEEP_MS, now - LEDGER_KEEP_MS);
+      this.store.pruneClassChanges(dayOf(now));
     }
   }
 
