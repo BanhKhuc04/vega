@@ -54,6 +54,7 @@ grep -qx '    mem_limit: 256m' <<<"$(sed -n '/^  vega-brain:/,/^  [a-z]/p' "$ROO
 
 # containers created while the cgroup was off have no limit (Docker recorded 0): the next run recreates them, once
 compose-fake() { [ ! -f "$W/none" ] && printf 'c1\nc2\n'; }
+# shellcheck disable=SC2329 # called by the eval'd limits_missing
 docker() { cat "$W/limits"; }
 # shellcheck disable=SC2034 # read by the eval'd limits_missing
 COMPOSE=(compose-fake)
