@@ -34,6 +34,7 @@ export function useVegas() {
   const [snap, setSnap] = useState<Snapshot>(() => emptySnapshot('mqtt'));
   const [list, act] = useReducer(turns, []);
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [alarm, setAlarm] = useState<Ask | null>(null);
   const [logError, setLogError] = useState<string>();
   const [places, setPlaces] = useState<Record<string, Where>>({});
   /** Goes up with every answer: what the brain keeps (spending, reminders) may have changed. */
@@ -85,6 +86,11 @@ export function useVegas() {
       }),
       source.onAnnounce((text) => act({ type: 'said', id: `said-${Date.now()}-${n.current++}`, text, ts: Date.now() })),
       source.onScene((s) => {
+        // an urgent card (contract v30); a health problem has its own line, which knows when it is over
+        if (s.scene === 'alert' && s.level === 'high' && !s.id?.startsWith('health-')) {
+          const until = (s.ts ? Date.parse(s.ts) : Date.now()) + (s.ttl ?? 600) * 1000;
+          if (until > Date.now()) setAlarm({ text: s.data?.error || s.data?.title || 'Em có một việc khẩn cần báo sếp.', until });
+        }
         if (s.scene !== 'alert' || !s.data?.confirm) return setAsk(null);
         const now = Date.now();
         const text = now - said.current.at < 3000 ? said.current.what : s.data.error || s.data.title || 'việc sếp vừa nhờ';
@@ -105,6 +111,12 @@ export function useVegas() {
     return () => clearTimeout(t);
   }, [ask]);
 
+  useEffect(() => {
+    if (!alarm) return;
+    const t = setTimeout(() => setAlarm(null), Math.max(0, alarm.until - Date.now()));
+    return () => clearTimeout(t);
+  }, [alarm]);
+
   /** Sends a command; false when it could not be sent (the caller keeps the text). */
   const send = useCallback(
     (text: string): boolean => {
@@ -123,7 +135,7 @@ export function useVegas() {
     },
     [send],
   );
-  return { snap, turns: list, places, logError, ask, answer, send, answers };
+  return { snap, turns: list, places, logError, ask, answer, alarm, seen: () => setAlarm(null), send, answers };
 }
 export type Vegas = ReturnType<typeof useVegas>;
 export type { Turn };

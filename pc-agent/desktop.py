@@ -212,7 +212,8 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log):
     keys = {app_key: lambda: app.open("cycle"), app.talk_key: lambda: stop_talk() or talk()}
     hotkeys({k: v for k, v in keys.items() if k}, log, taken)
     icon = tray(items, log)
-    app.orb.remind = remind.Reminders(notice(icon, lambda: app.open("today")), lambda: app.orb.full, log).handle if icon else None
+    app.orb.remind = remind.Reminders(notice(icon, lambda: app.open("today")), lambda: app.orb.full, log, urgent=app.orb.urgent).handle if icon else None
+    app.orb.on_urgent = lambda: app.open("show")
     return app.orb, icon
 
 

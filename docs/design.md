@@ -85,10 +85,11 @@ Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không r�
 | Mic tắt | Vòng mảnh, gạch chéo đỏ | Đứng yên |
 | Giọng nói tắt | Vòng mảnh | Đứng yên |
 | Có lỗi | Vòng mảnh, khấc đỏ | Đứng yên, kèm một câu nói phải làm gì |
+| Có việc khẩn | Sóng đỏ lớn, vòng dày ở ngoài | Đứng yên tới khi chủ chạm hoặc qua 10 phút; chạm thì mở app |
 
 - **Làm mờ bằng độ trong suốt, không nhân màu trắng với số nhỏ hơn 1.** Đó là lý do bản cũ bị xám: 54 % điểm sáng trên viền lúc nghỉ là màu xám.
 - **Nền sáng có công thức riêng:** không đĩa kính tối, sóng xanh đậm, chữ VEGΛS màu mực.
-- Đạt khi: lúc nghỉ không còn viền xám; ảnh đen trắng vẫn phân biệt được tám trạng thái; CPU không cao hơn bản trước; chủ thấy đẹp trên máy thật.
+- Đạt khi: lúc nghỉ không còn viền xám; ảnh đen trắng vẫn phân biệt được mọi trạng thái; CPU không cao hơn bản trước; chủ thấy đẹp trên máy thật.
 
 ## Hôm nay
 
@@ -97,7 +98,7 @@ Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không r�
 
 - Đầu màn: quả cầu, câu lớn về việc tiếp theo (còn bao lâu, môn gì, phòng nào), đồng hồ và ngày âm lịch bên phải. Hết việc thì câu lớn nói là hết việc.
 - Dưới: dòng thời gian cả ngày (việc đã qua mờ đi, vạch "Bây giờ", việc kế tiếp màu nhấn), hạn nộp với số ngày còn lại, chi tiêu tháng.
-- Có gì hỏng, hoặc Pi hay máy tính mất liên lạc: một dòng màu cam ở mọi màn, có liên kết "Xem Hệ thống".
+- Có gì hỏng, hoặc Pi hay máy tính mất liên lạc: một dòng ở mọi màn theo [mức của nó](#ba-mức-cảnh-báo), có liên kết "Xem Hệ thống".
 - Nút nhanh nằm ngay trên ô lệnh.
 - Đạt khi: ở 1280×800, việc kế tiếp là câu chữ lớn nhất (chỉ đồng hồ to hơn), mỗi việc hiện một lần, không gì bị cắt, ở cả hai nền.
 
@@ -132,10 +133,25 @@ Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không r�
 - Mic là một công tắc chung cho app, quả cầu, khay và Cài đặt. Cài đặt đổi ở máy khác thì hiện ra trong 10 giây.
 - Địa chỉ cũ `/admin` và `/console` tự chuyển tới đúng mục.
 
+## Ba mức cảnh báo
+
+![Màn chính: việc cũ, cần chú ý, khẩn, thông tin](design/levels-main.png)
+
+| Mức | Khi nào | Màn chính | App | Quả cầu nổi | Điện thoại |
+|---|---|---|---|---|---|
+| Thông tin | Lời nhắc, giờ học, gợi ý; hoặc việc đã biết quá một ngày | Xanh. Việc cũ chỉ là một dòng ở đầu màn, không có thẻ | Dòng chữ mờ | Như thường | Im lặng |
+| Cần chú ý | Việc mới, chờ được: Pi 3 im lặng, dịch vụ ngừng chạy, sao lưu lỗi, thiết bị mất kết nối | Vàng, không kêu | Dòng màu cam | Như thường | Im lặng |
+| Khẩn | Phải làm ngay: báo khói, kính vỡ, cửa mở khi không ai ở nhà, Pi quá nóng, dữ liệu đang mất | Đỏ cả màn, có tiếng báo | Dòng viền đỏ | Đỏ, "Có việc khẩn" | Reo |
+
+- Chỉ mức Khẩn được đỏ cả màn hoặc kêu. Khẩn không chờ hết giờ tập trung.
+- Việc còn đó quá một ngày thì hạ một mức và ghi "đã 11 ngày". Việc mới luôn nổi hơn việc cũ.
+- Mỗi cảnh báo nói chuyện gì và phải làm gì, bằng tiếng Việt. Mức luôn có chữ và hình riêng, không chỉ màu.
+- Bộ não quyết định mức (`level`, contract v30); các màn chỉ vẽ theo.
+
 ## Khi đăng nhập Windows
 
 Chỉ hiện quả cầu. App mở bằng `Ctrl+Alt+V`.
 
 ## Chưa được duyệt
 
-Báo động ba mức, luôn hiện VEGAS đang làm gì, và tự động chặn chữ sai kiểu là đề xuất riêng trong [lộ trình chung, PR 273](https://github.com/BanhKhuc04/vega/pull/273), không thuộc tài liệu này.
+Luôn hiện VEGAS đang làm gì, và tự động chặn chữ sai kiểu là đề xuất riêng trong [lộ trình chung, PR 273](https://github.com/BanhKhuc04/vega/pull/273), không thuộc tài liệu này.

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LEVELS } from './scene';
 import { PAYLOAD_VERSION } from './version';
 
 const v = z.literal(PAYLOAD_VERSION);
@@ -64,6 +65,8 @@ const announce = z.object({
   v,
   type: z.literal('announce'),
   text: z.string().min(1).max(300),
+  /** v30: `high` = urgent, as the `alert` scene that comes with it. */
+  level: z.enum(LEVELS).optional(),
   ts,
 });
 

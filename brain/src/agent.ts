@@ -435,7 +435,7 @@ export class Agent {
       toldOn: (drive) => deps.store.diskToldOn(drive),
       told: (drive, day) => deps.store.setDiskTold(drive, day),
       ask: (what) => (this.pcInfo?.online ? this.pcAwait(this.queryWaits, what === 'space' ? PC_SPACE_MS : PC_QUERY_MS, 'watch', (id) => deps.bus.pcQuery(what, id)) : Promise.resolve(null)),
-      notify: (title, text, speech) => deps.assistant?.notify({ scene: 'alert', ttl: 300, level: 'medium', status: 'PC disk', data: { title: clip(title, 60), ref: 'vega · pc', error: clip(text, 300) } }, clip(title, 80), clip(speech, 300)),
+      notify: (title, text, speech) => deps.assistant?.notify({ scene: 'alert', ttl: 300, level: 'medium', status: L(deps.config.lang, 'Ổ đĩa máy tính', 'PC disk'), data: { title: clip(title, 60), ref: 'vega · pc', error: clip(text, 300) } }, clip(title, 80), clip(speech, 300)),
       config: deps.config,
       log: this.log,
       now: this.now,
@@ -522,13 +522,14 @@ export class Agent {
     bus.scene({
       scene: 'alert',
       ttl,
-      status: 'Focus',
+      level: 'normal',
+      status: L(lang, 'Tập trung', 'Focus'),
       data: {
-        title: 'focus',
+        title: L(lang, 'tập trung', 'focus'),
         ...(canClose && { confirm: true }),
         ref: 'vega · focus',
         error: L(lang, `Một trang gây xao nhãng đã ở trước hơn ${minutes} phút.${canClose ? ' Đóng cả trình duyệt (hay chương trình) đó trên máy tính, mọi tab?' : ''}`, `A distraction has been in front for over ${minutes} minutes.${canClose ? ' Close the whole browser (or program) on the PC, every tab?' : ''}`),
-        ...(canClose && { note: `Press Confirm or say "yes" within ${ttl} s. Anything else cancels.` }),
+        ...(canClose && { note: L(lang, `Bấm Xác nhận hoặc nói "có" trong ${ttl} giây. Không thì em thôi.`, `Press Confirm or say "yes" within ${ttl} s. Anything else cancels.`) }),
       },
     });
   }
@@ -804,13 +805,14 @@ export class Agent {
       run.screen = {
         scene: 'alert',
         ttl,
-        status: 'Waiting for your confirmation',
+        level: 'medium',
+        status: L(config.lang, 'Chờ sếp xác nhận', 'Waiting for your confirmation'),
         data: {
-          title: 'confirm action',
+          title: L(config.lang, 'xác nhận', 'confirm action'),
           confirm: true,
-          ref: plan ? 'study' : clip(`${run.pending.map((c) => (c.name === 'set_device' ? c.args.device : c.name)).join(', ')} · high risk`, 60),
+          ref: plan ? L(config.lang, 'kế hoạch học', 'study') : clip(`${run.pending.map((c) => (c.name === 'set_device' ? c.args.device : c.name)).join(', ')} · ${L(config.lang, 'việc rủi ro', 'high risk')}`, 60),
           error: clip(plan ? what : `${what[0]!.toUpperCase()}${what.slice(1)}?`, 300),
-          note: `Press Confirm or type "yes" within ${ttl} s. Anything else cancels.`,
+          note: L(config.lang, `Bấm Xác nhận hoặc trả lời "có" trong ${ttl} giây. Không thì em thôi.`, `Press Confirm or type "yes" within ${ttl} s. Anything else cancels.`),
         },
       };
       const said = run.pending.map((c) => this.describe(c, run.lang)).join(', ');

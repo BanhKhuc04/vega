@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import mqtt from 'mqtt';
 import { startBroker } from '../../tools/sim/src/broker';
 import type { Broker } from '../../tools/sim/src/broker';
 import { runSim } from '../../tools/sim/src/simlib';
@@ -287,7 +288,7 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
       ...Object.fromEntries(['mic', 'pc-agent', 'same-version', 'voice', 'vision', 'ui', 'mqtt', 'health'].map((id) => [id, {}])),
       backup: { problem: 'Bản sao lưu chỉ nằm trên Pi, chưa có bản nào ở ngoài.' },
     },
-    [{ key: 'disk', title: 'disk', detail: 'x' }],
+    [{ key: 'disk', title: 'Ổ đĩa Pi sắp đầy', detail: 'x', level: 'medium', since: Date.now() }],
   );
   await page.reload();
   await expect(page.getByText('Ollama trên máy tính không chạy và 1 việc khác.')).toBeVisible({ timeout: T(8000) });
@@ -295,7 +296,7 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Có 1 phần hỏng hoặc tắt: trả lời bằng AI riêng, còn 1 phần em chưa rõ.');
   await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Gác cửa AI riêng' })).toContainText(/Em đang kiểm tra\..*Chưa rõ/);
   await expect(card(page, 'Giữ an toàn').getByRole('listitem').filter({ hasText: 'Sao lưu' })).toContainText(/chỉ nằm trên Pi.*Nên xem/);
-  await expect(card(page, 'Nên xem')).toContainText('Ổ đĩa Pi sắp đầy');
+  await expect(card(page, 'Cảnh báo')).toContainText(/Ổ đĩa Pi sắp đầy.*Cần chú ý/);
   await expect(page.getByRole('link', { name: 'Chi tiết kỹ thuật' })).toHaveAttribute('href', '#cai-dat/system');
   await expect(page.getByRole('main').getByRole('button')).toHaveCount(0); // nothing here restarts anything
   // the brain goes away: nothing of the last answer stays
@@ -305,6 +306,27 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Em chưa hỏi được bộ não');
   await expect(page.getByRole('listitem')).toHaveCount(0);
   await expect(page.getByRole('main')).not.toContainText('chạy tốt');
+});
+
+test('three levels of warning: an old problem is a plain line, an urgent alert a red one until it is seen', async ({ page }) => {
+  await open(page, '#tro-chuyen');
+  await system(page, Object.fromEntries(['ollama', 'gate', 'mic', 'pc-agent', 'same-version', 'voice', 'vision', 'ui', 'mqtt', 'health', 'backup'].map((id) => [id, {}])), [
+    { key: 'watch', title: 'Pi 3 im lặng', detail: 'Kiểm tra nguồn và Wi-Fi của Pi 3.', level: 'normal', since: Date.now() - 11.1 * 86_400_000 },
+  ]);
+  await page.reload();
+  const line = page.locator('.care').filter({ hasText: 'Pi 3 im lặng, đã 11 ngày.' });
+  await expect(line).toContainText('Thông tin', { timeout: T(8000) });
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  const pub = mqtt.connect(`mqtt://127.0.0.1:${broker.port}`);
+  const alert = (level: string, error: string) => pub.publishAsync('vega/ui/scene', JSON.stringify({ v: 1, ts: new Date().toISOString(), scene: 'alert', ttl: 60, level, data: { title: 'x', error } }));
+  await alert('medium', 'Bình nước cạn.');
+  await alert('high', 'Có tiếng kính vỡ.');
+  await pub.endAsync();
+  await expect(page.getByRole('alert')).toHaveText(/^Khẩn Có tiếng kính vỡ\.\s*$/, { timeout: T(4000) });
+  await expect(page.getByText('Bình nước cạn.')).toHaveCount(0); // the chat tells what is said; no line of its own
+  await page.getByRole('button', { name: 'Đã biết' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(line).toBeVisible();
 });
 
 test('Hệ thống with the real brain: no PC here, so its parts are not known, and nothing says all is well', async ({ page }) => {

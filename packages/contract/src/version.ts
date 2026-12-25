@@ -24,8 +24,8 @@
  * picture for the PC's own model) and `system/pc_draw` (shapes drawn over that window), brief 0046; v27 = the `health` event (retained): the Pi's open health problems, for the
  * mini screen's red chip (stability review P0 #3); v28 = `pc_open` `file` (a document of the owner's folders on the PC, by its
  * name) and its error `not_found`; v29 = `system/health` services gain `version` and `started`, for the list of every part of
- * VEGAS (`parts` in `GET /api/system`).
+ * VEGAS (`parts` in `GET /api/system`); v30 = `level` of an `alert` scene is how urgent it is, and `announce` may carry it.
  */
-export const CONTRACT_VERSION = 29;
+export const CONTRACT_VERSION = 30;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

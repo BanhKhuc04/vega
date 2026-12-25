@@ -3,9 +3,9 @@ import * as core from './main.js';
 
 /** The slice of the template's runtime that the data layer and scene renderer use. */
 export interface HudApi {
-  setMode(mode: string, force?: boolean): void;
+  /** `level`: of the scene; none = the mode's own. */
+  setMode(mode: string, force?: boolean, level?: string): void;
   getMode(): string;
-  setLevel(level: string): void;
   getLevel(): string;
   /** M26: tints the Idle orb and sets its rhythm. */
   setMood(mood: string): void;

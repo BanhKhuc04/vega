@@ -39,8 +39,8 @@ LIGHT = {
 }
 # the orb's waves: their colours from the inner edge to the outer one
 WAVES = {
-    "dark": dict(blue=((20, 80, 224), (46, 155, 255), (127, 212, 255)), teal=((12, 143, 134), (64, 232, 200), (210, 255, 245)), violet=((91, 53, 214), (169, 124, 255), (234, 223, 255))),
-    "light": dict(blue=((127, 196, 255), (31, 134, 240), (11, 79, 192)), teal=((111, 220, 200), (15, 160, 140), (8, 105, 90)), violet=((196, 166, 255), (130, 80, 230), (90, 43, 192))),
+    "dark": dict(blue=((20, 80, 224), (46, 155, 255), (127, 212, 255)), teal=((12, 143, 134), (64, 232, 200), (210, 255, 245)), violet=((91, 53, 214), (169, 124, 255), (234, 223, 255)), red=((194, 31, 63), (255, 92, 119), (255, 208, 216))),
+    "light": dict(blue=((127, 196, 255), (31, 134, 240), (11, 79, 192)), teal=((111, 220, 200), (15, 160, 140), (8, 105, 90)), violet=((196, 166, 255), (130, 80, 230), (90, 43, 192)), red=((255, 154, 170), (224, 64, 92), (142, 18, 40))),
 }
 # the voice states (UI review, section 5)
 VOICE = {
@@ -52,4 +52,5 @@ VOICE = {
     "thinking": dict(shape="comet", motion="spin", light=0.7, color="violet", caption="Đang nghĩ", wave=dict(hue="violet", swing=0.045, flow=0.15, strength=0.75)),
     "speaking": dict(shape="core ripples", motion="voice", light=1, color="bright", caption="Đang trả lời", wave=dict(hue="violet", swing=0.085, flow=1.1, strength=1)),
     "error": dict(shape="notched", motion="still", light=0.6, color="grey", caption="Có lỗi"),
+    "urgent": dict(shape="ringed", motion="still", light=1, color="bad", caption="Có việc khẩn", wave=dict(hue="red", swing=0.1, flow=0, strength=1)),
 }
