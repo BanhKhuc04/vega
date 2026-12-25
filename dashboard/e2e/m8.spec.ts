@@ -233,6 +233,16 @@ test('0034 Admin › Danh sách & nhắc: add an item and cross it off, add a ti
   await page.getByRole('dialog').getByRole('button', { name: '+ 10 phút' }).click();
   await expect.poll(() => brain.store.pendingReminders().find((x) => x.id === egg.id)?.at, { timeout: T(3000) }).toBe(egg.at + 600_000);
   await shot(page, 'admin/reminder-drawer');
+  await page.keyboard.press('Escape');
+
+  // one that repeats on some days says so, in the list and in its drawer, and is not put off as a whole
+  brain.store.addReminder(new Date().setHours(48, 0, 0, 0), 'đổ rác', Date.now(), false, 'w1,4');
+  await page.reload();
+  await expect(page.locator('tr', { hasText: 'đổ rác' })).toContainText('thứ hai và thứ năm hằng tuần', { timeout: T(3000) });
+  await page.getByRole('button', { name: 'đổ rác' }).click();
+  await expect(page.getByText('thứ hai và thứ năm hằng tuần, cùng giờ')).toBeVisible();
+  await expect(page.getByRole('button', { name: '+ 10 phút' })).toHaveCount(0);
+  await shot(page, 'admin/reminder-repeats');
   await page.getByRole('dialog').getByRole('button', { name: 'Đóng' }).click();
   await row(page, 'sữa tươi').getByRole('button', { name: 'Đã mua' }).click();
   await expect(row(page, 'sữa tươi')).toHaveCount(0, { timeout: T(3000) });

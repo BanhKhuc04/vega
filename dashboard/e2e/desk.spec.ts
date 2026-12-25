@@ -134,6 +134,7 @@ test('Hôm nay: "Xong" and "Bỏ" say the sentence after 5 seconds, "Hoàn tác"
   store.addDeadline('báo cáo lab', soon, [], Date.now());
   store.addReminder(later, 'gọi mẹ', Date.now());
   store.addReminder(later + 1, 'uống thuốc', Date.now(), true);
+  store.addReminder(later + 2, 'đổ rác', Date.now(), false, `w${today.getDay()}`);
   for (const t of ['mua sữa', 'mua sữa chua', '<b>5</b>', 'gọi thợ', 'trả sách', 'giặt áo']) store.addListItem('todo', t, Date.now());
   const todo = () => store.listItems('todo').map((i) => i.text);
   const said: string[] = [];
@@ -160,11 +161,13 @@ test('Hôm nay: "Xong" and "Bỏ" say the sentence after 5 seconds, "Hoàn tác"
   await page.clock.runFor(1500);
   await expect(button('Hoàn tác: đồ án')).toHaveCount(0, { timeout: T(4000) });
   await expect.poll(() => store.deadlines('2000-01-01', '9999-12-31').map((d) => d.title), { timeout: T(4000) }).toEqual(['báo cáo lab']);
-  expect(store.pendingReminders().map((r) => r.text)).toEqual(['gọi mẹ', 'uống thuốc']);
+  expect(store.pendingReminders().map((r) => r.text)).toEqual(['gọi mẹ', 'uống thuốc', 'đổ rác']);
   await page.keyboard.press('Tab');
   await expect(button('Xong: báo cáo lab')).toBeFocused();
 
-  // a daily reminder says so on its button; another screen in between changes nothing
+  // one that comes again, every day or on some days, says so on its button; another screen in between changes nothing
+  await expect(card(page, 'Cả ngày')).toContainText('hằng tuần');
+  await button('Bỏ hẳn: đổ rác').press('Enter');
   await button('Bỏ hẳn: uống thuốc').click();
   await page.keyboard.press('Control+2');
   await page.clock.runFor(5500);
@@ -195,7 +198,7 @@ test('Hôm nay: "Xong" and "Bỏ" say the sentence after 5 seconds, "Hoàn tác"
   });
   await expect.poll(todo, { timeout: T(4000) }).toEqual(['mua sữa chua', '<b>5</b>', 'giặt áo']);
   await page.clock.runFor(6000);
-  expect(said).toEqual(['xong hạn 1', 'huỷ nhắc 3', 'xong việc trả sách', 'xong việc gọi thợ']);
+  expect([...said].sort()).toEqual(['huỷ nhắc 3', 'huỷ nhắc 4', 'xong hạn 1', 'xong việc gọi thợ', 'xong việc trả sách']);
   expect(w.errors).toEqual([]);
 });
 

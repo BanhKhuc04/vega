@@ -123,7 +123,8 @@ export interface Overview {
 }
 export interface Series { device: string; metric: string; points: [number, number][] }
 export interface DeviceRow { key: string; room: string; name: string; kind: string | null; online: boolean; updated: number; on?: boolean; risk?: string; phrase?: string; tempC?: number; humidity?: number; co2Ppm?: number; presence?: boolean; ac?: { power: boolean | null; mode: string | null; targetC: number | null; fanSpeed: string | null; learned: boolean } }
-export interface Reminder { id: number; at: number; text: string; daily: number }
+/** `every`: how it repeats, in words ("thứ hai hằng tuần"), null for once; `repeat`: set when only on some days. */
+export interface Reminder { id: number; at: number; text: string; repeat: string | null; every: string | null }
 export interface Lists { shop: { id: number; text: string }[]; todo: { id: number; text: string }[] }
 /** Brief 0047: GET /api/study. */
 export interface StudyData {

@@ -81,7 +81,7 @@ export function agenda(snap: Snapshot, day: DayData, now: number): Item[] {
       .filter((c) => c.weekday === new Date(now).getDay())
       .map((c) => ({ off, ...c, ...changes.find((x) => x.id === c.id && daysTo(dayOf(x.day), now) === 0) }))
       .map((c) => ({ off: c.off, at: clock(c.start), end: clock(c.end), title: c.subject, sub: c.room ? `Phòng ${c.room}` : 'Lớp học', past: 'Đã xong', say: `sếp học ${c.subject}${c.room ? `, phòng ${c.room}` : ''}` })),
-    ...(day.reminders.data ?? []).filter((r) => !auto.has(r.text) && r.mark !== 'sent').map((r) => ({ off: !!r.mark, drop: { p: { kind: 'reminder' as const, id: r.id, title: r.text }, label: r.daily ? 'Bỏ hẳn' : 'Bỏ', mark: r.mark }, at: r.at, title: r.text, sub: r.daily ? 'Em nhắc mỗi ngày' : 'Sếp nhờ em nhắc', past: 'Em đã nhắc', say: `em nhắc sếp: ${r.text}` })),
+    ...(day.reminders.data ?? []).filter((r) => !auto.has(r.text) && r.mark !== 'sent').map((r) => ({ off: !!r.mark, drop: { p: { kind: 'reminder' as const, id: r.id, title: r.text }, label: r.every ? 'Bỏ hẳn' : 'Bỏ', mark: r.mark }, at: r.at, title: r.text, sub: r.every ? `Em nhắc ${r.every}` : 'Sếp nhờ em nhắc', past: 'Em đã nhắc', say: `em nhắc sếp: ${r.text}` })),
     ...(snap.next ? [{ at: snap.next.at, title: snap.next.title, sub: snap.next.detail ?? 'Trong lịch', past: 'Đã tới giờ', say: `sếp có lịch: ${snap.next.title}` }] : []),
   ];
   return items.filter((i) => daysTo(i.at, now) >= 0).sort((a, b) => a.at - b.at);

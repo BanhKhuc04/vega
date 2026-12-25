@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAlarm, parseEvent, parseReminder } from '../src/remind';
+import { nextRepeat, parseAlarm, parseEvent, parseReminder, parseRepeating, repeatText, saysAgain } from '../src/remind';
 
 // Thursday 19 Nov 2026, 14:05 local time
 const NOW = new Date(2026, 10, 19, 14, 5).getTime();
@@ -95,7 +95,7 @@ describe('parts of the day and a leading "mai" (findings 54-56)', () => {
   });
 
   it('54: a daily alarm set in the afternoon keeps the morning hour', () => {
-    expect(parseAlarm('báo thức 6 giờ mỗi ngày', SAT)).toEqual({ at: on(13, 6), text: 'Báo thức', daily: true });
+    expect(parseRepeating('báo thức 6 giờ mỗi ngày', SAT)).toEqual({ at: on(13, 6), text: 'Báo thức', daily: true });
   });
 
   it.each([
@@ -117,5 +117,108 @@ describe('parts of the day and a leading "mai" (findings 54-56)', () => {
     ['nhắc tôi Mai 6 giờ đến', on(12, 18), 'Mai đến'], // capitalised: a person called Mai
   ])('56: "%s"', (text, want, what) => {
     expect(parseReminder(text, SAT)).toEqual({ at: want, text: what });
+  });
+});
+
+describe('reminders that come again', () => {
+  // Friday 25 Dec 2026, 14:05
+  const FRI = new Date(2026, 11, 25, 14, 5).getTime();
+  const read = (s: string, now = FRI) => {
+    const r = parseRepeating(s, now);
+    const d = r && new Date(r.at);
+    return r && d ? `${d.getDate()}/${d.getMonth() + 1} ${d.toTimeString().slice(0, 5)} | ${repeatText({ daily: r.daily ? 1 : 0, repeat: r.repeat ?? null })} | ${r.text}` : r;
+  };
+
+  it.each([
+    ['nhắc tôi uống thuốc lúc 8 giờ tối mỗi ngày', '25/12 20:00 | mỗi ngày | uống thuốc'],
+    ['nhắc tôi đổ rác 21h mỗi thứ hai và thứ năm', '28/12 21:00 | thứ hai và thứ năm hằng tuần | đổ rác'],
+    ['nhắc tôi đóng tiền trọ ngày 5 hằng tháng', '5/1 08:00 | ngày 5 hằng tháng | đóng tiền trọ'],
+    ['báo thức 6 giờ sáng thứ hai đến thứ sáu', '28/12 06:00 | thứ hai đến thứ sáu hằng tuần | Báo thức'],
+    // the same, said or typed otherwise
+    ['nhac toi do rac 21h moi thu hai va thu nam', '28/12 21:00 | thứ hai và thứ năm hằng tuần | do rac'],
+    ['báo thức 6h T2-T6', '28/12 06:00 | thứ hai đến thứ sáu hằng tuần | Báo thức'],
+    ['mỗi tối 9 giờ nhắc tôi uống thuốc', '25/12 21:00 | mỗi ngày | uống thuốc'],
+    ['tôi muốn em nhắc tôi uống thuốc lúc tám giờ tối hằng ngày', '25/12 20:00 | mỗi ngày | uống thuốc'],
+    ['từ nay ngày nào 9 giờ tối cũng nhắc tôi uống thuốc', '25/12 21:00 | mỗi ngày | uống thuốc'],
+    ['hôm nào cũng nhắc tôi 9h tối uống thuốc', '25/12 21:00 | mỗi ngày | uống thuốc'],
+    ['mỗi thứ hai tư sáu lúc bảy giờ tối nhắc tôi tập gym', '25/12 19:00 | thứ hai, thứ tư và thứ sáu hằng tuần | tập gym'],
+    ['nhắc tôi tập gym 7 giờ tối mỗi thứ 2, 4, 6', '25/12 19:00 | thứ hai, thứ tư và thứ sáu hằng tuần | tập gym'],
+    ['nhắc tôi đổ rác mỗi thứ 2, 7 giờ tối', '28/12 19:00 | thứ hai hằng tuần | đổ rác'],
+    ['nhắc tôi học lúc 8 giờ tối mỗi thứ ba và mỗi thứ năm', '29/12 20:00 | thứ ba và thứ năm hằng tuần | học'],
+    ['chủ nhật nào cũng nhắc tôi gọi mẹ lúc 8 giờ tối', '27/12 20:00 | chủ nhật hằng tuần | gọi mẹ'],
+    ['nhắc tôi gọi thầy Bảy 8 giờ tối mỗi thứ hai', '28/12 20:00 | thứ hai hằng tuần | gọi thầy Bảy'],
+    ['nhắc tôi mỗi cuối tuần 8 giờ sáng dọn nhà', '26/12 08:00 | thứ bảy và chủ nhật hằng tuần | dọn nhà'],
+    ['nhắc tôi đóng tiền ngày 5 và ngày 20 hằng tháng lúc 9 giờ sáng', '5/1 09:00 | ngày 5 và 20 hằng tháng | đóng tiền'],
+    ['nhắc tôi đóng tiền ngày 5, 8 giờ sáng mỗi tháng', '5/1 08:00 | ngày 5 hằng tháng | đóng tiền'],
+    ['nhắc tôi chốt chi tiêu cuối mỗi tháng', '31/12 08:00 | ngày 31 hằng tháng | chốt chi tiêu'],
+    ['tạo lời nhắc đổ rác 21h mỗi thứ hai', '28/12 21:00 | thứ hai hằng tuần | đổ rác'],
+    ['hẹn giờ 6 giờ sáng mỗi ngày', '26/12 06:00 | mỗi ngày | Báo thức'], // not a timer of six hours
+    ['nhắc tôi mỗi ngày làm việc nhà lúc 7 giờ tối', '25/12 19:00 | mỗi ngày | làm việc nhà'],
+    ['nhắc tôi uống 2 viên thuốc mỗi ngày lúc 8 giờ tối', '25/12 20:00 | mỗi ngày | uống 2 viên thuốc'],
+    ['remind me to take out the trash at 9pm every monday and thursday', '28/12 21:00 | thứ hai và thứ năm hằng tuần | take out the trash'],
+    ['every weekday at 7am remind me to stretch', '28/12 07:00 | thứ hai đến thứ sáu hằng tuần | stretch'],
+  ])('"%s"', (said, want) => expect(read(said)).toBe(want));
+
+  it('an hour without a part of the day does not depend on when it was said', () => {
+    for (const h of [0, 7, 9, 14, 23]) {
+      const now = new Date(2026, 11, 25, h, 5).getTime();
+      expect(new Date(parseRepeating('nhắc tôi uống thuốc lúc 8 giờ mỗi ngày', now)!.at).getHours()).toBe(8);
+      expect(new Date(parseRepeating('nhắc tôi uống nước 3 giờ mỗi ngày', now)!.at).getHours()).toBe(15);
+      expect(new Date(parseRepeating('báo thức 5 giờ mỗi ngày', now)!.at).getHours()).toBe(5);
+    }
+  });
+
+  it.each([
+    'nhắc tôi uống thuốc mỗi ngày', // when?
+    'nhắc tôi đổ rác mỗi thứ hai',
+    'nhắc tôi nộp báo cáo hàng tuần lúc 8 giờ tối', // which day?
+    'nhắc tôi đóng tiền hằng tháng',
+    'nhắc tôi ngày 32 hằng tháng',
+    'nhắc tôi uống thuốc 8 giờ sáng và 8 giờ tối mỗi ngày',
+    'nhắc tôi uống thuốc 2 lần mỗi ngày',
+    'nhắc tôi uống nước mỗi 2 tiếng',
+    'nhắc tôi tưới cây hai ngày một lần lúc 7 giờ sáng',
+    'nhắc tôi tưới cây cách ngày lúc 7 giờ sáng',
+    'nhắc tôi thắp hương mùng một hằng tháng', // the lunar month?
+    'nhắc tôi họp thứ hai đầu tiên của mỗi tháng lúc 9 giờ',
+    'nhắc tôi 7 giờ sáng mỗi ngày trừ chủ nhật',
+    'báo thức 6 giờ sáng ngày thường',
+    'nhắc tôi sinh nhật mẹ ngày 5/1 hằng năm',
+    'nhắc tôi uống thuốc 8 giờ tối từ thứ hai đến thứ sáu', // this week only?
+    'báo thức 6 giờ sáng thứ hai và thứ năm',
+    'nhắc tôi uống thuốc 8 giờ tối mỗi ngày trong tuần này',
+    'từ mai mỗi ngày 8 giờ tối nhắc tôi uống thuốc',
+    'nhắc tôi đổ rác 21h mỗi thứ hai, năm người họp',
+    'hẹn giờ 10 phút mỗi ngày',
+    'nhắc tôi mỗi khi trời mưa thì đóng cửa',
+  ])('"%s": repeats, but when is not clear', (said) => expect(read(said)).toBeNull());
+
+  it.each(['nhắc tôi nhận hàng ngày mai lúc 8 giờ', 'nhắc tôi đi lấy hàng sáng mai 9 giờ', 'nhắc tôi giao hàng thứ hai lúc 9 giờ', 'nhắc tôi 3 giờ chiều gọi mẹ', 'nhắc tôi 5 giờ chiều mua mỗi loại một cái', 'nhắc tôi thứ hai 9 giờ sáng nộp báo cáo', 'hẹn giờ 10 phút', 'huỷ nhắc 3', 'bật đèn'])('"%s" does not repeat', (said) => {
+    expect(read(said)).toBeUndefined();
+    expect(saysAgain(said)).toBe(false);
+  });
+
+  it('a question about repeating reminders, or "not any more", sets none', () => {
+    for (const said of ['mỗi thứ hai em nhắc tôi gì', 'báo thức mỗi ngày của tôi là mấy giờ?', 'đừng nhắc tôi uống thuốc mỗi ngày nữa']) expect(read(said), said).toBeUndefined();
+  });
+
+  it('the 31st is the last day of a shorter month, and a time missed for months is not made up', () => {
+    const next = (kind: string, from: Date, now = from) => new Date(nextRepeat(kind, from.getTime(), now.getTime())!).toString().slice(4, 21);
+    let d = new Date(2027, 0, 31, 9, 0);
+    const seen: string[] = [];
+    for (let i = 0; i < 4; i++) seen.push((d = new Date(nextRepeat('m31', d.getTime(), d.getTime())!)).toDateString().slice(4, 10));
+    expect(seen).toEqual(['Feb 28', 'Mar 31', 'Apr 30', 'May 31']);
+    expect(next('m30', new Date(2028, 0, 30, 9, 0))).toBe('Feb 29 2028 09:00');
+    expect(next('m5', new Date(2027, 0, 5, 9, 0), new Date(2027, 3, 20, 7, 0))).toBe('May 05 2027 09:00');
+    expect(next('w1,4', new Date(2026, 11, 28, 21, 0))).toBe('Dec 31 2026 21:00');
+    expect(nextRepeat('x9', FRI, FRI)).toBeNull(); // a kind from a later version: rings once
+  });
+
+  it('a long sentence is read at once', () => {
+    for (const s of ['mỗi thứ hai '.repeat(40), 'hàng '.repeat(100), 'nhắc tôi '.repeat(60), 'thứ hai, '.repeat(55), `nhắc tôi${' '.repeat(480)}mỗi`, 'mỗi ngày nào '.repeat(38), '8 giờ tối mỗi '.repeat(35)]) {
+      const t0 = performance.now();
+      for (const p of ['', 'nhắc tôi ', 'mỗi ']) parseRepeating(p + s, FRI);
+      expect(performance.now() - t0, s.slice(0, 20)).toBeLessThan(300);
+    }
   });
 });

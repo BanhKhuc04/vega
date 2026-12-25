@@ -115,6 +115,10 @@ describe('Hôm nay', () => {
     expect(agenda(none, day('wait') as never, NOW).map((i) => !!i.off)).toEqual([true]);
     expect(agenda(none, day('sent') as never, NOW)).toEqual([]);
   });
+  it('dropping a reminder that comes again says it goes for good', () => {
+    const data = ['mỗi ngày', 'thứ hai hằng tuần', 'ngày 5 hằng tháng', null].map((every, id) => ({ id, text: 'x', at: at(24, 20) + id, every }));
+    expect(agenda(none, { study: {}, reminders: { data } } as never, NOW).map((i) => i.drop?.label)).toEqual(['Bỏ hẳn', 'Bỏ hẳn', 'Bỏ hẳn', 'Bỏ']);
+  });
   it('the buttons say the sentence for that one item: a to-do by its name, also when the name is a number', () => {
     const p = (kind: 'deadline' | 'reminder' | 'todo', title = 'x') => sentence({ kind, id: 3, title });
     expect([p('deadline'), p('reminder'), p('todo', 'mua sữa'), p('todo', '5'), p('todo', 'số 12'), p('todo', 'gọi mẹ rồi')]).toEqual(['xong hạn 3', 'huỷ nhắc 3', 'xong việc mua sữa', 'xong 5', 'xong số 12', 'xong việc gọi mẹ rồi rồi']);

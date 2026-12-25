@@ -132,6 +132,13 @@ describe('Console API', () => {
     expect((await move({ id: r.id + 99, at: now + 60_000 })).status).toBe(404);
     expect((await move({ id: r.id, at: now + 7_200_000 })).status).toBe(200);
     expect(store.pendingReminders()).toMatchObject([{ id: r.id, at: now + 7_200_000 }]);
+
+    // one on some days only keeps its days: only the clock time is taken
+    const w = store.addReminder(now + 3_600_000, 'đổ rác', now, false, 'w1');
+    const to = new Date(now + 86_400_000).setHours(21, 0, 0, 0);
+    const moved = ((await (await move({ id: w.id, at: to })).json()) as { at: number }).at;
+    expect([new Date(moved).getDay(), new Date(moved).getHours(), store.pendingReminders().find((x) => x.id === w.id)!.at]).toEqual([1, 21, moved]);
+    expect(((await (await call('/api/reminders')).json()) as { id: number; every: string | null }[]).map((x) => [x.id, x.every]).sort()).toEqual([[r.id, null], [w.id, 'thứ hai hằng tuần']]);
   });
 
   it('brief 0034 T5 settings: unknown key or out of range 400; the budget applies at once and is logged; language waits for a restart', async () => {
