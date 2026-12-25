@@ -61,8 +61,12 @@ disagree, the code wins and this page is a bug.
   ignores it (it shows the Alerts themselves).
 - Revision **28** = `pc_open` gains a fifth form `{v, ts, id, file}`: a document on the PC by its name, and
   `pc_open/result` the error `not_found`. Additive: a pc-agent older than v28 answers `file` with `invalid`.
+- Revision **29** = each service of `vega/system/health` may carry `version` (the commit its image was built from, else the
+  image's tag) and `started`. pc-agent says its commit inside `pc_state.agent` (`26.1+c0cce69`), not in a new field: that
+  payload is strict, so an older brain would drop the whole message and think the PC is off. The brain puts it all together as
+  `parts` in `GET /api/system`. Additive: an older brain ignores the two fields, an older `health.sh` leaves them out.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 28` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 29` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
@@ -95,7 +99,7 @@ disagree, the code wins and this page is a bug.
 | `vega/system/pi` | Pi agent → all | yes | `piStats` |
 | `vega/system/net` | Pi agent → all | yes | `netStats` |
 | `vega/ui/scene` | brain → all displays | yes | `sceneMessage` |
-| `vega/system/health` | `infra/pi/health.sh` → brain (v8), every minute | yes | `systemHealth`: `{v, ts, services: [{name, state, health, restarts}]}` |
+| `vega/system/health` | `infra/pi/health.sh` → brain (v8), every minute | yes | `systemHealth`: `{v, ts, services: [{name, state, health, restarts, version?, started?}]}` |
 | `vega/system/backup` | `infra/pi/backup.sh` → brain (v8), each run | yes | `backupState`: `{v, ts, ok, bytes?, offsite, error?}` |
 | `vega/system/presence` | brain → all (v8; M16: from OwnTracks, the Pi 3 BLE scanner `vega/home/ble/state` and room sensors, brief 0022; the brain reads its own retained one back at start, finding 48) | yes | `presenceState`: `{v, ts, state: "home" \| "away"}` |
 | `vega/system/watch` | `infra/pi3/vega-watch.sh` on the Pi 3 → brain (v9), every minute | yes | `watchBeat`: `{v, ts}`, v20 + optional `throttled`, `temp_c`, `mem_pct` |

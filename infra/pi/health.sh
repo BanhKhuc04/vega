@@ -11,8 +11,10 @@ ids="$("${COMPOSE[@]}" ps -aq)"
 services=""
 if [ -n "$ids" ]; then
   # docker's own templates build the JSON: no jq needed on the Pi
+  # v29 `version`: the commit label of our images; one without it (mosquitto, a build on the Pi) says its tag, which sed cuts
+  # down to the number ("eclipse-mosquitto:2.1.4-alpine@…" is 2.1.4)
   # shellcheck disable=SC2086
-  services="$(docker inspect --format '{"name":"{{index .Config.Labels "com.docker.compose.service"}}","state":"{{.State.Status}}","health":"{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}","restarts":{{.RestartCount}}}' $ids | paste -sd, -)"
+  services="$(docker inspect --format '{"name":"{{index .Config.Labels "com.docker.compose.service"}}","state":"{{.State.Status}}","health":"{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}","restarts":{{.RestartCount}},"version":"{{with index .Config.Labels "org.opencontainers.image.revision"}}{{printf "%.7s" .}}{{else}}{{.Config.Image}}{{end}}","started":"{{.State.StartedAt}}"}' $ids | sed -E 's/"version":"[^":]*:([^"@-]{1,40})[^"]*"/"version":"\1"/' | paste -sd, -)"
 fi
 # a full SD card stops brain.db and the backups (brief 0042). The contract's health payload has no field for it, so the
 # warning goes to the journal (and on to the Pi 3 log book) every minute while it lasts.
