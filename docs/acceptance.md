@@ -301,10 +301,11 @@ giả lập (kết quả ở brief 0048 mục 5).
 | [ ] | Nói một câu với VEGAS khi mở màn Trò chuyện, ở nền tối rồi nền sáng; để yên một phút, xem mục GPU của cửa sổ VEGAS trong Task Manager | Sóng mượt, không viền xám, nền sáng không có cục đen; nhìn từ xa vẫn biết đang nghe, nghĩ, trả lời hay tắt mic; khi nghỉ GPU của cửa sổ về 0% | lộ trình 14 |
 | [ ] | Dùng thật một ngày, rồi đếm lệnh có mã bắt đầu bằng `APP-` ở trang Lệnh | Từ 10 lệnh trở lên | kế hoạch §5 |
 
-## 9h. Kế hoạch học (brief 0049)
+## 9h. Thời khoá biểu và kế hoạch học (brief 0049)
 
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
+| [ ] | Khi chưa có lớp nào: dán cả thời khoá biểu của trường vào ô ở Hôm nay, bấm "Đọc thử", rồi "Lưu". Dán lại đúng đoạn đó vào ô lệnh | Danh sách đúng từng lớp, dòng nào không đọc được hiện nguyên văn; chỉ lưu sau khi bấm; lần dán lại không thêm lớp nào. Dòng không đọc được thì chép vào Ghi chú để thêm dạng đó | 0047 D5 |
 | [ ] | Có thời khoá biểu thật và hai hạn; nói "lập kế hoạch học", rồi "có" | Hạn gần được xếp trước, không buổi nào trùng lớp; sau "có", danh sách nhắc có đúng các giờ đã đọc; không chip LLM | 0049 K3–K7 |
 | [ ] | Nói "lập kế hoạch học", rồi "không"; làm lại và để hết giờ chờ | Không có lời nhắc nào được thêm | 0049 K6 |
 | [ ] | Nhắn Telegram "lập kế hoạch học", bấm nút đồng ý | Lưu như khi nói | 0049 K6 |

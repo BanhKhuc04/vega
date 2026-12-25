@@ -78,7 +78,7 @@ function CommandBox({ v, go, short }: { v: Vegas; go: (id: string) => void; shor
     window.addEventListener('keydown', key);
     window.addEventListener('focus', focus);
     function focus() {
-      input.current?.focus(); // the window came forward: type at once
+      if (document.activeElement?.tagName !== 'TEXTAREA') input.current?.focus(); // the window came forward: type at once
     }
     return () => {
       window.removeEventListener('keydown', key);
@@ -124,6 +124,14 @@ function CommandBox({ v, go, short }: { v: Vegas; go: (id: string) => void; shor
           setAt(0);
         }}
         onKeyDown={onKey}
+        onPaste={(e) => {
+          // one line only: the browser would glue pasted lines together, and a timetable needs them apart
+          const lines = e.clipboardData.getData('text').split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
+          if (lines.length < 2) return;
+          e.preventDefault();
+          const { selectionStart: a, selectionEnd: b } = e.currentTarget;
+          setText(`${text.slice(0, a ?? text.length)}${lines.join('; ')}${text.slice(b ?? text.length)}`.slice(0, 500));
+        }}
         onBlur={close}
         placeholder={short ? 'Sếp cần gì?' : 'Sếp cần gì? Gõ hoặc gọi "Hey VEGAS"'}
         aria-label="Ô lệnh"

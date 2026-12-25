@@ -57,7 +57,7 @@ const shell = (page: Page) =>
 const calls = (page: Page) => page.evaluate(() => (window as unknown as { calls: unknown[][] }).calls);
 const voice = (page: Page, detail: object) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('vega:voice', { detail: d })), detail);
 const card = (page: Page, name: string) => page.getByRole('region', { name });
-const box = (page: Page) => page.getByRole('textbox').or(page.getByRole('combobox')).first();
+const box = (page: Page) => page.getByRole('combobox', { name: 'Ô lệnh' });
 async function ask(page: Page, text: string) {
   await box(page).fill(text);
   await box(page).press('Enter');
@@ -81,6 +81,31 @@ test('Hôm nay: classes, deadlines and spending come from the brain, whatever ma
   expect(await page.getByRole('main').evaluate((m) => m.scrollHeight <= m.clientHeight && m.scrollWidth <= m.clientWidth)).toBe(true); // nothing cut off
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
+});
+
+test('Hôm nay: a pasted timetable is shown as it was read and saved on the button; pasted into the command box its lines stay apart', async ({ page }) => {
+  const w = await open(page);
+  const day = card(page, 'Cả ngày');
+  const paste = day.getByRole('textbox', { name: /Sếp dán cả vào đây/ });
+  await paste.fill('Thứ 2\ttiết 1-3\tGiải tích\tD9\nThứ 4, 13h-15h, <i>Vật lý</i>\nTuần 1-8');
+  await paste.evaluate(() => window.dispatchEvent(new Event('focus'))); // back from the window it was copied in
+  await expect(paste).toBeFocused();
+  await day.getByRole('button', { name: 'Đọc thử' }).click();
+  await expect(day.getByRole('status')).toContainText('Thứ Hai 07:00–09:30 Giải tích, phòng D9', { timeout: T(4000) });
+  await expect(day.getByRole('status')).toContainText('<i>Vật lý</i>'); // shown as text
+  await expect(day.getByRole('status')).toContainText('1 dòng em không đọc được, sẽ không lưu:Tuần 1-8');
+  await page.screenshot({ path: test.info().outputPath('paste.png') });
+  expect(brain.store.classes()).toHaveLength(0);
+  await day.getByRole('button', { name: 'Lưu 2 lớp' }).click();
+  await expect(paste).toHaveCount(0, { timeout: T(4000) });
+  expect(brain.store.classes().map((c) => c.subject)).toEqual(['Giải tích', '<i>Vật lý</i>']);
+  await box(page).evaluate((el) => {
+    const data = new DataTransfer();
+    data.setData('text', 'thứ 3 tiết 1 Toán\r\nthứ 5 tiết 2 Hoá\r\n');
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(box(page)).toHaveValue('thứ 3 tiết 1 Toán; thứ 5 tiết 2 Hoá');
+  expect(w.errors).toEqual([]);
 });
 
 test('no data: every group says "—" and why, and nothing shows a sample value', async ({ page }) => {

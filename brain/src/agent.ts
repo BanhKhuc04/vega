@@ -752,7 +752,7 @@ export class Agent {
         data: {
           title: 'confirm action',
           confirm: true,
-          ref: plan ? 'study plan' : clip(`${run.pending.map((c) => (c.name === 'set_device' ? c.args.device : c.name)).join(', ')} · high risk`, 60),
+          ref: plan ? 'study' : clip(`${run.pending.map((c) => (c.name === 'set_device' ? c.args.device : c.name)).join(', ')} · high risk`, 60),
           error: clip(plan ? what : `${what[0]!.toUpperCase()}${what.slice(1)}?`, 300),
           note: `Press Confirm or type "yes" within ${ttl} s. Anything else cancels.`,
         },
@@ -1058,7 +1058,7 @@ export class Agent {
       case 'unlock_door':
         return L(lang, 'mở khoá', 'unlock') + ` ${label(doors(this.deps.registry)[0]!)}`;
       case 'study':
-        return c.args.do === 'plan_save' ? c.args.said : chipLabel(c);
+        return c.args.do === 'plan_save' || c.args.do === 'class_save' ? c.args.said : chipLabel(c);
       case 'remember':
         return `${L(lang, 'ghi nhớ', 'remember')} "${clip(c.args.text, 120)}"`;
       case 'forget_all':
@@ -1699,7 +1699,7 @@ export class Agent {
       case 'study': {
         const { hold, ...answer } = this.study.run(c.args);
         if (hold) run.pending.push({ name: 'study', args: hold });
-        return hold ? { ok: true, text: 'Waiting for the owner to agree to the study plan', data: { pending: true } } : answer;
+        return hold ? { ok: true, text: 'Waiting for the owner to agree', data: { pending: true } } : answer;
       }
       case 'system_status': {
         const p = reg.pi;

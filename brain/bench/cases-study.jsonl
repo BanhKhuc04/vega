@@ -10,8 +10,8 @@
 {"text":"hạn sắp tới","expect":[{"tool":"study","args":{"do":"deadline_list","from":"2026-12-24","to":"2027-01-23","label":"Sắp tới"}}]}
 {"text":"đã nộp báo cáo lab rồi","expect":[{"tool":"study","args":{"do":"deadline_done","title":"báo cáo lab"}}]}
 {"text":"xoá hạn 3","expect":[{"tool":"study","args":{"do":"deadline_done","id":3}}]}
-{"text":"thứ 3 tiết 1-3 Giải tích phòng D9","expect":[{"tool":"study","args":{"do":"class_add","classes":[{"weekday":2,"start":420,"end":570,"periods":"1-3","subject":"Giải tích","room":"D9"}],"skipped":0}}]}
-{"text":"T5 13h-15h Vật lý D3-201","expect":[{"tool":"study","args":{"do":"class_add","classes":[{"weekday":4,"start":780,"end":900,"periods":null,"subject":"Vật lý","room":"D3-201"}],"skipped":0}}]}
+{"text":"thứ 3 tiết 1-3 Giải tích phòng D9","expect":[{"tool":"study","args":{"do":"class_add","class":{"weekday":2,"start":420,"end":570,"periods":"1-3","subject":"Giải tích","room":"D9"}}}]}
+{"text":"T5 13h-15h Vật lý D3-201","expect":[{"tool":"study","args":{"do":"class_add","class":{"weekday":4,"start":780,"end":900,"periods":null,"subject":"Vật lý","room":"D3-201"}}}]}
 {"text":"mai học gì","expect":[{"tool":"study","args":{"do":"class_list","when":5}}]}
 {"text":"hôm nay có tiết gì không","expect":[{"tool":"study","args":{"do":"class_list","when":4}}]}
 {"text":"giờ này học gì","expect":[{"tool":"study","args":{"do":"class_list","when":"now"}}]}

@@ -31,8 +31,8 @@ describe('brief 0047: parsing', () => {
     ['hạn sắp tới', { do: 'deadline_list', from: '2026-12-24', to: '2027-01-23', label: 'Sắp tới' }],
     ['đã nộp báo cáo lab rồi', { do: 'deadline_done', title: 'báo cáo lab' }],
     ['xoá hạn 3', { do: 'deadline_done', id: 3 }],
-    ['thứ 3 tiết 1-3 Giải tích phòng D9', { do: 'class_add', classes: [{ weekday: 2, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9' }], skipped: 0 }],
-    ['T5 13h-15h Vật lý D3-201', { do: 'class_add', classes: [{ weekday: 4, start: 780, end: 900, periods: null, subject: 'Vật lý', room: 'D3-201' }], skipped: 0 }],
+    ['thứ 3 tiết 1-3 Giải tích phòng D9', { do: 'class_add', class: { weekday: 2, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9' } }],
+    ['T5 13h-15h Vật lý D3-201', { do: 'class_add', class: { weekday: 4, start: 780, end: 900, periods: null, subject: 'Vật lý', room: 'D3-201' } }],
     ['mai học gì', { do: 'class_list', when: 5 }],
     ['giờ này học gì', { do: 'class_list', when: 'now' }],
     ['thứ 2 học gì', { do: 'class_list', when: 1 }],
@@ -62,8 +62,8 @@ describe('brief 0047: parsing', () => {
 
   it('reads a pasted timetable line by line', () => {
     const c = parseStudy('Thời khoá biểu HK2:\nThứ 2 tiết 1-3 Giải tích phòng D9\nT4 13h-15h30 Vật lý D3-201\nthứ 6 tiết 7-9 Lập trình C (B1-203)', NOW);
-    expect(c).toMatchObject({ do: 'class_add', skipped: 1 });
-    expect(c?.do === 'class_add' && c.classes.map((k) => [k.weekday, k.subject, k.room])).toEqual([[1, 'Giải tích', 'D9'], [3, 'Vật lý', 'D3-201'], [5, 'Lập trình C', 'B1-203']]);
+    expect(c).toMatchObject({ do: 'class_paste', unread: ['Thời khoá biểu HK2:'] });
+    expect(c?.do === 'class_paste' && c.classes.map((k) => [k.weekday, k.subject, k.room])).toEqual([[1, 'Giải tích', 'D9'], [3, 'Vật lý', 'D3-201'], [5, 'Lập trình C', 'B1-203']]);
   });
 });
 
@@ -90,12 +90,12 @@ describe('roadmap 2.1: said aloud', () => {
       expect(spokenNumbers(t), t).toBe(t);
   });
 
-  const calculus = { do: 'class_add', classes: [{ weekday: 2, start: 420, end: 570, periods: '1-3', subject: 'giải tích', room: 'D9' }], skipped: 0 };
+  const calculus = { do: 'class_add', class: { weekday: 2, start: 420, end: 570, periods: '1-3', subject: 'giải tích', room: 'D9' } };
   it.each([
     ['thứ ba tiết một đến ba giải tích phòng D9', calculus],
     ['thứ ba từ tiết một đến tiết ba môn giải tích ở phòng D9', calculus],
-    ['thứ năm bảy giờ rưỡi đến chín giờ vật lý', { do: 'class_add', classes: [{ weekday: 4, start: 450, end: 540, periods: null, subject: 'vật lý', room: null }], skipped: 0 }],
-    ['thứ hai 13 giờ đến 15 giờ tin học', { do: 'class_add', classes: [{ weekday: 1, start: 780, end: 900, periods: null, subject: 'tin học', room: null }], skipped: 0 }],
+    ['thứ năm bảy giờ rưỡi đến chín giờ vật lý', { do: 'class_add', class: { weekday: 4, start: 450, end: 540, periods: null, subject: 'vật lý', room: null } }],
+    ['thứ hai 13 giờ đến 15 giờ tin học', { do: 'class_add', class: { weekday: 1, start: 780, end: 900, periods: null, subject: 'tin học', room: null } }],
     ['mai mấy giờ vào học', { do: 'class_list', when: 5 }],
     ['thứ hai mấy giờ tôi vào học?', { do: 'class_list', when: 1 }],
     ['sáng mai học lúc mấy giờ', { do: 'class_list', when: 5 }],
@@ -241,6 +241,41 @@ describe('brief 0049: the study plan', () => {
     const plan = () => t.store.pendingReminders().filter((r) => r.text.startsWith('Đến giờ')).map((r) => `${new Date(r.at).getDate()} ${new Date(r.at).toTimeString().slice(0, 5)} ${r.text}`);
     return { ...t, clock, lines, say, plan };
   };
+  it('a pasted timetable: tabs, commas and semicolons; what is not read stays word for word', () => {
+    const rows = (t: string) => { const c = parseStudy(t, NOW); return c?.do === 'class_paste' ? [c.classes.map((k) => `${k.weekday} ${k.start}-${k.end} ${k.subject} ${k.room}`), c.unread] : c; };
+    const two = ['1 420-570 Giải tích D9', '3 780-930 Vật lý D3-201'];
+    expect(rows('Thứ 2\ttiết 1-3\tGiải tích\tD9\r\nThứ 4\t13h-15h30\tVật lý\tD3-201')).toEqual([two, []]);
+    expect(rows('Thứ 2, tiết 1-3, Giải tích, phòng D9; Thứ 4, 13:00-15:30, Vật lý, D3-201')).toEqual([two, []]);
+    // the same line twice is one class; another class at the same start is not dropped in silence
+    expect(rows('T2 tiết 1-3 Giải tích D9;  T2 tiết 1-3 giải tích D9; T2 tiết 1-2 Hoá D5; Tuần 1-8!')).toEqual([two.slice(0, 1), ['T2 tiết 1-2 Hoá D5', 'Tuần 1-8!']]);
+    // a shape that is not read is answered here, never by an AI; other text is not a timetable
+    expect(rows('Thứ 2 | Giải tích\nThứ 3 | Vật lý')).toEqual([[], ['Thứ 2 | Giải tích', 'Thứ 3 | Vật lý']]);
+    expect(parseStudy('thứ 2 nộp bài lab\nthứ 3 thi toán', NOW)).toBeNull();
+    expect(parseStudy('mua sữa; mua trứng', NOW)).toBeNull();
+    expect(parseStudy('ăn trưa 35k; no quá', NOW)).toMatchObject({ do: 'spend_add', amount: 35_000 });
+  });
+
+  it('a pasted timetable is shown, saved only on "có", all of it, and never twice', async () => {
+    const t = await setup('thứ 2 tiết 1-3 Giải tích phòng D9', 'thứ 6 tiết 1-3 Triết');
+    const names = () => t.store.classes().map((k) => k.subject);
+    const PASTE = 'TKB kỳ 2\nThứ 2 tiết 1-3 Giải tích phòng D9\nThứ 4 13h-15h Vật lý D3\nThứ 6 tiết 1-3 Mạng';
+    const card = await t.say(PASTE);
+    expect(card).toBe('Em đọc được 2 lớp mới:\n- Thứ tư 13:00–15:00 Vật lý phòng D3\n- Thứ sáu 7:00–9:30 Mạng (tiết 1-3)\n1 lớp đã có sẵn, em không thêm lần nữa.\nSẽ thay lớp cũ cùng giờ:\n- Thứ sáu 7:00–9:30 Triết (tiết 1-3)\nEm không đọc được 1 dòng, sẽ không lưu:\n- TKB kỳ 2\n Sếp đồng ý không?');
+    await t.say('không');
+    expect(names()).toEqual(['Giải tích', 'Triết']);
+    await t.say(PASTE);
+    expect(await t.say('có')).toBe('Đã lưu 2 lớp vào thời khoá biểu.');
+    expect(names()).toEqual(['Giải tích', 'Vật lý', 'Mạng']);
+    expect(await t.say(PASTE)).toContain('đã có đủ 3 lớp này rồi');
+    expect(await t.say('thứ 4 13h-15h vật lý D3')).toContain('đã có lớp này rồi');
+    expect(names()).toHaveLength(3);
+    expect(t.llm.calls).toBe(0);
+    // all or nothing: the second one cannot be stored, so neither is
+    const bad = { weekday: 0, start: 1, end: 2, periods: null, subject: 'x', room: null };
+    expect(() => t.store.addClasses([bad, { ...bad, start: 5, subject: null as never }])).toThrow();
+    expect(names()).toHaveLength(3);
+  });
+
   const PLAN = 'Báo cáo lab: tối nay 19:30, mai 19:30. Đồ án: thứ bảy 19:30, chủ nhật 19:30. Em chưa có thời khoá biểu nên có thể trùng giờ học. Sếp đồng ý không?';
 
   it('is saved only on "có", with the hours that were read, up to 90 seconds later', async () => {
