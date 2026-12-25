@@ -20,6 +20,7 @@ import unicodedata
 from datetime import datetime, timezone
 
 import game
+import pointer
 from opener import LINKS, MAX_AGE_S, POWERSHELL, order_id, windir
 
 TOPIC = "vega/system/pc_query"
@@ -372,6 +373,10 @@ def front():
             h = a["GetWindow"](h, 2)
     if not h:
         return 0, "", "", ""
+    return named(h)
+
+
+def named(h):
     path = exe_of(app_pid(h))
     return h, (app_name(path) if path else ""), path, title_of(h)
 
@@ -489,19 +494,50 @@ def hung(hwnd):
     return bool(api()["IsHungAppWindow"](hwnd))
 
 
-def allowed(env):
-    """front(), unless what is on screen must stay private: Denied when PC_SCREEN=off, the screen is locked, or the app in
-    front is in PC_SCREEN_DENY. Shared by window and screen: a title can say as much as the text."""
+def pointed():
+    """front(), or the window under the mouse when that is another one (two side by side): "this" is what is pointed at."""
+    a = api()
+    first, pt = front(), a["W"].POINT()
+    old = a["SetThreadDpiAwarenessContext"](-4)
+    try:
+        if not a["GetCursorPos"](a["byref"](pt)) or over(first[0], pt):
+            return first
+        # windows() goes down the z-order; layered and transparent: a layer clicks fall through (a game bar, a colour filter)
+        h = next((h for h in windows() if pid_of(h) != os.getpid() and not a["IsIconic"](h) and a["GetWindowLongW"](h, -20) & 0x80020 != 0x80020 and over(h, pt)), 0)
+    finally:
+        a["SetThreadDpiAwarenessContext"](old)
+    return named(h) if h else first
+
+
+def over(hwnd, pt):
+    a = api()
+    r = a["W"].RECT()
+    return bool(hwnd and a["GetWindowRect"](hwnd, a["byref"](r)) and r.left <= pt.x < r.right and r.top <= pt.y < r.bottom)
+
+
+def allowed(env, pick=None):
+    """front() (or `pick`), unless what is on screen must stay private: Denied when PC_SCREEN=off, the screen is locked, the
+    app is in PC_SCREEN_DENY, or the window is a browser's private one or a bank's. Shared by window, screen and look: a
+    title can say as much as the text."""
     if env.get("PC_SCREEN", "on").strip().lower() == "off":
         raise Denied("PC_SCREEN=off")
     if locked():
         raise Denied("the screen is locked")
-    hwnd, app, path, title = front()
+    hwnd, app, path, title = (pick or front)()
     deny = [w.strip().lower() for w in env.get("PC_SCREEN_DENY", DENY).split(",") if w.strip()]
     seen = f"{app}\n{ntpath.basename(path)}\n{title}".lower()
     if hwnd and any(w in seen for w in deny):
         raise Denied("an app of PC_SCREEN_DENY")
+    if pointer.private_window(title):
+        raise Denied("a private window or a bank")
     return hwnd, app, path, title
+
+
+def no_bank(hwnd, path):
+    """Denied when a browser's window shows a bank's page: its title may not say so, its address does (brief 0050). A browser
+    that names no address passes on its title; one too slow to answer does not."""
+    if ntpath.basename(path).lower() in pointer.BROWSERS and pointer.private_window("", within(lambda _: pointer.address(hwnd), None, UIA_S) or ""):
+        raise Denied("a bank")
 
 
 def screen(env):
@@ -510,6 +546,7 @@ def screen(env):
         return {"app": "", "title": "", "text": ""}
     if hung(hwnd):  # PrintWindow would wait for a window that does not paint
         raise OSError("the window in front is not responding")
+    no_bank(hwnd, path)
     shot = grab(hwnd)
     text = ocr(*shot) if shot else ""  # minimized: nothing on screen to read
     del shot  # the picture lives only here, for the OCR
@@ -558,15 +595,37 @@ def picture(w, h, pixels, side=PICTURE_SIDE, limit=PICTURE_MAX):
     return None
 
 
+UIA_S = 1.5  # what Windows says of a window comes on top of its lines, and they take up to 2 s of LIMIT_S
+
+
+def under(hwnd, pt, rect):
+    """What the mouse points at (v32) as the contract's {kind, name?, text?, b}, or None. Denied on a password box."""
+    try:
+        got = within(lambda _: at(hwnd, pt), None, UIA_S)
+    except pointer.Private:
+        raise Denied("the mouse is on a password box")
+    except Exception:  # noqa: BLE001 - too slow, or a program that answers nonsense: the lines still do
+        return None
+    x, y, w, h = got["rect"] if got and got["rect"] else rect
+    said = {k: v for k in ("name", "text") if (v := clean(got[k], 200 if k == "name" else 600))} if got else {}
+    return {"kind": got["kind"], **said, "b": [unit(x - rect[0], rect[2]), unit(y - rect[1], rect[3]), unit(w, rect[2]), unit(h, rect[3])]} if said else None
+
+
+def at(hwnd, pt):
+    api()["SetThreadDpiAwarenessContext"](-4)  # this thread's own, gone with it
+    return pointer.under(pt.x, pt.y, hwnd)
+
+
 def look(env):
-    """The window in front for a question about it (v26): its OCR lines with boxes, the mouse when over it, and its picture
-    unless PC_SCREEN_PICTURE=off. `_window` (its handle and rectangle) stays here: handle() keeps it for pc_draw."""
-    hwnd, app, path, title = allowed(env)
+    """The window under the mouse, else the one in front, for a question about it (v26): its OCR lines with boxes, the mouse
+    when over it and what it points at (v32), and its picture unless PC_SCREEN_PICTURE=off. `_window` (its handle and rectangle) stays here: handle() keeps it for pc_draw."""
+    hwnd, app, path, title = allowed(env, pointed)
     data = {"app": clean(app or ntpath.basename(path), 60), "title": clean(title, 200), "lines": []}
     if not hwnd:
         return {**data, "_window": (0, (0, 0, 0, 0))}
     if hung(hwnd):
         raise OSError("the window in front is not responding")
+    no_bank(hwnd, path)
     a = api()
     old = a["SetThreadDpiAwarenessContext"](-4)  # per-monitor v2, as grab(): real pixels on every monitor
     try:
@@ -576,6 +635,9 @@ def look(env):
     finally:
         a["SetThreadDpiAwarenessContext"](old)
     rect = (r.left, r.top, r.right - r.left, r.bottom - r.top)
+    found = under(hwnd, pt, rect) if got else None  # before any picture: it may be Denied
+    if found:
+        data["under"] = found
     shot = grab(hwnd)
     if shot:
         w, h, pixels = shot

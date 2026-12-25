@@ -12,9 +12,11 @@ import time
 import unicodedata
 from ctypes import wintypes as W
 
-PASSWORD, RECT, KIND, NAME, VALUE = 30019, 30001, 30003, 30005, 30045  # UIA_*PropertyId
+PASSWORD, RECT, KIND, NAME, VALUE, OFFSCREEN, HANDLE = 30019, 30001, 30003, 30005, 30045, 30022, 30020  # UIA_*PropertyId
 TEXT_PATTERN, PARAGRAPH, LINE = 10014, 4, 3
-COLD_S, TRIES = 0.12, 2  # a browser finds the part of its page only once asked about that point: the first answer is the bare page
+COLD_S, TRIES = 0.12, 2  # a browser builds the parts of its page only once somebody asks: the first answer is the bare page
+PAGE_TRIES = 6
+VISITS = 600  # children looked at on the way down, at most
 SMALL = 80  # px
 UP = 40  # ancestors looked at, at most
 TEXT_MAX = 600
@@ -22,6 +24,7 @@ KINDS = {50000: "button", 50002: "checkbox", 50003: "choice", 50004: "edit", 500
          50014: "scroll bar", 50019: "tab", 50020: "text", 50024: "item", 50026: "group", 50029: "cell", 50030: "document", 50031: "button", 50032: "window",
          50033: "pane", 50034: "heading", 50035: "heading", 50037: "title bar"}
 BOXES = ("group", "pane", "window", "document", "list", "")  # hold other things: their own name is not what the mouse is on
+BROWSERS = ("msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "browser.exe")  # browser.exe: Cốc Cốc
 PRIVATE = ("inprivate", "incognito", "ẩn danh", "duyệt web riêng tư", "private browsing")
 BANKS = re.compile(r"(?i)\b(?:\w*bank(?:ing)?|bidv|(?:acb|vib|shb|ocb|msb|wise)\.com|(?:tpb|timo|cake|momo)\.vn|zalopay|vnpay|paypal|binance)\b")
 
@@ -90,7 +93,7 @@ def doubles(arr):
     if not arr or aut.SafeArrayGetUBound(arr, 1, ctypes.byref(top)) < 0 or top.value < 0 or aut.SafeArrayAccessData(arr, ctypes.byref(data)) < 0:
         return ()
     try:
-        return tuple(round(x) for x in (ctypes.c_double * (top.value + 1)).from_address(data.value))
+        return tuple(round(x) if abs(x) < 1e9 else 0 for x in (ctypes.c_double * (top.value + 1)).from_address(data.value))
     finally:
         aut.SafeArrayUnaccessData(arr)
 
@@ -159,49 +162,102 @@ def text_at(el, pt):
     return got[:TEXT_MAX]
 
 
-def under(x, y, title=""):
-    """{"kind", "name", "text", "rect"} of the element at a point of the screen (real pixels), or None when Windows names
-    none. Raises Private before anything of a private place is read. Run it in a thread of its own (query.within)."""
+def ask(tries, fn, *args):
+    """The first answer of fn(uia, *args) that is not None, in this thread, which must be one of its own (query.within)."""
     ole, _ = dlls()
     ole.CoInitializeEx(None, 0)
     private = False
     try:
-        for n in range(TRIES):
-            got = _under(W.POINT(x, y), title)
-            if got and (got["name"] or got["text"]) or n == TRIES - 1:
+        uia, clsid, iid = Com(), guid("ff48dba4-60ef-4201-aa87-54103eef594e"), guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee")
+        if ole.CoCreateInstance(ctypes.byref(clsid), None, 1, ctypes.byref(iid), uia.out()[1]) < 0:
+            return None
+        for n in range(tries):
+            if n:
+                time.sleep(COLD_S)
+            if (got := fn(uia, *args)) is not None:
                 return got
-            time.sleep(COLD_S)
     except Private:
         private = True  # raised again below: its traceback would keep the pointers past CoUninitialize
     finally:
+        uia = None
         ole.CoUninitialize()
     if private:
         raise Private
 
 
-def _under(pt, title):
-    ole, _ = dlls()
-    uia, el, walk = Com(), Com(), Com()
-    clsid, iid = guid("ff48dba4-60ef-4201-aa87-54103eef594e"), guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee")
-    if private_window(title):
-        raise Private
-    if ole.CoCreateInstance(ctypes.byref(clsid), None, 1, ctypes.byref(iid), ctypes.byref(uia.p)) < 0:
+def under(x, y, hwnd):
+    """{"kind", "name", "text", "rect"} of what is at a point of the screen (real pixels) in the window, or None when Windows
+    names nothing there. Raises Private on a password box, before anything of it is read."""
+    return ask(TRIES, _under, x, y, hwnd)
+
+
+def address(hwnd):
+    """The address of the page a browser's window shows; None when the browser does not say."""
+    return ask(PAGE_TRIES, _address, hwnd)
+
+
+def _address(uia, hwnd):
+    win, cond, doc, v = Com(), Com(), Com(), VARIANT()
+    v.vt, v.p = 3, 50030  # I4, document
+    return (call(uia.p, 6, (ctypes.c_void_p, hwnd), win.out()) and win  # ElementFromHandle
+            and call(uia.p, 23, (ctypes.c_int, KIND), (VARIANT, v), cond.out())  # CreatePropertyCondition
+            and call(win.p, 5, (ctypes.c_int, 4), (ctypes.c_void_p, cond.p), doc.out()) and doc  # FindFirst, descendants
+            and prop(doc, VALUE)) or None
+
+
+def inside(rect, pt):
+    return bool(rect) and rect[0] <= pt.x < rect[0] + rect[2] and rect[1] <= pt.y < rect[1] + rect[3]
+
+
+def down(walk, el, pt):
+    """The way down from an element to the smallest thing at the point, itself first: a PDF or a page inside a page is one
+    "document" to ElementFromPoint. (The idea is rjdotdev/rakazo's, Apache-2.0.)"""
+    way, left = [el], VISITS
+    while len(way) < UP:
+        best, size = None, None
+        child = Com()
+        call(walk.p, 4, (ctypes.c_void_p, way[-1].p), child.out())  # GetFirstChildElement
+        while child and left > 0:
+            left -= 1
+            rect = prop(child, RECT)
+            if inside(rect, pt) and (size is None or rect[2] * rect[3] <= size) and not prop(child, OFFSCREEN):
+                best, size = child, rect[2] * rect[3]
+            after = Com()
+            call(walk.p, 6, (ctypes.c_void_p, child.p), after.out())  # GetNextSiblingElement
+            child = after
+        if best is None:
+            break
+        way.append(best)
+    return way
+
+
+def _under(uia, x, y, hwnd):
+    pt, win, el, walk = W.POINT(x, y), Com(), Com(), Com()
+    if not call(uia.p, 6, (ctypes.c_void_p, hwnd), win.out()) or not win or not call(uia.p, 14, walk.out()):  # ElementFromHandle, ControlViewWalker
         return None
-    if not call(uia.p, 7, (W.POINT, pt), el.out()) or not el:  # ElementFromPoint
+    if not inside(prop(win, RECT), pt):
         return None
-    call(uia.p, 14, walk.out())  # get_ControlViewWalker
-    chain = [el]
-    while len(chain) < UP:
+    call(uia.p, 7, (W.POINT, pt), el.out())  # ElementFromPoint
+    chain = [el] if el else []
+    while chain and len(chain) < UP and prop(chain[-1], HANDLE) != hwnd & 0xFFFFFFFF:
         up = Com()
         if not call(walk.p, 3, (ctypes.c_void_p, chain[-1].p), up.out()) or not up:  # GetParentElement
+            chain = []  # another window lies over this one there (the orb, a tooltip)
             break
         chain.append(up)
-    kinds = [KINDS.get(prop(e, KIND), "") for e in chain]
+    found = named(chain or [win], pt)
+    if not found["name"] and not found["text"]:
+        found = named(down(walk, chain[0] if chain else win, pt)[::-1] + chain[1:], pt)
+    return found if found["name"] or found["text"] else None
+
+
+def named(chain, pt):
+    """What the innermost of these elements, or the small things round it, say they are."""
     if any(prop(e, PASSWORD) for e in chain):
         raise Private
-    for e, k in zip(chain, kinds):  # a browser's page says its address, its window that it is private
-        if k == "document" and private_window("", prop(e, VALUE) or "") or k == "window" and private_window(prop(e, NAME) or ""):
-            raise Private
+    kinds = [KINDS.get(prop(e, KIND), "") for e in chain]
+    if any(k == "document" and private_window("", prop(e, VALUE) or "") for e, k in zip(chain, kinds)):
+        raise Private
     text = next((t for e in chain if (t := text_at(e, pt)) is not None), "")
     # the picture in a button has no name, the button round it has: the smallest thing with a name, not taller than a button or a row
     n, name = 0, ""
