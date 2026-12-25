@@ -469,11 +469,23 @@ function frame(nowMs) {
 
 /* ---------------- HUD helpers ---------------- */
 const GLYPHS = '!<>-_\\/[]{}—=+*^?#01ABCDEF';
+const scrambling = new WeakMap(); // element -> its running effect: { tween, text, out }
+/** Stops the effect on `el` and gives its real text: what was written over the effect since, or else the text the effect ends on. */
+function settled(el) {
+  const s = scrambling.get(el);
+  if (!s) return el.textContent;
+  s.tween.kill();
+  scrambling.delete(el);
+  return (el.textContent = el.textContent === s.out ? s.text : el.textContent);
+}
 function scramble(el, text, dur = .7) {
-  const n = { p: 0 };
-  return gsap.to(n, { p: 1, duration: dur, ease: 'none', overwrite: true,
-    onUpdate() { const k = Math.floor(text.length * n.p); let out = text.slice(0, k); for (let i = k; i < text.length; i++) out += text[i] === ' ' ? ' ' : GLYPHS[(Math.random() * GLYPHS.length) | 0]; el.textContent = out; },
-    onComplete() { el.textContent = text; } });
+  settled(el); // two at once: the older one would put its own text back
+  const n = { p: 0 }, s = { text, out: el.textContent };
+  s.tween = gsap.to(n, { p: 1, duration: dur, ease: 'none',
+    onUpdate() { const k = Math.floor(text.length * n.p); s.out = text.slice(0, k); for (let i = k; i < text.length; i++) s.out += text[i] === ' ' ? ' ' : GLYPHS[(Math.random() * GLYPHS.length) | 0]; el.textContent = s.out; },
+    onComplete() { el.textContent = text; scrambling.delete(el); } });
+  scrambling.set(el, s);
+  return s.tween;
 }
 function countUp(el, to, dec = 0, sep = false, dur = 1.4) {
   // Live values (data-live) may change while the intro counts: always aim at the element's current data-count.
@@ -489,10 +501,12 @@ function revealPanels(panels, start = .1, gap = .12) {
   gsap.set(panels, { clipPath: 'inset(50% 0% 50% 0%)', opacity: 0 });
   panels.forEach((p, i) => {
     const at = start + i * gap;
+    const h = p.querySelector('[data-scr]');
+    if (h) settled(h); // now, not at the reveal: the card before this one may still be writing its own title here
     gsap.to(p, { clipPath: 'inset(0% 0% 0% 0%)', opacity: 1, duration: .75, ease: 'expo.out', delay: at });
     gsap.delayedCall(at + .1, () => {
       p.classList.remove('live'); void p.offsetWidth; p.classList.add('live');
-      const h = p.querySelector('[data-scr]'); if (h) scramble(h, h.dataset.final || (h.dataset.final = h.textContent), .6);
+      if (h) scramble(h, settled(h), .6);
       panelFx(p);
     });
   });
@@ -615,7 +629,7 @@ const INTRO = {
     // the half-faded values as its end state and leave the readings invisible
     gsap.fromTo('.ro', { x: (i, el) => (el.classList.contains('r') ? 30 : -30), opacity: 0 }, { x: 0, opacity: 1, duration: .9, stagger: .1, ease: 'expo.out', delay: .3, overwrite: true });
     if ($('#spark i')) gsap.fromTo('#spark i', { scaleY: 0 }, { scaleY: 1, transformOrigin: 'bottom', stagger: .02, duration: .5, ease: 'expo.out', delay: .6, overwrite: true });
-    { const cap = $('.caption'); scramble(cap, cap.dataset.text || cap.textContent, 1); }
+    { const cap = $('.caption'); scramble(cap, cap.dataset.text || settled(cap), 1); }
   },
   listen() {
     gsap.fromTo('#wave', { opacity: 0, scaleX: .3 }, { opacity: 1, scaleX: 1, duration: .6, ease: 'expo.out', overwrite: true });
@@ -631,7 +645,7 @@ const INTRO = {
   },
   research() {
     gsap.fromTo('.rhead', { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .5, ease: 'expo.out', delay: .15 });
-    scramble($('#rtitle'), $('#rtitle').textContent, .8);
+    scramble($('#rtitle'), settled($('#rtitle')), .8);
     revealPanels($$('#grid .panel'), .35, .13);
     streamLog();
   },

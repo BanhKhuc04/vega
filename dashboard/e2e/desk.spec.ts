@@ -644,6 +644,8 @@ test('Cài đặt on a phone: the parts are one list on top, nothing scrolls sid
   await open(page, '#cai-dat');
   await expect(page.getByText('Bật tắt trên máy tính.')).toBeVisible({ timeout: T(6000) });
   await expect(page.getByRole('switch', { name: 'Nghe sếp nói' })).toHaveCount(0);
+  // no plant waterer and no door lock in this home: their part is not listed
+  await expect(page.getByRole('combobox', { name: 'Mục cài đặt' }).getByRole('option', { name: 'Cây và cửa' })).toHaveCount(0);
   for (const part of ['Trí nhớ', 'Lịch học và chi tiêu', 'Giới hạn và khoá', 'Chung']) {
     await page.getByRole('combobox', { name: 'Mục cài đặt' }).selectOption({ label: part });
     await expect(page.getByRole('heading', { level: 1, name: part === 'Chung' ? 'Cài đặt' : part })).toBeVisible();

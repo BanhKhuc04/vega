@@ -138,7 +138,7 @@ Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp 
 ## Cài đặt
 
 - Là một màn của app: thanh trái và ô lệnh đứng yên khi mở. Danh sách mục nằm trong màn; màn hẹp thì danh sách là một ô chọn ở trên.
-- Trang đầu là thứ chủ hay đổi: giọng nói và mic, thông báo, riêng tư, AI. Thứ kỹ thuật nằm dưới nhóm "Chi tiết kỹ thuật".
+- Trang đầu là thứ chủ hay đổi: giọng nói và mic, thông báo, riêng tư, AI. Thứ kỹ thuật, kể cả "Cảnh và luật" (file cấu hình), nằm dưới nhóm "Chi tiết kỹ thuật". "Cây và cửa" chỉ có trong danh sách khi nhà có máy tưới cây hoặc khoá cửa.
 - Một tên cho một thứ. Việc, hạn, lịch học đã có ở Hôm nay, tình trạng các phần đã có ở Hệ thống: Cài đặt chỉ dẫn tới, không hiện lại.
 - Thành phần (Astryx) lấy màu, cỡ chữ, góc bo từ `packages/brand/tokens.css` qua `dashboard/src/admin/admin.css`. File đó không có mã màu riêng (có test).
 - Mỗi thứ là một dòng: tên, một câu nói nó làm gì, nút hoặc trạng thái ở bên phải. Tên khoá trong `brain.env` chỉ ở dòng chữ nhỏ, và chỉ trong "Chi tiết kỹ thuật". Thứ chưa dùng được thì không có công tắc.

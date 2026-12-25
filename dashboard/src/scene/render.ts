@@ -44,7 +44,6 @@ function text(el: Element | null, v: string | undefined): void {
   if (!el) return;
   const p = pr(el);
   el.textContent = v ?? p.text;
-  if (el instanceof HTMLElement && el.dataset.scr !== undefined) delete el.dataset.final; // header re-caches at reveal
 }
 function heading(el: Element | null, prefix: string, v: string | undefined): void {
   text(el, v === undefined ? undefined : `${prefix} // ${v}`);

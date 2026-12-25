@@ -192,16 +192,39 @@ test('only an urgent alert reddens the screen; the others are calm cards in thei
   await bringUp({ simEvery: 60_000 });
   const { page } = await openPage(browser);
   await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
+  const title = page.locator('.alert-card .hd [data-scr]');
   const opacity = () => page.locator('.vignette').evaluate((e) => Number(getComputedStyle(e).opacity));
   for (const [level, word] of [['normal', 'Thông tin'], [undefined, 'Cần chú ý'], ['high', 'Khẩn']]) {
     spy.publish(UI_SCENE, JSON.stringify({ v: 1, scene: 'alert', ts: new Date().toISOString(), ...(level && { level }), data: { title: 'thử' } }), { retain: true });
-    await expect(page.locator('.alert-card .hd [data-scr]')).toHaveText(`${word} // thử`, { timeout: T(4000) });
+    await expect(title).toHaveText(`${word} // thử`, { timeout: T(4000) });
     if (level === 'high') await expect.poll(opacity, { timeout: T(3000) }).toBeGreaterThan(0.4);
     else {
       await page.waitForTimeout(800); // longer than its fade
       expect(await opacity(), word).toBe(0);
     }
   }
+});
+
+test('alerts right after each other: the card ends on the last one, not on the title still being drawn', async ({ browser }) => {
+  await bringUp({ sim: false });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  opened.push(ctx);
+  const page = await ctx.newPage();
+  await page.clock.install(); // the page's time is stepped by hand below: the same moment of the effect on a fast PC and a slow runner
+  await page.goto(`/?quality=css&source=mqtt&mqtt=${encodeURIComponent(mqttUrl())}`);
+  await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: T(6000) });
+  await page.clock.pauseAt(Date.now() + 5000);
+  const title = page.locator('.alert-card .hd [data-scr]');
+  const send = (level: string, name: string) => spy.publish(UI_SCENE, JSON.stringify({ v: 1, scene: 'alert', ts: new Date().toISOString(), level, data: { title: name } }), { retain: true });
+  const small = 'việc nhỏ có một cái tên khá dài';
+  send('normal', small);
+  await expect(title).toHaveText(`Thông tin // ${small}`, { timeout: T(4000) });
+  await page.clock.runFor(700); // drawn from 0.4 s to 1 s
+  await expect(title).not.toHaveText(`Thông tin // ${small}`);
+  send('high', 'báo khói');
+  await expect(title).toHaveText('Khẩn // báo khói', { timeout: T(4000) });
+  await page.clock.runFor(3000);
+  await expect(title).toHaveText('Khẩn // báo khói');
 });
 
 test('a CI failure event makes the sim raise the alert scene on every tab', async ({ browser }) => {

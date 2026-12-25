@@ -10,7 +10,9 @@ import { createRoot } from 'react-dom/client';
 import { Activity, ArrowUp, House, Maximize2, MessageCircle, SlidersHorizontal } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import tokens from '../../../packages/brand/tokens.json';
-import { SECTIONS, href, sectionOf } from '../admin/sections';
+import { SECTIONS, href, inMenu, sectionOf } from '../admin/sections';
+import { api, useLoad } from '../api';
+import type { Home } from '../api';
 import { OwnerVoice } from './OwnerVoice';
 import { Question } from './Question';
 import { useDesk } from './bridge';
@@ -73,14 +75,14 @@ function Notice({ v, desk, sys, settled, info, open }: { v: Vegas; desk: Desk | 
 }
 
 /** The command box at the bottom of every screen. Enter sends what is typed; Ctrl+K lists what can be done, and Enter does the picked one. */
-function CommandBox({ v, go, short, call, text, setText }: { v: Vegas; go: (id: string) => void; short?: boolean; /** "Hey VEGAS" works here. */ call?: boolean; text: string; setText: (text: string) => void }) {
+function CommandBox({ v, go, short, call, plantsOrDoors = false, text, setText }: { v: Vegas; go: (id: string) => void; short?: boolean; plantsOrDoors?: boolean; /** "Hey VEGAS" works here. */ call?: boolean; text: string; setText: (text: string) => void }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const actions: [label: string, run: () => unknown][] = [
     ...(short ? [] : SCREENS.map((s): [string, () => void] => [`Màn ${s.label}`, () => go(s.id)])),
     ...[...quick(v.snap), ...VOLUME].map(([label, say]): [string, () => boolean] => [label, () => v.send(say)]),
-    ...(short ? [] : SECTIONS.slice(1).map((s): [string, () => void] => [`Cài đặt: ${s.label}`, () => go(href(s).slice(1))])),
+    ...(short ? [] : SECTIONS.slice(1).filter((s) => inMenu(s, plantsOrDoors)).map((s): [string, () => void] => [`Cài đặt: ${s.label}`, () => go(href(s).slice(1))])),
   ];
   const found = open ? actions.filter(([label]) => fold(label).includes(fold(text))) : [];
   const picked = found[Math.min(at, found.length - 1)];
@@ -235,6 +237,8 @@ function App() {
   const now = useNow(v.ask?.until ?? voice.until);
   const day = useDay(v.answers, !!v.ask);
   const sys = useSystem();
+  const { data: home } = useLoad(() => api<Home>('/api/home'), 60_000);
+  const plantsOrDoors = !!home && home.plants.length + home.doors.length > 0;
   const [text, setText] = useState('');
   const box = { text, setText };
   const fix: Fix = text
@@ -311,7 +315,7 @@ function App() {
             {screen.id === 'he-thong' && <System sys={sys} snap={v.snap} now={now} send={v.send} />}
             {screen.id === 'cai-dat' && (
               <Suspense fallback={null}>
-                <Settings section={sectionOf(hash)} desk={desk} mic={desk && voice.state !== 'urgent' ? DESK_MIC[voice.state] ?? 'on' : v.snap.mic} answers={v.answers} />
+                <Settings section={sectionOf(hash)} plantsOrDoors={plantsOrDoors} desk={desk} mic={desk && voice.state !== 'urgent' ? DESK_MIC[voice.state] ?? 'on' : v.snap.mic} answers={v.answers} />
               </Suspense>
             )}
           </main>
@@ -319,7 +323,7 @@ function App() {
             <footer>
               {screen.id !== 'tro-chuyen' && <LastReply v={v} now={now} go={go} />}
               {screen.id === 'hom-nay' && <Quick v={v} />}
-              <CommandBox v={v} go={go} call={!!desk} {...box} />
+              <CommandBox v={v} go={go} call={!!desk} plantsOrDoors={plantsOrDoors} {...box} />
             </footer>
           )}
         </div>
