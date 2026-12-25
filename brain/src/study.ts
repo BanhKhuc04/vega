@@ -4,6 +4,7 @@
  * tool reads these tables, so they never reach any model.
  */
 import { L } from './assistant';
+import { greetVi, isMorning, startsDay } from './greet';
 import type { Lang } from './assistant';
 import { dayOf } from './store';
 import type { ClassRow, DaysOff, Deadline, Store } from './store';
@@ -38,6 +39,7 @@ export type StudyCall =
   | { do: 'class_remind'; on: boolean }
   | { do: 'evening_remind'; on: boolean }
   | { do: 'rain_tomorrow' }
+  | { do: 'start_day' }
   | { do: 'spend_add'; amount: number; note: string; category: Category }
   | { do: 'spend_sum'; from: string; to: string; label: string; category?: Category }
   | { do: 'spend_undo' }
@@ -482,6 +484,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = []):
   const f = flat(text.replace(NEXT_WD, '$1nxt'));
   const question = text.includes('?') || QUESTION.test(text);
   if (asksRainTomorrow(text)) return { do: 'rain_tomorrow' };
+  if (startsDay(text, now)) return { do: 'start_day' };
 
   if (LIMIT.test(text) && !WA('ai|cloud|token|usd|đô').test(text) && (SETS.test(text) || parseAmount(f) || W('chi tieu|(?:thang|tuan) nay|hom nay').test(f))) return { do: 'spend_limit' };
 
@@ -859,8 +862,12 @@ export class Study {
         if (c.subject) return n ? { ok: true, text: `Đã xoá ${n} lớp ${c.subject}.` } : { ok: false, text: `Thời khoá biểu không có môn "${clip(c.subject, 60)}".` };
         return { ok: true, text: n ? `Đã xoá cả thời khoá biểu (${n} lớp).` : 'Thời khoá biểu vốn đang trống.' };
       }
-      case 'rain_tomorrow':
-        return rainTomorrow(s, now);
+      case 'rain_tomorrow': {
+        const rain = rainText(s, now, 1);
+        return rain ? { ok: true, text: rain } : { ok: false, text: 'Em chưa có dự báo mưa mới cho ngày mai, sếp ạ.' };
+      }
+      case 'start_day':
+        return { ok: true, text: startDay(s, now) };
       case 'spend_add': {
         s.addSpend(now, c.amount, c.note, c.category);
         const month = s.spendTotal(new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime(), atDay(now, 1));
@@ -924,13 +931,15 @@ function rainHours(store: Store, now: number): RainHour[] {
   return saved && now - saved.at <= RAIN_OLD_MS ? saved.hours : [];
 }
 
-function rainTomorrow(store: Store, now: number): { ok: boolean; text: string } {
-  const hours = rainHours(store, now).filter((h) => h.at > atDay(now, 1) && h.at <= atDay(now, 2));
-  if (!hours.length) return { ok: false, text: 'Em chưa có dự báo mưa mới cho ngày mai, sếp ạ.' };
+/** Rain in what is left of today (`plus` 0) or tomorrow (1); null without a fresh forecast. */
+function rainText(store: Store, now: number, plus: 0 | 1): string | null {
+  const hours = rainHours(store, now).filter((h) => h.at > Math.max(now, atDay(now, plus)) && h.at <= atDay(now, plus + 1));
+  if (!hours.length) return null;
+  const day = plus ? 'Mai' : 'Hôm nay';
   const top = hours.reduce((a, h) => (h.pct > a.pct ? h : a));
   const pct = `${Math.round(top.pct)}%`;
-  if (top.pct < 30) return { ok: true, text: `Mai ít khả năng mưa, cao nhất ${pct}.` };
-  return { ok: true, text: `Mai có thể mưa, khả năng cao nhất ${pct} vào khoảng ${new Date(top.at).getHours() || 24} giờ${top.pct >= RAIN_PCT ? ', sếp mang áo mưa nhé' : ''}.` };
+  if (top.pct < 30) return `${day} ít khả năng mưa, cao nhất ${pct}.`;
+  return `${day} có thể mưa, khả năng cao nhất ${pct} vào khoảng ${new Date(top.at).getHours() || 24} giờ${top.pct >= RAIN_PCT ? ', sếp mang áo mưa nhé' : ''}.`;
 }
 
 /** The first of tomorrow's classes that rain is likely for: the forecast hour that ends when it begins, or in which it begins. */
@@ -969,12 +978,38 @@ export function takeEveningMessage(store: Store, since: number, now: number): { 
   return parts.length ? { text: `${clip(parts.join(' '), rain ? 287 - rain.length : 288)} ${rain}`.trim(), told: ds.flatMap((d) => d.reminders) } : null;
 }
 
-/** Brief 0047 D8: today's classes and the deadlines of the next 3 days, for the morning briefing; empty when there are none. */
-export function briefingParts(store: Store, now: number, lang: Lang): string[] {
+/** The day of the owner's first greeting, kept here so it also counts after a restart. */
+const GREETED = 'greeted.day';
+export const greetedToday = (store: Store, now: number): boolean => store.settings()[GREETED] === dayOf(now);
+
+/** The first greeting of a morning: the next class with its room, rain, the nearest deadline. Any later one: a greeting. */
+function startDay(store: Store, now: number): string {
+  if (!isMorning(now) || greetedToday(store, now)) return greetVi(now);
+  store.setSetting(GREETED, dayOf(now), now);
+  const parts: string[] = [];
+  const all = heldOn(store, now);
+  const ks = all.filter((k) => atDay(now) + k.start * 60_000 > now);
+  const first = ks[0] && `${hm(ks[0].start)} ${clip(ks[0].subject, 40)}${ks[0].room ? `, phòng ${clip(ks[0].room, 20)}` : ''}`;
+  if (first) parts.push(`hôm nay sếp ${ks.length < all.length ? 'còn' : 'có'} ${ks.length} lớp${ks.length > 1 ? ', đầu tiên là' : ':'} ${first}.`);
+  else if (store.classes().length) parts.push(all.length ? 'hôm nay sếp hết lớp rồi.' : 'hôm nay sếp không có lớp nào.');
+  const rain = rainText(store, now, 0);
+  if (rain) parts.push(rain);
+  const next = store.deadlines(dayOf(now), dayOf(atDay(now, 30)))[0];
+  if (next) parts.push(`Hạn gần nhất là ${clip(next.title, 60)}, ${when(next.day, now)}.`);
+  if (!parts.length) return greetVi(now);
+  return `Chào buổi sáng sếp, ${parts[0]!.charAt(0).toLowerCase()}${parts[0]!.slice(1)}${parts.slice(1).map((p) => ` ${p}`).join('')}`;
+}
+
+/**
+ * Brief 0047 D8, for the briefing: today's classes, `weather`, the deadlines of the next 3 days; without what there is none of.
+ * The names are cut so that all three fit in the 300 characters VEGAS may announce.
+ */
+export function briefingParts(store: Store, now: number, lang: Lang, weather = ''): string[] {
   const parts: string[] = [];
   const ks = heldOn(store, now);
-  if (ks.length) parts.push(L(lang, `Hôm nay có ${ks.length} lớp: `, `${ks.length} class${ks.length === 1 ? '' : 'es'} today: `) + `${ks.slice(0, 3).map((k) => `${hm(k.start)} ${clip(k.subject, 30)}`).join(', ')}.`);
+  if (ks.length) parts.push(L(lang, `Hôm nay có ${ks.length} lớp: `, `${ks.length} class${ks.length === 1 ? '' : 'es'} today: `) + `${ks.slice(0, 3).map((k, i) => `${hm(k.start)} ${clip(k.subject, 18)}${i === 0 && k.room ? L(lang, ` phòng ${clip(k.room, 10)}`, ` room ${clip(k.room, 10)}`) : ''}`).join(', ')}.`);
+  if (weather) parts.push(weather);
   const ds = store.deadlines(dayOf(now), dayOf(atDay(now, 3)));
-  if (ds.length) parts.push(L(lang, 'Hạn: ', 'Due: ') + `${ds.slice(0, 3).map((d) => `${clip(d.title, 30)} ${short(d.day)}`).join(', ')}.`);
+  if (ds.length) parts.push(L(lang, 'Hạn: ', 'Due: ') + `${ds.slice(0, 3).map((d) => `${clip(d.title, 24)} ${short(d.day)}`).join(', ')}.`);
   return parts;
 }

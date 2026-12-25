@@ -10,7 +10,7 @@ import { loadConfig } from '../src/config';
 import { GoogleApi, GoogleAuth } from '../src/google';
 import { chat } from '../src/llm';
 import { routeLocal } from '../src/local';
-import { Store } from '../src/store';
+import { Store, dayOf } from '../src/store';
 import { fetchWeather } from '../src/weather';
 import { simRegistry } from '../bench/registry';
 import { fakeGoogle } from './fakegoogle';
@@ -153,10 +153,29 @@ describe('Assistant (fake Google, fake clock)', () => {
       inbox: [{ from: 'Lan', subject: 'Slide thứ 6' }, { from: 'GitHub', subject: 'Your CI run failed' }],
     });
     expect((b?.data as { room: string }).room).toMatch(/^Bedroom 26\.1°C · \d+% · CO₂ \d+ ppm$/);
-    expect(a.said).toEqual(['Chào buổi sáng. Hôm nay có 2 lịch, tiếp theo là 09:00 Họp nhóm. 2 mail chưa đọc. Trời 24 độ, mưa, hôm nay 22 đến 29 độ, khả năng mưa 60%.']);
+    expect(a.said).toEqual(['Chào buổi sáng. Trời 24 độ, mưa, hôm nay 22 đến 29 độ, khả năng mưa 60%. Hôm nay có 2 lịch, tiếp theo là 09:00 Họp nhóm. 2 mail chưa đọc.']);
     t = at(7, 30);
     await a.assistant.tick();
     expect(a.scenes.filter((s) => s.scene === 'briefing').length).toBe(1);
+  });
+
+  it('greeted before 07:00: the briefing is shown but not read, also after a restart; read again the next day', async () => {
+    const dbPath = join(dir, 'greeted.db');
+    let a = setup({ dbPath });
+    t = at(6, 30);
+    a.store.addDeadline('báo cáo lab', dayOf(t), [], t);
+    expect(await a.agent.handle(owner('chào buổi sáng'))).toMatchObject({ path: 'local', llmCalls: 0, answer: expect.stringMatching(/^Chào buổi sáng sếp, hạn gần nhất là báo cáo lab, /) });
+    a.store.close();
+    a = setup({ dbPath }); // the brain restarts
+    t = at(7);
+    await a.assistant.tick();
+    expect(sceneNames(a.scenes)).toEqual(['briefing']);
+    expect(a.said.filter((s) => s.startsWith('Chào'))).toEqual([]);
+    expect((await a.agent.handle(owner('chào em'))).answer).toBe('Chào buổi sáng sếp, em nghe đây.');
+    t = at(7, 0, 20);
+    await a.assistant.tick();
+    expect(a.said.filter((s) => s.startsWith('Chào'))).toHaveLength(1);
+    a.store.close();
   });
 
   it('an empty day, no mail, no Google: the briefing says so instead of showing the template sample', async () => {
@@ -178,7 +197,7 @@ describe('Assistant (fake Google, fake clock)', () => {
     expect(a.scenes.some((s) => s.scene === 'briefing')).toBe(false);
     const out = await a.agent.handle(owner('briefing'));
     expect(out.path).toBe('local');
-    expect(out.answer).toBe('Good morning. 2 events today, next 16:30 Nộp báo cáo. 2 unread emails. 24°C, rain, today 22 to 29°C, 60% chance of rain.');
+    expect(out.answer).toBe('Good morning. 24°C, rain, today 22 to 29°C, 60% chance of rain. 2 events today, next 16:30 Nộp báo cáo. 2 unread emails.');
     expect(a.scenes.at(-1)!.scene).toBe('briefing');
     expect(a.said).toEqual([]); // the asking screen reads the answer; no second voice
   });

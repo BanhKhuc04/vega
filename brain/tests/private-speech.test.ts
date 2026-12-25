@@ -53,6 +53,7 @@ describe('the owner\'s data read aloud: Piper on the Pi, never a cloud voice', (
     ['a reminder', ['nhắc tôi gọi cho An lúc 3 giờ chiều', 'danh sách báo thức']],
     ['the calendar', ['lịch hôm nay']],
     ['the briefing', ['tóm tắt hôm nay']],
+    ['the first greeting', ['thứ sáu nộp báo cáo lab', 'tôi dậy rồi']],
   ])('%s', async (_kind, said) => {
     const t = setup();
     const silent = setup('');

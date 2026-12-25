@@ -279,9 +279,56 @@ describe('brief 0047: the morning briefing', () => {
     const config = { ...loadConfig({ LLM_ROUTER: 'mock' }), lang: 'vi' as const };
     const a = new Assistant({ bus: recordingBus().bus, registry: simRegistry(), store, config, google: null, now: () => NOW });
     const { speech } = a.briefing('vi');
-    expect(speech).toContain('Hôm nay có 1 lớp: 7:00 Giải tích.');
+    expect(speech).toContain('Hôm nay có 1 lớp: 7:00 Giải tích phòng D9.');
     expect(speech).toContain('Hạn: báo cáo lab 25/12.');
     expect(speech).not.toContain('đồ án');
+  });
+});
+
+describe('the first greeting of a morning', () => {
+  const at = (h: number, m = 0) => new Date(2026, 11, 24, h, m).getTime(); // a Thursday
+  const setup = (h: number, m = 0) => {
+    let now = at(h, m);
+    const t = makeAgent({ deps: { now: () => now }, config: { ratePerMin: 100 } });
+    return { ...t, clock: (h: number, m = 0) => (now = at(h, m)), say: async (text: string) => (await t.agent.handle(owner(text))).answer };
+  };
+  const short = 'Chào buổi sáng sếp, em nghe đây.';
+
+  it('reads the first class with its room, rain and the nearest deadline; a later one only greets', async () => {
+    const t = setup(6, 30);
+    t.store.addClass({ weekday: 4, start: 420, end: 570, periods: null, subject: 'Giải tích', room: 'D9' });
+    t.store.addClass({ weekday: 4, start: 780, end: 900, periods: null, subject: 'Vật lý', room: null });
+    t.store.addDeadline('đồ án', '2027-01-02', [], NOW);
+    t.store.addDeadline('báo cáo lab', '2026-12-25', [], NOW);
+    saveRain(t.store, [{ at: at(6), pct: 99 }, { at: at(14), pct: 70 }, { at: at(25), pct: 99 }], at(6));
+    expect(await t.say('Hey Vegas, chào buổi sáng')).toBe('Chào buổi sáng sếp, hôm nay sếp có 2 lớp, đầu tiên là 7:00 Giải tích, phòng D9. Hôm nay có thể mưa, khả năng cao nhất 70% vào khoảng 14 giờ, sếp mang áo mưa nhé. Hạn gần nhất là báo cáo lab, thứ sáu 25/12 (mai).');
+    expect(await t.say('tôi dậy rồi')).toBe(short);
+    expect(t.llm.calls).toBe(0);
+  });
+
+  it('"tôi dậy rồi" too; before 11:00 only; with nothing to tell it greets', async () => {
+    const late = setup(11);
+    late.store.addDeadline('đồ án', '2026-12-25', [], NOW);
+    expect(await late.say('tôi dậy rồi')).toBe('Chào buổi trưa sếp, em nghe đây.');
+    expect(await setup(8).say('xin chào')).toBe(short);
+    const t = setup(8);
+    t.store.addClass({ weekday: 4, start: 420, end: 570, periods: null, subject: 'Giải tích', room: 'D9' });
+    t.store.addClass({ weekday: 4, start: 780, end: 900, periods: null, subject: 'Vật lý', room: null });
+    expect(await t.say('tôi dậy rồi')).toBe('Chào buổi sáng sếp, hôm nay sếp còn 1 lớp: 13:00 Vật lý.');
+    expect(t.llm.calls + late.llm.calls).toBe(0);
+  });
+
+  it('the briefing keeps every deadline and whole sentences, however much there is', () => {
+    const store = new Store(':memory:');
+    for (const h of [7, 9, 13, 15]) store.addClass({ weekday: 4, start: h * 60, end: h * 60 + 60, periods: null, subject: `Môn học có tên rất dài số ${h}`, room: 'Hội trường lớn A2' });
+    for (const d of ['2026-12-25', '2026-12-26', '2026-12-27']) store.addDeadline('báo cáo thí nghiệm vật lý đại cương', d, [], NOW);
+    for (const n of [1, 2, 3, 4]) store.addListItem('todo', `một việc cần làm có tên khá dài, số ${n}`, NOW);
+    const a = new Assistant({ bus: recordingBus().bus, registry: simRegistry(), store, config: { ...loadConfig({ LLM_ROUTER: 'mock' }), lang: 'vi' as const }, google: null, now: () => at(6) });
+    a.weather = { tempC: 24, minC: 22, maxC: 29, rainPct: 100, rain12hPct: 100, hours: [], code: 45 };
+    const { speech, scene } = a.briefing('vi');
+    expect(speech.length).toBeLessThanOrEqual(300);
+    expect(speech).toMatch(/^Chào buổi sáng\. Hôm nay có 4 lớp: .+ Trời .+ khả năng mưa 100%\. Hạn: .+ 25\/12, .+ 26\/12, .+ 27\/12\.$/);
+    expect((scene.data as { summary: string }).summary).toMatch(/%\.$/);
   });
 });
 
@@ -519,7 +566,7 @@ describe('one class on one day', () => {
     expect(await t.say('mai nghỉ Giải tích')).toBe('Đã ghi thứ sáu 25/12 (mai) nghỉ Giải tích. Các tuần khác vẫn như cũ.');
     expect(takeClassReminder(t.store, at(25, 6, 44), at(25, 6, 45))).toBeNull();
     expect(takeClassReminder(t.store, at(32, 6, 44), at(32, 6, 45))).toBe('15 phút nữa sếp học Giải tích, phòng D9.');
-    expect(briefingParts(t.store, at(25, 7), 'vi')).toEqual(['Hôm nay có 1 lớp: 13:00 Vật lý.']);
+    expect(briefingParts(t.store, at(25, 7), 'vi')).toEqual(['Hôm nay có 1 lớp: 13:00 Vật lý phòng D3.']);
     expect(evening()).toBe('Mai sếp có 1 lớp: 13:00 Vật lý.');
     expect(await t.say('mai học gì')).toBe('Mai sếp có 1 lớp: 13:00–15:00 Vật lý phòng D3. Giải tích nghỉ.');
     expect(await t.say('thứ sáu tuần sau học gì')).toContain('Thứ sáu 1/1 sếp có 2 lớp: 7:00–9:30 Giải tích');
