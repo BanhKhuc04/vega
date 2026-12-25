@@ -23,11 +23,19 @@ describe('contract v28 · "mở file báo cáo lab"', () => {
     ['open the document lab report please', 'lab report'],
     ['could you open my file lab report on the PC', 'lab report'],
     ['mở file', ''],
+    ['em mở file rồi đọc cho tôi', ''],
+    ['mở tài liệu để xem', ''],
+    ['mở file đề cương', 'đề cương'],
+    ['mo file de cuong', 'de cuong'],
+    ['không, ý tôi là mở file điểm thi', 'điểm thi'],
+    ['không, mở file điểm thi cơ', 'điểm thi'],
+    ['nhầm rồi, tôi bảo mở file điểm thi', 'điểm thi'],
+    ['không phải ý tôi là mở file điểm thi', 'điểm thi'],
     ['mở tài liệu này', ''],
     ['mở file ../../etc', '.. .. etc'],
   ])('%s -> "%s"', (text, name) => expect(openFile(text)).toBe(name));
 
-  it.each(['mở báo cáo', 'mở báo cáo lab', 'mở spotify', 'mở bài Giải tích', 'mở youtube', 'mở nhạc', 'mở đèn phòng khách', 'mở file explorer', 'mở file explorer lên', 'mở file dwg bằng gì', 'tóm tắt tài liệu này', 'tìm file báo cáo', 'gửi mail hỏi cách mở file báo cáo', 'mở profile', 'mở fileserver'])('not a document: %s', (text) => expect(openFile(text)).toBeNull());
+  it.each(['mở báo cáo', 'mở báo cáo lab', 'mở spotify', 'mở bài Giải tích', 'mở youtube', 'mở nhạc', 'mở đèn phòng khách', 'mở file explorer', 'mở file explorer lên', 'không mở file báo cáo', 'mở file dwg bằng gì', 'tóm tắt tài liệu này', 'tìm file báo cáo', 'gửi mail hỏi cách mở file báo cáo', 'mở profile', 'mở fileserver'])('not a document: %s', (text) => expect(openFile(text)).toBeNull());
 
   it('"mở báo cáo", an app, a page and a song go where they went before', async () => {
     const h = makeAgent({ chat: script() });
@@ -103,6 +111,27 @@ describe('contract v28 · "mở file báo cáo lab"', () => {
     await h.agent.handle(owner('kể một câu chuyện ngắn về biển'));
     expect(chat.reqs.length).toBeGreaterThan(0);
     expect(JSON.stringify(chat.reqs)).not.toMatch(SECRET);
+  });
+
+  it('said as a correction, by the owner, another voice or from Telegram: no name is kept, and no AI hears it', async () => {
+    const log: string[] = [];
+    const h = makeAgent({ deps: { log: (m) => log.push(m) } });
+    const cmd = owner('không, ý tôi là mở file báo cáo lab');
+    await h.agent.handle(cmd);
+    await h.agent.handle({ ...owner(cmd.text), speaker: 'unknown' });
+    await h.agent.handle({ ...owner(cmd.text), remote: true });
+    expect(h.opened).toEqual([{ file: 'báo cáo lab' }]);
+    expect(h.llm.calls).toBe(0);
+    expect(traces(h, log)).not.toMatch(SECRET);
+  });
+
+  it('hidden by what was done, whatever the sentence was', () => {
+    const log: string[] = [];
+    const h = makeAgent({ deps: { log: (m) => log.push(m) } });
+    const a = h.agent as unknown as { answer(c: unknown, o: unknown, r: unknown): void; newRun(c: unknown): unknown };
+    const cmd = owner('cái báo cáo lab ấy');
+    a.answer(cmd, { answer: 'Đã mở file mới nhất tên "báo cáo lab" trên máy tính.', path: 'local', calls: [{ name: 'open', args: { file: 'báo cáo lab' } }], llmCalls: 0 }, a.newRun(cmd));
+    expect(traces(h, log)).not.toMatch(SECRET);
   });
 
   it('a turn that ran out of time before it was read keeps no name either', () => {

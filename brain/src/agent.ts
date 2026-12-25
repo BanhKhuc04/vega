@@ -1999,8 +1999,8 @@ export class Agent {
     // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in
     // SQLite (the admin page, backups) nor in the log; the owner still saw the answer on screen
     // and answers that read memory back or forget it: they would keep an item's words after "quên" (logged after the delete)
-    // nor is the name of a document (v28), also when the turn ran out of time before it was looked for
-    const hide = levelOf(cmd.text) !== 'normal' || openFile(cmd.text) !== null || out.calls.some((x) => READ_BACK.has(x.name));
+    // nor is the name of a document (v28), however it was said, also when the turn ran out of time before it was looked for
+    const hide = levelOf(cmd.text) !== 'normal' || openFile(cmd.text) !== null || out.calls.some((x) => READ_BACK.has(x.name) || (x.name === 'open' && 'file' in x.args));
     const text = hide ? HIDDEN : cmd.text;
     const answer = hide || pcSecret ? HIDDEN : out.answer;
     const speaker = cmd.speaker ?? (cmd.via === 'voice' ? 'unchecked' : null);

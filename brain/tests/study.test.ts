@@ -106,6 +106,15 @@ describe('brief 0047: parsing', () => {
     });
   });
 
+  it('rain past tomorrow: said to be unknown, never the room or today', async () => {
+    for (const t of ['ngày kia có mưa không', 'thứ hai có mưa không?', 'trời ngày mốt có mưa không', 'chiều thứ bảy có mưa không nhỉ']) expect(parseStudy(t, NOW), t).toEqual({ do: 'rain_later' });
+    expect(parseStudy('thứ sáu có mưa không', NOW)).toEqual({ do: 'rain_tomorrow' });
+    for (const t of ['ngày kia có mua không', 'hôm nay có mưa không', 'ngày kia mưa thì ở nhà']) expect(parseStudy(t, NOW), t).toBeNull();
+    const t = makeAgent({ deps: { now: () => NOW } });
+    expect((await t.agent.handle(owner('ngày kia có mưa không'))).answer).toBe('Em chỉ có dự báo mưa của hôm nay và ngày mai, sếp ạ.');
+    expect(t.llm.calls).toBe(0);
+  });
+
   it('words that only fold to "môn", "thi", "hạn", "tiết", "lớp", "có học": not the timetable or a deadline', () => {
     for (const t of ['mai ăn món gì ngon', 'mai an mon gi', 'tối nay nấu món gì nhỉ', 'có món gì ngon hôm nay', 'co mon gi ngon hom nay', 'chơi môn gì', 'nếu mai mưa thì ở nhà', 'mai thì sao', 'mai thi sao', 'neu mai mua thi o nha', 'mai ranh thi di xem phim', 'neu thu 6 troi dep thi di bien', 'giới hạn của hàm số là gì', 'làm sao hạn chế mụn', 'hạn hán ở miền Tây thế nào', 'hôm nay thời tiết gì lạ thế', 'tháng này có tiết kiệm được gì không', 'chiều nay có tiết mục gì', 'mai có lợp mái không', 'có lốp xe nào tốt không', 'cơ học là gì', 'ổn 30 phút nữa nhé'])
       expect(parseStudy(t, NOW, ['Giải tích']), t).toBeNull();

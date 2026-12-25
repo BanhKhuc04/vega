@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Assistant } from '../src/assistant';
 import type { AgentDeps } from '../src/agent';
+import { routeIntent } from '../src/intent';
+import { routeLocal } from '../src/local';
 import { parseStudy } from '../src/study';
 import { makeAgent } from './harness';
 
@@ -42,6 +44,8 @@ describe('study sessions (brief 0047 D10)', () => {
     ['mình cần học bài 30 phút', start('', 30)],
     ['tập trung học Giải tích', start('Giải tích', 25)],
     ['học từ vựng 20 phút', start('từ vựng', 20)],
+    ['học thêm 30 phút nữa', start('', 30)],
+    ['học thêm Giải tích 30 phút', start('Giải tích', 30)],
     ['học xong rồi', { do: 'session_stop' }],
     ['em học xong Giải tích rồi', { do: 'session_stop' }],
     ['kết thúc buổi học', { do: 'session_stop' }],
@@ -60,7 +64,7 @@ describe('study sessions (brief 0047 D10)', () => {
   });
 
   it('not a session: a time of the day, the past, a habit, a question, other things learnt', () => {
-    for (const t of ['học Giải tích 7 giờ tối', 'học Giải tích lúc 3 giờ', 'hôm qua học Giải tích 45 phút', 'mai học Giải tích 45 phút', 'tôi đã học 45 phút', 'học tiếng Anh 30 phút mỗi ngày có tốt không', 'học tiếng Anh bao lâu thì giỏi', 'học Giải tích', 'tối học Giải tích 45 phút', 'học 45 phút nghỉ mấy phút', 'mai học gì', 'hôm nay học mấy giờ', 'tháng này học phí bao nhiêu', 'học xong đại học rồi', 'nghỉ học', 'tập trung 45 phút', 'nhắc tôi học Giải tích 45 phút nữa', 'hôm nay học bao nhiêu tiết', 'học remote điều hoà', 'bắt đầu học tiếng Anh từ đâu'])
+    for (const t of ['học Giải tích 7 giờ tối', 'học Giải tích lúc 3 giờ', 'hôm qua học Giải tích 45 phút', 'mai học Giải tích 45 phút', 'tôi đã học 45 phút', 'học tiếng Anh 30 phút mỗi ngày có tốt không', 'học tiếng Anh bao lâu thì giỏi', 'học Giải tích', 'tối học Giải tích 45 phút', 'học 45 phút nghỉ mấy phút', 'mai học gì', 'hôm nay học mấy giờ', 'tháng này học phí bao nhiêu', 'học xong đại học rồi', 'nghỉ học', 'tập trung 45 phút', 'học nhóm 30 phút nữa', '30 phút nữa học bài', 'học Giải tích 1 tiếng nữa', '45 phút nữa nhắc tôi học bài', 'nhắc tôi học Giải tích 45 phút nữa', 'hôm nay học bao nhiêu tiết', 'học remote điều hoà', 'bắt đầu học tiếng Anh từ đâu'])
       expect(parseStudy(t, NOW, ['Giải tích'])?.do ?? '', t).not.toMatch(/^session/);
   });
 
@@ -130,6 +134,17 @@ describe('study sessions (brief 0047 D10)', () => {
     h.clock.now += 20 * MIN;
     expect(await h.say('dừng tập trung')).toBe('Hết giờ tập trung.');
     expect(h.rows()).toHaveLength(2);
+  });
+
+  it('"45 phút nữa nhắc tôi học bài" is a reminder, "30 phút nữa học bài" starts nothing', async () => {
+    const h = home();
+    await h.say('45 phút nữa nhắc tôi học bài');
+    await h.say('nửa tiếng nữa thì nhắc anh học nhóm');
+    expect(h.store.pendingReminders().map((r) => [(r.at - NOW) / MIN, r.text])).toEqual([[30, 'học nhóm'], [45, 'học bài']]);
+    expect(h.llm.calls).toBe(0);
+    // left to the PC's AI, not started by a pattern
+    for (const t of ['30 phút nữa học bài', 'học nhóm 30 phút nữa', 'học bài 30 phút nữa']) expect(routeLocal(t, h.registry, { defaultRoom: 'bedroom' }) ?? routeIntent(t, h.registry, { defaultRoom: 'bedroom' }), t).toBeNull();
+    expect(routeIntent('mình học bài 30 phút', h.registry, { defaultRoom: 'bedroom' })).toEqual([{ name: 'run_scene', args: { name: 'focus', minutes: 30 } }]);
   });
 
   it('a deadline met is kept for the Sunday message, one deleted is not', async () => {

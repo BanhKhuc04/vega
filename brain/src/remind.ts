@@ -18,6 +18,7 @@ const HOURS = /^(giờ|gio|tiếng|tieng|h|hours?|hrs?)$/i;
 /** Minutes of "rưỡi" or "30 phút" after an hour unit; null when they follow a minute unit ("10 phút rưỡi": not handled here). */
 const extraMin = (hours: boolean, ruoi?: string, mins?: string) => (!ruoi && !mins ? 0 : !hours ? null : ruoi ? 30 : Number(mins));
 const REL = new RegExp(String.raw`(?:^|\s)(?:sau|trong|in|after)\s+(\d{1,4}|một|mot|an?|nửa|nua|half an?)\s*${UNIT}${END}${EXTRA}(?:\s+(?:nữa|nua))?`, 'i');
+const SOON_FIRST = new RegExp(String.raw`^\s*((?:\d{1,4}|một|mot|nửa|nua)\s*${UNIT}${END}${EXTRA}\s+(?:nữa|nua))\s*,?\s+(?:(?:thì|thi|vegas ơi|em)\s+)*(\S.*)$`, 'isu');
 const PERIOD = String.raw`(sáng|sang|trưa|trua|chiều|chieu|tối|toi|đêm|dem|am|pm|a\.m\.|p\.m\.)`;
 const ABS = new RegExp(
   String.raw`(?:^|\s)((?:vào\s+|vao\s+)?(?:lúc|luc)\s+|at\s+)?(\d{1,2})(?:\s*(:|h|g|giờ|gio)\s*(\d{2}|rưỡi|ruoi)?)?(?:\s*(?:phút|phut))?(?:\s*${PERIOD})?(?:\s+(mai|nay))?${END}`,
@@ -64,7 +65,11 @@ const wordNum = (w: string) => (/^\d+$/.test(w) ? Number(w) : /^(một|mot|an?)$
  * `at` is always in the future and at most a year ahead.
  */
 export function parseReminder(input: string, now: number, prefix = PREFIX, fallback = 'Reminder', morning = false): { at: number; text: string } | null | undefined {
-  const r = readTime(input, now, prefix, fallback, morning);
+  // "45 phút nữa nhắc tôi học bài": the time said first
+  const first = SOON_FIRST.exec(input.normalize('NFC'));
+  const said = first?.at(-1) ?? '';
+  const pre = first && prefix.exec(said);
+  const r = readTime(pre ? `${pre[0]} sau ${first[1]} ${said.slice(pre[0].length)}` : input, now, prefix, fallback, morning);
   return r && { at: r.at, text: r.text };
 }
 

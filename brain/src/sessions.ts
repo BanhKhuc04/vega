@@ -25,7 +25,7 @@ const DURATION = /(?<![a-z0-9])(?:(?:trong|khoang)\s+)*(?:(\d{1,3})\s*(tieng|gio
 const START = /^(?:(?:bay gio|gio|em|toi|minh|to|anh|sep|se|can|muon|phai|hay|vao|ngoi|bat dau|tap trung|che do|bat|mo|de|di|ok)\s+)*(?:hoc|on)(?:\s+(?:bai|mon|tap|thi))*(?:\s+|$)/;
 /** Told, planned or said of every day: not an order to begin now. */
 const NOT_NOW = /(?<!\p{L})(?:được|đã|vừa|rồi|hôm|mai|tối|chiều|sáng|trưa|nghỉ|mấy|gì|sao|thế nào|mỗi|hằng ngày|hàng ngày|lúc|nhắc|tuần|tháng|thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật|không|đừng|từ \d|đến \d)(?!\p{L})/iu;
-const EDGES = /^(?:(?:môn|bài|về|để|trong|cho|của|là|:|,|-)(?:\s+|$))+|(?:(?:^|\s+)(?:trong|khoảng|đi|nhé|nha|nào|thôi|ạ|em|với|luôn|ngay|giúp em|cho em|:|,|-))+$/giu;
+const EDGES = /^(?:(?:thêm|them|nữa|nua|môn|bài|về|để|trong|cho|của|là|:|,|-)(?:\s+|$))+|(?:(?:^|\s+)(?:trong|khoảng|thêm|them|nữa|nua|đi|nhé|nha|nào|thôi|ạ|em|với|luôn|ngay|giúp em|cho em|:|,|-))+$/giu;
 const STOP = /^(?:(?:em|toi|minh|to|anh|sep|da|vua|ok|a|u|thoi)\s+)*(?:hoc\s+(?:bai\s+)?xong|xong\s+(?:buoi|gio)\s+hoc|(?:dung|ngung|ket thuc)\s+(?:(?:buoi|gio|phien)\s+)?hoc)(?:\s+(?:bai|mon))?(?:\s+(?!roi|nhe|nha|em|day)(.+?))?(?:\s+(?:roi|nhe|nha|a|day|em|oi|thoi|di))*$/;
 const RANGE = /(?:trong\s+)?(?:hom nay|hom qua|tuan nay|tuan truoc|thang nay|thang truoc)/;
 const SUM = /^(?:(?:em|toi|minh|to|anh|sep|thi|da)\s+)*(?:(?:tong\s+(?:so\s+|thoi gian\s+)?)?(?:gio\s+)?hoc(?:\s+(?:bai|mon))?(?:\s+(?!duoc|phi|bong|sinh|ky|vien|bao|may)(.+?))?(\s+duoc)?\s+(?:bao nhieu|bao lau|may(?=\s))(\s+(?:gio|tieng|phut|thoi gian))?|(?:tong|thong ke|xem)\s+(?:so\s+)?(?:gio|thoi gian)\s+hoc)(?:\s+(?:dong ho|roi|nhi|a|the|vay|em|ha))*$/;
@@ -49,6 +49,8 @@ export function parseSession(said: string, now: number, known: readonly string[]
   const d = DURATION.exec(f);
   // "học Giải tích 7 giờ tối" is a time of the day
   if (d && /^\s*(?:sang|trua|chieu|toi|dem)(?![a-z])/.test(f.slice(d.index + d[0].length))) return null;
+  // "30 phút nữa" is a time to come; "thêm 30 phút nữa" is a length
+  if (d && /^\s*nua(?![a-z])/.test(f.slice(d.index + d[0].length)) && !/(?<!\p{L})(?:thêm|them)(?!\p{L})/iu.test(text)) return null;
   const rest = (d ? `${text.slice(0, d.index)} ${text.slice(d.index + d[0].length)}` : text).replace(/\s+/g, ' ').trim();
   const lead = START.exec(flatStrict(rest));
   if (!lead) return null;
