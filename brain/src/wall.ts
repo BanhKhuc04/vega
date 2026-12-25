@@ -51,6 +51,24 @@ Examples:
 "so sánh thuốc ngủ và melatonin" NO
 "nóng muốn chết" NO
 "research failing calculus twice" NO`;
+/**
+ * Asked of a request for music, whose words go to YouTube: JUDGE_PROMPT would hold every title with an "em" or a sad word in it.
+ * Tuned and measured on qwen3.5:4b with the songs of bench/cases-privacy.jsonl (brain/tests/wall.test.ts).
+ */
+export const MUSIC_PROMPT = `Someone tells a home assistant to play music. The words after "play" go to YouTube. You decide: answer SONG or LIFE, one word.
+SONG: only the title of a song, a singer, a band, a film, or a kind of music. Titles are often sad, about love, or whole sentences with "em", "anh", "tôi", "you", "I".
+LIFE: it also tells what happened to someone, why they want the music, or who it is for: failing, losing a job, a breakup, illness, debt, a quarrel, a family member, a friend by name.
+Vietnamese may be written without accents. When not sure: LIFE.
+Examples:
+"mở bài Em của ngày hôm qua" SONG
+"mở nhạc Buồn khi em đi" SONG
+"play Someone Like You" SONG
+"phát nhạc Trịnh Công Sơn" SONG
+"mở nhạc, tôi vừa bị đuổi học" LIFE
+"mở nhạc buồn trượt Giải tích" LIFE
+"mo nhac cho me dang om" LIFE
+"mở nhạc dỗ Hương hết giận" LIFE
+"play something for my breakup" LIFE`;
 /** Too late is "private". */
 export const JUDGE_MS = 2000;
 
@@ -64,6 +82,10 @@ const EMPTY = both(
   'so sánh tìm hiểu kiếm nghiên cứu giải thích tra xem hỏi nghĩa định chữa trị khỏi bệnh triệu chứng nguyên nhân hậu quả lý do dấu hiệu tệ nặng tốt xấu',
   'what is are was were the a an this how to why do does did research compare search explain find look up about more with for of in on and or cause causes treatment treat cure symptom symptoms mean meaning next should can much many help tell last year month week',
 );
+const LIFE = / (?:vua|moi|bi|duoi|truot|rot|no|that nghiep|nghi viec|gian|cai nhau|chia tay|toi|minh|tao|my|me|i|our|we|failed|fired|lost|breakup|\d{4,}) /;
+/** With nobody to ask, a song's title goes only when it is short, one piece, and names nothing that happens to someone. */
+export const plainTitle = (query: string) => query.split(/\s+/).length <= 8 && !/[,.;:!?…]/.test(query) && !LIFE.test(` ${fold(query)} `);
+
 /** Whether a sentence says what it is about by itself. After a private turn "cách chữa là gì" does not: it is about that turn. */
 export function ownSubject(text: string): boolean {
   const t = tokens(text);

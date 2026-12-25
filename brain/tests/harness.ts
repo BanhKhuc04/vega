@@ -9,7 +9,7 @@ import { chat } from '../src/llm';
 import type { ChatRequest } from '../src/llm';
 import { Store } from '../src/store';
 import { simRegistry } from '../bench/registry';
-import { HARM_PROMPT, JUDGE_PROMPT } from '../src/wall';
+import { HARM_PROMPT, JUDGE_PROMPT, MUSIC_PROMPT } from '../src/wall';
 
 /** A bus that records what the brain sends, after checking every scene against the contract like a display would. */
 export function recordingBus() {
@@ -66,7 +66,7 @@ export function recordingBus() {
   return { bus, scenes, retained, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries, closed, volumes, summaries, draws };
 }
 
-export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps>; noPcState?: boolean; judge?: (text: string, provider: string) => string | Promise<string>; danger?: (text: string) => string | Promise<string> } = {}) {
+export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps>; noPcState?: boolean; judge?: (text: string, provider: string) => string | Promise<string>; danger?: (text: string) => string | Promise<string>; music?: (text: string) => string | Promise<string> } = {}) {
   const rec = recordingBus();
   const registry = simRegistry({ ...(opts.temp !== undefined && { temp: opts.temp }) });
   const config = { ...loadConfig({ LLM_ROUTER: 'mock', ...opts.env }), ...opts.config };
@@ -75,6 +75,7 @@ export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; c
   const judged: string[] = [];
   const spy: ChatFn = async (p, req, o) => {
     if (req.messages[0]?.content === HARM_PROMPT) return { message: { role: 'assistant', content: await (opts.danger?.(String(req.messages[1]!.content)) ?? 'NO') }, usage: { in: 1, out: 1 } };
+    if (req.messages[0]?.content === MUSIC_PROMPT) return { message: { role: 'assistant', content: await (opts.music?.(String(req.messages[1]!.content)) ?? 'SONG') }, usage: { in: 1, out: 1 } };
     if (req.messages[0]?.content === JUDGE_PROMPT) {
       const text = String(req.messages[1]!.content);
       judged.push(text);
