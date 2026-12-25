@@ -102,7 +102,8 @@ export interface Lists { shop: { id: number; text: string }[]; todo: { id: numbe
 /** Brief 0047: GET /api/study. */
 export interface StudyData {
   deadlines: { id: number; title: string; day: string }[];
-  classes: { id: number; weekday: number; start: number; end: number; periods: string | null; subject: string; room: string | null }[];
+  /** `weeks`: the Mondays of the weeks it runs in; left out: every week. */
+  classes: { id: number; weekday: number; start: number; end: number; periods: string | null; subject: string; room: string | null; weeks?: string[] }[];
   /** One class (`id`) on one day, as it is that day; `off`: cancelled. */
   changes: { day: string; id: number; off: boolean; start: number; end: number; periods: string | null; room: string | null }[];
   /** No classes from `from` to `to`, but one that is in `changes` with `off` false. */
@@ -111,7 +112,18 @@ export interface StudyData {
   month: { total: number; byCategory: { category: string; total: number; n: number }[] };
 }
 /** POST /api/study/classes: what a pasted timetable says; `unread` is word for word, `stored` counts classes it already had. */
-export interface Pasted { classes: Omit<StudyData['classes'][number], 'id'>[]; stored: number; unread: string[] }
+export interface Pasted {
+  /** `said`: its weeks in words. */
+  classes: (Omit<StudyData['classes'][number], 'id'> & { said?: string })[];
+  stored: number;
+  unread: string[];
+  /** Stored classes that these would take the place of. */
+  replaces: StudyData['classes'];
+  /** The number of the week whose date the table does not give; nothing is stored without it. */
+  ask?: number;
+  notes?: string[];
+  saved: boolean;
+}
 export type ConfigName = 'scenes' | 'rules' | 'pc' | 'devices';
 export interface ConfigText { text: string; source: 'page' | 'repo'; ts: number | null; hash: string; file: string | null }
 export interface ConfigVersion { id: number; ts: number; repo: boolean; hash: string; lines: number }
@@ -140,7 +152,7 @@ export interface SettingsInfo { settings: SettingRow[]; secrets: { key: string; 
 export interface ModuleRow { id: string; brief: string; state: 'on' | 'off' | 'missing' | 'error'; why: string | null; switchable: boolean; enabled: boolean; live: boolean; restart: boolean; secrets: { key: string; set: boolean }[]; config: { key: string; value: string | null; saved: string | null }[]; hardware: { total: number; online: number } | null }
 export interface AuditRow { id: number; ts: number; action: string; target: string; before: string | null; after: string | null }
 /** One part of VEGAS (brain/src/parts.ts). `up` null: not known, and `problem` says why; true may still carry a `problem`. */
-export interface Part { id: string; where: 'pi' | 'pc' | 'both'; up: boolean | null; version: string | null; since: number | null; seen: number | null; problem: string | null; models?: { name: string; loaded: boolean }[] }
+export interface Part { id: string; where: 'pi' | 'pc' | 'both'; up: boolean | null; version: string | null; since: number | null; seen: number | null; problem: string | null; /** Not up, and no fault. */ off?: true; models?: { name: string; loaded: boolean }[] }
 export interface SystemInfo {
   now: number;
   pi: Overview['pi'];

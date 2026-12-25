@@ -19,6 +19,7 @@ import time
 import unicodedata
 from datetime import datetime, timezone
 
+import game
 from opener import LINKS, MAX_AGE_S, POWERSHELL, order_id, windir
 
 TOPIC = "vega/system/pc_query"
@@ -119,6 +120,8 @@ def handle(payload, retained, log, reply, platform=None, env=os.environ, probes=
             reply(oid, why, None)
         return None
     try:
+        if game.ON.is_set() and what in ("window", "screen", "look", "apps"):
+            raise Denied("a game runs, and these look into its window or process")
         data = within((probes or PROBES)[what], env, (limits or LIMIT_S).get(what, DEFAULT_LIMIT_S))
     except Denied as e:
         log(f"[query] {what} denied: {e}")

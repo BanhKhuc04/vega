@@ -26,7 +26,7 @@ const AMERICAN = /(?<![\d.])\d+\.\d{1,2}(?![\d.])|(?<![\d,])\d{1,3},\d{3}(?!\d)/
 function wrong(text: string): string[] {
   const t = text.trim();
   const found: string[] = [];
-  if (/(?<!\p{L})bạn(?!\p{L})/iu.test(t) && !NOT_VEGAS.has(t) && !t.includes(RULE)) found.push('says "bạn": the owner is "sếp"');
+  if (/(?<!\p{L}|người )bạn(?!\p{L}| bè)/iu.test(t) && !NOT_VEGAS.has(t) && !t.includes(RULE)) found.push('says "bạn": the owner is "sếp"');
   if ((t.match(CAPITALS) ?? []).some((words) => VI.test(words))) found.push('has a sentence in capitals');
   if (VI.test(t) && AMERICAN.test(t)) found.push('has an American number: write 12,5 and 1.234');
   return found;
@@ -97,7 +97,7 @@ describe('every text VEGAS shows or says (docs/design.md, "Chữ")', () => {
   });
 
   it('leaves what is right alone', () => {
-    const texts = ['Phòng ngủ 27,5°C', 'Đã tiêu 1.234.567 đ', 'Bản 0.35.0', 'AI và CI đang chạy', 'cảm ơn bạn'];
+    const texts = ['Phòng ngủ 27,5°C', 'Đã tiêu 1.234.567 đ', 'Bản 0.35.0', 'AI và CI đang chạy', 'cảm ơn bạn', 'Sếp gọi một người bạn ở gần nhé', 'Sếp rủ bạn bè đi cùng nhé'];
     expect(texts.flatMap(wrong)).toEqual([]);
     expect(script('dashboard/src/x.ts', 'const w = `width:${x.toFixed(2)}%`; // Chào bạn')).toEqual([]);
   });

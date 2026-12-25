@@ -226,6 +226,24 @@ class Guided(unittest.TestCase):
         self.assertEqual([s for s in said if s in again], again)
         self.assertTrue(self.steps[-1]["ok"])
 
+    def test_a_game_keeps_it_away_and_ends_it_without_a_word(self):
+        import game
+
+        self.addCleanup(game.ON.clear)
+        game.ON.set()
+        self.rig.agent.enrol()
+        self.assertEqual(self.steps, [])  # no step, so no window over the game
+        self.assertIn("đang chơi game", self.rig.spoken[-1])
+        game.ON.clear()
+        self.rig.agent.beep = lambda kind: (game.ON.set(), self.play())  # it starts during the first sentence
+        self.rig.spoken.clear()
+        self.rig.agent.enrol()
+        self.assertEqual(len({s["read"] for s in self.steps if s.get("read")}), 1)
+        self.assertFalse(self.steps[-1]["on"])
+        self.assertNotIn(self.steps[-1]["say"], self.rig.spoken)
+        self.assertIsNone(self.voice.at())
+        self.assertEqual(self.rig.agent.mode, "idle")
+
     def test_three_bad_tries_end_it_and_the_old_voice_stays(self):
         with open(self.path, "w", encoding="utf-8") as f:
             f.write("old")

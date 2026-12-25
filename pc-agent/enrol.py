@@ -26,6 +26,7 @@ from datetime import datetime
 import numpy as np
 
 import ear
+import game
 from agent import FRAME, RATE
 
 SENTENCES = [
@@ -169,6 +170,10 @@ class Voice:
 
     def enrol(self, agent):
         """The whole of it, in the agent's own thread while it is busy; agent.stop() ends it."""
+        if game.ON.is_set():  # it opens the app's window and talks for a minute: never over a game
+            self.log("[enrol] not now: a game runs")
+            agent.publish("speaking")
+            return agent.speak("Sếp đang chơi game nên em chưa thu. Chơi xong sếp bảo em thu lại nhé.")
         ok, say = False, ""
         self.log("[enrol] started")
         try:
@@ -185,7 +190,7 @@ class Voice:
             say = "Em gặp lỗi nên chưa lưu gì. Sếp thử lại sau nhé."
         self.log(f"[enrol] {'saved' if ok else 'nothing saved'}")
         self.show({"on": False, "ok": ok, "say": say, "at": self.at()})
-        if say and not agent.cancelled:
+        if say and not agent.cancelled and not game.ON.is_set():  # a game came up meanwhile: the window keeps the words
             agent.publish("speaking")
             agent.speak(say)
 
@@ -193,6 +198,8 @@ class Voice:
         def step(say, state="speaking", **more):
             if agent.cancelled:
                 raise Stopped
+            if game.ON.is_set():
+                raise Refused("Sếp vào game nên em dừng ở đây, chưa lưu gì. Chơi xong sếp thu lại nhé.")
             self.show({"on": True, "say": say, **more})
             agent.publish(state)
             if state == "speaking":

@@ -12,10 +12,11 @@ import type { Registry } from './registry';
 import { repeatText } from './remind';
 import { endSession, runningFocus, saveFocus } from './sessions';
 import type { SavedFocus } from './sessions';
+import { dayOf } from './store';
 import type { Reminder, Store } from './store';
 import { clip, fold } from './text';
 import { surviving } from './survive';
-import { briefingParts, greetedToday, saveRain, takeClassReminder, takeEveningMessage } from './study';
+import { atDay, briefingParts, classesOn, greetedToday, saveRain, takeClassReminder, takeEveningMessage } from './study';
 import { weatherText } from './weather';
 import type { Weather } from './weather';
 
@@ -56,6 +57,10 @@ export interface AssistantDeps {
   later?: (fn: () => void, ms: number) => void;
   /** Phone alerts (M10): sees everything VEGA shows on its own, Focus or not (Focus is about the desk). */
   push?: (scene: SceneOut, label: string) => void;
+  /** The owner plays a game on the PC: what VEGAS says on its own waits until it is over. */
+  gaming?: () => boolean;
+  /** The PC is on but its AI is not running. */
+  pcAiOff?: () => boolean;
 }
 
 interface Held {
@@ -81,6 +86,8 @@ export class Assistant {
   private googleError = '';
   private nextKey = '';
   private focus: (SavedFocus & { held: Held[] }) | null = null;
+  /** What came while the owner plays a game on the PC, for one short line after it: held back, or `told` although they may not have heard it. null when they do not play. */
+  private played: { held: Held[]; told: string[] } | null = null;
   private lastFired: Reminder | null = null;
   private briefedDay = '';
   /** The last tick; at the start CATCH_UP_MS ago, so a class reminder or evening message due during a restart still comes. */
@@ -318,19 +325,66 @@ export class Assistant {
       },
       clip(`${L(lang, 'Nhắc sếp', 'Reminder')}: ${r.text}`, 80),
       clip(speech, 300),
+      r.text,
     );
   }
 
   // --- Focus: what VEGA shows on its own waits until it ends (G8) ---
 
-  /** What is urgent does not wait for Focus to end. */
-  notify(scene: SceneOut, label: string, speech?: string): void {
+  /** `asked`: the owner set it (a reminder, a timer), in a few words: it also comes during a game, and is told again after. Not during Focus, as before. What is urgent waits for neither. */
+  notify(scene: SceneOut, label: string, speech?: string, asked?: string): void {
     this.deps.push?.(scene, label);
-    if (this.focus && scene.level !== 'high') {
-      this.focus.held.push({ scene, label, ...(speech && { speech }) });
-      return;
-    }
+    const wait = scene.level === 'high' ? null : (this.focus?.held ?? (this.deps.gaming?.() && !asked && !/^(?:door-)?alarm-/.test(scene.id ?? '') ? this.game().held : null));
+    if (wait) return void wait.push({ scene, label, ...(speech && { speech }) });
     this.show(scene, speech);
+    if (asked) this.toldInGame(asked);
+  }
+
+  private game() {
+    return (this.played ??= { held: [], told: [] });
+  }
+
+  private toldInGame(text: string): void {
+    if (this.deps.gaming?.()) this.game().told.push(`${hhmm(this.now())} ${clip(text, 36)}`);
+  }
+
+  /** What comes first of the calendar, the classes and the reminders, today or tomorrow; '' for nothing. */
+  private nextThing(lang: Lang): string {
+    const now = this.now();
+    const all = [
+      ...this.events.filter((e) => !e.allDay).map((e) => ({ at: e.start, text: e.title })),
+      ...this.deps.store.pendingReminders().map((r) => ({ at: r.at, text: r.text })),
+      ...[0, 1].flatMap((d) =>
+        classesOn(this.deps.store, dayOf(atDay(now, d)))
+          .filter((k) => !k.off)
+          .map((k) => ({ at: atDay(now, d) + k.start * MIN, text: L(lang, `học ${k.subject}${k.room ? `, phòng ${k.room}` : ''}`, `${k.subject}${k.room ? `, room ${k.room}` : ''}`) })),
+      ),
+    ].filter((x) => x.at > now && x.at < startOfDay(now, 2));
+    const next = all.sort((a, b) => a.at - b.at)[0];
+    return next ? `${hhmm(next.at)}${dayWord(next.at, now, lang)} ${clip(next.text, 40)}` : '';
+  }
+
+  /** The game is over: what came meanwhile and the next thing to do, in one short line (pc-agent/remind.py also shows it on Windows, by its first words), and the offer to open the PC's AI when the owner closed it. Quiet when there is neither. */
+  private endGame(): void {
+    const { held, told } = this.game();
+    this.played = null;
+    if (this.focus) return void this.focus.held.push(...held);
+    const lang = this.deps.config.lang;
+    const some = (list: string[], max: number, vi: string, en: string) => (list.length ? `${L(lang, `${list.length} ${vi}`, plural(list.length, en))}: ${list.slice(0, max).join(' · ')}${list.length > max ? ' …' : ''}` : '');
+    // cut so that all of it fits in a Windows notice (250)
+    const missed = [some(told, held.length ? 2 : 3, 'lời nhắc', 'reminder'), some(held.map((h) => clip((h.speech ?? h.label).replace(/\.$/, ''), told.length ? 40 : 70)), told.length ? 1 : 2, 'thông báo', 'notification')].filter(Boolean).join(', ');
+    const next = missed && this.nextThing(lang);
+    const speech = fit(
+      [
+        missed && `${L(lang, 'Lúc sếp chơi có', 'While you played:')} ${missed}.`,
+        next && L(lang, `Tiếp theo là ${next}.`, `Next: ${next}.`),
+        this.deps.pcAiOff?.() ? L(lang, 'AI riêng đang tắt, sếp cần thì nói "mở lại AI riêng".', 'Your own AI is off: say "open my own AI" when you need it.') : '',
+      ],
+      300,
+    );
+    if (!speech) return;
+    if (held.length) this.show({ scene: 'success', ttl: 60, status: L(lang, 'Sau khi chơi', 'After the game'), data: { title: L(lang, 'sau khi chơi', 'after the game'), ref: L(lang, `${held.length} thông báo`, plural(held.length, 'notification')), checks: held.slice(-6).map((h) => h.label) } }, speech);
+    else this.deps.bus.announce(speech);
   }
 
   /** Speech first: the dev broker (aedes) drops a retained publish (the scene) followed at once by a plain one. */
@@ -395,6 +449,7 @@ export class Assistant {
         () =>
           this.survive('focus', () => {
             if (this.focus) return void this.focus.held.push(...held); // a new Focus started meanwhile
+            if (this.deps.gaming?.()) return void this.game().held.push(...held);
             const speech = held.map((h) => h.speech).filter(Boolean).join(' · ');
             this.show(held.at(-1)!.scene, speech ? clip(speech, 300) : undefined);
           }),
@@ -490,6 +545,7 @@ export class Assistant {
     this.deps.push?.(scene, 'Giờ học');
     if (this.focus) this.deps.bus.announce(text);
     else this.show(scene, text);
+    this.toldInGame(text);
   }
 
   /** Every 15 s: due reminders, the end of Focus, the daily briefing, the next event moving on. */
@@ -497,8 +553,10 @@ export class Assistant {
     const now = this.now();
     const evening = takeEveningMessage(this.deps.store, this.lastTick, now);
     for (const r of this.deps.store.takeDueReminders(now)) if (!evening?.told.includes(r.id)) this.fire(r);
-    if (evening) this.notify({ scene: 'alert', ttl: 600, level: 'normal', status: 'Lời nhắc', data: { title: 'ngày mai', ref: 'thời khoá biểu', error: evening.text } }, 'Ngày mai', `Nhắc sếp: ${evening.text}`); // said like a reminder: pc-agent/remind.py shows those on Windows
+    if (evening) this.notify({ scene: 'alert', ttl: 600, level: 'normal', status: 'Lời nhắc', data: { title: 'ngày mai', ref: 'thời khoá biểu', error: evening.text } }, 'Ngày mai', `Nhắc sếp: ${evening.text}`, evening.text); // said like a reminder: pc-agent/remind.py shows those on Windows
     if (this.focus && now >= this.focus.until) this.endFocus();
+    if (this.deps.gaming?.()) this.game();
+    else if (this.played) this.endGame();
     const soon = takeClassReminder(this.deps.store, this.lastTick, now);
     this.lastTick = now;
     if (soon) this.classSoon(soon);

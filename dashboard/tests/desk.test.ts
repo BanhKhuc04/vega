@@ -97,6 +97,12 @@ describe('Hôm nay', () => {
     const day = { study: { data: study }, reminders: { data: [{ id: 1, text: 'gọi mẹ', at: at(24, 10, 20) }] } } as never;
     expect(agenda(snap, day, NOW).slice(0, 3).map((i) => `${i.title}: ${i.past}`)).toEqual(['Giải tích: Đã xong', 'họp nhóm: Đã tới giờ', 'gọi mẹ: Em đã nhắc']);
   });
+  it('a class stays out in a week it does not run', () => {
+    const [mang, ...others] = study.classes;
+    const day = (weeks: string[]) => ({ study: { data: { ...study, classes: [{ ...mang!, weeks }, ...others] } }, reminders: { data: [] } }) as never;
+    expect(agenda(none, day(['2026-12-21', '2027-01-04']), NOW).map((i) => i.title)).toEqual(['Giải tích', 'Mạng']);
+    expect(agenda(none, day(['2026-12-14', '2026-12-28']), NOW).map((i) => i.title)).toEqual(['Giải tích']);
+  });
   it('the large sentence: the next thing, what runs now, a deadline, then nothing left', () => {
     const day = { study: { data: study }, reminders: { data: reminders } };
     expect(say(day, at(24, 17, 32))).toBe('28 phút nữa sếp học Mạng, phòng B2.');

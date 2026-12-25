@@ -133,7 +133,7 @@ export function pcQueryWhy(error: PcQueryError | undefined, what: PcQueryWhat, l
   switch (error) {
     case 'denied':
       return what === 'screen' || what === 'window' || what === 'look'
-        ? L(lang, 'Máy tính không cho đọc màn hình lúc này: màn đang khoá, app đang mở nằm trong danh sách cấm, hoặc tính năng đọc màn đang tắt.', 'The PC will not let the screen be read now: it is locked, the app in front is on the deny list, or screen reading is off.')
+        ? L(lang, 'Máy tính không cho đọc màn hình lúc này: màn đang khoá, sếp đang chơi game, app đang mở nằm trong danh sách cấm, hoặc tính năng đọc màn đang tắt.', 'The PC will not let the screen be read now: it is locked, a game runs, the app in front is on the deny list, or screen reading is off.')
         : L(lang, 'Máy tính từ chối cho xem thông tin này.', 'The PC refused to share this.');
     case 'unsupported':
       return L(lang, 'Máy tính chưa làm được việc này: pc-agent cần cập nhật, hoặc máy không chạy Windows.', 'The PC cannot do this yet: pc-agent needs an update, or the PC does not run Windows.');

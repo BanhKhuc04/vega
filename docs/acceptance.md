@@ -316,6 +316,7 @@ giả lập (kết quả ở brief 0048 mục 5).
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
 | [ ] | Khi chưa có lớp nào: dán cả thời khoá biểu của trường vào ô ở Hôm nay, bấm "Đọc thử", rồi "Lưu". Dán lại đúng đoạn đó vào ô lệnh | Danh sách đúng từng lớp, dòng nào không đọc được hiện nguyên văn; chỉ lưu sau khi bấm; lần dán lại không thêm lớp nào. Dòng không đọc được thì chép vào Ghi chú để thêm dạng đó | 0047 D5 |
+| [ ] | Chép nguyên bảng thời khoá biểu ở trang của trường (cả dòng tên cột), dán vào Hôm nay, "Đọc thử"; nếu VEGAS hỏi thì chọn ngày của tuần đầu; đối chiếu từng lớp với trang của trường rồi "Lưu". Hỏi "tuần sau học gì" và hỏi một ngày thuộc tuần nghỉ của một môn | Đúng mọi lớp: thứ, giờ, phòng, tuần học; dòng không đọc được hiện nguyên văn; ngày thuộc tuần nghỉ thì VEGAS nói không có môn đó và không nhắc trước giờ. Trường nào chưa đọc được thì chép tên các cột vào Ghi chú, bỏ thông tin cá nhân | 0047 D12, lộ trình 36 |
 | [ ] | Dán thời khoá biểu có thứ đứng riêng một dòng ("Thứ 2", rồi các dòng "tiết 1-3 Giải tích phòng D9") vào ô ở Hôm nay, và vào ô lệnh | Mỗi lớp đúng thứ của dòng tiêu đề phía trên; dòng không đọc được hiện nguyên văn; chỉ lưu sau khi bấm "Lưu" hoặc nói "có" | 0047 D5 |
 | [ ] | Nói "mai nghỉ …" với một môn có lớp ngày mai, rồi "mai … đổi sang phòng D5" với môn khác; xem Hôm nay, tin 20 giờ và 15 phút trước giờ học; hôm sau nói "tuần sau học gì" | Lớp nghỉ bị gạch ngang ở Hôm nay, không được nhắc; lớp đổi phòng được nhắc với phòng mới; tuần sau như cũ mà không phải làm gì | 0047 D5 |
 | [ ] | Nói "thứ … này trường cho nghỉ" với một ngày có lớp; rồi "nghỉ Tết từ 1/2 đến 14/2" và "có"; hỏi "thời khoá biểu"; cuối cùng "bỏ lịch nghỉ Tết" | Ngày lẻ ghi ngay, kỳ nghỉ chỉ ghi sau "có", số lớp được nghỉ đúng; ngày nghỉ không nhắc lớp nào, Hôm nay gạch ngang các lớp; bỏ rồi thì như cũ | 0047 D5 |
@@ -325,6 +326,18 @@ giả lập (kết quả ở brief 0048 mục 5).
 | [ ] | Tới giờ một buổi | Lời nhắc tới đúng giờ trên màn, loa và Telegram | 0049 K7 |
 | [ ] | "Đã nộp báo cáo lab" | Các buổi còn lại của hạn đó biến mất khỏi danh sách nhắc | 0049 K8 |
 | [ ] | Dùng một tuần | Chủ đồng ý ít nhất một kế hoạch và làm theo ít nhất nửa số buổi (hỏi chủ). Không đạt thì đổi hoặc bỏ, không thêm tính năng lên trên | 0049 |
+
+## 9i. Khi sếp chơi game (contract v31)
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | Cập nhật Pi trước, rồi khởi động lại pc-agent. Mở VALORANT, chờ 10 giây, xem Task Manager | Model và Whisper rời card đồ hoạ, Ollama vẫn chạy; không quả cầu, không viền sáng trên game; Vanguard không báo gì | |
+| [ ] | Đặt hai lời nhắc rơi vào lúc chơi; chơi quá 10 phút rồi thoát | Khoảng một phút sau khi thoát, đúng một thông báo Windows có cả hai lời nhắc và việc tiếp theo | |
+| [ ] | Trong ván, nói "Hey VEGAS, bật đèn" | Vẫn nghe và làm (Zipformer trên CPU); `agent.log` không có tên game trong tin gửi Pi | |
+| [ ] | Mười lần vào và ra game | Ít nhất 9 lần đúng, không thì bỏ phần thông báo sau ván | |
+| [ ] | Xem phim toàn màn hình trong trình duyệt 10 phút | Không bị coi là game | |
+| [ ] | Tắt Ollama, nói "mở lại AI riêng"; lần khác bấm "Mở lại" ở Hệ thống | Ollama chạy lại, chỉ nghe ở `127.0.0.1`; câu riêng tư đầu tiên trả lời được | |
+| [ ] | Lúc Ollama tự cập nhật, xem Hệ thống và nói "mở lại AI riêng" | Cả hai nói nó đang tự cập nhật, không mở lần thứ hai | |
 
 ## 10. Sau khi xong
 

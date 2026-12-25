@@ -73,6 +73,11 @@ export class Reachability {
     return this.last;
   }
 
+  /** Somebody saw it change: the next question probes again. */
+  again(): void {
+    this.at = -Infinity;
+  }
+
   /** A call to it failed: off until the next probe. */
   down(): void {
     this.at = this.now();

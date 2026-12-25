@@ -84,10 +84,47 @@ test('Hôm nay: classes, deadlines and spending come from the brain, whatever ma
   expect(w.external).toEqual([]);
 });
 
+test('Hôm nay: a table copied from a school asks when its weeks begin, and replaces a class only after showing it', async ({ page }) => {
+  brain.store.addClass({ weekday: 1, start: 420, end: 570, periods: null, subject: 'Lớp cũ', room: null });
+  const w = await open(page);
+  const day = card(page, 'Cả ngày');
+  const opener = day.getByRole('button', { name: 'Dán thời khoá biểu mới' });
+  await opener.click();
+  await expect(day.getByRole('textbox', { name: /dán vào đây/ })).toBeFocused();
+  await day.getByRole('button', { name: 'Thôi' }).click();
+  await expect(opener).toBeFocused(); // closed with nothing saved
+  await opener.click();
+  await day.getByRole('textbox', { name: /dán vào đây/ }).fill('THỨ\tTIẾT\tGIỜ HỌC\tTÊN MÔN HỌC\tPHÒNG\tTUẦN HỌC\n2\t2-4\t7:00 - 9:50\tGiải tích 1\tH1-304\t1-8,10-16\n3\t7-9\t12:00 - 14:50\t<b>Vật lý</b>\tH1-301\t1-16\n--\t--\t--\tQuốc phòng\tBK\t1-3');
+  await day.getByRole('button', { name: 'Đọc thử' }).click();
+  const said = day.getByRole('status');
+  await expect(said).toContainText('Thứ Hai 07:00–09:50 Giải tích 1, phòng H1-304, tuần 1-8 và 10-16', { timeout: T(4000) });
+  await expect(said).toContainText('-- · -- · -- · Quốc phòng · BK · 1-3');
+  await expect(said).toContainText('1 lớp cũ cùng giờ sẽ bị thay, chỉ khi sếp bấm "Thay và lưu":Thứ Hai 07:00–09:30 Lớp cũ');
+  const save = day.getByRole('button', { name: 'Thay và lưu 2 lớp' });
+  await expect(save).toBeDisabled();
+  const monday = (plus: number) => new Date(new Date(2099, 0, 5 + plus, 12)).toISOString().slice(0, 10);
+  const date = day.getByLabel(/Tuần 1 bắt đầu ngày nào/);
+  await date.fill('2099-05-01'); // day and month swapped: seen in the words, and put right in the same field
+  await expect(day.getByText('Tuần 1 bắt đầu thứ Hai 27/4/2099.')).toBeVisible();
+  await expect(save).toBeEnabled({ timeout: T(4000) });
+  await date.fill('');
+  await expect(save).toBeDisabled();
+  await date.fill(monday(2)); // any day of that week
+  await expect(day.getByText('Tuần 1 bắt đầu thứ Hai 5/1/2099.')).toBeVisible();
+  await expect(said).toContainText('tuần 1-8 và 10-16, từ 5/1 đến 20/4', { timeout: T(4000) });
+  await page.screenshot({ path: test.info().outputPath('weeks.png'), fullPage: true });
+  expect(brain.store.classes().map((c) => c.subject)).toEqual(['Lớp cũ']);
+  await save.click();
+  await expect(said).toContainText('Đã lưu 2 lớp', { timeout: T(4000) });
+  expect(brain.store.classes().map((c) => [c.subject, c.weeks?.length, c.weeks?.[0]])).toEqual([['Giải tích 1', 15, monday(0)], ['<b>Vật lý</b>', 16, monday(0)]]);
+  for (const k of brain.store.classes()) brain.store.deleteClass(k.id);
+  expect(w.errors).toEqual([]);
+});
+
 test('Hôm nay: a pasted timetable is shown as it was read and saved on the button; pasted into the command box its lines stay apart', async ({ page }) => {
   const w = await open(page);
   const day = card(page, 'Cả ngày');
-  const paste = day.getByRole('textbox', { name: /Sếp dán cả vào đây/ });
+  const paste = day.getByRole('textbox', { name: /dán vào đây/ });
   await paste.fill('x'.repeat(17_000));
   await day.getByRole('button', { name: 'Đọc thử' }).click();
   await expect(day.getByRole('status')).toContainText('Đoạn này dài quá', { timeout: T(4000) });
@@ -298,7 +335,10 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
   await expect(card(page, 'Giữ an toàn').getByRole('listitem').filter({ hasText: 'Sao lưu' })).toContainText(/chỉ nằm trên Pi.*Nên xem/);
   await expect(card(page, 'Cảnh báo')).toContainText(/Ổ đĩa Pi sắp đầy.*Cần chú ý/);
   await expect(page.getByRole('link', { name: 'Chi tiết kỹ thuật' })).toHaveAttribute('href', '#cai-dat/system');
-  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0); // nothing here restarts anything
+  // the only button here opens the PC's own AI, by the sentence the owner would say
+  await expect(page.getByRole('main').getByRole('button')).toHaveCount(1);
+  await card(page, 'Suy nghĩ').getByRole('button', { name: 'Mở lại' }).click();
+  await expect(card(page, 'Suy nghĩ').getByRole('button', { name: 'Đang mở' })).toBeDisabled();
   // the brain goes away: nothing of the last answer stays
   await page.unroute('**/api/system');
   await page.route('**/api/system', (r) => r.fulfill({ status: 502 }));
@@ -327,6 +367,15 @@ test('three levels of warning: an old problem is a plain line, an urgent alert a
   await page.getByRole('button', { name: 'Đã biết' }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(line).toBeVisible();
+});
+
+test("Hệ thống: the PC's AI closed for a game is off, not broken, and no screen warns of it", async ({ page }) => {
+  await open(page, '#he-thong');
+  await system(page, { ollama: { up: false, off: true, problem: 'x' }, ...Object.fromEntries(['mic', 'pc-agent', 'same-version', 'voice', 'vision', 'ui', 'mqtt', 'health', 'gate', 'backup'].map((id) => [id, {}])) }, []);
+  await page.reload();
+  await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Trả lời bằng AI riêng' })).toContainText('Đang tắt', { timeout: T(8000) });
+  await expect(page.getByRole('heading', { level: 1 })).not.toContainText('hỏng hoặc tắt');
+  await expect(page.getByRole('button', { name: 'Mở lại' })).toHaveCount(0);
 });
 
 test('Hệ thống with the real brain: no PC here, so its parts are not known, and nothing says all is well', async ({ page }) => {

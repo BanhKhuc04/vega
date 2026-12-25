@@ -229,7 +229,7 @@ export type PcOpen = z.infer<typeof pcOpen>;
  * fixed word, never text from the PC, so nothing the PC says reaches the owner or a model as is. `not_found` (v28): no
  * document of that name, or none pc-agent may open.
  */
-export const PC_OPEN_ERRORS = ['not_installed', 'not_found', 'failed', 'stale', 'invalid'] as const;
+export const PC_OPEN_ERRORS = ['not_installed', 'not_found', 'updating', 'failed', 'stale', 'invalid'] as const;
 export type PcOpenError = (typeof PC_OPEN_ERRORS)[number];
 export const pcOpenResult = z.object({ v, ts, id: z.string().regex(/^[\w.-]{1,64}$/), ok: z.boolean(), error: z.enum(PC_OPEN_ERRORS).optional() }).strict();
 export type PcOpenResult = z.infer<typeof pcOpenResult>;
@@ -318,9 +318,11 @@ const resultId = z.string().regex(/^[\w.-]{1,64}$/);
 /**
  * `vega/system/pc_state` (v24, retained, pc-agent's Last Will `{"v":1,"online":false}`): whether pc-agent runs, which version,
  * which contract it speaks and on which host. The brain answers "the PC is off" at once instead of waiting for a reply.
+ * `game` (v31): a game runs on it, never which one. `ollamaUpdating` (v31): Ollama's own installer runs. Both only sent as
+ * `true`, so a brain older than v31 still reads every other state.
  */
 export const pcState = z.union([
-  z.object({ v, online: z.literal(true), ts, agent: z.string().min(1).max(20), contract: z.number().int().min(0), host: z.string().min(1).max(40) }).strict(),
+  z.object({ v, online: z.literal(true), ts, agent: z.string().min(1).max(20), contract: z.number().int().min(0), host: z.string().min(1).max(40), game: z.literal(true).optional(), ollamaUpdating: z.literal(true).optional() }).strict(),
   z.object({ v, online: z.literal(false) }).strict(),
 ]);
 export type PcState = z.infer<typeof pcState>;
