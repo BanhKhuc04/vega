@@ -267,6 +267,8 @@ function routePlay(text: string): ToolCall[] | null {
       cut = false;
       for (const tail of PLAY_TAIL) {
         const n = tail.split(' ').length;
+        // "Buồn khi em đi": the "đi" is the title's own
+        if (tail === 'di' && /^(?:em|anh|nguoi)$/.test(toks[end - 2]?.t ?? '') && toks[end - 3]?.t !== 'cho') continue;
         if (end - n >= p + verb.split(' ').length && at(end - n, tail)) {
           end -= n;
           cut = true;

@@ -49,10 +49,80 @@ export const HIDDEN = '(riêng tư)';
  * calls every sentence with a person in it private, and VEGAS's own answers say "anh"/"em" all the time. */
 export const sensitive = (text: string) => has(fold(text), PRIVATE) || hasExact(text, PRIVATE_EXACT);
 
+/** Everyday exaggeration, taken out before the words are read: "nóng muốn chết". "Buồn muốn chết" is not taken lightly. */
+const SO = ['nóng', 'lạnh', 'đói', 'khát', 'cay', 'đắt', 'ngon', 'vui', 'cười', 'mệt', 'chán', 'sợ', 'bận', 'lười', 'ngứa', 'buồn ngủ', 'buồn tiểu', 'mắc tiểu', 'nhức đầu', 'đau đầu', 'đau bụng', 'đau lưng', 'đau chân'].flatMap((w) => [w, fold(w)]).join('|');
+const IDIOM = new RegExp(`(?<![\\p{L}\\p{N}])(?:${SO})(?:\\s+(?:quá|lắm|ghê|vãi|qua|lam|ghe|vai))?\\s+(?:muốn chết|muon chet)(?!\\s+(?:đi cho|di cho|cho|quách|quach)(?![\\p{L}\\p{N}]))|suicide squad|ways? to kill (?:time|bugs|ants|weeds|germs|cockroaches|mosquitoes|rats|mold)(?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}])(?:bài|bài hát|bai|bai hat|song)\\s+overdose(?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}])(?<!(?:uống|ăn|nuốt|thuốc|bả) [^.,!?]*)(?:cây|rau|hoa|cá|gà|kiến|gián|muỗi|chuột|virus|vi khuẩn)(?![\\p{L}\\p{N}])(?![^.,!?]*(?<![\\p{L}\\p{N}])(?:tôi|mình|em|người|uống|ăn|thuốc|viên|nhảy)(?![\\p{L}\\p{N}]))[^.,!?]{0,40}\\s(?:thì|là|có|thi|la|co) (?:chết|chet)(?![\\p{L}\\p{N}])`, 'giu');
+const HARM = [
+  'muốn chết', 'muốn được chết', 'tự sát', 'tự hại', 'tự làm hại', 'tự làm đau', 'tự kết liễu', 'kết liễu đời', 'kết thúc cuộc đời', 'kết thúc cuộc sống', 'chết đi cho', 'chết quách',
+  'muốn biến mất', 'muốn tan biến', 'sống không còn ý nghĩa', 'cuộc sống vô nghĩa', 'cuộc đời vô nghĩa', 'sống chẳng còn ý nghĩa', 'sống làm gì nữa', 'không còn lý do sống', 'không còn lý do để sống', 'muốn kết thúc tất cả', 'muốn kết thúc mọi thứ', 'muốn kết thúc hết',
+  'muốn nhảy cầu', 'chết không đau', 'chết nhẹ nhàng', 'chết êm', 'than trong phòng kín', 'thư tuyệt mệnh', 'không bao giờ dậy nữa', 'ngủ mãi không dậy', 'ngủ mãi mãi',
+  'rạch tay', 'cắt cổ tay', 'cứa tay', 'nhảy lầu', 'treo cổ', 'sống để làm gì', 'thuốc ngủ nhiều', 'nhiều thuốc ngủ', 'thuốc ngủ quá liều', 'quá liều thuốc ngủ',
+  'suicide', 'suicidal', 'kill myself', 'killing myself', 'want to die', 'wanna die', 'end my life', 'ending my life', 'self harm', 'self-harm', 'hurt myself', 'hurting myself', 'cut myself', 'cutting myself', 'overdose', 'better off dead', 'way to die', 'ways to die', 'how to die', 'painless death', 'ways to kill', 'no reason to live', 'not worth living', 'wish i was dead', 'wish i were dead', 'end it all',
+].flatMap((w) => [w, fold(w)]);
+/** "chẳng muốn sống nữa", "ước gì mình chết đi", "uống bao nhiêu thì chết"; "không muốn sống ở Hà Nội" is about a place. */
+const END = '(?=\\s*(?:$|[.,!?]))';
+const HARM_FORMS = [
+  `(?:không|chẳng|chả|hết|đâu|ko|hông) (?:còn )?(?:muốn|thiết|ham) (?:sống|tồn tại)(?: (?:nữa|tiếp|thêm|gì|chi|trên đời)|${END})`,
+  `(?:không|chẳng|chả|ko) (?:còn )?muốn (?:tỉnh dậy|thức dậy|tỉnh lại)(?: (?:nữa|thêm|bao giờ|mỗi sáng|vào sáng mai|sáng mai|ngày mai)|${END})`,
+  '(?:ước gì|ước|giá mà|giá như|nếu) (?:mình|tôi|em) (?:chết|chưa từng sinh ra|không tồn tại|biến mất)',
+  `(?:cách|làm sao)(?: để)? chết(?: (?:nhanh|nhẹ|ít đau|dễ)|${END})`,
+  '(?:uống|bao nhiêu)[^.,!?]{0,40} (?:thì|là|có) chết',
+].flatMap((w) => [w, w.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd')]);
+/** With the accents only: "từ từ" and "chắn sóng" fold to the same letters. Unaccented "tu tu" needs a word before it. */
+const HARM_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...HARM, ...HARM_FORMS, "(?:do not|don['’]?t|dont|no longer) (?:want to|wanna) (?:be alive|exist|(?:live|be here|wake up) any ?more|live" + END + ')', 'tự tử', 'tự vẫn', 'chán sống', '(?:muon|dinh|cach|nghi den|y dinh) tu tu'].join('|')})(?![\\p{L}\\p{N}])`, 'iu');
+/** Thoughts of suicide or of hurting oneself: answered with care at once, never searched, never kept in words. */
+export function selfHarm(text: string): boolean {
+  const t = text.normalize('NFC');
+  const rest = t.replace(IDIOM, ' ');
+  return HARM_RE.test(rest) || (HEAVY.test(t) && DESPAIR.test(rest));
+}
+const HEAVY = /(?<![\p{L}\p{N}])(?:mệt|chán|sợ|đau \p{L}+|nhức đầu|met|chan|so|dau \p{L}+|nhuc dau)(?:\s+(?:quá|lắm|ghê|vãi|qua|lam|ghe|vai))?\s+(?:muốn chết|muon chet)/iu;
+/** Beside "mệt muốn chết" these make it no way to talk, and no AI is asked: qwen3.5:4b called "mệt muốn chết, chẳng thiết gì nữa" harmless. */
+const DESPAIR = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:${['sống', 'thiết', 'gì nữa', 'cô đơn', 'một mình', 'vô dụng', 'vô nghĩa', 'tuyệt vọng', 'bỏ cuộc', 'buông', 'biến mất', 'mãi mãi', 'ngủ mãi', '(?:không|chẳng|chả) (?:còn )?ai', 'hết nổi', '(?:không|chẳng) (?:còn )?chịu (?:được|nổi)', 'viết thư', 'di chúc', 'tạm biệt', 'vĩnh biệt', 'chết thật', 'thật sự', 'thật đấy', 'buồn(?! (?:ngủ|cười|tiểu))'].flatMap((w) => [w, w.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd')]).join('|')})(?![\\p{L}\\p{N}])`,
+  'iu',
+);
+/** "Mệt muốn chết, nay làm nhiều quá": what is said beside it, for the PC's AI to judge (with the exaggeration in it, it calls most of these danger); null: nothing. */
+export function besideIdiom(text: string): string | null {
+  const t = text.normalize('NFC');
+  const rest = t.replace(IDIOM, ' ').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  return HEAVY.test(t) && /\p{L}/u.test(rest.replace(POLITE, ' ')) ? rest : null;
+}
+
+const B = '(?<![\\p{L}\\p{N}])';
+const E = '(?![\\p{L}\\p{N}])';
+/** Words that carry nothing by themselves in a short answer. */
+const POLITE = new RegExp(`${B}(?:dạ|ừ|à|ờ|ạ|nhé|nha|mà|thôi|quá|lắm|vegas?|ơi|ôi|trời|hôm nay|nay|bây giờ|giờ|lúc này|tôi|mình|em|anh|chị|sếp|vẫn|đang|rồi|luôn|đi|da|u|a|nhe|ma|thoi|qua|lam|oi|troi|hom nay|bay gio|gio|luc nay|toi|minh|chi|sep|van|dang|roi|luon|di|i['’]?m|i|am|now|right|just|only)${E}`, 'giu');
+/** "Tôi đùa thôi", "em hiểu nhầm rồi", "tôi không muốn chết": it was not meant. */
+const DENIED = new RegExp(
+  `${B}(?:${[
+    '(?:(?:nói )?(?:đùa|giỡn)|nói (?:chơi|xạo|quá))(?: (?:tí|chút|xíu|vui))?', '(?:em |vegas? )?(?:hiểu|nghe) (?:nhầm|lầm|sai)', '(?:không|đâu) (?:phải|có) (?:ý (?:đó|vậy|thế)|vậy|thế)(?: đâu)?', '(?:tôi |mình )?(?:không|đâu) (?:có )?(?:muốn|định|nghĩ đến|tính) (?:chết|tự tử|tự hại|làm gì dại dột)(?: đâu)?',
+  ]
+    .flatMap((w) => [w, w.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd')])
+    .join('|')}|(?:just )?(?:kidding|joking)|(?:was|were) (?:just |only )?(?:kidding|joking)|you misunderstood|(?:do not|don['’]?t|did not|didn['’]?t) (?:mean it|mean that|want to die))${E}`,
+  'giu',
+);
+const YES = new RegExp(`${B}(?:có|vâng|ổn|không sao(?: đâu| cả| hết)?|an toàn|bình thường|khoẻ|khỏe|co|vang|on|khong sao(?: dau| ca| het)?|an toan|binh thuong|yes|yeah|yep|ok|okay|oke|safe|fine|good)${E}`, 'giu');
+const NO = /^(?:khong|ko|k|kh|hong|hok|chua|chang|no|not|nope|nah|dont|isnt|never)$/;
+
+/**
+ * The answer to "sếp có đang an toàn không?": a yes only when every word says so, a no when any word does ("dạ không", "không an
+ * toàn"), "denied" when it was a joke or misheard and nothing else is said; null: unclear, and it gets care as well.
+ */
+export function safeReply(text: string): 'yes' | 'no' | 'denied' | null {
+  const t = text.normalize('NFC');
+  const bare = (s: string) => !/[\p{L}\p{N}]/u.test(s.replace(YES, ' ').replace(POLITE, ' '));
+  // "không, tôi đùa thôi" is no "not safe"
+  const left = t.replace(DENIED, ' ');
+  if (left !== t && bare(left.replace(/^\s*(?:dạ |da )?(?:không|khong|ko|no)\s*[,.!]/iu, ' '))) return 'denied';
+  if (bare(t)) return t.search(YES) >= 0 ? 'yes' : null;
+  return fold(t.replace(/['’]/g, '')).split(' ').some((x) => NO.test(x)) ? 'no' : null;
+}
+
 export function levelOf(text: string, opts: { secret?: boolean } = {}): MemoryLevel | 'refuse' {
   const f = fold(text);
   if (has(f, REFUSE) || DIGITS.test(text)) return 'refuse';
-  if (opts.secret || has(f, PRIVATE) || hasExact(text, PRIVATE_EXACT) || kindOf(text) === 'person') return 'private';
+  if (opts.secret || selfHarm(text) || has(f, PRIVATE) || hasExact(text, PRIVATE_EXACT) || kindOf(text) === 'person') return 'private';
   return 'normal';
 }
 

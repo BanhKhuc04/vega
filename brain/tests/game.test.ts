@@ -161,6 +161,13 @@ describe('opening the AI of the PC again', () => {
     const off = makeAgent({ env: { LLM_ROUTER: 'cloud', LLM_CLOUD_BASE_URL: 'https://cloud.example.com/v1', LLM_CLOUD_MODEL: 'big', LLM_CLOUD_API_KEY: 'k', LLM_CLOUD_PRICE_IN: '0', LLM_CLOUD_PRICE_OUT: '0', ...p.env } });
     const asked = await off.agent.handle({ id: 'o2', text: 'với cái nóng thế này mình có nên mặc áo khoác không', origin: 'owner' });
     expect(asked.answer).toContain('Sếp muốn em mở lại nó thì nói "mở lại AI riêng".');
+    // with the PC's AI off nobody can judge a sentence (the second wall): this order is read before it, and asks no AI
+    for (const [i, text] of ['mở lại Ollama', 'mở lại AI riêng'].entries()) {
+      const again = await off.agent.handle({ id: `w${i}`, text, origin: 'owner' });
+      expect(again).toMatchObject({ path: 'local', llmCalls: 0 });
+      expect(again.answer).toMatch(/^Em mở lại AI riêng rồi/);
+    }
+    expect(off.opened.splice(0)).toEqual([{ start: 'Ollama' }, { start: 'Ollama' }]);
     off.agent.pcStateMsg(state({ ollamaUpdating: true }));
     const busy = await off.agent.handle({ id: 'o3', text: 'với cái lạnh thế này mình có nên mặc áo khoác không', origin: 'owner' });
     expect(busy.answer).toMatch(/^AI riêng trên máy tính đang tự cập nhật trong vài phút nên em chưa trả lời được/);
