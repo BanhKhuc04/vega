@@ -181,6 +181,7 @@ test('0034 Admin › Trí nhớ (M9): items with their level, make one private, 
   const light = brain.store.addMemory({ kind: 'fact', level: 'normal', text: 'tôi thích đèn vàng', name: null, alias: null, pinned: false, created: now, expires: null });
   const mom = brain.store.addMemory({ kind: 'person', level: 'private', text: 'mẹ tôi tên Lan', name: 'Lan', alias: 'Người A', pinned: false, created: now, expires: null });
   brain.store.logMemorySent(now, 'UI-x', 'mock', [light.id]);
+  brain.store.addMeant({ ts: now, said: 'mai ngọc gì', key: 'mai ngoc gi', fix: 'mai học gì' }, 'mai hoc gi');
 
   await page.goto('/admin.html#memory');
   await expect(row(page, 'đèn vàng')).toContainText('thường', { timeout: T(4000) });
@@ -193,6 +194,11 @@ test('0034 Admin › Trí nhớ (M9): items with their level, make one private, 
   await row(page, 'tên Lan').getByRole('button', { name: 'Quên' }).click();
   await expect.poll(() => brain.store.memories(Date.now()).some((m) => m.id === mom.id), { timeout: T(3000) }).toBe(false);
   await expect(row(page, 'tên Lan')).toHaveCount(0, { timeout: T(3000) });
+
+  // brief 0045 B6: a misheard sentence, what it means, forgotten
+  await expect(row(page, 'mai ngọc gì')).toContainText('hiểu là "mai học gì"');
+  await row(page, 'mai ngọc gì').getByRole('button', { name: 'Quên' }).click();
+  await expect.poll(() => brain.store.examples().length, { timeout: T(3000) }).toBe(0);
 
   // brief 0035 T5: reworded in its drawer; it was made private above, so it stays private
   await page.getByRole('main').getByRole('button', { name: 'tôi thích đèn vàng' }).click();

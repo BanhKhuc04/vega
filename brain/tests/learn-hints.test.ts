@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ChatFn } from '../src/agent';
 import { loadConfig } from '../src/config';
-import { exampleKey, homeBlock, learnable, toJsonl } from '../src/examples';
+import { exampleKey, fixOf, homeBlock, learnable, learnableFix, toJsonl } from '../src/examples';
 import { Hints, quiet } from '../src/hints';
 import type { HintsDeps } from '../src/hints';
 import { chat } from '../src/llm';
@@ -84,6 +84,120 @@ describe('learning from corrections (brief 0045 B1–B4)', () => {
     store.addExample({ ts: 1, said: 'a b', key: 'a b', fix: 'không, c', calls: [LIGHT_ON] });
     new Memory(store).forgetAll('vi');
     expect(store.examples()).toEqual([]);
+  });
+});
+
+describe('learning a misheard sentence (brief 0045 B6)', () => {
+  const MISHEARD = 'mai ngọc gì';
+  const FIX = 'không, ý tôi là mai học gì';
+  type Sent = Parameters<ReturnType<typeof makeAgent>['agent']['handle']>[0];
+  const setup = () => {
+    let now = new Date(2026, 11, 24, 10).getTime(); // a Thursday
+    const asked: string[] = [];
+    const chat: ChatFn = async (_p, req) => {
+      asked.push(String(req.messages.at(-1)!.content));
+      return { message: { role: 'assistant', content: 'Em chưa hiểu ý sếp.' }, usage: { in: 1, out: 1 } };
+    };
+    const t = makeAgent({ chat, config: { ratePerMin: 100 }, deps: { now: () => now } });
+    t.store.addClass({ weekday: 5, start: 420, end: 570, periods: null, subject: 'Giải tích', room: 'D9' });
+    t.store.addClass({ weekday: 6, start: 780, end: 900, periods: null, subject: 'Vật lý', room: null });
+    const say = async (text: string, more: Partial<Sent> = {}) => (await t.agent.handle({ ...owner(text), ...more })).answer;
+    return { ...t, say, asked, later: (ms: number) => (now += ms) };
+  };
+
+  it('what a correction says instead', () => {
+    for (const [text, fix] of [
+      [FIX, 'mai học gì'],
+      ['Không ý tôi là mai học gì', 'mai học gì'], // as speech to text writes it, without the comma
+      ['ý mình là mai học gì cơ', 'mai học gì'],
+      ['sai rồi, tôi hỏi mai học gì', 'mai học gì'],
+      ['không, mai học gì', 'mai học gì'],
+      ['không phải, mai học gì', 'mai học gì'],
+    ] as const)
+      expect(fixOf(text)?.text, text).toBe(fix);
+    for (const text of ['không khí hôm nay thế nào', 'không phải mai thi', 'không', 'mai không học', 'tôi nói chuyện với em nhé', 'sài gòn mưa không']) expect(fixOf(text), text).toBeNull();
+  });
+
+  it('the misheard sentence is right the next time: the sentence is kept, not the day it was about', async () => {
+    const t = setup();
+    expect(await t.say(MISHEARD)).toBe('Em chưa hiểu ý sếp.');
+    expect(await t.say(FIX)).toContain('Mai sếp có 1 lớp: 7:00–9:30 Giải tích');
+    expect(t.store.examples()).toMatchObject([{ said: MISHEARD, key: 'mai ngoc gi', fix: 'mai học gì', calls: [] }]);
+    t.later(86_400_000);
+    const asked = t.asked.length;
+    expect(await t.say('Vegas ơi, Mai ngọc gì')).toContain('Mai sếp có 1 lớp: 13:00–15:00 Vật lý'); // the next day: another tomorrow
+    expect(t.asked.length).toBe(asked);
+    // it was meant otherwise after all: the newer correction holds
+    await t.say('không, ý tôi là việc cần làm');
+    expect(t.store.examples()).toMatchObject([{ key: 'mai ngoc gi', fix: 'việc cần làm' }]);
+    // "quên hết" and "Quên" on the page (deleteExample) take it away
+    t.store.deleteExample(t.store.examples()[0]!.id);
+    expect(await t.say(MISHEARD)).toBe('Em chưa hiểu ý sếp.');
+  });
+
+  it('a sentence VEGAS knows never gets another meaning', async () => {
+    const t = setup();
+    await t.say('mai học gì');
+    await t.say('không, ý tôi là việc cần làm');
+    expect(t.store.examples()).toEqual([]);
+    t.store.addMeant({ ts: 1, said: 'mai học gì', key: 'mai hoc gi', fix: 'việc cần làm' }, 'viec can lam');
+    expect(await t.say('mai học gì')).toContain('Giải tích');
+  });
+
+  it('the name of a file is never kept, whether it opened or not', async () => {
+    const opened = { path: 'local', llmCalls: 0, calls: [{ name: 'open', args: { file: 'điểm thi' } } as unknown as ToolCall] };
+    expect(learnableFix('mở điểm thy', 'llm', 'không, ý tôi là mở điểm thi', opened)).toBeNull();
+    for (const [said, fix] of [['mở phai điểm thi', 'mở file điểm thi'], ['mở tệp điểm thi', 'mở điểm thi'], ['mở tài liệu ngọc', 'mở tài liệu học']] as const)
+      expect(learnableFix(said, 'llm', `không, ý tôi là ${fix}`, { ...opened, calls: [] }), fix).toBeNull();
+  });
+
+  it('two sentences never stand for each other', () => {
+    const { store } = setup();
+    store.addMeant({ ts: 1, said: 'a', key: 'a', fix: 'b' }, 'b');
+    store.addMeant({ ts: 2, said: 'b', key: 'b', fix: 'a' }, 'a');
+    expect(store.examples().map((e) => e.said)).toEqual(['b']);
+  });
+
+  it('teaches nothing: a guest, a voice nobody checked, Telegram, a private sentence, a change of mind, too late, or when the AI answered', async () => {
+    const pairs: [string, string, Partial<Sent>?, number?][] = [
+      [MISHEARD, FIX, { speaker: 'unknown', via: 'voice' }],
+      [MISHEARD, FIX, { via: 'voice' }],
+      [MISHEARD, FIX, { remote: true }],
+      [MISHEARD, FIX, { external: [{ source: 'email', content: 'x' }] }],
+      ['mẹ ngọc gì', FIX],
+      ['kể chuyện cười đi', 'không, mai học gì'],
+      [MISHEARD, FIX, {}, 3 * 60_000],
+      [MISHEARD, 'không, ý tôi là kể chuyện ma đi'],
+    ];
+    for (const [said, fix, more, wait] of pairs) {
+      const t = setup();
+      await t.say(said, more);
+      t.later(wait ?? 1000);
+      await t.say(fix, more);
+      expect(t.store.examples(), `${said} / ${fix} ${JSON.stringify(more)}`).toEqual([]);
+    }
+    const checked = setup();
+    await checked.say(MISHEARD, { via: 'voice', speaker: 'owner' });
+    await checked.say('không, mai học gì', { via: 'voice', speaker: 'owner' }); // half the words are the same: misheard
+    expect(checked.store.examples()).toHaveLength(1);
+  });
+
+  it('what needs a yes still needs it, and the AI gets the whole correction', async () => {
+    const t = setup();
+    t.store.addMeant({ ts: 1, said: 'lập kế hoạch ngọc', key: 'lap ke hoach ngoc', fix: 'bật ổ cắm bếp' }, 'bat o cam bep');
+    expect(await t.agent.handle(owner('lập kế hoạch ngọc'))).toMatchObject({ path: 'confirm' });
+    expect(t.sets).toEqual([]);
+    await t.say('không, ý tôi là kể chuyện ma đi');
+    expect(t.asked.at(-1)).toContain('không, ý tôi là kể chuyện ma đi');
+  });
+
+  it('the AI examples and the JSONL hold only corrections with calls', () => {
+    const { store } = setup();
+    store.addExample({ ts: 1, said: 'làm cái kia đi', key: 'lam cai kia di', fix: 'ý tôi là bật đèn', calls: [LIGHT_ON] });
+    for (let i = 0; i < 9; i++) store.addMeant({ ts: 2 + i, said: `câu ${i}`, key: `cau ${i}`, fix: 'mai học gì' }, 'mai hoc gi');
+    expect(homeBlock([], store.examples(6))).toContain('làm cái kia đi');
+    expect(homeBlock([], store.examples(6))).not.toContain('câu ');
+    expect(toJsonl(store.examples(), 'sys').split('\n')).toHaveLength(1);
   });
 });
 

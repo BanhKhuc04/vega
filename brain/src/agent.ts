@@ -59,7 +59,7 @@ const READ_BACK: ReadonlySet<ToolName> = new Set(['memory_list', 'recall', 'forg
 import { parseSeen, parseTeachCheck, teachCheckMessages, visionMessages } from './vision';
 import type { TeachCheck } from './vision';
 import { homeState } from './home';
-import { SHOTS, exampleKey, homeBlock, learnable } from './examples';
+import { SHOTS, exampleKey, fixOf, homeBlock, learnable, learnableFix } from './examples';
 import { WITHIN_MS, isCorrection } from './lessons';
 import type { Camera, FrameCache } from './vision';
 
@@ -682,7 +682,8 @@ export class Agent {
     const now = this.now();
     const run = this.newRun(cmd);
     this.current = run;
-    const done = (out: Outcome) => (this.silenced(run) || (this.answer(cmd, out, run), this.track(cmd, out, run), this.felt(out)), out);
+    const heard = cmd;
+    const done = (out: Outcome) => (this.silenced(run) || (this.answer(heard, out, run), this.track(heard, out, run), this.felt(out)), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
     // the limit caps what costs money (LLM, web search, vision): taken only on those paths, so yes/no and free local routes
@@ -720,6 +721,10 @@ export class Agent {
     const hi = run.trusted ? greetText(cmd.text, now) : null;
     if (hi) return done({ answer: hi, path: 'local', calls: [], llmCalls: 0 });
 
+    // "không, ý tôi là mai học gì": the local patterns read "mai học gì"; the AI, the log and the learning get the whole sentence
+    // whoever speaks: the privacy checks below read what is meant too (the opener's own "ý tôi là" says nothing of the owner's)
+    const fix = fixOf(cmd.text);
+    if (fix) cmd = { ...cmd, text: fix.text };
     const chips: Chip[] = [{ label: 'Parse intent', state: 'run' }];
     // v28: before every other reading and whoever speaks, so that no file name reaches an AI or a search; execAny refuses all but the owner at home
     const file = openFile(cmd.text);
@@ -765,6 +770,13 @@ export class Agent {
     const question = !local && run.trusted && this.mayLeave(cmd.text) ? researchQuestion(cmd.text) : null;
     // said differently or misheard ("cho đèn sáng lên", "phòng mỹ độ"): understood by meaning, still no AI (M11)
     if (!local && !question && run.trusted) local = routeIntent(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    // brief 0045 B6: nothing local knows it, but the owner once said what it means
+    const meant = !local && run.trusted ? this.deps.store.example(exampleKey(cmd.text)) : null;
+    if (meant && !meant.calls.length) {
+      const out = await this.handle({ ...cmd, text: meant.fix });
+      if (this.lastOwn?.text === meant.fix) this.lastOwn = { ...this.lastOwn, text: cmd.text, path: 'llm' }; // correcting it again teaches again
+      return out;
+    }
     // "mở <phần mềm>" (brief 0040): last, and only with no AI, which would know "mở lịch" is not a program
     if (!local && !question && run.trusted && !config.tasks.router && !config.localAi) local = routeStart(cmd.text, this.deps.registry);
     chips[0]!.state = 'done';
@@ -772,7 +784,7 @@ export class Agent {
     const explain = local?.find((c) => c.name === 'ci_explain');
     const refused = !local || local.some(spends) ? limited() : null;
     if (refused) return refused;
-    let out = local ? await this.runLocal(local.filter((c) => c !== explain), chips, run) : await this.runLlm(cmd, chips, run);
+    let out = local ? await this.runLocal(local.filter((c) => c !== explain), chips, run) : await this.runLlm(heard, chips, run);
     if (explain) {
       const x = await this.explainCi(cmd, chips, run);
       out = local!.length > 1 ? { ...x, answer: `${out.answer} · ${x.answer}`, calls: [...out.calls, ...x.calls] } : x;
@@ -1991,9 +2003,13 @@ export class Agent {
     const now = this.now();
     this.lastOwn = { text, ts: now, path: out.path, hidden };
     // a "no" to a Confirm card cancelled it (PR 219): the owner declined, VEGAS was not wrong
-    if (!prev || hidden || prev.hidden || now - prev.ts > WITHIN_MS || prev.path === 'cancelled' || out.path === 'cancelled' || out.path === 'error' || !isCorrection(text) || isCorrection(prev.text)) return;
+    if (!prev || hidden || prev.hidden || now - prev.ts > WITHIN_MS || prev.path === 'cancelled' || out.path === 'cancelled' || out.path === 'error' || !(isCorrection(text) || fixOf(text)) || isCorrection(prev.text)) return;
     const calls = learnable(prev.text, out.calls);
-    if (!calls) return;
+    if (!calls) {
+      const fix = learnableFix(prev.text, prev.path, text, out);
+      if (fix) this.deps.store.addMeant({ ts: now, said: prev.text, key: exampleKey(prev.text), fix }, exampleKey(fix));
+      return;
+    }
     this.deps.store.addExample({ ts: now, said: prev.text, key: exampleKey(prev.text), fix: text, calls });
     this.log(`[brain] learned a phrasing from a correction (${calls.map((c) => c.name).join(', ')})`);
   }
@@ -2001,7 +2017,7 @@ export class Agent {
   /** Brief 0045 B2: the calls a corrected sentence taught, while every device in them still exists. */
   private learned(text: string): ToolCall[] | null {
     const e = this.deps.store.example(exampleKey(text));
-    if (!e) return null;
+    if (!e?.calls.length) return null;
     const calls: ToolCall[] = [];
     for (const c of e.calls) {
       const r = parseToolCall(c.name, JSON.stringify(c.args), this.deps.registry, [], this.deps.scenes?.map((x) => x.name));
