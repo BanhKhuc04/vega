@@ -176,6 +176,20 @@ describe('brief 0047: through the agent, no AI', () => {
     expect(t.llm.calls).toBe(0);
   });
 
+  it('"thêm việc …" goes on the to-do list, whatever deadline or amount it holds; "thêm hạn …" and "thêm lịch …" do not', async () => {
+    const t = makeAgent({ deps: { now: () => NOW }, config: { ratePerMin: 100 } });
+    const say = async (text: string) => (await t.agent.handle(owner(text))).answer;
+    await say('thêm việc đóng tiền điện 500k');
+    await say('thêm việc nộp báo cáo thứ sáu');
+    await say('thêm việc: hỏi hạn nộp là bao giờ?'); // as the admin page says it
+    await say('ghi việc mua bánh 35k');
+    expect(t.store.listItems('todo').map((i) => i.text)).toEqual(['đóng tiền điện 500k', 'nộp báo cáo thứ sáu', 'hỏi hạn nộp là bao giờ?', 'mua bánh 35k']);
+    expect([t.store.deadlines('2000-01-01', '9999-12-31'), t.store.spends(50), t.store.pendingReminders()]).toEqual([[], [], []]);
+    expect(t.llm.calls).toBe(0);
+    expect(parseStudy('thêm hạn đồ án 15/1', NOW)).toMatchObject({ do: 'deadline_add', day: '2027-01-15' });
+    expect(parseStudy('thêm lịch nộp báo cáo thứ sáu', NOW)).toBeNull(); // the calendar's
+  });
+
   it('the timetable: add, ask by day and by the clock, clear', async () => {
     const t = makeAgent({ deps: { now: () => NOW } }); // Thursday 10:00
     const say = async (text: string) => (await t.agent.handle(owner(text))).answer;
