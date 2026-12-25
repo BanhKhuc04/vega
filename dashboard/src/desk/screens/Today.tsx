@@ -140,10 +140,19 @@ function Rows<T>({ list, of, className, row }: { list: T[]; of: string; classNam
 }
 
 /** The whole timetable at once: pasted, shown as it was read, saved only on the button. */
-function PasteClasses({ first, saved }: { first: boolean; saved: (n: number) => void }) {
+/** The Monday of the week a chosen day is in, in words: the date field itself follows the browser's language and may show the month first. */
+const weekText = (day: string) => {
+  const d = new Date(`${day}T12:00`);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return `thứ Hai ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+};
+const chosen = (day: string) => /^20/.test(day); // while the year is typed the field already gives "0002-…"
+
+function PasteClasses({ first, saved, close }: { first: boolean; saved: (n: number) => void; close: () => void }) {
   const [text, setText] = useState('');
   const [read, setRead] = useState<Pasted>();
   const [week, setWeek] = useState('');
+  const [asked, setAsked] = useState<number>(); // the week whose date the table does not give; kept, so that a wrong date can be put right
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const answer = useRef<HTMLDivElement>(null);
@@ -158,6 +167,7 @@ function PasteClasses({ first, saved }: { first: boolean; saved: (n: number) => 
       // `replace` only after what goes was on the screen; when something new would go, it is shown instead of saved
       const r = await post<Pasted>('/api/study/classes', { text, save, ...(of && { week: of }), ...(read?.replaces.length && { replace: true }) });
       setRead(r.saved ? undefined : r);
+      if (r.ask !== undefined) setAsked(r.ask);
       if (r.saved) saved(r.classes.length);
     } catch (e) {
       setNote(e instanceof ApiError && e.status === 413 ? 'Đoạn này dài quá nên em chưa đọc. Sếp bỏ bớt phần không phải lịch học rồi thử lại.' : errorText(e));
@@ -170,12 +180,14 @@ function PasteClasses({ first, saved }: { first: boolean; saved: (n: number) => 
       <textarea
         id="classes"
         rows={4}
+        autoFocus={!first} // opened by a button
         value={text}
         placeholder="thứ 3 tiết 1-3 Giải tích phòng D9"
         onChange={(e) => {
           setText(e.target.value);
           setRead(undefined); // what was shown is no longer what would be saved
           setWeek('');
+          setAsked(undefined);
         }}
       />
       <div role="status" ref={answer} tabIndex={-1}>
@@ -222,19 +234,25 @@ function PasteClasses({ first, saved }: { first: boolean; saved: (n: number) => 
         )}
         {note && <p>{note}</p>}
       </div>
-      {read?.ask !== undefined && (
+      {read && asked !== undefined && (
         <p>
-          <label htmlFor="week">Bảng không ghi ngày. Tuần {read.ask} bắt đầu ngày nào? </label>
-          <input id="week" type="date" value={week} disabled={busy} onChange={(e) => (setWeek(e.target.value), /^20/.test(e.target.value) && void ask(false, e.target.value))} />
+          <label htmlFor="week">Bảng không ghi ngày. Tuần {asked} bắt đầu ngày nào? </label>
+          <input id="week" type="date" value={week} disabled={busy} onChange={(e) => (setWeek(e.target.value), chosen(e.target.value) && void ask(false, e.target.value))} aria-describedby="week-said" />
+          <b id="week-said">{chosen(week) && ` Tuần ${asked} bắt đầu ${weekText(week)}.`}</b>
         </p>
       )}
       {read?.classes.length ? (
-        <button type="button" className="primary" disabled={busy || read.ask !== undefined} onClick={() => void ask(true)}>
+        <button type="button" className="primary" disabled={busy || read.ask !== undefined || (asked !== undefined && !chosen(week))} onClick={() => void ask(true)}>
           {read.replaces.length ? 'Thay và lưu' : 'Lưu'} {read.classes.length} lớp
         </button>
       ) : (
         <button type="button" disabled={busy || !text.trim()} onClick={() => void ask(false)}>
           Đọc thử
+        </button>
+      )}
+      {!first && (
+        <button type="button" className="done-button" disabled={busy} onClick={close}>
+          Thôi
         </button>
       )}
     </div>
@@ -244,6 +262,7 @@ function PasteClasses({ first, saved }: { first: boolean; saved: (n: number) => 
 function Day({ day, items, now }: { day: DayData; items: Item[]; now: number }) {
   const [pasting, setPasting] = useState(false);
   const [stored, setStored] = useState(0);
+  const [closed, setClosed] = useState(false);
   const today = items.filter((i) => isToday(i, now));
   const next = today.find((i) => !over(i, now) && !i.off);
   // shortcut: the last two things done and the next two of later days; show all when this list gets its own screen
@@ -286,11 +305,11 @@ function Day({ day, items, now }: { day: DayData; items: Item[]; now: number }) 
       {!items.length && !failed.length && <p className="dim">Không có lớp, lịch hay lời nhắc nào.</p>}
       {day.study.data &&
         (pasting || !day.study.data.classes.length ? (
-          <PasteClasses first={!day.study.data.classes.length} saved={(n) => (setStored(n), setPasting(false), day.study.reload())} />
+          <PasteClasses first={!day.study.data.classes.length} saved={(n) => (setStored(n), setPasting(false), day.study.reload())} close={() => (setClosed(true), setPasting(false))} />
         ) : (
           <>
             <p role="status">{stored > 0 && `Đã lưu ${stored} lớp vào thời khoá biểu.`}</p>
-            <button type="button" className="done-button" onClick={() => setPasting(true)}>
+            <button type="button" className="done-button" autoFocus={closed} onClick={() => (setStored(0), setClosed(false), setPasting(true))}>
               Dán thời khoá biểu mới
             </button>
           </>
