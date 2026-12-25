@@ -238,7 +238,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const memory = new Memory(store, opts.now ?? Date.now);
   const lessons = new Lessons({ store, memory, config: cfg, chat: gate(cfg.localAi, opts.chat, (c) => withAliases(c, () => memory.aliases())), local: () => agent.pcModelReady(), log, now }); // M25, brief 0045: the PC's AI only
   const pictures = new Pictures({ log, ...(opts.now && { now: opts.now }) }); // brief 0050: for the cards of an answer
-  const agent: Agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, mood, scenes, pc: pcFile, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
+  const agent: Agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, pictures, atHome: () => presence.home, mood, scenes, pc: pcFile, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
   const suggester = new Suggester({ store, registry, route: (text) => routeLocal(text, registry, { defaultRoom: cfg.defaultRoom }), notify: (s, label) => assistant!.notify(s, label), addRule: (r) => rules.rules.push(r), atHome: () => presence.home, lang: cfg.lang, log, now });
   // brief 0045 C: hints from the live sensors and the PC; an action waits on the agent's Confirm card
   const hints = new Hints({
