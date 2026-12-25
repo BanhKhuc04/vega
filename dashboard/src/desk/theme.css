@@ -193,6 +193,28 @@ dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1f
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-4); }
 .answers button { min-height: 44px; }
 
+/* --- the floating chat, and the edge around what VEGAS is talking about. The card finds its own free side of the edge;
+   when none has room it goes to its corner --- */
+.frame > footer { anchor-name: --foot; }
+.talk { position: fixed; right: var(--space-5); bottom: calc(anchor(--foot top, 84px) + 4px); z-index: 4; width: min(400px, 100vw - 32px); display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-4) var(--space-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-l); box-shadow: 0 12px 32px rgb(0 0 0 / .35); transition: transform var(--time-change) cubic-bezier(.2, .95, .3, 1), opacity var(--time-change); transform-origin: 100% 100%; }
+.talk:not(.alone, .beside) { right: 178px; }
+.talk.beside { position-anchor: --pointed; inset: auto; margin: 12px; position-area: right span-bottom; position-try-fallbacks: --left, --under, --over, --corner; transform-origin: 0 0; }
+@position-try --left { position-area: left span-bottom; }
+@position-try --under { position-area: bottom span-right; }
+@position-try --over { position-area: top span-right; }
+@position-try --corner { position-area: none; inset: auto 24px calc(anchor(--foot top, 84px) + 4px) auto; margin: 0; }
+.talk + .orb { position: fixed; right: 14px; bottom: calc(anchor(--foot top, 84px) - 8px); z-index: 4; background: radial-gradient(closest-side, var(--bg) 80%, transparent); } /* what is behind it does not show through */
+.talk .asked { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk .answer { font-size: 17px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.talk > div { display: flex; align-items: center; gap: var(--space-3); min-height: 36px; }
+.talk small { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.talk a { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+.edge { position: fixed; z-index: 4; anchor-name: --pointed; pointer-events: none; border: 1.5px solid var(--accent); border-radius: 12px; box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 40%, transparent); transition: transform var(--time-change), opacity var(--time-change); }
+@starting-style {
+  .talk { transform: scale(.94); opacity: 0; }
+  .edge { transform: scale(1.04); opacity: 0; }
+}
+
 /* --- vừa chiếu vừa nói: only transform and opacity move, no blur, so it stays smooth beside the AI on the graphics card.
    x moves on the li and y on the article, on two curves: a card flies out of the orb in an arc --- */
 .show { position: fixed; inset: 0; z-index: 5; background: var(--bg); display: grid; place-items: center; }

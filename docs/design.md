@@ -139,6 +139,17 @@ Khi chủ hỏi bằng giọng nói một điều phải tìm trên mạng, ho�
 - Chỉ `transform` và `opacity` chuyển động, không làm mờ nhoè. Khi Windows tắt hiệu ứng: chỉ có thẻ đang đọc, đổi tại chỗ.
 - Viền sáng mảnh này chỉ có một nghĩa ở mọi chỗ: "em đang nói tới cái này". Chỉ chuột vào thứ gì rồi hỏi cũng dùng đúng viền đó.
 
+## Trò chuyện nổi, và thứ đang trỏ
+
+Code: `dashboard/src/desk/Talk.tsx`. Ngoài app (cạnh quả cầu nổi, trên cửa sổ khác) thì pc-agent vẽ theo cùng các quy tắc này.
+
+- Đang nói chuyện mà app mở ở màn khác Trò chuyện: quả cầu nhỏ ở góc dưới bên phải, thẻ của lượt này bên trái nó, trên ô lệnh. Hôm nay đã có quả cầu lớn nên chỉ có thẻ. Cửa sổ gọn và màn Trò chuyện đã hiện lượt nói nên không có thẻ này.
+- Trong thẻ: câu của chủ (mờ, một dòng), rồi câu trả lời, tối đa sáu dòng. Dài hơn thì có "Đọc cả câu" mở Trò chuyện. Lúc đang nghe thì chưa hiện chữ của lượt trước.
+- Nút Dừng luôn có. Hết trò chuyện thì thẻ tự đi; câu trả lời gần nhất còn trên ô lệnh như trước.
+- Hỏi về thứ con chuột đang trỏ: viền sáng ôm đúng thứ đó, thẻ đứng ở phía còn trống cạnh nó và không che nó. Thứ đó to gần hết màn thì thẻ về góc. Viền đi theo khi cuộn, mất khi đổi màn hay đổi cỡ cửa sổ.
+- Tắt viền: Esc hoặc nút trên thẻ ("Dừng" lúc đang nói, sau đó là "Bỏ viền"). Esc này không ẩn cửa sổ.
+- Vỏ app báo thứ đang trỏ bằng `vega:point` = `{ box: [x, y, rộng, cao] }`, tính bằng pixel CSS của trang, hoặc `null` khi thôi. Trang không tự đoán.
+
 ## Hệ thống
 
 - Câu lớn nói chung cả hệ: phần nào hỏng hoặc tắt, còn mấy phần chưa rõ. Chỉ nói "tốt" khi biết rõ mọi phần.

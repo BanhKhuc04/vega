@@ -16,6 +16,7 @@ import type { Home } from '../api';
 import { OwnerVoice } from './OwnerVoice';
 import { Question } from './Question';
 import { ShowStage, useShow } from './Show';
+import { Talk, talking, usePoint } from './Talk';
 import { useDesk } from './bridge';
 import type { Desk, Voice } from './bridge';
 import { caption } from './orb';
@@ -236,6 +237,7 @@ function App() {
   const v = useVegas();
   const { desk, voice } = useDesk();
   const show = useShow();
+  const point = usePoint();
   const now = useNow(v.ask?.until ?? voice.until);
   const day = useDay(v.answers, !!v.ask);
   const sys = useSystem();
@@ -255,6 +257,7 @@ function App() {
   const screen = SCREENS.find((s) => `#${s.id}` === hash.split('/')[0]) ?? SCREENS[0]!;
   const go = (id: string) => void (location.hash = id);
   const compact = !!desk && narrow;
+  const talk = !!desk && !show && (!!point || (talking(voice) && !compact && screen.id !== 'tro-chuyen')); // those two show the turn already
   const settled = now - started > 4000; // the link needs a moment at the start: nothing is called away yet
 
   useEffect(() => {
@@ -325,13 +328,14 @@ function App() {
           </main>
           {!behind && (
             <footer>
-              {screen.id !== 'tro-chuyen' && <LastReply v={v} now={now} go={go} />}
+              {screen.id !== 'tro-chuyen' && !talk && <LastReply v={v} now={now} go={go} />}
               {screen.id === 'hom-nay' && <Quick v={v} />}
               <CommandBox v={v} go={go} call={!!desk} plantsOrDoors={plantsOrDoors} {...box} />
             </footer>
           )}
         </div>
       )}
+      {talk && <Talk v={v} desk={desk} voice={voice} now={now} point={point} orb={!compact && screen.id !== 'hom-nay' && screen.id !== 'tro-chuyen'} />}
       <OwnerVoice desk={desk} />
       {confirm}
       {spoken}
