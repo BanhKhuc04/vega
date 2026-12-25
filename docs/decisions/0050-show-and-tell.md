@@ -29,7 +29,7 @@ Chủ hỏi **bằng giọng nói hoặc ô hỏi của quả cầu**. PC vừa 
 | S7 | **Không nhúng trang lạ.** Tiêu đề, tên trang và câu đọc vào bằng `textContent` (React chèn chữ, không `dangerouslySetInnerHTML`). Nút mở trang dùng đường có sẵn: link ra ngoài mở ở trình duyệt |
 | S8 | **Chỉ câu công khai.** `show` chỉ được gắn khi bộ lọc riêng tư (`wall`) đã xếp chính câu đó là công khai và lượt đó không chạm dữ liệu của chủ. Câu riêng tư, câu chưa phân loại được, câu chủ phải đồng ý mới gửi đi, câu do AI riêng trả lời: không bao giờ có thẻ |
 | S9 | **Dừng:** Esc, Ctrl+Alt+N hoặc "Hey VEGAS" cắt cả tiếng và hình, và bài nhạc chưa mở thì không mở nữa. Esc chỉ được đăng ký trong lúc chiếu rồi trả lại ngay, vì cửa sổ không giữ bàn phím. **Giới hạn:** lúc VEGAS đang đọc, micro chỉ nghe "Hey VEGAS"; chữ "dừng" không kèm tên chỉ có tác dụng khi VEGAS đã đọc xong |
-| S10 | **Không cướp bàn phím:** hiện cửa sổ bằng đường `quiet` có sẵn. Cỡ chiếu riêng, giữa màn hình, không ghi đè chỗ cũ của app. Đọc xong 8 giây thì trở lại như trước khi chiếu; chuột đang ở trên cửa sổ thì chờ |
+| S10 | **Không cướp bàn phím:** hiện cửa sổ bằng đường `quiet` có sẵn. Cỡ chiếu riêng khoảng 1000×660, **cạnh quả cầu ở góc dưới bên phải** (thiết kế ở PR 351), để việc đang làm vẫn thấy được; không ghi đè chỗ cũ của app. Đọc xong 8 giây thì trở lại như trước khi chiếu; chuột đang ở trên cửa sổ thì chờ |
 | S11 | **Chỉ nói, không chiếu** khi đang chơi game, có chương trình toàn màn hình, màn hình khoá hoặc tắt: dùng lại điều kiện ẩn của quả cầu. `SHOW=0` trong `pc-agent/.env` tắt hẳn |
 | S12 | Cửa sổ chưa kịp mở thì **vẫn đọc ngay**; khi mở xong thì vào đúng thẻ đang nói. Câu trả lời đến sau 30 giây thì như hiện nay: PC đã thôi chờ nên không đọc và không chiếu |
 
