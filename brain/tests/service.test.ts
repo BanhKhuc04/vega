@@ -68,7 +68,8 @@ describe('brain service over a real (in-process) broker with the simulator', () 
     const ticks: { run: () => void; ms?: number }[] = [];
     const timer = vi.spyOn(globalThis, 'setInterval').mockImplementation(((run: () => void, ms?: number) => (ticks.push({ run, ms }), 0)) as never);
     const log: string[] = [];
-    const b2 = startBrain(loadConfig({ MQTT_URL: `mqtt://127.0.0.1:${broker.port}`, BRAIN_DB: ':memory:' }), { now: () => now, log: (m) => log.push(m) });
+    // the simulator's CO₂ follows the wall clock and is over 1000 ppm at night: that hint would come first
+    const b2 = startBrain(loadConfig({ MQTT_URL: `mqtt://127.0.0.1:${broker.port}`, BRAIN_DB: ':memory:', HINT_CO2_PPM: '5000' }), { now: () => now, log: (m) => log.push(m) });
     const tick = (ms: number) => ticks.filter((t) => t.ms === ms && (ms !== 30_000 || String(t.run).includes('hints.tick'))).forEach((t) => t.run()); // MQTT's keepalive is 30 s too
     const hints = () => log.filter((m) => m.startsWith('[hints]'));
     try {
