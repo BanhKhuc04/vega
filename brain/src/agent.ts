@@ -240,6 +240,8 @@ const PC_VOLUME_WHY: Record<PcVolumeError, [string, string]> = {
 const AI_MARGIN_MS = 1000;
 /** `ms`, or what is left of a voice turn if that is less (a `long` run is not cut). */
 const left = (run: Run, ms: number): number => (run.deadline === undefined || run.long ? ms : Math.max(1, Math.min(ms, run.deadline - AI_MARGIN_MS - Date.now())));
+/** A media scene without a video stops the player on every screen. */
+const MUSIC_OFF = { scene: 'media' as const, ttl: 1, data: {} };
 const PC_NO_ANSWER: [string, string] = ['Đã gửi lệnh nhưng máy tính chưa trả lời (có thể đang tắt hoặc chưa chạy pc-agent).', 'Sent, but the PC has not answered (it may be off, or pc-agent is not running).'];
 const START_SHORT: [string, string] = ['Tên phần mềm ngắn quá: nói đủ tên, ít nhất 3 chữ.', 'That program name is too short: say at least 3 letters.'];
 /** A message from pc-agent, or null if it is not JSON or not what the contract says. */
@@ -388,6 +390,8 @@ export class Agent {
   private readonly volumeWaits = new Map<string, (r: PcVolumeResult) => void>();
   /** pc-agent's own word on `pc_state` (v24), null until it ever spoke. `at`: when it came online, or went off (null: not known). */
   private pcInfo: { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null = null;
+  /** The last song, if it was opened in the PC's browser, as far as the brain knows: the PC's only key for it is a toggle. Lost at a restart. */
+  private songOnPc: 'playing' | 'paused' | null = null;
   private pcSeq = 0;
   /** Brief 0043: what the brain watches on the PC by itself, and `pc_summary`. */
   readonly pcWatch: PcWatch;
@@ -1519,7 +1523,7 @@ export class Agent {
 
   /**
    * Open and play (brief 0031). Apps are names of a fixed list; a page not in SITES waits for the owner's Confirm; a song
-   * is found by the brain on youtube.com and only its video id reaches the screen. Its title is outside content.
+   * is found by the brain on youtube.com and only its video id reaches the PC's browser or, with the PC off, the screen. Its title is outside content.
    */
   private async openPlay(c: Extract<ToolCall, { name: 'open' | 'play_music' | 'media' }>, run: Run): Promise<ToolResult> {
     switch (c.name) {
@@ -1542,9 +1546,14 @@ export class Agent {
       }
       case 'media':
         if (c.args.key === 'stop') {
-          run.screen = { scene: 'media', ttl: 1, data: {} }; // a media scene without a video stops the player on every screen
+          run.screen = MUSIC_OFF;
+          if (this.songOnPc === 'playing' && this.pcInfo?.online) {
+            this.songOnPc = 'paused';
+            return this.pcDo({ key: 'play_pause' }, 'play_pause', ['Em đã bấm tạm dừng nhạc trên máy tính.', 'Pressed pause on the PC.'], run);
+          }
           return { ok: true, text: L(run.lang, 'Đã dừng nhạc.', 'Music stopped.') };
         }
+        if (c.args.key === 'play_pause' && this.songOnPc) this.songOnPc = this.songOnPc === 'playing' ? 'paused' : 'playing';
         return this.pcDo({ key: c.args.key }, c.args.key, ['Đã bấm phím trên máy tính.', 'Pressed the key on the PC.'], run);
       case 'play_music': {
         const yt = this.deps.config.youtube;
@@ -1569,8 +1578,21 @@ export class Agent {
         }
         if (!video) return { ok: false, text: L(run.lang, `Không thấy "${clip(c.args.query, 60)}" trên YouTube, thử tên khác nhé.`, `No "${clip(c.args.query, 60)}" on YouTube, try another name.`) };
         const title = clip(video.title.replace(/\s*-\s*YouTube$/, ''), 120);
+        // the PC is on: its browser. It may wait for a click before it plays (docs/decisions/0031), so never "Đang phát" here
+        if (this.pcInfo?.online) {
+          // each link opens a tab of its own: the song before it is paused, or both would sound
+          if (this.songOnPc === 'playing') await this.pcDo({ key: 'play_pause' }, 'play_pause', ['', ''], run);
+          const r = await this.pcDo({ url: `https://www.youtube.com/watch?v=${video.id}` }, 'YouTube', [`Em đã mở "${title}" trên YouTube ở máy tính. Nếu chưa có tiếng, sếp bấm phát trên trang đó nhé.`, `Opened "${title}" on YouTube on the PC. If there is no sound, press play on that page.`], run);
+          // no answer in time counts as sent: playing it on a screen as well could play it twice
+          if (r.ok) {
+            this.songOnPc = 'playing';
+            run.screen = MUSIC_OFF; // a song still playing on a screen ends
+            return { ...r, external: 'web' };
+          }
+        }
+        this.songOnPc = null;
         run.screen = { scene: 'media', status: 'Music', data: { video: video.id, title } };
-        return { ok: true, text: L(run.lang, `Đang phát: ${title}`, `Playing: ${title}`), external: 'web' };
+        return { ok: true, text: L(run.lang, `Đang phát trên màn hình VEGAS: ${title}`, `Playing on the VEGAS screen: ${title}`), external: 'web' };
       }
     }
   }

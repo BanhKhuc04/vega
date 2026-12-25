@@ -31,6 +31,15 @@ Mở ứng dụng hay trang web trên PC là hành động thật trên máy c�
 | O9 | **AI**: system prompt thêm một câu: "để mở app, trang web hay phát nhạc, dùng `open`, `play_music`, `media`; đừng trả link". Câu `none` trong `intent.ts` vẫn giữ "mở nhạc", "play some music" (nếu bộ cục bộ không hiểu thì cho AI). Sửa luôn lỗi comment `//` nuốt mất ba câu mẫu tiếng Anh ở đó |
 | O10 | **Link nguồn trên kiosk**: link kết quả tìm web trên màn có `?player=1` không mở tab mới che màn; link YouTube thì phát trong cảnh `media`, link khác thì không bấm được (chỉ đọc) |
 
+### Bổ sung 2026-12-25: PC bật thì nhạc mở trên PC
+
+Thay O5 và O6 khi `pc_state` báo PC đang bật: bộ não gửi link YouTube của bài qua `pc_open` `url` (không thêm gì vào contract), màn không
+phát nữa để khỏi nghe hai nơi. PC tắt, hay PC báo không mở được: phát trên màn như cũ. Câu trả lời nói "đã mở", không nói "đang phát".
+
+**Trình duyệt có tự phát không** (thử 2026-12-25 trên PC này: Edge 159 không cửa sổ, tắt tiếng, hồ sơ trống, link đưa thẳng vào dòng lệnh):
+trang tải xong nhưng video **đứng yên**; cho phép tự phát thì video chạy ngay. Theo tài liệu, Edge (mức "Giới hạn" mặc định) và Chrome cho
+tự phát có tiếng ở trang mà hồ sơ đó hay nghe. **Còn mở:** hồ sơ Edge thật của chủ có tự phát không, vì chưa thử để khỏi phát ra tiếng.
+
 ## 3. Việc
 
 | Việc | Xong khi |
