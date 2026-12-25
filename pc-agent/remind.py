@@ -17,7 +17,7 @@ import query
 from opener import MAX_AGE_S
 
 TOPIC = "vega/system/events/announce"
-# shortcut: known by the brain's own words (assistant.ts fire(), study.ts classReminder()), test_remind.py fails when they
+# shortcut: known by the brain's own words (assistant.ts fire(), study.ts takeClassReminder()), test_remind.py fails when they
 # change; a `kind` in the contract is the way out once a third reader needs it
 SAID = re.compile(r"(?:Nhắc sếp|Reminder|(?P<missed>Lời nhắc bị lỡ lúc|Missed reminder from) \d\d:\d\d): (?P<text>.+)|(?P<cls>\d+ phút nữa sếp học .+)", re.S)
 WAIT_S = 600  # a reminder waits this long for a full-screen app to go; the phone has it anyway

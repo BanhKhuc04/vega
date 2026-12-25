@@ -702,14 +702,20 @@ const REMIND_MIN = 15;
 /** Stored only while the owner has it off. */
 const REMIND_KEY = 'class.remind';
 const EVENING_KEY = 'evening.remind';
+/** Kept over a restart, so that nothing is said twice: the start of the last class told (ms), the day of the last evening message. */
+const REMIND_TOLD = 'class.told';
+const EVENING_TOLD = 'evening.told';
 
-/** The class whose reminder came due after `since`, said with the minutes really left; null when none, or it has begun. */
-export function classReminder(store: Store, since: number, now: number): string | null {
+/** The class whose reminder came due after `since`, said once, with the minutes really left; null when none, or it has begun. */
+export function takeClassReminder(store: Store, since: number, now: number): string | null {
   const today = new Date(now);
   for (const c of heldOn(store, now)) {
     const start = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, c.start).getTime();
     const due = start - REMIND_MIN * 60_000;
-    if (due <= since || due > now || now >= start || store.settings()[REMIND_KEY] === false) continue;
+    if (due <= since || due > now || now >= start) continue;
+    const saved = store.settings();
+    if (saved[REMIND_KEY] === false || start <= Number(saved[REMIND_TOLD] ?? 0)) continue;
+    store.setSetting(REMIND_TOLD, start, now);
     return `${Math.ceil((start - now) / 60_000)} phút nữa sếp học ${c.subject}${c.room ? `, phòng ${c.room}` : ''}.`;
   }
   return null;
@@ -717,19 +723,23 @@ export function classReminder(store: Store, since: number, now: number): string 
 
 /**
  * The message at 20:00 about tomorrow: the deadlines of the next 3 days, tomorrow's classes, tonight's planned sessions still to
- * come. null when there is nothing to say, when it is off, or when 20:00 is not between `since` and `now` (VEGAS was off: the
- * deadline's own reminder then comes late, as before). `told`: the reminders of the deadlines it names, not to be said again.
+ * come. null when there is nothing to say, when it is off or was given today, or when 20:00 is not between `since` and `now` (VEGAS was
+ * off: the deadline's own reminder then comes late, as before). `told`: the reminders of the deadlines it names, not to be said again.
  */
-export function eveningMessage(store: Store, since: number, now: number): { text: string; told: number[] } | null {
+export function takeEveningMessage(store: Store, since: number, now: number): { text: string; told: number[] } | null {
   const due = atDay(now) + EVENING_H * 3_600_000;
-  if (due <= since || due > now || store.settings()[EVENING_KEY] === false) return null;
+  if (due <= since || due > now) return null;
+  const saved = store.settings();
+  if (saved[EVENING_TOLD] === dayOf(now)) return null;
+  store.setSetting(EVENING_TOLD, dayOf(now), now); // its moment is over, also when there is nothing to say
+  if (saved[EVENING_KEY] === false) return null;
   const parts: string[] = [];
   const all = store.deadlines(dayOf(atDay(now, 1)), dayOf(atDay(now, 3)));
   const ds = all.slice(0, 3); // a fourth one tomorrow keeps its own reminder
   if (ds.length) parts.push(`Hạn sắp tới: ${ds.map((d) => `${clip(d.title, 36)} ${d.day === dayOf(atDay(now, 1)) ? 'ngày mai' : WEEKDAY[new Date(toMs(d.day)).getDay()]}`).join(', ')}${all.length > 3 ? `, và ${all.length - 3} hạn nữa` : ''}.`);
   const ks = heldOn(store, atDay(now, 1));
   if (ks.length) parts.push(`Mai sếp có ${ks.length} lớp: ${ks.slice(0, 4).map((k) => `${hm(k.start)} ${clip(k.subject, 20)}`).join(', ')}${ks.length > 4 ? '…' : '.'}`);
-  const tonight = new Study(store, () => now).planned().filter((x) => x.at < atDay(now, 1));
+  const tonight = new Study(store, () => now).planned().filter((x) => x.at > now && x.at < atDay(now, 1));
   if (tonight.length) parts.push(`Tối nay ${tonight.map((x) => `${hm(new Date(x.at).getHours() * 60 + new Date(x.at).getMinutes())} làm ${clip(x.deadline.title, 24)}`).join(', ')}.`);
   return parts.length ? { text: clip(parts.join(' '), 288), told: ds.flatMap((d) => d.reminders) } : null;
 }

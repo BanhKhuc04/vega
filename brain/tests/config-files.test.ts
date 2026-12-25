@@ -197,7 +197,11 @@ describe('GET /api/study', () => {
     expect((await send({ text, save: true })).body).toEqual({ ...read, classes: [], stored: 1 });
     expect(store.classes()).toHaveLength(1);
     expect((await send({ text: ' ' })).status).toBe(400);
-    expect((await send({ text: 'x'.repeat(5000) })).status).toBe(413);
+    const long = Array.from({ length: 60 }, (_, i) => `thứ ${2 + (i % 6)} ${6 + Math.floor(i / 6)}h-${7 + Math.floor(i / 6)}h Thí nghiệm kỹ thuật điện tử số ${i} phòng D9-${i}`).join('\n');
+    expect(Buffer.byteLength(long)).toBeGreaterThan(4096);
+    expect((await send({ text: long })).body).toMatchObject({ classes: { length: 60 }, unread: [] });
+    expect((await send({ text: 'x'.repeat(17_000) })).status).toBe(413);
+    expect((await call('/api/command', 'POST', { text: 'x'.repeat(5000) })).status).toBe(413); // the others keep 4 KB
     expect((await call('/api/study/classes', 'POST', {}, { authorization: 'Bearer no' })).status).toBe(401);
   });
 });
