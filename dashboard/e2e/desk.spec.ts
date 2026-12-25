@@ -718,3 +718,39 @@ test('on a phone: one column, no microphone or window buttons, and the command b
   await ask(page, 'mấy giờ rồi');
   await expect(page.locator('.reply')).toContainText('Bây giờ là', { timeout: T(6000) });
 });
+
+test('Vừa chiếu vừa nói: the picture follows the voice, what comes from the web is text, Esc stops it, and the screen behind is as it was', async ({ page }) => {
+  await shell(page);
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(r.url()));
+  await page.setViewportSize({ width: 1000, height: 660 });
+  await open(page);
+  await page.route('**/show/*', (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#3b82c4"/></svg>' }));
+  await box(page).fill('đang gõ dở');
+  const cards = [
+    { n: 1, title: '<b>Cầu vồng đôi</b>', url: 'https://www.thien-van.example/a', image: '/show/abc', say: 'Đây là cầu vồng đôi.' },
+    { n: 2, title: 'Góc nhìn', url: 'javascript:alert(1)', image: 'https://la.example/x.png', say: 'Cung chính ở góc bốn mươi hai độ.' },
+    { n: 4, title: 'Dải Alexander', url: 'https://bau-troi.example/', say: 'Phần trời ở giữa tối hơn.' },
+  ];
+  const at = (n: number | null) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('vega:show', { detail: d })), { id: 'A', cards, at: n });
+  const show = page.getByRole('region', { name: 'VEGAS đang chiếu' });
+  await at(0);
+  await expect(show.locator('[data-p="0"]')).toContainText('<b>Cầu vồng đôi</b>');
+  await expect(show.locator('[data-p="0"] img')).toBeVisible();
+  await expect(show.locator('.words')).toContainText('Đây là cầu vồng đôi.');
+  await expect(show.getByRole('link')).toHaveCount(1); // a card that waits is not reached by the keyboard
+  await expect(show.getByRole('link')).toHaveAttribute('href', 'https://www.thien-van.example/a');
+  await at(1);
+  await expect(show.locator('[data-p="0"]')).toContainText('Góc nhìn');
+  await expect(show.locator('[data-p="0"] .letter')).toHaveText('G'); // its picture is not the Pi's own
+  await expect(show.getByRole('link')).toHaveCount(0);
+  await at(3);
+  await expect(show.locator('[data-p="all"]')).toHaveCount(3);
+  await expect(show.getByRole('link')).toHaveCount(2);
+  expect(asked.filter((u) => u.includes('la.example'))).toEqual([]);
+  await page.keyboard.press('Escape'); // the voice stops; the window itself is the shell's to put back
+  await expect.poll(async () => (await calls(page)).map((c) => c[0])).toEqual(['stop']);
+  await at(null);
+  await expect(show).toHaveCount(0);
+  await expect(box(page)).toHaveValue('đang gõ dở');
+});

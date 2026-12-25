@@ -15,6 +15,7 @@ import { api, useLoad } from '../api';
 import type { Home } from '../api';
 import { OwnerVoice } from './OwnerVoice';
 import { Question } from './Question';
+import { ShowStage, useShow } from './Show';
 import { useDesk } from './bridge';
 import type { Desk, Voice } from './bridge';
 import { caption } from './orb';
@@ -234,6 +235,7 @@ function Compact({ v, desk, voice, day, sys, now, settled, box, fix }: { v: Vega
 function App() {
   const v = useVegas();
   const { desk, voice } = useDesk();
+  const show = useShow();
   const now = useNow(v.ask?.until ?? voice.until);
   const day = useDay(v.answers, !!v.ask);
   const sys = useSystem();
@@ -295,8 +297,10 @@ function App() {
   );
   // the small window keeps Cài đặt behind it: something may be half typed there
   const behind = compact && screen.id === 'cai-dat';
+  // the show stands over the screens: what is half typed behind it stays
   return (
     <>
+      {show && <ShowStage key={show.id} show={show} desk={desk} voice={voice} />}
       {compact && <Compact v={v} desk={desk} voice={voice} day={day} sys={sys} now={now} settled={settled} box={box} fix={fix} />}
       {(!compact || behind) && (
         <div className={`frame ${screen.id}`} hidden={behind}>

@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>VEGAS: chiếu, nói và chỉ</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Runnable mockup, sample content only (docs/design.md). No network, no library. Three parts, kept apart so the look can
+     change without touching the words: CONTENT (what is shown and said), LAYOUT (where things stand, one per direction),
+     ENGINE (when). Everything that moves uses transform and opacity only. ?d=a|b &s=<scene> &t=dark|light &calm &bare -->
+<style>
+body{--bg:#040914;--panel:#0B1426;--raised:#13203A;--line:#1A2945;--ink:#E6EEFC;--dim:#93A5C6;--acc:#4FC3FF;--on:#03101F;--glow:rgba(79,195,255,.34);--veil:rgba(2,5,12,.62);--shadow:0 18px 50px rgba(0,0,0,.5);
+ --wall:linear-gradient(150deg,#1b2436,#0f1523 60%,#182033);--win:#1c212b;--win2:#252b37;--wink:#d5dbe6;--wdim:#8f99ab;--wline:#343c4a}
+body.light{--bg:#FFFFFF;--panel:#F7FAFE;--raised:#E3EBF8;--line:#CBD8EC;--ink:#0B1433;--dim:#4C5B7C;--acc:#0B62A8;--on:#FFFFFF;--glow:rgba(11,98,168,.24);--veil:rgba(228,236,248,.74);--shadow:0 16px 44px rgba(20,45,90,.2);
+ --wall:linear-gradient(150deg,#cfdcec,#e6edf5 60%,#c9d6e8);--win:#ffffff;--win2:#eef1f5;--wink:#20262f;--wdim:#667085;--wline:#d9dee6}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{font:400 15px/1.5 'Segoe UI Variable Text','Segoe UI Variable','Segoe UI',system-ui,sans-serif;color:var(--ink);background:var(--wall);-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+button{font:500 13px/1.3 inherit;font-family:inherit;color:var(--ink);background:var(--raised);border:1px solid transparent;border-radius:99px;padding:7px 14px;min-height:34px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+button:hover{border-color:var(--acc)}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.stop svg{fill:currentColor;stroke:none;width:11px;height:11px}
+small{font-size:13px;color:var(--dim)}
+
+/* --- the owner's desktop: someone else's app, in quiet greys, so only VEGAS has colour --- */
+#desk{position:absolute;inset:0;color:var(--wink)}
+.doc{position:absolute;left:4%;top:7%;width:62%;height:calc(86% - 48px);background:var(--win);border:1px solid var(--wline);border-radius:9px;overflow:hidden;box-shadow:0 10px 34px rgba(0,0,0,.22)}
+.doc header{height:38px;background:var(--win2);display:flex;align-items:center;padding:0 14px;font-size:12px;color:var(--wdim)}
+.doc article{padding:34px 9%;font:400 15px/1.7 Cambria,'Times New Roman',serif}
+.doc h1{font-size:26px;line-height:1.3;margin-bottom:14px}.doc article>p{margin-bottom:14px}
+.doc .formula{display:block;width:max-content;margin:20px auto;padding:6px 20px;font-size:27px;font-style:italic}
+.doc table{border-collapse:collapse;width:100%;font-size:14px}.doc td{border:1px solid var(--wline);padding:6px 12px}
+.task{position:absolute;left:0;right:0;bottom:0;height:48px;background:var(--win2);border-top:1px solid var(--wline);display:flex;align-items:center;justify-content:center;gap:10px}
+.task i{width:24px;height:24px;border-radius:6px;background:var(--wline)}.task time{position:absolute;right:16px;font-size:12px;color:var(--wdim)}
+
+/* --- VEGAS over it --- */
+#live{position:absolute;inset:0;pointer-events:none;overflow:hidden;contain:strict}
+#live button{pointer-events:auto}
+#veil{position:absolute;inset:0;background:var(--veil);opacity:0;transition:opacity .6s}
+.b.showing #veil{opacity:1}
+.orb{position:absolute;left:-120px;top:-120px;width:240px;height:240px;display:grid;place-items:center;transition:transform .7s cubic-bezier(.3,.9,.3,1)}
+.orb canvas{position:absolute;inset:0;width:240px;height:240px}.orb svg{width:84px;position:relative;fill:none;stroke:var(--ink);stroke-width:2.2;opacity:.92}
+.orb button{position:absolute;width:128px;height:128px;border-radius:50%;background:none;border:0;padding:0}
+
+/* a card: x and y move on two elements with two curves, so it flies in an arc and not on a ruler */
+.cards{position:absolute;inset:0;perspective:1600px}
+.fx,.fy{position:absolute;left:0;top:0;transition:transform .68s cubic-bezier(.2,.95,.3,1)}
+.fy{transition-timing-function:cubic-bezier(.34,1.22,.4,1);transition-property:transform,opacity;transition-duration:.68s,.4s}
+.card{position:absolute;width:var(--w);height:var(--h);left:calc(var(--w)/-2);top:calc(var(--h)/-2);background:var(--panel);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--shadow)}
+.card::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:.52;transition:opacity .45s}/* the veil on a card that waits: its text stays sharp, no blur to pay for */
+.on .card::after{opacity:0}
+.card header{position:absolute;z-index:2;left:0;right:0;top:0;height:46px;padding:0 18px;display:flex;align-items:center;gap:9px;font-size:13px;color:var(--dim);background:var(--panel);border-bottom:1px solid var(--line)}
+.card header b{width:22px;height:22px;border-radius:7px;background:var(--raised);color:var(--acc);display:grid;place-items:center;font-size:12px}
+.card header span:last-child{margin-left:auto;font-variant-numeric:tabular-nums}
+.page{position:absolute;inset:46px 0 0;padding:16px 20px;transform-origin:0 0;transition:transform .8s cubic-bezier(.3,.85,.3,1)}
+.page h2{font:600 21px/1.3 'Segoe UI Variable Display','Segoe UI',sans-serif;margin-bottom:12px}
+.part{position:relative;border-radius:12px;padding:10px 12px;margin:0 -12px;transition:opacity .4s}
+.reading .part{opacity:.38}.reading .part.now{opacity:1}
+.part svg.pic{display:block;width:100%;height:150px;border-radius:10px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:22px}.pair .part{margin:0;padding:14px 16px}
+.big{font:600 52px/1.1 'Segoe UI Variable Display','Segoe UI',sans-serif;font-variant-numeric:tabular-nums;display:block}
+.steps .part{display:grid;grid-template-columns:34px 1fr;font-size:17px;padding:12px}.steps b{color:var(--acc);font-size:20px;line-height:1.3}
+
+/* the one outline: on the part of a card being read, on the thing the mouse points at, always the same */
+.edge{position:absolute;inset:0;border:1.5px solid var(--acc);border-radius:12px;box-shadow:0 0 18px var(--glow),inset 0 0 14px var(--glow);opacity:0;transform:scale(1.035);transition:opacity .28s,transform .5s cubic-bezier(.2,.9,.3,1)}
+.now>.edge,.edge.now{opacity:1;transform:none}
+
+/* a song */
+.song .art{position:absolute;left:0;top:0;bottom:0;width:var(--h);height:100%}
+.song .name{position:absolute;left:calc(var(--h) + 24px);right:22px;top:50%;translate:0 -50%}
+.song h2{font:600 27px/1.2 'Segoe UI Variable Display','Segoe UI',sans-serif;margin:4px 0}
+
+/* what VEGAS says: one panel for the chat, the caption of the cards and the song */
+.say{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:15px 18px;box-shadow:var(--shadow);opacity:0;transform:translateY(12px);transition:opacity .28s,transform .5s cubic-bezier(.2,.95,.3,1);visibility:hidden}
+.say.in{opacity:1;transform:none;visibility:visible}
+.say .you{color:var(--dim);font-size:14px;margin-bottom:6px}
+.say .words{font-size:16px;line-height:1.55}
+.say .words i{font-style:normal;opacity:.42;transition:opacity .18s}.say .words i.said{opacity:1}
+.say .more{overflow:hidden;height:154px;position:relative}.say .more .words{transition:transform .6s cubic-bezier(.3,.85,.3,1)}
+.say .more::after{content:"";position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(transparent,var(--panel))}
+.say footer{display:flex;align-items:center;gap:8px;margin-top:11px}.say footer small{margin-right:auto;display:flex;gap:6px;align-items:center}
+.dots{display:inline-flex;gap:5px;margin-right:4px}.dots i{width:5px;height:5px;border-radius:50%;background:currentColor;animation:dot 1.3s infinite}.dots i:nth-child(2){animation-delay:.16s}.dots i:nth-child(3){animation-delay:.32s}
+@keyframes dot{0%,70%,100%{opacity:.25}30%{opacity:1}}
+.track{height:3px;border-radius:3px;background:var(--raised);overflow:hidden;margin-top:9px}.track i{display:block;height:100%;background:var(--acc);transform-origin:0 0;transform:scaleX(0)}
+.playing{display:grid;grid-template-columns:64px 1fr auto;gap:14px;align-items:center}.playing svg.art{width:64px;height:64px;border-radius:12px}
+.playing b{font-weight:600;font-size:16px;display:block;line-height:1.3}
+.eq{display:inline-flex;gap:3px;height:14px;align-items:flex-end;margin-right:7px}.eq i{width:3px;height:14px;background:var(--acc);border-radius:2px;transform-origin:0 100%;animation:eq .9s infinite alternate ease-in-out}.eq i:nth-child(2){animation-delay:-.5s}.eq i:nth-child(3){animation-delay:-.25s}
+@keyframes eq{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
+
+/* pointing */
+#mouse{position:absolute;left:0;top:0;width:20px;height:28px;transition:transform .9s cubic-bezier(.4,0,.2,1);fill:#fff;stroke:#111;stroke-width:1.4;opacity:0}
+#edge{position:absolute;inset:auto;border-radius:12px}
+
+/* direction B: the orb comes to the middle, the words are subtitles under the picture */
+.b .say{text-align:center;border-radius:24px}.b .say .words{font-size:20px;line-height:1.45}.b .say footer{justify-content:center}.b .say footer small{margin:0 6px 0 0}
+.b .say.at{text-align:left}.b .say.at .words{font-size:16px}.b .say.at footer{justify-content:flex-start}
+.b .say .more{height:150px;text-align:left}.b .say .more .words{font-size:18px}.b .playing{text-align:left}
+
+/* the app's own Trò chuyện, in the same words, edge and cards */
+#app{position:absolute;left:50%;top:calc(50% - 24px);width:1180px;height:720px;margin:-360px 0 0 -590px;background:radial-gradient(circle at calc(100% - 200px) 40%,color-mix(in srgb,var(--acc) 9%,transparent),transparent 460px),var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);display:none;grid-template:minmax(0,1fr) auto/96px minmax(0,1fr) 330px}
+.inapp #app{display:grid}.inapp .doc{opacity:.5}
+#app nav{grid-row:1/3;border-right:1px solid var(--line);padding:24px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px;color:var(--dim)}
+#app nav span{width:100%;text-align:center;padding:12px 0;border-radius:14px}#app nav .on{background:var(--raised);color:var(--ink);font-weight:600}#app nav span:last-child{margin-top:auto}
+.log{padding:26px 32px 8px;display:flex;flex-direction:column;justify-content:flex-end;gap:16px;font-size:16px;overflow:hidden}
+.me{align-self:flex-end;background:var(--raised);border-radius:20px 20px 5px 20px;padding:9px 16px}
+.ve{max-width:62ch}.ve>p i{font-style:normal;opacity:.5}.ve>p i.said{opacity:1}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}.mini{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.35;height:86px}.mini small{display:block;font-size:12px;margin-bottom:4px}.mini .edge{border-radius:14px}
+#app .side{display:grid;align-content:center;justify-items:center;gap:8px;text-align:center}#app .side .slot{width:240px;height:210px}#app .side b{font:600 20px/1.3 'Segoe UI Variable Display','Segoe UI'}
+.cmd{grid-column:2/4;margin:8px 32px 20px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:15px 18px;color:var(--dim)}
+.b #app{grid-template-columns:96px minmax(0,1fr)}.b #app .side{grid-area:1/2;align-content:start;padding-top:4px}.b #app .log{grid-area:1/2;padding:0 150px 8px}.b #app .cmd{grid-column:2;margin:8px 150px 20px}
+
+/* the mockup's own switches */
+#lab{position:absolute;left:50%;top:10px;translate:-50% 0;display:flex;gap:6px;padding:6px;border-radius:99px;background:var(--panel);border:1px solid var(--line);z-index:9}
+#lab button{min-height:30px;padding:5px 11px;background:none}#lab [aria-pressed=true]{background:var(--acc);color:var(--on)}#lab span{width:1px;background:var(--line);margin:4px 2px}
+.bare #lab{display:none}
+
+/* less motion: nothing flies, zooms or beats; a change is a short fade, and the whole sentence is there at once */
+.calm .fx,.calm .orb,.calm .page,.calm #mouse,.calm .more .words{transition:none}.calm .fy{transition:opacity .15s}.calm .say,.calm .edge{transform:none;transition:opacity .15s}
+.calm .say .words i{opacity:1}.calm .eq i,.calm .dots i{animation:none;opacity:1}.calm .fy:not(.on){opacity:0!important}
+</style></head><body>
+<div id="desk"><div class="doc"><header>Báo cáo thực hành (mẫu)</header><article><h1>Đo gia tốc trọng trường bằng con lắc đơn</h1>
+<p>Nhóm treo một quả nặng nhỏ vào sợi dây mảnh, kéo lệch một góc nhỏ rồi thả nhẹ. Đồng hồ bấm giờ đo mười dao động liền nhau để giảm sai số.</p>
+<p>Với góc lệch nhỏ, chu kỳ dao động tính theo công thức:</p><span class="formula" id="target">T = 2π √(l / g)</span>
+<p>Từ chu kỳ đo được và chiều dài dây, nhóm suy ra gia tốc trọng trường tại phòng thực hành.</p>
+<table><tr><td>Chiều dài dây</td><td>0,50 m</td><td>0,75 m</td><td>1,00 m</td></tr><tr><td>Mười dao động</td><td>14,2 s</td><td>17,4 s</td><td>20,1 s</td></tr><tr><td>Chu kỳ</td><td>1,42 s</td><td>1,74 s</td><td>2,01 s</td></tr></table></article></div>
+<div class="task"><i></i><i></i><i></i><i></i><i></i><time>14:32</time></div></div>
+<div id="app"><nav><span>Hôm nay</span><span class="on">Trò chuyện</span><span>Cài đặt</span></nav><div class="log"></div><div class="side"><div class="slot"></div><b>Đang trả lời</b><p><button class="stop"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/></svg>Dừng</button></p></div><div class="cmd">Sếp cần gì? Gõ hoặc gọi "Hey VEGAS"</div></div>
+<div id="live"><div id="veil"></div><div class="cards"></div><div class="edge" id="edge"></div><div class="says"></div>
+<div class="orb"><canvas></canvas><svg viewBox="82 21 130 22" aria-hidden="true"><path d="M84 23L92 41L100 23M111 23H127M111 32H124M111 41H127M152.8 25.1A9 9 0 1 0 156 32H148M167 41L175 23L183 41M210 23H198.5A4.5 4.5 0 0 0 194 27.5A4.5 4.5 0 0 0 198.5 32H205.5A4.5 4.5 0 0 1 210 36.5A4.5 4.5 0 0 1 205.5 41H194"/></svg><button aria-label="Dừng VEGAS"></button></div>
+<svg id="mouse" viewBox="0 0 20 28"><path d="M2 2v20l5-5 3.4 8 3.4-1.5L10.4 16H17z"/></svg></div>
+<div id="lab"></div>
+
+<!-- pictures drawn for this mockup -->
+<template id="pic-bow"><svg class="pic" viewBox="0 0 460 150" preserveAspectRatio="xMidYMax slice"><rect width="460" height="150" fill="#33506f"/><g fill="none" stroke-width="5" transform="translate(0 32)"><g opacity=".95"><path d="M110 150a120 120 0 0 1 240 0" stroke="#e8554e"/><path d="M115 150a115 115 0 0 1 230 0" stroke="#f0a04b"/><path d="M120 150a110 110 0 0 1 220 0" stroke="#f3de6d"/><path d="M125 150a105 105 0 0 1 210 0" stroke="#5fc08a"/><path d="M130 150a100 100 0 0 1 200 0" stroke="#4f9be0"/><path d="M135 150a95 95 0 0 1 190 0" stroke="#8a6fd1"/></g><g opacity=".42"><path d="M80 150a150 150 0 0 1 300 0" stroke="#e8554e"/><path d="M75 150a155 155 0 0 1 310 0" stroke="#f0a04b"/><path d="M70 150a160 160 0 0 1 320 0" stroke="#f3de6d"/><path d="M65 150a165 165 0 0 1 330 0" stroke="#4f9be0"/></g></g><path d="M0 128c90-16 170-4 250-2s150-10 210 2v22H0z" fill="#22402f"/></svg></template>
+<template id="pic-band"><svg class="pic" viewBox="0 0 460 150" preserveAspectRatio="xMidYMid slice"><rect width="460" height="150" fill="#7f9ab8"/><path d="M-20 170A270 270 0 0 1 480 170" fill="none" stroke="#4a627f" stroke-width="66"/><path d="M-60 170A300 300 0 0 1 520 170" fill="none" stroke="#f0a04b" stroke-width="8" opacity=".5"/><path d="M28 170A230 230 0 0 1 432 170" fill="none" stroke="#e8554e" stroke-width="9"/><path d="M37 170A222 222 0 0 1 423 170" fill="none" stroke="#f3de6d" stroke-width="9"/><path d="M46 170A214 214 0 0 1 414 170" fill="none" stroke="#4f9be0" stroke-width="9"/><path d="M230 22V62" stroke="#fff" stroke-width="2"/><text x="240" y="48" fill="#fff" font-size="15" font-family="Segoe UI">tối hơn</text></svg></template>
+<template id="art-1"><svg class="art" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice"><rect width="200" height="200" fill="#101a3c"/><circle cx="132" cy="66" r="30" fill="#ffe3a8"/><path d="M0 132c40-26 70-8 104 4s62 0 96-18v82H0z" fill="#24407f"/><path d="M0 158c46-18 86-2 120 6s54 0 80-10v46H0z" fill="#3c6ac4"/></svg></template>
+<template id="art-2"><svg class="art" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice"><rect width="200" height="200" fill="#234a43"/><circle cx="70" cy="120" r="58" fill="#3e8a72"/><circle cx="124" cy="92" r="44" fill="#e9c46a"/></svg></template>
+<template id="art-3"><svg class="art" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice"><rect width="200" height="200" fill="#5a2f46"/><path d="M20 200L100 40l80 160z" fill="#e27d60"/><path d="M64 200l56-104 56 104z" fill="#f2b98f"/></svg></template>
+
+<script>
+/* ============ CONTENT: what is shown and said. Sample text; every string goes in with textContent. ============ */
+const SHOW = {
+  ask: 'Cầu vồng đôi là gì?', busy: 'Đang tìm trên mạng', keep: 'Em để bốn trang này trong Trò chuyện.',
+  cards: [
+    { site: 'thien-van.mau', title: 'Cầu vồng đôi', parts: [{ pic: 'pic-bow' }, { text: 'Nắng dội trong hạt mưa một lần cho cung chính, hai lần cho cung phụ.' }] },
+    { site: 'vat-ly.mau', title: 'Góc nhìn của hai cung', pair: true, parts: [{ big: '42°', text: 'Cung chính: sáng hơn, đỏ nằm ngoài.' }, { big: '51°', text: 'Cung phụ: mờ hơn, đỏ nằm trong.' }] },
+    { site: 'bau-troi.mau', title: 'Dải Alexander', parts: [{ pic: 'pic-band' }, { text: 'Khoảng trời giữa hai cung nhận ít ánh sáng hơn hai bên.' }] },
+    { site: 'ngam-troi.mau', title: 'Muốn thấy cầu vồng', steps: true, parts: [{ big: '1', text: 'Quay lưng về phía mặt trời.' }, { big: '2', text: 'Ngắm lúc trời vừa tạnh mưa.' }, { big: '3', text: 'Chọn lúc nắng thấp: sáng sớm hoặc chiều muộn.' }] },
+  ],
+  lines: [
+    { card: 0, part: 0, say: 'Đây là cầu vồng đôi: một cung sáng ở trong, một cung mờ ở ngoài.' },
+    { card: 1, part: 0, say: 'Ở đây là cung chính, sếp thấy nó ở góc bốn mươi hai độ.' },
+    { card: 1, part: 1, say: 'Còn đây là cung phụ, năm mươi mốt độ, màu xếp ngược lại.' },
+    { card: 2, part: 0, say: 'Phần trời ở giữa tối hơn, gọi là dải Alexander.' },
+    { card: 3, part: 0, say: 'Muốn thấy thì sếp quay lưng về phía mặt trời, lúc trời vừa tạnh.' },
+  ],
+};
+const MUSIC = {
+  ask: 'Mở nhạc êm để học bài', busy: 'Đang tìm nhạc',
+  cards: [{ art: 'art-1', title: 'Đêm yên', by: 'Ban nhạc Mẫu', len: '3:24' }, { art: 'art-2', title: 'Lá và nắng', by: 'Nhóm Ví Dụ', len: '4:02' }, { art: 'art-3', title: 'Núi xa', by: 'Ban nhạc Mẫu', len: '2:51' }],
+  lines: [{ card: 0, say: 'Em mở Đêm yên, của Ban nhạc Mẫu.' }],
+};
+const TALK = {
+  hear: 'Ngày mai trời có mưa', ask: 'Ngày mai trời có mưa không?', busy: 'Đang xem dự báo',
+  short: 'Mai 24 đến 29 độ, chiều có thể mưa rào. Sếp mang ô nhé.',
+  askLong: 'Vì sao trời xanh mà hoàng hôn lại đỏ?',
+  long: ['Ánh nắng trông trắng nhưng gồm đủ các màu.', 'Khi đi qua không khí, ánh xanh bị tán ra mọi hướng nhiều hơn ánh đỏ, nên nhìn lên chỗ nào sếp cũng thấy xanh.', 'Lúc hoàng hôn, nắng phải đi qua lớp không khí dày hơn.', 'Phần xanh tán đi gần hết, trời còn lại màu cam và đỏ.', 'Ánh tím còn tán mạnh hơn, nhưng nắng có ít tím và mắt người kém nhạy với màu này.', 'Vì vậy trời trông xanh chứ không tím.'],
+  askThis: 'Cái này là gì?', this: 'Công thức chu kỳ con lắc đơn. Dây dài gấp bốn thì chu kỳ dài gấp đôi.',
+};
+
+/* ============ LAYOUT: where things stand. A: the orb stays in its corner, things come out of it. B: the orb comes to you. ============ */
+const BAR = 48; // the taskbar
+const LAYOUT = {
+  a: {
+    card: { w: 520, h: 330 },
+    orb: () => ({ x: innerWidth - 128, y: innerHeight - BAR - 124, s: 1 }),
+    fan(i, n) { const o = this.orb(), a = Math.PI * (0.98 + 0.55 * i / (n - 1)); return { x: o.x - 40 + Math.cos(a) * 330, y: o.y - 20 + Math.sin(a) * 330, s: 0.36, o: 1, r: 0 }; },
+    // the card being read stands beside the orb; the others wait in a column above it, the next one nearest
+    read(i, now, n) { const o = this.orb(), k = (i - now + n) % n; return k ? { x: o.x + 4, y: o.y - 130 - (k - 0.5) * 132, s: 0.37, o: 1 - k * 0.12, r: 0 } : { x: o.x - 116 - 260, y: innerHeight - BAR - 24 - 118 - 14 - 165, s: 1, o: 1, r: 0 }; },
+    say: () => ({ right: 128 + 116, bottom: BAR + 24, width: 520 }),
+    point(b) { return { orb: this.orb(), say: { left: b.right + 30, top: b.top - 8, width: 330 } }; },
+  },
+  b: {
+    card: { w: 660, h: 370 },
+    orb: () => ({ x: innerWidth - 128, y: innerHeight - BAR - 124, s: 1 }),
+    busy: () => ({ x: innerWidth / 2, y: innerHeight - BAR - 74, s: 0.62 }),
+    fan(i, n) { return { x: innerWidth / 2 + (i - (n - 1) / 2) * 290, y: innerHeight / 2 - 90 + Math.abs(i - (n - 1) / 2) * 22, s: 0.38, o: 1, r: 0 }; },
+    read(i, now) { const k = i - now, side = Math.sign(k); return k ? { x: innerWidth / 2 + side * (470 + (Math.abs(k) - 1) * 190), y: innerHeight / 2 - 95, s: 0.6 - (Math.abs(k) - 1) * 0.12, o: Math.abs(k) < 3 ? 1 : 0, r: -side * 24 } : { x: innerWidth / 2, y: innerHeight / 2 - 95, s: 1, o: 1, r: 0 }; },
+    say: () => ({ left: innerWidth / 2 - 380, bottom: BAR + 142, width: 760 }),
+    point(b) { return { orb: { x: b.left - 74, y: (b.top + b.bottom) / 2, s: 0.52 }, say: { left: b.left - 6, top: b.bottom + 22, width: 460 } }; },
+  },
+};
+
+/* ============ ENGINE: when. ============ */
+const $ = (s, el = document) => el.querySelector(s), B = document.body;
+const q = new URLSearchParams(location.search);
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(Boolean)); return e; };
+const art = (id) => $(`#${id}`).content.firstElementChild.cloneNode(true);
+const icon = (d, cls = 'i') => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', cls); p.setAttribute('d', d); s.append(p); return s; };
+const SQUARE = 'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z', GLOBE = 'M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', LOCK = 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3', X = 'M6 6l12 12M18 6L6 18';
+let dir = q.get('d') === 'b' ? 'b' : 'a', scene = q.get('s') || 'show', sound = false, run = 0;
+const L = () => LAYOUT[dir];
+const calm = () => B.classList.contains('calm');
+B.classList.toggle('calm', q.has('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches);
+B.classList.toggle('light', q.get('t') === 'light');
+B.classList.toggle('bare', q.has('bare'));
+
+const STOPPED = Symbol('stopped');
+/** Waits, unless another run (or the owner's Dừng) has taken over meanwhile. */
+const wait = (ms, me) => new Promise((ok, no) => setTimeout(() => (me === run ? ok() : no(STOPPED)), ms));
+
+const orbEl = $('.orb'), cardsEl = $('.cards'), says = $('.says'), edge = $('#edge'), mouse = $('#mouse');
+const putOrb = (p) => (orbEl.style.transform = `translate3d(${p.x}px,${p.y}px,0) scale(${p.s})`);
+let orbState = 'idle';
+
+function cardOf(c, i, n) {
+  const box = el('div', 'card' + (c.art ? ' song' : ''));
+  if (c.art) box.append(art(c.art), el('div', 'name', el('small', '', c.len), el('h2', '', c.title), el('small', '', c.by)));
+  else {
+    const page = el('div', 'page', el('h2', '', c.title)), parts = el('div', c.pair ? 'pair' : c.steps ? 'steps' : '');
+    c.parts.forEach((p) => parts.append(el('div', 'part', p.pic && art(p.pic), p.big && el('b', c.steps ? '' : 'big', p.big), p.text && el('span', '', p.text), el('div', 'edge'))));
+    page.append(parts);
+    box.append(el('header', '', el('b', '', c.site[0].toUpperCase()), el('span', '', c.site), el('span', '', `${i + 1}/${n}`)), page);
+  }
+  const fy = el('div', 'fy', box), fx = el('div', 'fx', fy);
+  return { fx, fy, box };
+}
+function putCard(c, p, z, on) {
+  c.fx.style.transform = `translate3d(${p.x}px,0,0)`;
+  c.fy.style.transform = `translate3d(0,${p.y}px,0) rotateY(${p.r}deg) scale(${p.s})`;
+  c.fy.style.opacity = p.o;
+  c.fx.style.zIndex = z;
+  c.fy.classList.toggle('on', on);
+}
+/** The camera inside a card: the part being read comes nearer, the rest of the page steps back. */
+function lookAt(c, part) {
+  const page = $('.page', c.box);
+  if (!page) return;
+  const all = [...page.querySelectorAll('.part')], to = all[part];
+  page.classList.toggle('reading', !!to);
+  all.forEach((p) => p.classList.toggle('now', p === to));
+  if (!to || calm()) return void (page.style.transform = 'none');
+  const W = page.clientWidth, H = page.clientHeight, k = Math.min(1.34, (W - 28) / to.offsetWidth, (H - 28) / to.offsetHeight);
+  const near = (at, size, room) => Math.min(0, Math.max(room - room * k, room / 2 - (at + size / 2) * k));
+  page.style.transform = `translate3d(${near(to.offsetLeft, to.offsetWidth, W)}px,${near(to.offsetTop, to.offsetHeight, H)}px,0) scale(${k})`;
+}
+
+function panel(at, ...kids) {
+  for (const old of says.children) { old.classList.remove('in'); setTimeout(() => old.remove(), 300); }
+  if (!kids.length) return;
+  const p = el('div', 'say', ...kids);
+  for (const [k, v] of Object.entries(at)) p.style[k] = `${v}px`;
+  says.append(p);
+  void p.offsetWidth;
+  p.classList.add('in');
+  return p;
+}
+const spans = (text) => text.split(' ').flatMap((w) => [el('i', '', w), ' ']);
+const stopButton = (text = 'Dừng') => { const b = el('button', 'stop', icon(SQUARE), text); b.onclick = stop; return b; };
+const foot = (note, ico, ...more) => el('footer', '', el('small', '', ico && icon(ico), note), ...more, stopButton());
+const dots = () => el('span', 'dots', el('i'), el('i'), el('i'));
+
+const voice = () => speechSynthesis.getVoices().find((v) => v.lang === 'vi-VN' && v.localService); // never a voice that sends the text away
+/** Says a sentence: its words light up as they are spoken. With sound off, or no Vietnamese voice here, it only keeps the time. */
+async function speak(text, box, me) {
+  const words = [...box.querySelectorAll('i')].filter((w) => !w.classList.contains('said')).slice(0, text.split(' ').length);
+  const ms = window.DURATIONS?.[text] ?? 500 + text.length * 62;
+  window.SPOKEN?.(text, performance.now());
+  const v = sound && voice();
+  let ended = Promise.resolve();
+  if (v) ended = new Promise((ok) => { const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = 'vi-VN'; u.onend = u.onerror = ok; speechSynthesis.speak(u); });
+  const each = (ms - 350) / text.length;
+  for (const w of words) { w.classList.add('said'); await wait((w.textContent.length + 1) * each, me); }
+  await ended;
+  await wait(350, me);
+}
+
+/** The sample tune: four soft chords, made here. `out` may be an offline context (the recording). */
+function tune(ctx, at, secs) {
+  const out = ctx.createGain(); out.gain.setValueAtTime(0, at); out.gain.linearRampToValueAtTime(0.16, at + 1.2); out.gain.setValueAtTime(0.16, at + secs - 1.2); out.gain.linearRampToValueAtTime(0, at + secs); out.connect(ctx.destination);
+  const chords = [[220, 261.6, 329.6, 392], [174.6, 220, 261.6, 329.6], [196, 246.9, 293.7, 392], [164.8, 207.7, 246.9, 329.6]];
+  for (let k = 0; k * 0.42 < secs; k++) { const c = chords[(k >> 3) % 4], o = ctx.createOscillator(), g = ctx.createGain(), t = at + k * 0.42; o.type = 'triangle'; o.frequency.value = c[[0, 2, 1, 3, 2, 3, 1, 2][k % 8]] * (k % 8 === 0 ? 0.5 : 1); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 1.5); o.connect(g).connect(out); o.start(t); o.stop(t + 1.6); }
+}
+let player;
+const hush = () => { player?.close(); player = undefined; speechSynthesis?.cancel(); };
+
+let deck = [];
+function clear() {
+  hush();
+  const home = L().orb();
+  deck.forEach((c, i) => { putCard(c, { ...home, s: 0.06, o: 0, r: 0 }, 1, false); c.fx.style.transitionDelay = c.fy.style.transitionDelay = `${calm() ? 0 : i * 45}ms`; setTimeout(() => c.fx.remove(), 900); });
+  deck = [];
+  panel({});
+  edge.classList.remove('now');
+  mouse.style.opacity = 0;
+  B.classList.remove('showing', 'inapp');
+  putOrb(home);
+}
+/** Dừng, a tap on the orb, Esc, or "Hey VEGAS": everything goes back into the orb at once. */
+function stop() { run++; clear(); orbState = 'idle'; }
+
+async function deal(what, me) {
+  const n = what.cards.length, from = (L().busy ?? L().orb).call(L());
+  cardsEl.style.setProperty('--w', `${L().card.w}px`); cardsEl.style.setProperty('--h', `${L().card.h}px`);
+  deck = what.cards.map((c, i) => cardOf(c, i, n));
+  deck.forEach((c) => { putCard(c, { ...from, s: 0.06, o: 0, r: 0 }, 1, false); cardsEl.append(c.fx); });
+  void cardsEl.offsetWidth;
+  deck.forEach((c, i) => { c.fx.style.transitionDelay = c.fy.style.transitionDelay = `${calm() ? 0 : i * 90}ms`; putCard(c, L().fan(i, n), n - i, true); });
+  await wait(1250, me);
+  deck.forEach((c) => (c.fx.style.transitionDelay = c.fy.style.transitionDelay = ''));
+}
+const focus = (now) => deck.forEach((c, i) => putCard(c, L().read(i, now, deck.length), i === now ? 9 : 8 - Math.abs(i - now), i === now));
+
+async function asked(ask, busy, me) {
+  const at = L().say();
+  if (L().busy && scene !== 'app') putOrb(L().busy());
+  orbState = 'listening';
+  const p = panel(at, el('p', 'words'), foot('Đang nghe'));
+  for (const w of spans(ask)) { $('.words', p).append(w); if (w.className !== undefined) { w.className = 'said'; await wait(170, me); } }
+  await wait(450, me);
+  orbState = 'thinking';
+  panel(at, el('p', 'you', ask), el('p', '', dots(), ' ', busy), foot('', null));
+  await wait(1500, me);
+}
+
+const SCENES = {
+  async listen() { orbState = 'listening'; if (L().busy) putOrb(L().busy()); panel(L().say(), el('p', 'words', ...spans(TALK.hear).map((w) => { if (w.className !== undefined) w.className = 'said'; return w; })), foot('Đang nghe')); },
+  async think() { orbState = 'thinking'; if (L().busy) putOrb(L().busy()); panel(L().say(), el('p', 'you', TALK.ask), el('p', '', dots(), ' ', TALK.busy), foot('', null)); },
+  async answer(me) {
+    await asked(TALK.ask, TALK.busy, me);
+    orbState = 'speaking';
+    const p = panel(L().say(), el('p', 'you', TALK.ask), el('p', 'words', ...spans(TALK.short)), foot('Tìm trên mạng', GLOBE));
+    await speak(TALK.short, p, me);
+    orbState = 'ready';
+    await wait(4000, me); stop();
+  },
+  async long(me) {
+    if (L().busy) putOrb(L().busy());
+    orbState = 'speaking';
+    const words = el('p', 'words', ...TALK.long.flatMap(spans)), p = panel(L().say(), el('p', 'you', TALK.askLong), el('div', 'more', words), foot('Tìm trên mạng', GLOBE, el('button', '', 'Đọc cả trong app')));
+    for (const s of TALK.long) {
+      const next = [...words.querySelectorAll('i')].find((w) => !w.classList.contains('said'));
+      words.style.transform = `translate3d(0,${-Math.max(0, next.offsetTop - 50)}px,0)`;
+      await speak(s, p, me);
+    }
+    orbState = 'ready';
+  },
+  async point(me) {
+    const r = $('#target').getBoundingClientRect();
+    mouse.style.opacity = 1;
+    mouse.style.transform = `translate3d(${r.right + 160}px,${r.bottom + 120}px,0)`; void mouse.getBoundingClientRect();
+    await wait(300, me);
+    mouse.style.transform = `translate3d(${r.left + r.width * 0.62}px,${r.top + r.height * 0.55}px,0)`;
+    await wait(1000, me);
+    orbState = 'listening';
+    const b = { left: r.left - 8, right: r.right + 8, top: r.top - 6, bottom: r.bottom + 6 };
+    Object.assign(edge.style, { left: `${b.left}px`, top: `${b.top}px`, width: `${b.right - b.left}px`, height: `${b.bottom - b.top}px` });
+    edge.classList.add('now'); // the outline comes while the owner still speaks: what "cái này" means is seen before the answer
+    const at = L().point(b);
+    putOrb(at.orb);
+    const close = () => { const x = el('button', '', icon(X), 'Bỏ viền'); x.onclick = stop; return x; };
+    panel(at.say, el('p', 'words', ...spans(TALK.askThis).map((w) => { if (w.className !== undefined) w.className = 'said'; return w; })), el('footer', '', el('small', '', 'Đang nghe'), close())).classList.add('at');
+    await wait(1500, me);
+    orbState = 'speaking';
+    const p = panel(at.say, el('p', 'you', TALK.askThis), el('p', 'words', ...spans(TALK.this)), el('footer', '', el('small', '', icon(LOCK), 'Trên máy này'), close()));
+    p.classList.add('at');
+    await speak(TALK.this, p, me);
+    orbState = 'ready';
+    await wait(6000, me); stop();
+  },
+  async show(me) {
+    await asked(SHOW.ask, SHOW.busy, me);
+    B.classList.add('showing');
+    orbState = 'speaking';
+    panel({});
+    await deal(SHOW, me);
+    let last;
+    for (const l of SHOW.lines) {
+      if (last !== undefined && last !== l.card) lookAt(deck[last]);
+      focus(l.card);
+      last = l.card;
+      const p = panel(L().say(), el('p', 'words', ...spans(l.say)), foot(`${l.card + 1}/${SHOW.cards.length} · ${SHOW.cards[l.card].site}`, GLOBE));
+      await wait(calm() ? 60 : 320, me);
+      lookAt(deck[l.card], l.part);
+      await speak(l.say, p, me);
+    }
+    clear();
+    if (L().busy) putOrb(L().busy());
+    const p = panel(L().say(), el('p', 'words', ...spans(SHOW.keep)), foot('Tìm trên mạng', GLOBE));
+    await speak(SHOW.keep, p, me);
+    orbState = 'ready';
+    await wait(1600, me); stop();
+  },
+  async music(me) {
+    await asked(MUSIC.ask, MUSIC.busy, me);
+    B.classList.add('showing');
+    orbState = 'speaking';
+    panel({});
+    await deal(MUSIC, me);
+    focus(0);
+    const line = MUSIC.lines[0], song = MUSIC.cards[0], p = panel(L().say(), el('p', 'words', ...spans(line.say)), foot('Tìm trên mạng', GLOBE));
+    await wait(300, me);
+    await speak(line.say, p, me);
+    clear();
+    orbState = 'idle';
+    const bar = el('i'), secs = 14;
+    panel(L().say(), el('div', 'playing', art(song.art), el('div', '', el('b', '', song.title), el('small', '', el('span', 'eq', el('i'), el('i'), el('i')), song.by), el('div', 'track', bar)), stopButton('Tắt nhạc')));
+    bar.animate([{ transform: 'scaleX(0)' }, { transform: `scaleX(${secs / 204})` }], { duration: secs * 1000, fill: 'forwards' });
+    window.SPOKEN?.('tune', performance.now());
+    if (sound) { player = new AudioContext(); tune(player, player.currentTime, secs); }
+    await wait(secs * 1000, me); stop();
+  },
+  async app(me) {
+    B.classList.add('inapp');
+    const log = $('.log'), line = SHOW.lines[1].say, first = SHOW.lines[0].say, words = el('p', '', ...spans(`${first} ${line}`));
+    const strip = el('div', 'strip', ...SHOW.cards.map((c) => el('div', 'mini', el('small', '', c.site), c.title, el('div', 'edge'))));
+    log.replaceChildren(el('p', 'me', TALK.ask), el('div', 've', el('p', '', TALK.short)), el('p', 'me', SHOW.ask), el('div', 've', words, strip));
+    const s = $('#app .slot').getBoundingClientRect();
+    orbEl.style.transition = 'none'; putOrb({ x: s.left + s.width / 2, y: s.top + s.height / 2, s: 1 }); void orbEl.offsetWidth; orbEl.style.transition = '';
+    orbState = 'speaking';
+    const light = (i) => [...strip.children].forEach((m, k) => m.classList.toggle('now', k === i));
+    light(0); await speak(first, words, me);
+    light(1); await speak(line, words, me);
+    orbState = 'ready';
+  },
+};
+function play() {
+  clear();
+  const me = ++run;
+  orbState = 'idle';
+  B.classList.toggle('a', dir === 'a'); B.classList.toggle('b', dir === 'b');
+  putOrb(L().orb());
+  SCENES[scene](me).catch((e) => { if (e !== STOPPED) throw e; });
+}
+
+/* the orb, as in dashboard/src/desk/orb.tsx, 30 pictures a second and only while it moves */
+const WAVES = { dark: { blue: ['#1450E0', '#2E9BFF', '#7FD4FF'], teal: ['#0C8F86', '#40E8C8', '#D2FFF5'], violet: ['#5B35D6', '#A97CFF', '#EADFFF'] }, light: { blue: ['#7FC4FF', '#1F86F0', '#0B4FC0'], teal: ['#6FDCC8', '#0FA08C', '#08695A'], violet: ['#C4A6FF', '#8250E6', '#5A2BC0'] } };
+const LOOK = { idle: ['blue', 0.92, 0.07, 0.3, 0.62, 0, 0, 0], ready: ['blue', 1, 0.075, 0.5, 0.8, 0, 0, 0], listening: ['teal', 1, 0.016, 0.5, 1, 1, 0, 0], thinking: ['violet', 1, 0.045, 0.15, 0.75, 0, 1, 0], speaking: ['violet', 1, 0.085, 1.1, 1, 0, 0, 1] };
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const look = () => { const [hue, ...n] = LOOK[orbState]; return [...n, ...WAVES[B.classList.contains('light') ? 'light' : 'dark'][hue].flatMap(rgb)]; };
+{
+  const cv = $('.orb canvas'), g = cv.getContext('2d'), w = (cv.width = cv.height = 240 * Math.min(2, Math.ceil(devicePixelRatio))), R = w * 0.26, TURN = 2 * Math.PI;
+  let cur = look(), t = 1.3, last = 0;
+  const frame = (ms) => {
+    requestAnimationFrame(frame);
+    if (ms - last < 32) return;
+    const dt = Math.min(0.1, (ms - last) / 1000), dark = !B.classList.contains('light'); last = ms;
+    const goal = look(), e = calm() ? 1 : 1 - Math.exp(-dt / 0.09); cur = cur.map((v, i) => v + (goal[i] - v) * e);
+    const [size, swing, flow, strength, mic, spin, talk, ...c] = cur; if (!calm()) t += dt * flow;
+    const secs = calm() ? 0.7 : ms / 1000, loud = calm() ? 0.5 : 0.55 + 0.45 * Math.sin(secs * 5.1) * Math.sin(secs * 1.7), mid = (a) => `rgba(${c[3]},${c[4]},${c[5]},${a})`;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, w); g.translate(w / 2, w / 2); g.lineCap = 'round';
+    const ring = (r, lw, col, a0 = 0, a1 = TURN) => { g.beginPath(); g.arc(0, 0, r, a0 - TURN / 4, a1 - TURN / 4); g.lineWidth = w * lw; g.strokeStyle = col; g.stroke(); };
+    const r0 = R * size, glow = g.createRadialGradient(0, 0, r0 * 0.72, 0, 0, r0 * 1.62); glow.addColorStop(0, mid(0)); glow.addColorStop(0.3, mid((dark ? 0.3 : 0.17) * strength)); glow.addColorStop(1, mid(0)); g.fillStyle = glow; g.fillRect(-w / 2, -w / 2, w, w);
+    g.globalCompositeOperation = dark ? 'lighter' : 'multiply';
+    for (let i = 0; i < 26; i++) {
+      const u = i / 25, mean = 1 - Math.abs(2 * u - 1); g.beginPath();
+      for (let j = 0; j < 96; j++) { const a = j / 96 * TURN, y = Math.sin(3 * a + t + u * 1.9) * 0.55 + Math.sin(5 * a - t * 0.8 + u * 2.6) * 0.28 + Math.sin(2 * a + t * 0.6 - u * 1.4) * 0.4, r = r0 * (1 + swing * (1 + talk * (loud * 0.8 - 0.3)) * y + (u - 0.5) * 0.1); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      g.closePath(); const k = u < 0.5 ? 0 : 3, f = u < 0.5 ? u * 2 : u * 2 - 1, col = [0, 1, 2].map((n) => Math.round(c[k + n] + (c[k + n + 3] - c[k + n]) * f));
+      g.strokeStyle = `rgba(${col},${(0.2 + 0.42 * mean) * strength})`; g.lineWidth = w * (0.0032 + 0.0022 * mean); g.stroke();
+    }
+    g.globalCompositeOperation = 'source-over';
+    if (spin > 0.02) for (let i = 0; i < 46; i++) ring(R * 1.27, 0.021 * (1 - i / 60), mid(0.95 * (1 - i / 46) ** 1.6 * spin), secs * 5 - i * 0.045 - 0.05, secs * 5 - i * 0.045);
+    if (mic + talk > 0.02) for (let i = 0; i < 3; i++) { const x = (secs * 0.55 + i / 3) % 1; ring(R * (1.12 + x * 0.5), 0.008 * (1 - x * 0.5), mid((1 - x) * (mic + talk * 0.6) * (0.35 + 0.65 * loud))); }
+  };
+  requestAnimationFrame(frame);
+}
+
+/* the mockup's switches */
+const lab = $('#lab');
+const flip = (text, on, act) => { const b = el('button', '', text); b.setAttribute('aria-pressed', on()); b.onclick = () => { act(); [...lab.children].forEach((x) => x.paint?.()); }; b.paint = () => b.setAttribute('aria-pressed', on()); return b; };
+lab.append(
+  flip('A: cạnh quả cầu', () => dir === 'a', () => { dir = 'a'; play(); }), flip('B: giữa màn', () => dir === 'b', () => { dir = 'b'; play(); }), el('span'),
+  ...Object.entries({ show: 'Chiếu và nói', music: 'Mở nhạc', listen: 'Nghe', think: 'Nghĩ', answer: 'Trả lời', long: 'Trả lời dài', point: 'Chỉ chuột', app: 'Trong app' }).map(([k, t]) => flip(t, () => scene === k, () => { scene = k; play(); })), el('span'),
+  flip('Nền sáng', () => B.classList.contains('light'), () => B.classList.toggle('light')), flip('Ít chuyển động', calm, () => B.classList.toggle('calm')),
+  flip('Tiếng', () => sound, () => { sound = !sound; play(); }),
+);
+$('.orb button').onclick = stop;
+$('#app .stop').onclick = stop;
+addEventListener('keydown', (e) => { if (e.key === 'Escape') stop(); }); // for real: taken only while something is shown, then given back (brief 0050, S9)
+addEventListener('resize', play);
+play();
+</script></body></html>
