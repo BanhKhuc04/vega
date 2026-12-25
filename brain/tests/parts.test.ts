@@ -18,7 +18,7 @@ function setup(opts: { ai?: AiProbe; localAi?: boolean; url?: string } = {}) {
   const s = {
     now: T0,
     mqtt: true,
-    pc: { online: true, agent: '26.1+c0cce69', at: T0 - 5 * MIN } as { online: boolean; agent?: string; ollamaUpdating?: boolean; at: number | null } | null,
+    pc: { online: true, agent: '26.1+c0cce69', at: T0 - 5 * MIN } as { online: boolean; agent?: string; game?: boolean; ollamaUpdating?: boolean; at: number | null } | null,
     ai: opts.ai ?? { gate: true, ollama: true, version: '0.12.3', models: [{ name: 'qwen3.5:4b', loaded: true }] },
     probes: 0,
   };
@@ -55,8 +55,12 @@ describe('the list of parts', () => {
     const look = async (ollama: boolean) => ((s.ai = { ...s.ai, ollama }), (s.now += MIN), await parts.tick(), get('ollama'));
     expect((await look(true)).up).toBe(true);
     expect(back.n).toBe(0);
-    expect(await look(false)).toMatchObject({ up: false, problem: 'Ollama trên máy tính không chạy.' });
-    s.pc = { ...s.pc!, ollamaUpdating: true };
+    const closed = await look(false);
+    expect(closed).toMatchObject({ up: false, problem: expect.stringMatching(/ trên máy tính không chạy\.$/) });
+    expect(closed.off).toBeUndefined();
+    s.pc = { ...s.pc!, game: true };
+    expect(await look(false)).toMatchObject({ up: false, off: true }); // closed for a game: no fault
+    s.pc = { ...s.pc!, game: false, ollamaUpdating: true };
     expect(await look(false)).toMatchObject({ up: null, problem: 'AI riêng đang tự cập nhật, chờ vài phút.' });
     s.pc = { ...s.pc!, ollamaUpdating: false };
     expect((await look(true)).up).toBe(true);

@@ -654,7 +654,7 @@ export class Agent {
   }
 
   /** For the admin page: what pc-agent last said about itself, or null. */
-  pcStatus(): { online: boolean; agent?: string; contract?: number; host?: string; ollamaUpdating?: boolean; at: number | null } | null {
+  pcStatus(): { online: boolean; agent?: string; contract?: number; host?: string; game?: boolean; ollamaUpdating?: boolean; at: number | null } | null {
     return this.pcInfo;
   }
 

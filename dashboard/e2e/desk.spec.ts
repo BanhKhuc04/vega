@@ -369,6 +369,15 @@ test('three levels of warning: an old problem is a plain line, an urgent alert a
   await expect(line).toBeVisible();
 });
 
+test("Hệ thống: the PC's AI closed for a game is off, not broken, and no screen warns of it", async ({ page }) => {
+  await open(page, '#he-thong');
+  await system(page, { ollama: { up: false, off: true, problem: 'x' }, ...Object.fromEntries(['mic', 'pc-agent', 'same-version', 'voice', 'vision', 'ui', 'mqtt', 'health', 'gate', 'backup'].map((id) => [id, {}])) }, []);
+  await page.reload();
+  await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Trả lời bằng AI riêng' })).toContainText('Đang tắt', { timeout: T(8000) });
+  await expect(page.getByRole('heading', { level: 1 })).not.toContainText('hỏng hoặc tắt');
+  await expect(page.getByRole('button', { name: 'Mở lại' })).toHaveCount(0);
+});
+
 test('Hệ thống with the real brain: no PC here, so its parts are not known, and nothing says all is well', async ({ page }) => {
   await open(page, '#he-thong');
   await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Hiểu và làm việc sếp nhờ' })).toContainText('Đang chạy tốt', { timeout: T(8000) });

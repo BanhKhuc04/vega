@@ -50,7 +50,7 @@ const LEVEL: Record<Level, [word: string, icon: LucideIcon]> = {
 export function level(p: Part, mic: Snapshot['mic']): Level {
   if (p.up === null) return 'unknown';
   if (p.up) return p.problem ? 'look' : 'ok';
-  return p.id === 'mic' && mic === 'off' ? 'off' : p.id === 'same-version' ? 'look' : 'bad';
+  return p.off || (p.id === 'mic' && mic === 'off') ? 'off' : p.id === 'same-version' ? 'look' : 'bad';
 }
 
 export interface Warning { title: string; urgency: Urgency; how?: string }
@@ -133,7 +133,7 @@ function Row({ p, l, now, send }: { p: Part; l: Level; now: number; send: Send }
         {p.id === 'ollama' && l === 'bad' && <OpenAi send={send} now={now} />}
         {p.models && p.models.length > 0 && <small>Model: {p.models.map((m) => `${m.name}${m.loaded ? ' (đang nạp sẵn)' : ''}`).join(', ')}</small>}
       </div>
-      <span className="level">{word}</span>
+      <span className="level">{p.off ? 'Đang tắt' : word}</span>
     </li>
   );
 }
