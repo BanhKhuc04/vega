@@ -6,6 +6,15 @@ const PI = { x: 705, y: 372, k: 6 }; // Pi origin (px) and px per mm
 const mm = (x, y) => [PI.x + x * PI.k, PI.y + y * PI.k];
 const mmBox = (x0, y0, x1, y1) => { const [a, b] = mm(x0, y0), [c, d] = mm(x1, y1); return [a, b, c - a, d - b]; };
 
+/** Whether the browser draws without a graphics card (same test as desk/orb.tsx). Asked once, when vision first shows. */
+function softwareGL() {
+  const gl = document.createElement('canvas').getContext('webgl');
+  const info = gl?.getExtension('WEBGL_debug_renderer_info');
+  const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return /swiftshader|llvmpipe|basic render/i.test(name);
+}
+
 export const OBJECTS = [
   { id: 'pi', name: 'Raspberry Pi 3 Model B', conf: 0.98, box: [PI.x - 6, PI.y - 8, 85 * PI.k + 30, 56 * PI.k + 20], sub: 'Single-board computer · matched to vega-core host', card: [760, 300, 'r'], hero: true },
   { id: 'esp1', name: 'ESP8266 NodeMCU', conf: 0.94, box: [338, 262, 300, 160], sub: 'On breadboard · node env-01 · online', card: [350, 165, 'r'] },
@@ -192,7 +201,7 @@ function makeNoise() {
  */
 export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPhase, onLive } = {}) {
   const g = canvas.getContext('2d');
-  let painted = null, noise = null, raf = 0, active = false, t0 = 0, last = 0, grade = null, drawn = 0;
+  let painted = null, noise = null, raf = 0, active = false, t0 = 0, last = 0, grade = null, slow = null;
   // scanlines and vignette never change for a canvas size: drawn once, then one drawImage a frame instead of ~300 fills
   function gradeFor(cw, ch, dpr) {
     if (grade && grade.width === canvas.width && grade.height === canvas.height) return grade;
@@ -275,7 +284,11 @@ export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPh
   }
   function frame(now) {
     if (!active) return;
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    // Canvas 2D work queues on the GPU with no backpressure: without a graphics card (SwiftShader, a VM, a GPU-less
+    // kiosk) this full-screen loop at 60 fps left ~15 s of drawing queued and later scenes froze. Drawn 5 times a
+    // second there, as the desk orb is; a 1 px read to wait for the queue also waited out every earlier scene's (40 s).
+    if (slow && now - last < 190) { raf = requestAnimationFrame(frame); return; }
+    const dt = Math.min(slow ? 0.25 : 0.05, (now - last) / 1000); last = now;
     const t = (now - t0) / 1000;
     const dpr = Math.min(window.devicePixelRatio, 2), cw = canvas.clientWidth, ch = canvas.clientHeight;
     if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) { canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); }
@@ -394,11 +407,6 @@ export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPh
       leader(cx, cy, left ? ex + ew : ex, ey + eh / 2, accent, a);
     });
 
-    // Canvas 2D work queues on the GPU with no backpressure: on a software renderer (SwiftShader, a GPU-less kiosk) a
-    // few seconds of this full-screen loop left ~15 s of drawing queued, and every later scene froze until it drained.
-    // A 1 px read every 8th frame waits for that queue, so it never holds more than 8 frames; a real GPU keeps 60 fps
-    // (a read every frame would halve it).
-    if (++drawn % 8 === 0) g.getImageData(0, 0, 1, 1);
     raf = requestAnimationFrame(frame);
   }
   return {
@@ -406,7 +414,7 @@ export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPh
       if (!noise) noise = makeNoise();
       if (!photo && !painted) painted = paint();
       if (photo && photo.mode === 'live' && (!live || live.closed) && live?.status !== 'timeout') openLive();
-      if (active) return; active = true; t0 = last = performance.now(); zt = 0; userView = null;
+      if (active) return; slow ??= softwareGL(); active = true; t0 = last = performance.now(); zt = 0; userView = null;
       det.fill(0); partP.fill(0); raf = requestAnimationFrame(frame);
     },
     stop() { active = false; cancelAnimationFrame(raf); closeLive(); },
