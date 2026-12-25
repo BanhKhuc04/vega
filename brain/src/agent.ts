@@ -570,7 +570,7 @@ export class Agent {
   private noPcAi(lang: Lang, broke = false): string {
     if (!this.deps.config.localAi) return L(lang, 'Chưa có AI trên máy tính', 'There is no AI on the PC');
     if (broke) return L(lang, 'AI trên máy tính đang lỗi', 'The AI on the PC failed');
-    if (this.pcInfo?.online && this.pcInfo.ollamaUpdating) return L(lang, 'Ollama trên máy tính đang tự cập nhật trong vài phút', 'Ollama on the PC is updating itself for a few minutes');
+    if (this.pcInfo?.online && this.pcInfo.ollamaUpdating) return L(lang, 'AI riêng trên máy tính đang tự cập nhật trong vài phút', 'The AI on the PC is updating itself for a few minutes');
     if (this.pcInfo?.online) return L(lang, 'Máy tính đang bật nhưng AI trên đó không trả lời', 'The PC is on but its AI does not answer');
     return L(lang, 'Máy tính đang tắt', 'The PC is off');
   }
@@ -580,7 +580,7 @@ export class Agent {
     const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
     const why = this.noPcAi(run.lang, broke) + L(run.lang, ' nên em chưa trả lời được câu riêng tư này, sếp ạ: dữ liệu của sếp không lên cloud. Lệnh trong nhà vẫn chạy.', ', so I cannot answer this private question: your data never goes to the cloud. Home commands still work.');
     // the owner may have closed it on purpose: offered, never opened alone
-    const offer = !broke && this.deps.config.localAi && this.pcInfo?.online && !this.pcInfo.ollamaUpdating ? L(run.lang, ' Sếp muốn em mở lại nó thì nói "mở lại Ollama".', ' Say "open Ollama" and I will start it.') : '';
+    const offer = !broke && this.deps.config.localAi && this.pcInfo?.online && !this.pcInfo.ollamaUpdating ? L(run.lang, ' Sếp muốn em mở lại nó thì nói "mở lại AI riêng".', ' Say "open my own AI" and I will start it.') : '';
     return { answer: clip(why + offer + done, 500), path: 'no_llm', calls, llmCalls };
   }
 
@@ -1615,7 +1615,7 @@ export class Agent {
         if ('start' in c.args) {
           // pc-agent takes a prefix of 3 or more as one program: "mở ph" must not open whichever starts with it (contract v23)
           if ([...c.args.start].length < START_MIN) return { ok: false, text: L(run.lang, ...START_SHORT) };
-          if (c.args.start === OLLAMA) return this.pcDo({ start: OLLAMA }, OLLAMA, ['Em mở Ollama rồi, khoảng một phút nữa AI riêng trả lời được. Nếu nó tự cập nhật thì mất thêm vài phút.', 'Opened Ollama: your own AI answers in about a minute, or a few more if it updates itself first.'], run);
+          if (c.args.start === OLLAMA) return this.pcDo({ start: OLLAMA }, L(run.lang, 'AI riêng', OLLAMA), ['Em mở lại AI riêng rồi, khoảng một phút nữa nó trả lời được. Nếu nó tự cập nhật thì mất thêm vài phút.', 'Opened your own AI: it answers in about a minute, or a few more if it updates itself first.'], run);
           return this.pcDo({ start: c.args.start }, c.args.start, [`Đã mở ${c.args.start} trên máy tính.`, `Opened ${c.args.start} on the PC.`], run);
         }
         if ('file' in c.args) {

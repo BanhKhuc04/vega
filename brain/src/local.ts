@@ -168,7 +168,7 @@ const JOURNAL: ['today' | 'time' | 'clear', string[]][] = [
   ['today', ['hom nay toi da lam gi tren may tinh', 'hom nay toi lam gi tren may tinh', 'hom nay toi da lam gi', 'hom nay minh da lam gi', 'hom nay toi lam gi', 'hom nay minh lam gi', 'nhat ky may tinh hom nay', 'what did i do today', 'what have i done today', 'what did i do on my pc today']],
 ];
 /**
- * "mở lại Ollama", "bật AI riêng": the PC's own AI, which the owner may have closed (a game). pc-agent opens it from its
+ * "mở lại AI riêng", "bật Ollama": the PC's own AI, which the owner may have closed (a game). pc-agent opens it from its
  * Start Menu shortcut; nothing else here ever does. The whole sentence only: "có nên mở lại Ollama không" asks.
  */
 export const OLLAMA = 'Ollama';

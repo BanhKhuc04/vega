@@ -183,7 +183,7 @@ export class Parts {
     }
 
     // its own installer runs: not off, and not to be opened a second time
-    if (online && pc.ollamaUpdating) ollama = { ...ollama, up: null, since: null, problem: t('Ollama đang tự cập nhật, chờ vài phút.', 'Ollama is updating itself: a few minutes.') };
+    if (online && pc.ollamaUpdating) ollama = { ...ollama, up: null, since: null, problem: t('AI riêng đang tự cập nhật, chờ vài phút.', 'Your own AI is updating itself: a few minutes.') };
 
     const b = h?.backup ?? null;
     const bad = h?.problems.find((p) => p.key === 'backup');

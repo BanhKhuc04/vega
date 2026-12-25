@@ -104,7 +104,7 @@ function OpenAi({ send, now }: { send: Send; now: number }) {
   const [at, setAt] = useState(0);
   const opening = now - at < 90_000; // the brain looks once a minute, then this button is gone
   return (
-    <button type="button" disabled={opening} onClick={() => send('mở lại Ollama') && setAt(now)}>
+    <button type="button" disabled={opening} onClick={() => send('mở lại AI riêng') && setAt(now)}>
       {opening ? 'Đang mở' : 'Mở lại'}
     </button>
   );

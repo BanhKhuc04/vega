@@ -60,7 +60,7 @@ trình của game, không đọc bộ nhớ, không móc phím hay chuột, khô
 
 Game đóng được một phút thì mọi thứ tự về như cũ, và Windows hiện một thông báo: lời nhắc và tin đã lỡ, cùng việc tiếp theo.
 
-**Mở lại Ollama:** nói hoặc gõ "mở lại Ollama", "bật AI riêng", hoặc nút "Mở lại" ở Hệ thống. pc-agent mở nó bằng lối tắt trong Start menu và ép nó
+**Mở lại Ollama:** nói hoặc gõ "mở lại AI riêng" ("mở lại Ollama" cũng được), hoặc nút "Mở lại" ở Hệ thống. pc-agent mở nó bằng lối tắt trong Start menu và ép nó
 chỉ nghe ở `127.0.0.1`. VEGAS không bao giờ tự mở. Lúc bộ cài `OllamaSetup` đang chạy thì nó báo "đang tự cập nhật" và không mở thêm lần nữa.
 
 **Cửa sổ VEGAS (brief 0048):** `Ctrl+Alt+V` mở cửa sổ gọn sát khay, bấm lần nữa thì đầy đủ, lần nữa thì ẩn; `Esc` đi ngược lại (đầy đủ → gọn

@@ -336,8 +336,8 @@ giả lập (kết quả ở brief 0048 mục 5).
 | [ ] | Trong ván, nói "Hey VEGAS, bật đèn" | Vẫn nghe và làm (Zipformer trên CPU); `agent.log` không có tên game trong tin gửi Pi | |
 | [ ] | Mười lần vào và ra game | Ít nhất 9 lần đúng, không thì bỏ phần thông báo sau ván | |
 | [ ] | Xem phim toàn màn hình trong trình duyệt 10 phút | Không bị coi là game | |
-| [ ] | Tắt Ollama, nói "mở lại Ollama"; lần khác bấm "Mở lại" ở Hệ thống | Ollama chạy lại, chỉ nghe ở `127.0.0.1`; câu riêng tư đầu tiên trả lời được | |
-| [ ] | Lúc Ollama tự cập nhật, xem Hệ thống và nói "mở lại Ollama" | Cả hai nói nó đang tự cập nhật, không mở lần thứ hai | |
+| [ ] | Tắt Ollama, nói "mở lại AI riêng"; lần khác bấm "Mở lại" ở Hệ thống | Ollama chạy lại, chỉ nghe ở `127.0.0.1`; câu riêng tư đầu tiên trả lời được | |
+| [ ] | Lúc Ollama tự cập nhật, xem Hệ thống và nói "mở lại AI riêng" | Cả hai nói nó đang tự cập nhật, không mở lần thứ hai | |
 
 ## 10. Sau khi xong
 

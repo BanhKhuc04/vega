@@ -375,12 +375,12 @@ export class Assistant {
       [
         missed && `${L(lang, 'Lúc sếp chơi có', 'While you played:')} ${missed}.`,
         next && L(lang, `Tiếp theo là ${next}.`, `Next: ${next}.`),
-        this.deps.pcAiOff?.() ? L(lang, 'AI riêng đang tắt, sếp cần thì nói "mở lại Ollama".', 'Your own AI is off: say "open Ollama" when you need it.') : '',
+        this.deps.pcAiOff?.() ? L(lang, 'AI riêng đang tắt, sếp cần thì nói "mở lại AI riêng".', 'Your own AI is off: say "open my own AI" when you need it.') : '',
       ],
       300,
     );
     if (!speech) return;
-    if (held.length) this.show({ scene: 'success', ttl: 60, status: 'After the game', data: { title: 'after the game', ref: plural(held.length, 'notification'), checks: held.slice(-6).map((h) => h.label) } }, speech);
+    if (held.length) this.show({ scene: 'success', ttl: 60, status: L(lang, 'Sau khi chơi', 'After the game'), data: { title: L(lang, 'sau khi chơi', 'after the game'), ref: L(lang, `${held.length} thông báo`, plural(held.length, 'notification')), checks: held.slice(-6).map((h) => h.label) } }, speech);
     else this.deps.bus.announce(speech);
   }
 

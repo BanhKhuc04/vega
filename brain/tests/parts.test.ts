@@ -57,7 +57,7 @@ describe('the list of parts', () => {
     expect(back.n).toBe(0);
     expect(await look(false)).toMatchObject({ up: false, problem: 'Ollama trên máy tính không chạy.' });
     s.pc = { ...s.pc!, ollamaUpdating: true };
-    expect(await look(false)).toMatchObject({ up: null, problem: 'Ollama đang tự cập nhật, chờ vài phút.' });
+    expect(await look(false)).toMatchObject({ up: null, problem: 'AI riêng đang tự cập nhật, chờ vài phút.' });
     s.pc = { ...s.pc!, ollamaUpdating: false };
     expect((await look(true)).up).toBe(true);
     await look(true);

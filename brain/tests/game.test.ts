@@ -78,11 +78,12 @@ describe('the owner plays a game on the PC (contract v30)', () => {
       await h.pass(15_000);
       expect(h.said[0]).toMatch(/^Lúc sếp chơi có 4 lời nhắc: .* Tiếp theo là 13:00 ngày mai /);
       expect(h.said[0]!.length).toBeLessThanOrEqual(250);
+      if (held) expect(h.scenes.at(-1)).toMatchObject({ scene: 'success', status: 'Sau khi chơi', data: { title: 'sau khi chơi', ref: '3 thông báo' } });
     }
   });
 
   it('a game with nothing held ends without a word; with the AI closed VEGAS offers to open it', async () => {
-    for (const [aiOff, want] of [[false, []], [true, ['AI riêng đang tắt, sếp cần thì nói "mở lại Ollama".']]] as const) {
+    for (const [aiOff, want] of [[false, []], [true, ['AI riêng đang tắt, sếp cần thì nói "mở lại AI riêng".']]] as const) {
       const h = home(aiOff);
       await h.pass(0);
       h.said.length = 0;
@@ -145,24 +146,24 @@ describe('opening the AI of the PC again', () => {
   const route = (text: string) => routeLocal(text, registry, { defaultRoom: 'desk' });
 
   it('is an order in the whole sentence, never a question or another thing', () => {
-    for (const s of ['mở lại Ollama', 'VEGAS ơi, bật AI riêng', 'mở lại ollama lên giúp em nhé', 'Mở lại ô la ma.', 'khởi động lại Ollama', 'bật lại AI trên máy tính', 'open Ollama', 'turn on my own AI'])
+    for (const s of ['mở lại AI riêng', 'open my own AI', 'mở lại Ollama', 'VEGAS ơi, bật AI riêng', 'mở lại ollama lên giúp em nhé', 'Mở lại ô la ma.', 'khởi động lại Ollama', 'bật lại AI trên máy tính', 'open Ollama', 'turn on my own AI'])
       expect(route(s), s).toEqual([{ name: 'open', args: { start: 'Ollama' } }]);
     for (const s of ['có nên mở lại Ollama không', 'Ollama là gì', 'tắt Ollama', 'đừng mở lại Ollama', 'mở lại nhạc', 'bật đèn', 'AI riêng đang bật không']) expect(route(s) ?? [], s).not.toContainEqual({ name: 'open', args: { start: 'Ollama' } });
   });
 
   it('goes to pc-agent as a Start Menu program; a private question while it is closed only offers it', async () => {
     const h = makeAgent();
-    const r = await h.agent.handle({ id: 'o1', text: 'mở lại Ollama', origin: 'owner' });
+    const r = await h.agent.handle({ id: 'o1', text: 'mở lại AI riêng', origin: 'owner' });
     expect(h.opened).toEqual([{ start: 'Ollama' }]);
-    expect(r.answer).toBe('Em mở Ollama rồi, khoảng một phút nữa AI riêng trả lời được. Nếu nó tự cập nhật thì mất thêm vài phút.');
+    expect(r.answer).toBe('Em mở lại AI riêng rồi, khoảng một phút nữa nó trả lời được. Nếu nó tự cập nhật thì mất thêm vài phút.');
     const p = await fakeOllama();
     await p.close(); // the owner closed it
     const off = makeAgent({ env: { LLM_ROUTER: 'cloud', LLM_CLOUD_BASE_URL: 'https://cloud.example.com/v1', LLM_CLOUD_MODEL: 'big', LLM_CLOUD_API_KEY: 'k', LLM_CLOUD_PRICE_IN: '0', LLM_CLOUD_PRICE_OUT: '0', ...p.env } });
     const asked = await off.agent.handle({ id: 'o2', text: 'với cái nóng thế này mình có nên mặc áo khoác không', origin: 'owner' });
-    expect(asked.answer).toContain('Sếp muốn em mở lại nó thì nói "mở lại Ollama".');
+    expect(asked.answer).toContain('Sếp muốn em mở lại nó thì nói "mở lại AI riêng".');
     off.agent.pcStateMsg(state({ ollamaUpdating: true }));
     const busy = await off.agent.handle({ id: 'o3', text: 'với cái lạnh thế này mình có nên mặc áo khoác không', origin: 'owner' });
-    expect(busy.answer).toMatch(/^Ollama trên máy tính đang tự cập nhật trong vài phút nên em chưa trả lời được/);
+    expect(busy.answer).toMatch(/^AI riêng trên máy tính đang tự cập nhật trong vài phút nên em chưa trả lời được/);
     expect(busy.answer).not.toContain('mở lại');
     expect(off.opened).toEqual([]);
   });
