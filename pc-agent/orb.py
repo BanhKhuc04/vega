@@ -433,6 +433,7 @@ class FloatingOrb:
         self.dragging = self.catching = False
         self.still = self.full = self.locked = self.light = False
         self.screen_on = True
+        self.broken = set()  # the parts left out so far (`part`)
         threading.Thread(target=self.run, daemon=True, name="orb").start()
 
     # --- fed by the agent, from its threads ----------------------------------------------------------------------------
@@ -537,19 +538,19 @@ class FloatingOrb:
         self.hwnd = self.pane.hwnd
         self.catching = False
         self.rect = (x, y, side)
-        self.box.setup(u, W, scale, self.pane.hwnd)
+        self.part("ask box", lambda: self.box.setup(u, W, scale, self.pane.hwnd))
         _watch(u, W, self.hwnd)
         msg = W.MSG()
         last = polled = changed = time.monotonic()
         t = 0.0  # the waves' own time
-        self.poll()
+        self.part("look at Windows", self.poll)
         cur, prev, curve, dur = self.shown(), None, None, 0.0
         fade, dim, level, hist, drawn, visible, away = 0.0, 1.0, 0.0, [], None, True, False
         while True:
             now = time.monotonic()
             dt, last = now - last, now
             if now - polled >= 1:
-                self.poll()
+                self.part("look at Windows", self.poll)
                 polled = now
                 if away != game.ON.is_set():  # no window of ours over a game, not even an empty one
                     away = not away
@@ -559,6 +560,7 @@ class FloatingOrb:
                 prev, cur, changed = cur, want, now
                 dur, curve = (0.0, None) if self.still else ease(cur)
             if self.unseen(cur):  # nothing drawn
+                self.box.pending = None  # an answer of now is old news after the game
                 if visible:
                     self.pane.push(0)
                     visible, drawn = False, None
@@ -587,14 +589,19 @@ class FloatingOrb:
             loops, fields.light = self.loops, self.light
             key = (cur, text, alpha, mix, id(loops[cur]))
             if moving or key != drawn:
-                self.pane.px[:] = picture(loops, fields, cur, t, still=self.still, now=now, left=left, text=text,
-                                          level_at=lambda ts: np.interp(ts, ht, hv), prev=prev, mix=mix)
+                draw = lambda text: picture(loops, fields, cur, t, still=self.still, now=now, left=left, text=text,  # noqa: E731
+                                            level_at=lambda ts: np.interp(ts, ht, hv), prev=prev, mix=mix)
+                frame = self.part("caption", lambda: draw(text))
+                if frame is None:
+                    frame = self.part("picture", lambda: draw(""))
+                if frame is not None:  # else the last one stays
+                    self.pane.px[:] = frame
                 self.pane.push(alpha)
                 drawn = key
             settling = mix < 1 or abs(dim - dim_to) > 0.01 or fade < 0.99 or self.box.say
             fps = LOOPS[cur][1] if moving else 30 if settling else 10  # still: 10 a second, for the cursor
             self.pump(u, msg, max(0, int((1 / fps - (time.monotonic() - now)) * 1000)))
-            self.box.tick(self.rect, self.work())
+            self.part("answer", lambda: self.box.tick(self.rect, self.work()))
 
     def pump(self, u, msg, ms):
         """Sleeps up to `ms`, but wakes at once for the mouse (drag, tap) or a change of state, and handles them."""
@@ -737,6 +744,15 @@ class FloatingOrb:
         u.DestroyMenu(hm)
         if cmd:
             self.safe(items[cmd - 1][2])
+
+    def part(self, what, fn):
+        """`fn()`, or None when it fails: the orb goes on without that part, and says so once in the log."""
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001
+            if what not in self.broken:
+                self.broken.add(what)
+                self.log(f"[agent] orb without its {what}: {type(e).__name__} {e}")
 
     def safe(self, fn):
         try:

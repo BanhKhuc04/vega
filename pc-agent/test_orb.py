@@ -1,6 +1,9 @@
 import itertools
 import os
+import sys
 import tempfile
+import threading
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -212,6 +215,61 @@ class Place(unittest.TestCase):
             with open(orb.POS_FILE, "w") as f:
                 f.write("{broken")
             self.assertIsNone(orb.load_pos())  # a broken file means the default spot, not a crash
+
+
+class Alive(unittest.TestCase):
+    """2026-12-25: an answer that could not be drawn took the whole orb off the screen until the next restart."""
+
+    def test_a_broken_part_is_left_out_and_logged_once(self):
+        log = []
+        o = SimpleNamespace(broken=set(), log=log.append)
+        for _ in range(3):
+            self.assertIsNone(orb.FloatingOrb.part(o, "answer", lambda: 1 / 0))
+        self.assertEqual(orb.FloatingOrb.part(o, "answer", lambda: 7), 7)
+        self.assertEqual(log, ["[agent] orb without its answer: ZeroDivisionError division by zero"])
+
+    @unittest.skipUnless(sys.platform == "win32", "the orb's window")
+    def test_the_orb_goes_on_without_its_answer_and_its_caption(self):
+        """The real thread and window, off the screen."""
+        import ask
+
+        log, seen, done, game = [], [], threading.Event(), threading.Event()
+        real = orb.picture
+
+        def picture(*a, **k):
+            if done.is_set():
+                raise SystemExit  # ends the orb's thread
+            f = real(*a, **k)
+            seen.append(k["text"])
+            return f
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(orb, STORE=d, picture=picture, caption=mock.Mock(side_effect=OSError("no font"))), \
+                mock.patch.multiple(orb.FloatingOrb, start_pos=lambda *a: (-9000, -9000), unseen=lambda *a: game.is_set()), \
+                mock.patch.object(ask, "draw_say", side_effect=ValueError("no card")) as card:
+            game.set()
+            o = orb.FloatingOrb(None, None, log.append)
+            o.mic("on")
+            end = time.monotonic() + 20
+            while time.monotonic() < end and not o.hwnd:
+                time.sleep(0.02)
+            o.answer("trong ván")
+            while time.monotonic() < end and o.box.pending:
+                time.sleep(0.02)
+            game.clear()
+            time.sleep(0.5)
+            card.assert_not_called()  # an answer given during a game does not come up after it
+            o.answer("Dạ")
+            o.state("listening")  # it moves, and has a caption
+            end = time.monotonic() + 20
+            while time.monotonic() < end and not (len(log) >= 2 and len(seen) > 20):
+                time.sleep(0.02)
+            frames = len(seen)
+            done.set()
+            for th in threading.enumerate():
+                if th.name == "orb":
+                    th.join(5)
+        self.assertGreater(frames, 20, log)
+        self.assertEqual(sorted(log), ["[agent] orb without its answer: ValueError no card", "[agent] orb without its caption: OSError no font"])
 
 
 if __name__ == "__main__":
