@@ -12,6 +12,7 @@ import functools
 import json
 import ntpath  # exe paths are Windows paths, also when the tests run on Linux CI
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -20,6 +21,7 @@ import unicodedata
 from datetime import datetime, timezone
 
 import game
+import pointer
 from opener import LINKS, MAX_AGE_S, POWERSHELL, order_id, windir
 
 TOPIC = "vega/system/pc_query"
@@ -372,6 +374,10 @@ def front():
             h = a["GetWindow"](h, 2)
     if not h:
         return 0, "", "", ""
+    return named(h)
+
+
+def named(h):
     path = exe_of(app_pid(h))
     return h, (app_name(path) if path else ""), path, title_of(h)
 
@@ -489,19 +495,60 @@ def hung(hwnd):
     return bool(api()["IsHungAppWindow"](hwnd))
 
 
-def allowed(env):
-    """front(), unless what is on screen must stay private: Denied when PC_SCREEN=off, the screen is locked, or the app in
-    front is in PC_SCREEN_DENY. Shared by window and screen: a title can say as much as the text."""
+def pointed():
+    """front(), or the window under the mouse when that is another one (two side by side): "this" is what is pointed at."""
+    a = api()
+    first, pt = front(), a["W"].POINT()
+    old = a["SetThreadDpiAwarenessContext"](-4)
+    try:
+        if not a["GetCursorPos"](a["byref"](pt)) or over(first[0], pt):
+            return first
+        # windows() goes down the z-order; layered and transparent: a layer clicks fall through (a game bar, a colour filter)
+        h = next((h for h in windows() if pid_of(h) != os.getpid() and not a["IsIconic"](h) and a["GetWindowLongW"](h, -20) & 0x80020 != 0x80020 and over(h, pt)), 0)
+    finally:
+        a["SetThreadDpiAwarenessContext"](old)
+    return named(h) if h else first
+
+
+def over(hwnd, pt):
+    a = api()
+    r = a["W"].RECT()
+    return bool(hwnd and a["GetWindowRect"](hwnd, a["byref"](r)) and r.left <= pt.x < r.right and r.top <= pt.y < r.bottom)
+
+
+def allowed(env, pick=None):
+    """front() (or `pick`), unless what is on screen must stay private: Denied when PC_SCREEN=off, the screen is locked, the
+    app is in PC_SCREEN_DENY, or the window is a browser's private one or a bank's. Shared by window, screen and look: a
+    title can say as much as the text."""
     if env.get("PC_SCREEN", "on").strip().lower() == "off":
         raise Denied("PC_SCREEN=off")
     if locked():
         raise Denied("the screen is locked")
-    hwnd, app, path, title = front()
+    hwnd, app, path, title = (pick or front)()
     deny = [w.strip().lower() for w in env.get("PC_SCREEN_DENY", DENY).split(",") if w.strip()]
     seen = f"{app}\n{ntpath.basename(path)}\n{title}".lower()
     if hwnd and any(w in seen for w in deny):
         raise Denied("an app of PC_SCREEN_DENY")
+    exe = ntpath.basename(path).lower()
+    if pointer.private_window(title) or hwnd and exe in pointer.BROWSERS and exe != "firefox.exe" and secret(lambda _: pointer.ordinary(hwnd)):
+        raise Denied("a private window or a bank")
     return hwnd, app, path, title
+
+
+def secret(fn):
+    """Whether pointer.py found something private while it ran fn, in a thread of its own."""
+    try:
+        within(fn, None, UIA_S)
+    except pointer.Private:
+        return True
+    return False
+
+
+def no_bank(hwnd, path):
+    """Denied when a browser's window shows a bank's page: its title may not say so, its address does (brief 0051). A browser
+    that names no address passes on its title; one too slow to answer does not."""
+    if ntpath.basename(path).lower() in pointer.BROWSERS and pointer.private_window("", within(lambda _: pointer.address(hwnd), None, UIA_S) or ""):
+        raise Denied("a bank")
 
 
 def screen(env):
@@ -510,10 +557,72 @@ def screen(env):
         return {"app": "", "title": "", "text": ""}
     if hung(hwnd):  # PrintWindow would wait for a window that does not paint
         raise OSError("the window in front is not responding")
+    no_bank(hwnd, path)
     shot = grab(hwnd)
     text = ocr(*shot) if shot else ""  # minimized: nothing on screen to read
     del shot  # the picture lives only here, for the OCR
-    return {"app": clean(app or ntpath.basename(path), 60), "title": clean(title, 200), "text": clean(text, 3000)}
+    return {"app": clean(app or ntpath.basename(path), 60), "title": clean(title, 200), "text": clean(masked(text), 3000)}
+
+
+CODES = re.compile(r"\b(?:otp|ma (?:xac (?:thuc|nhan|minh)|pin)|(?:verification|security|pin) code|cvv2?|cvc2?|stk|so tai khoan|account number)\b\D{0,15}(\d(?:[ .-]?\d){2,})"
+                   r"|\b(?:mat khau|password|passcode)(?: \w+){0,2} ?(?:[:=] ?(\S{4,})|(?:la|is) (\S*\d\S*))")
+CARD = re.compile(r"(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)")
+
+
+def flat(s):
+    """Lower case and no accents, character for character: a place in it is the same place in s. OCR loses accents."""
+    return "".join({"đ": "d"}.get(c.lower(), unicodedata.normalize("NFD", c.lower())[0]) for c in s)
+
+
+def luhn(digits):
+    return sum(sum(divmod(int(d) * (1 + i % 2), 10)) for i, d in enumerate(reversed(digits))) % 10 == 0
+
+
+def masked(s):
+    """s without card numbers, one-time codes, account numbers and passwords that are named as such: no AI needs them."""
+    spans = [m.span(m.lastindex) for m in CODES.finditer(flat(s))] + [m.span() for m in CARD.finditer(s) if luhn(re.sub(r"\D", "", m[0]))]
+    for a, b in sorted(spans, reverse=True):
+        s = f"{s[:a]}•••{s[b:]}"
+    return s
+
+
+HIDDEN = 16  # letters in a row that nobody sees
+
+
+LOOKALIKE = str.maketrans("hl1j0b", "niiioo")  # what the OCR takes for one another in small Vietnamese text
+
+
+def letters(s):
+    return "".join(c for c in flat(s) if c.isalnum()).translate(LOOKALIKE)
+
+
+def shared(s, other, n):
+    """For each letter of s, whether it is in n letters in a row that `other` has too."""
+    out = [False] * len(s)
+    for i in range(len(s) - n + 1):
+        if s[i : i + n] in other:
+            out[i : i + n] = [True] * n
+    return out
+
+
+def visible(under, lines):
+    """Whether what Windows says of the thing under the mouse is also what the owner sees there: a page can give a screen
+    reader other words (text 1 px high, or white on white; a "Delete" button that calls itself "Safe"). `lines` is what the
+    OCR read, with boxes, in the same units. OCR misreads, so five letters in a row that it has too are enough: of
+    288 real paragraphs 2.4 % are taken for hidden (then the OCR lines do), and every hidden sentence of 23 letters or more was found.
+    shortcut: about half of the shorter ones pass, compare word boxes if that ever matters."""
+    said, page = letters(under.get("text", "")), " ".join(letters(ln["t"]) for ln in lines)
+    page += " " + page.replace(" ", "")  # a line broken elsewhere
+    seen = shared(said, page, 5)
+    if any(sum(seen[i : i + HIDDEN]) < HIDDEN * 0.3 for i in range(len(said) - HIDDEN + 1)):
+        return False
+    # a text without a name may come with the box of the whole page; a field shows what is in it, not what it is called
+    if "name" not in under or under["kind"] in ("edit", "choice"):
+        return True
+    x, y, w, h = under["b"]
+    here = letters("".join(ln["t"] for ln in lines if x <= ln["b"][0] + ln["b"][2] / 2 <= x + w and y <= ln["b"][1] + ln["b"][3] / 2 <= y + h and ln["b"][2] <= w * 1.2))
+    name = letters(under.get("name", "") + under.get("text", ""))
+    return len(here) < 5 or not name or sum(shared(here, name, 3)) >= len(here) * 0.4
 
 
 LOOK_LINES, LOOK_CHARS = 150, 4000  # what one look sends at most (contract v26)
@@ -529,7 +638,7 @@ def lines_of(found, w, h):
     """OCR lines as the contract's {t, b}, cleaned, within LOOK_LINES and LOOK_CHARS."""
     out, chars = [], 0
     for text, (x, y, bw, bh) in found:
-        t = clean(text, 300)
+        t = clean(masked(text), 300)
         if not t:
             continue
         chars += len(t)
@@ -558,15 +667,37 @@ def picture(w, h, pixels, side=PICTURE_SIDE, limit=PICTURE_MAX):
     return None
 
 
+UIA_S = 1.5  # what Windows says of a window comes on top of its lines, and they take up to 2 s of LIMIT_S
+
+
+def under(hwnd, pt, rect):
+    """What the mouse points at (v32) as the contract's {kind, name?, text?, b}, or None. Denied on a password box."""
+    try:
+        got = within(lambda _: at(hwnd, pt), None, UIA_S)
+    except pointer.Private:
+        raise Denied("the mouse is on a password box")
+    except Exception:  # noqa: BLE001 - too slow, or a program that answers nonsense: the lines still do
+        return None
+    x, y, w, h = got["rect"] if got and got["rect"] else rect
+    said = {k: v for k in ("name", "text") if (v := clean(masked(got[k]), 200 if k == "name" else 600))} if got else {}
+    return {"kind": got["kind"], **said, "b": [unit(x - rect[0], rect[2]), unit(y - rect[1], rect[3]), unit(w, rect[2]), unit(h, rect[3])]} if said else None
+
+
+def at(hwnd, pt):
+    api()["SetThreadDpiAwarenessContext"](-4)  # this thread's own, gone with it
+    return pointer.under(pt.x, pt.y, hwnd)
+
+
 def look(env):
-    """The window in front for a question about it (v26): its OCR lines with boxes, the mouse when over it, and its picture
-    unless PC_SCREEN_PICTURE=off. `_window` (its handle and rectangle) stays here: handle() keeps it for pc_draw."""
-    hwnd, app, path, title = allowed(env)
+    """The window under the mouse, else the one in front, for a question about it (v26): its OCR lines with boxes, the mouse
+    when over it and what it points at (v32), and its picture unless PC_SCREEN_PICTURE=off. `_window` (its handle and rectangle) stays here: handle() keeps it for pc_draw."""
+    hwnd, app, path, title = allowed(env, pointed)
     data = {"app": clean(app or ntpath.basename(path), 60), "title": clean(title, 200), "lines": []}
     if not hwnd:
         return {**data, "_window": (0, (0, 0, 0, 0))}
     if hung(hwnd):
         raise OSError("the window in front is not responding")
+    no_bank(hwnd, path)
     a = api()
     old = a["SetThreadDpiAwarenessContext"](-4)  # per-monitor v2, as grab(): real pixels on every monitor
     try:
@@ -576,11 +707,16 @@ def look(env):
     finally:
         a["SetThreadDpiAwarenessContext"](old)
     rect = (r.left, r.top, r.right - r.left, r.bottom - r.top)
+    found = under(hwnd, pt, rect) if got else None  # before any picture: it may be Denied
     shot = grab(hwnd)
     if shot:
         w, h, pixels = shot
-        data["lines"] = lines_of(ocr_lines(w, h, pixels), w, h)
-        if env.get("PC_SCREEN_PICTURE", "on").strip().lower() != "off":
+        read = ocr_lines(w, h, pixels)
+        data["lines"] = lines_of(read, w, h)
+        if found and visible(found, data["lines"]):
+            data["under"] = found
+        # a card number or a password is in the picture as well
+        if all(masked(t) == t for t, _ in read) and env.get("PC_SCREEN_PICTURE", "on").strip().lower() != "off":
             img = picture(w, h, pixels)
             if img:
                 data["image"] = img

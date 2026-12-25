@@ -87,6 +87,37 @@ def hotkeys(keys, log, taken=lambda key: None):
     threading.Thread(target=run, daemon=True, name="hotkeys").start()
 
 
+def esc_once(action, log):
+    """Calls `action` at the next Esc, whichever program is in front, then Esc is everyone's again; so it is once the returned
+    release() is called. For a window that shows something without having the keyboard (brief 0050)."""
+    tid, ready, free = [], threading.Event(), threading.Event()
+
+    def run():
+        u, msg = ctypes.WinDLL("user32"), wintypes.MSG()
+        u.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)  # makes the thread's queue, for release()
+        tid.append(ctypes.windll.kernel32.GetCurrentThreadId())
+        took = u.RegisterHotKey(None, 1, 0x4000, 0x1B)  # MOD_NOREPEAT, VK_ESCAPE
+        ready.set()
+        if not took:
+            free.set()
+            return log("[agent] no Esc while showing: another program holds it")
+        while (got := u.GetMessageW(ctypes.byref(msg), None, 0, 0)) > 0 and msg.message != 0x312:  # WM_HOTKEY
+            pass
+        u.UnregisterHotKey(None, 1)
+        free.set()
+        if got > 0:
+            action()
+
+    threading.Thread(target=run, daemon=True, name="esc").start()
+
+    def release():
+        if ready.wait(1):
+            ctypes.windll.user32.PostThreadMessageW(tid[0], 0x12, 0, 0)  # WM_QUIT
+            free.wait(1)  # so that the next answer can have it
+
+    return release
+
+
 class AppWindow:
     """The app's window seen from the agent: its process (appwindow.py), started when first opened and then kept. `acts`:
     what the window may ask for, {"stop", "talk", "mic", "enrol", "forget"}."""
@@ -96,32 +127,97 @@ class AppWindow:
         self.orb = self.proc = None
         self.talk_key = ""
         self.enrol = {"on": False, "at": None}  # the last step of recording the owner's voice (enrol.py)
-        self.lock = threading.Lock()  # the hotkey, the menu and the page may all open it
+        self.lock = threading.RLock()  # the hotkey, the menu, the page and the voice may all open it
         self.out = queue.Queue()
         self.visible = False
         self.up = True  # False while its process starts, 1 to 8 s: more presses then would only close it again
+        self.showing = None  # {"id", "cards", "at"}: the answer the window shows while it is read (brief 0050)
+        self.free_esc = lambda: None
         self.live = threading.Event()  # the window is seen while VEGAS listens or speaks: it gets the voice's level
         threading.Thread(target=self.levels, daemon=True, name="app-level").start()
 
     def open(self, what):
         """"cycle" (the hotkey: small, full, hidden), "show", "today" (Hôm nay, full size) or "settings"."""
         with self.lock:
-            started = not self.proc or self.proc.poll() is not None
-            if not started and not self.up:
+            if not self.run() and not self.up:
                 return
-            if started:
-                self.up = False
-                os.makedirs(STORE, exist_ok=True)
-                with open(os.path.join(STORE, "app.log"), "w", encoding="utf-8") as err:
-                    self.proc = subprocess.Popen([sys.executable, os.path.join(HERE, "appwindow.py"), self.url, json.dumps({"orb": self.orb and self.orb.rect, "talkKey": "+".join(k.strip().capitalize() for k in self.talk_key.split("+"))})],
-                                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True, encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW)
-                self.out = queue.Queue(maxsize=200)
-                threading.Thread(target=self.write, args=(self.proc, self.out), daemon=True, name="app-write").start()
-                threading.Thread(target=self.hear, args=(self.proc,), daemon=True, name="app-window").start()
             ctypes.windll.user32.AllowSetForegroundWindow(-1)  # any: a venv's python.exe only starts the real one, whose id we do not have
         self.changed()
         self.tell(enrol=self.enrol)
         self.tell(do=what)
+
+    def run(self):
+        """Starts the window's process if there is none (hidden, until it is told what to do). True when it did."""
+        if self.proc and self.proc.poll() is None:
+            return False
+        self.up = False
+        os.makedirs(STORE, exist_ok=True)
+        with open(os.path.join(STORE, "app.log"), "w", encoding="utf-8") as err:
+            self.proc = subprocess.Popen([sys.executable, os.path.join(HERE, "appwindow.py"), self.url, json.dumps({"orb": self.orb and self.orb.rect, "talkKey": "+".join(k.strip().capitalize() for k in self.talk_key.split("+"))})],
+                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True, encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW)
+        self.out = queue.Queue(maxsize=200)
+        threading.Thread(target=self.write, args=(self.proc, self.out), daemon=True, name="app-write").start()
+        threading.Thread(target=self.hear, args=(self.proc,), daemon=True, name="app-window").start()
+        return True
+
+    # --- an answer shown while it is read (brief 0050) -----------------------------------------------------------------
+    def show(self, cid, cards):
+        """Shows the cards of an answer beside the orb, without the keyboard: returns at(i), which says which one is being read
+        (len(cards): all are, the window goes by itself; None: close now). None when it may only be read: a game, a
+        full-screen program, a locked or dark screen, or SHOW=0."""
+        if not self.may_show():
+            return None
+        try:
+            with self.lock:
+                if self.run():
+                    self.tell(enrol=self.enrol)
+                self.free_esc()  # of an answer still standing there: this one takes its place
+                show = self.showing = {"id": cid, "cards": cards, "at": 0}
+                self.free_esc = esc_once(self.acts["stop"], self.log)
+                self.tell(show=show, orb=self.orb.rect)
+        except OSError as e:
+            self.log(f"[agent] no window to show the answer in: {e}")
+            return None
+        self.changed()
+
+        def at(i):
+            with self.lock:
+                now = self.showing
+                if not now or now["id"] != cid:
+                    return  # it was closed meanwhile, or another answer is shown
+                if i is None:
+                    return self.end_show()
+                if i <= now["at"]:
+                    return
+                self.showing = {**now, "at": i}
+                self.tell(show=self.showing, orb=self.orb.rect)
+
+        return at
+
+    def may_show(self):
+        return os.environ.get("SHOW", "1").strip().lower() not in ("0", "off", "no", "false") and bool(self.orb) and not self.orb.unseen("idle")
+
+    def warm(self):
+        """Starts the window's process, hidden, before there is anything to show: the first time takes it 2 s, and the voice
+        would be ahead of its card."""
+        try:
+            with self.lock:
+                if self.may_show() and self.run():
+                    self.tell(enrol=self.enrol)
+        except OSError as e:
+            self.log(f"[agent] no window to show an answer in: {e}")
+
+    def end_show(self):
+        """Closes what is shown, and gives Esc back. Any thread; nothing when nothing is shown."""
+        with self.lock:
+            if self.showing:
+                self.tell(show={**self.showing, "at": None})
+                self.shown_out()
+
+    def shown_out(self):
+        self.showing = None
+        self.free_esc()
+        self.free_esc = lambda: None
 
     def tell(self, **msg):
         """Never waits: a window that hangs must not stop the microphone's thread."""
@@ -156,12 +252,19 @@ class AppWindow:
             if "visible" in msg:
                 self.visible, self.up = msg["visible"], True
                 self.changed()
+            elif "shown" in msg:  # the window closed it: read to the end, or the owner opened the app over it
+                with self.lock:
+                    if self.showing and self.showing["id"] == msg["shown"]:
+                        self.shown_out()
             elif "mic" in msg:
                 self.acts["mic"](msg["mic"])
             elif msg.get("do") in ("stop", "talk", "enrol", "forget"):
                 self.acts[msg["do"]]()
         self.visible = False
         self.live.clear()
+        with self.lock:
+            if proc is self.proc and self.showing:
+                self.shown_out()
 
     def changed(self):
         """The orb's state changed: the window shows the same one."""
@@ -190,7 +293,11 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log, acts):
         return None, None
     import orb as orb_module
 
-    app = AppWindow(base + "desk.html", {"stop": stop_talk, "talk": talk, "mic": lambda on: on == mic_on() or mic(), **acts}, log)
+    def stop_all():
+        app.end_show()
+        return stop_talk()
+
+    app = AppWindow(base + "desk.html", {"stop": stop_all, "talk": talk, "mic": lambda on: on == mic_on() or mic(), **acts}, log)
 
     def stop():
         app.tell(do="quit")  # and when this process ends, its stdin does too
@@ -207,21 +314,21 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log, acts):
         return [
             ("Mở VEGAS", None, lambda: app.open("show")),
             ("Cài đặt", None, lambda: app.open("settings")),
-            ("Dừng", None, stop_talk),
+            ("Dừng", None, stop_all),
             ("Nghe sếp nói", mic_on, mic),
             None,
             ("Thoát", None, stop),
         ]
 
-    app.orb = orb_module.FloatingOrb(ask, items, log, stop_talk, app.changed)
-    app.orb.show_enrol = app.show_enrol
+    app.orb = orb_module.FloatingOrb(ask, items, log, stop_all, app.changed)
+    app.orb.show_enrol, app.orb.show, app.orb.warm = app.show_enrol, app.show, app.warm
     app_key, app.talk_key = os.environ.get("APP_HOTKEY", "ctrl+alt+v"), os.environ.get("TALK_HOTKEY", "ctrl+alt+n")
 
     def taken(key):
         if key == app.talk_key:
             app.talk_key = ""  # the page must not name a key that does nothing
 
-    keys = {app_key: lambda: app.open("cycle"), app.talk_key: lambda: stop_talk() or talk()}
+    keys = {app_key: lambda: app.open("cycle"), app.talk_key: lambda: stop_all() or talk()}
     hotkeys({k: v for k, v in keys.items() if k}, log, taken)
     icon = tray(items, log)
     app.orb.remind = remind.Reminders(notice(icon, lambda: app.open("today")), lambda: app.orb.full, log, urgent=app.orb.urgent).handle if icon else None

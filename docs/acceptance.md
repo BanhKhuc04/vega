@@ -278,6 +278,9 @@ trên PC có `qwen3.5:4b`.
 | [ ] | Qua Pi bằng giọng nói: "đọc hết" một bài dài tới khi VEGAS nhắc cuộn, cuộn xuống, nói "đọc tiếp" (0046 S8) | Đọc tiếp từ câu sau câu cuối đã đọc, không đọc lại; trang Lệnh ghi `(riêng tư)` | 0046 S8 |
 | [ ] | Nói "Hey VEGAS, cái này là gì?" khi chuột chỉ vào một hình; gõ "giải thích đoạn này" trong ô hỏi của quả cầu (0046 S4, S7) | Giọng trả lời về đúng thứ dưới chuột, hình được khoanh; câu gõ trong ô hỏi hỏi về trang phía sau ô hỏi, không phải ô hỏi | 0046 S4, S7 |
 | [ ] | Xem trang Lệnh của admin sau một câu hỏi màn hình; nhắn bot Telegram "cái này là gì"; khoá màn PC rồi hỏi lại (0046 S3, S4) | Câu trả lời ghi `(riêng tư)`, log Pi không có chữ hay ảnh màn hình; Telegram từ chối; màn khoá: câu "không cho đọc màn hình…", không vẽ | 0046 S3, S4 |
+| [ ] | Cập nhật Pi trước, rồi khởi động lại pc-agent (v32). Trỏ vào một nút chỉ có hình, nói "cái này là gì"; trỏ vào một đoạn tiếng Anh, nói "dịch chỗ này" (0051 P1, P5) | Nói đúng tên nút; bản dịch tiếng Việt của đúng đoạn đó, dưới 10 giây khi AI đã nạp | 0051 |
+| [ ] | Để hai cửa sổ cạnh nhau, bấm vào cửa sổ trái, trỏ sang cửa sổ phải, nói "chỗ này nói gì" (0051 P3) | Trả lời về cửa sổ phải | 0051 P3 |
+| [ ] | Hỏi "cái này là gì" khi: trỏ vào ô mật khẩu; ở cửa sổ InPrivate; ở trang đăng nhập ngân hàng (chưa đăng nhập) (0051 P4) | Cả ba lần: câu "không cho đọc màn hình…", không khoanh gì | 0051 P4 |
 
 ## 9f. Việc hằng ngày của sinh viên (brief 0047)
 
@@ -362,6 +365,19 @@ giả lập (kết quả ở brief 0048 mục 5).
 | [ ] | Xem phim toàn màn hình trong trình duyệt 10 phút | Không bị coi là game | |
 | [ ] | Tắt Ollama, nói "mở lại AI riêng"; lần khác bấm "Mở lại" ở Hệ thống | Ollama chạy lại, chỉ nghe ở `127.0.0.1`; câu riêng tư đầu tiên trả lời được | |
 | [ ] | Lúc Ollama tự cập nhật, xem Hệ thống và nói "mở lại AI riêng" | Cả hai nói nó đang tự cập nhật, không mở lần thứ hai | |
+
+## 9j. Vừa đọc vừa chiếu (brief 0050, contract v33)
+
+Cần cả ba phần: câu trả lời có thẻ (bộ não), trang có thẻ (dashboard) và pc-agent. Cập nhật Pi trước, rồi khởi động lại pc-agent.
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | Hỏi 5 câu "tìm hiểu …" bằng giọng nói | Thẻ đổi đúng lúc câu của nó được đọc, lệch không quá 0,3 giây; hình hiện, hoặc chữ cái đầu của tên trang | 0050 tiêu chí 3 |
+| [ ] | Bấm Esc giữa chừng, 5 lần; sau đó dùng Esc ở chương trình khác | Tiếng và cửa sổ tắt trong 0,3 giây; Esc dùng bình thường | 0050 tiêu chí 6 |
+| [ ] | Gõ liên tục trong Notepad lúc VEGAS đang chiếu | Không mất chữ nào | 0050 tiêu chí 7 |
+| [ ] | Hỏi một câu tìm khi đang chơi game, rồi khi xem phim toàn màn hình | Có tiếng, không có cửa sổ; Vanguard không báo gì | 0050 tiêu chí 8 |
+| [ ] | "Mở bài …" 5 lần, một lần bấm Esc trước khi nhạc mở | Bìa và tên hiện trước, nhạc mở sau khi đọc xong; lần bấm Esc thì không mở | 0050 tiêu chí 9 |
+| [ ] | Mở app cỡ gọn để sau cửa sổ khác, rồi hỏi một câu tìm; để chuột trên thẻ sau khi đọc xong | Cửa sổ chờ tới khi chuột rời đi, rồi về đúng chỗ và cỡ cũ | 0050 S10 |
 
 ## 10. Sau khi xong
 

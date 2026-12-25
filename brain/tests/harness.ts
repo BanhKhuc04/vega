@@ -15,7 +15,7 @@ import { HARM_PROMPT, JUDGE_PROMPT, MUSIC_PROMPT } from '../src/wall';
 /** A bus that records what the brain sends, after checking every scene against the contract like a display would. */
 export function recordingBus() {
   const scenes: SceneMessage[] = [];
-  const results: { id: string; text: string; speak?: string; sources?: { n: number; title: string; url: string }[]; once?: boolean }[] = [];
+  const results: { id: string; text: string; speak?: string; show?: { n: number; say: string }[]; sources?: { n: number; title: string; url: string; image?: string }[]; once?: boolean }[] = [];
   /** The scenes the broker keeps. */
   const retained: SceneMessage[] = [];
   const sets: { device: string; on: boolean }[] = [];

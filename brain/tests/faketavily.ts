@@ -5,6 +5,8 @@ export interface FakeHit {
   title: string;
   url: string;
   content: string;
+  /** Sent only when asked for with `include_images`, as Tavily does. */
+  images?: string[];
 }
 
 /** A stand-in for Tavily's /search: results per query (or a default list), the key checked, every request recorded. */
@@ -23,7 +25,7 @@ export async function fakeTavily(opts: { key?: string } = {}) {
       if (req.url !== '/search') return void ((res.statusCode = 404), res.end('{}'));
       if (req.headers.authorization !== `Bearer ${key}`) return void ((res.statusCode = 401), res.end('{"detail":{"error":"Unauthorized"}}'));
       const hits = byQuery.get(String(j.query)) ?? fallback;
-      res.end(JSON.stringify({ query: j.query, results: hits.slice(0, Number(j.max_results) || 5).map((h, i) => ({ title: h.title, url: h.url, content: h.content.slice(0, 200), raw_content: h.content, score: 1 - i / 10 })) }));
+      res.end(JSON.stringify({ query: j.query, results: hits.slice(0, Number(j.max_results) || 5).map((h, i) => ({ title: h.title, url: h.url, content: h.content.slice(0, 200), raw_content: h.content, score: 1 - i / 10, ...(j.include_images === true && { images: h.images ?? [] }) })) }));
     });
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));

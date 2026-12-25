@@ -5,7 +5,8 @@ desktop.py starts it on the first Ctrl+Alt+V and keeps it, hidden, so the next o
 over this process's stdin and stdout:
 
     agent -> window   {"do": "cycle" | "show" | "today" | "settings" | "quit"}   {"voice": {"state", "until", "problem"}}   {"level": 0..1}   {"enrol": a step (enrol.py)}
-    window -> agent   {"do": "stop" | "talk" | "enrol" | "forget"}   {"mic": true | false}   {"visible": true | false}
+                      {"show": {"id", "cards", "at"}, "orb"}: an answer shown while it is read (brief 0050); "at": the card being read, their number when all are, null to close
+    window -> agent   {"do": "stop" | "talk" | "enrol" | "forget"}   {"mic": true | false}   {"visible": true | false}   {"shown": id}: closed here
 
 The page gets `window.vegaDesk` (dashboard/src/desk/bridge.ts), so nothing but that page may ever load here: a link
 that leaves the Pi's address opens in the normal browser instead, and one to the old dashboard does nothing. While the Pi does not answer, offline.html is shown.
@@ -25,8 +26,9 @@ from urllib.parse import urljoin, urlsplit
 import desktop
 from tokens import DARK, LIGHT
 
-SIZES = {"compact": (400, 640), "full": (1280, 800)}  # logical px, until the owner makes them another size
+SIZES = {"compact": (400, 640), "full": (1280, 800), "show": (1000, 660)}  # logical px, until the owner makes them another size
 SPOTS = os.path.join(desktop.STORE, "desk.json")
+SHOW_S = 8  # an answer's cards stay this long after the last word, longer while the mouse is on them
 RETRY = 10  # seconds between two tries to reach the Pi
 STALE = 6 * 3600  # a page loaded this long ago is loaded again when the window opens: the Pi may have a newer one
 MARK = b'name="vega-page" content="desk"'  # in desk.html: a Pi without it answers with the dashboard instead
@@ -151,13 +153,15 @@ class App:
         self.voice = {"state": "off", "until": None, "problem": ""}
         self.enrol = {"on": False, "at": None}  # recording the owner's voice: the last step
         self.loaded_at = None  # when the Pi's page was loaded; None: offline.html is shown
+        self.ready = False  # that page is there, with its bridge
+        self.show = self.staged = None  # the answer shown now (brief 0050); staged: how the window was before: (seen, minimized)
         self.before = None  # the owner's window that was in front when this one came: it gets the keyboard back
         self.lock = threading.RLock()  # to(): the hotkey, the page and the X come from different threads
         self.made = threading.Event()  # the window exists
         self.spots = {}
         try:
             with open(SPOTS, encoding="utf-8") as f:
-                self.spots = {k: v for k, v in json.load(f).items() if k in SIZES and len(v) == 5 and all(isinstance(n, int) for n in v)}
+                self.spots = {k: v for k, v in json.load(f).items() if k in ("compact", "full") and len(v) == 5 and all(isinstance(n, int) for n in v)}
         except (OSError, ValueError, AttributeError, TypeError):
             pass
         self.u = ctypes.WinDLL("user32")
@@ -200,17 +204,22 @@ class App:
     def completed(self, _sender, args):
         # OperationCanceled: starting() refused a link, the page is still there
         if self.loaded_at and not args.IsSuccess and str(args.WebErrorStatus) != "OperationCanceled":
-            self.loaded_at = None
+            self.loaded_at, self.ready = None, False
             threading.Thread(target=self.lost, daemon=True).start()
 
     def loaded(self, *_):
         if self.loaded_at and origin(self.win.get_current_url() or "") == origin(self.url):
             self.win.run_js(BRIDGE % (json.dumps(self.talk_key), json.dumps(CALLS)))
+            with self.lock:
+                self.ready = True
+                self.stage()  # an answer that began before the page was there
 
     def closing(self):
         """The X hides it to the tray; only the menu's Thoát ends it."""
         if self.quitting:
             return True
+        if self.staged:
+            tell(do="stop")  # the X on an answer: the voice goes too
         threading.Thread(target=self.to, args=(None,), daemon=True).start()  # not here: this is the window's own thread
         return False
 
@@ -234,14 +243,15 @@ class App:
         self.load()
 
     def load(self):
-        self.loaded_at = time.time()
+        self.loaded_at, self.ready = time.time(), False
         self.win.load_url(self.page)
         self.page = self.url
 
     # --- its size and place --------------------------------------------------------------------------------------------
     def visible(self):
         """Open, though maybe behind others or minimized: the hotkey then brings it back as it was."""
-        return bool(self.u.IsWindowVisible(self.hwnd))
+        staged = self.staged  # an answer is shown: as it was before
+        return staged[0] if staged else bool(self.u.IsWindowVisible(self.hwnd))
 
     def work(self, rect=None):
         """The work area (taskbar left out) of the screen `rect` is on, or of the main screen."""
@@ -264,13 +274,13 @@ class App:
     def to(self, mode, quiet=False):
         """Shows the window at that size where it last was, or hides it (None). `quiet`: over the others, without the focus."""
         with self.lock:
-            self.keep()
+            if self.staged:  # over an answer: where that stood is not the owner's place for it
+                self.staged = None
+                self.closed()
+            else:
+                self.keep()
             if mode is None:
-                front = self.u.GetForegroundWindow() == self.hwnd
-                self.u.ShowWindow(self.hwnd, 0)
-                if front and self.before:  # else Windows leaves the keyboard on the hidden window
-                    self.u.SetForegroundWindow(ctypes.c_void_p(self.before))
-                return tell(visible=False)
+                return self.hide()
             was, now = self.visible(), self.u.GetForegroundWindow()
             if now != self.hwnd:
                 self.before = now
@@ -281,21 +291,112 @@ class App:
                 rect, big = first_spot(mode, self.work(), self.u.GetDpiForSystem() / 96, self.orb), 0
             self.mode = mode
             desktop.frame(self.hwnd, desktop.light_theme("AppsUseLightTheme"))
-            if self.u.IsIconic(self.hwnd):  # restored first: else the window's own code gives it back the size it was minimized at
-                self.u.ShowWindow(self.hwnd, 4)
-            p = Placement(length=ctypes.sizeof(Placement), show=4 if quiet else 3 if big else 1, normal=wintypes.RECT(*rect))
-            self.u.SetWindowPlacement(self.hwnd, ctypes.byref(p))
-            if quiet:  # raised over the app in front, which keeps the focus
-                for after in (-1, -2):  # topmost, and back
-                    self.u.SetWindowPos(self.hwnd, ctypes.c_void_p(after), 0, 0, 0, 0, 0x1 | 0x2 | 0x10)  # no size, no move, no activate
+            self.put(rect, 4 if quiet else 3 if big else 1)
+            if quiet:
+                self.over()
             else:
                 self.u.SetForegroundWindow(self.hwnd)  # the hotkey or the click on the menu gave the agent the right, and it gave it to us
             tell(visible=True)
             if not was and self.loaded_at and time.time() - self.loaded_at > STALE:
                 self.load()
 
+    def hide(self):
+        front = self.u.GetForegroundWindow() == self.hwnd
+        self.u.ShowWindow(self.hwnd, 0)
+        if front and self.before:  # else Windows leaves the keyboard on the hidden window
+            self.u.SetForegroundWindow(ctypes.c_void_p(self.before))
+        tell(visible=False)
+
+    # --- an answer shown while it is read (brief 0050) -----------------------------------------------------------------
+    def shows(self, show, orb):
+        with self.lock:
+            if show["at"] is None:
+                return self.show and self.show["id"] == show["id"] and self.unstage()
+            if orb:
+                self.orb = orb
+            self.show = show
+            self.stage()
+        if show["at"] >= len(show["cards"]):
+            threading.Thread(target=self.linger, args=(show,), daemon=True, name="linger").start()
+
+    def stage(self):
+        """The page gets the answer, and the window stands beside the orb at a size of its own, over the others and without the
+        keyboard; once the page is there. The app in front at full size stays as it is: the owner is looking at it."""
+        if not self.show or not self.ready:
+            return
+        self.event("vega:show", self.show)
+        if self.staged:
+            return
+        front, iconic = self.u.GetForegroundWindow(), bool(self.u.IsIconic(self.hwnd))
+        if front == self.hwnd and self.mode == "full":
+            return
+        if not self.visible() and time.time() - self.loaded_at > STALE:
+            return self.load()  # and then here again
+        self.keep()
+        self.staged = self.visible(), iconic
+        if front != self.hwnd:
+            self.before = front
+        x, y, side = self.orb or (0, 0, 0)
+        work = self.work((x, y, x + side, y + side) if side else None)
+        desktop.frame(self.hwnd, desktop.light_theme("AppsUseLightTheme"))
+        self.put(first_spot("show", work, self.u.GetDpiForSystem() / 96, self.orb))
+        self.over()
+        tell(visible=True)
+
+    def unstage(self):
+        """The answer goes, and the window is as it was before it."""
+        staged, self.staged = self.staged, None
+        self.closed()
+        if not staged:
+            return
+        seen, iconic = staged
+        if not seen:
+            return self.hide()
+        front = self.u.GetForegroundWindow()
+        *rect, big = self.spots.get(self.mode) or (*first_spot(self.mode, self.work(), self.u.GetDpiForSystem() / 96, self.orb), 0)
+        # it was behind another window: there again. A maximized one goes to the taskbar, as only the front one can be maximized
+        self.put(rect, show=7 if iconic or big else 4, flags=2 if big else 0)
+        if front and front != self.hwnd:
+            self.u.SetWindowPos(self.hwnd, ctypes.c_void_p(front), 0, 0, 0, 0, 0x1 | 0x2 | 0x10)
+
+    def closed(self):
+        if self.show:
+            self.event("vega:show", {**self.show, "at": None})
+            tell(shown=self.show["id"])
+            self.show = None
+
+    def linger(self, show):
+        """All is read: the cards stay SHOW_S to be opened, and as long as the mouse is on them."""
+        until = time.monotonic() + SHOW_S
+        while self.show is show:
+            if time.monotonic() >= until and not (self.staged and self.pointed()):
+                with self.lock:
+                    if self.show is show:
+                        self.unstage()
+                return
+            time.sleep(0.2)
+
+    def pointed(self):
+        p, r = wintypes.POINT(), wintypes.RECT()
+        return bool(self.u.GetCursorPos(ctypes.byref(p)) and self.u.GetWindowRect(self.hwnd, ctypes.byref(r)) and r.left <= p.x < r.right and r.top <= p.y < r.bottom)
+
+    def put(self, rect, show=4, flags=0):
+        if show != 7 and self.u.IsIconic(self.hwnd):  # restored first: else the window's own code gives it back the size it was minimized at
+            self.u.ShowWindow(self.hwnd, 4)
+        p = Placement(length=ctypes.sizeof(Placement), show=show, flags=flags, normal=wintypes.RECT(*rect))
+        self.u.SetWindowPlacement(self.hwnd, ctypes.byref(p))
+
+    def over(self):
+        """Raised over the app in front, which keeps the focus."""
+        for after in (-1, -2):  # topmost, and back
+            self.u.SetWindowPos(self.hwnd, ctypes.c_void_p(after), 0, 0, 0, 0, 0x1 | 0x2 | 0x10)  # no size, no move, no activate
+
     def notify(self):
         """Something waits for the owner's answer: seen even when the window is hidden or minimized."""
+        with self.lock:
+            if self.staged:
+                self.staged = True, False  # seen once the answer it stands behind is gone
+                return
         if not self.visible() or self.u.IsIconic(self.hwnd):
             self.to(self.mode if self.visible() else "compact", quiet=True)
 
@@ -316,6 +417,8 @@ class App:
             elif "enrol" in msg:
                 self.enrol = msg["enrol"]
                 self.event("vega:enrol", self.enrol)
+            elif "show" in msg:
+                self.shows(msg["show"], msg.get("orb"))
             elif "level" in msg:
                 self.event("vega:level", msg["level"])
             elif msg.get("do") == "cycle":

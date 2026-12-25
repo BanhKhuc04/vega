@@ -2,6 +2,7 @@
 
 import sys
 import threading
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -153,6 +154,103 @@ class HumTest(unittest.TestCase):
         self.assertEqual(played, [("clip", 48000)])
 
 
+class AfterTest(unittest.TestCase):
+    """v33 `after`: a page waits until the answer to that very question is read (brief 0050)."""
+
+    def test_waits_for_this_question_only(self):
+        bus = main.Bus.__new__(main.Bus)
+        bus.turn = None
+        self.assertFalse(bus.stopped("VOICE-1", 5))  # nothing is being answered here: at once
+        bus.turn = ("VOICE-1", threading.Event(), [])
+        self.assertFalse(bus.stopped("VOICE-2", 5))
+        t = time.monotonic()
+        self.assertFalse(bus.stopped("VOICE-1", 0.1))  # read for too long: opened anyway
+        self.assertGreater(time.monotonic() - t, 0.09)
+        threading.Timer(0.1, bus.read, (True,)).start()
+        self.assertTrue(bus.stopped("VOICE-1", 5))
+        bus.read(False)  # something later without a question of its own (the owner's voice recorded) changes nothing
+        self.assertTrue(bus.stopped("VOICE-1", 5))
+
+
+class ShowVoiceTest(unittest.TestCase):
+    """Criterion 3 of brief 0050: a part's card comes within 0.3 s of its first sound."""
+
+    def test_the_card_changes_when_its_part_is_heard(self):
+        import numpy as np
+
+        rate, heard, told = 8000, [], []
+
+        class Speaker:
+            """A sound card that plays in real time and holds `latency` seconds."""
+
+            latency = 0.15
+
+            def __init__(self, **_):
+                self.end = None
+
+            __enter__ = lambda self: self  # noqa: E731
+
+            def abort(self):
+                self.end = 0
+
+            def __exit__(self, *_):
+                time.sleep(max(0, self.end - time.monotonic()))
+
+            def write(self, c):
+                now = time.monotonic()
+                start = max(self.end or 0, now)
+                if c[0] != 0:  # a part's first chunk
+                    heard.append(start)
+                self.end = start + len(c) / rate
+                time.sleep(max(0, self.end - now - self.latency))
+                return False
+
+        class Voice:
+            sample_rate = rate
+
+            def infer_stream(self, text, voice):
+                if text == "dài":
+                    yield np.zeros(rate * 2, np.float32)
+                    return
+                for i in range(3):
+                    time.sleep(0.02 if text != "chậm" else 0.25)  # the last one is made slower than it is said
+                    chunk = np.zeros(rate // 5, np.float32)
+                    chunk[0] = i == 0
+                    yield chunk
+
+        mods = {"sounddevice": SimpleNamespace(OutputStream=Speaker), "vieneu": SimpleNamespace(Vieneu=lambda **_: Voice())}
+        with mock.patch.dict(sys.modules, mods), mock.patch.object(main, "log", lambda m: None), mock.patch.object(main, "Robot", lambda *_: lambda c: c), mock.patch.object(main, "HUM", "một"):
+            local = main.local_voice(main.Config(voice_local="x"))
+            for _ in range(200):
+                if "say" in local:
+                    break
+                time.sleep(0.01)
+            self.assertTrue(local["say"]("một hai chậm", threading.Event(), ["một", "hai", "chậm"], lambda i: told.append((i, time.monotonic()))))
+            quiet = threading.Event()  # criterion 6: a stop in the middle of a long chunk is not to wait for its end
+            threading.Timer(0.3, quiet.set).start()
+            t = time.monotonic()
+            local["say"]("dài", quiet)
+            self.assertLess(time.monotonic() - t, 0.6)
+        self.assertEqual([i for i, _ in told], [0, 1, 2])
+        for (i, at), sound in zip(told, heard):
+            self.assertLess(abs(at - sound), 0.3, i)
+        self.assertEqual(len(heard), 3)
+
+    def test_piper_reads_part_by_part_and_a_stop_ends_it(self):
+        did = []
+        with mock.patch.object(main, "get_tts", lambda url, text, lang: text.encode()), mock.patch.object(main, "log", lambda m: None), mock.patch.dict(sys.modules, sounddevice=SimpleNamespace(stop=lambda: None)):
+            speak = main.make_speak(main.Config(), did.append)
+            speak("A. B.", ["A.", "B."], did.append)
+            self.assertEqual(did, [0, b"A.", 1, b"B."])
+            did.clear()
+            speak("A. B.")
+            self.assertEqual(did, [b"A. B."])
+            did.clear()
+            speak = main.make_speak(main.Config(), lambda d: (did.append(d), speak.hush()))
+            speak("A. B.", ["A.", "B."], did.append)
+            self.assertEqual(did, [0, b"A."])
+
+
 class PcStateTest(unittest.TestCase):
     """v24: the PC's agent says it is up (retained), its Last Will says it went away, and a clean stop says so itself."""
 
@@ -183,7 +281,7 @@ class PcStateTest(unittest.TestCase):
         self.assertEqual((topic, k), (main.PC_STATE, {"qos": 1, "retain": True}))
         state = json.loads(body)
         self.assertEqual(set(state), {"v", "online", "ts", "agent", "contract", "host"})
-        self.assertEqual((state["v"], state["online"], state["contract"]), (1, True, 31))
+        self.assertEqual((state["v"], state["online"], state["contract"]), (1, True, 33))
         self.assertRegex(state["agent"], r"^[\d.]+(\+[0-9a-f]{7})?$")  # the brain reads the commit after the +
         self.assertTrue(1 <= len(state["agent"]) <= 20 and 1 <= len(state["host"]) <= 40)
         self.assertRegex(state["ts"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")

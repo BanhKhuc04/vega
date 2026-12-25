@@ -131,9 +131,12 @@ const SCREEN_ASK = [
   'giai thich doan nay', 'giai thich cai nay', 'giai thich cho nay', 'giai thich dong nay', 'giai thich tu nay', 'giai thich trang nay', 'giai thich bai nay', 'giai thich hinh nay',
   'nut nao', 'bam vao dau', 'bam cho nao', 'nhan vao dau', 'nhan cho nao', 'click vao dau', 'click cho nao', 'o dau tren man hinh', 'tren man hinh nay',
   // not a bare "bài này" ("bật lại bài này" is a song), "từ nay" ("từ nay về sau") or "chỗ này"
+  // brief 0051: said while pointing at it
+  'dich cho nay', 'dich cai nay', 'dich cau nay', 'dich chu nay', 'doc cho nay', 'doc cau nay', 'doc chu nay', 'tom tat cho nay', 'cau nay nghia la gi', 'cau nay la gi', 'cho nay noi gi', 'cho nay viet gi', 'dang tro vao', 'dang chi vao',
   'trang nay', 'doan nay', 'dong nay', 'hinh nay', 'bai nay noi', 'bai nay viet', 'bai nay la gi', 'tu nay la gi', 'tu nay nghia la gi', 'cho nay la gi', 'cho nay nghia la gi',
   'doc doan',
   'what is this', 'what s this', 'whats this', 'explain this', 'which button', 'what button', 'where do i click', 'where should i click', 'where do i press',
+  'translate this', 'pointing at',
   'this page', 'this article', 'this paragraph', 'this word', 'this picture',
 ];
 const NOT_SCREEN = ['camera', 'tren ban', 'ban co', 'desk'];

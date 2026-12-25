@@ -10,6 +10,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
+import pointer
 import query
 from query import Denied, clean, disk_health, handle, request_of
 
@@ -255,6 +256,15 @@ class ScreenTest(unittest.TestCase):
         with mock.patch.object(query, "locked", lambda: False), mock.patch.object(query, "front", lambda: (0, "", "", "")):
             self.assertEqual(query.window({}), {"app": "", "title": ""})
             self.assertEqual(query.screen({}), {"app": "", "title": "", "text": ""})  # not denied: there is just nothing
+
+    def test_a_private_window_of_a_browser_gives_no_title_either(self):
+        for exe, mode, denied in (("chrome.exe", pointer.Private, True), ("chrome.exe", None, False), ("notepad.exe", pointer.Private, False)):
+            with mock.patch.object(query, "locked", lambda: False), mock.patch.object(query, "front", lambda: (1, "App", rf"C:\Apps\{exe}", "Bài học")), \
+                    mock.patch.object(pointer, "ordinary", mock.Mock(side_effect=mode)):  # noqa: B023
+                if denied:
+                    self.assertRaises(Denied, query.window, {})
+                else:
+                    self.assertEqual(query.window({})["title"], "Bài học")
 
     def test_an_empty_deny_list_reads_every_app(self):
         out, _ = self.run_screen(env={"PC_SCREEN_DENY": "", "PC_SCREEN": "on"}, app="Bitwarden")
