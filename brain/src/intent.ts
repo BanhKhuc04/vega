@@ -95,6 +95,8 @@ const SCENE_WORDS: Record<'sleep' | 'focus', string[]> = {
   sleep: ['ngu', 'sleep', 'bed', 'good night'],
   focus: ['tap trung', 'focus', 'focusing', 'pomodoro', 'deep work', 'hoc bai', 'lam viec sau', 'concentrate'],
 };
+/** Whether `folded` holds a built-in scene's own word; "phòng ngủ" is a room, not going to sleep. */
+export const saysBuiltIn = (folded: string, name: 'sleep' | 'focus') => SCENE_WORDS[name].some((w) => has(without(folded, ['phong ngu']), w));
 /** Words that change what a switch command means: never act on them here. */
 const BLOCK = new Set(
   'khong dung chua chang neu khi sau luc truoc gio phut giay tieng mai dont not never if when after before until at minute minutes hour hours tomorrow tonight is are was were did does'.split(' '),
@@ -288,7 +290,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     const rest = m ? ` ${p.s} `.replace(m[0], ' ') : p.s;
     if (/\d/.test(rest) || without(rest, ['bay gio', 'co2']).split(' ').some((w) => BLOCK.has(w)) || LATER.some((w) => has(rest, w))) return null;
     if (p.intent === 'sleep' || p.intent === 'focus') {
-      if (asksFor(text) || STOP.some((w) => has(p.s, w)) || !SCENE_WORDS[p.intent].some((w) => has(p.s, w))) return null;
+      if (asksFor(text) || STOP.some((w) => has(p.s, w)) || !saysBuiltIn(p.s, p.intent)) return null;
       const minutes = m ? Number(m[1]) * (/^(tieng|gio|hours|hour|h)$/.test(m[2]!) ? 60 : 1) : undefined;
       if (minutes !== undefined && (minutes < 1 || minutes > 180)) return null;
       calls.push({ name: 'run_scene', args: { name: p.intent, ...(minutes && { minutes }) } });

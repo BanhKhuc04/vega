@@ -23,7 +23,7 @@ import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
 import { knownSubjects } from './sessions';
 import { Study, parseStudy } from './study';
-import { sceneCommand } from './scenes';
+import { saysScene, sceneCommand } from './scenes';
 import type { Scene } from './scenes';
 import { Fx, convert, parseConvert } from './convert';
 import { feelingsQuestion } from './mood';
@@ -1887,6 +1887,11 @@ export class Agent {
       case 'ir_learn':
         return acTool(c, { reg, bus, lang: run.lang });
       case 'run_scene': {
+        // the AI once took "mở nhà" for "ra khỏi nhà": a scene whose own words were not said waits for the owner's Confirm
+        if (run.byAi && !run.confirmed && !saysScene(run.said, c.args.name, this.deps.scenes)) {
+          run.pending.push(c);
+          return { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } };
+        }
         const own = this.deps.scenes?.find((s) => s.name === c.args.name);
         if (own) {
           // each action is a set_device: offline and high-risk devices are handled there (Confirm); never the door or the pump

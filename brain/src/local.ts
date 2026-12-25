@@ -275,6 +275,15 @@ function routePlay(text: string): ToolCall[] | null {
   return null;
 }
 
+/** "Mở nhà cho tôi": how speech to text writes "mở nhạc cho tôi". Only with nothing else said: "mở nhà hàng …" is not music. */
+function routeMisheardPlay(text: string, reg: Registry): ToolCall[] | null {
+  const t = text.normalize('NFC');
+  const meant = t.replace(/(?<!\p{L})(mở|bật|phát|nghe) nhà(?!\p{L})/iu, '$1 nhạc');
+  if (meant === t || reg.all().some((d) => [d.room, d.id, d.roomName ?? '', ...d.aliases].some((n) => fold(n) === 'nha'))) return null;
+  const calls = routePlay(meant);
+  return calls?.every((c) => c.name === 'open' || (c.name === 'play_music' && c.args.query === DEFAULT_MUSIC)) ? calls : null;
+}
+
 /**
  * INFO entries that act (finding 62): question words after them are never dropped ("mở cửa không?" asks, it does not order),
  * and the door and home ones take no leftover word but a polite one ("mở cửa phòng" is another door, "nhà ở đây không" asks).
@@ -463,7 +472,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
   const deviceKeys = [...devicePhrases.keys()].sort(byLength);
   const roomKeys = [...roomPhrases.keys()].sort(byLength);
 
-  const play = routePlay(text);
+  const play = routePlay(text) ?? routeMisheardPlay(text, reg);
   if (play) return play;
   const appKeys = [...APP_PHRASES.keys()].sort(byLength);
   // "Notepad++", "AT&T": folding drops the + and &, which would make them an app of the list; a name like that is never

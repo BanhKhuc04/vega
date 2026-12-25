@@ -4,7 +4,7 @@ import { Assistant } from '../src/assistant';
 import { Fx, convert, parseConvert } from '../src/convert';
 import { Lists } from '../src/lists';
 import type { Registry } from '../src/registry';
-import { parseScenes, sceneCommand } from '../src/scenes';
+import { parseScenes, saysScene, sceneCommand } from '../src/scenes';
 import { Store } from '../src/store';
 import { parseToolCall } from '../src/tools';
 import { simRegistry } from '../bench/registry';
@@ -152,6 +152,31 @@ describe("the owner's scenes", () => {
     const yes = await t.agent.handle(owner('có'));
     expect(yes.path).toBe('confirmed');
     expect(t.sets).toEqual([{ device: 'livingroom/light', on: false }, { device: 'kitchen/plug', on: true }]);
+  });
+
+  const house = parseScenes(readFileSync(new URL('../../infra/pi/scenes.yaml', import.meta.url), 'utf8')).scenes;
+  it.each([
+    ['tôi ra khỏi nhà đây, lo giúp nhé', 'ra khỏi nhà', true],
+    ['anh chuẩn bị đi ra ngoài', 'ra khỏi nhà', true],
+    ['Mở nhà cho tôi.', 'ra khỏi nhà', false],
+    ['nhà nóng quá', 'ra khỏi nhà', false],
+    ['tôi đi làm đây', 'ra khỏi nhà', false],
+    ['tối nay mình muốn coi phim', 'xem phim', true],
+    ['xem lịch cho tôi', 'xem phim', false],
+    ['good night', 'xem phim', false],
+    ['mệt quá, ngủ đây', 'sleep', true],
+    ['mở phòng ngủ', 'sleep', false],
+    ['mở nhà cho tôi', 'sleep', false],
+    ['giúp mình tập trung một lúc', 'focus', true],
+    ['đi học đây', 'focus', false],
+  ])('"%s" says the scene "%s": %s', (text, name, yes) => expect(saysScene(text, name, house)).toBe(yes));
+
+  it.each([['tôi đi làm đây', 'ra khỏi nhà'], ['mở phòng ngủ giúp cái', 'sleep']])('the AI picks a scene for "%s": nothing is switched before Confirm', async (text, name) => {
+    const t = makeAgent({ chat: script([{ name: 'run_scene', args: { name } }]), deps: { scenes: house } });
+    expect(await t.agent.handle(owner(text))).toMatchObject({ path: 'confirm' });
+    expect(t.sets).toEqual([]);
+    expect((await t.agent.handle(owner('có'))).path).toBe('confirmed');
+    expect(t.sets.length).toBeGreaterThan(0);
   });
 
   it('the AI may run a scene by its name, and no other', async () => {
