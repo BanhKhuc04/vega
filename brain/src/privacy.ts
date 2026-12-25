@@ -24,7 +24,7 @@ const REFUSE = [
   'pass', 'mk', 'pw', 'pwd', 'ma wifi', 'wifi key',
 ];
 const PRIVATE = [
-  'benh vien', 'dieu tri', 'bac si', 'tram cam', 'lo au', 'ung thu', 'mang thai', 'co thai', 'phau thuat', 'di ung', 'health', 'sick',
+  'benh vien', 'dieu tri', 'bac si', 'xet nghiem', 'hiv', 'viem gan', 'tram cam', 'lo au', 'ung thu', 'mang thai', 'co thai', 'phau thuat', 'di ung', 'health', 'sick',
   'illness', 'disease', 'doctor', 'hospital', 'medicine', 'medication', 'therapy', 'pregnant', 'surgery', 'allergy', 'allergic',
   'depression', 'anxiety', 'hen suyen', 'huyet ap', 'tieu duong', 'asthma', 'diabetes', 'insulin', 'blood pressure', 'thu nhap', 'chi tieu', 'tiet kiem', 'dau tu', 'co phieu', 'salary', 'debt', 'loan', 'money', 'income',
   'savings', 'invest', 'stocks', 'dia chi', 'so nha', 'so dien thoai', 'sdt', 'address', 'street', 'phone number', 'lives at',
@@ -38,6 +38,9 @@ const ROUTINE = ['moi ngay', 'hang ngay', 'moi sang', 'moi toi', 'hang tuan', 'c
 const ROUTINE_EXACT = ['thường', 'luôn', 'thứ'];
 const EVENT = ['hom nay', 'hom qua', 'hom kia', 'tuan truoc', 'thang truoc', 'today', 'yesterday', 'last week', 'last month', 'just'];
 const EVENT_EXACT = ['vừa', 'đã'];
+
+/** What happened to the owner: no list knows every illness ("tôi bị viêm …"). */
+const BEFELL = /(?<!\p{L})(?:tôi|tao|tớ|mình)\s+(?:(?:vừa|mới|đang|đã|lại|cũng|hay)\s+)*bị(?!\p{L})/iu;
 
 /** Long digit runs are card, account, ID or phone numbers: never stored. */
 const DIGITS = /\d[\d .-]{7,}\d/;
@@ -137,7 +140,7 @@ export function safeReply(text: string): 'yes' | 'no' | 'denied' | null {
 export function levelOf(text: string, opts: { secret?: boolean } = {}): MemoryLevel | 'refuse' {
   const f = fold(text);
   if (has(f, REFUSE) || DIGITS.test(text)) return 'refuse';
-  if (opts.secret || selfHarm(text) || has(f, PRIVATE) || hasExact(text, PRIVATE_EXACT) || kindOf(text) === 'person') return 'private';
+  if (opts.secret || selfHarm(text) || has(f, PRIVATE) || hasExact(text, PRIVATE_EXACT) || BEFELL.test(text.normalize('NFC')) || kindOf(text) === 'person') return 'private';
   return 'normal';
 }
 
