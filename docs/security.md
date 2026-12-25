@@ -158,7 +158,8 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
 - **Giọng chủ:** agent trên PC (nút Thu giọng, hoặc "thu giọng của tôi") hay `enrol.py` nghe 8 câu của chủ (từ mic, chỉ trong RAM, hoặc từ file WAV chủ tự chọn) và ghi
   `pc-agent/models/owner_voice.json`: một vector đặc trưng giọng (không phải âm thanh) và ngưỡng. File này là dữ liệu sinh trắc: git bỏ
   qua, không gửi đi đâu, xoá file là tắt kiểm tra giọng. Trang của app chỉ nhận câu cần đọc và lời nhắc,
-  không nhận âm thanh hay vector, và không gửi gì về Pi. Mic trên Pi 3 không nghe lệnh này. Đã thu rồi thì giọng lạ không ra lệnh thu lại
+  không nhận âm thanh hay vector, và không gửi gì về Pi. Lần thu đầu PC tải bộ nhận giọng (28 MB, file công khai trên GitHub, kiểm SHA-256),
+  không gửi gì của chủ đi. Mic trên Pi 3 không nghe lệnh này. Đã thu rồi thì giọng lạ không ra lệnh thu lại
   hay xoá được; **chưa thu thì ai nói được với PC cũng thu trước được** (chủ xoá và thu lại bằng nút trong Cài đặt).
 - Mỗi lệnh giọng mang `speaker: "owner"` hoặc `"unknown"`. **Bộ não cưỡng chế** (`brain/src/agent.ts`, `GUEST_TOOLS`): giọng lạ chỉ chạy
   được `get_sensor` và `weather` (giờ thì AI đọc từ đồng hồ của bộ não). Không thiết bị, không cảnh, không xác nhận "có", không lời nhắc,

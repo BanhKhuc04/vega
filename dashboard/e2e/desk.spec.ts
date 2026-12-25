@@ -526,7 +526,7 @@ test('the owner\'s voice: a button records it sentence by sentence over any scre
   const step = (detail: object) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('vega:enrol', { detail: d })), detail);
   await open(page, '#cai-dat');
   const row = page.locator('.setting', { hasText: 'Giọng của sếp' });
-  await expect(row).toContainText('Bản thu và dấu giọng chỉ ở trên máy tính này.', { timeout: T(6000) });
+  await expect(row).toContainText('Thu rồi thì nói với máy tính này, chỉ giọng của sếp mới ra lệnh được', { timeout: T(6000) });
   await expect(row.getByRole('button', { name: 'Xoá giọng' })).toHaveCount(0);
   await row.getByRole('button', { name: 'Thu giọng' }).click();
   await step({ on: true, say: 'Em đang nghe…', read: '<b>Phòng ngủ</b> bao nhiêu độ', n: 2, of: 8 });
@@ -537,6 +537,7 @@ test('the owner\'s voice: a button records it sentence by sentence over any scre
   expect((await calls(page)).map((c) => c[0])).toEqual(['enrol', 'stop']);
   await step({ on: false, ok: false, say: '', at: null });
   await expect(box).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Thu giọng' })).toBeFocused();
 
   await page.evaluate(() => void (location.hash = 'hom-nay')); // by voice it starts on whatever screen is there
   await step({ on: true, say: 'Hơi nhỏ, sếp đọc lại gần micro hơn nhé.', read: 'Hôm nay trời có mưa không', n: 1, of: 8 });
@@ -553,6 +554,9 @@ test('the owner\'s voice: a button records it sentence by sentence over any scre
   await expect.poll(async () => (await calls(page)).at(-1)![0]).toBe('forget');
   await step({ on: false, at: null });
   await expect(row.getByRole('button', { name: 'Thu giọng' })).toBeVisible();
+  await voice(page, { state: 'muted' });
+  await expect(row).toContainText('Bật mic trước đã sếp nhé.');
+  await expect(row.getByRole('button', { name: 'Thu giọng' })).toBeDisabled();
 });
 
 test('Cài đặt on a phone: the parts are one list on top, nothing scrolls sideways, the mic is told but not switched', async ({ page }) => {

@@ -32,6 +32,9 @@ export function useSettings(answers: number): { data?: SettingsInfo; error?: str
   return { ...state, save };
 }
 
+/** What the check does (GUEST_TOOLS in the brain, and the AI without the owner's data); another microphone, as the Pi 3's, has its own. */
+const VOICE_RULE = 'chỉ giọng của sếp mới ra lệnh được, giọng lạ chỉ hỏi được giờ, thời tiết, cảm biến và chuyện chung. Giọng chỉ lưu trên máy tính này.';
+
 /** Cài đặt's first part (brief 0034 S4, C1–C4): what the owner changes. Limits, thresholds and keys are in Giới hạn và khoá. */
 export default function Settings({ desk, mic, answers }: PageProps) {
   const { data, error, save } = useSettings(answers);
@@ -68,7 +71,8 @@ export default function Settings({ desk, mic, answers }: PageProps) {
               {mic === 'missing' || mic === null ? <span className="dim">{mic ? 'Micro chưa mở' : 'Em chưa rõ'}</span> : desk ? <Switch label="Nghe sếp nói" isLabelHidden value={mic === 'on'} onChange={(on) => void desk.mic(on)} /> : <span>{mic === 'on' ? 'Đang bật' : 'Đang tắt'}</span>}
             </Setting>,
             voice && (
-              <Setting key="voice" label="Giọng của sếp" hint={`${voice.at ? `Đã thu ngày ${new Date(voice.at).toLocaleDateString('vi-VN')}. Giọng lạ chỉ hỏi được giờ, thời tiết và cảm biến.` : 'Em nhớ giọng sếp để người lạ không ra lệnh được.'} Bản thu và dấu giọng chỉ ở trên máy tính này.`}>
+              <Setting key="voice" label="Giọng của sếp" hint={`${voice.at ? `Đã thu ngày ${new Date(voice.at).toLocaleDateString('vi-VN')}. Nói với máy tính này` : 'Thu rồi thì nói với máy tính này'}, ${VOICE_RULE}`}>
+                {mic === 'off' && <span className="dim">Bật mic trước đã sếp nhé.</span>}
                 {voice.at && <Button label="Xoá giọng" size="sm" variant="ghost" onClick={() => void forget()} />}
                 <Button label={voice.at ? 'Thu lại' : 'Thu giọng'} size="sm" variant="secondary" isDisabled={mic !== 'on'} onClick={() => void desk!.enrol!()} />
               </Setting>

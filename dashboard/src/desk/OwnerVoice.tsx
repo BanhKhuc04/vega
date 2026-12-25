@@ -14,7 +14,10 @@ export function OwnerVoice({ desk }: { desk: Desk | null }) {
     else if (stopped) setOpen(false);
   }, [on, stopped]);
   useEffect(() => {
-    if (open) box.current!.showModal();
+    if (!open) return;
+    const back = document.activeElement as HTMLElement | null;
+    box.current!.showModal();
+    return () => back?.focus(); // React takes the dialog away without closing it, so the browser would not
   }, [open]);
   if (!open || !step) return null;
   const close = () => (on ? void desk!.stop() : setOpen(false));

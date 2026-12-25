@@ -126,6 +126,7 @@ describe('cloud-gate: no other way out (source scan)', () => {
     const KNOWN: Record<string, string> = {
       'pc-agent/agent.py': "the brain's own /voice/stt and /voice/tts on the Pi (VEGA_STT_URL, VEGA_TTS_URL), over Tailscale",
       'pc-agent/appwindow.py': "asks the Pi's own nginx whether /desk.html is there (the host of MQTT_URL); sends nothing",
+      'pc-agent/ear.py': 'GitHub releases: downloads the public speaker model once, when the owner first enrols their voice; sends nothing',
       'pc-agent/main.py': "MQTT to the Pi's broker (wss through its nginx); socket: this PC's own name",
       'voice/server.py': 'edge-tts (Microsoft): answer text; private answers are read by Piper only (security.md §10f)',
       'infra/pi/mini-screen/vega_mini.py': "MQTT to the broker on the same Pi (127.0.0.1)",
