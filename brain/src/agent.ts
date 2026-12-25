@@ -47,7 +47,7 @@ import type { ZodType } from 'zod';
 import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, READ_PART, pageLines, readScreenAnswer, readingPart, screenAskMessages, screenMessages, screenPlain, screenReadMessages } from './pc';
 import { TTS_MAX_CHARS } from './tts';
 import { PcWatch } from './pcwatch';
-import { OWNER_DATA_SPEC, PUBLIC_TOOLS, isPublicQuestion } from './ai-split';
+import { OWNER_DATA_SPEC, PUBLIC_TOOLS, aboutOwner, isPublicQuestion } from './ai-split';
 import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, keptHome, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
@@ -139,6 +139,8 @@ interface Run {
   searched: boolean;
   /** The last AI call of this run went to the PC model (M15): the screen shows LOCAL AI. */
   localAi: boolean;
+  /** An AI chooses the calls: its words may come from the memory, not from the owner's sentence. */
+  byAi?: boolean;
   /** The turn's one time limit, from the command (`deadline`, `signal`). */
   deadline?: number;
   signal?: AbortSignal;
@@ -338,6 +340,21 @@ export function searchQuery(text: string): string | null {
   const m = /^\s*(?:(?:vegas?\s+ơi|hey\s+vegas?|vegas?)[\s,]+)?(?:\/search|search|tìm kiếm|tim kiem)[\s:]+(\S.*)$/isu.exec(text);
   return m ? m[1]!.trim() : null;
 }
+
+/** "tìm trên web …", "tra … trên mạng", "google …": the owner asks for the web by name. */
+const ASKS_WEB = /^(?:(?:hey |hi )?vegas? (?:oi )?)?(?:google |len (?:web|mang|google|internet) |(?:tim|tra|xem|search|look|find)\b.* (?:tren|on|in) (?:the )?(?:web|mang|google|internet)\b)/;
+const PRIVATE_SEARCH = (lang: Lang) => L(lang, 'Câu này có phần riêng tư nên em không gửi lên mạng, sếp nói lại giúp em mà bỏ phần đó ra nhé.', 'That has something private in it, so I did not send it to the web. Please ask again without that part.');
+const words = (s: string) => fold(s).split(' ');
+/** The words an address carries to its site ("…/search?q=lương+của+tôi"). */
+const urlWords = (u: string) => {
+  const { pathname, search, hash } = new URL(u);
+  const s = `${pathname}${search}${hash}`;
+  try {
+    return decodeURIComponent(s).replace(/[+_/=&?#-]+/g, ' ');
+  } catch {
+    return s;
+  }
+};
 
 /**
  * One command in, one answer out. Local router first (no LLM); otherwise the LLM picks tools in a short loop.
@@ -697,6 +714,7 @@ export class Agent {
     this.think(run, chips);
     // checked before the device router, so "search smart plug" lists pages instead of switching a plug
     const query = run.trusted ? searchQuery(cmd.text) : null;
+    if ((query || (run.trusted && ASKS_WEB.test(fold(cmd.text)))) && !this.mayLeave(cmd.text)) return done({ answer: PRIVATE_SEARCH(run.lang), path: 'local', calls: [], llmCalls: 0 });
     if (query) return limited() ?? done(await this.runSearch(query, cmd, run));
     const mem = run.trusted && this.deps.memory ? parseMemoryCommand(cmd.text) : null;
     // lists and the owner's scenes, then a conversion (a guest may ask one): all local, before the device router
@@ -730,7 +748,8 @@ export class Agent {
     // "đun nước", "bật ấm" with no kettle in the house: said plainly, no AI (one kettle: routeLocal switched it like any plug)
     if (!local && isKettleCommand(cmd.text) && !kettles(this.deps.registry).length)
       return done({ answer: L(run.lang, 'Em chưa đun nước được vì nhà chưa có ấm nào nối với em. Cần một ổ cắm thông minh chịu được tải của ấm, đặt tên là "ấm đun nước", rồi em bật được.', 'I cannot boil water: no kettle is connected to me yet. It needs a smart plug rated for a kettle, named "kettle"; then I can switch it on.'), path: 'local', calls: [], llmCalls: 0 });
-    const question = !local && run.trusted ? researchQuestion(cmd.text) : null;
+    // about the owner ("so sánh lương của tôi"): not research, but a question for the PC's AI
+    const question = !local && run.trusted && this.mayLeave(cmd.text) ? researchQuestion(cmd.text) : null;
     // said differently or misheard ("cho đèn sáng lên", "phòng mỹ độ"): understood by meaning, still no AI (M11)
     if (!local && !question && run.trusted) local = routeIntent(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     // "mở <phần mềm>" (brief 0040): last, and only with no AI, which would know "mở lịch" is not a program
@@ -774,6 +793,13 @@ export class Agent {
       out = { ...out, path: 'confirm', answer: plan ? `${said} Sếp đồng ý không?` : did + clip(L(run.lang, `Xác nhận: ${said}? Trả lời "có" trong ${config.confirmTtlS} giây.`, `Confirm: ${said}? Reply "yes" within ${config.confirmTtlS} s.`), 200) };
     }
     return done(out);
+  }
+
+  /** Whether `text` may go out as a web search, or to a cloud AI: nothing in it is the owner's, their memory's or a deadline of theirs. */
+  private mayLeave(text: string): boolean {
+    const { memory, registry, store } = this.deps;
+    const f = ` ${fold(text)} `;
+    return !aboutOwner(text, registry) && !memory?.touchesPrivate(text) && (memory?.aliases().hide(text) ?? text) === text && !store.deadlines(dayOf(this.now()), '9999-12-31').some((d) => f.includes(` ${fold(d.title)} `));
   }
 
   /** "tìm kiếm …" (M6): a list of up to 8 pages with a snippet each, straight from the search, no AI. */
@@ -886,12 +912,13 @@ export class Agent {
 
   private async runLlm(cmd: Command, chips: Chip[], run: Run): Promise<Outcome> {
     const { config, registry, store } = this.deps;
+    run.byAi = true;
     const calls: ToolCall[] = [];
     let llmCalls = 0;
     const overBudget = () => store.spentUsd(dayOf(this.now())) >= config.budgetUsdDay;
     // brief 0043, the owner's AI split: a public question (the news, general knowledge, none of the owner's data) goes to the
     // cloud, with neither memory nor the conversation; everything else prefers the PC's AI while it is on
-    let publicTask = !cmd.external?.length && !this.deps.memory?.touchesPrivate(cmd.text) && isPublicQuestion(cmd.text, registry);
+    let publicTask = !cmd.external?.length && this.mayLeave(cmd.text) && isPublicQuestion(cmd.text, registry);
     // memory and conversation only for the owner's own commands; normal items only, at most 5 (T6); names hidden by withAliases
     const memo = run.trusted && !publicTask ? (this.deps.memory?.relevant(cmd.text) ?? []) : [];
     // brief 0045 A4, B3: what VEGAS learned by itself and the owner's corrections, for the PC's AI only (dropped on a cloud turn)
@@ -1158,6 +1185,11 @@ export class Agent {
       if (!run.trusted) {
         this.log('[security] refused web_search: outside content in play');
         return { ok: false, text: 'Refused: no web search once outside content is in play.' };
+      }
+      // the PC's AI knows the memory and the conversation: neither the question nor the words it chose may hold them
+      if (!this.mayLeave(run.said) || !this.mayLeave(c.args.query)) {
+        this.log('[security] refused web_search: the question is private');
+        return { ok: false, text: 'Refused: this question is private, so nothing of it goes to the web. Answer without a web search, and say so.' };
       }
       if (run.searched) return { ok: false, text: 'Only one web search per question.' };
       run.searched = true;
@@ -1522,6 +1554,8 @@ export class Agent {
    * is found by the brain on youtube.com and only its video id reaches the screen. Its title is outside content.
    */
   private async openPlay(c: Extract<ToolCall, { name: 'open' | 'play_music' | 'media' }>, run: Run): Promise<ToolResult> {
+    // an address the AI wrote, not the owner: its words go to that site
+    if (c.name === 'open' && 'url' in c.args && run.byAi && !run.said.includes(c.args.url) && !this.mayLeave(urlWords(c.args.url))) return { ok: false, text: PRIVATE_SEARCH(run.lang) };
     switch (c.name) {
       case 'open': {
         if ('app' in c.args) {
@@ -1547,6 +1581,9 @@ export class Agent {
         }
         return this.pcDo({ key: c.args.key }, c.args.key, ['Đã bấm phím trên máy tính.', 'Pressed the key on the PC.'], run);
       case 'play_music': {
+        // a title the owner said goes out as said ("Em của ngày hôm qua"); one the PC's AI made up may come from the memory
+        const said = new Set(words(run.said));
+        if (run.byAi && !words(c.args.query).every((w) => said.has(w)) && !this.mayLeave(c.args.query)) return { ok: false, text: PRIVATE_SEARCH(run.lang) };
         const yt = this.deps.config.youtube;
         let video: { id: string; title: string } | null | undefined;
         if (yt) {

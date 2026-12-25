@@ -502,6 +502,10 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
     chỉ hai chỗ được ghi `'public'` (làm ấm model, nghiên cứu web); chỉ các module trong danh sách được gọi `fetch`; với Python
     (`pc-agent`, `vision`, `voice`, `infra`), chỉ các file trong danh sách được import thư viện mạng; và một bộ não chỉ có cloud chạy câu về nhà, trí nhớ, hội thoại, lịch, màn hình, camera, nhật ký PC, ảnh dạy đồ
     vật mà cloud không nhận được lần gọi nào. Bước "Privacy barrier" trong `.github/workflows/ci.yml` chạy nó cùng `local-ai` và `lessons`.
+- **Tìm web và nghiên cứu cũng là lối ra:** "tìm kiếm …", "nghiên cứu/tìm hiểu/so sánh …", tool `web_search`, và địa chỉ hay tên bài hát do
+  AI trên PC tự nghĩ ra chỉ được đi khi không có gì của chủ (`mayLeave` trong `agent.ts`, từ trong `aboutOwner` của `ai-split.ts`: chủ, người
+  thân, sức khoẻ, tiền, điểm, file, nhà, mục nhớ riêng tư, tên đã biết, hạn nộp). Nghi ngờ thì coi là riêng tư. Câu nghiên cứu riêng tư đi AI
+  trên PC; câu gọi đích danh web thì VEGAS nói là riêng tư và nhờ nói lại. Bảng câu trong `cloud-gate.test.ts`.
 - Thêm tính năng gọi model: dùng `gate()` với `'private'`. Chỉ ghi `'public'` khi request không có gì của chủ, rồi thêm chỗ đó vào
   danh sách trong `cloud-gate.test.ts` để người review thấy.
 - **Giọng nói thành chữ:** pc-agent nghe trên PC, không lên cloud (`docs/stt-local.md`). STT của bộ não (nút mic dashboard, tin thoại

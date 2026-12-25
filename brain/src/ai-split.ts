@@ -5,9 +5,11 @@
  *
  * `isPublicQuestion` errs on the owner's side: a word that may be about them, their home or their things keeps the question
  * private. A private question taken as public would leave the home; a public one taken as private is only answered by the
- * PC's AI, or by the cloud as before when the PC is off.
+ * PC's AI, or not at all when the PC is off. `aboutOwner` is the part that also holds for a web search and research, where
+ * the owner asked for the web in words: "so sánh laptop" may go out, "so sánh lương của tôi" may not.
  */
 import type { ToolSpec } from './llm';
+import { levelOf } from './privacy';
 import type { Registry } from './registry';
 import { fold } from './text';
 import type { ToolName } from './tools';
@@ -24,9 +26,31 @@ const PUBLIC = /\b(tin tuc|thoi su|tin moi|bao chi|news|headlines?|tra cuu|tim k
 /** The owner, their home, their data, an order to do something (mở, bật, open…): any of these keeps the question at home. */
 const MINE = /\b(toi|minh|tao|chung toi|chung ta|bon minh|nha|phong|den|quat|dieu hoa|may lanh|rem|cam bien|nhiet do|do am|co2|may tinh|pc|lich(?! su)|mo|bat|tat|phat|hop|cuoc hop|viec|cong viec|o dia|man hinh|nhac toi|nhac viec|ghi nho|nho giup|ban nho|nhat ky|email|mail|tin nhan|cong viec cua|camera|o cung|i|im|ive|me|my|mine|we|our|ours|us|home|house|room|light|lights|fan|door|curtain|calendar|remind|reminder|journal|memory|remember|inbox|messages?|computer|laptop|camera|sensor|temperature|humidity|disk|disks|drive|drives|meeting|meetings|schedule|appointment|appointments|task|tasks|todo|screen|window|event|events|open|launch|play|turn)\b/;
 
+/** Words with an owner's word inside that say nothing about the owner: taken out before judging. */
+const COMMON = ['tiếng anh', 'nước anh', 'con người', 'thông minh', 'hồ chí minh', 'du lịch', 'lịch sử', 'dự phòng', 'quốc phòng', 'địa điểm', 'ưu điểm', 'nhược điểm', 'khuyết điểm', 'đặc điểm', 'quan điểm', 'thời điểm', 'trọng điểm', 'điểm chuẩn', 'điểm đến', 'giá con', 'home assistant', 'smart home'];
+const COMMON_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${COMMON.flatMap((w) => [w, fold(w)]).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+/** The owner, their home, their school, their files. Compared with the accents, or with none at all ("luong cua toi"); so "tối" is not "tôi". */
+const OWNER = new Set(
+  ['tôi', 'tui', 'mình', 'tao', 'tớ', 'nhà', 'phòng', 'lịch', 'họp', 'điểm', 'tệp', 'lương', 'bệnh', 'thuốc', 'mẹ', 'vợ', 'chồng', 'email', 'mail', 'file', 'files', 'folder', 'i', 'im', 'ive', 'me', 'my', 'mine', 'we', 'our', 'ours', 'us', 'home', 'house', 'grade', 'grades', 'gpa', 'homework', 'inbox', 'calendar', 'journal', 'schedule', 'reminder', 'reminders', 'meeting', 'meetings'].flatMap((w) => [w, fold(w)]),
+);
+const OWNER_PHRASE = / (?:gia dinh|nhat ky|tin nhan|han nop|ngay thi|bai thi|ket qua thi|viec can lam|thu muc|bang diem) /;
+
+/**
+ * Whether `text` says something of the owner's (themselves, people, health, money, grades, files, the home), so it may not
+ * leave for a cloud AI or a web search. Doubtful is yes: a search refused is said again in other words, a leak is not undone.
+ */
+export function aboutOwner(text: string, reg: Registry): boolean {
+  const t = text.normalize('NFC').replace(COMMON_RE, ' ');
+  if (levelOf(t) !== 'normal' || OWNER_PHRASE.test(` ${fold(t)} `)) return true;
+  // "US" in capitals is the country
+  if (t.split(/[^\p{L}\p{N}]+/u).some((w) => w !== 'US' && OWNER.has(w.toLowerCase()))) return true;
+  const f = ` ${fold(t)} `;
+  return reg.all().some((d) => d.roomName && f.includes(` ${fold(d.roomName)} `));
+}
+
 export function isPublicQuestion(text: string, reg: Registry): boolean {
   const f = ` ${fold(text)} `;
-  if (!PUBLIC.test(f) || MINE.test(f)) return false;
+  if (!PUBLIC.test(f) || MINE.test(f) || aboutOwner(text, reg)) return false;
   // a device, a room, an alias named: about the home
   const names = reg.all().flatMap((d) => [d.id, d.room, d.roomName ?? '', ...d.aliases].map(fold)).filter((n) => n.length > 2);
   return !names.some((n) => f.includes(` ${n} `));
