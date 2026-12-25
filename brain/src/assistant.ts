@@ -397,6 +397,11 @@ export class Assistant {
     return this.focus !== null;
   }
 
+  /** What VEGAS says on its own waits now: Focus, or a game until its line after (`endGame`). */
+  get holding(): boolean {
+    return this.focusing || this.played !== null || !!this.deps.gaming?.();
+  }
+
   /** `subject`: a study session (brief 0047 D10), '' when none was said. One still running ends here, with its minutes. */
   startFocus(minutes: number, subject?: string): SceneOut {
     if (this.focus) this.endStudy(this.focus);

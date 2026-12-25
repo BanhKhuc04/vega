@@ -36,7 +36,9 @@ describe('the owner plays a game on the PC (contract v31)', () => {
     expect(h.said).toEqual(['Có tiếng báo khói.', 'Pi 4 đang quá nóng.', 'Nhắc sếp: gọi mẹ']);
     h.said.length = 0;
     h.agent.pcStateMsg(state());
+    expect(h.assistant.holding).toBe(true); // a hint waits until this line is said
     await h.pass(15_000);
+    expect(h.assistant.holding).toBe(false);
     expect(h.said).toEqual(['Lúc sếp chơi có 1 lời nhắc: 16:05 gọi mẹ, 2 thông báo: CI failed: vega ….']);
     await h.pass(15_000);
     expect(h.said).toHaveLength(1);

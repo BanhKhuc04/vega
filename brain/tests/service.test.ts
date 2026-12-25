@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { CORE_STATE, SYSTEM_COMMAND, SYSTEM_EAR, SYSTEM_SOUND, deviceTopic, eventTopic } from '@vega/contract';
+import { CORE_STATE, SYSTEM_COMMAND, SYSTEM_EAR, SYSTEM_PC_STATE, SYSTEM_SOUND, deviceTopic, eventTopic } from '@vega/contract';
 import { startBroker } from '../../tools/sim/src/broker';
 import type { Broker } from '../../tools/sim/src/broker';
 import { runSim } from '../../tools/sim/src/simlib';
@@ -59,6 +59,32 @@ describe('brain service over a real (in-process) broker with the simulator', () 
     await sim.stop();
     spy.end(true);
     await broker.close();
+  });
+
+  it('a hint is not made while the owner plays: no card, no time used up; after the game it comes if it is still true', async () => {
+    const now = new Date(2026, 11, 24, 22, 0).getTime();
+    const pc = (more: object) => spy.publishAsync(SYSTEM_PC_STATE, JSON.stringify({ v: 1, online: true, ts: new Date(now - 3 * 3_600_000).toISOString(), agent: 'test', contract: 31, host: 'TEST-PC', ...more }), { retain: true });
+    await pc({ game: true }); // retained, before the brain subscribes: a replay after a live message would bring the game back
+    const ticks: { run: () => void; ms?: number }[] = [];
+    const timer = vi.spyOn(globalThis, 'setInterval').mockImplementation(((run: () => void, ms?: number) => (ticks.push({ run, ms }), 0)) as never);
+    const log: string[] = [];
+    // the simulator's CO₂ follows the wall clock and is over 1000 ppm at night: that hint would come first
+    const b2 = startBrain(loadConfig({ MQTT_URL: `mqtt://127.0.0.1:${broker.port}`, BRAIN_DB: ':memory:', HINT_CO2_PPM: '5000' }), { now: () => now, log: (m) => log.push(m) });
+    const tick = (ms: number) => ticks.filter((t) => t.ms === ms && (ms !== 30_000 || String(t.run).includes('hints.tick'))).forEach((t) => t.run()); // MQTT's keepalive is 30 s too
+    const hints = () => log.filter((m) => m.startsWith('[hints]'));
+    try {
+      await wait(() => b2.assistant.holding);
+      tick(15_000);
+      tick(30_000);
+      expect(hints()).toEqual([]);
+      await pc({});
+      await wait(() => (tick(15_000), !b2.assistant.holding));
+      tick(30_000);
+      expect(hints()).toEqual(['[hints] break']);
+    } finally {
+      timer.mockRestore();
+      await b2.stop();
+    }
   });
 
   it('the voice agent starts listening (core/state): the PC model is loaded; a retained state from before a restart loads nothing', async () => {
