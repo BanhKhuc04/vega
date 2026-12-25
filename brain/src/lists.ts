@@ -5,7 +5,7 @@
 import { L } from './assistant';
 import type { Lang } from './assistant';
 import type { ListItem, ListName, Store } from './store';
-import { clip, fold, stripWake } from './text';
+import { asksFor, clip, fold, stripWake } from './text';
 import type { ToolCall } from './tools';
 
 export const LIST_NAMES = ['shop', 'todo'] as const;
@@ -34,6 +34,8 @@ const FORMS: [RegExp, ListName, 'add' | 'show' | 'done' | 'n'][] = [
   [re(String.raw`(?:xong|đã xong|làm xong|hoàn thành|xoá|xóa|bỏ)\s+việc\s+(?:số\s+)?#?(\d{1,3})(?:\s+rồi)?|(?:done|finished|completed?|remove|delete)\s+(?:task|to-?do)\s+(?:number\s+)?#?(\d{1,3})`), 'todo', 'n'],
   [re(String.raw`(?:xong|đã xong|làm xong|hoàn thành)\s+(?!rồi$)(?:việc\s+)?(.+?)(?:\s+rồi)?|(?:xoá|xóa|bỏ)\s+việc\s+(.+?)|(?:done with|finished|completed)\s+(?:task\s+)?(.+?)`), 'todo', 'done'],
 ];
+/** "đã mua sữa chưa", "đã mua sữa ở đâu": a question, which must not take the milk off the list ("sữa chua" is yogurt). */
+const ASKED = /\?$|(?<!\p{L})(?:chưa|không|đâu|gì|nào|sao)$/iu;
 /** "xoá sữa", "remove milk": only when an item of a list is called exactly that. */
 const REMOVE = /^(?:xoá|xóa|bỏ|gạch|remove|delete)\s+(.+)$/iu;
 
@@ -48,13 +50,14 @@ export class Lists {
 
   /** A list command of the owner, read before the device router. null = not one. */
   parse(text: string): ToolCall | null {
+    if (asksFor(text)) return null; // "cho tôi biết cách thêm sữa vào danh sách mua"
     const t = stripWake(text).trim().replace(/[.!]+$/, '').trim();
     for (const [r, list, what] of FORMS) {
       const m = r.exec(t);
       if (!m) continue;
       const g = m.slice(1).find((x) => x !== undefined)?.trim();
       if (what === 'show') return { name: 'list_show', args: { list } };
-      if (!g) return null;
+      if (!g || (what === 'done' && ASKED.test(t) && !/ việc /iu.test(t))) return null;
       if (what === 'add') return { name: 'list_add', args: { list, items: split(g).map((x) => clip(x, 100)).slice(0, 20) } };
       if (what === 'n') return { name: 'list_done', args: { list, n: Number(g) } };
       return { name: 'list_done', args: { list, item: clip(g, 100) } };
