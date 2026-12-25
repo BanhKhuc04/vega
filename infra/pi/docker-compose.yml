@@ -1,5 +1,5 @@
-# VEGA on a Raspberry Pi 4 (64-bit OS):  cd infra/pi && docker compose up -d
-# setup.sh prepares .env, mosquitto/passwd and everything else. Run it first.
+# VEGA on a Raspberry Pi 4 (64-bit OS):  sudo ./infra/pi/setup.sh
+# It prepares .env, mosquitto/passwd and everything else. Not `docker compose up` by hand: the brain would lose VEGA_COMMIT.
 name: vega
 # container logs go to the journal (docker logs still works), and from there to the Pi 3 log book when LOG_HOST is set
 # (setup.sh, brief 0017 O9). Not the syslog driver: a Pi 3 that is down would stop these containers from starting.

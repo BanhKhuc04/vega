@@ -88,11 +88,13 @@ Log và thông điệp commit do người khác viết, nên VEGAS coi chúng l�
 |---|---|
 | `hôm nay có lịch gì`, `lịch ngày mai`, `sự kiện tiếp theo`, `what's on today` | lịch Google, trả lời cục bộ (0 đồng) |
 | `có mail gì mới không`, `any new mail` | thư **chưa đọc trong Hộp thư chính** 24 giờ qua: người gửi và tiêu đề |
-| `thời tiết thế nào`, `có mưa không` | Open-Meteo, theo toạ độ `WEATHER_LAT` / `WEATHER_LON` |
+| `thời tiết thế nào`, `có mưa không`, `mai có mưa không` | Open-Meteo, theo toạ độ `WEATHER_LAT` / `WEATHER_LON` |
 | `briefing`, `tóm tắt hôm nay` | màn **Briefing**: lịch hôm nay, mail, thời tiết, phòng, CI. Tự hiện mỗi ngày lúc `BRIEFING_AT` (mặc định `07:00`) |
+| `chào buổi sáng`, `tôi dậy rồi` | trước 11:00, lần đầu trong ngày: lớp đầu tiên và phòng, có mưa không, hạn gần nhất; các lần sau chỉ chào. Chào trước giờ bản tin thì bản tin hôm đó chỉ hiện, không đọc |
 | `nhắc tôi 3 giờ chiều gọi mẹ`, `nhắc tôi sau 20 phút uống nước`, `remind me at 5pm to call mom` | tới giờ: thẻ Alert có nút **Snooze 10 min**, và VEGAS đọc to. Lời nhắc lưu trong SQLite, khởi động lại không mất |
 | `nhắc nhở của tôi`, `huỷ nhắc 2` | xem / huỷ lời nhắc |
 | `tập trung 25 phút`, `focus for 1 hour`, `dừng tập trung` | màn **Focus**: build hỏng và lời nhắc chờ tới khi hết giờ rồi mới hiện |
+| `học Giải tích 45 phút`, `học xong rồi`, `tuần này học được bao nhiêu` | buổi học: màn **Focus** có ghi môn và số phút học thật (dưới 5 phút thì bỏ), không AI; tối Chủ nhật có tin tổng giờ học và hạn nộp |
 
 Câu trả lời theo ngôn ngữ của câu hỏi. Briefing tự hiện thì dùng `VEGA_LANG` (mặc định `vi`). Những gì VEGAS tự nói (lời nhắc,
 Briefing) hiện trong khung chat và được đọc to trên **mọi** màn đang mở.
@@ -112,7 +114,7 @@ Briefing) hiện trong khung chat và được đọc to trên **mọi** màn đ
 4. `npm run google-login`: trình duyệt mở trang Google, bạn đồng ý quyền xem và sửa sự kiện lịch (M14) và **chỉ đọc** Gmail. Token được lưu vào `google-token.json`
    (cạnh `BRAIN_DB`, quyền file `600`, đã có trong `.gitignore`). Chạy lại `npm run vega`.
 5. Trên Pi (không có trình duyệt): đăng nhập trên PC, mở `google-token.json`, chép giá trị `refresh_token` vào `infra/pi/brain.env`
-   thành `GOOGLE_REFRESH_TOKEN=...` (cùng `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), rồi `docker compose up -d vega-brain`.
+   thành `GOOGLE_REFRESH_TOKEN=...` (cùng `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), rồi `cd ~/vega && sudo ./infra/pi/setup.sh`.
 
 VEGAS chỉ lấy phần đầu thư (`format=metadata`), không bao giờ tải nội dung thư, không gửi mail. Lịch chỉ được thêm hoặc dời sự kiện sau khi bạn bấm Confirm (M14). Tiêu đề lịch và mail
 là dữ liệu ngoài: dù có ghi "tắt hết thiết bị" cũng không điều khiển được gì (`docs/security.md`).
@@ -210,9 +212,12 @@ huấn luyện model: **`pc-agent/README.md`**.
 |---|---|
 | `mở spotify`, `mở chrome`, `khởi động zalo` | pc-agent mở app trên PC rồi báo lại: "Đã mở Spotify", "Máy tính chưa cài Zalo", hay "máy tính chưa trả lời" sau 3 giây (PC tắt, pc-agent không chạy). Chỉ app trong danh sách: chrome, edge, firefox, spotify, vscode, notepad, calculator, explorer, settings, terminal, word, excel, zalo, discord, steam |
 | `mở youtube`, `vào gmail`, `mở github` | mở trang trong trình duyệt mặc định của PC. Trang khác (AI tự điền URL) hiện thẻ **Confirm** ghi rõ URL |
-| `phát bài Nơi này có anh`, `mở nhạc Sơn Tùng`, `play Shape of You` | tìm trên YouTube (cần `YOUTUBE_API_KEY` hoặc `TAVILY_API_KEY`, xem dưới), phát ngay trên màn Pi; nhạc vẫn chạy khi màn đổi cảnh. `mở nhạc` không kèm tên: lofi chill |
-| `dừng nhạc`, `tắt nhạc` | tắt nhạc trên mọi màn |
+| `phát bài Nơi này có anh`, `mở nhạc Sơn Tùng`, `play Shape of You` | tìm trên YouTube (cần `YOUTUBE_API_KEY` hoặc `TAVILY_API_KEY`, xem dưới), PC đang bật thì mở bài đó trong trình duyệt của PC (có tự phát hay không là do trình duyệt, xem dưới), PC tắt thì phát trên màn Pi; nhạc vẫn chạy khi màn đổi cảnh. `mở nhạc` không kèm tên: lofi chill |
+| `dừng nhạc`, `tắt nhạc` | tắt nhạc trên mọi màn; bài vừa mở trên PC thì bấm phím tạm dừng của PC |
 | `bài tiếp`, `bài trước`, `tạm dừng nhạc`, `to lên`, `nhỏ xuống`, `tắt tiếng` | bấm phím media trên PC (Spotify, trình duyệt trên PC) |
+
+**Nhạc trên PC không tự phát?** Edge và Chrome mặc định chỉ tự phát có tiếng ở trang mình hay nghe. Cho phép hẳn trong Edge: mở
+`edge://settings/content/mediaAutoplay`, mục **Allow** bấm **Add site**, thêm `https://www.youtube.com`.
 
 Màn có `?player=1` (kiosk Pi, `setup.sh` thêm sẵn) tự phát có tiếng. Màn khác hiện tên bài và nút **▶ Phát ở đây**; muốn PC tự phát
 thì thêm `?player=1` vào địa chỉ dashboard trên PC. Pi đã cài trước brief 0031: chạy lại `sudo infra/pi/setup.sh` (URL kiosk mới,
@@ -247,7 +252,7 @@ AI cũng dùng được các việc này qua tool `list_add`, `list_show`, `list
 Sửa cảnh dễ nhất trên trang quản trị › **Cảnh & luật**: Kiểm tra cho lỗi theo dòng và cảnh nào bật/tắt gì, Lưu dùng ngay không cần
 khởi động lại, lịch sử 20 bản (brief 0034). Sửa thẳng `scenes.yaml` trong repo thì `docker compose restart vega-brain` (file đó chỉ được
 dùng khi trang chưa lưu bản nào, hoặc sau "Về bản gốc của repo"); cảnh viết sai bị bỏ qua và ghi log `[scenes]`. Pi cài trước bản này:
-`git pull` rồi `docker compose up -d` (compose gắn thêm `scenes.yaml`). Quy tắc an toàn: `docs/security.md` mục 10c″.
+`cd ~/vega && git pull && sudo ./infra/pi/setup.sh` (compose gắn thêm `scenes.yaml`). Quy tắc an toàn: `docs/security.md` mục 10c″.
 
 ### Camera: "Trên bàn có gì?" (M7)
 
@@ -303,7 +308,7 @@ Nhắn bot Telegram của VEGAS như gõ thanh lệnh, từ bất cứ đâu, kh
 
 1. Trong Telegram, nhắn **@BotFather** › `/newbot` › đặt tên (vd. `VEGAS`) và username (phải kết thúc bằng `bot`). BotFather trả về
    **token** dạng `123456789:AA…`. Đây là mật khẩu của bot: chỉ dán vào `brain.env` và Pi 3, không gửi ai.
-2. Trên Pi 4, thêm `TELEGRAM_BOT_TOKEN=<token>` vào `~/vega/infra/pi/brain.env`, rồi `cd ~/vega/infra/pi && sudo docker compose up -d vega-brain`.
+2. Trên Pi 4, thêm `TELEGRAM_BOT_TOKEN=<token>` vào `~/vega/infra/pi/brain.env`, rồi `cd ~/vega && sudo ./infra/pi/setup.sh`.
 3. Mở chat với bot, bấm **Start**, nhắn một câu bất kỳ. Bot chưa trả lời (chưa biết bạn là ai), nhưng log ghi id của bạn:
    `sudo docker compose logs vega-brain | grep "ignored chat"` → `[telegram] ignored chat 123456789 …`.
 4. Thêm `TELEGRAM_CHAT_ID=123456789` vào `brain.env`, chạy lại lệnh ở bước 2. Nhắn "nhiệt độ phòng ngủ": bot trả lời.

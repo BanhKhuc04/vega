@@ -4,6 +4,7 @@ import { makeAgent, script } from './harness';
 import { fakeTavily } from './faketavily';
 
 let seq = 0;
+const PC_OFF = JSON.stringify({ v: 1, online: false });
 const owner = (text: string) => ({ id: `UI-${++seq}`, text, origin: 'owner' as const });
 
 describe('brief 0031 · open apps and pages on the PC, play music on the screen', () => {
@@ -81,8 +82,9 @@ describe('brief 0031 · open apps and pages on the PC, play music on the screen'
       { title: 'Nơi Này Có Anh - Sơn Tùng M-TP - YouTube', url: 'https://www.youtube.com/watch?v=FN7ALfpGxiI&list=x', content: 'video' },
     ]);
     const h = makeAgent({ env: t.env });
+    h.agent.pcStateMsg(PC_OFF);
     const out = await h.agent.handle(owner('phát bài Nơi này có anh'));
-    expect(out.answer).toBe('Đang phát: Nơi Này Có Anh - Sơn Tùng M-TP');
+    expect(out.answer).toBe('Đang phát trên màn hình VEGAS: Nơi Này Có Anh - Sơn Tùng M-TP');
     expect(t.seen[0]!.body.include_domains).toEqual(['youtube.com']);
     expect(t.seen[0]!.query).toContain('Nơi này có anh');
     expect(h.scenes.at(-1)).toMatchObject({ scene: 'media', data: { video: 'FN7ALfpGxiI', title: 'Nơi Này Có Anh - Sơn Tùng M-TP' } });
@@ -101,18 +103,59 @@ describe('brief 0031 · open apps and pages on the PC, play music on the screen'
     try {
       const env = { ...t.env, YOUTUBE_API_KEY: 'yt-test-key', YOUTUBE_API_URL: `http://127.0.0.1:${(yt.address() as { port: number }).port}` };
       const h = makeAgent({ env });
-      expect((await h.agent.handle(owner('phát bài Nơi này có anh'))).answer).toBe('Đang phát: Nơi Này Có Anh & Lyrics');
+      h.agent.pcStateMsg(PC_OFF);
+      expect((await h.agent.handle(owner('phát bài Nơi này có anh'))).answer).toBe('Đang phát trên màn hình VEGAS: Nơi Này Có Anh & Lyrics');
       expect(h.scenes.at(-1)).toMatchObject({ scene: 'media', data: { video: 'FN7ALfpGxiI' } });
       expect(Object.fromEntries(asked[0]!)).toMatchObject({ q: 'Nơi này có anh', type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', regionCode: 'VN', key: 'yt-test-key' });
       expect(t.seen).toEqual([]); // no web search used
 
       status = 403; // quota used up
       t.setDefault([{ title: 'Lạc Trôi - YouTube', url: 'https://www.youtube.com/watch?v=Llw9Q6akRo4', content: 'video' }]);
-      expect((await h.agent.handle(owner('phát bài Lạc trôi'))).answer).toBe('Đang phát: Lạc Trôi');
+      expect((await h.agent.handle(owner('phát bài Lạc trôi'))).answer).toBe('Đang phát trên màn hình VEGAS: Lạc Trôi');
       expect(t.seen).toHaveLength(1);
     } finally {
       await new Promise<void>((r) => yt.close(() => r()));
     }
+  });
+
+  it('the PC is on: the song opens in its browser by its id alone, no screen plays it, and the answer never says it plays', async () => {
+    t.setDefault([{ title: 'Lạc Trôi - YouTube', url: 'https://www.youtube.com/watch?v=Llw9Q6akRo4&list=x', content: 'video' }]);
+    const h = makeAgent({ env: t.env });
+    const out = await h.agent.handle(owner('phát bài Lạc trôi'));
+    expect(h.opened).toEqual([{ url: 'https://www.youtube.com/watch?v=Llw9Q6akRo4' }]);
+    expect(out.answer).toContain('Em đã mở "Lạc Trôi" trên YouTube ở máy tính');
+    expect(out.answer).not.toContain('Đang phát');
+    expect(h.scenes.some((s) => s.scene === 'media' && s.data?.video)).toBe(false);
+    expect(h.scenes.at(-1)).toMatchObject({ scene: 'media', ttl: 1, data: {} }); // the song before it, on a screen, ends
+
+    // "dừng nhạc" pauses it there, once: a second press of the same key would start it again
+    expect((await h.agent.handle(owner('dừng nhạc'))).answer).toBe('Em đã bấm tạm dừng nhạc trên máy tính.');
+    expect((await h.agent.handle(owner('dừng nhạc'))).answer).toBe('Đã dừng nhạc.');
+    expect(h.opened.slice(1)).toEqual([{ key: 'play_pause' }]);
+  });
+
+  it('the next song pauses the one before it on the PC, unless that one is already paused', async () => {
+    t.setDefault([{ title: 'Lạc Trôi - YouTube', url: 'https://www.youtube.com/watch?v=Llw9Q6akRo4', content: 'video' }]);
+    const h = makeAgent({ env: t.env });
+    const sent = async (...said: string[]) => {
+      h.opened.length = 0;
+      for (const s of said) await h.agent.handle(owner(s));
+      return h.opened.map((o) => o.key ?? 'song');
+    };
+    expect(await sent('phát bài Lạc trôi', 'phát bài Lạc trôi')).toEqual(['song', 'play_pause', 'song']);
+    expect(await sent('tạm dừng nhạc', 'phát bài Lạc trôi')).toEqual(['play_pause', 'song']);
+    expect(await sent('dừng nhạc', 'phát tiếp', 'dừng nhạc', 'phát bài Lạc trôi')).toEqual(['play_pause', 'play_pause', 'play_pause', 'song']);
+  });
+
+  it('the PC could not open it: the screen plays it; the PC never answered: sent once, not played twice', async () => {
+    t.setDefault([{ title: 'Lạc Trôi - YouTube', url: 'https://www.youtube.com/watch?v=Llw9Q6akRo4', content: 'video' }]);
+    const h = makeAgent({ env: t.env });
+    h.pc.reply = () => ({ ok: false, error: 'failed' });
+    expect((await h.agent.handle(owner('phát bài Lạc trôi'))).answer).toBe('Đang phát trên màn hình VEGAS: Lạc Trôi');
+    expect(h.scenes.at(-1)).toMatchObject({ scene: 'media', data: { video: 'Llw9Q6akRo4' } });
+    h.pc.reply = () => null;
+    expect((await h.agent.handle(owner('phát bài Lạc trôi'))).answer).toContain('máy tính chưa trả lời');
+    expect(h.scenes.at(-1)).toMatchObject({ scene: 'media', ttl: 1, data: {} });
   });
 
   it('no video among the results: nothing plays, the owner is told', async () => {

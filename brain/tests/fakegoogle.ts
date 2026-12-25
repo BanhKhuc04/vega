@@ -27,6 +27,7 @@ export async function fakeGoogle() {
   let revoked = false;
   /** A token from before M14 (calendar.readonly): calendar writes get 403. */
   let readonly = false;
+  let hourly: { time: number[]; precipitation_probability: (number | null)[] } | null = null;
   const challenges = new Map<string, string>();
   const seen: { method: string; path: string; auth?: string; body?: string }[] = [];
   const server: Server = createServer((req, res) => {
@@ -64,7 +65,7 @@ export async function fakeGoogle() {
         return json({ error: 'unsupported_grant_type' }, 400);
       }
       if (url.pathname === '/v1/forecast') {
-        return json({ current: { temperature_2m: 24.4, weather_code: 3 }, daily: { temperature_2m_max: [29], temperature_2m_min: [22], precipitation_probability_max: [60], weather_code: [61] }, hourly: { precipitation_probability: [10, 85, null, 40] } });
+        return json({ current: { temperature_2m: 24.4, weather_code: 3 }, daily: { temperature_2m_max: [29], temperature_2m_min: [22], precipitation_probability_max: [60], weather_code: [61] }, hourly: hourly ?? { precipitation_probability: [10, 85, null, 40] } });
       }
       if (req.headers.authorization !== `Bearer ${accessToken}`) return json({ error: { code: 401 } }, 401);
       const write = /^\/calendar\/v3\/calendars\/[^/]+\/events(?:\/([^/]+))?$/.exec(url.pathname);
@@ -120,6 +121,7 @@ export async function fakeGoogle() {
     setEvents: (e: FakeEvent[]) => void (events = e),
     setMail: (m: { from: string; subject: string }[]) => void (mail = m),
     revoke: () => void (revoked = true),
+    setHourly: (h: NonNullable<typeof hourly>) => void (hourly = h),
     setReadonly: (r: boolean) => void (readonly = r),
     events: () => events,
     close: () => new Promise<void>((r) => server.close(() => r())),

@@ -139,7 +139,10 @@ export interface MemoryRow {
   /** Brief 0045 A1: VEGAS learned it from conversation (only the PC's AI sees it) until the owner keeps it. */
   auto?: boolean;
 }
-/** Brief 0045 B1: a command the owner corrected, and the calls of the correction: what should have happened. */
+/**
+ * Brief 0045 B1: a command the owner corrected, and the calls of the correction: what should have happened. No calls: `fix` is
+ * the sentence that was meant, read in its place.
+ */
 export interface ExampleRow {
   id: number;
   ts: number;
@@ -314,6 +317,8 @@ export class Store {
       -- one class on one day; null = as in the timetable
       CREATE TABLE IF NOT EXISTS class_changes (day TEXT NOT NULL, class INTEGER NOT NULL, off INTEGER NOT NULL, start INTEGER, "end" INTEGER, periods TEXT, room TEXT, PRIMARY KEY (day, class));
       CREATE TABLE IF NOT EXISTS days_off (id INTEGER PRIMARY KEY AUTOINCREMENT, first TEXT NOT NULL, last TEXT NOT NULL, name TEXT);
+      CREATE TABLE IF NOT EXISTS study_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, start INTEGER NOT NULL, minutes INTEGER NOT NULL, subject TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS deadlines_done (ts INTEGER NOT NULL, title TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS spends (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, amount INTEGER NOT NULL, note TEXT NOT NULL, category TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS spends_ts ON spends (ts);
     `);
@@ -611,6 +616,29 @@ export class Store {
     this.db.prepare('DELETE FROM deadlines WHERE id = ?').run(id);
   }
 
+  /** A deadline met, for the week's summary; one only deleted is not. */
+  addDeadlineDone(title: string, now: number): void {
+    this.db.prepare('INSERT INTO deadlines_done (ts, title) VALUES (?, ?)').run(now, title);
+  }
+
+  deadlinesDone(since: number): string[] {
+    return (this.db.prepare('SELECT title FROM deadlines_done WHERE ts >= ? ORDER BY ts').all(since) as { title: string }[]).map((r) => r.title);
+  }
+
+  /** Brief 0047 D10: `minutes` really studied from `start`; `subject` '' when none was said. */
+  addStudySession(start: number, minutes: number, subject: string): void {
+    this.db.prepare('INSERT INTO study_sessions (start, minutes, subject) VALUES (?, ?, ?)').run(start, minutes, subject);
+  }
+
+  /** Sessions that began in [from, to), oldest first. */
+  studySessions(from: number, to: number): { start: number; minutes: number; subject: string }[] {
+    return this.db.prepare('SELECT start, minutes, subject FROM study_sessions WHERE start >= ? AND start < ? ORDER BY start').all(from, to) as { start: number; minutes: number; subject: string }[];
+  }
+
+  studySubjects(): string[] {
+    return (this.db.prepare("SELECT DISTINCT subject FROM study_sessions WHERE subject <> ''").all() as { subject: string }[]).map((r) => r.subject);
+  }
+
   /** A class at the same weekday and start replaces the old one. */
   addClass(c: Omit<ClassRow, 'id'>): void {
     const old = this.db.prepare('SELECT id FROM classes WHERE weekday = ? AND start = ? AND subject = ?').get(c.weekday, c.start, c.subject) as { id: number } | undefined;
@@ -791,12 +819,17 @@ export class Store {
     this.db.prepare('DELETE FROM examples WHERE key = ?').run(e.key);
     this.db.prepare('INSERT INTO examples (ts, said, key, fix, calls) VALUES (?, ?, ?, ?, ?)').run(e.ts, e.said, e.key, e.fix, JSON.stringify(e.calls));
   }
-  /** Newest first. */
+  /** Newest first; those with calls before the sentences, which the AI's few-shot examples (a limit) do not use. */
   examples(limit = 500): ExampleRow[] {
-    return (this.db.prepare('SELECT * FROM examples ORDER BY ts DESC, id DESC LIMIT ?').all(limit) as (Omit<ExampleRow, 'calls'> & { calls: string })[]).map((r) => ({ ...r, calls: JSON.parse(r.calls) as ExampleRow['calls'] }));
+    return (this.db.prepare(`SELECT * FROM examples ORDER BY calls = '[]', ts DESC, id DESC LIMIT ?`).all(limit) as (Omit<ExampleRow, 'calls'> & { calls: string })[]).map((r) => ({ ...r, calls: JSON.parse(r.calls) as ExampleRow['calls'] }));
   }
   example(key: string): ExampleRow | null {
     return this.examples().find((e) => e.key === key) ?? null;
+  }
+  /** `said` means `fix`, which itself must not stand for anything else (so there is never a circle). */
+  addMeant(e: Pick<ExampleRow, 'ts' | 'said' | 'key' | 'fix'>, fixKey: string): void {
+    this.addExample({ ...e, calls: [] });
+    this.db.prepare('DELETE FROM examples WHERE key = ?').run(fixKey);
   }
   deleteExample(id: number): boolean {
     return this.db.prepare('DELETE FROM examples WHERE id = ?').run(id).changes > 0;
@@ -884,11 +917,6 @@ export class Store {
   /** How many of each event per device since `since` (M22's weekly report). */
   eventCounts(since: number): { device: string; event: string; n: number }[] {
     return this.db.prepare('SELECT device, event, COUNT(*) AS n FROM device_events WHERE ts >= ? GROUP BY device, event ORDER BY n DESC').all(since) as unknown as { device: string; event: string; n: number }[];
-  }
-  /** Commands since `since`, and how many needed no AI call. */
-  commandCounts(since: number): { total: number; noAi: number } {
-    const r = this.db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(llm_calls = 0), 0) AS noAi FROM commands WHERE ts >= ?').get(since) as { total: number; noAi: number };
-    return { total: r.total, noAi: r.noAi };
   }
   /** Rule suggestions offered since `since` that the owner never answered. */
   unansweredSuggestions(since: number): number {

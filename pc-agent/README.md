@@ -77,7 +77,7 @@ từ tin nhắn; trang chỉ `https://`. Đổi đường dẫn một app bằng
 chạy bằng đường dẫn đầy đủ dưới `%SystemRoot%`; app chỉ có tên (`chrome.exe`, `wt.exe`…) được đổi ra đường dẫn đầy đủ từ một thư mục PATH
 viết đầy đủ hoặc App Paths trước khi mở, không bao giờ tìm trong thư mục hiện tại.
 Agent trả lời trên `vega/system/pc_open/result` (contract v17): mở được, app chưa cài (kiểm registry trước, nên Windows không bật
-hộp lỗi hay Store), mở lỗi, lệnh cũ. Bộ não nói lại câu đó; không nghe gì sau 3 giây thì nói "máy tính chưa trả lời". Chỉ agent
+hộp lỗi hay Store), mở lỗi, lệnh cũ. Bộ não nói lại câu đó; không nghe gì sau 3 giây (`start` 5 giây, `file` 8 giây) thì nói "máy tính chưa trả lời". Chỉ agent
 trên Windows trả lời (agent trên Pi 3 im lặng). Cần ACL mới trên Pi (`topic read vega/system/pc_open` và `topic write
 vega/system/pc_open/result` cho user `agent`).
 

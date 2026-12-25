@@ -151,7 +151,7 @@ export default function Memory() {
             columns={[
               { key: 'said', header: 'Sếp nói' },
               { key: 'fix', header: 'Rồi sửa' },
-              { key: 'calls', header: 'Lần sau VEGAS làm', renderCell: (x) => x.calls.map((c) => `${c.name} ${Object.values(c.args).join(' ')}`).join(' · ') },
+              { key: 'calls', header: 'Lần sau VEGAS làm', renderCell: (x) => (x.calls.length ? x.calls.map((c) => `${c.name} ${Object.values(c.args).join(' ')}`).join(' · ') : `hiểu là "${x.fix}"`) },
               { key: 'ts', header: 'Lúc', renderCell: (x) => time(x.ts) },
               { key: 'forget', header: '', renderCell: (x) => <Button label="Quên" size="sm" variant="secondary" clickAction={() => action('/api/examples/forget', { id: x.id }, () => 'Đã quên ví dụ.')} /> },
             ]}
@@ -161,7 +161,7 @@ export default function Memory() {
           </div>
         </>
       ) : (
-        <Note>Chưa có ví dụ: khi sếp sửa VEGAS ("không, ý tôi là đèn phòng khách") trong 2 phút và lệnh sửa làm được, câu đầu sẽ làm đúng việc đó lần sau, không cần AI.</Note>
+        <Note>Chưa có ví dụ: khi sếp sửa VEGAS ("không, ý tôi là mai học gì") trong 2 phút và lệnh sửa làm được, câu đầu sẽ được hiểu đúng như vậy lần sau, không cần AI.</Note>
       )}
 
       <Title>Thói quen</Title>

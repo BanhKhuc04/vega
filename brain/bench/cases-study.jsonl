@@ -9,7 +9,7 @@
 {"text":"mai có thi không","expect":[{"tool":"study","args":{"do":"deadline_list","from":"2026-12-25","to":"2026-12-25","label":"Mai"}}]}
 {"text":"hạn sắp tới","expect":[{"tool":"study","args":{"do":"deadline_list","from":"2026-12-24","to":"2027-01-23","label":"Sắp tới"}}]}
 {"text":"đã nộp báo cáo lab rồi","expect":[{"tool":"study","args":{"do":"deadline_done","title":"báo cáo lab"}}]}
-{"text":"xoá hạn 3","expect":[{"tool":"study","args":{"do":"deadline_done","id":3}}]}
+{"text":"xoá hạn 3","expect":[{"tool":"study","args":{"do":"deadline_done","id":3,"dropped":true}}]}
 {"text":"thứ 3 tiết 1-3 Giải tích phòng D9","expect":[{"tool":"study","args":{"do":"class_add","class":{"weekday":2,"start":420,"end":570,"periods":"1-3","subject":"Giải tích","room":"D9"}}}]}
 {"text":"T5 13h-15h Vật lý D3-201","expect":[{"tool":"study","args":{"do":"class_add","class":{"weekday":4,"start":780,"end":900,"periods":null,"subject":"Vật lý","room":"D3-201"}}}]}
 {"text":"mai học gì","expect":[{"tool":"study","args":{"do":"class_list","when":"2026-12-25"}}]}
@@ -28,7 +28,10 @@
 {"text":"xoá khoản vừa rồi","expect":[{"tool":"study","args":{"do":"spend_undo"}}]}
 {"text":"nhắc tôi thứ sáu nộp báo cáo","expect":[]}
 {"text":"đổi 50k sang đô","expect":[]}
-{"text":"mình cần học bài 25 phút","expect":[{"tool":"run_scene","args":{"name":"focus","minutes":25}}]}
+{"text":"mình cần học bài 25 phút","expect":[{"tool":"study","args":{"do":"session_start","subject":"","minutes":25}}]}
+{"text":"học Giải tích 45 phút","expect":[{"tool":"study","args":{"do":"session_start","subject":"Giải tích","minutes":45}}]}
+{"text":"học xong rồi","expect":[{"tool":"study","args":{"do":"session_stop"}}]}
+{"text":"tuần này học được bao nhiêu","expect":[{"tool":"study","args":{"do":"session_sum","from":"2026-12-21","to":"2026-12-27","label":"Tuần này"}}]}
 {"text":"học tiếng Anh thế nào cho nhanh","expect":[]}
 {"text":"mua sách hết hai trăm nghìn","expect":[{"tool":"study","args":{"do":"spend_add","amount":200000,"note":"mua sách","category":"học tập"}}]}
 {"text":"tiền trọ hai triệu rưỡi","expect":[{"tool":"study","args":{"do":"spend_add","amount":2500000,"note":"tiền trọ","category":"nhà ở"}}]}

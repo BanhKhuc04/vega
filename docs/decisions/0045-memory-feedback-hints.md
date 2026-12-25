@@ -37,6 +37,7 @@ cloud. Không đổi tin MQTT nào: không tăng contract (thẻ gợi ý là sc
 | B3 | **Few-shot cho model PC**: 6 ví dụ mới nhất thành một khối system "các lần chủ đã sửa", cùng khối với mục `auto` (A4): chỉ tới model PC |
 | B4 | **Xuất JSONL** cho LoRA sau này: `GET /api/examples` trả `{rows, jsonl}` (trang Trí nhớ có nút "Tải JSONL"; từ dòng lệnh: `curl -H "authorization: Bearer $CONSOLE_TOKEN" …/api/examples \| jq -r .jsonl`), mỗi dòng `{"messages":[system, user, assistant + tool_calls]}` theo dạng chat của OpenAI/Ollama. Không train gì bây giờ |
 | B5 | Trang Trí nhớ có bảng "Ví dụ sửa": câu đã nói, VEGAS làm gì lần sau, nút Quên. Bài học M25 vẫn chạy nhưng giờ gọi **model PC**, không gọi cloud |
+| B6 | **Câu nghe nhầm** (2026-12-25): "mai ngọc gì" rồi "không, ý tôi là mai học gì" thì lưu **câu** đúng, không lưu call (call có ngày). Chỉ học khi câu đầu không khớp mẫu cục bộ nào và câu sửa chạy không cần AI; chỉ tra khi không mẫu cục bộ nào khớp, nên câu đang đúng không đổi nghĩa. Câu sửa không có "ý tôi là" thì phải giống câu đầu từ nửa số từ. Không học từ khách, giọng chưa kiểm tra, Telegram, câu riêng tư, lệnh trí nhớ. Không vào few-shot hay JSONL |
 
 **Đường LoRA (chưa làm):** khi có ≥ 200 ví dụ, tải JSONL, fine-tune LoRA cho `qwen3.5:4b` trên PC (ví dụ Unsloth, 4-bit, RTX
 3050 4 GB đủ cho rank 8–16, vài chục phút), xuất GGUF, `ollama create vega-qwen -f Modelfile` với `ADAPTER`, đổi

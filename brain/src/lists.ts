@@ -37,8 +37,8 @@ const FORMS: [RegExp, ListName, 'add' | 'show' | 'done' | 'n'][] = [
 /** "xoá sữa", "remove milk": only when an item of a list is called exactly that. */
 const REMOVE = /^(?:xoá|xóa|bỏ|gạch|remove|delete)\s+(.+)$/iu;
 
-/** "sữa, trứng và bánh mì" -> three items. */
-const split = (s: string) => s.split(/\s*(?:,|;|\s+và\s+|\s+and\s+)\s*/iu).map((x) => x.replace(/^(?:thêm|more|some)\s+/iu, '').trim()).filter((x) => x.length > 0);
+/** "sữa, trứng và bánh mì" -> three items; the comma of "1,5 triệu" is part of the number. */
+const split = (s: string) => s.split(/\s*(?:(?<!\d),|,(?!\d)|;|\s+và\s+|\s+and\s+)\s*/iu).map((x) => x.replace(/^(?:thêm|more|some)\s+/iu, '').trim()).filter((x) => x.length > 0);
 
 export class Lists {
   constructor(
