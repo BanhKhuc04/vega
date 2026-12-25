@@ -1,8 +1,6 @@
 """The VEGAS app on this PC: the orb floating over every app (orb.py) with its ask box (ask.py), the tray icon, the app's
-window (appwindow.py: /desk.html, brief 0048) with its global hotkeys, and the settings window (admin.html). The pages are
-the Pi's own, so settings stay in sync: nothing is stored here but the windows' cookies and where they and the orb were.
-
-    python pc-agent/desktop.py "VEGAS · Cài đặt" https://vega.example.ts.net/admin.html   # one window (the tray starts these)
+one window (appwindow.py, brief 0048: /desk.html, and its settings, /admin.html) with its global hotkeys. The pages are the
+Pi's own, so settings stay in sync: nothing is stored here but the window's cookies and where it and the orb were.
 """
 
 import ctypes
@@ -21,10 +19,9 @@ from tokens import DARK, LIGHT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, ".webview")  # WebView2's profile and the orb's spot: on this drive, not in C:'s AppData
-CHAT, SETTINGS = "VEGAS", "VEGAS · Cài đặt"  # window titles, also how an open window is found again
+CHAT = "VEGAS"  # the window's title
 BG, INK, ACCENT, HI = (DARK[k] for k in ("bg", "ink", "accent", "hi"))  # the shared design tokens (packages/brand/tokens.json)
 BRAND = os.path.join(HERE, "..", "packages", "brand")  # the project's one logo
-windows = []  # the window processes started, closed on Quit
 
 
 def dashboard_url(mqtt_url, page):
@@ -35,19 +32,6 @@ def dashboard_url(mqtt_url, page):
         return None
     host = u.hostname + (f":{u.port}" if u.port else "")  # never the user:password of the MQTT URL
     return f"{'https' if u.scheme == 'wss' else 'http'}://{host}/{page}"
-
-
-def show(title, url):
-    """Brings the window forward if it is open, otherwise starts it in its own process (a WebView2 crash or its memory
-    stays out of the voice agent)."""
-    user32 = ctypes.windll.user32
-    hwnd = user32.FindWindowW(None, title)
-    if hwnd:
-        if user32.IsIconic(hwnd):
-            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-        user32.SetForegroundWindow(hwnd)  # allowed: the click on our tray icon gave this process the foreground
-        return
-    windows.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), title, url], creationflags=subprocess.CREATE_NO_WINDOW))
 
 
 def light_theme(name="SystemUsesLightTheme"):
@@ -105,7 +89,7 @@ def hotkeys(keys, log, taken=lambda key: None):
 
 class AppWindow:
     """The app's window seen from the agent: its process (appwindow.py), started when first opened and then kept. `acts`:
-    what the window may ask for, {"stop", "talk", "settings", "mic"}."""
+    what the window may ask for, {"stop", "talk", "mic"}."""
 
     def __init__(self, url, acts, log):
         self.url, self.acts, self.log = url, acts, log
@@ -119,7 +103,7 @@ class AppWindow:
         threading.Thread(target=self.levels, daemon=True, name="app-level").start()
 
     def open(self, what):
-        """"cycle" (the hotkey: small, full, hidden), "show", or "today" (Hôm nay, full size)."""
+        """"cycle" (the hotkey: small, full, hidden), "show", "today" (Hôm nay, full size) or "settings"."""
         with self.lock:
             started = not self.proc or self.proc.poll() is not None
             if not started and not self.up:
@@ -163,7 +147,7 @@ class AppWindow:
                 self.changed()
             elif "mic" in msg:
                 self.acts["mic"](msg["mic"])
-            elif msg.get("do") in ("stop", "talk", "settings"):
+            elif msg.get("do") in ("stop", "talk"):
                 self.acts[msg["do"]]()
         self.visible = False
         self.live.clear()
@@ -195,19 +179,16 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log):
         return None, None
     import orb as orb_module
 
-    settings = lambda: show(SETTINGS, base + "admin.html")  # noqa: E731
-    app = AppWindow(base + "desk.html", {"stop": stop_talk, "talk": talk, "settings": settings, "mic": lambda on: on == mic_on() or toggle_mic()}, log)
+    app = AppWindow(base + "desk.html", {"stop": stop_talk, "talk": talk, "mic": lambda on: on == mic_on() or toggle_mic()}, log)
 
     def stop():
         app.tell(do="quit")  # and when this process ends, its stdin does too
-        for p in windows:
-            p.terminate()
         quit()
 
     def items():
         return [
             ("Mở VEGAS", None, lambda: app.open("show")),
-            ("Cài đặt", None, settings),
+            ("Cài đặt", None, lambda: app.open("settings")),
             ("Dừng", None, stop_talk),
             ("Micro", mic_on, toggle_mic),
             None,
@@ -284,14 +265,6 @@ def notice(icon, on_click):
     return lambda title, text: icon._message(1, 0x10, szInfo=text, szInfoTitle=title, dwInfoFlags=0x4 | 0x10)
 
 
-def placement(work, scale, size=(1280, 820), margin=12):
-    """Where the window opens: in the corner above the tray (bottom right of the work area, which leaves the taskbar
-    out), at most 72 % x 90 % of it. `work` is (left, top, right, bottom) in pixels; the result is in logical pixels."""
-    left, top, right, bottom = (v / scale for v in work)
-    w, h = min(size[0], int((right - left) * 0.72)), min(size[1], int((bottom - top) * 0.9))
-    return int(right - w - margin), int(bottom - h - margin), w, h
-
-
 def frame(hwnd, light=False):
     """Windows 11 frame in the page's colours: its background on the title bar, its ink for the text, a faint border and
     round corners."""
@@ -300,23 +273,3 @@ def frame(hwnd, light=False):
     # 20 dark mode, 33 round corners, 34 border, 35 caption, 36 caption text (Windows 11; older builds ignore them)
     for attr, value in ((20, int(not light)), (33, 2), (34, ref(c["line"] if light else (30, 74, 102))), (35, ref(c["bg"])), (36, ref(c["ink"]))):
         ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(ctypes.c_int(value)), 4)
-
-
-def window(title, url):
-    import webview
-
-    user32 = ctypes.windll.user32
-    user32.SetProcessDPIAware()
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("vega.desktop")  # its own taskbar button, not Python's
-    work = (ctypes.c_long * 4)()
-    user32.SystemParametersInfoW(0x30, 0, work, 0)  # SPI_GETWORKAREA
-    x, y, w, h = placement(tuple(work), user32.GetDpiForSystem() / 96)
-    # the page's black from the first frame: no white flash while WebView2 starts
-    win = webview.create_window(title, url, x=x, y=y, width=w, height=h, min_size=(420, 560), background_color="#010207")
-    win.events.before_show += lambda *_: frame(user32.FindWindowW(None, title))
-    # not private: the dashboard's choices (quality, voice) and the mic permission are kept between windows
-    webview.start(private_mode=False, storage_path=STORE, icon=icon_file())
-
-
-if __name__ == "__main__":
-    window(*sys.argv[1:3])

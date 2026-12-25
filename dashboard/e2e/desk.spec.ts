@@ -31,7 +31,7 @@ test.afterEach(async () => {
 });
 
 /** Opens the page as nginx serves it: `api` false answers 502 like a brain that is down; `mqtt` false has no broker. */
-async function open(page: Page, hash = '', { api = true, mqtt = true } = {}) {
+async function open(page: Page, hash = '', { api = true, mqtt = true, at = 'desk' } = {}) {
   const w = await watch(page);
   await page.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: `window.__VEGA__ = { consoleToken: "${TOKEN}" };` }));
   await page.route('**/api/**', async (route) => {
@@ -43,7 +43,7 @@ async function open(page: Page, hash = '', { api = true, mqtt = true } = {}) {
       await route.fulfill({ status: 502 }).catch(() => {}); // the brain or the page went away meanwhile (the end of a test)
     }
   });
-  await page.goto(`/desk.html${mqtt ? `?source=mqtt&mqtt=${encodeURIComponent(`ws://127.0.0.1:${broker.wsPort}`)}` : ''}${hash}`);
+  await page.goto(`/${at}.html${mqtt ? `?source=mqtt&mqtt=${encodeURIComponent(`ws://127.0.0.1:${broker.wsPort}`)}` : ''}${hash}`);
   return w;
 }
 /** The stand-in for pc-agent's shell: records what the page asks for in `window.calls`. */
@@ -365,6 +365,49 @@ test('a dangerous command: the box stands on Huỷ, Enter cancels, and the shell
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('log')).toContainText('Đã huỷ', { timeout: T(6000) });
+});
+
+test('Cài đặt in the app\'s window: the way back is the app, and a question that waits for a yes is asked there too', async ({ page }) => {
+  await shell(page);
+  const w = await open(page, '#settings', { at: 'admin' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeVisible({ timeout: T(6000) });
+  await expect(page.getByRole('link', { name: 'Về VEGAS' })).toHaveAttribute('href', '/desk.html');
+  await expect(page.locator('a[href="/"]')).toHaveCount(0);
+  const said = (text: string) => fetch(`http://127.0.0.1:${port}/api/command`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+  const dialog = page.getByRole('alertdialog');
+  const waits = () => expect.poll(async () => (await page.evaluate(() => document.querySelector('[role=alertdialog]')?.textContent)) ?? '', { timeout: T(8000) });
+  await page.waitForTimeout(1500); // its own link to the broker is up
+  await said('khoá máy tính');
+  await waits().toMatch(/khoá máy tính\?.*Tự huỷ sau \d+ giây/);
+  await expect(dialog.getByRole('button', { name: 'Huỷ' })).toBeFocused();
+  await expect(dialog.getByRole('button')).toHaveText(['Huỷ', 'Khoá máy tính']);
+  expect((await calls(page)).map((c) => c[0])).toContain('notify');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await fetch(`http://127.0.0.1:${port}/api/commands?limit=5`, { headers: { authorization: `Bearer ${TOKEN}` } })).text(), { timeout: T(6000) }).toContain('Đã huỷ.');
+  // asked while the app was shown, then the settings opened: still asked
+  await said('khoá máy tính');
+  await waits().toContain('khoá máy tính');
+  await page.reload();
+  await waits().toContain('khoá máy tính');
+  await dialog.getByRole('button', { name: 'Khoá máy tính' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect([...w.errors, ...w.external]).toEqual([]);
+});
+
+test('the admin page in a browser: back to the VEGAS screen as before, and no question on it', async ({ page }) => {
+  await open(page, '#settings', { at: 'admin' });
+  await expect(page.getByRole('link', { name: 'Về màn VEGAS' })).toHaveAttribute('href', '/', { timeout: T(6000) });
+  await fetch(`http://127.0.0.1:${port}/api/command`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ text: 'khoá máy tính' }) });
+  await page.waitForTimeout(1500);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});
+
+test('this PC\'s part of VEGAS has no link: said as that in its own window, and not that the PC is off', async ({ page }) => {
+  await shell(page);
+  await open(page);
+  await expect(page.getByText('Phần VEGAS chạy trên máy này chưa nối được Pi 4')).toBeVisible({ timeout: T(9000) });
+  await expect(page.getByText('Máy tính chưa nối')).toHaveCount(0);
 });
 
 test('the voice follows the orb: listening, thinking, speaking, the countdown, idle; Nói, Dừng and Esc reach the shell', async ({ page }) => {

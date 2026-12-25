@@ -1,5 +1,5 @@
 /** The page's live link to VEGAS: the same data source, commands and answers as the dashboard (MQTT), kept as React state. */
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { api, errorText } from '../api';
 import type { CommandDetail, CommandRow } from '../api';
 import { createDataSource } from '../data/datasource';
@@ -15,6 +15,19 @@ export interface Ask {
 }
 
 const LATE = 30_000;
+
+/** The time at this very render, and a render each second: just as the seconds left until `until` change, so a countdown never says more than is left. */
+export function useNow(until: number | null | undefined): number {
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  const now = Date.now();
+  const left = (until ?? 0) - now;
+  // with the text, not after the paint: on a busy PC that is late
+  useLayoutEffect(() => {
+    const t = setTimeout(tick, left > 0 ? left % 1000 || 1000 : 1000);
+    return () => clearTimeout(t);
+  });
+  return now;
+}
 
 export function useVegas() {
   const source = useMemo(() => createDataSource(undefined, undefined, { ...window.__VEGA__, idPrefix: 'APP' }), []);
