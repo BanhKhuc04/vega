@@ -36,7 +36,7 @@ describe('the owner plays a game on the PC (contract v30)', () => {
     h.said.length = 0;
     h.agent.pcStateMsg(state());
     await h.pass(15_000);
-    expect(h.said).toEqual(['Lúc sếp chơi có 1 lời nhắc: 16:05 gọi mẹ, 2 thông báo: CI failed: vega · Ổ C sắp đầy.']);
+    expect(h.said).toEqual(['Lúc sếp chơi có 1 lời nhắc: 16:05 gọi mẹ, 2 thông báo: CI failed: vega ….']);
     await h.pass(15_000);
     expect(h.said).toHaveLength(1);
   });
@@ -61,6 +61,24 @@ describe('the owner plays a game on the PC (contract v30)', () => {
     h.store.addClass({ weekday: 6, start: 7 * 60, end: 9 * 60, periods: '1-2', subject: 'Vật lý', room: 'A2' });
     await h.pass(2 * 60_000);
     expect(await end()).toEqual(['Lúc sếp chơi có 1 lời nhắc: 16:04 tắt bếp. Tiếp theo là 07:00 ngày mai học Vật lý, phòng A2.']);
+  });
+
+  it('the longest line still fits in a Windows notice, the next thing included', async () => {
+    for (const held of [0, 3]) {
+      const h = home();
+      await h.pass(0);
+      h.agent.pcStateMsg(GAME);
+      await h.pass(15_000);
+      for (let i = 0; i < 4; i++) h.store.addReminder(Date.parse('2026-12-25T16:02:00+07:00'), `${i} ${'nộp báo cáo '.repeat(12)}`, 0);
+      h.store.addReminder(Date.parse('2026-12-26T13:00:00+07:00'), 'học bài '.repeat(20), 0);
+      for (let i = 0; i < held; i++) h.assistant.notify(note(`n${i}`), 'x', 'Ổ C sắp đầy '.repeat(10));
+      await h.pass(3 * 60_000);
+      h.said.length = 0;
+      h.agent.pcStateMsg(state());
+      await h.pass(15_000);
+      expect(h.said[0]).toMatch(/^Lúc sếp chơi có 4 lời nhắc: .* Tiếp theo là 13:00 ngày mai /);
+      expect(h.said[0]!.length).toBeLessThanOrEqual(250);
+    }
   });
 
   it('a game with nothing held ends without a word; with the AI closed VEGAS offers to open it', async () => {

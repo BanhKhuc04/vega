@@ -342,7 +342,7 @@ export class Assistant {
   }
 
   private toldInGame(text: string): void {
-    if (this.deps.gaming?.()) this.game().told.push(`${hhmm(this.now())} ${clip(text, 40)}`);
+    if (this.deps.gaming?.()) this.game().told.push(`${hhmm(this.now())} ${clip(text, 36)}`);
   }
 
   /** What comes first of the calendar, the classes and the reminders, today or tomorrow; '' for nothing. */
@@ -358,7 +358,7 @@ export class Assistant {
       ),
     ].filter((x) => x.at > now && x.at < startOfDay(now, 2));
     const next = all.sort((a, b) => a.at - b.at)[0];
-    return next ? `${hhmm(next.at)}${dayWord(next.at, now, lang)} ${clip(next.text, 60)}` : '';
+    return next ? `${hhmm(next.at)}${dayWord(next.at, now, lang)} ${clip(next.text, 40)}` : '';
   }
 
   /** The game is over: what came meanwhile and the next thing to do, in one short line (pc-agent/remind.py also shows it on Windows, by its first words), and the offer to open the PC's AI when the owner closed it. Quiet when there is neither. */
@@ -368,7 +368,8 @@ export class Assistant {
     if (this.focus) return void this.focus.held.push(...held);
     const lang = this.deps.config.lang;
     const some = (list: string[], max: number, vi: string, en: string) => (list.length ? `${L(lang, `${list.length} ${vi}`, plural(list.length, en))}: ${list.slice(0, max).join(' · ')}${list.length > max ? ' …' : ''}` : '');
-    const missed = [some(told, 3, 'lời nhắc', 'reminder'), some(held.map((h) => clip((h.speech ?? h.label).replace(/\.$/, ''), told.length ? 50 : 80)), 2, 'thông báo', 'notification')].filter(Boolean).join(', ');
+    // cut so that all of it fits in a Windows notice (250)
+    const missed = [some(told, held.length ? 2 : 3, 'lời nhắc', 'reminder'), some(held.map((h) => clip((h.speech ?? h.label).replace(/\.$/, ''), told.length ? 40 : 70)), told.length ? 1 : 2, 'thông báo', 'notification')].filter(Boolean).join(', ');
     const next = missed && this.nextThing(lang);
     const speech = fit(
       [

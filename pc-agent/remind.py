@@ -55,11 +55,12 @@ def together(rs):
     after = next((r for r in reversed(rs) if r[0].startswith(AFTER)), None)
     line = after[1] if after else ""
     rest = [f"{title[-5:]} {text}" for title, text in rs if not title.startswith(AFTER) and text[:30] not in line]
-    if after and not rest:
+    room = TEXT_MAX - len(line) - 2
+    if after and (not rest or room < 20):
         return after
     if len(rs) == 1:
         return rs[0]
-    return after[0] if after else f"{len(rest)} lời nhắc đã chờ", f"{query.clean(' · '.join(rest), TEXT_MAX - len(line) - 2)}{'. ' if line else ''}{line}"
+    return after[0] if after else f"{len(rest)} lời nhắc đã chờ", f"{query.clean(' · '.join(rest), room)}{'. ' if line else ''}{line}"
 
 
 class Reminders:
