@@ -99,8 +99,10 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .day-line .now time { color: inherit; }
 .day-line .now i { width: 22px; height: 2px; margin-top: 9px; border: 0; border-radius: 2px; background: var(--accent); }
 .paste { display: grid; gap: var(--space-2); justify-items: start; margin-top: var(--space-2); font-size: var(--size-small); }
-.paste textarea { width: 100%; min-height: 88px; resize: vertical; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-m); padding: 10px 12px; }
-.paste textarea:focus { border-color: var(--accent); }
+.paste textarea, .paste input { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-m); padding: 10px 12px; }
+.paste textarea { width: 100%; min-height: 88px; resize: vertical; }
+.paste textarea:focus, .paste input:focus { border-color: var(--accent); }
+.paste ul + p { margin-top: var(--space-2); }
 .paste ul { max-height: 240px; overflow: auto; padding: 0; list-style: none; }
 .paste li { overflow-wrap: anywhere; }
 .paste .unread { color: var(--dim); }
@@ -110,7 +112,10 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .due .today { display: block; }
 .todo li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding-bottom: 6px; overflow-wrap: anywhere; }
 .today s { color: var(--dim); }
-.done-button { align-self: start; min-width: 84px; min-height: 32px; padding: 4px 12px; font-size: var(--size-small); background: none; border-color: var(--line); } /* as wide with either word: the text beside it stays put */
+/* a button beside or under one row of a list is quiet; the filled ones are for the screen */
+.done-button, .parts button, .care button { align-self: start; min-width: 84px; min-height: 32px; padding: 4px 12px; font-size: var(--size-small); background: none; border-color: var(--line); } /* as wide with either word: the text beside it stays put */
+.parts button { margin-top: var(--space-1); }
+.care button { align-self: center; }
 .day-line .done-button, .due .done-button { margin-top: -4px; } /* on the first line's height */
 .due .today b { font: 600 var(--size-small)/1.8 var(--font-ui); color: var(--warn); }
 .money { font: 600 var(--size-title)/1.3 var(--font-display); }
@@ -213,13 +218,13 @@ dialog.confirm h2 + p { font: 600 var(--size-title)/1.35 var(--font-display); ov
   .frame > nav a:last-child { margin: 0; }
   .frame > main { padding: var(--space-4) var(--space-4) 0; }
   .frame > footer { padding: var(--space-3); padding-bottom: max(var(--space-3), env(safe-area-inset-bottom)); }
-  .command input, .paste textarea { font-size: 16px; } /* below 16 px iOS zooms in on focus */
+  .command input, .paste textarea, .paste input { font-size: 16px; } /* below 16 px iOS zooms in on focus */
   .hero, .today, .chat, .groups { grid-template-columns: minmax(0, 1fr); }
   .lead:first-child { grid-column: 1; }
   .today > :first-child { grid-row: auto; }
   .when { grid-area: 1 / 1; display: block; text-align: left; }
   .lead h1 { font-size: 28px; }
-  footer .quick button, .answers button, .paste button, .done-button, .fix { min-height: 44px; }
+  footer .quick button, .answers button, .paste button, .paste input, .parts button, .care button, .done-button, .fix { min-height: 44px; }
   .day-line .done-button, .due .done-button { margin-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

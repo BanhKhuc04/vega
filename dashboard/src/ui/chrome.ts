@@ -50,8 +50,8 @@ export function renderMic(s: Pick<Snapshot, 'mic' | 'events'>, root: ParentNode 
   chip.hidden = s.mic === null;
   chip.dataset.state = s.mic ?? '';
   chip.title =
-    s.mic === 'missing' ? 'Trợ lý giọng nói không có micro (bị rút ra?)'
-    : s.mic === 'off' ? 'Micro đã tắt bằng phím tắt (Ctrl+Alt+M để mở)'
+    s.mic === 'missing' ? 'Trợ lý giọng nói không có mic (bị rút ra?)'
+    : s.mic === 'off' ? 'Mic đã tắt bằng phím tắt (Ctrl+Alt+M để mở)'
     : s.events ? 'Đang nghe từ gọi và âm thanh (chuông báo khói, chuông cửa…); không lưu âm thanh'
     : 'Chỉ nghe từ gọi; không có âm thanh nào ra ngoài trước đó';
   chip.querySelector('b')!.textContent = s.mic === 'missing' ? 'Không có mic' : s.mic === 'off' ? 'Mic tắt' : s.events ? 'Mic: sự kiện' : 'Mic: từ gọi';

@@ -11,6 +11,7 @@ import { Activity, ArrowUp, House, Maximize2, MessageCircle, SlidersHorizontal }
 import type { LucideIcon } from 'lucide-react';
 import tokens from '../../../packages/brand/tokens.json';
 import { SECTIONS, href, sectionOf } from '../admin/sections';
+import { Question } from './Question';
 import { useDesk } from './bridge';
 import type { Desk, Voice } from './bridge';
 import { caption } from './orb';
@@ -172,34 +173,13 @@ function CommandBox({ v, go, short, text, setText }: { v: Vegas; go: (id: string
   );
 }
 
-/** The brain's Confirm card. Huỷ comes first and has the focus; Esc is Huỷ too. */
+/** The brain's Confirm card. */
 function Confirm({ ask, answer, now }: { ask: Ask; answer: (yes: boolean) => void; now: number }) {
-  const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => box.current!.showModal(), []);
-  const left = Math.max(0, Math.ceil((ask.until - now) / 1000));
   const verb = capital(ask.text);
   return (
-    <dialog
-      ref={box}
-      className="confirm"
-      aria-labelledby="ask"
-      onCancel={(e) => {
-        e.preventDefault();
-        answer(false);
-      }}
-    >
-      <h2 id="ask">Em cần sếp xác nhận</h2>
-      <p>{verb}?</p>
-      <p className="dim num">Tự huỷ sau {left} giây.</p>
-      <div className="answers">
-        <button type="button" className="primary" onClick={() => answer(false)}>
-          Huỷ
-        </button>
-        <button type="button" onClick={() => answer(true)}>
-          {verb.length <= 24 ? verb : 'Đồng ý'}
-        </button>
-      </div>
-    </dialog>
+    <Question title={`${verb}?`} action={verb.length <= 24 ? verb : 'Đồng ý'} answer={answer}>
+      <p className="dim num">Tự huỷ sau {Math.max(0, Math.ceil((ask.until - now) / 1000))} giây.</p>
+    </Question>
   );
 }
 

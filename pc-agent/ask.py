@@ -9,13 +9,15 @@ import ctypes
 import math
 import time
 
-from desktop import ACCENT, INK
+from desktop import light_theme
+from tokens import DARK, LIGHT
 
 BOX = (300, 40)  # the ask line, logical px
 GAP = 10  # between it (or the answer) and the orb
 SAY_W = 300  # the answer's widest, logical px
 BUSY = "VEGAS đang trả lời câu trước, sếp hỏi lại sau nhé."
-FILL = (6, 14, 30)  # dark glass, the orb's inside
+# (the box, its text, its edge and the label), in the orb's look: dark glass, or the app's light panel on a light Windows
+LOOK = {False: ((6, 14, 30), DARK["ink"], DARK["accent"]), True: (LIGHT["panel"], LIGHT["ink"], LIGHT["accent"])}
 PAINTSTRUCT = None  # made with the Win32 types, on Windows only
 
 
@@ -35,10 +37,11 @@ def say_time(text):
     return min(14.0, max(4.0, 2.5 + len(text) / 16))
 
 
-def draw_say(text, scale=1.0):
-    """The answer card (PIL RGBA): the text wrapped on dark glass with a thin blue edge, at most 6 lines."""
+def draw_say(text, scale=1.0, light=False):
+    """The answer card (PIL RGBA): the text wrapped on glass with a thin blue edge, at most 6 lines."""
     from PIL import Image, ImageDraw, ImageFont
 
+    fill, ink, accent = LOOK[light]
     k = 2  # drawn 2x, then scaled down
     try:
         font = ImageFont.truetype("segoeui.ttf", round(14 * scale * k))
@@ -66,20 +69,21 @@ def draw_say(text, scale=1.0):
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     r = round(12 * scale * k)
-    d.rounded_rectangle((0, 0, w - 1, h - 1), r, fill=FILL + (240,), outline=ACCENT + (150,), width=max(1, round(scale * k)))
+    d.rounded_rectangle((0, 0, w - 1, h - 1), r, fill=fill + (240,), outline=accent + (150,), width=max(1, round(scale * k)))
     for n, s in enumerate(lines):
-        d.text((pad, pad + n * line), s, fill=INK + (255,), font=font, anchor="la")
+        d.text((pad, pad + n * line), s, fill=ink + (255,), font=font, anchor="la")
     return img.resize((max(1, w // k), max(1, h // k)), Image.LANCZOS)
 
 
-def label_bgra(width):
+def label_bgra(width, light=False):
     """The box's label: the logo's VEGΛS in the accent blue on the box's fill, as BGRA rows for a DIB."""
     import numpy as np
 
     import orb
 
+    fill, _, accent = LOOK[light]
     a = np.asarray(orb.lettering(width), np.float32)[..., None] / 255
-    rgb = np.array(FILL, np.float32) * (1 - a) + np.array(ACCENT, np.float32) * a
+    rgb = np.array(fill, np.float32) * (1 - a) + np.array(accent, np.float32) * a
     out = np.zeros(a.shape[:2] + (4,), np.uint8)
     out[..., :3] = rgb[..., ::-1].round()
     out[..., 3] = 255
@@ -105,27 +109,35 @@ class AskBox:
         self.u, self.W, self.g, self.scale, self.orb_hwnd = u, W, glow.gdi32, scale, orb_hwnd
         self.BMI = glow.BITMAPINFOHEADER
         _api(u, glow.gdi32, W)
-        self.brush = self.g.CreateSolidBrush(colorref(FILL))
         self.proc_ref = glow.WNDPROC(self.proc)  # kept: Windows calls it
-        wc = glow.WNDCLASSEXW(ctypes.sizeof(glow.WNDCLASSEXW), 0, self.proc_ref, 0, 0, None, None, u.LoadCursorW(None, 32512), self.brush, None, "vega-ask", None)
+        wc = glow.WNDCLASSEXW(ctypes.sizeof(glow.WNDCLASSEXW), 0, self.proc_ref, 0, 0, None, None, u.LoadCursorW(None, 32512), None, None, "vega-ask", None)
         u.RegisterClassExW(ctypes.byref(wc))
         wc = glow.WNDCLASSEXW(ctypes.sizeof(glow.WNDCLASSEXW), 0, glow._proc, 0, 0, None, None, None, None, None, "vega-say", None)
         u.RegisterClassExW(ctypes.byref(wc))
         w, h = (round(v * scale) for v in BOX)
         # a popup: topmost, toolwindow (no taskbar, no Alt+Tab), clipping its child; shown only when asked
         self.hwnd = u.CreateWindowExW(0x8 | 0x80, "vega-ask", "VEGAS · Hỏi", 0x80000000 | 0x02000000, 0, 0, w, h, None, None, None, None)
-        dwm = ctypes.WinDLL("dwmapi")
-        for attr, value in ((20, 1), (33, 2), (34, colorref(ACCENT))):  # dark, round corners, a blue edge
-            v = ctypes.c_int(value)
-            dwm.DwmSetWindowAttribute(W.HWND(self.hwnd), attr, ctypes.byref(v), 4)
         self.font = self.g.CreateFontW(-round(15 * scale), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI")
-        self.label = label_bgra(round(46 * scale))
+        self.dress(light_theme("AppsUseLightTheme"))
         self.text_x = round(76 * scale)  # after the VEGAS label
         eh = round(22 * scale)
         self.edit = u.CreateWindowExW(0, "EDIT", "", 0x40000000 | 0x10000000 | 0x80, self.text_x, (h - eh) // 2, w - self.text_x - round(14 * scale), eh, self.hwnd, 1, None, None)
         u.SendMessageW(self.edit, 0x30, self.font, 1)  # WM_SETFONT
         u.SendMessageW(self.edit, 0xC5, 500, 0)  # EM_LIMITTEXT: the agent keeps 500 characters
         self.size = (w, h)
+
+    def dress(self, light):
+        """The box in Windows' light or dark colours."""
+        self.light = light
+        fill, _, accent = LOOK[light]
+        old, self.brush = getattr(self, "brush", None), self.g.CreateSolidBrush(colorref(fill))
+        self.u.SetClassLongPtrW(self.hwnd, -10, self.brush)  # GCLP_HBRBACKGROUND
+        if old:
+            self.g.DeleteObject(old)
+        self.label = label_bgra(round(46 * self.scale), light)
+        for attr, value in ((20, int(not light)), (33, 2), (34, colorref(accent))):  # dark, round corners, a blue edge
+            v = ctypes.c_int(value)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(self.W.HWND(self.hwnd), attr, ctypes.byref(v), 4)
 
     # --- the ask line -----------------------------------------------------------------------------------------------
     def toggle(self, orb, work):
@@ -139,6 +151,9 @@ class AskBox:
     def open(self, orb, work):
         u = self.u
         self.drop_say()
+        light = light_theme("AppsUseLightTheme")
+        if light != self.light:
+            self.dress(light)
         w, h = self.size
         x, y = beside(orb, w, h, work, round(GAP * self.scale))
         u.SetWindowTextW(self.edit, "")
@@ -178,8 +193,9 @@ class AskBox:
         if msg == 0x6 and wp & 0xFFFF == 0:  # WM_ACTIVATE, WA_INACTIVE: a click anywhere else closes it
             self.close()
         elif msg == 0x133:  # WM_CTLCOLOREDIT: the line's colours
-            g.SetTextColor(wp, colorref(INK))
-            g.SetBkColor(wp, colorref(FILL))
+            fill, ink, _ = LOOK[self.light]
+            g.SetTextColor(wp, colorref(ink))
+            g.SetBkColor(wp, colorref(fill))
             return self.brush
         elif msg == 0xF:  # WM_PAINT: the VEGAS label before the line
             ps = PAINTSTRUCT()
@@ -222,7 +238,7 @@ class AskBox:
         import orb as orb_module
 
         self.drop_say()
-        img = draw_say(text, self.scale)
+        img = draw_say(text, self.scale, light_theme("AppsUseLightTheme"))
         w, h = img.size
         x, y = beside(orb, w, h, work, round(GAP * self.scale))
         pane = glow.Pane(x, y, w, h, "vega-say", glow.EX_STYLE, "VEGAS · Trả lời")
@@ -257,6 +273,8 @@ def _api(u, g, W):
     u.BeginPaint.argtypes = [W.HWND, ctypes.POINTER(PAINTSTRUCT)]
     u.BeginPaint.restype = W.HDC
     u.EndPaint.argtypes = [W.HWND, ctypes.POINTER(PAINTSTRUCT)]
+    u.SetClassLongPtrW.argtypes = [W.HWND, ctypes.c_int, ctypes.c_void_p]
+    u.SetClassLongPtrW.restype = ctypes.c_void_p
     g.CreateSolidBrush.argtypes = [W.COLORREF]
     g.CreateSolidBrush.restype = W.HBRUSH
     g.CreateFontW.argtypes = [ctypes.c_int] * 5 + [W.DWORD] * 8 + [W.LPCWSTR]
