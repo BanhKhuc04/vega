@@ -53,6 +53,9 @@ export function leans(text: string): boolean {
 /** The owner takes back what they just said, so the new order replaces the old one. */
 export const replaces = (text: string): boolean => new RegExp(`${B}(?:đổi|nhầm|cơ|sửa|dời|lùi|không phải|chuyển (?:thành|sang))${E}`, 'iu').test(text.normalize('NFC'));
 
+/** The owner's own words say on or off ("bật lại đi", "thôi tắt đi"). */
+export const switches = (text: string, on: boolean): boolean => new RegExp(`${B}${on ? '(?:bật|mở)' : '(?:tắt|đóng)'}${E}`, 'iu').test(text.normalize('NFC'));
+
 export const RESTATE_PROMPT = `You get what was said to the home assistant VEGAS and the owner's last sentence. Write on one line: that sentence in full, then " | ", then DO or TALK. Never answer it.
 In full: a short follow-up asks or orders the same as the owner's sentence before it, with one part changed: write that whole sentence again with the new part. Say what "cái đó", "nó" stand for. Fix a word misheard for one that sounds like it (dì = gì, dờ = giờ, tiếc = tiết, mua = mưa). A complete sentence is copied.
 DO: an order, or a question that needs data: the home, weather, timetable, calendar, deadlines, reminders, timers, lists, spending, mail, music, the PC. TALK: anything else: chat, feelings, opinions, stories, texts to write, knowledge, or what was said before.`;

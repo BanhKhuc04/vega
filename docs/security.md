@@ -309,9 +309,13 @@ rõ là không huấn luyện trên dữ liệu API. Vì vậy VEGAS coi **mọi
   thấy, cloud không bao giờ (`brain/tests/talk.test.ts`). Lượt có nội dung từ ngoài (mail, tiêu đề lịch, trang web, CI, chữ trên PC)
   chỉ giữ câu hỏi của chủ, câu trả lời thay bằng một ghi chú cố định: nếu không, nội dung đó sẽ quay lại AI như lời của chính nó,
   không bọc `<external>`. Không bao giờ giữ: mật khẩu và số dài, ý định tự hại, câu trả lời về trí nhớ và vị trí.
+- **Câu trả lời khi AI đã thấy một lượt riêng tư** có thể nhắc lại lượt đó, nên cũng được coi là riêng tư: không vào SQLite, log hay tin
+  retained, và lượt đó cũng chỉ dành cho AI trên PC. Hỏi từ Telegram thì AI không thấy gì từ lượt riêng tư cuối trở về trước, vì câu trả lời
+  đi qua máy chủ Telegram (`brain/tests/talk.test.ts`).
 - **Câu hỏi nối** ("thế còn thứ hai?", "à 15 phút cơ") được AI trên PC viết lại thành câu đủ. Câu viết lại không bao giờ lên cloud hay
-  vào ô tìm web, và bộ não chỉ tự làm theo nó khi nó đọc số liệu hoặc đặt lời nhắc; bật tắt, mở khoá, ghi sổ phải đi đường có tool
-  như thường. Chỉ trò chuyện thì AI trên PC không được đưa tool nào.
+  vào ô tìm web, và bộ não chỉ tự làm theo nó khi nó đọc số liệu hoặc đặt lời nhắc; việc khác đi đường có tool
+  như thường, và nếu AI chọn bật tắt, chạy cảnh, mở, mua, xoá hay ghi theo câu viết lại thì chờ chủ đồng ý trên thẻ (trừ bật tắt
+  mà chính chủ đã nói "bật"/"tắt"). Chỉ trò chuyện thì AI trên PC không được đưa tool nào.
 - **Tên trùng từ thường** (Mai, Nam, Hoa, An…) chỉ được đổi bí danh khi viết hoa như tên, để "ngày mai" không thành "ngày Người A".
   Gõ thường "mai" để chỉ người thì tên đó đi nguyên văn.
 - **Sổ gửi đi:** bảng `memory_sent` ghi mục nào đã kèm theo lệnh nào, gửi nhà cung cấp nào (không ghi nội dung). trang quản trị › Trí nhớ hiện "đã gửi
