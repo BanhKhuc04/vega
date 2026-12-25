@@ -385,7 +385,7 @@ nội dung ngoài như mail hay trang web (§7):
 | Âm lượng không từ xa | `pc_volume` thuộc `REMOTE_DENY` (sửa sau review vòng B): Telegram không chỉnh được, AI từ xa không được đưa tool. Câu lệnh gộp có bước âm lượng (hay bước PC nào khác) bị từ chối cả từ Telegram (review M3) | `pc-v24.test.ts` |
 | PC tắt thì không gửi gì | `pc_state` có `online: false` (chưa từng có `pc_state` = pc-agent cũ hơn v24: vẫn gửi và chờ như v23): bộ não trả lời ngay, không gửi lệnh, không hiện thẻ Confirm (không có thẻ nào chờ được xác nhận sau khi PC bật lại) | `pc-v24.test.ts` |
 | Ai được nói gì | Chỉ `agent` ghi `pc_state`, `pc_close/result`, `pc_volume/result`; chỉ `brain` ghi `pc_close`, `pc_volume` và đọc trạng thái, câu trả lời của PC (ACL). Payload `.strict()`, retained hay `id` không ai chờ thì bỏ | `mqtt-acl.test.ts`, `system.test.ts`, `pc-v24.test.ts` |
-| Phiên bản không lộ gì | `/api/system` (sau token Console) chỉ thêm commit của Pi, số contract và `pc_state` của PC (host, phiên bản agent). `VEGA_COMMIT` chỉ nhận chuỗi hex | `api.test.ts` |
+| Phiên bản không lộ gì | `/api/system` (sau token Console) chỉ thêm commit của Pi, số contract và `pc_state` của PC (host, phiên bản agent). `parts` (contract v29, `brain/src/parts.ts`): 12 phần của VEGAS có chạy không, commit, tên model trên PC, một câu khi hỏng; không địa chỉ, đường dẫn hay token (có test). Không gì ra khỏi nhà: bộ não chỉ hỏi cổng gác Ollama trên PC mỗi phút. `VEGA_COMMIT` chỉ nhận chuỗi hex | `api.test.ts` |
 
 **Giới hạn đã biết:** trên broker dev không mật khẩu, máy nào nối được cũng giả được `pc_state` hay chỉnh âm lượng PC; trên Pi
 thì ACL chặn.

@@ -198,6 +198,9 @@ describe('Console API', () => {
     expect(((await (await call('/api/system')).json()) as Sys)).toMatchObject({ version: { commit: '15ed105abcde', contract: CONTRACT_VERSION }, pc: null });
     api.pc = () => ({ online: true, agent: '0.24.0', contract: 24, host: 'DESKTOP-1', at: 5 });
     expect(((await (await call('/api/system')).json()) as Sys).pc).toEqual({ online: true, agent: '0.24.0', contract: 24, host: 'DESKTOP-1', at: 5 });
+    const part = { id: 'gate' as const, where: 'pc' as const, up: null, version: null, since: null, seen: null, problem: 'x' };
+    api.parts = () => [part];
+    expect(((await (await call('/api/system')).json()) as { parts: unknown }).parts).toEqual([part]);
     expect(loadConfig({ VEGA_COMMIT: 'not a sha; rm -rf' }).commit).toBeNull();
     expect(loadConfig({}).commit).toBeNull();
   });

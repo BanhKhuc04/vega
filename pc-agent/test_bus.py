@@ -183,13 +183,23 @@ class PcStateTest(unittest.TestCase):
         self.assertEqual((topic, k), (main.PC_STATE, {"qos": 1, "retain": True}))
         state = json.loads(body)
         self.assertEqual(set(state), {"v", "online", "ts", "agent", "contract", "host"})
-        self.assertEqual((state["v"], state["online"], state["contract"]), (1, True, 28))
+        self.assertEqual((state["v"], state["online"], state["contract"]), (1, True, 29))
+        self.assertRegex(state["agent"], r"^[\d.]+(\+[0-9a-f]{7})?$")  # the brain reads the commit after the +
         self.assertTrue(1 <= len(state["agent"]) <= 20 and 1 <= len(state["host"]) <= 40)
         self.assertRegex(state["ts"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")
         with mock.patch.object(main.socket, "gethostname", lambda: "x" * 80 + "\n"):
             self.assertEqual(bus.pc_state()["host"], "x" * 40)
         with mock.patch.object(main.socket, "gethostname", lambda: ""):
             self.assertEqual(bus.pc_state()["host"], "PC")
+
+    def test_the_commit_is_left_out_outside_git_or_without_git(self):
+        from unittest import mock
+        with mock.patch.object(main.subprocess, "run", return_value=SimpleNamespace(returncode=128, stdout="")):
+            self.assertEqual(main.commit(), "")
+        with mock.patch.object(main.subprocess, "run", side_effect=FileNotFoundError):
+            self.assertEqual(main.commit(), "")
+        with mock.patch.object(main.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="c0cce69f" + "0" * 32 + "\n")):
+            self.assertEqual(main.commit(), "+c0cce69")
 
     def test_a_clean_stop_says_offline_and_the_will_says_it_otherwise(self):
         import json
