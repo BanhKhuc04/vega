@@ -33,7 +33,7 @@ import { SLEEP_AC, acText, acTool, sendAc } from './ac';
 import { noPagesWhy, research } from './research';
 import { SearchError, WebSearch, hostOf, youtubeVideo } from './search';
 import type { SearchHit } from './search';
-import { parseAlarm, parseEvent, parseReminder, parseTimer } from './remind';
+import { parseAlarm, parseEvent, parseReminder, parseRepeating, parseTimer, saysAgain } from './remind';
 import { HISTORY_FIELDS, summarize } from './history';
 import type { HistoryMetric } from './history';
 import { acs, doors, label, needsConfirm, plants, roomLabel } from './registry';
@@ -107,6 +107,8 @@ export interface ToolResult {
   /** The text holds outside content (commit messages, logs): it reaches the LLM as data, and taints the run. */
   external?: string;
 }
+const ASK_REPEAT = (lang: Lang) =>
+  L(lang, 'Em chưa lưu, vì chưa rõ sếp muốn nhắc lại vào lúc nào. Sếp nói lại cả giờ và ngày nhé, ví dụ "8 giờ tối mỗi ngày", "21 giờ mỗi thứ hai và thứ năm" hay "ngày 5 hằng tháng". Nếu chỉ nhắc một lần thì sếp bỏ chữ "mỗi" hay "hằng" đi.', 'Not saved: I am not sure when it should repeat. Please say the time and the day, like "at 8pm every day", "at 9pm every Monday and Thursday". For a single reminder, leave out "every".');
 interface Run {
   /** A scene that takes the screen instead of the Idle caption (sleep, focus, a confirmation). */
   screen: SceneOut | null;
@@ -128,6 +130,8 @@ interface Run {
   /** Language of the command, for the M4 answers. */
   lang: Lang;
   cmdId: string;
+  /** The command, in the owner's words. */
+  said: string;
   /** When the command arrived: the logged processing time runs from here (brief 0035 T4). */
   startedAt: number;
   /** Web results the LLM saw this run (quick search, M6): at most one search per command. */
@@ -611,7 +615,7 @@ export class Agent {
 
   private newRun(cmd: Command): Run {
     const guest = cmd.speaker === 'unknown';
-    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, remote: !!cmd.remote, lang: commandLang(cmd.text, this.deps.config.lang), cmdId: cmd.id, startedAt: this.now(), sources: [], searched: false, localAi: false, done: [], besideHomeCard: false, asked: [], ...(cmd.deadline !== undefined && { deadline: cmd.deadline }), ...(cmd.signal && { signal: cmd.signal }) };
+    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, remote: !!cmd.remote, lang: commandLang(cmd.text, this.deps.config.lang), cmdId: cmd.id, said: cmd.text, startedAt: this.now(), sources: [], searched: false, localAi: false, done: [], besideHomeCard: false, asked: [], ...(cmd.deadline !== undefined && { deadline: cmd.deadline }), ...(cmd.signal && { signal: cmd.signal }) };
     run.besideHomeCard = run.remote || !run.trusted;
     return run;
   }
@@ -694,9 +698,12 @@ export class Agent {
     // lists and the owner's scenes, then a conversion (a guest may ask one): all local, before the device router
     // brief 0043: a routine before the scenes ("good night" is also the sleep scene's phrase)
     const routine = run.trusted && !mem ? routineCommand(cmd.text, this.deps.pc?.routines ?? DEFAULT_PC.routines) : null;
+    // "nhắc tôi đổ rác 21h mỗi thứ hai": before the deadlines and the AI, which would keep it for one day
+    const again = run.trusted && !mem && this.deps.assistant ? parseRepeating(cmd.text, now) : undefined;
+    if (again === null) return done({ answer: ASK_REPEAT(run.lang), path: 'local', calls: [], llmCalls: 0 });
     // brief 0047: deadlines, timetable, spending, before the lists ("đã nộp báo cáo" is not a to-do)
-    const study = run.trusted && !mem ? parseStudy(cmd.text, now, this.deps.store.classes().map((k) => k.subject)) : null;
-    const mine = run.trusted ? (mem ?? (study && ({ name: 'study', args: study } as const)) ?? this.lists.parse(cmd.text) ?? (routine && ({ name: 'routine', args: { name: routine.name, steps: routineCalls(routine) } } as const)) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
+    const study = run.trusted && !mem && !again ? parseStudy(cmd.text, now, this.deps.store.classes().map((k) => k.subject)) : null;
+    const mine = run.trusted ? (mem ?? (again && ({ name: 'add_reminder', args: again } as const)) ?? (study && ({ name: 'study', args: study } as const)) ?? this.lists.parse(cmd.text) ?? (routine && ({ name: 'routine', args: { name: routine.name, steps: routineCalls(routine) } } as const)) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
     const own = mine ?? (run.trusted || run.guest ? parseConvert(cmd.text) : null);
     // brief 0045 B2: a sentence the owner once corrected does what the correction did, still no AI (and still Confirm when needed)
     const learned = run.trusted && !own ? this.learned(cmd.text) : null;
@@ -704,7 +711,7 @@ export class Agent {
     let local = !run.trusted && !run.guest ? null : own ? [own] : learned ?? (run.trusted ? routeClose(cmd.text, this.deps.registry, !config.tasks.router && !config.localAi) : null) ?? routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     if (!local && run.trusted && this.deps.assistant) {
       // "nhắc tôi 3 giờ chiều gọi mẹ": common forms need no AI; the rest goes to the LLM's add_reminder tool
-      // "hẹn giờ 10 phút", "báo thức 6 giờ sáng mỗi ngày": a timer or an alarm is a reminder too
+      // "hẹn giờ 10 phút", "báo thức 6 giờ sáng": a timer or an alarm is a reminder too
       const rem = parseReminder(cmd.text, now) ?? parseTimer(cmd.text, now) ?? parseAlarm(cmd.text, now);
       if (rem) local = [{ name: 'add_reminder', args: rem }];
       // "thêm lịch họp 3h chiều mai" (M14): the same time words; held for the owner's Confirm like every write
@@ -1580,9 +1587,11 @@ export class Agent {
         return off(); // handled by execAny
       case 'add_reminder': {
         if (!a) return off();
+        // the AI has no word for repeating: never kept as once
+        if (!c.args.daily && !c.args.repeat && saysAgain(run.said)) return { ok: false, text: ASK_REPEAT(run.lang) };
         const ahead = c.args.at - this.now();
         if (ahead <= 0 || ahead > 366 * 86_400_000) return { ok: false, text: L(run.lang, 'Thời gian nhắc phải ở tương lai, trong vòng một năm.', 'The reminder time must be in the future, within a year.') };
-        return { ok: true, text: a.addReminder(c.args.at, clip(c.args.text, 200), run.lang, c.args.daily) };
+        return { ok: true, text: a.addReminder(c.args.at, clip(c.args.text, 200), run.lang, c.args.daily, c.args.repeat) };
       }
       case 'list_reminders':
         return a ? { ok: true, text: a.remindersText(run.lang) } : off();
