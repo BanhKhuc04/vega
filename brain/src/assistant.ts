@@ -21,6 +21,8 @@ import type { Weather } from './weather';
 
 export type Lang = 'vi' | 'en';
 export const L = (lang: Lang, vi: string, en: string) => (lang === 'vi' ? vi : en);
+/** A figure in a sentence: Vietnamese writes 1,5 where English writes 1.5. */
+export const num = (lang: Lang, n: number | string) => (lang === 'vi' ? String(n).replace('.', ',') : String(n));
 /** The owner's wish for every AI reply that talks to them: VEGAS calls them "sếp" in Vietnamese. */
 export const VI_ADDRESS = 'In Vietnamese, address the owner as "sếp" and refer to yourself as "em"; never call the owner "bạn".';
 /** Vietnamese if the text has Vietnamese letters, otherwise the fallback. */
@@ -447,7 +449,7 @@ export class Assistant {
       return d ? reg.reading(d, m) : undefined;
     };
     const [t, h, c] = [read('temp'), read('humidity'), read('co2')];
-    const roomText = [t !== undefined && `${t.toFixed(1)}°C`, h !== undefined && `${Math.round(h)}%`, c !== undefined && `CO₂ ${Math.round(c)} ppm`].filter(Boolean).join(' · ');
+    const roomText = [t !== undefined && `${num(lang, t.toFixed(1))}°C`, h !== undefined && `${Math.round(h)}%`, c !== undefined && `CO₂ ${Math.round(c)} ppm`].filter(Boolean).join(' · ');
     const scene: SceneOut = {
       scene: 'briefing',
       ttl: 300,

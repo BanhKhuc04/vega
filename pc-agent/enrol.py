@@ -118,7 +118,7 @@ def main():
     if not math.isfinite(t) or let_in:  # pick_threshold never lets a voice in; checked here too, the saved file is what the agent trusts
         sys.exit("Có giọng khác vượt ngưỡng: chưa ghi gì. Thu lại ở chỗ yên tĩnh, gần mic hơn, hoặc thêm câu.")
     if refused * 2 > len(own):
-        sys.exit("Hơn nửa số câu của bạn dưới ngưỡng, agent sẽ không nhận ra bạn: chưa ghi gì. Thu lại ở chỗ yên tĩnh, gần mic hơn.")
+        sys.exit("Hơn nửa số câu của sếp dưới ngưỡng, agent sẽ không nhận ra sếp: chưa ghi gì. Thu lại ở chỗ yên tĩnh, gần mic hơn.")
     tmp = ear.VOICEPRINT + ".tmp"  # written whole, then swapped in: a crash never leaves a cut-off file
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(

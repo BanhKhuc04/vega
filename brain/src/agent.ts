@@ -1,4 +1,4 @@
-import { L, VI_ADDRESS } from './assistant';
+import { L, num, VI_ADDRESS } from './assistant';
 import type { Assistant, Lang } from './assistant';
 import type { Bus, SceneOut } from './bus';
 import { offNotes } from './config';
@@ -997,7 +997,7 @@ export class Agent {
       if (turn > 0 && taskUsd >= config.taskMaxUsd) {
         this.log(`[brain] task ceiling reached ($${taskUsd.toFixed(4)} of $${config.taskMaxUsd}) for ${cmd.id}`);
         const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
-        return { answer: clip(L(run.lang, `Dừng: việc này đã dùng $${taskUsd.toFixed(3)} AI, chạm trần $${config.taskMaxUsd} cho một việc (TASK_MAX_USD).`, `Stopped: this task used $${taskUsd.toFixed(3)} of AI, the ceiling for one task is $${config.taskMaxUsd} (TASK_MAX_USD).`) + done, 500), path: 'budget', calls, llmCalls };
+        return { answer: clip(L(run.lang, `Dừng: việc này đã dùng $${num('vi', taskUsd.toFixed(3))} AI, chạm trần $${num('vi', config.taskMaxUsd)} cho một việc (TASK_MAX_USD).`, `Stopped: this task used $${taskUsd.toFixed(3)} of AI, the ceiling for one task is $${config.taskMaxUsd} (TASK_MAX_USD).`) + done, 500), path: 'budget', calls, llmCalls };
       }
       if (!local && overBudget()) {
         const day = dayOf(this.now());

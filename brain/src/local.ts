@@ -759,7 +759,7 @@ const HELP: [keyof HelpFeatures | null, string, string][] = [
   ['locate', 'vị trí điện thoại ("tôi đang ở đâu")', 'where your phone is ("where am I")'],
   ['guests', 'chế độ có khách ("có khách")', 'guest mode ("guest mode on")'],
   ['ear', 'nghe âm thanh trong nhà ("bật nghe âm thanh")', 'listen for sounds at home ("listen for sounds")'],
-  ['memory', 'ghi nhớ ("nhớ là tôi dậy lúc 6 giờ", "bạn nhớ gì về tôi")', 'remember things ("remember that I wake at 6", "what do you remember")'],
+  ['memory', 'ghi nhớ ("nhớ là tôi dậy lúc 6 giờ", "em nhớ gì về tôi")', 'remember things ("remember that I wake at 6", "what do you remember")'],
   ['ai', 'và trả lời câu hỏi khác bằng AI', 'and answer other questions with AI'],
 ];
 
