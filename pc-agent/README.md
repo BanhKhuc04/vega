@@ -31,7 +31,7 @@ ngắn bên dưới gọi tên trạng thái (theo mục 5 bài đánh giá giao
 | Xanh ngọc, vòng tròn đều, gợn lan ra ngoài theo đúng âm lượng mic, "Đang nghe" | Đang ghi câu của sếp: sếp im thì gợn mờ đi |
 | Tím, sóng nhẹ, sao chổi chạy quanh, "Đang nghĩ" | VEGAS đang hỏi bộ não |
 | Tím, sóng to, gợn lan ra ngoài theo đúng giọng đang đọc, "Đang trả lời · chạm để dừng" | VEGAS đang đọc câu trả lời |
-| Vòng xám có khấc đỏ, câu báo lỗi | Có chuyện cần sếp làm, ví dụ "Không thấy micro · sếp cắm lại giúp em" |
+| Vòng xám có khấc đỏ, câu báo lỗi | Có chuyện cần sếp làm, ví dụ "Không thấy mic · sếp cắm lại giúp em" |
 
 Tắt hiệu ứng động của Windows (Cài đặt → Trợ năng → Hiệu ứng hình ảnh → Hiệu ứng động) thì quả cầu giữ nguyên hình, kể cả gợn và
 sao chổi, nhưng đứng yên; "Sẵn sàng" đếm ngược mỗi giây một lần. Quả cầu không vẽ khi khoá máy, khi màn tắt, hoặc khi một ứng dụng toàn màn
