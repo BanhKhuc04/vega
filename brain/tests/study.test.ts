@@ -30,7 +30,7 @@ describe('brief 0047: parsing', () => {
     ['mai có thi không', { do: 'deadline_list', from: '2026-12-25', to: '2026-12-25', label: 'Mai' }],
     ['hạn sắp tới', { do: 'deadline_list', from: '2026-12-24', to: '2027-01-23', label: 'Sắp tới' }],
     ['đã nộp báo cáo lab rồi', { do: 'deadline_done', title: 'báo cáo lab' }],
-    ['xoá hạn 3', { do: 'deadline_done', id: 3 }],
+    ['xoá hạn 3', { do: 'deadline_done', id: 3, dropped: true }],
     ['thứ 3 tiết 1-3 Giải tích phòng D9', { do: 'class_add', class: { weekday: 2, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9' } }],
     ['T5 13h-15h Vật lý D3-201', { do: 'class_add', class: { weekday: 4, start: 780, end: 900, periods: null, subject: 'Vật lý', room: 'D3-201' } }],
     ['mai học gì', { do: 'class_list', when: '2026-12-25' }],
@@ -48,7 +48,7 @@ describe('brief 0047: parsing', () => {
   ])('%s', (text, call) => expect(parseStudy(text, NOW)).toEqual(call));
 
   it('leaves other commands alone', () => {
-    for (const t of ['bật đèn', 'nhắc tôi thứ sáu nộp báo cáo', 'đổi 50k sang đô', '35k là bao nhiêu đô', 'chị bao nhiêu tuổi', 'mình cần học bài 25 phút', 'hẹn giờ 10 phút', 'thêm lịch họp thứ sáu', 'xong việc 2', 'huỷ nhắc 3', 'kiểm tra giúp mình mấy cái repo rồi tắt đèn', 'kiểm tra cửa ngày mai', 'kể chuyện cười đi', 'phát nhạc 1000 năm'])
+    for (const t of ['bật đèn', 'nhắc tôi thứ sáu nộp báo cáo', 'đổi 50k sang đô', '35k là bao nhiêu đô', 'chị bao nhiêu tuổi', 'mình cần tập trung 25 phút', 'hẹn giờ 10 phút', 'thêm lịch họp thứ sáu', 'xong việc 2', 'huỷ nhắc 3', 'kiểm tra giúp mình mấy cái repo rồi tắt đèn', 'kiểm tra cửa ngày mai', 'kể chuyện cười đi', 'phát nhạc 1000 năm'])
       expect(parseStudy(t, NOW), t).toBeNull();
   });
 

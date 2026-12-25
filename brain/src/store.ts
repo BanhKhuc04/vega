@@ -910,11 +910,6 @@ export class Store {
   eventCounts(since: number): { device: string; event: string; n: number }[] {
     return this.db.prepare('SELECT device, event, COUNT(*) AS n FROM device_events WHERE ts >= ? GROUP BY device, event ORDER BY n DESC').all(since) as unknown as { device: string; event: string; n: number }[];
   }
-  /** Commands since `since`, and how many needed no AI call. */
-  commandCounts(since: number): { total: number; noAi: number } {
-    const r = this.db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(llm_calls = 0), 0) AS noAi FROM commands WHERE ts >= ?').get(since) as { total: number; noAi: number };
-    return { total: r.total, noAi: r.noAi };
-  }
   /** Rule suggestions offered since `since` that the owner never answered. */
   unansweredSuggestions(since: number): number {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM suggestions WHERE verdict = 'offered' AND ts >= ?").get(since) as { n: number }).n;

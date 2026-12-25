@@ -160,7 +160,7 @@ Cần linh kiện ở 0032 mục 4. Mạch đặt trên kệ hay bàn nhìn th�
 | [ ] | Mở xem live có điện thoại trên bàn rồi đóng; hỏi "điện thoại tôi đâu rồi". Trang quản trị, mục Trí nhớ, Dạy đồ vật: chụp 10 ảnh "để kiểm" cho "Điện thoại" và "Cốc", chép `vision-set/` về PC, chạy `python vision/eval.py vision-set` (0028 M27) | VEGAS nói giờ camera thấy điện thoại lần cuối; bảng found/false cho từng vật, ghi số vào 0028 | 0028 M27 |
 | [ ] | Trang quản trị, mục Trí nhớ, Dạy đồ vật: dạy 5 vật (cốc, điện thoại, chai nước, chìa khoá, ví), mỗi vật ảnh "để dạy" và 10 ảnh "để kiểm", bấm **Học lại**. Đặt từng vật trước camera, xem live. Trên Pi 4, từ thư mục repo: `docker run --rm -v "$PWD/vision:/src" -v brain-data:/d:ro --entrypoint python vega-vision /src/bench_embed.py /models/dinov2_vits14_int8.onnx --set /d/vision-set`; `docker stats --no-stream vega-vision` (0029 T4) | Live gọi đúng tên đã dạy (chìa khoá, ví cũng có khung); mỗi vật found ≥ 90 %, false ≤ 5 %; thời gian một vùng ảnh × 3 cộng YOLOX dưới 1 s; RAM của `vega-vision` thêm không quá 300 MB. Nếu chậm quá thì thử `mobilenetv3_large.onnx`. Ghi số vào 0029 mục 3 | 0029 T4 |
 | [ ] | Thổi vào cảm biến CO₂ cho quá 1000 ppm; nói "bạn đang cảm thấy thế nào"; bật một đèn rồi hỏi lại; đặt `MOOD=off`, khởi động lại bộ não (0028 M26) | Quả cầu Idle chuyển vàng, nhịp nhanh; VEGAS nói đó là mô phỏng, đang lo vì CO₂; khi CO₂ hạ và vừa bật đèn thì xanh lá, "vui"; với `MOOD=off` quả cầu xanh dương thường và câu trả lời nói phần cảm xúc đang tắt | 0028 M26 |
-| [ ] | Tối Chủ nhật 20:00 (M22) | Một tin trên màn và Telegram, dưới 600 ký tự, số khớp trang quản trị (Chi phí, Lệnh) | 0026 M22 |
+| [ ] | Tối Chủ nhật 20:00 (M22) | Một tin trên màn và loa, dưới 300 ký tự, không có chi phí AI (0047 D10); Telegram chỉ báo có tin | 0026 M22 |
 
 ## 8a. Danh sách, cảnh, quy đổi
 
@@ -280,6 +280,8 @@ trên PC có `qwen3.5:4b`.
 | [ ] | Nói 10 câu trong `brain/bench/cases-voice.jsonl`, mỗi câu 3 lần, sau "Hey VEGAS" | VEGAS làm đúng việc ít nhất 27 trên 30 lần; ghi câu nào sai và chữ VEGAS nghe được | 0047 |
 | [ ] | Có lớp trong thời khoá biểu, đợi tới 15 phút trước giờ học; hôm khác nói "tắt nhắc giờ học" rồi đợi lại | Loa đọc "15 phút nữa sếp học …, phòng …", màn có thẻ; đang ở ngoài thì Telegram cũng có tin. Đã tắt thì im | 0047 |
 | [ ] | Có một hạn ngày mai, lớp ngày mai và một buổi học 20:45 tối nay; đợi tới 20:00. Hôm khác nói "tắt tin nhắn tối" rồi đợi lại | Một tin duy nhất: hạn, lớp ngày mai, buổi tối nay; không có thêm "Mai là hạn…"; thông báo Windows cũng hiện. Khi đã tắt: chỉ còn lời nhắc hạn riêng. Hôm không có gì thì im | 0047 D4 |
+| [ ] | Nói "học Giải tích 45 phút"; giữa chừng khởi động lại bộ não; vài phút sau nói "học xong rồi", rồi "tuần này học được bao nhiêu" (0047 D10) | Màn vẫn ở chế độ tập trung sau khi khởi động lại; số phút đúng với đồng hồ; câu tổng có tên môn; không chip LLM | 0047 D10 |
+| [ ] | Tối Chủ nhật 20:00, sau một tuần có ít nhất hai buổi học và một hạn đã nộp (0047 D10) | Một tin duy nhất: giờ học từng môn, hạn đã xong, hạn tuần sau; không có chi phí AI | 0047 D10 |
 | [ ] | Nhập thời khoá biểu thật và các hạn thật, dùng 7 ngày; đếm số ngày có lệnh của chủ ở trang Lệnh, bỏ các câu chạy thử (lộ trình, thước đo chung) | Ít nhất 5 trên 7 ngày có lệnh thật; không lớp hay hạn nào bị nhắc sai giờ hoặc bị bỏ sót | 0047 |
 
 ## 9g. App trên PC, giai đoạn 1 (brief 0048)

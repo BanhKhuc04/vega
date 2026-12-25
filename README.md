@@ -94,6 +94,7 @@ Log và thông điệp commit do người khác viết, nên VEGAS coi chúng l�
 | `nhắc tôi 3 giờ chiều gọi mẹ`, `nhắc tôi sau 20 phút uống nước`, `remind me at 5pm to call mom` | tới giờ: thẻ Alert có nút **Snooze 10 min**, và VEGAS đọc to. Lời nhắc lưu trong SQLite, khởi động lại không mất |
 | `nhắc nhở của tôi`, `huỷ nhắc 2` | xem / huỷ lời nhắc |
 | `tập trung 25 phút`, `focus for 1 hour`, `dừng tập trung` | màn **Focus**: build hỏng và lời nhắc chờ tới khi hết giờ rồi mới hiện |
+| `học Giải tích 45 phút`, `học xong rồi`, `tuần này học được bao nhiêu` | buổi học: màn **Focus** có ghi môn và số phút học thật (dưới 5 phút thì bỏ), không AI; tối Chủ nhật có tin tổng giờ học và hạn nộp |
 
 Câu trả lời theo ngôn ngữ của câu hỏi. Briefing tự hiện thì dùng `VEGA_LANG` (mặc định `vi`). Những gì VEGAS tự nói (lời nhắc,
 Briefing) hiện trong khung chat và được đọc to trên **mọi** màn đang mở.
