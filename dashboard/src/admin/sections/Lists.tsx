@@ -78,7 +78,7 @@ export default function Lists() {
         search={(r) => r.text}
         columns={[
           { key: 'text', header: 'Việc', sortable: true, renderCell: (r) => <Open label={r.text} onOpen={() => detail.open(r)} /> },
-          { key: 'at', header: 'Lúc', sortable: true, renderCell: (r) => `${time(r.at)}${r.daily ? ' · mỗi ngày' : ''}` },
+          { key: 'at', header: 'Lúc', sortable: true, renderCell: (r) => `${time(r.at)}${r.every ? ` · ${r.every}` : ''}` },
           { key: 'in', header: 'Còn', renderCell: (r) => <Ago ms={r.at} /> },
           { key: 'cancel', header: '', renderCell: (r) => <Button label="Huỷ" size="sm" variant="secondary" clickAction={() => command(`huỷ nhắc ${r.id}`)} /> },
         ]}
@@ -93,14 +93,14 @@ export default function Lists() {
   );
 }
 
-/** One reminder, timer or alarm: when, whether daily; snooze it, move it to another clock time, or cancel it. */
+/** One reminder, timer or alarm: when, how it repeats; snooze it (not one on some days only: that would move every one of them), move it to another clock time, or cancel it. */
 function ReminderInfo({ r, gone, reload, cancel }: { r: Reminder; gone: boolean; reload: () => void; cancel: () => Promise<void> }) {
   const toast = useToast();
   const [at, setAt] = useState<string | undefined>(undefined);
   const move = async (to: number, said: string) => {
     try {
-      await post('/api/reminders/move', { id: r.id, at: to });
-      toast({ body: `Đã dời sang ${time(to)}${said}.` });
+      const { at } = await post<{ at: number }>('/api/reminders/move', { id: r.id, at: to });
+      toast({ body: `Đã dời sang ${time(at)}${said}.` });
     } catch (e) {
       toast({ body: errorText(e), type: 'error' });
     }
@@ -117,30 +117,34 @@ function ReminderInfo({ r, gone, reload, cancel }: { r: Reminder; gone: boolean;
   return (
     <>
       <div className="admin-row">
-        <Badge label={r.daily ? 'mỗi ngày' : 'một lần'} variant={r.daily ? 'info' : 'neutral'} />
+        <Badge label={r.every ?? 'một lần'} variant={r.every ? 'info' : 'neutral'} />
         {gone && <Badge label="đã chạy hoặc đã huỷ" variant="warning" />}
       </div>
       <Facts
         items={[
           ['Lúc', <span key="at">{`${time(r.at)} · `}<Ago ms={r.at} /></span>],
-          ['Lặp', r.daily ? 'mỗi ngày cùng giờ' : 'không'],
+          ['Lặp', r.every ? `${r.every}, cùng giờ` : 'không'],
           ['Mã', `#${r.id}`],
         ]}
       />
       {!gone && (
         <>
-          <Title>Hoãn</Title>
-          <div className="admin-row">
-            {([[10, '10 phút'], [60, '1 giờ'], [24 * 60, '1 ngày']] as const).map(([m, l]) => (
-              <Button key={m} label={`+ ${l}`} variant="secondary" clickAction={() => move(base + m * 60_000, '')} />
-            ))}
-          </div>
+          {!r.repeat && (
+            <>
+              <Title>Hoãn</Title>
+              <div className="admin-row">
+                {([[10, '10 phút'], [60, '1 giờ'], [24 * 60, '1 ngày']] as const).map(([m, l]) => (
+                  <Button key={m} label={`+ ${l}`} variant="secondary" clickAction={() => move(base + m * 60_000, '')} />
+                ))}
+              </div>
+            </>
+          )}
           <Title>Đổi giờ</Title>
           <div className="admin-row">
             <Clock label="Giờ mới" onChange={setAt} />
-            <Button label="Dời" isDisabled={!at} clickAction={() => move(next(at!), r.daily ? ', rồi mỗi ngày giờ đó' : '')} />
+            <Button label="Dời" isDisabled={!at} clickAction={() => move(next(at!), r.every ? `, rồi ${r.every} giờ đó` : '')} />
           </div>
-          <Note>{r.daily ? 'Báo thức hằng ngày giữ giờ mới cho các ngày sau.' : 'Giờ đã qua hôm nay thì dời sang ngày mai.'}</Note>
+          <Note>{r.every ? 'Các lần sau cũng theo giờ mới.' : 'Giờ đã qua hôm nay thì dời sang ngày mai.'}</Note>
           <div className="admin-row">
             <Button label="Huỷ lời nhắc" variant="destructive" clickAction={cancel} />
           </div>

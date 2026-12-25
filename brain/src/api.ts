@@ -16,6 +16,7 @@ import { fold } from './text';
 import { doors, plants } from './registry';
 import type { Device, Registry } from './registry';
 import { dayOf } from './store';
+import { nextRepeat, repeatText } from './remind';
 import { newClasses, readTimetable } from './study';
 import type { Visitors } from './visitors';
 import { habits } from './home';
@@ -200,8 +201,8 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       });
     }
     case 'GET /api/reminders':
-      // timers and alarms are reminders too (daily: 1 for an alarm every day)
-      return json(res, 200, d.store.pendingReminders());
+      // timers and alarms are reminders too; `every`: "mỗi ngày", "thứ hai hằng tuần", null for once
+      return json(res, 200, d.store.pendingReminders().map((r) => ({ ...r, every: repeatText(r) })));
     case 'GET /api/lists':
       // brief 0034 S3: adding and crossing off go through `command`, like saying it
       return json(res, 200, { shop: d.store.listItems('shop'), todo: d.store.listItems('todo') });
@@ -347,16 +348,17 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       return x ? json(res, 200, { ...x, events: d.store.deviceEvents(x.key, 50) }) : json(res, 404, { error: 'no such device' });
     }
     case 'POST /api/reminders/move':
-      // a reminder, timer or alarm at another time (a daily alarm keeps its new clock time); not physical, so no command
+      // a reminder, timer or alarm at another time; one on some days only keeps those, at the clock time of `at`. Not physical, so no command
       return void readJson(req, res).then((body) => {
         const b = (body ?? {}) as { id?: unknown; at?: unknown };
-        const at = b.at as number;
+        let at = b.at as number;
         if (!Number.isInteger(b.id) || !Number.isInteger(at) || at <= now || at > now + 366 * 86_400_000) return json(res, 400, { error: 'id and a future at (ms, within a year) are needed' });
         const r = d.store.pendingReminders().find((x) => x.id === b.id);
         if (!r) return json(res, 404, { error: 'no such reminder waiting' });
+        if (r.repeat) at = nextRepeat(r.repeat, at, now) ?? at;
         if (!d.store.moveReminder(r.id, at)) return json(res, 409, { error: 'the reminder already fired' });
         d.store.audit(now, 'reminder.move', `#${r.id} ${r.text}`, String(r.at), String(at));
-        json(res, 200, { ok: true });
+        json(res, 200, { ok: true, at });
       });
     case 'GET /api/settings':
       if (!d.settings) return json(res, 503, { error: 'off' });

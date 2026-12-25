@@ -751,7 +751,7 @@ const HELP: [keyof HelpFeatures | null, string, string][] = [
   [null, 'quy đổi đơn vị và tiền ("5 km bằng bao nhiêu dặm", "100 đô sang tiền Việt")', 'convert units and money ("5 km to miles", "100 USD to VND")'],
   [null, 'trạng thái hệ thống ("/status")', 'system status ("/status")'],
   [null, 'địa chỉ trang quản trị ("trang quản trị ở đâu")', 'where the admin page is ("open admin")'],
-  ['assistant', 'nhắc việc ("nhắc tôi 3 giờ chiều gọi mẹ"), hẹn giờ ("hẹn giờ 10 phút"), báo thức ("báo thức 6 giờ sáng mỗi ngày")', 'reminders ("remind me at 5pm to call mom"), timers ("set a timer for 10 minutes"), alarms ("alarm 6am daily")'],
+  ['assistant', 'nhắc việc ("nhắc tôi 3 giờ chiều gọi mẹ", "nhắc tôi đổ rác 21h mỗi thứ hai"), hẹn giờ ("hẹn giờ 10 phút"), báo thức ("báo thức 6 giờ sáng mỗi ngày")', 'reminders ("remind me at 5pm to call mom"), timers ("set a timer for 10 minutes"), alarms ("alarm 6am daily")'],
   ['assistant', 'tóm tắt ngày ("tóm tắt hôm nay")', 'a daily briefing ("briefing")'],
   ['weather', 'thời tiết', 'the weather'],
   ['google', 'lịch và mail ("lịch hôm nay", "mail mới")', 'calendar and mail ("calendar today", "new mail")'],

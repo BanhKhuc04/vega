@@ -40,7 +40,7 @@ export type ToolCall =
   | { name: 'mail_list'; args: Record<string, never> }
   | { name: 'weather'; args: Record<string, never> }
   | { name: 'briefing'; args: Record<string, never> }
-  | { name: 'add_reminder'; args: { at: number; text: string; daily?: boolean } } // daily: an alarm every day, local command only
+  | { name: 'add_reminder'; args: { at: number; text: string; daily?: boolean; repeat?: string } } // daily, repeat: it comes again (remind.ts), local command only
   | { name: 'list_reminders'; args: Record<string, never> }
   | { name: 'cancel_reminder'; args: { id: number } }
   | { name: 'snooze'; args: Record<string, never> }

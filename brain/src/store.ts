@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { localDay } from '@vega/contract';
 import { MemoryFirst } from './disk';
 import type { Sql, Unsaved } from './disk';
+import { nextRepeat } from './remind';
 
 /** M27: object sightings are kept this long. */
 export const SEEN_MS = 7 * 86_400_000;
@@ -52,8 +53,10 @@ export interface Reminder {
   id: number;
   at: number;
   text: string;
-  /** 1: a daily alarm, moved to the next day when it fires. */
+  /** 1: every day; moved to its next time when it fires, like `repeat`. */
   daily?: number;
+  /** Weekdays or days of the month (remind.ts `nextRepeat`); null: `daily` says it all. */
+  repeat?: string | null;
 }
 /** The phone's latest position (M8, OwnTracks). Only the latest is kept: no history. */
 export type ListName = 'shop' | 'todo';
@@ -268,7 +271,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS tts_usage_day ON tts_usage (day);
       CREATE TABLE IF NOT EXISTS reminders (
         id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL,
-        done INTEGER NOT NULL DEFAULT 0, daily INTEGER NOT NULL DEFAULT 0
+        done INTEGER NOT NULL DEFAULT 0, daily INTEGER NOT NULL DEFAULT 0, repeat TEXT
       );
       CREATE TABLE IF NOT EXISTS memory (
         id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, level TEXT NOT NULL, text TEXT NOT NULL, name TEXT,
@@ -318,6 +321,13 @@ export class Store {
     if (!(db.prepare('PRAGMA table_info(memory)').all() as { name: string }[]).some((c) => c.name === 'auto')) db.exec('ALTER TABLE memory ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
     // daily alarms: a database from before them gets the column here
     if (!(db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
+    // weekly and monthly ones: a VEGAS from before this column rings them once, at the right time, and marks them done;
+    // they go on when this one is back
+    if (!(db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'repeat')) db.exec('ALTER TABLE reminders ADD COLUMN repeat TEXT');
+    for (const r of db.prepare('SELECT id, at, repeat FROM reminders WHERE done = 1 AND repeat IS NOT NULL').all() as { id: number; at: number; repeat: string }[]) {
+      const next = nextRepeat(r.repeat, r.at, Date.now());
+      if (next !== null) db.prepare('UPDATE reminders SET at = ?, done = 0 WHERE id = ?').run(next, r.id);
+    }
     // processing time (brief 0035 T4): older rows keep null
     if (!(db.prepare('PRAGMA table_info(deadlines)').all() as { name: string }[]).some((c) => c.name === 'plan')) db.exec("ALTER TABLE deadlines ADD COLUMN plan TEXT NOT NULL DEFAULT ''");
     if (!(db.prepare('PRAGMA table_info(commands)').all() as { name: string }[]).some((c) => c.name === 'ms')) db.exec('ALTER TABLE commands ADD COLUMN ms INTEGER');
@@ -511,28 +521,24 @@ export class Store {
     return (this.db.prepare('SELECT COUNT(*) AS n FROM searches WHERE month = ?').get(dayOf(ts).slice(0, 7)) as { n: number }).n;
   }
 
-  addReminder(at: number, text: string, now: number, daily = false): Reminder {
-    const r = this.db.prepare('INSERT INTO reminders (at, text, created, daily) VALUES (?, ?, ?, ?)').run(at, text, now, daily ? 1 : 0);
-    return { id: Number(r.lastInsertRowid), at, text, daily: daily ? 1 : 0 };
+  addReminder(at: number, text: string, now: number, daily = false, repeat: string | null = null): Reminder {
+    const r = this.db.prepare('INSERT INTO reminders (at, text, created, daily, repeat) VALUES (?, ?, ?, ?, ?)').run(at, text, now, daily ? 1 : 0, repeat);
+    return { id: Number(r.lastInsertRowid), at, text, daily: daily ? 1 : 0, repeat };
   }
 
   /** Reminders not yet fired, soonest first. */
   pendingReminders(): Reminder[] {
-    return this.db.prepare('SELECT id, at, text, daily FROM reminders WHERE done = 0 ORDER BY at, id').all() as unknown as Reminder[];
+    return this.db.prepare('SELECT id, at, text, daily, repeat FROM reminders WHERE done = 0 ORDER BY at, id').all() as unknown as Reminder[];
   }
 
-  /** Marks the reminders due at `now` as fired and returns them; a daily alarm moves to its next time instead. */
+  /** Marks the reminders due at `now` as fired and returns them; one that repeats moves to its next time instead. */
   takeDueReminders(now: number): Reminder[] {
-    const due = this.db.prepare('SELECT id, at, text, daily FROM reminders WHERE done = 0 AND at <= ? ORDER BY at, id').all(now) as unknown as Reminder[];
+    const due = this.db.prepare('SELECT id, at, text, daily, repeat FROM reminders WHERE done = 0 AND at <= ? ORDER BY at, id').all(now) as unknown as Reminder[];
     for (const r of due) {
-      if (!r.daily) {
-        this.db.prepare('UPDATE reminders SET done = 1 WHERE id = ?').run(r.id);
-        continue;
-      }
-      const next = new Date(r.at);
-      do next.setDate(next.getDate() + 1);
-      while (next.getTime() <= now); // VEGAS off for days: it fires once, then keeps its clock time
-      this.db.prepare('UPDATE reminders SET at = ? WHERE id = ?').run(next.getTime(), r.id);
+      // VEGAS off for days: it fires once, then keeps its clock time
+      const next = r.repeat ? nextRepeat(r.repeat, r.at, now) : r.daily ? nextRepeat('d', r.at, now) : null;
+      if (next === null) this.db.prepare('UPDATE reminders SET done = 1 WHERE id = ?').run(r.id);
+      else this.db.prepare('UPDATE reminders SET at = ? WHERE id = ?').run(next, r.id);
     }
     return due;
   }
