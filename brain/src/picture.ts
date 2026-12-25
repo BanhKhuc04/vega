@@ -13,6 +13,8 @@ import { BlockList, isIP } from 'node:net';
 
 const TIMEOUT_MS = 3000;
 const MAX_BYTES = 1024 * 1024;
+/** 94 KB can be 23000 x 23000 points, which take the window on the PC 2.4 GB to draw. A phone's photo has 12 million. */
+const MAX_POINTS = 16_000_000;
 const TRIES = 2;
 const KEEP = 12;
 const KEEP_MS = 10 * 60_000;
@@ -38,6 +40,34 @@ export function pictureType(b: Buffer): string | null {
   if (b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'image/jpeg';
   if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
   return b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' ? 'image/webp' : null;
+}
+
+/**
+ * Width times height, from the head of a file that `pictureType` knows; null when it does not say so where it should. Strict:
+ * what a browser might read in another way is no picture here.
+ */
+export function points(b: Buffer): number | null {
+  const at = (i: number) => b[i] ?? 0;
+  const area = (w: number, h: number) => w * h || null;
+  if (b[0] === 0x89) return b.length >= 24 && b.toString('latin1', 12, 16) === 'IHDR' ? area(b.readUInt32BE(16), b.readUInt32BE(20)) : null;
+  if (b[0] === 0xff) {
+    // from marker to marker, over what they hold (a small picture inside EXIF too), to the frame's own
+    for (let i = 2; i + 9 <= b.length && b[i] === 0xff; ) {
+      const m = at(i + 1);
+      if (m === 0xff) i++; // filling
+      else if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return area(b.readUInt16BE(i + 7), b.readUInt16BE(i + 5));
+      else if (m < 0xc0 || (m >= 0xd0 && m <= 0xda)) return null; // the picture itself, or its end, before any frame
+      else i += 2 + Math.max(2, b.readUInt16BE(i + 2));
+    }
+    return null;
+  }
+  if (b.length < 30) return null;
+  switch (b.toString('latin1', 12, 16)) {
+    case 'VP8X': return area(b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1);
+    case 'VP8 ': return b.readUIntBE(23, 3) === 0x9d012a ? area(b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff) : null;
+    case 'VP8L': return at(20) === 0x2f ? area((b.readUInt32LE(21) & 0x3fff) + 1, ((b.readUInt32LE(21) >>> 14) & 0x3fff) + 1) : null;
+    default: return null;
+  }
 }
 
 export interface Picture {
@@ -116,8 +146,9 @@ export class Pictures {
           res.on('end', () => {
             const body = Buffer.concat(parts);
             const type = pictureType(body);
-            if (type) resolve({ type, body });
-            else stop('not a JPEG, PNG or WebP');
+            const area = type && points(body);
+            if (type && area && area <= MAX_POINTS) resolve({ type, body });
+            else stop(area ? 'too many points' : 'not a JPEG, PNG or WebP');
           });
         },
       );

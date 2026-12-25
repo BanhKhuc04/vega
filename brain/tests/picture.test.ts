@@ -3,14 +3,32 @@ import { createServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config';
-import { Pictures, pictureType, pictureUrl, publicIp } from '../src/picture';
+import { Pictures, pictureType, pictureUrl, points, publicIp } from '../src/picture';
 import type { PictureDeps } from '../src/picture';
 import { Store } from '../src/store';
 import { voiceServer } from '../src/voice';
 
-const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(8)]);
-const WEBP = Buffer.from('RIFF\x10\0\0\0WEBPVP8 ', 'latin1');
+/** The heads of pictures, as far as their size. */
+const u16 = (n: number) => [n >> 8, n & 255];
+const png = (w: number, h: number) => {
+  const b = Buffer.alloc(33);
+  b.write('\x89PNG\r\n\x1a\n\0\0\0\rIHDR', 'latin1');
+  b.writeUInt32BE(w, 16);
+  b.writeUInt32BE(h, 20);
+  return b;
+};
+const frame = (w: number, h: number, kind = 0xc0) => [0xff, kind, 0, 11, 8, ...u16(h), ...u16(w), 1, 1, 0x11, 0];
+/** EXIF first, with a small picture of its own inside. */
+const jpeg = (w: number, h: number, kind?: number) => Buffer.from([0xff, 0xd8, 0xff, 0xe1, ...u16(17), 0xff, 0xd8, ...frame(8, 8), 0xff, ...frame(w, h, kind)]);
+const webp = (kind: string, at: number, data: number[]) => {
+  const b = Buffer.alloc(40);
+  b.write(`RIFF\x20\0\0\0WEBP${kind}`, 'latin1');
+  b.set(data, at);
+  return b;
+};
+const JPEG = jpeg(640, 480);
+const PNG = png(640, 480);
+const WEBP = webp('VP8 ', 23, [0x9d, 0x01, 0x2a, 0x80, 0x02, 0xe0, 0x01]);
 
 /** A site on this machine, reached as if the name had led there: the checks of picture.ts run first, on what `names` says. */
 const asked: { path: string; headers: Record<string, unknown> }[] = [];
@@ -21,6 +39,7 @@ const site = createServer((req, res) => {
     case '/a.jpg': return send(JPEG);
     case '/a.png': return send(PNG, 'image/png');
     case '/a.webp': return send(WEBP, 'image/webp');
+    case '/bomb.png': return send(png(23000, 23000), 'image/png');
     case '/moved': return send('', 'image/jpeg', 302, { location: 'https://site.example/a.jpg' });
     case '/a.svg': return send('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>', 'image/svg+xml');
     case '/page-as.jpg': return send('<html><script>1</script></html>', 'image/jpeg');
@@ -114,6 +133,21 @@ describe('picture.ts (brief 0050 §3)', () => {
     const t = Date.now();
     expect(await pictures({ timeoutMs: 150 }).fetch(['https://site.example/slow.jpg'])).toBeNull();
     expect(Date.now() - t).toBeLessThan(2000);
+  });
+
+  it('a small file of far too many points is refused: the window would need gigabytes to draw it', async () => {
+    const said: string[] = [];
+    expect(await pictures({ log: (m) => said.push(m) }).fetch(['https://site.example/bomb.png'])).toBeNull();
+    expect(said).toEqual(['[picture] refused: too many points']);
+    const vp8x = webp('VP8X', 24, [0xff, 0x3f, 0, 0xff, 0x1f, 0]);
+    const vp8l = webp('VP8L', 20, [0x2f, 0x7f, 0xc2, 0x77, 0]); // 640 - 1 and 480 - 1, 14 bits each
+    for (const [b, n] of [[PNG, 640 * 480], [JPEG, 640 * 480], [jpeg(640, 480, 0xc2), 640 * 480], [WEBP, 640 * 480], [vp8l, 640 * 480], [vp8x, 16384 * 8192]] as const) {
+      expect(points(b)).toBe(n);
+      for (let cut = 0; cut < b.length; cut++) expect([null, n]).toContain(points(b.subarray(0, cut))); // cut short: never an error, never another size
+    }
+    // no size, or not where it belongs
+    for (const b of [png(0, 480), jpeg(640, 0), Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 8, ...frame(8, 8)]), Buffer.from([0xff, 0xd8, 0, ...frame(8, 8)]), webp('ALPH', 23, [0x9d, 1, 0x2a, 1, 0, 1, 0])]) expect(points(b)).toBeNull();
+    expect(points(Buffer.concat([PNG.subarray(0, 8), Buffer.from('\0\0\0\x04tEXt', 'latin1'), PNG.subarray(8)]))).toBeNull();
   });
 
   it('tries two addresses and no more, and never says in the log which', async () => {

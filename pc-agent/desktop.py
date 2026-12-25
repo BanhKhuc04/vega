@@ -97,9 +97,10 @@ def esc_once(action, log):
         u.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)  # makes the thread's queue, for release()
         tid.append(ctypes.windll.kernel32.GetCurrentThreadId())
         took = u.RegisterHotKey(None, 1, 0x4000, 0x1B)  # MOD_NOREPEAT, VK_ESCAPE
-        ready.set()
         if not took:
             free.set()
+        ready.set()
+        if not took:
             return log("[agent] no Esc while showing: another program holds it")
         while (got := u.GetMessageW(ctypes.byref(msg), None, 0, 0)) > 0 and msg.message != 0x312:  # WM_HOTKEY
             pass
@@ -111,7 +112,7 @@ def esc_once(action, log):
     threading.Thread(target=run, daemon=True, name="esc").start()
 
     def release():
-        if ready.wait(1):
+        if ready.wait(1) and not free.is_set():  # Windows gives an ended thread's number to another, maybe in another program
             ctypes.windll.user32.PostThreadMessageW(tid[0], 0x12, 0, 0)  # WM_QUIT
             free.wait(1)  # so that the next answer can have it
 
