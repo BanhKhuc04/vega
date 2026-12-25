@@ -213,6 +213,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         deadlines: d.store.deadlines(dayOf(now), '9999-12-31').map(({ id, title, day }) => ({ id, title, day })),
         classes: d.store.classes(),
         changes: d.store.classChanges(dayOf(now)),
+        daysOff: d.store.daysOff(dayOf(now)),
         spends: d.store.spends(50),
         month: { total: d.store.spendTotal(month, now + 1), byCategory: d.store.spendByCategory(month, now + 1) },
       });

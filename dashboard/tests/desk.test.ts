@@ -103,6 +103,9 @@ describe('Hôm nay', () => {
     expect(agenda(none, off as never, NOW).map((i) => [i.title, !!i.off])).toEqual([['Giải tích', false], ['Mạng', true]]);
     expect(say(off, at(24, 18, 5))).toBe('Hôm nay sếp không còn việc nào em biết.');
     expect(say(day(change(1, '2026-12-24', { start: 14 * 60, end: 16 * 60, room: 'D5' })), at(24, 13, 50))).toBe('10 phút nữa sếp học Mạng, phòng D5.');
+    const span = { study: { data: { ...study, deadlines: [], changes: [change(2, '2026-12-24', { start: 7 * 60, end: 9 * 60 + 30, room: null })], daysOff: [{ from: '2026-12-23', to: '2026-12-24', name: null }] } }, reminders: { data: [] } };
+    expect(agenda(none, span as never, NOW).map((i) => [i.title, !!i.off])).toEqual([['Giải tích', false], ['Mạng', true]]); // a day off, but for one class
+    expect(agenda(none, span as never, at(25, 6)).map((i) => !!i.off)).toEqual([false]); // over
     expect(say(day(change(1, '2026-12-31', { off: true })), at(24, 17, 50))).toBe('10 phút nữa sếp học Mạng, phòng B2.'); // next week's change
   });
   it('never says the day is clear when a list did not load', () => {

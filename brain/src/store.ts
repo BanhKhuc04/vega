@@ -76,6 +76,13 @@ export interface ClassChange extends Pick<ClassRow, 'id' | 'start' | 'end' | 'pe
   day: string;
   off: boolean;
 }
+/** Days without any class, both ends included; `name` as said ("Tết"). */
+export interface DaysOff {
+  id: number;
+  from: string;
+  to: string;
+  name: string | null;
+}
 export interface Deadline {
   id: number;
   title: string;
@@ -303,6 +310,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS classes (id INTEGER PRIMARY KEY AUTOINCREMENT, weekday INTEGER NOT NULL, start INTEGER NOT NULL, "end" INTEGER NOT NULL, periods TEXT, subject TEXT NOT NULL, room TEXT);
       -- one class on one day; null = as in the timetable
       CREATE TABLE IF NOT EXISTS class_changes (day TEXT NOT NULL, class INTEGER NOT NULL, off INTEGER NOT NULL, start INTEGER, "end" INTEGER, periods TEXT, room TEXT, PRIMARY KEY (day, class));
+      CREATE TABLE IF NOT EXISTS days_off (id INTEGER PRIMARY KEY AUTOINCREMENT, first TEXT NOT NULL, last TEXT NOT NULL, name TEXT);
       CREATE TABLE IF NOT EXISTS spends (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, amount INTEGER NOT NULL, note TEXT NOT NULL, category TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS spends_ts ON spends (ts);
     `);
@@ -645,9 +653,29 @@ export class Store {
       .run(day, id, c.off ? 1 : 0, c.start ?? null, c.end ?? null, c.periods ?? null, c.room ?? null);
   }
 
-  /** Daily: the changes of days gone by. */
+  /** Daily: the changes and the days off gone by. */
   pruneClassChanges(before: string): void {
     this.db.prepare('DELETE FROM class_changes WHERE day < ?').run(before);
+    this.db.prepare('DELETE FROM days_off WHERE last < ?').run(before);
+  }
+
+  /** Days off that end on `day` or later, soonest first. */
+  daysOff(day: string): DaysOff[] {
+    return this.db.prepare('SELECT id, first AS "from", last AS "to", name FROM days_off WHERE last >= ? ORDER BY first, id').all(day) as unknown as DaysOff[];
+  }
+
+  /** Replaces the spans `drop` with `add`; what was changed for single classes from `clear.from` to `clear.to` goes too. */
+  setDaysOff(drop: number[], add: Omit<DaysOff, 'id'>[], clear?: { from: string; to: string }): void {
+    this.db.exec('BEGIN');
+    try {
+      for (const id of drop) this.db.prepare('DELETE FROM days_off WHERE id = ?').run(id);
+      for (const x of add) this.db.prepare('INSERT INTO days_off (first, last, name) VALUES (?, ?, ?)').run(x.from, x.to, x.name);
+      if (clear) this.db.prepare('DELETE FROM class_changes WHERE day >= ? AND day <= ?').run(clear.from, clear.to);
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
   }
 
   deleteClass(id: number): void {

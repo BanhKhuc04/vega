@@ -1058,7 +1058,7 @@ export class Agent {
       case 'unlock_door':
         return L(lang, 'mở khoá', 'unlock') + ` ${label(doors(this.deps.registry)[0]!)}`;
       case 'study':
-        return c.args.do === 'plan_save' || c.args.do === 'class_save' ? c.args.said : chipLabel(c);
+        return 'said' in c.args ? c.args.said : chipLabel(c);
       case 'remember':
         return `${L(lang, 'ghi nhớ', 'remember')} "${clip(c.args.text, 120)}"`;
       case 'forget_all':
