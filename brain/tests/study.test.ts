@@ -190,6 +190,36 @@ describe('brief 0047: through the agent, no AI', () => {
     expect(parseStudy('thêm lịch nộp báo cáo thứ sáu', NOW)).toBeNull(); // the calendar's
   });
 
+  it('"thêm … vào việc cần làm" and the shopping list keep an item with a day or an amount', async () => {
+    const t = makeAgent({ deps: { now: () => NOW }, config: { ratePerMin: 100 } });
+    const say = async (text: string) => (await t.agent.handle(owner(text))).answer;
+    await say('thêm nộp báo cáo thứ sáu vào việc cần làm');
+    await say('ghi đóng tiền điện 500k vào danh sách việc cần làm.');
+    await say('thêm việc đóng học phí 1,5 triệu');
+    await say('thêm sữa 35k vào danh sách mua sắm');
+    expect(t.store.listItems('todo').map((i) => i.text)).toEqual(['nộp báo cáo thứ sáu', 'đóng tiền điện 500k', 'đóng học phí 1,5 triệu']);
+    expect(await say('xoá sữa 35k khỏi danh sách mua sắm')).toContain('Đã gạch sữa 35k');
+    expect([t.store.deadlines('2000-01-01', '9999-12-31'), t.store.spends(50), t.store.pendingReminders()]).toEqual([[], [], []]);
+    expect(t.llm.calls).toBe(0);
+  });
+
+  it('a spending limit is not kept: said so, and nothing is recorded', async () => {
+    const t = makeAgent({ deps: { now: () => NOW }, config: { ratePerMin: 100 } });
+    for (const text of ['đặt hạn mức tháng này 3 triệu', 'hạn mức chi tiêu tháng này là 3 triệu', 'dat han muc 3 trieu', 'đặt ngân sách ăn uống 1,5 triệu', 'đặt giới hạn chi tiêu 500k', 'tháng này chỉ được tiêu 3 triệu', 'tháng này tiêu tối đa ba triệu', 'hạn mức tháng này còn bao nhiêu'])
+      expect((await t.agent.handle(owner(text))).answer, text).toContain('Em chưa đặt được hạn mức');
+    expect([t.store.deadlines('2000-01-01', '9999-12-31'), t.store.spends(50)]).toEqual([[], []]);
+    expect(t.llm.calls).toBe(0);
+    for (const text of ['ngân sách nhà nước là gì', 'hạn mức AI hôm nay còn bao nhiêu']) expect(parseStudy(text, NOW)?.do, text).not.toBe('spend_limit');
+    expect(parseStudy('ăn trưa chỉ hết 35k', NOW)).toMatchObject({ do: 'spend_add', amount: 35_000 });
+  });
+
+  it('a question about a day two days off or a date is about that day, not today', () => {
+    const when = (text: string) => { const c = parseStudy(text, NOW); return c?.do === 'class_list' ? c.when : c?.do === 'deadline_list' ? `${c.from} ${c.label}` : c; };
+    expect(['ngày kia học gì', 'ngày mốt học gì', 'hôm kia học gì', 'ngày 28 học gì', '28/12 có lớp không', 'ngày 4 tháng 1 học gì'].map(when)).toEqual(['2026-12-26', '2026-12-26', '2026-12-22', '2026-12-28', '2026-12-28', '2027-01-04']);
+    expect(['hôm nay học gì', 'mai học gì', 'tiết 1-3 học gì', 'thời khoá biểu'].map(when)).toEqual(['2026-12-24', '2026-12-25', '2026-12-24', 'week']);
+    expect(when('ngày kia có hạn gì')).toBe('2026-12-26 Ngày kia');
+  });
+
   it('the timetable: add, ask by day and by the clock, clear', async () => {
     const t = makeAgent({ deps: { now: () => NOW } }); // Thursday 10:00
     const say = async (text: string) => (await t.agent.handle(owner(text))).answer;
