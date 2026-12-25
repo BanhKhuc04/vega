@@ -31,7 +31,7 @@ const COMMON = ['tiếng anh', 'nước anh', 'con người', 'thông minh', 'h�
 const COMMON_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${COMMON.flatMap((w) => [w, fold(w)]).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
 /** The owner, their home, their school, their files. Compared with the accents, or with none at all ("luong cua toi"); so "tối" is not "tôi". */
 const OWNER = new Set(
-  ['tôi', 'tui', 'mình', 'tao', 'tớ', 'nhà', 'phòng', 'lịch', 'họp', 'điểm', 'tệp', 'lương', 'bệnh', 'thuốc', 'mẹ', 'vợ', 'chồng', 'email', 'mail', 'file', 'files', 'folder', 'i', 'im', 'ive', 'me', 'my', 'mine', 'we', 'our', 'ours', 'us', 'home', 'house', 'grade', 'grades', 'gpa', 'homework', 'inbox', 'calendar', 'journal', 'schedule', 'reminder', 'reminders', 'meeting', 'meetings'].flatMap((w) => [w, fold(w)]),
+  ['tôi', 'tui', 'mình', 'tao', 'tớ', 'nhà', 'phòng', 'lịch', 'họp', 'điểm', 'tệp', 'lương', 'bệnh', 'thuốc', 'mẹ', 'vợ', 'chồng', 'email', 'mail', 'file', 'files', 'folder', 'i', 'im', 'ive', 'me', 'my', 'mine', 'we', 'our', 'ours', 'us', 'home', 'house', 'grade', 'grades', 'gpa', 'cpa', 'homework', 'inbox', 'calendar', 'journal', 'schedule', 'reminder', 'reminders', 'meeting', 'meetings'].flatMap((w) => [w, fold(w)]),
 );
 const OWNER_PHRASE = / (?:gia dinh|nhat ky|tin nhan|han nop|ngay thi|bai thi|ket qua thi|viec can lam|thu muc|bang diem) /;
 
