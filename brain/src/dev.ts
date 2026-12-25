@@ -51,6 +51,7 @@ const proxy = {
     // brief 0030: the brain reads aloud (cloud voice, else Piper at VOICE_TTS_URL)
     '/voice/tts': `http://127.0.0.1:${voicePort}`,
     '/vision/frame': `http://127.0.0.1:${voicePort}`,
+    '/show/': `http://127.0.0.1:${voicePort}`,
     '/api': { target: `http://127.0.0.1:${voicePort}`, headers: { authorization: `Bearer ${consoleToken}` } },
   }),
 };
