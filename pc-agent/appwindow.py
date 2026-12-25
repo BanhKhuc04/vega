@@ -1,13 +1,14 @@
 """The VEGAS app's window (brief 0048): /desk.html from the Pi in WebView2, small by the tray or full, in its own process.
+Cài đặt is the Pi's /admin.html in this same window: VEGAS has only one.
 
 desktop.py starts it on the first Ctrl+Alt+V and keeps it, hidden, so the next one is instant. The two talk in JSON lines
 over this process's stdin and stdout:
 
-    agent -> window   {"do": "cycle" | "show" | "quit"}   {"voice": {"state", "until", "problem"}}   {"level": 0..1}
-    window -> agent   {"do": "stop" | "talk" | "settings"}   {"mic": true | false}   {"visible": true | false}
+    agent -> window   {"do": "cycle" | "show" | "today" | "settings" | "quit"}   {"voice": {"state", "until", "problem"}}   {"level": 0..1}
+    window -> agent   {"do": "stop" | "talk"}   {"mic": true | false}   {"visible": true | false}
 
-The page gets `window.vegaDesk` (dashboard/src/desk/bridge.ts), so no other site may ever load here: a link that leaves the
-Pi's address opens in the normal browser instead. While the Pi does not answer, offline.html is shown.
+The page gets `window.vegaDesk` (dashboard/src/desk/bridge.ts), so nothing but those two pages may ever load here: a link
+that leaves the Pi's address opens in the normal browser instead, and one to the old dashboard does nothing. While the Pi does not answer, offline.html is shown.
 """
 
 import ctypes
@@ -19,7 +20,7 @@ import time
 import urllib.request
 import webbrowser
 from ctypes import wintypes
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import desktop
 from tokens import DARK, LIGHT
@@ -31,6 +32,7 @@ STALE = 6 * 3600  # a page loaded this long ago is loaded again when the window 
 MARK = b'name="vega-page" content="desk"'  # in desk.html: a Pi without it answers with the dashboard instead
 LOST = f"Pi 4 mất liên lạc. Em thử lại mỗi {RETRY} giây."
 OLD = "Pi 4 chưa có màn này. Sếp cập nhật Pi rồi em tự mở."
+SETTINGS = "/admin.html"
 CALLS = ("voice", "stop", "talk", "mic", "back", "full", "notify", "settings")
 BRIDGE = """(() => {
   const api = window.pywebview.api;
@@ -45,8 +47,8 @@ def origin(url):
 
 
 def allowed(uri, home):
-    """May the window go to `uri`? Only the Pi's own address, and offline.html (set as a string: data: or about:blank)."""
-    return origin(uri) == origin(home) or uri.startswith("data:text/html") or uri == "about:blank"
+    """May the window go to `uri`? Only the Pi's app and settings, and offline.html (set as a string: data: or about:blank)."""
+    return origin(uri) == origin(home) and urlsplit(uri).path in (urlsplit(home).path, SETTINGS) or uri.startswith("data:text/html") or uri == "about:blank"
 
 
 def probe(url, timeout=5):
@@ -58,10 +60,11 @@ def probe(url, timeout=5):
         return LOST
 
 
-def after_hotkey(mode, visible, front):
-    """Ctrl+Alt+V: small, then full, then hidden (None); a window behind others comes forward first."""
+def after_hotkey(mode, visible, front, settings=False):
+    """Ctrl+Alt+V: small, then full, then hidden (None); a window behind others comes forward first. The settings have no
+    small size."""
     if not visible:
-        return "compact"
+        return "full" if settings else "compact"
     if not front:
         return mode
     return "full" if mode == "compact" else None
@@ -124,7 +127,7 @@ class Bridge:
         tell(mic=bool(on))
 
     def settings(self):
-        tell(do="settings")
+        self._app.settings()
 
     def back(self):
         self._app.to(after_esc(self._app.mode))
@@ -139,6 +142,7 @@ class Bridge:
 class App:
     def __init__(self, url, orb=None, talkKey=""):
         self.url, self.orb, self.talk_key = url, orb, talkKey
+        self.page = url  # what is shown, or will be once the Pi answers: the app or the settings
         self.mode, self.quitting = "compact", False
         self.voice = {"state": "off", "until": None, "problem": ""}
         self.loaded_at = None  # when the Pi's page was loaded; None: offline.html is shown
@@ -185,8 +189,10 @@ class App:
         uri = str(args.Uri)
         if not allowed(uri, self.url):
             args.Cancel = True
-            if urlsplit(uri).scheme in ("http", "https"):
+            if urlsplit(uri).scheme in ("http", "https") and origin(uri) != origin(self.url):
                 webbrowser.open(uri)
+        elif origin(uri) == origin(self.url):
+            self.page = uri
 
     def completed(self, _sender, args):
         # OperationCanceled: starting() refused a link, the page is still there
@@ -202,8 +208,28 @@ class App:
         """The X hides it to the tray; only the menu's Thoát ends it."""
         if self.quitting:
             return True
-        threading.Thread(target=self.to, args=(None,), daemon=True).start()  # not here: this is the window's own thread
+        threading.Thread(target=self.close, daemon=True).start()  # not here: this is the window's own thread
         return False
+
+    def close(self):
+        """Hidden, and the settings are left: the next time it opens as the app."""
+        self.to(None)
+        if self.at_settings():
+            self.go(self.url)
+
+    def at_settings(self):
+        return urlsplit(self.page).path == SETTINGS
+
+    def settings(self):
+        """Already there: only brought forward, where the owner left it, as something may be half typed."""
+        self.to("full")
+        if not self.at_settings():
+            self.go(urljoin(self.url, SETTINGS + "#settings"))
+
+    def go(self, url):
+        self.page = url  # first: connect() loads it when the Pi answers only now
+        if self.loaded_at:
+            self.win.load_url(url)
 
     def lost(self):
         self.win.load_html(self.offline())
@@ -215,7 +241,7 @@ class App:
             self.win.run_js(f"window.say?.({json.dumps(why)})")
             time.sleep(RETRY)
         self.loaded_at = time.time()
-        self.win.load_url(self.url)
+        self.win.load_url(self.page)
 
     # --- its size and place --------------------------------------------------------------------------------------------
     def visible(self):
@@ -272,12 +298,16 @@ class App:
             tell(visible=True)
             if not was and self.loaded_at and time.time() - self.loaded_at > STALE:
                 self.loaded_at = time.time()
-                self.win.load_url(self.url)
+                self.win.load_url(self.page)
 
     def notify(self):
         """Something waits for the owner's answer: seen even when the window is hidden or minimized."""
         if not self.visible() or self.u.IsIconic(self.hwnd):
-            self.to(self.mode if self.visible() else "compact", quiet=True)
+            self.to(self.mode if self.visible() else self.first(), quiet=True)
+
+    def first(self):
+        """The size it comes back at after it was hidden."""
+        return after_hotkey(self.mode, False, False, self.at_settings())
 
     # --- the agent -----------------------------------------------------------------------------------------------------
     def listen(self):
@@ -296,12 +326,17 @@ class App:
                 self.event("vega:level", msg["level"])
             elif msg.get("do") == "cycle":
                 front = self.u.GetForegroundWindow() == self.hwnd and not self.u.IsIconic(self.hwnd)
-                self.to(after_hotkey(self.mode, self.visible(), front))
+                self.to(after_hotkey(self.mode, self.visible(), front, self.at_settings()))
             elif msg.get("do") == "show":
-                self.to(self.mode if self.visible() else "compact")
+                self.to(self.mode if self.visible() else self.first())
+            elif msg.get("do") == "settings":
+                self.settings()
             elif msg.get("do") == "today":
                 self.to("full")
-                self.script("location.hash = 'hom-nay'")
+                if self.at_settings():
+                    self.go(self.url + "#hom-nay")
+                else:
+                    self.script("location.hash = 'hom-nay'")
             elif msg.get("do") == "quit":
                 break
         # told to quit, or the agent is gone
@@ -319,7 +354,10 @@ class App:
 
 
 def give_up(args):
-    """A thread that dies would leave a window nobody can open or close: end it all, the next Ctrl+Alt+V starts a new one."""
+    """A thread that dies would leave a window nobody can open or close: end it all, the next Ctrl+Alt+V starts a new one.
+    Not for pywebview's answer to a page that has gone to the other one meanwhile."""
+    if args.exc_type.__name__ == "JavascriptException":
+        return
     sys.excepthook(*args[:3])
     sys.stderr.flush()
     os._exit(1)

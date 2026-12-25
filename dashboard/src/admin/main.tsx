@@ -21,11 +21,13 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { Heading } from '@astryxdesign/core/Heading';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
 import { House, Search } from 'lucide-react';
+import { useDesk } from '../desk/bridge';
 import { SECTIONS } from './sections';
 import { Loading, usePhone } from './ui';
 
 // loaded on the first Ctrl+K, so it costs nothing until then
 const Palette = lazy(() => import('./palette'));
+const AdminAsk = lazy(() => import('../desk/AdminAsk'));
 
 // #access was its own section until brief 0035 T2 folded it into Module
 const current = () => SECTIONS.find((s) => `#${s.id}` === (location.hash === '#access' ? '#modules' : location.hash)) ?? SECTIONS[0]!;
@@ -34,6 +36,7 @@ function App() {
   const [section, setSection] = useState(current);
   const [palette, setPalette] = useState<boolean | null>(null); // null: never opened yet
   const phone = usePhone();
+  const { desk } = useDesk(); // in the PC app's window: the way back is the app, and the brain's questions are asked here
   const [menu, setMenu] = useState(false); // the side menu, as a drawer on a phone: closes when a section is picked
   useEffect(() => {
     const on = () => {
@@ -61,7 +64,7 @@ function App() {
       contentPadding={4}
       mobileNav={{ isOpen: menu, onOpenChange: setMenu }}
       sideNav={
-        <SideNav header={<SideNavHeading heading="VEGAS" subheading="Quản trị" headingHref="#today" />} footer={<SideNavItem label="Về màn VEGAS" icon={House} href="/" />} aria-label="Các mục">
+        <SideNav header={<SideNavHeading heading="VEGAS" subheading="Quản trị" headingHref="#today" />} footer={<SideNavItem label={desk ? 'Về VEGAS' : 'Về màn VEGAS'} icon={House} href={desk ? '/desk.html' : '/'} />} aria-label="Các mục">
           {SECTIONS.map((s) => (
             <SideNavItem key={s.id} label={s.label} icon={s.icon} href={`#${s.id}`} isSelected={s === section} />
           ))}
@@ -84,6 +87,11 @@ function App() {
       {palette !== null && (
         <Suspense fallback={null}>
           <Palette isOpen={palette} onOpenChange={setPalette} />
+        </Suspense>
+      )}
+      {desk && (
+        <Suspense fallback={null}>
+          <AdminAsk desk={desk} />
         </Suspense>
       )}
     </AppShell>

@@ -4,7 +4,7 @@
  * without the voice buttons. Every value goes in as text (React escapes it).
  */
 import './theme.css';
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowUp, House, Maximize2, MessageCircle, SlidersHorizontal, TriangleAlert } from 'lucide-react';
@@ -17,7 +17,7 @@ import { Chat, Timeline, VoiceButtons, hears } from './screens/Chat';
 import { Today, VOLUME, agenda, headline, quick, useDay } from './screens/Today';
 import type { DayData } from './screens/Today';
 import { capital, fold } from './text';
-import { useVegas } from './vegas';
+import { useNow, useVegas } from './vegas';
 import type { Ask, Vegas } from './vegas';
 
 const SCREENS: { id: string; label: string; icon: LucideIcon }[] = [
@@ -26,23 +26,10 @@ const SCREENS: { id: string; label: string; icon: LucideIcon }[] = [
 ];
 const NARROW = matchMedia('(max-width: 639px)');
 
-/** The time at this very render, and a render each second: just as the seconds left until `until` change, so a countdown never says more than is left. */
-function useNow(until: number | null | undefined): number {
-  const [, tick] = useReducer((n: number) => n + 1, 0);
-  const now = Date.now();
-  const left = (until ?? 0) - now;
-  // with the text, not after the paint: on a busy PC that is late
-  useLayoutEffect(() => {
-    const t = setTimeout(tick, left > 0 ? left % 1000 || 1000 : 1000);
-    return () => clearTimeout(t);
-  });
-  return now;
-}
-
-/** Quiet while all is well (docs/design.md): one amber line when the Pi or the PC is away, and what still works. */
-function Notice({ v }: { v: Vegas }) {
+/** Quiet while all is well (docs/design.md): one amber line when the Pi or the PC is away, and what still works. In the PC's own window the PC is plainly on: there it is VEGAS's part on it that has no link. */
+function Notice({ v, desk }: { v: Vegas; desk: Desk | null }) {
   const { conn, pc } = v.snap;
-  const say = conn !== 'live' ? 'Pi 4 mất liên lạc. Em đang thử lại, số liệu bên dưới có thể đã cũ.' : !pc?.online ? 'Máy tính chưa nối: em chưa mở phần mềm, khoá máy hay dùng AI riêng được. Lệnh khác vẫn chạy.' : '';
+  const say = conn !== 'live' ? 'Pi 4 mất liên lạc. Em đang thử lại, số liệu bên dưới có thể đã cũ.' : pc?.online ? '' : desk ? 'Phần VEGAS chạy trên máy này chưa nối được Pi 4, em đang tự nối lại. Lúc này sếp gõ ở đây vẫn được, nhưng em chưa nghe sếp nói, chưa mở phần mềm hay khoá máy được.' : 'Máy tính chưa nối: em chưa mở phần mềm, khoá máy hay dùng AI riêng được. Lệnh khác vẫn chạy.';
   return say ? (
     <p className="care" role="status">
       <TriangleAlert size={18} aria-hidden="true" /> {say}
@@ -215,7 +202,7 @@ function Compact({ v, desk, voice, day, now, settled }: { v: Vegas; desk: Desk; 
           <Maximize2 size={16} aria-hidden="true" />
         </button>
       </header>
-      {settled && <Notice v={v} />}
+      {settled && <Notice v={v} desk={desk} />}
       {v.snap.pc?.focus && <p className="dim">Sếp đang tập trung, em giữ thông báo.</p>}
       <h1>{headline(day, agenda(v.snap, day, now), now)}</h1>
       <Timeline v={v} now={now} last={10} ears={hears(voice)} />
@@ -307,7 +294,7 @@ function App() {
         </a>
       </nav>
       <main>
-        {settled && <Notice v={v} />}
+        {settled && <Notice v={v} desk={desk} />}
         {screen.id === 'hom-nay' ? <Today v={v} day={day} voice={desk && voice} now={now} /> : <Chat v={v} desk={desk} voice={voice} now={now} />}
       </main>
       <footer>

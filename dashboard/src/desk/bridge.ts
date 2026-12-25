@@ -27,6 +27,7 @@ export interface Desk {
   full(): unknown;
   /** Something waits for the owner: shows the window if it is hidden, without taking the focus. */
   notify(): unknown;
+  /** Cài đặt, in this same window: the page is left for /admin.html. */
   settings(): unknown;
 }
 declare global {
