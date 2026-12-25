@@ -6,7 +6,7 @@
  */
 import { parse } from 'yaml';
 import { z } from 'zod';
-import { saysBuiltIn } from './intent';
+import { builtIn, sceneOrder } from './intent';
 import { SCENES } from './local';
 import { action } from './rules';
 import { fold } from './text';
@@ -68,16 +68,8 @@ export function sceneCommand(text: string, scenes: readonly Scene[]): ToolCall |
   return s ? { name: 'run_scene', args: { name: s.name } } : null;
 }
 
-/** Said in many a sentence: none of these alone names a scene ("mở nhà" is not "ra khỏi nhà"). */
-const COMMON = new Set('nha phong home house room che do canh mode scene mo bat tat di xem coi nghe the a on off'.split(' '));
-/** Whether `text` holds every word of the scene's name (or of another way to say it) that is its own: what an AI must have heard to run it unasked. */
-export function saysScene(text: string, name: string, scenes: readonly Scene[] = []): boolean {
-  const said = fold(text);
-  if (name === 'sleep' || name === 'focus') return saysBuiltIn(said, name);
+/** Whether `text` orders the scene an AI chose for it (intent.ts `sceneOrder`). */
+export function orders(text: string, name: string, scenes: readonly Scene[] = []): 'order' | 'ask' | 'no' {
   const s = scenes.find((x) => x.name === name);
-  return [name, ...(s?.say ?? [])].some((p) => {
-    const all = fold(p).split(' ');
-    const own = all.filter((w) => !COMMON.has(w));
-    return (own.length ? own : all).every((w) => said.split(' ').includes(w));
-  });
+  return sceneOrder(text, name, s ? [s.name, ...(s.say ?? [])] : builtIn(name));
 }

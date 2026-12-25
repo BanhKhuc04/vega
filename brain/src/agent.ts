@@ -23,7 +23,7 @@ import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
 import { knownSubjects } from './sessions';
 import { Study, parseStudy } from './study';
-import { saysScene, sceneCommand } from './scenes';
+import { orders, sceneCommand } from './scenes';
 import type { Scene } from './scenes';
 import { Fx, convert, parseConvert } from './convert';
 import { feelingsQuestion } from './mood';
@@ -116,6 +116,8 @@ interface Run {
   screen: SceneOut | null;
   /** High-risk actions held back until the owner confirms. */
   pending: ToolCall[];
+  /** The sentence is kept in words nowhere: not in the log, the commands table or what is learned. */
+  hideWords?: boolean;
   /** Direct command from the owner, with no outside content in play: the only case where physical tools run. */
   trusted: boolean;
   /** Said in a voice the agent did not recognise as the owner's: only GUEST_TOOLS run. */
@@ -350,6 +352,7 @@ export function searchQuery(text: string): string | null {
 
 /** "tìm trên web …", "tra … trên mạng", "google …": the owner asks for the web by name. */
 const ASKS_WEB = /^(?:(?:hey |hi )?vegas? (?:oi )?)?(?:google |len (?:web|mang|google|internet) |(?:tim|tra|xem|search|look|find)\b.* (?:tren|on|in) (?:the )?(?:web|mang|google|internet)\b)/;
+const NOT_ASKED = (lang: Lang, scene: string) => L(lang, `Em chưa bật gì cả. Nếu sếp cần ${scene} thì sếp bảo em bật nhé.`, `I have not switched anything. If you want ${scene}, tell me to turn it on.`);
 const PRIVATE_SEARCH = (lang: Lang) => L(lang, 'Câu này có phần riêng tư nên em không gửi lên mạng, sếp nói lại giúp em mà bỏ phần đó ra nhé.', 'That has something private in it, so I did not send it to the web. Please ask again without that part.');
 const words = (s: string) => fold(s).split(' ');
 /** The words an address carries to its site ("…/search?q=lương+của+tôi"). */
@@ -1098,6 +1101,7 @@ export class Agent {
         if (result.ok && !result.external && (result.data as { pending?: boolean } | undefined)?.pending !== true) doneTexts.push(result.text); // a held call is not done
         if (parsed.ok && (parsed.call.name === 'pc_query' || parsed.call.name === 'screen_ask' || parsed.call.name === 'screen_read')) run.sealed = true; // PC text may hold anything: no tool at all from here on
         // past the limit there is no other turn: a failed look is the answer too
+        if ((result.data as { final?: boolean } | undefined)?.final) privateSaid = result.text;
         if (parsed.ok && pcPrivate(parsed.call) && (result.ok || (run.signal?.aborted && privateSaid === null))) privateSaid = result.text;
         if (result.external) {
           run.trusted = false; // outside text is now in the conversation: no physical tool from here on
@@ -1887,8 +1891,13 @@ export class Agent {
       case 'ir_learn':
         return acTool(c, { reg, bus, lang: run.lang });
       case 'run_scene': {
-        // the AI once took "mở nhà" for "ra khỏi nhà": a scene whose own words were not said waits for the owner's Confirm
-        if (run.byAi && !run.confirmed && !saysScene(run.said, c.args.name, this.deps.scenes)) {
+        // the AI once took "mở nhà" for "ra khỏi nhà", and "anh không ngủ được" for the Sleep scene: it runs one at once only
+        // when the whole sentence orders it. The rest of such a sentence may be anything of the owner's: kept in words nowhere
+        const said = run.byAi && !run.confirmed ? orders(run.said, c.args.name, this.deps.scenes) : 'order';
+        if (said !== 'order') run.hideWords = true;
+        // the brain's own words end the turn: told of the refusal, the model still said "em đã bật chế độ ngủ"
+        if (said === 'no') return { ok: false, text: NOT_ASKED(run.lang, this.describe(c, run.lang)), data: { final: true } };
+        if (said === 'ask') {
           run.pending.push(c);
           return { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } };
         }
@@ -2058,7 +2067,7 @@ export class Agent {
     // SQLite (the admin page, backups) nor in the log; the owner still saw the answer on screen
     // and answers that read memory back or forget it: they would keep an item's words after "quên" (logged after the delete)
     // nor is the name of a document (v28), however it was said, also when the turn ran out of time before it was looked for
-    const hide = levelOf(cmd.text) !== 'normal' || openFile(cmd.text) !== null || out.calls.some((x) => READ_BACK.has(x.name) || (x.name === 'open' && 'file' in x.args));
+    const hide = !!run.hideWords || levelOf(cmd.text) !== 'normal' || openFile(cmd.text) !== null || out.calls.some((x) => READ_BACK.has(x.name) || (x.name === 'open' && 'file' in x.args));
     const text = hide ? HIDDEN : cmd.text;
     const answer = hide || pcSecret ? HIDDEN : out.answer;
     const speaker = cmd.speaker ?? (cmd.via === 'voice' ? 'unchecked' : null);

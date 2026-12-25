@@ -1,5 +1,5 @@
-import { asksFor, fold } from './text';
-import { FILLERS, FILLER_PHRASES, IT, QUESTION, SPLIT, acting, asks, asksBack, dropOpener, negated, withPlurals } from './local';
+import { asksFor, fold, stripWake } from './text';
+import { FILLERS, FILLER_PHRASES, IT, QUESTION, SCENES, SPLIT, acting, asks, asksBack, dropOpener, negated, withPlurals } from './local';
 import type { LocalOptions } from './local';
 import type { Metric, Registry } from './registry';
 import type { SceneName, ToolCall } from './tools';
@@ -95,8 +95,39 @@ const SCENE_WORDS: Record<'sleep' | 'focus', string[]> = {
   sleep: ['ngu', 'sleep', 'bed', 'good night'],
   focus: ['tap trung', 'focus', 'focusing', 'pomodoro', 'deep work', 'hoc bai', 'lam viec sau', 'concentrate'],
 };
-/** Whether `folded` holds a built-in scene's own word; "phòng ngủ" is a room, not going to sleep. */
-export const saysBuiltIn = (folded: string, name: 'sleep' | 'focus') => SCENE_WORDS[name].some((w) => has(without(folded, ['phong ngu']), w));
+/** Says no, asks, or tells what happened: "anh không ngủ được", "phim này hay không", "hôm qua anh đi ngủ muộn", "ngủ chưa". */
+const NO_ORDER = / (?:khong|ko|dung|dau co|chua|chang|cha|khoi|thoi khong|vua|da|roi|xong|mat|kho|dao nay|thuc day|hom qua|hom kia|hom truoc|hom no|toi qua|dem qua|sang nay|hoi nay|luc nay|lan truoc|ai|gi|sao|nao|may gio|bao gio|bao nhieu|bao lau|nen|dont|don t|do not|not|never|no|cant|can t|cannot|didn t|was|were|did|slept|went|last night|yesterday|should|how|why|who|what|when|where) /;
+/** Around a scene's own words in an order: "em bật giúp anh chế độ xem phim nhé", "anh đi ngủ đây". "bạn", "bận" are not "kịch bản". */
+const SCENE_VERB = / (?:(?:vao |chay |chuyen (?:sang )?|mo |switch to |start |run )?(?:che do|canh|kich ban|mode|scene)|bat dau|bat|kich hoat|khoi dong|turn on|switch on|activate|enable)(?= )/g;
+const SCENE_FILLER = new Set('vao chay chuyen sang mo start cho giup cai ho voi nhe nha di thoi luon ngay bay gio day a u uh ok em anh chi toi minh sep vegas vega oi hey on to go the my me please now i m am going help can let it s'.split(' '));
+/** Only Focus takes a length; "9 giờ đi ngủ" and "5 phút nữa" are later, "ngủ 5 tiếng" is told. */
+const LENGTH = / (?:trong )?\d+ (?:phut|tieng|minutes?|mins?|hours?)(?= )/g;
+
+/**
+ * May a scene that was guessed (by an AI, or by the closest example above) run at once? `order`: the whole sentence is the order.
+ * `no`: it denies, asks or tells. `ask`: anything else, for the owner's Confirm. A scene's word alone is no order: "ngủ" is in
+ * "anh không ngủ được" and "mẹ anh đi ngủ" too. `written`: the sentence with its accents, when `text` has lost them.
+ */
+export function sceneOrder(text: string, name: string, phrases: readonly string[], written = text): 'order' | 'ask' | 'no' {
+  const own = SCENE_WORDS[name as SceneName];
+  const f = ` ${fold(dropOpener(stripWake(text)))} `;
+  // "ngu" (stupid) folds like "ngủ"; "on the bed" is no order
+  const mine = (own ?? []).filter((w) => w !== 'ngu' || /ngủ/i.test(written.normalize('NFC'))).flatMap((w) => (w === 'bed' ? ['to bed', 'for bed'] : [w]));
+  const said = [...phrases.map((p) => fold(p)), ...mine].sort((a, b) => b.length - a.length).find((p) => f.includes(` ${p} `));
+  const at = said ? f.indexOf(` ${said} `) : f.length;
+  const before = f.slice(0, at).trim();
+  const rest = `${before} ${said ? f.slice(at + said.length + 1).trim() : ''}`.trim(); // without the scene's own words: "ra khỏi nhà" folds to a "khỏi" (no need)
+  if (text.includes('?') || /(?<!\p{L})dậy(?!\p{L})/iu.test(text.normalize('NFC')) || NO_ORDER.test(` ${rest} `) || QUESTION.test(f) || asks(rest, text) || asksBack(text) || asksFor(text) || negated(rest)) return 'no';
+  if (!said) return 'ask';
+  if (STOP.some((w) => new RegExp(`(?:^| )${w}(?: (?:che do|canh|cai|the|mode))*$`).test(before))) return 'no'; // "tắt chế độ ngủ"
+  // "anh đi xem phim" is going to the cinema: the owner's own scenes need "bật" or "chế độ" too
+  const bare = ` ${rest} `.replace(own && name === 'focus' ? LENGTH : /$^/, '').replace(/ (?:lam on|chuan bi|need to|time(?: for| to)?)(?= )/g, '');
+  const left = bare.replace(SCENE_VERB, '').trim();
+  const told = /(?<!\p{L})(?:mẹ|họ|dạy|nhà)(?!\p{L})/iu.exec(written.normalize('NFC'))?.[0]; // they fold like "me", "hộ", "đây", "nha"
+  return (!left || left.split(/\s+/).every((w) => SCENE_FILLER.has(w) && !(told && fold(told) === w))) && (own || !rest || left !== bare.trim()) ? 'order' : 'ask';
+}
+/** The phrases that run a built-in scene. */
+export const builtIn = (name: string): readonly string[] => SCENES.find(([n]) => n === name)?.[1] ?? [];
 /** Words that change what a switch command means: never act on them here. */
 const BLOCK = new Set(
   'khong dung chua chang neu khi sau luc truoc gio phut giay tieng mai dont not never if when after before until at minute minutes hour hours tomorrow tonight is are was were did does'.split(' '),
@@ -290,7 +321,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     const rest = m ? ` ${p.s} `.replace(m[0], ' ') : p.s;
     if (/\d/.test(rest) || without(rest, ['bay gio', 'co2']).split(' ').some((w) => BLOCK.has(w)) || LATER.some((w) => has(rest, w))) return null;
     if (p.intent === 'sleep' || p.intent === 'focus') {
-      if (asksFor(text) || STOP.some((w) => has(p.s, w)) || !saysBuiltIn(p.s, p.intent)) return null;
+      if (asksFor(text) || STOP.some((w) => has(p.s, w)) || sceneOrder(p.s, p.intent, builtIn(p.intent), text) !== 'order') return null;
       const minutes = m ? Number(m[1]) * (/^(tieng|gio|hours|hour|h)$/.test(m[2]!) ? 60 : 1) : undefined;
       if (minutes !== undefined && (minutes < 1 || minutes > 180)) return null;
       calls.push({ name: 'run_scene', args: { name: p.intent, ...(minutes && { minutes }) } });
