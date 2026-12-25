@@ -27,7 +27,7 @@ export interface PcWatchDeps {
   /** Publishes the summary (retained). */
   publish(s: Summary): void;
   /** pc-agent's own word on `pc_state`, or null. */
-  state(): { online: boolean; host?: string } | null;
+  state(): { online: boolean; host?: string; game?: boolean } | null;
   /** Whether Focus is on (the assistant's, or always on from the admin page). */
   focusing(): boolean;
   /** Asks pc-agent (null: no answer, or the PC is off). */
@@ -91,7 +91,7 @@ export class PcWatch {
       this.streak = null;
       return;
     }
-    if (this.asking) return;
+    if (this.asking || this.d.state()?.game) return; // the PC is the game's
     if (this.d.now() - this.diskAt >= DISK_EVERY_MS) await this.checkDisks();
     if (!this.d.focusing()) this.streak = null;
     if ((this.d.focusing() || this.d.journalOn()) && this.d.now() - this.windowAt >= WINDOW_EVERY_MS) await this.checkWindow();

@@ -8,7 +8,7 @@ import type { SourceRef } from '@vega/contract';
 import { researchData } from '@vega/contract';
 import { timedOut } from './cloud-gate';
 import type { GatedChat } from './cloud-gate';
-import { L, VI_ADDRESS } from './assistant';
+import { L, num, VI_ADDRESS } from './assistant';
 import type { Lang } from './assistant';
 import type { SceneOut } from './bus';
 import type { Config, Provider } from './config';
@@ -238,7 +238,7 @@ export async function research(question: string, commandId: string, lang: Lang, 
   found = sources.length;
   for (const s of sources) log.push({ tag: 'read', msg: clip(`${hostOf(s.url)} · ${s.title}`, 120) });
   show({ source: { title: clip(hostOf(sources[0]?.url ?? 'web'), 40), caption: clip(sources[0]?.title ?? '', 100) || 'Reading' } });
-  if (!sources.length) return fail('budget', L(lang, `Không đủ ngân sách cho lần nghiên cứu này (trần $${config.research.maxUsd}).`, `Not enough budget left for this research (cap $${config.research.maxUsd}).`), llmCalls);
+  if (!sources.length) return fail('budget', L(lang, `Không đủ ngân sách cho lần nghiên cứu này (trần $${num('vi', config.research.maxUsd)}).`, `Not enough budget left for this research (cap $${config.research.maxUsd}).`), llmCalls);
   advance();
   show();
 

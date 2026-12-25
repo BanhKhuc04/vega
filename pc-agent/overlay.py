@@ -12,6 +12,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
+import game
 import query
 from opener import MAX_AGE_S, order_id
 
@@ -59,6 +60,9 @@ def handle(payload, retained, log, platform=None, show=None):
     oid, shapes = shapes_of(payload, retained)
     if oid is None:
         log(f"[draw] ignored a drawing: {shapes}")
+        return None
+    if game.ON.is_set():
+        log("[draw] ignored a drawing: a game runs")
         return None
     seen = query.SEEN.get(oid)
     if not seen or not seen[0] or time.monotonic() - seen[2] > query.SEEN_S:

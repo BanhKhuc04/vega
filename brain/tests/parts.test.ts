@@ -18,17 +18,18 @@ function setup(opts: { ai?: AiProbe; localAi?: boolean; url?: string } = {}) {
   const s = {
     now: T0,
     mqtt: true,
-    pc: { online: true, agent: '26.1+c0cce69', at: T0 - 5 * MIN } as { online: boolean; agent?: string; at: number | null } | null,
+    pc: { online: true, agent: '26.1+c0cce69', at: T0 - 5 * MIN } as { online: boolean; agent?: string; game?: boolean; ollamaUpdating?: boolean; at: number | null } | null,
     ai: opts.ai ?? { gate: true, ollama: true, version: '0.12.3', models: [{ name: 'qwen3.5:4b', loaded: true }] },
     probes: 0,
   };
   const config = loadConfig({ VEGA_COMMIT: 'c0cce69aaaaa', LLM_OLLAMA_MODEL: 'qwen3.5:4b', LLM_OLLAMA_PRICE_IN: '0', LLM_OLLAMA_PRICE_OUT: '0', LLM_OLLAMA_BASE_URL: opts.url ?? 'http://100.64.0.9:11434/v1', LLM_OLLAMA_API_KEY: 'gate-secret', ...(opts.localAi !== false && { LLM_LOCAL: 'ollama' }) });
   const health = new HealthWatch({ backupMaxH: 36, notify: () => {}, log: () => {}, diskFreePct: () => 50, now: () => s.now });
-  const parts = new Parts({ config, health, pc: () => s.pc, mqtt: () => s.mqtt, probe: async () => (s.probes++, s.ai), now: () => s.now });
+  const back = { n: 0 };
+  const parts = new Parts({ config, health, pc: () => s.pc, aiBack: () => void back.n++, mqtt: () => s.mqtt, probe: async () => (s.probes++, s.ai), now: () => s.now });
   const report = (change: Record<string, object | null> = {}) =>
     health.onHealth(JSON.stringify({ v: 1, ts: iso(s.now), services: NAMES.filter((n) => change[n] !== null).map((name) => ({ name, state: 'running', health: 'healthy', restarts: 0, version: name === 'mosquitto' ? '2.1.4' : name === 'vega-voice' ? '24afb34' : 'c0cce69', started: STARTED, ...change[name] })) }));
   const get = (id: Part['id']) => parts.list().find((p) => p.id === id)!;
-  return { s, parts, health, report, get };
+  return { s, parts, health, report, get, back };
 }
 
 describe('the list of parts', () => {
@@ -47,6 +48,24 @@ describe('the list of parts', () => {
     expect(get('pc-agent')).toMatchObject({ version: 'c0cce69', since: T0 - 5 * MIN });
     expect(get('ollama').models).toEqual([{ name: 'qwen3.5:4b', loaded: true }]);
     expect(JSON.stringify(list)).not.toMatch(/gate-secret|100\.64|11434|http/);
+  });
+
+  it("Ollama's own update is not \"off\"; back from off it is told once, so its model is loaded before a question", async () => {
+    const { s, parts, get, back } = setup();
+    const look = async (ollama: boolean) => ((s.ai = { ...s.ai, ollama }), (s.now += MIN), await parts.tick(), get('ollama'));
+    expect((await look(true)).up).toBe(true);
+    expect(back.n).toBe(0);
+    const closed = await look(false);
+    expect(closed).toMatchObject({ up: false, problem: expect.stringMatching(/ trên máy tính không chạy\.$/) });
+    expect(closed.off).toBeUndefined();
+    s.pc = { ...s.pc!, game: true };
+    expect(await look(false)).toMatchObject({ up: false, off: true }); // closed for a game: no fault
+    s.pc = { ...s.pc!, game: false, ollamaUpdating: true };
+    expect(await look(false)).toMatchObject({ up: null, problem: 'AI riêng đang tự cập nhật, chờ vài phút.' });
+    s.pc = { ...s.pc!, ollamaUpdating: false };
+    expect((await look(true)).up).toBe(true);
+    await look(true);
+    expect(back.n).toBe(1);
   });
 
   it('not known is never up, and always says why', async () => {

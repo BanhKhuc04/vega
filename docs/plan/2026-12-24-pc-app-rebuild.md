@@ -102,7 +102,7 @@ Trang `admin.html` **giữ** tới hết GĐ 3, rồi chuyển hướng tới `d
 | Wake word "Hey VEGAS", ghi câu, nghe tiếp, barge-in, "thôi/dừng" | `agent.py`, `ear.py` | **Giữ** trong pc-agent; app hiện trạng thái qua cầu nối (§2.4) |
 | STT: sherpa-onnx tiếng Việt cục bộ cho câu ngắn, Groq cho câu dài | `ear.py`, `bench_stt.py` | **Giữ**, đổi mặc định ở GĐ 5 (§6.2) |
 | TTS: Piper qua Pi, VieNeu trên PC | `agent.py` | **Giữ** |
-| Nhận giọng chủ, sự kiện âm thanh (M12, M13) | `enrol.py`, `ear.py` | **Giữ**; nút "Đăng ký giọng" vào Cài đặt › Trên PC này |
+| Nhận giọng chủ, sự kiện âm thanh (M12, M13) | `enrol.py`, `ear.py` | **Giữ**; nút "Thu giọng" ở Cài đặt › Giọng nói (2026-12-25) |
 | Khoá/ngủ/tắt, mở app, đóng app, âm lượng, hỏi PC | `power.py`, `opener.py`, `control.py`, `query.py` | **Giữ**; thêm nút nhanh ở Hôm nay (vẫn đi brain, vẫn Confirm) |
 | Khay, cửa sổ WebView2 | `desktop.py` | **Giữ**, mở `desk.html`, thêm cầu nối JS |
 | Quả cầu nổi, ô hỏi một dòng, viền sáng | `orb.py`, `ask.py`, `glow.py` | **Giữ** làm "chế độ nhỏ" của app |

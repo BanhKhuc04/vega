@@ -1,6 +1,6 @@
 import { DRAW_SHAPES } from '@vega/contract';
 import type { DrawShape, PcDraw, PcQueryError, PcQueryResult, PcQueryWhat } from '@vega/contract';
-import { L, VI_ADDRESS } from './assistant';
+import { L, num, VI_ADDRESS } from './assistant';
 import type { Lang } from './assistant';
 import type { ChatMessage } from './llm';
 import { clip, wrapExternal } from './text';
@@ -13,8 +13,8 @@ import { clip, wrapExternal } from './text';
 /** A disk below this share free is called nearly full. */
 const LOW_FREE = 0.1;
 
-const gb = (x: number) => (x < 10 ? x.toFixed(1).replace(/\.0$/, '') : String(Math.round(x)));
-const mem = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`);
+const gb = (lang: Lang, x: number) => (x < 10 ? num(lang, x.toFixed(1).replace(/\.0$/, '')) : String(Math.round(x)));
+const mem = (lang: Lang, mb: number) => (mb >= 1024 ? `${num(lang, (mb / 1024).toFixed(1))} GB` : `${Math.round(mb)} MB`);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 type Data = { [K in PcQueryWhat]: NonNullable<PcQueryResult[K]> };
@@ -25,7 +25,7 @@ export function disksText(disks: Data['disks'], lang: Lang, drive?: string): str
   const kind = (k: string) => (k === 'network' ? L(lang, ' (ổ mạng)', ' (network)') : k === 'removable' ? ' (USB)' : '');
   const parts = shown.map((d) => {
     const x = d.drive[0]!;
-    return L(lang, `ổ ${x}${kind(d.kind)} còn ${gb(d.free_gb)} GB trống trên ${gb(d.total_gb)} GB`, `${x}:${kind(d.kind)} has ${gb(d.free_gb)} GB free of ${gb(d.total_gb)} GB`);
+    return L(lang, `ổ ${x}${kind(d.kind)} còn ${gb(lang, d.free_gb)} GB trống trên ${gb(lang, d.total_gb)} GB`, `${x}:${kind(d.kind)} has ${gb(lang, d.free_gb)} GB free of ${gb(lang, d.total_gb)} GB`);
   });
   const warn = shown.flatMap((d) => {
     const x = d.drive[0]!;
@@ -46,7 +46,7 @@ const APPS_NAMED = 8;
 export function appsText(apps: Data['apps'], lang: Lang): string {
   if (!apps.length) return L(lang, 'Không có app nào đang mở cửa sổ trên máy tính.', 'No app has a window open on the PC.');
   const sorted = [...apps].sort((a, b) => b.mem_mb - a.mem_mb);
-  const named = sorted.slice(0, APPS_NAMED).map((a) => `${clip(a.name, 60)} (${mem(a.mem_mb)})`).join(', ');
+  const named = sorted.slice(0, APPS_NAMED).map((a) => `${clip(a.name, 60)} (${mem(lang, a.mem_mb)})`).join(', ');
   const more = sorted.length - APPS_NAMED;
   return L(lang, `Đang mở ${apps.length} app: ${named}${more > 0 ? ` và ${more} app khác` : ''}.`, `${apps.length} apps open: ${named}${more > 0 ? ` and ${more} more` : ''}.`);
 }
@@ -77,7 +77,7 @@ const SPACE_NAMED = 5;
 export function spaceText(s: Data['space'], lang: Lang): string {
   const x = s.drive[0]!;
   if (!s.items.length) return L(lang, `Không tìm thấy thư mục lớn nào trên ổ ${x}.`, `No large folder found on ${x}:.`);
-  const named = [...s.items].sort((a, b) => b.gb - a.gb).slice(0, SPACE_NAMED).map((i) => `${clip(i.path, 80)} (${gb(i.gb)} GB)`).join(', ');
+  const named = [...s.items].sort((a, b) => b.gb - a.gb).slice(0, SPACE_NAMED).map((i) => `${clip(i.path, 80)} (${gb(lang, i.gb)} GB)`).join(', ');
   const part = s.partial ? L(lang, ' (chưa quét hết ổ)', ' (the scan did not finish)') : '';
   return L(lang, `Ổ ${x} nặng nhất: ${named}${part}.`, `Heaviest on ${x}: ${named}${part}.`);
 }
@@ -133,7 +133,7 @@ export function pcQueryWhy(error: PcQueryError | undefined, what: PcQueryWhat, l
   switch (error) {
     case 'denied':
       return what === 'screen' || what === 'window' || what === 'look'
-        ? L(lang, 'Máy tính không cho đọc màn hình lúc này: màn đang khoá, app đang mở nằm trong danh sách cấm, hoặc tính năng đọc màn đang tắt.', 'The PC will not let the screen be read now: it is locked, the app in front is on the deny list, or screen reading is off.')
+        ? L(lang, 'Máy tính không cho đọc màn hình lúc này: màn đang khoá, sếp đang chơi game, app đang mở nằm trong danh sách cấm, hoặc tính năng đọc màn đang tắt.', 'The PC will not let the screen be read now: it is locked, a game runs, the app in front is on the deny list, or screen reading is off.')
         : L(lang, 'Máy tính từ chối cho xem thông tin này.', 'The PC refused to share this.');
     case 'unsupported':
       return L(lang, 'Máy tính chưa làm được việc này: pc-agent cần cập nhật, hoặc máy không chạy Windows.', 'The PC cannot do this yet: pc-agent needs an update, or the PC does not run Windows.');

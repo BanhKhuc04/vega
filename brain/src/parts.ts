@@ -29,6 +29,8 @@ export interface Part {
   /** When it was last measured, ms; null = never. */
   seen: number | null;
   problem: string | null;
+  /** Not up, and no fault: the PC's AI is closed while the owner plays. */
+  off?: true;
   /** Only on `ollama`: its models, and whether each is in memory now. */
   models?: { name: string; loaded: boolean }[];
 }
@@ -45,7 +47,9 @@ export interface PartsDeps {
   config: Config;
   health: Pick<HealthWatch, 'snapshot'> | null;
   /** What pc-agent last said about itself (its Last Will says offline), or null. */
-  pc(): { online: boolean; agent?: string; at: number | null } | null;
+  pc(): { online: boolean; agent?: string; game?: boolean; ollamaUpdating?: boolean; at: number | null } | null;
+  /** Ollama answers again after it did not. */
+  aiBack?(): void;
   /** Whether the brain is connected to MQTT. */
   mqtt(): boolean;
   probe?: (baseUrl: string, apiKey?: string) => Promise<AiProbe>;
@@ -98,7 +102,9 @@ export class Parts {
     if (!this.d.pc()?.online) return; // it went off meanwhile
     this.ai = ai;
     this.gate = note(this.gate, ai.gate, this.d.now());
+    const was = this.ollama?.value;
     this.ollama = note(this.ollama, ai.gate ? ai.ollama : null, this.d.now());
+    if (was === false && ai.ollama) this.d.aiBack?.();
   }
 
   list(): Part[] {
@@ -177,6 +183,10 @@ export class Parts {
         ...(ai.ollama && { models: ai.models }),
       };
     }
+
+    // its own installer runs: not off, and not to be opened a second time
+    if (online && pc.ollamaUpdating) ollama = { ...ollama, up: null, since: null, problem: t('AI riêng đang tự cập nhật, chờ vài phút.', 'Your own AI is updating itself: a few minutes.') };
+    else if (online && pc.game && ollama.up === false) ollama.off = true; // a warning again once the game is over
 
     const b = h?.backup ?? null;
     const bad = h?.problems.find((p) => p.key === 'backup');

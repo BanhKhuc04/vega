@@ -91,7 +91,7 @@ describe('brief 0040 · the brain asks pc-agent and answers in its own words', (
     h.pcq.reply = () => ({ ok: true, disks: [disk('C:', 120, 476), disk('D:', 40, 931, { health: 'warning' }), disk('E:', 1.5, 32, { kind: 'removable' })] });
     const out = await h.agent.handle(owner('kiểm tra ổ cứng'));
     expect(out.path).toBe('local');
-    expect(out.answer).toBe('Ổ C còn 120 GB trống trên 476 GB; ổ D còn 40 GB trống trên 931 GB; ổ E (USB) còn 1.5 GB trống trên 32 GB. Ổ D sắp đầy: chỉ còn 4%, nên dọn bớt. Ổ D có dấu hiệu sắp hỏng: nên sao lưu. Ổ E sắp đầy: chỉ còn 5%, nên dọn bớt.');
+    expect(out.answer).toBe('Ổ C còn 120 GB trống trên 476 GB; ổ D còn 40 GB trống trên 931 GB; ổ E (USB) còn 1,5 GB trống trên 32 GB. Ổ D sắp đầy: chỉ còn 4%, nên dọn bớt. Ổ D có dấu hiệu sắp hỏng: nên sao lưu. Ổ E sắp đầy: chỉ còn 5%, nên dọn bớt.');
     expect(h.queries).toEqual(['disks']);
     expect((await h.agent.handle(owner('ổ C còn bao nhiêu'))).answer).toBe('Ổ C còn 120 GB trống trên 476 GB.');
     expect((await h.agent.handle(owner('ổ Z còn bao nhiêu'))).answer).toBe('Máy tính không có ổ Z.');
@@ -104,7 +104,7 @@ describe('brief 0040 · the brain asks pc-agent and answers in its own words', (
       what === 'apps' ? { ok: true, apps: [{ name: 'Code', mem_mb: 820 }, { name: 'Chrome', mem_mb: 1843 }] }
       : what === 'window' ? { ok: true, window: { app: 'Code', title: 'agent.ts - vega' } }
       : { ok: true, system: { cpu_pct: 91, mem_pct: 70, uptime_h: 50, battery_pct: 15, plugged: false } };
-    expect((await h.agent.handle(owner('máy đang mở những app nào'))).answer).toBe('Đang mở 2 app: Chrome (1.8 GB), Code (820 MB).');
+    expect((await h.agent.handle(owner('máy đang mở những app nào'))).answer).toBe('Đang mở 2 app: Chrome (1,8 GB), Code (820 MB).');
     expect((await h.agent.handle(owner('cửa sổ nào đang mở'))).answer).toBe('Cửa sổ đang ở trước: Code, "agent.ts - vega".');
     expect((await h.agent.handle(owner('máy có chậm không'))).answer).toBe('Máy tính: CPU 91%, RAM 70%, đã chạy 2 ngày, pin 15%. Máy đang nặng: nên đóng bớt app. Pin yếu, nên cắm sạc.');
     expect((await h.agent.handle(owner('is the pc slow'))).answer).toContain('PC: CPU 91%');

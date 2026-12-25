@@ -25,6 +25,8 @@ from collections import deque
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
+import game
+
 TOPIC = "vega/system/pc_open"
 RESULT_TOPIC = "vega/system/pc_open/result"
 ORDER_ID = re.compile(r"[\w.-]{1,64}", re.ASCII)
@@ -413,9 +415,9 @@ def press(key):
         ctypes.windll.user32.keybd_event(vk, 0, 2, 0)  # KEYEVENTF_KEYUP
 
 
-def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None, menus=None, store=None, launch=None, where=None, folders=None):
+def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None, menus=None, store=None, launch=None, where=None, folders=None, updating=None):
     """Runs the order if it passes every check; returns (kind, value) run, or None. On Windows, an order with an `id` is
-    answered with reply(id, error): error None (opened) or not_installed / not_found / failed / stale / invalid. Never a retained one,
+    answered with reply(id, error): error None (opened) or not_installed / not_found / updating / failed / stale / invalid. Never a retained one,
     and never off Windows: the Pi 3's agent sees the same orders and must not answer for the PC."""
     oid = order_id(payload) if platform == "win32" and not retained else None
 
@@ -457,12 +459,19 @@ def handle(payload, retained, log, start=None, key=None, platform=sys.platform, 
         log(f"[open] {value} is not installed here ({target}); PC_APP_{value.upper()} in .env points it elsewhere")
         answer("not_installed")
         return None
+    ollama = kind == "start" and plain(value) == "ollama"
+    if ollama and (updating or game.ollama_updating)():  # it comes back by itself; a second start would meet a half-installed one
+        log("[open] Ollama is updating itself: not started")
+        answer("updating")
+        return None
     try:
         if kind == "key":
             (key or press)(value)
         elif app_id:
             (launch or open_store)(app_id)
         else:
+            if ollama:
+                os.environ["OLLAMA_HOST"] = "127.0.0.1:11434"  # it inherits ours: it has no password, so this PC only
             (start or os.startfile)(target)
     except OSError as e:
         log(f"[open] could not open {shown}: {type(e).__name__ if kind == 'file' else e}")  # the error has the path in it

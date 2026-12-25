@@ -50,7 +50,8 @@ Segoe UI Variable cho mọi chữ, kể cả số (`font-variant-numeric: tabula
 | `small` | 13 | Chữ phụ |
 | `label` | 12 | Nhỏ nhất, chỉ cho nhãn |
 
-Cách viết tiếng Việt: bảng ở mục 3.8 của [kế hoạch app](plan/2026-12-24-pc-app-rebuild.md).
+Cách viết tiếng Việt: bảng ở mục 3.8 của [kế hoạch app](plan/2026-12-24-pc-app-rebuild.md). CI đọc mọi chữ trong mã và báo đỏ khi gặp "bạn",
+viết hoa cả câu hoặc số kiểu Mỹ (`dashboard/tests/admin-text.test.ts`).
 
 ## Khoảng cách
 

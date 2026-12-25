@@ -4,8 +4,8 @@ Cài đặt is one of its screens: VEGAS has only one window.
 desktop.py starts it on the first Ctrl+Alt+V and keeps it, hidden, so the next one is instant. The two talk in JSON lines
 over this process's stdin and stdout:
 
-    agent -> window   {"do": "cycle" | "show" | "today" | "settings" | "quit"}   {"voice": {"state", "until", "problem"}}   {"level": 0..1}
-    window -> agent   {"do": "stop" | "talk"}   {"mic": true | false}   {"visible": true | false}
+    agent -> window   {"do": "cycle" | "show" | "today" | "settings" | "quit"}   {"voice": {"state", "until", "problem"}}   {"level": 0..1}   {"enrol": a step (enrol.py)}
+    window -> agent   {"do": "stop" | "talk" | "enrol" | "forget"}   {"mic": true | false}   {"visible": true | false}
 
 The page gets `window.vegaDesk` (dashboard/src/desk/bridge.ts), so nothing but that page may ever load here: a link
 that leaves the Pi's address opens in the normal browser instead, and one to the old dashboard does nothing. While the Pi does not answer, offline.html is shown.
@@ -32,7 +32,7 @@ STALE = 6 * 3600  # a page loaded this long ago is loaded again when the window 
 MARK = b'name="vega-page" content="desk"'  # in desk.html: a Pi without it answers with the dashboard instead
 LOST = f"Pi 4 mất liên lạc. Em thử lại mỗi {RETRY} giây."
 OLD = "Pi 4 chưa có màn này. Sếp cập nhật Pi rồi em tự mở."
-CALLS = ("voice", "stop", "talk", "mic", "back", "full", "notify")
+CALLS = ("voice", "stop", "talk", "mic", "back", "full", "notify", "enrolled", "enrol", "forget")
 BRIDGE = """(() => {
   const api = window.pywebview.api;
   window.vegaDesk = Object.freeze({ version: 1, talkKey: %s, ...Object.fromEntries(%s.map((n) => [n, (...a) => api[n](...a)])) });
@@ -124,6 +124,15 @@ class Bridge:
     def mic(self, on):
         tell(mic=bool(on))
 
+    def enrolled(self):
+        return self._app.enrol
+
+    def enrol(self):
+        tell(do="enrol")
+
+    def forget(self):
+        tell(do="forget")
+
     def back(self):
         self._app.to(after_esc(self._app.mode))
 
@@ -140,6 +149,7 @@ class App:
         self.page = url  # what is loaded next, with the screen someone asked for meanwhile
         self.mode, self.quitting = "compact", False
         self.voice = {"state": "off", "until": None, "problem": ""}
+        self.enrol = {"on": False, "at": None}  # recording the owner's voice: the last step
         self.loaded_at = None  # when the Pi's page was loaded; None: offline.html is shown
         self.before = None  # the owner's window that was in front when this one came: it gets the keyboard back
         self.lock = threading.RLock()  # to(): the hotkey, the page and the X come from different threads
@@ -303,6 +313,9 @@ class App:
                 self.voice = msg["voice"]
                 desktop.frame(self.hwnd, desktop.light_theme("AppsUseLightTheme"))  # it also comes when Windows' theme changes
                 self.event("vega:voice", self.voice)
+            elif "enrol" in msg:
+                self.enrol = msg["enrol"]
+                self.event("vega:enrol", self.enrol)
             elif "level" in msg:
                 self.event("vega:level", msg["level"])
             elif msg.get("do") == "cycle":

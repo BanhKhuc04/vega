@@ -89,12 +89,13 @@ def hotkeys(keys, log, taken=lambda key: None):
 
 class AppWindow:
     """The app's window seen from the agent: its process (appwindow.py), started when first opened and then kept. `acts`:
-    what the window may ask for, {"stop", "talk", "mic"}."""
+    what the window may ask for, {"stop", "talk", "mic", "enrol", "forget"}."""
 
     def __init__(self, url, acts, log):
         self.url, self.acts, self.log = url, acts, log
         self.orb = self.proc = None
         self.talk_key = ""
+        self.enrol = {"on": False, "at": None}  # the last step of recording the owner's voice (enrol.py)
         self.lock = threading.Lock()  # the hotkey, the menu and the page may all open it
         self.out = queue.Queue()
         self.visible = False
@@ -119,6 +120,7 @@ class AppWindow:
                 threading.Thread(target=self.hear, args=(self.proc,), daemon=True, name="app-window").start()
             ctypes.windll.user32.AllowSetForegroundWindow(-1)  # any: a venv's python.exe only starts the real one, whose id we do not have
         self.changed()
+        self.tell(enrol=self.enrol)
         self.tell(do=what)
 
     def tell(self, **msg):
@@ -127,6 +129,15 @@ class AppWindow:
             self.out.put_nowait(msg)
         except queue.Full:
             pass
+
+    def show_enrol(self, step):
+        """A step of recording the owner's voice: the first one brings the window forward, for the sentence to read."""
+        first = step["on"] and not self.enrol["on"]
+        self.enrol = step
+        if first and not self.visible:
+            self.open("show")
+        else:
+            self.tell(enrol=step)
 
     def write(self, proc, out):
         try:
@@ -147,7 +158,7 @@ class AppWindow:
                 self.changed()
             elif "mic" in msg:
                 self.acts["mic"](msg["mic"])
-            elif msg.get("do") in ("stop", "talk"):
+            elif msg.get("do") in ("stop", "talk", "enrol", "forget"):
                 self.acts[msg["do"]]()
         self.visible = False
         self.live.clear()
@@ -167,11 +178,11 @@ class AppWindow:
             time.sleep(1 / 15)
 
 
-def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log):
+def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log, acts):
     """The VEGAS app on this PC: the orb floating over every app, its ask box, the app's window and the tray icon. `ask(text)`
     sends a typed question (False: busy); `stop_talk()` ends a conversation (the voice stops, no follow-up; False: there was
     none); `talk()` listens now, without the wake word. Returns the orb (to feed it the agent's state and answers) and the
-    tray icon (its mic tick follows the hotkey); (None, None) when there is no Pi dashboard to talk to. `orb.remind` takes
+    tray icon (its mic tick follows the hotkey); `acts`: "enrol" and "forget" for the owner's voice; (None, None) when there is no Pi dashboard to talk to. `orb.remind` takes
     the brain's announcements (remind.py), None without a tray icon."""
     base = dashboard_url(mqtt_url, "")
     if not base:
@@ -179,7 +190,7 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log):
         return None, None
     import orb as orb_module
 
-    app = AppWindow(base + "desk.html", {"stop": stop_talk, "talk": talk, "mic": lambda on: on == mic_on() or mic()}, log)
+    app = AppWindow(base + "desk.html", {"stop": stop_talk, "talk": talk, "mic": lambda on: on == mic_on() or mic(), **acts}, log)
 
     def stop():
         app.tell(do="quit")  # and when this process ends, its stdin does too
@@ -203,6 +214,7 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log):
         ]
 
     app.orb = orb_module.FloatingOrb(ask, items, log, stop_talk, app.changed)
+    app.orb.show_enrol = app.show_enrol
     app_key, app.talk_key = os.environ.get("APP_HOTKEY", "ctrl+alt+v"), os.environ.get("TALK_HOTKEY", "ctrl+alt+n")
 
     def taken(key):

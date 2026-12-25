@@ -12,6 +12,20 @@ export interface Voice {
   until?: number | null;
   problem?: string;
 }
+/** Recording the owner's voice (pc-agent/enrol.py), a step at a time. Only these words come here, never the recording or the voiceprint. */
+export interface Enrol {
+  on: boolean;
+  /** What VEGAS says now, aloud too. */
+  say?: string;
+  /** The sentence to read, `n` of `of`. */
+  read?: string;
+  n?: number;
+  of?: number;
+  /** How it ended; missing when the owner stopped it. */
+  ok?: boolean;
+  /** When the saved voice was recorded; null when none is. Only when it is not on. */
+  at?: string | null;
+}
 export interface Desk {
   version: number;
   /** The global hotkey that talks or stops, as people write it ("Ctrl+Alt+N"); empty when it is off or another program has it. */
@@ -22,6 +36,12 @@ export interface Desk {
   /** Listens now, as if the wake word had been said. */
   talk(): unknown;
   mic(on: boolean): unknown;
+  /** An agent from before 2026-12-25 has none of the three. */
+  enrolled?(): Promise<Enrol>;
+  /** Records the owner's voice; stop() ends it. */
+  enrol?(): unknown;
+  /** Deletes it. */
+  forget?(): unknown;
   /** Esc: from full to small, from small to hidden. */
   back(): unknown;
   full(): unknown;
@@ -41,6 +61,19 @@ const find = () => (window.vegaDesk?.version === DESK_VERSION ? window.vegaDesk 
 /** The voice's real loudness (0..1) now, for the orb's ripples; kept out of React, it changes 15 times a second. */
 export const level = { value: 0 };
 window.addEventListener('vega:level', (e) => (level.value = Number((e as CustomEvent).detail) || 0));
+
+/** Recording the owner's voice, as it goes; null without an agent that can. */
+export function useEnrol(desk: Desk | null): Enrol | null {
+  const [step, setStep] = useState<Enrol | null>(null);
+  useEffect(() => {
+    if (!desk?.enrolled) return;
+    const on = (e: Event) => setStep((e as CustomEvent<Enrol>).detail);
+    window.addEventListener('vega:enrol', on);
+    desk.enrolled().then(setStep, () => {});
+    return () => window.removeEventListener('vega:enrol', on);
+  }, [desk]);
+  return step;
+}
 
 export function useDesk(): { desk: Desk | null; voice: Voice } {
   const [desk, setDesk] = useState(find);

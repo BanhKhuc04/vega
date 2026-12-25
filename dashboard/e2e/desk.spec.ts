@@ -335,7 +335,10 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
   await expect(card(page, 'Giữ an toàn').getByRole('listitem').filter({ hasText: 'Sao lưu' })).toContainText(/chỉ nằm trên Pi.*Nên xem/);
   await expect(card(page, 'Cảnh báo')).toContainText(/Ổ đĩa Pi sắp đầy.*Cần chú ý/);
   await expect(page.getByRole('link', { name: 'Chi tiết kỹ thuật' })).toHaveAttribute('href', '#cai-dat/system');
-  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0); // nothing here restarts anything
+  // the only button here opens the PC's own AI, by the sentence the owner would say
+  await expect(page.getByRole('main').getByRole('button')).toHaveCount(1);
+  await card(page, 'Suy nghĩ').getByRole('button', { name: 'Mở lại' }).click();
+  await expect(card(page, 'Suy nghĩ').getByRole('button', { name: 'Đang mở' })).toBeDisabled();
   // the brain goes away: nothing of the last answer stays
   await page.unroute('**/api/system');
   await page.route('**/api/system', (r) => r.fulfill({ status: 502 }));
@@ -364,6 +367,15 @@ test('three levels of warning: an old problem is a plain line, an urgent alert a
   await page.getByRole('button', { name: 'Đã biết' }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(line).toBeVisible();
+});
+
+test("Hệ thống: the PC's AI closed for a game is off, not broken, and no screen warns of it", async ({ page }) => {
+  await open(page, '#he-thong');
+  await system(page, { ollama: { up: false, off: true, problem: 'x' }, ...Object.fromEntries(['mic', 'pc-agent', 'same-version', 'voice', 'vision', 'ui', 'mqtt', 'health', 'gate', 'backup'].map((id) => [id, {}])) }, []);
+  await page.reload();
+  await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Trả lời bằng AI riêng' })).toContainText('Đang tắt', { timeout: T(8000) });
+  await expect(page.getByRole('heading', { level: 1 })).not.toContainText('hỏng hoặc tắt');
+  await expect(page.getByRole('button', { name: 'Mở lại' })).toHaveCount(0);
 });
 
 test('Hệ thống with the real brain: no PC here, so its parts are not known, and nothing says all is well', async ({ page }) => {
@@ -574,6 +586,54 @@ test('Cài đặt: a question that waits for a yes is asked there too, over what
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Chi phí AI' })).toBeVisible({ timeout: T(6000) });
   expect([...w.errors, ...w.external]).toEqual([]);
+});
+
+test('the owner\'s voice: a button records it sentence by sentence over any screen, Dừng ends it, and it can be deleted', async ({ page }) => {
+  await shell(page);
+  await page.addInitScript(() => {
+    const { calls } = window as unknown as { calls: unknown[][] };
+    Object.assign(window.vegaDesk!, { enrolled: async () => ({ on: false, at: null }), enrol: () => void calls.push(['enrol']), forget: () => void calls.push(['forget']) });
+  });
+  const step = (detail: object) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('vega:enrol', { detail: d })), detail);
+  await open(page, '#cai-dat');
+  const row = page.locator('.setting', { hasText: 'Giọng của sếp' });
+  await expect(row).toContainText('Thu rồi thì nói với máy tính này, chỉ giọng của sếp mới ra lệnh được', { timeout: T(6000) });
+  await expect(row.getByRole('button', { name: 'Xoá giọng' })).toHaveCount(0);
+  await row.getByRole('button', { name: 'Thu giọng' }).click();
+  await step({ on: true, say: 'Em đang nghe…', read: '<b>Phòng ngủ</b> bao nhiêu độ', n: 2, of: 8 });
+  const box = page.getByRole('dialog', { name: 'Thu giọng của sếp' });
+  await expect(box).toContainText('<b>Phòng ngủ</b> bao nhiêu độ'); // as text
+  await expect(box).toContainText('Câu 2 trong 8');
+  await page.keyboard.press('Escape'); // stops the recording, does not hide the window
+  expect((await calls(page)).map((c) => c[0])).toEqual(['enrol', 'stop']);
+  await step({ on: false, ok: false, say: '', at: null });
+  await expect(box).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Thu giọng' })).toBeFocused();
+
+  await page.evaluate(() => void (location.hash = 'hom-nay')); // by voice it starts on whatever screen is there
+  await step({ on: true, say: 'Hơi nhỏ, sếp đọc lại gần mic hơn nhé.', read: 'Hôm nay trời có mưa không', n: 1, of: 8 });
+  await expect(box.getByRole('status')).toHaveText('Hơi nhỏ, sếp đọc lại gần mic hơn nhé.');
+  await step({ on: false, ok: false, say: 'Em chưa nhận ra giọng sếp. Sếp thu lại giúp em nhé.', at: null });
+  await expect(box.getByRole('button', { name: 'Thu lại' })).toHaveClass('primary'); // the filled button is what to do next
+  await expect(box.getByRole('button', { name: 'Đóng' })).not.toHaveClass('primary');
+  await box.getByRole('button', { name: 'Thu lại' }).click();
+  expect((await calls(page)).at(-1)![0]).toBe('enrol');
+  await step({ on: true, say: 'Em đang nghe…', read: 'Hôm nay trời có mưa không', n: 1, of: 8 });
+  await step({ on: false, ok: true, say: 'Em nhận ra giọng sếp rồi.', at: '2026-12-25T19:00:00' });
+  await box.getByRole('button', { name: 'Xong' }).click();
+  await expect(box).toHaveCount(0);
+
+  await page.evaluate(() => void (window.vegaDesk!.enrolled = async () => ({ on: false, at: '2026-12-25T19:00:00' })));
+  await page.evaluate(() => void (location.hash = 'cai-dat'));
+  await expect(row).toContainText('Đã thu ngày 25/12/2026', { timeout: T(6000) });
+  await row.getByRole('button', { name: 'Xoá giọng' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Xoá giọng' }).click();
+  await expect.poll(async () => (await calls(page)).at(-1)![0]).toBe('forget');
+  await step({ on: false, at: null });
+  await expect(row.getByRole('button', { name: 'Thu giọng' })).toBeVisible();
+  await voice(page, { state: 'muted' });
+  await expect(row).toContainText('Bật mic trước đã sếp nhé.');
+  await expect(row.getByRole('button', { name: 'Thu giọng' })).toBeDisabled();
 });
 
 test('Cài đặt on a phone: the parts are one list on top, nothing scrolls sideways, the mic is told but not switched', async ({ page }) => {

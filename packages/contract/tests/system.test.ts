@@ -157,6 +157,13 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(pcDraw, { v: 1, ts, shapes: [{ kind: 'box', b: [0, 0, 1, 1] }] })).toBe(false);
   });
 
+  it('v31: pc_state says a game or an Ollama update, only as true; pc_open may answer `updating`', () => {
+    const on = { v: 1, online: true, ts: '2026-12-25T08:00:00.000Z', agent: 'a', contract: 31, host: 'PC' };
+    expect(pcState.safeParse({ ...on, game: true, ollamaUpdating: true }).success).toBe(true);
+    for (const bad of [{ ...on, game: false }, { ...on, ollamaUpdating: false }, { ...on, game: 'valorant' }, { v: 1, online: false, game: true }]) expect(pcState.safeParse(bad).success).toBe(false);
+    expect(pcOpenResult.safeParse({ v: 1, ts: on.ts, id: 'a', ok: false, error: 'updating' }).success).toBe(true);
+  });
+
   it('v24: pc_state (retained, Last Will), space, pc_close, pc_volume', () => {
     expect(CONTRACT_VERSION).toBeGreaterThanOrEqual(24);
     expect([SYSTEM_PC_STATE, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT]).toEqual(['vega/system/pc_state', 'vega/system/pc_close', 'vega/system/pc_close/result', 'vega/system/pc_volume', 'vega/system/pc_volume/result']);

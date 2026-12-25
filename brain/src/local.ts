@@ -167,6 +167,14 @@ const JOURNAL: ['today' | 'time' | 'clear', string[]][] = [
   ['time', ['hom nay toi da dung may tinh bao lau', 'hom nay toi dung may tinh bao lau', 'hom nay minh dung may tinh bao lau', 'hom nay toi dung may bao lau', 'hom nay minh dung may bao lau', 'toi da dung may tinh bao lau', 'toi dung may tinh bao lau', 'minh dung may tinh bao lau', 'dung may tinh bao lau', 'dung may bao lau', 'thoi gian dung may tinh hom nay', 'thoi gian dung may hom nay', 'how long did i use the pc today', 'how long did i use my pc today', 'how long have i used the pc today', 'how long have i used my pc today', 'how long was i on the pc today', 'pc screen time today', 'screen time today']],
   ['today', ['hom nay toi da lam gi tren may tinh', 'hom nay toi lam gi tren may tinh', 'hom nay toi da lam gi', 'hom nay minh da lam gi', 'hom nay toi lam gi', 'hom nay minh lam gi', 'nhat ky may tinh hom nay', 'what did i do today', 'what have i done today', 'what did i do on my pc today']],
 ];
+/**
+ * "mở lại AI riêng", "bật Ollama": the PC's own AI, which the owner may have closed (a game). pc-agent opens it from its
+ * Start Menu shortcut; nothing else here ever does. The whole sentence only: "có nên mở lại Ollama không" asks.
+ */
+export const OLLAMA = 'Ollama';
+const OPEN_AI =
+  /^(?:(?:hey )?vegas? (?:oi )?)?(?:em )?(?:mo|bat|khoi dong|chay|open|start|restart|turn on)(?: lai)?(?: (?:ung dung|app))? (?:ol+ama|o la ma|o lama|(?:con )?ai (?:rieng|cuc bo|tren may|cua may|cua toi)(?: tinh)?|(?:my |your |the )?(?:own |private |local )ai)(?: (?:len|di|nhe|nha|voi|giup|toi|em|minh|cho|ho|ngay|tren may tinh|again|please))*$/;
+
 /** "khoá máy tính", "lock my pc" (v24, with no AI too): pc_power, held for the owner's Confirm. Always with the PC named. */
 const PC_POWER: [PcAction, string[]][] = [
   ['lock', ['khoa man hinh may tinh', 'khoa may tinh', 'khoa pc', 'lock my computer', 'lock the computer', 'lock my pc', 'lock the pc']],
@@ -275,6 +283,15 @@ function routePlay(text: string): ToolCall[] | null {
     return query.length > 200 ? null : [{ name: 'play_music', args: { query } }];
   }
   return null;
+}
+
+/** "Mở nhà cho tôi": how speech to text writes "mở nhạc cho tôi". Only with nothing else said: "mở nhà hàng …" is not music. */
+function routeMisheardPlay(text: string, reg: Registry): ToolCall[] | null {
+  const t = text.normalize('NFC');
+  const meant = t.replace(/(?<!\p{L})(mở|bật|phát|nghe) nhà(?!\p{L})/iu, '$1 nhạc');
+  if (meant === t || reg.all().some((d) => [d.room, d.id, d.roomName ?? '', ...d.aliases].some((n) => fold(n) === 'nha'))) return null;
+  const calls = routePlay(meant);
+  return calls?.every((c) => c.name === 'open' || (c.name === 'play_music' && c.args.query === DEFAULT_MUSIC)) ? calls : null;
 }
 
 /**
@@ -429,6 +446,7 @@ export const kettles = (reg: Registry) => reg.switches().filter((d) => [d.name ?
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
   const ask = screenRead(text) ?? screenQuestion(text);
   if (ask) return [ask];
+  if (OPEN_AI.test(fold(dropOpener(text)).trim())) return [{ name: 'open', args: { start: OLLAMA } }];
   if (isKettleCommand(text)) {
     const k = kettles(reg);
     if (k.length === 1) return [{ name: 'set_device', args: { device: k[0]!.key, on: true } }]; // several: the AI asks which
@@ -465,7 +483,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
   const deviceKeys = [...devicePhrases.keys()].sort(byLength);
   const roomKeys = [...roomPhrases.keys()].sort(byLength);
 
-  const play = routePlay(text);
+  const play = routePlay(text) ?? routeMisheardPlay(text, reg);
   if (play) return play;
   const appKeys = [...APP_PHRASES.keys()].sort(byLength);
   // "Notepad++", "AT&T": folding drops the + and &, which would make them an app of the list; a name like that is never
@@ -762,7 +780,7 @@ const HELP: [keyof HelpFeatures | null, string, string][] = [
   ['locate', 'vị trí điện thoại ("tôi đang ở đâu")', 'where your phone is ("where am I")'],
   ['guests', 'chế độ có khách ("có khách")', 'guest mode ("guest mode on")'],
   ['ear', 'nghe âm thanh trong nhà ("bật nghe âm thanh")', 'listen for sounds at home ("listen for sounds")'],
-  ['memory', 'ghi nhớ ("nhớ là tôi dậy lúc 6 giờ", "bạn nhớ gì về tôi")', 'remember things ("remember that I wake at 6", "what do you remember")'],
+  ['memory', 'ghi nhớ ("nhớ là tôi dậy lúc 6 giờ", "em nhớ gì về tôi")', 'remember things ("remember that I wake at 6", "what do you remember")'],
   ['ai', 'và trả lời câu hỏi khác bằng AI', 'and answer other questions with AI'],
 ];
 

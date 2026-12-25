@@ -150,6 +150,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     log,
     ...(phone && { push: (s, label) => void phone.push(s, label) }),
     ...(opts.now && { now: opts.now }),
+    gaming: () => agent.gaming(),
+    pcAiOff: () => parts.list().some((p) => p.id === 'ollama' && p.up === false),
   });
   const locator = new Locator({ store, home: cfg.home, homeRegions: cfg.homeRegions, presence: () => presence.check(), log, ...(opts.now && { now: opts.now }) });
   const dbDir = cfg.dbPath === ':memory:' ? '.' : dirname(resolve(cfg.dbPath));
@@ -234,7 +236,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
   const vision = { camera: cam.sim ? fileCamera(fileURLToPath(SAMPLE_PHOTO)) : httpCamera(cam.device, cam.url), frames: new FrameCache(120_000, opts.now) };
   const memory = new Memory(store, opts.now ?? Date.now);
   const lessons = new Lessons({ store, memory, config: cfg, chat: gate(cfg.localAi, opts.chat, (c) => withAliases(c, () => memory.aliases())), local: () => agent.pcModelReady(), log, now }); // M25, brief 0045: the PC's AI only
-  const agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, mood, scenes, pc: pcFile, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
+  const agent: Agent = new Agent({ bus, registry, config: cfg, store, log, ci, assistant, vision, locator, health, memory, ear, visitors, atHome: () => presence.home, mood, scenes, pc: pcFile, ...(opts.chat && { chat: opts.chat }), ...(opts.now && { now: opts.now }) });
   const suggester = new Suggester({ store, registry, route: (text) => routeLocal(text, registry, { defaultRoom: cfg.defaultRoom }), notify: (s, label) => assistant!.notify(s, label), addRule: (r) => rules.rules.push(r), atHome: () => presence.home, lang: cfg.lang, log, now });
   // brief 0045 C: hints from the live sensors and the PC; an action waits on the agent's Confirm card
   const hints = new Hints({
@@ -310,7 +312,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
           teach: async () => (await vision.camera.teach?.()) ?? null,
           check: (jpeg: Buffer, label: string) => agent.checkTeachPhoto(jpeg, label),
         };
-  const parts = new Parts({ config: cfg, health, pc: () => agent.pcStatus(), mqtt: () => client.connected, now });
+  const parts: Parts = new Parts({ config: cfg, health, pc: () => agent.pcStatus(), mqtt: () => client.connected, aiBack: () => agent.aiBack(), now });
   const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, configFiles, settings, ops, modules, pc: () => agent.pcStatus(), parts: () => parts.list(), onSetting: () => (agent.publishUsage(), mood.republish()), command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
   const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), isPrivate: (t) => agent.isPrivateAnswer(t), frames: vision.frames, api, alive: () => (!client.connected ? 'mqtt_disconnected' : Date.now() - beatAt > 60_000 ? 'loop_stalled' : null), ...(opts.now && { now: opts.now }) }) : null;
   // plugged / unplugged, for the CAM OFF chip (D9)

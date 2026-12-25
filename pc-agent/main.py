@@ -29,6 +29,8 @@ import numpy as np
 import control
 import desktop
 import ear
+import enrol
+import game
 import glow
 import opener
 import overlay
@@ -89,6 +91,8 @@ def wake_model(name):
 class Bus:
     """MQTT: publish commands (via voice) and the mic state, wait for command_result of our own ids, obey power orders (M14), open apps and pages (brief 0031), answer questions about the PC (v23)."""
 
+    flags = frozenset()  # of pc_state (v31), only ever sent as true: "game", "ollamaUpdating"
+
     def __init__(self, cfg):
         import paho.mqtt.client as mqtt
 
@@ -147,7 +151,16 @@ class Bus:
         log(f"[agent] connected to {self.url}")
 
     def pc_state(self):
-        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 29, "host": query.clean(socket.gethostname(), 40) or "PC"}
+        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 31, "host": query.clean(socket.gethostname(), 40) or "PC",
+                **dict.fromkeys(self.flags, True)}  # only when true: a brain older than v31 drops a message with a field it does not know
+
+    def tell(self, **now):
+        """Tells the brain when a game starts or ends, or Ollama's own update does."""
+        flags = frozenset(k for k, on in now.items() if on)
+        if flags != self.flags:
+            self.flags = flags
+            if self.connected.is_set():  # else on_connect says it
+                self.c.publish(PC_STATE, json.dumps(self.pc_state()), qos=1, retain=True)
 
     def close(self):
         """A clean stop says offline itself (a killed agent leaves it to the Last Will), then leaves MQTT. If the broker did
@@ -339,6 +352,7 @@ def local_voice(cfg, level=None):
                 return True
 
             fx = Robot(rate, cfg.voice_robot)
+            ready["others"] = lambda: enrol.vieneu_voices(enrol.SENTENCES[:3], tts)
             ready["hum"] = np.concatenate([fx(c) for c in tts.infer_stream(HUM, voice=cfg.voice_local)]), rate
             ready["say"] = say
             log(f"[agent] voice {cfg.voice_local} (VieNeu-TTS, robot {cfg.voice_robot:g}) ready in {time.time() - t:.0f} s")
@@ -430,14 +444,8 @@ def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None, edge=None, o
     import sounddevice as sd
 
     muted = muted or threading.Event()
-    if cfg.hotkey:
-        try:
-            import keyboard
-
-            keyboard.add_hotkey(cfg.hotkey, lambda: (toggle_mic(muted), icon and icon.update_menu()))
-            log(f"[agent] {cfg.hotkey} turns the microphone off and on")
-        except Exception as e:  # noqa: BLE001
-            log(f"[agent] no hotkey ({e}): pip install keyboard")
+    if cfg.hotkey and sys.platform == "win32":  # a key Windows gives us, not a hook on the keyboard that a game's anti-cheat would see
+        desktop.hotkeys({cfg.hotkey: lambda: (toggle_mic(muted), icon and icon.update_menu())}, log)
     while True:
         if muted.is_set():
             if agent.mode in ("listening", "follow"):
@@ -548,14 +556,18 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     orb, icon = (None, None)
     if on_pc:
         orb, icon = desktop.start(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus),
-                                  lambda text: agent.type(text, orb.answer), lambda: agent.stop(), lambda: talk(agent, orb), log)
+                                  lambda text: agent.type(text, orb.answer), lambda: agent.stop(), lambda: talk(agent, orb), log,
+                                  {"enrol": lambda: agent.enrol(), "forget": lambda: agent.voice.forget(agent, aloud=False)})
         if orb:
             bus.remind = orb.remind
             orb.follow_s = cfg.follow_up_s  # the ring that runs down while VEGAS waits for the next sentence
     local = None if args.wav else local_voice(cfg, orb and orb.out)
     speak = make_speak(cfg, play_wav, local)
+    # only here on the PC: the Pi 3's ear hears guests too, and a guest must not become its owner by asking
+    voice = enrol.Voice(orb.show_enrol, lambda: local.get("others", lambda: enrol.vieneu_voices(enrol.SENTENCES[:3]))(), log) if orb else None
     agent = Agent(
         cfg,
+        voice=voice,
         wake=wake,
         wake_reset=wake_reset,
         vad=lambda f: float(vad_model.predict(f)),
@@ -567,7 +579,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         hum=None if local is None else make_hum(local),
         beep=beep,
         # "follow" is the PC's own: the contract's core states have no such thing, the screens see idle
-        state=lambda s: (bus.publish_core("idle" if s == "follow" else s), edge and edge.state(s), orb and orb.state(s)),
+        state=lambda s: (bus.publish_core("idle" if s == "follow" else s), edge and edge.state("idle" if game.ON.is_set() else s), orb and orb.state(s)),
         log=log,
         run=(lambda fn: fn()) if args.wav else None,
     )
@@ -580,7 +592,28 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         for _ in range(50):  # 4 s of quiet so a command at the end of the file finishes
             agent.feed(silence)
         sys.exit(0 if agent.answered else 1)
+    if voice:
+        orb.show_enrol({"on": False, "at": voice.at()})
+    if on_pc:
+        game.Watch(make_room(bus, engines), log).start()
     mic_loop(agent, bus, cfg, listener, muted, icon, edge, orb)
+
+
+def make_room(bus, engines):
+    """do(playing), called every few seconds by game.Watch: the graphics card is the game's while it runs, and VEGAS's again
+    after. The owner's own question may load a model meanwhile: it leaves the card within a minute."""
+    unloaded = [-game.UNLOAD_S]
+
+    def do(playing):
+        bus.tell(game=playing, ollamaUpdating=not playing and game.ollama_updating())
+        if not playing:
+            return ear.come_back(engines, log)
+        ear.make_room(engines, log)
+        if time.monotonic() - unloaded[0] >= game.UNLOAD_S:
+            unloaded[0] = time.monotonic()
+            game.unload(log)
+
+    return do
 
 
 def quit_agent(bus):

@@ -155,9 +155,12 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
 
 - **STT offline** (Whisper large-v3-turbo trên GPU, Zipformer-vi qua sherpa-onnx trên CPU) chạy trong RAM của máy có mic. Âm thanh
   **không bao giờ rời máy**, kể cả câu dài hay khó nghe (trước 2026-12-24 thì câu đó lên Groq).
-- **Giọng chủ:** `enrol.py` đọc khoảng 10 câu của chủ (từ mic, chỉ trong RAM, hoặc từ file WAV chủ tự chọn) và ghi
+- **Giọng chủ:** agent trên PC (nút Thu giọng, hoặc "thu giọng của tôi") hay `enrol.py` nghe 8 câu của chủ (từ mic, chỉ trong RAM, hoặc từ file WAV chủ tự chọn) và ghi
   `pc-agent/models/owner_voice.json`: một vector đặc trưng giọng (không phải âm thanh) và ngưỡng. File này là dữ liệu sinh trắc: git bỏ
-  qua, không gửi đi đâu, xoá file là tắt kiểm tra giọng.
+  qua, không gửi đi đâu, xoá file là tắt kiểm tra giọng. Trang của app chỉ nhận câu cần đọc và lời nhắc,
+  không nhận âm thanh hay vector, và không gửi gì về Pi. Lần thu đầu PC tải bộ nhận giọng (28 MB, file công khai trên GitHub, kiểm SHA-256),
+  không gửi gì của chủ đi. Mic trên Pi 3 không nghe lệnh này. Đã thu rồi thì giọng lạ không ra lệnh thu lại
+  hay xoá được; **chưa thu thì ai nói được với PC cũng thu trước được** (chủ xoá và thu lại bằng nút trong Cài đặt).
 - Mỗi lệnh giọng mang `speaker: "owner"` hoặc `"unknown"`. **Bộ não cưỡng chế** (`brain/src/agent.ts`, `GUEST_TOOLS`): giọng lạ chỉ chạy
   được `get_sensor` và `weather` (giờ thì AI đọc từ đồng hồ của bộ não). Không thiết bị, không cảnh, không xác nhận "có", không lời nhắc,
   không trí nhớ, không lịch, mail, vị trí, camera, tìm web; không đưa hội thoại trước hay trí nhớ vào AI. Lệnh ghi log với
@@ -405,11 +408,23 @@ Câu lệnh gộp, ổ đĩa, chế độ tập trung, nhật ký trong ngày. R
 
 **Giới hạn đã biết:** câu nhắc tập trung đọc to tên trang (ví dụ "YouTube") trong phòng; ai đứng cạnh màn cũng nghe.
 
+## 10c⁶. Khi chủ chơi game, mở lại Ollama (contract v31)
+
+| Quy tắc | Cách làm | Kiểm chứng |
+|---|---|---|
+| Không chạm vào game (anti-cheat) | Chỉ đọc danh sách tiến trình của Windows, cỡ cửa sổ ở trước và bộ đếm card đồ hoạ của Windows. Không mở tiến trình game, không đọc bộ nhớ, không chèn mã, không móc phím chuột (phím tắt mic nay xin Windows, thư viện `keyboard` đã bỏ), không cửa sổ nào của VEGAS nằm trên game | `pc-agent/test_game.py` |
+| Không nhìn vào game | Lúc chơi, `pc_query` `window`, `screen`, `look`, `apps` trả `denied`, `pc_draw` bị bỏ | `test_game.py` |
+| Không che game | Quả cầu ẩn hẳn, kể cả khi đỏ. Cảnh báo khẩn (`level: high`) vẫn được nói ra và gửi điện thoại, không đợi hết game hay hết giờ tập trung | `test_game.py`, `game.test.ts` |
+| Chủ chơi gì là chuyện riêng | `pc_state` chỉ có `game: true`, không bao giờ có tên. Tên chỉ nằm trong `agent.log` trên PC | `system.test.ts`, `test_game.py` |
+| Không tự bật AI chủ đã tắt | Bộ não chỉ nói cách mở. Lệnh mở là cả câu của chủ, đi đường `pc_open` `start` như mọi phần mềm | `game.test.ts` |
+| Ollama chỉ nghe trên PC | pc-agent đặt `OLLAMA_HOST=127.0.0.1:11434` cho tiến trình nó mở. Lệnh nhả model gọi thẳng `127.0.0.1`, không qua proxy | `test_opener.py`, `test_game.py` |
+
 ## 10c″. Danh sách, cảnh của chủ, quy đổi
 
 | Quy tắc | Cách làm | Kiểm chứng |
 |---|---|---|
 | Danh sách chỉ đổi theo lệnh của chủ | `list_add`, `list_done` thuộc `PHYSICAL`: mail "thêm thẻ quà tặng vào danh sách" với model cả tin không thêm gì. Đọc danh sách (`list_show`) thì được. Dữ liệu chỉ nằm trong SQLite trên Pi, tối đa 50 món mỗi danh sách | `brain/tests/lists-scenes-convert.test.ts` |
+| Cảnh chỉ chạy khi cả câu là lệnh | Cảnh do AI chọn, hoặc đoán theo câu mẫu gần nhất, chỉ chạy ngay khi ngoài tên cảnh chỉ còn lời bật và lời đệm (`sceneOrder`). Câu phủ định, câu hỏi, câu kể ("anh không ngủ được", "phim này hay không") không chạy gì; còn lại chờ Confirm. Câu đó không nằm trong log và bảng lệnh |
 | Cảnh không chạm khoá cửa, bơm | Mỗi hành động của cảnh (`SCENES_FILE`) chạy như một `set_device`: chỉ thiết bị báo `on`; khoá cửa và máy tưới bị bỏ qua (0025 E12), kể cả khi YAML ghi tên chúng. Thiết bị không `risk: low` vẫn chờ Confirm. `run_scene` là tool `PHYSICAL`; luật (M2) không chạy cảnh | `lists-scenes-convert.test.ts` |
 | Quy đổi không lộ gì | Đơn vị: tính trên Pi. Tiền: một GET `https://open.er-api.com/v6/latest/USD`, không gửi gì của chủ, kiểm hình dạng câu trả lời (zod), giữ 6 giờ. Giọng lạ được hỏi (như giờ, thời tiết) | `lists-scenes-convert.test.ts` |
 

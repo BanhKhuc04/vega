@@ -111,6 +111,10 @@ describe('open and play (brief 0031)', () => {
     ['Vegas ơi, mở nhạc Sơn Tùng trên youtube nhé', [{ name: 'play_music', args: { query: 'Sơn Tùng' } }]],
     ['làm ơn phát nhạc', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
     ['mở nhạc', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
+    ['Mở nhà cho tôi.', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
+    ['mở nhà đi', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
+    ['bật nhà', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
+    ['Vegas ơi, mở nhà nhé', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
     ['bật nhạc lên', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
     ['play some music', [{ name: 'play_music', args: { query: 'lofi chill music' } }]],
     ['play Shape of You on YouTube', [{ name: 'play_music', args: { query: 'Shape of You' } }]],
@@ -249,4 +253,11 @@ describe('wake word misheard by STT (R6)', () => {
     expect(out.calls).toEqual([{ name: 'set_device', args: { device: 'livingroom/light', on: true } }]);
     expect(llm.calls).toBe(0);
   });
+});
+
+it('"mở nhà" is music only when nothing else is said and nothing at home is called "nhà"', () => {
+  for (const t of ['mở nhà hàng gần đây', 'mở nhà Sơn Tùng', 'mở nha', 'tắt nhà', 'đừng mở nhà', 'mở cửa nhà']) expect(JSON.stringify(routeLocal(t, simRegistry(), { defaultRoom: 'bedroom' }) ?? null), t).not.toContain('lofi');
+  const reg = simRegistry();
+  reg.apply('vega/house/lamp/meta', JSON.stringify({ v: 1, kind: 'esp32', room_name: 'Nhà', name: 'Lamp' }));
+  expect(JSON.stringify(routeLocal('mở nhà cho tôi', reg, { defaultRoom: 'bedroom' }))).not.toContain('play_music');
 });

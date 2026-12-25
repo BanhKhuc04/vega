@@ -1,6 +1,7 @@
 import { SCENES } from '@vega/contract';
 import type { Level, SceneMessage, SceneName } from '@vega/contract';
 import { URGENCY } from '../desk/text';
+import { fmtInt } from '../ui/live';
 import { showOsm } from '../ui/osm';
 import { setMedia } from '../ui/player';
 
@@ -37,7 +38,6 @@ export interface Hooks {
 
 type Q = <T extends Element = HTMLElement>(sel: string) => T | null;
 
-const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const n2 = (n: number) => String(n).padStart(2, '0');
 
 function text(el: Element | null, v: string | undefined): void {
@@ -135,13 +135,13 @@ const R: Record<SceneName, (d: Data, q: Q, h: Hooks, level?: Level) => void> = {
         }),
       );
       thr.style.bottom = `${Math.min(100, (limit / max) * 100).toFixed(2)}%`;
-      text(labels, `threshold ${fmt(limit)} ppm`);
-      if (yax) yax.replaceChildren(...[max, (max * 2) / 3, max / 3, 0].map((v) => node('span', '', fmt(v))));
+      text(labels, `threshold ${fmtInt(limit)} ppm`);
+      if (yax) yax.replaceChildren(...[max, (max * 2) / 3, max / 3, 0].map((v) => node('span', '', fmtInt(v))));
       let peak = 0;
       c.values.forEach((v, i) => (v > c.values[peak]! ? (peak = i) : 0));
       if (c.summary !== undefined) text(summary, c.summary);
       else if (summary) {
-        const b = node('b', 'w', `${fmt(c.values[peak]!)} ppm at ${n2(peak)}:00`);
+        const b = node('b', 'w', `${fmtInt(c.values[peak]!)} ppm at ${n2(peak)}:00`);
         summary.replaceChildren('Peak ', b, '.');
       }
       const over = c.values.filter((v) => v > limit).length;

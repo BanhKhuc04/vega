@@ -154,10 +154,19 @@ describe("the owner's scenes", () => {
     expect(t.sets).toEqual([{ device: 'livingroom/light', on: false }, { device: 'kitchen/plug', on: true }]);
   });
 
+  const house = parseScenes(readFileSync(new URL('../../infra/pi/scenes.yaml', import.meta.url), 'utf8')).scenes;
+  it.each([['tôi đi làm đây', 'ra khỏi nhà'], ['mở phòng ngủ giúp cái', 'sleep']])('the AI picks a scene for "%s": nothing is switched before Confirm', async (text, name) => {
+    const t = makeAgent({ chat: script([{ name: 'run_scene', args: { name } }]), deps: { scenes: house } });
+    expect(await t.agent.handle(owner(text))).toMatchObject({ path: 'confirm' });
+    expect(t.sets).toEqual([]);
+    expect((await t.agent.handle(owner('có'))).path).toBe('confirmed');
+    expect(t.sets.length).toBeGreaterThan(0);
+  });
+
   it('the AI may run a scene by its name, and no other', async () => {
     const chat = script([{ name: 'run_scene', args: { name: 'xem phim' } }]);
     const t = makeAgent({ chat, deps: { scenes } });
-    await t.agent.handle(owner('tối nay mình muốn coi phim'));
+    await t.agent.handle(owner('chuyển sang cảnh xem phim giúp mình cái nhé em'));
     expect(t.sets[0]).toEqual({ device: 'livingroom/light', on: false });
     const spec = chat.reqs[0]!.tools!.find((x) => x.function.name === 'run_scene')!;
     expect((spec.function.parameters.properties as { name: { enum: string[] } }).name.enum).toEqual(['sleep', 'focus', 'xem phim']);

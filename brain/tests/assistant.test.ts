@@ -152,7 +152,7 @@ describe('Assistant (fake Google, fake clock)', () => {
       agenda: [{ time: '09:00', title: 'Họp nhóm', hot: true }, { time: '16:30', title: 'Nộp báo cáo' }],
       inbox: [{ from: 'Lan', subject: 'Slide thứ 6' }, { from: 'GitHub', subject: 'Your CI run failed' }],
     });
-    expect((b?.data as { room: string }).room).toMatch(/^Bedroom 26\.1°C · \d+% · CO₂ \d+ ppm$/);
+    expect((b?.data as { room: string }).room).toMatch(/^Bedroom 26,1°C · \d+% · CO₂ \d+ ppm$/);
     expect(a.said).toEqual(['Chào buổi sáng. Trời 24 độ, mưa, hôm nay 22 đến 29 độ, khả năng mưa 60%. Hôm nay có 2 lịch, tiếp theo là 09:00 Họp nhóm. 2 mail chưa đọc.']);
     t = at(7, 30);
     await a.assistant.tick();
