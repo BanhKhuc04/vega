@@ -131,6 +131,8 @@ export interface StudyData {
   classes: { id: number; weekday: number; start: number; end: number; periods: string | null; subject: string; room: string | null }[];
   /** One class (`id`) on one day, as it is that day; `off`: cancelled. */
   changes: { day: string; id: number; off: boolean; start: number; end: number; periods: string | null; room: string | null }[];
+  /** No classes from `from` to `to`, but one that is in `changes` with `off` false. */
+  daysOff: { from: string; to: string; name: string | null }[];
   spends: { id: number; ts: number; amount: number; note: string; category: string }[];
   month: { total: number; byCategory: { category: string; total: number; n: number }[] };
 }

@@ -6,7 +6,7 @@
 import { L } from './assistant';
 import type { Lang } from './assistant';
 import { dayOf } from './store';
-import type { ClassRow, Deadline, Store } from './store';
+import type { ClassRow, DaysOff, Deadline, Store } from './store';
 import { clip, fold, spokenNumbers } from './text';
 
 export const CATEGORIES = ['ăn uống', 'đi lại', 'học tập', 'nhà ở', 'giải trí', 'mua sắm', 'khác'] as const;
@@ -28,6 +28,11 @@ export type StudyCall =
   | { do: 'class_list'; when: string } // 'now', 'week' or a day
   /** One class on one day. `change` null: understood as a change, but not to what; `day` or `subject` missing: asked for. */
   | { do: 'class_change'; subject?: string; day?: string; change: 'off' | 'usual' | { start?: number; end?: number; periods?: string; room?: string } | null }
+  /** No classes from `from` to `to`; `to` missing: asked for. */
+  | { do: 'days_off'; from: string; to?: string; name?: string }
+  | { do: 'off_save'; from: string; to: string; name?: string; said: string } // more than a day: held until the owner agrees
+  | { do: 'days_on'; from: string; to?: string } // `to` missing: to the end of the days off that `from` is in
+  | { do: 'off_clear'; name?: string }
   | { do: 'class_clear'; subject?: string }
   | { do: 'class_remind'; on: boolean }
   | { do: 'evening_remind'; on: boolean }
@@ -302,6 +307,72 @@ function parseTarget(said: string): { start?: number; end?: number; periods?: st
   return m || rest ? out : null;
 }
 
+/** "không nghỉ …" and "không phải đi học" are no question, "có phải đi học không" is. */
+const asksOf = (text: string) => text.includes('?') || QUESTION.test(text.replace(/(?:không|khong)(?=\s+(?:(?:phải|còn|được|đi|phai|con|duoc|di)\s+)*(?:nghỉ|nghi|học|hoc|có|co)(?:\s|$))/giu, '')) || /\s(?:chứ|à)$/iu.test(text);
+
+// --- no classes for a day or more: "thứ sáu này trường cho nghỉ", "nghỉ Tết từ 1/2 đến 14/2" ---
+
+const HOLIDAY = 'tet(?: (?:nguyen dan|am lich|duong lich|ta|tay))?|he|le|dong|giua ky|noel|giang sinh|quoc khanh';
+const SCHOOL = 'nha truong|truong|khoa|ca lop|ca truong|sinh vien';
+/** The whole sentence but its days is made of these words, so "nghỉ làm", "nghỉ trưa" and "nghỉ 10 phút" are never days off. */
+const OFF_WHO = `(?:(?:${SCHOOL}|${HOLIDAY}|nay|dip|ky|ca ngay|ca|em|toi|minh|sep|la|thi|duoc|cho|se|thong bao)\\s+)*`;
+const OFF_ALL = new RegExp(`^${OFF_WHO}(?:nghi(?: hoc)?(?: (?:${HOLIDAY}))?|(?:khong|khoi)(?: phai)? di hoc)(?: (?:ca ngay|ca tuan|ca|het|o nha))*$`);
+const ON_ALL = new RegExp(`^${OFF_WHO}(?:van (?:phai |duoc )?(?:di )?hoc|di hoc (?:lai|binh thuong|nhu thuong|nhu cu)|khong (?:con |duoc )?nghi(?: hoc)?|(?:bo|xoa|huy) (?:lich |ngay )?nghi(?: hoc)?)(?: (?:lai|binh thuong|nhu thuong|nhu cu|nua|ca ngay))*$`);
+const OFF_CLEAR = new RegExp(`^(?:bo|xoa|huy) (?:(?:het|lich|dot|ky|ngay) )*nghi(?: hoc)?(?: (${HOLIDAY}))?$`);
+const DAY_WORDS: Record<string, number> = { mot: 1, hai: 2, ba: 3, bon: 4, nam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10 };
+
+function parseDaysOff(text: string, f: string, now: number): StudyCall | null {
+  // "văn học", "nghĩ" and "hội nghị" fold to the same words
+  if (!W('nghi|di hoc|van hoc').test(f) || /(?<!\p{L})(?:văn|nghĩ|nghị)(?!\p{L})/iu.test(text) || asksOf(text)) return null;
+  const g = f
+    .replace(/(?<![a-z0-9])(mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)(?= thang \d)/g, (w) => String(DAY_WORDS[w]))
+    .replace(/(?<![\d/-]|thang )(\d{1,2})\s*(?:-|–|den|toi)\s*(?:het\s+)?(?:ngay\s+)?(\d{1,2})\s*(?:\/|thang)\s*(\d{1,2})(?!\d)/, '$1/$3 den $2/$3') // "từ 1 đến 14/2"
+    .replace(/(\d{1,2}\/\d{1,2})\s*[-–]\s*(?=\d{1,2}\/)/, '$1 den ');
+  const a = parseDay(g, now);
+  let span: { from: string; to?: string } | null = null;
+  let rest = g;
+  let range = false;
+  const week = new RegExp(`${B}(?<!(?:${WD})\\s+)(?:het |ca )?tuan (?:nay|sau|toi)${E}`).exec(g);
+  if (a && !g.startsWith('tuan', a.index)) {
+    const head = g.slice(0, a.index);
+    const said = g.slice(a.index, a.index + a.length);
+    const after = g.slice(a.index + a.length);
+    // "từ 20/12" said on 24/12 is this year's
+    const from = toMs(a.day) > atDay(now, 275) ? `${Number(a.day.slice(0, 4)) - 1}${a.day.slice(4)}` : a.day;
+    const link = /^\s*(?:-|–|den|toi)\s+(?:het\s+)?/.exec(after);
+    const tail = link ? after.slice(link[0].length) : '';
+    const b = link && parseDay(tail, now);
+    if (b && b.index === 0) {
+      const end = tail.slice(0, b.length);
+      range = true;
+      if (/tuan/.test(end)) span = { from: W(WD).test(said) && !/tuan/.test(said) ? parseDay(`${said} tuan sau`, now)!.day : from, to: b.day };
+      else span = { from, to: /mai|kia|mot|hom nay/.test(end) ? b.day : parseDay(tail, toMs(from))!.day };
+      rest = `${head} ${tail.slice(b.length)}`;
+    } else {
+      const open = /(?:^|\s)tu\s*$/.test(head);
+      span = open ? { from } : { from, to: from };
+      rest = `${head} ${after}`;
+    }
+  } else if (week) {
+    const r = rangeOf(week[0], now, false)!;
+    span = { from: r.from, to: r.to };
+    rest = `${g.slice(0, week.index)} ${g.slice(week.index + week[0].length)}`;
+  }
+  rest = strip(rest.replace(/[,.:]/g, ' '), /^(?:tu|vao|em oi)(?:\s+|$)/, /(?:^|\s+)(?:tu|vao|nhe|nha|a|roi|em|day|thoi|luon)$/);
+  const clear = !span && OFF_CLEAR.exec(rest);
+  const holiday = W(HOLIDAY).exec(f);
+  // "lễ" names no holiday in particular
+  const name = holiday && holiday[0] !== 'le' ? { name: text.slice(holiday.index, holiday.index + holiday[0].length).replace(/^t/, 'T') } : {};
+  if (clear) return { do: 'off_clear', ...(clear[1] && name) };
+  if (!span) return null;
+  if (ON_ALL.test(rest)) return { do: 'days_on', ...span };
+  if (!OFF_ALL.test(rest)) return null;
+  // "mai nghỉ", "mai nghỉ học" (which subject?) and "thứ sáu nghỉ Tết" (until when?) do not say a whole day off
+  const whole = range || W(`${SCHOOL}|ca|di hoc|le`).test(rest) || (span.from !== span.to && W(`hoc|${HOLIDAY}`).test(rest));
+  if (!whole) return null;
+  return { do: 'days_off', ...span, ...name };
+}
+
 /** `f`: the folded text, as long as the text; `subjects`: those of the timetable, which tell a class from anything else moved or cancelled. */
 function parseChange(text: string, f: string, now: number, subjects: string[]): StudyCall | null {
   const known = (s: string) => subjects.some((x) => sameSubject(x, s));
@@ -314,9 +385,8 @@ function parseChange(text: string, f: string, now: number, subjects: string[]): 
   const pick = (...said: (string | undefined)[]) => said.map((s) => strip(s ?? '', FILLER, BEFORE_SUBJECT)).find(known);
   const call = (subject: string, change: (StudyCall & { do: 'class_change' })['change']): StudyCall => ({ do: 'class_change', subject: clip(subject, 80), ...(day && { day: day.day }), change });
 
-  const asks = text.includes('?') || QUESTION.test(text.replace(/(?:không|khong)(?=\s+(?:phải\s+)?(?:nghỉ|nghi|học|hoc|có|co)(?:\s|$))/giu, '')) || /\s(?:chứ|à)$/iu.test(text);
-  if (asks) {
-    const about = /(?<!\p{L})(?:nghỉ|vẫn (?:học|có))(?!\p{L})/iu.test(text) && subjects.some((s) => ` ${fold(text)} `.includes(` ${fold(s)} `));
+  if (asksOf(text)) {
+    const about = WA('nghỉ học|đi học').test(text) || (WA('nghỉ|vẫn (?:học|có)').test(text) && subjects.some((s) => ` ${fold(text)} `.includes(` ${fold(s)} `)));
     return about && day ? { do: 'class_list', when: day.day } : null;
   }
   const usual = strip(all, AS_USUAL);
@@ -396,7 +466,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = []):
   if (/^(?:xoá|xóa|xoa)\s+(?:hết\s+|het\s+|toàn bộ\s+|toan bo\s+)?(?:thời khoá biểu|thời khóa biểu|thoi khoa bieu|tkb|lịch học|lich hoc)$/iu.test(text)) return { do: 'class_clear' };
   m = /^(?:xoá|xóa|xoa|bỏ|bo)\s+(?:môn|mon|lớp|lop)\s+(?:học\s+|hoc\s+)?(.+)$/iu.exec(text);
   if (m) return { do: 'class_clear', subject: clip(m[1]!, 80) };
-  const change = DEADLINE_WORD.test(text) ? null : parseChange(text, f, now, subjects);
+  const change = DEADLINE_WORD.test(text) ? null : parseDaysOff(text, f, now) ?? parseChange(text, f, now, subjects);
   if (change) return change;
   const one = parseClass(text);
   if (one && !question) return { do: 'class_add', class: one };
@@ -483,18 +553,29 @@ function sessionTime(at: number, now: number): string {
   const day = ahead === 0 ? (d.getHours() >= 18 ? 'tối nay' : 'hôm nay') : ahead === 1 ? 'mai' : `${WEEKDAY[d.getDay()]}${ahead > 6 ? ` ${short(dayOf(at))}` : ''}`;
   return `${day} ${hm(d.getHours() * 60 + d.getMinutes())}`;
 }
+/** "Tết từ thứ hai 1/2 đến chủ nhật 14/2", "thứ sáu 25/12 (mai)". */
+const offText = (x: Pick<DaysOff, 'from' | 'to'> & { name?: string | null }, now: number) => {
+  const d = (day: string) => `${WEEKDAY[new Date(toMs(day)).getDay()]} ${short(day)}`;
+  return `${x.name ? `${x.name} ` : ''}${x.from === x.to ? when(x.from, now) : `từ ${d(x.from)} đến ${d(x.to)}`}`;
+};
+const MAX_OFF = 120;
 const classText = (c: NewClass) => `${hm(c.start)}–${hm(c.end)} ${c.subject}${c.room ? ` phòng ${c.room}` : ''}${c.periods ? ` (tiết ${c.periods})` : ''}`;
 
-/** The classes of one day, soonest first, with what the owner changed for that day; a cancelled one has `off`. */
+/** The classes of one day, soonest first, with what the owner changed for that day; a cancelled one has `off`. On a day off every class is, but one the owner changed after it. */
 export function classesOn(store: Store, day: string): (ClassRow & { off?: boolean })[] {
   const changes = store.classChanges(day).filter((x) => x.day === day);
+  const off = isOff(store, day);
   return store
     .classes()
     .filter((k) => k.weekday === new Date(toMs(day)).getDay())
-    .map((k) => ({ ...k, ...changes.find((x) => x.id === k.id) }))
+    .map((k) => ({ ...k, ...(off && { off }), ...changes.find((x) => x.id === k.id) }))
     .sort((a, b) => a.start - b.start);
 }
+const isOff = (store: Store, day: string) => store.daysOff(day).some((x) => x.from <= day);
 const heldOn = (store: Store, ms: number) => classesOn(store, dayOf(ms)).filter((k) => !k.off);
+
+/** The same holiday said again with other days: the new ones take its place. */
+const sameHoliday = (store: Store, from: string, to: string, name?: string) => (name ? store.daysOff(from).filter((x) => x.from <= to && fold(x.name ?? '') === fold(name)) : []);
 
 export class Study {
   constructor(
@@ -614,6 +695,7 @@ export class Study {
             const k = { ...all.find((c) => c.id === x.id)!, ...x };
             return `${when(x.day, now)} ${k.off ? `nghỉ ${k.subject}` : classText(k)}`;
           });
+          changed.unshift(...s.daysOff(dayOf(now)).map((x) => `nghỉ ${offText(x, now)}`));
           return { ok: true, text: clip([...(changed.length ? [`Thay đổi: ${changed.join('; ')}`] : []), ...days.map(([wd, ks]) => `${cap(WEEKDAY[wd]!)}: ${ks.map(classText).join(', ')}`)].join('. '), 900) };
         }
         const d = new Date(now);
@@ -635,7 +717,7 @@ export class Study {
         const all = s.classes();
         if (!all.length) return { ok: false, text: 'Em chưa có thời khoá biểu nên chưa đổi gì, sếp ạ.' };
         const { subject, day, change } = c;
-        if (!subject) return { ok: false, text: 'Sếp nói giúp em nghỉ môn nào, ví dụ: mai nghỉ Giải tích.' };
+        if (!subject) return { ok: false, text: 'Sếp nghỉ môn nào, hay nghỉ cả ngày? Ví dụ: mai nghỉ Giải tích, mai nghỉ học cả ngày.' };
         const mine = all.filter((k) => sameSubject(k.subject, subject));
         if (!mine.length) return { ok: false, text: `Thời khoá biểu không có môn "${clip(subject, 60)}". Em chưa đổi gì.` };
         if (!day) return { ok: false, text: `Sếp nói giúp em ngày nào, ví dụ: mai nghỉ ${mine[0]!.subject}. Em chưa đổi gì.` };
@@ -649,7 +731,7 @@ export class Study {
         if (!change) return { ok: false, text: 'Em chỉ đổi được giờ hoặc phòng trong cùng ngày, ví dụ: dời sang 14 giờ, đổi sang phòng D5. Em chưa đổi gì.' };
         const tell = () => `${date}, ${classText(classesOn(s, day).find((x) => x.id === k.id)!)}`;
         if (change === 'usual') {
-          s.changeClass(day, k.id, null);
+          s.changeClass(day, k.id, isOff(s, day) ? { off: false } : null); // the one class held on a day off
           return { ok: true, text: `Vẫn học như thời khoá biểu: ${tell()}.` };
         }
         if (change === 'off') {
@@ -660,6 +742,53 @@ export class Study {
         if (end !== undefined && end > 24 * 60) return { ok: false, text: 'Giờ đó thì lớp kéo qua nửa đêm. Em chưa đổi gì.' };
         s.changeClass(day, k.id, { ...change, end, off: false });
         return { ok: true, text: `Đã đổi riêng ${tell()}. Các tuần khác vẫn như cũ.` };
+      }
+      case 'days_off': {
+        const { from, to, name } = c;
+        if (!to) return { ok: false, text: `Sếp nghỉ tới ngày nào ạ? Ví dụ: nghỉ ${name ?? 'học'} từ 1/2 đến 14/2. Em chưa đổi gì.` };
+        if (to < dayOf(now)) return { ok: false, text: 'Những ngày đó đã qua rồi. Em chưa đổi gì.' };
+        const span = { from, to, name };
+        const n = Math.round((toMs(to) - toMs(from)) / DAY_MS) + 1;
+        if (n > MAX_OFF) return { ok: false, text: `Em chỉ ghi được kỳ nghỉ tối đa ${MAX_OFF} ngày, mà em nghe ra là ${offText(span, now)}. Em chưa đổi gì.` };
+        const same = sameHoliday(s, from, to, name);
+        if (!same.length && s.daysOff(from).some((x) => x.from <= from && x.to >= to) && !s.classChanges(from).some((x) => x.day <= to && !x.off)) return { ok: true, text: `Em đã ghi nghỉ ${offText(span, now)} rồi.` };
+        const all = s.classes();
+        const days = Array.from({ length: n }, (_, i) => atDay(toMs(from), i)).filter((d) => d >= atDay(now));
+        const lost = days.flatMap((d) => all.filter((k) => k.weekday === new Date(d).getDay()));
+        if (n === 1) {
+          s.setDaysOff([], [{ from, to, name: name ?? null }], span);
+          return { ok: true, text: `Đã ghi nghỉ ${offText(span, now)} cả ngày. ${lost.length ? `Sếp được nghỉ ${lost.length} lớp: ${lost.map((k) => k.subject).join(', ')}.` : 'Hôm đó vốn không có lớp nào.'}` };
+        }
+        const old = same.map((x) => offText(x, now)).join(', ');
+        return { ok: true, text: '', hold: { do: 'off_save', from, to, ...(name && { name }), said: `Nghỉ ${offText(span, now)}, ${n} ngày, sếp được nghỉ ${lost.length} buổi học.${old ? ` Thay cho lịch nghỉ ${old}.` : ''}` } };
+      }
+      case 'off_save':
+        s.setDaysOff(sameHoliday(s, c.from, c.to, c.name).map((x) => x.id), [{ from: c.from, to: c.to, name: c.name ?? null }], c);
+        return { ok: true, text: `Đã ghi nghỉ ${offText(c, now)}. Hết kỳ nghỉ, lịch học tự trở lại như cũ.` };
+      case 'days_on': {
+        const { from } = c;
+        const to = c.to ?? s.daysOff(from).find((x) => x.from <= from)?.to ?? from;
+        const hit = s.daysOff(from).filter((x) => x.from <= to);
+        const off = s.classChanges(from).filter((x) => x.day <= to && x.off);
+        // the days before and after stay off
+        const left = hit.flatMap((x) => [
+          { ...x, to: dayOf(atDay(toMs(from), -1)) },
+          { ...x, from: dayOf(atDay(toMs(to), 1)) },
+        ].filter((p) => p.from <= p.to));
+        s.setDaysOff(hit.map((x) => x.id), left);
+        for (const x of off) s.changeClass(x.day, x.id, null);
+        const span = offText({ from, to }, now);
+        if (from !== to) return { ok: true, text: hit.length || off.length ? `Đã bỏ nghỉ ${span}. Sếp đi học như thời khoá biểu.` : `Em không ghi nghỉ ngày nào ${span}.` };
+        const ks = heldOn(s, toMs(from));
+        return { ok: true, text: `${cap(span)} sếp vẫn đi học${ks.length ? `, ${ks.length} lớp: ${ks.map(classText).join('; ')}` : ', nhưng hôm đó không có lớp nào'}.` };
+      }
+      case 'off_clear': {
+        const hit = s.daysOff(dayOf(now)).filter((x) => !c.name || fold(x.name ?? '') === fold(c.name));
+        const list = hit.map((x) => offText(x, now)).join('; ');
+        if (!hit.length) return { ok: false, text: `Em không có lịch nghỉ${c.name ? ` ${c.name}` : ''} nào.` };
+        if (!c.name && hit.length > 1) return { ok: false, text: clip(`Sếp muốn bỏ lịch nghỉ nào ạ: ${list}? Em chưa đổi gì.`, 600) };
+        s.setDaysOff(hit.map((x) => x.id), []);
+        return { ok: true, text: `Đã bỏ lịch nghỉ ${list}. Sếp đi học như thời khoá biểu.` };
       }
       case 'class_remind':
         s.setSetting(REMIND_KEY, c.on ? undefined : false, now);

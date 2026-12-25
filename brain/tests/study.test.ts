@@ -388,7 +388,7 @@ describe('one class on one day', () => {
   ])('%s', (text, change) => expect(read(text)).toEqual({ ...fri, change }));
 
   it('sentences that sound alike change nothing', () => {
-    for (const t of ['mai nghỉ', 'mai nghỉ nhé', 'nghỉ 10 phút', 'mai nghỉ 10 phút', 'mai nghỉ lễ', 'thứ sáu nghỉ Tết', 'mai nghỉ làm', 'nghỉ thôi', 'dời họp nhóm sang 3 giờ chiều mai', 'chuyển sang bài khác', 'đổi 50k sang đô', 'mai không có mưa', 'mai mình nghĩ nên học Giải tích', 'mai hội nghị Giải tích'])
+    for (const t of ['mai nghỉ', 'mai nghỉ nhé', 'nghỉ 10 phút', 'mai nghỉ 10 phút', 'thứ sáu nghỉ Tết', 'mai nghỉ làm', 'nghỉ thôi', 'dời họp nhóm sang 3 giờ chiều mai', 'chuyển sang bài khác', 'đổi 50k sang đô', 'mai không có mưa', 'mai mình nghĩ nên học Giải tích', 'mai hội nghị Giải tích'])
       expect(read(t), t).toBeNull();
     for (const t of ['hạn Giải tích dời sang thứ sáu', 'mai nộp Giải tích', 'tắt nhắc giờ học', 'xoá môn Giải tích', 'thứ 6 tiết 1-3 Giải tích phòng D9']) expect(read(t)?.do, t).not.toBe('class_change');
     for (const t of ['mai có nghỉ Giải tích không', 'mai vẫn học Giải tích chứ', 'mai Giải tích có học không']) expect(read(t)?.do ?? null, t).not.toBe('class_change');
@@ -451,13 +451,86 @@ describe('one class on one day', () => {
     expect(await makeAgent({ deps: { now: () => NOW } }).agent.handle(owner('mai nghỉ Giải tích'))).toMatchObject({ answer: 'Em chưa có thời khoá biểu nên chưa đổi gì, sếp ạ.' });
   });
 
+  it.each([
+    ['mai nghỉ học cả ngày', '2026-12-25', '2026-12-25'],
+    ['cả ngày mai nghỉ học', '2026-12-25', '2026-12-25'],
+    ['thứ sáu này trường cho nghỉ', '2026-12-25', '2026-12-25'],
+    ['mai không phải đi học', '2026-12-25', '2026-12-25'],
+    ['mai nghỉ lễ', '2026-12-25', '2026-12-25'],
+    ['nghỉ Tết từ 1/2 đến 14/2', '2027-02-01', '2027-02-14', 'Tết'],
+    ['nghỉ tết 1-14/2', '2027-02-01', '2027-02-14', 'Tết'],
+    ['nghỉ Tết từ một tháng hai đến mười bốn tháng hai', '2027-02-01', '2027-02-14', 'Tết'],
+    ['Tết này trường cho nghỉ từ ngày 1/2 đến hết ngày 14/2', '2027-02-01', '2027-02-14', 'Tết'],
+    ['nghỉ học từ 20/12 đến 3/1', '2026-12-20', '2027-01-03'], // it has begun, and goes over the new year
+    ['nghỉ học từ thứ hai đến thứ tư tuần sau', '2026-12-28', '2026-12-30'],
+    ['nghỉ học từ mai đến ngày kia', '2026-12-25', '2026-12-26'],
+    ['tuần sau trường cho nghỉ', '2026-12-28', '2027-01-03'],
+    ['từ mai nghỉ học', '2026-12-25', undefined],
+  ])('days off: %s', (text, from, to, name?: string) => expect(read(text)).toEqual({ do: 'days_off', from, ...(to && { to }), ...(name && { name }) }));
+
+  it('days off: undone, and sentences that sound alike', () => {
+    for (const t of ['mai vẫn đi học', 'mai vẫn đi học bình thường', 'mai không nghỉ học nữa', 'bỏ lịch nghỉ ngày mai']) expect(read(t), t).toEqual({ do: 'days_on', from: '2026-12-25', to: '2026-12-25' });
+    expect(read('từ 10/2 đi học lại')).toEqual({ do: 'days_on', from: '2027-02-10' });
+    expect(read('bỏ lịch nghỉ Tết')).toEqual({ do: 'off_clear', name: 'Tết' });
+    for (const t of ['mai nghỉ', 'mai được nghỉ', 'tuần sau nghỉ', 'mai nghỉ làm', 'nghỉ làm từ 1/2 đến 14/2', 'nghỉ phép từ mai đến thứ sáu', 'nghỉ 10 phút', 'nghỉ trưa', 'mai nghỉ trưa từ 12 giờ đến 2 giờ', 'thứ sáu nghỉ Tết', 'nộp báo cáo sau Tết', 'bao giờ nghỉ Tết', 'nghỉ Tết từ ngày nào đến ngày nào', 'mai văn học', 'mai đi học lúc 7 giờ', 'huỷ lịch nghỉ mát'])
+      expect(read(t), t).toBeNull();
+    expect(read('hạn đồ án sau Tết 20/2')).toEqual({ do: 'deadline_add', title: 'đồ án sau Tết', day: '2027-02-20' });
+    expect(read('mai có phải đi học không')).toEqual({ do: 'class_list', when: '2026-12-25' });
+    expect(read('mai trường cho nghỉ môn Giải tích')).toEqual({ ...fri, change: 'off' });
+  });
+
+  it('a whole day off: at once, everywhere, a class added later too; one class may still be held', async () => {
+    const t = setup();
+    expect(await t.say('mai Giải tích đổi sang phòng D5')).toContain('phòng D5');
+    expect(await t.say('thứ sáu này trường cho nghỉ')).toBe('Đã ghi nghỉ thứ sáu 25/12 (mai) cả ngày. Sếp được nghỉ 2 lớp: Giải tích, Vật lý.');
+    expect(await t.say('mai nghỉ học cả ngày')).toBe('Em đã ghi nghỉ thứ sáu 25/12 (mai) rồi.');
+    t.store.addClass({ weekday: 5, start: 1080, end: 1130, periods: null, subject: 'Tin', room: null });
+    expect(takeClassReminder(t.store, at(25, 6, 44), at(25, 6, 45))).toBeNull();
+    expect(briefingParts(t.store, at(25, 7), 'vi')).toEqual([]);
+    expect(takeEveningMessage(t.store, at(24, 19, 59), at(24, 20))).toBeNull();
+    expect(await t.say('mai học gì')).toBe('Mai sếp không có lớp nào. Giải tích, Vật lý, Tin nghỉ.');
+    expect(await t.say('thời khoá biểu')).toContain('Thay đổi: nghỉ thứ sáu 25/12 (mai). Thứ sáu:');
+    await t.say('hạn báo cáo 26/12');
+    expect(await t.say('lập kế hoạch học')).toContain('tối nay 19:30, mai 19:30'); // the class at 18:00 no longer takes the evening
+    await t.say('không');
+    expect(await t.say('mai vẫn học Vật lý')).toContain('13:00–15:00 Vật lý');
+    expect(await t.say('mai học gì')).toBe('Mai sếp có 1 lớp: 13:00–15:00 Vật lý phòng D3. Giải tích, Tin nghỉ.');
+    expect(await t.say('mai vẫn đi học')).toBe('Thứ sáu 25/12 (mai) sếp vẫn đi học, 3 lớp: 7:00–9:30 Giải tích phòng D9 (tiết 1-3); 13:00–15:00 Vật lý phòng D3; 18:00–18:50 Tin.');
+    expect(t.store.daysOff('2026-12-01')).toEqual([]);
+    expect(t.llm.calls).toBe(0);
+  });
+
+  it('more than one day waits for "có"; a day in the middle can be held, the same holiday said again replaces it, and it is dropped by name', async () => {
+    const t = setup();
+    const spans = () => t.store.daysOff('2026-12-01').map((x) => `${x.from} ${x.to} ${x.name}`);
+    expect(await t.say('nghỉ Tết từ 1/2 đến 14/2')).toBe('Nghỉ Tết từ thứ hai 1/2 đến chủ nhật 14/2, 14 ngày, sếp được nghỉ 4 buổi học. Sếp đồng ý không?');
+    await t.say('không');
+    expect(spans()).toEqual([]);
+    await t.say('nghỉ Tết từ 1/2 đến 14/2');
+    expect(await t.say('có')).toContain('Đã ghi nghỉ Tết từ thứ hai 1/2 đến chủ nhật 14/2.');
+    expect(await t.say('ngày 5/2 vẫn đi học')).toContain('sếp vẫn đi học, 2 lớp');
+    expect(spans()).toEqual(['2027-02-01 2027-02-04 Tết', '2027-02-06 2027-02-14 Tết']);
+    expect(await t.say('nghỉ Tết từ 1/2 đến 10/2')).toContain('Thay cho lịch nghỉ Tết từ thứ hai 1/2 đến thứ năm 4/2, Tết từ thứ bảy 6/2');
+    await t.say('có');
+    expect(spans()).toEqual(['2027-02-01 2027-02-10 Tết']);
+    expect(await t.say('từ 9/2 đi học lại')).toContain('Đã bỏ nghỉ');
+    expect(spans()).toEqual(['2027-02-01 2027-02-08 Tết']);
+    expect(await t.say('bỏ lịch nghỉ hè')).toBe('Em không có lịch nghỉ hè nào.');
+    expect(await t.say('bỏ lịch nghỉ Tết')).toBe('Đã bỏ lịch nghỉ Tết từ thứ hai 1/2 đến thứ hai 8/2. Sếp đi học như thời khoá biểu.');
+    expect(spans()).toEqual([]);
+    expect(await t.say('từ mai nghỉ học')).toContain('tới ngày nào');
+    expect(await t.say('nghỉ Tết từ 14/2 đến 1/2')).toContain('tối đa 120 ngày');
+    expect(spans()).toEqual([]);
+  });
+
   it('days gone by are cleaned up', async () => {
     const t = setup();
     await t.say('mai nghỉ Giải tích');
     t.store.pruneClassChanges('2026-12-25');
-    expect(t.store.classChanges('2026-12-01')).toHaveLength(1);
+    t.store.setDaysOff([], [{ from: '2026-12-20', to: '2026-12-25', name: null }]);
+    expect([t.store.classChanges('2026-12-01').length, t.store.daysOff('2026-12-01').length]).toEqual([1, 1]);
     t.store.pruneClassChanges('2026-12-26');
-    expect(t.store.classChanges('2026-12-01')).toEqual([]);
+    expect([t.store.classChanges('2026-12-01'), t.store.daysOff('2026-12-01')]).toEqual([[], []]);
   });
 });
 
