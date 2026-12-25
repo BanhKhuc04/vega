@@ -117,6 +117,9 @@ export const SITES: { url: string; names: string[] }[] = [
 /** A page the owner may open without a Confirm: exactly the host of one of SITES. */
 export const knownSite = (url: string): boolean => SITES.some((s) => new URL(s.url).hostname === new URL(url).hostname);
 
+/** One of SITES itself, with no words of its own in the address. */
+export const bareSite = (url: string): boolean => SITES.some((s) => s.url === url || s.url === `${url}/`);
+
 /** Tools about the memory: their turns never enter the conversation history sent to an AI (they may show private items). */
 export const MEMORY_TOOLS: ReadonlySet<ToolName> = new Set(['remember', 'memory_list', 'recall', 'forget', 'forget_all', 'memory_level']);
 /**

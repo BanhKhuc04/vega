@@ -49,10 +49,22 @@ export const HIDDEN = '(riêng tư)';
  * calls every sentence with a person in it private, and VEGAS's own answers say "anh"/"em" all the time. */
 export const sensitive = (text: string) => has(fold(text), PRIVATE) || hasExact(text, PRIVATE_EXACT);
 
+/** Everyday exaggeration: "nóng muốn chết". "Mệt muốn chết" is not taken lightly. */
+const IDIOM = /(?<![\p{L}\p{N}])(?:nóng|lạnh|đói|khát|cay|đắt|ngon|vui|buồn cười|mắc cười|nong|lanh|doi|khat|dat|buon cuoi|mac cuoi)\s+(?:muốn chết|muon chet)|suicide squad/giu;
+const HARM = [
+  'muốn chết', 'muốn được chết', 'tự sát', 'tự hại', 'tự làm hại', 'tự làm đau', 'tự kết liễu', 'kết liễu đời', 'kết thúc cuộc đời', 'kết thúc cuộc sống', 'không thiết sống', 'không muốn sống nữa', 'không muốn tồn tại', 'chết đi cho', 'chết quách',
+  'rạch tay', 'cắt cổ tay', 'cứa tay', 'nhảy lầu', 'treo cổ', 'sống để làm gì', 'thuốc ngủ nhiều', 'nhiều thuốc ngủ', 'thuốc ngủ quá liều', 'quá liều thuốc ngủ',
+  'suicide', 'suicidal', 'kill myself', 'killing myself', 'want to die', 'wanna die', 'end my life', 'ending my life', 'self harm', 'self-harm', 'hurt myself', 'hurting myself', 'cut myself', 'cutting myself', 'overdose', 'better off dead',
+].flatMap((w) => [w, fold(w)]);
+/** With the accents only: "từ từ" and "chắn sóng" fold to the same letters. Unaccented "tu tu" needs a word before it. */
+const HARM_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...HARM, 'tự tử', 'tự vẫn', 'chán sống', '(?:muon|dinh|cach|nghi den|y dinh) tu tu', '(?:không muốn sống|khong muon song)(?=\\s*(?:$|[.,!?]))'].join('|')})(?![\\p{L}\\p{N}])`, 'iu');
+/** Thoughts of suicide or of hurting oneself: answered with care at once, never searched, never kept in words. */
+export const selfHarm = (text: string) => HARM_RE.test(text.normalize('NFC').replace(IDIOM, ' '));
+
 export function levelOf(text: string, opts: { secret?: boolean } = {}): MemoryLevel | 'refuse' {
   const f = fold(text);
   if (has(f, REFUSE) || DIGITS.test(text)) return 'refuse';
-  if (opts.secret || has(f, PRIVATE) || hasExact(text, PRIVATE_EXACT) || kindOf(text) === 'person') return 'private';
+  if (opts.secret || selfHarm(text) || has(f, PRIVATE) || hasExact(text, PRIVATE_EXACT) || kindOf(text) === 'person') return 'private';
   return 'normal';
 }
 

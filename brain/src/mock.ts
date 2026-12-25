@@ -1,4 +1,5 @@
 import { fold } from './text';
+import { JUDGE_PROMPT } from './wall';
 import type { ChatRequest, ChatResponse, ToolCallMsg, ToolSpec } from './llm';
 
 /**
@@ -73,6 +74,7 @@ const MOCK_SEEN = {
 
 export function mockChat(req: ChatRequest): ChatResponse {
   const msgs = req.messages;
+  if (msgs[0]?.content === JUDGE_PROMPT) return { message: { role: 'assistant', content: 'PUBLIC' }, usage: { in: tokens(req), out: 1 } };
   if (msgs.some((m) => m.role === 'user' && Array.isArray(m.content))) return { message: { role: 'assistant', content: JSON.stringify(MOCK_SEEN) }, usage: { in: 800, out: 120 } };
   let lastUser = -1;
   msgs.forEach((m, i) => m.role === 'user' && (lastUser = i));
