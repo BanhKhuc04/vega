@@ -42,6 +42,7 @@ export type StudyCall =
   | { do: 'class_remind'; on: boolean }
   | { do: 'evening_remind'; on: boolean }
   | { do: 'rain_tomorrow' }
+  | { do: 'rain_later' } // past the forecast
   | { do: 'start_day' }
   | { do: 'spend_add'; amount: number; note: string; category: Category }
   | { do: 'spend_sum'; from: string; to: string; label: string; category?: Category }
@@ -466,6 +467,16 @@ const asksRainTomorrow = (text: string) => {
   return RAIN_TOMORROW.test(flat(t)) && (t === flat(t) || !/(?<!\p{L})mua(?!\p{L})/u.test(t));
 };
 
+const RAIN = /^(?:(?:buoi )?(?:sang|trua|chieu|toi) )?(?:troi )?(?:(?:lieu )?co (?:the )?)?mua (?:khong|ko|chu|a|ha)(?: (?:nhi|vay|a|em))?$/;
+/** Also "ngày kia có mưa không", "thứ hai có mưa không": the forecast kept knows today and tomorrow. */
+function asksRain(text: string, f: string, now: number): 'rain_tomorrow' | 'rain_later' | null {
+  if (asksRainTomorrow(text)) return 'rain_tomorrow';
+  const d = parseDay(f, now);
+  if (!d || d.day === dayOf(now) || (flat(text) !== text.toLowerCase() && !/(?<!\p{L})mưa(?!\p{L})/iu.test(text))) return null;
+  if (!RAIN.test(`${f.slice(0, d.index)} ${f.slice(d.index + d.length)}`.replace(/[\s?]+/g, ' ').trim())) return null;
+  return d.day === dayOf(atDay(now, 1)) ? 'rain_tomorrow' : 'rain_later';
+}
+
 /** A study command of the owner, read before the lists and the device router; null = not one. `subjects`: of the timetable; `studied`: of the sessions too. */
 export function parseStudy(input: string, now: number, subjects: string[] = [], studied: string[] = subjects): StudyCall | null {
   const lines = input.normalize('NFC').trim().replace(/[.!]+$/, '').split(/\r?\n/).map((l) => spokenNumbers(cash(l.trim()))).filter(Boolean);
@@ -484,7 +495,8 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   if (NOT_OURS.test(text)) return null;
   const f = flat(text.replace(NEXT_WD, '$1nxt'));
   const question = text.includes('?') || QUESTION.test(text);
-  if (asksRainTomorrow(text)) return { do: 'rain_tomorrow' };
+  const rain = asksRain(text, f, now);
+  if (rain) return { do: rain };
   if (startsDay(text, now)) return { do: 'start_day' };
   const session = parseSession(text, now, studied);
   if (session) return session;
@@ -886,6 +898,8 @@ export class Study {
         const rain = rainText(s, now, 1);
         return rain ? { ok: true, text: rain } : { ok: false, text: 'Em chưa có dự báo mưa mới cho ngày mai, sếp ạ.' };
       }
+      case 'rain_later':
+        return { ok: true, text: 'Em chỉ có dự báo mưa của hôm nay và ngày mai, sếp ạ.' };
       case 'start_day':
         return { ok: true, text: startDay(s, now) };
       case 'spend_add': {
