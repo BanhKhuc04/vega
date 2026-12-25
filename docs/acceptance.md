@@ -271,6 +271,8 @@ trên PC có `qwen3.5:4b`.
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
 | [ ] | Nói "thứ sáu nộp báo cáo lab", "hạn đồ án 15/1", rồi "tuần này có hạn gì", "đã nộp báo cáo lab" (0047 D3, D4) | Trả lời ngay, Think ghi `Local command · no AI call`; trang Danh sách & nhắc có hai lời nhắc 20:00 hôm trước và 07:00 hôm đó; "đã nộp" bỏ cả hai | 0047 D4 |
+| [ ] | Nói "học Giải tích 45 phút"; giữa chừng khởi động lại bộ não; vài phút sau nói "học xong rồi", rồi "tuần này học được bao nhiêu" (0047 D10) | Màn vẫn ở chế độ tập trung sau khi khởi động lại; số phút đúng với đồng hồ; câu tổng có tên môn; không chip LLM | 0047 D10 |
+| [ ] | Tối Chủ nhật 20:00, sau một tuần có ít nhất hai buổi học và một hạn đã nộp (0047 D10) | Một tin duy nhất: giờ học từng môn, hạn đã xong, hạn tuần sau; không có chi phí AI | 0047 D10 |
 | [ ] | Nói "thứ 3 tiết 1-3 Giải tích phòng D9", dán một TKB nhiều dòng qua Telegram, hỏi "mai học gì", "giờ này học gì" (0047 D5, D6) | Mỗi lớp đúng thứ, giờ, phòng; dòng tiêu đề được đếm là bỏ qua | 0047 D5 |
 | [ ] | Nhắn Telegram "ăn trưa 35k", "đổ xăng 50 nghìn", hỏi "tuần này tiêu bao nhiêu", "tháng này ăn uống hết bao nhiêu" (0047 D7) | Ghi đúng số và loại; tổng đúng; trang quản trị › Học & chi tiêu hiện khoản và tổng tháng | 0047 D7, D9 |
 | [ ] | Có lớp hôm nay và một hạn trong 3 ngày, đợi bản tin sáng (0047 D8) | Câu đọc có "Hôm nay có N lớp: …" và "Hạn: …" | 0047 D8 |
@@ -280,8 +282,6 @@ trên PC có `qwen3.5:4b`.
 | [ ] | Nói 10 câu trong `brain/bench/cases-voice.jsonl`, mỗi câu 3 lần, sau "Hey VEGAS" | VEGAS làm đúng việc ít nhất 27 trên 30 lần; ghi câu nào sai và chữ VEGAS nghe được | 0047 |
 | [ ] | Có lớp trong thời khoá biểu, đợi tới 15 phút trước giờ học; hôm khác nói "tắt nhắc giờ học" rồi đợi lại | Loa đọc "15 phút nữa sếp học …, phòng …", màn có thẻ; đang ở ngoài thì Telegram cũng có tin. Đã tắt thì im | 0047 |
 | [ ] | Có một hạn ngày mai, lớp ngày mai và một buổi học 20:45 tối nay; đợi tới 20:00. Hôm khác nói "tắt tin nhắn tối" rồi đợi lại | Một tin duy nhất: hạn, lớp ngày mai, buổi tối nay; không có thêm "Mai là hạn…"; thông báo Windows cũng hiện. Khi đã tắt: chỉ còn lời nhắc hạn riêng. Hôm không có gì thì im | 0047 D4 |
-| [ ] | Nói "học Giải tích 45 phút"; giữa chừng khởi động lại bộ não; vài phút sau nói "học xong rồi", rồi "tuần này học được bao nhiêu" (0047 D10) | Màn vẫn ở chế độ tập trung sau khi khởi động lại; số phút đúng với đồng hồ; câu tổng có tên môn; không chip LLM | 0047 D10 |
-| [ ] | Tối Chủ nhật 20:00, sau một tuần có ít nhất hai buổi học và một hạn đã nộp (0047 D10) | Một tin duy nhất: giờ học từng môn, hạn đã xong, hạn tuần sau; không có chi phí AI | 0047 D10 |
 | [ ] | Nhập thời khoá biểu thật và các hạn thật, dùng 7 ngày; đếm số ngày có lệnh của chủ ở trang Lệnh, bỏ các câu chạy thử (lộ trình, thước đo chung) | Ít nhất 5 trên 7 ngày có lệnh thật; không lớp hay hạn nào bị nhắc sai giờ hoặc bị bỏ sót | 0047 |
 
 ## 9g. App trên PC, giai đoạn 1 (brief 0048)
