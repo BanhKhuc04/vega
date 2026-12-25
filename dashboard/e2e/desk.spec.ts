@@ -754,3 +754,40 @@ test('Vừa chiếu vừa nói: the picture follows the voice, what comes from t
   await expect(show).toHaveCount(0);
   await expect(box(page)).toHaveValue('đang gõ dở');
 });
+
+test('the floating chat: the turn being spoken stands in the corner of the other screens; the edge and its card never cover the thing pointed at', async ({ page }) => {
+  await shell(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, '#he-thong');
+  const long = 'Phần này nghe sếp nói. '.repeat(20);
+  await page.route('**/api/commands*', (r) => r.fulfill({ json: [{ id: 'VOICE-9', ts: Date.now(), text: 'cái này là gì', answer: long, ms: 5, llmCalls: 0, origin: 'owner', path: 'x', tools: [] }] }));
+  await page.reload();
+  const talk = page.getByRole('complementary', { name: 'Đang trò chuyện' });
+  const point = (box: number[] | null) => page.evaluate((b) => void window.dispatchEvent(new CustomEvent('vega:point', { detail: b && { box: b } })), box);
+  await expect(page.getByRole('button', { name: /cái này là gì/ })).toBeVisible({ timeout: T(8000) }); // the last answer, above the command box
+  await expect(talk).toHaveCount(0);
+  await voice(page, { state: 'listening' });
+  await expect(talk).toContainText('Đang nghe');
+  await page.evaluate(() => void (location.hash = 'tro-chuyen')); // that screen shows the turn itself
+  await expect(talk).toHaveCount(0);
+  await page.evaluate(() => void (location.hash = 'he-thong'));
+  await expect(talk).not.toContainText('cái này là gì'); // the turn before this one
+  await voice(page, { state: 'speaking' });
+  await expect(talk).toContainText('cái này là gì');
+  await expect(talk.getByRole('link', { name: 'Đọc cả câu' })).toBeVisible();
+  const apart = async () => {
+    const [a, b] = [(await talk.boundingBox())!, (await page.locator('.edge').boundingBox())!];
+    expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= 1280 && a.y + a.height <= 800).toBe(true);
+    return a.x >= b.x + b.width || a.x + a.width <= b.x || a.y >= b.y + b.height || a.y + a.height <= b.y;
+  };
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const box of [[120, 200, 300, 60], [900, 500, 340, 80], [110, 90, 1150, 60], [110, 640, 1150, 100]]) {
+    await point(box);
+    await expect.poll(apart, { message: box.join() }).toBe(true);
+  }
+  await page.keyboard.press('Escape'); // takes the edge off and stops the voice; the window stays
+  await expect(page.locator('.edge')).toHaveCount(0);
+  expect((await calls(page)).map((c) => c[0])).toEqual(['stop']);
+  await voice(page, { state: 'idle' });
+  await expect(talk).toHaveCount(0);
+});
