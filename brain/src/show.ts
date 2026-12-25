@@ -138,7 +138,7 @@ export interface Pictures {
 /** How long an answer that is ready waits for its pictures. */
 export const PICTURE_WAIT_MS = 1000;
 
-/** Starts on the pictures of `hits` at once; the function it gives puts those that arrived on the sources that are shown. */
+/** Starts on the pictures of `hits` at once; the function it gives makes the shown sources fit for a card, with those that arrived. */
 export function startPictures(pictures: Pictures | undefined, hits: SearchHit[]): (sources: SourceRef[], show: ShowPart[]) => Promise<SourceRef[]> {
   const got = new Map<number, string>();
   const jobs = hits.map((h, i) => (pictures && h.images?.length ? pictures.fetch(h.images).then((p) => void (p && got.set(i + 1, p)), () => {}) : Promise.resolve()));
@@ -146,6 +146,7 @@ export function startPictures(pictures: Pictures | undefined, hits: SearchHit[])
     let timer: NodeJS.Timeout | undefined;
     await Promise.race([Promise.all(show.map((p) => jobs[p.n - 1])), new Promise<void>((r) => (timer = setTimeout(r, PICTURE_WAIT_MS)))]);
     clearTimeout(timer);
-    return sources.map((s) => (got.has(s.n) && show.some((p) => p.n === s.n) ? { ...s, image: got.get(s.n)! } : s));
+    // some pages have a whole paragraph for a title
+    return sources.map((s) => (show.some((p) => p.n === s.n) ? { ...s, title: clip(s.title, 80), ...(got.has(s.n) && { image: got.get(s.n)! }) } : s));
   };
 }

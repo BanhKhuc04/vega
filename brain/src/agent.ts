@@ -1534,7 +1534,7 @@ export class Agent {
    * What of a request for music goes to YouTube: all its words, only the kind of music, nothing before the owner saw them
    * ('ask'), or nothing at all. The whole sentence is judged, not the words the AI took from it ("mở nhà vì trượt Giải tích").
    */
-  private async songWords(query: string, run: Run): Promise<{ words: string } | 'ask' | 'refuse'> {
+  private async songWords(query: string, run: Run): Promise<{ words: string; song?: boolean } | 'ask' | 'refuse'> {
     if (run.confirmed) return { words: query };
     const kind = musicKind(query);
     if (kind && words(kind).length >= words(query).length) return { words: query };
@@ -1550,7 +1550,7 @@ export class Agent {
     const reason = HAS_REASON.test(byTitle ? ` ${fold(query).replace(/^(?:vi|because) /, '')} ` : f);
     if (!sensitive(said) && !FOR_SOMEONE.test(f) && !reason) {
       const answer = await this.askPc(MUSIC_PROMPT, said, run);
-      if (answer === 'SONG' || (!answer && byTitle && plainTitle(query))) return { words: query };
+      if (answer === 'SONG' || (!answer && byTitle && plainTitle(query))) return { words: query, song: answer === 'SONG' };
     }
     run.secret = true;
     // asked for "nhạc", not for a song by its title: the kind is enough, and what follows a comma is no title at all
@@ -2049,9 +2049,10 @@ export class Agent {
         c = { ...c, args: { ...c.args, query: query.words } };
         const yt = this.deps.config.youtube;
         let video: { id: string; title: string } | null | undefined;
-        // brief 0050: said aloud, VEGAS names the song first and the PC opens it after. Its card only when the PC's AI calls that very sentence public
+        // brief 0050: said aloud, VEGAS names the song first and the PC opens it after. Its card only when the PC's AI
+        // finds nothing but a song in that very sentence (MUSIC_PROMPT: to the wall's own question it calls most songs private)
         const first = run.voice && !run.byAi && this.pcInfo?.online === true && (this.pcInfo.contract ?? 0) >= SHOW_CONTRACT;
-        const card = first && !run.confirmed && !run.secret && this.mayLeave(run.said) && !this.convo.private ? this.askPc(JUDGE_PROMPT, run.said, run) : null;
+        const card = first && !run.confirmed && !run.secret && this.mayLeave(run.said) && !this.convo.private ? (query.song ? 'SONG' : this.askPc(MUSIC_PROMPT, run.said, run)) : null;
         if (yt) {
           try {
             video = await youtubeVideo(yt, c.args.query);
@@ -2081,7 +2082,7 @@ export class Agent {
             this.songOnPc = null;
             run.screen = MUSIC_OFF;
             void this.openAfter(`https://www.youtube.com/watch?v=${video.id}`, run);
-            if ((await card) === 'PUBLIC') {
+            if ((await card) === 'SONG') {
               const show = [{ n: 1, say }];
               const pictures = startPictures(this.deps.pictures ?? undefined, [{ title, url: '', text: '', images: [`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`] }]);
               run.card = { show, sources: await pictures([{ n: 1, title, url: `https://www.youtube.com/watch?v=${video.id}` }], show) };
