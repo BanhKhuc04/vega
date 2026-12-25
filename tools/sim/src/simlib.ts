@@ -88,6 +88,8 @@ export const SIM_PC = {
 } as const;
 /** Programs the fake PC finds by name (`pc_open.start`); anything else is not installed. */
 const SIM_PROGRAMS = ['photoshop', 'blender', 'obs studio', 'paint.net'];
+/** Documents the fake PC finds (`pc_open.file`, v28); any other name is not found. */
+const SIM_FILES = ['báo cáo lab'];
 /** Programs the fake PC has running (`pc_close`); anything else is not running. */
 const SIM_RUNNING = ['chrome', 'spotify', 'zalo', 'visual studio code'];
 
@@ -348,9 +350,9 @@ export async function runSim(opts: SimOptions): Promise<Sim> {
       }
       const o = pcOpen.safeParse(msg);
       if (!o.success || !o.data.id) return;
-      const found = !('start' in o.data) || SIM_PROGRAMS.includes(o.data.start.toLowerCase());
-      log(`[sim] pc_open ${JSON.stringify(o.data)}${found ? '' : ': not installed'}`);
-      answer(SYSTEM_PC_OPEN_RESULT, { id: o.data.id, ok: found, ...(!found && { error: 'not_installed' }) });
+      const error = 'start' in o.data && !SIM_PROGRAMS.includes(o.data.start.toLowerCase()) ? 'not_installed' : 'file' in o.data && !SIM_FILES.includes(o.data.file.toLowerCase()) ? 'not_found' : undefined;
+      log(`[sim] pc_open ${JSON.stringify(o.data)}${error ? `: ${error}` : ''}`);
+      answer(SYSTEM_PC_OPEN_RESULT, { id: o.data.id, ok: !error, ...(error && { error }) });
     });
   }
   sys.on('message', (topic, payload, packet) => {

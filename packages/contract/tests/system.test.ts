@@ -111,6 +111,14 @@ describe('M8: health, backup, presence, OwnTracks', () => {
       expect(ok(pcOpen, { v: 1, ts, id: 'a.1', start }), start).toBe(false);
     expect(ok(pcOpen, { v: 1, ts, start: 'Photoshop', app: 'chrome' })).toBe(false);
   });
+  it('pcOpen.file (v28): words of a document name, never a path; not_found is a fixed word', () => {
+    expect(CONTRACT_VERSION).toBeGreaterThanOrEqual(28);
+    for (const file of ['báo cáo lab', 'Báo cáo lab 3.docx', 'CV 2026']) expect(ok(pcOpen, { v: 1, ts, id: 'a.1', file }), file).toBe(true);
+    for (const file of ['', 'x', 'C:\\Users\\a.pdf', '../a.pdf', 'a/b', '%USERPROFILE%', 'a*.pdf', 'a\nb', 'x'.repeat(61)]) expect(ok(pcOpen, { v: 1, ts, id: 'a.1', file }), file).toBe(false);
+    expect(ok(pcOpen, { v: 1, ts, file: 'báo cáo', start: 'Word' })).toBe(false);
+    expect(ok(pcOpenResult, { v: 1, ts, id: 'a.1', ok: false, error: 'not_found' })).toBe(true);
+    expect(ok(pcOpenResult, { v: 1, ts, id: 'a.1', ok: true, file: 'bao cao.pdf' })).toBe(false);
+  });
   it('pcQuery (v23, v24 space): one of six questions, with an id', () => {
     expect([SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT]).toEqual(['vega/system/pc_query', 'vega/system/pc_query/result']);
     for (const what of ['disks', 'apps', 'window', 'screen', 'system', 'space']) expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what })).toBe(true);

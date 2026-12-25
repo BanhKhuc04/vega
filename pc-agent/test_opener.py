@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unicodedata
 import unittest
+import unittest.mock
 from datetime import datetime, timedelta, timezone
 
 import opener
@@ -49,9 +50,9 @@ class OpenerTest(unittest.TestCase):
     def setUp(self):
         self.started, self.pressed, self.logs, self.replies, self.launched = [], [], [], [], []
 
-    def go(self, payload, retained=False, platform="win32", env=None, found=lambda _: True, start=None, menus=(), store=(), where=lambda n: "C:\\Apps\\" + n):
+    def go(self, payload, retained=False, platform="win32", env=None, found=lambda _: True, start=None, menus=(), store=(), where=lambda n: "C:\\Apps\\" + n, folders=()):
         return handle(payload, retained, self.logs.append, start=start or self.started.append, key=self.pressed.append, platform=platform, env=env or {}, reply=lambda *r: self.replies.append(r), found=found, menus=menus,
-                      store=lambda: list(store), launch=self.launched.append, where=where)
+                      store=lambda: list(store), launch=self.launched.append, where=where, folders=folders)
 
     def test_an_app_a_page_and_a_key_run(self):
         self.assertEqual(self.go(order(app="spotify")), ("app", "spotify"))
@@ -423,6 +424,118 @@ class OpenerTest(unittest.TestCase):
         self.assertIsNone(shortcut("vega no such program", menus))
         targets = [lnk_target(os.path.join(r, f)) for d in menus for r, _, fs in os.walk(d) for f in fs if f.lower().endswith(".lnk")]
         self.assertTrue(any(t and os.path.isabs(t) and os.path.exists(t) for t in targets))  # the parser reads real shortcuts
+
+    def folder(self, **files):
+        """A temporary folder with these files ("a/b.pdf" -> minutes ago), under a folder of its own."""
+        tmp = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, tmp, ignore_errors=True)
+        self.put(tmp, files)
+        return tmp
+
+    def put(self, root, files):
+        for name, ago in files.items():
+            path = os.path.join(root, *name.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(b"x")
+            os.utime(path, (1_800_000_000 - ago * 60,) * 2)
+
+    def test_file_opens_the_newest_document_of_that_name(self):
+        tmp = self.folder(**{"docs/Báo cáo lab 1.docx": 50, "docs/hk1/BaoCaoLab2_NguyenVanA.pdf": 5, "docs/bao_cao_lab_cu.docx": 90, "docs/Báo cáo.pdf": 1,
+                             "docs/Collaboration.pdf": 1, "docs/~$Báo cáo lab 1.docx": 0, "docs/.git/bao cao lab.txt": 0, "docs/node_modules/bao cao lab.md": 0,
+                             "desk/Đồ án.xlsx": 3, "docs/" + unicodedata.normalize("NFD", "Tiểu luận Triết.docx"): 7, "docs/Lab 30.pdf": 1, "docs/hoá đơn shopee.com.vn.pdf": 4})
+        roots = [os.path.join(tmp, "desk"), os.path.join(tmp, "docs"), os.path.join(tmp, "gone")]
+        for said, want in {
+            "báo cáo lab": "BaoCaoLab2_NguyenVanA.pdf", "BÁO CÁO LAB": "BaoCaoLab2_NguyenVanA.pdf", "bao cao lab 1": "Báo cáo lab 1.docx", "báo cáo lab 1.docx": "Báo cáo lab 1.docx",
+            "báo cáo": "Báo cáo.pdf", "đồ án": "Đồ án.xlsx", "tieu luan": unicodedata.normalize("NFD", "Tiểu luận Triết.docx"), "hoá đơn shopee": "hoá đơn shopee.com.vn.pdf",
+            "lab 3": None, "colla": None, "báo cáo lab 9": None, "pdf": None, "..": None, "a.": None,
+        }.items():
+            self.assertEqual(os.path.basename(opener.find_file(said, roots) or "") or None, want, said)
+        self.assertEqual(self.go(order(id="F-1", file="Báo cáo lab"), folders=roots), ("file", "Báo cáo lab"))
+        self.assertEqual(self.go(order(id="F-2", file="luận văn"), folders=roots), None)
+        self.assertEqual(self.started, [os.path.join(tmp, "docs", "hk1", "BaoCaoLab2_NguyenVanA.pdf")])
+        self.assertEqual(self.replies, [("F-1", None), ("F-2", "not_found")])
+
+    def test_file_never_opens_a_program_a_shortcut_a_page_or_a_macro_file(self):
+        endings = ("exe", "bat", "cmd", "ps1", "vbs", "js", "lnk", "url", "html", "htm", "svg", "docm", "xlsm", "pptm", "doc", "xls", "rtf", "zip", "hta", "scr", "",
+                   "pdf.exe", "docx.lnk", "exe.pdf", "EXE.PDF", "bat.txt", "docm.docx", "xlsm.csv", "html.md", "ps1.txt", "exe .pdf")
+        tmp = self.folder(**{f"de thi.{e}".rstrip("."): 1 for e in endings}, **{"de thi\u202efdp.exe": 1})
+        os.makedirs(os.path.join(tmp, "de thi.pdf"))  # a folder is no document
+        for said in ("đề thi", "de thi.exe", "de thi pdf", "de thi.lnk"):
+            self.assertIsNone(opener.find_file(said, [tmp]), said)
+        for ext in sorted(opener.FILE_TYPES):
+            self.put(tmp, {f"mon {ext}/toan.{ext.upper()}": 1})
+            self.assertTrue(opener.find_file(f"toan {ext}", [tmp]), ext)
+
+    def test_file_never_leaves_its_folders(self):
+        tmp = self.folder(**{"docs/a.pdf": 1, "docs2/mat khau.txt": 1, "secret/mat khau.txt": 1, "docs/evil.exe": 1})
+        docs = os.path.join(tmp, "docs")
+        links = 0
+        for make in (lambda: os.symlink(os.path.join(tmp, "secret"), os.path.join(docs, "link"), target_is_directory=True),
+                     lambda: os.symlink(os.path.join(tmp, "secret", "mat khau.txt"), os.path.join(docs, "mat khau.txt")),
+                     lambda: __import__("_winapi").CreateJunction(os.path.join(tmp, "secret"), os.path.join(docs, "junction"))):
+            try:
+                make()
+                links += 1
+            except (OSError, ImportError):  # Windows without the right to make symlinks; Linux has no junction
+                pass
+        self.assertGreater(links, 0)
+        self.assertIsNone(opener.find_file("mật khẩu", [docs]))  # nor in docs2, whose name only starts the same
+        with unittest.mock.patch.object(opener, "LINKS", ()):
+            self.assertIsNone(opener.find_file("mật khẩu", [docs]))  # the real path is checked on its own too
+        self.assertFalse(opener.inside(os.path.join(tmp, "docs2", "x"), docs))
+        for bad in ("../secret/mat khau", "..\\secret\\mat khau.txt", os.path.join(tmp, "secret", "mat khau.txt"), "mat khau\n", "x" * 61, "a", ["mat khau"]):
+            self.assertIsNone(self.go(order(id="F-1", file=bad), folders=[docs]), bad)
+        self.assertEqual((self.started, {r[1] for r in self.replies}), ([], {"invalid"}))
+
+    def test_file_search_is_bounded(self):
+        tmp = self.folder(**{f"d{i}/mon {i}.txt": 1 for i in range(30)})
+        logs = []
+        with unittest.mock.patch.object(opener, "FILES_MAX", 10):
+            self.assertIsNone(opener.find_file("môn 29", [tmp], logs.append))
+        ticks = iter(range(0, 1000, 2))  # two seconds pass between any two looks
+        self.assertIsNone(opener.find_file("môn 29", [tmp], logs.append, clock=lambda: next(ticks)))
+        self.assertEqual(len(logs), 2)
+        self.assertIsNotNone(opener.find_file("môn 29", [tmp], logs.append))
+        self.assertEqual(len(logs), 2)
+
+    def test_file_names_and_paths_never_reach_the_log_or_the_brain(self):
+        tmp = self.folder(**{"Benh an.pdf": 1})
+
+        def broken(path):
+            raise OSError(1155, "No application is associated", path)
+
+        def gone(path):
+            raise FileNotFoundError(2, "gone", path)
+
+        self.go(order(id="F-1", file="bệnh án"), folders=[tmp])
+        self.go(order(id="F-2", file="bệnh án"), folders=[tmp], start=broken)
+        self.go(order(id="F-3", file="bệnh án"), folders=[tmp], start=gone)
+        self.go(order(id="F-4", file="bệnh án cũ"), folders=[tmp])
+        self.go(order(id="F-5", file="bệnh án", age_s=31), folders=[tmp])
+        self.go(order(id="F-6", file="bệnh án"), folders=[tmp], retained=True)
+        self.go(order(id="F-7", file="bệnh án"), folders=[tmp], platform="linux")  # the Pi 3's agent
+        self.assertEqual(self.replies, [("F-1", None), ("F-2", "failed"), ("F-3", "not_found"), ("F-4", "not_found"), ("F-5", "stale")])
+        self.assertEqual(len(self.started), 1)
+        for line in self.logs:
+            self.assertNotRegex(line.lower(), "b[eệ]nh|" + re.escape(os.path.basename(tmp).lower()))
+
+    def test_file_starts_no_process(self):
+        tmp = self.folder(**{"a & calc.pdf": 1})
+
+        def no_shell(*a, **k):
+            raise AssertionError("a process was started for a file order")
+
+        with unittest.mock.patch.object(__import__("subprocess"), "Popen", no_shell), unittest.mock.patch.object(os, "system", no_shell):
+            self.go(order(file="a & calc"), folders=[tmp])
+        self.assertEqual(self.started, [os.path.join(tmp, "a & calc.pdf")])
+
+    def test_the_folders_of_this_machine(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows only")
+        dirs = opener.file_dirs({"USERPROFILE": r"C:\Users\x", "PC_FILE_DIRS": r'E:\Truong ; "D:\Lop hoc";;relative;..\up;\\nas\share;C:'})
+        self.assertEqual(dirs[3:], [r"E:\Truong", r"D:\Lop hoc"])
+        self.assertTrue(all(os.path.isabs(d) for d in dirs) and len(dirs) == 5, dirs)  # only named, never listed here
 
     def test_the_clock_both_ways(self):
         ts = lambda s: (NOW + timedelta(seconds=s)).isoformat()  # noqa: E731

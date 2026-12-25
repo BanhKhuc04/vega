@@ -208,11 +208,13 @@ describe('virtual devices over a real (in-process) broker', () => {
     spy.publish(SYSTEM_PC_QUERY, JSON.stringify({ v: 1, ts, id: 'q.bad', what: 'files' }));
     spy.publish(SYSTEM_PC_OPEN, JSON.stringify({ v: 1, ts, id: 'o.1', start: 'Photoshop' }));
     spy.publish(SYSTEM_PC_OPEN, JSON.stringify({ v: 1, ts, id: 'o.2', start: 'Word Perfect' }));
+    spy.publish(SYSTEM_PC_OPEN, JSON.stringify({ v: 1, ts, id: 'o.3', file: 'Báo cáo lab' }));
+    spy.publish(SYSTEM_PC_OPEN, JSON.stringify({ v: 1, ts, id: 'o.4', file: 'luận văn' }));
     spy.publish(SYSTEM_PC_CLOSE, JSON.stringify({ v: 1, ts, id: 'c.1', app: 'Chrome' }));
     spy.publish(SYSTEM_PC_CLOSE, JSON.stringify({ v: 1, ts, id: 'c.2', app: 'Blender' }));
     spy.publish(SYSTEM_PC_VOLUME, JSON.stringify({ v: 1, ts, id: 'v.1', level: 30 }));
     const answers = (t: string) => seen.filter((m) => m.topic === t).map((m) => JSON.parse(m.payload) as { id: string });
-    await wait(() => answers(SYSTEM_PC_QUERY_RESULT).length === 6 && answers(SYSTEM_PC_OPEN_RESULT).length === 2 && answers(SYSTEM_PC_CLOSE_RESULT).length === 2 && answers(SYSTEM_PC_VOLUME_RESULT).length === 1);
+    await wait(() => answers(SYSTEM_PC_QUERY_RESULT).length === 6 && answers(SYSTEM_PC_OPEN_RESULT).length === 4 && answers(SYSTEM_PC_CLOSE_RESULT).length === 2 && answers(SYSTEM_PC_VOLUME_RESULT).length === 1);
     expect(pcState.safeParse(JSON.parse(seen.find((m) => m.topic === SYSTEM_PC_STATE)!.payload))).toMatchObject({ success: true, data: { online: true } });
     for (const m of seen.filter((x) => x.topic === SYSTEM_PC_CLOSE_RESULT)) expect(pcCloseResult.safeParse(JSON.parse(m.payload)).success, m.payload).toBe(true);
     expect(pcVolumeResult.safeParse(JSON.parse(seen.find((m) => m.topic === SYSTEM_PC_VOLUME_RESULT)!.payload)).success).toBe(true);
@@ -223,7 +225,7 @@ describe('virtual devices over a real (in-process) broker', () => {
     for (const m of seen.filter((x) => x.topic === SYSTEM_PC_QUERY_RESULT)) expect(pcQueryResult.safeParse(JSON.parse(m.payload)).success, m.payload).toBe(true);
     for (const m of seen.filter((x) => x.topic === SYSTEM_PC_OPEN_RESULT)) expect(pcOpenResult.safeParse(JSON.parse(m.payload)).success, m.payload).toBe(true);
     expect(answers(SYSTEM_PC_QUERY_RESULT).map((a) => a.id).sort()).toEqual(['q.0', 'q.1', 'q.2', 'q.3', 'q.4', 'q.5']);
-    expect(answers(SYSTEM_PC_OPEN_RESULT)).toEqual([expect.objectContaining({ id: 'o.1', ok: true }), expect.objectContaining({ id: 'o.2', ok: false, error: 'not_installed' })]);
+    expect(answers(SYSTEM_PC_OPEN_RESULT)).toEqual([expect.objectContaining({ id: 'o.1', ok: true }), expect.objectContaining({ id: 'o.2', ok: false, error: 'not_installed' }), expect.objectContaining({ id: 'o.3', ok: true }), expect.objectContaining({ id: 'o.4', ok: false, error: 'not_found' })]);
   });
 
   it('a device that drops dead is reported offline by its Last Will, and can come back', async () => {
