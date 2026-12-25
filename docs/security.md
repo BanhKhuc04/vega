@@ -385,7 +385,7 @@ nội dung ngoài như mail hay trang web (§7):
 | Âm lượng không từ xa | `pc_volume` thuộc `REMOTE_DENY` (sửa sau review vòng B): Telegram không chỉnh được, AI từ xa không được đưa tool. Câu lệnh gộp có bước âm lượng (hay bước PC nào khác) bị từ chối cả từ Telegram (review M3) | `pc-v24.test.ts` |
 | PC tắt thì không gửi gì | `pc_state` có `online: false` (chưa từng có `pc_state` = pc-agent cũ hơn v24: vẫn gửi và chờ như v23): bộ não trả lời ngay, không gửi lệnh, không hiện thẻ Confirm (không có thẻ nào chờ được xác nhận sau khi PC bật lại) | `pc-v24.test.ts` |
 | Ai được nói gì | Chỉ `agent` ghi `pc_state`, `pc_close/result`, `pc_volume/result`; chỉ `brain` ghi `pc_close`, `pc_volume` và đọc trạng thái, câu trả lời của PC (ACL). Payload `.strict()`, retained hay `id` không ai chờ thì bỏ | `mqtt-acl.test.ts`, `system.test.ts`, `pc-v24.test.ts` |
-| Phiên bản không lộ gì | `/api/system` (sau token Console) chỉ thêm commit của Pi, số contract và `pc_state` của PC (host, phiên bản agent). `VEGA_COMMIT` chỉ nhận chuỗi hex | `api.test.ts` |
+| Phiên bản không lộ gì | `/api/system` (sau token Console) chỉ thêm commit của Pi, số contract và `pc_state` của PC (host, phiên bản agent). `parts` (contract v29, `brain/src/parts.ts`): 12 phần của VEGAS có chạy không, commit, tên model trên PC, một câu khi hỏng; không địa chỉ, đường dẫn hay token (có test). Không gì ra khỏi nhà: bộ não chỉ hỏi cổng gác Ollama trên PC mỗi phút. `VEGA_COMMIT` chỉ nhận chuỗi hex | `api.test.ts` |
 
 **Giới hạn đã biết:** trên broker dev không mật khẩu, máy nào nối được cũng giả được `pc_state` hay chỉnh âm lượng PC; trên Pi
 thì ACL chặn.
@@ -502,6 +502,10 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
     chỉ hai chỗ được ghi `'public'` (làm ấm model, nghiên cứu web); chỉ các module trong danh sách được gọi `fetch`; với Python
     (`pc-agent`, `vision`, `voice`, `infra`), chỉ các file trong danh sách được import thư viện mạng; và một bộ não chỉ có cloud chạy câu về nhà, trí nhớ, hội thoại, lịch, màn hình, camera, nhật ký PC, ảnh dạy đồ
     vật mà cloud không nhận được lần gọi nào. Bước "Privacy barrier" trong `.github/workflows/ci.yml` chạy nó cùng `local-ai` và `lessons`.
+- **Tìm web và nghiên cứu cũng là lối ra:** "tìm kiếm …", "nghiên cứu/tìm hiểu/so sánh …", tool `web_search`, và địa chỉ hay tên bài hát do
+  AI trên PC tự nghĩ ra chỉ được đi khi không có gì của chủ (`mayLeave` trong `agent.ts`, từ trong `aboutOwner` của `ai-split.ts`: chủ, người
+  thân, sức khoẻ, tiền, điểm, file, nhà, mục nhớ riêng tư, tên đã biết, hạn nộp). Nghi ngờ thì coi là riêng tư. Câu nghiên cứu riêng tư đi AI
+  trên PC; câu gọi đích danh web thì VEGAS nói là riêng tư và nhờ nói lại. Bảng câu trong `cloud-gate.test.ts`.
 - Thêm tính năng gọi model: dùng `gate()` với `'private'`. Chỉ ghi `'public'` khi request không có gì của chủ, rồi thêm chỗ đó vào
   danh sách trong `cloud-gate.test.ts` để người review thấy.
 - **Giọng nói thành chữ:** pc-agent nghe trên PC, không lên cloud (`docs/stt-local.md`). STT của bộ não (nút mic dashboard, tin thoại

@@ -1,15 +1,14 @@
 /** Hôm nay (docs/design.md): one large sentence about what is next, then the day. What is not known says so, never a made-up value. */
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { TriangleAlert } from 'lucide-react';
-import { ApiError, api, errorText, post, problemText, useLoad } from '../../api';
-import type { Lists, Overview, Pasted, Reminder, StudyData } from '../../api';
+import { ApiError, api, errorText, post, useLoad } from '../../api';
+import type { Lists, Pasted, Reminder, StudyData } from '../../api';
 import type { Snapshot } from '../../data/types';
 import { Orb, caption } from '../orb';
 import type { Voice } from '../bridge';
 import { useDone } from '../done';
 import type { Done, Mark, Marked, Press } from '../done';
-import { capital, dateText, dayOf, dayText, daysTo, decimal, greeting, hhmm, inText, lunarText, minutes, vnd, weekday } from '../text';
+import { capital, dateText, dayOf, dayText, daysTo, greeting, hhmm, inText, lunarText, minutes, vnd, weekday } from '../text';
 import type { Vegas } from '../vegas';
 
 export interface Loaded<T> {
@@ -19,7 +18,6 @@ export interface Loaded<T> {
 export interface DayData {
   study: Loaded<Omit<StudyData, 'deadlines'> & { deadlines: Marked<StudyData['deadlines'][number]>[] }> & { reload: () => void };
   reminders: Loaded<Marked<Reminder>[]>;
-  overview: Loaded<Overview>;
   todo: Loaded<Marked<Lists['todo'][number]>[]>;
   done: Done;
 }
@@ -28,12 +26,10 @@ export interface DayData {
 export function useDay(answers: number, asking: boolean): DayData {
   const study = useLoad(() => api<StudyData>('/api/study'), 60_000);
   const reminders = useLoad(() => api<Reminder[]>('/api/reminders'), 60_000);
-  const overview = useLoad(() => api<Overview>('/api/overview'), 60_000);
   const lists = useLoad(() => api<Lists>('/api/lists'), 60_000);
   const reload = () => {
     study.reload();
     reminders.reload();
-    overview.reload();
     lists.reload();
   };
   const done = useDone(asking, reload);
@@ -48,7 +44,6 @@ export function useDay(answers: number, asking: boolean): DayData {
   return {
     study: { ...study, data: study.data && { ...study.data, deadlines: done.marked('deadline', study.data.deadlines) } },
     reminders: { ...reminders, data: reminders.data && done.marked('reminder', reminders.data) },
-    overview,
     todo: { ...lists, data: lists.data && done.marked('todo', lists.data.todo) },
     done,
   };
@@ -351,36 +346,6 @@ function Spending({ day, now }: { day: DayData; now: number }) {
   );
 }
 
-/** What is wrong and not urgent, in one quiet line; the details open under it. */
-function Care({ snap, day }: { snap: Snapshot; day: DayData }) {
-  const health = day.overview.data?.health;
-  const disk = snap.pc?.online ? snap.pc.disk : null;
-  const all = [
-    ...(health?.problems.map((p) => problemText(p, health)) ?? []),
-    ...(disk && disk.usedPct >= 90 ? [`Ổ ${disk.drive.replace(/:$/, '')} của máy tính sắp đầy · Còn ${decimal(disk.freeGb)} GB, đầy ${Math.round(disk.usedPct)}%. Sếp xoá bớt hoặc chuyển sang ổ khác.`] : []),
-  ].map((t) => t.split(' · '));
-  if (!all.length) return null;
-  return (
-    <details className="care">
-      <summary>
-        <TriangleAlert size={18} aria-hidden="true" />
-        <span>
-          {all[0]![0]}
-          {all.length > 1 && ` và ${all.length - 1} việc khác`}. <u>Xem chi tiết</u>
-        </span>
-      </summary>
-      <ul>
-        {all.map(([title, ...how]) => (
-          <li key={title}>
-            {all.length > 1 && <b>{title}. </b>}
-            {how.join(' · ')}
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
 /** Buttons that send the sentence the owner would say. */
 export function quick(snap: Snapshot): [label: string, say: string][] {
   return [
@@ -425,7 +390,6 @@ export function Today({ v, day, voice, now }: { v: Vegas; day: DayData; voice: V
         <div className="side">
           <Todo day={day} />
           <Spending day={day} now={now} />
-          <Care snap={v.snap} day={day} />
         </div>
       </div>
     </>

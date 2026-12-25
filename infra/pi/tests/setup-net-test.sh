@@ -273,7 +273,7 @@ grep -q 'org.opencontainers.image.revision=${{ github.sha }}' "$ROOT/.github/wor
 # shellcheck disable=SC2016 # the literal lines in setup.sh
 grep -qx '  if \[ "${#TO_BUILD\[@\]}" -gt 0 \]; then run "${COMPOSE\[@\]}" build "${TO_BUILD\[@\]}"; fi' "$ROOT/infra/pi/setup.sh" || fail "step_stack does not build what could not be pulled"
 # shellcheck disable=SC2016
-grep -qx '  run "${COMPOSE\[@\]}" up -d --no-build' "$ROOT/infra/pi/setup.sh" || fail "step_stack still builds everything"
+grep -qx '  run "${COMPOSE\[@\]}" up -d --no-build "${fresh\[@\]}"' "$ROOT/infra/pi/setup.sh" || fail "step_stack still builds everything"
 grep -qx '  pull_images vega-brain' "$ROOT/infra/pi/setup.sh" || fail "--restore builds the brain instead of pulling it"
 
 # the slow SD card: daemon.json gets one download at a time, merged into what is there; docker reloaded (never restarted:
@@ -322,7 +322,7 @@ if command -v flock >/dev/null; then
   DEPLOY_LOCK="$W/deploy.lock"
   (take_lock && exec sleep 20) &
   holder=$!
-  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$DEPLOY_LOCK" ] && break; sleep 0.2; done
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$DEPLOY_LOCK" ] && break; command sleep 0.2; done # sleep is a fake above
   out="$( (take_lock) 2>&1)" && fail "a second deploy was let in"
   grep -q "another setup.sh is running (pid $$" <<<"$out" || fail "the message does not name the running deploy: $out"
   grep -q 'wait for it to finish' <<<"$out" || fail "the message does not say what to do: $out"

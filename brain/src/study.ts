@@ -48,7 +48,8 @@ export type StudyCall =
   | { do: 'start_day' }
   | { do: 'spend_add'; amount: number; note: string; category: Category }
   | { do: 'spend_sum'; from: string; to: string; label: string; category?: Category }
-  | { do: 'spend_undo' };
+  | { do: 'spend_undo' }
+  | { do: 'spend_limit' } // not kept here: said so;
 
 /** An hour of work planned for the deadline `id`. */
 export interface Session {
@@ -144,12 +145,17 @@ export function rangeOf(f: string, now: number, past: boolean): { from: string; 
   const n = new Date(now);
   if (W('thang nay').test(f)) return { from: d(past ? new Date(n.getFullYear(), n.getMonth(), 1).getTime() : now), to: d(new Date(n.getFullYear(), n.getMonth() + 1, 0).getTime()), label: 'Tháng này' };
   if (W('thang truoc').test(f)) return { from: d(new Date(n.getFullYear(), n.getMonth() - 1, 1).getTime()), to: d(new Date(n.getFullYear(), n.getMonth(), 0).getTime()), label: 'Tháng trước' };
+  if (!past && W('ngay kia').test(f)) return { from: d(atDay(now, 2)), to: d(atDay(now, 2)), label: 'Ngày kia' };
+  if (W('hom kia').test(f)) return { from: d(atDay(now, -2)), to: d(atDay(now, -2)), label: 'Hôm kia' };
   if (W('ngay mai|mai').test(f)) return { from: d(atDay(now, 1)), to: d(atDay(now, 1)), label: 'Mai' };
   const wd = new RegExp(`${B}(?:${WD_WHEN})${E}`).exec(f);
   if (wd) {
     const day = parseDay(wd[0], now)!.day;
     return { from: day, to: day, label: `${cap(WEEKDAY[new Date(toMs(day)).getDay()]!)} ${short(day)}` };
   }
+  // "ngày mốt", "ngày 28", "28/12"; not the "1-3" of "tiết 1-3"
+  const date = past ? null : parseDay(f, now);
+  if (date && /ngay|thang|\//.test(f.slice(date.index, date.index + date.length))) return { from: date.day, to: date.day, label: `Ngày ${short(date.day)}` };
   return null;
 }
 
@@ -165,6 +171,11 @@ const namesDeadline = (text: string) => DEADLINE_WORD.test(flat(text) === text.t
 const LEAD = /^(?:(?:tôi|toi|mình|minh|tớ|em)(?=\s+(?:phải|phai|cần|sẽ|có|nộp|nop|thi)(?:\s|$))|phải|phai|cần|sẽ|có|(?:hạn|han)(?:\s+(?:nộp|nop|chót|chot|cuối|cuoi))?|deadline|nộp|nop|là|la|vào|vao|ngày|ngay|:|,|-)(?:\s+|$)/iu;
 const TAIL = /(?:^|\s+)(?:hạn|han|nộp|nop|là|la|vào|vao|ngày|ngay|nhé|nhe|nha|nhá|trước|truoc|:|,|-|\.)$/iu;
 const NOT_OURS = /^(?:(?:(?:đã\s+|làm\s+)?xong|hoàn thành|xoá|xóa|bỏ|thêm|ghi)\s+việc:?|nhắc|nhac|remind|thêm lịch|them lich|tạo lịch|tao lich|đặt lịch|dat lich|nhớ|nho là|nhớ là)(?:\s|$)/iu;
+/** "thêm nộp báo cáo thứ sáu vào việc cần làm", "xoá sữa 35k khỏi danh sách mua": the lists' (lists.ts), whatever the item says. */
+const ON_A_LIST = /^(?:thêm|ghi|cho|xoá|xóa|bỏ|gạch)\s.+\s(?:vào|khỏi)\s+(?:danh sách\s+(?:mua|đi chợ|việc)|việc (?:cần|phải) làm)(?!\p{L})/iu;
+/** "đặt hạn mức tháng này 3 triệu", "tháng này chỉ được tiêu 3 triệu": a limit, neither a deadline nor money spent. */
+const LIMIT = WA('hạn mức|han muc|ngân sách|ngan sach|định mức|(?:giới hạn|gioi han|mức)\\s+(?:chi tiêu|chi tieu|chi|tiêu|tháng|thang|tuần|tuan|ngày|ngay)|(?:tiêu|chi|xài)\\s+(?:tối đa|nhiều nhất|không quá|dưới|quá)|chỉ\\s+(?:được|nên|cho)\\s+(?:phép\\s+)?(?:tiêu|chi|xài)');
+const SETS = /^(?:đặt|dat|để|cài|cai|tạo|tao|thêm|them|sửa|sua|đổi|doi|tăng|tang|giảm|giam|xoá|xóa|xoa|bỏ|bo|huỷ|hủy|huy)\s/iu;
 
 function deadlineTitle(text: string): string {
   let t = text.replace(/\s+/g, ' ').trim();
@@ -534,7 +545,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
     if (t.classes.length || parts.filter((l) => STARTS_WITH_DAY.test(flat(l.normalize('NFC'))) && !namesDeadline(l)).length > 1) return { do: 'class_paste', ...t };
     if (lines.length > 1) return null;
   }
-  if (NOT_OURS.test(text)) return null;
+  if (NOT_OURS.test(text) || ON_A_LIST.test(text)) return null;
   const f = flat(text.replace(NEXT_WD, '$1nxt'));
   const question = text.includes('?') || QUESTION.test(text);
   const adds = !question && !asksFor(text) && !WA('có nên|co nen|ở đâu|o dau').test(text); // a question or a topic to look up records nothing
@@ -543,6 +554,8 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   if (startsDay(text, now)) return { do: 'start_day' };
   const session = parseSession(text, now, studied);
   if (session) return session;
+
+  if (LIMIT.test(text) && !WA('ai|cloud|token|usd|đô').test(text) && (SETS.test(text) || parseAmount(f) || W('chi tieu|(?:thang|tuan) nay|hom nay').test(f))) return { do: 'spend_limit' };
 
   // brief 0049: the study plan, before the timetable ("lịch học" stays the timetable)
   const ask = f.replace(/[\s?]+$/, '');
@@ -982,6 +995,8 @@ export class Study {
         const month = s.spendTotal(new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime(), atDay(now, 1));
         return { ok: true, text: `Đã ghi ${vnd(c.amount)} ${c.note} (${c.category}). Tháng này sếp đã tiêu ${vnd(month)}.` };
       }
+      case 'spend_limit':
+        return { ok: false, text: 'Em chưa đặt được hạn mức chi tiêu, nên em không ghi gì cả. Em chỉ ghi các khoản đã tiêu và cộng lại: sếp hỏi "tháng này tiêu bao nhiêu" là em trả lời.' };
       case 'spend_sum': {
         const rows = s.spendByCategory(toMs(c.from), atDay(toMs(c.to), 1));
         if (c.category) {

@@ -139,7 +139,10 @@ export interface MemoryRow {
   /** Brief 0045 A1: VEGAS learned it from conversation (only the PC's AI sees it) until the owner keeps it. */
   auto?: boolean;
 }
-/** Brief 0045 B1: a command the owner corrected, and the calls of the correction: what should have happened. */
+/**
+ * Brief 0045 B1: a command the owner corrected, and the calls of the correction: what should have happened. No calls: `fix` is
+ * the sentence that was meant, read in its place.
+ */
 export interface ExampleRow {
   id: number;
   ts: number;
@@ -816,12 +819,17 @@ export class Store {
     this.db.prepare('DELETE FROM examples WHERE key = ?').run(e.key);
     this.db.prepare('INSERT INTO examples (ts, said, key, fix, calls) VALUES (?, ?, ?, ?, ?)').run(e.ts, e.said, e.key, e.fix, JSON.stringify(e.calls));
   }
-  /** Newest first. */
+  /** Newest first; those with calls before the sentences, which the AI's few-shot examples (a limit) do not use. */
   examples(limit = 500): ExampleRow[] {
-    return (this.db.prepare('SELECT * FROM examples ORDER BY ts DESC, id DESC LIMIT ?').all(limit) as (Omit<ExampleRow, 'calls'> & { calls: string })[]).map((r) => ({ ...r, calls: JSON.parse(r.calls) as ExampleRow['calls'] }));
+    return (this.db.prepare(`SELECT * FROM examples ORDER BY calls = '[]', ts DESC, id DESC LIMIT ?`).all(limit) as (Omit<ExampleRow, 'calls'> & { calls: string })[]).map((r) => ({ ...r, calls: JSON.parse(r.calls) as ExampleRow['calls'] }));
   }
   example(key: string): ExampleRow | null {
     return this.examples().find((e) => e.key === key) ?? null;
+  }
+  /** `said` means `fix`, which itself must not stand for anything else (so there is never a circle). */
+  addMeant(e: Pick<ExampleRow, 'ts' | 'said' | 'key' | 'fix'>, fixKey: string): void {
+    this.addExample({ ...e, calls: [] });
+    this.db.prepare('DELETE FROM examples WHERE key = ?').run(fixKey);
   }
   deleteExample(id: number): boolean {
     return this.db.prepare('DELETE FROM examples WHERE id = ?').run(id).changes > 0;

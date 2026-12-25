@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatFn } from '../src/agent';
 import { CloudRefused, cloudAllowed, gate, isLocal } from '../src/cloud-gate';
 import type { Provider } from '../src/config';
@@ -108,6 +108,7 @@ describe('cloud-gate: no other way out (source scan)', () => {
       'convert.ts': 'exchange rates: currency codes',
       'github.ts': 'GitHub API: reads CI runs, reruns a failed one on Confirm',
       'google.ts': "the owner's own Google account: reads the calendar and mail headers, adds or moves events on Confirm",
+      'parts.ts': "the gate and Ollama on the owner's PC (isHomeUrl): version and model names, no content",
       'search.ts': 'web search (Tavily) and YouTube: the search words, public work',
       'telegram.ts': "Telegram: the owner's own chat, the channel they chose",
       'tts.ts': 'Azure speech: answer text; private answers are read by Piper only (security.md §10f, known gap)',
@@ -180,5 +181,104 @@ describe('cloud-gate: every kind of private command, only a cloud AI left', () =
     const t = cloudOnly();
     await t.agent.handle(owner('thủ đô của Úc là gì'));
     expect(t.asked).toEqual(['cloud']);
+  });
+});
+
+describe('a web search and research are ways out too: nothing of the owner\'s goes to them', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  /** A brain with a cloud AI, research and a web search; `pc`: what the PC's AI answers (none: the PC is off). */
+  function wired(pc?: ToolUse) {
+    const left: string[] = [];
+    vi.stubGlobal('fetch', async (u: unknown, i?: { body?: string }) => {
+      const url = String(u);
+      if (url.startsWith('http://127.0.0.1:9')) return new Response(JSON.stringify({ data: [{ id: 'qwen' }] }));
+      left.push(`${new URL(url).hostname} ${decodeURIComponent(url)} ${i?.body ?? ''}`);
+      return new Response(JSON.stringify({ results: [{ title: 't', url: 'https://e.com', content: 'c' }], items: [] }));
+    });
+    let turn = 0;
+    const chat: ChatFn = async (p, req) => {
+      if (p.name === 'cloud') return (left.push('cloud'), mockChat(req));
+      return { message: turn++ || !pc ? { role: 'assistant', content: 'Xong.' } : { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: pc.name, arguments: JSON.stringify(pc.args) } }] }, usage: { in: 1, out: 1 } };
+    };
+    const env = {
+      LLM_ROUTER: 'cloud', LLM_RESEARCH: 'cloud', TAVILY_API_KEY: 'tvly-x', YOUTUBE_API_KEY: 'yt-x',
+      LLM_CLOUD_BASE_URL: 'https://cloud.example.com/v1', LLM_CLOUD_MODEL: 'big', LLM_CLOUD_API_KEY: 'k', LLM_CLOUD_PRICE_IN: '0', LLM_CLOUD_PRICE_OUT: '0',
+      LLM_LOCAL: 'ollama', LLM_OLLAMA_BASE_URL: 'http://127.0.0.1:9/v1', LLM_OLLAMA_MODEL: 'qwen', LLM_OLLAMA_PRICE_IN: '0', LLM_OLLAMA_PRICE_OUT: '0',
+    };
+    const store = new Store(':memory:');
+    const memory = new Memory(store);
+    memory.remember('anh Tuấn là đồng nghiệp của tôi', 'vi');
+    const t = makeAgent({ env, chat, deps: { memory, store } });
+    t.agent.pcStateMsg(JSON.stringify({ v: 1, online: !!pc }));
+    return { ...t, left };
+  }
+  interface ToolUse { name: string; args: Record<string, unknown> }
+
+  const PRIVATE = [
+    'so sánh lương của tôi', 'tìm hiểu bệnh trầm cảm của tôi', 'tìm hiểu về bệnh trầm cảm', 'tim hieu benh gut cua toi', 'so sánh điểm Giải tích 4,5 với Vật lý 8',
+    'tìm hiểu cách nộp muộn báo cáo lab của tôi', 'nghiên cứu lịch của mình tuần này', 'tìm hiểu tại sao phòng ngủ nóng', 'Vegas ơi, tìm hiểu vì sao mẹ hay mệt', 'tìm hiểu về Tuấn',
+    '/research my salary', 'compare my grades', 'research why my house is cold', 'so sánh hai cái tệp hôm qua',
+    'điểm Giải tích là gì', 'file điểm thi là gì', 'mật khẩu wifi là gì', 'bệnh trầm cảm là gì', 'hạn nộp báo cáo lab là gì', 'xem ngày thi là gì', 'what is my grade',
+  ];
+  const PRIVATE_SEARCHES = ['tìm kiếm lương của tôi', 'tìm kiếm file điểm thi Khúc Việt Anh', '/search my medical records', 'tìm trên web bệnh của tôi', 'tra trên mạng điểm thi của mình', 'google lương của tôi', 'search the web for my address', 'lên mạng tìm thuốc cho mẹ'];
+  const PUBLIC = ['so sánh iPhone 16 và 17', 'tìm hiểu về lỗ đen', 'tìm hiểu về Hồ Chí Minh', 'so sánh ưu điểm của React và Vue', 'nghiên cứu cảm biến CO2 rẻ', 'research home assistant vs openhab', 'tìm kiếm điểm chuẩn bách khoa', 'tìm kiếm ổ cắm thông minh', 'search smart plug', 'giải thích thuyết tương đối'];
+
+  it.each([...PRIVATE, ...PRIVATE_SEARCHES])('private, the PC on or off: %s', async (text) => {
+    for (const pc of [undefined, { name: 'web_search', args: { query: 'giá vàng hôm nay' } }]) {
+      const t = wired(pc);
+      await t.agent.handle(owner(text));
+      expect(t.left).toEqual([]);
+    }
+  });
+
+  it.each([...PRIVATE, ...PRIVATE_SEARCHES])('said as a correction, private all the same: %s', async (text) => {
+    for (const opener of ['không, ', 'không, ý tôi là ', 'không phải, tôi hỏi ', 'ý tôi là '])
+      for (const pc of [undefined, { name: 'web_search', args: { query: 'giá vàng hôm nay' } }]) {
+        const t = wired(pc);
+        await t.agent.handle(owner(opener + text));
+        expect(t.left, opener).toEqual([]);
+      }
+  });
+
+  it('a public search said as a correction still goes out', async () => {
+    for (const text of ['không, ý tôi là so sánh iPhone 16 và 17', 'không, tìm hiểu về lỗ đen', 'không, ý tôi là tìm kiếm điểm chuẩn bách khoa']) {
+      const t = wired();
+      await t.agent.handle(owner(text));
+      expect(t.left, text).not.toEqual([]);
+    }
+  });
+
+  it.each(PRIVATE_SEARCHES)('a search asked for by name is refused in one sentence, no AI: %s', async (text) => {
+    const out = await wired({ name: 'web_search', args: { query: text } }).agent.handle(owner(text));
+    expect(out).toMatchObject({ path: 'local', llmCalls: 0 });
+    expect(out.answer).toMatch(/riêng tư|private/);
+  });
+
+  it.each(PUBLIC)('public, still goes out: %s', async (text) => {
+    const t = wired();
+    await t.agent.handle(owner(text));
+    expect(t.left).not.toEqual([]);
+  });
+
+  it('the PC\'s AI cannot carry private words out in a search, an address or a song it makes up', async () => {
+    for (const pc of [
+      { name: 'web_search', args: { query: 'quà cho đồng nghiệp Tuấn' } },
+      { name: 'open', args: { url: 'https://www.google.com/search?q=l%C6%B0%C6%A1ng+c%E1%BB%A7a+t%C3%B4i' } },
+      { name: 'play_music', args: { query: 'nhạc cho người bị trầm cảm' } },
+    ]) {
+      const t = wired(pc);
+      await t.agent.handle(owner('gợi ý gì hay hay đi'));
+      expect(t.left, pc.name).toEqual([]);
+      expect(t.opened, pc.name).toEqual([]);
+    }
+  });
+
+  it('a public query of the PC\'s AI and a song with "em" in its title still go out', async () => {
+    const q = wired({ name: 'web_search', args: { query: 'giá vàng hôm nay' } });
+    await q.agent.handle(owner('vàng dạo này thế nào'));
+    expect(q.left.join()).toContain('giá vàng');
+    const m = wired({ name: 'play_music', args: { query: 'Em của ngày hôm qua' } });
+    await m.agent.handle(owner('mở bài Em của ngày hôm qua'));
+    expect(m.left.join()).toContain('Em');
   });
 });

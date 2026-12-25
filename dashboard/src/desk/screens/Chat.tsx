@@ -1,10 +1,10 @@
 /** Trò chuyện (docs/design.md): voice and typing in one timeline, VEGAS's words as plain text; the voice beside it. */
 import { useEffect, useRef } from 'react';
-import { Cloud, Lock, Mic, MicOff, Square } from 'lucide-react';
+import { Cloud, Lock, Mic, MicOff, Pencil, Square } from 'lucide-react';
 import type { Desk, Voice } from '../bridge';
 import { Orb, caption } from '../orb';
 import { dayText, daysTo, hhmm } from '../text';
-import { HIDDEN, WHERE } from '../turns';
+import { HIDDEN, WHERE, fixable } from '../turns';
 import type { Vegas, Turn } from '../vegas';
 import type { Where } from '../turns';
 
@@ -27,7 +27,10 @@ function Sources({ of }: { of: NonNullable<Turn['sources']> }) {
   );
 }
 
-function Exchange({ t, place }: { t: Turn; place?: Where }) {
+/** Puts a sentence in the command box, to be put right and sent by the owner; null while something is typed there. */
+export type Fix = ((text: string) => void) | null;
+
+function Exchange({ t, place, fix }: { t: Turn; place?: Where; fix?: Fix }) {
   const priv = t.text === HIDDEN || t.answer === HIDDEN;
   const made = t.llm && place ? WHERE[place] : ''; // not known yet: nothing is claimed
   return (
@@ -36,6 +39,11 @@ function Exchange({ t, place }: { t: Turn; place?: Where }) {
         <p className="me" title={`${hhmm(t.ts)}${t.voice ? ', bằng giọng' : t.id.startsWith('tg-') ? ', Telegram' : ''}`}>
           {t.text}
         </p>
+      )}
+      {fix !== undefined && (
+        <button type="button" className="fix" aria-label="Sửa câu vừa nói" disabled={!fix} title={fix ? 'Đưa câu này xuống ô lệnh' : 'Ô lệnh đang có chữ'} onClick={() => fix?.(t.text)}>
+          <Pencil size={14} aria-hidden="true" /> Sửa
+        </button>
       )}
       {t.state === 'fail' ? (
         <p className="note bad">Chưa gửi được: chưa nối được VEGAS. Câu của sếp vẫn ở ô bên dưới.</p>
@@ -68,9 +76,10 @@ function Exchange({ t, place }: { t: Turn; place?: Where }) {
 }
 
 /** `ears`: the microphone is open, so calling VEGAS works. */
-export function Timeline({ v, now, last, ears }: { v: Vegas; now: number; last?: number; ears: boolean }) {
+export function Timeline({ v, now, last, ears, fix }: { v: Vegas; now: number; last?: number; ears: boolean; fix: Fix }) {
   const box = useRef<HTMLDivElement>(null);
   const list = last ? v.turns.slice(-last) : v.turns;
+  const heard = fixable(v.turns);
   // follow the newest message, unless the owner has scrolled up to read
   const stuck = useRef(true);
   useEffect(() => {
@@ -90,7 +99,7 @@ export function Timeline({ v, now, last, ears }: { v: Vegas; now: number; last?:
       {list.map((t, i) => (
         <div className="turn" key={t.id}>
           {(i === 0 || daysTo(t.ts, list[i - 1]!.ts)) !== 0 && <h2>{dayText(t.ts, now)}</h2>}
-          <Exchange t={t} place={v.places[t.id]} />
+          <Exchange t={t} place={v.places[t.id]} fix={t.id === heard ? fix : undefined} />
         </div>
       ))}
     </div>
@@ -134,11 +143,11 @@ function nowSaid(state: Voice['state'], t: Turn | undefined): string | undefined
   return said === HIDDEN ? '' : said;
 }
 
-export function Chat({ v, desk, voice, now }: { v: Vegas; desk: Desk | null; voice: Voice; now: number }) {
+export function Chat({ v, desk, voice, now, fix }: { v: Vegas; desk: Desk | null; voice: Voice; now: number; fix: Fix }) {
   return (
     <div className={`chat${desk ? '' : ' alone'}`}>
       <h1 className="sr">Trò chuyện</h1>
-      <Timeline v={v} now={now} ears={!!desk && hears(voice)} />
+      <Timeline v={v} now={now} ears={!!desk && hears(voice)} fix={fix} />
       {desk && (
         <section className="voice" aria-label="Giọng nói">
           <Orb voice={voice} size={330} />

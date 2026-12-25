@@ -128,9 +128,9 @@ describe('missing fields fall back to the template defaults', () => {
     });
   }
   it('alert buttons follow the data: Confirm/Cancel for a confirmation, Explain/Open for a failed build', () => {
-    const shown = () => ['#aConfirm', '#aCancel', '#aExplain', '#aOpen', '#aLater', '#aSnooze'].filter((s) => !$(s).hidden);
+    const shown = () => [...document.querySelectorAll<HTMLElement>('.alert-card .acts button')].filter((b) => !b.hidden).map((b) => `#${b.id}`); // in their order
     renderScene({ v: 1, scene: 'alert', data: { title: 'confirm action', confirm: true } }, document, hooks);
-    expect(shown()).toEqual(['#aConfirm', '#aCancel', '#aSnooze']);
+    expect(shown()).toEqual(['#aCancel', '#aConfirm', '#aSnooze']);
     renderScene({ v: 1, scene: 'alert', data: { title: 'build failed', explain: true, url: 'https://github.com/me/vega/actions/runs/4' } }, document, hooks);
     expect(shown()).toEqual(['#aExplain', '#aOpen', '#aSnooze']);
     expect($('#aOpen').dataset.url).toBe('https://github.com/me/vega/actions/runs/4');
