@@ -113,7 +113,7 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   có dữ liệu của chủ** (hạn nộp, kế hoạch học, thời khoá biểu, chi tiêu, lời nhắc, lịch, báo cáo sáng, mail, trí nhớ; `keptHome` trong
   `brain/src/tools.ts`), **mọi câu do AI trên PC viết** và **mọi câu VEGAS tự nói** (lời nhắc, sắp tới giờ học,
   báo cáo sáng, báo cửa) chỉ được đọc bằng Piper, chạy offline (`brain/src/tts.ts`, `&local=1` tới `vega-voice`; test trong `brain/tests/tts.test.ts` và
-  `private-speech.test.ts`); không có Piper thì trang im lặng, chữ vẫn hiện. Giọng của trình duyệt
+  `private-speech.test.ts`); không có Piper thì trang im lặng, chữ vẫn hiện. Danh sách câu riêng tư nằm trong bộ nhớ, nên 10 phút đầu sau khi khởi động mọi câu đều chỉ Piper đọc. Giọng của trình duyệt
   chỉ dùng khi là giọng cài sẵn trên máy (`localService`), vì giọng "Google" hay "Online" gửi chữ lên cloud. AI cloud không
   nhận trí nhớ của chủ, nên câu nó viết không chứa mục riêng tư nào. `vega-voice` không có cổng trên máy chủ; chỉ nginx của `vega-ui` gọi được
   nó qua mạng Docker. Log truy cập của `/voice/tts` bị tắt (ở nginx lẫn `vega-voice`), vì URL chứa câu VEGAS nói. Chữ tối đa 500 ký tự, `lang` chỉ

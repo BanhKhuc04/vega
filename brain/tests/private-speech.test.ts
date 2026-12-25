@@ -29,7 +29,8 @@ describe('the owner\'s data read aloud: Piper on the Pi, never a cloud voice', (
     const config = loadConfig({ LLM_ROUTER: 'mock', AZURE_SPEECH_KEY: 'k', AZURE_SPEECH_REGION: 'southeastasia', TTS_USD_PER_MCHARS: '16', VOICE_TTS_URL: piper });
     const registry = simRegistry();
     const store = new Store(':memory:');
-    const now = () => NOW;
+    let clock = NOW;
+    const now = () => clock;
     const assistant = new Assistant({ bus: rec.bus, registry, store, config, now });
     const agent = new Agent({ bus: rec.bus, registry, config, store, assistant, now });
     const urls: string[] = [];
@@ -39,7 +40,9 @@ describe('the owner\'s data read aloud: Piper on the Pi, never a cloud voice', (
     }) as unknown as typeof fetch;
     const speak = textToSpeech({ config, store, log: () => {}, onSpent: () => {}, now, fetchImpl, isPrivate: (t) => agent.isPrivateAnswer(t) });
     const ask = async (text: string) => (await agent.handle({ id: `P-${++seq}`, text, origin: 'owner' })).answer;
-    return { ask, speak, urls };
+    /** Past the first minutes after a start, when every text is private. */
+    const settle = () => (clock += 10 * 60_000);
+    return { ask, speak, urls, settle };
   }
 
   it.each([
@@ -53,6 +56,8 @@ describe('the owner\'s data read aloud: Piper on the Pi, never a cloud voice', (
   ])('%s', async (_kind, said) => {
     const t = setup();
     const silent = setup('');
+    t.settle();
+    silent.settle();
     for (const text of said) {
       const answer = await t.ask(text);
       t.urls.length = 0;
@@ -66,7 +71,18 @@ describe('the owner\'s data read aloud: Piper on the Pi, never a cloud voice', (
 
   it('a public answer may still use the cloud voice', async () => {
     const t = setup();
+    t.settle();
     expect(await t.speak(await t.ask('5 dặm là bao nhiêu km'), 'vi')).toMatchObject({ by: 'azure' });
+  });
+
+  it('just started, the brain cannot know what is private: nothing goes to a cloud voice for 10 minutes', async () => {
+    const t = setup();
+    // still in the page's queue from before the restart; this brain never said it
+    expect(await t.speak('Nhắc sếp: gọi An', 'vi')).toMatchObject({ by: 'vega-voice' });
+    expect(await t.speak(await t.ask('5 dặm là bao nhiêu km'), 'vi')).toMatchObject({ by: 'vega-voice' });
+    expect(t.urls).toHaveLength(2);
+    for (const u of t.urls) expect(u).toMatch(/^http:\/\/piper:5002\/.*&local=1$/);
+    expect(await setup('').speak('Nhắc sếp: gọi An', 'vi')).toBe('private');
   });
 
   it('what the AI read in the calendar and a routine that reads the briefing count too; a switch and the disks do not', () => {
@@ -134,6 +150,7 @@ describe('what VEGAS says on its own, as the screens get it and ask for it', () 
     expect(announced).toEqual([expect.stringMatching(/^Nhắc sếp: gọi cho An/), '14 phút nữa sếp học Giải tích, phòng D9.']);
     for (const text of announced) expect(await readAloud(text), text).toBe(true);
 
+    shift += 10 * 60_000; // past the first minutes, when every text is private
     spy.publish(SYSTEM_COMMAND, JSON.stringify({ v: 1, id: 'UI-1', text: '5 dặm là bao nhiêu km', ts: new Date().toISOString() }));
     await wait(() => results.length > 0);
     expect(await readAloud(results[0]!)).toBe(false);
