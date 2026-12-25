@@ -366,6 +366,19 @@ giả lập (kết quả ở brief 0048 mục 5).
 | [ ] | Tắt Ollama, nói "mở lại AI riêng"; lần khác bấm "Mở lại" ở Hệ thống | Ollama chạy lại, chỉ nghe ở `127.0.0.1`; câu riêng tư đầu tiên trả lời được | |
 | [ ] | Lúc Ollama tự cập nhật, xem Hệ thống và nói "mở lại AI riêng" | Cả hai nói nó đang tự cập nhật, không mở lần thứ hai | |
 
+## 9j. Vừa đọc vừa chiếu (brief 0050, contract v33)
+
+Cần cả ba phần: câu trả lời có thẻ (bộ não), trang có thẻ (dashboard) và pc-agent. Cập nhật Pi trước, rồi khởi động lại pc-agent.
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | Hỏi 5 câu "tìm hiểu …" bằng giọng nói | Thẻ đổi đúng lúc câu của nó được đọc, lệch không quá 0,3 giây; hình hiện, hoặc chữ cái đầu của tên trang | 0050 tiêu chí 3 |
+| [ ] | Bấm Esc giữa chừng, 5 lần; sau đó dùng Esc ở chương trình khác | Tiếng và cửa sổ tắt trong 0,3 giây; Esc dùng bình thường | 0050 tiêu chí 6 |
+| [ ] | Gõ liên tục trong Notepad lúc VEGAS đang chiếu | Không mất chữ nào | 0050 tiêu chí 7 |
+| [ ] | Hỏi một câu tìm khi đang chơi game, rồi khi xem phim toàn màn hình | Có tiếng, không có cửa sổ; Vanguard không báo gì | 0050 tiêu chí 8 |
+| [ ] | "Mở bài …" 5 lần, một lần bấm Esc trước khi nhạc mở | Bìa và tên hiện trước, nhạc mở sau khi đọc xong; lần bấm Esc thì không mở | 0050 tiêu chí 9 |
+| [ ] | Mở app cỡ gọn để sau cửa sổ khác, rồi hỏi một câu tìm; để chuột trên thẻ sau khi đọc xong | Cửa sổ chờ tới khi chuột rời đi, rồi về đúng chỗ và cỡ cũ | 0050 S10 |
+
 ## 10. Sau khi xong
 
 - Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.
