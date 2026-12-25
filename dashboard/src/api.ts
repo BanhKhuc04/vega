@@ -24,8 +24,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch {
     throw new ApiError('Không nối được VEGAS. Kiểm tra Pi đang bật và máy này đang trong tailnet.');
   }
-  if (r.status === 401) throw new ApiError('Token quản trị sai. Chạy lại setup.sh trên Pi rồi tải lại trang.', 401);
-  if (r.status === 503) throw new ApiError('Trang quản trị đang tắt: đặt CONSOLE_TOKEN trong infra/pi/.env (setup.sh làm sẵn), rồi khởi động lại stack.', 503);
+  if (r.status === 401) throw new ApiError('Mã truy cập (CONSOLE_TOKEN) sai. Chạy lại setup.sh trên Pi rồi tải lại trang.', 401);
+  if (r.status === 503) throw new ApiError('Phần đọc dữ liệu đang tắt: đặt CONSOLE_TOKEN trong infra/pi/.env (setup.sh làm sẵn), rồi khởi động lại stack.', 503);
   if (r.status === 502 || r.status === 504) throw new ApiError('Bộ não trên Pi không trả lời.', r.status);
   if (!r.ok) {
     // the brain says why in `{ error }`; shown as text (React, toasts), never as HTML

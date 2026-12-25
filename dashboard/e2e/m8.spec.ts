@@ -435,7 +435,7 @@ test('0034 Admin: a wrong token shows how to fix it; the list of parts is one li
   await page.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: 'window.__VEGA__ = { consoleToken: "wrong-token-wrong-token-00" };' }));
   await page.route('**/api/**', async (route) => route.fulfill({ response: await route.fetch({ url: `http://127.0.0.1:${port}${new URL(route.request().url()).pathname}` }) }));
   await page.goto('/admin.html');
-  await expect(page.getByText('Token quản trị sai', { exact: false })).toBeVisible({ timeout: T(4000) });
+  await expect(page.getByText('CONSOLE_TOKEN) sai', { exact: false })).toBeVisible({ timeout: T(4000) });
   await expect(page.getByRole('navigation', { name: 'Các mục cài đặt' })).toBeHidden();
   await expect(page.getByRole('combobox', { name: 'Mục cài đặt' })).toBeVisible();
 });
