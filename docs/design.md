@@ -155,7 +155,7 @@ Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp 
 | Khẩn | Phải làm ngay: báo khói, kính vỡ, cửa mở khi không ai ở nhà, Pi quá nóng, dữ liệu đang mất | Đỏ cả màn, có tiếng báo | Dòng viền đỏ | Đỏ, "Có việc khẩn" | Reo |
 
 - Chỉ mức Khẩn được đỏ cả màn hoặc kêu. Khẩn không chờ hết giờ tập trung.
-- Việc còn đó quá một ngày thì hạ một mức và ghi "đã 11 ngày". Việc mới luôn nổi hơn việc cũ.
+- Việc còn đó quá một ngày thì hạ một mức và ghi "đã 11 ngày". Riêng Pi 3 ghi ngày thấy lần cuối, vì Pi 4 có thể cũng tắt trong quãng đó. Việc mới luôn nổi hơn việc cũ.
 - Mỗi cảnh báo nói chuyện gì và phải làm gì, bằng tiếng Việt. Mức luôn có chữ và hình riêng, không chỉ màu.
 - Bộ não quyết định mức (`level`, contract v30); các màn chỉ vẽ theo.
 

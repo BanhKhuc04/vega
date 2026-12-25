@@ -173,7 +173,7 @@ export class HealthWatch {
     if (disk !== null && disk < DISK_MIN_PCT) add('disk', t('Ổ đĩa Pi sắp đầy', 'disk almost full'), t(`Ổ đĩa của Pi còn ${String(disk).replace('.', ',')}% trống. Dọn bớt file cũ trên Pi.`, `${disk}% free on the Pi's disk.`));
     if (this.hotSince !== null && now - this.hotSince >= HOT_FOR) add('hot', t('Pi quá nóng', 'Pi too hot'), t(`Pi ở ${Math.round(this.tempC ?? HOT_C)} °C suốt ${took(now - this.hotSince)}. Kiểm tra quạt và chỗ thoáng gió.`, `The Pi has been at ${Math.round(this.tempC ?? HOT_C)} °C for ${took(now - this.hotSince)}. Check its fan and airflow.`), this.hotSince);
     if (this.watchAt !== null && now - this.watchAt > WATCH_STALE)
-      add('watch', t('Pi 3 im lặng', 'Pi 3 watchdog silent'), t(`Không nhận tín hiệu từ Pi 3 suốt ${took(now - this.watchAt)}: nếu Pi này sập sẽ không có gì báo về điện thoại. Kiểm tra nguồn và Wi-Fi của Pi 3.`, `No heartbeat from the Pi 3 for ${took(now - this.watchAt)}: nothing would tell your phone if this Pi went down.`), this.watchAt);
+      add('watch', t('Pi 3 im lặng', 'Pi 3 watchdog silent'), t(`Lần cuối em thấy Pi 3 là ${seen(this.watchAt)}: nếu Pi này sập sẽ không có gì báo về điện thoại. Kiểm tra nguồn và Wi-Fi của Pi 3.`, `The Pi 3 was last seen at ${seen(this.watchAt)}: nothing would tell your phone if this Pi went down.`), this.watchAt);
     else if (this.watchBeat?.throttled !== undefined && this.watchBeat.throttled & UNDER_VOLTAGE)
       add('watch-power', t('Pi 3 thiếu điện', 'Pi 3 under-voltage'), t(`Pi 3 ${this.watchBeat.throttled & 1 ? 'đang thiếu điện' : 'có lúc thiếu điện từ khi khởi động'}. Dùng nguồn 5 V / 2,5 A: thiếu điện nó hay rớt Wi-Fi.`, `The Pi 3 ${this.watchBeat.throttled & 1 ? 'is short of power now' : 'was short of power since it booted'} (throttled=0x${this.watchBeat.throttled.toString(16)}). Give it a 5 V / 2.5 A supply: on too little power it drops off Wi-Fi.`));
     const moved = this.d.dbCorrupt?.() ?? null;
@@ -215,7 +215,7 @@ export class HealthWatch {
         const open = at - (this.since.get(p.key) ?? at);
         if (daily && open >= DAILY_MIN_AGE) {
           this.d.log(`[health] still open after ${ago(open)}: ${p.title}`);
-          this.alert(p, L(this.d.lang ?? 'en', `Đã ${ago(at - p.since, 'vi')} chưa xử lý. ${p.detail}`, `Still not fixed after ${ago(at - p.since)}. ${p.detail}`));
+          this.alert(p, p.key === 'watch' ? p.detail : L(this.d.lang ?? 'en', `Đã ${ago(at - p.since, 'vi')} chưa xử lý. ${p.detail}`, `Still not fixed after ${ago(at - p.since)}. ${p.detail}`));
         }
         continue;
       }
@@ -295,6 +295,10 @@ function parse(payload: string): unknown {
     return undefined;
   }
 }
+
+/** "18:16 14/12". The Pi 3's silence is told as a date, never as a number of days: this Pi may have been off itself for some
+ * of them (14–17/12/2026: "11 days" for a Pi 3 that was gone for 8). */
+const seen = (at: number) => new Date(at).toLocaleString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ` ${new Date(at).getDate()}/${new Date(at).getMonth() + 1}`;
 
 export function ago(ms: number, lang: Lang = 'en'): string {
   const m = Math.max(0, Math.round(ms / MIN));

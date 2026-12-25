@@ -177,7 +177,7 @@ describe('Hệ thống', () => {
       health: { diskFreePct: 4, problems: [{ key: 'svc-vega-voice', title: 'x', detail: 'x' }, { key: 'watch', title: 'Pi 3 im lặng', detail: 'x', level: 'normal', since: 0 }] },
     } as unknown as SystemInfo;
     const snap = { mic: null, pc: { online: false, disk: null } } as unknown as Snapshot;
-    expect(warnings(s, snap)).toMatchObject([{ title: 'Giọng nói trên Pi không chạy', urgency: 'medium' }, { title: 'Pi 3 im lặng, đã 11 ngày', urgency: 'normal' }]);
+    expect(warnings(s, snap)).toMatchObject([{ title: 'Giọng nói trên Pi không chạy', urgency: 'medium' }, { title: 'Pi 3 im lặng, lần cuối thấy 1/1', urgency: 'normal' }]);
     const lost = { key: 'db-damaged', title: 'brain.db bị hỏng', detail: 'x', level: 'high', since: s.now } as const;
     expect(warnings({ ...s, health: { ...s.health!, problems: [lost] } }, snap)[0]).toMatchObject({ title: 'brain.db bị hỏng', urgency: 'high' }); // before a part that is down
     expect(warnings({ ...s, parts: undefined }, snap)).toHaveLength(2); // an older brain: the health problems as before
