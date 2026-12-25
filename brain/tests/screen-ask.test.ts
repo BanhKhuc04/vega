@@ -158,6 +158,18 @@ describe('brief 0046 · screen_ask end to end', () => {
     expect(h.draws).toEqual([]);
   });
 
+  it('never reads a mark aloud, nor calls the owner "bạn"', async () => {
+    const o = await fakeOllama();
+    try {
+      const say = 'Bạn bấm nút Đăng ký [11] (39,434,67,14) ở góc phải (2 bước).';
+      const h = makeAgent({ env: o.env, chat: async () => ({ message: { role: 'assistant', content: JSON.stringify({ say, marks: [] }) }, usage: { in: 1, out: 1 } }) });
+      h.pcq.reply = () => ({ ok: true, look: LOOK });
+      expect((await h.agent.handle(owner('nút nào để đăng ký'))).answer).toBe('Sếp bấm nút Đăng ký ở góc phải (2 bước).');
+    } finally {
+      await o.close();
+    }
+  });
+
   it('through the AI loop: screen_ask seals the turn and its answer is final (never back to a model)', async () => {
     const o = await fakeOllama();
     try {

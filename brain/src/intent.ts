@@ -74,6 +74,12 @@ const EXAMPLES: Record<Intent, string[]> = {
 
 /** Below this the meaning is unclear: the piece is context at best. */
 const MIN_SCORE = 0.45;
+/** A sensor is read only when the sentence has a word about it. */
+const ABOUT: Record<Metric, RegExp> = {
+  temp: / (?:(?:may|my|bao nhieu|nhiet) do|do bao nhieu|nhiet|nong|lanh|mat|am|buc|ret|temp|temperature|degrees?|hot|heat|cold|warm|cool|chilly) /,
+  humidity: / (?:am|kho|hanh|nom|humid|humidity|dry|damp) /,
+  co2: / (?:co2|khong khi|bi (?:qua|the|lam)|bach|ngot|ngat|tho|thoang|air|stuffy|fresh) /,
+};
 /** A device switch or a scene needs a clearer match than a read. */
 const ACT_SCORE = 0.55;
 /** A piece this close to small talk or another request sends the whole command to the LLM. */
@@ -305,7 +311,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     if (p.intent === 'none' || p.score < MIN_SCORE || READ_BLOCK.some((w) => has(p.s, w))) return null;
     const room = longest(p.s, rooms)[0] ?? ctxRoom;
     if (p.intent === 'temp' || p.intent === 'humidity' || p.intent === 'co2') {
-      if (has(p.s, 'hole') || has(p.s, 'holes')) return null; // "what is a black hole": its letters are close to "how"
+      if (!ABOUT[p.intent].test(` ${p.s} `)) return null; // "cái đó mấy giờ", "đói quá", "what is a black hole": only the letters are close
       calls.push({ name: 'get_sensor', args: { metric: p.intent, room: room ?? opts.defaultRoom } });
       continue;
     }

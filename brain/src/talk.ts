@@ -1,0 +1,109 @@
+import { VI_ADDRESS } from './assistant';
+import type { ChatMessage } from './llm';
+
+/**
+ * Ordinary conversation with the PC's AI: what is only talk, and what a short follow-up means. With 40 tools and "you are a
+ * home assistant" in front of it, the 4B model refused to tell a joke, offered the lights to someone tired, and did not know
+ * what "thế còn thứ hai?" was about. Tune with bench/cases-talks.jsonl (brain/tests/talks.test.ts), before and after.
+ */
+
+const B = '(?<![\\p{L}\\p{N}])';
+const E = '(?![\\p{L}\\p{N}])';
+
+/** Words speech recognition writes for one that sounds the same, only where the other makes no sense. */
+const SOUNDS: [RegExp, string][] = [
+  [new RegExp(`(?<=${B}(?:học|làm|ăn|uống|nói|có|là|môn|tiết|cái|việc|lịch) )dì${E}`, 'giu'), 'gì'],
+  [new RegExp(`(?<=(?:${B}(?:mấy|nửa)|\\d) )(?:dờ|rờ)${E}`, 'giu'), 'giờ'],
+  [new RegExp(`(?<=${B}thời )tiếc${E}`, 'giu'), 'tiết'],
+  [new RegExp(`(?<=${B}thứ )hay(?= (?:thì|tới|này|sau|có|học)${E})`, 'giu'), 'hai'],
+  [new RegExp(`${B}kẻ(?= (?:chuyện|cho|tôi|một)${E})`, 'giu'), 'kể'],
+  [new RegExp(`(?<=${B}(?:chuyện|cái|bài|món) )khắc${E}`, 'giu'), 'khác'],
+];
+const WEATHER = new RegExp(`${B}(?:thời tiết|mưa|nắng|ô|áo mưa|trời)${E}`, 'iu');
+/** `before`: what the owner said last; "mai có mua không" is rain only right after the weather. */
+export function soundsLike(text: string, before = ''): string {
+  const t = SOUNDS.reduce((s, [r, w]) => s.replace(r, w), text.normalize('NFC'));
+  return WEATHER.test(before) ? t.replace(new RegExp(`(?<=${B}có )mua(?= không[\\s?.]*$)`, 'iu'), 'mưa') : t;
+}
+
+/** An order, or something only the home, the PC, the owner's records or the web can tell: the ordinary way, with the tools. */
+const NEEDS = new RegExp(
+  `${B}(?:${[
+    'bật|tắt|mở|đóng|khoá|khóa|nhắc(?! lại)|hẹn|báo thức|huỷ|hủy|xoá|xóa|thêm (?!t[íị]|chút|vài|một)|ghi|lưu|gửi|tìm|tra|dời|chụp|chạy (?:lại|backup|cảnh)|phát|dừng|tạm dừng',
+    'nhớ (?:là|rằng|giúp|hộ|nhé)|quên (?:đi|hết|chuyện)|bản tin|tin tức|giá (?:vàng|xăng|cả)|trang web|google|youtube|tìm kiếm',
+    'nóng|lạnh|độ ẩm|nhiệt độ|mấy độ|bao nhiêu độ|co2|không khí|thời tiết|mưa|nắng|trời (?:hôm nay|mai|thế nào|có)|điều hoà|điều hòa|máy lạnh|đèn|quạt|ổ cắm|cửa|rèm|cảm biến|camera|tưới|cây (?:cối|ngoài)|chế độ|cảnh',
+    'lịch|thời khoá biểu|thời khóa biểu|môn (?:gì|nào)|học (?:gì|môn|mấy giờ|đến|lúc)|tiết (?:gì|mấy)|mấy (?:giờ|tiết|lớp)|có lớp|cuộc họp|hạn nộp|tới hạn|đến hạn|việc cần làm|việc gì|danh sách|mua sắm|tiêu (?:gì|bao|hết|mất)|chi tiêu|mail|email|tin nhắn|thông báo',
+    'nhạc|bài hát|âm lượng|máy tính|pc|màn hình|ổ đĩa|ổ (?:c|e|nào|cứng)|trên máy|dung lượng|ứng dụng|phần mềm|chrome|file|tệp|thư mục|pi|backup|build|deploy|github|server|hệ thống|điện thoại (?:ở|tôi)',
+    '(?:mấy|bao nhiêu) giờ|đang ở đâu|ai (?:đang )?ở nhà|đổi (?:\\d|sang)',
+  ].join('|')})${E}`,
+  'iu',
+);
+export const needsTools = (text: string): boolean => NEEDS.test(text.normalize('NFC'));
+
+const ASKS = new RegExp(`\\?|${B}(?:gì|nào|đâu|sao|bao nhiêu|mấy|bao giờ|không|chưa|ai|à|hả|nhỉ)${E}`, 'iu');
+export const asksSomething = (text: string): boolean => ASKS.test(text.normalize('NFC'));
+
+const POINTS = new RegExp(`^(?:à|ừ|ờ|thế|vậy|còn|mà|thôi|không|ý|cái|nó|và|rồi)${E}|${B}(?:cái (?:đó|này|kia|ấy)|cái còn lại|nó|thì sao|ở đó|chỗ (?:đó|nào)|lúc đó|hôm đó)${E}`, 'iu');
+/** Short, and it leans on what was said before ("thế còn mai?", "à 15 phút cơ", "phòng nào vậy"). */
+export function leans(text: string): boolean {
+  const t = text.normalize('NFC').trim();
+  const words = t.split(/\s+/).length;
+  return words <= 4 || (words <= 9 && POINTS.test(t));
+}
+/** The owner takes back what they just said, so the new order replaces the old one. */
+export const replaces = (text: string): boolean => new RegExp(`${B}(?:đổi|nhầm|cơ|sửa|dời|lùi|không phải|chuyển (?:thành|sang))${E}`, 'iu').test(text.normalize('NFC'));
+
+export const RESTATE_PROMPT = `You get what was said to the home assistant VEGAS and the owner's last sentence. Write on one line: that sentence in full, then " | ", then DO or TALK. Never answer it.
+In full: a short follow-up asks or orders the same as the owner's sentence before it, with one part changed: write that whole sentence again with the new part. Say what "cái đó", "nó" stand for. Fix a word misheard for one that sounds like it (dì = gì, dờ = giờ, tiếc = tiết, mua = mưa). A complete sentence is copied.
+DO: an order, or a question that needs data: the home, weather, timetable, calendar, deadlines, reminders, timers, lists, spending, mail, music, the PC. TALK: anything else: chat, feelings, opinions, stories, texts to write, knowledge, or what was said before.`;
+const SHOTS: [string, string, string][] = [
+  ['Owner: hôm nay tôi tiêu bao nhiêu\nVEGAS: Hôm nay sếp tiêu 85.000 đồng.', 'thế hôm qua?', 'hôm qua tôi tiêu bao nhiêu | DO'],
+  ['Owner: đặt báo thức 6 giờ sáng mai\nVEGAS: Được, 06:00 mai em sẽ gọi.', 'à 7 giờ cơ', 'đặt báo thức 7 giờ sáng mai | DO'],
+  ['Owner: chủ nhật trời có nắng không\nVEGAS: Chủ nhật có nắng.', 'thế còn thứ bẩy', 'thứ bảy trời có nắng không | DO'],
+  ['Owner: tôi thích màu xanh hơn màu đỏ\nVEGAS: Màu xanh dịu mắt đấy sếp.', 'cái kia không đẹp à', 'màu đỏ không đẹp à | TALK'],
+];
+export function restateMessages(turns: { user: string; answer: string }[], text: string): ChatMessage[] {
+  const ask = (before: string, last: string): ChatMessage => ({ role: 'user', content: `${before}\n\nLast: ${last}` });
+  return [
+    { role: 'system', content: RESTATE_PROMPT },
+    ...SHOTS.flatMap(([before, last, full]): ChatMessage[] => [ask(before, last), { role: 'assistant', content: full }]),
+    ask(turns.map((t) => `Owner: ${t.user}\nVEGAS: ${t.answer}`).join('\n'), text),
+  ];
+}
+export function restated(answer: string): { full: string; talk: boolean } | null {
+  const m = /^(.{1,200}?)\s*\|\s*(DO|TALK)\b/.exec(answer.trim());
+  return m && { full: m[1]!.trim(), talk: m[2] === 'TALK' };
+}
+
+const TALK = [
+  'You are VEGAS, the assistant who lives in the owner\'s home, and this is ordinary conversation. Answer the owner\'s last sentence as a warm, quick-witted friend would, in their language: about exactly what they just said, using what was said before.',
+  'At most 2-3 short spoken sentences (under 300 characters), plain text, no list.',
+  'Asked for a joke, a story, a name, a wish, an idea or an opinion: give a real one at once. Asked to choose: pick one and say why. Asked to change a text (shorter, funnier): write the text again, changed.',
+  'What the owner told you in this conversation (what they like, where they put something, their plans, their options) you remember: use it when they ask. When they tell you such a thing, answer it in a few words. If they ask about something of theirs that was never said, say you do not know.',
+  'Here you can look up nothing and do nothing: never offer or claim to switch, open, play, check, remind or save anything, and do not mention your features. You are a machine, and say so when asked.',
+  'Never make up something about the owner, and use only words of their language.',
+  VI_ADDRESS,
+].join(' ');
+/** A joke, a story or a poem: another one each time. A fact is not: with more chance in it the 4B model made up octopuses that travel in time. */
+export const wantsNew = (text: string): boolean => new RegExp(`${B}(?:chuyện|đùa|cười|thơ|câu đố|hài)${E}`, 'iu').test(text.normalize('NFC'));
+export const talkPrompt = (now: number): string => `${TALK} It is now ${new Date(now).toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' })} (24-hour clock).`;
+const MEASURE = /\d+(?:[.,:]\d+)?\s*(?:°|độ|%|ppm|giờ|h(?!\p{L})|đồng|nghìn|triệu)|\d{1,2}:\d{2}/giu;
+/** It was no talk after all: the answer needs to look something up, or gives a reading, an hour or a sum nobody said. */
+export const lacksData = (answer: string, said: string): boolean =>
+  (answer.match(MEASURE) ?? []).some((m) => !said.includes(/\d+(?:[.,:]\d+)?/.exec(m)![0])) || /không có (?:thông tin|dữ liệu)|chưa có (?:thông tin|dữ liệu)|để em (?:kiểm tra|xem lại|tìm|tra)/iu.test(answer);
+
+const RECALLS = /(?:em (?:vẫn |còn )?nhớ|(?:sếp|lúc nãy|hôm trước|lần trước)[^.!?]* (?:từng|đã) (?:nói|kể|bảo|nhắc)|sếp (?:rất |hay |vốn )?thích)/iu;
+const SMALL = new Set('em sếp nhớ là rằng đã từng nói kể bảo nhắc hay rất thích đấy nhé ạ à đúng không rồi vẫn còn lắm mà thì của và có được cho một như'.split(' '));
+const wordsOf = (s: string) => (s.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => !SMALL.has(w));
+/** Without what the AI "remembers" about the owner that was not said in this conversation ("em nhớ sếp thích phim hành động"). */
+export function withoutFalseMemories(answer: string, said: string): string {
+  const known = new Set(wordsOf(said));
+  return answer
+    .trim()
+    .split(/(?<=[.!?…])\s+/)
+    .filter((s) => {
+      const words = wordsOf(s);
+      return !RECALLS.test(s) || words.filter((w) => known.has(w)).length * 2 >= words.length;
+    })
+    .join(' ');
+}

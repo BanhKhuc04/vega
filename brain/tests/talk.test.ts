@@ -1,0 +1,166 @@
+/** Ordinary conversation with the PC's AI (talk.ts): what a follow-up means, what is only talk, and what stays at home. */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { simRegistry } from '../bench/registry';
+import type { ChatFn } from '../src/agent';
+import { Assistant } from '../src/assistant';
+import { loadConfig } from '../src/config';
+import type { GoogleApi } from '../src/google';
+import type { ChatRequest } from '../src/llm';
+import { nothingDone } from '../src/honest';
+import { Memory } from '../src/memory';
+import { Store } from '../src/store';
+import { lacksData, leans, needsTools, replaces, restated, soundsLike, withoutFalseMemories } from '../src/talk';
+import { fakeOllama } from './fakeollama';
+import { makeAgent, recordingBus } from './harness';
+
+const owner = (text: string, id: string) => ({ id, text, origin: 'owner' as const });
+const NOW = new Date('2026-12-24T19:00:00').getTime(); // a Thursday
+const CLOUD = { LLM_ROUTER: 'cloud', LLM_CLOUD_BASE_URL: 'https://cloud.example.com/v1', LLM_CLOUD_MODEL: 'big', LLM_CLOUD_API_KEY: 'k', LLM_CLOUD_PRICE_IN: '0', LLM_CLOUD_PRICE_OUT: '0' };
+
+let pc: Awaited<ReturnType<typeof fakeOllama>>;
+beforeAll(async () => void (pc = await fakeOllama()));
+afterAll(() => pc.close());
+
+/** The PC's AI writes the `answers` in turn; `restate`: how it reads a follow-up. */
+function home(restate: Record<string, string> = {}, answers: string[] = []) {
+  const reqs: (ChatRequest & { who: string })[] = [];
+  let call: { name: string; args: Record<string, unknown> } | null = null;
+  const chat: ChatFn = (p, req) => {
+    reqs.push({ ...req, who: p.name });
+    if (call) {
+      const { name, args } = call;
+      call = null;
+      return Promise.resolve({ message: { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, usage: { in: 1, out: 1 } });
+    }
+    return Promise.resolve({ message: { role: 'assistant', content: answers.shift() ?? 'Dạ sếp.' }, usage: { in: 1, out: 1 } });
+  };
+  const env = { ...CLOUD, ...pc.env };
+  const store = new Store(':memory:');
+  const now = () => NOW;
+  const assistant = new Assistant({ bus: recordingBus().bus, registry: simRegistry(), store, config: loadConfig(env), google: { auth: { dead: false } } as unknown as GoogleApi, now, later: () => {} });
+  assistant.events = [{ id: 'e1', calendar: 'primary', title: 'Đá bóng', start: NOW + 3_600_000, end: NOW + 7_200_000, allDay: false, location: 'Sân Mỹ Đình' }];
+  assistant.calendarAt = NOW;
+  const t = makeAgent({ env, chat, restate: (s) => restate[s], deps: { now, store, assistant, memory: new Memory(store, now) } });
+  store.addClass({ weekday: 5, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9-301' });
+  store.addClass({ weekday: 1, start: 540, end: 660, periods: null, subject: 'Kỹ thuật điện tử', room: 'B1-204' });
+  let n = 0;
+  return { ...t, store, reqs, answersCall: (c: { name: string; args: Record<string, unknown> }) => void (call = c), say: (text: string) => t.agent.handle(owner(text, `T-${++n}`)) };
+}
+
+describe('a short follow-up', () => {
+  it('is said in full by the PC\'s AI, then read without it', async () => {
+    const t = home({ 'thế còn thứ hai?': 'thứ hai học gì | DO' });
+    await t.say('mai học gì');
+    const out = await t.say('thế còn thứ hai?');
+    expect(out).toMatchObject({ path: 'local', calls: [{ name: 'study', args: { do: 'class_list', when: '2026-12-28' } }] });
+    expect(out.answer).toContain('Kỹ thuật điện tử');
+    expect(t.reqs).toEqual([]);
+  });
+
+  it('that corrects a reminder replaces it', async () => {
+    const t = home({ 'à nhầm, 15 phút cơ': 'hẹn giờ 15 phút | DO' });
+    await t.say('hẹn giờ 10 phút');
+    expect((await t.say('à nhầm, 15 phút cơ')).answer).toContain('Em bỏ lời nhắc cũ rồi');
+    expect(t.store.pendingReminders().map((r) => r.at)).toEqual([NOW + 15 * 60_000]);
+  });
+
+  it('never switches or saves anything by what the AI wrote: that goes the ordinary way, with the tools', async () => {
+    for (const full of ['bật đèn phòng khách', 'mở khoá cửa', 'ăn trưa 35k', 'hạn đồ án 15/1']) {
+      const t = home({ 'thế còn cái kia': `${full} | DO` });
+      await t.say('mai học gì');
+      const out = await t.say('thế còn cái kia');
+      expect(out.calls, full).toEqual([]);
+      expect(t.reqs.at(-1)!.tools?.length, full).toBeGreaterThan(10);
+      expect(t.reqs.at(-1)!.messages.at(-1)!.content, full).toBe(`(${full})`);
+    }
+  });
+
+  it('asked again as it was when the AI is slow or writes something else', async () => {
+    const t = home({ 'thế còn thứ hai?': 'Sếp học Kỹ thuật điện tử.' });
+    await t.say('mai học gì');
+    expect(await t.say('thế còn thứ hai?')).toMatchObject({ path: 'llm' });
+    expect(t.reqs[0]!.messages.at(-1)!.content).toBe('thế còn thứ hai?');
+  });
+
+  it('to a public question: the cloud gets the owner\'s own words, not the full sentence and nothing said before', async () => {
+    const t = home({ 'thế còn thủ đô của Pháp là gì': 'thủ đô nơi Hùng ở là gì | DO' });
+    await t.say('mai học gì');
+    await t.say('thế còn thủ đô của Pháp là gì');
+    const cloud = JSON.stringify(t.reqs.filter((r) => r.who === 'cloud'));
+    expect(cloud).not.toMatch(/Hùng|Giải tích|mai học gì/);
+  });
+});
+
+it('after outside content only the owner\'s question stays, and what follows it is looked up again', async () => {
+  const t = home({ 'ở đâu thế': 'trận đó ở đâu | TALK' });
+  const chat = t.agent as unknown as { convo: { turns: { user: string; answer: string; home: boolean }[] } };
+  t.answersCall({ name: 'calendar_list', args: { day: 'today' } });
+  await t.say('tối nay có lịch gì không');
+  expect(chat.convo.turns).toMatchObject([{ user: 'tối nay có lịch gì không', home: true }]);
+  expect(JSON.stringify(chat.convo.turns)).not.toContain('Sân');
+  await t.say('ở đâu thế');
+  expect(t.reqs.at(-1)!.messages.at(-1)!.content).toBe('(tối nay có lịch gì không: ở đâu thế)');
+  expect(t.reqs.at(-1)!.tools?.length).toBeGreaterThan(10);
+});
+
+describe('ordinary talk', () => {
+  it('has no tools in front of the PC\'s AI, and never goes to the cloud', async () => {
+    const t = home();
+    await t.say('hôm nay anh mệt quá');
+    expect(t.reqs).toHaveLength(1);
+    expect(t.reqs[0]!.who).toBe('ollama');
+    expect(t.reqs[0]!.tools ?? []).toEqual([]);
+    expect(t.reqs[0]).not.toHaveProperty('temperature');
+    await t.say('kể chuyện vui đi');
+    expect(t.reqs[1]).toMatchObject({ temperature: 0.6 });
+  });
+
+  it('what the owner said before is there, private or not, more than 6 turns back; a password is not', async () => {
+    const t = home();
+    await t.say('em gái tôi thích vẽ');
+    await t.say('mật khẩu wifi là hoaanhdao2026');
+    for (let i = 0; i < 8; i++) await t.say('buồn ngủ ghê');
+    const seen = JSON.stringify(t.reqs.at(-1)!.messages);
+    expect(seen).toContain('em gái tôi thích vẽ');
+    expect(seen).not.toContain('hoaanhdao');
+  });
+
+  it('an answer with a reading nobody gave is thrown away: the same sentence again, with the tools', async () => {
+    const t = home({ 'chỗ đó sao rồi': 'chỗ đó sao rồi | TALK' }, ['Ban công khoảng 25°C đấy sếp.', 'Dạ em chưa rõ ạ.']);
+    expect((await t.say('chỗ đó sao rồi')).answer).not.toContain('25');
+    expect(t.reqs[1]!.tools?.length).toBeGreaterThan(10);
+  });
+
+  it('"quên hết đi" also ends the conversation it remembers', async () => {
+    const t = home();
+    await t.say('em gái tôi thích vẽ');
+    await t.say('quên hết những gì em nhớ về tôi đi');
+    await t.say('có');
+    await t.say('buồn ngủ ghê');
+    expect(JSON.stringify(t.reqs.at(-1)!.messages)).not.toContain('em gái');
+  });
+});
+
+it('words misheard for one that sounds the same, only where the other makes no sense', () => {
+  for (const [a, b] of [['mai học dì', 'mai học gì'], ['mấy dờ rồi', 'mấy giờ rồi'], ['thời tiếc hôm nay', 'thời tiết hôm nay'], ['kẻ chuyện vui đi', 'kể chuyện vui đi'], ['chuyện khắc đi', 'chuyện khác đi']] as const) expect(soundsLike(a)).toBe(b);
+  for (const same of ['dì tôi học lớp mấy', 'tiếc quá', 'thứ hay ho', 'kẻ trộm vào nhà', 'mai có mua không']) expect(soundsLike(same)).toBe(same);
+  expect(soundsLike('mai có mua không', 'thời tiết hôm nay')).toBe('mai có mưa không');
+});
+
+it('reads a sentence without the AI', () => {
+  for (const s of ['bật đèn', 'phòng ngủ mấy độ', 'mai có mưa không', 'giá vàng hôm nay', 'ổ nào sắp đầy', 'nhắc tôi uống nước']) expect(needsTools(s), s).toBe(true);
+  for (const s of ['hôm nay anh mệt quá', 'kể chuyện vui đi', 'nhắc lại câu vừa rồi đi', 'thêm tí hài hước']) expect(needsTools(s), s).toBe(false);
+  expect([leans('thế còn mai?'), leans('em thấy học lập trình có tương lai không')]).toEqual([true, false]);
+  expect([replaces('à nhầm, 15 phút cơ'), replaces('thế còn mai')]).toEqual([true, false]);
+  expect(restated('thứ hai học gì | DO\nabc')).toEqual({ full: 'thứ hai học gì', talk: false });
+  expect(restated('Thứ hai học Toán.')).toBeNull();
+  expect([lacksData('Ngoài đó 25°C.', 'phòng ngủ 27'), lacksData('Phòng ngủ 27 độ.', 'phòng ngủ 27'), lacksData('Ăn phở đi sếp.', '')]).toEqual([true, false, false]);
+  expect(withoutFalseMemories('Chúc sếp vui. Em nhớ là sếp thích phim hành động.', 'tối nay đi xem phim')).toBe('Chúc sếp vui.');
+  expect(withoutFalseMemories('Em nhớ sếp thích cà phê sữa ít đường.', 'tôi thích uống cà phê sữa ít đường')).toContain('cà phê');
+});
+
+it('"làm sao để…" is a question: its tips are not taken for a promise', () => {
+  const tips = 'Để dậy sớm hơn, sếp nên ngủ trước 23 giờ nhé. Tắt đèn ngủ đi. Em sẽ bật báo thức.';
+  expect(nothingDone(tips, 'vi', 'làm sao để tôi dậy sớm hơn')).not.toContain('chưa làm gì cả');
+  expect(nothingDone('Em đã bật đèn rồi ạ.', 'vi', 'bật đèn giúp tôi với')).toContain('chưa làm gì cả');
+});

@@ -46,12 +46,14 @@ export function promises(answer: string): { kept: string[]; dropped: string[] } 
 
 /** An order, or a bare "đúng rồi" to something offered: the owner waits for it to be done. */
 const ORDERS = new RegExp(`${B}(?:${DO}|turn|switch|set|open|close|start|stop|add|save|remind|remember|send|play)${E}`, 'iu');
+/** "làm sao để dậy sớm hơn" asks how, it orders nothing. */
+const HOW = /^(?:làm (?:sao|thế nào|cách nào)|how )/iu;
 /** The answer of a turn in which no tool was called: it did nothing, and says so if the AI claimed otherwise after an order. */
 export function nothingDone(answer: string, lang: Lang, said: string): string {
   const { kept, dropped } = promises(answer);
   if (kept.length && !dropped.length) return answer.trim();
   // "tôi về nhà rồi": nothing was ordered, so what is left is the answer
-  if (kept.join(' ').length > 20 && said.trim().split(/\s+/).length > 2 && !ORDERS.test(said.normalize('NFC'))) return kept.join(' ');
+  if (kept.join(' ').length > 20 && said.trim().split(/\s+/).length > 2 && (HOW.test(said.normalize('NFC')) || !ORDERS.test(said.normalize('NFC')))) return kept.join(' ');
   return [...kept, (/\bgam(?:e|ing)\b/i.test(dropped.join(' ')) ? GAME_TEXT : NOT_DONE)[lang]].join(' ');
 }
 
