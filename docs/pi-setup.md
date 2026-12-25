@@ -363,7 +363,8 @@ nhà, **sổ log** giữ log của Pi 4 và router để đọc lại sau khi Pi
    Monitor History: **30 ngày**.
 3. **Tailscale admin console** › Machines › `vega-watch` › Edit route settings: duyệt subnet route và "Use as exit node".
 4. **Pi 4:** ghi `LOG_HOST=<Tailscale IPv4 của Pi 3>` (script đã in) vào `~/vega/infra/pi/.env`, rồi `sudo ./infra/pi/setup.sh --no-kiosk`.
-   Script chuyển log container sang journald, tạo lại container, và chuyển tiếp log sang Pi 3.
+   Script chuyển log container sang journald, tạo lại container, và chuyển tiếp log sang Pi 3. Pi 3 tắt thì log chờ trong journal
+   (tối đa 100 MB, đầy thì bỏ dòng cũ nhất); Pi 3 bật lại thì chuyển tiếp từ chỗ dừng.
 5. **Router:** nếu trang quản trị có mục "Remote syslog" thì trỏ về IP LAN của Pi 3, cổng 514 UDP.
 
 **Monitor** (Add New Monitor, khoảng kiểm tra 60 giây). Monitor MQTT dùng host `mqtt://` + Pi 4 trong tailnet (`mqtt://vega`: Uptime Kuma 2
