@@ -87,6 +87,8 @@ describe('the spoken answer of a search', () => {
       const out = add(sources, [1, 2, 3].map((n) => ({ n, say: 'x' })));
       await vi.advanceTimersByTimeAsync(PICTURE_WAIT_MS);
       expect((await out).map((s) => 'image' in s)).toEqual([true, false, false, false, false]);
+      const long = await add([{ n: 1, title: 'x '.repeat(60).trim(), url: 'https://example.net/' }], [{ n: 1, say: 'x' }]);
+      expect(long[0]!.title.length).toBeLessThanOrEqual(80);
       expect(asked).toHaveLength(4);
     } finally {
       vi.useRealTimers();
@@ -199,7 +201,8 @@ describe('Agent · shown while it is read (brief 0050)', () => {
     ];
     const unsaid = ['tìm kiếm nơi yên tĩnh', 'tìm kiếm việc làm mới', 'tìm hiểu về ly hôn', 'tìm kiếm luật sư', 'nghiên cứu vay ngân hàng', 'tìm phòng trọ trên mạng', 'mở bài Lạc trôi', 'tìm kiếm thuốc ngủ', 'so sánh trường A và trường B', 'tìm hiểu về trầm cảm'];
     for (const [i, text] of [...mine, ...unsaid].entries()) {
-      const t = vegas({ judge: () => (i < mine.length ? 'PRIVATE' : 'HMM') });
+      const said = i < mine.length ? 'PRIVATE' : 'HMM';
+      const t = vegas({ judge: () => said, music: said });
       await t.agent.handle(voice(text));
       expect(t.last(), text).not.toHaveProperty('show');
       expect(t.fetched, text).toEqual([]);
@@ -233,6 +236,16 @@ describe('Agent · shown while it is read (brief 0050)', () => {
       expect(r.show).toEqual([{ n: 1, say: r.text }]);
       expect(r.sources).toEqual([{ n: 1, title: 'Lạc Trôi | Official MV', url, image: '/show/Zk3v0c9QeT1a' }]);
       expect(t.fetched).toEqual([['https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg']]);
+    });
+
+    it('the real qwen3.5 calls most song sentences private when asked the wall\'s question: what counts is that it is only a song', async () => {
+      const song = vegas({ judge: () => 'PRIVATE' });
+      await song.agent.handle(voice('mở bài Clair de Lune của Debussy'));
+      expect(song.last().show).toHaveLength(1);
+      const life = vegas({ judge: () => 'PUBLIC', music: 'LIFE' });
+      await life.agent.handle(voice('mở nhạc buồn đi, hôm nay trượt Giải tích rồi'));
+      expect(life.last()).not.toHaveProperty('show');
+      expect(life.fetched).toEqual([]);
     });
 
     it('a failure is said once; stopped by the owner, nothing more', async () => {
