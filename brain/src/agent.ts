@@ -33,6 +33,8 @@ import { PENDING, espTool } from './esp';
 import { SLEEP_AC, acText, acTool, sendAc } from './ac';
 import { noPagesWhy, research } from './research';
 import { SearchError, WebSearch, hostOf, youtubeVideo } from './search';
+import { sayOf, spoken as asSaid, startPictures, tellSearch } from './show';
+import type { Pictures } from './show';
 import type { SearchHit } from './search';
 import { parseAlarm, parseEvent, parseReminder, parseRepeating, parseTimer, saysAgain } from './remind';
 import { HISTORY_FIELDS, summarize } from './history';
@@ -43,7 +45,7 @@ import { dayOf } from './store';
 import type { Store } from './store';
 import { clip, fold, stripWake, wrapExternal } from './text';
 import { START_NAME, pcCloseResult, pcOpenResult, pcQueryResult, pcState, pcVolumeResult, youtubeId } from '@vega/contract';
-import type { MediaKey, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenResult, PcQueryResult, PcVolumeError, PcVolumeResult, SourceRef } from '@vega/contract';
+import type { MediaKey, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenResult, PcQueryResult, PcVolumeError, PcVolumeResult, ShowPart, SourceRef } from '@vega/contract';
 import type { ZodType } from 'zod';
 import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, READ_PART, pageLines, readScreenAnswer, readingPart, screenAskMessages, screenMessages, screenPlain, screenReadMessages } from './pc';
 import { TTS_MAX_CHARS } from './tts';
@@ -104,6 +106,8 @@ export interface Outcome {
   llmCalls: number;
   /** Read aloud instead of the answer (a research summary). */
   speak?: string;
+  /** `speak` in parts, each with its source's card on the PC (brief 0050). Public questions only: `answer` has the last word. */
+  show?: ShowPart[];
   /** Links the answer cites as [n]. */
   sources?: SourceRef[];
 }
@@ -144,6 +148,10 @@ interface Run {
   /** Web results the LLM saw this run (quick search, M6): at most one search per command. */
   sources: SourceRef[];
   searched: boolean;
+  /** Asked aloud (or in the orb's ask box): the PC reads the answer and may show cards with it (brief 0050). */
+  voice: boolean;
+  /** The song's card, when this run's answer is read before the PC opens the page. */
+  card?: { show: ShowPart[]; sources: SourceRef[] };
   /** The last AI call of this run went to the PC model (M15): the screen shows LOCAL AI. */
   localAi: boolean;
   /** An AI chooses the calls: its words may come from the memory, not from the owner's sentence. */
@@ -196,6 +204,8 @@ export interface AgentDeps {
   vision?: { camera: Camera; frames: FrameCache } | null;
   /** The phone's location (M8). */
   locator?: Locator | null;
+  /** Pictures of web pages, for the cards on the PC (brief 0050). None: cards without one. */
+  pictures?: Pictures | null;
   /** The Pi's health (M8), on the Pi only. */
   health?: HealthWatch | null;
   /** What VEGA remembers (M9). Its names go to cloud AIs as aliases. */
@@ -265,6 +275,10 @@ const PC_VOLUME_WHY: Record<PcVolumeError, [string, string]> = {
   stale: PC_WHY.stale(''),
   invalid: PC_WHY.invalid(''),
 };
+/** pc-agent shows cards and lets a page wait for the answer from this contract on (brief 0050). */
+const SHOW_CONTRACT = 33;
+/** pc-agent holds such a page for at most 15 s, then answers. */
+const PC_AFTER_MS = 20_000;
 /** The AI gives up this long before the turn's limit, so its own reason is the answer and not the general one. */
 const AI_MARGIN_MS = 1000;
 /** `ms`, or what is left of a voice turn if that is less (a `long` run is not cut). */
@@ -391,6 +405,13 @@ export function searchQuery(text: string): string | null {
 
 /** "tìm trên web …", "tra … trên mạng", "google …": the owner asks for the web by name. */
 const ASKS_WEB = /^(?:(?:hey |hi )?vegas? (?:oi )?)?(?:google |len (?:web|mang|google|internet) |(?:tim|tra|xem|search|look|find)\b.* (?:tren|on|in) (?:the )?(?:web|mang|google|internet)\b)/;
+/** Those words without the asking: "tìm giá vàng trên mạng" -> "giá vàng". */
+const webWords = (text: string): string =>
+  text
+    .replace(/^\s*(?:(?:hey\s+|hi\s+)?vegas?(?:\s+(?:ơi|oi))?[\s,]+)?/iu, '')
+    .replace(/\s*(?<!\p{L})(?:trên|tren|on|in)\s+(?:the\s+)?(?:web|mạng|mang|google|internet)(?!\p{L})/iu, '')
+    .replace(/^(?:google|lên\s+\p{L}+(?:\s+tìm)?|tìm(?:\s+kiếm)?|tim(?:\s+kiem)?|tra(?:\s+cứu)?|xem|search(?:\s+for)?|look(?:\s+for|\s+up)?|find)\s+/iu, '')
+    .trim();
 const NOT_ASKED = (lang: Lang, scene: string) => L(lang, `Em chưa bật gì cả. Nếu sếp cần ${scene} thì sếp bảo em bật nhé.`, `I have not switched anything. If you want ${scene}, tell me to turn it on.`);
 /** Asks what VEGAS did before this sentence. */
 const ASKS_BEFORE = /(?<!\p{L})(?:chưa|lúc nãy|hồi nãy|khi nãy|vừa rồi|vừa nãy|did you|have you)(?!\p{L})/iu;
@@ -729,6 +750,18 @@ export class Agent {
     });
   }
 
+  /** A song's page that waits on the PC until this turn's answer is read; only a failure is said, once. */
+  private async openAfter(url: string, run: Run): Promise<void> {
+    const r = await this.pcAwait(this.pcWaits, PC_AFTER_MS, run.cmdId, (id) => this.deps.bus.pcOpen({ url, after: run.cmdId }, id));
+    if (!r) this.log(`[open] no answer from pc-agent in ${PC_AFTER_MS / 1000} s`);
+    // no answer in time counts as opened, as in pcDo
+    if (!r || r.ok) this.songOnPc = 'playing';
+    else {
+      this.log(`[open] pc-agent did not open the song: ${r.error ?? 'no reason'}`);
+      if (r.error !== 'stopped') this.deps.bus.announce(L(run.lang, ...PC_WHY[r.error ?? 'failed']('YouTube')));
+    }
+  }
+
   /** The owner's answer once pc-agent replied (or not) to an order about `name`. */
   private async pcDo(what: { app: PcApp } | { url: string } | { key: MediaKey } | { start: string } | { file: string }, name: string, done: [string, string], run: Run): Promise<ToolResult> {
     const off = this.pcOff(run);
@@ -748,7 +781,7 @@ export class Agent {
 
   private newRun(cmd: Command): Run {
     const guest = cmd.speaker === 'unknown';
-    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, remote: !!cmd.remote, lang: commandLang(cmd.text, this.deps.config.lang), cmdId: cmd.id, said: cmd.text, startedAt: this.now(), sources: [], searched: false, localAi: false, done: [], besideHomeCard: false, asked: [], ...(cmd.deadline !== undefined && { deadline: cmd.deadline }), ...(cmd.signal && { signal: cmd.signal }) };
+    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, remote: !!cmd.remote, lang: commandLang(cmd.text, this.deps.config.lang), cmdId: cmd.id, said: cmd.text, startedAt: this.now(), sources: [], searched: false, voice: cmd.via === 'voice', localAi: false, done: [], besideHomeCard: false, asked: [], ...(cmd.deadline !== undefined && { deadline: cmd.deadline }), ...(cmd.signal && { signal: cmd.signal }) };
     run.besideHomeCard = run.remote || !run.trusted;
     return run;
   }
@@ -861,7 +894,9 @@ export class Agent {
       if (listening && (wall !== 'public' || (await this.askPc(HARM_PROMPT, cmd.text, run)) !== 'NO')) return done(this.care(run, CARE_MORE));
       if (wall !== 'public') return done({ answer: (wall === 'wait' ? PC_DECIDES : run.unjudged ? PC_BUSY : PRIVATE_SEARCH)(run.lang), path: wall === 'wait' ? 'no_llm' : 'local', calls: [], llmCalls: 0 });
     }
-    if (query) return limited() ?? done(await this.runSearch(query, cmd, run));
+    // said aloud, both ways of asking are answered aloud with the pages' cards (brief 0050); typed, "tìm … trên mạng" goes to the AI as before
+    const web = query ?? (run.voice && run.trusted && ASKS_WEB.test(fold(cmd.text)) ? webWords(cmd.text) : null);
+    if (web) return limited() ?? done(await this.runSearch(web, cmd, run));
     const mem = run.trusted && this.deps.memory ? parseMemoryCommand(cmd.text) : null;
     // lists and the owner's scenes, then a conversion (a guest may ask one): all local, before the device router
     // brief 0043: a routine before the scenes ("good night" is also the sleep scene's phrase)
@@ -1086,14 +1121,21 @@ export class Agent {
     return (await this.askPc(HARM_PROMPT, text, run)) === 'DANGER' ? 'danger' : 'private';
   }
 
-  /** "tìm kiếm …" (M6): a list of up to 8 pages with a snippet each, straight from the search, no AI. */
+  /** The cloud AI that writes research, for an answer the PC shows; null when it is the PC's own: its answers never get a card. */
+  private showAi(): Provider | null {
+    const { config } = this.deps;
+    const name = config.tasks.research;
+    return name && !isLocal(config.providers[name]!, config.localAi) ? config.providers[name]! : null;
+  }
+
+  /** "tìm kiếm …" (M6): a list of up to 8 pages with a snippet each, straight from the search; no AI unless it was said aloud. */
   private async runSearch(query: string, cmd: Command, run: Run): Promise<Outcome> {
     run.trusted = false; // the titles and snippets are outside content (docs/security.md §7)
     const call: ToolCall = { name: 'web_search', args: { query: clip(query, 300) } };
     if (!this.search) return { answer: NO_SEARCH(run.lang), path: 'local', calls: [], llmCalls: 0 };
     let hits: SearchHit[];
     try {
-      hits = await this.search.search(query, cmd.id, 8);
+      hits = await this.search.search(query, cmd.id, 8, undefined, run.voice && !!this.deps.pictures);
     } catch (e) {
       this.log(`[search] ${cmd.id}: ${(e as Error).message}`);
       const err = e instanceof SearchError ? e : null;
@@ -1101,14 +1143,27 @@ export class Agent {
     }
     const q = clip(query, 80);
     if (!hits.length) return { answer: L(run.lang, `Không tìm thấy trang nào cho "${q}".`, `No pages found for "${q}".`), path: 'local', calls: [call], llmCalls: 0 };
+    const links: SourceRef[] = hits.map((h, i) => ({ n: i + 1, title: h.title, url: h.url }));
+    const pictures = run.voice ? startPictures(this.deps.pictures ?? undefined, hits.slice(0, 5)) : null;
+    const said = run.voice
+      ? await tellSearch(query, hits, cmd.id, run.lang, this.showAi(), {
+          config: this.deps.config,
+          store: this.deps.store,
+          chat: this.chat,
+          now: this.now,
+          publishUsage: () => this.publishUsage(),
+          log: this.log,
+          left: (ms) => left(run, ms),
+        })
+      : { llmCalls: 0 };
     const lines = hits.map((h, i) => `[${i + 1}] ${clip(h.title, 80)} — ${clip(h.text, 120)}`);
     return {
       // at most ~100 + 8 × 210 characters: within the 2000 of a command_result (clip would join the lines)
       answer: `${L(run.lang, `${hits.length} trang cho "${q}":`, `${hits.length} pages for "${q}":`)}\n${lines.join('\n')}`,
       path: 'local',
       calls: [call],
-      llmCalls: 0,
-      sources: hits.map((h, i) => ({ n: i + 1, title: h.title, url: h.url })),
+      ...said,
+      sources: pictures && said.show ? await pictures(links, said.show) : links,
     };
   }
 
@@ -1128,9 +1183,10 @@ export class Agent {
       publishUsage: () => this.publishUsage(),
       log: this.log,
       left: (ms) => left(run, ms),
+      ...(run.voice && this.showAi() && { show: { ...(this.deps.pictures && { pictures: this.deps.pictures }) } }),
     });
     run.screen = r.screen;
-    return { answer: r.answer, path: r.path, calls: [call], llmCalls: r.llmCalls, sources: r.sources, ...(r.speak && { speak: r.speak }) };
+    return { answer: r.answer, path: r.path, calls: [call], llmCalls: r.llmCalls, sources: r.sources, ...(r.speak && { speak: r.speak }), ...(r.show && { show: r.show }) };
   }
 
   private async runLocal(calls: ToolCall[], chips: Chip[], run: Run): Promise<Outcome> {
@@ -1143,7 +1199,9 @@ export class Agent {
       chips.push({ label: this.label(c, run), state: 'done' });
     }
     this.think(run, chips, 'Local command · no AI call');
-    return { answer: texts.join(' · '), path: 'local', calls, llmCalls: 0 };
+    // one song and nothing else: what is read is what its card says
+    const card = calls.length === 1 && run.card;
+    return { answer: texts.join(' · '), path: 'local', calls, llmCalls: 0, ...(card && { ...card, speak: sayOf(card.show) }) };
   }
 
   /**
@@ -1991,6 +2049,9 @@ export class Agent {
         c = { ...c, args: { ...c.args, query: query.words } };
         const yt = this.deps.config.youtube;
         let video: { id: string; title: string } | null | undefined;
+        // brief 0050: said aloud, VEGAS names the song first and the PC opens it after. Its card only when the PC's AI calls that very sentence public
+        const first = run.voice && !run.byAi && this.pcInfo?.online === true && (this.pcInfo.contract ?? 0) >= SHOW_CONTRACT;
+        const card = first && !run.confirmed && !run.secret && this.mayLeave(run.said) && !this.convo.private ? this.askPc(JUDGE_PROMPT, run.said, run) : null;
         if (yt) {
           try {
             video = await youtubeVideo(yt, c.args.query);
@@ -2015,6 +2076,18 @@ export class Agent {
         if (this.pcInfo?.online) {
           // each link opens a tab of its own: the song before it is paused, or both would sound
           if (this.songOnPc === 'playing') await this.pcDo({ key: 'play_pause' }, 'play_pause', ['', ''], run);
+          if (first) {
+            const say = asSaid(L(run.lang, `Em mở bài ${title} nhé.`, `Opening ${title}.`));
+            this.songOnPc = null;
+            run.screen = MUSIC_OFF;
+            void this.openAfter(`https://www.youtube.com/watch?v=${video.id}`, run);
+            if ((await card) === 'PUBLIC') {
+              const show = [{ n: 1, say }];
+              const pictures = startPictures(this.deps.pictures ?? undefined, [{ title, url: '', text: '', images: [`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`] }]);
+              run.card = { show, sources: await pictures([{ n: 1, title, url: `https://www.youtube.com/watch?v=${video.id}` }], show) };
+            }
+            return { ok: true, text: say, external: 'web' };
+          }
           const r = await this.pcDo({ url: `https://www.youtube.com/watch?v=${video.id}` }, 'YouTube', [`Em đã mở "${title}" trên YouTube ở máy tính. Nếu chưa có tiếng, sếp bấm phát trên trang đó nhé.`, `Opened "${title}" on YouTube on the PC. If there is no sound, press play on that page.`], run);
           // no answer in time counts as sent: playing it on a screen as well could play it twice
           if (r.ok) {
@@ -2448,8 +2521,10 @@ export class Agent {
     // before the answer goes out: the page asks /voice/tts for it right away
     // what the PC's AI wrote too: it was asked because the question is the owner's
     if (run.localAi || out.calls.some(keptHome)) for (const t of [out.answer, out.speak]) if (t) this.keepHome(t);
+    // brief 0050 S8, whatever the paths above did: only a public sentence, asked at the PC and answered without the owner's data, has cards
+    const show = run.voice && !run.guest && !run.remote && !run.unjudged && !run.localAi && !run.confirmed && !unkept ? out.show : undefined;
     this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: unkept ? {} : { caption: clip(out.answer, 80) } }, unkept && !!run.screen);
-    this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }), ...(unkept && { once: true }) });
+    this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(show && { show }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }), ...(unkept && { once: true }) });
     const text = hide ? HIDDEN : cmd.text;
     const answer = unkept ? HIDDEN : out.answer;
     const speaker = cmd.speaker ?? (cmd.via === 'voice' ? 'unchecked' : null);
