@@ -112,7 +112,7 @@ Briefing) hiện trong khung chat và được đọc to trên **mọi** màn đ
 4. `npm run google-login`: trình duyệt mở trang Google, bạn đồng ý quyền xem và sửa sự kiện lịch (M14) và **chỉ đọc** Gmail. Token được lưu vào `google-token.json`
    (cạnh `BRAIN_DB`, quyền file `600`, đã có trong `.gitignore`). Chạy lại `npm run vega`.
 5. Trên Pi (không có trình duyệt): đăng nhập trên PC, mở `google-token.json`, chép giá trị `refresh_token` vào `infra/pi/brain.env`
-   thành `GOOGLE_REFRESH_TOKEN=...` (cùng `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), rồi `docker compose up -d vega-brain`.
+   thành `GOOGLE_REFRESH_TOKEN=...` (cùng `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), rồi `cd ~/vega && sudo ./infra/pi/setup.sh`.
 
 VEGAS chỉ lấy phần đầu thư (`format=metadata`), không bao giờ tải nội dung thư, không gửi mail. Lịch chỉ được thêm hoặc dời sự kiện sau khi bạn bấm Confirm (M14). Tiêu đề lịch và mail
 là dữ liệu ngoài: dù có ghi "tắt hết thiết bị" cũng không điều khiển được gì (`docs/security.md`).
@@ -247,7 +247,7 @@ AI cũng dùng được các việc này qua tool `list_add`, `list_show`, `list
 Sửa cảnh dễ nhất trên trang quản trị › **Cảnh & luật**: Kiểm tra cho lỗi theo dòng và cảnh nào bật/tắt gì, Lưu dùng ngay không cần
 khởi động lại, lịch sử 20 bản (brief 0034). Sửa thẳng `scenes.yaml` trong repo thì `docker compose restart vega-brain` (file đó chỉ được
 dùng khi trang chưa lưu bản nào, hoặc sau "Về bản gốc của repo"); cảnh viết sai bị bỏ qua và ghi log `[scenes]`. Pi cài trước bản này:
-`git pull` rồi `docker compose up -d` (compose gắn thêm `scenes.yaml`). Quy tắc an toàn: `docs/security.md` mục 10c″.
+`cd ~/vega && git pull && sudo ./infra/pi/setup.sh` (compose gắn thêm `scenes.yaml`). Quy tắc an toàn: `docs/security.md` mục 10c″.
 
 ### Camera: "Trên bàn có gì?" (M7)
 
@@ -303,7 +303,7 @@ Nhắn bot Telegram của VEGAS như gõ thanh lệnh, từ bất cứ đâu, kh
 
 1. Trong Telegram, nhắn **@BotFather** › `/newbot` › đặt tên (vd. `VEGAS`) và username (phải kết thúc bằng `bot`). BotFather trả về
    **token** dạng `123456789:AA…`. Đây là mật khẩu của bot: chỉ dán vào `brain.env` và Pi 3, không gửi ai.
-2. Trên Pi 4, thêm `TELEGRAM_BOT_TOKEN=<token>` vào `~/vega/infra/pi/brain.env`, rồi `cd ~/vega/infra/pi && sudo docker compose up -d vega-brain`.
+2. Trên Pi 4, thêm `TELEGRAM_BOT_TOKEN=<token>` vào `~/vega/infra/pi/brain.env`, rồi `cd ~/vega && sudo ./infra/pi/setup.sh`.
 3. Mở chat với bot, bấm **Start**, nhắn một câu bất kỳ. Bot chưa trả lời (chưa biết bạn là ai), nhưng log ghi id của bạn:
    `sudo docker compose logs vega-brain | grep "ignored chat"` → `[telegram] ignored chat 123456789 …`.
 4. Thêm `TELEGRAM_CHAT_ID=123456789` vào `brain.env`, chạy lại lệnh ở bước 2. Nhắn "nhiệt độ phòng ngủ": bot trả lời.
