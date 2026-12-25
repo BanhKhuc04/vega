@@ -88,7 +88,7 @@ Log và thông điệp commit do người khác viết, nên VEGAS coi chúng l�
 |---|---|
 | `hôm nay có lịch gì`, `lịch ngày mai`, `sự kiện tiếp theo`, `what's on today` | lịch Google, trả lời cục bộ (0 đồng) |
 | `có mail gì mới không`, `any new mail` | thư **chưa đọc trong Hộp thư chính** 24 giờ qua: người gửi và tiêu đề |
-| `thời tiết thế nào`, `có mưa không` | Open-Meteo, theo toạ độ `WEATHER_LAT` / `WEATHER_LON` |
+| `thời tiết thế nào`, `có mưa không`, `mai có mưa không` | Open-Meteo, theo toạ độ `WEATHER_LAT` / `WEATHER_LON` |
 | `briefing`, `tóm tắt hôm nay` | màn **Briefing**: lịch hôm nay, mail, thời tiết, phòng, CI. Tự hiện mỗi ngày lúc `BRIEFING_AT` (mặc định `07:00`) |
 | `nhắc tôi 3 giờ chiều gọi mẹ`, `nhắc tôi sau 20 phút uống nước`, `remind me at 5pm to call mom` | tới giờ: thẻ Alert có nút **Snooze 10 min**, và VEGAS đọc to. Lời nhắc lưu trong SQLite, khởi động lại không mất |
 | `nhắc nhở của tôi`, `huỷ nhắc 2` | xem / huỷ lời nhắc |

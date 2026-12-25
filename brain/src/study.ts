@@ -8,6 +8,7 @@ import type { Lang } from './assistant';
 import { dayOf } from './store';
 import type { ClassRow, DaysOff, Deadline, Store } from './store';
 import { clip, fold, spokenNumbers } from './text';
+import type { RainHour } from './weather';
 
 export const CATEGORIES = ['ăn uống', 'đi lại', 'học tập', 'nhà ở', 'giải trí', 'mua sắm', 'khác'] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -36,6 +37,7 @@ export type StudyCall =
   | { do: 'class_clear'; subject?: string }
   | { do: 'class_remind'; on: boolean }
   | { do: 'evening_remind'; on: boolean }
+  | { do: 'rain_tomorrow' }
   | { do: 'spend_add'; amount: number; note: string; category: Category }
   | { do: 'spend_sum'; from: string; to: string; label: string; category?: Category }
   | { do: 'spend_undo' };
@@ -443,6 +445,13 @@ function parseChange(text: string, f: string, now: number, subjects: string[]): 
   return /h[oọ]c$/iu.test(off[2]!) ? { do: 'class_change', day: day.day, change: 'off' } : null; // "mai nghỉ học": which subject?
 }
 
+const RAIN_TOMORROW = /^(?:(?:ngay )?mai (?:troi )?(?:(?:lieu )?co (?:the )?)?mua(?: khong| ko| chu| a| ha)(?: nhi| vay| a| em)?|troi (?:ngay )?mai (?:co )?mua khong|(?:troi )?co mua (?:ngay )?mai khong|(?:ngay )?mai (?:co )?(?:can|phai|nen) (?:mang|dem|mac) (?:theo )?(?:ao mua|o|du) khong)$/;
+/** "mai có mưa không"; not "mai có mua không" (buy), which folds to the same words. */
+const asksRainTomorrow = (text: string) => {
+  const t = text.replace(/[\s?]+$/, '').replace(/\s+/g, ' ').toLowerCase();
+  return RAIN_TOMORROW.test(flat(t)) && (t === flat(t) || !/(?<!\p{L})mua(?!\p{L})/u.test(t));
+};
+
 /** A study command of the owner, read before the lists and the device router; null = not one. `subjects`: the timetable's. */
 export function parseStudy(input: string, now: number, subjects: string[] = []): StudyCall | null {
   const lines = input.normalize('NFC').trim().replace(/[.!]+$/, '').split(/\r?\n/).map((l) => spokenNumbers(cash(l.trim()))).filter(Boolean);
@@ -461,6 +470,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = []):
   if (NOT_OURS.test(text)) return null;
   const f = flat(text.replace(NEXT_WD, '$1nxt'));
   const question = text.includes('?') || QUESTION.test(text);
+  if (asksRainTomorrow(text)) return { do: 'rain_tomorrow' };
 
   // brief 0049: the study plan, before the timetable ("lịch học" stays the timetable)
   const ask = f.replace(/[\s?]+$/, '');
@@ -836,6 +846,8 @@ export class Study {
         if (c.subject) return n ? { ok: true, text: `Đã xoá ${n} lớp ${c.subject}.` } : { ok: false, text: `Thời khoá biểu không có môn "${clip(c.subject, 60)}".` };
         return { ok: true, text: n ? `Đã xoá cả thời khoá biểu (${n} lớp).` : 'Thời khoá biểu vốn đang trống.' };
       }
+      case 'rain_tomorrow':
+        return rainTomorrow(s, now);
       case 'spend_add': {
         s.addSpend(now, c.amount, c.note, c.category);
         const month = s.spendTotal(new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime(), atDay(now, 1));
@@ -882,9 +894,45 @@ export function takeClassReminder(store: Store, since: number, now: number): str
   return null;
 }
 
+// --- rain (brief 0006 G5): the last forecast, kept by the assistant ---
+
+const RAIN_KEY = 'rain.forecast';
+const RAIN_OLD_MS = 3 * 3_600_000;
+const RAIN_PCT = 50;
+
+export function saveRain(store: Store, hours: RainHour[], now: number): void {
+  store.setSetting(RAIN_KEY, { at: now, hours }, now);
+}
+/** Empty when the forecast is older than 3 hours. */
+function rainHours(store: Store, now: number): RainHour[] {
+  const saved = store.settings()[RAIN_KEY] as { at: number; hours: RainHour[] } | undefined;
+  return saved && now - saved.at <= RAIN_OLD_MS ? saved.hours : [];
+}
+
+function rainTomorrow(store: Store, now: number): { ok: boolean; text: string } {
+  const hours = rainHours(store, now).filter((h) => h.at > atDay(now, 1) && h.at <= atDay(now, 2));
+  if (!hours.length) return { ok: false, text: 'Em chưa có dự báo mưa mới cho ngày mai, sếp ạ.' };
+  const top = hours.reduce((a, h) => (h.pct > a.pct ? h : a));
+  const pct = `${Math.round(top.pct)}%`;
+  if (top.pct < 30) return { ok: true, text: `Mai ít khả năng mưa, cao nhất ${pct}.` };
+  return { ok: true, text: `Mai có thể mưa, khả năng cao nhất ${pct} vào khoảng ${new Date(top.at).getHours() || 24} giờ${top.pct >= RAIN_PCT ? ', sếp mang áo mưa nhé' : ''}.` };
+}
+
+/** The first of tomorrow's classes that rain is likely for: the forecast hour that ends when it begins, or in which it begins. */
+function rainBeforeClass(store: Store, classes: ClassRow[], now: number): string {
+  const hours = rainHours(store, now);
+  for (const k of classes) {
+    const d = new Date(now);
+    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, k.start).getTime();
+    const h = hours.find((x) => x.at >= start && x.at < start + 3_600_000);
+    if (h && h.pct >= RAIN_PCT) return `Mai ${hm(k.start)} khả năng mưa ${Math.round(h.pct)}%, sếp mang áo mưa nhé.`;
+  }
+  return '';
+}
+
 /**
  * The message at 20:00 about tomorrow: the deadlines of the next 3 days, tomorrow's classes, tonight's planned sessions still to
- * come. null when there is nothing to say, when it is off or was given today, or when 20:00 is not between `since` and `now` (VEGAS was
+ * come, rain at the time of a class. null when there is nothing to say, when it is off or was given today, or when 20:00 is not between `since` and `now` (VEGAS was
  * off: the deadline's own reminder then comes late, as before). `told`: the reminders of the deadlines it names, not to be said again.
  */
 export function takeEveningMessage(store: Store, since: number, now: number): { text: string; told: number[] } | null {
@@ -902,7 +950,8 @@ export function takeEveningMessage(store: Store, since: number, now: number): { 
   if (ks.length) parts.push(`Mai sếp có ${ks.length} lớp: ${ks.slice(0, 4).map((k) => `${hm(k.start)} ${clip(k.subject, 20)}`).join(', ')}${ks.length > 4 ? '…' : '.'}`);
   const tonight = new Study(store, () => now).planned().filter((x) => x.at > now && x.at < atDay(now, 1));
   if (tonight.length) parts.push(`Tối nay ${tonight.map((x) => `${hm(new Date(x.at).getHours() * 60 + new Date(x.at).getMinutes())} làm ${clip(x.deadline.title, 24)}`).join(', ')}.`);
-  return parts.length ? { text: clip(parts.join(' '), 288), told: ds.flatMap((d) => d.reminders) } : null;
+  const rain = rainBeforeClass(store, ks, now); // never cut short: "70%" would become "7"
+  return parts.length ? { text: `${clip(parts.join(' '), rain ? 287 - rain.length : 288)} ${rain}`.trim(), told: ds.flatMap((d) => d.reminders) } : null;
 }
 
 /** Brief 0047 D8: today's classes and the deadlines of the next 3 days, for the morning briefing; empty when there are none. */

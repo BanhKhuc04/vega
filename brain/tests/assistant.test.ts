@@ -126,6 +126,20 @@ describe('Assistant (fake Google, fake clock)', () => {
     expect(a.llm.calls).toBe(0);
   });
 
+  it('the forecast it reads is what "mai có mưa không" and the evening message use', async () => {
+    const a = setup();
+    t = at(20) - 10_000;
+    a.store.addClass({ weekday: (new Date(t).getDay() + 1) % 7, start: 420, end: 570, periods: null, subject: 'Giải tích', room: null });
+    const from = at(19) / 1000;
+    g.setHourly({ time: Array.from({ length: 48 }, (_, i) => from + i * 3600), precipitation_probability: Array.from({ length: 48 }, (_, i) => (i === 12 ? 80 : 0)) }); // 7:00 tomorrow
+    await a.assistant.pollWeather();
+    expect(await a.agent.handle(owner('mai có mưa không'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Mai có thể mưa, khả năng cao nhất 80% vào khoảng 7 giờ, sếp mang áo mưa nhé.' });
+    await a.assistant.tick();
+    t = at(20);
+    await a.assistant.tick();
+    expect(a.said).toContain('Nhắc sếp: Mai sếp có 1 lớp: 7:00 Giải tích. Mai 7:00 khả năng mưa 80%, sếp mang áo mưa nhé.');
+  });
+
   it('the briefing appears at 07:00, once, with agenda, inbox, weather, room and a spoken summary', async () => {
     const a = setup();
     await a.assistant.tick();

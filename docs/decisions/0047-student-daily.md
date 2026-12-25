@@ -36,6 +36,7 @@ trên PC qua `cloud-gate.ts`), và AI đó không có tool đọc hay ghi ba b�
 - Bảng tiết → giờ cố định (D6); trường khác giờ thì nói giờ thật. Nâng cấp: một cài đặt khi chủ cần.
 - Hạn chỉ có ngày, không có giờ ("23h59" bị bỏ qua); lời nhắc theo D4. Từ 2026-12-25, 20:00 có một tin về ngày mai (hạn 3 ngày tới, lớp
   ngày mai, buổi học còn lại tối nay) thay cho lời nhắc 20:00 của các hạn nó đã nêu; không có gì thì im; "tắt tin nhắn tối" thì trở lại
-  lời nhắc riêng.
+  lời nhắc riêng. Mai có lớp mà lúc đó khả năng mưa từ 50% thì tin thêm "Mai 7:00 khả năng mưa 70%, sếp mang áo mưa nhé." (dự báo cũ hơn 3 giờ thì
+  bỏ qua; chỉ toạ độ ra khỏi nhà, thời khoá biểu thì không).
 - Không sửa một hạn hay một lớp cho cả kỳ: xoá rồi nói lại. Đổi riêng một ngày chỉ trong ngày đó, không dời một lớp sang ngày khác. Không có trần chi tiêu tháng, không nhập TKB từ ảnh hay Excel.
 - Câu tự do ("tuần này em có phải nộp gì không nhỉ") có thể không khớp mẫu và đi AI trên PC, AI đó không thấy dữ liệu.

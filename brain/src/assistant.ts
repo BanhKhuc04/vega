@@ -13,7 +13,7 @@ import { repeatText } from './remind';
 import type { Reminder, Store } from './store';
 import { clip, fold } from './text';
 import { surviving } from './survive';
-import { briefingParts, takeClassReminder, takeEveningMessage } from './study';
+import { briefingParts, saveRain, takeClassReminder, takeEveningMessage } from './study';
 import { weatherText } from './weather';
 import type { Weather } from './weather';
 
@@ -153,6 +153,7 @@ export class Assistant {
     try {
       this.weather = await this.deps.weather();
       this.weatherAt = this.now();
+      saveRain(this.deps.store, this.weather.hours, this.weatherAt);
       return true;
     } catch (e) {
       this.log(`[weather] ${(e as Error).message}`);
