@@ -197,7 +197,7 @@ function makeNoise() {
 /**
  * @param {any} canvas legacy template code: DOM types are left loose on purpose
  * @param {any} layer
- * @param {{ accent?: string, onDetect?: (...args: any[]) => void, onPhase?: (phase: string) => void, onLive?: (status: string, fps: number, labels: string[]) => void }} [opts]
+ * @param {{ accent?: string, onDetect?: (...args: any[]) => void, onPhase?: (phase: string) => void, onLive?: (status: string, fps: number, labels: string[]) => void, noGL?: boolean }} [opts]
  */
 export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPhase, onLive, noGL = false } = {}) {
   const g = canvas.getContext('2d');
