@@ -6,6 +6,7 @@
  */
 import { parse } from 'yaml';
 import { z } from 'zod';
+import { builtIn, sceneOrder } from './intent';
 import { SCENES } from './local';
 import { action } from './rules';
 import { fold } from './text';
@@ -65,4 +66,10 @@ export function sceneCommand(text: string, scenes: readonly Scene[]): ToolCall |
   const said = forms(text);
   const s = scenes.find((x) => [x.name, ...(x.say ?? [])].some((p) => said.includes(fold(p))));
   return s ? { name: 'run_scene', args: { name: s.name } } : null;
+}
+
+/** Whether `text` orders the scene an AI chose for it (intent.ts `sceneOrder`). */
+export function orders(text: string, name: string, scenes: readonly Scene[] = []): 'order' | 'ask' | 'no' {
+  const s = scenes.find((x) => x.name === name);
+  return sceneOrder(text, name, s ? [s.name, ...(s.say ?? [])] : builtIn(name));
 }

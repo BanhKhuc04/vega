@@ -424,6 +424,7 @@ Câu lệnh gộp, ổ đĩa, chế độ tập trung, nhật ký trong ngày. R
 | Quy tắc | Cách làm | Kiểm chứng |
 |---|---|---|
 | Danh sách chỉ đổi theo lệnh của chủ | `list_add`, `list_done` thuộc `PHYSICAL`: mail "thêm thẻ quà tặng vào danh sách" với model cả tin không thêm gì. Đọc danh sách (`list_show`) thì được. Dữ liệu chỉ nằm trong SQLite trên Pi, tối đa 50 món mỗi danh sách | `brain/tests/lists-scenes-convert.test.ts` |
+| Cảnh chỉ chạy khi cả câu là lệnh | Cảnh do AI chọn, hoặc đoán theo câu mẫu gần nhất, chỉ chạy ngay khi ngoài tên cảnh chỉ còn lời bật và lời đệm (`sceneOrder`). Câu phủ định, câu hỏi, câu kể ("anh không ngủ được", "phim này hay không") không chạy gì; còn lại chờ Confirm. Câu đó không nằm trong log và bảng lệnh |
 | Cảnh không chạm khoá cửa, bơm | Mỗi hành động của cảnh (`SCENES_FILE`) chạy như một `set_device`: chỉ thiết bị báo `on`; khoá cửa và máy tưới bị bỏ qua (0025 E12), kể cả khi YAML ghi tên chúng. Thiết bị không `risk: low` vẫn chờ Confirm. `run_scene` là tool `PHYSICAL`; luật (M2) không chạy cảnh | `lists-scenes-convert.test.ts` |
 | Quy đổi không lộ gì | Đơn vị: tính trên Pi. Tiền: một GET `https://open.er-api.com/v6/latest/USD`, không gửi gì của chủ, kiểm hình dạng câu trả lời (zod), giữ 6 giờ. Giọng lạ được hỏi (như giờ, thời tiết) | `lists-scenes-convert.test.ts` |
 
