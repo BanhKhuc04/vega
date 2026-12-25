@@ -48,7 +48,7 @@ describe('brief 0047: parsing', () => {
   ])('%s', (text, call) => expect(parseStudy(text, NOW)).toEqual(call));
 
   it('leaves other commands alone', () => {
-    for (const t of ['bật đèn', 'nhắc tôi thứ sáu nộp báo cáo', 'đổi 50k sang đô', '35k là bao nhiêu đô', 'chị bao nhiêu tuổi', 'mình cần học bài 25 phút', 'hẹn giờ 10 phút', 'thêm lịch họp thứ sáu', 'xong việc 2', 'kiểm tra giúp mình mấy cái repo rồi tắt đèn', 'kiểm tra cửa ngày mai', 'kể chuyện cười đi', 'phát nhạc 1000 năm'])
+    for (const t of ['bật đèn', 'nhắc tôi thứ sáu nộp báo cáo', 'đổi 50k sang đô', '35k là bao nhiêu đô', 'chị bao nhiêu tuổi', 'mình cần học bài 25 phút', 'hẹn giờ 10 phút', 'thêm lịch họp thứ sáu', 'xong việc 2', 'huỷ nhắc 3', 'kiểm tra giúp mình mấy cái repo rồi tắt đèn', 'kiểm tra cửa ngày mai', 'kể chuyện cười đi', 'phát nhạc 1000 năm'])
       expect(parseStudy(t, NOW), t).toBeNull();
   });
 
@@ -138,6 +138,41 @@ describe('brief 0047: through the agent, no AI', () => {
     expect(await say('đã nộp đồ án')).toBe('Xong hạn đồ án. Em đã bỏ lời nhắc của nó.');
     expect(t.store.pendingReminders().map((r) => r.text)).toEqual(['Mai là hạn: báo cáo lab', 'Hôm nay là hạn: báo cáo lab']);
     expect(await say('tuần sau có hạn gì')).toBe('Tuần sau không có hạn nào, sếp ạ.');
+    expect(t.llm.calls).toBe(0);
+  });
+
+  it('"xong việc …" crosses off the to-do, whatever deadline or amount its name holds; nothing is added', async () => {
+    const t = makeAgent({ deps: { now: () => NOW }, config: { ratePerMin: 100 } });
+    const say = async (text: string) => (await t.agent.handle(owner(text))).answer;
+    const kept = () => [t.store.deadlines('2000-01-01', '9999-12-31').map((d) => d.title), t.store.spends(50).map((s) => s.note), t.store.pendingReminders().length];
+    const todo = () => t.store.listItems('todo').map((i) => i.text);
+    for (const name of ['nộp báo cáo thứ sáu', 'đóng tiền điện 500k', 'hỏi hạn nộp là bao giờ?', 'đổi lịch Giải tích'])
+      for (const verb of ['xong việc', 'đã xong việc', 'làm xong việc', 'hoàn thành việc', 'xoá việc', 'bỏ việc']) {
+        t.store.addListItem('todo', name, NOW);
+        expect(await say(`${verb} ${name}`), `${verb} ${name}`).toContain('Xong việc: ');
+        expect(todo()).toEqual([]);
+        expect(await say(`${verb} ${name}`)).toContain('Không thấy'); // not on the list: said, nothing added
+      }
+    expect(kept()).toEqual([[], [], 0]);
+    // one name holds the other: each sentence takes its own
+    for (const [first, second] of [['mua sữa', 'mua sữa chua'], ['mua sữa chua', 'mua sữa'], ['nhà', 'việc nhà'], ['việc nhà', 'nhà']] as const) {
+      t.store.addListItem('todo', first, NOW);
+      t.store.addListItem('todo', second, NOW);
+      await say(`xong việc ${second}`);
+      expect(todo()).toEqual([first]);
+      await say(`xong việc ${first}`);
+      expect(todo()).toEqual([]);
+    }
+    // the word alone changes nothing: the verb must stand first and "việc" right after it
+    await say('nộp báo cáo công việc thứ sáu');
+    await say('ăn trưa bàn việc 35k');
+    await say('hạn xong việc nhóm 15/1');
+    expect(kept().slice(0, 2)).toEqual([['báo cáo công việc', 'xong việc nhóm'], ['ăn trưa bàn việc']]);
+    expect(await say('xoá khoản chi vừa rồi')).toContain('ăn trưa bàn việc');
+    const [a, b] = t.store.deadlines('2000-01-01', '9999-12-31');
+    await say(`xong hạn ${a!.id}`);
+    await say(`bỏ hạn ${b!.title}`);
+    expect(kept()).toEqual([[], [], 0]);
     expect(t.llm.calls).toBe(0);
   });
 

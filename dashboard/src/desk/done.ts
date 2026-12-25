@@ -32,8 +32,9 @@ const LIST: Record<Kind, () => Promise<{ id: number }[]>> = {
 export function sentence({ kind, id, title }: Press): string {
   if (kind === 'deadline') return `xong hạn ${id}`;
   if (kind === 'reminder') return `huỷ nhắc ${id}`;
-  // "xong việc 5" is the fifth one, "xong 5" the one called "5"
-  return /^(?:số\s+)?#?\d+(?:\s+rồi)?$/iu.test(title.normalize('NFC')) ? `xong ${title}` : `xong việc ${title}`;
+  const name = title.normalize('NFC');
+  // "xong việc 5" is the fifth one, "xong 5" the one called "5"; one "rồi" at the end is not read as part of the name
+  return `xong ${/^(?:số\s+)?#?\d+(?:\s+rồi)?$/iu.test(name) ? '' : 'việc '}${name}${/\srồi[.!\s]*$/iu.test(name) ? ' rồi' : ''}`;
 }
 
 /** `hold`: the brain waits for a yes, and any other sentence would cancel that. */
