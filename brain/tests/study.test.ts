@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { Assistant } from '../src/assistant';
 import { loadConfig } from '../src/config';
 import { Store } from '../src/store';
-import { Study, briefingParts, parseAmount, parseStudy, periodStart, planSessions, takeClassReminder, takeEveningMessage, vnd } from '../src/study';
+import { Study, briefingParts, parseAmount, parseStudy, periodStart, planSessions, takeClassReminder, takeEveningMessage, vnd, readTimetable } from '../src/study';
 import { spokenNumbers } from '../src/text';
 import { simRegistry } from '../bench/registry';
 import { makeAgent, recordingBus } from './harness';
@@ -252,6 +252,33 @@ describe('brief 0049: the study plan', () => {
     expect(parseStudy('thứ 2 nộp bài lab\nthứ 3 thi toán', NOW)).toBeNull();
     expect(parseStudy('mua sữa; mua trứng', NOW)).toBeNull();
     expect(parseStudy('ăn trưa 35k; no quá', NOW)).toMatchObject({ do: 'spend_add', amount: 35_000 });
+  });
+
+  it('a pasted timetable with the weekday as a heading', async () => {
+    const row = (r: { classes: { weekday: number; start: number; subject: string; room: string | null }[]; unread: string[] }) => [r.classes.map((k) => `${k.weekday} ${k.start} ${k.subject} ${k.room}`), r.unread];
+    const box = (t: string) => row(readTimetable(t));
+    const chat = (t: string) => { const c = parseStudy(t, NOW); return c?.do === 'class_paste' ? row(c) : c; };
+    const both = (t: string, want: unknown) => { expect(box(t)).toEqual(want); expect(chat(t)).toEqual(want); };
+
+    both('TKB\nThứ 2\ntiết 1-3 Giải tích phòng D9\n7h30-9h Vật lý D5\n\nThứ ba:\nSáng:\n- tiết 1-3 Hoá D1\nT4\n• tiết 4 Triết\n**CN**\n13h-15h Bơi B2', [['1 420 Giải tích D9', '1 450 Vật lý D5', '2 420 Hoá D1', '3 570 Triết null', '0 780 Bơi B2'], ['TKB', 'Sáng:']]);
+    both('Thứ 2; tiết 1-3 Toán; tiết 4-6 Lý', [['1 420 Toán null', '1 570 Lý null'], []]);
+    // a line keeps its own day, and after another day's line the next one is nobody's
+    both('tiết 1 Sử D1\nThứ 2\nT2 tiết 1 Toán\ntiết 2 Lý\nT5 tiết 1 Hoá\ntiết 3 Văn', [['1 420 Toán null', '1 470 Lý null', '4 420 Hoá null'], ['tiết 1 Sử D1', 'tiết 3 Văn']]);
+    // a heading that is not only a weekday ends the one before it
+    for (const h of ['Thứ 3 (29/12)', 'Thứ 3, thứ 5', 'Mai', '29/12', 'Chiều thứ 3', 'Việc nhà:']) both(`Thứ 2\ntiết 1 Toán\n${h}\ntiết 2 Lý D5`, [['1 420 Toán null'], [h, 'tiết 2 Lý D5']]);
+    both('Thứ 2\ntiết 1 Toán\ntiết 2 Lý thứ 5\ntiết 3 kiểm tra giữa kỳ\ntiết 4-6 nghỉ\nT4-6 Hoá\ntiết 5 Văn', [['1 420 Toán null'], ['tiết 2 Lý thứ 5', 'tiết 3 kiểm tra giữa kỳ', 'tiết 4-6 nghỉ', 'T4-6 Hoá', 'tiết 5 Văn']]);
+    // exams, deadlines and a day's plan are not weekly classes
+    expect(box('Lịch thi:\nThứ 2\ntiết 1-3 Giải tích D9')[0]).toEqual([]);
+    expect(box('Thứ 2\ntiết 1 Toán\nHạn nộp\nThứ 3\n9h-10h Lý D5')).toEqual([['1 420 Toán null'], ['Hạn nộp', 'Thứ 3', '9h-10h Lý D5']]);
+    for (const x of ['Lịch thi:\nThứ 2\ntiết 1-3 Giải tích D9', 'Thứ 2\nnộp bài lab\nthi toán', 'Thứ 2\n9h-10h họp nhóm phòng 302', 'Thứ 2\n9h-10h dọn nhà\n14h-15h sửa xe', 'nhắc tôi:\nThứ 2\n9h-10h trả sách phòng D5', 'Thứ 2\nmua sữa']) expect(chat(x), x).toBeNull();
+    expect(chat('Thứ 2\nnộp bài lab\nThứ 3\n9h-10h dọn nhà')).toEqual([[], ['Thứ 2', 'nộp bài lab', 'Thứ 3', '9h-10h dọn nhà']]);
+
+    const t = await setup();
+    expect(await t.say('Thứ 2\ntiết 1-3 Giải tích phòng D9\nThứ 4\n13h-15h Vật lý D5')).toContain('Em đọc được 2 lớp mới:\n- Thứ hai 7:00–9:30 Giải tích phòng D9 (tiết 1-3)\n- Thứ tư 13:00–15:00 Vật lý phòng D5');
+    expect(t.store.classes()).toHaveLength(0);
+    await t.say('có');
+    expect(t.store.classes().map((k) => k.weekday)).toEqual([1, 3]);
+    expect(t.llm.calls).toBe(0);
   });
 
   it('a pasted timetable is shown, saved only on "có", all of it, and never twice', async () => {
