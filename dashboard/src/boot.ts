@@ -23,7 +23,7 @@ import { hud } from './hud';
 import { Chat } from './ui/chat';
 import { MIC_TEXT, PushToTalk, browserMicEnv, sttAvailable } from './ui/ptt';
 import type { PttState } from './ui/ptt';
-import { Voice } from './ui/speech';
+import { Voice, saysStop } from './ui/speech';
 import { SceneController } from './scene/controller';
 import { capturePristine } from './scene/render';
 import { startGeoShare } from './ui/geo';
@@ -99,23 +99,35 @@ source.onScene((scene) => controller.handle(scene));
 
 // talk to VEGA: type or speak, see the conversation, hear the answers
 const input = document.querySelector<HTMLInputElement>('#q')!;
-const chat = new Chat({ root: document.querySelector<HTMLElement>('#chat')!, input, send: (text) => source.sendCommand(text) });
+const chat = new Chat({ root: document.querySelector<HTMLElement>('#chat')!, input, send: sendOrStop });
 const voice = new Voice();
 let toldNoVoice = false;
-const say = (text: string) =>
-  void voice.speak(text).then((ok) => {
+/** "Thôi": silence at once. It still goes to the brain, for a card that waits for a yes; the answer is shown, not read. */
+const stops = new Set<string>();
+function sendOrStop(text: string): string | null {
+  const stop = saysStop(text);
+  if (stop) voice.stop();
+  const id = source.sendCommand(text);
+  if (stop && id) stops.add(id);
+  return id;
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') voice.stop();
+});
+const told = (reading: Promise<boolean>) =>
+  void reading.then((ok) => {
     if (ok || toldNoVoice) return;
     toldNoVoice = true;
     chat.note('No Vietnamese voice on this computer, so answers are not read aloud. Open VEGAS from the Pi (it speaks with its own voice), or add the Vietnamese voice in Windows Settings › Time & language › Speech.');
   });
 source.onResult((id, text, extra) => {
   // only answers to this screen's own commands are read aloud; a research answer reads its summary, not the sources
-  if (chat.result(id, text, extra.sources)) say(extra.speak ?? text);
+  if (chat.result(id, text, extra.sources) && !stops.delete(id)) told(voice.speak(extra.speak ?? text));
 });
 // reminders and the briefing: every open screen shows and reads them (nobody asked from a particular tab)
 source.onAnnounce((text) => {
   chat.announce(text);
-  say(text);
+  told(voice.announce(text));
 });
 // what the voice agent (pc-agent) heard: shown here, read aloud by the agent on its own speaker
 source.onVoiceCommand((id, text) => chat.heard(id, text));

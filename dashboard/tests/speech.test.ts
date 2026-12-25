@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Voice, langOf, pickVoice } from '../src/ui/speech';
+import { Voice, langOf, pickVoice, saysStop } from '../src/ui/speech';
 import type { SpeechWindow } from '../src/ui/speech';
 
 class FakeUtter {
   lang = '';
   voice: unknown = null;
+  onend: (() => void) | null = null;
+  onerror: (() => void) | null = null;
   constructor(readonly text: string) {}
 }
 function fakeWindow(opts: { voices?: { lang: string; name: string; localService?: boolean }[]; stored?: string | null; storageThrows?: boolean } = {}) {
@@ -38,6 +40,81 @@ describe('speech helpers', () => {
     expect(pickVoice(voices, 'vi-VN')?.name).toBe('An');
     expect(pickVoice([{ lang: 'en-GB', name: 'Hazel' }] as SpeechSynthesisVoice[], 'en-US')?.name).toBe('Hazel');
     expect(pickVoice([], 'vi-VN')).toBeNull();
+  });
+});
+
+describe('saysStop', () => {
+  it.each(['Thôi.', 'thôi', 'Thôi được rồi.', 'Thôi, dừng lại.', 'Dừng lại nhé!', 'im đi', 'Đủ rồi em', 'stop'])('%s', (t) => expect(saysStop(t)).toBe(true));
+  it.each(['tắt đèn thôi', 'đúng', 'đúng rồi', 'dừng nhạc', 'thôi tắt đèn đi', '', 'không'])('not: %s', (t) => expect(saysStop(t)).toBe(false));
+});
+
+describe('several announcements at once', () => {
+  const VOICES = [{ lang: 'vi-VN', name: 'An' }];
+  const tick = () => new Promise<void>((r) => setTimeout(r));
+  /** What was read so far; `end()`: the voice reaches the end of what it reads now. */
+  function start() {
+    const f = fakeWindow({ voices: VOICES });
+    const v = new Voice(f.win);
+    return { v, f, read: () => f.spoken.map((u) => u.text), end: async () => (f.spoken.at(-1)!.onend!(), await tick()) };
+  }
+
+  it('are read one after another, in order', async () => {
+    const t = start();
+    for (const x of ['Hạn lab', 'Tưới cây', 'Chào buổi sáng']) void t.v.announce(x);
+    await tick();
+    expect(t.read()).toEqual(['Hạn lab']);
+    await t.end();
+    await t.end();
+    expect(t.read()).toEqual(['Hạn lab', 'Tưới cây', 'Chào buổi sáng']);
+    await t.end();
+    void t.v.announce('Uống nước');
+    await tick();
+    expect(t.read()).toHaveLength(4);
+  });
+
+  it('the stop button, "thôi" and Esc (stop) and the speaker button silence the whole queue', async () => {
+    for (const silence of [(v: Voice) => v.stop(), (v: Voice) => v.setEnabled(false)]) {
+      const t = start();
+      const all = ['Hạn lab', 'Tưới cây', 'Chào buổi sáng'].map((x) => t.v.announce(x));
+      await tick();
+      silence(t.v);
+      t.f.spoken[0]!.onerror!(); // the browser says a cancelled one failed
+      await tick();
+      expect(await Promise.all(all)).toEqual([true, true, true]);
+      expect(t.read()).toEqual(['Hạn lab']);
+    }
+  });
+
+  it('an answer to the owner comes first; the announcement it cut off is read again, then the others', async () => {
+    const t = start();
+    void t.v.announce('Hạn lab');
+    void t.v.announce('Tưới cây');
+    await tick();
+    await t.v.speak('Bây giờ là bảy giờ.');
+    void t.v.announce('Chào buổi sáng');
+    t.f.spoken[0]!.onerror!(); // the one cut off: must not start the next over the answer
+    await tick();
+    expect(t.read()).toEqual(['Hạn lab', 'Bây giờ là bảy giờ.']);
+    for (let i = 0; i < 3; i++) await t.end();
+    expect(t.read().slice(2)).toEqual(['Hạn lab', 'Tưới cây', 'Chào buổi sáng']);
+  });
+
+  it('at most four wait, and none is read a minute late; a reading that never ends does not silence the next ones', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = start();
+      for (const x of ['một', 'hai', 'ba', 'bốn', 'năm', 'sáu']) void t.v.announce(`Nhắc sếp: ${x}`);
+      await vi.advanceTimersByTimeAsync(10_000);
+      t.f.spoken.at(-1)!.onend!();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.read()).toEqual(['Nhắc sếp: một', 'Nhắc sếp: ba']); // "hai" gave way
+      await vi.advanceTimersByTimeAsync(80_000); // "ba" never says it ended
+      void t.v.announce('Nhắc sếp: mới');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(t.read()).toEqual(['Nhắc sếp: một', 'Nhắc sếp: ba', 'Nhắc sếp: mới']); // the others were too old by then
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -98,10 +175,13 @@ describe('Voice', () => {
       const asked: string[] = [];
       const played: string[] = [];
       const paused: string[] = [];
+      const clips: { onended: (() => void) | null }[] = [];
       class FakeAudio {
         onended: (() => void) | null = null;
         onerror: (() => void) | null = null;
-        constructor(readonly src: string) {}
+        constructor(readonly src: string) {
+          clips.push(this);
+        }
         play() {
           played.push(this.src);
           return Promise.resolve();
@@ -116,7 +196,7 @@ describe('Voice', () => {
         Audio: FakeAudio,
         URL: { createObjectURL: () => `blob:${++n}`, revokeObjectURL() {} },
       });
-      return { ...f, asked, played, paused };
+      return { ...f, asked, played, paused, clips };
     }
     const wav = () => new Response(new Uint8Array([82, 73, 70, 70]), { headers: { 'content-type': 'audio/wav' } });
 
@@ -153,6 +233,20 @@ describe('Voice', () => {
       await v.speak('Phòng ngủ 25 độ.');
       expect(f.asked).toHaveLength(2);
       expect(f.played).toEqual(['blob:1']);
+    });
+
+    it('announcements in a row all go through the Pi: one it may not read is skipped in silence, the next is still read', async () => {
+      const f = piperWindow((url) => (url.includes('lab') ? new Response(JSON.stringify({ error: 'private' }), { status: 503, headers: { 'content-type': 'application/json' } }) : wav()));
+      const v = new Voice(f.win);
+      const first = v.announce('Nhắc sếp: tưới cây');
+      const rest = ['Hạn lab', 'Chào buổi sáng'].map((x) => v.announce(x));
+      await first;
+      expect(f.asked).toHaveLength(1); // not before its turn
+      f.clips[0]!.onended!();
+      expect(await Promise.all(rest)).toEqual([true, true]);
+      expect(f.asked).toHaveLength(3);
+      expect(f.played).toEqual(['blob:1', 'blob:2']);
+      expect(f.spoken).toEqual([]);
     });
 
     it('after a failure the Pi is asked again a minute later (a brain restart, finding 71)', async () => {

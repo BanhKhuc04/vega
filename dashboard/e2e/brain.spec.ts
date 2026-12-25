@@ -84,7 +84,10 @@ async function openPage(browser: Browser, before?: (page: Page) => Promise<void>
     });
     Object.defineProperty(window, 'speechSynthesis', {
       value: {
-        speak: (u: { text: string; lang: string; voice: { name: string } | null }) => spoken.push({ text: u.text, lang: u.lang, voice: u.voice?.name }),
+        speak: (u: { text: string; lang: string; voice: { name: string } | null; onend?: () => void }) => {
+          spoken.push({ text: u.text, lang: u.lang, voice: u.voice?.name });
+          if (!(window as unknown as { __slowVoice?: boolean }).__slowVoice) setTimeout(() => u.onend?.());
+        },
         cancel() {},
         getVoices: () => [voice('en-US', 'En cloud', false), voice('vi-VN', 'Vi cloud', false), voice('en-US', 'En', true), voice('vi-VN', 'Vi', true)],
       },
@@ -434,6 +437,28 @@ test('M4: calendar and mail answered locally, the briefing on screen, a reminder
   } finally {
     await g.close();
   }
+});
+
+test('three announcements at once: all shown, read one after another; Esc and "thôi" silence the rest', async ({ browser }) => {
+  const { page, w } = await openPage(browser);
+  const spoken = () => page.evaluate(() => (window as unknown as { __spoken: { text: string }[] }).__spoken.map((s) => s.text));
+  const slow = (on: boolean) => page.evaluate((x) => void ((window as unknown as { __slowVoice: boolean }).__slowVoice = x), on);
+  const announce = (...texts: string[]) => texts.forEach((text) => spy.publish('vega/system/events/announce', JSON.stringify({ v: 1, type: 'announce', text, ts: new Date().toISOString() })));
+  const lines = page.locator('#chat .msg.vega span');
+  announce('Nhắc sếp: một', 'Nhắc sếp: hai', 'Nhắc sếp: ba');
+  await expect.poll(spoken).toEqual(['Nhắc sếp: một', 'Nhắc sếp: hai', 'Nhắc sếp: ba']);
+  await slow(true); // the voice is still reading the first of each of these when the owner stops it
+  announce('Nhắc sếp: bốn', 'Nhắc sếp: năm');
+  await expect(lines).toHaveCount(5, { timeout: T(2000) });
+  await page.keyboard.press('Escape');
+  announce('Nhắc sếp: sáu', 'Nhắc sếp: bảy');
+  await expect(lines).toHaveCount(7, { timeout: T(2000) });
+  await slow(false);
+  await say(page, 'thôi');
+  await expect(lines).toHaveCount(8, { timeout: T(4000) }); // the brain's answer: shown, not read
+  await page.waitForTimeout(300);
+  expect((await spoken()).slice(3)).toEqual(['Nhắc sếp: bốn', 'Nhắc sếp: sáu']);
+  expect(w.errors).toEqual([]);
 });
 
 test('M6: "nghiên cứu …" walks the Research screen and answers with 3+ clickable sources; only the summary is read aloud', async ({ browser }) => {

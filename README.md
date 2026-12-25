@@ -45,7 +45,7 @@ npm run vega         # broker + thiết bị ảo (cả máy tưới, khoá cử
 
 Gõ vào ô **Ask VEGAS…** rồi Enter, hoặc **giữ nút mic** (hay phím Space khi ô nhập trống) để nói, thả ra để gửi. Chạm nhanh một
 lần thì nghe tới khi chạm lần nữa (tối đa 15 giây). Câu hỏi và câu trả lời hiện trong khung trò chuyện
-phía trên ô nhập, và VEGAS **đọc to** câu trả lời (nút loa để bật/tắt). Hành động cần xác nhận hiện thẻ có nút **Confirm / Cancel**.
+phía trên ô nhập, và VEGAS **đọc to** câu trả lời (nút loa để bật/tắt; Esc hoặc nhắn "thôi" để ngắt). Hành động cần xác nhận hiện thẻ có nút **Confirm / Cancel**.
 
 | | Yêu cầu |
 |---|---|
