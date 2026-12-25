@@ -22,7 +22,7 @@ function look(state: VoiceState, theme: 'dark' | 'light'): number[] {
   const on = (b: boolean) => (b ? 1 : 0);
   return [
     v.shape === 'small' ? 0.92 : 1, wave.swing, wave.flow, wave.strength, on(!('wave' in v)),
-    on(v.motion === 'drain'), on(v.motion === 'spin'), on(v.motion === 'mic'), on(v.motion === 'voice'), on(v.shape === 'struck'), on(v.shape === 'notched'),
+    on(v.motion === 'drain'), on(v.motion === 'spin'), on(v.motion === 'mic'), on(v.motion === 'voice'), on(v.shape === 'struck'), on(v.shape === 'notched'), on(v.shape === 'ringed'),
     ...tokens.waves[theme][wave.hue as 'blue'].flatMap(rgb),
   ];
 }
@@ -66,7 +66,7 @@ function start(canvas: HTMLCanvasElement, now: () => Voice) {
   };
 
   const draw = (left: number, breath: number, ms: number) => {
-    const [size, swing, , strength, bare, drain, spin, mic, voice, struck, notched, ...c] = cur as [number, number, number, number, number, number, number, number, number, number, number, ...number[]];
+    const [size, swing, , strength, bare, drain, spin, mic, voice, struck, notched, ringed, ...c] = cur as [number, number, number, number, number, number, number, number, number, number, number, number, ...number[]];
     const dark = !light.matches;
     const ink = tokens.color[theme()];
     const mid = (a: number) => `rgba(${c[3]},${c[4]},${c[5]},${a})`;
@@ -131,6 +131,11 @@ function start(canvas: HTMLCanvasElement, now: () => Voice) {
         g.strokeStyle = ink.bad;
         g.stroke();
       }
+      g.globalAlpha = 1;
+    }
+    if (ringed > 0) {
+      g.globalAlpha = ringed;
+      ring(R * 1.3, 0.024, ink.bad);
       g.globalAlpha = 1;
     }
   };

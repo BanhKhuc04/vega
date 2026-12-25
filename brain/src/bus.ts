@@ -25,7 +25,8 @@ export interface Bus {
   /** The next calendar event, for the Idle screen (retained). */
   nextEvent(title: string, detail: string | undefined, at: number): void;
   /** Something VEGA says on its own: shown in the chat and read aloud (not retained). */
-  announce(text: string): void;
+  /** `level` 'high': urgent (contract v30), the PC's orb turns red with it. */
+  announce(text: string, level?: 'high'): void;
   /** The simulated mood (retained, M26). */
   mood(s: { mood: MoodName; valence: number; arousal: number; reason: string }): void;
   /** The Pi's open health problems (retained, v27): the mini screen's red chip. */
@@ -99,8 +100,8 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now, announ
       const msg = systemEvent.parse({ v, type: 'next_event', title, ...(detail && { detail }), at: new Date(at).toISOString() });
       client.publish(eventTopic('next_event'), JSON.stringify(msg), { retain: true });
     },
-    announce(text) {
-      const msg = systemEvent.parse({ v, type: 'announce', text: text.slice(0, 300), ts: new Date(now()).toISOString() });
+    announce(text, level) {
+      const msg = systemEvent.parse({ v, type: 'announce', text: text.slice(0, 300), ...(level && { level }), ts: new Date(now()).toISOString() });
       announcing(text.slice(0, 300));
       client.publish(eventTopic('announce'), JSON.stringify(msg));
     },

@@ -46,7 +46,10 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .frame > main { grid-area: main; overflow: auto; padding: var(--space-4) var(--space-6) 0; display: flex; flex-direction: column; gap: var(--space-4); }
 .frame > footer { grid-area: foot; padding: var(--space-2) var(--space-6) var(--space-4); display: grid; gap: var(--space-2); }
 .care { display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: var(--panel); border-radius: var(--radius-m); font-size: 14px; }
-.care svg { flex: none; color: var(--warn); }
+.care svg { flex: none; }
+.care p { flex: 1; }
+.care .level { margin-right: 4px; font-size: inherit; }
+.care.l-bad { border: 1px solid var(--bad); }
 .care p { overflow-wrap: anywhere; }
 .care a, .tech a { text-underline-offset: 3px; white-space: nowrap; padding: 8px 0; }
 
@@ -127,7 +130,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .s-speaking { color: var(--bright); }
 .s-ready { color: var(--accent); }
 .s-idle, .s-off, .s-muted { color: var(--grey); }
-.s-error { color: var(--bad); }
+.s-error, .s-urgent { color: var(--bad); }
 
 /* --- Trò chuyện --- */
 .chat { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: var(--space-6); }

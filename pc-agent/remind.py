@@ -24,8 +24,8 @@ WAIT_S = 600  # a reminder waits this long for a full-screen app to go; the phon
 APART_S = 8  # two at once: Windows replaces the one on screen
 
 
-def reminder_of(payload, retained, now=None):
-    """(title, text) to show, or None: not a reminder, or not said just now."""
+def said(payload, retained, now=None):
+    """What the brain announced just now: (its message, when), or None."""
     if retained:
         return None
     try:
@@ -37,6 +37,15 @@ def reminder_of(payload, retained, now=None):
         return None
     if ts.tzinfo is None or abs(((now or datetime.now(timezone.utc)) - ts).total_seconds()) > MAX_AGE_S:
         return None
+    return msg, ts
+
+
+def reminder_of(payload, retained, now=None):
+    """(title, text) to show, or None: not a reminder, or not said just now."""
+    got = said(payload, retained, now)
+    if not got:
+        return None
+    msg, ts = got
     m = SAID.fullmatch(msg["text"])
     if not m:
         return None
@@ -46,14 +55,18 @@ def reminder_of(payload, retained, now=None):
 
 
 class Reminders:
-    """Shows them one after another, off the MQTT thread. `show(title, text)`; `full()`: a full-screen app is in front."""
+    """Shows them one after another, off the MQTT thread. `show(title, text)`; `full()`: a full-screen app is in front;
+    `urgent()`: the brain said something urgent (`level` high, contract v30), which the orb shows instead."""
 
-    def __init__(self, show, full, log, sleep=time.sleep):
-        self.show, self.full, self.log, self.sleep = show, full, log, sleep
+    def __init__(self, show, full, log, sleep=time.sleep, urgent=lambda: None):
+        self.show, self.full, self.log, self.sleep, self.urgent = show, full, log, sleep, urgent
         self.queue = queue.Queue()
         threading.Thread(target=self.run, daemon=True, name="reminders").start()
 
     def handle(self, payload, retained):
+        got = said(payload, retained)
+        if got and got[0].get("level") == "high":
+            return self.urgent()
         r = reminder_of(payload, retained)
         if r:
             self.queue.put((time.monotonic() + WAIT_S, r))

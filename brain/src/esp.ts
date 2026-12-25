@@ -97,29 +97,29 @@ export function eventNotice(u: Extract<Update, { type: 'deviceEvent' }>, reg: Re
   const id = `${u.room}-${u.deviceId}-${u.event}-${u.ts}`;
   const at = hhmm(u.ts);
   const ok = (title: string, ref: string, speech: string) => ({ scene: { scene: 'success' as const, ttl: 15, id: `door-${id}`, data: { title: clip(name, 60), ref: clip(ref, 60), checks: [clip(title, 80)] } }, label: clip(`${name}: ${title}`, 80), speech });
-  const alert = (prefix: string, title: string, error: string) => ({ scene: { scene: 'alert' as const, ttl: 120, id: `${prefix}-${id}`, data: { title, ref: clip(name, 60), error: clip(error, 300) } }, label: clip(`${name}: ${title}`, 80), speech: error });
+  const alert = (prefix: 'door' | 'door-alarm' | 'plant', title: string, error: string, level: 'normal' | 'medium' = 'medium') => ({ scene: { scene: 'alert' as const, ttl: 120, level: prefix === 'door-alarm' ? ('high' as const) : level, status: prefix === 'plant' ? L(lang, 'Tưới cây', 'Plant') : L(lang, 'Cửa nhà', 'Front door'), id: `${prefix}-${id}`, data: { title, ref: clip(name, 60), error: clip(error, 300) } }, label: clip(`${name}: ${title}`, 80), speech: error });
   switch (u.event) {
     case 'unlock': {
       if (guard && u.by === 'button')
-        return alert('door-alarm', 'opened from inside', L(lang, `${name}: cửa được mở từ bên trong lúc ${at}, khi không ai ở nhà.`, `${name}: opened from inside at ${at} while nobody is home.`));
+        return alert('door-alarm', L(lang, 'mở từ bên trong', 'opened from inside'), L(lang, `${name}: cửa được mở từ bên trong lúc ${at}, khi không ai ở nhà. Kiểm tra xem ai vừa mở.`, `${name}: opened from inside at ${at} while nobody is home. Check who opened it.`));
       if (u.by !== 'finger' || u.finger === null) return null;
       if (unknownFinger(u.finger))
-        return alert(guard ? 'door-alarm' : 'door', 'unknown fingerprint', L(lang, `${name}: một vân tay lạ (ô số ${u.finger}, VEGAS không đăng ký ô này) mở cửa lúc ${at}. Xoá ô này khỏi cảm biến và nạp lại firmware cửa.`, `${name}: an unknown fingerprint (slot ${u.finger}, which VEGAS never enrols) opened the door at ${at}. Delete it from the sensor and reflash the door firmware.`));
+        return alert(guard ? 'door-alarm' : 'door', L(lang, 'vân tay lạ', 'unknown fingerprint'), L(lang, `${name}: một vân tay lạ (ô số ${u.finger}, VEGAS không đăng ký ô này) mở cửa lúc ${at}. Xoá ô này khỏi cảm biến và nạp lại firmware cửa.`, `${name}: an unknown fingerprint (slot ${u.finger}, which VEGAS never enrols) opened the door at ${at}. Delete it from the sensor and reflash the door firmware.`));
       const who = fingerName(u.finger, names, lang);
       return ok(who, L(lang, `vân tay · ${at}`, `fingerprint · ${at}`), L(lang, `${name}: ${who} mở cửa lúc ${at}.`, `${name}: ${who} opened the door at ${at}.`));
     }
     case 'lockout':
-      return alert(guard ? 'door-alarm' : 'door', 'fingerprint lockout', L(lang, `${name}: ${u.tries ?? 'nhiều'} lần quét vân tay sai liền lúc ${at}. Vân tay bị khóa tạm 60 giây.`, `${name}: ${u.tries ?? 'several'} failed fingerprint tries in a row at ${at}. Fingerprints are locked out for 60 s.`));
+      return alert(guard ? 'door-alarm' : 'door', L(lang, 'quét sai vân tay nhiều lần', 'fingerprint lockout'), L(lang, `${name}: ${u.tries ?? 'nhiều'} lần quét vân tay sai liền lúc ${at}. Vân tay bị khóa tạm 60 giây.${guard ? ' Không ai ở nhà, kiểm tra xem ai đang ở cửa.' : ''}`, `${name}: ${u.tries ?? 'several'} failed fingerprint tries in a row at ${at}. Fingerprints are locked out for 60 s.${guard ? ' Nobody is home: check who is at the door.' : ''}`));
     case 'enrolled':
       return ok(L(lang, `đã thêm vân tay số ${u.finger}`, `finger #${u.finger} enrolled`), at, L(lang, `Đã thêm vân tay số ${u.finger}.`, `Finger #${u.finger} enrolled.`));
     case 'deleted':
       return ok(L(lang, `đã xoá vân tay số ${u.finger}`, `finger #${u.finger} deleted`), at, L(lang, `Đã xoá vân tay số ${u.finger}.`, `Finger #${u.finger} deleted.`));
     case 'enroll_failed':
-      return alert('door', 'enrolment failed', L(lang, `Chưa thêm được vân tay số ${u.finger}: thử lại, đặt ngón tay giống nhau cả hai lần.`, `Finger #${u.finger} was not enrolled: try again with the same finger both times.`));
+      return alert('door', L(lang, 'chưa thêm được vân tay', 'enrolment failed'), L(lang, `Chưa thêm được vân tay số ${u.finger}: thử lại, đặt ngón tay giống nhau cả hai lần.`, `Finger #${u.finger} was not enrolled: try again with the same finger both times.`), 'normal');
     case 'learned':
     case 'learn_failed':
       return acNotice(u, reg, lang);
     case 'tank_empty':
-      return alert('plant', 'water tank empty', L(lang, `${name}: bình nước tưới cây đã cạn, đổ thêm nước nhé.`, `${name}: the water tank is empty, please refill it.`));
+      return alert('plant', L(lang, 'bình nước cạn', 'water tank empty'), L(lang, `${name}: bình nước tưới cây đã cạn, đổ thêm nước nhé.`, `${name}: the water tank is empty, please refill it.`));
   }
 }

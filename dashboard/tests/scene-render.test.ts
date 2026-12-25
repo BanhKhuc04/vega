@@ -98,7 +98,11 @@ describe('renderScene fills the template from data', () => {
     expect($('#timer').textContent).toBe('50:00');
     renderScene(example('alert'), document, hooks);
     expect($('.alert-card .err').textContent).toContain('TS2345');
-    expect($('.alert-card .hd [data-scr]').textContent).toBe('critical // build failed');
+    expect($('.alert-card .hd [data-scr]').textContent).toBe('Khẩn // build failed');
+    renderScene({ v: 1, scene: 'alert', level: 'normal', data: { title: 'nhắc sếp' } }, document, hooks);
+    expect($('.alert-card .hd [data-scr]').textContent).toBe('Thông tin // nhắc sếp');
+    renderScene({ v: 1, scene: 'alert', data: { title: 'xác nhận' } }, document, hooks);
+    expect($('.alert-card .hd [data-scr]').textContent).toBe('Cần chú ý // xác nhận');
     renderScene(example('success'), document, hooks);
     expect(document.querySelectorAll('.checks li')).toHaveLength(3);
     renderScene(example('sleep'), document, hooks);

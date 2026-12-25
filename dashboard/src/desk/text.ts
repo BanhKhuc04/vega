@@ -1,5 +1,7 @@
 /** What the PC app says and how it writes numbers and dates (docs/plan/2026-12-24-pc-app-rebuild.md §3.8): "em", "sếp", 24 h. */
 
+import type { Level } from '@vega/contract';
+
 const WEEKDAY = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 const DAY = 86_400_000;
 const p2 = (n: number) => String(n).padStart(2, '0');
@@ -17,6 +19,10 @@ export function inText(ms: number): string {
   const m = Math.max(1, Math.ceil(ms / 60_000));
   return `${[m >= 60 && `${Math.floor(m / 60)} giờ`, m % 60 && `${m % 60} phút`].filter(Boolean).join(' ')} nữa`;
 }
+/** How urgent, in the brain's words (contract v30): only `high` is red or makes a sound. */
+export const URGENCY: Record<Level, string> = { normal: 'Thông tin', medium: 'Cần chú ý', high: 'Khẩn' };
+/** A health problem's title, with how long it has been known once that is days. */
+export const known = (p: { title: string; since?: number }, now: number) => (now - (p.since ?? now) >= DAY ? `${p.title}, đã ${Math.floor((now - p.since!) / DAY)} ngày` : p.title);
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0);

@@ -65,8 +65,12 @@ disagree, the code wins and this page is a bug.
   image's tag) and `started`. pc-agent says its commit inside `pc_state.agent` (`26.1+c0cce69`), not in a new field: that
   payload is strict, so an older brain would drop the whole message and think the PC is off. The brain puts it all together as
   `parts` in `GET /api/system`. Additive: an older brain ignores the two fields, an older `health.sh` leaves them out.
+- Revision **30** (roadmap item 15) = `level` on an `alert` scene says how urgent it is: `normal` for your information, `medium`
+  needs a look (also when `level` is missing), `high` urgent. Only `high` may turn a whole screen red or make a sound. It was
+  ignored there before. `announce` may carry `level: "high"`, said with such a scene: the PC's orb turns red with it.
+  `problems` in `GET /api/overview` and `GET /api/system` gain `level` and `since`. Additive: an older reader ignores all of it.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 29` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 30` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
@@ -288,7 +292,7 @@ same scene.
 | Field | Meaning |
 |---|---|
 | `scene` | one of `idle listen think research locate vision briefing focus alert success sleep media` |
-| `level` | `normal` \| `medium` \| `high`. Priority colour (ignored by `alert` and `success`, which have fixed colours) |
+| `level` | `normal` \| `medium` \| `high`. On `alert` (v30): how urgent, for your information (blue), needs a look (amber, also when missing) or urgent (red, the only one with a sound). On the other scenes a priority colour; ignored by `success` |
 | `status` | text for the header status line (default: the template's text for the scene) |
 | `orb` | reserved; accepted, the orb currently follows `scene` |
 | `ttl` | seconds the scene stays up; then the display returns to `idle`. Counted from `ts` (so a retained copy delivered late is not shown again after it expired), or from arrival if `ts` is missing. No `ttl`: stays until replaced |

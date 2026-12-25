@@ -4,7 +4,7 @@ import type { HudApi } from '../hud';
 import { renderScene } from './render';
 
 export interface ControllerDeps {
-  hud: Pick<HudApi, 'setMode' | 'getMode' | 'setLevel' | 'setStatusOverride' | 'setLog' | 'setVision'>;
+  hud: Pick<HudApi, 'setMode' | 'getMode' | 'setStatusOverride' | 'setLog' | 'setVision'>;
   root?: ParentNode;
   now?: () => number;
 }
@@ -39,9 +39,8 @@ export class SceneController {
     const { hud } = this.deps;
     renderScene(scene, this.root, hud);
     hud.setStatusOverride(scene.status ?? null);
-    hud.setMode(scene.scene, true);
+    hud.setMode(scene.scene, true, scene.level); // with the level: an alert's sound and colour depend on it
     hud.setStatusOverride(null);
-    if (scene.level) hud.setLevel(scene.level);
 
     if (expires !== null) {
       this.timer = setTimeout(() => this.expire(scene), Math.max(0, expires - now));
