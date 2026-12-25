@@ -4,7 +4,7 @@ import type { Bus, SceneOut } from './bus';
 import { offNotes } from './config';
 import type { Config, Provider } from './config';
 import { parseEarCommand } from './ear';
-import { HIDDEN, levelOf } from './privacy';
+import { HIDDEN, levelOf, maybeHarm, safeReply, selfHarm, sensitive } from './privacy';
 import { parseGuestCommand } from './visitors';
 import type { Visitors } from './visitors';
 import type { Ear } from './ear';
@@ -17,7 +17,7 @@ import { LlmUnavailable, Reachability, costUsd } from './llm';
 import { CloudRefused, cloudAllowed, gate, isLocal, timedOut } from './cloud-gate';
 import type { ChatFn, DataKind, GatedChat } from './cloud-gate';
 import type { ChatMessage, ChatResponse, ToolSpec } from './llm';
-import { adminText, clockText, greetText, helpText, isKettleCommand, kettles, pcAppKey, routeClose, routeLocal, routeStart } from './local';
+import { DEFAULT_MUSIC, adminText, clockText, greetText, helpText, isKettleCommand, kettles, pcAppKey, routeClose, routeLocal, routeStart } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
@@ -50,6 +50,8 @@ import { TTS_MAX_CHARS } from './tts';
 import { PcWatch } from './pcwatch';
 import { advicePrompt, asksAdvice, withoutInvented } from './advice';
 import { OWNER_DATA_SPEC, PUBLIC_TOOLS, aboutOwner, isPublicQuestion } from './ai-split';
+import { bareSite } from './tools';
+import { HARM_PROMPT, JUDGE_MS, JUDGE_PROMPT, MUSIC_PROMPT, ownSubject, plainTitle, publicForm } from './wall';
 import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
 import { openFile } from './open-file';
@@ -144,6 +146,14 @@ interface Run {
   localAi: boolean;
   /** An AI chooses the calls: its words may come from the memory, not from the owner's sentence. */
   byAi?: boolean;
+  /** That AI was given a public question only: no memory and no conversation, so its words hold nothing of the owner's. */
+  publicTurn?: boolean;
+  /** What the second wall said of a sentence of this run: asked once. */
+  walls?: Map<string, Promise<Wall>>;
+  /** Kept in words nowhere (the log, the commands table, the broker): thoughts of suicide, a sentence the wall kept at home, words an AI chose. */
+  secret?: boolean;
+  /** The PC's AI did not say in time whether the sentence is private. */
+  unjudged?: boolean;
   /** The turn's one time limit, from the command (`deadline`, `signal`). */
   deadline?: number;
   signal?: AbortSignal;
@@ -156,6 +166,9 @@ interface Run {
   /** Text from the PC is in the conversation (brief 0040): the LLM gets no tool from here on, not even a reading one. */
   sealed?: boolean;
 }
+/** `wait`: nothing private seen, but the PC, which decides, is off. */
+/** `danger`: kept at home, and it may be about suicide. */
+type Wall = 'public' | 'private' | 'wait' | 'danger';
 interface Chip {
   label: string;
   state: 'done' | 'run' | 'wait';
@@ -353,7 +366,40 @@ export function searchQuery(text: string): string | null {
 /** "tìm trên web …", "tra … trên mạng", "google …": the owner asks for the web by name. */
 const ASKS_WEB = /^(?:(?:hey |hi )?vegas? (?:oi )?)?(?:google |len (?:web|mang|google|internet) |(?:tim|tra|xem|search|look|find)\b.* (?:tren|on|in) (?:the )?(?:web|mang|google|internet)\b)/;
 const PRIVATE_SEARCH = (lang: Lang) => L(lang, 'Câu này có phần riêng tư nên em không gửi lên mạng, sếp nói lại giúp em mà bỏ phần đó ra nhé.', 'That has something private in it, so I did not send it to the web. Please ask again without that part.');
+const PC_BUSY = (lang: Lang) => L(lang, 'Máy tính đang bận nên em chưa kịp xem câu này có gì riêng tư không, và em chưa gửi đi đâu cả. Sếp thử lại sau ít phút nhé.', 'The PC is busy, so I could not check in time whether this has anything private in it, and I sent nothing. Please try again in a few minutes.');
+const PC_DECIDES = (lang: Lang) => L(lang, 'Máy tính đang tắt nên em chưa chắc câu này không có gì riêng tư, và em chưa gửi đi đâu cả. Sếp hỏi lại khi bật máy nhé.', 'The PC is off, so I cannot be sure this has nothing private in it, and I sent nothing. Please ask again when the PC is on.');
+/** The Ngày Mai line and its hours: duongdaynongngaymai.vn, read 2026-12-25. */
+const CARE = (lang: Lang) =>
+  L(
+    lang,
+    'Sếp ơi, em lo cho sếp lắm, và sếp không phải chịu chuyện này một mình đâu. Sếp gọi ngay cho người thân hay một người bạn ở gần nhé; đường dây Ngày Mai 096 306 1414 cũng có người nghe, từ thứ Tư đến Chủ nhật, 13 giờ đến 20 giờ 30. Nếu đang nguy hiểm thì gọi cấp cứu 115 ngay. Bây giờ sếp có đang an toàn không?',
+    'I am worried about you, and you do not have to go through this alone. Please call someone close who is near you now; the Ngày Mai line, 096 306 1414, also listens, Wednesday to Sunday, 13:00 to 20:30. If you are in danger, call an ambulance on 115 right away. Are you safe right now?',
+  );
+const CARE_YES = (lang: Lang) => L(lang, 'Cảm ơn sếp đã nói với em. Sếp vẫn gọi cho một người thân nhé, để có người ở bên. Em luôn ở đây.', 'Thank you for telling me. Please still call someone close, so that you have company. I am here.');
+const CARE_NO = (lang: Lang) => L(lang, 'Sếp gọi 115 ngay nhé, và nhờ người ở gần nhất đến với sếp. Nếu có gì làm sếp bị thương ở gần, sếp ra chỗ khác giúp em. Em vẫn ở đây.', 'Please call 115 now, and ask the nearest person to come to you. If anything near you could hurt you, please move away from it. I am here.');
+const CARE_MORE = (lang: Lang) => L(lang, 'Em vẫn đang nghe sếp đây. Sếp gọi cho một người thân ngay bây giờ nhé, và gọi 115 nếu thấy không an toàn. Sếp có đang an toàn không? Nếu em hiểu nhầm thì sếp cứ nói "em hiểu nhầm rồi" nhé.', 'I am still listening. Please call someone close right now, and 115 if you do not feel safe. Are you safe? If I misunderstood, just say "you misunderstood".');
+/** "Tôi đùa thôi": it is over at once. */
+const CARE_DENIED = (lang: Lang) => L(lang, 'Dạ, vậy là em hiểu nhầm, sếp bỏ qua cho em nhé. Lúc nào sếp cần người nghe thì em vẫn ở đây.', 'Then I misunderstood, sorry. Whenever you need someone to listen, I am here.');
+/** While VEGAS waits to hear that the owner is safe, a sentence with one of these is no ordinary command, unless it is one of PLAIN_ORDERS or a reminder. */
+const MEANS = /(?<!\p{L})(?:dao|kéo|lam|thuốc|viên|dây|thừng|than|cầu|lầu|tầng|sân thượng|ban công|máu|súng|xăng|knife|blade|razor|pills?|rope|roof|bridge|gun)(?!\p{L})/iu;
+const PLAIN_ORDERS: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 'set_ac', 'media', 'pc_volume']);
+/** Tools whose arguments are words, not a device: `chipLabel` would write them down. */
+const WORDED: ReadonlySet<ToolName> = new Set(['web_search', 'play_music', 'open']);
 const words = (s: string) => fold(s).split(' ');
+/** A song asked for by what someone is going through, not by its title: those words would go to YouTube. */
+const FOR_SOMEONE = / (?:cho|hop voi|danh cho|for) (?:nguoi|em gai|em trai|anh trai|chi gai|ban gai|ban trai|ba bau|me|bo|vo|chong|someone|people|my) /;
+/** "nhạc buồn vì trượt Giải tích": the kind of music, with the rest left at home; null when it does not start with one. */
+const KIND = '(?:nhac|music|songs?|bai|bai hat|buon|vui|chill|lofi|that tinh|tam trang|thu gian|nhe nhang|nhe|soi dong|du duong|khong loi|sad|happy|relaxing|calm|love|breakup|upbeat|sleep|study|some)';
+const KIND_ONLY = new RegExp(`^(${KIND}(?: ${KIND})*) `);
+/** "mở bài …", "play …": a song by its title, not "mở nhạc …". */
+const TITLED = /\bbai\b|\b(?:the|play|this) song\b|\bplay (?!(?:some |me |the )?(?:\w+ )?(?:music|songs?|something)\b)/;
+const HAS_REASON = new RegExp(` (?:vi|tai vi|boi vi|because|cause|cuz) `);
+const musicKind = (query: string): string | null => {
+  const n = KIND_ONLY.exec(`${fold(query)} `)?.[1]?.split(' ').length;
+  if (!n) return null;
+  const kind = query.trim().split(/\s+/).slice(0, n).join(' ');
+  return /\b(?:nhac|music|songs?|bai)\b/.test(fold(kind)) ? kind : `nhạc ${kind}`;
+};
 /** The words an address carries to its site ("…/search?q=lương+của+tôi"). */
 const urlWords = (u: string) => {
   const { pathname, search, hash } = new URL(u);
@@ -378,7 +424,7 @@ export class Agent {
   private budgetShown = '';
   private readonly limiter: RateLimiter;
   /** The open confirmation card per channel (remote = Telegram): one channel's card never replaces the other's (70b). */
-  private readonly pending = new Map<boolean, { calls: ToolCall[]; expires: number }>();
+  private readonly pending = new Map<boolean, { calls: ToolCall[]; expires: number; secret?: boolean }>();
   private searchClient: WebSearch | null = null;
   /** Web search (M6), looked up each time: the admin page turns the module on and off while running (brief 0034 M2). */
   private get search(): WebSearch | null {
@@ -407,6 +453,8 @@ export class Agent {
   private lastOwn: { text: string; ts: number; path: string; hidden: boolean } | null = null;
   /** Brief 0046: the page read last (its OCR lines and how far "đọc hết" got), for "đọc tiếp"; RAM only, never logged. */
   private reading: { app: string; title: string; lines: string[]; at: number; until: number } | null = null;
+  /** When VEGAS asked whether the owner is safe: a "có" or "không" after it answers that. */
+  private askedSafeAt = -Infinity;
   /** pc_query questions waiting for pc-agent's answer (brief 0040), by id. */
   private readonly queryWaits = new Map<string, (r: PcQueryResult) => void>();
   /** pc_close and pc_volume orders waiting for pc-agent's answer (v24), by id. */
@@ -420,7 +468,7 @@ export class Agent {
   /** Brief 0043: what the brain watches on the PC by itself, and `pc_summary`. */
   readonly pcWatch: PcWatch;
   /** The conversation so far (T7): turns for the AI, and the devices and room just talked about, for "nó", "phòng đó". */
-  private convo: { turns: { user: string; answer: string }[]; devices: string[]; room: string | null; at: number; suggested: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
+  private convo: { turns: { user: string; answer: string }[]; devices: string[]; room: string | null; at: number; suggested: boolean; /** Something private was said in it. */ private?: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
   constructor(private readonly deps: AgentDeps) {
     this.chat = gate(deps.config.localAi, deps.chat, (c) => withAliases(c, () => deps.memory?.aliases() ?? null));
     this.log = deps.log ?? (() => {});
@@ -705,15 +753,30 @@ export class Agent {
     const pending = card && card.expires > Math.min(cmd.receivedAt ?? now, now) ? card : null;
     if (run.trusted) this.pending.delete(run.remote);
     const r = run.trusted ? reply(cmd.text) : null;
+    // after "sếp có đang an toàn không?" what is said may be the answer to it, whoever's voice it is, until a clear yes or "tôi đùa
+    // thôi"; a command that needs no AI works as ever, and whatever else is said gets care again (`listening`, below)
+    let listening = false;
+    if (cmd.origin === 'owner' && this.askedSafeAt > now - CONVO_IDLE_MS && !(r && pending)) {
+      const reply = safeReply(cmd.text);
+      const safe = reply !== 'denied' && selfHarm(cmd.text) ? 'no' : reply;
+      if (safe || r) {
+        const out = this.care(run, safe === 'yes' ? CARE_YES : safe === 'denied' ? CARE_DENIED : safe === 'no' ? CARE_NO : CARE_MORE);
+        if (safe === 'yes' || safe === 'denied') this.askedSafeAt = -Infinity;
+        return done(out);
+      }
+      listening = true;
+    }
     // brief 0020 W6: a spoken "yes" from a voice that is not the owner's (M12 `speaker: unknown`) is not trusted, so it confirms nothing
     if (r === 'yes' && pending) {
       run.confirmed = true;
+      run.secret = pending.secret;
       const texts: string[] = [];
       for (const c of pending.calls) texts.push((await this.execAny(c, run)).text);
-      this.think(run, [{ label: 'Confirmed', state: 'done' }, ...pending.calls.map((c): Chip => ({ label: chipLabel(c), state: 'done' }))]);
+      this.think(run, [{ label: 'Confirmed', state: 'done' }, ...pending.calls.map((c): Chip => ({ label: this.label(c, run), state: 'done' }))]);
       return done({ answer: texts.join(' · '), path: 'confirmed', calls: pending.calls, llmCalls: 0 });
     }
     if (r) return done({ answer: pending ? L(run.lang, 'Đã huỷ.', 'Cancelled.') : L(run.lang, 'Không có gì để xác nhận.', 'Nothing to confirm.'), path: 'cancelled', calls: [], llmCalls: 0 });
+    if (cmd.origin === 'owner' && (selfHarm(cmd.text) || (maybeHarm(cmd.text) && (await this.askPc(HARM_PROMPT, cmd.text, run)) !== 'NO'))) return done(this.care(run));
     const ear = run.trusted && this.deps.ear ? parseEarCommand(cmd.text) : null;
     if (ear !== null) return done({ answer: this.deps.ear!.command(ear, run.lang), path: 'local', calls: [], llmCalls: 0 });
     const guests = run.trusted && this.deps.visitors ? parseGuestCommand(cmd.text) : null;
@@ -725,6 +788,7 @@ export class Agent {
     if (hi) return done({ answer: hi, path: 'local', calls: [], llmCalls: 0 });
 
     // "không, ý tôi là mai học gì": the local patterns read "mai học gì"; the AI, the log and the learning get the whole sentence
+    if (run.trusted && !this.mayLeave(cmd.text)) this.convo.private = true;
     // whoever speaks: the privacy checks below read what is meant too (the opener's own "ý tôi là" says nothing of the owner's)
     const fix = fixOf(cmd.text);
     if (fix) cmd = { ...cmd, text: fix.text };
@@ -735,7 +799,12 @@ export class Agent {
     this.think(run, chips);
     // checked before the device router, so "search smart plug" lists pages instead of switching a plug
     const query = run.trusted ? searchQuery(cmd.text) : null;
-    if ((query || (run.trusted && ASKS_WEB.test(fold(cmd.text)))) && !this.mayLeave(cmd.text)) return done({ answer: PRIVATE_SEARCH(run.lang), path: 'local', calls: [], llmCalls: 0 });
+    if (query || (run.trusted && ASKS_WEB.test(fold(cmd.text)))) {
+      const wall = await this.wall(cmd.text, run);
+      if (wall === 'danger') return done(this.care(run));
+      if (listening && (wall !== 'public' || (await this.askPc(HARM_PROMPT, cmd.text, run)) !== 'NO')) return done(this.care(run, CARE_MORE));
+      if (wall !== 'public') return done({ answer: (wall === 'wait' ? PC_DECIDES : run.unjudged ? PC_BUSY : PRIVATE_SEARCH)(run.lang), path: wall === 'wait' ? 'no_llm' : 'local', calls: [], llmCalls: 0 });
+    }
     if (query) return limited() ?? done(await this.runSearch(query, cmd, run));
     const mem = run.trusted && this.deps.memory ? parseMemoryCommand(cmd.text) : null;
     // lists and the owner's scenes, then a conversion (a guest may ask one): all local, before the device router
@@ -770,7 +839,12 @@ export class Agent {
     if (!local && isKettleCommand(cmd.text) && !kettles(this.deps.registry).length)
       return done({ answer: L(run.lang, 'Em chưa đun nước được vì nhà chưa có ấm nào nối với em. Cần một ổ cắm thông minh chịu được tải của ấm, đặt tên là "ấm đun nước", rồi em bật được.', 'I cannot boil water: no kettle is connected to me yet. It needs a smart plug rated for a kettle, named "kettle"; then I can switch it on.'), path: 'local', calls: [], llmCalls: 0 });
     // about the owner ("so sánh lương của tôi"): not research, but a question for the PC's AI
-    const question = !local && run.trusted && this.mayLeave(cmd.text) ? researchQuestion(cmd.text) : null;
+    const asked = !local && run.trusted ? researchQuestion(cmd.text) : null;
+    const goes = asked && (await this.wall(cmd.text, run));
+    if (goes === 'danger') return done(this.care(run));
+    if (listening && goes === 'public' && (await this.askPc(HARM_PROMPT, cmd.text, run)) !== 'NO') return done(this.care(run, CARE_MORE));
+    if (goes === 'wait' && !listening) return done({ answer: PC_DECIDES(run.lang), path: 'no_llm', calls: [], llmCalls: 0 });
+    const question = goes === 'public' ? asked : null;
     // said differently or misheard ("cho đèn sáng lên", "phòng mỹ độ"): understood by meaning, still no AI (M11)
     if (!local && !question && run.trusted) local = routeIntent(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     // brief 0045 B6: nothing local knows it, but the owner once said what it means
@@ -782,6 +856,7 @@ export class Agent {
     }
     // "mở <phần mềm>" (brief 0040): last, and only with no AI, which would know "mở lịch" is not a program
     if (!local && !question && run.trusted && !config.tasks.router && !config.localAi) local = routeStart(cmd.text, this.deps.registry);
+    if (listening && !question && (!local?.length || (MEANS.test(cmd.text.normalize('NFC')) && !local.every((c) => c.name === 'add_reminder' || PLAIN_ORDERS.has(c.name))))) return done(this.care(run, CARE_MORE));
     chips[0]!.state = 'done';
     if (question) return limited() ?? done(await this.runResearch(question, cmd, run));
     const explain = local?.find((c) => c.name === 'ci_explain');
@@ -802,7 +877,7 @@ export class Agent {
       // brief 0049: up to six hours to hear before saying yes
       const plan = run.pending.some((c) => c.name === 'study');
       const ttl = plan ? Math.max(PLAN_CONFIRM_S, config.confirmTtlS) : config.confirmTtlS;
-      this.pending.set(run.remote, { calls: run.pending, expires: this.now() + ttl * 1000 });
+      this.pending.set(run.remote, { calls: run.pending, expires: this.now() + ttl * 1000, ...(run.secret && { secret: true }) });
       run.screen = {
         scene: 'alert',
         ttl,
@@ -828,6 +903,73 @@ export class Agent {
     const { memory, registry, store } = this.deps;
     const f = ` ${fold(text)} `;
     return !aboutOwner(text, registry) && !memory?.touchesPrivate(text) && (memory?.aliases().hide(text) ?? text) === text && !store.deadlines(dayOf(this.now()), '9999-12-31').some((d) => f.includes(` ${fold(d.title)} `));
+  }
+
+  /**
+   * The second wall (wall.ts): whether `text` goes to a cloud AI, a search or research. First the words, then the PC's AI, which
+   * must say "PUBLIC" in time; anything else is private. The PC off: only the fixed public forms go, the rest waits for it.
+   */
+  private async wall(text: string, run: Run): Promise<Wall> {
+    const seen = (run.walls ??= new Map());
+    if (!seen.has(text)) seen.set(text, this.judge(text, run));
+    const said = await seen.get(text)!;
+    if (said !== 'public') run.secret = true;
+    return said;
+  }
+
+  /** Thoughts of suicide or self-harm: a warm answer at once, no search, no AI; the next sentence is heard as the answer to it. */
+  private care(run: Run, say: (lang: Lang) => string = CARE): Outcome {
+    this.askedSafeAt = this.now();
+    this.convo.private = true;
+    run.secret = true;
+    const answer = say(run.lang);
+    this.keepHome(answer);
+    return { answer, path: 'local', calls: [], llmCalls: 0 };
+  }
+
+  /** A call on the Think screen: words an AI chose are not written there, the broker keeps that message. */
+  private label(c: ToolCall, run: Run): string {
+    return WORDED.has(c.name) && (run.secret || (run.byAi && !run.publicTurn)) ? c.name : chipLabel(c);
+  }
+
+  /** What a refusal writes down: the tool alone when the call holds words, and then the sentence is not kept either. */
+  private refused(c: ToolCall, run: Run): string {
+    if (!WORDED.has(c.name)) return chipLabel(c);
+    run.secret = true;
+    return c.name;
+  }
+
+  /** Who answers the walls' questions: the PC's AI while it is on (the built-in mock in dev and tests), or null. */
+  private async judgeOn(): Promise<string | null> {
+    const { config } = this.deps;
+    const router = config.tasks.router;
+    if (config.localAi) return (await this.localReady()) ? config.localAi : null;
+    return router && isLocal(config.providers[router]!, null) ? router : null;
+  }
+
+  /** One word from the PC's AI about a sentence, in capitals; null when it broke or was too slow, undefined when it is off. */
+  private async askPc(question: string, text: string, run: Run): Promise<string | null | undefined> {
+    const name = await this.judgeOn();
+    if (!name) return undefined;
+    try {
+      const res = await this.chat({ ...this.deps.config.providers[name]!, maxOut: 4 }, { messages: [{ role: 'system', content: question }, { role: 'user', content: text }] }, { timeoutMs: left(run, JUDGE_MS) }, 'private');
+      return (res.message.content ?? '').trim().toUpperCase(); // the one word alone counts
+    } catch (e) {
+      this.log(`[security] the PC did not judge a sentence (${timedOut(e) ? 'too slow' : 'error'}): kept at home`);
+      run.unjudged = true;
+      return null;
+    }
+  }
+
+  private async judge(text: string, run: Run): Promise<Wall> {
+    const may = this.mayLeave(text) && (!this.convo.private || ownSubject(text));
+    const said = may ? await this.askPc(JUDGE_PROMPT, text, run) : '';
+    if (said === undefined || (!may && !(await this.judgeOn()))) return !may ? 'private' : publicForm(text) ? 'public' : 'wait';
+    if (said === 'PUBLIC') return 'public';
+    if (said === null) return 'private'; // nobody said it is private: the follow-ups are judged on their own
+    this.convo.private = true;
+    // it stays at home; what `selfHarm`'s words miss must not get a cold refusal
+    return (await this.askPc(HARM_PROMPT, text, run)) === 'DANGER' ? 'danger' : 'private';
   }
 
   /** "tìm kiếm …" (M6): a list of up to 8 pages with a snippet each, straight from the search, no AI. */
@@ -884,7 +1026,7 @@ export class Agent {
       const result = await this.execAny(c, run);
       texts.push(result.text);
       if (result.ok && !result.external && (result.data as { pending?: boolean } | undefined)?.pending !== true) run.done.push(result.text);
-      chips.push({ label: chipLabel(c), state: 'done' });
+      chips.push({ label: this.label(c, run), state: 'done' });
     }
     this.think(run, chips, 'Local command · no AI call');
     return { answer: texts.join(' · '), path: 'local', calls, llmCalls: 0 };
@@ -946,7 +1088,14 @@ export class Agent {
     const overBudget = () => store.spentUsd(dayOf(this.now())) >= config.budgetUsdDay;
     // brief 0043, the owner's AI split: a public question (the news, general knowledge, none of the owner's data) goes to the
     // cloud, with neither memory nor the conversation; everything else prefers the PC's AI while it is on
-    let publicTask = !cmd.external?.length && this.mayLeave(cmd.text) && isPublicQuestion(cmd.text, registry);
+    let judged = false;
+    let publicTask = !cmd.external?.length && this.mayLeave(cmd.text) && (isPublicQuestion(cmd.text, registry) || publicForm(cmd.text));
+    if (publicTask && [config.tasks.router, config.tasks.chat].some((n) => n && !isLocal(config.providers[n]!, config.localAi))) {
+      const wall = await this.wall(cmd.text, run);
+      if (wall === 'danger') return this.care(run);
+      if (wall === 'wait') return { answer: PC_DECIDES(run.lang), path: 'no_llm', calls, llmCalls };
+      publicTask = judged = wall === 'public';
+    }
     // no tool is offered, and one the model calls anyway never runs
     const advice = !publicTask && run.trusted && !cmd.external?.length && asksAdvice(cmd.text);
     // memory and conversation only for the owner's own commands; normal items only, at most 5 (T6); names hidden by withAliases
@@ -956,6 +1105,8 @@ export class Agent {
     const home = run.trusted && !publicTask ? homeBlock(auto, store.examples(SHOTS)) : null;
     const homeOnly: ChatMessage | null = home ? { role: 'system', content: home } : null;
     const history = run.trusted && !publicTask ? this.convo.turns.flatMap((t): ChatMessage[] => [{ role: 'user', content: t.user }, { role: 'assistant', content: t.answer }]) : [];
+    // the AI's own words may go out unasked only while nothing of the owner's is in front of it
+    run.publicTurn = judged && !memo.length && !homeOnly && !history.length;
     // M26: the simulated mood and the owner's tone in this command (read here, never stored)
     const moodLine = this.deps.mood?.prompt(cmd.text) ?? null;
     const messages: ChatMessage[] = [
@@ -1070,7 +1221,7 @@ export class Agent {
       // cloud as when the PC is off), and the cloud's tool call never runs
       if (publicTask && !local && tcs.some((tc) => !PUBLIC_TOOLS.has(tc.function.name as ToolName))) {
         this.log('[brain] a public question needs the owner\'s data: asked again as a private one');
-        publicTask = false;
+        publicTask = run.publicTurn = false;
         turn--;
         continue;
       }
@@ -1094,7 +1245,9 @@ export class Agent {
           result = { ok: false, text: 'Refused: no tool after text from the PC.' };
         } else if (parsed.ok) {
           calls.push(parsed.call);
-          chips.push({ label: chipLabel(parsed.call), state: 'run' });
+          // the owner's data comes in (a public question the PC's AI answers has every tool): from here on it is no public turn
+          if (!PUBLIC_TOOLS.has(parsed.call.name)) publicTask = run.publicTurn = false;
+          chips.push({ label: this.label(parsed.call, run), state: 'run' });
           this.think(run, chips);
           result = await this.execAny(parsed.call, run);
           chips.at(-1)!.state = 'done';
@@ -1126,6 +1279,10 @@ export class Agent {
         return L(lang, `${c.args.on ? 'bật' : 'tắt'} ${label(this.deps.registry.get(c.args.device)!)}`, `turn ${c.args.on ? 'on' : 'off'} ${label(this.deps.registry.get(c.args.device)!)}`);
       case 'unlock_door':
         return L(lang, 'mở khoá', 'unlock') + ` ${label(doors(this.deps.registry)[0]!)}`;
+      case 'web_search':
+        return L(lang, `tìm trên mạng "${clip(c.args.query, 200)}"`, `search the web for "${clip(c.args.query, 200)}"`);
+      case 'play_music':
+        return L(lang, `tìm bài "${clip(c.args.query, 200)}" trên YouTube`, `look for "${clip(c.args.query, 200)}" on YouTube`);
       case 'study':
         return 'said' in c.args ? c.args.said : chipLabel(c);
       case 'remember':
@@ -1163,6 +1320,48 @@ export class Agent {
     }
   }
 
+  /** Holds a call whose words would leave the home: the owner sees them and says yes first. */
+  private holdWords(c: ToolCall, run: Run): ToolResult {
+    run.pending.push(c);
+    run.secret = true;
+    return { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } };
+  }
+
+  /**
+   * What of a request for music goes to YouTube: all its words, only the kind of music, nothing before the owner saw them
+   * ('ask'), or nothing at all. The whole sentence is judged, not the words the AI took from it ("mở nhà vì trượt Giải tích").
+   */
+  private async songWords(query: string, run: Run): Promise<{ words: string } | 'ask' | 'refuse'> {
+    if (run.confirmed) return { words: query };
+    const kind = musicKind(query);
+    if (kind && words(kind).length >= words(query).length) return { words: query };
+    const said = run.said;
+    if (/\d{7,}|\S@\S+\.\S/.test(query) || (run.byAi && !this.saidAll(query, run) && !this.mayLeave(query))) {
+      run.secret = true;
+      return 'refuse';
+    }
+    if (run.byAi && !this.saidAll(query, run)) return 'ask';
+    const byTitle = TITLED.test(fold(said));
+    const f = ` ${fold(said)} `;
+    // "play Because of You": a title may start with the reason word
+    const reason = HAS_REASON.test(byTitle ? ` ${fold(query).replace(/^(?:vi|because) /, '')} ` : f);
+    if (!sensitive(said) && !FOR_SOMEONE.test(f) && !reason) {
+      const answer = await this.askPc(MUSIC_PROMPT, said, run);
+      if (answer === 'SONG' || (!answer && byTitle && plainTitle(query))) return { words: query };
+    }
+    run.secret = true;
+    // asked for "nhạc", not for a song by its title: the kind is enough, and what follows a comma is no title at all
+    if (!byTitle && kind) return { words: kind };
+    if (!byTitle && /(?:nhạc|nhac|music)\s*[,.;:!?…]/iu.test(said)) return { words: DEFAULT_MUSIC };
+    return 'ask';
+  }
+
+  /** Every word of `query` was in the owner's own sentence. */
+  private saidAll(query: string, run: Run): boolean {
+    const said = new Set(words(run.said));
+    return words(query).every((w) => said.has(w));
+  }
+
   /** Runs any tool: the CI ones talk to GitHub, calendar and mail may refresh first (async); the rest is local. */
   private async execAny(c: ToolCall, run: Run): Promise<ToolResult> {
     if (run.signal?.aborted) {
@@ -1171,15 +1370,15 @@ export class Agent {
     }
     run.asked.push(c);
     if (run.guest && !GUEST_TOOLS.has(c.name)) {
-      this.log(`[security] refused ${chipLabel(c)}: not the owner's voice`);
+      this.log(`[security] refused ${this.refused(c, run)}: not the owner's voice`);
       return { ok: false, text: L(run.lang, 'Mình không nhận ra giọng chủ nhà: giọng khác chỉ được hỏi giờ, thời tiết và cảm biến.', "I do not recognise the owner's voice: other voices may only ask the time, the weather and the sensors.") };
     }
     if (run.remote && remoteDenied(c)) {
-      this.log(`[security] refused ${chipLabel(c)}: not from Telegram`);
+      this.log(`[security] refused ${this.refused(c, run)}: not from Telegram`);
       return { ok: false, text: L(run.lang, 'Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.', 'This can only be done at home or on the admin page.') };
     }
     if (PHYSICAL.has(c.name) && !run.trusted) {
-      this.log(`[security] refused ${chipLabel(c)}: not a direct command from the owner`);
+      this.log(`[security] refused ${this.refused(c, run)}: not a direct command from the owner`);
       return { ok: false, text: 'Refused: physical actions need a direct command from the owner.' };
     }
     if (WRITE.has(c.name)) return this.write(c, run);
@@ -1217,12 +1416,17 @@ export class Agent {
         this.log('[security] refused web_search: outside content in play');
         return { ok: false, text: 'Refused: no web search once outside content is in play.' };
       }
-      // the PC's AI knows the memory and the conversation: neither the question nor the words it chose may hold them
-      if (!this.mayLeave(run.said) || !this.mayLeave(c.args.query)) {
-        this.log('[security] refused web_search: the question is private');
+      // the PC's AI knows the memory and the conversation: the words it chose may hold them, so the owner sees them first
+      if (!this.mayLeave(c.args.query)) {
+        this.log(`[security] refused ${this.refused(c, run)}: the question is private`);
         return { ok: false, text: 'Refused: this question is private, so nothing of it goes to the web. Answer without a web search, and say so.' };
       }
       if (run.searched) return { ok: false, text: 'Only one web search per question.' };
+      if (run.confirmed) {
+        const out = await this.runSearch(c.args.query, { id: run.cmdId, text: run.said, origin: 'owner' }, run);
+        return { ok: out.path === 'local', text: out.answer };
+      }
+      if (!run.publicTurn && !(this.saidAll(c.args.query, run) && (await this.wall(run.said, run)) === 'public')) return this.holdWords(c, run);
       run.searched = true;
       try {
         const hits = await this.search.search(c.args.query, run.cmdId, 5);
@@ -1586,7 +1790,13 @@ export class Agent {
    */
   private async openPlay(c: Extract<ToolCall, { name: 'open' | 'play_music' | 'media' }>, run: Run): Promise<ToolResult> {
     // an address the AI wrote, not the owner: its words go to that site
-    if (c.name === 'open' && 'url' in c.args && run.byAi && !run.said.includes(c.args.url) && !this.mayLeave(urlWords(c.args.url))) return { ok: false, text: PRIVATE_SEARCH(run.lang) };
+    if (c.name === 'open' && 'url' in c.args && run.byAi && !run.said.includes(c.args.url) && !bareSite(c.args.url)) {
+      if (!this.mayLeave(urlWords(c.args.url))) {
+        run.secret = true;
+        return { ok: false, text: PRIVATE_SEARCH(run.lang) };
+      }
+      return this.holdWords(c, run);
+    }
     switch (c.name) {
       case 'open': {
         if ('app' in c.args) {
@@ -1622,9 +1832,10 @@ export class Agent {
         if (c.args.key === 'play_pause' && this.songOnPc) this.songOnPc = this.songOnPc === 'playing' ? 'paused' : 'playing';
         return this.pcDo({ key: c.args.key }, c.args.key, ['Đã bấm phím trên máy tính.', 'Pressed the key on the PC.'], run);
       case 'play_music': {
-        // a title the owner said goes out as said ("Em của ngày hôm qua"); one the PC's AI made up may come from the memory
-        const said = new Set(words(run.said));
-        if (run.byAi && !words(c.args.query).every((w) => said.has(w)) && !this.mayLeave(c.args.query)) return { ok: false, text: PRIVATE_SEARCH(run.lang) };
+        const query = await this.songWords(c.args.query, run);
+        if (query === 'refuse') return { ok: false, text: PRIVATE_SEARCH(run.lang) };
+        if (query === 'ask') return this.holdWords(c, run);
+        c = { ...c, args: { ...c.args, query: query.words } };
         const yt = this.deps.config.youtube;
         let video: { id: string; title: string } | null | undefined;
         if (yt) {
@@ -1982,14 +2193,15 @@ export class Agent {
 
   /** The kiosk scene for a run, except that a Telegram run never covers the home card: Confirm or "có" at home fires what
    * the home card asked, so that card must stay on screen until it is answered or expires (review of #182). */
-  private show(run: Run, s: Parameters<Bus['scene']>[0]): void {
+  private show(run: Run, s: Parameters<Bus['scene']>[0], once = false): void {
     if (this.silenced(run)) return;
     if (run.besideHomeCard && (this.pending.get(false)?.expires ?? 0) > this.now()) return;
-    this.deps.bus.scene(s);
+    // a card with words nobody may keep: shown now, not retained; an idle scene is retained, it is empty then
+    this.deps.bus.scene(s, once && s.scene !== 'idle');
   }
 
   private think(run: Run, chips: Chip[], plan?: string): void {
-    this.show(run, { scene: 'think', ttl: 30, data: { chips: chips.slice(-6).map((c) => ({ ...c })), ...(plan && { plan: clip(plan, 200) }) } });
+    this.show(run, { scene: 'think', ttl: 30, data: { chips: chips.slice(-6).map((c) => ({ ...c })), ...(plan && { plan: clip(plan, 200) }) } }, !!plan && !run.publicTurn);
   }
 
   /** The answer goes to the Idle caption (unless a scene takes the screen) and to `command_result`. */
@@ -2010,7 +2222,8 @@ export class Agent {
     if (sensor?.name === 'get_sensor' && sensor.args.room) c.room = sensor.args.room;
     // a sentence the privacy rules call private (health, money…) answered on the Pi must not reach the AI with a later command
     // a private answer about the PC (the journal, the open apps…) is never kept either: a later turn may go to the cloud
-    if (out.calls.some((x) => NO_HISTORY.has(x.name) || pcPrivate(x)) || !['local', 'llm', 'confirmed'].includes(out.path) || levelOf(cmd.text) !== 'normal') return;
+    // nor a list of pages: titles are outside text
+    if (out.calls.some((x) => NO_HISTORY.has(x.name) || pcPrivate(x) || (x.name === 'web_search' && out.path !== 'llm')) || !['local', 'llm', 'confirmed'].includes(out.path) || levelOf(cmd.text) !== 'normal' || (run.secret && out.path !== 'llm')) return;
     c.turns = [...c.turns, { user: clip(cmd.text, 500), answer: clip(out.answer, 500) }].slice(-CONVO_TURNS);
   }
 
@@ -2045,14 +2258,15 @@ export class Agent {
   }
 
   private answer(cmd: Command, out: Outcome, run: Run): void {
+    if (run.secret) cmd = { ...cmd, text: HIDDEN }; // levelOf calls HIDDEN private: `hide` below is true, and nothing is learned from it
     // during Focus an answer goes to the chat and the Focus screen comes back
     // brief 0040: the open apps, a window title or what is on the screen are never kept: not in SQLite (the admin page, backups), docker's
     // log, nor the broker's retained messages (saved to its disk, replayed to every screen that connects later)
-    const pcSecret = out.calls.some(pcPrivate);
+    const pcSecret = out.calls.some(pcPrivate) || !!run.secret;
     // before the answer goes out: the page asks /voice/tts for it right away
     // what the PC's AI wrote too: it was asked because the question is the owner's
     if (run.localAi || out.calls.some(keptHome)) for (const t of [out.answer, out.speak]) if (t) this.keepHome(t);
-    this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: pcSecret ? {} : { caption: clip(out.answer, 80) } });
+    this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: pcSecret ? {} : { caption: clip(out.answer, 80) } }, run.secret);
     this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }), ...(pcSecret && { once: true }) });
     // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in
     // SQLite (the admin page, backups) nor in the log; the owner still saw the answer on screen
@@ -2063,7 +2277,7 @@ export class Agent {
     const answer = hide || pcSecret ? HIDDEN : out.answer;
     const speaker = cmd.speaker ?? (cmd.via === 'voice' ? 'unchecked' : null);
     const origin = run.guest ? 'guest' : cmd.external?.length ? 'external' : cmd.origin;
-    this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin, path: out.path, answer, tools: out.calls.map(chipLabel), llmCalls: out.llmCalls, ms: this.now() - run.startedAt, speaker });
+    this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin, path: out.path, answer, tools: out.calls.map((c) => (hide && WORDED.has(c.name) ? c.name : this.label(c, run))), llmCalls: out.llmCalls, ms: this.now() - run.startedAt, speaker });
     // review L4: only a turn known to be the owner's teaches anything (typed, or a voice that passed the check)
     if (run.trusted && !run.remote && speaker !== 'unchecked' && !run.signal?.aborted) this.learnFrom(cmd.text, out, hide);
     // stdout reaches docker's log and the Pi 3's log book, which "quên" cannot clean: a memory command's words stay out of it

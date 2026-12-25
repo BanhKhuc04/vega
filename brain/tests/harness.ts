@@ -9,11 +9,14 @@ import { chat } from '../src/llm';
 import type { ChatRequest } from '../src/llm';
 import { Store } from '../src/store';
 import { simRegistry } from '../bench/registry';
+import { HARM_PROMPT, JUDGE_PROMPT, MUSIC_PROMPT } from '../src/wall';
 
 /** A bus that records what the brain sends, after checking every scene against the contract like a display would. */
 export function recordingBus() {
   const scenes: SceneMessage[] = [];
   const results: { id: string; text: string; speak?: string; sources?: { n: number; title: string; url: string }[]; once?: boolean }[] = [];
+  /** The scenes the broker keeps. */
+  const retained: SceneMessage[] = [];
   const sets: { device: string; on: boolean }[] = [];
   const sent: Record<string, unknown>[] = [];
   const usage: Parameters<Bus['usage']>[0][] = [];
@@ -32,10 +35,11 @@ export function recordingBus() {
   const draws: { id: string; shapes: unknown[] }[] = [];
   const summaries: Record<string, unknown>[] = [];
   const bus: Bus = {
-    scene(s) {
+    scene(s, once) {
       const r = parseScene({ v: 1, ...s });
       if (!r.ok) throw new Error(`invalid scene: ${r.error}`);
       scenes.push(r.scene);
+      if (!once) retained.push(r.scene);
     },
     result: (id, text, extra) => results.push({ id, text, ...extra }),
     setDevice: (room, id, on) => sets.push({ device: `${room}/${id}`, on }),
@@ -59,15 +63,24 @@ export function recordingBus() {
     pcDraw: (id, shapes) => draws.push({ id, shapes }),
   };
   const thinks = () => scenes.filter((s): s is Extract<SceneMessage, { scene: 'think' }> => s.scene === 'think');
-  return { bus, scenes, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries, closed, volumes, summaries, draws };
+  return { bus, scenes, retained, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries, closed, volumes, summaries, draws };
 }
 
-export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps>; noPcState?: boolean } = {}) {
+export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps>; noPcState?: boolean; judge?: (text: string, provider: string) => string | Promise<string>; danger?: (text: string) => string | Promise<string>; music?: (text: string) => string | Promise<string> } = {}) {
   const rec = recordingBus();
   const registry = simRegistry({ ...(opts.temp !== undefined && { temp: opts.temp }) });
   const config = { ...loadConfig({ LLM_ROUTER: 'mock', ...opts.env }), ...opts.config };
   const llm = { calls: 0 };
-  const spy: ChatFn = (p, req, o) => {
+  /** The sentences the PC's AI was asked about (wall.ts); `judge` answers, "PUBLIC" unless a test says otherwise. */
+  const judged: string[] = [];
+  const spy: ChatFn = async (p, req, o) => {
+    if (req.messages[0]?.content === HARM_PROMPT) return { message: { role: 'assistant', content: await (opts.danger?.(String(req.messages[1]!.content)) ?? 'NO') }, usage: { in: 1, out: 1 } };
+    if (req.messages[0]?.content === MUSIC_PROMPT) return { message: { role: 'assistant', content: await (opts.music?.(String(req.messages[1]!.content)) ?? 'SONG') }, usage: { in: 1, out: 1 } };
+    if (req.messages[0]?.content === JUDGE_PROMPT) {
+      const text = String(req.messages[1]!.content);
+      judged.push(text);
+      return { message: { role: 'assistant', content: await (opts.judge?.(text, p.name) ?? 'PUBLIC') }, usage: { in: 1, out: 1 } };
+    }
     llm.calls++;
     return (opts.chat ?? chat)(p, req, o);
   };
@@ -104,7 +117,7 @@ export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; c
   };
   // pc-agent runs (v24 pc_state), unless a test says it went off, or is older than v24 (`noPcState`)
   if (!opts.noPcState) agent.pcStateMsg(JSON.stringify({ v: 1, online: true, ts: new Date().toISOString(), agent: 'test', contract: 24, host: 'TEST-PC' }), true);
-  return { agent, registry, config, llm, store, pc, pcq, pcw, ...rec };
+  return { judged, agent, registry, config, llm, store, pc, pcq, pcw, ...rec };
 }
 
 /** A model that calls the given tools, one list per turn, then answers "done"; it keeps every request it got. */
