@@ -401,11 +401,11 @@ describe('HealthWatch: three levels (contract v30)', () => {
     r.fine();
     r.w.check();
     expect(r.sent.map((s) => s.level)).toEqual(['medium', 'medium', 'normal']);
-    expect(r.sent[2]!.text).toMatch(/^Pi 3 im lặng: Đã 45 giờ chưa xử lý\. .*Kiểm tra nguồn và Wi-Fi của Pi 3\.$/);
+    expect(r.sent[2]!.text).toMatch(/^Pi 3 im lặng: Lần cuối em thấy Pi 3 là \d\d:\d\d \d+\/\d+: .*Kiểm tra nguồn và Wi-Fi của Pi 3\.$/);
     const again = rig();
     again.w.onWatch(JSON.stringify({ v: 1, ts: new Date(again.at() - 11 * 24 * HOUR).toISOString() }));
     again.w.check();
-    expect(again.sent).toMatchObject([{ level: 'normal', text: expect.stringContaining('11 ngày') }]);
+    expect(again.sent).toMatchObject([{ level: 'normal', text: expect.stringMatching(/Lần cuối em thấy Pi 3 là \d\d:\d\d \d+\/\d+:/) }]);
   });
 
   it('data being lost is urgent and comes first; a day later it needs a look, like something new', () => {

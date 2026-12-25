@@ -354,7 +354,7 @@ test('three levels of warning: an old problem is a plain line on Hôm nay only, 
     { key: 'watch', title: 'Pi 3 im lặng', detail: 'Kiểm tra nguồn và Wi-Fi của Pi 3.', level: 'normal', since: Date.now() - 11.1 * 86_400_000 },
   ]);
   await page.reload();
-  const line = page.locator('.care').filter({ hasText: 'Pi 3 im lặng, đã 11 ngày.' });
+  const line = page.locator('.care').filter({ hasText: /Pi 3 im lặng, lần cuối thấy \d+\/\d+\./ });
   await expect(line).toContainText('Thông tin', { timeout: T(8000) });
   await expect(page.getByRole('alert')).toHaveCount(0);
   const pub = mqtt.connect(`mqtt://127.0.0.1:${broker.port}`);

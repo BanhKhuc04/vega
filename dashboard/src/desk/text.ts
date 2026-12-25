@@ -21,8 +21,13 @@ export function inText(ms: number): string {
 }
 /** How urgent, in the brain's words (contract v30): only `high` is red or makes a sound. */
 export const URGENCY: Record<Level, string> = { normal: 'Thông tin', medium: 'Cần chú ý', high: 'Khẩn' };
-/** A health problem's title, with how long it has been known once that is days. */
-export const known = (p: { title: string; since?: number }, now: number) => (now - (p.since ?? now) >= DAY ? `${p.title}, đã ${Math.floor((now - p.since!) / DAY)} ngày` : p.title);
+/** A health problem's title, with how long it has been known once that is days. The Pi 3's says the day it was last seen: the
+ * Pi 4 may have been off itself for some of the days since. */
+export const known = (p: { key?: string; title: string; since?: number }, now: number) => {
+  if (now - (p.since ?? now) < DAY) return p.title;
+  const at = new Date(p.since!);
+  return p.key === 'watch' ? `${p.title}, lần cuối thấy ${at.getDate()}/${at.getMonth() + 1}` : `${p.title}, đã ${Math.floor((now - p.since!) / DAY)} ngày`;
+};
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0);
