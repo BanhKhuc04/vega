@@ -18,6 +18,19 @@ class Private(unittest.TestCase):
             ("Đăng nhập", "https://ebank.tpb.vn/retail/"),
             ("Đăng nhập", "https://online.acb.com.vn/acbib/"),
             ("Ví của tôi", "https://www.paypal.com/myaccount"),
+            ("Bài học - [Khách] - Microsoft\u200b Edge", ""),
+            ("MoMo", ""),
+            ("ACB One", ""),
+            ("Ngân hàng số - Đăng nhập", ""),
+            ("", "https://online.hsbc.com.vn/"),
+            ("", "https://www.seanet.vn/ebank"),
+            ("", "https://ebankhn.seabank.com.vn/"),
+            ("", "https://www.citi.com/"),
+            ("", "https://www.sc.com/vn/"),
+            ("", "https://tcinvest.tcbs.com.vn/"),
+            ("", "https://iboard.ssi.com.vn/"),
+            ("", "https://thuedientu.gdt.gov.vn/"),
+            ("", "https://an:x@online.acb.com.vn:443/"),
         ):
             self.assertTrue(pointer.private_window(title, url), (title, url))
 
@@ -27,8 +40,31 @@ class Private(unittest.TestCase):
             ("Bài tập Giải tích.pdf", "file:///E:/hoc/giai-tich.pdf"),
             ("Ngân hàng đề thi Vật lý", "https://example.edu.vn/de-thi"),
             ("likewise.com.py - Visual Studio Code", ""),
+            ("Máy chủ", "https://vps.example.com/"),
+            ("Wikipedia", "https://vi.wikipedia.org/wiki/Bank?x=https://acb.com.vn"),
+            ("", "about:blank"),
+            ("", "http://localhost:5173/"),
         ):
             self.assertFalse(pointer.private_window(title, url), (title, url))
+
+    def test_the_mark_of_a_private_or_a_guest_window(self):
+        """Names as Chrome and Edge give them, in English and in Vietnamese (read from the real ones, 2026-12-26)."""
+        for title, root in (
+            ("Bai hoc (1) - Google Chrome", "Bai hoc (1) - Google Chrome (Incognito)"),
+            ("Bai hoc (1) - Google Chrome", "Bai hoc (1) - Google Chrome (Khách)"),
+            ("Bai hoc (1)", "Bai hoc (1) (Ẩn danh)"),  # a page opened as an app
+            ("Bai hoc - Google Chrome", "Bai hoc - Audio playing - Google Chrome (Guest)"),
+            ("Chrome - x - Google Chrome", "Chrome - x - Google Chrome (Incognito)"),
+            ("Bai hoc (1) - [Guest] - Microsoft\u200b Edge", "Bai hoc (1) - Microsoft Edge (Guest)"),
+        ):
+            self.assertTrue(pointer.special(title, root), root)
+        for title, root in (
+            ("Bai hoc (1) - Google Chrome", "Bai hoc (1) - Google Chrome"),
+            ("Bai hoc (1)", "Bai hoc (1)"),
+            ("Bai hoc (1) - Hồ sơ 1 - Microsoft\u200b Edge", "Bai hoc (1) -Microsoft Edge"),
+            ("Bai hoc - Google Chrome", "Bai hoc - Google Chrome - An (Trường)"),
+        ):
+            self.assertFalse(pointer.special(title, root), root)
 
 
 class Text(unittest.TestCase):

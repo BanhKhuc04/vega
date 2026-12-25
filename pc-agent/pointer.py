@@ -12,7 +12,7 @@ import time
 import unicodedata
 from ctypes import wintypes as W
 
-PASSWORD, RECT, KIND, NAME, VALUE, OFFSCREEN, HANDLE = 30019, 30001, 30003, 30005, 30045, 30022, 30020  # UIA_*PropertyId
+PASSWORD, RECT, KIND, NAME, VALUE, OFFSCREEN, HANDLE, ID, CLASS = 30019, 30001, 30003, 30005, 30045, 30022, 30020, 30011, 30012  # UIA_*PropertyId
 TEXT_PATTERN, PARAGRAPH, LINE = 10014, 4, 3
 COLD_S, TRIES = 0.12, 2  # a browser builds the parts of its page only once somebody asks: the first answer is the bare page
 PAGE_TRIES = 6
@@ -25,8 +25,14 @@ KINDS = {50000: "button", 50002: "checkbox", 50003: "choice", 50004: "edit", 500
          50033: "pane", 50034: "heading", 50035: "heading", 50037: "title bar"}
 BOXES = ("group", "pane", "window", "document", "list", "")  # hold other things: their own name is not what the mouse is on
 BROWSERS = ("msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "browser.exe")  # browser.exe: Cốc Cốc
-PRIVATE = ("inprivate", "incognito", "ẩn danh", "duyệt web riêng tư", "private browsing")
-BANKS = re.compile(r"(?i)\b(?:\w*bank(?:ing)?|bidv|(?:acb|vib|shb|ocb|msb|wise)\.com|(?:tpb|timo|cake|momo)\.vn|zalopay|vnpay|paypal|binance)\b")
+PRIVATE = ("inprivate", "incognito", "ẩn danh", "duyệt web riêng tư", "duyệt riêng tư", "private browsing", "tor browser", "[guest]", "[khách]")
+# banks, wallets, brokers and the state's own accounts: a title that names one, or starts as their app's does
+BANKS = re.compile(r"(?i)\b(?:\w*bank(?:ing)?|bidv|hsbc|zalopay|vnpay|viettel ?money|shopeepay|vtcpay|payoo|paypal|binance|coinbase|remitano|tcinvest|smartone|vndirect|vneid|vssid)\b"
+                   r"|^(?:acb one|momo|ngân hàng số|okx|cake|timo)\b")
+# the name a site is registered under ("online.acb.com.vn" is acb); any other with "bank" in it counts too
+SITES = set("acb vib shb ocb msb tpb timo cake seanet bidv hsbc sc citi citibank kbstar uob momo zalopay vnpay viettelmoney airpay shopeepay vtcpay payoo moca smartpay "
+            "paypal wise payoneer revolut binance okx remitano coinbase bybit kucoin tcbs ssi vndirect vps mbs vcsc vietcap hsc fpts dnse vneid baohiemxahoi gdt dichvucong".split())
+SECRET = re.compile(r"(?i)password|passwd|passcode|\bpwd|mật khẩu|mat ?khau|otp|one.?time|mã (?:xác|pin)|verification|\bpin\b|cvv|cvc|card.?num|số thẻ|số tài khoản")  # what a box is called
 
 
 class Private(Exception):
@@ -35,7 +41,22 @@ class Private(Exception):
 
 def private_window(title, url=""):
     """Whether a window's title or a page's address says private browsing or a bank."""
-    return any(w in title.lower() for w in PRIVATE) or bool(BANKS.search(f"{url} {title}"))
+    host = re.match(r"\w+://(?:[^/?#]*@)?([^/?#:]*)", url)
+    names = host[1].lower().split(".")[:-1] if host else []
+    if len(names) > 1 and names[-1] in ("com", "net", "org", "gov", "edu", "co"):  # .com.vn
+        names.pop()
+    return any(w in title.lower() for w in PRIVATE) or bool(BANKS.search(title)) or any("bank" in n for n in names) or names[-1:] != [] and names[-1] in SITES
+
+
+def special(title, root):
+    """Whether a Chromium window is a private or a guest one, in any language. Its title does not say so (Chrome); the name it
+    gives a screen reader has it at the end: "Bài học - Google Chrome (Ẩn danh)". A profile's name may end the same way:
+    "Bài học - Google Chrome - An (Trường)"."""
+    title, root = plain(title), plain(root)
+    if not root.endswith(")") or root == title:
+        return False
+    brand = re.search(r"(?:Chrome|Chromium|Edge|Brave|Opera|Vivaldi|Cốc Cốc)$", title)
+    return not (brand and root.rpartition(brand[0])[2].startswith(" - "))
 
 
 class VARIANT(ctypes.Structure):
@@ -196,6 +217,28 @@ def address(hwnd):
     return ask(PAGE_TRIES, _address, hwnd)
 
 
+def ordinary(hwnd):
+    """Raises Private unless a Chromium browser's window says it is neither a private nor a guest one."""
+    if ask(PAGE_TRIES, _ordinary, hwnd) is None:
+        raise Private
+
+
+def _ordinary(uia, hwnd):
+    win, walk, child = Com(), Com(), Com()
+    if not call(uia.p, 6, (ctypes.c_void_p, hwnd), win.out()) or not win or not call(uia.p, 16, walk.out()):  # ElementFromHandle, RawViewWalker
+        return None
+    call(walk.p, 4, (ctypes.c_void_p, win.p), child.out())  # GetFirstChildElement
+    while child:
+        if prop(child, CLASS) == "BrowserRootView" and (root := prop(child, NAME)):
+            if special(prop(win, NAME) or "", root):
+                raise Private
+            return True
+        after = Com()
+        call(walk.p, 6, (ctypes.c_void_p, child.p), after.out())  # GetNextSiblingElement
+        child = after
+    return None
+
+
 def _address(uia, hwnd):
     win, cond, doc, v = Com(), Com(), Com(), VARIANT()
     v.vt, v.p = 3, 50030  # I4, document
@@ -256,6 +299,8 @@ def named(chain, pt):
     if any(prop(e, PASSWORD) for e in chain):
         raise Private
     kinds = [KINDS.get(prop(e, KIND), "") for e in chain]
+    if any(k == "edit" and SECRET.search(f"{prop(e, NAME) or ''} {prop(e, ID) or ''}") for e, k in zip(chain, kinds)):  # shown as plain text, it is no password box any more
+        raise Private
     if any(k == "document" and private_window("", prop(e, VALUE) or "") for e, k in zip(chain, kinds)):
         raise Private
     text = next((t for e in chain if (t := text_at(e, pt)) is not None), "")
@@ -268,6 +313,8 @@ def named(chain, pt):
             break
     n = n if name else 0
     if kinds[n] in ("button", "checkbox", "option", "tab", "menu item"):  # the line round a button is its neighbours
+        text = ""
+    elif "edit" in kinds and (prop(chain[kinds.index("edit")], RECT) or (0, 0, 0, 0))[3] <= SMALL:  # one line to fill in: what is typed there may be a password, and nothing says so
         text = ""
     elif kinds[n] == "choice" or kinds[n] == "edit" and not text:
         text = plain(prop(chain[n], VALUE))[:TEXT_MAX]
