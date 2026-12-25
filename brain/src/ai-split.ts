@@ -27,11 +27,11 @@ const PUBLIC = /\b(tin tuc|thoi su|tin moi|bao chi|news|headlines?|tra cuu|tim k
 const MINE = /\b(toi|minh|tao|chung toi|chung ta|bon minh|nha|phong|den|quat|dieu hoa|may lanh|rem|cam bien|nhiet do|do am|co2|may tinh|pc|lich(?! su)|mo|bat|tat|phat|hop|cuoc hop|viec|cong viec|o dia|man hinh|nhac toi|nhac viec|ghi nho|nho giup|ban nho|nhat ky|email|mail|tin nhan|cong viec cua|camera|o cung|i|im|ive|me|my|mine|we|our|ours|us|home|house|room|light|lights|fan|door|curtain|calendar|remind|reminder|journal|memory|remember|inbox|messages?|computer|laptop|camera|sensor|temperature|humidity|disk|disks|drive|drives|meeting|meetings|schedule|appointment|appointments|task|tasks|todo|screen|window|event|events|open|launch|play|turn)\b/;
 
 /** Words with an owner's word inside that say nothing about the owner: taken out before judging. */
-const COMMON = ['tiếng anh', 'nước anh', 'con người', 'thông minh', 'hồ chí minh', 'du lịch', 'lịch sử', 'dự phòng', 'quốc phòng', 'địa điểm', 'ưu điểm', 'nhược điểm', 'khuyết điểm', 'đặc điểm', 'quan điểm', 'thời điểm', 'trọng điểm', 'điểm chuẩn', 'điểm đến', 'giá con', 'home assistant', 'smart home'];
+const COMMON = ['tiếng anh', 'nước anh', 'con người', 'thông minh', 'hồ chí minh', 'du lịch', 'lịch sử', 'dự phòng', 'quốc phòng', 'địa điểm', 'ưu điểm', 'nhược điểm', 'khuyết điểm', 'đặc điểm', 'quan điểm', 'thời điểm', 'trọng điểm', 'điểm chuẩn', 'điểm đến', 'giá con', 'con đường', 'đường chéo', 'đường sắt', 'đường cao tốc', 'nhà nước', 'nhà lý', 'nhà trần', 'nhà lê', 'nhà nguyễn', 'đạo ôn', 'đạo hàm', 'pin lithium', 'pin natri', 'sạc pin', 'dung lượng pin', 'home assistant', 'smart home'];
 const COMMON_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${COMMON.flatMap((w) => [w, fold(w)]).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
 /** The owner, their home, their school, their files. Compared with the accents, or with none at all ("luong cua toi"); so "tối" is not "tôi". */
 const OWNER = new Set(
-  ['tôi', 'tui', 'mình', 'tao', 'tớ', 'nhà', 'phòng', 'lịch', 'họp', 'điểm', 'tệp', 'lương', 'bệnh', 'thuốc', 'mẹ', 'vợ', 'chồng', 'email', 'mail', 'file', 'files', 'folder', 'i', 'im', 'ive', 'me', 'my', 'mine', 'we', 'our', 'ours', 'us', 'home', 'house', 'grade', 'grades', 'gpa', 'homework', 'inbox', 'calendar', 'journal', 'schedule', 'reminder', 'reminders', 'meeting', 'meetings'].flatMap((w) => [w, fold(w)]),
+  ['tôi', 'tui', 'mình', 'tao', 'tớ', 'nhà', 'phòng', 'lịch', 'họp', 'điểm', 'tệp', 'lương', 'bệnh', 'thuốc', 'mẹ', 'vợ', 'chồng', 'email', 'mail', 'file', 'files', 'folder', 'i', 'im', 'ive', 'me', 'my', 'mine', 'we', 'our', 'ours', 'us', 'home', 'house', 'grade', 'grades', 'gpa', 'cpa', 'homework', 'inbox', 'calendar', 'journal', 'schedule', 'reminder', 'reminders', 'meeting', 'meetings'].flatMap((w) => [w, fold(w)]),
 );
 const OWNER_PHRASE = / (?:gia dinh|nhat ky|tin nhan|han nop|ngay thi|bai thi|ket qua thi|viec can lam|thu muc|bang diem) /;
 
@@ -40,6 +40,8 @@ const OWNER_PHRASE = / (?:gia dinh|nhat ky|tin nhan|han nop|ngay thi|bai thi|ket
  * leave for a cloud AI or a web search. Doubtful is yes: a search refused is said again in other words, a leak is not undone.
  */
 export function aboutOwner(text: string, reg: Registry): boolean {
+  // an ID or a phone number, an e-mail address: never, whatever the sentence
+  if (/\d{7,}|\S@\S+\.\S/.test(text)) return true;
   const t = text.normalize('NFC').replace(COMMON_RE, ' ');
   if (levelOf(t) !== 'normal' || OWNER_PHRASE.test(` ${fold(t)} `)) return true;
   // "US" in capitals is the country

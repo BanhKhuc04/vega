@@ -242,7 +242,7 @@ describe('a web search and research are ways out too: nothing of the owner\'s go
 
   it('a public search said as a correction still goes out', async () => {
     for (const text of ['không, ý tôi là so sánh iPhone 16 và 17', 'không, tìm hiểu về lỗ đen', 'không, ý tôi là tìm kiếm điểm chuẩn bách khoa']) {
-      const t = wired();
+      const t = wired({ name: 'web_search', args: { query: 'x' } });
       await t.agent.handle(owner(text));
       expect(t.left, text).not.toEqual([]);
     }
@@ -254,8 +254,10 @@ describe('a web search and research are ways out too: nothing of the owner\'s go
     expect(out.answer).toMatch(/riêng tư|private/);
   });
 
+  /** The PC on, its AI saying "PUBLIC" (harness.ts); wall.test.ts has the real answers, and the PC off. */
+  const ON = { name: 'web_search', args: { query: 'x' } };
   it.each(PUBLIC)('public, still goes out: %s', async (text) => {
-    const t = wired();
+    const t = wired(ON);
     await t.agent.handle(owner(text));
     expect(t.left).not.toEqual([]);
   });
@@ -273,9 +275,13 @@ describe('a web search and research are ways out too: nothing of the owner\'s go
     }
   });
 
-  it('a public query of the PC\'s AI and a song with "em" in its title still go out', async () => {
+  it('words the PC\'s AI chose wait for the owner\'s yes, shown as they are; a song with "em" in its title goes at once', async () => {
     const q = wired({ name: 'web_search', args: { query: 'giá vàng hôm nay' } });
-    await q.agent.handle(owner('vàng dạo này thế nào'));
+    const card = await q.agent.handle(owner('vàng dạo này thế nào'));
+    expect(card).toMatchObject({ path: 'confirm' });
+    expect(card.answer).toContain('tìm trên mạng "giá vàng hôm nay"');
+    expect(q.left).toEqual([]);
+    expect((await q.agent.handle(owner('có'))).answer).toContain('trang cho "giá vàng hôm nay"');
     expect(q.left.join()).toContain('giá vàng');
     const m = wired({ name: 'play_music', args: { query: 'Em của ngày hôm qua' } });
     await m.agent.handle(owner('mở bài Em của ngày hôm qua'));

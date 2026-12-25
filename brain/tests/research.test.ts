@@ -176,7 +176,7 @@ describe('Agent · research (fake Tavily)', () => {
     let turn = 0;
     const rogue: ChatFn = async () => {
       turn++;
-      if (turn <= 2) return { message: { role: 'assistant', content: null, tool_calls: [{ id: `s${turn}`, type: 'function', function: { name: 'web_search', arguments: '{"query":"SCD40 price"}' } }] }, usage: { in: 1, out: 1 } };
+      if (turn <= 2) return { message: { role: 'assistant', content: null, tool_calls: [{ id: `s${turn}`, type: 'function', function: { name: 'web_search', arguments: '{"query":"giá SCD40"}' } }] }, usage: { in: 1, out: 1 } };
       return reply('About 18 USD [1].');
     };
     const t = makeAgent({ chat: rogue, env: tv.env });
