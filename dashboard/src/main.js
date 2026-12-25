@@ -584,6 +584,7 @@ let focusPaused = false;
 const clearTimers = () => { timers.forEach((id) => clearInterval(id)); timers = []; clearInterval(logTimer); vision.stop(); };
 $('#map').innerHTML = mapSVG();
 const vision = createVision($('#feed'), $('#vlayer'), {
+  noGL: !GL, // css tier: no WebGL context, not even to ask about the graphics card
   onDetect() { const n = +$('#vcount').textContent + 1; $('#vcount').textContent = n; sfx.tick(900 + n * 60); },
   onPhase(p) {
     if (p === vPhase) return; vPhase = p;

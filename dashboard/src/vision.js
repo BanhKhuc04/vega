@@ -199,7 +199,7 @@ function makeNoise() {
  * @param {any} layer
  * @param {{ accent?: string, onDetect?: (...args: any[]) => void, onPhase?: (phase: string) => void, onLive?: (status: string, fps: number, labels: string[]) => void }} [opts]
  */
-export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPhase, onLive } = {}) {
+export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPhase, onLive, noGL = false } = {}) {
   const g = canvas.getContext('2d');
   let painted = null, noise = null, raf = 0, active = false, t0 = 0, last = 0, grade = null, slow = null;
   // scanlines and vignette never change for a canvas size: drawn once, then one drawImage a frame instead of ~300 fills
@@ -414,7 +414,7 @@ export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPh
       if (!noise) noise = makeNoise();
       if (!photo && !painted) painted = paint();
       if (photo && photo.mode === 'live' && (!live || live.closed) && live?.status !== 'timeout') openLive();
-      if (active) return; slow ??= softwareGL(); active = true; t0 = last = performance.now(); zt = 0; userView = null;
+      if (active) return; slow ??= noGL || softwareGL(); // the css tier is for displays without a usable graphics card: slow, unasked active = true; t0 = last = performance.now(); zt = 0; userView = null;
       det.fill(0); partP.fill(0); raf = requestAnimationFrame(frame);
     },
     stop() { active = false; cancelAnimationFrame(raf); closeLive(); },
