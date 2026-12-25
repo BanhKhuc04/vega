@@ -414,7 +414,8 @@ export function createVision(canvas, layer, { accent = '#4FC3FF', onDetect, onPh
       if (!noise) noise = makeNoise();
       if (!photo && !painted) painted = paint();
       if (photo && photo.mode === 'live' && (!live || live.closed) && live?.status !== 'timeout') openLive();
-      if (active) return; slow ??= noGL || softwareGL(); // the css tier is for displays without a usable graphics card: slow, unasked active = true; t0 = last = performance.now(); zt = 0; userView = null;
+      // the css tier is for displays without a usable graphics card: slow, unasked
+      if (active) return; slow ??= noGL || softwareGL(); active = true; t0 = last = performance.now(); zt = 0; userView = null;
       det.fill(0); partP.fill(0); raf = requestAnimationFrame(frame);
     },
     stop() { active = false; cancelAnimationFrame(raf); closeLive(); },
