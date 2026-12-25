@@ -90,6 +90,7 @@ Log và thông điệp commit do người khác viết, nên VEGAS coi chúng l�
 | `có mail gì mới không`, `any new mail` | thư **chưa đọc trong Hộp thư chính** 24 giờ qua: người gửi và tiêu đề |
 | `thời tiết thế nào`, `có mưa không`, `mai có mưa không` | Open-Meteo, theo toạ độ `WEATHER_LAT` / `WEATHER_LON` |
 | `briefing`, `tóm tắt hôm nay` | màn **Briefing**: lịch hôm nay, mail, thời tiết, phòng, CI. Tự hiện mỗi ngày lúc `BRIEFING_AT` (mặc định `07:00`) |
+| `chào buổi sáng`, `tôi dậy rồi` | trước 11:00, lần đầu trong ngày: lớp đầu tiên và phòng, có mưa không, hạn gần nhất; các lần sau chỉ chào. Chào trước giờ bản tin thì bản tin hôm đó chỉ hiện, không đọc |
 | `nhắc tôi 3 giờ chiều gọi mẹ`, `nhắc tôi sau 20 phút uống nước`, `remind me at 5pm to call mom` | tới giờ: thẻ Alert có nút **Snooze 10 min**, và VEGAS đọc to. Lời nhắc lưu trong SQLite, khởi động lại không mất |
 | `nhắc nhở của tôi`, `huỷ nhắc 2` | xem / huỷ lời nhắc |
 | `tập trung 25 phút`, `focus for 1 hour`, `dừng tập trung` | màn **Focus**: build hỏng và lời nhắc chờ tới khi hết giờ rồi mới hiện |

@@ -13,7 +13,7 @@ import { repeatText } from './remind';
 import type { Reminder, Store } from './store';
 import { clip, fold } from './text';
 import { surviving } from './survive';
-import { briefingParts, saveRain, takeClassReminder, takeEveningMessage } from './study';
+import { briefingParts, greetedToday, saveRain, takeClassReminder, takeEveningMessage } from './study';
 import { weatherText } from './weather';
 import type { Weather } from './weather';
 
@@ -62,6 +62,9 @@ interface Held {
 
 /** How late the evening message may be; a class reminder is never this late, the class has begun by then. */
 const CATCH_UP_MS = 30 * 60_000;
+
+/** The sentences that fit in `max` characters, in order; one that does not is left out whole. */
+const fit = (sentences: string[], max: number) => sentences.reduce((a, s) => (a.length + 1 + s.length <= max ? `${a} ${s}`.trim() : a), '');
 
 export class Assistant {
   events: CalEvent[] = [];
@@ -395,23 +398,22 @@ export class Assistant {
     const greet = hour < 12 ? L(lang, 'Chào buổi sáng.', 'Good morning.') : hour < 18 ? L(lang, 'Chào buổi chiều.', 'Good afternoon.') : L(lang, 'Chào buổi tối.', 'Good evening.');
     const today = this.events.filter((e) => e.start >= startOfDay(now) && e.start < startOfDay(now, 1));
     const upcoming = today.find((e) => e.allDay || e.start > now);
-    const parts = [greet];
+    // what matters most first: the end is what does not fit
+    const parts = [greet, ...briefingParts(this.deps.store, now, lang, this.weather ? this.weatherSentence(lang) : '')];
     if (this.googleOn && this.calendarAt) {
       parts.push(
         !today.length
           ? L(lang, 'Hôm nay không có lịch.', 'Nothing on the calendar today.')
           : L(lang, `Hôm nay có ${today.length} lịch`, `${plural(today.length, 'event')} today`) +
-              (upcoming ? L(lang, `, tiếp theo là ${upcoming.allDay ? '' : `${hhmm(upcoming.start)} `}${upcoming.title}.`, `, next ${upcoming.allDay ? '' : `${hhmm(upcoming.start)} `}${upcoming.title}.`) : '.'),
+              (upcoming ? L(lang, `, tiếp theo là ${upcoming.allDay ? '' : `${hhmm(upcoming.start)} `}${clip(upcoming.title, 60)}.`, `, next ${upcoming.allDay ? '' : `${hhmm(upcoming.start)} `}${clip(upcoming.title, 60)}.`) : '.'),
       );
     }
-    if (this.googleOn && this.mailAt) parts.push(this.mail.length ? L(lang, `${this.mail.length} mail chưa đọc.`, `${plural(this.mail.length, 'unread email')}.`) : L(lang, 'Không có mail mới.', 'No new mail.'));
-    if (this.weather) parts.push(this.weatherSentence(lang));
-    const st = ci?.latest();
-    if (st?.failing.length) parts.push(L(lang, `${st.failing.length} build đang hỏng.`, `${plural(st.failing.length, 'build')} failing.`));
     const todo = this.deps.store.listItems('todo');
     if (todo.length) parts.push(L(lang, `${todo.length} việc cần làm: `, `${plural(todo.length, 'task')} to do: `) + `${todo.slice(0, 3).map((i) => clip(i.text, 40)).join(', ')}${todo.length > 3 ? '…' : ''}.`);
-    parts.push(...briefingParts(this.deps.store, now, lang)); // brief 0047 D8
-    const speech = clip(parts.join(' '), 300);
+    if (this.googleOn && this.mailAt) parts.push(this.mail.length ? L(lang, `${this.mail.length} mail chưa đọc.`, `${plural(this.mail.length, 'unread email')}.`) : L(lang, 'Không có mail mới.', 'No new mail.'));
+    const st = ci?.latest();
+    if (st?.failing.length) parts.push(L(lang, `${st.failing.length} build đang hỏng.`, `${plural(st.failing.length, 'build')} failing.`));
+    const speech = fit(parts, 300);
 
     const room = config.defaultRoom;
     const read = (m: 'temp' | 'humidity' | 'co2') => {
@@ -427,7 +429,7 @@ export class Assistant {
       data: {
         kicker: new Date(now).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
         title: hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening',
-        summary: clip(parts.slice(1).join(' ') || greet, 200),
+        summary: fit(parts.slice(1), 200) || greet,
         // every panel gets real data or says it is empty: a missing field would show the template's sample content
         agenda: today.length
           ? today.slice(0, 8).map((e) => ({ time: e.allDay ? 'all day' : hhmm(e.start), title: clip(e.title, 60), ...(e === upcoming && { hot: true }) }))
@@ -478,7 +480,7 @@ export class Assistant {
       this.log('[assistant] morning briefing');
       await this.refresh();
       const b = this.briefing(this.deps.config.lang);
-      this.notify(b.scene, 'Morning briefing', b.speech);
+      this.notify(b.scene, 'Morning briefing', greetedToday(this.deps.store, now) ? undefined : b.speech); // greeted already: shown, not read
     }
     this.publishNext();
   }
