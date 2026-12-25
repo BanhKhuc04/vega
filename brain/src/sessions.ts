@@ -24,7 +24,7 @@ const USUAL_MIN = 25;
 const DURATION = /(?<![a-z0-9])(?:(?:trong|khoang)\s+)*(?:(\d{1,3})\s*(tieng|gio|h)(?:\s*(?:(ruoi)|(\d{1,2})(?:\s*(?:phut|p))?))?|(\d{1,3})\s*(?:phut|p)|(nua)\s+(?:tieng|gio))(?![a-z0-9])/;
 const START = /^(?:(?:bay gio|gio|em|toi|minh|to|anh|sep|se|can|muon|phai|hay|vao|ngoi|bat dau|tap trung|che do|bat|mo|de|di|ok)\s+)*(?:hoc|on)(?:\s+(?:bai|mon|tap|thi))*(?:\s+|$)/;
 /** Told, planned or said of every day: not an order to begin now. */
-const NOT_NOW = /(?<!\p{L})(?:được|đã|vừa|rồi|hôm|mai|tối|chiều|sáng|trưa|nghỉ|mấy|gì|sao|thế nào|mỗi|hằng ngày|hàng ngày|lúc|nhắc|tuần|tháng|thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật|không|đừng|từ \d|đến \d)(?!\p{L})/iu;
+const NOT_NOW = /(?<!\p{L})(?:được|đã|vừa|rồi|hôm|mai|tối|chiều|sáng|trưa|nghỉ|mấy|gì|đâu|sao|thế nào|mỗi|hằng ngày|hàng ngày|lúc|nhắc|tuần|tháng|thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật|không|đừng|từ \d|đến \d)(?!\p{L})/iu;
 const EDGES = /^(?:(?:thêm|them|nữa|nua|môn|bài|về|để|trong|cho|của|là|:|,|-)(?:\s+|$))+|(?:(?:^|\s+)(?:trong|khoảng|thêm|them|nữa|nua|đi|nhé|nha|nào|thôi|ạ|em|với|luôn|ngay|giúp em|cho em|:|,|-))+$/giu;
 const STOP = /^(?:(?:em|toi|minh|to|anh|sep|da|vua|ok|a|u|thoi)\s+)*(?:hoc\s+(?:bai\s+)?xong|xong\s+(?:buoi|gio)\s+hoc|(?:dung|ngung|ket thuc)\s+(?:(?:buoi|gio|phien)\s+)?hoc)(?:\s+(?:bai|mon))?(?:\s+(?!roi|nhe|nha|em|day)(.+?))?(?:\s+(?:roi|nhe|nha|a|day|em|oi|thoi|di))*$/;
 const RANGE = /(?:trong\s+)?(?:hom nay|hom qua|tuan nay|tuan truoc|thang nay|thang truoc)/;

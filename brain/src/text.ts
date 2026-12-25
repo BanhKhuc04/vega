@@ -79,3 +79,10 @@ export function clip(s: string, max: number): string {
   const sp = cut.lastIndexOf(' ');
   return `${(sp > 0 ? cut.slice(0, sp) : cut).trimEnd()}…`;
 }
+
+const ASK_LEAD = String.raw`(?:(?:em|hãy|hay|nhờ em|giúp|giup|cho|chỉ|dạy|day|hỏi|hoi|bảo|bao|biết|biet|tôi|toi|mình|minh|anh|sếp|sep|muốn|muon|cần|can|định|dinh|đang|dang|thử|thu|please|can you|could you|i want to|tell me)[\s,]+)*`;
+/** Not "cách mạng", "nghiên cứu khoa học" (subjects), "tim mạch" or "hướng dẫn viên". */
+const ASK_FOR = String.raw`tìm|tim(?! (?:mạch|mach))|nghiên cứu(?! khoa học)|nghien cuu(?! khoa hoc)|so sánh|so sanh|tra cứu|tra cuu|giải thích|giai thich|tư vấn|tu van|hướng dẫn(?! viên)|huong dan(?! vien)|cách(?! (?:mạng|ly))|cach(?! (?:mang|ly))|làm sao|lam sao|làm thế nào|lam the nao|(?:vì|vi|tại|tai) sao|có nên|co nen|nên|should i|how|what|why|where|which|who|research(?! paper)|compare|look up|search|find|explain`;
+const ASKS_FOR = new RegExp(String.raw`^${ASK_LEAD}(?:${ASK_FOR})(?=[\s,:]|$)`, 'iu');
+/** The sentence begins by asking to find out or to be told: "tìm hiểu cách trả nợ 20 triệu". Its words are a topic: nothing in it is recorded. */
+export const asksFor = (text: string): boolean => ASKS_FOR.test(stripWake(text.normalize('NFC')).trim());

@@ -1,4 +1,4 @@
-import { fold } from './text';
+import { asksFor, fold } from './text';
 import { FILLERS, FILLER_PHRASES, IT, QUESTION, SPLIT, acting, asks, asksBack, dropOpener, negated, withPlurals } from './local';
 import type { LocalOptions } from './local';
 import type { Metric, Registry } from './registry';
@@ -272,6 +272,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     if (p.intent === 'none' || p.score < MIN_SCORE || READ_BLOCK.some((w) => has(p.s, w))) return null;
     const room = longest(p.s, rooms)[0] ?? ctxRoom;
     if (p.intent === 'temp' || p.intent === 'humidity' || p.intent === 'co2') {
+      if (has(p.s, 'hole') || has(p.s, 'holes')) return null; // "what is a black hole": its letters are close to "how"
       calls.push({ name: 'get_sensor', args: { metric: p.intent, room: room ?? opts.defaultRoom } });
       continue;
     }
@@ -287,7 +288,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     const rest = m ? ` ${p.s} `.replace(m[0], ' ') : p.s;
     if (/\d/.test(rest) || without(rest, ['bay gio', 'co2']).split(' ').some((w) => BLOCK.has(w)) || LATER.some((w) => has(rest, w))) return null;
     if (p.intent === 'sleep' || p.intent === 'focus') {
-      if (STOP.some((w) => has(p.s, w)) || !SCENE_WORDS[p.intent].some((w) => has(p.s, w))) return null;
+      if (asksFor(text) || STOP.some((w) => has(p.s, w)) || !SCENE_WORDS[p.intent].some((w) => has(p.s, w))) return null;
       const minutes = m ? Number(m[1]) * (/^(tieng|gio|hours|hour|h)$/.test(m[2]!) ? 60 : 1) : undefined;
       if (minutes !== undefined && (minutes < 1 || minutes > 180)) return null;
       calls.push({ name: 'run_scene', args: { name: p.intent, ...(minutes && { minutes }) } });

@@ -8,7 +8,7 @@
 #   ./infra/pi/setup.sh --dry-run          # print what would be done, change nothing
 #   sudo ./infra/pi/setup.sh --restore vega-YYYYMMDD-HHMMSS.tar.gz.age   # rebuild from a backup (M8, docs/pi-setup.md)
 #   sudo ./infra/pi/setup.sh --rollback    # back to the images that ran before the last deploy, no build (docs/pi-setup.md)
-#   sudo ./infra/pi/setup.sh --build       # build the images on this Pi instead of pulling CI's (offline, local changes)
+#   sudo ./infra/pi/setup.sh --build       # build the images on this Pi instead of pulling CI's: nothing else builds a clean checkout
 #
 # Written and syntax-checked off the Pi; the first real run is the owner's (see docs/pi-setup.md).
 set -euo pipefail
@@ -733,46 +733,65 @@ step_mosquitto_users() {
   trap - INT TERM
 }
 
-# The commit the running brain was started from (its VEGA_COMMIT); empty when nothing runs or it was started by hand.
+# The commit the brain was started from (its VEGA_COMMIT), stopped or not; empty when there is none or it was started by hand.
 running_commit() {
   local id
-  id="$("${COMPOSE[@]}" ps -q vega-brain 2>/dev/null || true)"
+  id="$("${COMPOSE[@]}" ps -aq vega-brain 2>/dev/null | head -n1 || true)"
   [ -n "$id" ] || return 0
   docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id" 2>/dev/null | sed -n 's/^VEGA_COMMIT=//p' | head -n1
 }
 
-# Stability review P1 #9: before a build replaces them, the images the stack runs now are tagged :prev (vega-brain:local ->
-# vega-brain:prev) and their commit kept as VEGA_COMMIT_PREV in .env, so --rollback brings them back in a minute. A re-run
-# of the same commit keeps the :prev it has: else a second run would tag the new images as the previous ones.
+# keep_images <prev|next> <commit>: the images our containers were made from get that tag, and .env their commit
+keep_images() {
+  local key="VEGA_COMMIT_${1^^}" ids name id n=0
+  ids="$("${COMPOSE[@]}" ps -aq 2>/dev/null || true)"
+  # shellcheck disable=SC2086 # one id per word
+  while read -r name id; do
+    case "$name" in *:local) ;; *) continue ;; esac # our own builds only, never eclipse-mosquitto:2
+    # a container can outlive its image (rebuilt and pruned under it): nothing to keep, and docker tag would abort the deploy
+    docker image inspect "$id" >/dev/null 2>&1 || { echo "   ${name%:local}: its running image is gone, no :$1"; continue; }
+    run docker tag "$id" "${name%:local}:$1"
+    n=$((n + 1))
+  done < <(docker inspect --format '{{.Config.Image}} {{.Image}}' $ids)
+  [ "$n" -gt 0 ] || return 0
+  if [ "$DRY" = 0 ]; then
+    grep -q "^$key=" "$ENV_FILE" || printf '%s=\n' "$key" >>"$ENV_FILE"
+    sed -i "s/^$key=.*/$key=$2/" "$ENV_FILE"
+  fi
+  echo "   kept $n images as :$1 (commit $2)"
+}
+
+# Stability review P1 #9: before a deploy replaces them, the images the stack runs now are tagged :prev (vega-brain:local ->
+# vega-brain:prev) and their commit kept as VEGA_COMMIT_PREV in .env, so --rollback brings them back in a minute. Only a stack
+# that is well is kept: after a broken deploy (a container down, unhealthy, or not yet healthy) :prev stays the version
+# before it, however often setup.sh runs. A re-run of the same commit keeps the :prev it has too.
 save_prev() {
-  local was ids name id n=0
+  local was ids name state sick=""
   was="$(running_commit)"
   if [ -n "$was" ] && [ "$was" = "$VEGA_COMMIT" ]; then
     echo "   $was is already running: keeping the :prev images of the deploy before it"
     return 0
   fi
-  ids="$("${COMPOSE[@]}" ps -q 2>/dev/null || true)"
+  ids="$("${COMPOSE[@]}" ps -aq 2>/dev/null || true)"
   [ -n "$ids" ] || return 0
+  [ -n "$was" ] || sick=" (no brain with a known commit)"
   # shellcheck disable=SC2086 # one id per word
-  while read -r name id; do
-    case "$name" in *:local) ;; *) continue ;; esac # our own builds only, never eclipse-mosquitto:2
-    # a container can outlive its image (rebuilt and pruned under it): nothing to keep, and docker tag would abort the deploy
-    docker image inspect "$id" >/dev/null 2>&1 || { echo "   ${name%:local}: its running image is gone, no :prev"; continue; }
-    run docker tag "$id" "${name%:local}:prev"
-    n=$((n + 1))
-  done < <(docker inspect --format '{{.Config.Image}} {{.Image}}' $ids)
-  [ "$n" -gt 0 ] || return 0
-  if [ "$DRY" = 0 ]; then
-    grep -q '^VEGA_COMMIT_PREV=' "$ENV_FILE" || printf 'VEGA_COMMIT_PREV=\n' >>"$ENV_FILE"
-    sed -i "s/^VEGA_COMMIT_PREV=.*/VEGA_COMMIT_PREV=$was/" "$ENV_FILE"
+  while read -r name state; do
+    case "$name $state" in *:local\ running\ healthy | *:local\ running\ none) ;; *:local\ *) sick+=" ${name%:local} ($state)" ;; esac
+  done < <(docker inspect --format '{{.Config.Image}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' $ids)
+  if [ -n "$sick" ]; then
+    was="$(env_get VEGA_COMMIT_PREV)"
+    echo "   what runs now is not well:$sick. Not kept as :prev: --rollback goes to ${was:-nothing yet} as before"
+    return 0
   fi
-  echo "   kept $n running images as :prev (commit ${was:-unknown}): sudo $0 --rollback brings them back"
+  keep_images prev "$was"
 }
 
-# --rollback: the :prev images become :local again and the stack restarts on them, no build, no network
+# --rollback: the :prev images become :local again and the stack restarts on them, no build, no network. The images it leaves
+# are kept as :next, so that a plain setup.sh on the same checkout comes forward again without a network either.
 step_rollback() {
   say "Rollback: back to the images that ran before the last deploy"
-  local name n=0
+  local name was n=0
   for name in $("${COMPOSE[@]}" config --images); do
     case "$name" in *:local) ;; *) continue ;; esac
     if docker image inspect "${name%:local}:prev" >/dev/null 2>&1; then
@@ -788,16 +807,19 @@ step_rollback() {
   fi
   VEGA_COMMIT="$(env_get VEGA_COMMIT_PREV)"
   export VEGA_COMMIT
+  was="$(running_commit)"
+  if [ -n "$was" ] && [ "$was" != "$VEGA_COMMIT" ]; then keep_images next "$was"; fi # a second --rollback has nothing to add
   run "${COMPOSE[@]}" up -d --no-build
   # a running kiosk keeps the page it loaded: show the old dashboard too
   if systemctl is-active --quiet vega-kiosk.service; then run systemctl restart vega-kiosk.service; fi
-  echo "   running ${VEGA_COMMIT:-the previous images} again. The checkout is unchanged: to keep this version, git checkout ${VEGA_COMMIT:-<commit>}"
+  echo "   running ${VEGA_COMMIT:-the previous images} again. The checkout is unchanged: to keep this version, git checkout ${VEGA_COMMIT:-<commit>}; to come forward again, sudo $0"
 }
 
 # Stability review P1 #10: CI builds the four images for arm64 and pushes them as $REGISTRY/vega-<svc>:<full commit sha>.
 # Each is pulled and tagged :local (the registry name removed), so compose, save_prev and --rollback see the same names as
-# a local build, and the image it replaces becomes dangling for the prune. An image that cannot be pulled goes in TO_BUILD:
-# the deploy never depends on GHCR alone. A commit on origin/main is waited for (CI still building); any other is not.
+# a local build, and the image it replaces becomes dangling for the prune. A commit on origin/main is waited for (CI still
+# building); any other is not. An image that cannot be pulled stops the deploy with the stack still running: four images
+# built on the SD card take 10-20 minutes, so that happens only when asked for (--build) or for local changes (TO_BUILD).
 # Most commits change one image or none, yet CI pushes all four, each with the commit in a label: the image ids always
 # differ, and compose would recreate every container (voice and vision reload their models from the slow card). An image
 # whose label already names this commit is not pulled again; a pulled one whose layers and run settings match the one here
@@ -810,7 +832,7 @@ image_content() {
   docker image inspect --format '{{json .RootFS.Layers}} {{json .Config.Env}} {{json .Config.Entrypoint}} {{json .Config.Cmd}} {{json .Config.WorkingDir}} {{json .Config.User}} {{json .Config.ExposedPorts}} {{json .Config.Volumes}} {{json .Config.Healthcheck}} {{json .Config.StopSignal}}' "$1"
 }
 pull_images() {
-  local name svc ref sha why="" onmain=0 out had deadline=$((SECONDS + PULL_WAIT))
+  local name svc ref sha next ran why="" onmain=0 out had deadline=$((SECONDS + PULL_WAIT))
   TO_BUILD=()
   sha="$(repo_git rev-parse HEAD 2>/dev/null || true)"
   if [ "$BUILD" = 1 ]; then
@@ -830,6 +852,12 @@ pull_images() {
       continue
     fi
     ref="$REGISTRY/$svc:$sha"
+    next="$(env_get VEGA_COMMIT_NEXT 2>/dev/null || true)" # no .env yet on a dry run
+    if [ -n "$next" ] && [[ "$sha" == "$next"* ]] && docker image inspect "$svc:next" >/dev/null 2>&1; then
+      run docker tag "$svc:next" "$name"
+      echo "   $svc: ${sha:0:12} was kept by --rollback, not pulled"
+      continue
+    fi
     if [ "$(docker image inspect --format "$REVISION" "$name" 2>/dev/null)" = "$sha" ]; then
       echo "   $svc: ${sha:0:12} is already here, not pulled"
       continue
@@ -847,8 +875,14 @@ pull_images() {
         continue
       fi
       echo "   $svc: no image to pull (${out##*$'\n'})"
-      TO_BUILD+=("$svc")
-      continue 2
+      ran="$(running_commit)"
+      if [ -n "$ran" ] && [[ "$sha" == "$ran"* ]] && docker image inspect "$name" >/dev/null 2>&1; then
+        echo "   $svc: ${sha:0:12} is what runs here: keeping its image"
+        continue 2
+      fi
+      echo "   stopped: nothing was built, and what runs (${ran:-nothing}) keeps running. Run this again when the network or CI" >&2
+      echo "   is back, or add --build to build the images on this Pi (10-20 minutes)" >&2
+      exit 1
     done
     had="$(image_content "$name" 2>/dev/null || true)"
     if [ -n "$had" ] && [ "$had" = "$(image_content "$ref")" ]; then
@@ -876,14 +910,14 @@ limits_missing() {
 }
 
 step_stack() {
-  local fresh=()
+  local fresh=() name
   say "Starting the stack (images from CI; a build here takes 10-20 minutes)"
   # the commit the brain runs, for the admin page's System section (brief 0041); root reads the owner's checkout
   VEGA_COMMIT="$(repo_git rev-parse --short=12 HEAD 2>/dev/null || true)"
   export VEGA_COMMIT
-  save_prev
   pull_images
   if [ "${#TO_BUILD[@]}" -gt 0 ]; then run "${COMPOSE[@]}" build "${TO_BUILD[@]}"; fi
+  save_prev # only now: a deploy that stopped above must not make what still runs its own way back
   if limits_missing; then
     echo "   containers without their RAM limit (created before the memory cgroup was on): recreating them all"
     fresh=(--force-recreate)
@@ -891,6 +925,10 @@ step_stack() {
   run "${COMPOSE[@]}" up -d --no-build "${fresh[@]}"
   # mosquitto reads passwd and acl only when it starts: new users (M8: health, phone; M10: watch; agent; M2: zigbee; P3.3: ble; 0034: ops) need a restart
   run "${COMPOSE[@]}" restart mosquitto
+  # the images --rollback set aside are in use again, or a newer version took their place
+  for name in $("${COMPOSE[@]}" config --images); do
+    if [[ "$name" == *:local ]] && docker image inspect "${name%:local}:next" >/dev/null 2>&1; then run docker rmi "${name%:local}:next" >/dev/null; fi
+  done
   # each rebuild leaves the replaced image untagged, and build cache grows: the SD card fills over months (finding 75).
   # Only untagged images (never :prev, kept for --rollback) and the build cache over 1 GB, newest kept so the next build
   # stays fast (stability review P0 #4).

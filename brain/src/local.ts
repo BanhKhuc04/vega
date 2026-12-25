@@ -3,7 +3,7 @@ import type { AcMode, FanSpeed, MediaKey, PcAction, PcApp, PcQueryWhat } from '@
 import { L } from './assistant';
 import type { Lang } from './assistant';
 import { GREETING, dayPart, greetVi, startsDay } from './greet';
-import { clip, fold } from './text';
+import { asksFor, clip, fold } from './text';
 import { acs } from './registry';
 import type { Metric, Registry } from './registry';
 import { SITES } from './tools';
@@ -711,6 +711,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
     const mine = calls.slice(start).map((x) => x.name);
     if (mine.some((n) => STRICT.has(n)) && !c.words().every((w) => POLITE.has(w))) return null;
     if (mine.some((n) => n === 'run_scene' || n === 'set_device' || STRICT.has(n)) && QUESTION.test(` ${raw} `)) return null;
+    if (mine.includes('run_scene') && asksFor(text)) return null; // "hướng dẫn tập trung 25 phút"
     if (!understood) continue; // only filler ("Vegas ơi,")
   }
   if (noAc) calls.push({ name: 'ac_status', args: {} });
