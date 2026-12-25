@@ -1,0 +1,34 @@
+# Known vulnerabilities in what VEGAS depends on (docs/new-tech.md). Apart from ci.yml on purpose: one published overnight
+# must not turn every open PR red.
+name: deps
+on:
+  pull_request:
+    paths: ['package.json', '*/package.json', '*/*/package.json', package-lock.json, pc-agent/requirements.txt, .github/workflows/deps.yml]
+  schedule:
+    - cron: '0 0 * * 1' # Monday 07:00 in Vietnam, an hour after Dependabot
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: npm (from the lockfile, nothing is installed)
+        run: npm audit --audit-level=high
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: always()
+        with:
+          python-version: "3.12"
+      - name: pip (pc-agent; its Windows-only packages are not seen on Linux)
+        if: always()
+        run: |
+          pip install --quiet pip-audit==2.10.1
+          # Pillow 13.0.0, no fix yet: only ImageMath crashes, which VEGAS never calls. Remove once a fixed Pillow is out
+          pip-audit --requirement pc-agent/requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9

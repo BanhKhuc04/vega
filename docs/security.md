@@ -576,6 +576,8 @@ Từ 25/12/2026 đây là màn Cài đặt trong app (`/desk#cai-dat`); `/admin`
 - `.github/dependabot.yml`: mỗi thứ Hai mở PR cập nhật cho `npm`, `pip` (`pc-agent`), `docker` (Dockerfile của brain, dashboard,
   vision, voice), `docker-compose` (`infra/pi`) và `github-actions`; bản minor và patch gộp một PR mỗi loại, bản major từng PR. Chủ
   merge sau khi CI xanh.
+- **Thứ mới** (thư viện, model, dịch vụ) phải qua mười câu hỏi ở [new-tech.md](new-tech.md) trước khi vào PR. CI kiểm phần ghim, giấy phép
+  npm và script lúc cài (`supply-chain.test.ts`), và lỗ hổng đã biết (`deps.yml`: PR đổi phụ thuộc, và mỗi thứ Hai).
 - `npm audit`: 0 lỗ sau `npm audit fix` (`cross-spawn`, `minimatch`, cả hai là phụ thuộc phát triển).
 - **Ghim:** action theo SHA đầy đủ (`@<sha> # vX.Y.Z`), image theo tag chính xác và digest (`node:26.15.1-alpine@sha256:…`, cả
   `eclipse-mosquitto` trong compose). Dependabot đổi SHA, tag, digest cùng lúc. Cố ý giữ lại (mục `ignore` trong `dependabot.yml`):
