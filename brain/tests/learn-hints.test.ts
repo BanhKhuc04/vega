@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ChatFn } from '../src/agent';
 import { loadConfig } from '../src/config';
-import { exampleKey, fixOf, homeBlock, learnable, toJsonl } from '../src/examples';
+import { exampleKey, fixOf, homeBlock, learnable, learnableFix, toJsonl } from '../src/examples';
 import { Hints, quiet } from '../src/hints';
 import type { HintsDeps } from '../src/hints';
 import { chat } from '../src/llm';
@@ -142,6 +142,13 @@ describe('learning a misheard sentence (brief 0045 B6)', () => {
     expect(t.store.examples()).toEqual([]);
     t.store.addMeant({ ts: 1, said: 'mai học gì', key: 'mai hoc gi', fix: 'việc cần làm' }, 'viec can lam');
     expect(await t.say('mai học gì')).toContain('Giải tích');
+  });
+
+  it('the name of a file is never kept, whether it opened or not', async () => {
+    const opened = { path: 'local', llmCalls: 0, calls: [{ name: 'open', args: { file: 'điểm thi' } } as unknown as ToolCall] };
+    expect(learnableFix('mở điểm thy', 'llm', 'không, ý tôi là mở điểm thi', opened)).toBeNull();
+    for (const [said, fix] of [['mở phai điểm thi', 'mở file điểm thi'], ['mở tệp điểm thi', 'mở điểm thi'], ['mở tài liệu ngọc', 'mở tài liệu học']] as const)
+      expect(learnableFix(said, 'llm', `không, ý tôi là ${fix}`, { ...opened, calls: [] }), fix).toBeNull();
   });
 
   it('two sentences never stand for each other', () => {

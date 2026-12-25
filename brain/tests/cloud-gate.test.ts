@@ -230,6 +230,23 @@ describe('a web search and research are ways out too: nothing of the owner\'s go
     }
   });
 
+  it.each([...PRIVATE, ...PRIVATE_SEARCHES])('said as a correction, private all the same: %s', async (text) => {
+    for (const opener of ['không, ', 'không, ý tôi là ', 'không phải, tôi hỏi ', 'ý tôi là '])
+      for (const pc of [undefined, { name: 'web_search', args: { query: 'giá vàng hôm nay' } }]) {
+        const t = wired(pc);
+        await t.agent.handle(owner(opener + text));
+        expect(t.left, opener).toEqual([]);
+      }
+  });
+
+  it('a public search said as a correction still goes out', async () => {
+    for (const text of ['không, ý tôi là so sánh iPhone 16 và 17', 'không, tìm hiểu về lỗ đen', 'không, ý tôi là tìm kiếm điểm chuẩn bách khoa']) {
+      const t = wired();
+      await t.agent.handle(owner(text));
+      expect(t.left, text).not.toEqual([]);
+    }
+  });
+
   it.each(PRIVATE_SEARCHES)('a search asked for by name is refused in one sentence, no AI: %s', async (text) => {
     const out = await wired({ name: 'web_search', args: { query: text } }).agent.handle(owner(text));
     expect(out).toMatchObject({ path: 'local', llmCalls: 0 });

@@ -53,6 +53,8 @@ function close(a: string, b: string): boolean {
   return x.filter((w) => y.includes(w)).length * 2 >= Math.max(x.length, y.length);
 }
 
+const FILE = / (?:file|tep|tai lieu|document) /;
+
 /** The sentence `said` stands for from now on, or null. `path`: how `said` was answered; `out`: how the correction was. */
 export function learnableFix(said: string, path: string, correction: string, out: { path: string; llmCalls: number; calls: readonly ToolCall[] }): string | null {
   const fix = fixOf(correction);
@@ -60,6 +62,8 @@ export function learnableFix(said: string, path: string, correction: string, out
   if ([...said].length > SAID_MAX || [...fix.text].length > SAID_MAX || !exampleKey(said) || exampleKey(said) === exampleKey(fix.text)) return null;
   // "quên hết" has just wiped these rows
   if (out.calls.some((c) => MEMORY_TOOLS.has(c.name))) return null;
+  // the name of a file of the owner's is kept nowhere, opened or not
+  if (out.calls.some((c) => c.name === 'open' && 'file' in c.args) || FILE.test(` ${fold(said)} ${fold(fix.text)} `)) return null;
   return fix.sure || close(said, fix.text) ? fix.text : null;
 }
 

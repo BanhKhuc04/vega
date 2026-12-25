@@ -712,7 +712,8 @@ export class Agent {
     if (hi) return done({ answer: hi, path: 'local', calls: [], llmCalls: 0 });
 
     // "không, ý tôi là mai học gì": the local patterns read "mai học gì"; the AI, the log and the learning get the whole sentence
-    const fix = run.trusted ? fixOf(cmd.text) : null;
+    // whoever speaks: the privacy checks below read what is meant too (the opener's own "ý tôi là" says nothing of the owner's)
+    const fix = fixOf(cmd.text);
     if (fix) cmd = { ...cmd, text: fix.text };
     const chips: Chip[] = [{ label: 'Parse intent', state: 'run' }];
     this.think(run, chips);
