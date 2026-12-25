@@ -25,7 +25,7 @@ export const L = (lang: Lang, vi: string, en: string) => (lang === 'vi' ? vi : e
 /** A figure in a sentence: Vietnamese writes 1,5 where English writes 1.5. */
 export const num = (lang: Lang, n: number | string) => (lang === 'vi' ? String(n).replace('.', ',') : String(n));
 /** The owner's wish for every AI reply that talks to them: VEGAS calls them "sếp" in Vietnamese. */
-export const VI_ADDRESS = 'In Vietnamese, address the owner as "sếp" and refer to yourself as "em"; never call the owner "bạn".';
+export const VI_ADDRESS = 'In Vietnamese, address the owner as "sếp" and refer to yourself as "em"; never call the owner "bạn" or "anh", even when they call themselves "anh", "tôi" or "mình".';
 /** Vietnamese if the text has Vietnamese letters, otherwise the fallback. */
 export const langOf = (text: string, fallback: Lang): Lang => (/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(text) ? 'vi' : fallback);
 

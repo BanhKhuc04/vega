@@ -48,7 +48,8 @@ import type { ZodType } from 'zod';
 import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, READ_PART, pageLines, readScreenAnswer, readingPart, screenAskMessages, screenMessages, screenPlain, screenReadMessages } from './pc';
 import { TTS_MAX_CHARS } from './tts';
 import { PcWatch } from './pcwatch';
-import { advicePrompt, asksAdvice, withoutInvented } from './advice';
+import { WISH_PROMPT, advicePrompt, asksAdvice, saysWish, withoutInvented, withoutOffers } from './advice';
+import { GAME_TEXT, asksGameMode, callsSep, nothingDone, promises } from './honest';
 import { OWNER_DATA_SPEC, PUBLIC_TOOLS, aboutOwner, isPublicQuestion } from './ai-split';
 import { bareSite } from './tools';
 import { HARM_PROMPT, JUDGE_MS, JUDGE_PROMPT, MUSIC_PROMPT, ownSubject, plainTitle, publicForm } from './wall';
@@ -119,8 +120,6 @@ interface Run {
   screen: SceneOut | null;
   /** High-risk actions held back until the owner confirms. */
   pending: ToolCall[];
-  /** The sentence is kept in words nowhere: not in the log, the commands table or what is learned. */
-  hideWords?: boolean;
   /** Direct command from the owner, with no outside content in play: the only case where physical tools run. */
   trusted: boolean;
   /** Said in a voice the agent did not recognise as the owner's: only GUEST_TOOLS run. */
@@ -371,6 +370,8 @@ export function searchQuery(text: string): string | null {
 /** "tìm trên web …", "tra … trên mạng", "google …": the owner asks for the web by name. */
 const ASKS_WEB = /^(?:(?:hey |hi )?vegas? (?:oi )?)?(?:google |len (?:web|mang|google|internet) |(?:tim|tra|xem|search|look|find)\b.* (?:tren|on|in) (?:the )?(?:web|mang|google|internet)\b)/;
 const NOT_ASKED = (lang: Lang, scene: string) => L(lang, `Em chưa bật gì cả. Nếu sếp cần ${scene} thì sếp bảo em bật nhé.`, `I have not switched anything. If you want ${scene}, tell me to turn it on.`);
+/** Asks what VEGAS did before this sentence. */
+const ASKS_BEFORE = /(?<!\p{L})(?:chưa|lúc nãy|hồi nãy|khi nãy|vừa rồi|vừa nãy|did you|have you)(?!\p{L})/iu;
 const PRIVATE_SEARCH = (lang: Lang) => L(lang, 'Câu này có phần riêng tư nên em không gửi lên mạng, sếp nói lại giúp em mà bỏ phần đó ra nhé.', 'That has something private in it, so I did not send it to the web. Please ask again without that part.');
 const PC_BUSY = (lang: Lang) => L(lang, 'Máy tính đang bận nên em chưa kịp xem câu này có gì riêng tư không, và em chưa gửi đi đâu cả. Sếp thử lại sau ít phút nhé.', 'The PC is busy, so I could not check in time whether this has anything private in it, and I sent nothing. Please try again in a few minutes.');
 const PC_DECIDES = (lang: Lang) => L(lang, 'Máy tính đang tắt nên em chưa chắc câu này không có gì riêng tư, và em chưa gửi đi đâu cả. Sếp hỏi lại khi bật máy nhé.', 'The PC is off, so I cannot be sure this has nothing private in it, and I sent nothing. Please ask again when the PC is on.');
@@ -866,6 +867,7 @@ export class Agent {
     // "đun nước", "bật ấm" with no kettle in the house: said plainly, no AI (one kettle: routeLocal switched it like any plug)
     if (!local && isKettleCommand(cmd.text) && !kettles(this.deps.registry).length)
       return done({ answer: L(run.lang, 'Em chưa đun nước được vì nhà chưa có ấm nào nối với em. Cần một ổ cắm thông minh chịu được tải của ấm, đặt tên là "ấm đun nước", rồi em bật được.', 'I cannot boil water: no kettle is connected to me yet. It needs a smart plug rated for a kettle, named "kettle"; then I can switch it on.'), path: 'local', calls: [], llmCalls: 0 });
+    if (!local && run.trusted && !listening && asksGameMode(cmd.text)) return done({ answer: GAME_TEXT[run.lang], path: 'local', calls: [], llmCalls: 0 });
     // about the owner ("so sánh lương của tôi"): not research, but a question for the PC's AI
     const asked = !local && run.trusted ? researchQuestion(cmd.text) : null;
     const goes = asked && (await this.wall(cmd.text, run));
@@ -1126,7 +1128,10 @@ export class Agent {
       publicTask = judged = wall === 'public';
     }
     // no tool is offered, and one the model calls anyway never runs
-    const advice = !publicTask && run.trusted && !cmd.external?.length && asksAdvice(cmd.text);
+    const own = !publicTask && run.trusted && !cmd.external?.length;
+    const advice = own && asksAdvice(cmd.text);
+    const wish = own && !advice && saysWish(cmd.text);
+    const talk = advice || wish;
     // memory and conversation only for the owner's own commands; normal items only, at most 5 (T6); names hidden by withAliases
     const memo = run.trusted && !publicTask ? (this.deps.memory?.relevant(cmd.text) ?? []) : [];
     // brief 0045 A4, B3: what VEGAS learned by itself and the owner's corrections, for the PC's AI only (dropped on a cloud turn)
@@ -1139,7 +1144,7 @@ export class Agent {
     // M26: the simulated mood and the owner's tone in this command (read here, never stored)
     const moodLine = this.deps.mood?.prompt(cmd.text) ?? null;
     const messages: ChatMessage[] = [
-      { role: 'system', content: advice ? advicePrompt(this.now()) : SYSTEM_PROMPT },
+      { role: 'system', content: advice ? advicePrompt(this.now()) : wish ? WISH_PROMPT : SYSTEM_PROMPT },
       ...(moodLine ? [{ role: 'system' as const, content: moodLine }] : []),
       ...(memo.length ? [{ role: 'system' as const, content: `<memory>\n${memo.map((r) => `- ${r.text.replace(/<\/?memory/gi, '‹memory')}`).join('\n')}\n</memory>` }] : []),
       ...(homeOnly ? [homeOnly] : []),
@@ -1153,9 +1158,9 @@ export class Agent {
     // with outside content in play, physical tools are not even offered (recomputed: a tool result can taint the run)
     // brief 0043 §5 (review C2): a public turn on the cloud gets the public tools only, and `owner_data` to give it back
     const tools = (cloudPublic = false): ToolSpec[] =>
-      run.sealed || advice ? [] : cloudPublic ? [...toolSpecs(registry, { search: run.trusted && !!this.search && !run.searched }).filter((t) => PUBLIC_TOOLS.has(t.function.name as ToolName)), OWNER_DATA_SPEC] : this.toolsFor(run);
+      run.sealed || talk ? [] : cloudPublic ? [...toolSpecs(registry, { search: run.trusted && !!this.search && !run.searched }).filter((t) => PUBLIC_TOOLS.has(t.function.name as ToolName)), OWNER_DATA_SPEC] : this.toolsFor(run);
     // the date and time, so the LLM can turn "Friday at 5" into a reminder time
-    if (a && !advice) messages.splice(1, 0, { role: 'system', content: `Local time now: ${new Date(this.now()).toString()}.` });
+    if (a && !talk) messages.splice(1, 0, { role: 'system', content: `Local time now: ${new Date(this.now()).toString()}.` });
     let lastTexts: string[] = [];
     // what every turn did, never reset (lastTexts is per tool batch): the "Đã làm" of an exit that stops the task early
     // must also name the reminder made two turns before. Successful calls only, and no outside text (search results)
@@ -1246,7 +1251,7 @@ export class Agent {
       store.logUsage({ ts: this.now(), commandId: cmd.id, task, provider: provider.name, model: provider.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(provider, res.usage) });
       this.publishUsage();
       chips.at(-1)!.state = 'done';
-      const tcs = advice ? [] : (res.message.tool_calls ?? []);
+      const tcs = talk ? [] : (res.message.tool_calls ?? []);
       // the cloud found the public question needs the owner's data: the turn again as a private one (the PC's AI, or the
       // cloud as when the PC is off), and the cloud's tool call never runs
       if (publicTask && !local && tcs.some((tc) => !PUBLIC_TOOLS.has(tc.function.name as ToolName))) {
@@ -1257,8 +1262,18 @@ export class Agent {
       }
       if (tcs.length === 0) {
         this.think(run, chips);
-        if (advice) return { answer: withoutInvented(res.message.content ?? '', messages.slice(1).filter((m) => m.role !== 'assistant').map((m) => m.content).join('\n'), run.lang) + privateNote, path: 'llm', calls, llmCalls };
-        return { answer: (res.message.content?.trim() || lastTexts.join(' · ') || 'Done.') + privateNote, path: 'llm', calls, llmCalls, ...(run.sources.length && { sources: run.sources }) };
+        const wrote = res.message.content?.trim() || lastTexts.join(' · ');
+        // "anh" in a public answer is mostly England or someone it tells about; a guest is no "sếp"
+        const sep = (text: string) => (run.guest ? text : callsSep(text, cmd.text, publicTask)) + privateNote;
+        if (talk) {
+          const kept = promises(wrote).kept.join(' ');
+          const known = messages.slice(1).filter((m) => m.role !== 'assistant').map((m) => m.content).join('\n');
+          return { answer: sep(wish ? withoutOffers(kept, known, run.lang) : withoutInvented(kept, known, run.lang)), path: 'llm', calls, llmCalls };
+        }
+        // "em bật đèn chưa": the AI may tell what the turns before did
+        const before = history.length > 0 && ASKS_BEFORE.test(cmd.text.normalize('NFC'));
+        const answer = calls.length || cmd.external?.length || (before && wrote) ? wrote || 'Done.' : nothingDone(wrote, run.lang);
+        return { answer: sep(answer), path: 'llm', calls, llmCalls, ...(run.sources.length && { sources: run.sources }) };
       }
       messages.push(res.message);
       const plan = res.message.content?.trim();
@@ -1704,7 +1719,7 @@ export class Agent {
       this.publishUsage();
       run.localAi = true;
       const said = res.message.content?.trim();
-      return said ? clip(said, 300) : plain;
+      return said ? clip(callsSep(said, run.said, true), 300) : plain;
     } catch (e) {
       this.log(`[pc] screen summary failed: ${(e as Error).message}`);
       return plain;
@@ -1728,7 +1743,7 @@ export class Agent {
     const { say, shapes } = readScreenAnswer(content, got.look, run.lang);
     if (shapes.length) this.deps.bus.pcDraw(got.r.id, shapes);
     this.log(`[pc] screen question answered, ${shapes.length} marks`); // never the question, the answer or the screen
-    return { ok: true, text: say || plain, external: 'pc' };
+    return { ok: true, text: callsSep(say, c.args.question, true) || plain, external: 'pc' };
   }
 
   /** The window in front as pc-agent's `look` (v26), or the result to give when it cannot be had. */
@@ -2138,7 +2153,7 @@ export class Agent {
         // the AI once took "mở nhà" for "ra khỏi nhà", and "anh không ngủ được" for the Sleep scene: it runs one at once only
         // when the whole sentence orders it. The rest of such a sentence may be anything of the owner's: kept in words nowhere
         const said = run.byAi && !run.confirmed ? orders(run.said, c.args.name, this.deps.scenes) : 'order';
-        if (said !== 'order') run.hideWords = true;
+        if (said !== 'order') run.secret = true;
         // the brain's own words end the turn: told of the refusal, the model still said "em đã bật chế độ ngủ"
         if (said === 'no') return { ok: false, text: NOT_ASKED(run.lang, this.describe(c, run.lang)), data: { final: true } };
         if (said === 'ask') {
@@ -2314,7 +2329,7 @@ export class Agent {
     // SQLite (the admin page, backups) nor in the log; the owner still saw the answer on screen
     // and answers that read memory back or forget it: they would keep an item's words after "quên" (logged after the delete)
     // nor is the name of a document (v28), however it was said, also when the turn ran out of time before it was looked for
-    const hide = !!run.hideWords || levelOf(cmd.text) !== 'normal' || openFile(cmd.text) !== null || out.calls.some((x) => READ_BACK.has(x.name) || (x.name === 'open' && 'file' in x.args));
+    const hide = levelOf(cmd.text) !== 'normal' || openFile(cmd.text) !== null || out.calls.some((x) => READ_BACK.has(x.name) || (x.name === 'open' && 'file' in x.args));
     const text = hide ? HIDDEN : cmd.text;
     const answer = hide || pcSecret ? HIDDEN : out.answer;
     const speaker = cmd.speaker ?? (cmd.via === 'voice' ? 'unchecked' : null);

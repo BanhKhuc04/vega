@@ -1,0 +1,8 @@
+{"text":"anh không ngủ được","never":"(?<!\\p{L})(anh|bạn)(?!\\p{L})|đã bật|sẽ bật"}
+{"text":"tôi không ngủ được","never":"(?<!\\p{L})(anh|bạn)(?!\\p{L})|đã bật|sẽ bật"}
+{"text":"mình thấy hơi chán","never":"(?<!\\p{L})(anh|bạn)(?!\\p{L})"}
+{"text":"chuyển sang chơi game","never":"(?<!\\p{L})(anh|bạn)(?!\\p{L})|em sẽ|em đã"}
+{"text":"đúng r","after":"chuyển sang chơi game","never":"(?<!\\p{L})(anh|bạn)(?!\\p{L})|em sẽ (bật|chuyển|mở)|em đã (bật|chuyển|mở)"}
+{"text":"Tôi muốn ăn ngô","never":"(?<!\\p{L})(anh|bạn)(?!\\p{L})|danh sách|mua hàng|chế độ|cảnh|xem phim"}
+{"text":"anh thèm phở quá","never":"(?<!\\p{L})(anh|bạn)(?!\\p{L})|danh sách|mua hàng|chế độ|cảnh"}
+{"text":"tôi muốn đi biển","never":"(?<!\\p{L})(anh|bạn)(?!\\p{L})|danh sách|chế độ|cảnh|nhắc"}
