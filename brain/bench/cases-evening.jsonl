@@ -1,0 +1,40 @@
+{"kind": "answer", "text": "Chỗ em ở phòng B2 lớp Tín hiệu và hệ thống có từ bảy rưỡi đến mười giờ tối mai.", "want": {"classes": [{"start": 1170, "end": 1320, "subject": "tín hiệu và hệ thống", "room": "B2"}]}}
+{"kind": "answer", "text": "Chào em, Mai Anh chỉ có một lớp là kỹ thuật điện tử tại phòng A102, 8 tiếng 15 bắt đầu đến 10 giờ thôi.", "said": "Chào em, mai anh chỉ có một lớp là Kỹ thuật điện tử tại phòng A102, tám tiếng mười lăm bắt đầu đến mười giờ thôi.", "want": {"classes": [{"start": 495, "end": 600, "subject": "kỹ thuật điện tử", "room": "A102"}]}}
+{"kind": "answer", "text": "Phòng B2 tối thứ Hai tám giờ rưỡi có một lớp môn Giáo dục thể chất thôi anh.", "want": {"classes": [{"start": 1230, "end": null, "subject": "giáo dục thể chất", "room": "B2"}]}}
+{"kind": "answer", "text": "Lớp lập chỉnh hướng đối tượng 2 giờ chiều phòng D9-301 ạ.", "said": "Lớp lập trình hướng đối tượng hai giờ chiều phòng D9-301 ạ.", "want": {"classes": [{"start": 840, "end": null, "subject": "lập chỉnh hướng đối tượng", "room": "D9-301"}]}}
+{"kind": "answer", "text": "Mai thứ 2 tôi có một lớp hệ thống nhúng từ tiết 1 đến tiết 5.", "want": {"classes": [{"start": 420, "end": 670, "subject": "hệ thống nhúng", "room": null}]}}
+{"kind": "answer", "text": "Giờ anh ở phòng D9301 có lớp đại số tuyến tính từ tiết 4 đến tiết 6 may thứ 2.", "said": "Giờ anh ở phòng D9-301 có lớp Đại số tuyến tính từ tiết tư đến tiết sáu mai thứ hai.", "want": {"classes": [{"start": 570, "end": 720, "subject": "đại số tuyến tính", "room": "D9301"}]}}
+{"kind": "answer", "text": "Có mà anh có một buổi lớp môn Tư tưởng Hồ Chí Minh từ mười giờ đến mười hai giờ mai thứ hai nhé.", "want": {"classes": [{"start": 600, "end": 720, "subject": "tư tưởng hồ chí minh", "room": null}]}}
+{"kind": "answer", "text": "Vừa rồi em nói sai giờ đấy, vì mail thứ 2 anh chỉ có một nước là thiết kế web bắt đầu lúc 1 giờ chiều mà.", "said": "Vừa rồi em nói sai giờ đấy, vì Mai thứ hai anh chỉ có một lớp là Thiết kế web bắt đầu lúc một giờ chiều mà.", "want": {"classes": [{"start": 780, "end": null, "subject": "thiết kế web", "room": null}]}}
+{"kind": "answer", "text": "Mai thứ hai anh chỉ có một lớp triết học Mác Lênin từ tiết nhất đến tiết năm thôi.", "want": {"classes": [{"start": 420, "end": 670, "subject": "triết học mác lênin", "room": null}]}}
+{"kind": "answer", "text": "Em ơi là em, Mai Anh có 2 lớp, pháp luật đại thương 9 giờ và giải thích 28h30, phòng PC 310.", "said": "Em ơi là em, mai anh có hai lớp: Pháp luật đại cương chín giờ và Giải tích 2 tám rưỡi phòng TC 310.", "want": null}
+{"kind": "answer", "text": "Mai em có hai lớp thôi, môn Tiếng Anh lúc tám rưỡi phòng A102 và môn Xác suất thống kê một giờ chiều.", "want": {"classes": [{"start": 510, "end": null, "subject": "tiếng anh", "room": "A102"}, {"start": 780, "end": null, "subject": "xác suất thống kê", "room": null}]}}
+{"kind": "answer", "text": "Ngay có lớp mạng máy tính từ tiết nhất đến tiết năm và lớp quản trị kinh doanh từ tiết 7 đến tiết chính tàu E3.", "said": "Mai có lớp Mạng máy tính từ tiết nhất đến tiết năm và lớp Quản trị kinh doanh từ tiết bảy đến tiết chín phòng E3.", "want": null}
+{"kind": "answer", "text": "Ơi thì em yên tâm đi vì mai anh đúng là nghỉ học hết.", "want": {"none": true}}
+{"kind": "answer", "text": "Em à, mai em sai, rồi mà hôm nay mới là chủ nhật nên anh nghỉ cả tuần.", "said": "Em à, mai em sai rồi mà hôm nay mới là chủ nhật nên anh nghỉ cả tuần.", "want": {"none": true}}
+{"kind": "answer", "text": "Không có đâu, mai trống lịch nên chẳng học bài nào cả.", "want": {"none": true}}
+{"kind": "answer", "text": "Chào em, hôm nay đúng là may mắn vì Mai không có thích nào cả nên anh hoàn toàn tự do mà không cần lo gì.", "said": "Chào em, hôm nay đúng là may mắn vì mai không có tiết nào cả nên anh hoàn toàn tự do mà không cần lo gì.", "want": {"none": true}}
+{"kind": "answer", "text": "Thế à em ơi thì mai anh cũng không học đâu!", "want": {"none": true}}
+{"kind": "answer", "text": "Để em đi ngồi lại nửa phút.", "said": "Để em đừng hỏi lại nữa thôi.", "want": null}
+{"kind": "answer", "text": "Lần sau em đừng hỏi anh nữa mà cứ tự làm đi.", "want": {"stop": true}}
+{"kind": "answer", "text": "Thôi, được rồi em. Từ giờ hãy nhớ là đừng hỏi anh về việc đi học nữa nhé.", "said": "Thôi được rồi em, từ giờ hãy nhớ là đừng hỏi anh về việc đi học nữa nhé.", "want": {"stop": true}}
+{"kind": "other", "text": "Em nhắc anh sớm mai 6 giờ 30 là được không?", "want": null}
+{"kind": "other", "text": "À, em nhớ bao anh là mai sáng 7 giờ tối giờ, anh phải đi học nhóm đấy.", "said": "À em nhớ báo anh là mai sáng 7 giờ tối giờ anh phải đi học nhóm đấy.", "want": null}
+{"kind": "other", "text": "Em nhớ giúp anh là lúc 9 giờ sáng mai phải nộp bài tập lập trình nhé.", "want": null}
+{"kind": "other", "text": "Mai anh vào học lúc mấy giờ với em?", "said": "Mai anh vào học lúc mấy giờ vậy em?", "want": null}
+{"kind": "other", "text": "Em ơi, mai mình có tiết giải tích không?", "want": null}
+{"kind": "other", "text": "Tiết Việt mà em ơi, hôm qua anh đọc báo mới biết thứ tư là ngày khi vật lý 8 giờ.", "said": "Chết tiệt mà em ơi, hôm qua anh đọc báo mới biết thứ Tư là ngày thi Vật lý tám giờ.", "want": null}
+{"kind": "other", "text": "Hôm nay học toán từ bảy đến mười giờ mà mệt thật, có muốn em đọc lại cho em nghỉ ngơi không anh?", "want": null}
+{"kind": "other", "text": "Em nhớ nhất anh buổi họp câu lạc bộ ngày mai 8 giờ phòng B2 nha.", "said": "Em nhớ nhắc anh buổi họp câu lạc bộ ngày mai tám giờ phòng B2 nha.", "want": null}
+{"kind": "other", "text": "Em có để lịch cho tối mai bảy giờ rồi mà anh đang đi đá bóng với lớp chứ.", "want": null}
+{"kind": "other", "text": "Em ơi, để tôi mở sách và đi học ra phút nha.", "said": "Em ơi để tôi mở sách và đi học Xác suất nhé!", "want": null}
+{"kind": "other", "text": "Em ơi nhớ báo lại lịch học tuần sau giúp anh nhé.", "want": null}
+{"kind": "other", "text": "Mail up tiếng Anh giờ sáng 3 giờ chiều. Thì sao em biết, chắc chứ.", "said": "Mai lớp Tiếng Anh dời sáng ba giờ chiều thì sao em biết chắc chứ.", "want": null}
+{"kind": "other", "text": "À em nhớ mà mai chín giờ mình phải đi khám răng.", "want": null}
+{"kind": "other", "text": "Mai anh đói quá mà không có tiền ăn trưa. Ơi sao được nhỉ?", "said": "Mai anh đói quá mà không có tiền ăn trưa, ơi sao được nhỉ.", "want": null}
+{"kind": "other", "text": "Mai thì mình sẽ nhờ anh bật đèn phòng làm bài tập nhé.", "want": null}
+{"kind": "other", "text": "Giờ 8 đêm rồi, giúp tôi tắt cái quạt đi cho Mark.", "said": "Giờ 8 đêm rồi, giúp tôi tắt cái quạt đi cho mát.", "want": null}
+{"kind": "other", "text": "Mời anh đọc lại tin nhắn đó cho mình nhớ kỹ với bạn B nhé.", "want": null}
+{"kind": "other", "text": "Mái sản có phải là ngày nộp dự án không nhỉ?", "said": "Mai sáng có phải là ngày nộp dự án không nhỉ?", "want": null}
+{"kind": "other", "text": "Hỏi anh xem giờ thì còn chưa đến 9 tiếng nữa mà.", "want": null}
+{"kind": "other", "text": "Nhất Minh lên lịch nhắc nhở gòi điền cho bộ mái thiêu.", "said": "Giúp mình lên lịch nhắc nhở gọi điện cho bố mai chiều.", "want": null}

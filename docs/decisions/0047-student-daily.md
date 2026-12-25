@@ -42,6 +42,8 @@ Bộ đọc nhận câu nói và ngày được hỏi (ngày mai), trả về m�
 - **"có" và "không" nói trơ một mình** là "không phải câu trả lời": không bao giờ là một xác nhận ẩn.
 - **Câu thường** là lệnh, câu hỏi, lời nhắc, cuộc hẹn, hạn nộp hay chuyện trò, kể cả câu có "mai", có giờ hoặc có chữ "học". Bất kỳ kết quả nào khác "không phải câu trả lời" là nhận nhầm. Câu nói lịch tuần có tên thứ
   ("thứ ba tiết 1-3 …") cũng là câu thường ở đây, vì D5 đã đọc.
+- **Ghi thêm trước khi chạy:** loạt câu đầu bỏ cả phần trả lời vì AI hiểu ngược vai (gọi trợ lý là "sếp"); sinh lại bằng dữ kiện bốc ngẫu nhiên (môn, giờ, tiết, phòng), AI chỉ đặt thành câu. Bốn câu bỏ và sinh lại: hai câu nói hai giờ
+  khác nhau hoặc sai giờ, hai câu "thôi hỏi" không hề bảo ngừng hỏi. Ba câu Whisper nghe hỏng hẳn (ví dụ "giải thích 28h30") có đáp án "không phải câu trả lời". Câu và đáp án: `brain/bench/cases-evening.jsonl`.
 - **Đạt:** đúng từ 18 trên 20 câu trả lời **và** 0 trên 20 câu thường bị nhận nhầm, tính ở lần chạy đầu tiên. Không đạt thì dừng và báo, không sửa rồi chấm lại bằng chính các câu đó.
 
 ## 3. Chia việc giữa các AI
