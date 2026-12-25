@@ -30,4 +30,5 @@ jobs:
         if: always()
         run: |
           pip install --quiet pip-audit==2.10.1
-          pip-audit --requirement pc-agent/requirements.txt
+          # Pillow 13.0.0, no fix yet: only ImageMath crashes, which VEGAS never calls. Remove once a fixed Pillow is out
+          pip-audit --requirement pc-agent/requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9

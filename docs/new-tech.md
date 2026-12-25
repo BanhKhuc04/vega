@@ -37,6 +37,8 @@ trường của pc-agent đang chạy.
 | Lỗ hổng đã biết của npm và của `pc-agent/requirements.txt` | `.github/workflows/deps.yml` | PR đổi phụ thuộc, và sáng thứ Hai hằng tuần. Tách khỏi `ci`, nên một lỗ mới công bố không chặn việc ra image |
 | Thư viện mạng chỉ ở file cho phép, dữ liệu riêng không lên cloud | `cloud-gate.test.ts` ([security.md §10f](security.md)) | Mọi PR |
 
+Lỗ chưa có bản vá mà VEGAS không dùng tới phần đó: ghi `--ignore-vuln` kèm lý do ngay trong `deps.yml`, gỡ khi có bản vá.
+
 CI **không** thấy: câu 1, 3, 4, 5, 8, 9; giấy phép của gói pip và của model; gói cài bằng `install-windows.ps1`; giọng Piper tải lúc build
 (chưa có mã băm). Những thứ đó người duyệt phải xem.
 
