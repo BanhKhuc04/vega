@@ -41,7 +41,7 @@ export interface Bus {
   /** Lock, sleep or shut down the PC through pc-agent (M14), only after the owner confirmed. Not retained. */
   pcPower(action: PcAction): void;
   /** Open an app or https page on the PC, or press a media key, through pc-agent (brief 0031). Not retained. `id`: its answer on `pc_open/result` (v17). */
-  pcOpen(what: { app: PcApp } | { url: string } | { key: MediaKey } | { start: string }, id?: string): void;
+  pcOpen(what: { app: PcApp } | { url: string } | { key: MediaKey } | { start: string } | { file: string }, id?: string): void;
   /** Ask pc-agent about the PC (v23): its answer on `pc_query/result`, matched by `id`. Not retained, QoS 1. */
   pcQuery(what: PcQueryWhat, id: string): void;
   /** Close a program on the PC by name (v24), only after the owner confirmed: its answer on `pc_close/result`. Not retained. */

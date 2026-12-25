@@ -632,7 +632,7 @@ cat <<EOF
 
 1. On the Pi 4, the same bot in ~/vega/infra/pi/brain.env (remove the old NTFY_ lines): copy the TELEGRAM_BOT_TOKEN and
    TELEGRAM_CHAT_ID lines from $CONF on this Pi (sudo grep TELEGRAM_ $CONF), then:
-   cd ~/vega/infra/pi && sudo docker compose up -d vega-brain
+   cd ~/vega && sudo ./infra/pi/setup.sh
    (secret: do not paste them anywhere else)
 EOF
 

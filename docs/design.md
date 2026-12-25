@@ -97,7 +97,7 @@ Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không r�
 
 - Đầu màn: quả cầu, câu lớn về việc tiếp theo (còn bao lâu, môn gì, phòng nào), đồng hồ và ngày âm lịch bên phải. Hết việc thì câu lớn nói là hết việc.
 - Dưới: dòng thời gian cả ngày (việc đã qua mờ đi, vạch "Bây giờ", việc kế tiếp màu nhấn), hạn nộp với số ngày còn lại, chi tiêu tháng.
-- Lỗi đã biết và chưa gấp là một dòng màu cam có liên kết "Xem chi tiết".
+- Có gì hỏng, hoặc Pi hay máy tính mất liên lạc: một dòng màu cam ở mọi màn, có liên kết "Xem Hệ thống".
 - Nút nhanh nằm ngay trên ô lệnh.
 - Đạt khi: ở 1280×800, việc kế tiếp là câu chữ lớn nhất (chỉ đồng hồ to hơn), mỗi việc hiện một lần, không gì bị cắt, ở cả hai nền.
 
@@ -113,7 +113,15 @@ Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không r�
 - Khi chủ đang nói, quả cầu gợn theo mic, chưa hiện chữ: bộ nghe chỉ nhận cả đoạn đã nói xong. Nói xong, cả câu nghe được hiện dưới quả cầu để
   chủ thấy ngay nếu em nghe nhầm và bấm Dừng.
 - Câu nghe được chỉ hiện trên màn của chủ, không ghi vào log.
+- Dưới câu nói gần nhất có nút "Sửa": đưa câu đó xuống ô lệnh để chủ chữa rồi tự gửi. Không có ở câu riêng tư; ô lệnh đang có chữ thì nút mờ đi.
 - Chờ AI thì không hiện phần trăm hay đếm ngược, vì không đoán được bao lâu.
+
+## Hệ thống
+
+- Câu lớn nói chung cả hệ: phần nào hỏng hoặc tắt, còn mấy phần chưa rõ. Chỉ nói "tốt" khi biết rõ mọi phần.
+- Dưới là từng phần, gọi theo việc nó làm ("Nghe sếp nói"); tên kỹ thuật, máy, bản và thời gian ở dòng chữ nhỏ.
+- Trạng thái luôn có chữ, màu chỉ đi kèm: Đang chạy tốt, Nên xem, Hỏng hoặc tắt, Chưa rõ (kèm lý do), Sếp đang tắt (mic, không phải lỗi).
+- Bộ não không trả lời thì màn nói vậy và không hiện số liệu cũ. Không có nút khởi động lại; "Chi tiết kỹ thuật" mở trang quản trị.
 
 ## Khi đăng nhập Windows
 

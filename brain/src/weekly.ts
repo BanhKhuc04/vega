@@ -1,22 +1,27 @@
 /**
- * The weekly report (M22, brief 0026): Sunday 20:00, one message on the screen and the phone, from a template (no AI):
- * AI spending, the share of commands that needed no AI, how often each service went red, waterings, door openings and
- * rule suggestions left unanswered. Under 600 characters.
+ * The weekly report (M22, brief 0026; brief 0047 D10): Sunday 20:00, one message on the screen, from a template (no AI): the
+ * hours studied per subject, the deadlines met, those of next week; then the house, only what there is to say: services that
+ * went red, waterings, door openings, rule suggestions left unanswered. What the AI cost is on the admin page.
  */
-import { L } from './assistant';
+import { L, fit } from './assistant';
 import type { Lang } from './assistant';
 import type { SceneOut } from './bus';
 import type { Store } from './store';
+import { studiedText } from './sessions';
 import { dayOf } from './store';
+import { atDay, mondayOf } from './study';
+import { clip } from './text';
 
 const WEEK = 7 * 86_400_000;
 export const REPORT_DAY = 0; // Sunday
 export const REPORT_HOUR = 20;
 
 export interface WeekStats {
-  usd: number;
-  commands: number;
-  noAi: number;
+  /** "6 giờ 15 phút: Giải tích 3 giờ…" since Monday, null when nothing was studied. */
+  studied: string | null;
+  done: string[];
+  /** Next week's deadlines, Monday to Sunday. */
+  next: { title: string; day: string }[];
   /** Health problem key -> times it went red. */
   red: [string, number][];
   waterings: number;
@@ -24,32 +29,37 @@ export interface WeekStats {
   unanswered: number;
 }
 
-export function weekStats(store: Store, now: number): WeekStats {
+export function weekStats(store: Store, now: number, lang: Lang): WeekStats {
   const since = now - WEEK;
-  const c = store.commandCounts(since);
+  const monday = mondayOf(now);
   const ev = store.eventCounts(since);
-  const sum = (f: (e: { device: string; event: string }) => boolean) => ev.filter(f).reduce((s, e) => s + e.n, 0);
+  const sum = (event: string) => ev.filter((e) => e.event === event).reduce((s, e) => s + e.n, 0);
   return {
-    usd: store.costsSince(dayOf(since + 86_400_000)).reduce((s, r) => s + r.usd, 0),
-    commands: c.total,
-    noAi: c.noAi,
+    studied: studiedText(store, monday, now, lang),
+    done: store.deadlinesDone(monday),
+    next: store.deadlines(dayOf(atDay(monday, 7)), dayOf(atDay(monday, 13))),
     red: ev.filter((e) => e.device === 'system/health').map((e): [string, number] => [e.event, e.n]),
-    waterings: sum((e) => e.event === 'watered'),
-    doorOpens: sum((e) => e.event === 'unlock'),
+    waterings: sum('watered'),
+    doorOpens: sum('unlock'),
     unanswered: store.unansweredSuggestions(since),
   };
 }
 
+const names = (list: string[]) => `${list.slice(0, 3).map((x) => clip(x, 30)).join(', ')}${list.length > 3 ? '…' : ''}`;
+
 export function weeklyLines(s: WeekStats, lang: Lang): string[] {
-  const pct = s.commands ? Math.round((s.noAi / s.commands) * 100) : 100;
   const red = s.red
     .slice(0, 4)
     .map(([k, n]) => `${k} ×${n}`)
     .join(', ');
+  const next = names(s.next.map((d) => `${clip(d.title, 24)} ${Number(d.day.slice(8))}/${Number(d.day.slice(5, 7))}`));
+  const house = [s.waterings && L(lang, `tưới ${s.waterings} lần`, `watered ${s.waterings} times`), s.doorOpens && L(lang, `mở cửa ${s.doorOpens} lần`, `door opened ${s.doorOpens} times`)].filter(Boolean).join(', ');
   return [
-    L(lang, `AI tốn $${s.usd.toFixed(2)}; ${pct}% lệnh không cần AI (${s.noAi}/${s.commands}).`, `AI cost $${s.usd.toFixed(2)}; ${pct}% of commands needed no AI (${s.noAi}/${s.commands}).`),
-    red ? L(lang, `Service đỏ: ${red}.`, `Went red: ${red}.`) : L(lang, 'Không service nào đỏ.', 'No service went red.'),
-    L(lang, `Tưới ${s.waterings} lần, mở cửa ${s.doorOpens} lần.`, `Watered ${s.waterings} times, door opened ${s.doorOpens} times.`),
+    s.studied ? L(lang, `Tuần này sếp học ${s.studied}.`, `Studied this week: ${s.studied}.`) : L(lang, 'Tuần này em chưa ghi buổi học nào.', 'No study session this week.'),
+    ...(s.done.length ? [L(lang, `Xong ${s.done.length} hạn: ${names(s.done)}.`, `${s.done.length} deadline(s) met: ${names(s.done)}.`)] : []),
+    s.next.length ? L(lang, `Tuần sau có ${s.next.length} hạn: ${next}.`, `Due next week (${s.next.length}): ${next}.`) : L(lang, 'Tuần sau không có hạn nào.', 'Nothing due next week.'),
+    ...(red ? [L(lang, `Service đỏ: ${red}.`, `Went red: ${red}.`)] : []),
+    ...(house ? [`${house.charAt(0).toUpperCase()}${house.slice(1)}.`] : []),
     ...(s.unanswered ? [L(lang, `${s.unanswered} gợi ý luật chưa trả lời.`, `${s.unanswered} rule suggestion(s) unanswered.`)] : []),
   ];
 }
@@ -74,9 +84,9 @@ export class Weekly {
     const t = new Date(now);
     if (t.getDay() !== REPORT_DAY || t.getHours() < REPORT_HOUR || this.d.store.settings()[SENT_KEY] === dayOf(now)) return;
     this.d.store.setSetting(SENT_KEY, dayOf(now), now);
-    const lines = weeklyLines(weekStats(this.d.store, now), this.d.lang);
-    const text = lines.join(' ').slice(0, 600);
-    this.d.log(`[weekly] ${text}`);
-    this.d.notify({ scene: 'success', ttl: 300, id: `weekly-${dayOf(now)}`, status: 'Weekly report', data: { title: 'This week', ref: dayOf(now), checks: lines.map((x) => x.slice(0, 80)) } }, 'VEGAS: this week', text);
+    const lines = weeklyLines(weekStats(this.d.store, now, this.d.lang), this.d.lang);
+    const text = fit(lines, 300); // what VEGAS may announce at once
+    this.d.log(`[weekly] sent, ${text.length} chars`); // never the words: deadlines and subjects stay out of the log (0047)
+    this.d.notify({ scene: 'success', ttl: 300, id: `weekly-${dayOf(now)}`, status: 'Weekly report', data: { title: 'This week', ref: dayOf(now), checks: lines.map((x) => clip(x, 80)) } }, 'VEGAS: this week', text);
   }
 }

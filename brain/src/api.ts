@@ -33,6 +33,7 @@ import { CONTRACT_VERSION, OPS_SERVICES } from '@vega/contract';
 import { isOpsService } from './ops';
 import type { Ops } from './ops';
 import type { Modules } from './modules';
+import type { Part } from './parts';
 
 const MAX_BODY = 4096;
 /** A pasted timetable (docker/nginx.conf has the same limit for its route). */
@@ -66,6 +67,8 @@ export interface ApiDeps {
   ops?: Ops | null;
   /** Brief 0041: what pc-agent last said about itself on `pc_state`, or null. */
   pc?: () => { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null;
+  /** Every part of VEGAS on the Pi and the PC, up or not (parts.ts). */
+  parts?: () => Part[];
   /** Brief 0034 §6: optional features, on and off; null = off. */
   modules?: Modules | null;
   /** Called after a setting changed: the usage chip shows a new budget, the mood turns off, at once. */
@@ -386,6 +389,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         // brief 0041: this Pi 4's version, and the PC's (pc-agent says its own on pc_state)
         version: { commit: d.config.commit, contract: CONTRACT_VERSION },
         pc: d.pc?.() ?? null,
+        parts: d.parts?.() ?? [],
       });
     }
     case 'POST /api/pc/journal/clear': {

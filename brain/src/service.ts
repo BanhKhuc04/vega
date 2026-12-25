@@ -33,6 +33,7 @@ import { parsePc, routineCalls, routineCommand } from './routines';
 import { ConfigFiles } from './config-files';
 import { Settings } from './settings';
 import { Ops } from './ops';
+import { Parts } from './parts';
 import { Modules } from './modules';
 import { Store, corruptCopies } from './store';
 import { surviving } from './survive';
@@ -303,7 +304,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
           teach: async () => (await vision.camera.teach?.()) ?? null,
           check: (jpeg: Buffer, label: string) => agent.checkTeachPhoto(jpeg, label),
         };
-  const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, configFiles, settings, ops, modules, pc: () => agent.pcStatus(), onSetting: () => (agent.publishUsage(), mood.republish()), command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
+  const parts = new Parts({ config: cfg, health, pc: () => agent.pcStatus(), mqtt: () => client.connected, now });
+  const api = { config: cfg, store, registry, health, locator, memory, visitors, visionSet, configFiles, settings, ops, modules, pc: () => agent.pcStatus(), parts: () => parts.list(), onSetting: () => (agent.publishUsage(), mood.republish()), command: (text: string) => runCommand(text), ...(opts.now && { now: opts.now }) };
   const voice = vh ? voiceServer({ config: cfg, store, log, onSpent: () => agent.publishUsage(), isPrivate: (t) => agent.isPrivateAnswer(t), frames: vision.frames, api, alive: () => (!client.connected ? 'mqtt_disconnected' : Date.now() - beatAt > 60_000 ? 'loop_stalled' : null), ...(opts.now && { now: opts.now }) }) : null;
   // plugged / unplugged, for the CAM OFF chip (D9)
   let camPresent: boolean | null = null;
@@ -368,6 +370,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       survive('weekly', () => weekly.tick());
       survive('lessons', () => lessons.tick());
       survive('mood', () => mood.tick());
+      survive('parts', () => parts.tick());
       survive('pc', () => agent.pcWatch.tick()); // brief 0043: pc_summary, the disks, Focus, the day's journal
       // M27: what the Pi's detector saw (only while the camera runs, unless SIGHT_EVERY_S is set on vega-vision)
       survive('sightings', () => vision.camera.seen?.().then((rows) => store.sawObjects(rows, 'camera'), () => {}));
@@ -422,8 +425,10 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (topic === SYSTEM_PC_STATE) return agent.pcStateMsg(payload.toString(), packet.retain);
     if (topic === CORE_STATE) {
       // the wake word was heard (or a follow-up sentence): the question is a few seconds away. A retained one is from before a restart
-      const u = packet.retain ? null : parseMessage(topic, payload.toString());
-      return void (u?.type === 'core' && u.state === 'listening' && agent.coreListening());
+      const u = parseMessage(topic, payload.toString());
+      if (u?.type !== 'core') return;
+      parts.onMic(u.mic, packet.retain);
+      return void (!packet.retain && u.state === 'listening' && agent.coreListening());
     }
     if (topic === SYSTEM_OPS_STATE) return ops.onState(payload.toString());
     if (topic === SYSTEM_OPS_RESULT) return ops.onResult(payload.toString());

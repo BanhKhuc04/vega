@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { routeIntent } from '../src/intent';
 import { greetText, routeLocal } from '../src/local';
+import { startsDay } from '../src/greet';
 import { fold, clip, stripWake } from '../src/text';
 import { simRegistry } from '../bench/registry';
 import { makeAgent } from './harness';
@@ -203,8 +204,14 @@ describe('greetings, no AI (R5)', () => {
   const morning = new Date(2026, 11, 24, 8).getTime();
   const evening = new Date(2026, 11, 24, 20).getTime();
   it.each(['xin chào', 'Chào em', 'chào VEGAS', 'chào buổi sáng', 'chào em nhé'])('"%s" gets VEGAS\'s own Vietnamese greeting', (t) => {
-    expect(greetText(t, morning)).toBe('Chào buổi sáng sếp, em nghe đây.');
+    expect(greetText(t, morning)).toBeNull(); // it starts the day: study.ts answers
+    expect(startsDay(t, morning)).toBe(true);
+    expect(startsDay(t, evening)).toBe(false);
     expect(greetText(t, evening)).toBe('Chào buổi tối sếp, em nghe đây.');
+  });
+  it('"tôi dậy rồi" starts the day; "tôi đây rồi" and "tôi dạy rồi" do not', () => {
+    for (const t of ['Tôi dậy rồi', 'em ơi, sếp dậy rồi nhé', 'chào buổi sáng, tôi dậy rồi', 'mình vừa ngủ dậy rồi', 'toi day roi']) expect(startsDay(t, morning), t).toBe(true);
+    for (const t of ['tôi đây rồi', 'tôi dạy rồi', 'tôi dậy lúc mấy giờ', 'nhắc tôi dậy', 'good morning']) expect(startsDay(t, morning), t).toBe(false);
   });
   it.each(['hi', 'Hello', 'hello Vegas', 'good morning'])('"%s" is answered in English', (t) => {
     expect(greetText(t, evening)).toBe("Good evening! I'm listening.");

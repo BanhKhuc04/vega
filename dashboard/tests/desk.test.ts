@@ -3,14 +3,15 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { problemText } from '../src/api';
-import type { CommandRow, StudyData } from '../src/api';
+import type { CommandRow, Part, StudyData, SystemInfo } from '../src/api';
 import { MqttSource } from '../src/data/mqtt-source';
 import type { MqttLikeClient } from '../src/data/mqtt-source';
 import type { Snapshot } from '../src/data/types';
 import { sentence } from '../src/desk/done';
 import { agenda, headline } from '../src/desk/screens/Today';
+import { level, summary, warnings } from '../src/desk/screens/System';
 import { dayText, fold, inText, lunar } from '../src/desk/text';
-import { HIDDEN, asked, turns, where } from '../src/desk/turns';
+import { HIDDEN, asked, fixable, turns, where } from '../src/desk/turns';
 import type { Turn } from '../src/desk/turns';
 
 const at = (d: number, h = 0, m = 0) => new Date(2026, 11, d, h, m).getTime(); // December 2026; the 24th is a Thursday
@@ -46,6 +47,16 @@ describe('one timeline for typed and spoken', () => {
     expect(turns(l, { type: 'late', id: 'APP-1' })[0]!.state).toBeUndefined(); // answered: no longer late
     l = turns(l, { type: 'log', rows: [row('VOICE-1'), row('APP-1'), row('rule', { origin: 'rule' as never })] });
     expect(l.map((t) => [t.id, t.voice, t.llm])).toEqual([['APP-1', false, 0], ['VOICE-1', true, 0]]);
+  });
+  it('"Sửa" stands on the last spoken sentence only, and never on a private one', () => {
+    const heard = (id: string, ts: number) => ({ type: 'heard', id, text: `câu ${id}`, ts }) as const;
+    let l = turns([], heard('VOICE-1', 1));
+    expect(fixable(l)).toBeUndefined(); // not known yet whether it is private
+    l = turns(l, { type: 'log', rows: [row('VOICE-1', { ts: 1 }), row('APP-1', { ts: 2 })] });
+    expect(fixable(l)).toBe('VOICE-1'); // the typed one after it has none
+    l = turns(turns(l, heard('VOICE-2', 9)), { type: 'log', rows: [row('VOICE-2', { ts: 9, text: HIDDEN, answer: HIDDEN })] });
+    expect(l.at(-1)!.text).toBe('câu VOICE-2'); // its words are still on the screen
+    expect(fixable(l)).toBeUndefined();
   });
   it('keeps the words on screen when the log hides a private answer', () => {
     const live = turns(turns([], { type: 'sent', id: 'a', text: 'đọc mail', ts: 1 }), { type: 'answer', id: 'a', text: 'có 2 thư', sources: [] });
@@ -147,4 +158,29 @@ it('every health problem the brain can report has Vietnamese words', () => {
   const found = [...src.matchAll(/key: '([a-z-]+)', title: '([^']+)'/g)];
   expect(found.length).toBeGreaterThan(8);
   for (const [, key, title] of found) expect(problemText({ key: key!, title: title!, detail: 'ENGLISH' }, { backup: null } as never), key).not.toContain('ENGLISH');
+});
+
+describe('Hệ thống', () => {
+  const part = (id: string, up: boolean | null = true, problem: string | null = null): Part => ({ id, where: 'pi', up, version: null, since: null, seen: null, problem });
+  it('what is not known is never well, the owner\'s own mic-off is no fault, and a warning is not a break', () => {
+    expect([part('gate', null, 'chưa biết'), part('mic', false, 'tắt'), part('backup', true, 'chỉ trên Pi'), part('same-version', false, 'khác'), part('ui')].map((p) => level(p, 'off'))).toEqual(['unknown', 'off', 'look', 'look', 'ok']);
+    expect(level(part('mic', false, 'rút'), 'missing')).toBe('bad');
+    expect(level(part('ui', false), 'off')).toBe('bad'); // only the mic's own "off"
+  });
+  it('one sentence for the whole', () => {
+    expect(summary([part('ui'), part('mic', false)], 'off', 0)).toBe('Mọi phần của em đang chạy tốt.');
+    expect(summary([part('ui'), part('gate', null)], 'on', 0)).toBe('Em chưa thấy phần nào hỏng, còn 1 phần em chưa rõ.');
+    expect(summary([part('ollama', true, 'thiếu model')], 'on', 1)).toBe('Không phần nào hỏng, có 2 chỗ nên xem.');
+    expect(summary([part('ollama', false), part('backup', false), part('gate', null)], 'on', 3)).toBe('Có 2 phần hỏng hoặc tắt: trả lời bằng AI riêng, sao lưu, còn 1 phần em chưa rõ.');
+    expect(summary([], 'on', 0)).toContain('chưa rõ'); // an older brain sends none
+  });
+  it('the warning line: each trouble once, not what is only worth a look, and not the PC twice', () => {
+    const s = {
+      parts: [part('voice', false, 'Giọng nói trên Pi không chạy.'), part('pc-agent', false, 'Máy tính đang tắt.'), part('same-version', false, 'Khác bản.')],
+      health: { diskFreePct: 4, problems: [{ key: 'svc-vega-voice', title: 'x', detail: 'x' }, { key: 'disk', title: 'x', detail: 'x' }] },
+    } as unknown as SystemInfo;
+    const snap = { mic: null, pc: { online: false, disk: null } } as unknown as Snapshot;
+    expect(warnings(s, snap)).toEqual(['Giọng nói trên Pi không chạy', 'Ổ đĩa Pi sắp đầy']);
+    expect(warnings({ ...s, parts: undefined }, snap)).toHaveLength(2); // an older brain: the health problems as before
+  });
 });

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { Assistant } from '../src/assistant';
 import { loadConfig } from '../src/config';
 import { Store } from '../src/store';
-import { Study, briefingParts, parseAmount, parseStudy, periodStart, planSessions, takeClassReminder, takeEveningMessage, vnd, readTimetable } from '../src/study';
+import { Study, briefingParts, parseAmount, parseStudy, periodStart, planSessions, takeClassReminder, takeEveningMessage, vnd, readTimetable, saveRain } from '../src/study';
 import { spokenNumbers } from '../src/text';
 import { simRegistry } from '../bench/registry';
 import { makeAgent, recordingBus } from './harness';
@@ -30,7 +30,7 @@ describe('brief 0047: parsing', () => {
     ['mai có thi không', { do: 'deadline_list', from: '2026-12-25', to: '2026-12-25', label: 'Mai' }],
     ['hạn sắp tới', { do: 'deadline_list', from: '2026-12-24', to: '2027-01-23', label: 'Sắp tới' }],
     ['đã nộp báo cáo lab rồi', { do: 'deadline_done', title: 'báo cáo lab' }],
-    ['xoá hạn 3', { do: 'deadline_done', id: 3 }],
+    ['xoá hạn 3', { do: 'deadline_done', id: 3, dropped: true }],
     ['thứ 3 tiết 1-3 Giải tích phòng D9', { do: 'class_add', class: { weekday: 2, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9' } }],
     ['T5 13h-15h Vật lý D3-201', { do: 'class_add', class: { weekday: 4, start: 780, end: 900, periods: null, subject: 'Vật lý', room: 'D3-201' } }],
     ['mai học gì', { do: 'class_list', when: '2026-12-25' }],
@@ -48,8 +48,79 @@ describe('brief 0047: parsing', () => {
   ])('%s', (text, call) => expect(parseStudy(text, NOW)).toEqual(call));
 
   it('leaves other commands alone', () => {
-    for (const t of ['bật đèn', 'nhắc tôi thứ sáu nộp báo cáo', 'đổi 50k sang đô', '35k là bao nhiêu đô', 'chị bao nhiêu tuổi', 'mình cần học bài 25 phút', 'hẹn giờ 10 phút', 'thêm lịch họp thứ sáu', 'xong việc 2', 'huỷ nhắc 3', 'kiểm tra giúp mình mấy cái repo rồi tắt đèn', 'kiểm tra cửa ngày mai', 'kể chuyện cười đi', 'phát nhạc 1000 năm'])
+    for (const t of ['bật đèn', 'nhắc tôi thứ sáu nộp báo cáo', 'đổi 50k sang đô', '35k là bao nhiêu đô', 'chị bao nhiêu tuổi', 'mình cần tập trung 25 phút', 'hẹn giờ 10 phút', 'thêm lịch họp thứ sáu', 'xong việc 2', 'huỷ nhắc 3', 'kiểm tra giúp mình mấy cái repo rồi tắt đèn', 'kiểm tra cửa ngày mai', 'kể chuyện cười đi', 'phát nhạc 1000 năm'])
       expect(parseStudy(t, NOW), t).toBeNull();
+  });
+
+  describe('one subject of the timetable: is it that day, and when is it next', () => {
+    const SUBJECTS = ['Cơ học', 'Giải tích', 'Vật lý', 'Toán tổ hợp', 'Hoá học'];
+    const read = (t: string) => parseStudy(t, NOW, SUBJECTS); // Thursday 24 December, 10:00
+    it.each([
+      ['mai có Cơ học không', 'Cơ học', '2026-12-25'],
+      ['mai có học Cơ học không?', 'Cơ học', '2026-12-25'],
+      ['mai co co hoc khong', 'co hoc', '2026-12-25'],
+      ['sáng mai tôi có Giải tích không em', 'Giải tích', '2026-12-25'],
+      ['thứ hai có môn lý không', 'lý', '2026-12-28'],
+      ['Giải tích mai có học không', 'Giải tích', '2026-12-25'],
+      ['chiều nay có Vật lý không', 'Vật lý', '2026-12-24'],
+      ['mai có hóa không', 'hóa', '2026-12-25'],
+      ['có Giải tích hôm nay không', 'Giải tích', '2026-12-24'],
+    ])('%s', (t, subject, day) => expect(read(t)).toMatchObject({ do: 'class_find', subject, from: day, to: day }));
+
+    it.each([
+      ['hôm nào có Giải tích', 'Giải tích'],
+      ['bao giờ học Cơ học', 'Cơ học'],
+      ['bao giờ lại có Vật lý nhỉ', 'Vật lý'],
+      ['Giải tích học hôm nào', 'Giải tích'],
+      ['thứ mấy có Giải tích?', 'Giải tích'],
+      ['khi nao hoc giai tich', 'giai tich'],
+    ])('%s', (t, subject) => expect(read(t)).toEqual({ do: 'class_find', subject, from: '2026-12-24' }));
+
+    it('leaves every other question as it was', () => {
+      expect(read('mai có mưa không')).toEqual({ do: 'rain_tomorrow' });
+      for (const t of ['mai có học không', 'mai có môn gì', 'mai học gì', 'mai co hoc khong', 'mai có lớp không', 'mai có nghỉ Giải tích không']) expect(read(t), t).toMatchObject({ do: 'class_list' });
+      for (const t of ['mai có mua không', 'mai có họp không', 'mai có Triết không', 'hôm nào có điểm Giải tích', 'bao giờ học Giải tích xong', 'hôm nào có mưa', 'mai có ai học Giải tích không', 'Giải tích là gì', 'bao giờ mới giỏi Giải tích', 'có Giải tích không']) expect(read(t), t).toBeNull();
+      expect(read('bao giờ thi Giải tích')).toMatchObject({ do: 'deadline_list' });
+      expect(parseStudy('mai có Cơ học không', NOW, [])).toBeNull();
+    });
+
+    it('answers from the timetable, with cancelled and moved classes and days off', async () => {
+      const t = makeAgent({ deps: { now: () => NOW }, config: { ratePerMin: 100 } });
+      const say = async (text: string) => (await t.agent.handle(owner(text))).answer;
+      t.store.addClass({ weekday: 5, start: 420, end: 570, periods: null, subject: 'Giải tích', room: 'D9' });
+      t.store.addClass({ weekday: 4, start: 540, end: 590, periods: null, subject: 'Cơ học', room: null });
+      t.store.addClass({ weekday: 1, start: 780, end: 900, periods: null, subject: 'Vật lý', room: 'D3' });
+      expect(await say('mai có Giải tích không')).toBe('Có, 7:00 Giải tích, phòng D9.');
+      expect(await say('mai có Cơ học không')).toBe('Không, mai sếp không có Cơ học; buổi tới là thứ năm 31/12 9:00.');
+      expect(await say('hôm nay có cơ học không')).toBe('Có, 9:00 Cơ học (đã xong).');
+      expect(await say('bao giờ học Vật lý')).toBe('Buổi Vật lý tới là thứ hai 13:00, phòng D3.');
+      expect(await say('tuần sau có Giải tích không')).toBe('Có, thứ sáu 1/1 7:00 Giải tích, phòng D9.');
+      await say('mai nghỉ Giải tích');
+      expect(await say('mai có Giải tích không')).toBe('Không, mai Giải tích được nghỉ; buổi tới là thứ sáu 1/1 7:00.');
+      await say('thứ hai Vật lý dời sang 15 giờ phòng D5');
+      expect(await say('hôm nào có Vật lý')).toBe('Buổi Vật lý tới là thứ hai 15:00, phòng D5.');
+      t.store.setDaysOff([], [{ from: '2026-12-31', to: '2027-01-08', name: null }]);
+      expect(await say('hôm nào có Giải tích')).toBe('Buổi Giải tích tới là thứ sáu 15/1 7:00, phòng D9.');
+      expect(await say('hôm nào có Cơ học')).toBe('Buổi Cơ học tới là thứ năm 14/1 9:00.');
+      expect(t.llm.calls).toBe(0);
+    });
+  });
+
+  it('rain past tomorrow: said to be unknown, never the room or today', async () => {
+    for (const t of ['ngày kia có mưa không', 'thứ hai có mưa không?', 'trời ngày mốt có mưa không', 'chiều thứ bảy có mưa không nhỉ']) expect(parseStudy(t, NOW), t).toEqual({ do: 'rain_later' });
+    expect(parseStudy('thứ sáu có mưa không', NOW)).toEqual({ do: 'rain_tomorrow' });
+    for (const t of ['ngày kia có mua không', 'hôm nay có mưa không', 'ngày kia mưa thì ở nhà']) expect(parseStudy(t, NOW), t).toBeNull();
+    const t = makeAgent({ deps: { now: () => NOW } });
+    expect((await t.agent.handle(owner('ngày kia có mưa không'))).answer).toBe('Em chỉ có dự báo mưa của hôm nay và ngày mai, sếp ạ.');
+    expect(t.llm.calls).toBe(0);
+  });
+
+  it('words that only fold to "môn", "thi", "hạn", "tiết", "lớp", "có học": not the timetable or a deadline', () => {
+    for (const t of ['mai ăn món gì ngon', 'mai an mon gi', 'tối nay nấu món gì nhỉ', 'có món gì ngon hôm nay', 'co mon gi ngon hom nay', 'chơi môn gì', 'nếu mai mưa thì ở nhà', 'mai thì sao', 'mai thi sao', 'neu mai mua thi o nha', 'mai ranh thi di xem phim', 'neu thu 6 troi dep thi di bien', 'giới hạn của hàm số là gì', 'làm sao hạn chế mụn', 'hạn hán ở miền Tây thế nào', 'hôm nay thời tiết gì lạ thế', 'tháng này có tiết kiệm được gì không', 'chiều nay có tiết mục gì', 'mai có lợp mái không', 'có lốp xe nào tốt không', 'cơ học là gì', 'ổn 30 phút nữa nhé'])
+      expect(parseStudy(t, NOW, ['Giải tích']), t).toBeNull();
+    for (const t of ['mai có môn gì', 'mai co mon gi', 'hom nay hoc mon gi', 'mai có tiết không', 'mai co lop khong', 'mai có học không']) expect(parseStudy(t, NOW), t).toMatchObject({ do: 'class_list' });
+    for (const t of ['mai thi giai tich', 'giai tich thi thu 6', 'thu 6 toi thi giai tich', 'ngay 8/1 thi triet', 'tuan sau thi cuoi ky giai tich']) expect(parseStudy(t, NOW), t).toMatchObject({ do: 'deadline_add' });
+    expect(parseStudy('học thì hiện tại đơn 45 phút', NOW)).toEqual({ do: 'session_start', subject: 'thì hiện tại đơn', minutes: 45 });
   });
 
   it('reads amounts in đồng', () => {
@@ -190,6 +261,36 @@ describe('brief 0047: through the agent, no AI', () => {
     expect(parseStudy('thêm lịch nộp báo cáo thứ sáu', NOW)).toBeNull(); // the calendar's
   });
 
+  it('"thêm … vào việc cần làm" and the shopping list keep an item with a day or an amount', async () => {
+    const t = makeAgent({ deps: { now: () => NOW }, config: { ratePerMin: 100 } });
+    const say = async (text: string) => (await t.agent.handle(owner(text))).answer;
+    await say('thêm nộp báo cáo thứ sáu vào việc cần làm');
+    await say('ghi đóng tiền điện 500k vào danh sách việc cần làm.');
+    await say('thêm việc đóng học phí 1,5 triệu');
+    await say('thêm sữa 35k vào danh sách mua sắm');
+    expect(t.store.listItems('todo').map((i) => i.text)).toEqual(['nộp báo cáo thứ sáu', 'đóng tiền điện 500k', 'đóng học phí 1,5 triệu']);
+    expect(await say('xoá sữa 35k khỏi danh sách mua sắm')).toContain('Đã gạch sữa 35k');
+    expect([t.store.deadlines('2000-01-01', '9999-12-31'), t.store.spends(50), t.store.pendingReminders()]).toEqual([[], [], []]);
+    expect(t.llm.calls).toBe(0);
+  });
+
+  it('a spending limit is not kept: said so, and nothing is recorded', async () => {
+    const t = makeAgent({ deps: { now: () => NOW }, config: { ratePerMin: 100 } });
+    for (const text of ['đặt hạn mức tháng này 3 triệu', 'hạn mức chi tiêu tháng này là 3 triệu', 'dat han muc 3 trieu', 'đặt ngân sách ăn uống 1,5 triệu', 'đặt giới hạn chi tiêu 500k', 'tháng này chỉ được tiêu 3 triệu', 'tháng này tiêu tối đa ba triệu', 'hạn mức tháng này còn bao nhiêu'])
+      expect((await t.agent.handle(owner(text))).answer, text).toContain('Em chưa đặt được hạn mức');
+    expect([t.store.deadlines('2000-01-01', '9999-12-31'), t.store.spends(50)]).toEqual([[], []]);
+    expect(t.llm.calls).toBe(0);
+    for (const text of ['ngân sách nhà nước là gì', 'hạn mức AI hôm nay còn bao nhiêu']) expect(parseStudy(text, NOW)?.do, text).not.toBe('spend_limit');
+    expect(parseStudy('ăn trưa chỉ hết 35k', NOW)).toMatchObject({ do: 'spend_add', amount: 35_000 });
+  });
+
+  it('a question about a day two days off or a date is about that day, not today', () => {
+    const when = (text: string) => { const c = parseStudy(text, NOW); return c?.do === 'class_list' ? c.when : c?.do === 'deadline_list' ? `${c.from} ${c.label}` : c; };
+    expect(['ngày kia học gì', 'ngày mốt học gì', 'hôm kia học gì', 'ngày 28 học gì', '28/12 có lớp không', 'ngày 4 tháng 1 học gì'].map(when)).toEqual(['2026-12-26', '2026-12-26', '2026-12-22', '2026-12-28', '2026-12-28', '2027-01-04']);
+    expect(['hôm nay học gì', 'mai học gì', 'tiết 1-3 học gì', 'thời khoá biểu'].map(when)).toEqual(['2026-12-24', '2026-12-25', '2026-12-24', 'week']);
+    expect(when('ngày kia có hạn gì')).toBe('2026-12-26 Ngày kia');
+  });
+
   it('the timetable: add, ask by day and by the clock, clear', async () => {
     const t = makeAgent({ deps: { now: () => NOW } }); // Thursday 10:00
     const say = async (text: string) => (await t.agent.handle(owner(text))).answer;
@@ -249,9 +350,56 @@ describe('brief 0047: the morning briefing', () => {
     const config = { ...loadConfig({ LLM_ROUTER: 'mock' }), lang: 'vi' as const };
     const a = new Assistant({ bus: recordingBus().bus, registry: simRegistry(), store, config, google: null, now: () => NOW });
     const { speech } = a.briefing('vi');
-    expect(speech).toContain('Hôm nay có 1 lớp: 7:00 Giải tích.');
+    expect(speech).toContain('Hôm nay có 1 lớp: 7:00 Giải tích phòng D9.');
     expect(speech).toContain('Hạn: báo cáo lab 25/12.');
     expect(speech).not.toContain('đồ án');
+  });
+});
+
+describe('the first greeting of a morning', () => {
+  const at = (h: number, m = 0) => new Date(2026, 11, 24, h, m).getTime(); // a Thursday
+  const setup = (h: number, m = 0) => {
+    let now = at(h, m);
+    const t = makeAgent({ deps: { now: () => now }, config: { ratePerMin: 100 } });
+    return { ...t, clock: (h: number, m = 0) => (now = at(h, m)), say: async (text: string) => (await t.agent.handle(owner(text))).answer };
+  };
+  const short = 'Chào buổi sáng sếp, em nghe đây.';
+
+  it('reads the first class with its room, rain and the nearest deadline; a later one only greets', async () => {
+    const t = setup(6, 30);
+    t.store.addClass({ weekday: 4, start: 420, end: 570, periods: null, subject: 'Giải tích', room: 'D9' });
+    t.store.addClass({ weekday: 4, start: 780, end: 900, periods: null, subject: 'Vật lý', room: null });
+    t.store.addDeadline('đồ án', '2027-01-02', [], NOW);
+    t.store.addDeadline('báo cáo lab', '2026-12-25', [], NOW);
+    saveRain(t.store, [{ at: at(6), pct: 99 }, { at: at(14), pct: 70 }, { at: at(25), pct: 99 }], at(6));
+    expect(await t.say('Hey Vegas, chào buổi sáng')).toBe('Chào buổi sáng sếp, hôm nay sếp có 2 lớp, đầu tiên là 7:00 Giải tích, phòng D9. Hôm nay có thể mưa, khả năng cao nhất 70% vào khoảng 14 giờ, sếp mang áo mưa nhé. Hạn gần nhất là báo cáo lab, thứ sáu 25/12 (mai).');
+    expect(await t.say('tôi dậy rồi')).toBe(short);
+    expect(t.llm.calls).toBe(0);
+  });
+
+  it('"tôi dậy rồi" too; before 11:00 only; with nothing to tell it greets', async () => {
+    const late = setup(11);
+    late.store.addDeadline('đồ án', '2026-12-25', [], NOW);
+    expect(await late.say('tôi dậy rồi')).toBe('Chào buổi trưa sếp, em nghe đây.');
+    expect(await setup(8).say('xin chào')).toBe(short);
+    const t = setup(8);
+    t.store.addClass({ weekday: 4, start: 420, end: 570, periods: null, subject: 'Giải tích', room: 'D9' });
+    t.store.addClass({ weekday: 4, start: 780, end: 900, periods: null, subject: 'Vật lý', room: null });
+    expect(await t.say('tôi dậy rồi')).toBe('Chào buổi sáng sếp, hôm nay sếp còn 1 lớp: 13:00 Vật lý.');
+    expect(t.llm.calls + late.llm.calls).toBe(0);
+  });
+
+  it('the briefing keeps every deadline and whole sentences, however much there is', () => {
+    const store = new Store(':memory:');
+    for (const h of [7, 9, 13, 15]) store.addClass({ weekday: 4, start: h * 60, end: h * 60 + 60, periods: null, subject: `Môn học có tên rất dài số ${h}`, room: 'Hội trường lớn A2' });
+    for (const d of ['2026-12-25', '2026-12-26', '2026-12-27']) store.addDeadline('báo cáo thí nghiệm vật lý đại cương', d, [], NOW);
+    for (const n of [1, 2, 3, 4]) store.addListItem('todo', `một việc cần làm có tên khá dài, số ${n}`, NOW);
+    const a = new Assistant({ bus: recordingBus().bus, registry: simRegistry(), store, config: { ...loadConfig({ LLM_ROUTER: 'mock' }), lang: 'vi' as const }, google: null, now: () => at(6) });
+    a.weather = { tempC: 24, minC: 22, maxC: 29, rainPct: 100, rain12hPct: 100, hours: [], code: 45 };
+    const { speech, scene } = a.briefing('vi');
+    expect(speech.length).toBeLessThanOrEqual(300);
+    expect(speech).toMatch(/^Chào buổi sáng\. Hôm nay có 4 lớp: .+ Trời .+ khả năng mưa 100%\. Hạn: .+ 25\/12, .+ 26\/12, .+ 27\/12\.$/);
+    expect((scene.data as { summary: string }).summary).toMatch(/%\.$/);
   });
 });
 
@@ -489,7 +637,7 @@ describe('one class on one day', () => {
     expect(await t.say('mai nghỉ Giải tích')).toBe('Đã ghi thứ sáu 25/12 (mai) nghỉ Giải tích. Các tuần khác vẫn như cũ.');
     expect(takeClassReminder(t.store, at(25, 6, 44), at(25, 6, 45))).toBeNull();
     expect(takeClassReminder(t.store, at(32, 6, 44), at(32, 6, 45))).toBe('15 phút nữa sếp học Giải tích, phòng D9.');
-    expect(briefingParts(t.store, at(25, 7), 'vi')).toEqual(['Hôm nay có 1 lớp: 13:00 Vật lý.']);
+    expect(briefingParts(t.store, at(25, 7), 'vi')).toEqual(['Hôm nay có 1 lớp: 13:00 Vật lý phòng D3.']);
     expect(evening()).toBe('Mai sếp có 1 lớp: 13:00 Vật lý.');
     expect(await t.say('mai học gì')).toBe('Mai sếp có 1 lớp: 13:00–15:00 Vật lý phòng D3. Giải tích nghỉ.');
     expect(await t.say('thứ sáu tuần sau học gì')).toContain('Thứ sáu 1/1 sếp có 2 lớp: 7:00–9:30 Giải tích');
@@ -500,6 +648,58 @@ describe('one class on one day', () => {
     expect(await t.say('mai vẫn học Giải tích')).toBe('Vẫn học như thời khoá biểu: thứ sáu 25/12 (mai), 7:00–9:30 Giải tích phòng D7 (tiết 1-3).');
     expect(evening()).toBe('Mai sếp có 2 lớp: 7:00 Giải tích, 13:00 Vật lý.');
     expect(t.llm.calls).toBe(0);
+  });
+
+  /** Tomorrow's hours from the 24th at 20:00: `pct` by the hour that ends then. */
+  const rain = (store: Parameters<typeof saveRain>[0], pct: Record<number, number>, read = at(24, 20)) =>
+    saveRain(store, Array.from({ length: 48 }, (_, i) => ({ at: at(24, 20 + i), pct: (i > 4 && i <= 28 && pct[i - 4]) || 5 })), read);
+
+  it('the evening message says rain of 50 % or more at the time of a class, and only then', () => {
+    const t = setup();
+    const evening = () => {
+      t.store.setSetting('evening.told', undefined, 0);
+      return takeEveningMessage(t.store, at(24, 19, 59), at(24, 20))?.text;
+    };
+    const plain = 'Mai sếp có 2 lớp: 7:00 Giải tích, 13:00 Vật lý.';
+    expect(evening()).toBe(plain); // no forecast
+    rain(t.store, { 7: 49, 9: 90 });
+    expect(evening()).toBe(plain);
+    rain(t.store, { 7: 50 });
+    expect(evening()).toBe(`${plain} Mai 7:00 khả năng mưa 50%, sếp mang áo mưa nhé.`);
+    rain(t.store, { 13: 70 });
+    expect(evening()).toBe(`${plain} Mai 13:00 khả năng mưa 70%, sếp mang áo mưa nhé.`);
+    rain(t.store, { 7: 90 }, at(24, 17)); // 3 hours old: still told
+    expect(evening()).toContain('90%');
+    rain(t.store, { 7: 90 }, at(24, 17) - 1);
+    expect(evening()).toBe(plain);
+    // a full message is cut, the rain is not
+    rain(t.store, { 7: 100, 13: 100 });
+    for (const d of ['2026-12-25', '2026-12-26', '2026-12-27']) t.store.addDeadline('báo cáo thí nghiệm rất dài của môn học này', d, [], 0);
+    for (const h of [9, 10, 11, 12]) t.store.addClass({ weekday: 5, start: h * 60, end: h * 60 + 30, periods: null, subject: `Môn học tên rất dài ${h}`, room: null });
+    const full = evening()!;
+    expect(full.length).toBeLessThanOrEqual(288);
+    expect(full).toMatch(/… Mai 7:00 khả năng mưa 100%, sếp mang áo mưa nhé\.$/);
+    // no class tomorrow: no rain either
+    for (const k of t.store.classes()) t.store.deleteClass(k.id);
+    expect(evening()).not.toContain('mưa');
+  });
+
+  it('"mai có mưa không" is answered without an AI; "mai có mua không" is about buying', async () => {
+    const t = setup();
+    const none = 'Em chưa có dự báo mưa mới cho ngày mai, sếp ạ.';
+    expect(await t.say('mai có mưa không')).toBe(none);
+    const day = NOW; // the 24th, 10:00
+    rain(t.store, { 14: 70 }, day);
+    for (const text of ['mai có mưa không', 'Ngày mai trời có mưa không?', 'mai mưa không nhỉ', 'mai co mua khong', 'mai có cần mang áo mưa không'])
+      expect(await t.say(text), text).toBe('Mai có thể mưa, khả năng cao nhất 70% vào khoảng 14 giờ, sếp mang áo mưa nhé.');
+    rain(t.store, { 14: 30 }, day);
+    expect(await t.say('mai có mưa không')).toBe('Mai có thể mưa, khả năng cao nhất 30% vào khoảng 14 giờ.');
+    rain(t.store, {}, day);
+    expect(await t.say('mai có mưa không')).toBe('Mai ít khả năng mưa, cao nhất 5%.');
+    rain(t.store, { 14: 70 }, day - 3 * 3_600_000 - 1);
+    expect(await t.say('mai có mưa không')).toBe(none);
+    expect(t.llm.calls).toBe(0);
+    for (const text of ['mai có mua không', 'mai mua sữa', 'có mưa không', 'hôm nay có mưa không']) expect(parseStudy(text, NOW)?.do, text).not.toBe('rain_tomorrow');
   });
 
   it('moved, then another room: both hold, and the reminder and the study plan follow', async () => {

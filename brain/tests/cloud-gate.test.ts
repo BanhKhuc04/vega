@@ -108,6 +108,7 @@ describe('cloud-gate: no other way out (source scan)', () => {
       'convert.ts': 'exchange rates: currency codes',
       'github.ts': 'GitHub API: reads CI runs, reruns a failed one on Confirm',
       'google.ts': "the owner's own Google account: reads the calendar and mail headers, adds or moves events on Confirm",
+      'parts.ts': "the gate and Ollama on the owner's PC (isHomeUrl): version and model names, no content",
       'search.ts': 'web search (Tavily) and YouTube: the search words, public work',
       'telegram.ts': "Telegram: the owner's own chat, the channel they chose",
       'tts.ts': 'Azure speech: answer text; private answers are read by Piper only (security.md §10f, known gap)',

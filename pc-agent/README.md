@@ -44,14 +44,14 @@ hình đang ở trước mà VEGAS không trò chuyện. Rê chuột lên thẻ 
   trả lời hiện cạnh quả cầu vài giây rồi mờ đi, và VEGAS đọc nó như khi hỏi bằng giọng. Không có lịch sử chat.
 - **Nói "Hey VEGAS" khi VEGAS đang đọc**: nó im và nghe bạn (`BARGE_IN`). Chỉ câu gọi, không phải giọng bất kỳ: loa của PC lọt vào mic,
   và không có bộ khử tiếng vọng thì VEGAS sẽ tưởng giọng của chính nó là bạn.
-- **Chuột phải** (trên quả cầu hoặc icon ở khay): Mở VEGAS (cửa sổ app), Cài đặt (trang quản trị), Dừng, Micro (như `Ctrl+Alt+M`),
+- **Chuột phải** (trên quả cầu hoặc icon ở khay): Mở VEGAS (cửa sổ app), Cài đặt (trang quản trị, ngay trong cửa sổ đó), Dừng, Micro (như `Ctrl+Alt+M`),
   Thoát.
 
 **Lời nhắc (`remind.py`):** bộ não nhắc việc, hạn nộp hay lớp sắp tới thì Windows hiện một thông báo không tiếng, kể cả khi cửa sổ app đóng; bấm vào mở
 app ở Hôm nay. Có app toàn màn hình thì chờ, tối đa 10 phút. Nội dung không vào `agent.log`.
 
 **Cửa sổ VEGAS (brief 0048):** `Ctrl+Alt+V` mở cửa sổ gọn sát khay, bấm lần nữa thì đầy đủ, lần nữa thì ẩn; `Esc` đi ngược lại (đầy đủ → gọn
-→ ẩn). Nút X chỉ ẩn nó; muốn tắt hẳn thì chọn Thoát ở menu. Nó nhớ chỗ và cỡ của từng kiểu. `Ctrl+Alt+N` để nói ngay không cần gọi "Hey VEGAS"; đang nghe
+→ ẩn). Nút X chỉ ẩn nó; muốn tắt hẳn thì chọn Thoát ở menu. Cài đặt mở trong chính cửa sổ này; "Về VEGAS" hoặc nút X đưa nó về app. Nó nhớ chỗ và cỡ của từng kiểu. `Ctrl+Alt+N` để nói ngay không cần gọi "Hey VEGAS"; đang nghe
 hay đang đọc thì phím đó là Dừng. Pi mất liên lạc thì cửa sổ hiện đồng hồ và tự thử lại mỗi 10 giây. Cửa sổ là một tiến trình riêng (`appwindow.py`), hỏng thì
 mic và giọng vẫn chạy; lỗi của nó ghi ở `.webview\app.log`. Nền sáng hay tối theo Windows.
 
@@ -77,7 +77,7 @@ từ tin nhắn; trang chỉ `https://`. Đổi đường dẫn một app bằng
 chạy bằng đường dẫn đầy đủ dưới `%SystemRoot%`; app chỉ có tên (`chrome.exe`, `wt.exe`…) được đổi ra đường dẫn đầy đủ từ một thư mục PATH
 viết đầy đủ hoặc App Paths trước khi mở, không bao giờ tìm trong thư mục hiện tại.
 Agent trả lời trên `vega/system/pc_open/result` (contract v17): mở được, app chưa cài (kiểm registry trước, nên Windows không bật
-hộp lỗi hay Store), mở lỗi, lệnh cũ. Bộ não nói lại câu đó; không nghe gì sau 3 giây thì nói "máy tính chưa trả lời". Chỉ agent
+hộp lỗi hay Store), mở lỗi, lệnh cũ. Bộ não nói lại câu đó; không nghe gì sau 3 giây (`start` 5 giây, `file` 8 giây) thì nói "máy tính chưa trả lời". Chỉ agent
 trên Windows trả lời (agent trên Pi 3 im lặng). Cần ACL mới trên Pi (`topic read vega/system/pc_open` và `topic write
 vega/system/pc_open/result` cho user `agent`).
 

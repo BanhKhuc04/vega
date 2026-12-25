@@ -31,7 +31,7 @@ test.afterEach(async () => {
 });
 
 /** Opens the page as nginx serves it: `api` false answers 502 like a brain that is down; `mqtt` false has no broker. */
-async function open(page: Page, hash = '', { api = true, mqtt = true } = {}) {
+async function open(page: Page, hash = '', { api = true, mqtt = true, at = 'desk' } = {}) {
   const w = await watch(page);
   await page.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: `window.__VEGA__ = { consoleToken: "${TOKEN}" };` }));
   await page.route('**/api/**', async (route) => {
@@ -43,7 +43,7 @@ async function open(page: Page, hash = '', { api = true, mqtt = true } = {}) {
       await route.fulfill({ status: 502 }).catch(() => {}); // the brain or the page went away meanwhile (the end of a test)
     }
   });
-  await page.goto(`/desk.html${mqtt ? `?source=mqtt&mqtt=${encodeURIComponent(`ws://127.0.0.1:${broker.wsPort}`)}` : ''}${hash}`);
+  await page.goto(`/${at}.html${mqtt ? `?source=mqtt&mqtt=${encodeURIComponent(`ws://127.0.0.1:${broker.wsPort}`)}` : ''}${hash}`);
   return w;
 }
 /** The stand-in for pc-agent's shell: records what the page asks for in `window.calls`. */
@@ -244,15 +244,74 @@ test('no data: every group says "—" and why, and nothing shows a sample value'
   await expect(box(page)).toHaveValue('mấy giờ rồi'); // not sent, so it is not lost
 });
 
-test('Hôm nay: a known problem is one quiet line, and the details open under it', async ({ page }) => {
-  await open(page);
-  await page.route('**/api/overview', (r) => r.fulfill({ json: { health: { diskFreePct: 4, backup: null, problems: [{ key: 'disk', title: 'disk', detail: 'x' }, { key: 'hot', title: 'hot', detail: 'x' }] } } }));
+const part = (id: string, where: string, over: object = {}) => ({ id, where, up: true, version: null, since: Date.now() - 3 * 86_400_000, seen: Date.now(), problem: null, ...over });
+/** The brain's own answer with some parts and health problems changed. */
+async function system(page: Page, parts: Record<string, object>, problems: object[] = []) {
+  await page.route('**/api/system', async (route) => {
+    const s = await (await fetch(`http://127.0.0.1:${port}/api/system`, { headers: { authorization: `Bearer ${TOKEN}` } })).json();
+    await route.fulfill({ json: { ...s, parts: s.parts.map((p: { id: string; where: string }) => part(p.id, p.where, parts[p.id])), health: { diskFreePct: 4, backup: null, problems } } });
+  });
+}
+
+test('Trò chuyện: "Sửa" puts the last spoken sentence in the command box, sends nothing, and leaves typed text alone', async ({ page }) => {
+  await open(page, '#tro-chuyen');
+  const row = (id: string, ago: number, text: string, answer = 'Xong.') => ({ id, ts: Date.now() - ago, text, answer, ms: 5, llmCalls: 0, origin: 'owner', path: 'x', tools: [] });
+  let rows = [row('VOICE-2', 60_000, 'nhắc tôi nộp báo cáo lúc tám giờ'), row('VOICE-1', 120_000, 'bật đèn')];
+  await page.route('**/api/commands*', (r) => r.fulfill({ json: rows }));
   await page.reload();
-  const line = page.getByText('Ổ đĩa Pi sắp đầy và 1 việc khác. Xem chi tiết');
-  await expect(line).toBeVisible({ timeout: T(6000) });
-  await expect(page.getByText('Kiểm tra quạt')).toBeHidden();
-  await line.click();
-  await expect(page.getByText('Kiểm tra quạt')).toBeVisible();
+  const fix = page.getByRole('button', { name: 'Sửa câu vừa nói' });
+  await expect(fix).toHaveCount(1, { timeout: T(8000) });
+  await box(page).fill('đang gõ');
+  await expect(fix).toBeDisabled();
+  await box(page).fill('');
+  await fix.click();
+  await expect(box(page)).toHaveValue('nhắc tôi nộp báo cáo lúc tám giờ');
+  await expect(box(page)).toBeFocused();
+  await page.keyboard.type(' tối'); // the caret is at the end
+  await expect(box(page)).toHaveValue('nhắc tôi nộp báo cáo lúc tám giờ tối');
+  await page.waitForTimeout(700);
+  await expect(page.locator('.me')).toHaveCount(2); // nothing was sent
+  rows = [row('VOICE-3', 5_000, '(riêng tư)', '(riêng tư)'), ...rows];
+  await page.reload();
+  await expect(page.getByText('Một câu riêng tư')).toBeVisible({ timeout: T(8000) });
+  await expect(fix).toHaveCount(0);
+});
+
+test('Hệ thống: the warning line of every screen opens it; what is broken, unknown and off by the owner are told apart', async ({ page }) => {
+  await open(page, '#tro-chuyen');
+  await system(
+    page,
+    {
+      ollama: { up: false, problem: 'Ollama trên máy tính không chạy.' },
+      gate: { up: null, since: null, problem: 'Em đang kiểm tra.' },
+      ...Object.fromEntries(['mic', 'pc-agent', 'same-version', 'voice', 'vision', 'ui', 'mqtt', 'health'].map((id) => [id, {}])),
+      backup: { problem: 'Bản sao lưu chỉ nằm trên Pi, chưa có bản nào ở ngoài.' },
+    },
+    [{ key: 'disk', title: 'disk', detail: 'x' }],
+  );
+  await page.reload();
+  await expect(page.getByText('Ollama trên máy tính không chạy và 1 việc khác.')).toBeVisible({ timeout: T(8000) });
+  await page.getByRole('link', { name: 'Xem Hệ thống' }).last().click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Có 1 phần hỏng hoặc tắt: trả lời bằng AI riêng, còn 1 phần em chưa rõ.');
+  await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Gác cửa AI riêng' })).toContainText(/Em đang kiểm tra\..*Chưa rõ/);
+  await expect(card(page, 'Giữ an toàn').getByRole('listitem').filter({ hasText: 'Sao lưu' })).toContainText(/chỉ nằm trên Pi.*Nên xem/);
+  await expect(card(page, 'Nên xem')).toContainText('Ổ đĩa Pi sắp đầy');
+  await expect(page.getByRole('link', { name: 'Chi tiết kỹ thuật' })).toHaveAttribute('href', '/admin.html#system');
+  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0); // nothing here restarts anything
+  // the brain goes away: nothing of the last answer stays
+  await page.unroute('**/api/system');
+  await page.route('**/api/system', (r) => r.fulfill({ status: 502 }));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Em chưa hỏi được bộ não');
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByRole('main')).not.toContainText('chạy tốt');
+});
+
+test('Hệ thống with the real brain: no PC here, so its parts are not known, and nothing says all is well', async ({ page }) => {
+  await open(page, '#he-thong');
+  await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Hiểu và làm việc sếp nhờ' })).toContainText('Đang chạy tốt', { timeout: T(8000) });
+  await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Trả lời bằng AI riêng' })).toContainText('Chưa rõ');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('em chưa rõ');
 });
 
 test('Hôm nay: the countdown ring stays clear of its caption, and nothing moves when the caption comes', async ({ page }) => {
@@ -365,6 +424,49 @@ test('a dangerous command: the box stands on Huỷ, Enter cancels, and the shell
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('log')).toContainText('Đã huỷ', { timeout: T(6000) });
+});
+
+test('Cài đặt in the app\'s window: the way back is the app, and a question that waits for a yes is asked there too', async ({ page }) => {
+  await shell(page);
+  const w = await open(page, '#settings', { at: 'admin' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeVisible({ timeout: T(6000) });
+  await expect(page.getByRole('link', { name: 'Về VEGAS' })).toHaveAttribute('href', '/desk.html');
+  await expect(page.locator('a[href="/"]')).toHaveCount(0);
+  const said = (text: string) => fetch(`http://127.0.0.1:${port}/api/command`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+  const dialog = page.getByRole('alertdialog');
+  const waits = () => expect.poll(async () => (await page.evaluate(() => document.querySelector('[role=alertdialog]')?.textContent)) ?? '', { timeout: T(8000) });
+  await page.waitForTimeout(1500); // its own link to the broker is up
+  await said('khoá máy tính');
+  await waits().toMatch(/khoá máy tính\?.*Tự huỷ sau \d+ giây/);
+  await expect(dialog.getByRole('button', { name: 'Huỷ' })).toBeFocused();
+  await expect(dialog.getByRole('button')).toHaveText(['Huỷ', 'Khoá máy tính']);
+  expect((await calls(page)).map((c) => c[0])).toContain('notify');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await fetch(`http://127.0.0.1:${port}/api/commands?limit=5`, { headers: { authorization: `Bearer ${TOKEN}` } })).text(), { timeout: T(6000) }).toContain('Đã huỷ.');
+  // asked while the app was shown, then the settings opened: still asked
+  await said('khoá máy tính');
+  await waits().toContain('khoá máy tính');
+  await page.reload();
+  await waits().toContain('khoá máy tính');
+  await dialog.getByRole('button', { name: 'Khoá máy tính' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect([...w.errors, ...w.external]).toEqual([]);
+});
+
+test('the admin page in a browser: back to the VEGAS screen as before, and no question on it', async ({ page }) => {
+  await open(page, '#settings', { at: 'admin' });
+  await expect(page.getByRole('link', { name: 'Về màn VEGAS' })).toHaveAttribute('href', '/', { timeout: T(6000) });
+  await fetch(`http://127.0.0.1:${port}/api/command`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ text: 'khoá máy tính' }) });
+  await page.waitForTimeout(1500);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});
+
+test('this PC\'s part of VEGAS has no link: said as that in its own window, and not that the PC is off', async ({ page }) => {
+  await shell(page);
+  await open(page);
+  await expect(page.getByText('Phần VEGAS chạy trên máy này chưa nối được Pi 4')).toBeVisible({ timeout: T(9000) });
+  await expect(page.getByText('Máy tính chưa nối')).toHaveCount(0);
 });
 
 test('the voice follows the orb: listening, thinking, speaking, the countdown, idle; Nói, Dừng and Esc reach the shell', async ({ page }) => {

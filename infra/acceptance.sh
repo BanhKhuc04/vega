@@ -100,7 +100,7 @@ pi4() {
   local s line state health id restarts
   for s in mosquitto vega-ui vega-brain vega-voice vega-vision; do
     line=$("${compose[@]}" ps --all --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null | awk -v s="$s" '$1 == s')
-    if [ -z "$line" ]; then fail "$s: no container (docker compose up -d)"; continue; fi
+    if [ -z "$line" ]; then fail "$s: no container (sudo ./infra/pi/setup.sh)"; continue; fi
     read -r _ state health <<<"$line"
     if [ "$state" != running ]; then fail "$s: $state"; continue; fi
     if [ -n "${health:-}" ] && [ "$health" != healthy ]; then fail "$s: running but $health"; continue; fi

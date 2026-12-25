@@ -10,10 +10,12 @@ import type { CalEvent, GoogleApi, Mail } from './google';
 import { roomLabel } from './registry';
 import type { Registry } from './registry';
 import { repeatText } from './remind';
+import { endSession, runningFocus, saveFocus } from './sessions';
+import type { SavedFocus } from './sessions';
 import type { Reminder, Store } from './store';
 import { clip, fold } from './text';
 import { surviving } from './survive';
-import { briefingParts, takeClassReminder, takeEveningMessage } from './study';
+import { briefingParts, greetedToday, saveRain, takeClassReminder, takeEveningMessage } from './study';
 import { weatherText } from './weather';
 import type { Weather } from './weather';
 
@@ -63,6 +65,9 @@ interface Held {
 /** How late the evening message may be; a class reminder is never this late, the class has begun by then. */
 const CATCH_UP_MS = 30 * 60_000;
 
+/** The sentences that fit in `max` characters, in order; one that does not is left out whole. */
+export const fit = (sentences: string[], max: number) => sentences.reduce((a, s) => (a.length + 1 + s.length <= max ? `${a} ${s}`.trim() : a), '');
+
 export class Assistant {
   events: CalEvent[] = [];
   mail: Mail[] = [];
@@ -73,7 +78,7 @@ export class Assistant {
   weatherAt = 0;
   private googleError = '';
   private nextKey = '';
-  private focus: { until: number; minutes: number; held: Held[] } | null = null;
+  private focus: (SavedFocus & { held: Held[] }) | null = null;
   private lastFired: Reminder | null = null;
   private briefedDay = '';
   /** The last tick; at the start CATCH_UP_MS ago, so a class reminder or evening message due during a restart still comes. */
@@ -91,6 +96,9 @@ export class Assistant {
     this.survive = surviving(this.log);
     this.later = deps.later ?? ((fn, ms) => void setTimeout(fn, ms));
     this.lastTick = this.now() - CATCH_UP_MS;
+    const f = runningFocus(deps.store);
+    if (f && this.now() - f.until <= CATCH_UP_MS) this.focus = { ...f, held: [] }; // over meanwhile: the first tick says so
+    else if (f) this.endStudy(f); // long over: kept without a word
     // started after today's briefing time: no catching up (G6)
     if (this.now() >= this.briefingTime(this.now())) this.briefedDay = new Date(this.now()).toDateString();
   }
@@ -104,6 +112,8 @@ export class Assistant {
       this.survive(where, fn);
       this.timers.push(setInterval(() => this.survive(where, fn), ms));
     };
+    const focus = this.focusScene();
+    if (focus) this.deps.bus.scene(focus);
     every(15_000, 'reminders', () => this.tick());
     if (this.deps.google) {
       if (!this.deps.google.auth.hasLogin()) this.log('[google] not signed in: run "npm run google-login" to see calendar and mail');
@@ -153,6 +163,7 @@ export class Assistant {
     try {
       this.weather = await this.deps.weather();
       this.weatherAt = this.now();
+      saveRain(this.deps.store, this.weather.hours, this.weatherAt);
       return true;
     } catch (e) {
       this.log(`[weather] ${(e as Error).message}`);
@@ -328,9 +339,21 @@ export class Assistant {
     return this.focus !== null;
   }
 
-  startFocus(minutes: number): SceneOut {
-    this.focus = { until: this.now() + minutes * MIN, minutes, held: this.focus?.held ?? [] };
+  /** `subject`: a study session (brief 0047 D10), '' when none was said. One still running ends here, with its minutes. */
+  startFocus(minutes: number, subject?: string): SceneOut {
+    if (this.focus) this.endStudy(this.focus);
+    const now = this.now();
+    const saved: SavedFocus = { start: now, until: now + minutes * MIN, minutes, ...(subject !== undefined && { subject }) };
+    this.focus = { ...saved, held: this.focus?.held ?? [] };
+    saveFocus(this.deps.store, saved, now);
     return this.focusScene()!;
+  }
+
+  /** The end of a Focus in the store: a study session's minutes are kept, and what to say about it, if it was one. */
+  private endStudy(f: SavedFocus): string | null {
+    const said = endSession(this.deps.store, f, this.now());
+    saveFocus(this.deps.store, undefined, this.now());
+    return said;
   }
 
   /** The Focus screen with the time left, or null when not focusing. */
@@ -348,6 +371,8 @@ export class Assistant {
     const f = this.focus;
     if (!f) return null;
     this.focus = null;
+    const studied = this.endStudy(f);
+    const over = studied && `${this.now() >= f.until ? 'Hết giờ học. ' : ''}${studied}`;
     const held = f.held;
     const scene: SceneOut = {
       scene: 'success',
@@ -355,9 +380,12 @@ export class Assistant {
       status: 'Focus done',
       data: { title: 'focus done', ref: `${f.minutes} min`, checks: held.length ? held.slice(-6).map((h) => h.label) : ['No interruptions'] },
     };
-    const text = held.length
-      ? L(lang, `Hết giờ tập trung. Có ${held.length} thông báo đang chờ.`, `Focus done. ${plural(held.length, 'notification')} waiting.`)
-      : L(lang, 'Hết giờ tập trung.', 'Focus done.');
+    const text = [
+      over ?? L(lang, 'Hết giờ tập trung.', 'Focus done.'),
+      held.length ? L(lang, `Có ${held.length} thông báo đang chờ.`, `${plural(held.length, 'notification')} waiting.`) : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
     if (held.length) {
       this.later(
         () =>
@@ -394,23 +422,22 @@ export class Assistant {
     const greet = hour < 12 ? L(lang, 'Chào buổi sáng.', 'Good morning.') : hour < 18 ? L(lang, 'Chào buổi chiều.', 'Good afternoon.') : L(lang, 'Chào buổi tối.', 'Good evening.');
     const today = this.events.filter((e) => e.start >= startOfDay(now) && e.start < startOfDay(now, 1));
     const upcoming = today.find((e) => e.allDay || e.start > now);
-    const parts = [greet];
+    // what matters most first: the end is what does not fit
+    const parts = [greet, ...briefingParts(this.deps.store, now, lang, this.weather ? this.weatherSentence(lang) : '')];
     if (this.googleOn && this.calendarAt) {
       parts.push(
         !today.length
           ? L(lang, 'Hôm nay không có lịch.', 'Nothing on the calendar today.')
           : L(lang, `Hôm nay có ${today.length} lịch`, `${plural(today.length, 'event')} today`) +
-              (upcoming ? L(lang, `, tiếp theo là ${upcoming.allDay ? '' : `${hhmm(upcoming.start)} `}${upcoming.title}.`, `, next ${upcoming.allDay ? '' : `${hhmm(upcoming.start)} `}${upcoming.title}.`) : '.'),
+              (upcoming ? L(lang, `, tiếp theo là ${upcoming.allDay ? '' : `${hhmm(upcoming.start)} `}${clip(upcoming.title, 60)}.`, `, next ${upcoming.allDay ? '' : `${hhmm(upcoming.start)} `}${clip(upcoming.title, 60)}.`) : '.'),
       );
     }
-    if (this.googleOn && this.mailAt) parts.push(this.mail.length ? L(lang, `${this.mail.length} mail chưa đọc.`, `${plural(this.mail.length, 'unread email')}.`) : L(lang, 'Không có mail mới.', 'No new mail.'));
-    if (this.weather) parts.push(this.weatherSentence(lang));
-    const st = ci?.latest();
-    if (st?.failing.length) parts.push(L(lang, `${st.failing.length} build đang hỏng.`, `${plural(st.failing.length, 'build')} failing.`));
     const todo = this.deps.store.listItems('todo');
     if (todo.length) parts.push(L(lang, `${todo.length} việc cần làm: `, `${plural(todo.length, 'task')} to do: `) + `${todo.slice(0, 3).map((i) => clip(i.text, 40)).join(', ')}${todo.length > 3 ? '…' : ''}.`);
-    parts.push(...briefingParts(this.deps.store, now, lang)); // brief 0047 D8
-    const speech = clip(parts.join(' '), 300);
+    if (this.googleOn && this.mailAt) parts.push(this.mail.length ? L(lang, `${this.mail.length} mail chưa đọc.`, `${plural(this.mail.length, 'unread email')}.`) : L(lang, 'Không có mail mới.', 'No new mail.'));
+    const st = ci?.latest();
+    if (st?.failing.length) parts.push(L(lang, `${st.failing.length} build đang hỏng.`, `${plural(st.failing.length, 'build')} failing.`));
+    const speech = fit(parts, 300);
 
     const room = config.defaultRoom;
     const read = (m: 'temp' | 'humidity' | 'co2') => {
@@ -426,7 +453,7 @@ export class Assistant {
       data: {
         kicker: new Date(now).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
         title: hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening',
-        summary: clip(parts.slice(1).join(' ') || greet, 200),
+        summary: fit(parts.slice(1), 200) || greet,
         // every panel gets real data or says it is empty: a missing field would show the template's sample content
         agenda: today.length
           ? today.slice(0, 8).map((e) => ({ time: e.allDay ? 'all day' : hhmm(e.start), title: clip(e.title, 60), ...(e === upcoming && { hot: true }) }))
@@ -477,7 +504,7 @@ export class Assistant {
       this.log('[assistant] morning briefing');
       await this.refresh();
       const b = this.briefing(this.deps.config.lang);
-      this.notify(b.scene, 'Morning briefing', b.speech);
+      this.notify(b.scene, 'Morning briefing', greetedToday(this.deps.store, now) ? undefined : b.speech); // greeted already: shown, not read
     }
     this.publishNext();
   }

@@ -21,6 +21,7 @@ import { adminText, clockText, greetText, helpText, isKettleCommand, kettles, pc
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
+import { knownSubjects } from './sessions';
 import { Study, parseStudy } from './study';
 import { sceneCommand } from './scenes';
 import type { Scene } from './scenes';
@@ -52,6 +53,7 @@ import { bareSite } from './tools';
 import { HARM_PROMPT, JUDGE_MS, JUDGE_PROMPT, ownSubject, publicForm } from './wall';
 import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
+import { openFile } from './open-file';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, keptHome, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
 import type { ScreenPart, ToolCall, ToolName } from './tools';
 
@@ -217,6 +219,8 @@ const PC_REPLY_MS = 3000;
 /** Brief 0040: how long the brain waits for pc-agent's answer to a question (OCR of the screen takes longer), or to find a program by name. */
 const PC_QUERY_MS = 5000;
 const PC_SCREEN_MS = 8000;
+/** Contract v28: pc-agent looks for a document for up to 3 s, then Windows may take a while to start its program. */
+const PC_FILE_MS = 8000;
 /** Brief 0046: the PC's model on a picture or a page (seen 17-40 s on a 4 GB card), longer than a chat's LLM_LOCAL_TIMEOUT_MS. */
 const SCREEN_AI_MS = 90_000;
 /** How long "đọc tiếp" / "phần sau nói gì" go on from the page read last, kept in RAM only. */
@@ -233,7 +237,7 @@ const START_MIN = 3;
 /** Why pc-agent did not open `x` (contract v17: a fixed word, never text from the PC). */
 const PC_WHY: Record<PcOpenError, (x: string) => [string, string]> = {
   not_installed: (x) => [`Máy tính chưa cài ${x}.`, `${x} is not installed on the PC.`],
-  not_found: () => ['Em không thấy file nào tên như vậy trên máy tính.', 'No file with that name on the PC.'],
+  not_found: (x) => [`Em không thấy file nào tên "${x}" trên máy tính.`, `No file named "${x}" on the PC.`],
   failed: (x) => [`Máy tính không mở được ${x}.`, `The PC could not open ${x}.`],
   stale: () => ['Máy tính bỏ lệnh vì đồng hồ lệch quá 30 giây so với bộ não.', "The PC dropped the order: its clock is more than 30 s off the brain's."],
   invalid: () => ['Máy tính từ chối lệnh (không hợp lệ).', 'The PC refused the order (invalid).'],
@@ -255,7 +259,10 @@ const PC_VOLUME_WHY: Record<PcVolumeError, [string, string]> = {
 const AI_MARGIN_MS = 1000;
 /** `ms`, or what is left of a voice turn if that is less (a `long` run is not cut). */
 const left = (run: Run, ms: number): number => (run.deadline === undefined || run.long ? ms : Math.max(1, Math.min(ms, run.deadline - AI_MARGIN_MS - Date.now())));
+/** A media scene without a video stops the player on every screen. */
+const MUSIC_OFF = { scene: 'media' as const, ttl: 1, data: {} };
 const PC_NO_ANSWER: [string, string] = ['Đã gửi lệnh nhưng máy tính chưa trả lời (có thể đang tắt hoặc chưa chạy pc-agent).', 'Sent, but the PC has not answered (it may be off, or pc-agent is not running).'];
+const FILE_ASK: [string, string] = ['Sếp muốn mở file nào? Sếp nói lại tên file giúp em nhé.', 'Which file? Please say its name.'];
 const START_SHORT: [string, string] = ['Tên phần mềm ngắn quá: nói đủ tên, ít nhất 3 chữ.', 'That program name is too short: say at least 3 letters.'];
 /** A message from pc-agent, or null if it is not JSON or not what the contract says. */
 function parsed<T>(schema: ZodType<T>, payload: string): T | null {
@@ -449,6 +456,8 @@ export class Agent {
   private readonly volumeWaits = new Map<string, (r: PcVolumeResult) => void>();
   /** pc-agent's own word on `pc_state` (v24), null until it ever spoke. `at`: when it came online, or went off (null: not known). */
   private pcInfo: { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null = null;
+  /** The last song, if it was opened in the PC's browser, as far as the brain knows: the PC's only key for it is a toggle. Lost at a restart. */
+  private songOnPc: 'playing' | 'paused' | null = null;
   private pcSeq = 0;
   /** Brief 0043: what the brain watches on the PC by itself, and `pc_summary`. */
   readonly pcWatch: PcWatch;
@@ -664,17 +673,19 @@ export class Agent {
   }
 
   /** The owner's answer once pc-agent replied (or not) to an order about `name`. */
-  private async pcDo(what: { app: PcApp } | { url: string } | { key: MediaKey } | { start: string }, name: string, done: [string, string], run: Run): Promise<ToolResult> {
+  private async pcDo(what: { app: PcApp } | { url: string } | { key: MediaKey } | { start: string } | { file: string }, name: string, done: [string, string], run: Run): Promise<ToolResult> {
     const off = this.pcOff(run);
     if (off) return off;
-    const ms = 'start' in what ? PC_QUERY_MS : PC_REPLY_MS; // finding a program among the Start Menu shortcuts takes longer
+    const ms = 'file' in what ? PC_FILE_MS : 'start' in what ? PC_QUERY_MS : PC_REPLY_MS; // finding a program among the Start Menu shortcuts takes longer
     const r = await this.pcAwait(this.pcWaits, ms, run.cmdId, (id) => this.deps.bus.pcOpen(what, id));
     if (!r) {
       this.log(`[open] no answer from pc-agent in ${ms / 1000} s`);
       return { ok: true, text: L(run.lang, ...PC_NO_ANSWER) };
     }
     if (r.ok) return { ok: true, text: L(run.lang, ...done) };
-    this.log(`[open] pc-agent could not open ${name}: ${r.error ?? 'no reason'}`);
+    this.log(`[open] pc-agent could not open ${'file' in what ? 'a document' : name}: ${r.error ?? 'no reason'}`);
+    // the name was checked here with the contract's own pattern: only a pc-agent older than v28 calls it invalid
+    if ('file' in what && r.error === 'invalid') return { ok: false, text: L(run.lang, 'VEGAS trên máy tính là bản cũ nên chưa mở được file, sếp cập nhật nó giúp em nhé.', 'VEGAS on the PC is too old to open files: please update it.') };
     return { ok: false, text: L(run.lang, ...PC_WHY[r.error ?? 'failed'](name)) };
   }
 
@@ -774,6 +785,9 @@ export class Agent {
     const fix = fixOf(cmd.text);
     if (fix) cmd = { ...cmd, text: fix.text };
     const chips: Chip[] = [{ label: 'Parse intent', state: 'run' }];
+    // v28: before every other reading and whoever speaks, so that no file name reaches an AI or a search; execAny refuses all but the owner at home
+    const file = openFile(cmd.text);
+    if (file !== null) return done(await this.runLocal([{ name: 'open', args: { file } }], chips, run));
     this.think(run, chips);
     // checked before the device router, so "search smart plug" lists pages instead of switching a plug
     const query = run.trusted ? searchQuery(cmd.text) : null;
@@ -791,7 +805,7 @@ export class Agent {
     const again = run.trusted && !mem && this.deps.assistant ? parseRepeating(cmd.text, now) : undefined;
     if (again === null) return done({ answer: ASK_REPEAT(run.lang), path: 'local', calls: [], llmCalls: 0 });
     // brief 0047: deadlines, timetable, spending, before the lists ("đã nộp báo cáo" is not a to-do)
-    const study = run.trusted && !mem && !again ? parseStudy(cmd.text, now, this.deps.store.classes().map((k) => k.subject)) : null;
+    const study = run.trusted && !mem && !again ? parseStudy(cmd.text, now, this.deps.store.classes().map((k) => k.subject), knownSubjects(this.deps.store)) : null;
     const mine = run.trusted ? (mem ?? (again && ({ name: 'add_reminder', args: again } as const)) ?? (study && ({ name: 'study', args: study } as const)) ?? this.lists.parse(cmd.text) ?? (routine && ({ name: 'routine', args: { name: routine.name, steps: routineCalls(routine) } } as const)) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
     const own = mine ?? (run.trusted || run.guest ? parseConvert(cmd.text) : null);
     // brief 0045 B2: a sentence the owner once corrected does what the correction did, still no AI (and still Confirm when needed)
@@ -1271,7 +1285,7 @@ export class Agent {
       case 'routine':
         return L(lang, `chạy "${c.args.name}": ${c.args.steps.map((s) => this.describe(s, 'vi')).join(', ')}`, `run "${c.args.name}": ${c.args.steps.map((s) => this.describe(s, 'en')).join(', ')}`);
       case 'open':
-        return 'url' in c.args ? L(lang, `mở ${clip(c.args.url, 200)} trên máy tính`, `open ${clip(c.args.url, 200)} on the PC`) : L(lang, `mở ${'app' in c.args ? c.args.app : c.args.start} trên máy tính`, `open ${'app' in c.args ? c.args.app : c.args.start} on the PC`);
+        return 'url' in c.args ? L(lang, `mở ${clip(c.args.url, 200)} trên máy tính`, `open ${clip(c.args.url, 200)} on the PC`) : L(lang, `mở ${'app' in c.args ? c.args.app : 'start' in c.args ? c.args.start : 'file'} trên máy tính`, `open ${'app' in c.args ? c.args.app : 'start' in c.args ? c.args.start : 'a file'} on the PC`);
       default:
         return chipLabel(c);
     }
@@ -1714,7 +1728,7 @@ export class Agent {
 
   /**
    * Open and play (brief 0031). Apps are names of a fixed list; a page not in SITES waits for the owner's Confirm; a song
-   * is found by the brain on youtube.com and only its video id reaches the screen. Its title is outside content.
+   * is found by the brain on youtube.com and only its video id reaches the PC's browser or, with the PC off, the screen. Its title is outside content.
    */
   private async openPlay(c: Extract<ToolCall, { name: 'open' | 'play_music' | 'media' }>, run: Run): Promise<ToolResult> {
     // an address the AI wrote, not the owner: its words go to that site
@@ -1733,6 +1747,11 @@ export class Agent {
           if ([...c.args.start].length < START_MIN) return { ok: false, text: L(run.lang, ...START_SHORT) };
           return this.pcDo({ start: c.args.start }, c.args.start, [`Đã mở ${c.args.start} trên máy tính.`, `Opened ${c.args.start} on the PC.`], run);
         }
+        if ('file' in c.args) {
+          const { file } = c.args;
+          if (!START_NAME.test(file)) return { ok: false, text: L(run.lang, ...FILE_ASK) };
+          return this.pcDo({ file }, file, [`Đã mở file mới nhất tên "${file}" trên máy tính.`, `Opened the newest file named "${file}" on the PC.`], run);
+        }
         if (!run.confirmed && !knownSite(c.args.url)) {
           run.pending.push(c);
           return { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } };
@@ -1742,9 +1761,14 @@ export class Agent {
       }
       case 'media':
         if (c.args.key === 'stop') {
-          run.screen = { scene: 'media', ttl: 1, data: {} }; // a media scene without a video stops the player on every screen
+          run.screen = MUSIC_OFF;
+          if (this.songOnPc === 'playing' && this.pcInfo?.online) {
+            this.songOnPc = 'paused';
+            return this.pcDo({ key: 'play_pause' }, 'play_pause', ['Em đã bấm tạm dừng nhạc trên máy tính.', 'Pressed pause on the PC.'], run);
+          }
           return { ok: true, text: L(run.lang, 'Đã dừng nhạc.', 'Music stopped.') };
         }
+        if (c.args.key === 'play_pause' && this.songOnPc) this.songOnPc = this.songOnPc === 'playing' ? 'paused' : 'playing';
         return this.pcDo({ key: c.args.key }, c.args.key, ['Đã bấm phím trên máy tính.', 'Pressed the key on the PC.'], run);
       case 'play_music': {
         // a title the owner said goes out as said ("Em của ngày hôm qua"); one the AI made up may come from the memory, and a
@@ -1776,8 +1800,21 @@ export class Agent {
         }
         if (!video) return { ok: false, text: L(run.lang, `Không thấy "${clip(c.args.query, 60)}" trên YouTube, thử tên khác nhé.`, `No "${clip(c.args.query, 60)}" on YouTube, try another name.`) };
         const title = clip(video.title.replace(/\s*-\s*YouTube$/, ''), 120);
+        // the PC is on: its browser. It may wait for a click before it plays (docs/decisions/0031), so never "Đang phát" here
+        if (this.pcInfo?.online) {
+          // each link opens a tab of its own: the song before it is paused, or both would sound
+          if (this.songOnPc === 'playing') await this.pcDo({ key: 'play_pause' }, 'play_pause', ['', ''], run);
+          const r = await this.pcDo({ url: `https://www.youtube.com/watch?v=${video.id}` }, 'YouTube', [`Em đã mở "${title}" trên YouTube ở máy tính. Nếu chưa có tiếng, sếp bấm phát trên trang đó nhé.`, `Opened "${title}" on YouTube on the PC. If there is no sound, press play on that page.`], run);
+          // no answer in time counts as sent: playing it on a screen as well could play it twice
+          if (r.ok) {
+            this.songOnPc = 'playing';
+            run.screen = MUSIC_OFF; // a song still playing on a screen ends
+            return { ...r, external: 'web' };
+          }
+        }
+        this.songOnPc = null;
         run.screen = { scene: 'media', status: 'Music', data: { video: video.id, title } };
-        return { ok: true, text: L(run.lang, `Đang phát: ${title}`, `Playing: ${title}`), external: 'web' };
+        return { ok: true, text: L(run.lang, `Đang phát trên màn hình VEGAS: ${title}`, `Playing on the VEGAS screen: ${title}`), external: 'web' };
       }
     }
   }
@@ -1917,7 +1954,18 @@ export class Agent {
       case 'list_done':
         return this.lists.done(c.args.list, c.args, run.lang);
       case 'study': {
-        const { hold, ...answer } = this.study.run(c.args);
+        // "học xong rồi": Focus is the assistant's; with none running, study.ts says so
+        const end = c.args.do === 'session_stop' ? a?.stopFocus(run.lang) : null;
+        if (end) {
+          run.screen = end.scene;
+          return { ok: true, text: end.text };
+        }
+        const { hold, focus, ...answer } = this.study.run(c.args);
+        if (focus) {
+          if (!a) return off();
+          run.screen = a.startFocus(focus.minutes, focus.subject);
+          this.pcWatch.refresh(); // the mini screen shows Focus at once
+        }
         if (hold) run.pending.push({ name: 'study', args: hold });
         return hold ? { ok: true, text: 'Waiting for the owner to agree', data: { pending: true } } : answer;
       }
@@ -2165,7 +2213,8 @@ export class Agent {
     // a sentence the memory's privacy rules call private or refuse (health, money, a password…) is never kept as said: not in
     // SQLite (the admin page, backups) nor in the log; the owner still saw the answer on screen
     // and answers that read memory back or forget it: they would keep an item's words after "quên" (logged after the delete)
-    const hide = levelOf(cmd.text) !== 'normal' || out.calls.some((x) => READ_BACK.has(x.name));
+    // nor is the name of a document (v28), however it was said, also when the turn ran out of time before it was looked for
+    const hide = levelOf(cmd.text) !== 'normal' || openFile(cmd.text) !== null || out.calls.some((x) => READ_BACK.has(x.name) || (x.name === 'open' && 'file' in x.args));
     const text = hide ? HIDDEN : cmd.text;
     const answer = hide || pcSecret ? HIDDEN : out.answer;
     const speaker = cmd.speaker ?? (cmd.via === 'voice' ? 'unchecked' : null);

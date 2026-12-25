@@ -2,6 +2,7 @@ import { AC_MAX_C, AC_MIN_C, START_NAME, WATER_MAX_S } from '@vega/contract';
 import type { AcMode, FanSpeed, MediaKey, PcAction, PcApp, PcQueryWhat } from '@vega/contract';
 import { L } from './assistant';
 import type { Lang } from './assistant';
+import { GREETING, dayPart, greetVi, startsDay } from './greet';
 import { clip, fold } from './text';
 import { acs } from './registry';
 import type { Metric, Registry } from './registry';
@@ -726,17 +727,11 @@ export function clockText(what: 'time' | 'date', now: number, lang: Lang): strin
   return L(lang, `Hôm nay là ${WEEKDAY_VI[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}.`, `Today is ${WEEKDAY_EN[d.getDay()]}, ${d.getDate()} ${MONTH_EN[d.getMonth()]} ${d.getFullYear()}.`);
 }
 
-/** A greeting and nothing else (review r2 R5): "xin chào", "chào em", "chào VEGAS", "chào buổi sáng", "hi", "hello Vegas". */
-const GREETING = /^(?:(?:xin )?chao(?: (?:em|ban|vegas?|buoi (?:sang|trua|chieu|toi)))*(?: (?:a|nhe|nha))?|(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| vegas?)?)$/;
-/** VEGAS's own short answer to a bare greeting, no AI (it took 5–13 s); null when `text` is more than a greeting. */
+/** VEGAS's own short answer to a bare greeting, no AI (it took 5–13 s); null when `text` is more than a greeting, or starts the day. */
 export function greetText(text: string, now: number): string | null {
   const m = GREETING.exec(fold(text));
-  if (!m) return null;
-  const h = new Date(now).getHours();
-  const part = h >= 4 && h < 11 ? 0 : h < 13 ? 1 : h < 18 ? 2 : 3;
-  return m[0].includes('chao')
-    ? `Chào buổi ${['sáng', 'trưa', 'chiều', 'tối'][part]} sếp, em nghe đây.`
-    : `Good ${['morning', 'day', 'afternoon', 'evening'][part]}! I'm listening.`;
+  if (!m || startsDay(text, now)) return null;
+  return m[0].includes('chao') ? greetVi(now) : `Good ${['morning', 'day', 'afternoon', 'evening'][dayPart(now)]}! I'm listening.`;
 }
 
 /** What is set up, for the help answer: only commands that work right now are listed. */

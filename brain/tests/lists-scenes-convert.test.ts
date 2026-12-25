@@ -29,6 +29,7 @@ describe('shopping and to-do lists', () => {
     ['mua sữa rồi', { name: 'list_done', args: { list: 'shop', item: 'sữa' } }],
     ['xoá sữa khỏi danh sách mua', { name: 'list_done', args: { list: 'shop', item: 'sữa' } }],
     ['thêm việc gọi thợ điện', { name: 'list_add', args: { list: 'todo', items: ['gọi thợ điện'] } }],
+    ['thêm việc đóng học phí 1,5 triệu, mua sữa', { name: 'list_add', args: { list: 'todo', items: ['đóng học phí 1,5 triệu', 'mua sữa'] } }],
     ['add a task: pay the rent', { name: 'list_add', args: { list: 'todo', items: ['pay the rent'] } }],
     ['việc cần làm', { name: 'list_show', args: { list: 'todo' } }],
     ['my to-do list', { name: 'list_show', args: { list: 'todo' } }],

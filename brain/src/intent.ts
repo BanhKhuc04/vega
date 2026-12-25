@@ -283,6 +283,7 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     if (p.score < ACT_SCORE || done(p.seg)) return null;
     // "học bài 25 phút": the length is the one number a scene may carry
     const m = p.intent === 'focus' ? / (\d{1,3}) (phut|p|minutes|minute|mins|min|tieng|gio|hours|hour|h)(?= )/.exec(` ${p.s} `) : null;
+    if (m && / nua /.test(` ${p.s} `.slice(m.index + m[0].length)) && !has(p.s, 'them')) return null; // "30 phút nữa học bài": a time to come
     const rest = m ? ` ${p.s} `.replace(m[0], ' ') : p.s;
     if (/\d/.test(rest) || without(rest, ['bay gio', 'co2']).split(' ').some((w) => BLOCK.has(w)) || LATER.some((w) => has(rest, w))) return null;
     if (p.intent === 'sleep' || p.intent === 'focus') {

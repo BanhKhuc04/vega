@@ -166,6 +166,8 @@ export interface SettingRow { key: string; kind: SettingKind; live: boolean; val
 export interface SettingsInfo { settings: SettingRow[]; secrets: { key: string; set: boolean }[]; warnings: string[] }
 export interface ModuleRow { id: string; brief: string; state: 'on' | 'off' | 'missing' | 'error'; why: string | null; switchable: boolean; enabled: boolean; live: boolean; restart: boolean; secrets: { key: string; set: boolean }[]; config: { key: string; value: string | null; saved: string | null }[]; hardware: { total: number; online: number } | null }
 export interface AuditRow { id: number; ts: number; action: string; target: string; before: string | null; after: string | null }
+/** One part of VEGAS (brain/src/parts.ts). `up` null: not known, and `problem` says why; true may still carry a `problem`. */
+export interface Part { id: string; where: 'pi' | 'pc' | 'both'; up: boolean | null; version: string | null; since: number | null; seen: number | null; problem: string | null; models?: { name: string; loaded: boolean }[] }
 export interface SystemInfo {
   now: number;
   pi: Overview['pi'];
@@ -176,4 +178,6 @@ export interface SystemInfo {
   version?: { commit: string | null; contract: number };
   /** Brief 0041: what pc-agent last said on pc_state; `at`: when it came online, or went off (null: not known). */
   pc?: { online: boolean; agent?: string; contract?: number; host?: string; at: number | null } | null;
+  /** Contract v29; an older brain has none. */
+  parts?: Part[];
 }
