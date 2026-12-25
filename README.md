@@ -465,6 +465,16 @@ SHOTS=1 npm run test:e2e                       # chụp ảnh vào docs/screensh
 npm run compare                                # ảnh cạnh nhau với template gốc (docs/screenshots/m0/compare)
 ```
 
+## Gộp nhiều PR dựa lên nhau
+
+GitHub từ chối gộp khi một nhánh và `main` có hơn một điểm gốc chung (criss-cross), dù git ở máy ghép sạch. Đã gặp ở PR 329, 332
+và 334: chúng đã lấy `main` hoặc nhánh của PR khác vào, rồi các nhánh đó lại vào `main` bằng đường riêng.
+
+- **Tránh từ đầu:** xếp nhánh thẳng hàng, mỗi nhánh chỉ dựa trên một nhánh ngay trước nó, gộp từ dưới lên. Đừng kéo chéo nhánh của PR khác.
+- **Kiểm tra trước mỗi lần gộp** (`main` đổi sau từng PR): `git fetch && git merge-base --all origin/main origin/claude/<nhánh>`. Ra hơn một dòng thì GitHub có thể từ chối.
+- **Đã bị chéo:** trên nhánh cuối, `git merge origin/main`, rồi ghép các nhánh còn lại vào đó. Đẩy lên, chờ CI xanh, gộp một PR đó bằng merge
+  commit. GitHub tự ghi các PR nằm trong nó là đã gộp. Không squash, không rebase: làm vậy thì nhánh dựa trên nó lại lệch.
+
 ## Triển khai
 
 - Chỉ dashboard, chế độ SIM: `docker compose -f infra/docker-compose.yml up --build` → http://localhost:8080
