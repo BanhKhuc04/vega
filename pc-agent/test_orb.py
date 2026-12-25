@@ -22,16 +22,17 @@ class Grammar(unittest.TestCase):
             differ = (A["shape"] != B["shape"]) + (A["motion"] != B["motion"]) + (abs(A["light"] - B["light"]) >= 0.1 - 1e-9)
             self.assertGreaterEqual(differ, 2, (a, b))
 
-    def test_the_drawn_brightness_follows_the_grammar(self):
-        def light(state):
-            px = orb.premultiplied(orb.draw(state, 0.25, 160)).astype(float)
-            ring = px[(RR > 36) & (RR < 64)][:, :3].max(-1)
-            return np.sort(ring)[-len(ring) // 10:].mean()  # its brightest tenth
-
-        seen = {s: light(s) for s in orb.LOOKS}
-        for a, b in itertools.permutations(orb.LOOKS, 2):
-            if orb.LOOKS[a]["light"] >= orb.LOOKS[b]["light"] + 0.2:
-                self.assertGreater(seen[a], seen[b], (a, b, seen))
+    def test_the_states_read_without_colour_or_motion(self):
+        """Both themes, in greyscale, reduced motion, silence, no caption: any two states differ in clearly many places."""
+        for light, ground in ((False, 24), (True, 240)):
+            f = orb.Fields(160, light)
+            seen = {}
+            for s in orb.LOOKS:
+                px = orb.picture({s: orb.draw(s, 0.3, 160, light)[None]}, f, s, 0, still=True, left=0.6).astype(float)
+                grey = px[..., :3] @ (0.114, 0.587, 0.299) + ground * (1 - px[..., 3] / 255)
+                seen[s] = grey.reshape(40, 4, 40, 4).mean((1, 3))
+            for a, b in itertools.combinations(seen, 2):
+                self.assertGreater(int((np.abs(seen[a] - seen[b]) > 12).sum()), 12, (light, a, b))
 
     def test_captions_name_the_state_in_vietnamese(self):
         self.assertEqual(orb.label("idle"), "")
@@ -64,65 +65,63 @@ class Grammar(unittest.TestCase):
 
 
 class Draw(unittest.TestCase):
-    def test_every_state_has_clear_corners_and_dark_glass(self):
-        for state in orb.LOOKS:
-            img = np.asarray(orb.draw(state, 0.25, 160))
+    def test_every_state_has_clear_corners_and_a_readable_word(self):
+        for state, light in itertools.product(orb.LOOKS, (False, True)):
+            img = orb.draw(state, 0.25, 160, light)
             self.assertEqual(img.shape, (160, 160, 4))
             self.assertEqual(img[0, 0, 3], 0, state)  # clicks and looks pass through the corners
-            self.assertGreater(int(img[RR < 18][..., 3].min()), 190, state)  # dark glass inside: the word reads on light apps
-            self.assertGreater(int(img[74:86, 54:106, :3].min(-1).max()), 90, state)  # VEGΛS, light on the glass
+            glass = img[RR < 30]  # where the word is
+            self.assertGreater(int(glass[:, 3].min()), 190, state)  # glass inside: the word reads over any app
+            word = img[74:86, 54:106, :3].max(-1).astype(int)
+            contrast = 255 - word.min() if light else word.max()  # VEGΛS: dark on white glass, light on dark glass
+            self.assertGreater(contrast, 90, (state, light))
+            self.assertTrue((img[..., :3] <= img[..., 3:4]).all(), (state, light))  # premultiplied, as the window takes it
 
     def test_each_state_has_its_own_colour(self):
-        hue = {}
-        for state in ("idle", "listening", "speaking"):
-            px = orb.premultiplied(orb.draw(state, 0.25, 160)).astype(float)
-            hue[state] = px[(RR > 30) & (RR < 64)][:, 2::-1].sum(0)  # r, g, b
-        r, g, b = range(3)
-        self.assertGreater(hue["idle"][b], hue["idle"][g])  # blue
-        self.assertGreater(hue["listening"][g], hue["listening"][r])  # teal
-        self.assertGreater(hue["speaking"][r], hue["speaking"][g])  # violet
-        for s in ("muted", "error"):  # their red mark
-            px = np.asarray(orb.draw(s, 0, 160)).astype(int)
-            self.assertTrue(((px[..., 0] > 180) & (px[..., 2] < 140)).any(), s)
+        b, g, r = range(3)
+        for light in (False, True):
+            hue = {}
+            for state in ("idle", "listening", "speaking", "muted", "error"):
+                px = orb.draw(state, 0.25, 160, light).astype(int)
+                hue[state] = (px[..., :3] - (px[..., 3:] if light else 0))[(RR > 36) & (RR < 64)].sum(0)
+                if state in ("muted", "error"):  # their red mark
+                    self.assertTrue((px[..., r] - px[..., g] > 100).any(), state)
+            self.assertGreater(hue["idle"][b], hue["idle"][g])  # blue
+            self.assertGreater(hue["listening"][g], hue["listening"][r])  # teal
+            self.assertGreater(hue["speaking"][r], hue["speaking"][g])  # violet
 
-    def test_the_ring_wobbles_listening_is_rounder(self):
-        def spread(state):
-            edge = orb.surface(state, 0.3)[0].max(1)  # how far out the sphere reaches, round the ring
-            return float(edge.max() - edge.min())
+    def test_large_slow_waves_and_a_rounder_ring_while_listening(self):
+        a = np.linspace(-np.pi, np.pi, 720, endpoint=False, dtype=np.float32)
 
-        self.assertGreater(spread("idle"), 0.12)  # visibly not a circle, even at rest
-        self.assertLess(spread("listening"), spread("idle"))  # its smooth rim: the ripples carry the voice
+        def edge(state):
+            w = orb.LOOKS[state]["wave"]
+            return w["swing"] * orb.swing(a, 0.3, w["flow"], orb.LOOPS[state][0])[0].mean(0)
 
-    def test_a_few_large_lobes_not_many_small_ones(self):
-        edge = orb.surface("idle", 0.3)[0].max(1)
-        win = np.stack([np.roll(edge, k) for k in range(-16, 17)])  # some 11 degrees each side
-        self.assertLessEqual(int((edge >= win.max(0)).sum()), 10)
+        self.assertGreater(np.ptp(edge("idle")), 0.08)  # visibly not a circle, even at rest
+        self.assertLess(np.ptp(edge("listening")), 0.04)  # the ripples carry the voice
+        for state in orb.LOOPS:
+            e = edge(state)
+            self.assertLessEqual(int(((e > np.roll(e, 1)) & (e >= np.roll(e, -1))).sum()), 5, state)  # a few, not many small
 
     def test_the_loops_close(self):
-        for state in ("thinking", "idle"):
-            first, last = (np.asarray(orb.draw(state, p, 64), dtype=int) for p in (0.0, 1.0))
+        for state in orb.LOOPS:
+            first, last = (orb.draw(state, p, 64).astype(int) for p in (0.0, 1.0))
             self.assertLess(np.abs(first - last).max(), 3, state)  # phase 1 is phase 0: no jump when the loop restarts
 
-    def test_the_drawn_loops_are_kept_on_disk(self):
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(orb, "STORE", d):
-            open(os.path.join(d, "orb-follow-48-0123456789.npy"), "wb").close()  # an older drawing
-            first = orb.loop("idle", 48, 2)
-            self.assertEqual(first.shape, (2, 48, 48, 4))
-            self.assertFalse(os.path.exists(os.path.join(d, "orb-follow-48-0123456789.npy")))
-            with mock.patch.object(orb, "draw", side_effect=AssertionError("drawn again")):
-                self.assertTrue((orb.loop("idle", 48, 2) == first).all())
+    def test_the_movement_is_smooth(self):
+        for state, (secs, fps) in orb.LOOPS.items():
+            n = secs * fps
+            for i in (0, n // 3):  # the waves' edge moves less than half a pixel a frame at 240 px
+                w = orb.LOOKS[state]["wave"]
+                a = np.linspace(-np.pi, np.pi, 720, dtype=np.float32)
+                one, two = (orb.swing(a, 2 * np.pi * k / n, w["flow"], secs)[0] * w["swing"] * 240 * 0.26 for k in (i, i + 1))
+                self.assertLess(np.abs(one - two).max(), 0.5, state)
 
-    def test_simplex_noise_is_smooth_and_within_one(self):
-        v = np.random.default_rng(1).uniform(-3, 3, (5000, 3))
-        n = orb.snoise(v)
-        self.assertLess(np.abs(n).max(), 1.0)
-        self.assertGreater(n.std(), 0.2)
-        self.assertLess(np.abs(orb.snoise(v + 1e-3) - n).max(), 0.02)  # a small move, a small change: no seams
-
-    def test_premultiplied_bgra(self):
-        px = orb.premultiplied(orb.draw("idle", 0, 64))
-        self.assertTrue((px[..., :3] <= px[..., 3:4]).all())
-        self.assertGreater(int(px[32, 14, 0]), int(px[32, 14, 2]))  # blue first: BGRA
+    def test_at_rest_it_comes_to_a_stop(self):
+        self.assertEqual(orb.pace("idle", 0), 1)
+        self.assertTrue(0 < orb.pace("idle", orb.BREATHE - 1) < 1)  # slows down, no sudden stop
+        self.assertEqual(orb.pace("idle", orb.BREATHE), 0)  # nothing moves: serve() draws nothing
+        self.assertEqual(orb.pace("thinking", 60), 1)
 
 
 class Live(unittest.TestCase):
@@ -131,21 +130,16 @@ class Live(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.f = orb.Fields(160)
-        cls.loops = {s: orb.premultiplied(orb.draw(s, 0.0, 160))[None] for s in ("ready", "listening", "speaking")}
+        cls.loops = {s: orb.draw(s, 0.0, 160)[None] for s in ("ready", "listening", "speaking")}
 
     def test_ripples_follow_the_real_level(self):
-        def added(state, level):
+        def lit(state, level):
             out = orb.picture(self.loops, self.f, state, 0.7, now=0.7, level_at=lambda ts: np.full(np.shape(ts), level))
-            return int(out[..., 3].astype(int).sum() - self.loops[state][0][..., 3].astype(int).sum())
+            return int(out[RR > 160 * 0.26 * 1.12][:, 3].astype(int).sum())  # out from the waves
 
-        self.assertEqual(added("listening", 0.0), 0)  # silence: no ripple, nothing faked
-        self.assertGreater(added("listening", 1.0), added("listening", 0.3))
-        self.assertGreater(added("listening", 0.3), 0)
-        self.assertGreater(added("speaking", 1.0), 0)
-        quiet = orb.picture(self.loops, self.f, "listening", 0.7, now=0.7, level_at=lambda ts: np.zeros(np.shape(ts)))
-        outside = RR > 160 * 0.26 * 1.1
-        loud = orb.picture(self.loops, self.f, "listening", 0.7, now=0.7, level_at=lambda ts: np.ones(np.shape(ts)))
-        self.assertGreater(int(loud[outside][:, 3].max()), int(quiet[outside][:, 3].max()) + 40)  # out from the rim
+        for state in ("listening", "speaking"):
+            self.assertGreater(lit(state, 1.0), lit(state, 0.3))
+            self.assertGreater(lit(state, 0.3), lit(state, 0.0))
 
     def test_the_ready_arc_drains(self):
         def lit(left):
@@ -156,9 +150,11 @@ class Live(unittest.TestCase):
         self.assertGreater(lit(0.5), lit(0.0))
 
     def test_reduced_motion_keeps_shape_and_drops_motion(self):
-        for state, kw in (("listening", dict(level_at=lambda ts: np.ones(np.shape(ts)))), ("ready", dict(left=0.3))):
-            out = orb.picture(self.loops, self.f, state, 0.7, still=True, now=0.7, **kw)
-            self.assertTrue((out == self.loops[state][0]).all(), state)  # no ripples, no arc: its caption counts down
+        for state in ("listening", "speaking", "ready"):
+            one, two = (orb.picture(self.loops, self.f, state, now, still=True, now=now, left=0.3,
+                                    level_at=lambda ts, v=v: np.full(np.shape(ts), v)) for now, v in ((0.7, 1.0), (1.9, 0.2)))
+            self.assertTrue((one == two).all(), state)  # neither time nor the voice moves it
+            self.assertFalse((one == self.loops[state][0]).all(), state)  # its rings or its arc are still there
 
     def test_the_caption_sits_under_the_ring(self):
         out = orb.picture(self.loops, self.f, "listening", 0, text="Đang nghe")

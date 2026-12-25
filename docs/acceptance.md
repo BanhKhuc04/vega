@@ -299,6 +299,7 @@ giả lập (kết quả ở brief 0048 mục 5).
 | [ ] | Một lời nhắc tới khi đang mở game hay video toàn màn hình | Không hiện đè lên; thoát toàn màn hình trong 10 phút thì mới hiện | 0048 mục 4 |
 | [ ] | Mở `/desk.html` trên điện thoại | Một cột, không có nút giọng của PC, ô lệnh chạy | 0048 mục 5 |
 | [ ] | Nói một câu với VEGAS khi mở màn Trò chuyện, ở nền tối rồi nền sáng; để yên một phút, xem mục GPU của cửa sổ VEGAS trong Task Manager | Sóng mượt, không viền xám, nền sáng không có cục đen; nhìn từ xa vẫn biết đang nghe, nghĩ, trả lời hay tắt mic; khi nghỉ GPU của cửa sổ về 0% | lộ trình 14 |
+| [ ] | Khởi động lại agent, nhìn quả cầu nổi ở góc màn hình: nói một câu với VEGAS, kéo nó đi chỗ khác, chạm để mở ô hỏi, mở một video toàn màn hình; đổi Windows giữa nền sáng và nền tối | Giống quả cầu trong app ở mọi trạng thái, sóng mượt; kéo, chạm, ô hỏi và tự ẩn vẫn như cũ; vài giây sau khi đổi nền thì quả cầu đổi theo; nghỉ 12 giây thì đứng yên | lộ trình 14 |
 | [ ] | Dùng thật một ngày, rồi đếm lệnh có mã bắt đầu bằng `APP-` ở trang Lệnh | Từ 10 lệnh trở lên | kế hoạch §5 |
 
 ## 9h. Thời khoá biểu và kế hoạch học (brief 0049)
