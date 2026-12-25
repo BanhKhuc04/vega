@@ -10,6 +10,8 @@ import type { CalEvent, GoogleApi, Mail } from './google';
 import { roomLabel } from './registry';
 import type { Registry } from './registry';
 import { repeatText } from './remind';
+import { endSession, runningFocus, saveFocus } from './sessions';
+import type { SavedFocus } from './sessions';
 import type { Reminder, Store } from './store';
 import { clip, fold } from './text';
 import { surviving } from './survive';
@@ -64,7 +66,7 @@ interface Held {
 const CATCH_UP_MS = 30 * 60_000;
 
 /** The sentences that fit in `max` characters, in order; one that does not is left out whole. */
-const fit = (sentences: string[], max: number) => sentences.reduce((a, s) => (a.length + 1 + s.length <= max ? `${a} ${s}`.trim() : a), '');
+export const fit = (sentences: string[], max: number) => sentences.reduce((a, s) => (a.length + 1 + s.length <= max ? `${a} ${s}`.trim() : a), '');
 
 export class Assistant {
   events: CalEvent[] = [];
@@ -76,7 +78,7 @@ export class Assistant {
   weatherAt = 0;
   private googleError = '';
   private nextKey = '';
-  private focus: { until: number; minutes: number; held: Held[] } | null = null;
+  private focus: (SavedFocus & { held: Held[] }) | null = null;
   private lastFired: Reminder | null = null;
   private briefedDay = '';
   /** The last tick; at the start CATCH_UP_MS ago, so a class reminder or evening message due during a restart still comes. */
@@ -94,6 +96,9 @@ export class Assistant {
     this.survive = surviving(this.log);
     this.later = deps.later ?? ((fn, ms) => void setTimeout(fn, ms));
     this.lastTick = this.now() - CATCH_UP_MS;
+    const f = runningFocus(deps.store);
+    if (f && this.now() - f.until <= CATCH_UP_MS) this.focus = { ...f, held: [] }; // over meanwhile: the first tick says so
+    else if (f) this.endStudy(f); // long over: kept without a word
     // started after today's briefing time: no catching up (G6)
     if (this.now() >= this.briefingTime(this.now())) this.briefedDay = new Date(this.now()).toDateString();
   }
@@ -107,6 +112,8 @@ export class Assistant {
       this.survive(where, fn);
       this.timers.push(setInterval(() => this.survive(where, fn), ms));
     };
+    const focus = this.focusScene();
+    if (focus) this.deps.bus.scene(focus);
     every(15_000, 'reminders', () => this.tick());
     if (this.deps.google) {
       if (!this.deps.google.auth.hasLogin()) this.log('[google] not signed in: run "npm run google-login" to see calendar and mail');
@@ -332,9 +339,21 @@ export class Assistant {
     return this.focus !== null;
   }
 
-  startFocus(minutes: number): SceneOut {
-    this.focus = { until: this.now() + minutes * MIN, minutes, held: this.focus?.held ?? [] };
+  /** `subject`: a study session (brief 0047 D10), '' when none was said. One still running ends here, with its minutes. */
+  startFocus(minutes: number, subject?: string): SceneOut {
+    if (this.focus) this.endStudy(this.focus);
+    const now = this.now();
+    const saved: SavedFocus = { start: now, until: now + minutes * MIN, minutes, ...(subject !== undefined && { subject }) };
+    this.focus = { ...saved, held: this.focus?.held ?? [] };
+    saveFocus(this.deps.store, saved, now);
     return this.focusScene()!;
+  }
+
+  /** The end of a Focus in the store: a study session's minutes are kept, and what to say about it, if it was one. */
+  private endStudy(f: SavedFocus): string | null {
+    const said = endSession(this.deps.store, f, this.now());
+    saveFocus(this.deps.store, undefined, this.now());
+    return said;
   }
 
   /** The Focus screen with the time left, or null when not focusing. */
@@ -352,6 +371,8 @@ export class Assistant {
     const f = this.focus;
     if (!f) return null;
     this.focus = null;
+    const studied = this.endStudy(f);
+    const over = studied && `${this.now() >= f.until ? 'Hết giờ học. ' : ''}${studied}`;
     const held = f.held;
     const scene: SceneOut = {
       scene: 'success',
@@ -359,9 +380,12 @@ export class Assistant {
       status: 'Focus done',
       data: { title: 'focus done', ref: `${f.minutes} min`, checks: held.length ? held.slice(-6).map((h) => h.label) : ['No interruptions'] },
     };
-    const text = held.length
-      ? L(lang, `Hết giờ tập trung. Có ${held.length} thông báo đang chờ.`, `Focus done. ${plural(held.length, 'notification')} waiting.`)
-      : L(lang, 'Hết giờ tập trung.', 'Focus done.');
+    const text = [
+      over ?? L(lang, 'Hết giờ tập trung.', 'Focus done.'),
+      held.length ? L(lang, `Có ${held.length} thông báo đang chờ.`, `${plural(held.length, 'notification')} waiting.`) : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
     if (held.length) {
       this.later(
         () =>

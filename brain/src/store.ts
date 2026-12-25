@@ -314,6 +314,8 @@ export class Store {
       -- one class on one day; null = as in the timetable
       CREATE TABLE IF NOT EXISTS class_changes (day TEXT NOT NULL, class INTEGER NOT NULL, off INTEGER NOT NULL, start INTEGER, "end" INTEGER, periods TEXT, room TEXT, PRIMARY KEY (day, class));
       CREATE TABLE IF NOT EXISTS days_off (id INTEGER PRIMARY KEY AUTOINCREMENT, first TEXT NOT NULL, last TEXT NOT NULL, name TEXT);
+      CREATE TABLE IF NOT EXISTS study_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, start INTEGER NOT NULL, minutes INTEGER NOT NULL, subject TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS deadlines_done (ts INTEGER NOT NULL, title TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS spends (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, amount INTEGER NOT NULL, note TEXT NOT NULL, category TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS spends_ts ON spends (ts);
     `);
@@ -609,6 +611,29 @@ export class Store {
 
   deleteDeadline(id: number): void {
     this.db.prepare('DELETE FROM deadlines WHERE id = ?').run(id);
+  }
+
+  /** A deadline met, for the week's summary; one only deleted is not. */
+  addDeadlineDone(title: string, now: number): void {
+    this.db.prepare('INSERT INTO deadlines_done (ts, title) VALUES (?, ?)').run(now, title);
+  }
+
+  deadlinesDone(since: number): string[] {
+    return (this.db.prepare('SELECT title FROM deadlines_done WHERE ts >= ? ORDER BY ts').all(since) as { title: string }[]).map((r) => r.title);
+  }
+
+  /** Brief 0047 D10: `minutes` really studied from `start`; `subject` '' when none was said. */
+  addStudySession(start: number, minutes: number, subject: string): void {
+    this.db.prepare('INSERT INTO study_sessions (start, minutes, subject) VALUES (?, ?, ?)').run(start, minutes, subject);
+  }
+
+  /** Sessions that began in [from, to), oldest first. */
+  studySessions(from: number, to: number): { start: number; minutes: number; subject: string }[] {
+    return this.db.prepare('SELECT start, minutes, subject FROM study_sessions WHERE start >= ? AND start < ? ORDER BY start').all(from, to) as { start: number; minutes: number; subject: string }[];
+  }
+
+  studySubjects(): string[] {
+    return (this.db.prepare("SELECT DISTINCT subject FROM study_sessions WHERE subject <> ''").all() as { subject: string }[]).map((r) => r.subject);
   }
 
   /** A class at the same weekday and start replaces the old one. */
