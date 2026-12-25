@@ -198,7 +198,7 @@ function PasteClasses({ first, saved }: { first: boolean; saved: (n: number) => 
         {read && read.replaces.length > 0 && (
           <>
             <p>
-              <b>Nếu lưu, {read.replaces.length} lớp cũ cùng giờ sẽ bị thay:</b>
+              <b>{read.replaces.length} lớp cũ cùng giờ sẽ bị thay, chỉ khi sếp bấm "Thay và lưu":</b>
             </p>
             <ul>
               {read.replaces.map((c) => (

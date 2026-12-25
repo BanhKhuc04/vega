@@ -93,7 +93,7 @@ test('Hôm nay: a table copied from a school asks when its weeks begin, and repl
   const said = day.getByRole('status');
   await expect(said).toContainText('Thứ Hai 07:00–09:50 Giải tích 1, phòng H1-304, tuần 1-8 và 10-16', { timeout: T(4000) });
   await expect(said).toContainText('-- · -- · -- · Quốc phòng · BK · 1-3');
-  await expect(said).toContainText('1 lớp cũ cùng giờ sẽ bị thay:Thứ Hai 07:00–09:30 Lớp cũ');
+  await expect(said).toContainText('1 lớp cũ cùng giờ sẽ bị thay, chỉ khi sếp bấm "Thay và lưu":Thứ Hai 07:00–09:30 Lớp cũ');
   const save = day.getByRole('button', { name: 'Thay và lưu 2 lớp' });
   await expect(save).toBeDisabled();
   const monday = (plus: number) => new Date(new Date(2099, 0, 5 + plus, 12)).toISOString().slice(0, 10);
