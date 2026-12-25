@@ -53,6 +53,10 @@ async function openPage(browser: Browser, opts: { width?: number; height?: numbe
   page.on('websocket', (ws) => sockets.push(ws.url()));
   const w = await watch(page);
   await page.goto(`/?quality=${opts.quality ?? 'css'}&source=mqtt&mqtt=${encodeURIComponent(mqttUrl())}`);
+  // The tests share one browser and so one software GPU process: an earlier test's scene changes leave seconds of drawing
+  // queued there, and this page froze 6.4 s behind it ~1 s after load, inside the timed part. A 1 px read waits for that
+  // queue, so the timing below starts on a settled page; alone it costs a few ms.
+  await page.evaluate(() => { const g = Object.assign(document.createElement('canvas'), { width: 512, height: 512 }).getContext('2d')!; g.fillRect(0, 0, 512, 512); g.getImageData(0, 0, 1, 1); });
   return { page, w, sockets };
 }
 
