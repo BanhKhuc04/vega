@@ -31,13 +31,13 @@ export const GROUPS: [title: string, sections: Section[]][] = [
     [
       { id: 'devices', label: 'Thiết bị', page: lazy(() => import('./sections/Devices')) },
       { id: 'home', label: 'Cây và cửa', page: lazy(() => import('./sections/HomeEsp')) },
-      { id: 'config', label: 'Cảnh và luật', page: lazy(() => import('./sections/Config')) },
     ],
   ],
   [
     'Chi tiết kỹ thuật',
     [
       { id: 'modules', label: 'Tính năng', page: lazy(() => import('./sections/Modules')) },
+      { id: 'config', label: 'Cảnh và luật', page: lazy(() => import('./sections/Config')) },
       { id: 'costs', label: 'Chi phí AI', page: lazy(() => import('./sections/Costs')) },
       { id: 'commands', label: 'Lịch sử lệnh', page: lazy(() => import('./sections/Commands')) },
       { id: 'system', label: 'Máy và dịch vụ', page: lazy(() => import('./sections/System')) },
@@ -47,6 +47,8 @@ export const GROUPS: [title: string, sections: Section[]][] = [
   ],
 ];
 export const SECTIONS = GROUPS.flatMap(([, list]) => list);
+/** Cây và cửa has something to show only in a home with a plant waterer or a door lock. */
+export const inMenu = (s: Section, plantsOrDoors: boolean) => s.id !== 'home' || plantsOrDoors;
 
 /** The part an address opens: `#cai-dat/devices`. An unknown one, or one that is gone (the old page's own Hôm nay), is the first; #access was folded into Tính năng (brief 0035 T2). */
 export function sectionOf(hash: string): Section {

@@ -1,13 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SETTING, SETTING_GROUPS, TECH_GROUPS } from '../src/admin/labels';
+import { CONFIG_KEYS, MODULES } from '../../brain/src/modules';
+import { CONFIG, MODULE, SECRET, SETTING, SETTING_GROUPS, TECH_GROUPS } from '../src/admin/labels';
 import { SECTIONS, href, sectionOf } from '../src/admin/sections';
 
 describe('Cài đặt', () => {
   it('lists each SETTING key in exactly one group', () => {
     const listed = [...SETTING_GROUPS, ...TECH_GROUPS].flatMap(([, keys]) => keys);
     expect([...listed].sort()).toEqual(Object.keys(SETTING).sort());
+  });
+  it('says every feature, its settings and its keys in words, not by their names in brain.env', () => {
+    expect(MODULES.map((m) => m.id).filter((id) => !MODULE[id])).toEqual([]);
+    expect(Object.keys(CONFIG_KEYS).filter((k) => !CONFIG[k])).toEqual([]);
+    expect(MODULES.flatMap((m) => m.secrets ?? []).filter((k) => !SECRET[k])).toEqual([]);
   });
   it('an address opens its part; an old or unknown one still opens something', () => {
     for (const s of SECTIONS) expect(sectionOf(href(s))).toBe(s);

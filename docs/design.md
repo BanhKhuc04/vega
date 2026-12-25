@@ -109,7 +109,7 @@ Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp 
 
 - Đầu màn: quả cầu, câu lớn về việc tiếp theo (còn bao lâu, môn gì, phòng nào), đồng hồ và ngày âm lịch bên phải. Hết việc thì câu lớn nói là hết việc.
 - Dưới: dòng thời gian cả ngày (việc đã qua mờ đi, vạch "Bây giờ", việc kế tiếp màu nhấn), hạn nộp với số ngày còn lại, chi tiêu tháng.
-- Có gì hỏng, hoặc Pi hay máy tính mất liên lạc: một dòng ở mọi màn theo [mức của nó](#ba-mức-cảnh-báo), có liên kết "Xem Hệ thống".
+- Có gì hỏng, hoặc Pi hay máy tính mất liên lạc: một dòng ở mọi màn theo [mức của nó](#ba-mức-cảnh-báo), có liên kết "Xem Hệ thống". Mức Thông tin chỉ có dòng ở Hôm nay, và nằm trong Hệ thống.
 - Nút nhanh nằm ngay trên ô lệnh.
 - Đạt khi: ở 1280×800, việc kế tiếp là câu chữ lớn nhất (chỉ đồng hồ to hơn), mỗi việc hiện một lần, không gì bị cắt, ở cả hai nền.
 
@@ -138,9 +138,11 @@ Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp 
 ## Cài đặt
 
 - Là một màn của app: thanh trái và ô lệnh đứng yên khi mở. Danh sách mục nằm trong màn; màn hẹp thì danh sách là một ô chọn ở trên.
-- Trang đầu là thứ chủ hay đổi: giọng nói và mic, thông báo, riêng tư, AI. Thứ kỹ thuật nằm dưới nhóm "Chi tiết kỹ thuật".
+- Trang đầu là thứ chủ hay đổi: giọng nói và mic, thông báo, riêng tư, AI. Thứ kỹ thuật, kể cả "Cảnh và luật" (file cấu hình), nằm dưới nhóm "Chi tiết kỹ thuật". "Cây và cửa" chỉ có trong danh sách khi nhà có máy tưới cây hoặc khoá cửa.
 - Một tên cho một thứ. Việc, hạn, lịch học đã có ở Hôm nay, tình trạng các phần đã có ở Hệ thống: Cài đặt chỉ dẫn tới, không hiện lại.
 - Thành phần (Astryx) lấy màu, cỡ chữ, góc bo từ `packages/brand/tokens.css` qua `dashboard/src/admin/admin.css`. File đó không có mã màu riêng (có test).
+- Mỗi thứ là một dòng: tên, một câu nói nó làm gì, nút hoặc trạng thái ở bên phải. Tên khoá trong `brain.env` chỉ ở dòng chữ nhỏ, và chỉ trong "Chi tiết kỹ thuật". Thứ chưa dùng được thì không có công tắc.
+- Bảng: chữ dài xuống dòng, không bị cắt. Trên điện thoại chỉ còn cột chính, phần còn lại nằm trong chi tiết. Bảng trống là một câu, không phải khung rỗng.
 - Mic là một công tắc chung cho app, quả cầu, khay và Cài đặt. Cài đặt đổi ở máy khác thì hiện ra trong 10 giây.
 - Địa chỉ cũ `/admin` và `/console` tự chuyển tới đúng mục.
 

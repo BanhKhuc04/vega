@@ -12,7 +12,7 @@ import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList'
 import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
-import { Table, useTableSortable, useTableSortableState } from '@astryxdesign/core/Table';
+import { Table, proportional, useTableSortable, useTableSortableState } from '@astryxdesign/core/Table';
 import type { TableColumn } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -80,11 +80,15 @@ export const Dot = ({ tone, label }: { tone: Tone; label: string }) => (
   </span>
 );
 
-/** An Astryx table inside its own sideways scroller, so a wide table never widens the page on a phone. */
+/** A column without a width of its own is never too narrow to read: the table scrolls sideways instead. */
+const fit = <T extends Record<string, unknown>>(columns: TableColumn<T>[]) => columns.map((c) => (c.width ? c : { ...c, width: proportional(1) }));
+
+/** An Astryx table inside its own sideways scroller, so a wide table never widens the page on a phone. With no rows: one line, no empty table. */
 export function Rows<T extends Record<string, unknown>>({ data, columns, idKey, label, empty }: { data: T[]; columns: TableColumn<T>[]; idKey: keyof T & string; label: string; empty?: string }) {
+  if (!data.length && empty) return <Note>{empty}</Note>;
   return (
     <div className="admin-scroll" role="region" aria-label={label} tabIndex={0}>
-      <Table data={data} columns={columns} idKey={idKey} density="compact" dividers="rows" verticalAlign="top" emptyState={empty ? <Text type="supporting" className="admin-empty">{empty}</Text> : false} />
+      <Table data={data} columns={fit(columns)} idKey={idKey} density="compact" dividers="rows" verticalAlign="top" emptyState={false} />
     </div>
   );
 }
@@ -102,17 +106,18 @@ export function DataTable<T extends Record<string, unknown>>({ data, columns, id
   const rows = f && search ? data.filter((r) => search(r).toLowerCase().includes(f)) : data;
   const { sortedData, sortConfig } = useTableSortableState({ data: rows });
   const sort = useTableSortable<T>(sortConfig);
+  if (!data.length && !toolbar) return <Note>{empty}</Note>;
   return (
     <VStack gap={2}>
       {(search || toolbar) && (
-        <div className="admin-row">
+        <div className="admin-row admin-tools">
           {search && <TextInput type="search" label={`Tìm trong ${label.toLowerCase()}`} isLabelHidden placeholder="Tìm…" value={q} onChange={setQ} hasClear width="min(100%, 320px)" />}
           {toolbar}
-          <Text type="supporting">{f ? `${rows.length} / ${data.length}` : `${data.length}`}</Text>
+          <Text type="supporting">{f ? `${rows.length} trong ${data.length} dòng` : `${data.length} dòng`}</Text>
         </div>
       )}
       <div className="admin-scroll" role="region" aria-label={label} tabIndex={0}>
-        <Table data={sortedData} columns={shown} idKey={idKey} plugins={{ sort }} density="compact" dividers="rows" verticalAlign="middle" emptyState={<Text type="supporting" className="admin-empty">{f ? 'Không có dòng nào khớp.' : empty}</Text>} />
+        <Table data={sortedData} columns={fit(shown)} idKey={idKey} plugins={{ sort }} density="compact" dividers="rows" verticalAlign="middle" emptyState={<Text type="supporting" className="admin-empty">{f ? 'Không có dòng nào khớp.' : empty}</Text>} />
       </div>
     </VStack>
   );
@@ -233,7 +238,7 @@ export function Loading({ error }: { error?: string }) {
   );
 }
 
-export const Problem = ({ error }: { error: string }) => <Banner status="error" title={error} />;
+export const Problem = ({ error, status = 'error' }: { error: string; status?: 'error' | 'warning' | 'info' }) => <Banner status={status} title={error} />;
 
 /** A few buttons, one pressed. Not SegmentedControl: that alone is 12 KB (brief 0034 A3). */
 export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {

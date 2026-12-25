@@ -86,14 +86,14 @@ export default function Settings({ desk, mic, answers }: PageProps) {
   );
 }
 
-/** Settings in their groups, and what waits for a restart. `before` are rows above a setting's own, `extra` beside its control. */
+/** Settings in their groups, and what waits for a restart. One that cannot work yet (its key is not set: Tính năng says so) is left out. `before` are rows above a setting's own, `extra` beside its control. */
 export function SettingList({ data, save, groups, before = {}, extra = {} }: { data: SettingsInfo; save: Save; groups: [string, string[]][]; before?: Record<string, ReactNode[]>; extra?: Record<string, ReactNode> }) {
-  const by = new Map(data.settings.map((s) => [s.key, s]));
+  const by = new Map(data.settings.filter((s) => !s.off).map((s) => [s.key, s]));
   const waiting = data.settings.filter((s) => !s.live && differs(s.running, s.value)).map((s) => SETTING[s.key]?.label ?? s.key);
   return (
     <>
       <RestartBrain waiting={waiting} />
-      {groups.map(([title, keys]) => (
+      {groups.filter(([, keys]) => keys.some((k) => by.has(k) || before[k])).map(([title, keys]) => (
         <section key={title} aria-label={title} className="setting-list">
           <h2>{title}</h2>
           <ul>
@@ -113,7 +113,7 @@ export function SettingList({ data, save, groups, before = {}, extra = {} }: { d
   );
 }
 
-const Setting = ({ label, hint, name, children }: { label: string; hint: string; name?: string; children: ReactNode }) => (
+export const Setting = ({ label, hint, name, children }: { label: string; hint: ReactNode; name?: string; children: ReactNode }) => (
   <div className="setting" data-setting={name}>
     <div>
       <b>{label}</b>
@@ -128,9 +128,9 @@ function Line({ s, save, extra }: { s: SettingRow; save: Save; extra?: ReactNode
   const [draft, setDraft, latest] = useDraft<unknown>(s.value);
   const meta = SETTING[s.key] ?? { label: s.key, hint: '' };
   const k = s.kind;
-  const options = k.type === 'enum' ? k.options : s.key === 'TTS_VOICE_VI' && !s.off && VOICES_VI.includes(s.value as string) ? VOICES_VI : null;
+  const options = k.type === 'enum' ? k.options : s.key === 'TTS_VOICE_VI' && VOICES_VI.includes(s.value as string) ? VOICES_VI : null;
   const typed = k.type !== 'bool' && !options;
-  const why = s.off ? `Chưa dùng được: thiếu ${s.off} trong brain.env.` : !s.live && differs(s.running, s.value) ? `Đang chạy với ${OPTION[s.running as string] ?? String(s.running)} tới khi khởi động lại bộ não.` : '';
+  const why = !s.live && differs(s.running, s.value) ? `Đang chạy với ${OPTION[s.running as string] ?? String(s.running)} tới khi khởi động lại bộ não.` : '';
   return (
     <Setting label={meta.label} hint={[meta.hint, why].filter(Boolean).join(' ')} name={s.key}>
       {extra}
@@ -140,14 +140,14 @@ function Line({ s, save, extra }: { s: SettingRow; save: Save; extra?: ReactNode
       ) : options ? (
         <Choice label={meta.label} value={s.value as string} options={options.map((o) => [o, OPTION[o] ?? o])} onChange={(v) => void (v !== s.value && save(s.key, v))} />
       ) : k.type === 'number' ? (
-        <NumberInput label={meta.label} isLabelHidden value={draft as number} onChange={setDraft} min={k.min} max={k.max} step={k.step} isIntegerOnly={k.step === 1} {...(meta.unit && { units: meta.unit })} width={140} />
+        <NumberInput label={meta.label} isLabelHidden value={draft as number} onChange={setDraft} min={k.min} max={k.max} step={k.step} isIntegerOnly={k.step === 1} formatValue={(n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 4 })} {...(meta.unit && { units: meta.unit })} width={140} />
       ) : k.type === 'time' ? (
         <Clock label={meta.label} isLabelHidden value={draft as string} onChange={setDraft} />
       ) : (
-        <TextInput label={meta.label} isLabelHidden value={draft as string} onChange={setDraft} width={260} isDisabled={!!s.off} />
+        <TextInput label={meta.label} isLabelHidden value={draft as string} onChange={setDraft} width={260} />
       )}
       {/* enabled while typing too: a number field commits only on blur or Enter, and clicking here blurs it first */}
-      {typed && <Button label="Lưu" size="sm" variant={differs(draft, s.value) ? 'primary' : 'secondary'} isDisabled={!!s.off} clickAction={() => (differs(latest.current, s.value) ? save(s.key, latest.current) : undefined)} />}
+      {typed && <Button label="Lưu" size="sm" variant={differs(draft, s.value) ? 'primary' : 'secondary'} clickAction={() => (differs(latest.current, s.value) ? save(s.key, latest.current) : undefined)} />}
     </Setting>
   );
 }
