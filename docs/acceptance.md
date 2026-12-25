@@ -307,6 +307,7 @@ giả lập (kết quả ở brief 0048 mục 5).
 | Đạt | Việc | Mong đợi | Ghi vào |
 |---|---|---|---|
 | [ ] | Khi chưa có lớp nào: dán cả thời khoá biểu của trường vào ô ở Hôm nay, bấm "Đọc thử", rồi "Lưu". Dán lại đúng đoạn đó vào ô lệnh | Danh sách đúng từng lớp, dòng nào không đọc được hiện nguyên văn; chỉ lưu sau khi bấm; lần dán lại không thêm lớp nào. Dòng không đọc được thì chép vào Ghi chú để thêm dạng đó | 0047 D5 |
+| [ ] | Dán thời khoá biểu có thứ đứng riêng một dòng ("Thứ 2", rồi các dòng "tiết 1-3 Giải tích phòng D9") vào ô ở Hôm nay, và vào ô lệnh | Mỗi lớp đúng thứ của dòng tiêu đề phía trên; dòng không đọc được hiện nguyên văn; chỉ lưu sau khi bấm "Lưu" hoặc nói "có" | 0047 D5 |
 | [ ] | Nói "mai nghỉ …" với một môn có lớp ngày mai, rồi "mai … đổi sang phòng D5" với môn khác; xem Hôm nay, tin 20 giờ và 15 phút trước giờ học; hôm sau nói "tuần sau học gì" | Lớp nghỉ bị gạch ngang ở Hôm nay, không được nhắc; lớp đổi phòng được nhắc với phòng mới; tuần sau như cũ mà không phải làm gì | 0047 D5 |
 | [ ] | Nói "thứ … này trường cho nghỉ" với một ngày có lớp; rồi "nghỉ Tết từ 1/2 đến 14/2" và "có"; hỏi "thời khoá biểu"; cuối cùng "bỏ lịch nghỉ Tết" | Ngày lẻ ghi ngay, kỳ nghỉ chỉ ghi sau "có", số lớp được nghỉ đúng; ngày nghỉ không nhắc lớp nào, Hôm nay gạch ngang các lớp; bỏ rồi thì như cũ | 0047 D5 |
 | [ ] | Có thời khoá biểu thật và hai hạn; nói "lập kế hoạch học", rồi "có" | Hạn gần được xếp trước, không buổi nào trùng lớp; sau "có", danh sách nhắc có đúng các giờ đã đọc; không chip LLM | 0049 K3–K7 |

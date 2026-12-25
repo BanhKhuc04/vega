@@ -195,16 +195,44 @@ function parseClass(line: string): NewClass | null {
   return subject ? { weekday, start, end, periods, subject, room } : null;
 }
 
+/** A line that is only a weekday ("Thứ 2", "Thứ hai:", "**CN**"): the day of the lines under it that name none. */
+const DAY_HEADING = new RegExp(String.raw`^\W*(?:${WD})\W*$`);
+/** A line that names a day itself, by a weekday first or anywhere in full, or by a date: never given the heading's day. */
+const NAMES_DAY = new RegExp(String.raw`^\W*(?:${WD})${E}|${B}(?:thu\s*(?:hai|ba|tu|nam|sau|bay|[2-7])|chu\s*nhat|\d{1,2}/\d{1,2})${E}`);
+/** Under a weekday, "Sáng:" is still that day; any other line ending in ":" starts something else. */
+const DAY_PART = /^\W*(?:buoi\s+)?(?:sang|trua|chieu|toi)\W*$/;
+/** What a day's plan says and a timetable does not, read only under a heading: "9h-10h họp nhóm", "tiết 4-6 nghỉ". */
+const NOT_A_CLASS = /^(?:họp|gặp|hẹn|khám|gọi|ăn|đi|đón|nghỉ|trống)(?!\p{L})/iu;
+
 const MAX_CLASSES = 60;
 /**
  * A pasted timetable: one class per line or between semicolons, its parts apart by spaces, tabs or commas. `unread`: every
  * line that will not be stored, word for word: not understood, or at the start time of another class in the same text.
+ * With `headings`, a weekday on its own line is the day of the lines under it, until a line that speaks of another day; none
+ * is after a line about exams or deadlines ("Lịch thi:"), whose dates are not weekly.
  */
-export function readTimetable(input: string): { classes: NewClass[]; unread: string[] } {
+export function readTimetable(input: string, headings = true): { classes: NewClass[]; unread: string[] } {
   const classes: NewClass[] = [];
   const unread: string[] = [];
+  let under: string | null = null;
   for (const line of input.normalize('NFC').split(/[\r\n;]+/).map((l) => l.trim()).filter(Boolean)) {
-    const c = parseClass(spokenNumbers(line.replace(/[\s.!]+$/, '')));
+    const text = spokenNumbers(line.replace(/[\s.!]+$/, ''));
+    const f = flat(text);
+    if (headings && DAY_HEADING.test(f)) {
+      under = f.replace(/^\W+|\W+$/g, '');
+      continue;
+    }
+    let c = parseClass(text);
+    if (c) {
+      if (under && parseClass(`${under} tiết 1 x`)?.weekday !== c.weekday) under = null; // whose day is the next line? not guessed
+    } else if (under && !NAMES_DAY.test(f)) {
+      c = parseClass(`${under} ${text.replace(/^[-•*+]\s*/, '')}`);
+      if (c && NOT_A_CLASS.test(c.subject)) c = null;
+    }
+    if (!c) {
+      if (DEADLINE_WORD.test(text) && !/^\W*(?:tiet\s*|t)?\d/.test(f)) headings = false;
+      if (!headings || NAMES_DAY.test(f) || parseDay(f, 0) || (/:$/.test(f) && !DAY_PART.test(f))) under = null;
+    }
     if (c && classes.some((k) => sameClass(k, c))) continue;
     if (c && classes.length < MAX_CLASSES && !classes.some((k) => sameStart(k, c))) classes.push(c);
     else unread.push(line);
@@ -421,7 +449,11 @@ export function parseStudy(input: string, now: number, subjects: string[] = []):
   const text = lines[0] ?? '';
   const parts = input.split(/[\r\n;]+/).filter((l) => l.trim());
   if (parts.length > 1) {
-    const t = readTimetable(input);
+    // days as headings may also be a list of things to do: here, unlike in the box for it, the text must speak of lessons
+    const plain = readTimetable(input, false);
+    const headed = readTimetable(input);
+    const lessons = !NOT_OURS.test(text) && (W('thoi khoa bieu|tkb|lich hoc').test(flat(input)) || headed.classes.some((k) => k.periods) || headed.classes.every((k) => k.room));
+    const t = headed.classes.length && (plain.classes.length || lessons) ? headed : plain;
     // a timetable in a shape not read here is still the owner's: said so, never left to an AI
     if (t.classes.length || parts.filter((l) => STARTS_WITH_DAY.test(flat(l.normalize('NFC'))) && !DEADLINE_WORD.test(l)).length > 1) return { do: 'class_paste', ...t };
     if (lines.length > 1) return null;
