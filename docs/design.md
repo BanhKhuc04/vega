@@ -113,6 +113,7 @@ Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không r�
 - Khi chủ đang nói, quả cầu gợn theo mic, chưa hiện chữ: bộ nghe chỉ nhận cả đoạn đã nói xong. Nói xong, cả câu nghe được hiện dưới quả cầu để
   chủ thấy ngay nếu em nghe nhầm và bấm Dừng.
 - Câu nghe được chỉ hiện trên màn của chủ, không ghi vào log.
+- Dưới câu nói gần nhất có nút "Sửa": đưa câu đó xuống ô lệnh để chủ chữa rồi tự gửi. Không có ở câu riêng tư; ô lệnh đang có chữ thì nút mờ đi.
 - Chờ AI thì không hiện phần trăm hay đếm ngược, vì không đoán được bao lâu.
 
 ## Hệ thống

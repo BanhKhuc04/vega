@@ -253,6 +253,30 @@ async function system(page: Page, parts: Record<string, object>, problems: objec
   });
 }
 
+test('Trò chuyện: "Sửa" puts the last spoken sentence in the command box, sends nothing, and leaves typed text alone', async ({ page }) => {
+  await open(page, '#tro-chuyen');
+  const row = (id: string, ago: number, text: string, answer = 'Xong.') => ({ id, ts: Date.now() - ago, text, answer, ms: 5, llmCalls: 0, origin: 'owner', path: 'x', tools: [] });
+  let rows = [row('VOICE-2', 60_000, 'nhắc tôi nộp báo cáo lúc tám giờ'), row('VOICE-1', 120_000, 'bật đèn')];
+  await page.route('**/api/commands*', (r) => r.fulfill({ json: rows }));
+  await page.reload();
+  const fix = page.getByRole('button', { name: 'Sửa câu vừa nói' });
+  await expect(fix).toHaveCount(1, { timeout: T(8000) });
+  await box(page).fill('đang gõ');
+  await expect(fix).toBeDisabled();
+  await box(page).fill('');
+  await fix.click();
+  await expect(box(page)).toHaveValue('nhắc tôi nộp báo cáo lúc tám giờ');
+  await expect(box(page)).toBeFocused();
+  await page.keyboard.type(' tối'); // the caret is at the end
+  await expect(box(page)).toHaveValue('nhắc tôi nộp báo cáo lúc tám giờ tối');
+  await page.waitForTimeout(700);
+  await expect(page.locator('.me')).toHaveCount(2); // nothing was sent
+  rows = [row('VOICE-3', 5_000, '(riêng tư)', '(riêng tư)'), ...rows];
+  await page.reload();
+  await expect(page.getByText('Một câu riêng tư')).toBeVisible({ timeout: T(8000) });
+  await expect(fix).toHaveCount(0);
+});
+
 test('Hệ thống: the warning line of every screen opens it; what is broken, unknown and off by the owner are told apart', async ({ page }) => {
   await open(page, '#tro-chuyen');
   await system(
