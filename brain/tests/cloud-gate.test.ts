@@ -109,6 +109,7 @@ describe('cloud-gate: no other way out (source scan)', () => {
       'github.ts': 'GitHub API: reads CI runs, reruns a failed one on Confirm',
       'google.ts': "the owner's own Google account: reads the calendar and mail headers, adds or moves events on Confirm",
       'parts.ts': "the gate and Ollama on the owner's PC (isHomeUrl): version and model names, no content",
+      'picture.ts': "a page's picture for a card (brief 0050): only that the home asked for it; public addresses only, no word of the owner's",
       'search.ts': 'web search (Tavily) and YouTube: the search words, public work',
       'telegram.ts': "Telegram: the owner's own chat, the channel they chose",
       'tts.ts': 'Azure speech: answer text; private answers are read by Piper only (security.md §10f, known gap)',
@@ -116,7 +117,7 @@ describe('cloud-gate: no other way out (source scan)', () => {
       'vision.ts': 'vega-vision on the Pi itself (camera frames stay home)',
       'weather.ts': 'weather forecast: the home latitude and longitude',
     };
-    const users = sources.filter((s) => /(?<![\w.-])fetch\b/.test(s.code)).map((s) => s.f).sort();
+    const users = sources.filter((s) => /(?<![\w.-])fetch\b|from 'node:https'/.test(s.code)).map((s) => s.f).sort();
     expect(users).toEqual(Object.keys(KNOWN).sort());
   });
 

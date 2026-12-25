@@ -242,6 +242,7 @@ const PC_WHY: Record<PcOpenError, (x: string) => [string, string]> = {
   not_installed: (x) => [`Máy tính chưa cài ${x}.`, `${x} is not installed on the PC.`],
   not_found: (x) => [`Em không thấy file nào tên "${x}" trên máy tính.`, `No file named "${x}" on the PC.`],
   updating: (x) => [`${x} đang tự cập nhật, sếp chờ vài phút nhé. Xong là nó tự chạy lại.`, `${x} is updating itself: a few minutes, then it runs again by itself.`],
+  stopped: () => ['Sếp đã dừng nên em không mở nữa.', 'Stopped, so it was not opened.'],
   failed: (x) => [`Máy tính không mở được ${x}.`, `The PC could not open ${x}.`],
   stale: () => ['Máy tính bỏ lệnh vì đồng hồ lệch quá 30 giây so với bộ não.', "The PC dropped the order: its clock is more than 30 s off the brain's."],
   invalid: () => ['Máy tính từ chối lệnh (không hợp lệ).', 'The PC refused the order (invalid).'],

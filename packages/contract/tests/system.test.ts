@@ -119,6 +119,33 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(pcOpenResult, { v: 1, ts, id: 'a.1', ok: false, error: 'not_found' })).toBe(true);
     expect(ok(pcOpenResult, { v: 1, ts, id: 'a.1', ok: true, file: 'bao cao.pdf' })).toBe(false);
   });
+  it('command_result.show (v33): every part has a source of its own, and speak is the parts joined', () => {
+    expect(CONTRACT_VERSION).toBeGreaterThanOrEqual(33);
+    const s = (n: number, image?: string) => ({ n, title: `Trang ${n}`, url: `https://example.net/${n}`, ...(image && { image }) });
+    const r = { v: 1, type: 'command_result', id: 'VOICE-1', result: 'A [1]. B [2].', speak: 'A. B.', sources: [s(1, '/show/Zk3v0c9QeT1a'), s(2)], show: [{ n: 1, say: 'A.' }, { n: 2, say: 'B.' }] };
+    expect(ok(systemEvent, r)).toBe(true);
+    for (const [why, bad] of Object.entries({
+      'speak says something else': { speak: 'A. B. C.' },
+      'no speak': { speak: undefined },
+      'a part without its source': { sources: [s(1)] },
+      'no sources': { sources: undefined },
+      'one source twice': { show: [{ n: 1, say: 'A.' }, { n: 1, say: 'B.' }] },
+      'no parts': { show: [], speak: 'A.' },
+      'an empty part': { show: [{ n: 1, say: '' }, { n: 2, say: 'A. B.' }], speak: ' A. B.' },
+      'five parts': { speak: 'x x x x x', sources: [1, 2, 3, 4, 5].map((n) => s(n)), show: [1, 2, 3, 4, 5].map((n) => ({ n, say: 'x' })) },
+      'over 300 characters': { speak: `${'x'.repeat(200)} ${'y'.repeat(200)}`, show: [{ n: 1, say: 'x'.repeat(200) }, { n: 2, say: 'y'.repeat(200) }] },
+    }))
+      expect(ok(systemEvent, { ...r, ...bad }), why).toBe(false);
+    for (const image of ['https://evil.example/a.jpg', '//evil.example/a.jpg', '/show/../config.js', '/show/abc', '/show/Zk3v0c9QeT1a?x', '/api/system'])
+      expect(ok(systemEvent, { ...r, sources: [s(1, image), s(2)] }), image).toBe(false);
+  });
+  it('pcOpen.after (v33): only a page waits for an answer, and stopped is a fixed word', () => {
+    const url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+    expect(ok(pcOpen, { v: 1, ts, id: 'a.1', url, after: 'VOICE-0a1b2c3d4e' })).toBe(true);
+    expect(ok(pcOpen, { v: 1, ts, id: 'a.1', url, after: 'a b' })).toBe(false);
+    expect(ok(pcOpen, { v: 1, ts, id: 'a.1', app: 'chrome', after: 'VOICE-1' })).toBe(false);
+    expect(ok(pcOpenResult, { v: 1, ts, id: 'a.1', ok: false, error: 'stopped' })).toBe(true);
+  });
   it('pcQuery (v23, v24 space): one of six questions, with an id', () => {
     expect([SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT]).toEqual(['vega/system/pc_query', 'vega/system/pc_query/result']);
     for (const what of ['disks', 'apps', 'window', 'screen', 'system', 'space']) expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what })).toBe(true);

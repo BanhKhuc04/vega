@@ -415,10 +415,11 @@ def press(key):
         ctypes.windll.user32.keybd_event(vk, 0, 2, 0)  # KEYEVENTF_KEYUP
 
 
-def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None, menus=None, store=None, launch=None, where=None, folders=None, updating=None):
+def handle(payload, retained, log, start=None, key=None, platform=sys.platform, env=os.environ, reply=None, found=None, menus=None, store=None, launch=None, where=None, folders=None, updating=None, stopped=None):
     """Runs the order if it passes every check; returns (kind, value) run, or None. On Windows, an order with an `id` is
-    answered with reply(id, error): error None (opened) or not_installed / not_found / updating / failed / stale / invalid. Never a retained one,
-    and never off Windows: the Pi 3's agent sees the same orders and must not answer for the PC."""
+    answered with reply(id, error): error None (opened) or not_installed / not_found / updating / stopped / failed / stale / invalid. Never a retained one,
+    and never off Windows: the Pi 3's agent sees the same orders and must not answer for the PC. v33: a page with `after` waits in
+    stopped(id of a command) until the answer to it is read; True, the owner stopped VEGAS: it is not opened."""
     oid = order_id(payload) if platform == "win32" and not retained else None
 
     def answer(error=None):
@@ -437,6 +438,11 @@ def handle(payload, retained, log, start=None, key=None, platform=sys.platform, 
     log(f"[open] {kind} {shown}")
     target = (env.get(f"PC_APP_{value.upper()}") or APPS[value]) if kind == "app" else value
     app_id = None
+    after = json.loads(payload).get("after") if kind == "url" else None
+    if stopped and isinstance(after, str) and stopped(after):
+        log("[open] not opened: the owner stopped VEGAS")
+        answer("stopped")
+        return None
     if kind == "start":
         items = [(n, ("lnk", p)) for n, p in shortcuts(start_menus(env) if menus is None else menus)]
         if not any(plain(n) == plain(value) for n, _ in items):  # no .lnk of that whole name: the Store apps join, by one rule

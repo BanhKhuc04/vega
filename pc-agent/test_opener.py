@@ -46,6 +46,24 @@ def reset_store(**kw):
         opener.STORE_CACHE.update({"at": None, "apps": [], "tried": None, **kw})
 
 
+class AfterTest(unittest.TestCase):
+    """v33 `after` (brief 0050): a page that waits for VEGAS to finish reading."""
+
+    def test_a_page_waits_for_the_answer_and_is_not_opened_when_the_owner_stops(self):
+        url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        for stops, opened, said in ((False, [url], None), (True, [], "stopped")):
+            did, replies = [], []
+            wait = lambda cid: (did.append(cid), stops)[1]  # noqa: E731, B023
+            handle(order(id="o.1", url=url, after="VOICE-1"), False, lambda _: None, start=did.append, platform="win32", reply=lambda *a: replies.append(a), stopped=wait)  # noqa: B023
+            self.assertEqual((did, replies), (["VOICE-1", *opened], [("o.1", said)]))
+
+    def test_only_a_page_waits_and_a_strange_after_is_no_reason_to(self):
+        for what in ({"app": "calculator", "after": "VOICE-1"}, {"url": "https://example.com/", "after": ["x"]}, {"url": "https://example.com/"}):
+            did = []
+            handle(order(**what), False, lambda _: None, start=did.append, platform="win32", found=lambda _: True, stopped=lambda _: self.fail("waited"))
+            self.assertEqual(len(did), 1, what)
+
+
 class OpenerTest(unittest.TestCase):
     def setUp(self):
         self.started, self.pressed, self.logs, self.replies, self.launched = [], [], [], [], []
