@@ -128,6 +128,17 @@ Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp 
 - Dưới câu nói gần nhất có nút "Sửa": đưa câu đó xuống ô lệnh để chủ chữa rồi tự gửi. Không có ở câu riêng tư; ô lệnh đang có chữ thì nút mờ đi.
 - Chờ AI thì không hiện phần trăm hay đếm ngược, vì không đoán được bao lâu.
 
+## Vừa chiếu vừa nói
+
+Khi chủ hỏi bằng giọng nói một điều phải tìm trên mạng, hoặc nhờ mở nhạc ([bản vẽ chạy được](design/live.html), hướng A; việc của từng phần ở brief 0050). Code: `dashboard/src/desk/Show.tsx`.
+
+- Thẻ bay ra từ quả cầu. Thẻ đang được đọc đứng lớn, có viền sáng; các thẻ chờ thu nhỏ, mờ đi, xếp phía trên quả cầu, thẻ kế tiếp ở trên cùng.
+- Hình theo tiếng: vỏ app báo đang đọc thẻ nào, trang không tự đoán giờ. Câu đang đọc nằm dưới thẻ, cạnh nút Dừng luôn thấy được. Esc cũng dừng.
+- Đọc xong thì các thẻ đứng cạnh nhau để chủ bấm mở. Một bài nhạc chỉ có một thẻ nên đứng yên.
+- Trang không có hình thì dùng chữ cái đầu của tên trang. Hình chỉ lấy từ `/show/` của Pi, chữ vào dạng chữ, chỉ mở trang `https`.
+- Chỉ `transform` và `opacity` chuyển động, không làm mờ nhoè. Khi Windows tắt hiệu ứng: chỉ có thẻ đang đọc, đổi tại chỗ.
+- Viền sáng mảnh này chỉ có một nghĩa ở mọi chỗ: "em đang nói tới cái này". Chỉ chuột vào thứ gì rồi hỏi cũng dùng đúng viền đó.
+
 ## Hệ thống
 
 - Câu lớn nói chung cả hệ: phần nào hỏng hoặc tắt, còn mấy phần chưa rõ. Chỉ nói "tốt" khi biết rõ mọi phần.
