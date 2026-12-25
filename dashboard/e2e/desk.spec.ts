@@ -87,7 +87,12 @@ test('Hôm nay: a table copied from a school asks when its weeks begin, and repl
   brain.store.addClass({ weekday: 1, start: 420, end: 570, periods: null, subject: 'Lớp cũ', room: null });
   const w = await open(page);
   const day = card(page, 'Cả ngày');
-  await day.getByRole('button', { name: 'Dán thời khoá biểu mới' }).click();
+  const opener = day.getByRole('button', { name: 'Dán thời khoá biểu mới' });
+  await opener.click();
+  await expect(day.getByRole('textbox', { name: /dán vào đây/ })).toBeFocused();
+  await day.getByRole('button', { name: 'Thôi' }).click();
+  await expect(opener).toBeFocused(); // closed with nothing saved
+  await opener.click();
   await day.getByRole('textbox', { name: /dán vào đây/ }).fill('THỨ\tTIẾT\tGIỜ HỌC\tTÊN MÔN HỌC\tPHÒNG\tTUẦN HỌC\n2\t2-4\t7:00 - 9:50\tGiải tích 1\tH1-304\t1-8,10-16\n3\t7-9\t12:00 - 14:50\t<b>Vật lý</b>\tH1-301\t1-16\n--\t--\t--\tQuốc phòng\tBK\t1-3');
   await day.getByRole('button', { name: 'Đọc thử' }).click();
   const said = day.getByRole('status');
@@ -97,7 +102,14 @@ test('Hôm nay: a table copied from a school asks when its weeks begin, and repl
   const save = day.getByRole('button', { name: 'Thay và lưu 2 lớp' });
   await expect(save).toBeDisabled();
   const monday = (plus: number) => new Date(new Date(2099, 0, 5 + plus, 12)).toISOString().slice(0, 10);
-  await day.getByLabel(/Tuần 1 bắt đầu ngày nào/).fill(monday(2)); // any day of that week
+  const date = day.getByLabel(/Tuần 1 bắt đầu ngày nào/);
+  await date.fill('2099-05-01'); // day and month swapped: seen in the words, and put right in the same field
+  await expect(day.getByText('Tuần 1 bắt đầu thứ Hai 27/4/2099.')).toBeVisible();
+  await expect(save).toBeEnabled({ timeout: T(4000) });
+  await date.fill('');
+  await expect(save).toBeDisabled();
+  await date.fill(monday(2)); // any day of that week
+  await expect(day.getByText('Tuần 1 bắt đầu thứ Hai 5/1/2099.')).toBeVisible();
   await expect(said).toContainText('tuần 1-8 và 10-16, từ 5/1 đến 20/4', { timeout: T(4000) });
   await page.screenshot({ path: test.info().outputPath('weeks.png'), fullPage: true });
   expect(brain.store.classes().map((c) => c.subject)).toEqual(['Lớp cũ']);
