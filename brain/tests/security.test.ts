@@ -33,7 +33,7 @@ describe('guard helpers', () => {
   });
 
   it('"đúng" and "đúng rồi" confirm, while "dừng" still cancels', () => {
-    expect(['đúng', 'Đúng rồi', 'đúng rồi nhé', 'Vegas ơi, đúng vậy', 'đúng'.normalize('NFD')].map(reply)).toEqual(Array(5).fill('yes'));
+    expect(['đúng', 'Đúng rồi', 'đúng rồi nhé', 'đúng r', 'Vegas ơi, đúng vậy', 'đúng'.normalize('NFD')].map(reply)).toEqual(Array(6).fill('yes'));
     expect(['dừng', 'dừng lại'].map(reply)).toEqual(['no', 'no']);
   });
 });

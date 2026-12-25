@@ -213,7 +213,7 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
       const used: string[] = [];
       const h = makeAgent({ env: o.env, chat: async (p) => (used.push(p.name), { message: { role: 'assistant', content: 'Bạn đang đọc mail.' }, usage: { in: 1, out: 1 } }) });
       h.pcq.reply = () => ({ ok: true, screen: SCREEN });
-      expect((await h.agent.handle(owner('đọc màn hình'))).answer).toBe('Bạn đang đọc mail.');
+      expect((await h.agent.handle(owner('đọc màn hình'))).answer).toBe('Sếp đang đọc mail.');
       expect(used).toEqual(['ollama']);
     } finally {
       await o.close();
@@ -233,7 +233,7 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
       });
       h.pcq.reply = () => ({ ok: true, screen: SCREEN });
       const out = await h.agent.handle(owner('xem giúp mình trên PC đang có chuyện gì'));
-      expect(out.answer).toBe('Bạn đang đọc mail của Lan.');
+      expect(out.answer).toBe('Sếp đang đọc mail của Lan.');
       expect(cloud).toHaveLength(0);
       expect(routed).toHaveLength(1);
       expect(routed.join('\n')).not.toContain('mail của Lan');
@@ -254,7 +254,7 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
     });
     h.pcq.reply = () => ({ ok: true, screen: SCREEN });
     const out = await h.agent.handle(owner('đọc màn hình'));
-    expect(out.answer).toBe('Bạn đang đọc email về buổi họp trong Gmail.');
+    expect(out.answer).toBe('Sếp đang đọc email về buổi họp trong Gmail.');
     expect(reqs).toHaveLength(1);
     expect(reqs[0]!.tools ?? []).toEqual([]);
     const user = reqs[0]!.messages.find((m) => m.role === 'user')!.content as string;

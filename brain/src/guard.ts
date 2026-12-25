@@ -26,6 +26,6 @@ const STOP = /^(?:thoi )?(?:thoi|dung|dung lai|ngung|duoc roi|du roi|khong can)(
 /** The owner's reply to a confirmation prompt. */
 export function reply(text: string): 'yes' | 'no' | null {
   // "đúng" (right) and "dừng" (stop) both fold to "dung", so read "đúng" before the tones go; a bare "dung" stays a no.
-  const t = fold(text.normalize('NFC').toLowerCase().replace(/đúng( rồi| vậy| thế)?/g, 'yes')).replace(/\b(vegas?|oi|nhe|nha|a)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const t = fold(text.normalize('NFC').toLowerCase().replace(/đúng( rồi| r(?!\p{L})| vậy| thế)?/gu, 'yes')).replace(/\b(vegas?|oi|nhe|nha|a)\b/g, ' ').replace(/\s+/g, ' ').trim();
   return YES.has(t) ? 'yes' : NO.has(t) || STOP.test(t) ? 'no' : null;
 }

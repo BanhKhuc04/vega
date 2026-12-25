@@ -416,6 +416,7 @@ Câu lệnh gộp, ổ đĩa, chế độ tập trung, nhật ký trong ngày. R
 | Không nhìn vào game | Lúc chơi, `pc_query` `window`, `screen`, `look`, `apps` trả `denied`, `pc_draw` bị bỏ | `test_game.py` |
 | Không che game | Quả cầu ẩn hẳn, kể cả khi đỏ. Cảnh báo khẩn (`level: high`) vẫn được nói ra và gửi điện thoại, không đợi hết game hay hết giờ tập trung | `test_game.py`, `game.test.ts` |
 | Chủ chơi gì là chuyện riêng | `pc_state` chỉ có `game: true`, không bao giờ có tên. Tên chỉ nằm trong `agent.log` trên PC | `system.test.ts`, `test_game.py` |
+| Không nạp AI riêng lúc chơi | Bộ não coi AI trên PC như đang tắt: câu riêng tư được hẹn sau ván, câu chưa rõ riêng hay chung thì chờ, không câu nào vì thế mà lên cloud. Câu có thể là ý định tự hại (`selfHarm`, `veiledHarm`) vẫn được trả lời ân cần ngay, không cần AI; PC tắt cũng vậy | `wall.test.ts`, `game.test.ts` |
 | Không tự bật AI chủ đã tắt | Bộ não chỉ nói cách mở. Lệnh mở là cả câu của chủ, đi đường `pc_open` `start` như mọi phần mềm | `game.test.ts` |
 | Ollama chỉ nghe trên PC | pc-agent đặt `OLLAMA_HOST=127.0.0.1:11434` cho tiến trình nó mở. Lệnh nhả model gọi thẳng `127.0.0.1`, không qua proxy | `test_opener.py`, `test_game.py` |
 
