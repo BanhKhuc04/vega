@@ -124,6 +124,111 @@ test('Hôm nay: a class cancelled for today by a sentence is struck through', as
   await page.screenshot({ path: test.info().outputPath('off.png') });
 });
 
+test('Hôm nay: "Xong" and "Bỏ" say the sentence after 5 seconds, "Hoàn tác" takes it back, and leaving neither loses nor doubles it', async ({ page }) => {
+  const { store } = brain;
+  const today = new Date();
+  const soon = `${today.getFullYear() + 1}-01-15`;
+  const later = today.setHours(23, 59, 30, 0);
+  const own = store.addReminder(Date.now() + 86_400_000, 'Mai là hạn: đồ án', Date.now());
+  store.addDeadline('đồ án', soon, [own.id], Date.now());
+  store.addDeadline('báo cáo lab', soon, [], Date.now());
+  store.addReminder(later, 'gọi mẹ', Date.now());
+  store.addReminder(later + 1, 'uống thuốc', Date.now(), true);
+  for (const t of ['mua sữa', 'mua sữa chua', '<b>5</b>', 'gọi thợ', 'trả sách', 'giặt áo']) store.addListItem('todo', t, Date.now());
+  const todo = () => store.listItems('todo').map((i) => i.text);
+  const said: string[] = [];
+  page.on('request', (r) => void (r.url().endsWith('/api/command') && said.push((r.postDataJSON() as { text: string }).text)));
+  await page.clock.install();
+  const w = await open(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+
+  // taken back: nothing is said
+  await button('Xong: đồ án').focus();
+  await page.keyboard.press('Enter');
+  await expect(button('Hoàn tác: đồ án')).toBeFocused();
+  await expect(card(page, 'Hạn nộp').locator('s')).toHaveText('Đồ án');
+  await page.keyboard.press('Enter');
+  await expect(button('Xong: đồ án')).toBeFocused();
+  await page.clock.runFor(6000);
+  expect(said).toEqual([]);
+
+  // a double click is one press; the deadline goes with its reminder, and the keyboard goes on from there
+  await button('Xong: đồ án').dblclick();
+  await expect(button('Hoàn tác: đồ án')).toBeVisible();
+  await page.clock.runFor(4000);
+  expect(said).toEqual([]);
+  await page.clock.runFor(1500);
+  await expect(button('Hoàn tác: đồ án')).toHaveCount(0, { timeout: T(4000) });
+  await expect.poll(() => store.deadlines('2000-01-01', '9999-12-31').map((d) => d.title), { timeout: T(4000) }).toEqual(['báo cáo lab']);
+  expect(store.pendingReminders().map((r) => r.text)).toEqual(['gọi mẹ', 'uống thuốc']);
+  await page.keyboard.press('Tab');
+  await expect(button('Xong: báo cáo lab')).toBeFocused();
+
+  // a daily reminder says so on its button; another screen in between changes nothing
+  await button('Bỏ hẳn: uống thuốc').click();
+  await page.keyboard.press('Control+2');
+  await page.clock.runFor(5500);
+  await expect.poll(() => store.pendingReminders().map((r) => r.text), { timeout: T(4000) }).toEqual(['gọi mẹ']);
+  await page.keyboard.press('Control+1');
+  await expect(button('Bỏ: gọi mẹ')).toBeVisible();
+
+  // a to-do goes by its name; one done meanwhile elsewhere is not read as another one
+  await expect(button('Xong: giặt áo')).toHaveCount(0);
+  await button('Còn 1 việc nữa').click();
+  await expect(button('Xong: giặt áo')).toBeVisible();
+  await expect(card(page, 'Việc cần làm')).toContainText('<b>5</b>'); // shown as text
+  await button('Xong: mua sữa').click();
+  store.deleteListItem(store.listItems('todo')[0]!.id);
+  await page.clock.runFor(5500);
+  await expect(button('Hoàn tác: mua sữa')).toHaveCount(0, { timeout: T(4000) });
+  expect(todo()).toContain('mua sữa chua');
+  await button('Xong: trả sách').click();
+  await page.clock.runFor(5500);
+  await expect.poll(todo, { timeout: T(4000) }).toEqual(['mua sữa chua', '<b>5</b>', 'gọi thợ', 'giặt áo']);
+
+  // the page goes away before the 5 seconds are over: said at once, once. Hidden here, not closed: Playwright cannot route what a closed page still sends
+  await button('Xong: gọi thợ').press('Enter'); // it stands where the last one was clicked: a click so soon would count as a double one
+  await expect(button('Hoàn tác: gọi thợ')).toBeVisible();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(todo, { timeout: T(4000) }).toEqual(['mua sữa chua', '<b>5</b>', 'giặt áo']);
+  await page.clock.runFor(6000);
+  expect(said).toEqual(['xong hạn 1', 'huỷ nhắc 3', 'xong việc trả sách', 'xong việc gọi thợ']);
+  expect(w.errors).toEqual([]);
+});
+
+test('Hôm nay: what the brain did not do comes back with the reason, and an empty to-do list has no card', async ({ page }) => {
+  await open(page);
+  await expect(card(page, 'Hạn nộp')).toContainText('Không có hạn nào', { timeout: T(6000) });
+  await expect(card(page, 'Việc cần làm')).toHaveCount(0);
+  brain.store.addListItem('todo', 'gọi thợ', Date.now());
+  await page.reload();
+  await page.route('**/api/command', (r) => r.fulfill({ status: 502, body: '' }));
+  await page.getByRole('button', { name: 'Xong: gọi thợ' }).click();
+  await expect(page.getByRole('main').getByText('Bộ não trên Pi không trả lời')).toBeVisible({ timeout: T(9000) });
+  await expect(page.getByRole('button', { name: 'Xong: gọi thợ' })).toBeVisible();
+});
+
+test('Hôm nay: "Xong" waits while VEGAS asks for a yes, so it does not cancel that', async ({ page }) => {
+  brain.store.addListItem('todo', 'gọi thợ', Date.now());
+  const said: string[] = [];
+  page.on('request', (r) => void (r.url().endsWith('/api/command') && said.push(r.postData()!)));
+  await page.clock.install();
+  await open(page);
+  await page.getByRole('button', { name: 'Xong: gọi thợ' }).click();
+  await ask(page, 'khoá máy tính');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible({ timeout: T(6000) });
+  await page.clock.runFor(8000);
+  await expect(dialog).toBeVisible();
+  expect(said).toEqual([]);
+  await dialog.getByRole('button', { name: 'Huỷ' }).click();
+  await page.clock.runFor(1000);
+  await expect.poll(() => brain.store.listItems('todo'), { timeout: T(4000) }).toEqual([]);
+});
+
 test('no data: every group says "—" and why, and nothing shows a sample value', async ({ page }) => {
   await open(page, '', { api: false, mqtt: false });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Em chưa xem được lịch hôm nay.', { timeout: T(6000) });

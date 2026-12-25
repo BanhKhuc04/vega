@@ -230,7 +230,7 @@ function App() {
   const v = useVegas();
   const { desk, voice } = useDesk();
   const now = useNow(v.ask?.until ?? voice.until);
-  const day = useDay(v.answers);
+  const day = useDay(v.answers, !!v.ask);
   const [narrow, setNarrow] = useState(NARROW.matches);
   const [hash, setHash] = useState(location.hash);
   const [started] = useState(Date.now);

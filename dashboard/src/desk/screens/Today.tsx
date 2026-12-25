@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { ApiError, api, errorText, post, problemText, useLoad } from '../../api';
-import type { Overview, Pasted, Reminder, StudyData } from '../../api';
+import type { Lists, Overview, Pasted, Reminder, StudyData } from '../../api';
 import type { Snapshot } from '../../data/types';
 import { Orb, caption } from '../orb';
 import type { Voice } from '../bridge';
+import { useDone } from '../done';
+import type { Done, Mark, Marked, Press } from '../done';
 import { capital, dateText, dayOf, dayText, daysTo, decimal, greeting, hhmm, inText, lunarText, minutes, vnd, weekday } from '../text';
 import type { Vegas } from '../vegas';
 
@@ -15,28 +17,41 @@ export interface Loaded<T> {
   error?: string;
 }
 export interface DayData {
-  study: Loaded<StudyData> & { reload: () => void };
-  reminders: Loaded<Reminder[]>;
+  study: Loaded<Omit<StudyData, 'deadlines'> & { deadlines: Marked<StudyData['deadlines'][number]>[] }> & { reload: () => void };
+  reminders: Loaded<Marked<Reminder>[]>;
   overview: Loaded<Overview>;
+  todo: Loaded<Marked<Lists['todo'][number]>[]>;
+  done: Done;
 }
 
-/** The brain's lists for the day; asked again after every answer (it may have added one) and when the window comes back. */
-export function useDay(answers: number): DayData {
+/** The brain's lists for the day; asked again after every answer (it may have added one) and when the window comes back. `asking`: it waits for a yes. */
+export function useDay(answers: number, asking: boolean): DayData {
   const study = useLoad(() => api<StudyData>('/api/study'), 60_000);
   const reminders = useLoad(() => api<Reminder[]>('/api/reminders'), 60_000);
   const overview = useLoad(() => api<Overview>('/api/overview'), 60_000);
+  const lists = useLoad(() => api<Lists>('/api/lists'), 60_000);
+  const reload = () => {
+    study.reload();
+    reminders.reload();
+    overview.reload();
+    lists.reload();
+  };
+  const done = useDone(asking, reload);
   useEffect(() => {
     const again = () => {
-      if (document.visibilityState !== 'visible') return;
-      study.reload();
-      reminders.reload();
-      overview.reload();
+      if (document.visibilityState === 'visible') reload();
     };
     if (answers) again();
     document.addEventListener('visibilitychange', again);
     return () => document.removeEventListener('visibilitychange', again);
   }, [answers]); // reload() only bumps a counter: any copy of it does
-  return { study, reminders, overview };
+  return {
+    study: { ...study, data: study.data && { ...study.data, deadlines: done.marked('deadline', study.data.deadlines) } },
+    reminders: { ...reminders, data: reminders.data && done.marked('reminder', reminders.data) },
+    overview,
+    todo: { ...lists, data: lists.data && done.marked('todo', lists.data.todo) },
+    done,
+  };
 }
 
 interface Item {
@@ -49,8 +64,10 @@ interface Item {
   past: string;
   /** The same as a sentence's end: "sếp học Giải tích, phòng D9". */
   say: string;
-  /** A class cancelled for today: shown, never what is next. */
+  /** A class cancelled for today, or a reminder just dropped: shown, never what is next. */
   off?: boolean;
+  /** Only a reminder can be dropped from here. */
+  drop?: { p: Press; label: string; mark?: Mark };
 }
 /** Today's classes, reminders and calendar event (the brain sends one), then what comes on later days; soonest first. */
 export function agenda(snap: Snapshot, day: DayData, now: number): Item[] {
@@ -64,7 +81,7 @@ export function agenda(snap: Snapshot, day: DayData, now: number): Item[] {
       .filter((c) => c.weekday === new Date(now).getDay())
       .map((c) => ({ off, ...c, ...changes.find((x) => x.id === c.id && daysTo(dayOf(x.day), now) === 0) }))
       .map((c) => ({ off: c.off, at: clock(c.start), end: clock(c.end), title: c.subject, sub: c.room ? `Phòng ${c.room}` : 'Lớp học', past: 'Đã xong', say: `sếp học ${c.subject}${c.room ? `, phòng ${c.room}` : ''}` })),
-    ...(day.reminders.data ?? []).filter((r) => !auto.has(r.text)).map((r) => ({ at: r.at, title: r.text, sub: r.daily ? 'Em nhắc mỗi ngày' : 'Sếp nhờ em nhắc', past: 'Em đã nhắc', say: `em nhắc sếp: ${r.text}` })),
+    ...(day.reminders.data ?? []).filter((r) => !auto.has(r.text) && r.mark !== 'sent').map((r) => ({ off: !!r.mark, drop: { p: { kind: 'reminder' as const, id: r.id, title: r.text }, label: r.daily ? 'Bỏ hẳn' : 'Bỏ', mark: r.mark }, at: r.at, title: r.text, sub: r.daily ? 'Em nhắc mỗi ngày' : 'Sếp nhờ em nhắc', past: 'Em đã nhắc', say: `em nhắc sếp: ${r.text}` })),
     ...(snap.next ? [{ at: snap.next.at, title: snap.next.title, sub: snap.next.detail ?? 'Trong lịch', past: 'Đã tới giờ', say: `sếp có lịch: ${snap.next.title}` }] : []),
   ];
   return items.filter((i) => daysTo(i.at, now) >= 0).sort((a, b) => a.at - b.at);
@@ -77,7 +94,7 @@ export function headline(day: DayData, items: Item[], now: number): string {
   const next = items.find((i) => isToday(i, now) && !over(i, now) && !i.off);
   if (next) return next.at <= now ? `${next.say.replace('sếp', 'Sếp đang')}, tới ${hhmm(next.end!)}.` : `${inText(next.at - now)} ${next.say.replace(/\.+$/, '')}.`;
   const { study, reminders } = day;
-  const due = study.data?.deadlines.find((d) => daysTo(dayOf(d.day), now) <= 0);
+  const due = study.data?.deadlines.find((d) => !d.mark && daysTo(dayOf(d.day), now) <= 0);
   if (due) return `Hôm nay là hạn ${due.title}.`;
   if (study.data && reminders.data) return 'Hôm nay sếp không còn việc nào em biết.';
   return study.error || reminders.error ? 'Em chưa xem được lịch hôm nay.' : 'Em đang xem lịch hôm nay…';
@@ -95,6 +112,37 @@ const Unknown = ({ of }: { of?: Loaded<unknown> }) => (
     <b>—</b> {of && (of.error ?? 'Em đang tải…')}
   </p>
 );
+
+/** Says it is done, or takes that back: one button, so the keyboard stays where it is. */
+function DoneButton({ p, label, mark, done }: { p: Press; label: string; mark?: Mark; done: Done }) {
+  const says = mark ? 'Hoàn tác' : label;
+  return (
+    <button
+      type="button"
+      className="done-button"
+      aria-label={`${says}: ${p.title}`}
+      onKeyDown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()} // held down, or a double click: one press, not one taken back
+      onClick={(e) => e.detail < 2 && done.press(p)}
+    >
+      {says}
+    </button>
+  );
+}
+const FIRST = 5;
+/** The first five; the rest on a button. */
+function Rows<T>({ list, of, className, row }: { list: T[]; of: string; className: string; row: (x: T) => ReactNode }) {
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      <ul className={className}>{(all ? list : list.slice(0, FIRST)).map(row)}</ul>
+      {list.length > FIRST && (
+        <button type="button" className="done-button" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Thu gọn' : `Còn ${list.length - FIRST} ${of} nữa`}
+        </button>
+      )}
+    </>
+  );
+}
 
 /** The whole timetable at once: pasted, shown as it was read, saved only on the button. */
 function PasteClasses({ saved }: { saved: () => void }) {
@@ -178,13 +226,14 @@ function Day({ day, items, now }: { day: DayData; items: Item[]; now: number }) 
   // shortcut: the last two things done and the next two of later days; show all when this list gets its own screen
   const past = today.filter((i) => over(i, now)).slice(-2);
   const line = (i: Item) => (
-    <li key={`${i.at}${i.title}`} className={i.off ? 'off' : i === next ? 'next' : over(i, now) ? 'done' : undefined}>
+    <li key={i.drop ? `r${i.drop.p.id}` : `${i.at}${i.title}`} className={i.off ? 'off' : i === next ? 'next' : over(i, now) ? 'done' : undefined}>
       <time className="num">{hhmm(i.at)}</time>
       <i aria-hidden="true" />
       <div>
         <b>{capital(i.title)}</b>
-        <small>{i.off ? 'Hôm nay nghỉ' : over(i, now) ? i.past : [!isToday(i, now) && dayText(i.at, now), i.sub, i.end && `tới ${hhmm(i.end)}`].filter(Boolean).join(', ')}</small>
+        <small>{i.drop?.mark ? 'Em không nhắc nữa' : i.off ? 'Hôm nay nghỉ' : over(i, now) ? i.past : [!isToday(i, now) && dayText(i.at, now), i.sub, i.end && `tới ${hhmm(i.end)}`].filter(Boolean).join(', ')}</small>
       </div>
+      {i.drop && (i.off || !over(i, now)) && <DoneButton {...i.drop} done={day.done} />}
     </li>
   );
   const nowLine = (
@@ -219,15 +268,19 @@ function Day({ day, items, now }: { day: DayData; items: Item[]; now: number }) 
 
 function Deadlines({ day, now }: { day: DayData; now: number }) {
   const { data } = day.study;
+  const list = data?.deadlines.filter((d) => d.mark !== 'sent') ?? [];
   return (
     <Group title="Hạn nộp">
       {!data ? (
         <Unknown />
-      ) : !data.deadlines.length ? (
+      ) : !list.length ? (
         <p className="dim">Không có hạn nào. Sếp nói: "hạn đồ án 15/1".</p>
       ) : (
-        <ul className="due">
-          {data.deadlines.slice(0, 5).map((d) => {
+        <Rows
+          list={list}
+          of="hạn"
+          className="due"
+          row={(d) => {
             const left = daysTo(dayOf(d.day), now);
             return (
               <li key={d.id}>
@@ -235,14 +288,40 @@ function Deadlines({ day, now }: { day: DayData; now: number }) {
                   <b className="num">{left <= 0 ? 'Hôm nay' : left}</b> {left > 0 && <small>ngày</small>}
                 </span>
                 <div>
-                  {capital(d.title)}
-                  {left > 0 && <small>{dateText(dayOf(d.day))}</small>}
+                  {d.mark ? <s>{capital(d.title)}</s> : capital(d.title)}
+                  {d.mark ? <small>Em bỏ cả lời nhắc</small> : left > 0 && <small>{dateText(dayOf(d.day))}</small>}
                 </div>
+                <DoneButton p={{ kind: 'deadline', id: d.id, title: d.title }} label="Xong" mark={d.mark} done={day.done} />
               </li>
             );
-          })}
-          {data.deadlines.length > 5 && <li className="dim more">Còn {data.deadlines.length - 5} hạn nữa</li>}
-        </ul>
+          }}
+        />
+      )}
+    </Group>
+  );
+}
+
+/** The to-do list; no card when nothing is on it. */
+function Todo({ day }: { day: DayData }) {
+  const { data, error } = day.todo;
+  const list = data?.filter((t) => t.mark !== 'sent') ?? [];
+  if (!list.length && (data || !error)) return null;
+  return (
+    <Group title="Việc cần làm">
+      {!data ? (
+        <Unknown />
+      ) : (
+        <Rows
+          list={list}
+          of="việc"
+          className="todo"
+          row={(t) => (
+            <li key={t.id}>
+              {t.mark ? <s>{capital(t.text)}</s> : <span>{capital(t.text)}</span>}
+              <DoneButton p={{ kind: 'todo', id: t.id, title: t.text }} label="Xong" mark={t.mark} done={day.done} />
+            </li>
+          )}
+        />
       )}
     </Group>
   );
@@ -337,10 +416,14 @@ export function Today({ v, day, voice, now }: { v: Vegas; day: DayData; voice: V
           <p className="dim">{lunarText(now)}</p>
         </div>
       </header>
+      <p className={day.done.note.bad ? 'care' : 'sr'} role="status">
+        {day.done.note.text}
+      </p>
       <div className="today">
         <Day day={day} items={items} now={now} />
         <Deadlines day={day} now={now} />
         <div className="side">
+          <Todo day={day} />
           <Spending day={day} now={now} />
           <Care snap={v.snap} day={day} />
         </div>
