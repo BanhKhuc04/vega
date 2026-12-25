@@ -87,7 +87,7 @@ export type ToolCall =
   | { name: 'screen_read'; args: { part: ScreenPart } }
   // open and play (brief 0031): an app of the fixed list or an https page on the PC (a page not in SITES waits for the
   // owner's Confirm), a YouTube video on the screen (found by the brain, only its id is kept), a media key on the PC
-  | { name: 'open'; args: { app: PcApp } | { url: string } | { start: string } } // start (v23): any installed program, by name
+  | { name: 'open'; args: { app: PcApp } | { url: string } | { start: string } | { file: string } } // start (v23): any installed program, by name; file (v28): a document, never offered to an AI
   | { name: 'play_music'; args: { query: string; video?: { id: string; title: string } } }
   | { name: 'media'; args: { key: MediaKey | 'stop' } }
   // the shopping list and the to-do list; `n` is an item's number as list_show gives it
@@ -140,9 +140,9 @@ export const PC_ACT: ReadonlySet<ToolName> = new Set(['pc_power', 'pc_close', 'p
  */
 export const REMOTE_DENY: ReadonlySet<ToolName> = new Set(['unlock_door', 'finger', 'look', 'locate', 'set_home', ...PC_ACT]);
 /** Answers about the PC that say what the owner does or keeps (briefs 0040, 0041): the open apps, the window in front, the screen,
- * the heaviest folders. Never
+ * the heaviest folders, a document's name (v28). Never
  * kept (logged as HIDDEN, not retained) and never asked from Telegram (far away, the owner cannot see who sits at the PC). */
-export const pcPrivate = (c: ToolCall): boolean => c.name === 'pc_journal' || c.name === 'screen_ask' || c.name === 'screen_read' || (c.name === 'pc_query' && c.args.what !== 'disks' && c.args.what !== 'system');
+export const pcPrivate = (c: ToolCall): boolean => c.name === 'pc_journal' || c.name === 'screen_ask' || c.name === 'screen_read' || (c.name === 'open' && 'file' in c.args) || (c.name === 'pc_query' && c.args.what !== 'disks' && c.args.what !== 'system');
 /** Answers with the owner's own data (deadlines, timetable, spending, reminders, calendar, briefing, mail, memory…) or a private
  * one about the PC: read aloud by Piper on the Pi only, never by a cloud voice (docs/security.md §8). */
 export const keptHome = (c: ToolCall): boolean => pcPrivate(c) || (NO_HISTORY.has(c.name) && c.name !== 'pc_query') || (c.name === 'routine' && c.args.steps.some(keptHome));
@@ -507,7 +507,7 @@ export function chipLabel(c: ToolCall): string {
     : c.name === 'water_plant' ? `${c.args.device ?? ''} ${c.args.seconds ?? WATER_DEFAULT_S}s`.trim()
     : c.name === 'finger' ? `${c.args.op} #${c.args.id}`
     : c.name === 'set_ac' ? [c.args.power === undefined ? '' : c.args.power ? 'on' : 'off', c.args.mode, c.args.target_c ?? (c.args.delta ? `${c.args.delta > 0 ? '+' : ''}${c.args.delta}` : ''), c.args.fan_speed].filter((x) => x !== undefined && x !== '').join(' ')
-    : c.name === 'open' ? ('app' in c.args ? c.args.app : 'start' in c.args ? c.args.start : new URL(c.args.url).hostname)
+    : c.name === 'open' ? ('app' in c.args ? c.args.app : 'start' in c.args ? c.args.start : 'file' in c.args ? 'file' : new URL(c.args.url).hostname)
     : c.name === 'pc_query' ? `${c.args.what}${c.args.drive ? ` ${c.args.drive}` : ''}`
     : c.name === 'play_music' ? c.args.query
     : c.name === 'media' ? c.args.key
