@@ -10,7 +10,7 @@ import { dayOf } from './store';
 import type { ClassRow, DaysOff, Deadline, Store } from './store';
 import { LONGEST_MIN, hours, parseSession, runningFocus, studiedText, subjectName } from './sessions';
 import type { SessionCall } from './sessions';
-import { clip, fold, spokenNumbers } from './text';
+import { asksFor, clip, fold, spokenNumbers } from './text';
 import type { RainHour } from './weather';
 
 export const CATEGORIES = ['ăn uống', 'đi lại', 'học tập', 'nhà ở', 'giải trí', 'mua sắm', 'khác'] as const;
@@ -537,6 +537,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   if (NOT_OURS.test(text)) return null;
   const f = flat(text.replace(NEXT_WD, '$1nxt'));
   const question = text.includes('?') || QUESTION.test(text);
+  const adds = !question && !asksFor(text) && !WA('có nên|co nen|ở đâu|o dau').test(text); // a question or a topic to look up records nothing
   const rain = asksRain(text, f, now);
   if (rain) return { do: rain };
   if (startsDay(text, now)) return { do: 'start_day' };
@@ -554,14 +555,14 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   const dropped = /^(?:x[oó]|b[oỏ]|hu)/iu.test(text) && { dropped: true as const }; // xoá, bỏ, huỷ
   if (m) return { do: 'deadline_done', id: Number(m[1]), ...dropped };
   m = /^(?:(?:đã|da)\s+nộp|(?:đã|da)\s+nop|nộp xong|nop xong|(?:đã|da)\s+thi xong|thi xong)\s+(.+?)(?:\s+(?:rồi|roi))?$/iu.exec(text) ?? /^(?:xoá|xóa|xoa|bỏ|bo|huỷ|hủy|huy)\s+(?:hạn|han|deadline)\s+(?:(?:nộp|nop)\s+)?(.+)$/iu.exec(text);
-  if (m && !question) return { do: 'deadline_done', title: clip(m[1]!, 100), ...dropped };
+  if (m && adds) return { do: 'deadline_done', title: clip(m[1]!, 100), ...dropped };
   if (namesDeadline(text) && (question || W('xem|liet ke|danh sach|sap toi|sap den|cac han|nhung han|lich thi').test(f) || /^(?:hạn nộp|han nop|deadline|lịch thi|lich thi)(?:\s+(?:hôm nay|hom nay|mai|tuần này|tuan nay|tuần sau|tuan sau|tháng này|thang nay))?$/iu.test(text))) {
     if (!WA('tiêu|tieu|chi|xài|xai|học gì|hoc gi').test(text) && !parseAmount(f)) {
       const r = rangeOf(f, now, false) ?? { from: dayOf(now), to: dayOf(atDay(now, 30)), label: 'Sắp tới' };
       return { do: 'deadline_list', ...r };
     }
   }
-  const day = !question && namesDeadline(text) ? parseDay(f, now) : null;
+  const day = adds && namesDeadline(text) ? parseDay(f, now) : null;
   if (day) {
     const title = deadlineTitle(`${text.slice(0, day.index)} ${text.slice(day.index + day.length)}`);
     // "deadline tuần sau", "hạn nộp tuần này": nothing but the day, so a question
@@ -585,7 +586,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   const about = parseAskSubject(text, f, now, subjects);
   if (about) return about;
   const one = parseClass(text);
-  if (one && !question) return { do: 'class_add', class: one };
+  if (one && adds) return { do: 'class_add', class: one };
   if (W('hoc gi|hoc mon gi|hoc mon nao|co tiet|co lop|co hoc|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi|may gio (?:(?:toi|minh|em|to) )?(?:vao |bat dau |tan |di )?hoc(?! bai)|hoc (?:luc )?may gio').test(flatStrict(text)) && !NOT_LESSON.test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
     if (W('gio nay|bay gio|luc nay|hien tai|dang hoc|tiep theo|sap toi').test(f)) return { do: 'class_list', when: 'now' };
     const r = rangeOf(f, now, false);
@@ -603,7 +604,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
       return { do: 'spend_sum', ...r, ...((named ?? (guess !== 'khác' ? guess : undefined)) && { category: named ?? guess }) };
     }
   }
-  const amt = !question && !WA('đổi|doi|quy đổi|tỷ giá|ty gia|usd|đô|euro|eur|yên|yen').test(text) ? parseAmount(f) : null;
+  const amt = adds && !WA('đổi|doi|quy đổi|tỷ giá|ty gia|usd|đô|euro|eur|yên|yen').test(text) ? parseAmount(f) : null;
   if (amt) {
     const note = clip(`${text.slice(0, amt.index)} ${text.slice(amt.index + amt.length)}`.replace(/\s+/g, ' ').replace(/^(?:[\s,:-]|hết|het|mất|mat|tốn|ton|là|la|giá|gia)+(?=\s|$)|(?:[\s,:-]|hết|het|mất|mat|tốn|ton|là|la|nhé|nhe|nha)+$/giu, '').trim(), 80);
     if (note) return { do: 'spend_add', amount: amt.amount, note, category: categoryOf(note) };
