@@ -165,7 +165,7 @@ class AppWindow:
         """Shows the cards of an answer beside the orb, without the keyboard: returns at(i), which says which one is being read
         (len(cards): all are, the window goes by itself; None: close now). None when it may only be read: a game, a
         full-screen program, a locked or dark screen, or SHOW=0."""
-        if os.environ.get("SHOW", "1").strip().lower() in ("0", "off", "no", "false") or not self.orb or self.orb.unseen("idle"):
+        if not self.may_show():
             return None
         try:
             with self.lock:
@@ -193,6 +193,19 @@ class AppWindow:
                 self.tell(show=self.showing, orb=self.orb.rect)
 
         return at
+
+    def may_show(self):
+        return os.environ.get("SHOW", "1").strip().lower() not in ("0", "off", "no", "false") and bool(self.orb) and not self.orb.unseen("idle")
+
+    def warm(self):
+        """Starts the window's process, hidden, before there is anything to show: the first time takes it 2 s, and the voice
+        would be ahead of its card."""
+        try:
+            with self.lock:
+                if self.may_show() and self.run():
+                    self.tell(enrol=self.enrol)
+        except OSError as e:
+            self.log(f"[agent] no window to show an answer in: {e}")
 
     def end_show(self):
         """Closes what is shown, and gives Esc back. Any thread; nothing when nothing is shown."""
@@ -308,7 +321,7 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log, acts):
         ]
 
     app.orb = orb_module.FloatingOrb(ask, items, log, stop_all, app.changed)
-    app.orb.show_enrol, app.orb.show = app.show_enrol, app.show
+    app.orb.show_enrol, app.orb.show, app.orb.warm = app.show_enrol, app.show, app.warm
     app_key, app.talk_key = os.environ.get("APP_HOTKEY", "ctrl+alt+v"), os.environ.get("TALK_HOTKEY", "ctrl+alt+n")
 
     def taken(key):

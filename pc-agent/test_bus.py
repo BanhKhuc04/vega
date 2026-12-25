@@ -190,6 +190,9 @@ class ShowVoiceTest(unittest.TestCase):
 
             __enter__ = lambda self: self  # noqa: E731
 
+            def abort(self):
+                self.end = 0
+
             def __exit__(self, *_):
                 time.sleep(max(0, self.end - time.monotonic()))
 
@@ -206,9 +209,14 @@ class ShowVoiceTest(unittest.TestCase):
             sample_rate = rate
 
             def infer_stream(self, text, voice):
+                if text == "dài":
+                    yield np.zeros(rate * 2, np.float32)
+                    return
                 for i in range(3):
                     time.sleep(0.02 if text != "chậm" else 0.25)  # the last one is made slower than it is said
-                    yield np.full(rate // 5, 1.0 if i == 0 else 0.0, np.float32)
+                    chunk = np.zeros(rate // 5, np.float32)
+                    chunk[0] = i == 0
+                    yield chunk
 
         mods = {"sounddevice": SimpleNamespace(OutputStream=Speaker), "vieneu": SimpleNamespace(Vieneu=lambda **_: Voice())}
         with mock.patch.dict(sys.modules, mods), mock.patch.object(main, "log", lambda m: None), mock.patch.object(main, "Robot", lambda *_: lambda c: c), mock.patch.object(main, "HUM", "một"):
@@ -218,6 +226,11 @@ class ShowVoiceTest(unittest.TestCase):
                     break
                 time.sleep(0.01)
             self.assertTrue(local["say"]("một hai chậm", threading.Event(), ["một", "hai", "chậm"], lambda i: told.append((i, time.monotonic()))))
+            quiet = threading.Event()  # criterion 6: a stop in the middle of a long chunk is not to wait for its end
+            threading.Timer(0.3, quiet.set).start()
+            t = time.monotonic()
+            local["say"]("dài", quiet)
+            self.assertLess(time.monotonic() - t, 0.6)
         self.assertEqual([i for i, _ in told], [0, 1, 2])
         for (i, at), sound in zip(told, heard):
             self.assertLess(abs(at - sound), 0.3, i)

@@ -263,6 +263,16 @@ class Show(unittest.TestCase):
             self.assertIsNone(self.w.show("Q1", self.CARDS))
         self.assertEqual((self.told(), self.keys), ([], []))
 
+    def test_the_window_is_started_before_a_slow_answer_only_where_it_may_show(self):
+        with mock.patch.object(self.w, "run", return_value=False) as run:
+            self.w.orb.unseen = lambda cur: True
+            self.w.warm()
+            run.assert_not_called()
+            self.w.orb.unseen = lambda cur: False
+            self.w.warm()
+            run.assert_called_once()
+        self.assertEqual((self.told(), self.keys), ([], []))  # hidden: nothing to show, and no key taken
+
     def test_esc_is_not_kept_when_the_window_dies(self):
         self.w.show("Q1", self.CARDS)
         self.w.hear(self.w.proc)
