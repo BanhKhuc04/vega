@@ -34,7 +34,7 @@ trường của pc-agent đang chạy.
 | Kiểm | Ở đâu | Chạy khi |
 |---|---|---|
 | Action ghim SHA; image ghim digest; pip trong Dockerfile có `==`; file tải trong Dockerfile có `--checksum`; giấy phép npm nằm trong danh sách; gói npm được chạy script lúc cài nằm trong danh sách | `brain/tests/supply-chain.test.ts` | Mọi PR |
-| Lỗ hổng đã biết của npm và của `pc-agent/requirements.txt` | `.github/workflows/deps.yml` | PR đổi phụ thuộc, và sáng thứ Hai hằng tuần. Tách khỏi `ci`, nên một lỗ mới công bố không chặn việc ra image |
+| Lỗ hổng đã biết của npm và của `pc-agent/requirements.txt` | `.github/workflows/deps.yml` | PR đổi phụ thuộc, và sáng thứ Hai hằng tuần. Tách khỏi `ci`, nên một lỗ mới công bố không làm đỏ mọi PR đang mở |
 | Thư viện mạng chỉ ở file cho phép, dữ liệu riêng không lên cloud | `cloud-gate.test.ts` ([security.md §10f](security.md)) | Mọi PR |
 
 Lỗ chưa có bản vá mà VEGAS không dùng tới phần đó: ghi `--ignore-vuln` kèm lý do ngay trong `deps.yml`, gỡ khi có bản vá.

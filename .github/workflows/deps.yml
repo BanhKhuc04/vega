@@ -1,5 +1,5 @@
 # Known vulnerabilities in what VEGAS depends on (docs/new-tech.md). Apart from ci.yml on purpose: one published overnight
-# must not stop main from building the images the Pi waits for.
+# must not turn every open PR red.
 name: deps
 on:
   pull_request:
