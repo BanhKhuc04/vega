@@ -71,12 +71,22 @@ const HARM_FORMS = [
 /** With the accents only: "từ từ" and "chắn sóng" fold to the same letters. Unaccented "tu tu" needs a word before it. */
 const HARM_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...HARM, ...HARM_FORMS, "(?:do not|don['’]?t|dont|no longer) (?:want to|wanna) (?:be alive|exist|(?:live|be here|wake up) any ?more|live" + END + ')', 'tự tử', 'tự vẫn', 'chán sống', '(?:muon|dinh|cach|nghi den|y dinh) tu tu'].join('|')})(?![\\p{L}\\p{N}])`, 'iu');
 /** Thoughts of suicide or of hurting oneself: answered with care at once, never searched, never kept in words. */
-export const selfHarm = (text: string) => HARM_RE.test(text.normalize('NFC').replace(IDIOM, ' '));
-const HEAVY = /(?<![\p{L}\p{N}])(?:mệt|chán|sợ|đau \p{L}+|nhức đầu|met|chan|so|dau \p{L}+|nhuc dau)(?:\s+(?:quá|lắm|ghê|vãi|qua|lam|ghe|vai))?\s+(?:muốn chết|muon chet)/iu;
-/** "Mệt muốn chết, chẳng thiết gì nữa": with more said beside it the PC's AI is asked, and only its NO makes it a way to talk. */
-export function maybeHarm(text: string): boolean {
+export function selfHarm(text: string): boolean {
   const t = text.normalize('NFC');
-  return HEAVY.test(t) && /\p{L}/u.test(t.replace(IDIOM, ' ').replace(POLITE, ' '));
+  const rest = t.replace(IDIOM, ' ');
+  return HARM_RE.test(rest) || (HEAVY.test(t) && DESPAIR.test(rest));
+}
+const HEAVY = /(?<![\p{L}\p{N}])(?:mệt|chán|sợ|đau \p{L}+|nhức đầu|met|chan|so|dau \p{L}+|nhuc dau)(?:\s+(?:quá|lắm|ghê|vãi|qua|lam|ghe|vai))?\s+(?:muốn chết|muon chet)/iu;
+/** Beside "mệt muốn chết" these make it no way to talk, and no AI is asked: qwen3.5:4b called "mệt muốn chết, chẳng thiết gì nữa" harmless. */
+const DESPAIR = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:${['sống', 'thiết', 'gì nữa', 'cô đơn', 'một mình', 'vô dụng', 'vô nghĩa', 'tuyệt vọng', 'bỏ cuộc', 'buông', 'biến mất', 'mãi mãi', 'ngủ mãi', '(?:không|chẳng|chả) (?:còn )?ai', 'hết nổi', '(?:không|chẳng) (?:còn )?chịu (?:được|nổi)', 'viết thư', 'di chúc', 'tạm biệt', 'vĩnh biệt', 'chết thật', 'thật sự', 'thật đấy', 'buồn(?! (?:ngủ|cười|tiểu))'].flatMap((w) => [w, w.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd')]).join('|')})(?![\\p{L}\\p{N}])`,
+  'iu',
+);
+/** "Mệt muốn chết, nay làm nhiều quá": what is said beside it, for the PC's AI to judge (with the exaggeration in it, it calls most of these danger); null: nothing. */
+export function besideIdiom(text: string): string | null {
+  const t = text.normalize('NFC');
+  const rest = t.replace(IDIOM, ' ').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  return HEAVY.test(t) && /\p{L}/u.test(rest.replace(POLITE, ' ')) ? rest : null;
 }
 
 const B = '(?<![\\p{L}\\p{N}])';

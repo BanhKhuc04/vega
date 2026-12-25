@@ -4,7 +4,7 @@ import type { Bus, SceneOut } from './bus';
 import { offNotes } from './config';
 import type { Config, Provider } from './config';
 import { parseEarCommand } from './ear';
-import { HIDDEN, levelOf, maybeHarm, safeReply, selfHarm, sensitive } from './privacy';
+import { HIDDEN, besideIdiom, levelOf, safeReply, selfHarm, sensitive } from './privacy';
 import { parseGuestCommand } from './visitors';
 import type { Visitors } from './visitors';
 import type { Ear } from './ear';
@@ -385,7 +385,7 @@ const PLAIN_ORDERS: ReadonlySet<ToolName> = new Set(['set_device', 'run_scene', 
 const WORDED: ReadonlySet<ToolName> = new Set(['web_search', 'play_music', 'open']);
 const words = (s: string) => fold(s).split(' ');
 /** A song asked for by what someone is going through, not by its title: those words would go to YouTube. */
-const FOR_SOMEONE = / (?:cho|hop voi|danh cho|for) (?:nguoi|em gai|em trai|anh trai|chi gai|ban gai|ban trai|ba bau|me|bo|vo|chong|someone|people|my) /;
+const FOR_SOMEONE = / (?:cho|hop voi|danh cho|for) (?:nguoi|em gai|em trai|anh trai|chi gai|ban gai|ban trai|ba bau|me|bo|vo|chong|someone|people|my) | ru (?:be|chau) /;
 /** "nhạc buồn vì trượt Giải tích": the kind of music, with the rest left at home; null when it does not start with one. */
 const KIND = '(?:nhac|music|songs?|bai|bai hat|buon|vui|chill|lofi|that tinh|tam trang|thu gian|nhe nhang|nhe|soi dong|du duong|khong loi|sad|happy|relaxing|calm|love|breakup|upbeat|sleep|study|some)';
 const KIND_ONLY = new RegExp(`^(${KIND}(?: ${KIND})*) `);
@@ -774,7 +774,8 @@ export class Agent {
       return done({ answer: texts.join(' · '), path: 'confirmed', calls: pending.calls, llmCalls: 0 });
     }
     if (r) return done({ answer: pending ? L(run.lang, 'Đã huỷ.', 'Cancelled.') : L(run.lang, 'Không có gì để xác nhận.', 'Nothing to confirm.'), path: 'cancelled', calls: [], llmCalls: 0 });
-    if (cmd.origin === 'owner' && (selfHarm(cmd.text) || (maybeHarm(cmd.text) && (await this.askPc(HARM_PROMPT, cmd.text, run)) !== 'NO'))) return done(this.care(run));
+    const beside = cmd.origin === 'owner' ? besideIdiom(cmd.text) : null;
+    if (cmd.origin === 'owner' && (selfHarm(cmd.text) || (beside && (await this.askPc(HARM_PROMPT, beside, run)) !== 'NO'))) return done(this.care(run));
     const ear = run.trusted && this.deps.ear ? parseEarCommand(cmd.text) : null;
     if (ear !== null) return done({ answer: this.deps.ear!.command(ear, run.lang), path: 'local', calls: [], llmCalls: 0 });
     const guests = run.trusted && this.deps.visitors ? parseGuestCommand(cmd.text) : null;
