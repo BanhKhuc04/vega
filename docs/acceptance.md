@@ -278,6 +278,9 @@ trên PC có `qwen3.5:4b`.
 | [ ] | Qua Pi bằng giọng nói: "đọc hết" một bài dài tới khi VEGAS nhắc cuộn, cuộn xuống, nói "đọc tiếp" (0046 S8) | Đọc tiếp từ câu sau câu cuối đã đọc, không đọc lại; trang Lệnh ghi `(riêng tư)` | 0046 S8 |
 | [ ] | Nói "Hey VEGAS, cái này là gì?" khi chuột chỉ vào một hình; gõ "giải thích đoạn này" trong ô hỏi của quả cầu (0046 S4, S7) | Giọng trả lời về đúng thứ dưới chuột, hình được khoanh; câu gõ trong ô hỏi hỏi về trang phía sau ô hỏi, không phải ô hỏi | 0046 S4, S7 |
 | [ ] | Xem trang Lệnh của admin sau một câu hỏi màn hình; nhắn bot Telegram "cái này là gì"; khoá màn PC rồi hỏi lại (0046 S3, S4) | Câu trả lời ghi `(riêng tư)`, log Pi không có chữ hay ảnh màn hình; Telegram từ chối; màn khoá: câu "không cho đọc màn hình…", không vẽ | 0046 S3, S4 |
+| [ ] | Cập nhật Pi trước, rồi khởi động lại pc-agent (v32). Trỏ vào một nút chỉ có hình, nói "cái này là gì"; trỏ vào một đoạn tiếng Anh, nói "dịch chỗ này" (0051 P1, P5) | Nói đúng tên nút; bản dịch tiếng Việt của đúng đoạn đó, dưới 10 giây khi AI đã nạp | 0051 |
+| [ ] | Để hai cửa sổ cạnh nhau, bấm vào cửa sổ trái, trỏ sang cửa sổ phải, nói "chỗ này nói gì" (0051 P3) | Trả lời về cửa sổ phải | 0051 P3 |
+| [ ] | Hỏi "cái này là gì" khi: trỏ vào ô mật khẩu; ở cửa sổ InPrivate; ở trang đăng nhập ngân hàng (chưa đăng nhập) (0051 P4) | Cả ba lần: câu "không cho đọc màn hình…", không khoanh gì | 0051 P4 |
 
 ## 9f. Việc hằng ngày của sinh viên (brief 0047)
 
