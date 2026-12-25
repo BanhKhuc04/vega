@@ -6,6 +6,7 @@ import { Assistant } from '../src/assistant';
 import { loadConfig } from '../src/config';
 import type { GoogleApi } from '../src/google';
 import type { ChatRequest } from '../src/llm';
+import { nothingDone } from '../src/honest';
 import { Memory } from '../src/memory';
 import { Store } from '../src/store';
 import { lacksData, leans, needsTools, replaces, restated, soundsLike, withoutFalseMemories } from '../src/talk';
@@ -156,4 +157,10 @@ it('reads a sentence without the AI', () => {
   expect([lacksData('Ngoài đó 25°C.', 'phòng ngủ 27'), lacksData('Phòng ngủ 27 độ.', 'phòng ngủ 27'), lacksData('Ăn phở đi sếp.', '')]).toEqual([true, false, false]);
   expect(withoutFalseMemories('Chúc sếp vui. Em nhớ là sếp thích phim hành động.', 'tối nay đi xem phim')).toBe('Chúc sếp vui.');
   expect(withoutFalseMemories('Em nhớ sếp thích cà phê sữa ít đường.', 'tôi thích uống cà phê sữa ít đường')).toContain('cà phê');
+});
+
+it('"làm sao để…" is a question: its tips are not taken for a promise', () => {
+  const tips = 'Để dậy sớm hơn, sếp nên ngủ trước 23 giờ nhé. Tắt đèn ngủ đi. Em sẽ bật báo thức.';
+  expect(nothingDone(tips, 'vi', 'làm sao để tôi dậy sớm hơn')).not.toContain('chưa làm gì cả');
+  expect(nothingDone('Em đã bật đèn rồi ạ.', 'vi', 'bật đèn giúp tôi với')).toContain('chưa làm gì cả');
 });
