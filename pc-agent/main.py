@@ -363,7 +363,12 @@ def local_voice(cfg, level=None):
                             return 0
                         if level:
                             level(c, rate, out.latency)
-                        return out.write(c)
+                        late, step = False, rate // 20
+                        for i in range(0, len(c), step):  # a chunk is up to half a second, and a stop is not to wait for its end
+                            if quiet and quiet.is_set():
+                                break
+                            late |= bool(out.write(c[i : i + step]))
+                        return late
 
                     for c in head:
                         if quiet and quiet.is_set():
@@ -389,11 +394,13 @@ def local_voice(cfg, level=None):
     return ready
 
 
-def make_hum(local):
+def make_hum(local, slow=None):
     """hum() starts "Để em xem", made once by the voice on this PC, and returns at once; speak.hush() cuts it. False without
-    that voice: /voice/tts may send text to a cloud voice, so it is not asked."""
+    that voice: /voice/tts may send text to a cloud voice, so it is not asked. `slow()` is called too: the answer takes long."""
 
     def hum():
+        if slow:
+            threading.Thread(target=slow, daemon=True).start()
         if "hum" not in local:
             return False
         import sounddevice as sd
@@ -611,7 +618,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         who=who,
         speak=speak,
         hush=speak.hush,
-        hum=None if local is None else make_hum(local),
+        hum=None if local is None else make_hum(local, orb and orb.warm),  # a slow answer is a search, most often: its cards need the window
         beep=beep,
         # "follow" is the PC's own: the contract's core states have no such thing, the screens see idle
         state=lambda s: (bus.publish_core("idle" if s == "follow" else s), edge and edge.state("idle" if game.ON.is_set() else s), orb and orb.state(s)),
