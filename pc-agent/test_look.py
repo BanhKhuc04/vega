@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 import overlay
+import pointer
 import query
 from query import Denied
 
@@ -25,11 +26,14 @@ def draw(age_s=0, **over):
 class FakeApi(dict):
     """query.api() with only what look() calls: a window at (100, 50) of 800x600, the mouse at (500, 350)."""
 
-    def __init__(self, mouse=(500, 350)):
+    def __init__(self, mouse=(500, 350), layer=()):
         import ctypes
         from ctypes import wintypes as W
 
-        def rect(_h, r):
+        def rect(h, r):
+            if h != 7:  # any other window: to the right of it
+                r._obj.left, r._obj.top, r._obj.right, r._obj.bottom = 900, 50, 1700, 650
+                return 1
             r._obj.left, r._obj.top, r._obj.right, r._obj.bottom = 100, 50, 900, 650
             return 1
 
@@ -37,16 +41,20 @@ class FakeApi(dict):
             p._obj.x, p._obj.y = mouse
             return 1
 
-        super().__init__(W=W, byref=ctypes.byref, SetThreadDpiAwarenessContext=lambda c: c, GetWindowRect=rect, GetCursorPos=cursor)
+        super().__init__(W=W, byref=ctypes.byref, SetThreadDpiAwarenessContext=lambda c: c, GetWindowRect=rect, GetCursorPos=cursor,
+                         IsIconic=lambda h: False, GetWindowLongW=lambda h, _i: 0x80020 if h in layer else 0)
 
 
 class LookTest(unittest.TestCase):
-    def run_look(self, env=None, lines=(("Đăng ký", (696, 21, 72, 18)),), mouse=(500, 350), app="Chrome", is_locked=False, minimized=False):
+    def run_look(self, env=None, lines=(("Đăng ký", (696, 21, 72, 18)),), mouse=(500, 350), app="Chrome", is_locked=False, minimized=False,
+                 title="Shop", address="https://shop.vn/", under={"return_value": None}, others=(), layer=()):  # noqa: B006
         grabbed = []
         px = bytes([30, 60, 90, 255]) * (800 * 600)
-        with mock.patch.object(query, "locked", lambda: is_locked), mock.patch.object(query, "front", lambda: (7, app, rf"C:\Apps\{app}.exe", "Shop")), \
+        with mock.patch.object(query, "locked", lambda: is_locked), mock.patch.object(query, "front", lambda: (7, app, rf"C:\Apps\{app}.exe", title)), \
                 mock.patch.object(query, "hung", lambda h: False), mock.patch.object(query, "ocr_lines", lambda w, h, p: list(lines)), \
-                mock.patch.object(query, "api", lambda: FakeApi(mouse)), \
+                mock.patch.object(query, "api", lambda: FakeApi(mouse, layer)), mock.patch.object(query, "named", lambda h: (h, app, rf"C:\Apps\{app}.exe", title)), \
+                mock.patch.object(query, "windows", lambda: list(others)), mock.patch.object(query, "pid_of", lambda h: 0), \
+                mock.patch.object(pointer, "address", lambda h: address), mock.patch.object(pointer, "under", mock.Mock(**under)), \
                 mock.patch.object(query, "grab", lambda h: grabbed.append(h) or (None if minimized else (800, 600, px))):
             try:
                 return query.look(env or {}), grabbed
@@ -74,8 +82,33 @@ class LookTest(unittest.TestCase):
             out, grabbed = self.run_look(**kw)
             self.assertTrue(str(out).startswith("denied"), kw)
             self.assertEqual(grabbed, [], kw)
-        with mock.patch.object(query, "locked", lambda: False), mock.patch.object(query, "front", lambda: (0, "", "", "")):
+        with mock.patch.object(query, "locked", lambda: False), mock.patch.object(query, "pointed", lambda: (0, "", "", "")):
             self.assertEqual(query.look({}), {"app": "", "title": "", "lines": [], "_window": (0, (0, 0, 0, 0))})
+
+    def test_what_the_mouse_points_at_comes_from_windows(self):
+        got = {"kind": "button", "name": "Đăng\x07 ký", "text": "", "rect": (500, 340, 80, 30)}
+        out, _ = self.run_look(under={"return_value": got})
+        self.assertEqual(out["under"], {"kind": "button", "name": query.clean("Đăng\x07 ký", 200), "b": [500, 483, 100, 50]})
+        for quiet in ({"return_value": None}, {"return_value": {**got, "name": ""}}, {"side_effect": OSError("x")}):
+            out, grabbed = self.run_look(under=quiet)
+            self.assertNotIn("under", out)
+            self.assertEqual(grabbed, [7])  # its lines still do
+
+    def test_private_windows_banks_and_password_boxes_are_denied_before_any_picture(self):
+        for kw in [dict(title="Shop - [InPrivate] - Microsoft Edge"), dict(address="https://online.mbbank.com.vn/"), dict(under={"side_effect": pointer.Private}),
+                   dict(title="Vietcombank")]:
+            out, grabbed = self.run_look(**kw)
+            self.assertTrue(str(out).startswith("denied"), kw)
+            self.assertEqual(grabbed, [], kw)
+        out, _ = self.run_look(app="Notepad", address="https://online.mbbank.com.vn/")  # no browser: never asked
+        self.assertEqual(out["app"], "Notepad")
+
+    def test_the_window_under_the_mouse_is_the_one_read(self):
+        side = dict(others=(7, 8, 9), mouse=(1300, 350))
+        self.assertEqual(self.run_look(**side)[1], [8])
+        self.assertEqual(self.run_look(**side, layer=(8,))[1], [9])  # clicks fall through 8: a game bar
+        self.assertEqual(self.run_look(others=(8, 7))[1], [7])
+        self.assertEqual(self.run_look(others=(8,), mouse=(10, 10))[1], [7])  # over the desktop: the one in front
 
     def test_lines_are_cleaned_and_limited(self):
         many = [("x" * 40 + "\x07", (0, i, 800, 10)) for i in range(300)] + [("", (0, 0, 1, 1))]

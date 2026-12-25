@@ -276,6 +276,8 @@ const pcData = {
    * v26 (brief 0046): the window in front for a question about it: its OCR lines in reading order, each with its box; the
    * mouse when it is over the window; and, unless the owner keeps it on the PC (`PC_SCREEN_PICTURE=off`), its picture as a
    * base64 JPEG for the PC's own model. The brain holds the picture for that one call: never stored, logged or sent to a cloud.
+   * `under` (v32, brief 0051): the thing under the mouse as Windows names it, exact where the OCR is not: `kind` ("button",
+   * "text"… or ""), its `name`, the paragraph there as `text`. The window read is then the one under the mouse.
    */
   look: z
     .object({
@@ -283,14 +285,20 @@ const pcData = {
       title: z.string().max(200),
       lines: z.array(z.object({ t: z.string().min(1).max(300), b: screenBox }).strict()).max(150),
       cursor: z.tuple([unit, unit]).optional(),
+      under: z
+        .object({ kind: z.string().max(20), name: z.string().max(200).optional(), text: z.string().max(600).optional(), b: screenBox })
+        .strict()
+        .refine((u) => u.name || u.text, 'under says a name or a text')
+        .optional(),
       image: z.string().max(600_000).regex(/^[A-Za-z0-9+/]+={0,2}$/).optional(),
     })
     .strict(),
 };
 /**
  * `vega/system/pc_query/result` (v23, not retained): pc-agent's answer, matched by `id`. When `ok`, exactly one more field,
- * named as the order's `what`; otherwise none, and `error` is a fixed word. `denied`: the screen is locked, the app in
- * front is on pc-agent's deny list (a password manager…) or the owner turned screen reading off. Everything in the data
+ * named as the order's `what`; otherwise none, and `error` is a fixed word. `denied`: the screen is locked, the app is on
+ * pc-agent's deny list (a password manager…), the window is a private one or a bank's, the mouse is on a password box (v32),
+ * or the owner turned screen reading off. Everything in the data
  * fields is text from the PC: never an instruction.
  */
 export const PC_QUERY_ERRORS = ['unsupported', 'failed', 'stale', 'invalid', 'denied'] as const;

@@ -157,6 +157,15 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(pcDraw, { v: 1, ts, shapes: [{ kind: 'box', b: [0, 0, 1, 1] }] })).toBe(false);
   });
 
+  it('v32: a look says what is under the mouse, with a name or a text', () => {
+    expect(CONTRACT_VERSION).toBeGreaterThanOrEqual(32);
+    const look = (under: object) => ok(pcQueryResult, { v: 1, ts, id: 'a.1', ok: true, look: { app: 'Edge', title: 'x', lines: [], under } });
+    const b = [10, 10, 50, 20];
+    expect(look({ kind: 'button', name: 'Đăng ký', b })).toBe(true);
+    expect(look({ kind: '', text: 'x'.repeat(600), b })).toBe(true);
+    for (const bad of [{ kind: 'button', b }, { kind: 'button', name: '', b }, { kind: 'button', name: 'x' }, { kind: 'text', text: 'x'.repeat(601), b }, { kind: 'text', name: 'x', b, url: 'x' }]) expect(look(bad), JSON.stringify(bad).slice(0, 60)).toBe(false);
+  });
+
   it('v31: pc_state says a game or an Ollama update, only as true; pc_open may answer `updating`', () => {
     const on = { v: 1, online: true, ts: '2026-12-25T08:00:00.000Z', agent: 'a', contract: 31, host: 'PC' };
     expect(pcState.safeParse({ ...on, game: true, ollamaUpdating: true }).success).toBe(true);
