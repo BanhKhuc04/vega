@@ -11,7 +11,7 @@ import { sentence } from '../src/desk/done';
 import { agenda, headline } from '../src/desk/screens/Today';
 import { level, summary, warnings } from '../src/desk/screens/System';
 import { dayText, fold, inText, lunar } from '../src/desk/text';
-import { HIDDEN, asked, turns, where } from '../src/desk/turns';
+import { HIDDEN, asked, fixable, turns, where } from '../src/desk/turns';
 import type { Turn } from '../src/desk/turns';
 
 const at = (d: number, h = 0, m = 0) => new Date(2026, 11, d, h, m).getTime(); // December 2026; the 24th is a Thursday
@@ -47,6 +47,16 @@ describe('one timeline for typed and spoken', () => {
     expect(turns(l, { type: 'late', id: 'APP-1' })[0]!.state).toBeUndefined(); // answered: no longer late
     l = turns(l, { type: 'log', rows: [row('VOICE-1'), row('APP-1'), row('rule', { origin: 'rule' as never })] });
     expect(l.map((t) => [t.id, t.voice, t.llm])).toEqual([['APP-1', false, 0], ['VOICE-1', true, 0]]);
+  });
+  it('"Sửa" stands on the last spoken sentence only, and never on a private one', () => {
+    const heard = (id: string, ts: number) => ({ type: 'heard', id, text: `câu ${id}`, ts }) as const;
+    let l = turns([], heard('VOICE-1', 1));
+    expect(fixable(l)).toBeUndefined(); // not known yet whether it is private
+    l = turns(l, { type: 'log', rows: [row('VOICE-1', { ts: 1 }), row('APP-1', { ts: 2 })] });
+    expect(fixable(l)).toBe('VOICE-1'); // the typed one after it has none
+    l = turns(turns(l, heard('VOICE-2', 9)), { type: 'log', rows: [row('VOICE-2', { ts: 9, text: HIDDEN, answer: HIDDEN })] });
+    expect(l.at(-1)!.text).toBe('câu VOICE-2'); // its words are still on the screen
+    expect(fixable(l)).toBeUndefined();
   });
   it('keeps the words on screen when the log hides a private answer', () => {
     const live = turns(turns([], { type: 'sent', id: 'a', text: 'đọc mail', ts: 1 }), { type: 'answer', id: 'a', text: 'có 2 thư', sources: [] });

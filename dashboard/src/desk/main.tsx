@@ -14,6 +14,7 @@ import { useDesk } from './bridge';
 import type { Desk, Voice } from './bridge';
 import { caption } from './orb';
 import { Chat, Timeline, VoiceButtons, hears } from './screens/Chat';
+import type { Fix } from './screens/Chat';
 import { System, useSystem, warnings } from './screens/System';
 import type { Sys } from './screens/System';
 import { Today, VOLUME, agenda, headline, quick, useDay } from './screens/Today';
@@ -51,8 +52,7 @@ function Notice({ v, desk, sys, open }: { v: Vegas; desk: Desk | null; sys: Sys;
 }
 
 /** The command box at the bottom of every screen. Enter sends what is typed; Ctrl+K lists what can be done, and Enter does the picked one. */
-function CommandBox({ v, go, short }: { v: Vegas; go: (id: string) => void; short?: boolean }) {
-  const [text, setText] = useState('');
+function CommandBox({ v, go, short, text, setText }: { v: Vegas; go: (id: string) => void; short?: boolean; text: string; setText: (text: string) => void }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -205,7 +205,7 @@ const Quick = ({ v }: { v: Vegas }) => (
 );
 
 /** The small window by the tray (plan §3.1): the last ten exchanges, what is next, four buttons. */
-function Compact({ v, desk, voice, day, sys, now, settled }: { v: Vegas; desk: Desk; voice: Voice; day: DayData; sys: Sys; now: number; settled: boolean }) {
+function Compact({ v, desk, voice, day, sys, now, settled, box, fix }: { v: Vegas; desk: Desk; voice: Voice; day: DayData; sys: Sys; now: number; settled: boolean; box: { text: string; setText: (text: string) => void }; fix: Fix }) {
   return (
     <div className="compact">
       <header>
@@ -218,10 +218,10 @@ function Compact({ v, desk, voice, day, sys, now, settled }: { v: Vegas; desk: D
       {settled && <Notice v={v} desk={desk} sys={sys} open={() => desk.full()} />}
       {v.snap.pc?.focus && <p className="dim">Sếp đang tập trung, em giữ thông báo.</p>}
       <h1>{headline(day, agenda(v.snap, day, now), now)}</h1>
-      <Timeline v={v} now={now} last={10} ears={hears(voice)} />
+      <Timeline v={v} now={now} last={10} ears={hears(voice)} fix={fix} />
       <VoiceButtons desk={desk} voice={voice} />
       <Quick v={v} />
-      <CommandBox v={v} go={() => {}} short />
+      <CommandBox v={v} go={() => {}} short {...box} />
     </div>
   );
 }
@@ -232,6 +232,14 @@ function App() {
   const now = useNow(v.ask?.until ?? voice.until);
   const day = useDay(v.answers, !!v.ask);
   const sys = useSystem();
+  const [text, setText] = useState('');
+  const box = { text, setText };
+  const fix: Fix = text
+    ? null
+    : (said) => {
+        setText(said.slice(0, 500));
+        document.querySelector<HTMLInputElement>('.command input')?.focus();
+      };
   const [narrow, setNarrow] = useState(NARROW.matches);
   const [hash, setHash] = useState(location.hash);
   const [started] = useState(Date.now);
@@ -281,7 +289,7 @@ function App() {
   if (compact)
     return (
       <>
-        <Compact v={v} desk={desk} voice={voice} day={day} sys={sys} now={now} settled={settled} />
+        <Compact v={v} desk={desk} voice={voice} day={day} sys={sys} now={now} settled={settled} box={box} fix={fix} />
         {confirm}
         {spoken}
       </>
@@ -310,13 +318,13 @@ function App() {
       <main>
         {settled && <Notice v={v} desk={desk} sys={sys} open={screen.id === 'he-thong' ? undefined : () => {}} />}
         {screen.id === 'hom-nay' && <Today v={v} day={day} voice={desk && voice} now={now} />}
-        {screen.id === 'tro-chuyen' && <Chat v={v} desk={desk} voice={voice} now={now} />}
+        {screen.id === 'tro-chuyen' && <Chat v={v} desk={desk} voice={voice} now={now} fix={fix} />}
         {screen.id === 'he-thong' && <System sys={sys} snap={v.snap} now={now} />}
       </main>
       <footer>
         {screen.id !== 'tro-chuyen' && <LastReply v={v} now={now} go={go} />}
         {screen.id === 'hom-nay' && <Quick v={v} />}
-        <CommandBox v={v} go={go} />
+        <CommandBox v={v} go={go} {...box} />
       </footer>
       {confirm}
       {spoken}

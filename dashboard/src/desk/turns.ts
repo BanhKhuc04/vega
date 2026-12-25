@@ -18,6 +18,8 @@ export interface Turn {
   sources?: SourceRef[];
   /** AI calls it took; undefined until the brain's log has it. */
   llm?: number;
+  /** The brain keeps none of it: its words may still be on this screen, live. */
+  priv?: boolean;
   /** Not answered yet: waiting, waiting for long, or never sent. */
   state?: 'wait' | 'late' | 'fail';
 }
@@ -51,11 +53,17 @@ export function turns(list: Turn[], a: Act): Turn[] {
       for (const r of a.rows) {
         if (r.origin !== 'owner') continue;
         const live = byId.get(r.id);
-        byId.set(r.id, { ...live, id: r.id, ts: live?.ts ?? r.ts, text: shown(live?.text, r.text), voice: r.id.startsWith('VOICE-'), answer: shown(live?.answer, r.answer), llm: r.llmCalls, state: undefined });
+        byId.set(r.id, { ...live, id: r.id, ts: live?.ts ?? r.ts, text: shown(live?.text, r.text), voice: r.id.startsWith('VOICE-'), answer: shown(live?.answer, r.answer), llm: r.llmCalls, priv: r.text === HIDDEN || r.answer === HIDDEN, state: undefined });
       }
       return [...byId.values()].sort((x, y) => x.ts - y.ts).slice(-KEEP);
     }
   }
+}
+
+/** The sentence "Sửa" stands on: the last one spoken, once the brain's log says it is not a private one. */
+export function fixable(list: Turn[]): string | undefined {
+  const t = list.findLast((x) => x.voice);
+  return t && t.priv === false && t.text ? t.id : undefined;
 }
 
 /** Where an answer was written; said only when an AI wrote it (docs/design.md). shortcut: the PC's model is known by its provider name `ollama` (the default of LLM_LOCAL); add the name to the API if that setting ever changes. */
