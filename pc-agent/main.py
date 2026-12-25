@@ -15,6 +15,7 @@ import logging.handlers
 import os
 import queue
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -45,7 +46,18 @@ CORE = "vega/desk/core/state"
 SOUND = "vega/system/sound"  # M13: the sound events heard (to the brain)
 EAR = "vega/system/ear"  # M13: the brain's switch for listening to them (retained)
 PC_STATE = "vega/system/pc_state"  # v24: this PC's agent is up (retained); its Last Will says it went away
-AGENT_VERSION = "pc-agent 26.1"  # at most 20 characters (contract v24)
+
+
+def commit():
+    """`+` and the commit this agent was started from, or nothing outside git: the brain compares it with its own."""
+    try:
+        r = subprocess.run(["git", "-C", HERE, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return f"+{r.stdout[:7]}" if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+AGENT_VERSION = "26.1" + commit()  # at most 20 characters (contract v24); read once: a later git pull is not what runs
 OFFLINE = json.dumps({"v": 1, "online": False})
 
 
@@ -135,7 +147,7 @@ class Bus:
         log(f"[agent] connected to {self.url}")
 
     def pc_state(self):
-        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 28, "host": query.clean(socket.gethostname(), 40) or "PC"}
+        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 29, "host": query.clean(socket.gethostname(), 40) or "PC"}
 
     def close(self):
         """A clean stop says offline itself (a killed agent leaves it to the Last Will), then leaves MQTT. If the broker did

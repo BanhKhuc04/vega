@@ -15,8 +15,8 @@ case " $* " in *s3cret*) echo "docker $*" >>"$FAKE/leak" ;; esac
 case " $* " in
   *" ps -aq "*) echo cid ;;
   *" inspect "*)
-    echo '{"name":"mosquitto","state":"running","health":"healthy","restarts":0}'
-    echo "{\"name\":\"vega-brain\",\"state\":\"running\",\"health\":\"$(cat "$FAKE/brain" 2>/dev/null || echo healthy)\",\"restarts\":0}"
+    echo '{"name":"mosquitto","state":"running","health":"healthy","restarts":0,"version":"eclipse-mosquitto:2.1.4-alpine@sha256:fa12","started":"2026-12-25T05:58:34.400260176Z"}'
+    echo "{\"name\":\"vega-brain\",\"state\":\"running\",\"health\":\"$(cat "$FAKE/brain" 2>/dev/null || echo healthy)\",\"restarts\":0,\"version\":\"c0cce69\"}"
     ;;
   *" exec "*)
     while [ "$1" != mosquitto ]; do shift; done
@@ -44,6 +44,10 @@ printf 'MQTT_HEALTH_PASS=s3cret-health\n' >"$W/env"
 FAKE="$W" PATH="$W/bin:$PATH" ENV_FILE="$W/env" bash "$ROOT/infra/pi/health.sh"
 if [ -s "$W/leak" ]; then echo "the MQTT password on a command line, or no options file:"; cat "$W/leak"; exit 1; fi
 grep -q -- '-u health -r -t vega/system/health -m {"v":1,.*"services":\[{"name":"mosquitto","state":"running"' "$W/published" || { echo "unexpected publish:"; cat "$W/published"; exit 1; }
+
+# v29: the commit of our images as it is, only the tag's number of others: no registry, no digest
+grep -q '"version":"2.1.4","started":"2026-12-25T05:58:34.400260176Z"}' "$W/published" || { echo "mosquitto's version:"; cat "$W/published"; exit 1; }
+grep -q '"version":"c0cce69"}\]}' "$W/published" || { echo "the brain's version:"; cat "$W/published"; exit 1; }
 
 # brief 0042: a full disk is warned in the journal (stderr), the publish still goes out; below the line, no warning
 echo 90% >"$W/pct"

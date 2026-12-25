@@ -129,7 +129,10 @@ export const piStats = z.object({
 });
 export type PiStats = z.infer<typeof piStats>;
 
-/** `vega/system/health` (v8, retained): every container of the Pi stack, once a minute from infra/pi/health.sh. */
+/**
+ * `vega/system/health` (v8, retained): every container of the Pi stack, once a minute from infra/pi/health.sh. v29, both
+ * optional: `version` (the commit its image was built from, or the image's tag) and `started` (when it last started).
+ */
 export const HEALTH_STATES = ['healthy', 'unhealthy', 'starting', 'none'] as const;
 export const systemHealth = z.object({
   v,
@@ -141,6 +144,8 @@ export const systemHealth = z.object({
         state: z.string().min(1).max(20),
         health: z.enum(HEALTH_STATES),
         restarts: z.number().int().min(0).max(1_000_000),
+        version: z.string().min(1).max(40).optional(),
+        started: ts.optional(),
       }),
     )
     .max(20),
