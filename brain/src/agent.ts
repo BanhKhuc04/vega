@@ -804,6 +804,8 @@ export class Agent {
       this.think(run, [{ label: 'Confirmed', state: 'done' }, ...pending.calls.map((c): Chip => ({ label: this.label(c, run), state: 'done' }))]);
       return done({ answer: texts.join(' · '), path: 'confirmed', calls: pending.calls, llmCalls: 0 });
     }
+    // "chuyển sang chơi game", then "đúng r": the AI took it for putting the PC to sleep (2026-12-26)
+    if (r === 'yes' && this.convo.turns.at(-1)?.answer === GAME_TEXT[run.lang]) return done({ answer: GAME_TEXT[run.lang], path: 'local', calls: [], llmCalls: 0 });
     if (r) return done({ answer: pending ? L(run.lang, 'Đã huỷ.', 'Cancelled.') : L(run.lang, 'Không có gì để xác nhận.', 'Nothing to confirm.'), path: 'cancelled', calls: [], llmCalls: 0 });
     const beside = cmd.origin === 'owner' ? besideIdiom(cmd.text) : null;
     if (cmd.origin === 'owner' && (selfHarm(cmd.text) || (beside && (await this.askPc(HARM_PROMPT, beside, run)) !== 'NO'))) return done(this.care(run));
@@ -879,7 +881,8 @@ export class Agent {
     if (goes === 'wait' && !listening) return done({ answer: PC_DECIDES(run.lang), path: 'no_llm', calls: [], llmCalls: 0 });
     const question = goes === 'public' ? asked : null;
     // said differently or misheard ("cho đèn sáng lên", "phòng mỹ độ"): understood by meaning, still no AI (M11)
-    if (!local && !question && run.trusted) local = routeIntent(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    // a wish is no order: "đói quá" came nearest to "how is the air"
+    if (!local && !question && run.trusted && !saysWish(cmd.text)) local = routeIntent(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     // brief 0045 B6: nothing local knows it, but the owner once said what it means
     const meant = !local && run.trusted ? this.deps.store.example(exampleKey(cmd.text)) : null;
     if (meant && !meant.calls.length) {
@@ -1275,7 +1278,7 @@ export class Agent {
         }
         // "em bật đèn chưa": the AI may tell what the turns before did
         const before = history.length > 0 && ASKS_BEFORE.test(cmd.text.normalize('NFC'));
-        const answer = calls.length || cmd.external?.length || (before && wrote) ? wrote || 'Done.' : nothingDone(wrote, run.lang);
+        const answer = calls.length || cmd.external?.length || (before && wrote) ? wrote || 'Done.' : nothingDone(wrote, run.lang, cmd.text);
         return { answer: sep(answer), path: 'llm', calls, llmCalls, ...(run.sources.length && { sources: run.sources }) };
       }
       messages.push(res.message);

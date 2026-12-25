@@ -15,14 +15,14 @@ export const asksGameMode = (text: string): boolean => GAME_MODE.test(fold(text)
 
 const B = '(?<![\\p{L}\\p{N}])';
 const E = '(?![\\p{L}\\p{N}])';
-const DO = '(?:bật|tắt|mở|đóng|chuyển|đặt|hẹn|nhắc|ghi|lưu(?! ý)|thêm|xoá|xóa|gửi|tìm|tra|kiểm tra|phát|chạy|khoá|khóa|chỉnh|điều chỉnh|tăng|giảm|gọi|cài|dừng|tạm dừng|kích hoạt|khởi động|thiết lập|chuẩn bị|báo|theo dõi|cập nhật|nhớ|xem|đọc|quét|làm|thực hiện|xử lý|sắp xếp|tạo|lên lịch|nhường|giúp|hỗ trợ)';
+const DO = String.raw`(?:bật|tắt|mở|đóng|chuyển|đặt|hẹn|nhắc|ghi|lưu(?! ý)|thêm|xoá|xóa|gửi|tìm|tra|kiểm tra|phát|chạy|khoá|khóa|chỉnh|điều chỉnh|tăng|giảm|gọi(?! sếp| là)|cài|dừng|tạm dừng|kích hoạt|khởi động|thiết lập|chuẩn bị|báo|theo dõi|cập nhật|nhớ|xem(?! nào| thử)|đọc|quét|làm(?! gì| phiền| quen| bạn)|thực hiện|xử lý|sắp xếp|tạo|lên lịch|nhường)`;
 const ME = '(?:em|mình|tôi|vegas)';
 const FILL = String.raw`(?:(?:ngay|liền|luôn|lập tức|tự động|tự|tiếp tục|xin|cũng|lại|giúp (?:sếp|anh|bạn)|cho (?:sếp|anh|bạn)) )*`;
 const PROMISE = new RegExp(
   [
     `${B}${ME} ${FILL}(?:sẽ|đã|vừa(?: mới)?|đang|xin phép|sắp) ${FILL}${DO}${E}`,
     `${B}để (?:em|mình|tôi) ${FILL}${DO}${E}`,
-    `${B}(?<!(?:muốn|cần|nhờ|bảo|để|cho) )${ME} ${FILL}${DO}${E}[^.!?]* (?:ngay|rồi|liền|đây|nhé|nha)${E}`,
+    `${B}(?<!(?:muốn|cần|nhờ|bảo|để|cho) )${ME} ${FILL}(?!nhớ)${DO}${E}[^.!?]* (?:ngay|rồi|liền|đây|nhé|nha)${E}`,
     String.raw`^(?:(?:dạ|vâng|được|rồi|ok|oke|okay|xong|ạ)[,.! ]+|(?:sếp|anh|bạn)[,.!] *)*(?:đã|đang|sẽ) ${FILL}${DO}${E}`,
     `${B}(?:đã|sẽ|vừa|đang) được (?:bật|tắt|mở|lưu|thêm|gửi|khoá|khóa|kích hoạt|đặt)${E}`,
     `${B}chế độ [^.,!?]{0,40}${B}(?:đã|sẽ|đang) (?:bật|mở|chạy|kích hoạt|sẵn sàng)${E}`,
@@ -44,10 +44,14 @@ export function promises(answer: string): { kept: string[]; dropped: string[] } 
   return { kept, dropped };
 }
 
-/** The answer of a turn in which no tool was called: it did nothing, and says so if the AI claimed otherwise. */
-export function nothingDone(answer: string, lang: Lang): string {
+/** An order, or a bare "đúng rồi" to something offered: the owner waits for it to be done. */
+const ORDERS = new RegExp(`${B}(?:${DO}|turn|switch|set|open|close|start|stop|add|save|remind|remember|send|play)${E}`, 'iu');
+/** The answer of a turn in which no tool was called: it did nothing, and says so if the AI claimed otherwise after an order. */
+export function nothingDone(answer: string, lang: Lang, said: string): string {
   const { kept, dropped } = promises(answer);
   if (kept.length && !dropped.length) return answer.trim();
+  // "tôi về nhà rồi": nothing was ordered, so what is left is the answer
+  if (kept.join(' ').length > 20 && said.trim().split(/\s+/).length > 2 && !ORDERS.test(said.normalize('NFC'))) return kept.join(' ');
   return [...kept, (/\bgam(?:e|ing)\b/i.test(dropped.join(' ')) ? GAME_TEXT : NOT_DONE)[lang]].join(' ');
 }
 

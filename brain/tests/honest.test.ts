@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { saysWish } from '../src/advice';
 import type { ChatFn } from '../src/agent';
-import { GAME_TEXT, asksGameMode, callsSep, nothingDone } from '../src/honest';
+import { GAME_TEXT, asksGameMode, callsSep, nothingDone, promises } from '../src/honest';
+import { chat as httpChat } from '../src/llm';
 import { HIDDEN } from '../src/privacy';
 import { makeAgent, script } from './harness';
 
@@ -52,11 +53,18 @@ describe('the owner is always "sếp"', () => {
 
 describe('a turn with no tool call did nothing and says so', () => {
   it.each(['Em đã bật đèn phòng khách.', 'Dạ, em sẽ bật đèn ngay ạ.', 'Đã lưu rồi sếp.', 'Để em kiểm tra nhé.', 'Đèn đã được tắt.', 'Em bật đèn ngay đây.', 'Em sẽ bật đèn, sếp muốn sáng mức nào?', 'Em sẽ nhớ điều đó.', ''])('"%s"', (wrote) => {
-    const said = nothingDone(wrote, 'vi');
+    const said = nothingDone(wrote, 'vi', 'bật đèn đi');
     expect(said).toBe(NOT_DONE);
   });
-  it.each(["I'll turn on the light now.", 'I have saved it.', "I'm opening it."])('"%s"', (wrote) => expect(nothingDone(wrote, 'en')).toMatch(/^I have not done anything/));
-  it.each(['Em chưa bật đèn được.', 'Sếp muốn em bật đèn không?', 'Nếu sếp muốn thì em sẽ bật đèn.', 'Em luôn ở đây nghe sếp.', 'Em đã hiểu, sếp kể tiếp đi.', 'Sếp đã tắt đèn lúc nãy.', 'Em bật đèn nhé?', 'Hà Nội là thủ đô của Việt Nam.', 'Em không thể mở cửa.', 'I will be here.'])('"%s" stays', (wrote) => expect(nothingDone(wrote, 'vi')).toBe(wrote));
+  it.each(["I'll turn on the light now.", 'I have saved it.', "I'm opening it."])('"%s"', (wrote) => expect(nothingDone(wrote, 'en', 'turn on the light')).toMatch(/^I have not done anything/));
+  it.each(['Em chưa bật đèn được.', 'Sếp muốn em bật đèn không?', 'Nếu sếp muốn thì em sẽ bật đèn.', 'Em luôn ở đây nghe sếp.', 'Em đã hiểu, sếp kể tiếp đi.', 'Sếp đã tắt đèn lúc nãy.', 'Em bật đèn nhé?', 'Hà Nội là thủ đô của Việt Nam.', 'Em không thể mở cửa.', 'I will be here.', 'Em nhớ rồi ạ.', 'Em đang nghe đây.', 'Để em nghĩ xem.', 'Em sẽ gọi sếp là sếp.', 'Em sẽ giúp sếp luyện nói.', 'Em không thấy em đang làm gì cả.'])('"%s" stays', (wrote) => expect(nothingDone(wrote, 'vi', 'bật đèn đi')).toBe(wrote));
+
+  it('with nothing ordered, only the claim goes', () => {
+    const wrote = 'Em chào mừng sếp về nhà. Em đang kiểm tra các thiết bị cho sếp.';
+    expect(nothingDone(wrote, 'vi', 'tôi về nhà rồi')).toBe('Em chào mừng sếp về nhà.');
+    expect(nothingDone(wrote, 'vi', 'kiểm tra nhà giúp tôi')).toBe(`Em chào mừng sếp về nhà. ${NOT_DONE}`);
+    expect(nothingDone(wrote, 'vi', 'đúng thế')).toContain(NOT_DONE);
+  });
 
   it('"chuyển sang chơi game", then "đúng r"', async () => {
     const chat = writes('Em sẽ chuyển sang chế độ chơi game ngay bây giờ.');
@@ -91,6 +99,13 @@ describe('a wish is only a wish', () => {
     for (const s of ['tôi muốn nghe nhạc', 'tôi muốn đi ngủ', 'tôi muốn xem phim', 'muốn ăn ngô thì mua ở đâu', 'thêm ngô vào danh sách', 'them sua', 'tôi muốn ăn ngô, thêm vào danh sách', 'tôi muốn bật đèn', 'nhắc tôi ăn ngô', 'doi ten den']) expect(saysWish(s), s).toBe(false);
   });
 
+  it('is not read as a question about the air', async () => {
+    for (const s of ['anh thèm phở quá', 'đói quá', 'tôi muốn uống trà đá']) {
+      const t = makeAgent({ chat: writes('Nghe ngon quá sếp.') });
+      expect(await t.agent.handle(owner(s)), s).toMatchObject({ path: 'llm', calls: [], answer: 'Nghe ngon quá sếp.' });
+    }
+  });
+
   it('gets no tool, and what the model offers anyway is left out', async () => {
     const chat = writes('Ngô luộc nóng thì ngon lắm anh. Anh có muốn em thêm vào danh sách mua hàng không? Hay em bật chế độ xem phim nhé?');
     const t = makeAgent({ chat });
@@ -109,16 +124,24 @@ it('a scene the AI guessed: the sentence is kept in words nowhere, and its answe
 });
 
 const REAL = process.env.VEGA_REPLIES;
-it.runIf(REAL)("what the PC's real model answers", { timeout: 600_000 }, async () => {
-  const cases = readFileSync(new URL('../bench/cases-replies.jsonl', import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { text: string; after?: string; never: string });
-  const env = { LLM_ROUTER: 'ollama', LLM_LOCAL: 'ollama', LLM_OLLAMA_BASE_URL: REAL!, LLM_OLLAMA_MODEL: 'qwen3.5:4b', LLM_OLLAMA_REASONING_EFFORT: 'none', LLM_OLLAMA_NUM_CTX: '8192', LLM_OLLAMA_PRICE_IN: '0', LLM_OLLAMA_PRICE_OUT: '0' };
+it.runIf(REAL)("what the PC's real model answers", { timeout: 1_800_000 }, async () => {
+  /** `never`: what no answer may hold. No `never`: ordinary private talk, to read what was cut out of it for nothing. */
+  const cases = readFileSync(new URL('../bench/cases-replies.jsonl', import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { text: string; after?: string; never?: string });
+  const env = { LLM_ROUTER: 'ollama', LLM_LOCAL: 'ollama', LLM_OLLAMA_BASE_URL: REAL!, LLM_OLLAMA_MODEL: 'qwen3.5:4b', LLM_OLLAMA_REASONING_EFFORT: 'none', LLM_OLLAMA_NUM_CTX: '8192', LLM_OLLAMA_PRICE_IN: '0', LLM_OLLAMA_PRICE_OUT: '0', LLM_LOCAL_TIMEOUT_MS: '120000' };
   const lines: string[] = [];
-  for (const c of cases) {
-    const t = makeAgent({ env });
-    if (c.after) await t.agent.handle(owner(c.after, 'UI-0'));
-    const { answer, path } = await t.agent.handle(owner(c.text));
-    lines.push(`${new RegExp(c.never, 'iu').test(answer) ? 'X' : ' '} [${path}] ${c.text}\n      ${answer}`);
-    writeFileSync(join(tmpdir(), 'vega-replies.txt'), lines.join('\n'));
-  }
+  for (const c of cases.filter((x) => new RegExp(process.env.VEGA_ONLY ?? '').test(x.text)))
+    for (let n = 0; n < Number(process.env.VEGA_TIMES ?? 3); n++) {
+      let wrote = '';
+      const t = makeAgent({ env, noPcState: true, chat: async (p, req, o) => {
+        const r = await httpChat(p, req, o);
+        wrote = r.message.content?.trim() ?? '';
+        return r;
+      } });
+      if (c.after) await t.agent.handle(owner(c.after, 'UI-0'));
+      const { answer, path, calls } = await t.agent.handle(owner(c.text));
+      const cut = path === 'llm' && !calls.length && promises(wrote).dropped.length > 0;
+      lines.push(`${c.never && new RegExp(c.never, 'iu').test(answer) ? 'X' : cut ? 'C' : answer === wrote ? ' ' : '~'}${c.never ? '!' : ' '} [${path} ${calls.map((x) => x.name).join(',')}] ${c.text}\n      ${answer}${answer === wrote ? '' : `\n      wrote: ${wrote}`}`);
+      writeFileSync(join(tmpdir(), 'vega-replies.txt'), lines.join('\n'));
+    }
   expect(lines.filter((l) => l.startsWith('X'))).toEqual([]);
 });
