@@ -52,6 +52,60 @@ describe('brief 0047: parsing', () => {
       expect(parseStudy(t, NOW), t).toBeNull();
   });
 
+  describe('one subject of the timetable: is it that day, and when is it next', () => {
+    const SUBJECTS = ['Cơ học', 'Giải tích', 'Vật lý', 'Toán tổ hợp', 'Hoá học'];
+    const read = (t: string) => parseStudy(t, NOW, SUBJECTS); // Thursday 24 December, 10:00
+    it.each([
+      ['mai có Cơ học không', 'Cơ học', '2026-12-25'],
+      ['mai có học Cơ học không?', 'Cơ học', '2026-12-25'],
+      ['mai co co hoc khong', 'co hoc', '2026-12-25'],
+      ['sáng mai tôi có Giải tích không em', 'Giải tích', '2026-12-25'],
+      ['thứ hai có môn lý không', 'lý', '2026-12-28'],
+      ['Giải tích mai có học không', 'Giải tích', '2026-12-25'],
+      ['chiều nay có Vật lý không', 'Vật lý', '2026-12-24'],
+      ['mai có hóa không', 'hóa', '2026-12-25'],
+      ['có Giải tích hôm nay không', 'Giải tích', '2026-12-24'],
+    ])('%s', (t, subject, day) => expect(read(t)).toMatchObject({ do: 'class_find', subject, from: day, to: day }));
+
+    it.each([
+      ['hôm nào có Giải tích', 'Giải tích'],
+      ['bao giờ học Cơ học', 'Cơ học'],
+      ['bao giờ lại có Vật lý nhỉ', 'Vật lý'],
+      ['Giải tích học hôm nào', 'Giải tích'],
+      ['thứ mấy có Giải tích?', 'Giải tích'],
+      ['khi nao hoc giai tich', 'giai tich'],
+    ])('%s', (t, subject) => expect(read(t)).toEqual({ do: 'class_find', subject, from: '2026-12-24' }));
+
+    it('leaves every other question as it was', () => {
+      expect(read('mai có mưa không')).toEqual({ do: 'rain_tomorrow' });
+      for (const t of ['mai có học không', 'mai có môn gì', 'mai học gì', 'mai co hoc khong', 'mai có lớp không', 'mai có nghỉ Giải tích không']) expect(read(t), t).toMatchObject({ do: 'class_list' });
+      for (const t of ['mai có mua không', 'mai có họp không', 'mai có Triết không', 'hôm nào có điểm Giải tích', 'bao giờ học Giải tích xong', 'hôm nào có mưa', 'mai có ai học Giải tích không', 'Giải tích là gì', 'bao giờ mới giỏi Giải tích', 'có Giải tích không']) expect(read(t), t).toBeNull();
+      expect(read('bao giờ thi Giải tích')).toMatchObject({ do: 'deadline_list' });
+      expect(parseStudy('mai có Cơ học không', NOW, [])).toBeNull();
+    });
+
+    it('answers from the timetable, with cancelled and moved classes and days off', async () => {
+      const t = makeAgent({ deps: { now: () => NOW }, config: { ratePerMin: 100 } });
+      const say = async (text: string) => (await t.agent.handle(owner(text))).answer;
+      t.store.addClass({ weekday: 5, start: 420, end: 570, periods: null, subject: 'Giải tích', room: 'D9' });
+      t.store.addClass({ weekday: 4, start: 540, end: 590, periods: null, subject: 'Cơ học', room: null });
+      t.store.addClass({ weekday: 1, start: 780, end: 900, periods: null, subject: 'Vật lý', room: 'D3' });
+      expect(await say('mai có Giải tích không')).toBe('Có, 7:00 Giải tích, phòng D9.');
+      expect(await say('mai có Cơ học không')).toBe('Không, mai sếp không có Cơ học; buổi tới là thứ năm 31/12 9:00.');
+      expect(await say('hôm nay có cơ học không')).toBe('Có, 9:00 Cơ học (đã xong).');
+      expect(await say('bao giờ học Vật lý')).toBe('Buổi Vật lý tới là thứ hai 13:00, phòng D3.');
+      expect(await say('tuần sau có Giải tích không')).toBe('Có, thứ sáu 1/1 7:00 Giải tích, phòng D9.');
+      await say('mai nghỉ Giải tích');
+      expect(await say('mai có Giải tích không')).toBe('Không, mai Giải tích được nghỉ; buổi tới là thứ sáu 1/1 7:00.');
+      await say('thứ hai Vật lý dời sang 15 giờ phòng D5');
+      expect(await say('hôm nào có Vật lý')).toBe('Buổi Vật lý tới là thứ hai 15:00, phòng D5.');
+      t.store.setDaysOff([], [{ from: '2026-12-31', to: '2027-01-08', name: null }]);
+      expect(await say('hôm nào có Giải tích')).toBe('Buổi Giải tích tới là thứ sáu 15/1 7:00, phòng D9.');
+      expect(await say('hôm nào có Cơ học')).toBe('Buổi Cơ học tới là thứ năm 14/1 9:00.');
+      expect(t.llm.calls).toBe(0);
+    });
+  });
+
   it('words that only fold to "môn", "thi", "hạn", "tiết", "lớp", "có học": not the timetable or a deadline', () => {
     for (const t of ['mai ăn món gì ngon', 'mai an mon gi', 'tối nay nấu món gì nhỉ', 'có món gì ngon hôm nay', 'co mon gi ngon hom nay', 'chơi môn gì', 'nếu mai mưa thì ở nhà', 'mai thì sao', 'mai thi sao', 'neu mai mua thi o nha', 'mai ranh thi di xem phim', 'neu thu 6 troi dep thi di bien', 'giới hạn của hàm số là gì', 'làm sao hạn chế mụn', 'hạn hán ở miền Tây thế nào', 'hôm nay thời tiết gì lạ thế', 'tháng này có tiết kiệm được gì không', 'chiều nay có tiết mục gì', 'mai có lợp mái không', 'có lốp xe nào tốt không', 'cơ học là gì', 'ổn 30 phút nữa nhé'])
       expect(parseStudy(t, NOW, ['Giải tích']), t).toBeNull();
