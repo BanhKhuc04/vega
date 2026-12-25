@@ -132,11 +132,11 @@ it.runIf(REAL)("what the PC's real model answers", { timeout: 1_800_000 }, async
   for (const c of cases.filter((x) => new RegExp(process.env.VEGA_ONLY ?? '').test(x.text)))
     for (let n = 0; n < Number(process.env.VEGA_TIMES ?? 3); n++) {
       let wrote = '';
-      const t = makeAgent({ env, noPcState: true, chat: async (p, req, o) => {
+      const t = makeAgent({ env, noPcState: true, deps: { chat: async (p, req, o) => { // the model reads follow-ups and privacy itself
         const r = await httpChat(p, req, o);
         wrote = r.message.content?.trim() ?? '';
         return r;
-      } });
+      } } });
       if (c.after) await t.agent.handle(owner(c.after, 'UI-0'));
       const { answer, path, calls } = await t.agent.handle(owner(c.text));
       const cut = path === 'llm' && !calls.length && promises(wrote).dropped.length > 0;

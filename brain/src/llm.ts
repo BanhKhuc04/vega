@@ -21,6 +21,8 @@ export interface ToolSpec {
 export interface ChatRequest {
   messages: ChatMessage[];
   tools?: ToolSpec[];
+  /** 0 unless said: a joke or a story varies, so the same one is not told every day. */
+  temperature?: number;
 }
 export interface Usage {
   in: number;
@@ -126,7 +128,7 @@ function ollamaBody(p: Provider, req: ChatRequest): Record<string, unknown> {
       return { role: 'user', content: m.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n'), images: m.content.flatMap((c) => (c.type === 'image_url' ? [c.image_url.url.replace(/^data:[^,]*,/, '')] : [])) };
     return m;
   });
-  return { model: p.model, messages, stream: false, ...(req.tools?.length && { tools: req.tools }), ...(p.reasoning && { think: p.reasoning !== 'none' }), options: { num_ctx: p.numCtx, temperature: 0, num_predict: p.maxOut ?? 512 } };
+  return { model: p.model, messages, stream: false, ...(req.tools?.length && { tools: req.tools }), ...(p.reasoning && { think: p.reasoning !== 'none' }), options: { num_ctx: p.numCtx, temperature: req.temperature ?? 0, num_predict: p.maxOut ?? 512 } };
 }
 let ollamaSeq = 0;
 
@@ -151,7 +153,7 @@ export async function chat(p: Provider, req: ChatRequest, opts: ChatOptions = {}
           ? ollamaBody(p, req)
           : responses
           ? responsesBody(p, req)
-          : { model: p.model, messages: req.messages, temperature: 0, max_tokens: p.maxOut ?? 512, ...(p.reasoning && { reasoning_effort: p.reasoning }), ...(req.tools?.length && { tools: req.tools, tool_choice: 'auto' }) },
+          : { model: p.model, messages: req.messages, temperature: req.temperature ?? 0, max_tokens: p.maxOut ?? 512, ...(p.reasoning && { reasoning_effort: p.reasoning }), ...(req.tools?.length && { tools: req.tools, tool_choice: 'auto' }) },
       ),
       signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
     });
