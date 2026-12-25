@@ -68,7 +68,7 @@ export default function Settings({ desk, mic, answers }: PageProps) {
         before={{
           TTS_VOICE_VI: [
             <Setting key="mic" label="Nghe sếp nói" hint={desk ? 'Tắt thì em không nghe gì, kể cả "Hey VEGAS".' : 'Bật tắt trên máy tính.'}>
-              {mic === 'missing' || mic === null ? <span className="dim">{mic ? 'Micro chưa mở' : 'Em chưa rõ'}</span> : desk ? <Switch label="Nghe sếp nói" isLabelHidden value={mic === 'on'} onChange={(on) => void desk.mic(on)} /> : <span>{mic === 'on' ? 'Đang bật' : 'Đang tắt'}</span>}
+              {mic === 'missing' || mic === null ? <span className="dim">{mic ? 'Mic chưa mở' : 'Em chưa rõ'}</span> : desk ? <Switch label="Nghe sếp nói" isLabelHidden value={mic === 'on'} onChange={(on) => void desk.mic(on)} /> : <span>{mic === 'on' ? 'Đang bật' : 'Đang tắt'}</span>}
             </Setting>,
             voice && (
               <Setting key="voice" label="Giọng của sếp" hint={`${voice.at ? `Đã thu ngày ${new Date(voice.at).toLocaleDateString('vi-VN')}. Nói với máy tính này` : 'Thu rồi thì nói với máy tính này'}, ${VOICE_RULE}`}>

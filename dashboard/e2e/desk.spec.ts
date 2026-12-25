@@ -540,8 +540,14 @@ test('the owner\'s voice: a button records it sentence by sentence over any scre
   await expect(row.getByRole('button', { name: 'Thu giọng' })).toBeFocused();
 
   await page.evaluate(() => void (location.hash = 'hom-nay')); // by voice it starts on whatever screen is there
-  await step({ on: true, say: 'Hơi nhỏ, sếp đọc lại gần micro hơn nhé.', read: 'Hôm nay trời có mưa không', n: 1, of: 8 });
-  await expect(box.getByRole('status')).toHaveText('Hơi nhỏ, sếp đọc lại gần micro hơn nhé.');
+  await step({ on: true, say: 'Hơi nhỏ, sếp đọc lại gần mic hơn nhé.', read: 'Hôm nay trời có mưa không', n: 1, of: 8 });
+  await expect(box.getByRole('status')).toHaveText('Hơi nhỏ, sếp đọc lại gần mic hơn nhé.');
+  await step({ on: false, ok: false, say: 'Em chưa nhận ra giọng sếp. Sếp thu lại giúp em nhé.', at: null });
+  await expect(box.getByRole('button', { name: 'Thu lại' })).toHaveClass('primary'); // the filled button is what to do next
+  await expect(box.getByRole('button', { name: 'Đóng' })).not.toHaveClass('primary');
+  await box.getByRole('button', { name: 'Thu lại' }).click();
+  expect((await calls(page)).at(-1)![0]).toBe('enrol');
+  await step({ on: true, say: 'Em đang nghe…', read: 'Hôm nay trời có mưa không', n: 1, of: 8 });
   await step({ on: false, ok: true, say: 'Em nhận ra giọng sếp rồi.', at: '2026-12-25T19:00:00' });
   await box.getByRole('button', { name: 'Xong' }).click();
   await expect(box).toHaveCount(0);

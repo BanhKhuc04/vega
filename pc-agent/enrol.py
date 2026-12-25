@@ -44,7 +44,7 @@ QUIET_PEAK, MIN_SPEECH_S = 1200, 1.0
 TRIES = 3  # of one sentence; then it ends, or a noisy room would keep the owner there
 AGAIN = {
     "nothing": "Em chưa nghe thấy gì, sếp đọc lại nhé.",
-    "quiet": "Hơi nhỏ, sếp đọc lại gần micro hơn nhé.",
+    "quiet": "Hơi nhỏ, sếp đọc lại gần mic hơn nhé.",
     "short": "Hơi ngắn, sếp đọc lại cả câu nhé.",
     "stranger": "Em chưa nhận ra, sếp nói thử một câu dài hơn nhé.",
 }
@@ -117,9 +117,9 @@ def fit(mine, theirs):
         raise Refused("Có câu em không chấm được nên em chưa lưu gì. Sếp thu lại nhé.")
     t = ear.pick_threshold(own, others)
     if not math.isfinite(t) or any(s >= t for s in others):  # pick_threshold never lets a voice in; checked here too, the saved file is what the agent trusts
-        raise Refused("Có giọng khác giống giọng sếp quá nên em chưa lưu gì. Sếp thu lại ở chỗ yên tĩnh, gần micro hơn nhé.")
+        raise Refused("Có giọng khác giống giọng sếp quá nên em chưa lưu gì. Sếp thu lại ở chỗ yên tĩnh, gần mic hơn nhé.")
     if sum(s < t for s in own) * 2 > len(own):
-        raise Refused("Em chưa phân biệt được giọng sếp nên chưa lưu gì. Sếp thu lại ở chỗ yên tĩnh, gần micro hơn nhé.")
+        raise Refused("Em chưa phân biệt được giọng sếp nên chưa lưu gì. Sếp thu lại ở chỗ yên tĩnh, gần mic hơn nhé.")
     return {
         "model": os.path.basename(ear.SPEAKER_MODEL),
         "at": datetime.now().isoformat(timespec="seconds"),
@@ -208,7 +208,7 @@ class Voice:
                 try:
                     audio, speech_s, best = agent.listen(8)
                 except OSError:
-                    raise Refused("Em không nghe được micro nên chưa lưu gì. Sếp kiểm tra micro rồi thử lại nhé.") from None
+                    raise Refused("Em không nghe được mic nên chưa lưu gì. Sếp kiểm tra mic rồi thử lại nhé.") from None
                 if agent.cancelled:
                     raise Stopped
                 self.show({"on": True, "say": "Em nghe xong, đang xem lại câu này…", **more})  # the mic is closed
@@ -219,7 +219,7 @@ class Voice:
                 ask = AGAIN[why]
             if why == "stranger":
                 raise Refused("Em chưa nhận ra giọng sếp. Sếp thu lại giúp em nhé.")
-            raise Refused("Em thử mấy lần chưa được nên dừng ở đây, chưa lưu gì. Sếp thử lại ở chỗ yên tĩnh, gần micro hơn nhé.")
+            raise Refused("Em thử mấy lần chưa được nên dừng ở đây, chưa lưu gì. Sếp thử lại ở chỗ yên tĩnh, gần mic hơn nhé.")
 
         if not self.embed:
             if not os.path.exists(ear.SPEAKER_MODEL):

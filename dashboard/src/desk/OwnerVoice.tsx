@@ -20,6 +20,7 @@ export function OwnerVoice({ desk }: { desk: Desk | null }) {
     return () => back?.focus(); // React takes the dialog away without closing it, so the browser would not
   }, [open]);
   if (!open || !step) return null;
+  const failed = !on && !step.ok;
   const close = () => (on ? void desk!.stop() : setOpen(false));
   return (
     <dialog
@@ -42,12 +43,12 @@ export function OwnerVoice({ desk }: { desk: Desk | null }) {
       )}
       <p role="status">{step.say}</p>
       <div className="answers">
-        {!on && !step.ok && (
-          <button type="button" onClick={() => desk!.enrol!()}>
+        {failed && (
+          <button type="button" className="primary" onClick={() => desk!.enrol!()}>
             Thu lại
           </button>
         )}
-        <button type="button" className="primary" onClick={close}>
+        <button type="button" className={failed ? undefined : 'primary'} onClick={close}>
           {on ? 'Dừng' : step.ok ? 'Xong' : 'Đóng'}
         </button>
       </div>
