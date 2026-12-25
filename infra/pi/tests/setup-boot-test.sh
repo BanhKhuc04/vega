@@ -13,7 +13,7 @@ fail() {
   echo "FAIL: $*" >&2
   exit 1
 }
-eval "$(sed -n '/^env_get() {/p; /^run() {/,/^}/p; /^step_memory_cgroup() {/,/^}/p; /^step_root_errors() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
+eval "$(sed -n '/^env_get() {/p; /^run() {/,/^}/p; /^step_memory_cgroup() {/,/^}/p; /^limits_missing() {/,/^}/p; /^step_root_errors() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
 say() { :; }
 # shellcheck disable=SC2034 # read by the eval'd steps
 DRY=0
@@ -39,7 +39,7 @@ compose 768m
 out="$(step_memory_cgroup)"
 [ "$(cat "$CMDLINE")" = 'console=tty1 root=PARTUUID=abc-02 rootfstype=ext4 fsck.repair=yes rootwait cgroup_disable=memory cgroup_enable=memory' ] ||
   fail "cmdline.txt not one line ending in cgroup_enable=memory: $(cat "$CMDLINE")"
-grep -q 'NEEDS A REBOOT' <<<"$out" || fail "no reboot note: $out"
+grep -q 'NEEDS A REBOOT.*this script once more' <<<"$out" || fail "no reboot note: $out"
 [ -f "$CMDLINE.before-vega" ] || fail "no copy of the old cmdline.txt"
 [ "$(wc -l <"$CMDLINE")" = 1 ] || fail "cmdline.txt is not one line"
 out="$(step_memory_cgroup)"
@@ -51,6 +51,25 @@ grep -q '^   on: ' <<<"$out" || fail "after the reboot it is not reported on: $o
 grep -qx '^step_memory_cgroup$' "$ROOT/infra/pi/setup.sh" || fail "setup.sh never calls step_memory_cgroup"
 grep -qx '    mem_limit: 768m' <<<"$(sed -n '/^  vega-voice:/,/^  [a-z]/p' "$ROOT/infra/pi/docker-compose.yml")" || fail "the repo's vega-voice limit is not 768m"
 grep -qx '    mem_limit: 256m' <<<"$(sed -n '/^  vega-brain:/,/^  [a-z]/p' "$ROOT/infra/pi/docker-compose.yml")" || fail "the repo's vega-brain limit is not 256m"
+
+# containers created while the cgroup was off have no limit (Docker recorded 0): the next run recreates them, once
+compose-fake() { [ ! -f "$W/none" ] && printf 'c1\nc2\n'; }
+docker() { cat "$W/limits"; }
+# shellcheck disable=SC2034 # read by the eval'd limits_missing
+COMPOSE=(compose-fake)
+printf '268435456\n0\n' >"$W/limits"
+limits_missing || fail "a container without its limit was not noticed"
+echo 'cpuset cpu io pids' >"$CGROUP_CTL"
+! limits_missing || fail "would recreate the containers although the cgroup is still off"
+echo 'cpuset cpu io memory pids' >"$CGROUP_CTL"
+printf '268435456\n67108864\n' >"$W/limits"
+! limits_missing || fail "would recreate containers that have their limits"
+touch "$W/none"
+! limits_missing || fail "nothing runs, yet something would be recreated"
+unset -f docker
+# a service without mem_limit would be recreated at every deploy
+[ "$(sed -n '/^services:/,/^volumes:/p' "$ROOT/infra/pi/docker-compose.yml" | grep -cE '^  [a-z-]+:$')" = "$(grep -c '^    mem_limit: ' "$ROOT/infra/pi/docker-compose.yml")" ] ||
+  fail "a service in docker-compose.yml has no mem_limit"
 
 # --- root file system errors ---------------------------------------------------------------------------------------------
 touch "$W/root-dev"

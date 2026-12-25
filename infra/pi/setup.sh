@@ -289,7 +289,7 @@ step_memory_cgroup() {
     if grep -qw memory "$CGROUP_CTL" 2>/dev/null; then
       echo "   on: the RAM limits of docker-compose.yml apply"
     else
-      echo "   on from the next boot: needs a reboot (sudo reboot) before the RAM limits apply"
+      echo "   on from the next boot: needs a reboot (sudo reboot), then this script once more, before the RAM limits apply"
     fi
     return 0
   fi
@@ -308,7 +308,7 @@ step_memory_cgroup() {
   else
     sed -i '1 s/[[:space:]]*$/ cgroup_enable=memory/' "$file"
   fi
-  echo "   added cgroup_enable=memory to $file: NEEDS A REBOOT (sudo reboot) to take effect. Way back: remove that word."
+  echo "   added cgroup_enable=memory to $file: NEEDS A REBOOT (sudo reboot), then this script once more: it recreates the containers with their RAM limits. Way back: remove that word."
 }
 
 # Stability review P2 #15: an error in the root ext4 file system remounts it read-only at once instead of writing on over
@@ -864,7 +864,19 @@ pull_images() {
   return 0
 }
 
+# Docker drops mem_limit from a container it creates while the kernel has no memory cgroup, and compose does not see it (its
+# own config did not change): after the reboot that turned the cgroup on, memory.max was still "max" (2026-12-25).
+limits_missing() {
+  local ids
+  grep -qw memory "$CGROUP_CTL" 2>/dev/null || return 1
+  ids="$("${COMPOSE[@]}" ps -q 2>/dev/null || true)"
+  [ -n "$ids" ] || return 1
+  # shellcheck disable=SC2086 # one id per word
+  grep -qx 0 <<<"$(docker inspect --format '{{.HostConfig.Memory}}' $ids 2>/dev/null)"
+}
+
 step_stack() {
+  local fresh=()
   say "Starting the stack (images from CI; a build here takes 10-20 minutes)"
   # the commit the brain runs, for the admin page's System section (brief 0041); root reads the owner's checkout
   VEGA_COMMIT="$(repo_git rev-parse --short=12 HEAD 2>/dev/null || true)"
@@ -872,7 +884,11 @@ step_stack() {
   save_prev
   pull_images
   if [ "${#TO_BUILD[@]}" -gt 0 ]; then run "${COMPOSE[@]}" build "${TO_BUILD[@]}"; fi
-  run "${COMPOSE[@]}" up -d --no-build
+  if limits_missing; then
+    echo "   containers without their RAM limit (created before the memory cgroup was on): recreating them all"
+    fresh=(--force-recreate)
+  fi
+  run "${COMPOSE[@]}" up -d --no-build "${fresh[@]}"
   # mosquitto reads passwd and acl only when it starts: new users (M8: health, phone; M10: watch; agent; M2: zigbee; P3.3: ble; 0034: ops) need a restart
   run "${COMPOSE[@]}" restart mosquitto
   # each rebuild leaves the replaced image untagged, and build cache grows: the SD card fills over months (finding 75).

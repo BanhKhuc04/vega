@@ -44,7 +44,7 @@ Các bước và nơi chỉnh:
 | HTTPS | `tailscale serve --bg http://127.0.0.1:8080`: trang có `https://<tên-máy>.<tailnet>.ts.net`, để trình duyệt cho dùng mic (M5). Cần bật **MagicDNS** và **HTTPS Certificates** trong trang quản trị Tailscale trước; thiếu thì script báo và đi tiếp |
 | Journal | `/etc/systemd/journald.conf.d/vega.conf`: `Storage=persistent`, `SystemMaxUse=100M`. Log còn lại sau khi mất điện hay reboot (`journalctl -b -1`); tên file xếp sau `40-rpi-volatile-storage.conf` của Raspberry Pi OS nên thắng nó |
 | Dọn đĩa | mỗi lần deploy và Chủ nhật 04:30 (timer `vega-prune`): `docker image prune -f` (chỉ image không tên) và `docker builder prune -f --keep-storage 1GB` (cache build không quá 1 GB). Không bao giờ đụng volume hay image `:prev` |
-| RAM container | `cgroup_enable=memory` thêm vào cuối dòng `/boot/firmware/cmdline.txt` (bản cũ giữ ở `cmdline.txt.before-vega`), chỉ khi `mem_limit` của `vega-voice` đã ≥ 768m (RSS thật 553 MB) và của `vega-brain` ≥ 256m (107 MB, thêm worker ghi `brain.db`). **Cần reboot** mới có hiệu lực: script in "NEEDS A REBOOT" và không tự reboot. Sau reboot `docker stats` có cột RAM và giới hạn trong compose được áp. Bỏ: xoá chữ đó khỏi `cmdline.txt` rồi reboot |
+| RAM container | `cgroup_enable=memory` thêm vào cuối dòng `/boot/firmware/cmdline.txt` (bản cũ giữ ở `cmdline.txt.before-vega`), chỉ khi `mem_limit` của `vega-voice` đã ≥ 768m (RSS thật 553 MB) và của `vega-brain` ≥ 256m (107 MB, thêm worker ghi `brain.db`). **Cần reboot** mới có hiệu lực: script in "NEEDS A REBOOT" và không tự reboot. Sau reboot **chạy lại `setup.sh` một lần**: container tạo lúc cgroup còn tắt không có giới hạn (Docker bỏ đi), script thấy và tạo lại chúng. Khi đó `docker stats` hiện giới hạn trong compose. Bỏ: xoá chữ đó khỏi `cmdline.txt` rồi reboot |
 | Lỗi đĩa gốc | `tune2fs -e remount-ro` trên ext4 của `/`: gặp lỗi hệ thống file thì chuyển sang chỉ-đọc ngay, không ghi tiếp lên dữ liệu hỏng. Có hiệu lực ngay, không reboot. Bỏ: `ROOT_FS_ERRORS=continue` trong `.env` rồi chạy lại `setup.sh` |
 | Tự chữa | `health.sh` (mỗi phút) thấy `vega-brain` unhealthy 3 phút liền thì nhờ `ops.sh` restart nó, cách nhau ít nhất 60 s; một dòng `vega-ops: restarting vega-brain (vega-health-…)` trong `journalctl -u vega-health` |
 | Kiosk | `cage` + Chromium, unit `vega-kiosk.service`, mở `http://localhost:8080/?quality=css&player=1` (`player`: nhạc tự phát ở màn này, brief 0031) |
@@ -95,7 +95,7 @@ Thử giọng nói (M5): trên PC hoặc điện thoại trong tailnet, mở `ht
 
 Thử camera (M7, M7.1): cắm camera USB, kiểm tra `ls /dev/video0` và `v4l2-ctl --list-formats-ext` (cần MJPEG). Gõ "xem camera":
 màn Vision chạy video trực tiếp (log `vega-vision` ghi `[vision] camera on`). Đặt `LLM_VISION` trong `brain.env` (README, mục M7),
-`docker compose … up -d vega-brain`, rồi hỏi "trên bàn có gì?". Log bộ não ghi `[vision] camera /hostdev/video0 ready`. Camera ở số khác (`/dev/video2`…): đặt `CAMERA_DEVICE=/hostdev/video2` trong `infra/pi/.env`. Nhóm `video` của
+`sudo ./infra/pi/setup.sh`, rồi hỏi "trên bàn có gì?". Log bộ não ghi `[vision] camera /hostdev/video0 ready`. Camera ở số khác (`/dev/video2`…): đặt `CAMERA_DEVICE=/hostdev/video2` trong `infra/pi/.env`. Nhóm `video` của
 máy khác 44: đặt `VIDEO_GID` (xem `getent group video`).
 
 ## Backup (M8)
@@ -310,7 +310,7 @@ Giới hạn: **mất điện hay mất internet cả nhà** thì Pi 3 cũng t�
 ### Chuyển từ ntfy sang Telegram (Pi 3 đã cài trước brief 0033)
 
 1. Tạo bot, lấy chat id, đặt hai dòng `TELEGRAM_…` vào `brain.env` trên Pi 4 (README, mục "Telegram"); **xoá ba dòng `NTFY_…`** ở đó, rồi
-   `cd ~/vega/infra/pi && sudo docker compose up -d vega-brain`.
+   `cd ~/vega && sudo ./infra/pi/setup.sh`.
 2. Pi 3: `cd ~/vega && git pull && sudo ./infra/pi3/setup.sh` (thêm `--ops` nếu đã cài trạm điều hành). Script hỏi token và chat id, rồi
    tự **tắt ntfy** (`systemctl disable --now ntfy`, gỡ `tailscale serve` cổng 443) và xoá các dòng `NTFY_…` khỏi `/etc/vega-watch.env`.
    Chưa chạy lại script thì `vega-watch` báo thiếu `TELEGRAM_BOT_TOKEN` và không gửi gì.
