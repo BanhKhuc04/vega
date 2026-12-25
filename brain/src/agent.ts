@@ -1826,7 +1826,9 @@ export class Agent {
     const { say, shapes } = readScreenAnswer(content, got.look, run.lang);
     if (shapes.length) this.deps.bus.pcDraw(got.r.id, shapes);
     this.log(`[pc] screen question answered, ${shapes.length} marks`); // never the question, the answer or the screen
-    return { ok: true, text: callsSep(say, c.args.question, true) || plain, external: 'pc' };
+    // the 4B model once read its own mark aloud: "[11] (39,434,67,14)"
+    const spoken = say.replace(/\s*(?:\[\d+\]\s*)?\(\d{1,4}(?:,\s*\d{1,4}){3}\)/g, '').trim();
+    return { ok: true, text: callsSep(spoken, c.args.question, true) || plain, external: 'pc' };
   }
 
   /** The window in front as pc-agent's `look` (v26), or the result to give when it cannot be had. */
