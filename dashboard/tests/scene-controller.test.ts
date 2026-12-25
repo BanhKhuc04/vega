@@ -15,12 +15,11 @@ function setup(startMs = Date.UTC(2026, 10, 18, 9, 0, 0)) {
   let mode = 'idle';
   const calls: string[] = [];
   const hud = {
-    setMode: vi.fn((m: string, force?: boolean) => {
-      calls.push(`mode:${m}${force ? '!' : ''}`);
+    setMode: vi.fn((m: string, force?: boolean, level?: string) => {
+      calls.push(`mode:${m}${force ? '!' : ''}${level ? ` ${level}` : ''}`);
       mode = m;
     }),
     getMode: () => mode,
-    setLevel: vi.fn((l: string) => calls.push(`level:${l}`)),
     setStatusOverride: vi.fn((t: string | null) => calls.push(`status:${t}`)),
     setLog: vi.fn(),
     setVision: vi.fn(),
@@ -41,8 +40,8 @@ describe('SceneController', () => {
     const { ctl, hud, calls } = setup();
     expect(ctl.handle(scene({ scene: 'research', level: 'high', status: 'Researching', data: { title: 'Hello' } }))).toBe(true);
     expect(document.querySelector('#rtitle')?.textContent).toBe('Hello');
-    expect(calls).toEqual(['status:Researching', 'mode:research!', 'status:null', 'level:high']);
-    expect(hud.setMode).toHaveBeenCalledWith('research', true);
+    expect(calls).toEqual(['status:Researching', 'mode:research! high', 'status:null']);
+    expect(hud.setMode).toHaveBeenCalledWith('research', true, 'high');
   });
 
   it('missing optional fields: no status, no level', () => {
@@ -115,7 +114,7 @@ describe('SceneController', () => {
     ctl.handle(scene({ scene: 'alert', ttl: 5 }));
     vi.advanceTimersByTime(6000);
     expect(ctl.handle(scene({ scene: 'alert', ttl: 5 }))).toBe(true);
-    expect(hud.setMode).toHaveBeenCalledWith('alert', true);
+    expect(hud.setMode).toHaveBeenCalledWith('alert', true, undefined);
   });
 
   it('dispose cancels the timer', () => {

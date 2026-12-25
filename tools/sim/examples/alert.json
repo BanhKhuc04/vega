@@ -2,6 +2,7 @@
   "v": 1,
   "scene": "alert",
   "ttl": 60,
+  "level": "high",
   "data": {
     "title": "build failed",
     "ref": "vega-brain #12 · main",

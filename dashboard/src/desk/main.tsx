@@ -7,21 +7,22 @@ import './theme.css';
 import { Suspense, lazy, memo, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowUp, House, Maximize2, MessageCircle, SlidersHorizontal, TriangleAlert } from 'lucide-react';
+import { Activity, ArrowUp, House, Maximize2, MessageCircle, SlidersHorizontal } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import tokens from '../../../packages/brand/tokens.json';
 import { SECTIONS, href, sectionOf } from '../admin/sections';
 import { OwnerVoice } from './OwnerVoice';
+import { Question } from './Question';
 import { useDesk } from './bridge';
 import type { Desk, Voice } from './bridge';
 import { caption } from './orb';
 import { Chat, Timeline, VoiceButtons, hears } from './screens/Chat';
 import type { Fix } from './screens/Chat';
-import { System, useSystem, warnings } from './screens/System';
-import type { Sys } from './screens/System';
+import { ALARM, System, useSystem, warnings } from './screens/System';
+import type { Sys, Warning } from './screens/System';
 import { Today, VOLUME, agenda, headline, quick, useDay } from './screens/Today';
 import type { DayData } from './screens/Today';
-import { capital, fold } from './text';
+import { URGENCY, capital, fold } from './text';
 import { useNow, useVegas } from './vegas';
 import type { Ask, Vegas } from './vegas';
 
@@ -37,25 +38,38 @@ const Settings = memo(lazy(() => import('../admin/screen')));
 const DESK_MIC: Partial<Record<Voice['state'], 'off' | 'missing'>> = { muted: 'off', off: 'missing', error: 'missing' };
 const NARROW = matchMedia('(max-width: 639px)');
 
-/** Quiet while all is well (docs/design.md): one amber line when the Pi or the PC is away, and what still works; one for what is broken. Both open Hệ thống. In the PC's own window the PC is plainly on: there it is VEGAS's part on it that has no link. */
-function Notice({ v, desk, sys, open }: { v: Vegas; desk: Desk | null; sys: Sys; open?: () => void }) {
+/** Quiet while all is well (docs/design.md): what is urgent right now until the owner has seen it; one line when the Pi or the PC is away, and what still works; one for the worst of what is broken. Each looks as urgent as it is, and the last two open Hệ thống. In the PC's own window the PC is plainly on: there it is VEGAS's part on it that has no link. */
+function Notice({ v, desk, sys, settled, open }: { v: Vegas; desk: Desk | null; sys: Sys; settled: boolean; open?: () => void }) {
   const { conn, pc } = v.snap;
   const say = conn !== 'live' ? 'Pi 4 mất liên lạc. Em đang thử lại, số liệu bên dưới có thể đã cũ.' : pc?.online ? '' : desk ? 'Phần VEGAS chạy trên máy này chưa nối được Pi 4, em đang tự nối lại. Lúc này sếp gõ ở đây vẫn được, nhưng em chưa nghe sếp nói, chưa mở phần mềm hay khoá máy được.' : 'Máy tính chưa nối: em chưa mở phần mềm, khoá máy hay dùng AI riêng được. Lệnh khác vẫn chạy.';
   const bad = conn === 'live' && !sys.error && sys.data ? warnings(sys.data.s, v.snap) : [];
-  const lines = [say, open && bad.length ? `${bad[0]}${bad.length > 1 ? ` và ${bad.length - 1} việc khác` : ''}.` : ''].filter(Boolean);
-  return lines.map((text) => (
-    <div className="care" key={text}>
-      <TriangleAlert size={18} aria-hidden="true" />
-      <p>
-        <span role="status">{text}</span>{' '}
-        {open && (
-          <a href="#he-thong" onClick={open}>
-            Xem Hệ thống
-          </a>
+  const [worst, ...rest] = open ? bad : [];
+  const lines: (Warning & { seen?: () => void })[] = [
+    ...(v.alarm ? [{ title: v.alarm.text, urgency: 'high' as const, seen: v.seen }] : []),
+    ...(say && settled ? [{ title: say, urgency: 'medium' as const }] : []),
+    ...(worst && settled ? [{ ...worst, title: `${worst.title}${rest.length ? ` và ${rest.length} việc khác` : ''}.` }] : []),
+  ];
+  return lines.map(({ title, urgency, seen }) => {
+    const [look, Icon] = ALARM[urgency];
+    return (
+      <div className={`care ${look}`} key={title}>
+        <Icon size={18} aria-hidden="true" />
+        <p role={urgency === 'high' ? 'alert' : undefined}>
+          <b className="level">{URGENCY[urgency]}</b> <span role={urgency === 'high' ? undefined : 'status'}>{title}</span>{' '}
+          {!seen && open && (
+            <a href="#he-thong" onClick={open}>
+              Xem Hệ thống
+            </a>
+          )}
+        </p>
+        {seen && (
+          <button type="button" onClick={seen}>
+            Đã biết
+          </button>
         )}
-      </p>
-    </div>
-  ));
+      </div>
+    );
+  });
 }
 
 /** The command box at the bottom of every screen. Enter sends what is typed; Ctrl+K lists what can be done, and Enter does the picked one. */
@@ -160,34 +174,13 @@ function CommandBox({ v, go, short, text, setText }: { v: Vegas; go: (id: string
   );
 }
 
-/** The brain's Confirm card. Huỷ comes first and has the focus; Esc is Huỷ too. */
+/** The brain's Confirm card. */
 function Confirm({ ask, answer, now }: { ask: Ask; answer: (yes: boolean) => void; now: number }) {
-  const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => box.current!.showModal(), []);
-  const left = Math.max(0, Math.ceil((ask.until - now) / 1000));
   const verb = capital(ask.text);
   return (
-    <dialog
-      ref={box}
-      className="confirm"
-      aria-labelledby="ask"
-      onCancel={(e) => {
-        e.preventDefault();
-        answer(false);
-      }}
-    >
-      <h2 id="ask">Em cần sếp xác nhận</h2>
-      <p>{verb}?</p>
-      <p className="dim num">Tự huỷ sau {left} giây.</p>
-      <div className="answers">
-        <button type="button" className="primary" onClick={() => answer(false)}>
-          Huỷ
-        </button>
-        <button type="button" onClick={() => answer(true)}>
-          {verb.length <= 24 ? verb : 'Đồng ý'}
-        </button>
-      </div>
-    </dialog>
+    <Question title={`${verb}?`} action={verb.length <= 24 ? verb : 'Đồng ý'} answer={answer}>
+      <p className="dim num">Tự huỷ sau {Math.max(0, Math.ceil((ask.until - now) / 1000))} giây.</p>
+    </Question>
   );
 }
 
@@ -225,7 +218,7 @@ function Compact({ v, desk, voice, day, sys, now, settled, box, fix }: { v: Vega
           <Maximize2 size={16} aria-hidden="true" />
         </button>
       </header>
-      {settled && <Notice v={v} desk={desk} sys={sys} open={() => desk.full()} />}
+      <Notice v={v} desk={desk} sys={sys} settled={settled} open={() => desk.full()} />
       {v.snap.pc?.focus && <p className="dim">Sếp đang tập trung, em giữ thông báo.</p>}
       <h1>{headline(day, agenda(v.snap, day, now), now)}</h1>
       <Timeline v={v} now={now} last={10} ears={hears(voice)} fix={fix} />
@@ -312,13 +305,13 @@ function App() {
             ))}
           </nav>
           <main>
-            {settled && <Notice v={v} desk={desk} sys={sys} open={screen.id === 'he-thong' ? undefined : () => {}} />}
+            <Notice v={v} desk={desk} sys={sys} settled={settled} open={screen.id === 'he-thong' ? undefined : () => {}} />
             {screen.id === 'hom-nay' && <Today v={v} day={day} voice={desk && voice} now={now} />}
             {screen.id === 'tro-chuyen' && <Chat v={v} desk={desk} voice={voice} now={now} fix={fix} />}
             {screen.id === 'he-thong' && <System sys={sys} snap={v.snap} now={now} />}
             {screen.id === 'cai-dat' && (
               <Suspense fallback={null}>
-                <Settings section={sectionOf(hash)} desk={desk} mic={desk ? DESK_MIC[voice.state] ?? 'on' : v.snap.mic} answers={v.answers} />
+                <Settings section={sectionOf(hash)} desk={desk} mic={desk && voice.state !== 'urgent' ? DESK_MIC[voice.state] ?? 'on' : v.snap.mic} answers={v.answers} />
               </Suspense>
             )}
           </main>

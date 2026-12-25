@@ -19,6 +19,7 @@ import '@fontsource/jetbrains-mono/latin-ext-700.css';
 import '@fontsource/jetbrains-mono/vietnamese-700.css';
 import './style.css';
 import { createDataSource } from './data/datasource';
+import { known } from './desk/text';
 import { hud } from './hud';
 import { Chat } from './ui/chat';
 import { MIC_TEXT, PushToTalk, browserMicEnv, sttAvailable } from './ui/ptt';
@@ -45,7 +46,7 @@ function trackHeaderHeight(): void {
 
 let latest = source.getSnapshot();
 const token = (window as unknown as { __VEGA__?: { consoleToken?: string } }).__VEGA__?.consoleToken;
-/** Titles of the brain's health problems (what admin › Hôm nay lists); null = not known (no brain answer). */
+/** The brain's health problems (the most urgent first); null = not known (no brain answer). */
 let problems: string[] | null = null;
 const paint = () => {
   binder.render(latest);
@@ -61,7 +62,7 @@ if (source.kind === 'mqtt') {
     fetch('/api/overview', token ? { headers: { authorization: `Bearer ${token}` } } : {})
       .then((r) => (r.ok ? (r.json() as Promise<{ health?: { problems?: unknown } | null }>) : null))
       .then(
-        (o) => (Array.isArray(o?.health?.problems) ? o.health.problems.map((p: { title?: unknown }) => String(p?.title ?? 'problem')) : null),
+        (o) => (Array.isArray(o?.health?.problems) ? o.health.problems.map((p: { title: string; since?: number }) => known(p, Date.now())) : null),
         () => null,
       )
       .then((p) => {

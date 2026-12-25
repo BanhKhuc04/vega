@@ -21,6 +21,8 @@ import type { Weather } from './weather';
 
 export type Lang = 'vi' | 'en';
 export const L = (lang: Lang, vi: string, en: string) => (lang === 'vi' ? vi : en);
+/** A figure in a sentence: Vietnamese writes 1,5 where English writes 1.5. */
+export const num = (lang: Lang, n: number | string) => (lang === 'vi' ? String(n).replace('.', ',') : String(n));
 /** The owner's wish for every AI reply that talks to them: VEGAS calls them "sếp" in Vietnamese. */
 export const VI_ADDRESS = 'In Vietnamese, address the owner as "sếp" and refer to yourself as "em"; never call the owner "bạn".';
 /** Vietnamese if the text has Vietnamese letters, otherwise the fallback. */
@@ -310,19 +312,21 @@ export class Assistant {
       {
         scene: 'alert',
         ttl: 600,
-        status: missed ? 'Missed reminder' : 'Reminder',
-        data: { title: missed ? 'missed reminder' : 'reminder', ref: `#${r.id} · ${hhmm(r.at)}`, error: clip(r.text, 300), note: missed ? 'VEGAS was off when this was due.' : 'Snooze for 10 minutes or dismiss.', snooze: true },
+        level: 'normal',
+        status: missed ? L(lang, 'Lời nhắc bị lỡ', 'Missed reminder') : L(lang, 'Lời nhắc', 'Reminder'),
+        data: { title: missed ? L(lang, 'lời nhắc bị lỡ', 'missed reminder') : L(lang, 'nhắc sếp', 'reminder'), ref: `#${r.id} · ${hhmm(r.at)}`, error: clip(r.text, 300), note: missed ? L(lang, 'Lúc tới giờ thì em đang tắt.', 'VEGAS was off when this was due.') : L(lang, 'Bấm để em nhắc lại sau 10 phút, hoặc bỏ qua.', 'Snooze for 10 minutes or dismiss.'), snooze: true },
       },
-      clip(`Reminder: ${r.text}`, 80),
+      clip(`${L(lang, 'Nhắc sếp', 'Reminder')}: ${r.text}`, 80),
       clip(speech, 300),
     );
   }
 
   // --- Focus: what VEGA shows on its own waits until it ends (G8) ---
 
+  /** What is urgent does not wait for Focus to end. */
   notify(scene: SceneOut, label: string, speech?: string): void {
     this.deps.push?.(scene, label);
-    if (this.focus) {
+    if (this.focus && scene.level !== 'high') {
       this.focus.held.push({ scene, label, ...(speech && { speech }) });
       return;
     }
@@ -331,7 +335,7 @@ export class Assistant {
 
   /** Speech first: the dev broker (aedes) drops a retained publish (the scene) followed at once by a plain one. */
   private show(scene: SceneOut, speech?: string): void {
-    if (speech) this.deps.bus.announce(speech);
+    if (speech) this.deps.bus.announce(speech, scene.level === 'high' ? 'high' : undefined);
     this.deps.bus.scene(scene);
   }
 
@@ -445,7 +449,7 @@ export class Assistant {
       return d ? reg.reading(d, m) : undefined;
     };
     const [t, h, c] = [read('temp'), read('humidity'), read('co2')];
-    const roomText = [t !== undefined && `${t.toFixed(1)}°C`, h !== undefined && `${Math.round(h)}%`, c !== undefined && `CO₂ ${Math.round(c)} ppm`].filter(Boolean).join(' · ');
+    const roomText = [t !== undefined && `${num(lang, t.toFixed(1))}°C`, h !== undefined && `${Math.round(h)}%`, c !== undefined && `CO₂ ${Math.round(c)} ppm`].filter(Boolean).join(' · ');
     const scene: SceneOut = {
       scene: 'briefing',
       ttl: 300,
@@ -482,7 +486,7 @@ export class Assistant {
 
   /** Not held back by Focus, where it would come after the class began: only said then, and the Focus screen stays. */
   private classSoon(text: string): void {
-    const scene: SceneOut = { scene: 'alert', ttl: 600, status: 'Reminder', data: { title: 'class', ref: 'timetable', error: clip(text, 300) } };
+    const scene: SceneOut = { scene: 'alert', ttl: 600, level: 'normal', status: 'Lời nhắc', data: { title: 'sắp tới giờ học', ref: 'thời khoá biểu', error: clip(text, 300) } };
     this.deps.push?.(scene, 'Giờ học');
     if (this.focus) this.deps.bus.announce(text);
     else this.show(scene, text);
@@ -493,7 +497,7 @@ export class Assistant {
     const now = this.now();
     const evening = takeEveningMessage(this.deps.store, this.lastTick, now);
     for (const r of this.deps.store.takeDueReminders(now)) if (!evening?.told.includes(r.id)) this.fire(r);
-    if (evening) this.notify({ scene: 'alert', ttl: 600, status: 'Reminder', data: { title: 'tomorrow', ref: 'timetable', error: evening.text } }, 'Ngày mai', `Nhắc sếp: ${evening.text}`); // said like a reminder: pc-agent/remind.py shows those on Windows
+    if (evening) this.notify({ scene: 'alert', ttl: 600, level: 'normal', status: 'Lời nhắc', data: { title: 'ngày mai', ref: 'thời khoá biểu', error: evening.text } }, 'Ngày mai', `Nhắc sếp: ${evening.text}`); // said like a reminder: pc-agent/remind.py shows those on Windows
     if (this.focus && now >= this.focus.until) this.endFocus();
     const soon = takeClassReminder(this.deps.store, this.lastTick, now);
     this.lastTick = now;

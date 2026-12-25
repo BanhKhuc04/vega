@@ -87,8 +87,8 @@ test('Idle values update within 2 s of a publish; a device going offline lowers 
 
   const t0 = Date.now();
   pubState('vega/bedroom/env/state', { temp_c: 31.5, humidity: 55, co2_ppm: 1234 });
-  await expect(live(page, 'temp')).toHaveText('31.5', { timeout: T(2000) });
-  await expect(live(page, 'co2')).toHaveText('1,234', { timeout: T(2000) });
+  await expect(live(page, 'temp')).toHaveText('31,5', { timeout: T(2000) });
+  await expect(live(page, 'co2')).toHaveText('1.234', { timeout: T(2000) });
   await expect(live(page, 'hum')).toHaveText('55', { timeout: T(2000) });
   const dt = Date.now() - t0;
   console.log(`room readings on screen ${dt} ms after publish`);
@@ -97,7 +97,7 @@ test('Idle values update within 2 s of a publish; a device going offline lowers 
   pubState('vega/bedroom/env/state', { co2_ppm: 640 });
   await expect(live(page, 'co2')).toHaveText('640', { timeout: T(2000) });
   await expect(live(page, 'co2row')).not.toHaveClass(/warn/);
-  await expect(live(page, 'temp')).toHaveText('31.5'); // partial states merge
+  await expect(live(page, 'temp')).toHaveText('31,5'); // partial states merge
 
   // system stats: header + callouts
   spy.publish('vega/system/pi', JSON.stringify({ v: 1, cpu_pct: 40, temp_c: 61 }), { retain: true });
@@ -188,6 +188,22 @@ test('wrong scenes are ignored: no crash, no change, a single console warning', 
   await expect.poll(() => mode(page), { timeout: T(1500) }).toBe('success');
 });
 
+test('only an urgent alert reddens the screen; the others are calm cards in their own colour', async ({ browser }) => {
+  await bringUp({ simEvery: 60_000 });
+  const { page } = await openPage(browser);
+  await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
+  const opacity = () => page.locator('.vignette').evaluate((e) => Number(getComputedStyle(e).opacity));
+  for (const [level, word] of [['normal', 'Thông tin'], [undefined, 'Cần chú ý'], ['high', 'Khẩn']]) {
+    spy.publish(UI_SCENE, JSON.stringify({ v: 1, scene: 'alert', ts: new Date().toISOString(), ...(level && { level }), data: { title: 'thử' } }), { retain: true });
+    await expect(page.locator('.alert-card .hd [data-scr]')).toHaveText(`${word} // thử`, { timeout: T(4000) });
+    if (level === 'high') await expect.poll(opacity, { timeout: T(3000) }).toBeGreaterThan(0.4);
+    else {
+      await page.waitForTimeout(800); // longer than its fade
+      expect(await opacity(), word).toBe(0);
+    }
+  }
+});
+
 test('a CI failure event makes the sim raise the alert scene on every tab', async ({ browser }) => {
   await bringUp();
   const a = await openPage(browser);
@@ -270,7 +286,7 @@ test('losing the broker: header RECONNECTING, last scene and data stay, nothing 
   await expect(page.locator('#connTxt')).toHaveText('Trực tuyến', { timeout: 6000 });
   await page.waitForTimeout(T(2000)); // the intro count-up must be over before exact values are asserted
   pubState('vega/bedroom/env/state', { temp_c: 30.2, humidity: 61, co2_ppm: 1500 });
-  await expect(live(page, 'co2')).toHaveText('1,500', { timeout: T(2000) });
+  await expect(live(page, 'co2')).toHaveText('1.500', { timeout: T(2000) });
   spy.publish(UI_SCENE, JSON.stringify({ v: 1, scene: 'research', data: { title: 'Research: before the outage' } }), { retain: true });
   await expect.poll(() => mode(page), { timeout: T(1500) }).toBe('research');
   await page.waitForTimeout(1500);
@@ -288,7 +304,7 @@ test('losing the broker: header RECONNECTING, last scene and data stay, nothing 
   await expect(page.locator('#rtitle')).toHaveText('Research: before the outage');
   expect((await page.locator('body').innerText()).length).toBeGreaterThan(100); // not blank
   await page.evaluate((m) => (location.hash = `#${m}`), 'idle');
-  await expect(live(page, 'co2')).toHaveText('1,500'); // last known readings still shown
+  await expect(live(page, 'co2')).toHaveText('1.500'); // last known readings still shown
   await page.screenshot({ path: shoot() ? `${process.cwd()}/../docs/screenshots/m0/reconnecting.png` : '/dev/null' }).catch(() => {});
 
   await bringUp({ sim: false, port, wsPort });

@@ -3,6 +3,7 @@
  * No Astryx here: the PC app does not load it.
  */
 import { useEffect, useRef, useState } from 'react';
+import type { Level } from '@vega/contract';
 
 const token = (window as unknown as { __VEGA__?: { consoleToken?: string } }).__VEGA__?.consoleToken;
 
@@ -73,35 +74,6 @@ export function ago(ms: number, now = Date.now()): string {
   return m < 1 ? 'vừa xong' : m < 60 ? `${m} phút trước` : m < 48 * 60 ? `${Math.round(m / 60)} giờ trước` : `${Math.round(m / 1440)} ngày trước`;
 }
 
-type Health = NonNullable<Overview['health']>;
-
-/** A health problem in Vietnamese (the brain words them in English, health.ts); one it does not know stays as sent. */
-export function problemText(p: Health['problems'][number], h: Health, now = Date.now()): string {
-  const b = h.backup;
-  const name = p.key?.replace(/^(svc|restart)-/, '') ?? '';
-  const vi: Record<string, [string, string]> = {
-    'health-stale': ['Kiểm tra sức khoẻ im lặng', 'Không có báo cáo từ infra/pi/health.sh: timer systemd của nó còn chạy không?'],
-    disk: ['Ổ đĩa Pi sắp đầy', h.diskFreePct != null ? `Ổ đĩa của Pi còn ${Math.round(h.diskFreePct)}% trống.` : 'Ổ đĩa của Pi gần hết chỗ.'],
-    hot: ['Pi quá nóng', 'Pi nóng kéo dài. Kiểm tra quạt và chỗ thoáng gió.'],
-    watch: ['Pi 3 im lặng', `Không nhận tín hiệu từ Pi 3${h.watchAt != null ? ` từ ${ago(h.watchAt, now)}` : ''}: nếu Pi này sập sẽ không có gì báo về điện thoại.`],
-    'watch-power': ['Pi 3 thiếu điện', 'Pi 3 bị thiếu điện. Dùng nguồn 5 V / 2,5 A: thiếu điện nó hay rớt Wi-Fi.'],
-    'db-corrupt': ['brain.db từng bị hỏng', 'Bộ não đang chạy trên cơ sở dữ liệu trống, bản hỏng được giữ lại. Backup hằng đêm dừng tới khi khôi phục: setup.sh --restore.'],
-    'db-damaged': ['brain.db bị hỏng', 'Bộ não vẫn chạy nhưng một số lần đọc, ghi bị lỗi và backup hằng đêm dừng: chạy setup.sh --restore.'],
-    'db-unsaved': ['brain.db không lưu được', 'Những thay đổi mới nhất chỉ nằm trong bộ nhớ, khởi động lại Pi là mất. Kiểm tra thẻ SD và chỗ trống trước khi khởi động lại bất cứ thứ gì.'],
-    phone: ['Cảnh báo Telegram đang lỗi', 'Telegram từ chối hoặc không trả lời.'],
-    'backup-offsite': ['Backup ngoài Pi đang lỗi', `Bản backup chỉ nằm trên Pi${b?.error ? `: ${b.error}` : ''}.`],
-    'no backup': ['Chưa có backup', 'Không thấy backup nào: timer vega-backup đã cài chưa (setup.sh)?'],
-    'backup failed': ['Backup lỗi', `Lần backup cuối bị lỗi${b?.error ? `: ${b.error}` : ''}.`],
-    'backup too old': ['Backup quá cũ', b ? `Lần backup cuối ${ago(Date.parse(b.ts), now)}.` : 'Lâu rồi chưa có backup.'],
-  };
-  const t = p.key?.startsWith('svc-')
-    ? [`${name} ngừng chạy`, `Dịch vụ ${name} không chạy hoặc không khoẻ.`]
-    : p.key?.startsWith('restart-')
-      ? [`${name} khởi động lại liên tục`, `${name} khởi động lại nhiều lần trong 10 phút.`]
-      : vi[p.key === 'backup' ? p.title : (p.key ?? '')];
-  return t ? `${t[0]} · ${t[1]}` : `${p.title} · ${p.detail}`;
-}
-
 // --- API shapes (brain/src/api.ts) ---
 export interface Overview {
   now: number;
@@ -115,7 +87,8 @@ export interface Overview {
     watchAt?: number | null;
     /** The Pi 3's own health from its heartbeat (contract v20); null fields when its watchdog is older. */
     watch?: { tempC: number | null; memPct: number | null; throttled: number | null } | null;
-    problems: { key?: string; title: string; detail: string }[];
+    /** The most urgent first; `level` and `since` (when it began, ms) from contract v30 on. */
+    problems: { key?: string; title: string; detail: string; level?: Level; since?: number }[];
   } | null;
   presence: { home: boolean | null; device: string; updated: number } | null;
   devices: { online: number; total: number };

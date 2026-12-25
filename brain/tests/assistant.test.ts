@@ -152,7 +152,7 @@ describe('Assistant (fake Google, fake clock)', () => {
       agenda: [{ time: '09:00', title: 'Họp nhóm', hot: true }, { time: '16:30', title: 'Nộp báo cáo' }],
       inbox: [{ from: 'Lan', subject: 'Slide thứ 6' }, { from: 'GitHub', subject: 'Your CI run failed' }],
     });
-    expect((b?.data as { room: string }).room).toMatch(/^Bedroom 26\.1°C · \d+% · CO₂ \d+ ppm$/);
+    expect((b?.data as { room: string }).room).toMatch(/^Bedroom 26,1°C · \d+% · CO₂ \d+ ppm$/);
     expect(a.said).toEqual(['Chào buổi sáng. Trời 24 độ, mưa, hôm nay 22 đến 29 độ, khả năng mưa 60%. Hôm nay có 2 lịch, tiếp theo là 09:00 Họp nhóm. 2 mail chưa đọc.']);
     t = at(7, 30);
     await a.assistant.tick();
@@ -229,7 +229,7 @@ describe('Assistant (fake Google, fake clock)', () => {
     t = at(14, 6);
     await a.assistant.tick();
     const alert = a.scenes.find((s) => s.scene === 'alert');
-    expect(alert?.data).toMatchObject({ title: 'reminder', error: 'uống nước', snooze: true });
+    expect(alert?.data).toMatchObject({ title: 'nhắc sếp', error: 'uống nước', snooze: true });
     expect(a.said).toEqual(['Nhắc sếp: uống nước']);
     await a.assistant.tick();
     expect(a.said.length).toBe(1); // fired once
@@ -247,7 +247,7 @@ describe('Assistant (fake Google, fake clock)', () => {
     const a = setup();
     a.store.addReminder(at(5), 'tưới cây', at(4));
     await a.assistant.tick();
-    expect(a.scenes.find((s) => s.scene === 'alert')?.data).toMatchObject({ title: 'missed reminder' });
+    expect(a.scenes.find((s) => s.scene === 'alert')?.data).toMatchObject({ title: 'lời nhắc bị lỡ' });
     expect(a.said).toEqual(['Lời nhắc bị lỡ lúc 05:00: tưới cây']);
   });
 

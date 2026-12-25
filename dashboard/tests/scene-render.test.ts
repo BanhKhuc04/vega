@@ -56,8 +56,8 @@ describe('renderScene fills the template from data', () => {
     expect(document.querySelectorAll('#bars i')).toHaveLength(24);
     expect(document.querySelectorAll('#bars i.w').length).toBe(9); // values above 1000
     expect($('[data-p=co2] .thr').style.bottom).toBe('66.67%');
-    expect($('[data-p=co2] .thr span').textContent).toBe('threshold 1,000 ppm');
-    expect([...document.querySelectorAll('[data-p=co2] .yax span')].map((s) => s.textContent)).toEqual(['1,500', '1,000', '500', '0']);
+    expect($('[data-p=co2] .thr span').textContent).toBe('threshold 1.000 ppm');
+    expect([...document.querySelectorAll('[data-p=co2] .yax span')].map((s) => s.textContent)).toEqual(['1.500', '1.000', '500', '0']);
     expect($('[data-p=co2] .t.x-only').textContent).toContain('Peak 1,300 ppm at 07:00');
     expect($('[data-p=co2] .row > .t').textContent).toBe('Above threshold 8 h');
     expect([...document.querySelectorAll('#steps li')].map((l) => (l as HTMLElement).dataset.s)).toEqual(['done', 'done', 'done', 'run', 'wait']);
@@ -98,7 +98,11 @@ describe('renderScene fills the template from data', () => {
     expect($('#timer').textContent).toBe('50:00');
     renderScene(example('alert'), document, hooks);
     expect($('.alert-card .err').textContent).toContain('TS2345');
-    expect($('.alert-card .hd [data-scr]').textContent).toBe('critical // build failed');
+    expect($('.alert-card .hd [data-scr]').textContent).toBe('Khẩn // build failed');
+    renderScene({ v: 1, scene: 'alert', level: 'normal', data: { title: 'nhắc sếp' } }, document, hooks);
+    expect($('.alert-card .hd [data-scr]').textContent).toBe('Thông tin // nhắc sếp');
+    renderScene({ v: 1, scene: 'alert', data: { title: 'xác nhận' } }, document, hooks);
+    expect($('.alert-card .hd [data-scr]').textContent).toBe('Cần chú ý // xác nhận');
     renderScene(example('success'), document, hooks);
     expect(document.querySelectorAll('.checks li')).toHaveLength(3);
     renderScene(example('sleep'), document, hooks);

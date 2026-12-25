@@ -73,5 +73,5 @@ export function acNotice(u: Extract<Update, { type: 'deviceEvent' }>, reg: Regis
     unknown: L(lang, 'remote này không phải loại Daikin VEGAS điều khiển được', 'this remote is not a Daikin VEGAS can drive'),
   }[u.reason ?? 'noise'];
   const speech = L(lang, `Chưa học được remote điều hoà: ${why}.`, `Could not learn the AC remote: ${why}.`);
-  return { scene: { scene: 'alert', ttl: 60, id, data: { title: 'remote not learned', ref: clip(name, 60), error: clip(speech, 300) } }, label: clip(`${name}: ${u.reason ?? 'failed'}`, 80), speech };
+  return { scene: { scene: 'alert', ttl: 60, level: 'normal', id, status: L(lang, 'Điều hoà', 'Air conditioner'), data: { title: L(lang, 'chưa học được remote', 'remote not learned'), ref: clip(name, 60), error: clip(speech, 300) } }, label: clip(`${name}: ${u.reason ?? 'failed'}`, 80), speech };
 }

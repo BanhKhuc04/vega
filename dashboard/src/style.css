@@ -22,10 +22,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
 
 .vignette{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .6s;box-shadow:inset 0 0 160px 40px rgba(255,40,70,.35)}
-#app[data-mode=alert] .vignette{opacity:1;animation:vpulse 1.4s ease-in-out infinite}
+/* only an urgent alert (contract v30) reddens the whole screen */
+#app[data-mode=alert][data-level=high] .vignette{opacity:1;animation:vpulse 1.4s ease-in-out infinite}
 @keyframes vpulse{50%{opacity:.45}}
 .scanlines{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;background:repeating-linear-gradient(0deg,rgba(255,60,90,.06) 0 1px,transparent 1px 3px)}
-#app[data-mode=alert] .scanlines{opacity:1}
+#app[data-mode=alert][data-level=high] .scanlines{opacity:1}
 
 .frame i{position:absolute;width:22px;height:22px;border-color:var(--a55);border-style:solid;pointer-events:none}
 .frame i:nth-child(1){left:12px;top:12px;border-width:1px 0 0 1px}.frame i:nth-child(2){right:12px;top:12px;border-width:1px 1px 0 0}
@@ -154,10 +155,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-off
 .acts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .pill{min-height:38px;padding:0 18px;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:#03050B;font-size:12px;font-weight:700;letter-spacing:.02em}
 .pill.ghost{background:transparent;color:var(--hi);border-color:var(--a55);font-weight:500}
-.pill.danger{background:var(--bad);border-color:var(--bad)}
-.alert-card{width:100%;border-color:rgba(255,92,119,.6)}
-.alert-card .hd{color:#FFB3C0}
-.err{margin:0;padding:10px 12px;border-radius:4px;background:rgba(255,40,70,.1);border:1px solid rgba(255,92,119,.35);color:#FFC2CD;font:12px/1.5 'JetBrains Mono',monospace;white-space:pre-wrap;word-break:break-word}
+.alert-card{width:100%;border-color:var(--a55)}
+.alert-card .hd{color:var(--hi)}
+.alert-card>.t:empty{display:none}
+.err{margin:0;padding:10px 12px;border-radius:4px;background:var(--a12);border:1px solid var(--a35);color:color-mix(in srgb,var(--accent) 30%,#fff);font:12px/1.5 'JetBrains Mono',monospace;white-space:pre-wrap;word-break:break-word}
 .tpl[data-tpl=alert] .acts,.tpl[data-tpl=success] .panel{justify-content:flex-start}
 .tpl[data-tpl=success] .panel{width:100%}
 .checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px;font-size:12.5px}
@@ -206,7 +207,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-off
 #rain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.22;transition:opacity .8s;
   -webkit-mask-image:radial-gradient(circle at var(--ox,50%) var(--oy,50%),transparent 0,transparent var(--or,180px),#000 calc(var(--or,180px) * 2.2));
   mask-image:radial-gradient(circle at var(--ox,50%) var(--oy,50%),transparent 0,transparent var(--or,180px),#000 calc(var(--or,180px) * 2.2))}
-#app[data-mode=think] #rain{opacity:.42}#app[data-mode=alert] #rain{opacity:.38}#app[data-mode=sleep] #rain,#app[data-mode=focus] #rain{opacity:.06}
+#app[data-mode=think] #rain{opacity:.42}#app[data-mode=alert][data-level=high] #rain{opacity:.38}#app[data-mode=sleep] #rain,#app[data-mode=focus] #rain{opacity:.06}
 #app[data-mode=research] #rain,#app[data-mode=locate] #rain,#app[data-mode=vision] #rain,#app[data-mode=briefing] #rain{opacity:.1}
 #callouts{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:visible}
 .co{opacity:0;transition:opacity .6s}
@@ -332,7 +333,7 @@ svg text.zap{animation:zapsvg .5s steps(1) 1}
 .oc-core svg{animation:oc-core 4s ease-in-out infinite}@keyframes oc-core{50%{opacity:.82}}
 .oc-tw{animation:oc-tw 2.6s ease-in-out infinite}@keyframes oc-tw{0%,100%{opacity:.12}50%{opacity:.95}}
 .oc-wave{position:absolute;left:35%;top:35%;width:30%;height:30%;border-radius:50%;border:1px solid var(--accent);opacity:0}
-#app[data-mode=think] .oc-wave,#app[data-mode=alert] .oc-wave{animation:oc-wave 2.4s ease-out infinite}
+#app[data-mode=think] .oc-wave,#app[data-mode=alert][data-level=high] .oc-wave{animation:oc-wave 2.4s ease-out infinite}
 @keyframes oc-wave{0%{transform:scale(1);opacity:.45}100%{transform:scale(3.2);opacity:0}}
 .oc-band{position:absolute;left:36%;top:49%;width:28%;height:2%;border-radius:50%;background:var(--accent);opacity:.35;animation:oc-band 7s ease-in-out infinite}
 @keyframes oc-band{0%,100%{transform:translateY(-1300%) scaleX(.5)}25%{transform:translateY(0) scaleX(1)}50%{transform:translateY(1300%) scaleX(.5)}75%{transform:translateY(0) scaleX(1)}}

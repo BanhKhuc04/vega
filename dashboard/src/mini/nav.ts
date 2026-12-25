@@ -156,7 +156,7 @@ export function uptimeVi(s: number): string {
 }
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? '--' : `${Math.round(v)}%`);
-const deg = (v: number | null | undefined) => (v === null || v === undefined ? '--' : `${v.toFixed(1)}°C`);
+const deg = (v: number | null | undefined) => (v === null || v === undefined ? '--' : `${v.toFixed(1).replace('.', ',')}°C`);
 
 export interface PageView {
   title: string;
@@ -192,7 +192,7 @@ export function pageView(page: Page, s: Snapshot, now: number): PageView {
         ['Chạy được', p?.uptimeS ? uptimeVi(p.uptimeS) : '--'],
         ['Mạng', s.net ? `${Math.round(s.net.latencyMs)} ms` : '--'],
       ];
-      if (s.ai) rows.push(['AI hôm nay', `$${s.ai.spentUsd.toFixed(2)}/${Math.round(s.ai.budgetUsd * 100) / 100}`]); // fits a third of the screen
+      if (s.ai) rows.push(['AI hôm nay', `$${s.ai.spentUsd.toFixed(2)}/${Math.round(s.ai.budgetUsd * 100) / 100}`.replaceAll('.', ',')]); // fits a third of the screen
       if (s.ci && s.ci.failed > 0) rows.push(['CI lỗi', `${s.ci.failed} · ${s.ci.repo}`]);
       return { title: 'Pi 4', big: deg(p?.tempC), warn: (p?.tempC ?? 0) >= 75, rows };
     }

@@ -160,7 +160,7 @@ describe('brain service over a real (in-process) broker with the simulator', () 
     expect(JSON.parse(last.get(SYSTEM_EAR)!)).toMatchObject({ v: 1, events: false });
     spy.publish(SYSTEM_SOUND, JSON.stringify({ v: 1, ts: new Date().toISOString(), event: 'doorbell', score: 0.8 }));
     await wait(() => scenes.some((s) => s.scene === 'alert'));
-    expect(scenes.find((s) => s.scene === 'alert')).toMatchObject({ data: { title: 'sound event', error: 'Có tiếng chuông cửa' } });
+    expect(scenes.find((s) => s.scene === 'alert')).toMatchObject({ data: { title: 'tiếng động', error: 'Có tiếng chuông cửa' } });
   });
 });
 

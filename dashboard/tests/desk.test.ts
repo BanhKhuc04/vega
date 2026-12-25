@@ -1,8 +1,5 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { problemText } from '../src/api';
 import type { CommandRow, Part, StudyData, SystemInfo } from '../src/api';
 import { MqttSource } from '../src/data/mqtt-source';
 import type { MqttLikeClient } from '../src/data/mqtt-source';
@@ -153,13 +150,6 @@ it('commands typed in the app carry APP ids, so the brain log can count them', a
   expect(JSON.parse(publish.mock.calls.at(-1)![1] as string).id).toMatch(/^APP-/);
 });
 
-it('every health problem the brain can report has Vietnamese words', () => {
-  const src = readFileSync(resolve(import.meta.dirname, '../../brain/src/health.ts'), 'utf8');
-  const found = [...src.matchAll(/key: '([a-z-]+)', title: '([^']+)'/g)];
-  expect(found.length).toBeGreaterThan(8);
-  for (const [, key, title] of found) expect(problemText({ key: key!, title: title!, detail: 'ENGLISH' }, { backup: null } as never), key).not.toContain('ENGLISH');
-});
-
 describe('Hệ thống', () => {
   const part = (id: string, up: boolean | null = true, problem: string | null = null): Part => ({ id, where: 'pi', up, version: null, since: null, seen: null, problem });
   it('what is not known is never well, the owner\'s own mic-off is no fault, and a warning is not a break', () => {
@@ -177,10 +167,13 @@ describe('Hệ thống', () => {
   it('the warning line: each trouble once, not what is only worth a look, and not the PC twice', () => {
     const s = {
       parts: [part('voice', false, 'Giọng nói trên Pi không chạy.'), part('pc-agent', false, 'Máy tính đang tắt.'), part('same-version', false, 'Khác bản.')],
-      health: { diskFreePct: 4, problems: [{ key: 'svc-vega-voice', title: 'x', detail: 'x' }, { key: 'disk', title: 'x', detail: 'x' }] },
+      now: 11.5 * 86_400_000,
+      health: { diskFreePct: 4, problems: [{ key: 'svc-vega-voice', title: 'x', detail: 'x' }, { key: 'watch', title: 'Pi 3 im lặng', detail: 'x', level: 'normal', since: 0 }] },
     } as unknown as SystemInfo;
     const snap = { mic: null, pc: { online: false, disk: null } } as unknown as Snapshot;
-    expect(warnings(s, snap)).toEqual(['Giọng nói trên Pi không chạy', 'Ổ đĩa Pi sắp đầy']);
+    expect(warnings(s, snap)).toMatchObject([{ title: 'Giọng nói trên Pi không chạy', urgency: 'medium' }, { title: 'Pi 3 im lặng, đã 11 ngày', urgency: 'normal' }]);
+    const lost = { key: 'db-damaged', title: 'brain.db bị hỏng', detail: 'x', level: 'high', since: s.now } as const;
+    expect(warnings({ ...s, health: { ...s.health!, problems: [lost] } }, snap)[0]).toMatchObject({ title: 'brain.db bị hỏng', urgency: 'high' }); // before a part that is down
     expect(warnings({ ...s, parts: undefined }, snap)).toHaveLength(2); // an older brain: the health problems as before
   });
 });

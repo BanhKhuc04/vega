@@ -23,7 +23,7 @@ STEPS = [
         (52, "Bây giờ nói TO, như gọi người ở phòng bên"),
     ]),
     ("negative", 30, [
-        (0, 'Bây giờ nói những câu KHÁC, KHÔNG phải "Hey Vegas": "hey", "Vegas" (riêng lẻ), "hey Google", "Las Vegas", nói chuyện bình thường... (KHÔNG nói "hây ve ga": đó chính là câu gọi)'),
+        (0, 'Bây giờ nói những câu khác, KHÔNG phải "Hey Vegas": "hey", "Vegas" (riêng lẻ), "hey Google", "Las Vegas", nói chuyện bình thường... (KHÔNG nói "hây ve ga": đó chính là câu gọi)'),
     ]),
 ]
 

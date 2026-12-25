@@ -1,8 +1,9 @@
 /**
  * Phone alerts (M10, brief 0014 P8–P9; Telegram since brief 0033): what VEGA shows on its own also goes to the owner's
- * Telegram chat. Health problems always go, with sound; CI failures and reminders only when the owner is not home (the
- * screen at the desk already shows them), silently; the morning briefing goes as a silent one-liner. A failure is kept for
- * `/status` and never breaks the command or notification that triggered it.
+ * Telegram chat. Health problems always go; CI failures and reminders only when the owner is not home (the screen at the
+ * desk already shows them). Only what is urgent rings (an alert of `level` high, contract v30), the rest goes silently;
+ * the morning briefing goes as a one-liner. A failure is kept for `/status` and never breaks the command or notification
+ * that triggered it.
  */
 import type { SceneOut } from './bus';
 import type { TelegramApi } from './telegram';
@@ -24,7 +25,7 @@ export type PushLevel = 'urgent' | 'normal' | 'low';
 
 /** Which of VEGA's own screens reach the phone, and how loudly. null = not pushed. */
 export function levelOf(s: SceneOut): PushLevel | null {
-  if (s.id?.startsWith('health-') || s.id?.startsWith('alarm-') || s.id?.startsWith('door-alarm-')) return 'urgent';
+  if (s.scene === 'alert' && s.level === 'high') return 'urgent';
   if (s.scene === 'alert' || s.id?.startsWith('door-')) return 'normal'; // door-: who opened the front door (brief 0025)
   if (s.scene === 'briefing' || s.id?.startsWith('weekly-')) return 'low';
   return null;
@@ -33,19 +34,19 @@ export function levelOf(s: SceneOut): PushLevel | null {
 const ICON: Record<PushLevel, string> = { urgent: '🚨', normal: '🔔', low: '🌅' };
 
 const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
-/** A failed urgent push is re-sent for this long after it failed (finding 98); past it the news is stale. */
+/** A failed push of an urgent alert or a health problem is re-sent for this long after it failed (finding 98); past it the news is stale. */
 const RESEND_MS = 3_600_000;
-/** At most this many failed urgent pushes are kept for re-sending, the oldest dropped first. */
+/** At most this many failed pushes are kept for re-sending, the oldest dropped first. */
 const RESEND_MAX = 5;
 
 export class PhonePush {
   /** The last failure ("HTTP 401", "timeout"…), null once a push goes through. */
   error: string | null = null;
   /**
-   * Urgent pushes that failed, by title, re-sent once Telegram answers again (finding 98): one copy per title, the newest.
+   * Pushes of urgent alerts and health problems that failed, by title, re-sent once Telegram answers again (finding 98): one copy per title, the newest.
    * Only that title's own success or re-send removes it, so another alarm getting through never drops this one.
    */
-  private readonly unsent = new Map<string, { text: string; at: number }>();
+  private readonly unsent = new Map<string, { text: string; level: PushLevel; at: number }>();
 
   constructor(private readonly d: PhoneDeps) {}
 
@@ -56,7 +57,8 @@ export class PhonePush {
   /** Sends `scene` (titled `label`) when its level and the owner's whereabouts call for it. Never throws. */
   async push(scene: SceneOut, label: string): Promise<void> {
     const level = levelOf(scene);
-    if (!level || (level !== 'urgent' && !scene.id?.startsWith('weekly-') && this.d.atHome() === true)) return; // the weekly report goes even at home
+    const must = level === 'urgent' || !!scene.id?.startsWith('health-');
+    if (!level || (!must && !scene.id?.startsWith('weekly-') && this.d.atHome() === true)) return; // the weekly report goes even at home
     const data = scene.data as Record<string, unknown> | undefined;
     // only the scene's own short text: never a coordinate, a mail body or a key (none of them is in an alert's `error`)
     const message = clip(typeof data?.error === 'string' && data.error ? data.error : (scene.status ?? label), 300);
@@ -65,9 +67,9 @@ export class PhonePush {
     // the text first: the camera may take up to 15 s, and the alarm must not wait for it (finding 102)
     const title = clip(label, 80);
     const ok = await this.send('sendMessage', { chat_id: this.d.chatId, text, disable_notification: silent });
-    if (level === 'urgent') {
+    if (must) {
       this.unsent.delete(title); // re-added last: the Map keeps insertion order, so the first key is the oldest
-      if (!ok) this.unsent.set(title, { text, at: this.now() });
+      if (!ok) this.unsent.set(title, { text, level, at: this.now() });
       if (this.unsent.size > RESEND_MAX) this.unsent.delete(this.unsent.keys().next().value!);
     }
     this.d.sent?.(level, title, ok);
@@ -85,7 +87,7 @@ export class PhonePush {
   /**
    * While a failure is kept: asks Telegram whether it answers and takes the token again (getMe, nothing reaches the
    * phone). Without it the failure would stay in `/status` until the next push, which at home can be days away. Once it
-   * answers, each urgent push that failed in the past hour goes out, marked as late (finding 98).
+   * answers, each push that must arrive and failed in the past hour goes out, marked as late (finding 98).
    */
   async recheck(): Promise<void> {
     if (this.error && !(await this.send('getMe', {}))) return;
@@ -96,9 +98,9 @@ export class PhonePush {
       }
       const at = new Date(u.at);
       const hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-      if (!(await this.send('sendMessage', { chat_id: this.d.chatId, text: `${u.text}\n(gửi lại, lúc ${hhmm})`, disable_notification: false }))) return;
+      if (!(await this.send('sendMessage', { chat_id: this.d.chatId, text: `${u.text}\n(gửi lại, lúc ${hhmm})`, disable_notification: u.level !== 'urgent' }))) return;
       if (this.unsent.get(title) === u) this.unsent.delete(title); // a push of the same title that failed meanwhile stays
-      this.d.sent?.('urgent', title, true);
+      this.d.sent?.(u.level, title, true);
     }
   }
 

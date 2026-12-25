@@ -3,6 +3,8 @@
  * `fetch` to the REST API every minute, with ETags so unchanged answers come back as 304 and do not count against the
  * rate limit. The token is only ever put in the request header.
  */
+import { L } from './assistant';
+import type { Lang } from './assistant';
 import type { SceneOut } from './bus';
 import type { GithubConfig } from './config';
 
@@ -281,7 +283,7 @@ export function ciEvent(state: CiState, repos: string[]): { repo: string; failed
 const cut = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1)}…`);
 
 /** The scene for a change: Alert with the newest broken run, or Success when everything is green again. */
-export function ciScene(state: CiState, change: 'failed' | 'recovered'): SceneOut {
+export function ciScene(state: CiState, change: 'failed' | 'recovered', lang: Lang = 'en'): SceneOut {
   if (change === 'recovered') {
     const repos = [...new Set(state.passing.map((r) => r.repo))];
     return {
@@ -295,13 +297,14 @@ export function ciScene(state: CiState, change: 'failed' | 'recovered'): SceneOu
   return {
     scene: 'alert',
     ttl: 300,
-    status: 'Build failed',
+    level: 'medium',
+    status: L(lang, 'Bản dựng bị lỗi', 'Build failed'),
     id: `ci-${run.runId}`,
     data: {
-      title: 'build failed',
+      title: L(lang, 'bản dựng bị lỗi', 'build failed'),
       ref: cut(`${run.repo} · ${run.workflow}`, 60),
       error: cut(`${run.sha} ${run.message}${run.actor ? ` — ${run.actor}` : ''}`.trim(), 300),
-      note: cut(state.failing.length > 1 ? `${state.failing.length} workflows failing. Press Explain or ask "why did it fail".` : 'Press Explain or ask "why did it fail".', 160),
+      note: cut(`${state.failing.length > 1 ? L(lang, `${state.failing.length} bản dựng đang lỗi. `, `${state.failing.length} workflows failing. `) : ''}${L(lang, 'Bấm Giải thích để em xem vì sao.', 'Press Explain or ask "why did it fail".')}`, 160),
       explain: true,
       url: run.url.slice(0, 300),
     },

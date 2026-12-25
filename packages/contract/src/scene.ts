@@ -8,6 +8,7 @@ import { PAYLOAD_VERSION } from './version';
  */
 export const SCENES = ['idle', 'listen', 'think', 'research', 'locate', 'vision', 'briefing', 'focus', 'alert', 'success', 'sleep', 'media'] as const;
 export type SceneName = (typeof SCENES)[number];
+/** On `alert` (v30): normal = for your information, medium = needs a look (also when it is missing), high = urgent. Only `high` may turn a screen red or make a sound. */
 export const LEVELS = ['normal', 'medium', 'high'] as const;
 export type Level = (typeof LEVELS)[number];
 

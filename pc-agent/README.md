@@ -31,7 +31,7 @@ ngắn bên dưới gọi tên trạng thái (theo mục 5 bài đánh giá giao
 | Xanh ngọc, vòng tròn đều, gợn lan ra ngoài theo đúng âm lượng mic, "Đang nghe" | Đang ghi câu của sếp: sếp im thì gợn mờ đi |
 | Tím, sóng nhẹ, sao chổi chạy quanh, "Đang nghĩ" | VEGAS đang hỏi bộ não |
 | Tím, sóng to, gợn lan ra ngoài theo đúng giọng đang đọc, "Đang trả lời · chạm để dừng" | VEGAS đang đọc câu trả lời |
-| Vòng xám có khấc đỏ, câu báo lỗi | Có chuyện cần sếp làm, ví dụ "Không thấy micro · sếp cắm lại giúp em" |
+| Vòng xám có khấc đỏ, câu báo lỗi | Có chuyện cần sếp làm, ví dụ "Không thấy mic · sếp cắm lại giúp em" |
 
 Tắt hiệu ứng động của Windows (Cài đặt → Trợ năng → Hiệu ứng hình ảnh → Hiệu ứng động) thì quả cầu giữ nguyên hình, kể cả gợn và
 sao chổi, nhưng đứng yên; "Sẵn sàng" đếm ngược mỗi giây một lần. Quả cầu không vẽ khi khoá máy, khi màn tắt, hoặc khi một ứng dụng toàn màn
@@ -44,7 +44,7 @@ hình đang ở trước mà VEGAS không trò chuyện. Rê chuột lên thẻ 
   trả lời hiện cạnh quả cầu vài giây rồi mờ đi, và VEGAS đọc nó như khi hỏi bằng giọng. Không có lịch sử chat.
 - **Nói "Hey VEGAS" khi VEGAS đang đọc**: nó im và nghe bạn (`BARGE_IN`). Chỉ câu gọi, không phải giọng bất kỳ: loa của PC lọt vào mic,
   và không có bộ khử tiếng vọng thì VEGAS sẽ tưởng giọng của chính nó là bạn.
-- **Chuột phải** (trên quả cầu hoặc icon ở khay): Mở VEGAS (cửa sổ app), Cài đặt (trang quản trị, ngay trong cửa sổ đó), Dừng, Micro (như `Ctrl+Alt+M`),
+- **Chuột phải** (trên quả cầu hoặc icon ở khay): Mở VEGAS (cửa sổ app), Cài đặt (trang quản trị, ngay trong cửa sổ đó), Dừng, Nghe sếp nói (bật tắt mic, như `Ctrl+Alt+M`),
   Thoát.
 
 **Lời nhắc (`remind.py`):** bộ não nhắc việc, hạn nộp hay lớp sắp tới thì Windows hiện một thông báo không tiếng, kể cả khi cửa sổ app đóng; bấm vào mở

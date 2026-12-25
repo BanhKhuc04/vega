@@ -427,7 +427,7 @@ def talk(agent, orb):
 
 def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None, edge=None, orb=None):
     """Opens the mic and feeds the agent (and the sound listener while the brain wants it). Closed for real while muted
-    (sound events stop too); reopened every 5 s while missing. `icon`: the tray icon, whose Micro tick follows the hotkey;
+    (sound events stop too); reopened every 5 s while missing. `icon`: the tray icon, whose mic tick follows the hotkey;
     `edge`: the edge glow, which follows the voice's level; `orb`: the floating orb, which shows the mic's state and level."""
     import sounddevice as sd
 

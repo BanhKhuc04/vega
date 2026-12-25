@@ -61,7 +61,7 @@ describe('M14 · write actions, each held for the owner to confirm (fake Google,
     const a = setup();
     const out = await a.agent.handle(owner('Thêm lịch họp 3h chiều mai'));
     expect(out).toMatchObject({ path: 'confirm', llmCalls: 0, answer: 'Xác nhận: thêm "họp" vào lịch, Fri 20/11 15:00-16:00? Trả lời "có" trong 30 giây.' });
-    expect(a.scenes.at(-1)).toMatchObject({ scene: 'alert', data: { title: 'confirm action', confirm: true, error: 'Add "họp" to the calendar, Fri 20/11 15:00-16:00?' } });
+    expect(a.scenes.at(-1)).toMatchObject({ scene: 'alert', data: { title: 'xác nhận', confirm: true, error: 'Add "họp" to the calendar, Fri 20/11 15:00-16:00?' } });
     expect(calendarWrites()).toEqual([]);
     expect(await a.agent.handle(owner('có'))).toMatchObject({ path: 'confirmed', answer: 'Đã thêm lịch "họp" lúc 15:00 ngày mai.' });
     expect(calendarWrites()).toEqual([['POST', '/calendar/v3/calendars/primary/events', { summary: 'họp', start: { dateTime: new Date(at(15, 0, 20)).toISOString() }, end: { dateTime: new Date(at(16, 0, 20)).toISOString() } }]]);

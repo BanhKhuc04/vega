@@ -105,10 +105,10 @@ describe('M13 · sound events', () => {
     t.ear.onSound(JSON.stringify({ v: 1, ts: '2026-11-28T10:00:00Z', event: 'doorbell', score: 0.82 }));
     t.ear.onSound(JSON.stringify({ v: 1, ts: '2026-11-28T10:00:00Z', event: 'smoke_alarm', score: 0.9 }));
     expect(t.shown.map((s) => [s.scene.scene, s.label, s.speech])).toEqual([
-      ['alert', 'Doorbell', 'Có tiếng chuông cửa.'],
-      ['alert', 'Smoke or fire alarm', 'Có tiếng báo khói hoặc báo cháy.'],
+      ['alert', 'Có tiếng chuông cửa', 'Có tiếng chuông cửa.'],
+      ['alert', 'Có tiếng báo khói hoặc báo cháy', 'Có tiếng báo khói hoặc báo cháy.'],
     ]);
-    expect(t.shown[0]!.scene).toMatchObject({ ttl: 600, data: { title: 'sound event', ref: 'doorbell · 82%' } });
+    expect(t.shown[0]!.scene).toMatchObject({ ttl: 600, level: 'medium', data: { title: 'tiếng động', ref: 'độ chắc 82%' } });
     expect(t.shown.map((s) => levelOf(s.scene))).toEqual(['normal', 'urgent']);
     expect(t.logs).toEqual(['[ear] heard doorbell (0.82) while sound events are off', '[ear] heard smoke_alarm (0.90) while sound events are off']);
   });

@@ -33,6 +33,11 @@ class Say(unittest.TestCase):
         self.assertEqual(px[0, 0, 3], 0)  # round corners
         self.assertGreater(px[one.height // 2, one.width // 2, 3], 200)  # dark glass under the text
 
+    def test_it_follows_a_light_windows(self):
+        middle = lambda light: np.asarray(ask.draw_say("Dạ", 1.0, light).convert("RGB"))[2:5, 20:-20].mean()  # noqa: E731 (above the text)
+        self.assertLess(middle(False), 60)
+        self.assertGreater(middle(True), 200)
+
     def test_hidpi_is_bigger(self):
         self.assertGreater(ask.draw_say("Dạ", 1.5).height, ask.draw_say("Dạ").height)
 
@@ -43,7 +48,7 @@ class Label(unittest.TestCase):
         self.assertEqual(px.shape[1], 46)
         self.assertTrue(4 <= px.shape[0] <= 12)  # one thin line of letters
         self.assertTrue((px[..., 3] == 255).all())  # opaque, on the box's fill
-        self.assertEqual(tuple(px[-1, 0, :3]), ask.FILL[::-1])  # BGR; bottom left is clear (V meets in the middle)
+        self.assertEqual(tuple(px[-1, 0, :3]), ask.LOOK[False][0][::-1])  # BGR; bottom left is clear (V meets in the middle)
         lit = px[..., 0].astype(int).max()
         self.assertGreater(lit, 180)  # the strokes: blue (B first)
 

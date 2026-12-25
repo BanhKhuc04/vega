@@ -4,7 +4,7 @@ import type { Snapshot } from '../data/types';
 
 /** Binds live values to the Idle screen, the header and the HUD callouts via `data-live` attributes. */
 
-export const fmtInt = (n: number) => Math.round(n).toLocaleString('en-US');
+export const fmtInt = (n: number) => Math.round(n).toLocaleString('vi-VN');
 const n2 = (n: number) => String(n).padStart(2, '0');
 
 export function fmtAgo(ms: number): string {
@@ -60,8 +60,8 @@ export interface LiveText {
 /** Room sensors report every minute or so: 15 minutes without one means the sensor is gone. */
 export const ENV_STALE_MS = 15 * 60_000;
 
-/** $0.0012 for small amounts, $0.05 for round ones. */
-const usd = (n: number): string => `$${n >= 0.1 ? n.toFixed(2) : n.toFixed(4).replace(/0+$/, '').replace(/\.$/, '.00')}`;
+/** $0,0012 for small amounts, $0,05 for round ones. */
+const usd = (n: number): string => `$${(n >= 0.1 ? n.toFixed(2) : n.toFixed(4).replace(/0+$/, '').replace(/\.$/, '.00')).replace('.', ',')}`;
 
 /** What a tile says under its "—" when nothing has reported it (review 2026-12-24, item 1). */
 export const NO_SENSOR = 'Chưa có cảm biến';
@@ -75,7 +75,7 @@ export function liveText(s: Snapshot, now: number): LiveText {
     out.roomName = s.env.roomName;
     // a dead sensor's last (retained) reading is not today's room: shown as no reading, with the time it stopped
     const old = now - s.env.ts > ENV_STALE_MS;
-    out.temp = s.env.tempC === null || old ? '—' : s.env.tempC.toFixed(1);
+    out.temp = s.env.tempC === null || old ? '—' : s.env.tempC.toFixed(1).replace('.', ',');
     out.hum = s.env.humidity === null || old ? '—' : String(Math.round(s.env.humidity));
     out.co2 = s.env.co2Ppm === null || old ? '—' : fmtInt(s.env.co2Ppm);
     const warn = !old && s.env.co2Ppm !== null && s.env.co2Ppm > s.co2Threshold;
@@ -163,7 +163,7 @@ export class LiveBinder {
       for (const el of this.root.querySelectorAll<HTMLElement>(`[data-live="${key}"]`)) {
         if (COUNTED.has(key)) {
           // the intro counts up to data-count: a number to count to, or none at all for "—" (no fake figure)
-          const num = Number(value.replace(/,/g, ''));
+          const num = Number(value.replace(/\./g, '').replace(',', '.'));
           if (value !== '—' && Number.isFinite(num)) el.dataset.count = String(num);
           else delete el.dataset.count;
         }

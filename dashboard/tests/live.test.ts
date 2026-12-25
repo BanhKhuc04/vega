@@ -27,7 +27,7 @@ describe('liveText', () => {
   it('SIM sample snapshot reproduces the template wording and is labelled sample', () => {
     const t = liveText(sampleSnapshot(NOW), NOW);
     expect(t).toMatchObject({
-      roomName: 'Bedroom', temp: '28.4', hum: '72', co2: '1,180', co2Warn: true, co2note: 'vượt ngưỡng · mở cửa sổ',
+      roomName: 'Bedroom', temp: '28,4', hum: '72', co2: '1.180', co2Warn: true, co2note: 'vượt ngưỡng · mở cửa sổ',
       presence: 'Có người', meshOn: '6', meshTotal: '6', meshKinds: 'esp8266 ×5 · esp32-s3 ×1',
       ci: '1 build lỗi', ciBad: true, ciSub: 'firmware-esp · 4 phút trước', next: '16:30 lab report', nextSub: 'computer networks',
       piText: 'PI · 52°C', coText: 'Nhiệt Pi · 52°C', meshText: 'Thiết bị · 6/6 trực tuyến', latText: 'Độ trễ · 38 ms', sample: true,
@@ -56,7 +56,7 @@ describe('liveText', () => {
   });
   it('room readings older than 15 minutes show as no reading, and raise no CO₂ warning', () => {
     const s = sampleSnapshot(NOW);
-    expect(liveText({ ...s, env: { ...s.env!, ts: NOW - 14 * 60_000 } }, NOW)).toMatchObject({ temp: '28.4', co2Warn: true });
+    expect(liveText({ ...s, env: { ...s.env!, ts: NOW - 14 * 60_000 } }, NOW)).toMatchObject({ temp: '28,4', co2Warn: true });
     const t = liveText({ ...s, env: { ...s.env!, ts: new Date(2026, 10, 18, 9, 5).getTime() } }, NOW);
     expect(t).toMatchObject({ temp: '—', hum: '—', co2: '—', co2Warn: false, co2note: 'không có số đo từ 09:05' });
   });
@@ -73,9 +73,9 @@ describe('liveText', () => {
   it('AI budget: used and left today; at the limit it says local only; a stale day counts as nothing spent', () => {
     const today = sampleSnapshot(NOW).ai!.day;
     const ai = (o: Partial<NonNullable<Snapshot['ai']>>): Snapshot => ({ ...sampleSnapshot(NOW), ai: { day: today, spentUsd: 0.0012, budgetUsd: 0.05, calls: 4, ...o } });
-    expect(liveText(ai({}), NOW)).toMatchObject({ ai: 'đã dùng $0.0012', aiSub: 'còn $0.0488 / $0.05 · 4 lượt gọi', aiBad: false });
-    expect(liveText(ai({ spentUsd: 0.0503, calls: 1 }), NOW)).toMatchObject({ ai: 'đã dùng $0.0503', aiSub: 'hết hạn mức ngày $0.05 · chỉ chạy cục bộ', aiBad: true });
-    expect(liveText(ai({ day: '2020-01-01', spentUsd: 0.05 }), NOW)).toMatchObject({ ai: 'đã dùng $0.00', aiSub: 'còn $0.05 / $0.05 · 0 lượt gọi', aiBad: false });
+    expect(liveText(ai({}), NOW)).toMatchObject({ ai: 'đã dùng $0,0012', aiSub: 'còn $0,0488 / $0,05 · 4 lượt gọi', aiBad: false });
+    expect(liveText(ai({ spentUsd: 0.0503, calls: 1 }), NOW)).toMatchObject({ ai: 'đã dùng $0,0503', aiSub: 'hết hạn mức ngày $0,05 · chỉ chạy cục bộ', aiBad: true });
+    expect(liveText(ai({ day: '2020-01-01', spentUsd: 0.05 }), NOW)).toMatchObject({ ai: 'đã dùng $0,00', aiSub: 'còn $0,05 / $0,05 · 0 lượt gọi', aiBad: false });
     expect(liveText(emptySnapshot('mqtt'), NOW).ai).toBe('—'); // no brain yet: nothing to show
   });
   it('next event without detail shows the countdown', () => {
@@ -96,11 +96,11 @@ describe('LiveBinder', () => {
     const s = sampleSnapshot(NOW);
     binder.render(s, NOW);
     expect(hud.zap).not.toHaveBeenCalled();
-    expect($('temp').textContent).toBe('28.4');
+    expect($('temp').textContent).toBe('28,4');
     expect($('temp').dataset.count).toBe('28.4');
     expect($('co2').dataset.count).toBe('1180'); // countUp target for the intro
     binder.render({ ...s, env: { ...s.env!, tempC: 29.1 } }, NOW);
-    expect(hud.zap).toHaveBeenCalledWith($('temp'), '29.1');
+    expect(hud.zap).toHaveBeenCalledWith($('temp'), '29,1');
     hud.zap.mockClear();
     binder.render({ ...s, env: { ...s.env!, tempC: 29.1 } }, NOW);
     expect(hud.zap).not.toHaveBeenCalled(); // unchanged
@@ -112,7 +112,7 @@ describe('LiveBinder', () => {
     binder.render(s, NOW);
     binder.render({ ...s, env: { ...s.env!, tempC: 20.5 } }, NOW);
     expect(hud.zap).not.toHaveBeenCalled();
-    expect($('temp').textContent).toBe('20.5');
+    expect($('temp').textContent).toBe('20,5');
   });
 
   it('toggles warn / bad classes, sparkline, sample tag and callouts', () => {
@@ -148,7 +148,7 @@ describe('LiveBinder', () => {
     const before = document.body.innerHTML;
     binder.render(emptySnapshot('mqtt'), NOW);
     const text = document.body.textContent!;
-    for (const fake of ['28.4', '1,180', '1180', 'lab report', 'thermal nominal', 'desk zone', 'Occupied']) expect(text).not.toContain(fake);
+    for (const fake of ['28,4', '1.180', '1180', 'lab report', 'thermal nominal', 'desk zone', 'Occupied']) expect(text).not.toContain(fake);
     expect($('temp').textContent).toBe('—');
     expect($('co2note').textContent).toBe(NO_SENSOR);
     expect($('co2row').classList.contains('warn')).toBe(false);
@@ -225,7 +225,7 @@ describe('header chrome', () => {
     const chip = document.querySelector<HTMLElement>('#aiChip')!;
     expect(chip.hidden).toBe(true);
     renderLocalAi({ localAi: true });
-    expect([chip.hidden, chip.textContent]).toEqual([false, 'AI cục bộ']);
+    expect([chip.hidden, chip.textContent]).toEqual([false, 'AI riêng']);
     renderLocalAi({ localAi: false });
     expect(chip.hidden).toBe(true);
   });
