@@ -25,6 +25,7 @@ mỗi ngày là ba việc: hạn nộp, thời khoá biểu, sổ chi tiêu. B�
 | D7 | **Chi tiêu**: câu có số tiền với đơn vị (k, nghìn/ngàn, tr/triệu/củ, đ/đồng/vnd; "2tr5", "1 triệu 2", "35.000đ") và không phải câu hỏi, không có "đổi" (đổi tiền là việc của `convert`) → lưu kèm loại theo từ khoá: ăn uống, đi lại, học tập, nhà ở, giải trí, mua sắm, khác. Chỉ VND. "Tuần này tiêu bao nhiêu", "tháng này ăn uống hết bao nhiêu", "hôm qua chi bao nhiêu" (hôm nay, hôm qua, tuần này/trước, tháng này/trước; mặc định tháng này) → tổng và ba loại lớn nhất. "Xoá khoản vừa rồi" xoá khoản ghi cuối |
 | D8 | **Bản tin sáng** có thêm các lớp hôm nay và các hạn trong 3 ngày tới, khi có. Từ 2026-12-25 thứ tự là lớp, thời tiết, hạn, lịch, việc cần làm, mail, CI; câu nào không vừa 300 ký tự thì bỏ cả câu. Lời chào đầu tiên trước 11:00 ("chào buổi sáng", "tôi dậy rồi") đọc lớp đầu tiên, mưa, hạn gần nhất; bản tin tự động hôm đó khi ấy chỉ hiện, không đọc |
 | D9 | **Trang quản trị**: mục mới "Học & chi tiêu", ba bảng chỉ đọc (hạn sắp tới, thời khoá biểu, 50 khoản chi gần nhất kèm tổng tháng), một ô gửi câu như khi nói. React chèn chữ bằng text, không HTML. `GET /api/study` chỉ là API của trang quản trị (như `/api/lists`), không phải contract MQTT |
+| D10 | **Buổi học** (2026-12-25, `brain/src/sessions.ts`): "học Giải tích 45 phút", "tập trung học Vật lý 1 tiếng rưỡi" là chế độ tập trung có tên môn; "học xong rồi", "dừng tập trung" hay hết giờ thì kết thúc. Chỉ ghi số phút học thật; dưới 5 phút thì bỏ. Giờ bắt đầu và kết thúc nằm trong SQLite nên khởi động lại không mất buổi; buổi hết giờ lúc bộ não tắt được tính tới đúng giờ kết thúc. "Tuần này học được bao nhiêu" (hôm nay, hôm qua, tuần/tháng này, tuần/tháng trước, có thể kèm tên môn) → tổng và từng môn. **Tối Chủ nhật 20:00** một tin: giờ học từng môn, hạn đã xong, hạn tuần sau, rồi các dòng về nhà (service đỏ, tưới, cửa, gợi ý) nếu còn chỗ trong 300 ký tự. "Xoá hạn …" không tính là xong, "đã nộp", "xong hạn" thì có |
 
 ## 3. Chia việc giữa các AI
 
@@ -33,6 +34,8 @@ trên PC qua `cloud-gate.ts`), và AI đó không có tool đọc hay ghi ba b�
 
 ## 4. Giới hạn đã biết
 
+- Một buổi học dài nhất 180 phút (giới hạn của chế độ tập trung), không tạm dừng được; không sửa hay xoá được buổi đã ghi. Tin Chủ nhật gửi lúc
+  đang học thì chưa tính buổi đó.
 - Bảng tiết → giờ cố định (D6); trường khác giờ thì nói giờ thật. Nâng cấp: một cài đặt khi chủ cần.
 - Hạn chỉ có ngày, không có giờ ("23h59" bị bỏ qua); lời nhắc theo D4. Từ 2026-12-25, 20:00 có một tin về ngày mai (hạn 3 ngày tới, lớp
   ngày mai, buổi học còn lại tối nay) thay cho lời nhắc 20:00 của các hạn nó đã nêu; không có gì thì im; "tắt tin nhắn tối" thì trở lại

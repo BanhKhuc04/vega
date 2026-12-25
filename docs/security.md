@@ -474,7 +474,7 @@ gì) **và** `/v1/models` của Ollama trả lời (một lần thử 1,5 s, nh�
 | Dữ liệu PC `pcPrivate` (`apps`, `window`, `screen`, `space`) | Câu bộ não tự dựng; tóm tắt màn hình chỉ bởi model PC | PC tắt thì không có dữ liệu: "Máy tính đang tắt…". Tóm tắt màn hình không bao giờ lên cloud (`PC_SCREEN_CLOUD` đã bỏ) | `pc-query.test.ts`, `local-ai.test.ts` |
 | Nhật ký máy tính, "hôm nay tôi làm gì" | Câu bộ não tự dựng, không AI nào | Câu bộ não tự dựng từ SQLite (nhật ký chỉ có khi PC đã bật), không AI nào | `pc-v25.test.ts` |
 | Lịch, mail, nhắc việc | PC | Không AI nào, như trò chuyện | `local-ai.test.ts`, `cloud-gate.test.ts` |
-| Hạn nộp, thời khoá biểu, chi tiêu (brief 0047) | Câu bộ não tự dựng từ SQLite, không AI nào; không có tool cho AI | Như bên trái | `study.test.ts` |
+| Hạn nộp, thời khoá biểu, chi tiêu, buổi học (brief 0047) | Câu bộ não tự dựng từ SQLite, không AI nào; không có tool cho AI | Như bên trái | `study.test.ts`, `sessions.test.ts` |
 | Ảnh camera ("nhìn phòng khách"), ảnh khi dạy đồ vật | `LLM_VISION` nếu là model trong nhà, không thì model PC | Không AI nào: "Máy tính đang tắt nên em chưa xem ảnh camera được…" | `cloud-gate.test.ts` |
 | Bài học từ lời chủ sửa (`lessons.ts`) | Model PC | Không chạy, chờ PC bật | `lessons.test.ts` |
 | Ngân sách hết hoặc mất internet | PC làm cả việc công khai | Chỉ lệnh cục bộ; câu riêng tư nhận câu "Máy tính đang tắt…" | `local-ai.test.ts` |

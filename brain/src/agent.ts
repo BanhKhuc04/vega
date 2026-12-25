@@ -21,6 +21,7 @@ import { adminText, clockText, greetText, helpText, isKettleCommand, kettles, pc
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
+import { knownSubjects } from './sessions';
 import { Study, parseStudy } from './study';
 import { sceneCommand } from './scenes';
 import type { Scene } from './scenes';
@@ -742,7 +743,7 @@ export class Agent {
     const again = run.trusted && !mem && this.deps.assistant ? parseRepeating(cmd.text, now) : undefined;
     if (again === null) return done({ answer: ASK_REPEAT(run.lang), path: 'local', calls: [], llmCalls: 0 });
     // brief 0047: deadlines, timetable, spending, before the lists ("đã nộp báo cáo" is not a to-do)
-    const study = run.trusted && !mem && !again ? parseStudy(cmd.text, now, this.deps.store.classes().map((k) => k.subject)) : null;
+    const study = run.trusted && !mem && !again ? parseStudy(cmd.text, now, this.deps.store.classes().map((k) => k.subject), knownSubjects(this.deps.store)) : null;
     const mine = run.trusted ? (mem ?? (again && ({ name: 'add_reminder', args: again } as const)) ?? (study && ({ name: 'study', args: study } as const)) ?? this.lists.parse(cmd.text) ?? (routine && ({ name: 'routine', args: { name: routine.name, steps: routineCalls(routine) } } as const)) ?? sceneCommand(cmd.text, this.deps.scenes ?? [])) : null;
     const own = mine ?? (run.trusted || run.guest ? parseConvert(cmd.text) : null);
     // brief 0045 B2: a sentence the owner once corrected does what the correction did, still no AI (and still Confirm when needed)
@@ -1795,7 +1796,18 @@ export class Agent {
       case 'list_done':
         return this.lists.done(c.args.list, c.args, run.lang);
       case 'study': {
-        const { hold, ...answer } = this.study.run(c.args);
+        // "học xong rồi": Focus is the assistant's; with none running, study.ts says so
+        const end = c.args.do === 'session_stop' ? a?.stopFocus(run.lang) : null;
+        if (end) {
+          run.screen = end.scene;
+          return { ok: true, text: end.text };
+        }
+        const { hold, focus, ...answer } = this.study.run(c.args);
+        if (focus) {
+          if (!a) return off();
+          run.screen = a.startFocus(focus.minutes, focus.subject);
+          this.pcWatch.refresh(); // the mini screen shows Focus at once
+        }
         if (hold) run.pending.push({ name: 'study', args: hold });
         return hold ? { ok: true, text: 'Waiting for the owner to agree', data: { pending: true } } : answer;
       }

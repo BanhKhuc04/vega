@@ -30,7 +30,7 @@ describe('brief 0047: parsing', () => {
     ['mai có thi không', { do: 'deadline_list', from: '2026-12-25', to: '2026-12-25', label: 'Mai' }],
     ['hạn sắp tới', { do: 'deadline_list', from: '2026-12-24', to: '2027-01-23', label: 'Sắp tới' }],
     ['đã nộp báo cáo lab rồi', { do: 'deadline_done', title: 'báo cáo lab' }],
-    ['xoá hạn 3', { do: 'deadline_done', id: 3 }],
+    ['xoá hạn 3', { do: 'deadline_done', id: 3, dropped: true }],
     ['thứ 3 tiết 1-3 Giải tích phòng D9', { do: 'class_add', class: { weekday: 2, start: 420, end: 570, periods: '1-3', subject: 'Giải tích', room: 'D9' } }],
     ['T5 13h-15h Vật lý D3-201', { do: 'class_add', class: { weekday: 4, start: 780, end: 900, periods: null, subject: 'Vật lý', room: 'D3-201' } }],
     ['mai học gì', { do: 'class_list', when: '2026-12-25' }],
@@ -48,8 +48,25 @@ describe('brief 0047: parsing', () => {
   ])('%s', (text, call) => expect(parseStudy(text, NOW)).toEqual(call));
 
   it('leaves other commands alone', () => {
-    for (const t of ['bật đèn', 'nhắc tôi thứ sáu nộp báo cáo', 'đổi 50k sang đô', '35k là bao nhiêu đô', 'chị bao nhiêu tuổi', 'mình cần học bài 25 phút', 'hẹn giờ 10 phút', 'thêm lịch họp thứ sáu', 'xong việc 2', 'huỷ nhắc 3', 'kiểm tra giúp mình mấy cái repo rồi tắt đèn', 'kiểm tra cửa ngày mai', 'kể chuyện cười đi', 'phát nhạc 1000 năm'])
+    for (const t of ['bật đèn', 'nhắc tôi thứ sáu nộp báo cáo', 'đổi 50k sang đô', '35k là bao nhiêu đô', 'chị bao nhiêu tuổi', 'mình cần tập trung 25 phút', 'hẹn giờ 10 phút', 'thêm lịch họp thứ sáu', 'xong việc 2', 'huỷ nhắc 3', 'kiểm tra giúp mình mấy cái repo rồi tắt đèn', 'kiểm tra cửa ngày mai', 'kể chuyện cười đi', 'phát nhạc 1000 năm'])
       expect(parseStudy(t, NOW), t).toBeNull();
+  });
+
+  it('rain past tomorrow: said to be unknown, never the room or today', async () => {
+    for (const t of ['ngày kia có mưa không', 'thứ hai có mưa không?', 'trời ngày mốt có mưa không', 'chiều thứ bảy có mưa không nhỉ']) expect(parseStudy(t, NOW), t).toEqual({ do: 'rain_later' });
+    expect(parseStudy('thứ sáu có mưa không', NOW)).toEqual({ do: 'rain_tomorrow' });
+    for (const t of ['ngày kia có mua không', 'hôm nay có mưa không', 'ngày kia mưa thì ở nhà']) expect(parseStudy(t, NOW), t).toBeNull();
+    const t = makeAgent({ deps: { now: () => NOW } });
+    expect((await t.agent.handle(owner('ngày kia có mưa không'))).answer).toBe('Em chỉ có dự báo mưa của hôm nay và ngày mai, sếp ạ.');
+    expect(t.llm.calls).toBe(0);
+  });
+
+  it('words that only fold to "môn", "thi", "hạn", "tiết", "lớp", "có học": not the timetable or a deadline', () => {
+    for (const t of ['mai ăn món gì ngon', 'mai an mon gi', 'tối nay nấu món gì nhỉ', 'có món gì ngon hôm nay', 'co mon gi ngon hom nay', 'chơi môn gì', 'nếu mai mưa thì ở nhà', 'mai thì sao', 'mai thi sao', 'neu mai mua thi o nha', 'mai ranh thi di xem phim', 'neu thu 6 troi dep thi di bien', 'giới hạn của hàm số là gì', 'làm sao hạn chế mụn', 'hạn hán ở miền Tây thế nào', 'hôm nay thời tiết gì lạ thế', 'tháng này có tiết kiệm được gì không', 'chiều nay có tiết mục gì', 'mai có lợp mái không', 'có lốp xe nào tốt không', 'cơ học là gì', 'ổn 30 phút nữa nhé'])
+      expect(parseStudy(t, NOW, ['Giải tích']), t).toBeNull();
+    for (const t of ['mai có môn gì', 'mai co mon gi', 'hom nay hoc mon gi', 'mai có tiết không', 'mai co lop khong', 'mai có học không']) expect(parseStudy(t, NOW), t).toMatchObject({ do: 'class_list' });
+    for (const t of ['mai thi giai tich', 'giai tich thi thu 6', 'thu 6 toi thi giai tich', 'ngay 8/1 thi triet', 'tuan sau thi cuoi ky giai tich']) expect(parseStudy(t, NOW), t).toMatchObject({ do: 'deadline_add' });
+    expect(parseStudy('học thì hiện tại đơn 45 phút', NOW)).toEqual({ do: 'session_start', subject: 'thì hiện tại đơn', minutes: 45 });
   });
 
   it('reads amounts in đồng', () => {
