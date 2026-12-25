@@ -478,6 +478,7 @@ npm run compare                                # ảnh cạnh nhau với templat
 - `docs/design.md`: hướng thiết kế của app PC và quả cầu (màu, chữ, chuyển động, bản vẽ)
 - `docs/contract.md`: topic, payload, giao thức cảnh (revision 10)
 - `docs/security.md`: bảo mật lệnh (ai được ra lệnh, xác nhận, giới hạn tần suất, prompt injection)
+- `docs/new-tech.md`: xét thư viện, model, dịch vụ mới trước khi vào PR
 - `docs/pi-setup.md`: cài Pi
 - `docs/decisions/0002-vega-product-plan-1.0.md`: phương án sản phẩm 1.0 (9 mốc)
 - `docs/decisions/0016-two-tracks-pi3-pi4.md`: chia hai phần, Pi 4 (bộ não) và Pi 3 (hạ tầng), các mốc P3.x
