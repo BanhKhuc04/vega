@@ -371,8 +371,11 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       survive('rules', () => rules.tick());
       survive('presence', () => presence.check());
       survive('anomalies', () => anomalies.tick(registry.all()));
-      survive('suggestions', () => suggester.tick());
-      survive('hints', () => hints.tick());
+      // held, their card would be seen by nobody and still take the owner's next "có"; after, only what is still true is offered
+      if (!assistant!.holding) {
+        survive('suggestions', () => suggester.tick());
+        survive('hints', () => hints.tick());
+      }
       survive('history', () => history.tick(registry.all(), now()));
       survive('watering', () => watering.tick());
       survive('weekly', () => weekly.tick());

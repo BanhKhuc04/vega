@@ -358,6 +358,7 @@ giả lập (kết quả ở brief 0048 mục 5).
 | [ ] | Cập nhật Pi trước, rồi khởi động lại pc-agent. Mở VALORANT, chờ 10 giây, xem Task Manager | Model và Whisper rời card đồ hoạ, Ollama vẫn chạy; không quả cầu, không viền sáng trên game; Vanguard không báo gì | |
 | [ ] | Đặt hai lời nhắc rơi vào lúc chơi; chơi quá 10 phút rồi thoát | Khoảng một phút sau khi thoát, đúng một thông báo Windows có cả hai lời nhắc và việc tiếp theo | |
 | [ ] | Trong ván, nói "Hey VEGAS, bật đèn" | Vẫn nghe và làm (Zipformer trên CPU); `agent.log` không có tên game trong tin gửi Pi | |
+| [ ] | Chơi qua 23:00 (hay quá 90 phút), rồi thoát game | Trong ván, log bộ não không có dòng `[hints]` nào và nói "có" không khoá máy; sau ván chỉ còn gợi ý vẫn đúng lúc đó, sau câu gom thông báo | |
 | [ ] | Mười lần vào và ra game | Ít nhất 9 lần đúng, không thì bỏ phần thông báo sau ván | |
 | [ ] | Xem phim toàn màn hình trong trình duyệt 10 phút | Không bị coi là game | |
 | [ ] | Tắt Ollama, nói "mở lại AI riêng"; lần khác bấm "Mở lại" ở Hệ thống | Ollama chạy lại, chỉ nghe ở `127.0.0.1`; câu riêng tư đầu tiên trả lời được | |
