@@ -283,7 +283,7 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
   await system(
     page,
     {
-      ollama: { up: false, problem: 'Ollama trên máy tính không chạy.' },
+      ollama: { up: false, problem: 'AI riêng trên máy tính không chạy.' },
       gate: { up: null, since: null, problem: 'Em đang kiểm tra.' },
       ...Object.fromEntries(['mic', 'pc-agent', 'same-version', 'voice', 'vision', 'ui', 'mqtt', 'health'].map((id) => [id, {}])),
       backup: { problem: 'Bản sao lưu chỉ nằm trên Pi, chưa có bản nào ở ngoài.' },
@@ -291,7 +291,7 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
     [{ key: 'disk', title: 'Ổ đĩa Pi sắp đầy', detail: 'x', level: 'medium', since: Date.now() }],
   );
   await page.reload();
-  await expect(page.getByText('Ollama trên máy tính không chạy và 1 việc khác.')).toBeVisible({ timeout: T(8000) });
+  await expect(page.getByText('AI riêng trên máy tính không chạy và 1 việc khác.')).toBeVisible({ timeout: T(8000) });
   await page.getByRole('link', { name: 'Xem Hệ thống' }).last().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Có 1 phần hỏng hoặc tắt: trả lời bằng AI riêng, còn 1 phần em chưa rõ.');
   await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Gác cửa AI riêng' })).toContainText(/Em đang kiểm tra\..*Chưa rõ/);
