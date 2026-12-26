@@ -17,7 +17,7 @@ ORB = 124  # logical px from the middle of the orb to the window's edge, as the 
 RING = 0.3  # the orb's radius for the page, times its window: where it takes the mouse
 STAY_S = 8  # an answer's cards stay this long after the last word, longer while the mouse is on them
 GONE_S = 0.5  # the way back into the orb
-RUNG_S = 4  # the last timer has ended: its light
+RUNG_S = 7  # the last timer has ended: its light
 AWAY_S = 30  # without the mouse and the keyboard: nobody saw the reminder
 TICK_S, SLOW_S = 0.03, 0.1  # between two looks at the mouse; with nothing but the timers' ring
 LAYERED, THROUGH, TOPMOST, TOOL, NOACTIVATE, APPWINDOW = 0x80000, 0x20, 0x8, 0x80, 0x8000000, 0x40000  # WS_EX_…
@@ -58,8 +58,8 @@ class Bridge:
     def stop(self):
         self._cards.tell(do="stop")
 
-    def panel(self, act):
-        self._cards.act(act)
+    def panel(self, act, id=None):
+        self._cards.act(act, id)
 
     def solid(self, rects, turn):
         self._cards.solid(rects, turn)
@@ -174,7 +174,7 @@ class Cards:
             if not new and not ours or self.show:  # an answer's cards win
                 return
             if new:
-                self.until, self.boxes = None, []
+                self.until = None
             self.panel = {**(self.panel or {}), **msg}
             if self.there(new):
                 self.stage(new)
@@ -265,16 +265,16 @@ class Cards:
                 self.closed()
 
     def closed(self):
-        self.boxes, self.leave = [], max(self.leave, time.monotonic() + GONE_S)
+        self.leave = max(self.leave, time.monotonic() + GONE_S)
         self.catch(False)
 
-    def act(self, act):
-        """A button of a panel or of the ring."""
+    def act(self, act, timer=None):
+        """A button of a panel, or of the ring of that `timer`."""
         with self.lock:
             if act not in panel.ACTS:
                 return
             if act != "close":
-                self.tell(act=act, id=self.panel and self.panel["id"])
+                self.tell(act=act, id=timer if act == "timer_stop" else self.panel and self.panel["id"])
             if act in ("close", "snooze", "done"):
                 self.close_panel()
 
@@ -351,6 +351,7 @@ class Cards:
                     elif not big and self.rect and now >= self.leave and self.rect != self.by_the_orb():
                         self.ring()  # an answer stood by another program
                 elif now >= self.leave:
+                    self.boxes = []  # not before: the page only sends them when they change
                     if self.rect:
                         self.rect = None
                         self.u.ShowWindow(self.hwnd, 0)

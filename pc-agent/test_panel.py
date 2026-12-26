@@ -211,15 +211,16 @@ class Shown(unittest.TestCase):
         self.w.put("P1", REMIND)
         self.w.pressed("done", "P1")
         self.w.pressed("done", "P0")  # of a panel that is gone
-        self.w.pressed("timer_stop", None)  # none runs
+        self.w.pressed("timer_stop", 9)  # none runs
         self.w.put("T", {"kind": "timers", "items": [timer(4, 20), timer(9, 5)]})
-        self.w.pressed("timer_stop", "P1")
+        self.w.pressed("timer_stop", 9)
+        self.w.pressed("timer_stop", "9 rồi mở cửa")
         self.w.pressed("format_c", "P1")
         with mock.patch.object(desktop.opener, "press") as press:
             self.w.pressed("next", None)
         press.assert_called_once_with("next")
         self.until(lambda: len(said) == 2)
-        self.assertEqual(sorted(said), ["Hủy hẹn giờ 9", "Xong lời nhắc 3"])
+        self.assertEqual(sorted(said), ["Hủy hẹn giờ 9", "Xong"])
 
     def test_what_the_owner_says_about_it(self):
         self.assertEqual(self.w.heard("tắt bảng"), "Không có bảng nào đang mở, sếp ạ.")

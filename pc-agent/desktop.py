@@ -318,14 +318,14 @@ class AppWindow:
             self.news.clear()
 
     def pressed(self, act, pid):
-        """A button of a panel or of the ring: it says what the owner would say, so the same rules hold (B5)."""
+        """A button of the panel `pid`, or of the timer: it says what the owner would say, so the same rules hold (B5)."""
         if act in ("prev", "play_pause", "next"):
             return opener.press(act)
         what = self.panel["panel"] if self.panel and self.panel["id"] == pid else {}
-        if act == "timer_stop" and self.timers:
-            sentence = f"Hủy hẹn giờ {min(self.timers, key=lambda t: query.ts_of(t['end']))['id']:.0f}"
+        if act == "timer_stop" and any(t["id"] == pid for t in self.timers):
+            sentence = f"Hủy hẹn giờ {pid:.0f}"
         elif act in ("snooze", "done") and what.get("kind") == "remind":
-            sentence = "Nhắc lại sau 10 phút" if act == "snooze" else f"Xong lời nhắc {what['id']:.0f}"
+            sentence = "Nhắc lại sau 10 phút" if act == "snooze" else "Xong"
         else:
             return
         threading.Thread(target=self.say, args=(sentence,), daemon=True, name="panel-say").start()

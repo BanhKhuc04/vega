@@ -531,10 +531,10 @@ class CardsWindow(unittest.TestCase):
     def test_the_buttons(self):
         self.panel(self.REMIND, stay=60)
         self.c.act("format_c")
-        self.c.act("timer_stop")
+        self.c.act("timer_stop", 9)
         self.assertTrue(self.c.panel)
         self.c.act("snooze")
-        self.assertEqual(self.told, [{"up": "P1"}, {"act": "timer_stop", "id": "P1"}, {"act": "snooze", "id": "P1"}, {"shown": "P1"}])
+        self.assertEqual(self.told, [{"up": "P1"}, {"act": "timer_stop", "id": 9}, {"act": "snooze", "id": "P1"}, {"shown": "P1"}])
 
     def test_opening_the_app_sends_them_away_and_a_question_does_not(self):
         self.app.keep = lambda: None
