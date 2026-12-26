@@ -5,6 +5,7 @@
 import { YOUTUBE_ID } from '@vega/contract';
 import type { Config } from './config';
 import type { Store } from './store';
+import { fold } from './text';
 
 export interface SearchHit {
   title: string;
@@ -83,9 +84,28 @@ export class WebSearch {
     const j = (await res.json()) as { results?: { title?: string; url?: string; content?: string; raw_content?: string | null; images?: unknown }[] };
     return (j.results ?? [])
       .filter((r): r is typeof r & { url: string } => typeof r.url === 'string' && /^https:\/\/\S+$/.test(r.url) && r.url.length <= 500)
-      .map((r) => ({ title: (r.title?.trim() || hostOf(r.url)).slice(0, 120), url: r.url, text: (r.raw_content?.trim() || r.content?.trim() || '').replace(/\s+/g, ' '), ...(images && { images: picturesOf(r.images) }) }))
+      .map((r) => ({ title: titleOf(r.title ?? '', r.url, r.raw_content || r.content || '').slice(0, 120), url: r.url, text: (r.raw_content?.trim() || r.content?.trim() || '').replace(/\s+/g, ' '), ...(images && { images: picturesOf(r.images) }) }))
       .filter((r) => r.text.length > 0);
   }
+}
+
+/** Tavily sometimes gives the address as the title: then the line of the page that the address was made from, or the site's name. */
+export function titleOf(title: string, url: string, page: string): string {
+  const said = title.trim();
+  const host = hostOf(url);
+  if (said && !(/^\S+(?:\s*(?:\.{3}|…))?$/.test(said) && (/^(?:https?:\/\/|www\.)/i.test(said) || said.toLowerCase().startsWith(`${host}/`)))) return said;
+  let path = '';
+  try {
+    path = decodeURIComponent(new URL(url).pathname);
+  } catch {
+    // an address that does not decode: the site's name
+  }
+  const slug = fold(path.split('/').filter(Boolean).at(-1)?.replace(/\.\w{2,5}$/, '').replace(/[-_]+/g, ' ') ?? '').split(' ').filter((w) => /^\D+$/.test(w));
+  const line = slug.length < 3 ? undefined : page.split('\n').map((l) => l.trim()).find((l) => {
+    const words = fold(l).split(' ');
+    return l.length <= 120 && slug.filter((w) => words.includes(w)).length >= slug.length * 0.8;
+  });
+  return line ?? host;
 }
 
 /** Not a picture of the page: seen on 6 of 8 pages of the first real search (2026-12-26). */
