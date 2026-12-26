@@ -5,9 +5,9 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Provider } from '../src/config';
-import { Reachability, chat } from '../src/llm';
+import { Reachability, chat, unload } from '../src/llm';
 
 const ROOT = join(__dirname, '..', '..');
 const gate = readFileSync(join(ROOT, 'infra', 'pc', 'ollama_gate.py'), 'utf8');
@@ -32,12 +32,15 @@ describe("the Ollama gate lets through every call the brain makes (PR 245, PR 26
     expect(ROUTES).toContain('POST /api/chat');
   });
 
-  it('chat on the OpenAI API and on the native one (NUM_CTX), and the reachability probe', async () => {
+  it('chat on the OpenAI API and on the native one (NUM_CTX), the reachability probe, and taking the model off the card', async () => {
     const r = recorder();
     await chat(PC, { messages: [{ role: 'user', content: 'hi' }] }, { fetchImpl: r.fetchImpl }).catch(() => {});
     await chat({ ...PC, numCtx: 8192 }, { messages: [{ role: 'user', content: 'hi' }] }, { fetchImpl: r.fetchImpl }).catch(() => {});
     await new Reachability(PC, () => 0, { fetchImpl: r.fetchImpl }).up();
-    expect(r.seen).toEqual(['POST /v1/chat/completions', 'POST /api/chat', 'GET /v1/models']);
+    vi.stubGlobal('fetch', r.fetchImpl);
+    await unload(PC);
+    vi.unstubAllGlobals();
+    expect(r.seen).toEqual(['POST /v1/chat/completions', 'POST /api/chat', 'GET /v1/models', 'POST /api/chat']);
     for (const call of r.seen) expect(ROUTES, `${call} is not in ollama_gate.py ROUTES`).toContain(call);
   });
 
@@ -46,7 +49,7 @@ describe("the Ollama gate lets through every call the brain makes (PR 245, PR 26
     const sites = readdirSync(src, { recursive: true, encoding: 'utf8' })
       .filter((f) => f.endsWith('.ts'))
       .flatMap((f) => readFileSync(join(src, f), 'utf8').split('\n').filter((l) => /\$\{[^}]*\.baseUrl/.test(l)).map(() => f.replace(/\\/g, '/')));
-    // llm.ts: chat and Reachability (covered above); voice.ts: speech to text, a separate service on the PC, never Ollama
-    expect(sites.sort()).toEqual(['llm.ts', 'llm.ts', 'voice.ts']);
+    // llm.ts: chat, unload and Reachability (covered above); voice.ts: speech to text, a separate service on the PC, never Ollama
+    expect(sites.sort()).toEqual(['llm.ts', 'llm.ts', 'llm.ts', 'voice.ts']);
   });
 });

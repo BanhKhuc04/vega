@@ -31,6 +31,8 @@ export interface Usage {
 export interface ChatResponse {
   message: Extract<ChatMessage, { role: 'assistant' }>;
   usage: Usage;
+  /** How fast Ollama read the prompt, tokens a second: only for a text of some length (a short one is mostly the way there). */
+  readPerS?: number;
 }
 
 /** `offline`: the provider could not be reached (no internet, DNS, timeout). `error`: it answered with an error. */
@@ -134,7 +136,7 @@ function ollamaBody(p: Provider, req: ChatRequest): Record<string, unknown> {
 }
 let ollamaSeq = 0;
 
-type OllamaOut = { message?: { content?: string; tool_calls?: { function: { name: string; arguments: unknown } }[] }; prompt_eval_count?: number; eval_count?: number; done?: boolean };
+type OllamaOut = { message?: { content?: string; tool_calls?: { function: { name: string; arguments: unknown } }[] }; prompt_eval_count?: number; prompt_eval_duration?: number; eval_count?: number; done?: boolean };
 
 /** Ollama's stream, one JSON object a line, put together again as the one answer it makes; null when it broke off. */
 async function streamed(body: ReadableStream<Uint8Array>, onText: (soFar: string) => void, name: string): Promise<OllamaOut | null> {
@@ -165,6 +167,16 @@ type ResponsesOut = {
   output?: ({ type: 'function_call'; call_id: string; name: string; arguments: string } | { type: 'message'; content?: { type: string; text?: string }[] } | { type: string })[];
   usage?: { input_tokens?: number; output_tokens?: number };
 };
+
+/** Takes the model off the PC's card, by the one route the Ollama gate lets through; the next question loads it anew. */
+export async function unload(p: Provider): Promise<void> {
+  await fetch(`${p.baseUrl.replace(/\/v1$/, '')}/api/chat`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(p.apiKey && { authorization: `Bearer ${p.apiKey}` }) },
+    body: JSON.stringify({ model: p.model, messages: [], keep_alive: 0 }),
+    signal: AbortSignal.timeout(20_000),
+  });
+}
 
 /** One chat turn. Plain `fetch`, no SDK, Chat Completions, Responses API or Ollama's `/api/chat`. Never logs or returns the API key. */
 export async function chat(p: Provider, req: ChatRequest, opts: ChatOptions = {}): Promise<ChatResponse> {
@@ -217,6 +229,8 @@ export async function chat(p: Provider, req: ChatRequest, opts: ChatOptions = {}
     return {
       message: { role: 'assistant', content: o.message.content || null, ...(calls.length && { tool_calls: calls }) },
       usage: { in: tokensIn, out: o.eval_count ?? 0 },
+      // a picture is read by another part of the model, at another speed
+      ...(tokensIn >= 200 && o.prompt_eval_duration && !req.messages.some((m) => Array.isArray(m.content)) && { readPerS: Math.round((tokensIn / o.prompt_eval_duration) * 1e9) }),
     };
   }
   const data = (await res.json().catch(() => null)) as {
