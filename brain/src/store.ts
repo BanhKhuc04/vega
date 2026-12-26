@@ -58,6 +58,13 @@ export interface Reminder {
   /** Weekdays or days of the month (remind.ts `nextRepeat`); null: `daily` says it all. */
   repeat?: string | null;
 }
+/** A countdown ("hẹn giờ 10 phút"): a reminder that also runs as a ring on the PC (brief 0053), from `created` to `at`. */
+export interface TimerRow {
+  id: number;
+  at: number;
+  text: string;
+  created: number;
+}
 /** The phone's latest position (M8, OwnTracks). Only the latest is kept: no history. */
 export type ListName = 'shop' | 'todo';
 export interface ListItem {
@@ -278,7 +285,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS tts_usage_day ON tts_usage (day);
       CREATE TABLE IF NOT EXISTS reminders (
         id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL,
-        done INTEGER NOT NULL DEFAULT 0, daily INTEGER NOT NULL DEFAULT 0, repeat TEXT
+        done INTEGER NOT NULL DEFAULT 0, daily INTEGER NOT NULL DEFAULT 0, repeat TEXT, timer INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE IF NOT EXISTS memory (
         id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, level TEXT NOT NULL, text TEXT NOT NULL, name TEXT,
@@ -330,6 +337,7 @@ export class Store {
     if (!(db.prepare('PRAGMA table_info(memory)').all() as { name: string }[]).some((c) => c.name === 'auto')) db.exec('ALTER TABLE memory ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');
     // daily alarms: a database from before them gets the column here
     if (!(db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'daily')) db.exec('ALTER TABLE reminders ADD COLUMN daily INTEGER NOT NULL DEFAULT 0');
+    if (!(db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'timer')) db.exec('ALTER TABLE reminders ADD COLUMN timer INTEGER NOT NULL DEFAULT 0');
     // weekly and monthly ones: a VEGAS from before this column rings them once, at the right time, and marks them done;
     // they go on when this one is back
     if (!(db.prepare('PRAGMA table_info(reminders)').all() as { name: string }[]).some((c) => c.name === 'repeat')) db.exec('ALTER TABLE reminders ADD COLUMN repeat TEXT');
@@ -531,14 +539,19 @@ export class Store {
     return (this.db.prepare('SELECT COUNT(*) AS n FROM searches WHERE month = ?').get(dayOf(ts).slice(0, 7)) as { n: number }).n;
   }
 
-  addReminder(at: number, text: string, now: number, daily = false, repeat: string | null = null): Reminder {
-    const r = this.db.prepare('INSERT INTO reminders (at, text, created, daily, repeat) VALUES (?, ?, ?, ?, ?)').run(at, text, now, daily ? 1 : 0, repeat);
+  addReminder(at: number, text: string, now: number, daily = false, repeat: string | null = null, timer = false): Reminder {
+    const r = this.db.prepare('INSERT INTO reminders (at, text, created, daily, repeat, timer) VALUES (?, ?, ?, ?, ?, ?)').run(at, text, now, daily ? 1 : 0, repeat, timer ? 1 : 0);
     return { id: Number(r.lastInsertRowid), at, text, daily: daily ? 1 : 0, repeat };
   }
 
   /** Reminders not yet fired, soonest first. */
   pendingReminders(): Reminder[] {
     return this.db.prepare('SELECT id, at, text, daily, repeat FROM reminders WHERE done = 0 ORDER BY at, id').all() as unknown as Reminder[];
+  }
+
+  /** The countdowns still running, soonest first. */
+  timers(): TimerRow[] {
+    return this.db.prepare('SELECT id, at, text, created FROM reminders WHERE done = 0 AND timer = 1 ORDER BY at, id').all() as unknown as TimerRow[];
   }
 
   /** Marks the reminders due at `now` as fired and returns them; one that repeats moves to its next time instead. */
@@ -553,9 +566,9 @@ export class Store {
     return due;
   }
 
-  /** Puts a reminder back in the queue at a new time (snooze). */
-  rescheduleReminder(id: number, at: number): void {
-    this.db.prepare('UPDATE reminders SET at = ?, done = 0 WHERE id = ?').run(at, id);
+  /** Puts a reminder back in the queue at a new time (snooze); a countdown starts again from `now`. */
+  rescheduleReminder(id: number, at: number, now: number): void {
+    this.db.prepare('UPDATE reminders SET at = ?, created = ?, done = 0 WHERE id = ?').run(at, now, id);
   }
 
   /** Moves a reminder still waiting; false if it fired meanwhile (finding 67): re-arming it would fire it twice. */

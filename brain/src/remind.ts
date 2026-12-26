@@ -156,7 +156,7 @@ const TIMER = new RegExp(
 const ALARM_PREFIX = new RegExp(String.raw`^\s*${HEY}(?:(?:đặt|dat|set)\s+(?:(?:một|mot|an?)\s+)?)?(?:báo thức|bao thuc|alarm(?:\s+for)?|wake me up)(?=\s|$)\s*`, 'i');
 
 /** A countdown of 1 minute to 24 hours: `undefined` if the text is not one (the 15 s reminder tick is too coarse for seconds). */
-export function parseTimer(input: string, now: number): { at: number; text: string } | undefined {
+export function parseTimer(input: string, now: number): { at: number; text: string; timer: true } | undefined {
   const m = TIMER.exec(input.normalize('NFC').trim());
   if (!m) return undefined;
   const [, word, n, unit, ruoi, mins, rest] = m;
@@ -169,7 +169,7 @@ export function parseTimer(input: string, now: number): { at: number; text: stri
   const name = rest!.replace(/(?:[\s,.!?]|nhé|nhe|nha|giúp|giup|please)+$/gi, '').trim();
   const done = vi ? 'Hết giờ' : "Time's up";
   const text = name ? `${done}: ${name}` : `${done} (${extra ? `${minutes} ${vi ? 'phút' : 'min'}` : `${wordNum(n!)} ${vi ? (hours ? 'tiếng' : 'phút') : hours ? 'h' : 'min'}`})`;
-  return { at: now + minutes * 60_000, text: text.slice(0, 200) };
+  return { at: now + minutes * 60_000, text: text.slice(0, 200), timer: true };
 }
 
 /** An alarm at a clock time, once; same time rules as parseReminder. */
