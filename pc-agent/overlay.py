@@ -7,6 +7,7 @@ for an `id` query.py read a window for in the last 2 minutes.
 """
 
 import json
+import re
 import sys
 import threading
 import time
@@ -22,6 +23,7 @@ SHAPES = ("box", "circle", "arrow", "highlight")
 SHOW_S, FADE_S = 6.0, 0.8
 CYAN = (40, 200, 255)  # the orb's light
 INK = (14, 18, 26)
+POINTS = re.compile(r"\b(?:(?:cái|nút|đoạn|chỗ|dòng|hình|ảnh|chữ|từ|câu|biểu tượng) (?:này|kia|đó)|đây là|con chuột|đang chỉ|this|that)\b", re.I)  # a question about what the mouse is on
 
 
 def shapes_of(payload, retained, now=None):
@@ -71,6 +73,17 @@ def handle(payload, retained, log, platform=None, show=None):
     (show or Overlay.show)(seen[0], seen[1], shapes)
     log(f"[draw] {len(shapes)} shapes on screen")  # never the labels
     return len(shapes)
+
+
+def mark(asked, oid, look, show=None):
+    """The owner asked here about "cái này": the thing under the mouse, as the `look` read it, gets a frame while VEGAS thinks;
+    a drawing of the answer takes its place. Not what fills half the window: that says nothing."""
+    if not POINTS.search(asked):
+        return
+    b = (look.get("under") or {}).get("b")
+    seen = query.SEEN.get(oid)
+    if b and seen and seen[0] and b[2] * b[3] < 500_000 and not game.ON.is_set():
+        (show or Overlay.show)(seen[0], seen[1], [{"kind": "box", "b": b, "label": ""}])
 
 
 # ---- drawing (Pillow, no Windows needed: tested everywhere)

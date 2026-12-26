@@ -93,6 +93,8 @@ class Bus:
 
     flags = frozenset()  # of pc_state (v31), only ever sent as true: "game", "ollamaUpdating"
 
+    asked = ""  # the last question asked at this PC
+
     def __init__(self, cfg):
         import paho.mqtt.client as mqtt
 
@@ -232,6 +234,8 @@ class Bus:
 
     def query_result(self, oid, error, data):
         self.open_result(oid, error, data, query.RESULT_TOPIC)
+        if data and "look" in data:
+            overlay.mark(self.asked if self.waiting else "", oid, data["look"])
 
     def sound(self, event, score):
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -243,6 +247,7 @@ class Bus:
         with self.lock:
             self.waiting[cid] = (done, out)
         self.turn = (cid, threading.Event(), [])
+        self.asked = text
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         info = self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice", **({"speaker": speaker} if speaker else {})}, ensure_ascii=False))
         try:

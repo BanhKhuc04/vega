@@ -131,7 +131,7 @@ class AppWindow:
         self.lock = threading.RLock()  # the hotkey, the menu, the page and the voice may all open it
         self.out = queue.Queue()
         self.visible = False
-        self.up = True  # False while its process starts, 1 to 8 s: more presses then would only close it again
+        self.up = True  # False from the first press until the window is there, 1 to 8 s while its process starts: more presses then would only close it again
         self.showing = None  # {"id", "cards", "at"}: the answer the window shows while it is read (brief 0050)
         self.free_esc = lambda: None
         self.live = threading.Event()  # the window is seen while VEGAS listens or speaks: it gets the voice's level
@@ -142,6 +142,7 @@ class AppWindow:
         with self.lock:
             if not self.run() and not self.up:
                 return
+            self.up = self.visible
             ctypes.windll.user32.AllowSetForegroundWindow(-1)  # any: a venv's python.exe only starts the real one, whose id we do not have
         self.changed()
         self.tell(enrol=self.enrol)
@@ -151,7 +152,7 @@ class AppWindow:
         """Starts the window's process if there is none (hidden, until it is told what to do). True when it did."""
         if self.proc and self.proc.poll() is None:
             return False
-        self.up = False
+        self.visible = False
         os.makedirs(STORE, exist_ok=True)
         with open(os.path.join(STORE, "app.log"), "w", encoding="utf-8") as err:
             self.proc = subprocess.Popen([sys.executable, os.path.join(HERE, "appwindow.py"), self.url, json.dumps({"orb": self.orb and self.orb.rect, "talkKey": "+".join(k.strip().capitalize() for k in self.talk_key.split("+"))})],
@@ -163,7 +164,7 @@ class AppWindow:
 
     # --- an answer shown while it is read (brief 0050) -----------------------------------------------------------------
     def show(self, cid, cards):
-        """Shows the cards of an answer beside the orb, without the keyboard: returns at(i), which says which one is being read
+        """Shows the cards of an answer by the orb, over the program in front and without the keyboard: returns at(i), which says which one is being read
         (len(cards): all are, the window goes by itself; None: close now). None when it may only be read: a game, a
         full-screen program, a locked or dark screen, or SHOW=0."""
         if not self.may_show():
@@ -181,6 +182,13 @@ class AppWindow:
             return None
         self.changed()
 
+        def seen():
+            """A game, a full-screen program or the lock screen that comes meanwhile sends the cards away; the voice reads on."""
+            while (now := self.showing) and now["id"] == cid:
+                if not self.may_show():
+                    at(None)
+                time.sleep(0.5)
+
         def at(i):
             with self.lock:
                 now = self.showing
@@ -193,6 +201,7 @@ class AppWindow:
                 self.showing = {**now, "at": i}
                 self.tell(show=self.showing, orb=self.orb.rect)
 
+        threading.Thread(target=seen, daemon=True, name="show-seen").start()
         return at
 
     def may_show(self):
@@ -261,11 +270,12 @@ class AppWindow:
                 self.acts["mic"](msg["mic"])
             elif msg.get("do") in ("stop", "talk", "enrol", "forget"):
                 self.acts[msg["do"]]()
-        self.visible = False
         self.live.clear()
         with self.lock:
-            if proc is self.proc and self.showing:
-                self.shown_out()
+            if proc is self.proc:
+                self.visible, self.up = False, True
+                if self.showing:
+                    self.shown_out()
 
     def changed(self):
         """The orb's state changed: the window shows the same one."""
@@ -274,7 +284,7 @@ class AppWindow:
         state = self.orb.shown()
         left = self.orb.follow_s - (time.monotonic() - self.orb.since)
         self.tell(voice={"state": state, "until": round((time.time() + left) * 1000) if state == "ready" else None, "problem": self.orb.problem})
-        (self.live.set if self.visible and state in ("listening", "speaking") else self.live.clear)()
+        (self.live.set if (self.visible or self.showing) and state in ("listening", "speaking") else self.live.clear)()
 
     def levels(self):
         while self.live.wait():

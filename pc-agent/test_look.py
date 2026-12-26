@@ -177,6 +177,17 @@ class DrawTest(unittest.TestCase):
         self.assertEqual(self.shown, [(7, (100, 50, 800, 600), [{"kind": "circle", "b": [870, 35, 90, 30], "label": "Đăng ký"}])])
         self.assertFalse(any("Đăng ký" in m for m in self.logs))
 
+    def test_marks_what_the_mouse_is_on_but_not_half_a_window(self):
+        mark = lambda look, oid="PCQ-1.1", asked="Cái này là gì?": overlay.mark(asked, oid, look, show=lambda *a: self.shown.append(a))  # noqa: E731
+        mark({"lines": [], "under": {"kind": "button", "name": "Lưu", "b": [870, 35, 90, 30]}})
+        self.assertEqual(self.shown, [(7, (100, 50, 800, 600), [{"kind": "box", "b": [870, 35, 90, 30], "label": ""}])])
+        mark({"lines": [], "under": {"kind": "document", "name": "Trang", "b": [0, 100, 1000, 900]}})
+        mark({"lines": []})
+        mark({"lines": [], "under": {"kind": "button", "name": "Lưu", "b": [870, 35, 90, 30]}}, "PCQ-9.9")
+        for asked in ("", "Tóm tắt trang trên màn hình", "nút nào để đăng ký"):
+            mark({"lines": [], "under": {"kind": "button", "name": "Lưu", "b": [870, 35, 90, 30]}}, asked=asked)
+        self.assertEqual(len(self.shown), 1)
+
     def test_bad_old_unknown_retained_or_off_windows_draw_nothing(self):
         bad = [
             draw(age_s=31), draw(extra=1), draw(v=2), draw(id="a b"), draw(shapes=[]), draw(shapes=[{"kind": "box", "b": [0, 0, 1, 1]}] * 6),

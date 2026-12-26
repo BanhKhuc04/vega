@@ -380,7 +380,10 @@ Cần cả ba phần: câu trả lời có thẻ (bộ não), trang có thẻ (d
 | [ ] | Gõ liên tục trong Notepad lúc VEGAS đang chiếu | Không mất chữ nào | 0050 tiêu chí 7 |
 | [ ] | Hỏi một câu tìm khi đang chơi game, rồi khi xem phim toàn màn hình | Có tiếng, không có cửa sổ; Vanguard không báo gì | 0050 tiêu chí 8 |
 | [ ] | "Mở bài …" 5 lần, một lần bấm Esc trước khi nhạc mở | Bìa và tên hiện trước, nhạc mở sau khi đọc xong; lần bấm Esc thì không mở | 0050 tiêu chí 9 |
-| [ ] | Mở app cỡ gọn để sau cửa sổ khác, rồi hỏi một câu tìm; để chuột trên thẻ sau khi đọc xong | Cửa sổ chờ tới khi chuột rời đi, rồi về đúng chỗ và cỡ cũ | 0050 S10 |
+| [ ] | Mở app cỡ gọn để sau cửa sổ khác, rồi hỏi một câu tìm; để chuột trên thẻ sau khi đọc xong | Thẻ chờ tới khi chuột rời đi rồi mới tắt; cửa sổ app không đổi chỗ, không hiện lên | 0050 mục 6b |
+| [ ] | Hỏi một câu tìm khi đang ở trình duyệt nền sáng, rồi ở một chương trình nền tối; bấm vào chỗ trống giữa các thẻ, rồi bấm "Mở trang" | Chỉ thấy thẻ, câu và nút, không có khung hay nền; bấm chỗ trống thì chương trình bên dưới nhận; thẻ luôn nằm trên | 0050 mục 6b |
+| [ ] | Có hai màn hình: để chương trình đang dùng ở màn không có quả cầu rồi hỏi | Thẻ hiện ở màn của chương trình đó | 0050 mục 6b |
+| [ ] | Để chuột lên một nút rồi hỏi "cái này là gì" | Khung hiện quanh đúng nút đó trong lúc chờ câu trả lời | 0050 mục 6b, 0051 |
 
 ## 10. Sau khi xong
 
