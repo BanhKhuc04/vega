@@ -244,7 +244,7 @@ const VERIFY_MS = 5000;
 /** Brief 0031: how long the brain waits for pc-agent to say it opened an app, a page or pressed a key. */
 const PC_REPLY_MS = 3000;
 /** The owner asked and waits: what the background polls could not refresh in this time is answered from the last one. */
-const ASKED_MS = 1500;
+const ASKED_MS = 600;
 /** Brief 0040: how long the brain waits for pc-agent's answer to a question (OCR of the screen takes longer), or to find a program by name. */
 const PC_QUERY_MS = 5000;
 const PC_SCREEN_MS = 8000;
