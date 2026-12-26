@@ -15,6 +15,14 @@ import type { Watch } from './helpers';
 /**
  * Everything here runs against a broker started inside the test process (aedes + WebSocket), so it needs neither
  * Docker nor a Mosquitto binary. The dashboard connects over WebSocket exactly as it does on the Pi.
+ *
+ * Run as a whole file on a PC (T() is 1x there), the 1 s and 2 s checks can fail on the order of the tests, not on the page.
+ * The tests share one browser and so one software GPU process (SwiftShader). An earlier test's scene changes leave seconds of
+ * drawing queued there, and the next page froze behind it: 6.4 s from ~1 s after load, so the 12-scene walk @1440 missed
+ * its first scene and "losing the broker" still showed the sim's CO2. Each passes alone, and no scene was late or lost.
+ * Two test-only fixes were tried and dropped (PR 306): waiting for the queue after load moved the stall onto the next
+ * walk; a browser per test made every first scene change compile SwiftShader's routines, freezing a second tab 2.6 s.
+ * CI (T() 3x) passes. On a real GPU the queue is milliseconds.
  */
 
 let broker: Broker | null = null;
