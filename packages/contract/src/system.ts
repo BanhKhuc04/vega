@@ -410,7 +410,17 @@ export const pcPanelBody = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('list'), title: panelText, items: z.array(z.object({ text: panelText, done: z.boolean() }).strict()).max(12) }).strict(),
 ]);
 export type PcPanelBody = z.infer<typeof pcPanelBody>;
-export const pcPanel = z.object({ v, ts, id: resultId, panel: pcPanelBody }).strict();
+/** One sentence VEGAS says about the panel, and what lights up on it meanwhile: `items` by their index, the weather, its rain hours. */
+export const panelPart = z.object({ say: z.string().regex(/^\S(?:.*\S)?$/).max(300), lit: z.array(z.union([z.number().int().min(0).max(11), z.enum(['weather', 'rain'])])).min(1).max(8).optional() }).strict();
+export type PanelPart = z.infer<typeof panelPart>;
+/** `parts`: only when the answer to command `id` is read on the PC. Joined with a space they are the `speak` of its `command_result`, which has the whole answer in `result`. */
+export const pcPanel = z
+  .object({ v, ts, id: resultId, panel: pcPanelBody, parts: z.array(panelPart).min(1).max(2).optional() })
+  .strict()
+  .refine(({ panel: p, parts }) => {
+    const weather = 'weather' in p ? p.weather : undefined;
+    return !parts || parts.every((x) => (x.lit ?? []).every((l) => (l === 'weather' ? !!weather : l === 'rain' ? !!weather?.rain?.length : 'items' in p && l < p.items.length)));
+  }, { path: ['parts'], message: 'lights something the panel does not have' });
 export type PcPanel = z.infer<typeof pcPanel>;
 /**
  * `vega/system/pc_summary` (v25, retained, the brain alone writes it): the PC in a few words for the screens (the mini

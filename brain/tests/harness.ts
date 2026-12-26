@@ -1,5 +1,5 @@
 import { parseScene } from '@vega/contract';
-import type { PcPanelBody, SceneMessage } from '@vega/contract';
+import type { PanelPart, PcPanelBody, SceneMessage } from '@vega/contract';
 import { Agent } from '../src/agent';
 import type { AgentDeps, ChatFn } from '../src/agent';
 import type { Bus } from '../src/bus';
@@ -34,7 +34,7 @@ export function recordingBus() {
   const closed: string[] = [];
   const volumes: Record<string, unknown>[] = [];
   const draws: { id: string; shapes: unknown[] }[] = [];
-  const panels: { id: string; panel: PcPanelBody }[] = [];
+  const panels: { id: string; panel: PcPanelBody; parts?: PanelPart[] }[] = [];
   const summaries: Record<string, unknown>[] = [];
   const bus: Bus = {
     scene(s, once) {
@@ -63,7 +63,7 @@ export function recordingBus() {
     pcVolume: (set) => volumes.push(set),
     pcSummary: (s) => summaries.push(s),
     pcDraw: (id, shapes) => draws.push({ id, shapes }),
-    pcPanel: (id, panel) => panels.push({ id, panel }),
+    pcPanel: (id, panel, parts) => panels.push({ id, panel, ...(parts && { parts }) }),
   };
   const thinks = () => scenes.filter((s): s is Extract<SceneMessage, { scene: 'think' }> => s.scene === 'think');
   return { bus, scenes, retained, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries, closed, volumes, summaries, draws, panels };

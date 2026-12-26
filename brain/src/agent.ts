@@ -1,4 +1,4 @@
-import { L, num, VI_ADDRESS } from './assistant';
+import { L, num, VI_ADDRESS, within } from './assistant';
 import type { Assistant, Lang } from './assistant';
 import type { Bus, SceneOut } from './bus';
 import { offNotes } from './config';
@@ -44,8 +44,11 @@ import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
 import { clip, fold, stripWake, wrapExternal } from './text';
+import { randomUUID } from 'node:crypto';
+import { PANEL_CONTRACT, homeGauges, homeText, listPanel, panelAsk, pcGauges, weatherPanel } from './panels';
+import type { PanelAsk, Shown } from './panels';
 import { START_NAME, pcCloseResult, pcOpenResult, pcQueryResult, pcState, pcVolumeResult, youtubeId } from '@vega/contract';
-import type { MediaKey, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenResult, PcQueryResult, PcVolumeError, PcVolumeResult, ShowPart, SourceRef } from '@vega/contract';
+import type { MediaKey, PanelPart, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenResult, PcPanelBody, PcQueryResult, PcVolumeError, PcVolumeResult, ShowPart, SourceRef } from '@vega/contract';
 import type { ZodType } from 'zod';
 import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, READ_PART, pageLines, readScreenAnswer, readingPart, screenAskMessages, screenMessages, screenPlain, screenReadMessages } from './pc';
 import { TTS_MAX_CHARS } from './tts';
@@ -123,6 +126,12 @@ const ASK_REPEAT = (lang: Lang) =>
 interface Run {
   /** A scene that takes the screen instead of the Idle caption (sleep, focus, a confirmation). */
   screen: SceneOut | null;
+  /** A panel went to the PC (brief 0053): the first one of the run. */
+  panelled?: boolean;
+  /** One local tool answers this, aloud on the PC: the panel shows the rest, so only its gist is read. */
+  brief?: boolean;
+  /** That gist, once its panel was sent. */
+  speak?: string;
   /** High-risk actions held back until the owner confirms. */
   pending: ToolCall[];
   /** Direct command from the owner, with no outside content in play: the only case where physical tools run. */
@@ -234,6 +243,8 @@ const MAX_TURNS = 6;
 const VERIFY_MS = 5000;
 /** Brief 0031: how long the brain waits for pc-agent to say it opened an app, a page or pressed a key. */
 const PC_REPLY_MS = 3000;
+/** The owner asked and waits: what the background polls could not refresh in this time is answered from the last one. */
+const ASKED_MS = 600;
 /** Brief 0040: how long the brain waits for pc-agent's answer to a question (OCR of the screen takes longer), or to find a program by name. */
 const PC_QUERY_MS = 5000;
 const PC_SCREEN_MS = 8000;
@@ -314,7 +325,7 @@ const RESTATE_MS = 5000;
 /** Kept of an answer that held words from outside (mail, calendar titles, the PC's screen): that it was given, never what it said. */
 const ANSWERED = '(đã trả lời sếp, nội dung không giữ lại ở đây)';
 /** NO_HISTORY tools whose answer is made of the owner's own words. */
-const OWN_WORDS: ReadonlySet<ToolName> = new Set(['study', 'add_reminder', 'cancel_reminder', 'list_reminders']);
+const OWN_WORDS: ReadonlySet<ToolName> = new Set(['study', 'add_reminder', 'cancel_reminder', 'list_reminders', 'snooze']);
 /** What a follow-up may do as the PC's AI words it, with no AI choosing it: read. */
 const FOLLOW_READS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather', 'clock', 'list_reminders', 'calendar_list', 'door_status', 'plant_status', 'ac_status']);
 /** What the PC's AI may do from a follow-up it wrote in full, without a yes: nothing leaves, unlocks or is lost by it. */
@@ -579,6 +590,7 @@ export class Agent {
     const news = s.online && before?.online && (!!s.game !== !!before.game || !!s.ollamaUpdating !== !!before.ollamaUpdating); // only that: the PC is up since as long as before
     this.pcInfo = s.online ? { online: true, agent: s.agent, contract: s.contract, host: s.host, ...(s.game && { game: true }), ...(s.ollamaUpdating && { ollamaUpdating: true }), at: news ? before.at : Date.parse(s.ts) } : { ...before, online: false, at: retained ? (before && !before.online ? before.at : null) : this.now() };
     this.pcWatch.refresh();
+    if (s.online) this.deps.assistant?.syncTimers(true);
     if (s.online && !s.game && (!before?.online || before.game)) this.warmLocal();
   }
 
@@ -586,6 +598,29 @@ export class Agent {
   gaming(): boolean {
     const p = this.pcInfo;
     return !!p?.game && (p.online || (p.at !== null && this.now() - p.at < GAME_CUT_MS));
+  }
+
+  /**
+   * Brief 0053: a panel over the programs, only to a pc-agent that is on and knows panels. Not in a game; the set of timers
+   * still goes, or its rings would be wrong after it. The log names the kind at most, never the words.
+   */
+  panel(p: PcPanelBody, id: string = randomUUID(), parts?: PanelPart[]): boolean {
+    if (!this.pcInfo?.online || (this.pcInfo.contract ?? 0) < PANEL_CONTRACT || (p.kind !== 'timers' && this.gaming())) return false;
+    try {
+      this.deps.bus.pcPanel(id, p, parts);
+      return true;
+    } catch {
+      this.log(`[pc] the ${p.kind} panel was not valid, not sent`);
+      return false;
+    }
+  }
+
+  /** What a tool of this run has for a panel: only for the owner, at home. It goes at once and does not wait for the words. */
+  private keepPanel(run: Run, x: Shown | null | undefined, brief = true): void {
+    if (!x || run.panelled || !run.trusted || run.remote || run.signal?.aborted) return;
+    const parts = run.brief && brief ? x.parts : undefined;
+    run.panelled = this.panel(x.panel, run.cmdId, parts);
+    if (run.panelled && parts) run.speak = parts.map((p) => p.say).join(' ');
   }
 
   /** The owner started speaking to the PC (`core/state` listening): load the PC model while they talk, unless it was used just now. */
@@ -885,6 +920,9 @@ export class Agent {
     // v28: before every other reading and whoever speaks, so that no file name reaches an AI or a search; execAny refuses all but the owner at home
     const file = openFile(cmd.text);
     if (file !== null) return done(await this.runLocal([{ name: 'open', args: { file } }], chips, run));
+    const ask = run.trusted && !listening ? panelAsk(cmd.text) : null;
+    const shown = ask && (await this.panelAsked(ask, chips, run));
+    if (shown) return done(shown);
     this.think(run, chips);
     // checked before the device router, so "search smart plug" lists pages instead of switching a plug
     const query = run.trusted ? searchQuery(cmd.text) : null;
@@ -1012,6 +1050,46 @@ export class Agent {
       out = { ...out, path: 'confirm', answer: plan ? `${said} Sếp đồng ý không?` : did + clip(L(run.lang, `Xác nhận: ${said}? Trả lời "có" trong ${config.confirmTtlS} giây.`, `Confirm: ${said}? Reply "yes" within ${config.confirmTtlS} s.`), 200) };
     }
     return done(out);
+  }
+
+  /** Brief 0053: a sentence that asks for a panel or answers one, no AI; null when it means nothing here ("xong" with no reminder). */
+  private async panelAsked(p: PanelAsk, chips: Chip[], run: Run): Promise<Outcome | null> {
+    const { assistant: a, registry, store } = this.deps;
+    const say = (answer: string): Outcome => ({ answer, path: 'local', calls: [], llmCalls: 0, ...(run.speak && { speak: run.speak }) });
+    const call = (...calls: ToolCall[]) => this.runLocal(calls, chips, run);
+    switch (p.ask) {
+      case 'pc':
+        return call({ name: 'pc_query', args: { what: 'system' } });
+      case 'home':
+        run.brief = run.voice;
+        this.keepPanel(run, homeGauges(registry, run.lang));
+        return say(homeText(registry, run.lang));
+      case 'close':
+        // pc-agent closes it and does not ask here; from another screen it stays, so this says how
+        return say(L(run.lang, 'Sếp nói "tắt bảng" ở máy tính, hoặc bấm dấu × trên bảng là nó đóng ạ.', 'Say "close the panel" at the PC, or press × on it.'));
+      case 'music':
+        return say(L(run.lang, 'Thẻ nhạc nằm ở máy tính ạ, sếp nói câu đó ở máy tính nhé.', 'The music card is on the PC: say that there.'));
+    }
+    if (!a) return null;
+    switch (p.ask) {
+      case 'day':
+        return call({ name: 'briefing', args: {} });
+      case 'weather':
+        return call({ name: 'weather', args: {} });
+      case 'snooze':
+        return call({ name: 'snooze', args: { minutes: p.minutes, ...(p.id && { id: p.id }) } });
+      case 'done': {
+        const text = a.done(run.lang, p.id);
+        return text ? say(text) : null;
+      }
+      case 'stop_timer': {
+        const rows = store.timers();
+        if (!rows.length) return say(L(run.lang, 'Không có hẹn giờ nào đang chạy ạ.', 'No timer is running.'));
+        // several and not "hết": which one? the list has their numbers
+        if (rows.length > 1 && !p.all) return call({ name: 'list_reminders', args: {} });
+        return call(...rows.map((r): ToolCall => ({ name: 'cancel_reminder', args: { id: r.id } })));
+      }
+    }
   }
 
   /** What a short follow-up means, by the PC's AI from the conversation; null when it is off, slow or unclear. What it writes stays at home. */
@@ -1192,6 +1270,7 @@ export class Agent {
   private async runLocal(calls: ToolCall[], chips: Chip[], run: Run): Promise<Outcome> {
     chips.push({ label: 'Local match', state: 'done' });
     const texts: string[] = [];
+    run.brief = run.voice && calls.length === 1;
     for (const c of calls) {
       const result = await this.execAny(c, run);
       texts.push(result.text);
@@ -1201,7 +1280,7 @@ export class Agent {
     this.think(run, chips, 'Local command · no AI call');
     // one song and nothing else: what is read is what its card says
     const card = calls.length === 1 && run.card;
-    return { answer: texts.join(' · '), path: 'local', calls, llmCalls: 0, ...(card && { ...card, speak: sayOf(card.show) }) };
+    return { answer: texts.join(' · '), path: 'local', calls, llmCalls: 0, ...(run.speak && { speak: run.speak }), ...(card && { ...card, speak: sayOf(card.show) }) };
   }
 
   /**
@@ -1647,7 +1726,8 @@ export class Agent {
     }
     const a = this.deps.assistant;
     if (a && c.name === 'briefing') {
-      await a.refresh();
+      await a.refresh(ASKED_MS);
+      this.keepPanel(run, a.dayPanel(run.lang));
       const b = a.briefing(run.lang);
       run.screen = b.scene; // asked for: shown even during Focus
       return { ok: true, text: b.speech };
@@ -1655,7 +1735,7 @@ export class Agent {
     // older than 2 minutes: read again (a few seconds at most) so "any new mail?" is answered with what is there now
     if (a && c.name === 'mail_list' && this.now() - a.mailAt > 120_000) await a.pollMail();
     if (a && c.name === 'calendar_list' && this.now() - a.calendarAt > 120_000) await a.pollCalendar();
-    if (a && c.name === 'weather' && this.now() - a.weatherAt > 30 * 60_000) await a.pollWeather();
+    if (a && c.name === 'weather' && this.now() - a.weatherAt > 30 * 60_000) await within(a.weather ? ASKED_MS : 8000, a.pollWeather());
     if (c.name === 'ci_explain') {
       const x = await this.deps.ci?.explain(c.args.repo).catch((e: Error) => ({ error: e.message }));
       if (!x) return { ok: true, text: L(run.lang, 'Không có build nào lỗi.', 'No failing build.') };
@@ -1843,6 +1923,7 @@ export class Agent {
       this.log(`[pc] ${what}: ${r.ok ? 'an answer to another question' : (r.error ?? 'no reason')}`);
       return { ok: false, text: pcQueryWhy(r.ok ? 'failed' : r.error, what, run.lang) };
     }
+    if (what === 'system' || what === 'disks') this.keepPanel(run, pcGauges({ [what]: r[what] }, this.pcWatch.disk, run.lang, c.args.drive), panelAsk(run.said)?.ask === 'pc'); // "how much RAM" wants the number, not "it is fine"
     const text = what === 'screen' ? await this.screenSummary(r.screen!, run) : pcQueryText(what, r, run.lang, c.args.drive);
     return { ok: true, text, external: 'pc' };
   }
@@ -2115,7 +2196,9 @@ export class Agent {
       case 'mail_list':
         return a ? { ok: true, text: a.mailText(run.lang), external: 'email' } : off();
       case 'weather':
-        return a ? { ok: true, text: a.weatherSentence(run.lang) } : off();
+        if (!a) return off();
+        this.keepPanel(run, weatherPanel(a.weather, this.now(), run.lang));
+        return { ok: true, text: a.weatherSentence(run.lang) };
       case 'briefing':
         return off(); // handled by execAny
       case 'add_reminder': {
@@ -2124,14 +2207,14 @@ export class Agent {
         if (!c.args.daily && !c.args.repeat && saysAgain(run.said)) return { ok: false, text: ASK_REPEAT(run.lang) };
         const ahead = c.args.at - this.now();
         if (ahead <= 0 || ahead > 366 * 86_400_000) return { ok: false, text: L(run.lang, 'Thời gian nhắc phải ở tương lai, trong vòng một năm.', 'The reminder time must be in the future, within a year.') };
-        return { ok: true, text: a.addReminder(c.args.at, clip(c.args.text, 200), run.lang, c.args.daily, c.args.repeat) };
+        return { ok: true, text: a.addReminder(c.args.at, clip(c.args.text, 200), run.lang, c.args.daily, c.args.repeat, c.args.timer && !run.remote) }; // set from afar: no ring at the PC
       }
       case 'list_reminders':
         return a ? { ok: true, text: a.remindersText(run.lang) } : off();
       case 'cancel_reminder':
         return a ? { ok: true, text: a.cancelReminder(c.args.id, run.lang) } : off();
       case 'snooze':
-        return a ? { ok: true, text: a.snooze(run.lang) } : off();
+        return a ? { ok: true, text: a.snooze(run.lang, c.args.minutes, c.args.id) } : off();
       case 'admin_link':
         return { ok: true, text: adminText(config.adminUrl, run.lang) };
       case 'clock':
@@ -2235,6 +2318,7 @@ export class Agent {
       case 'list_add':
         return this.lists.add(c.args.list, c.args.items, run.lang);
       case 'list_show':
+        this.keepPanel(run, listPanel(c.args.list, this.deps.store.listItems(c.args.list), run.lang));
         return { ok: true, text: this.lists.show(c.args.list, run.lang) };
       case 'list_done':
         return this.lists.done(c.args.list, c.args, run.lang);
@@ -2250,6 +2334,13 @@ export class Agent {
           if (!a) return off();
           run.screen = a.startFocus(focus.minutes, focus.subject);
           this.pcWatch.refresh(); // the mini screen shows Focus at once
+        }
+        if (c.args.do === 'start_day') {
+          const day = a?.dayPanel(run.lang);
+          // the first greeting of the morning tells the day; a later one only greets
+          const first = /^Chào buổi sáng sếp, (?!em nghe đây)/.exec(answer.text);
+          if (day && first) day.parts[0]!.say = first[0] + day.parts[0]!.say.charAt(0).toLowerCase() + day.parts[0]!.say.slice(1);
+          this.keepPanel(run, day, !!first);
         }
         if (hold) run.pending.push({ name: 'study', args: hold });
         return hold ? { ok: true, text: 'Waiting for the owner to agree', data: { pending: true } } : answer;
@@ -2526,6 +2617,7 @@ export class Agent {
     const show = run.voice && !run.guest && !run.remote && !run.unjudged && !run.localAi && !run.confirmed && !unkept ? out.show : undefined;
     this.show(run, run.screen ?? this.deps.assistant?.focusScene() ?? { scene: 'idle', data: unkept ? {} : { caption: clip(out.answer, 80) } }, unkept && !!run.screen);
     this.deps.bus.result(cmd.id, out.answer, { ...(out.speak && { speak: out.speak }), ...(show && { show }), ...(out.sources?.length && { sources: out.sources }), ...(run.localAi && { localAi: true }), ...(unkept && { once: true }) });
+    this.deps.assistant?.syncTimers(); // one was set, cancelled or put off by this command
     const text = hide ? HIDDEN : cmd.text;
     const answer = unkept ? HIDDEN : out.answer;
     const speaker = cmd.speaker ?? (cmd.via === 'voice' ? 'unchecked' : null);
