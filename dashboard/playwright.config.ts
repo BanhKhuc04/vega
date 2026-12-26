@@ -9,6 +9,7 @@ const executablePath = process.env.CHROMIUM_PATH || (!process.env.CI && existsSy
 export default defineConfig({
   testDir: './e2e',
   timeout: 90_000,
+  expect: { timeout: process.env.CI ? 20_000 : 5_000 }, // GitHub's machine has drawn a page once a second (2026-12-26): the value came, 5 s was too short
   workers: 1,
   reporter: [['list']],
   use: {
