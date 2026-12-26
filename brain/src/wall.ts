@@ -69,8 +69,8 @@ Examples:
 "mo nhac cho me dang om" LIFE
 "mở nhạc dỗ Hương hết giận" LIFE
 "play something for my breakup" LIFE`;
-/** Too late is "private". */
-export const JUDGE_MS = 2000;
+/** Too late is "private". 0.5 s as a rule; 3.7 s while the card is short of memory (seen 2026-12-26, for minutes), and then every search was refused at 2 s. */
+export const JUDGE_MS = 5000;
 
 /** Accents as written, or none at all; so "tối" is not "tôi". */
 const both = (...lists: string[]) => new Set(lists.join(' ').split(' ').flatMap((w) => [w, fold(w)]));
