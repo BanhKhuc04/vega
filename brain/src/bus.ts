@@ -1,7 +1,7 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
 import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, acSet, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_OPEN, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_POWER, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, pcQuery, SYSTEM_PC_STATE, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, SYSTEM_PC_SUMMARY, SYSTEM_PC_DRAW, pcDraw, SYSTEM_PC_PANEL, pcPanel, pcClose, pcSummary, pcVolume, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcOpen, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
-import type { AcMode, FanSpeed, MediaKey, MoodName, PcAction, PcApp, PcDraw, PcPanelBody, PcQueryWhat, PcSummary, SceneMessage, ShowPart, SourceRef } from '@vega/contract';
+import type { AcMode, FanSpeed, MediaKey, MoodName, PanelPart, PcAction, PcApp, PcDraw, PcPanelBody, PcQueryWhat, PcSummary, SceneMessage, ShowPart, SourceRef } from '@vega/contract';
 
 /** A command to the air conditioner (brief 0032): part of its state, or learn the remote's protocol. */
 export type AcCmd = { power?: boolean; mode?: AcMode; target_c?: number; fan_speed?: FanSpeed } | { learn: 'protocol' };
@@ -51,8 +51,8 @@ export interface Bus {
   pcVolume(set: { level: number } | { mute: boolean }, id: string): void;
   /** Shapes pc-agent draws over the window it read for the `look` of `id` (v26, brief 0046). Not retained, QoS 1, no answer. */
   pcDraw(id: string, shapes: PcDraw['shapes']): void;
-  /** A panel over the programs on the PC (v34, brief 0053). */
-  pcPanel(id: string, panel: PcPanelBody): void;
+  /** A panel over the programs on the PC (v34, brief 0053); `parts`: what is read aloud about it. */
+  pcPanel(id: string, panel: PcPanelBody, parts?: PanelPart[]): void;
   /** The PC in a few words for the screens (v25, retained): never a window title or an app name. */
   pcSummary(s: Omit<PcSummary, 'v' | 'ts'>): void;
 }
@@ -147,8 +147,8 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now, announ
     pcDraw(id, shapes) {
       client.publish(SYSTEM_PC_DRAW, JSON.stringify(pcDraw.parse({ v, ts: new Date(now()).toISOString(), id, shapes })), { qos: 1 });
     },
-    pcPanel(id, panel) {
-      client.publish(SYSTEM_PC_PANEL, JSON.stringify(pcPanel.parse({ v, ts: new Date(now()).toISOString(), id, panel })), { qos: 1 });
+    pcPanel(id, panel, parts) {
+      client.publish(SYSTEM_PC_PANEL, JSON.stringify(pcPanel.parse({ v, ts: new Date(now()).toISOString(), id, panel, ...(parts && { parts }) })), { qos: 1 });
     },
     pcSummary(s) {
       client.publish(SYSTEM_PC_SUMMARY, JSON.stringify(pcSummary.parse({ v, ts: new Date(now()).toISOString(), ...s })), { retain: true });

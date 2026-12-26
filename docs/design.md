@@ -152,6 +152,29 @@ Khi chủ hỏi bằng giọng nói một điều phải tìm trên mạng, ho�
 - Vỏ app gửi `orb: { x, y, r }` (tâm và bán kính vòng của quả cầu, pixel CSS của trang) trong `vega:show`, và nhận lại `vegaDesk.solid([[x, y, rộng, cao], …])`: những chỗ chuột thuộc về thẻ. Chỗ khác thì cú bấm đi xuyên qua.
 - Viền sáng mảnh này chỉ có một nghĩa ở mọi chỗ: "em đang nói tới cái này". Chỉ chuột vào thứ gì rồi hỏi cũng dùng đúng viền đó.
 
+## Bảng nổi
+
+Ngày, thời tiết, hẹn giờ, lời nhắc, số đo máy và nhà, nhạc, danh sách, hiện thẳng trên phần mềm đang dùng (brief 0053). Code: `dashboard/src/desk/Panels.tsx`, trời ở `sky.tsx`, vòng và vạch sóng ở `ring.tsx`, hình dáng ở `panels.css`.
+
+![Bảng trên phần mềm nền tối](design/panels-dark.png)
+![Bảng trên phần mềm nền sáng](design/panels-light.png)
+
+- Cùng cửa sổ, cùng đường bay, cùng ánh sáng với thẻ của phần chiếu ở trên: bảng bật khỏi quả cầu với đủ nội dung trên nó, quả cầu toả hai vòng sóng lúc đó. Đường về ngắn hơn (280 ms), chui sau các hẹn giờ, nhỏ dần vào giữa quả cầu, và vòng sóng khép lại. Đáy bảng ngang đáy quả cầu, ở phía còn trống.
+- **Một bảng lớn mỗi lúc.** Bảng này sang bảng khác thì đổi hình tại chỗ, không bay về rồi bay ra: chữ cũ đi trước, nền cũ đi sau, nên không lúc nào hai lớp chữ đè nhau hay nhìn xuyên xuống dưới. Cùng loại và cùng các mục (số đo, thời tiết, bài mới) thì bảng đứng yên, chỉ phần đổi mới động. Thẻ trả lời ra thì bảng về hẳn, còn hẹn giờ lánh vào quả cầu rồi tự ra lại.
+- **Ngày**: đường nối tự vẽ từ trên xuống, vạch "Bây giờ" đứng giữa việc đã qua và việc sắp tới, việc kế tiếp nói "còn 45 phút". Bảng của ngày khác không có vạch này.
+- **Hẹn giờ** là vòng sóng nhỏ, xếp cột trên (hoặc dưới) quả cầu, tối đa ba, cỡ không đổi khi bớt một cái: cái còn lại trượt vào chỗ. Phần sáng là thời gian còn lại; giữa hai giây sóng đứng yên. Mười giây cuối vòng đầy lại, đổi tím và đập từng giây; hết giờ thì đổi vàng, toả sóng sáu giây rồi về, dù bộ não đã gỡ nó khỏi danh sách.
+- **Trời** theo mã WMO: quang, ít mây, nhiều mây, sương, mưa phùn, mưa, tuyết, dông; từ 18 giờ tới 6 giờ là trăng sao. Mây có hai lớp nhanh chậm khác nhau, sáng ở phía mặt trời. Tia chớp làm sáng mây và mép bảng; mưa có vài giọt chảy trên kính. Mỗi lớp chỉ vẽ một lần, sau đó chỉ `transform` và `opacity` đổi. Chữ trên trời luôn trắng, trên một lớp tối đủ đọc cả khi trời sáng nhất.
+- **Số đo**: số và vòng cùng chạy lên trong 600 ms, một lần. Nhiệt độ của trời không có vòng nên chỉ chạy từ thấp hơn 2 độ, để không lúc nào nói sai hẳn. Vòng đầy tới phần trăm; không có phần trăm thì vòng tròn đủ. Vàng và đỏ luôn đi kèm chữ "Nên để ý", "Quá mức".
+- **Lời nhắc** có hai nút, bấm được ngay từ khung hình đầu. "Xong" vẽ dấu tích rồi về (0,5 giây); "Nhắc lại sau 10 phút" trả lời "Em nhắc lại lúc 13:25" rồi về (1,5 giây). Vỏ app phải để cửa sổ thêm từng ấy cộng đường về. Các bảng khác có nút × khi chuột ở trên. Nút dừng của hẹn giờ cũng vậy, và gửi kèm số của hẹn giờ đó: `vegaDesk.panel('timer_stop', id)`.
+- **Nhạc**: phần đã nghe là sóng, phần còn lại là vạch mảnh; tạm dừng thì sóng nằm xuống từ từ. Bài mới đẩy bìa và tên bài cũ đi theo hướng vừa bấm. Bìa chỉ nhận `data:image/jpeg` hoặc `png`; nền bảng lấy vài điểm màu của bìa.
+- **Báo trước khi đi**: vỏ app gửi `vega:leaving` = `{ ms, kept? }` lúc bắt đầu đếm. Viền sáng của bảng cháy dần như dây cháy chậm, từ phía xa về điểm cạnh quả cầu; hai đầu gặp nhau thì bảng về. `ms: null` (chuột ở trên, VEGAS nói tiếp, đã giữ) thì viền sáng lại trong 0,3 giây. Không số, không thanh.
+- **Giữ lại**: bấm vào bảng (không phải nút) hoặc nút ghim gửi `vegaDesk.panel('keep')`, bấm lần nữa thì thôi. Ghim chỉ đổi khi vỏ app trả lời `kept`, và chỉ có khi vỏ app biết đếm. Đang giữ thì ghim đứng thẳng, sáng màu, luôn thấy; chưa giữ thì nghiêng và chỉ hiện khi chuột ở trên.
+- **Tránh chỗ đang làm**: `vega:panel` có thể kèm `avoid: [x, y, rộng, cao]` (con trỏ chữ hoặc chuột). Bảng đứng trên, dưới, hoặc xa quả cầu hơn; không còn chỗ nào thì đứng chỗ thường. Chỉ tính lúc bảng ra, sau đó không dời.
+- **Đang nói tới đâu sáng tới đó**: `vega:panel-lit` = `{ id, lit }`, `lit` là số thứ tự mục, `"weather"`, `"rain"`, hoặc `null`. Mục đó có nền sáng, phần còn lại lùi về nhưng vẫn đọc được.
+- **Nhịp vẽ**: mọi thứ vẽ lại nhiều lần dùng chung một nhịp 30 lần mỗi giây (`onBeat` trong `light.tsx`), không theo tần số màn hình. Sóng quanh bảng lặng đi sau 6 giây không có giọng nói, như quả cầu.
+- Mọi chữ vào dạng chữ. Chữ dài thì cắt bằng dấu ba chấm, không làm vỡ bảng. Ngày trống có câu riêng.
+- Tắt hiệu ứng trong Windows: bảng hiện mờ dần tại chỗ, không sóng, trời đứng yên. Viền không cháy mà mờ dần. Không có gì trên màn hình thì không vẽ gì.
+
 ## Trò chuyện nổi, và thứ đang trỏ
 
 Code: `dashboard/src/desk/Talk.tsx`. Ngoài app (cạnh quả cầu nổi, trên cửa sổ khác) thì pc-agent vẽ theo cùng các quy tắc này.

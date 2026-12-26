@@ -152,6 +152,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     ...(phone && { push: (s, label) => void phone.push(s, label) }),
     ...(opts.now && { now: opts.now }),
     gaming: () => agent.gaming(),
+    panel: (p) => agent.panel(p),
     pcAiOff: () => parts.list().some((p) => p.id === 'ollama' && p.up === false),
   });
   const locator = new Locator({ store, home: cfg.home, homeRegions: cfg.homeRegions, presence: () => presence.check(), log, ...(opts.now && { now: opts.now }) });
