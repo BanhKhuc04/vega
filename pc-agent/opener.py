@@ -71,7 +71,7 @@ FILE_DIRS = {"Desktop": "Desktop", "Personal": "Documents", "{374DE290-123F-4565
 FILES_MAX = 50_000  # files and folders looked at for one order
 FILES_S = 3  # the brain waits 8 s (PC_FILE_MS)
 LINKS = (0xA0000003, 0xA000000C)  # IO_REPARSE_TAG_MOUNT_POINT (a junction), IO_REPARSE_TAG_SYMLINK
-KEYS = {"play_pause": (0xB3, 1), "next": (0xB0, 1), "prev": (0xB1, 1), "vol_up": (0xAF, 5), "vol_down": (0xAE, 5), "mute": (0xAD, 1)}
+KEYS = {"play_pause": (0xB3, 1), "next": (0xB0, 1), "prev": (0xB1, 1), "vol_up": (0xAF, 5), "vol_down": (0xAE, 5), "mute": (0xAD, 1), "stop": (0xB2, 1)}
 
 
 def start_name(name):

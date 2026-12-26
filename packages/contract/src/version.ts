@@ -30,8 +30,9 @@
  * as Windows names it, and private windows, banks and password boxes are `denied` (brief 0051); v33 = `command_result.show`
  * (an answer in parts, each with its source's card), `sources[].image` (served by the Pi at `/show/`), `pc_open` `url` with
  * `after` (open it once that answer is read) and the `pc_open/result` error `stopped` (brief 0050); v34 = `system/pc_panel` (panels shown over
- * the programs on the PC) and the `pc_draw` shapes `spot` and `text` (brief 0053).
+ * the programs on the PC) and the `pc_draw` shapes `spot` and `text` (brief 0053);
+ * v35 = `pc_open` `key` `stop`: the music on the PC stops, whoever started it.
  */
-export const CONTRACT_VERSION = 34;
+export const CONTRACT_VERSION = 35;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

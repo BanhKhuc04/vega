@@ -208,7 +208,7 @@ export type PcPower = z.infer<typeof pcPower>;
  */
 export const PC_APPS = ['chrome', 'edge', 'firefox', 'spotify', 'vscode', 'notepad', 'calculator', 'explorer', 'settings', 'terminal', 'word', 'excel', 'zalo', 'discord', 'steam'] as const;
 export type PcApp = (typeof PC_APPS)[number];
-export const MEDIA_KEYS = ['play_pause', 'next', 'prev', 'vol_up', 'vol_down', 'mute'] as const;
+export const MEDIA_KEYS = ['play_pause', 'next', 'prev', 'vol_up', 'vol_down', 'mute', 'stop'] as const;
 export type MediaKey = (typeof MEDIA_KEYS)[number];
 /** https only, no user or password in it (they could make "https://youtube.com@evil.com" read like YouTube), no whitespace or
  * control characters (pc-agent refuses them; the brain sends `new URL(x).href`, which encodes them). */
