@@ -1,31 +1,46 @@
 /* The panels over the programs (docs/design.md, "Bảng nổi"; Panels.tsx says where). They fly like the cards of the show:
-   x moves on the li, y on what is in it, on two curves. Only transform and opacity move. Anything may be behind them, so
-   every surface is solid, with an edge and a shadow. Both ends of a flight name the same functions: else it goes through a
-   mixed matrix, and the panel shears. */
+   x moves on the li, y on what is in it, on two curves; the way home is one curve, straight into the orb's middle, and
+   shorter. Only transform and opacity move. Anything may be behind them, so every surface is solid, with an edge and a
+   shadow. Both ends of a flight name the same functions: else it goes through a mixed matrix, and the panel shears. */
 @layer app {
 
 .deck { position: relative; --fly: .52s cubic-bezier(.2, .9, .3, 1); --rise: .52s cubic-bezier(.34, 1.2, .4, 1); }
 .deck .trail { position: absolute; left: 0; top: 0; }
 .deck > ol > li, .deck > ol > li > * { position: absolute; left: 0; top: 0; width: var(--w); transform-origin: 0 0; will-change: transform; }
-.deck > ol > li { height: 0; z-index: 2; transform: translateX(var(--x)); transition: transform var(--fly); }
-.deck > ol > li > article { transform: translateY(var(--y)) scale(1) perspective(1400px) rotateX(0deg) rotateY(0deg); transition: transform var(--rise), opacity .08s linear; }
+/* the end near the orb goes in first and comes out last: it is the narrow one */
+.deck { --lean: 38deg; }
+.deck[data-side="left"] { --lean: -38deg; }
+.deck > ol > li { --in-orb: translateY(calc(var(--oy) - var(--h) * .025)) scale(.05); height: 0; z-index: 2; transform: translateX(var(--x)); transition: transform var(--fly); }
+.deck > ol > li.timer { z-index: 3; } /* what goes home goes behind them */
+.deck > ol > li > article { transform: translateY(var(--y)) scale(1) perspective(1200px) rotateX(0deg) rotateY(0deg); transition: transform var(--rise), opacity .08s linear; }
 .deck > ol > li > .halo { transform: translateY(var(--y)) scale(1); opacity: 0; transition: transform var(--rise), opacity .12s linear; pointer-events: none; }
 .deck > ol > li > .halo.on { opacity: 1; transition: transform var(--rise), opacity .3s linear .15s; }
 .deck .halo canvas { position: absolute; left: -26px; top: -26px; opacity: 0; will-change: transform, opacity; }
-.deck > ol > li[data-phase="out"] { --fly: .3s cubic-bezier(.4, 0, 1, 1); --rise: .3s cubic-bezier(.6, 0, 1, 1); z-index: 1; }
-.deck > ol > li[data-phase="out"] > article { opacity: 0; transition: transform var(--rise), opacity .12s linear .18s; }
-.deck .launch { position: absolute; }
-.deck .launch .burst { opacity: 0; animation: launch .8s cubic-bezier(.15, .7, .4, 1) calc(var(--n) * .12s) backwards; }
+/* one panel becomes the next: Panels.tsx moves both, the new one over the old one */
+.deck > ol > li[data-swap] { transition: none; }
+.deck > ol > li[data-swap] > article { transition: opacity .09s linear .04s; }
+.deck > ol > li[data-swap] > .halo.on { transition: opacity .3s linear .15s; }
+.deck > ol > li[data-phase="old"] { z-index: 1; }
+/* its words go first, its ground last: two texts are never read through each other, and nothing shows through */
+.deck > ol > li[data-phase="old"] > article { opacity: 0; transition: opacity .1s linear .16s; }
+.deck > ol > li[data-phase="old"] > article > * { opacity: 0; transition: opacity .07s linear; }
+.deck > ol > li[data-phase="out"] { --fly: .28s cubic-bezier(.45, .05, .8, .7); --rise: var(--fly); z-index: 1; transition: transform var(--fly); }
+.deck > ol > li[data-phase="out"] > article { opacity: 0; transition: transform var(--rise), opacity .05s linear .23s; }
+.deck > ol > li[data-phase="out"] > .halo { transition: transform var(--rise), opacity .1s linear; }
+.deck :is(.launch, .home) { position: absolute; }
+.deck :is(.launch, .home) .burst { opacity: 0; animation: launch .8s cubic-bezier(.15, .7, .4, 1) calc(var(--n) * .12s) backwards; }
+.deck .home .burst { animation: home .24s cubic-bezier(.4, 0, .8, .6) calc(var(--n) * .04s); }
 @keyframes launch { from { opacity: 1; transform: scale(.55); } to { opacity: 0; transform: scale(1.5) rotate(20deg); } }
+@keyframes home { from { opacity: 0; transform: scale(1.35) rotate(24deg); } 70% { opacity: .9; } to { opacity: 0; transform: scale(.6); } }
 @starting-style { .deck > ol > li > article { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
-  .deck > ol > li[data-phase="out"] { transform: translateX(var(--ox)); }
-  .deck > ol > li[data-phase="out"] > article { transform: translateY(var(--oy)) scale(.05) perspective(1400px) rotateX(40deg) rotateY(-30deg); }
-  .deck > ol > li[data-phase="out"] > .halo { transform: translateY(var(--oy)) scale(.05); }
+  .deck > ol > li[data-phase="out"] { transform: translateX(calc(var(--ox) - var(--w) * .025)); }
+  .deck > ol > li[data-phase="out"] > article { transform: var(--in-orb) perspective(1200px) rotateX(20deg) rotateY(var(--lean)); }
+  .deck > ol > li[data-phase="out"] > .halo { transform: var(--in-orb); }
   @starting-style {
-    .deck > ol > li { transform: translateX(var(--ox)); }
-    .deck > ol > li > article { transform: translateY(var(--oy)) scale(.05) perspective(1400px) rotateX(55deg) rotateY(-40deg); }
-    .deck > ol > li > .halo { transform: translateY(var(--oy)) scale(.05); }
+    .deck > ol > li:not([data-swap]) { transform: translateX(calc(var(--ox) - var(--w) * .025)); }
+    .deck > ol > li:not([data-swap]) > article { transform: var(--in-orb) perspective(1200px) rotateX(50deg) rotateY(var(--lean)); }
+    .deck > ol > li:not([data-swap]) > .halo { transform: var(--in-orb); }
   }
 }
 
@@ -34,11 +49,17 @@
 .deck .none { display: block; padding: var(--space-4) var(--space-5) var(--space-5); font-size: 17px; }
 .deck .shut { position: absolute; right: 10px; top: 10px; z-index: 5; width: 32px; min-height: 32px; padding: 0; opacity: 0; transition: opacity var(--time-listen); }
 .deck article:hover .shut, .deck .shut:focus-visible { opacity: 1; }
-/* what is on a panel comes a moment after it, one after the other */
+/* a light that follows the mouse over a panel; without the mouse it is not drawn */
+.deck .sheen { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.deck .sheen > div { position: absolute; left: -210px; top: -210px; width: 420px; height: 420px; background: radial-gradient(closest-side, color-mix(in srgb, var(--hi) 15%, transparent), transparent); }
+.deck article:hover > .sheen { opacity: 1; }
+/* a panel leaves the orb with its rows on it, closed up; they open out as it lands */
 @media (prefers-reduced-motion: no-preference) {
-  .deck article[data-key] li { animation: arrive .42s cubic-bezier(.2, .9, .3, 1) calc(.2s + var(--i, 0) * 45ms) backwards; }
+  .deck article[data-key] li { animation: settle .56s cubic-bezier(.2, .9, .3, 1) backwards; }
+  .deck article[data-key] li::after { animation: grow .4s cubic-bezier(.3, .6, .4, 1) calc(.16s + var(--i, 0) * .07s) backwards; }
 }
-@keyframes arrive { from { opacity: 0; transform: translateX(26px); } }
+@keyframes settle { from { transform: translateY(calc(10px + var(--i, 0) * 9px)); } }
+@keyframes grow { from { transform: scaleY(0); } }
 
 /* --- the sky (sky.tsx) --- */
 .sky { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(#0a4fa8, #2f86d6 62%, #6fb4ea); }
@@ -56,14 +77,13 @@
 .sky.k-fog .sun { opacity: .5; }
 .sky .fall { left: 0; animation: fall 1s linear infinite; }
 @keyframes fall { to { transform: translateY(50%); } }
-.sky .cloud { animation: drift 19s ease-in-out infinite alternate; }
-.sky .c1 { animation-duration: 27s; animation-direction: alternate-reverse; }
-.sky .c2 { animation-duration: 23s; }
-.sky .c3 { animation-duration: 31s; animation-direction: alternate-reverse; }
-@keyframes drift { from { transform: translateX(-34px); } to { transform: translateX(38px); } }
-.sky .rays { left: 0; top: 0; animation: spin 26s linear infinite; }
-.sky .r1 { animation-duration: 38s; animation-direction: reverse; }
-.sky .r2 { animation-duration: 54s; }
+.sky .cloud { animation: drift 24s ease-in-out infinite alternate; will-change: transform; }
+.sky .far { opacity: .86; --go: 14px; animation-duration: 40s; }
+.sky .near { --go: 38px; }
+.sky .c1 { animation-direction: alternate-reverse; animation-duration: 31s; }
+@keyframes drift { from { transform: translateX(calc(-1 * var(--go))); } to { transform: translateX(var(--go)); } }
+.sky .rays { animation: spin 90s linear infinite; }
+.sky .r1 { animation-duration: 130s; animation-direction: reverse; }
 @keyframes spin { to { transform: rotate(1turn); } }
 .sky .stars { animation: twinkle 2.6s ease-in-out infinite alternate; }
 .sky .s23 { animation-delay: -1.7s; animation-duration: 3.4s; }
@@ -72,10 +92,16 @@
 .sky .b1 { animation-direction: alternate-reverse; animation-duration: 17s; }
 @keyframes roll { from { transform: translateX(-9%); } to { transform: translateX(9%); } }
 .sky .bolt { top: 0; opacity: 0; animation: strike 4.2s linear 1.1s infinite; }
+.sky .lit { left: 0; top: 0; opacity: 0; animation: strike 4.2s linear 1.1s infinite; }
 .sky .l1 { animation-delay: 3.1s; }
-.sky .flash { inset: 0; background: #C9D4FF; opacity: 0; animation: flash 4.2s linear 1.1s infinite; }
+.sky :is(.flash, .glint) { inset: 0; opacity: 0; animation: flash 4.2s linear 1.1s infinite; }
+.sky .flash { background: rgb(201 212 255 / .3); }
+.sky .glint { border-radius: calc(var(--radius-l) - 1px); box-shadow: inset 0 0 0 1.5px #EEF2FF, inset 0 0 38px rgb(170 190 255 / .75); }
 @keyframes strike { 0%, 12%, 100% { opacity: 0; } 1%, 3% { opacity: 1; } 4% { opacity: .3; } 5%, 7% { opacity: 1; } }
-@keyframes flash { 0%, 13%, 47.6%, 58%, 100% { opacity: 0; } 1% { opacity: .34; } 4% { opacity: .08; } 5% { opacity: .26; } 48.6% { opacity: .2; } }
+@keyframes flash { 0%, 13%, 47.6%, 58%, 100% { opacity: 0; } 1% { opacity: 1; } 4% { opacity: .25; } 5% { opacity: .8; } 48.6% { opacity: .65; } }
+.sky .drop { top: -30px; border-radius: 50% 50% 50% 50% / 60% 60% 42% 42%; background: radial-gradient(circle at 35% 72%, rgb(255 255 255 / .95), rgb(214 232 255 / .5) 45%, rgb(150 190 240 / .28)); animation: run 7s cubic-bezier(.5, .1, .6, .9) infinite; }
+.sky .drop::before { content: ""; position: absolute; left: 36%; bottom: 70%; width: 28%; height: 34px; background: linear-gradient(transparent, rgb(225 238 255 / .38)); }
+@keyframes run { 0% { transform: translateY(0); } 22%, 34% { transform: translateY(calc(var(--h) * .24)); } 52%, 60% { transform: translateY(calc(var(--h) * .5)); } 100% { transform: translateY(calc(var(--h) + 70px)); } }
 
 /* words on the sky are white in both themes, over a shade that keeps them readable on the brightest one */
 .deck .over-sky { position: relative; color: #fff; text-shadow: 0 1px 3px rgb(0 10 30 / .55); }
@@ -86,16 +112,22 @@
 
 .weather { padding: 20px var(--space-5); overflow: hidden; }
 .weather h2 { font-size: 18px; max-width: 62%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.weather .big { display: block; font: 600 112px/1.08 var(--font-display); letter-spacing: -.04em; margin-left: -5px; }
+.weather .big { display: block; font: 600 112px/1.08 var(--font-display); letter-spacing: -.04em; margin-left: -5px; font-variant-numeric: tabular-nums; }
 .weather .words-of { display: flex; align-items: baseline; gap: 14px; font-size: 17px; white-space: nowrap; }
 .weather .words-of b { font: 600 24px/1.3 var(--font-display); }
 .weather .hours { position: absolute !important; left: 0; right: 0; bottom: 0; padding: 10px var(--space-5) 12px; background: rgb(4 14 36 / .72); text-shadow: none; }
 .weather .hours > span { font-size: 14px; font-weight: 600; }
-.weather .hours ul { display: flex; gap: 8px; margin-top: 4px; }
+.weather .hours ul { display: flex; gap: 8px; margin-top: 8px; }
 .weather .hours li { flex: 1 1 0; display: grid; justify-items: center; font: 500 12px/1.4 var(--font-ui); font-variant-numeric: tabular-nums; color: #C5D5F0; }
-.weather .hours i { width: 100%; max-width: 30px; height: 40px; margin: 2px 0; border-radius: 6px; background: linear-gradient(#9FE0FF, #2E86F0); clip-path: inset(calc(100% * (1 - var(--v))) 0 0 round 6px); }
+/* each on a track as high as 100 %; the water rises in it, one hour after the other */
+.weather .hours i { position: relative; width: 100%; max-width: 40px; height: 66px; margin: 3px 0 4px; border-radius: 8px; overflow: hidden; background: rgb(160 200 255 / .12); }
+.weather .hours i::before { content: ""; position: absolute; inset: 0; border-radius: 8px; background: linear-gradient(#9FE0FF, #2E86F0 60px); transform: translateY(calc(100% * (1 - var(--v)))); }
 .weather .hours .most { color: #fff; font-weight: 700; }
-.weather .hours .most i { background: linear-gradient(#fff, #58BFFF); }
+.weather .hours .most i::before { background: linear-gradient(#fff, #58BFFF 60px); }
+@media (prefers-reduced-motion: no-preference) {
+  .weather .hours i::before { animation: rise .7s cubic-bezier(.3, 1.25, .5, 1) calc(.14s + var(--i) * .06s) backwards; }
+}
+@keyframes rise { from { transform: translateY(100%); } }
 
 /* --- the day --- */
 [data-kind="day"] header { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); height: 112px; padding: 0 var(--space-5); overflow: hidden; }
@@ -103,7 +135,7 @@
 [data-kind="day"] header .band { position: absolute; left: 0; top: 0; }
 [data-kind="day"] header h2 { position: relative; font-size: 26px; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 [data-kind="day"] .now { flex: none; display: flex; align-items: center; gap: 12px; font-size: 14px; line-height: 1.4; font-weight: 500; }
-[data-kind="day"] .now b { font: 600 44px/1 var(--font-display); letter-spacing: -.02em; }
+[data-kind="day"] .now b { font: 600 44px/1 var(--font-display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 [data-kind="day"] ul { padding: var(--space-4) var(--space-5) var(--space-3); }
 [data-kind="day"] li { position: relative; display: grid; grid-template-columns: 52px 34px minmax(0, 1fr); column-gap: 10px; min-height: 58px; padding-bottom: 12px; }
 [data-kind="day"] li > time { padding-top: 5px; text-align: right; font: 600 16px/1.4 var(--font-display); font-variant-numeric: tabular-nums; }
@@ -111,13 +143,20 @@
 [data-kind="day"] [data-what="deadline"] > i { --c: var(--warn); }
 [data-kind="day"] [data-what="reminder"] > i { --c: var(--violet); }
 [data-kind="day"] [data-what="task"] > i { --c: var(--teal); }
-[data-kind="day"] li:not(:last-child)::after { content: ""; position: absolute; left: 78px; top: 34px; bottom: 0; width: 2px; background: var(--line); }
+[data-kind="day"] li:not(:last-child)::after { content: ""; position: absolute; left: 78px; top: 34px; bottom: 0; width: 2px; background: var(--line); transform-origin: 0 0; }
+/* now, between what is over and what comes */
+[data-kind="day"] li.mark { min-height: 0; height: 30px; padding: 0; align-items: center; color: var(--accent); font-weight: 600; font-size: 14px; }
+[data-kind="day"] .mark > time { padding: 0; font-size: 14px; }
+[data-kind="day"] .mark > i { width: 10px; height: 10px; justify-self: center; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+[data-kind="day"] .mark:not(:last-child)::after { top: 0; }
+[data-kind="day"] .mark > span { display: flex; align-items: center; gap: 10px; }
+[data-kind="day"] .mark > span::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--accent), transparent); opacity: .6; }
 [data-kind="day"] .what > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 17px; line-height: 1.35; }
 [data-kind="day"] .what > span { font-size: var(--size-small); color: var(--dim); }
-[data-kind="day"] .past { opacity: .62; }
+[data-kind="day"] .past > * { opacity: .62; }
 [data-kind="day"] .next > i { color: var(--on-accent); background: var(--c); box-shadow: 0 0 14px var(--c); }
 [data-kind="day"] .next .what > span { color: var(--accent); font-weight: 600; }
-[data-kind="day"] .tight li { min-height: 0; padding-bottom: 10px; }
+[data-kind="day"] .tight li:not(.mark) { min-height: 0; padding-bottom: 10px; }
 [data-kind="day"] .tight .what > b { -webkit-line-clamp: 1; line-height: 1.3; }
 
 /* --- the dials --- */
@@ -125,7 +164,7 @@
 .dial > * { grid-area: 1/1; }
 .dial > div { display: grid; justify-items: center; font-variant-numeric: tabular-nums; }
 .dial b { line-height: 1.1; font-family: var(--font-display); }
-.dial span { font-size: 14px; color: var(--dim); }
+.dial > div > span { font-size: 14px; color: var(--dim); }
 [data-kind="gauges"] { padding: 18px var(--space-5) var(--space-3); }
 [data-kind="gauges"] > ul { display: grid; justify-items: center; gap: 4px 0; margin-top: 6px; }
 [data-kind="gauges"] li { display: grid; align-content: start; justify-items: center; text-align: center; min-width: 132px; }
@@ -137,7 +176,7 @@
 
 /* --- the timers: a small thing of their own by the orb, not a panel --- */
 .clock-of { position: relative; display: grid; justify-items: center; gap: 2px; }
-.clock-of::before { content: ""; position: absolute; top: 0; width: var(--size); height: var(--size); border-radius: 50%; background: radial-gradient(closest-side, var(--panel) 76%, color-mix(in srgb, var(--panel) 72%, transparent) 90%, transparent); }
+.clock-of::before { content: ""; position: absolute; top: 0; width: var(--size); height: var(--size); border-radius: 50%; background: radial-gradient(closest-side, var(--panel) 91%, transparent 99%); }
 .clock-of > * { position: relative; }
 .clock-of time { font: 600 24px/1 var(--font-display); }
 .clock-of .name { max-width: 190px; padding: 2px 12px 3px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 3px 10px rgb(0 0 0 / .3); font: 600 14px/1.35 var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -145,10 +184,16 @@
 .clock-of:hover button, .clock-of button:focus-visible { opacity: 1; }
 .clock-of.over time { font-size: calc(var(--size) * .17) !important; }
 .clock-of.over .dial { animation: lit .9s cubic-bezier(.2, .9, .3, 1); }
+/* the last ten seconds: each one a beat; two names, so that the next one begins anew */
+.clock-of.last time { color: var(--violet); }
+.clock-of.beat0 .dial { animation: beat0 .5s cubic-bezier(.2, .8, .3, 1); }
+.clock-of.beat1 .dial { animation: beat1 .5s cubic-bezier(.2, .8, .3, 1); }
+@keyframes beat0 { from { transform: scale(1.1); } }
+@keyframes beat1 { from { transform: scale(1.1); } }
 .clock-of.over .name { background: var(--warn); border-color: var(--warn); color: var(--panel); }
 @keyframes lit { 30% { transform: scale(1.16); } }
 .clock-of .burst { position: absolute; top: 0; width: var(--size); height: var(--size); opacity: 0; animation: burst 1.5s cubic-bezier(.15, .7, .4, 1) calc(var(--n) * .28s) 3; }
-@keyframes burst { from { opacity: 1; transform: scale(.9); } to { opacity: 0; transform: scale(2.4) rotate(16deg); } }
+@keyframes burst { from { opacity: 1; transform: scale(.99); } to { opacity: 0; transform: scale(2.4) rotate(16deg); } }
 
 /* --- a reminder --- */
 .remind { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-5) 20px var(--space-4); }
@@ -156,7 +201,21 @@
 .remind h2 { font-size: 24px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .remind .bell { color: var(--warn); transform-origin: 50% 10%; animation: ring 2.4s ease-in-out .5s 4; }
 @keyframes ring { 0%, 34%, 100% { transform: rotate(0); } 6%, 18% { transform: rotate(16deg); } 12%, 24% { transform: rotate(-14deg); } 29% { transform: rotate(5deg); } }
-.remind .acts { grid-column: 1 / 3; display: grid; grid-template-columns: 1fr 1.5fr; gap: var(--space-2); padding-left: 8px; }
+.remind .icon { display: grid; }
+.remind .icon:not(:has(.bell)) { overflow: hidden; animation: open .3s cubic-bezier(.3, .7, .3, 1); }
+.remind .icon:not(:has(.bell)) svg { animation: shut .3s cubic-bezier(.3, .7, .3, 1); }
+/* drawn from the left to the right: a window opens over it, and it stands still */
+@keyframes open { from { transform: translateX(-100%); } }
+@keyframes shut { from { transform: translateX(100%); } }
+.remind[data-said="done"] :is(.icon, .heard) { color: var(--teal); }
+.remind[data-said="snooze"] :is(.icon, .heard) { color: var(--accent); }
+.remind .what { transition: opacity .2s; }
+.remind[data-said="done"] .what { opacity: .6; }
+.remind :is(.acts, .heard) { grid-area: 2 / 1 / 3 / 3; }
+.remind .heard { display: grid; place-items: center; font: 600 22px/1.3 var(--font-display); animation: heard .24s cubic-bezier(.2, .9, .3, 1) .1s backwards; }
+@keyframes heard { from { opacity: 0; transform: translateY(10px); } }
+.remind[data-said] .acts { opacity: 0; transition: opacity .12s linear; }
+.remind .acts { display: grid; grid-template-columns: 1fr 1.5fr; gap: var(--space-2); padding-left: 8px; }
 .remind .acts button { min-height: 44px; font-size: 15px; }
 
 /* --- a list --- */
@@ -172,15 +231,29 @@
 [data-kind="list"] .tight li > span { -webkit-line-clamp: 1; }
 
 /* --- the music --- */
-.music { position: relative; display: grid; grid-template-columns: 144px minmax(0, 1fr); gap: 16px; padding: 16px; }
+.music { position: relative; display: grid; grid-template-columns: 144px minmax(0, 1fr); align-items: center; gap: 16px; padding: 16px; }
 .music > :not(.tint) { position: relative; }
-.music .tint { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .26; }
+/* what was there goes, what comes follows it from the same side */
+.pass { display: grid; overflow: hidden; }
+.pass > div { grid-area: 1/1; }
+.pass > .new { animation: come .44s cubic-bezier(.25, .8, .3, 1); }
+.pass > .old { animation: gone .44s cubic-bezier(.25, .8, .3, 1) forwards; }
+@keyframes come { from { transform: translateX(calc(var(--way) * 104%)); } }
+@keyframes gone { to { transform: translateX(calc(var(--way) * -104%)); } }
+.music .tint { position: absolute; inset: 0; opacity: .26; }
+.music .tint canvas { width: 100%; height: 100%; }
+.music .tint > .new { animation-name: dawn; }
+.music .tint > .old { animation-name: dusk; }
+@keyframes dawn { from { opacity: 0; } }
+@keyframes dusk { to { opacity: 0; } }
 @media (prefers-color-scheme: light) { .music .tint { opacity: .13; } } /* more would be grey */
-.music .cover { width: 144px; height: 144px; border-radius: var(--radius-m); overflow: hidden; display: grid; place-items: center; background: linear-gradient(140deg, #0D2A5C, #2A1C63); color: #BFE4FF; box-shadow: 0 6px 18px rgb(0 0 0 / .35); }
-.music .cover > * { grid-area: 1/1; }
+.music .cover { width: 144px; height: 144px; border-radius: var(--radius-m); background: linear-gradient(140deg, #0D2A5C, #2A1C63); color: #BFE4FF; box-shadow: 0 6px 18px rgb(0 0 0 / .35); }
+.music .cover > div { height: 144px; display: grid; place-items: center; }
+.music .cover > div > * { grid-area: 1/1; }
 .music .cover img { width: 100%; height: 100%; object-fit: cover; }
 .music .cover canvas { opacity: .8; }
-.music .song { display: grid; align-content: center; }
+.music .song { display: grid; grid-template-rows: auto 1fr; min-height: 192px; } /* a title of one line or two: the panel stays as high, and nothing around the title moves */
+.music .titles { margin-right: -8px; align-items: center; }
 .music .from { font-size: var(--size-small); font-weight: 600; color: var(--accent); padding-right: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .music h2 { font-size: 20px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .music .by { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -188,5 +261,7 @@
 .music .times { display: flex; justify-content: space-between; padding-right: 8px; font-size: var(--size-small); font-weight: 500; }
 .music .keys { display: flex; align-items: center; justify-content: center; gap: var(--space-3); margin-top: 2px; }
 .music .keys button { width: 42px; min-height: 42px; padding: 0; background: none; }
-.music .keys .primary { width: 48px; min-height: 48px; background: var(--accent); }
+.music .keys .primary { width: 48px; min-height: 48px; background: var(--accent); display: grid; place-items: center; }
+.music .keys .primary svg { grid-area: 1/1; transition: transform .26s cubic-bezier(.3, 1.3, .5, 1), opacity .16s linear; }
+.music [data-playing="true"] > :last-child, .music [data-playing="false"] > :first-child { opacity: 0; transform: rotate(80deg) scale(.4); }
 }

@@ -6,12 +6,12 @@
  */
 import './panels.css';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bell, CalendarDays, Check, Flag, GraduationCap, ListTodo, Music, Pause, Play, SkipBack, SkipForward, Square, X } from 'lucide-react';
+import { AlarmClock, Bell, CalendarDays, Check, Flag, GraduationCap, ListTodo, Music, Pause, Play, SkipBack, SkipForward, Square, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { PcPanelBody } from '@vega/contract';
 import type { Desk, PanelAct } from './bridge';
-import { Halo, Trail, mix } from './light';
-import { Dial, Waves, stops, theme } from './ring';
+import { HOME, Halo, Trail, calm, mix } from './light';
+import { Dial, Num, Waves, show, stops, theme } from './ring';
 import type { Hue } from './ring';
 import { Sky, sky } from './sky';
 
@@ -39,18 +39,32 @@ interface Spot {
   y: number;
   r: number;
 }
+/** Something with a place in the page, in CSS pixels. */
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 interface Board {
   key: string;
   panel: Panel;
   /** When it came (ms), for a song that plays on. */
   since: number;
-  gone: boolean;
+  /** out: on its way back into the orb; old: under the panel that takes its place. */
+  phase?: 'out' | 'old';
+  /** It took the place of another panel, which stood here: it grows out of that one, not out of the orb. */
+  from?: Box;
+  /** The owner has answered the reminder; the panel says so before it goes. */
+  said?: 'done' | 'snooze';
 }
 
 const EDGE = 24;
 const GAP = 12;
-/** How long the way back into the orb takes. */
-const OUT = 380;
+/** How long one panel takes to become the next one. */
+const SWAP = 420;
+/** How long an answered reminder shows that it was heard. */
+const HEARD = { done: 480, snooze: 1500 };
 /** A timer that has run out shines this long, whether or not the brain has already taken it off its list. */
 export const SHINE = 6000;
 const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(v, high));
@@ -61,9 +75,6 @@ export function left(ms: number): string {
   const two = (n: number) => String(n).padStart(2, '0');
   return s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
 }
-/** A number the Vietnamese way, with a real minus and never "-0". */
-export const show = (n: number, digits = 0) => (Number(n.toFixed(digits)) || 0).toLocaleString('vi-VN', { maximumFractionDigits: digits }).replace('-', '−');
-
 const ideal = (p: Panel): number => {
   switch (p.kind) {
     case 'weather':
@@ -89,13 +100,13 @@ export function stand(W: number, H: number, orb: Spot, want: number, h: number):
   const w = Math.min(want, (right ? orb.x : W - orb.x) - clear - EDGE);
   return { w, x: right ? orb.x - clear - w : orb.x + clear, y: clamp(low ? orb.y + orb.r - h : orb.y - orb.r, EDGE, Math.max(EDGE, H - EDGE - h)) };
 }
-/** The timers' column: the dial's size and the middle and top of each, the first one next to the orb. */
+/** The timers' column: the dial's size and the top of each, the first one next to the orb. The size is the one with which three have room: it does not change as one goes. */
 export function column(H: number, orb: Spot, n: number): { size: number; tops: number[] } {
   const low = orb.y > H / 2;
   const clear = orb.r + EDGE;
   const free = (low ? orb.y : H - orb.y) - clear - GAP;
   const LABEL = 30;
-  const size = clamp(Math.floor(free / Math.max(1, n)) - LABEL - GAP, 56, 108);
+  const size = clamp(Math.floor(free / 3) - LABEL - GAP, 56, 108);
   return { size, tops: Array.from({ length: n }, (_, i) => (low ? orb.y - clear - (i + 1) * (size + LABEL) - i * GAP : orb.y + clear + i * (size + LABEL + GAP))) };
 }
 
@@ -104,17 +115,36 @@ export function standing(items: Timer[], before: Timer[], now: number): Timer[] 
   return [...items, ...before.filter((t) => t.end <= now + 1500 && !items.some((i) => i.id === t.id))].filter((t) => now < t.end + SHINE).slice(0, 3);
 }
 
-/** What the shell says is on the screen. */
-function usePanels() {
+/** `next` says the same thing as `was`, in newer words: the panel stays and only what changed moves. */
+export function same(was: Panel, next: Panel): boolean {
+  if (was.kind === 'music' && next.kind === 'music') return true;
+  if (was.kind === 'gauges' && next.kind === 'gauges') return was.title === next.title && was.items.map((i) => i.label).join() === next.items.map((i) => i.label).join();
+  return was.kind === 'weather' && next.kind === 'weather' && was.title === next.title && was.weather.rain?.length === next.weather.rain?.length;
+}
+/** Until `at` ("14:00") from `now`, both of today. */
+export function until(at: string, now: Date): string {
+  const min = Number(at.slice(0, 2)) * 60 + Number(at.slice(3)) - now.getHours() * 60 - now.getMinutes();
+  const [h, m] = [Math.floor(min / 60), min % 60];
+  return min <= 0 ? 'ngay bây giờ' : `còn ${[h && `${h} giờ`, m && `${m} phút`].filter(Boolean).join(' ')}`;
+}
+
+/** What the shell says is on the screen. `box`: where the panel is at this moment. */
+function usePanels(box: () => Box | undefined) {
   const [boards, setBoards] = useState<Board[]>([]);
   const [timers, setTimers] = useState<Timer[]>([]);
   const [orb, setOrb] = useState<Spot | null>(null);
   useEffect(() => {
-    const swap = (next: Board | null) => setBoards((all) => [...all.filter((b) => b.key !== next?.key).map((b) => ({ ...b, gone: true })), ...(next ? [next] : [])]);
+    let n = 0;
     const panel = (e: Event) => {
       const d = (e as CustomEvent<{ id: string; panel: Panel | null; orb?: Spot }>).detail;
       if (d.orb) setOrb(d.orb);
-      swap(d.panel && { key: d.panel.kind === 'music' ? 'music' : d.id, panel: d.panel, since: performance.now(), gone: false });
+      if (!d.panel) return leave(true);
+      const next: Board = { key: `${d.id} ${n++}`, panel: d.panel, since: performance.now(), from: box() };
+      setBoards((all) => {
+        const up = all.find((b) => b.phase !== 'old'); // also one that has just begun its way back
+        if (up && same(up.panel, next.panel)) return all.map((b) => (b === up ? { ...b, panel: next.panel, since: next.since, phase: undefined } : b));
+        return up && next.from ? [{ ...up, phase: 'old' }, next] : [{ ...next, from: undefined }];
+      });
     };
     const clocks = (e: Event) => {
       const d = (e as CustomEvent<{ items: Of<'timers'>['items']; orb?: Spot }>).detail;
@@ -122,51 +152,61 @@ function usePanels() {
       if (d.orb) setOrb(d.orb);
       setTimers((before) => standing(items, before, Date.now()));
     };
-    const cards = (e: Event) => (e as CustomEvent<{ at: number | null }>).detail.at !== null && swap(null); // an answer's cards go first
+    const cards = (e: Event) => (e as CustomEvent<{ at: number | null }>).detail.at !== null && leave(); // an answer's cards go first
     const on = Object.entries({ 'vega:panel': panel, 'vega:timers': clocks, 'vega:show': cards });
     on.forEach(([name, f]) => window.addEventListener(name, f));
     return () => on.forEach(([name, f]) => window.removeEventListener(name, f));
   }, []);
-  const leaving = boards.some((b) => b.gone);
+  /** Back into the orb. `polite`: not before an answered reminder has said so. */
+  const leave = (polite = false) => setBoards((all) => (all.some((b) => !b.phase && !(polite && b.said)) ? all.map((b) => (b.phase ? b : { ...b, phase: 'out' })) : all));
   useEffect(() => {
-    if (!leaving) return;
-    const id = setTimeout(() => setBoards((all) => all.filter((b) => !b.gone)), OUT);
-    return () => clearTimeout(id);
-  }, [leaving, boards]);
-  return { boards, timers, orb, close: () => setBoards((all) => all.map((b) => ({ ...b, gone: true }))) };
+    const ids = boards.flatMap((b) => {
+      if (b.phase) return setTimeout(() => setBoards((all) => all.filter((x) => x !== b)), b.phase === 'out' ? HOME : SWAP);
+      return b.said ? setTimeout(leave, HEARD[b.said]) : [];
+    });
+    return () => ids.forEach(clearTimeout);
+  }, [boards]);
+  const answer = (said: 'done' | 'snooze') => setBoards((all) => all.map((b) => (b.phase ? b : { ...b, said })));
+  return { boards, timers, orb, leave, answer };
 }
 
-/** The time, each second on the second while `on`. */
-function useSecond(on: boolean): number {
+/** The time, each second (or each `step` ms) on the second while `on`. */
+function useSecond(on: boolean, step = 1000): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!on) return;
     let id = 0;
     const tick = () => {
       setNow(Date.now());
-      id = window.setTimeout(tick, 1000 - (Date.now() % 1000));
+      id = window.setTimeout(tick, step - (Date.now() % step));
     };
     tick();
     return () => clearTimeout(id);
-  }, [on]);
+  }, [on, step]);
   return on ? now : Date.now();
 }
 
 /** Everything over the programs but the cards; `busy`: those are there, the timers wait in the orb. */
 export function Panels({ desk, busy }: { desk: Desk | null; busy: boolean }) {
-  const { boards, timers, orb: at, close } = usePanels();
+  const list = useRef<HTMLOListElement>(null);
+  const { boards, timers, orb: at, leave, answer } = usePanels(() => {
+    const b = list.current?.querySelector('li:not([data-phase="old"]) > article[data-key]')?.getBoundingClientRect();
+    return b && { x: b.x, y: b.y, w: b.width, h: b.height };
+  });
   const [{ W, H }, setSize] = useState(() => ({ W: window.innerWidth, H: window.innerHeight }));
   const [heights, setHeights] = useState<Record<string, number>>({});
-  const list = useRef<HTMLOListElement>(null);
   const now = useSecond(timers.length > 0 && !busy);
   const orb = at ?? { x: W - 124, y: H - 124, r: 60 };
-  const open = boards.find((b) => !b.gone);
+  const open = boards.find((b) => !b.phase);
+  const over = useRef<HTMLDivElement>(null); // the light under the mouse
+  const flown = useRef('');
   const [seen, setSeen] = useState<Timer[]>([]); // also the ones on their way back
   const here = busy ? [] : standing(timers, [], now);
   const ids = here.map((t) => t.id).join();
-  const all = [...here, ...seen.filter((t) => !here.some((i) => i.id === t.id))];
+  // always in the same order: one that is moved in the page would jump
+  const all = [...here, ...seen.filter((t) => !here.some((i) => i.id === t.id))].sort((a, b) => a.id - b.id);
   useEffect(() => {
-    const id = setTimeout(() => setSeen(here), OUT);
+    const id = setTimeout(() => setSeen(here), HOME);
     setSeen((old) => [...here, ...old.filter((t) => !here.some((i) => i.id === t.id))]);
     return () => clearTimeout(id);
   }, [ids]); // which stands for `here`
@@ -185,8 +225,25 @@ export function Panels({ desk, busy }: { desk: Desk | null; busy: boolean }) {
     const next = Object.fromEntries([...list.current?.querySelectorAll<HTMLElement>('article[data-key]') ?? []].map((el) => [el.dataset.key!, el.offsetHeight]));
     if (JSON.stringify(next) !== JSON.stringify(heights)) setHeights(next);
   });
+  // one panel becomes the next: both go from where the old one is to where the new one stands, the new one on top
+  useLayoutEffect(() => {
+    const h = open && heights[open.key];
+    if (!open?.from || !h || flown.current === open.key) return;
+    flown.current = open.key;
+    if (calm()) return;
+    const [a, b] = [open.from, { ...place(open), h }];
+    for (const el of list.current!.querySelectorAll<HTMLElement>('li:is([data-swap], [data-phase="old"]) > *')) {
+      const [w, tall] = [el.offsetWidth, el.parentElement!.querySelector('article')!.offsetHeight];
+      const at = (q: Box) => `translateY(${q.y}px) scale(${q.w / w}, ${q.h / tall})`;
+      const how: KeyframeAnimationOptions = { duration: SWAP - 20, easing: 'cubic-bezier(.25, .9, .3, 1)', fill: el.closest('[data-phase]') ? 'forwards' : 'none' };
+      el.animate([{ transform: at(a) }, { transform: at(b) }], how);
+      if (el.matches('article')) el.parentElement!.animate([{ transform: `translateX(${a.x}px)` }, { transform: `translateX(${b.x}px)` }], how);
+    }
+  });
   const act = (what: PanelAct, id?: number) => {
-    if (what === 'close' || what === 'done' || what === 'snooze') close(); // at once: the shell's answer comes a moment later
+    // at once: the shell's answer comes a moment later
+    if (what === 'close') leave();
+    if (what === 'done' || what === 'snooze') answer(what);
     if (id === undefined) desk?.panel?.(what);
     else desk?.panel?.(what, id);
   };
@@ -194,7 +251,7 @@ export function Panels({ desk, busy }: { desk: Desk | null; busy: boolean }) {
   const { size, tops } = column(H, orb, here.length);
   const place = (b: Board) => stand(W, H, orb, ideal(b.panel), heights[b.key] ?? 300);
   const solid = JSON.stringify(
-    busy ? null : [...(open && heights[open.key] ? [place(open)].map((p) => [p.x, p.y, p.w, heights[open.key]!]) : []), ...here.map((_, i) => [orb.x - size / 2, tops[i]!, size, size + 26])].map((r) => r.map(Math.round)),
+    busy ? null : [...(open && !open.said && heights[open.key] ? [place(open)].map((p) => [p.x, p.y, p.w, heights[open.key]!]) : []), ...here.map((_, i) => [orb.x - size / 2, tops[i]!, size, size + 26])].map((r) => r.map(Math.round)),
   );
   const told = useRef('[]');
   useEffect(() => {
@@ -203,13 +260,15 @@ export function Panels({ desk, busy }: { desk: Desk | null; busy: boolean }) {
   }, [solid, desk]);
 
   if (!boards.length && !all.length) return null;
-  const phase = (gone: boolean) => (gone ? 'out' : undefined);
+  /** `h`: how high it is, for the point in the orb's middle that it shrinks to. */
+  const spot = (x: number, y: number, w: number, h: number) => ({ '--w': `${w}px`, '--h': `${h}px`, '--x': `${Math.round(x)}px`, '--y': `${Math.round(y)}px` }) as React.CSSProperties;
+  const home = boards.some((b) => b.phase === 'out');
   return (
     <section className="show panels" aria-label="Bảng của VEGAS">
-      <div className="deck" style={{ width: W, height: H, '--ox': `${orb.x}px`, '--oy': `${orb.y}px` } as React.CSSProperties}>
-        <Trail w={W} h={H} beat={`${boards.map((b) => b.key + b.gone).join()} ${ids}`} all />
-        {open && [0, 1].map((n) => (
-          <div key={open.key + n} className="launch" style={{ left: orb.x - 2 * orb.r, top: orb.y - 2 * orb.r }}>
+      <div className="deck" data-side={orb.x > W / 2 ? 'right' : 'left'} style={{ width: W, height: H, '--ox': `${orb.x}px`, '--oy': `${orb.y}px` } as React.CSSProperties}>
+        <Trail w={W} h={H} beat={`${boards.filter((b) => b.phase === 'out' || (!b.phase && !b.from)).map((b) => `${b.key} ${b.phase}`).join()} ${ids}`} all />
+        {((open && !open.from) || home) && [0, 1].map((n) => (
+          <div key={`${home} ${open?.key} ${n}`} className={home ? 'home' : 'launch'} style={{ left: orb.x - 2 * orb.r, top: orb.y - 2 * orb.r }}>
             <Burst n={n} size={4 * orb.r} hue="violet" />
           </div>
         ))}
@@ -218,10 +277,21 @@ export function Panels({ desk, busy }: { desk: Desk | null; busy: boolean }) {
             const { x, y, w } = place(b);
             const h = heights[b.key] ?? 300;
             return (
-              <li key={b.key} data-phase={phase(b.gone)} style={{ '--w': `${w}px`, '--x': `${Math.round(x)}px`, '--y': `${Math.round(y)}px` } as React.CSSProperties} inert={b.gone}>
-                <Halo w={w} h={h} on={!b.gone && !!heights[b.key]} />
-                <article data-key={b.key} data-kind={b.panel.kind} style={{ maxHeight: H - 2 * EDGE }}>
-                  <Body panel={b.panel} w={w} since={b.since} act={act} buttons={!!desk?.panel} />
+              <li key={b.key} data-phase={b.phase} data-swap={b.from ? '' : undefined} style={spot(x, y, w, h)} inert={!!b.phase}>
+                <Halo w={w} h={h} on={!b.phase && !!heights[b.key]} />
+                <article
+                  data-key={b.key}
+                  data-kind={b.panel.kind}
+                  style={{ maxHeight: H - 2 * EDGE }}
+                  onPointerMove={(e) => {
+                    const o = e.currentTarget.getBoundingClientRect();
+                    if (over.current) over.current.style.transform = `translate(${e.clientX - o.x}px, ${e.clientY - o.y}px)`;
+                  }}
+                >
+                  <Body panel={b.panel} w={w} since={b.since} said={b.said} act={act} buttons={!!desk?.panel} />
+                  <div className="sheen" aria-hidden="true">
+                    <div ref={b === open ? over : undefined} />
+                  </div>
                   {desk?.panel && b.panel.kind !== 'remind' && (
                     <button type="button" className="shut" aria-label="Đóng bảng" onClick={() => act('close')}>
                       <X size={16} aria-hidden="true" />
@@ -232,10 +302,9 @@ export function Panels({ desk, busy }: { desk: Desk | null; busy: boolean }) {
             );
           })}
           {all.map((t) => {
-            const i = here.indexOf(t);
-            const top = tops[Math.max(0, i)] ?? orb.y;
+            const i = here.findIndex((x) => x.id === t.id);
             return (
-              <li key={`t${t.id}`} className="timer" data-phase={phase(i < 0)} style={{ '--w': '200px', '--x': `${Math.round(orb.x - 100)}px`, '--y': `${Math.round(top)}px` } as React.CSSProperties} inert={i < 0}>
+              <li key={`t${t.id}`} className="timer" data-phase={i < 0 ? 'out' : undefined} style={spot(orb.x - 100, tops[Math.max(0, i)] ?? orb.y, 200, size)} inert={i < 0}>
                 <article>
                   <Clock timer={t} size={size} now={now} stop={desk?.panel && (() => act('timer_stop', t.id))} />
                 </article>
@@ -248,14 +317,18 @@ export function Panels({ desk, busy }: { desk: Desk | null; busy: boolean }) {
   );
 }
 
-function Body({ panel, w, since, act, buttons }: { panel: Panel; w: number; since: number; act: (what: PanelAct) => void; buttons: boolean }) {
+interface Hands {
+  act: (what: PanelAct) => void;
+  buttons: boolean;
+}
+function Body({ panel, w, since, said, act, buttons }: Hands & { panel: Panel; w: number; since: number; said?: Board['said'] }) {
   switch (panel.kind) {
     case 'day':
       return <Day panel={panel} w={w} />;
     case 'weather':
       return <Weather panel={panel} w={w} />;
     case 'remind':
-      return <Remind panel={panel} act={act} buttons={buttons} />;
+      return <Remind panel={panel} said={said} act={act} buttons={buttons} />;
     case 'gauges':
       return <Gauges panel={panel} />;
     case 'list':
@@ -274,9 +347,20 @@ const isNight = (title: string) => {
 const WHAT: Record<Of<'day'>['items'][number]['what'], [string, LucideIcon]> = { class: ['Lịch học', GraduationCap], event: ['Lịch', CalendarDays], deadline: ['Hạn nộp', Flag], reminder: ['Nhắc', Bell], task: ['Việc', ListTodo] };
 
 function Day({ panel: { title, items, weather }, w }: { panel: Of<'day'>; w: number }) {
-  const clock = new Date().toTimeString().slice(0, 5);
+  const now = new Date(useSecond(true, 60_000));
+  const clock = now.toTimeString().slice(0, 5);
   // the panel does not say which day it is: only its title does
-  const next = /^hôm nay/i.test(title) ? items.findIndex((i) => i.at && i.at >= clock) : -1;
+  const today = /^hôm nay/i.test(title);
+  const next = today ? items.findIndex((i) => i.at && i.at >= clock) : -1;
+  /** Now stands before this one; -1: nothing has an hour. */
+  const here = !today ? -1 : next !== -1 ? next : items.findLastIndex((i) => i.at) + 1 || -1;
+  const mark = (
+    <li key="now" className="mark" style={{ '--i': here } as React.CSSProperties}>
+      <time>{clock}</time>
+      <i />
+      <span>Bây giờ</span>
+    </li>
+  );
   const look = theme();
   return (
     <>
@@ -289,7 +373,9 @@ function Day({ panel: { title, items, weather }, w }: { panel: Of<'day'>; w: num
         <h2>{title}</h2>
         {weather && (
           <span className="now">
-            <b>{show(weather.now)}°</b>
+            <b>
+              <Num value={weather.now} />°
+            </b>
             <span>
               {sky(weather.code)[1]}
               <br />
@@ -302,19 +388,21 @@ function Day({ panel: { title, items, weather }, w }: { panel: Of<'day'>; w: num
         <ul className={items.length > 5 ? 'tight' : undefined}>
           {items.map((it, i) => {
             const [name, Icon] = WHAT[it.what];
-            return (
-              <li key={i} data-what={it.what} className={i === next ? 'next' : it.at && next !== -1 && it.at < clock ? 'past' : undefined} style={{ '--i': i } as React.CSSProperties}>
+            return [
+              i === here && mark,
+              <li key={i} data-what={it.what} className={i === next ? 'next' : today && it.at && it.at < clock ? 'past' : undefined} style={{ '--i': i } as React.CSSProperties}>
                 <time>{it.at ?? ''}</time>
                 <i>
                   <Icon size={16} aria-hidden="true" />
                 </i>
                 <span className="what">
                   <b>{it.text}</b>
-                  <span>{i === next ? `${name} · tiếp theo` : name}</span>
+                  <span>{i === next ? `${name} · ${until(it.at!, now)}` : name}</span>
                 </span>
-              </li>
-            );
+              </li>,
+            ];
           })}
+          {here === items.length && mark}
         </ul>
       ) : (
         <span className="none">Không có lịch, không có hạn nộp. Sếp nghỉ ngơi nhé.</span>
@@ -326,12 +414,14 @@ function Day({ panel: { title, items, weather }, w }: { panel: Of<'day'>; w: num
 function Weather({ panel: { title, weather }, w }: { panel: Of<'weather'>; w: number }) {
   const rain = weather.rain ?? [];
   const most = rain.reduce((a, b) => (b.pct > a.pct ? b : a), { at: '', pct: 0 });
-  const h = rain.length ? 372 : 250;
+  const h = rain.length ? 396 : 250;
   return (
     <div className="weather over-sky" style={{ height: h }}>
       <Sky code={weather.code} night={isNight(title)} w={w} h={h} />
       <h2>{title}</h2>
-      <b className="big">{show(weather.now)}°</b>
+      <b className="big">
+        <Num value={weather.now} />°
+      </b>
       <span className="words-of">
         <b>{sky(weather.code)[1]}</b>
         {show(weather.min)}° đến {show(weather.max)}°
@@ -340,10 +430,10 @@ function Weather({ panel: { title, weather }, w }: { panel: Of<'weather'>; w: nu
         <div className="hours">
           <span>{most.pct >= 30 ? `Dễ mưa nhất lúc ${most.at}` : 'Ít khả năng mưa'}</span>
           <ul>
-            {rain.map((r) => (
-              <li key={r.at} className={r === most && most.pct >= 30 ? 'most' : undefined}>
+            {rain.map((r, i) => (
+              <li key={r.at} className={r === most && most.pct >= 30 ? 'most' : undefined} style={{ '--i': i, '--v': Math.max(0.05, r.pct / 100) } as React.CSSProperties}>
                 <span>{show(r.pct)}%</span>
-                <i style={{ '--v': Math.max(0.04, r.pct / 100) } as React.CSSProperties} />
+                <i />
                 <time>{r.at}</time>
               </li>
             ))}
@@ -354,7 +444,7 @@ function Weather({ panel: { title, weather }, w }: { panel: Of<'weather'>; w: nu
   );
 }
 
-/** One timer beside the orb. Between two seconds it stands still; it moves as it comes, in its last ten seconds and when it is over. */
+/** One timer beside the orb. Between two seconds its waves stand still; they move as it comes, in its last ten seconds and when it is over. Those ten seconds fill the ring once more, each of them a beat. */
 function Clock({ timer: { text, start, end }, size, now, stop }: { timer: Timer; size: number; now: number; stop?: () => void }) {
   const [came, setCame] = useState(true);
   useEffect(() => {
@@ -362,11 +452,15 @@ function Clock({ timer: { text, start, end }, size, now, stop }: { timer: Timer;
     return () => clearTimeout(id);
   }, []);
   const rest = end - now;
-  const over = rest <= 0;
+  const [over, last] = [rest <= 0, rest <= 10_000];
+  const all = last ? 10_000 : Math.max(1, end - start);
+  const second = Math.ceil(rest / 1000);
+  const slow = !came && !last;
   return (
-    <div className={`clock-of${over ? ' over' : ''}`} style={{ '--size': `${size}px` } as React.CSSProperties}>
+    <div className={`clock-of${over ? ' over' : last ? ` last beat${second % 2}` : ''}`} style={{ '--size': `${size}px` } as React.CSSProperties}>
       {over && [0, 1, 2].map((i) => <Burst key={i} n={i} size={size} hue="gold" />)}
-      <Dial size={size} part={over ? 1 : clamp(rest / Math.max(1, end - start), 0, 1)} hue={over ? 'gold' : rest <= 10_000 ? 'violet' : 'blue'} alive={came || rest <= 10_000} still={!came} at={Math.ceil(rest / 1000)} swing={over ? 0.11 : undefined}>
+      {/* a second of a short timer is a step that is seen: that one runs smoothly */}
+      <Dial size={size} part={over ? 1 : () => clamp((end - Date.now()) / all, 0, 1)} hue={over ? 'gold' : last ? 'violet' : 'blue'} alive={!slow || all < 270_000} slow={slow} still={!came} at={second} swing={over ? 0.11 : undefined}>
         <time style={{ fontSize: rest >= 3_600_000 ? size * 0.17 : size * 0.23 }}>{over ? 'Hết giờ' : left(rest)}</time>
       </Dial>
       <span className="name">{text}</span>
@@ -379,7 +473,7 @@ function Clock({ timer: { text, start, end }, size, now, stop }: { timer: Timer;
   );
 }
 
-/** A ring of waves that leaves the dial of a timer that is over, or the orb as a panel leaves it; panels.css moves it. */
+/** A ring of waves that leaves the dial of a timer that is over, or the orb as a panel leaves it, or closes round the orb as one comes home; panels.css moves it. */
 function Burst({ n, size, hue }: { n: number; size: number; hue: Hue }) {
   return (
     <div className="burst" style={{ '--n': n } as React.CSSProperties}>
@@ -403,18 +497,23 @@ function rings(g: CanvasRenderingContext2D, r: number, n: number, colors: readon
   }
 }
 
-function Remind({ panel: { text, at }, act, buttons }: { panel: Of<'remind'>; act: (what: PanelAct) => void; buttons: boolean }) {
+function Remind({ panel: { text, at }, said, act, buttons }: Hands & { panel: Of<'remind'>; said?: Board['said'] }) {
+  const when = useRef('');
+  if (said === 'snooze') when.current ||= new Date(Date.now() + 600_000).toTimeString().slice(0, 5);
+  const Icon = said === 'done' ? Check : said ? AlarmClock : Bell;
   return (
-    <div className="remind" role="alert">
-      <Dial size={104} part={1} hue="gold" alive swing={0.1}>
-        <Bell className="bell" size={34} strokeWidth={1.75} aria-hidden="true" />
+    <div className="remind" role="alert" data-said={said}>
+      <Dial size={104} part={1} hue={said === 'done' ? 'teal' : said ? 'blue' : 'gold'} alive swing={0.1}>
+        <i key={said} className="icon">
+          <Icon className={said ? undefined : 'bell'} size={said === 'done' ? 44 : 34} strokeWidth={said === 'done' ? 2.5 : 1.75} aria-hidden="true" />
+        </i>
       </Dial>
       <span className="what">
         <span>Em nhắc sếp · {at}</span>
         <h2>{text}</h2>
       </span>
       {buttons && (
-        <div className="acts">
+        <div className="acts" inert={!!said}>
           <button type="button" className="primary" onClick={() => act('done')}>
             <Check size={17} aria-hidden="true" /> Xong
           </button>
@@ -423,6 +522,7 @@ function Remind({ panel: { text, at }, act, buttons }: { panel: Of<'remind'>; ac
           </button>
         </div>
       )}
+      {said && <p className="heard">{said === 'done' ? 'Xong rồi ạ' : `Em nhắc lại lúc ${when.current}`}</p>}
     </div>
   );
 }
@@ -436,11 +536,13 @@ function Gauges({ panel: { title, items } }: { panel: Of<'gauges'> }) {
       <ul style={{ gridTemplateColumns: `repeat(${dials(items.length)}, minmax(0, 1fr))` }}>
         {items.map((g, i) => {
           const [hue, word] = LEVEL[g.level];
-          const value = show(g.value, Math.abs(g.value) < 100 ? 1 : 0);
+          const digits = Math.abs(g.value) < 100 ? 1 : 0;
           return (
             <li key={i} data-level={g.level} style={{ '--i': i } as React.CSSProperties}>
               <Dial size={132} part={g.pct === undefined ? 1 : g.pct / 100} hue={hue} alive>
-                <b style={{ fontSize: value.length > 4 ? 24 : 32 }}>{value}</b>
+                <b style={{ fontSize: show(g.value, digits).length > 4 ? 24 : 32 }}>
+                  <Num value={g.value} digits={digits} />
+                </b>
                 <span>{g.unit}</span>
               </Dial>
               <span className="name">{g.label}</span>
@@ -527,12 +629,57 @@ function track(g: CanvasRenderingContext2D, w: number, h: number, part: number, 
 /** A cover is only a picture the shell drew itself: anything else is not loaded. */
 export const cover = (art?: string) => (art && /^data:image\/(?:jpeg|png);base64,[\w+/]+=*$/.test(art) ? art : undefined);
 
-function Playing({ song, since, w, act, buttons }: { song: Song; since: number; w: number; act: (what: PanelAct) => void; buttons: boolean }) {
+/** What was there goes out one way (`way`: 1 left, -1 right), and what comes follows it. */
+function Pass({ id, way = 1, className, children }: { id: string; way?: number; className: string; children: React.ReactNode }) {
+  const before = useRef(children);
+  const [now, setNow] = useState<{ id: string; way: number; old?: React.ReactNode; was?: string }>({ id, way });
+  if (now.id !== id) setNow({ id, way, old: calm() ? undefined : before.current, was: now.id });
+  useEffect(() => void (before.current = children));
+  useEffect(() => {
+    if (!now.old) return;
+    const t = setTimeout(() => setNow((n) => ({ ...n, old: undefined })), 460);
+    return () => clearTimeout(t);
+  }, [now.id]); // which stands for `now.old`
+  return (
+    <div className={`pass ${className}`} style={{ '--way': now.way } as React.CSSProperties}>
+      {now.old && (
+        <div key={now.was} className="old" aria-hidden="true">
+          {now.old}
+        </div>
+      )}
+      <div key={now.id} className={now.was === undefined ? undefined : 'new'}>
+        {children}
+      </div>
+    </div>
+  );
+}
+/** True for `ms` longer than `on`. */
+function useLonger(on: boolean, ms: number): boolean {
+  const [still, setStill] = useState(on);
+  useEffect(() => {
+    if (on) return setStill(true);
+    const id = setTimeout(() => setStill(false), ms);
+    return () => clearTimeout(id);
+  }, [on, ms]);
+  return on || still;
+}
+/** A cover's colours, a few points of it drawn large: the panel's background. */
+function Tint({ art }: { art: string }) {
+  const el = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const img = new Image();
+    img.onload = () => el.current?.getContext('2d')?.drawImage(img, 0, 0, 6, 4);
+    img.src = art;
+  }, [art]);
+  return <canvas ref={el} width={6} height={4} />;
+}
+
+function Playing({ song, since, w, act, buttons }: Hands & { song: Song; since: number; w: number }) {
   const { title, artist, app, playing, dur_s } = song;
-  const art = cover(song.art);
   const [bad, setBad] = useState<string>();
-  const tint = useRef<HTMLCanvasElement>(null);
+  const art = cover(song.art) === bad ? undefined : cover(song.art);
   const tall = useRef(playing ? 1 : 0);
+  const moves = useLonger(playing, 900); // the waves lie down, they do not stop
   const [, tick] = useState(0);
   useEffect(() => {
     if (!playing) return;
@@ -543,33 +690,43 @@ function Playing({ song, since, w, act, buttons }: { song: Song; since: number; 
   const pos = where();
   const look = theme();
   const wide = w - 176 - 24;
+  const id = `${title}\n${artist}`;
+  const way = useRef(1); // where the next song comes from
+  useEffect(() => void (way.current = 1), [id]);
+  const skip = (what: 'prev' | 'next') => () => {
+    way.current = what === 'prev' ? -1 : 1;
+    act(what);
+  };
   return (
     <div className="music">
-      <canvas ref={tint} className="tint" width={6} height={4} aria-hidden="true" />
-      <div className="cover">
-        {art && art !== bad ? (
-          // its colours, a few points of them drawn large, are the panel's background
-          <img key={art} src={art} alt="" onError={() => setBad(art)} onLoad={(e) => tint.current?.getContext('2d')?.drawImage(e.currentTarget, 0, 0, 6, 4)} />
+      <Pass id={art ?? ''} className="tint">
+        {art && <Tint art={art} />}
+      </Pass>
+      <Pass id={art ?? (song.art ? 'bad' : id)} way={way.current} className="cover">
+        {art ? (
+          <img src={art} alt="" onError={() => setBad(art)} />
         ) : (
           <>
-            <Waves w={144} h={144} alive={playing} at="" draw={(g, t) => band(g, 144, 144, t, 'dark', false)} />
+            <Waves w={144} h={144} alive={moves} at="" draw={(g, t) => band(g, 144, 144, t, 'dark', false)} />
             <Music size={36} aria-hidden="true" />
           </>
         )}
-      </div>
+      </Pass>
       <div className="song">
         <span className="from">{playing ? `Đang phát · ${app}` : `Đang dừng · ${app}`}</span>
-        <h2>{title}</h2>
-        <span className="by">{artist}</span>
+        <Pass id={id} way={way.current} className="titles">
+          <h2>{title}</h2>
+          <span className="by">{artist}</span>
+        </Pass>
         {dur_s > 0 && (
           <>
             <Waves
               w={wide}
               h={26}
-              alive={playing}
+              alive={moves}
               at={`${playing} ${song.pos_s} ${title}`}
               draw={(g, t) => {
-                tall.current += ((playing ? 1 : 0) - tall.current) * (playing ? 0.12 : 1);
+                tall.current += ((playing ? 1 : 0) - tall.current) * (moves && !calm() ? 0.12 : 1);
                 track(g, wide, 26, where() / dur_s, t, tall.current, look);
               }}
             />
@@ -581,13 +738,14 @@ function Playing({ song, since, w, act, buttons }: { song: Song; since: number; 
         )}
         {buttons && (
           <div className="keys">
-            <button type="button" aria-label="Bài trước" onClick={() => act('prev')}>
+            <button type="button" aria-label="Bài trước" onClick={skip('prev')}>
               <SkipBack size={18} fill="currentColor" aria-hidden="true" />
             </button>
-            <button type="button" className="primary" aria-label={playing ? 'Tạm dừng' : 'Phát tiếp'} onClick={() => act('play_pause')}>
-              {playing ? <Pause size={20} fill="currentColor" aria-hidden="true" /> : <Play size={20} fill="currentColor" aria-hidden="true" />}
+            <button type="button" className="primary" data-playing={playing} aria-label={playing ? 'Tạm dừng' : 'Phát tiếp'} onClick={() => act('play_pause')}>
+              <Pause size={20} fill="currentColor" aria-hidden="true" />
+              <Play size={20} fill="currentColor" aria-hidden="true" />
             </button>
-            <button type="button" aria-label="Bài sau" onClick={() => act('next')}>
+            <button type="button" aria-label="Bài sau" onClick={skip('next')}>
               <SkipForward size={18} fill="currentColor" aria-hidden="true" />
             </button>
           </div>

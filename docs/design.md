@@ -159,13 +159,15 @@ Ngày, thời tiết, hẹn giờ, lời nhắc, số đo máy và nhà, nhạc,
 ![Bảng trên phần mềm nền tối](design/panels-dark.png)
 ![Bảng trên phần mềm nền sáng](design/panels-light.png)
 
-- Cùng cửa sổ, cùng đường bay, cùng ánh sáng với thẻ của phần chiếu ở trên: bảng bật khỏi quả cầu, quả cầu toả hai vòng sóng lúc đó, và xong thì bảng về lại quả cầu. Đáy bảng ngang đáy quả cầu, ở phía còn trống.
-- **Một bảng lớn mỗi lúc.** Bảng mới ra thì bảng cũ về. Thẻ trả lời ra thì bảng về hẳn, còn hẹn giờ lánh vào quả cầu rồi tự ra lại.
-- **Hẹn giờ** là vòng sóng nhỏ, xếp cột trên (hoặc dưới) quả cầu, tối đa ba. Phần sáng là thời gian còn lại. Giữa hai giây nó đứng yên; mười giây cuối nó chạy và đổi tím; hết giờ thì đổi vàng, toả sóng sáu giây rồi về, dù bộ não đã gỡ nó khỏi danh sách.
-- **Trời** theo mã WMO: quang, ít mây, nhiều mây, sương, mưa phùn, mưa, tuyết, dông; từ 18 giờ tới 6 giờ là trăng sao. Mỗi lớp chỉ vẽ một lần, sau đó chỉ `transform` và `opacity` đổi. Chữ trên trời luôn trắng, trên một lớp tối đủ đọc cả khi trời sáng nhất.
-- **Số đo**: vòng đầy tới phần trăm; không có phần trăm thì vòng tròn đủ. Vàng và đỏ luôn đi kèm chữ "Nên để ý", "Quá mức".
-- **Lời nhắc** có hai nút, "Xong" và "Nhắc lại sau 10 phút". Các bảng khác có nút × khi chuột ở trên. Nút dừng của hẹn giờ cũng vậy, và gửi kèm số của hẹn giờ đó: `vegaDesk.panel('timer_stop', id)`.
-- **Nhạc**: phần đã nghe là sóng, phần còn lại là vạch mảnh; tạm dừng thì sóng nằm xuống. Bìa chỉ nhận `data:image/jpeg` hoặc `png`; nền bảng lấy vài điểm màu của bìa.
+- Cùng cửa sổ, cùng đường bay, cùng ánh sáng với thẻ của phần chiếu ở trên: bảng bật khỏi quả cầu với đủ nội dung trên nó, quả cầu toả hai vòng sóng lúc đó. Đường về ngắn hơn (280 ms), chui sau các hẹn giờ, nhỏ dần vào giữa quả cầu, và vòng sóng khép lại. Đáy bảng ngang đáy quả cầu, ở phía còn trống.
+- **Một bảng lớn mỗi lúc.** Bảng này sang bảng khác thì đổi hình tại chỗ, không bay về rồi bay ra: chữ cũ đi trước, nền cũ đi sau, nên không lúc nào hai lớp chữ đè nhau hay nhìn xuyên xuống dưới. Cùng loại và cùng các mục (số đo, thời tiết, bài mới) thì bảng đứng yên, chỉ phần đổi mới động. Thẻ trả lời ra thì bảng về hẳn, còn hẹn giờ lánh vào quả cầu rồi tự ra lại.
+- **Ngày**: đường nối tự vẽ từ trên xuống, vạch "Bây giờ" đứng giữa việc đã qua và việc sắp tới, việc kế tiếp nói "còn 45 phút". Bảng của ngày khác không có vạch này.
+- **Hẹn giờ** là vòng sóng nhỏ, xếp cột trên (hoặc dưới) quả cầu, tối đa ba, cỡ không đổi khi bớt một cái: cái còn lại trượt vào chỗ. Phần sáng là thời gian còn lại; giữa hai giây sóng đứng yên. Mười giây cuối vòng đầy lại, đổi tím và đập từng giây; hết giờ thì đổi vàng, toả sóng sáu giây rồi về, dù bộ não đã gỡ nó khỏi danh sách.
+- **Trời** theo mã WMO: quang, ít mây, nhiều mây, sương, mưa phùn, mưa, tuyết, dông; từ 18 giờ tới 6 giờ là trăng sao. Mây có hai lớp nhanh chậm khác nhau, sáng ở phía mặt trời. Tia chớp làm sáng mây và mép bảng; mưa có vài giọt chảy trên kính. Mỗi lớp chỉ vẽ một lần, sau đó chỉ `transform` và `opacity` đổi. Chữ trên trời luôn trắng, trên một lớp tối đủ đọc cả khi trời sáng nhất.
+- **Số đo**: số và vòng cùng chạy lên trong 600 ms, một lần. Vòng đầy tới phần trăm; không có phần trăm thì vòng tròn đủ. Vàng và đỏ luôn đi kèm chữ "Nên để ý", "Quá mức".
+- **Lời nhắc** có hai nút, bấm được ngay từ khung hình đầu. "Xong" vẽ dấu tích rồi về (0,5 giây); "Nhắc lại sau 10 phút" trả lời "Em nhắc lại lúc 13:25" rồi về (1,5 giây). Vỏ app phải để cửa sổ thêm từng ấy cộng đường về. Các bảng khác có nút × khi chuột ở trên. Nút dừng của hẹn giờ cũng vậy, và gửi kèm số của hẹn giờ đó: `vegaDesk.panel('timer_stop', id)`.
+- **Nhạc**: phần đã nghe là sóng, phần còn lại là vạch mảnh; tạm dừng thì sóng nằm xuống từ từ. Bài mới đẩy bìa và tên bài cũ đi theo hướng vừa bấm. Bìa chỉ nhận `data:image/jpeg` hoặc `png`; nền bảng lấy vài điểm màu của bìa.
+- **Nhịp vẽ**: mọi thứ vẽ lại nhiều lần dùng chung một nhịp 30 lần mỗi giây (`onBeat` trong `light.tsx`), không theo tần số màn hình. Sóng quanh bảng lặng đi sau 6 giây không có giọng nói, như quả cầu.
 - Mọi chữ vào dạng chữ. Chữ dài thì cắt bằng dấu ba chấm, không làm vỡ bảng. Ngày trống có câu riêng.
 - Tắt hiệu ứng trong Windows: bảng hiện mờ dần tại chỗ, không sóng, trời đứng yên. Không có gì trên màn hình thì không vẽ gì.
 

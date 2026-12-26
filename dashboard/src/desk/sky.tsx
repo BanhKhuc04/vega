@@ -2,9 +2,8 @@
  * The living sky behind the weather (brief 0053, docs/design.md): sun or moon, clouds, fog, rain, snow, storm, by the WMO
  * code. Each layer is drawn once; panels.css then moves the layers by transform and opacity alone, so a sky costs next to nothing.
  */
-import { memo, useLayoutEffect, useRef } from 'react';
-import { mix } from './light';
-import { stops } from './ring';
+import { memo, useEffect, useLayoutEffect, useRef } from 'react';
+import { onBeat } from './light';
 
 export type Kind = 'clear' | 'partly' | 'cloudy' | 'fog' | 'drizzle' | 'rain' | 'snow' | 'storm';
 /** The WMO code as a sky and as words. Codes nobody uses look cloudy: that claims the least. */
@@ -20,10 +19,10 @@ export function sky(code: number): [kind: Kind, words: string] {
 }
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
-/** Drawn once. */
-function Paint({ w, h, draw, className, style }: { w: number; h: number; draw: Draw; className?: string; style?: React.CSSProperties }) {
+/** Drawn once. `soft`: nothing sharp in it, so half the points are enough. */
+function Paint({ w, h, draw, soft, className, style }: { w: number; h: number; draw: Draw; soft?: boolean; className?: string; style?: React.CSSProperties }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const k = Math.min(2, window.devicePixelRatio || 1);
+  const k = Math.min(2, window.devicePixelRatio || 1) * (soft ? 0.5 : 1);
   useLayoutEffect(() => {
     const g = canvas.current!.getContext('2d');
     g?.setTransform(k, 0, 0, k, 0, 0);
@@ -35,41 +34,35 @@ function Paint({ w, h, draw, className, style }: { w: number; h: number; draw: D
 const dice = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const TURN = 2 * Math.PI;
 
-/** One set of the sun's waves; three of them turn slowly against each other. */
-const rays =
-  (n: number, gold: boolean): Draw =>
+type Stops = [at: number, color: string][];
+const glow = (g: CanvasRenderingContext2D, x: number, y: number, r: number, stops: Stops) => {
+  const p = g.createRadialGradient(x, y, 0, x, y, r);
+  stops.forEach(([at, color]) => p.addColorStop(at, color));
+  g.fillStyle = p;
+  g.fillRect(x - r, y - r, 2 * r, 2 * r);
+};
+/** Shafts of light, no two alike, without an edge; two sets turn slowly against each other. */
+const shafts =
+  (n: number): Draw =>
   (g, w) => {
-    const colors = gold ? ['#FF9A1F', '#FFD257', '#FFF6D6'] : stops('blue', 'dark');
-    g.translate(w / 2, w / 2);
-    g.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 12; i++) {
-      const u = i / 11;
-      const mean = 1 - Math.abs(2 * u - 1);
+    const c = w / 2;
+    const far = g.createRadialGradient(c, c, 0, c, c, c);
+    ([[0.1, 'rgba(255,240,196,1)'], [0.42, 'rgba(255,230,170,.5)'], [1, 'rgba(255,220,150,0)']] as Stops).forEach(([at, color]) => far.addColorStop(at, color));
+    g.fillStyle = far;
+    for (let i = 0; i < 360; i++) {
+      const a = (i / 360) * TURN;
+      const v = (0.5 + 0.5 * Math.sin((5 + n) * a + n)) * (0.55 + 0.45 * Math.sin((8 + n) * a + 2 + n)) * (0.7 + 0.3 * Math.sin(3 * a - n));
+      g.globalAlpha = 0.7 * v ** 1.3;
       g.beginPath();
-      for (let j = 0; j <= 180; j++) {
-        const a = (j / 180) * TURN;
-        const y = Math.sin((6 + n) * a + u * 3 + n) * 0.5 + Math.sin((9 + n) * a - u * 3.6) * 0.32 + Math.sin(4 * a + u * 2.2 - n) * 0.35;
-        const r = w * (0.245 + n * 0.034) * (1 + 0.1 * y + (u - 0.5) * 0.12);
-        g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-      }
-      g.closePath();
-      g.strokeStyle = `rgba(${mix(u, colors)},${(0.2 + 0.36 * mean) * (1 - n * 0.26)})`;
-      g.lineWidth = 0.9 + 0.7 * mean;
-      g.stroke();
+      g.moveTo(c, c);
+      g.arc(c, c, c, a, a + TURN / 340);
+      g.fill();
     }
   };
 const sun: Draw = (g, w) => {
   const c = w / 2;
-  const far = g.createRadialGradient(c, c, w * 0.1, c, c, c);
-  [[0, 'rgba(255,226,140,.75)'], [0.35, 'rgba(255,190,90,.32)'], [1, 'rgba(255,170,60,0)']].forEach(([at, color]) => far.addColorStop(at as number, color as string));
-  g.fillStyle = far;
-  g.fillRect(0, 0, w, w);
-  const core = g.createRadialGradient(c - w * 0.05, c - w * 0.06, 0, c, c, w * 0.215);
-  [[0, '#FFFDF0'], [0.45, '#FFE98F'], [0.85, '#FFC042'], [1, '#FFAE2B']].forEach(([at, color]) => core.addColorStop(at as number, color as string));
-  g.fillStyle = core;
-  g.beginPath();
-  g.arc(c, c, w * 0.215, 0, TURN);
-  g.fill();
+  glow(g, c, c, c, [[0, 'rgba(255,240,190,1)'], [0.26, 'rgba(255,224,146,.78)'], [0.42, 'rgba(255,212,126,.34)'], [0.68, 'rgba(255,202,120,.1)'], [1, 'rgba(255,190,100,0)']]);
+  glow(g, c, c, w * 0.24, [[0, '#FFFFFF'], [0.55, '#FFFEF4'], [0.74, 'rgba(255,246,205,.95)'], [1, 'rgba(255,228,150,0)']]);
 };
 const moon: Draw = (g, w) => {
   const [c, r] = [w / 2, w * 0.2];
@@ -103,39 +96,42 @@ const stars =
       g.fill();
     }
   };
-/** Puffs heaped on a flat base; then, only where the cloud is, each one's light from above and the shade underneath. */
+/** Puffs heaped on a round belly: each lit from the side the light is on (`sun`: -1 left, 1 right, 0 from above) and shaded away from it; a thin bright edge where the light comes past. */
 const cloud =
-  (seed: number, light: string, dark: string): Draw =>
+  (seed: number, [light, dark]: readonly [string, string], sun: number, rim: string): Draw =>
   (g, w, h) => {
     const d = dice(seed);
-    const puffs = Array.from({ length: 26 }, (_, i) => {
-      const x = 0.13 + (0.74 * (i + d())) / 26;
-      const tall = Math.sin(((x - 0.06) / 0.88) * Math.PI) ** 0.8 * (0.62 + 0.38 * Math.sin(i * 1.9 + seed));
-      const r = h * (0.1 + 0.15 * tall);
-      return [x * w, h * 0.8 - r - h * 0.36 * tall * d(), r] as const;
+    const puffs = Array.from({ length: 30 }, (_, i) => {
+      const x = 0.15 + (0.7 * (i + d())) / 30;
+      const tall = Math.sin(((x - 0.09) / 0.82) * Math.PI) ** 0.8 * (0.6 + 0.4 * Math.sin(i * 1.9 + seed));
+      const r = h * (0.085 + 0.15 * tall);
+      return [x * w, h * 0.7 - r * 0.5 - h * 0.36 * tall * d() ** 1.3, r] as const;
     });
-    const dab = (x: number, y: number, r: number, color: string, full: number, alpha: number) => {
-      const p = g.createRadialGradient(x, y, r * full, x, y, r);
-      p.addColorStop(0, `rgba(${color},${alpha})`);
-      p.addColorStop(1, `rgba(${color},0)`);
-      g.fillStyle = p;
-      g.fillRect(x - r, y - r, 2 * r, 2 * r);
-    };
-    const body = mix(0.55, [dark, light, light].map((c) => `#${c.split(',').map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`));
-    for (const [x, y, r] of puffs) {
-      dab(x, y, r, body, 0.78, 1);
-      dab(x, h * 0.72, h * 0.12, body, 0.6, 1);
-    }
+    const dab = (x: number, y: number, r: number, color: string, full: number, alpha: number) => glow(g, x, y, r, [[0, `rgba(${color},${alpha})`], [full, `rgba(${color},${alpha})`], [1, `rgba(${color},0)`]]);
+    const [a, b] = [light, dark].map((c) => c.split(',').map(Number)) as [number[], number[]];
+    const body = a.map((v, i) => Math.round(v * 0.72 + b[i]! * 0.28)).join();
+    for (const [x, y, r] of puffs) dab(x, y, r, body, 0.7, 1);
+    for (let i = 0; i < 14; i++) dab(w * (0.2 + (0.6 * i) / 13), h * (0.64 + 0.05 * Math.sin(i * 1.7 + seed)), h * 0.1, body, 0.5, 1);
     g.globalCompositeOperation = 'source-atop';
-    for (const [x, y, r] of [...puffs].sort((a, b) => a[1] - b[1])) {
-      dab(x + r * 0.2, y + r * 0.42, r * 1.05, dark, 0.2, 0.34);
-      dab(x - r * 0.2, y - r * 0.3, r * 0.9, light, 0.05, 0.95);
+    for (const [x, y, r] of [...puffs].sort((p, q) => p[1] - q[1])) {
+      dab(x - r * 0.4 * sun, y + r * 0.5, r * 1.1, dark, 0.1, 0.4);
+      dab(x + r * 0.32 * sun, y - r * 0.34, r * 0.86, light, 0.05, 0.9);
     }
-    const under = g.createLinearGradient(0, h * 0.42, 0, h * 0.86);
+    const under = g.createLinearGradient(-sun * h * 0.2, h * 0.4, 0, h * 0.9);
     under.addColorStop(0, `rgba(${dark},0)`);
-    under.addColorStop(1, `rgba(${dark},.92)`);
+    under.addColorStop(1, `rgba(${dark},.8)`);
     g.fillStyle = under;
     g.fillRect(0, 0, w, h);
+    // the edge: the cloud's own shape, without the same shape moved a little away from the light
+    const edge = Object.assign(document.createElement('canvas'), { width: g.canvas.width, height: g.canvas.height });
+    const e = edge.getContext('2d')!;
+    e.drawImage(g.canvas, 0, 0);
+    e.globalCompositeOperation = 'destination-out';
+    e.drawImage(g.canvas, -sun * h * 0.022 * (g.canvas.width / w), h * 0.028 * (g.canvas.width / w));
+    e.globalCompositeOperation = 'source-in';
+    e.fillStyle = `rgb(${rim})`;
+    e.fillRect(0, 0, edge.width, edge.height);
+    g.drawImage(edge, 0, 0, w, h);
   };
 /** Streaks on a strip twice as high as it moves: its lower half is its upper half again, so the loop has no seam. */
 const rain =
@@ -229,43 +225,74 @@ const CLOUDS: Record<Kind, [light: string, dark: string]> = {
   storm: ['104,114,164', '22,26,56'],
 };
 const NIGHT: [string, string] = ['96,116,160', '22,32,62'];
-/** Where they stand: the middle and the top as parts of the sky, and how large. Overcast: a far row, then a near one. */
-const FEW: [number, number, number][] = [[0.95, 0.1, 0.62], [0.42, 0.02, 0.6], [0.72, 0.3, 0.86]];
-const MANY: [number, number, number][] = [[0.2, -0.24, 1], [0.86, -0.22, 1.05], [0.53, -0.26, 1.1], [0.02, -0.1, 0.8], [0.99, -0.02, 0.84], [0.36, -0.06, 0.78], [0.7, 0.0, 0.9]];
+type Row = [x: number, y: number, scale: number][];
+/** Where they stand: the middle and the top as parts of the sky, and how large. The far row is paler and goes slower than the near one. */
+const FEW: { far: Row; near: Row } = { far: [[0.5, 0.0, 0.5], [0.98, 0.42, 0.6]], near: [[0.98, 0.02, 0.62], [0.72, 0.3, 0.92]] };
+const MANY: { far: Row; near: Row } = { far: [[0.2, -0.24, 1], [0.86, -0.22, 1.05], [0.53, -0.26, 1.1]], near: [[0.02, -0.1, 0.8], [0.99, -0.02, 0.84], [0.36, -0.06, 0.78], [0.7, 0.0, 0.9]] };
 const FALL: Partial<Record<Kind, [n: number, len: number, alpha: number, secs: number][]>> = {
   drizzle: [[150, 8, 0.6, 1.5], [80, 13, 0.75, 1.1]],
   rain: [[170, 16, 0.55, 0.95], [110, 28, 0.75, 0.7], [44, 44, 0.95, 0.5]],
   storm: [[200, 22, 0.55, 0.8], [130, 36, 0.75, 0.56], [56, 56, 0.95, 0.42]],
 };
+/** Drops that run down the glass: where, how large, how long one takes, and when. */
+const DROPS = [[0.13, 8, 6.5, 0], [0.31, 6, 8, 2.2], [0.47, 7, 7, 4.1], [0.62, 6, 9, 1.1], [0.79, 9, 7.5, 3.3], [0.92, 6, 8.5, 5.2]] as const;
 
-/** `w` × `h` CSS pixels. `low`: a strip, with everything drawn smaller. */
+/** `w` × `h` CSS pixels; lower than 200 it is a strip, with everything drawn smaller. */
 export const Sky = memo(function Sky({ code, night, w, h }: { code: number; night: boolean; w: number; h: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  // its motions are written in panels.css but go on the common beat: left to themselves they would move at each refresh of a fast screen
+  useEffect(() => {
+    const all = box.current!.getAnimations({ subtree: true });
+    all.forEach((a) => a.pause());
+    let last = performance.now();
+    return onBeat((ms) => {
+      const dt = Math.min(100, ms - last);
+      last = ms;
+      for (const a of all) a.currentTime = Number(a.currentTime ?? 0) + dt;
+    });
+  }, [code, night, h]);
   const [kind] = sky(code);
   const low = h < 200;
-  const size = low ? 190 : 330;
-  const [light, dark] = night ? NIGHT : CLOUDS[kind];
   const cw = low ? 190 : 330;
+  const colors = night ? NIGHT : CLOUDS[kind];
+  const sunny = kind === 'clear' || kind === 'partly';
+  // the middle of the sun or the moon
+  const [sx, sy, size] = low ? [w * 0.48, h * 0.44, 210] : [w - 118, 118, 340];
+  const about = (d: number) => ({ left: sx - d / 2, top: sy - d / 2 });
+  const row = (which: 'far' | 'near') =>
+    (sunny ? FEW : MANY)[which].map(([x, y, scale], i) => {
+      const [cx, big] = [x * w, cw * scale * (kind === 'partly' && low ? 0.8 : 1)];
+      const side = sunny ? Math.max(-1, Math.min(1, (sx - cx) / 120)) : 0;
+      const at = { left: cx - big / 2, top: y * h - (low ? 14 : 0) };
+      const seed = i * 71 + (which === 'far' ? 40 : 7);
+      const rim = sunny ? (night ? '190,214,255' : '255,248,226') : colors[0];
+      return (
+        <div key={which + i} className={`cloud ${which} c${i % 2}`} style={at}>
+          <Paint soft w={big} h={big * 0.56} draw={cloud(seed, colors, side, rim)} />
+          {kind === 'storm' && which === 'near' && i > 0 && <Paint soft className={`lit l${i % 2}`} w={big} h={big * 0.56} draw={cloud(seed, ['236,240,255', '120,132,200'], i % 2 ? -1 : 1, '255,255,255')} />}
+        </div>
+      );
+    });
   return (
-    <div className={`sky k-${kind}${night ? ' night' : ''}`} style={{ width: w, height: h }} aria-hidden="true">
-      {night && (kind === 'clear' || kind === 'partly') && [11, 23].map((s) => <Paint key={s} className={`stars s${s}`} w={w} h={h} draw={stars(s)} />)}
-      {(kind === 'clear' || kind === 'partly' || kind === 'fog') && (
-        <div className="sun" style={{ width: size, height: size, left: low ? w * 0.47 - size / 2 : w - size * 0.86, top: low ? h / 2 - size / 2 : -size * 0.14 }}>
-          <Paint w={size} h={size} draw={night ? moon : sun} />
-          {[0, 1, 2].map((i) => (
-            <Paint key={i} className={`rays r${i}`} w={size} h={size} draw={rays(i, !night)} />
-          ))}
+    <div className={`sky k-${kind}${night ? ' night' : ''}`} style={{ width: w, height: h }} ref={box} aria-hidden="true">
+      {night && sunny && [11, 23].map((s) => <Paint key={s} className={`stars s${s}`} w={w} h={h} draw={stars(s)} />)}
+      {(sunny || kind === 'fog') && (
+        <div className="sun">
+          {!night && kind !== 'fog' && [0, 1].map((i) => <Paint key={i} soft className={`rays r${i}`} w={size * 1.9} h={size * 1.9} draw={shafts(i)} style={about(size * 1.9)} />)}
+          <Paint soft={!night} w={size} h={size} draw={night ? moon : sun} style={about(size)} />
         </div>
       )}
-      {(kind === 'clear' ? [] : kind === 'partly' ? FEW : MANY).map(([x, y, scale], i) => (
-        <Paint key={i} className={`cloud c${i % 4}`} w={cw * scale} h={cw * scale * 0.52} draw={cloud(i * 71 + 7, light, dark)} style={{ left: x * w - (cw * scale) / 2, top: y * h - (low ? 14 : 0) }} />
-      ))}
-      {kind === 'fog' && [0, 1, 2, 3].map((i) => <Paint key={i} className={`bank b${i % 2}`} w={w * 1.4} h={h * 0.62} draw={bank(i * 1.7)} style={{ left: -w * 0.2, top: h * (0.02 + i * 0.17) }} />)}
+      {kind !== 'clear' && row('far')}
       {kind === 'storm' && [5, 19].map((s, i) => <Paint key={s} className={`bolt l${i}`} w={low ? 90 : 170} h={h * 0.92} draw={bolt(s)} style={{ left: w * (i ? 0.44 : 0.7) }} />)}
+      {kind !== 'clear' && row('near')}
+      {kind === 'fog' && [0, 1, 2, 3].map((i) => <Paint key={i} soft className={`bank b${i % 2}`} w={w * 1.4} h={h * 0.62} draw={bank(i * 1.7)} style={{ left: -w * 0.2, top: h * (0.02 + i * 0.17) }} />)}
       {FALL[kind]?.map(([count, len, alpha, secs], i) => (
         <Paint key={i} className="fall" w={w} h={h * 2} draw={rain(i * 37 + 3, Math.round((count * w * h) / 190_000), low ? len * 0.7 : len, alpha)} style={{ top: -h, animationDuration: `${secs}s` }} />
       ))}
       {kind === 'snow' && [[70, 2, 9], [44, 3.4, 6.5], [20, 5.4, 4.6]].map(([count, r, secs], i) => <Paint key={i} className="fall" w={w} h={h * 2} draw={snow(i * 31 + 5, Math.round((count! * w * h) / 190_000), r!)} style={{ top: -h, animationDuration: `${secs}s` }} />)}
+      {!low && (kind === 'storm' || kind === 'rain') && DROPS.map(([x, d, secs, wait]) => <i key={x} className="drop" style={{ left: x * w, width: d, height: d * 1.35, '--h': `${h}px`, animationDuration: `${secs}s`, animationDelay: `${wait - secs / 2}s` } as React.CSSProperties} />)}
       {kind === 'storm' && <i className="flash" />}
+      {kind === 'storm' && <i className="glint" />}
     </div>
   );
 });

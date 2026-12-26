@@ -2,9 +2,9 @@
  * The orb's waves in two more shapes (docs/design.md), for the panels: a ring that fills as far as a number goes, and a
  * line that fills as far as a song has played. Plain canvas: `alive` draws 30 times a second, else once for each change.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import tokens from '../../../packages/brand/tokens.json';
-import { calm, mix } from './light';
+import { calm, mix, onBeat } from './light';
 
 const TURN = 2 * Math.PI;
 /** The warning's waves, made from the tokens' `warn`, which has no waves of its own. */
@@ -12,6 +12,13 @@ const GOLD = { dark: ['#C9721B', '#FFC266', '#FFF0D2'], light: ['#E8AE4C', '#B97
 export type Hue = 'blue' | 'teal' | 'violet' | 'red' | 'gold';
 export const theme = () => (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
 export const stops = (hue: Hue, of: 'light' | 'dark' = theme()) => (hue === 'gold' ? GOLD[of] : tokens.waves[of][hue]);
+
+/** A number and its ring run up together, this long, once. */
+const RUN = 600;
+const ease = (k: number) => 1 - (1 - Math.min(1, k)) ** 3;
+/** One set of colours on its way to another. */
+const between = (a: readonly string[], b: readonly string[], f: number) =>
+  f >= 1 ? b : a.map((from, i) => `#${mix(f / 2, [from, b[i]!, b[i]!]).split(',').map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`);
 
 /** Closed waves of radius `r`, bright from the top round to `part` (0..1), faint beyond; the waves run together at the bright part's end. */
 export function ring(g: CanvasRenderingContext2D, r: number, part: number, t: number, colors: readonly string[], { swing = 0.075, strands = 16, light = false } = {}) {
@@ -30,12 +37,13 @@ export function ring(g: CanvasRenderingContext2D, r: number, part: number, t: nu
     const u = i / (strands - 1);
     const mean = 1 - Math.abs(2 * u - 1);
     const color = mix(u, colors);
-    for (const [a, b, alpha] of [[end, N, 0.13], [0, end, 0.34 + 0.5 * mean]] as const) {
+    // on white the same waves need more ink, the faint part above all
+    for (const [a, b, alpha] of [[end, N, light ? 0.4 : 0.17], [0, end, light ? 0.55 + 0.45 * mean : 0.34 + 0.5 * mean]] as const) {
       if (a === b) continue;
       g.beginPath();
       for (let j = a; j <= b; j++) g.lineTo(...at(j, u));
       g.strokeStyle = `rgba(${color},${alpha})`;
-      g.lineWidth = r * (0.014 + 0.012 * mean);
+      g.lineWidth = r * (0.014 + 0.012 * mean) * (light ? 1.3 : 1);
       g.stroke();
     }
   }
@@ -53,8 +61,8 @@ export function ring(g: CanvasRenderingContext2D, r: number, part: number, t: nu
   g.globalCompositeOperation = 'source-over';
 }
 
-/** A canvas in CSS pixels that `draw` paints, ms after it came: 30 times a second while `alive`, else whenever `key` changes. */
-export function Waves({ w, h, alive, draw, at, className }: { w: number; h: number; alive: boolean; at: string | number; draw: (g: CanvasRenderingContext2D, t: number) => void; className?: string }) {
+/** A canvas in CSS pixels that `draw` paints, ms after it came: 30 times a second while `alive` (or each `every` ms; `rest`: so slowly once nothing has changed for a while), else whenever `at` changes. */
+export function Waves({ w, h, alive, every = 0, rest = every, draw, at, className }: { w: number; h: number; alive: boolean; every?: number; rest?: number; at: string | number; draw: (g: CanvasRenderingContext2D, t: number) => void; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const how = useRef(draw);
   how.current = draw;
@@ -70,39 +78,80 @@ export function Waves({ w, h, alive, draw, at, className }: { w: number; h: numb
     };
     paint();
     if (!alive || calm()) return;
-    let last = performance.now();
-    let raf = requestAnimationFrame(function frame(ms) {
-      raf = requestAnimationFrame(frame);
-      if (ms - last < 32) return;
+    const began = performance.now();
+    let last = began;
+    return onBeat((ms) => {
+      if (ms - last < (ms - began > 2500 ? rest : every)) return;
       time.current += Math.min(0.1, (ms - last) / 1000);
       last = ms;
       paint();
     });
-    return () => cancelAnimationFrame(raf);
-  }, [alive, at, w, h, k]);
+  }, [alive, every, rest, at, w, h, k]);
   return <canvas ref={canvas} className={className} width={Math.round(w * k)} height={Math.round(h * k)} style={{ width: w, height: h }} aria-hidden="true" />;
 }
 
-/** A dial of `size` px with what `children` say in its middle. It fills up from nothing as it comes. */
-export function Dial({ size, part, hue = 'blue', alive, still = false, at = 0, swing, children }: { size: number; part: number; hue?: Hue; alive: boolean; /** Filled from the first moment. */ still?: boolean; at?: number; swing?: number; children?: React.ReactNode }) {
-  const shown = useRef(still || calm() ? part : 0);
-  const last = useRef(0);
+interface DialProps {
+  size: number;
+  /** 0..1, or what it is at any moment, for a time that runs. */
+  part: number | (() => number);
+  hue?: Hue;
+  alive: boolean;
+  /** Only its bright part moves, and slowly: ten times a second, the waves stand. */
+  slow?: boolean;
+  /** Filled from the first moment. */
+  still?: boolean;
+  at?: number;
+  swing?: number;
+  children?: React.ReactNode;
+}
+/** A dial of `size` px with what `children` say in its middle. It fills up from nothing as it comes, and runs from one value and colour to the next. */
+export function Dial({ size, part, hue = 'blue', alive, slow = false, still = false, at = 0, swing, children }: DialProps) {
   const look = theme();
+  const goal = () => (typeof part === 'number' ? part : part());
+  const step = `${typeof part === 'number' ? part : 'time'} ${hue}`;
+  const run = useRef({ step: still || calm() ? step : '', at: -9, from: 0, shown: 0, colors: stops(hue, look) as readonly string[], was: stops(hue, look) as readonly string[], flow: 0, last: 0 });
   return (
     <div className="dial" style={{ width: size, height: size }}>
       <Waves
         w={size}
         h={size}
         alive={alive}
-        at={`${at} ${part} ${hue}`}
+        every={slow ? 95 : 0}
+        rest={slow ? 95 : 60}
+        at={`${at} ${step}`}
         draw={(g, t) => {
-          shown.current = !alive || calm() ? part : shown.current + (part - shown.current) * (1 - Math.exp(-(t - last.current) / 0.22));
-          last.current = t;
+          const r = run.current;
+          if (!slow) r.flow += t - r.last;
+          r.last = t;
+          if (step !== r.step) Object.assign(r, { step, at: t, from: r.shown, was: r.colors });
+          const ms = alive && !calm() ? (t - r.at) * 1000 : RUN;
+          r.shown = r.from + (goal() - r.from) * ease(ms / RUN);
+          r.colors = between(r.was, stops(hue, look), ms / 280);
           g.translate(size / 2, size / 2);
-          ring(g, size * 0.395, shown.current, 1.3 + t * 1.1, stops(hue, look), { light: look === 'light', swing });
+          ring(g, size * 0.395, r.shown, 1.3 + r.flow * 1.1, r.colors, { light: look === 'light', swing });
         }}
       />
       <div>{children}</div>
     </div>
   );
+}
+
+/** A number the Vietnamese way, with a real minus and never "-0". */
+export const show = (n: number, digits = 0) => (Number(n.toFixed(digits)) || 0).toLocaleString('vi-VN', { maximumFractionDigits: digits }).replace('-', '−');
+/** It runs up from nothing as it comes, later from the value before, with its ring. */
+export function Num({ value, digits = 0 }: { value: number; digits?: number }) {
+  const el = useRef<HTMLSpanElement>(null);
+  const now = useRef(0);
+  useLayoutEffect(() => {
+    const [from, began] = [now.current, performance.now()];
+    const put = (v: number) => void (el.current!.textContent = show((now.current = v), Number.isInteger(value) ? 0 : digits)); // no tenths on the way to a whole number
+    if (calm() || from === value) return put(value);
+    put(from);
+    const stop = onBeat((ms) => {
+      put(ms - began < RUN ? from + (value - from) * ease((ms - began) / RUN) : value);
+      if (now.current === value) stop();
+    });
+    return stop;
+  }, [value, digits]);
+  return <span ref={el} className="run" />;
 }

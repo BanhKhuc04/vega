@@ -5,7 +5,9 @@ import { MqttSource } from '../src/data/mqtt-source';
 import type { MqttLikeClient } from '../src/data/mqtt-source';
 import type { Snapshot } from '../src/data/types';
 import { sentence } from '../src/desk/done';
-import { SHINE, column, cover, left, show, stand, standing } from '../src/desk/Panels';
+import { SHINE, column, cover, left, same, stand, standing, until } from '../src/desk/Panels';
+import type { Panel } from '../src/desk/Panels';
+import { show } from '../src/desk/ring';
 import { arrange, place, site } from '../src/desk/Show';
 import { sky } from '../src/desk/sky';
 import { agenda, headline } from '../src/desk/screens/Today';
@@ -246,6 +248,18 @@ describe('the panels over the programs', () => {
   it('times and numbers read the Vietnamese way', () => {
     expect([358_000, 357_001, 1, 0, -5000, 3_600_000, 3_905_000].map(left)).toEqual(['5:58', '5:58', '0:01', '0:00', '0:00', '1:00:00', '1:05:05']);
     expect([show(-0.4), show(-5), show(71.46, 1), show(1240)]).toEqual(['0', '−5', '71,5', '1.240']);
+  });
+  it('how long until an item of the day', () => {
+    const now = new Date(2026, 11, 26, 13, 15, 59);
+    expect(['13:15', '13:16', '14:00', '15:15', '15:20'].map((at) => until(at, now))).toEqual(['ngay bây giờ', 'còn 1 phút', 'còn 45 phút', 'còn 2 giờ', 'còn 2 giờ 5 phút']);
+  });
+  it('newer numbers of the same things stay on their panel; another room, list or reminder is another panel', () => {
+    const gauges = (title: string, ...labels: string[]): Panel => ({ kind: 'gauges', title, items: labels.map((label) => ({ label, value: 1, unit: '%', level: 'ok' })) });
+    const weather = (hours: number): Panel => ({ kind: 'weather', title: 'Thời tiết', weather: { now: 27, min: 22, max: 31, code: 61, rain: Array.from({ length: hours }, () => ({ at: '16:00', pct: 40 })) } });
+    const song = (title: string): Panel => ({ kind: 'music', title, artist: '', app: '', playing: true, pos_s: 0, dur_s: 1 });
+    const remind: Panel = { kind: 'remind', id: 1, text: 'Uống thuốc', at: '13:15' };
+    expect([same(gauges('Nhà', 'CPU'), gauges('Nhà', 'CPU')), same(weather(3), weather(3)), same(song('A'), song('B'))]).toEqual([true, true, true]);
+    expect([same(gauges('Nhà', 'CPU'), gauges('Máy', 'CPU')), same(gauges('Máy', 'CPU'), gauges('Máy', 'CPU', 'RAM')), same(weather(3), weather(4)), same(remind, remind), same(song('A'), remind)]).toEqual([false, false, false, false, false]);
   });
   it('every WMO code has a sky', () => {
     expect([0, 2, 3, 45, 53, 63, 73, 81, 86, 95, 99, 42].map((c) => sky(c)[0])).toEqual(['clear', 'partly', 'cloudy', 'fog', 'drizzle', 'rain', 'snow', 'rain', 'snow', 'storm', 'storm', 'cloudy']);

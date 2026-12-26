@@ -895,13 +895,17 @@ test('the panels over the other programs: they say what came as text, the mouse 
 
   // a new panel takes the old one's place; the buttons say what the owner would
   await timers([4, 'Luộc trứng', 600], [5, 'Nghỉ', 4000]);
+  await panel('a', null); // as the shell does it: the old one off, the new one on
   await panel('b', { kind: 'remind', id: 1, text: 'Uống thuốc', at: '19:30' });
   await expect(board).toHaveCount(1);
+  await expect(deck.locator('[data-swap]')).toHaveCount(1); // out of the old one, not out of the orb
   await expect(deck.getByRole('alert')).toContainText('Uống thuốc');
   await expect.poll(async () => (await solid()).length).toBe(3);
   await expect(deck.locator('.timer time').first()).toHaveText(/^(10:00|9:5\d)$/);
   await expect(deck.locator('.timer time').last()).toHaveText(/^1:06:\d\d$/);
   await deck.getByRole('button', { name: 'Nhắc lại sau 10 phút' }).click();
+  await panel('b', null); // the shell's answer: the panel still says that it was heard
+  await expect(deck.getByRole('alert')).toContainText(/Em nhắc lại lúc \d\d:\d\d/);
   await expect(board).toHaveCount(0);
   await deck.getByRole('button', { name: 'Tắt hẹn giờ Nghỉ' }).click();
   await panel('c', { kind: 'music', title: 'Bài mẫu', artist: 'Ban nhạc', app: 'Spotify', playing: true, pos_s: 246, dur_s: 247, art: 'https://a.example/track.jpg' });
@@ -915,6 +919,10 @@ test('the panels over the other programs: they say what came as text, the mouse 
   // an answer's cards go first; the timers come back after them
   await panel('d', { kind: 'gauges', title: 'Máy', items: [{ label: 'Ổ C', value: 94, unit: '%', pct: 94, level: 'bad' }] });
   await expect(board).toContainText('Quá mức'); // not by colour alone
+  const key = await board.getAttribute('data-key');
+  await panel('d2', { kind: 'gauges', title: 'Máy', items: [{ label: 'Ổ C', value: 71, unit: '%', pct: 71, level: 'warn' }] });
+  await expect(board).toContainText('71%Ổ CNên để ý');
+  expect(await board.getAttribute('data-key')).toBe(key); // the same panel, with fresh numbers in it
   const show = { id: 'S', cards: [{ n: 1, title: 'Trang', url: 'https://a.example/', say: 'Câu.' }] };
   await send('vega:show', { ...show, at: 0 });
   await expect(board).toHaveCount(0);

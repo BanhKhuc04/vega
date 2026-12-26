@@ -8,6 +8,19 @@ import tokens from '../../../packages/brand/tokens.json';
 import { level } from './bridge';
 
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const due = new Set<(ms: number) => void>();
+let clock: ReturnType<typeof setInterval> | undefined;
+/** Everything that is drawn again and again is drawn on one beat, 30 times a second: drawing at each refresh of a fast screen costs several times as much. Returns how to stop. */
+export function onBeat(f: (ms: number) => void): () => void {
+  due.add(f);
+  clock ??= setInterval(() => due.forEach((g) => g(performance.now())), 33);
+  return () => {
+    due.delete(f);
+    if (due.size) return;
+    clearInterval(clock);
+    clock = undefined;
+  };
+}
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 /** The colour at 0..1 across the waves, deep to pale. */
 export function mix(u: number, stops: readonly string[]): string {
@@ -65,7 +78,8 @@ function waves(canvas: HTMLCanvasElement, w: number, h: number, phase: number) {
   }
 }
 
-/** `on`: this card is being read. Two sets of waves take turns in being the bright one, so they seem to flow. */
+const AWAKE = 6000; // ms
+/** `on`: this card is being read. Two sets of waves take turns in being the bright one, so they seem to flow; like the orb they come to rest when nothing is said for a while. */
 export function Halo({ w, h, on }: { w: number; h: number; on: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [cw, ch] = [Math.round(w), Math.round(h)];
@@ -73,20 +87,21 @@ export function Halo({ w, h, on }: { w: number; h: number; on: boolean }) {
     if (!on || calm()) return;
     const sets = [...box.current!.querySelectorAll('canvas')];
     sets.forEach((c, i) => waves(c, cw, ch, 0.4 + i * 2.1));
-    let [raf, last, loud] = [0, 0, 0];
-    const frame = (ms: number) => {
-      raf = requestAnimationFrame(frame);
-      if (ms - last < 32) return; // 30 a second are enough for light
+    let [last, loud, go, t] = [0, 0, 1, 0];
+    let heard = performance.now();
+    return onBeat((ms) => {
       const dt = Math.min(0.1, (ms - last) / 1000);
       last = ms;
+      if (level.value > 0.02) heard = ms;
+      go += ((ms - heard < AWAKE ? 1 : 0) - go) * (1 - Math.exp(-dt / 0.7));
+      if (go < 0.01) return;
+      t += dt * go; // it slows down to a stop
       loud += (level.value - loud) * (1 - Math.exp(-dt / (level.value > loud ? 0.04 : 0.18)));
       sets.forEach((c, i) => {
-        c.style.opacity = String((0.45 + 0.55 * loud) * (0.55 + 0.45 * Math.sin(ms / 420 + i * Math.PI)));
+        c.style.opacity = String((0.45 + 0.55 * loud) * (0.55 + 0.45 * Math.sin(t / 0.42 + i * Math.PI)));
         c.style.transform = `scale(${1 + 0.012 * loud * (i ? 1 : -0.4)}, ${1 + 0.02 * loud * (i ? 1 : -0.4)})`;
       });
-    };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    });
   }, [on, cw, ch]);
   return (
     <div className={`halo${on ? ' on' : ''}`} ref={box} aria-hidden="true">
@@ -98,6 +113,8 @@ export function Halo({ w, h, on }: { w: number; h: number; on: boolean }) {
 
 const FLIGHT = 950; // ms from a change until nothing flies any more
 const TAIL = 340; // ms of its way a card leaves behind it
+/** How long a panel's way back into the orb takes (panels.css says the same). */
+export const HOME = 280;
 
 /** The same way in even steps and without corners: what was seen of a fast card is only a few points, unevenly far apart. */
 function even(way: { x: number; y: number }[]): [number, number][] | null {
@@ -119,6 +136,7 @@ function even(way: { x: number; y: number }[]): [number, number][] | null {
 /** `beat` changes when the cards fly. The one with data-p="0" draws its trail; on the way in and out all of them do. */
 export function Trail({ w, h, beat, all }: { w: number; h: number; beat: string; all: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const known = useRef(new WeakSet<Element>()); // the timers that have landed: one that only makes room draws no trail
   useEffect(() => {
     const el = canvas.current!; // a frame may still come after it has left the page
     const g = el.getContext('2d');
@@ -133,9 +151,12 @@ export function Trail({ w, h, beat, all }: { w: number; h: number; beat: string;
       if (ms - began > FLIGHT || !el.isConnected) return;
       raf = requestAnimationFrame(frame);
       const o = el.getBoundingClientRect();
-      for (const card of el.parentElement!.querySelectorAll(all ? 'li:not([hidden]) article' : '[data-p="0"] article')) {
+      for (const card of el.parentElement!.querySelectorAll(all ? 'li:not([hidden], [data-swap], [data-phase="old"]) article, li[data-phase="out"] article' : '[data-p="0"] article')) {
+        if (known.current.has(card) && card.parentElement!.matches('.timer:not([data-phase])')) continue;
         const b = card.getBoundingClientRect();
-        const way = (ways.get(card) ?? []).filter((p) => ms - p.ms < TAIL);
+        // on the way back the tail shortens with what is left of the way, so it is in the orb when the card is
+        const tail = card.parentElement!.dataset.phase === 'out' ? Math.min(TAIL, (HOME - ms + began) * 0.55) : TAIL;
+        const way = (ways.get(card) ?? []).filter((p) => ms - p.ms < tail);
         const here = { ms, x: b.x + b.width / 2 - o.x, y: b.y + b.height / 2 - o.y };
         const back = way.at(-1);
         if (!back || Math.hypot(here.x - back.x, here.y - back.y) > 2) way.push(here);
@@ -166,7 +187,10 @@ export function Trail({ w, h, beat, all }: { w: number; h: number; beat: string;
       }
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      for (const card of ways.keys()) known.current.add(card);
+    };
   }, [w, h, beat, all]);
   return <canvas className="trail" ref={canvas} width={w} height={h} aria-hidden="true" />;
 }
