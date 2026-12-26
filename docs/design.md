@@ -74,13 +74,13 @@ yên.
 ![Tám trạng thái trên nền tối](design/orb-dark.png)
 ![Tám trạng thái trên nền sáng](design/orb-light.png)
 
-Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không răng cưa, không mảnh vụn. Trong app: `dashboard/src/desk/orb.tsx`; nổi ngoài màn hình: `pc-agent/orb.py`. Hai chỗ lấy màu và nhịp sóng từ `packages/brand/tokens.json`.
+Viền là nhiều dải sóng mảnh xoắn vào nhau, uốn thấy rõ ở mọi trạng thái có sóng, kể cả lúc nghe: không bao giờ thành hình tròn trơn (chủ, 26/12). Không răng cưa, không mảnh vụn. Trong app: `dashboard/src/desk/orb.tsx`; nổi ngoài màn hình: `pc-agent/orb.py`. Hai chỗ lấy màu và nhịp sóng từ `packages/brand/tokens.json`.
 
 | Trạng thái | Hình | Chuyển động |
 |---|---|---|
 | Nghỉ | Vòng sóng, hơi nhỏ | Thở chậm 12 giây rồi đứng yên, không vẽ gì nữa |
 | Sẵn sàng | Thêm cung ngoài | Cung rút dần theo thời gian còn lại |
-| Đang nghe | Vòng gần tròn trơn, gợn ở ngoài | Gợn theo âm lượng mic thật |
+| Đang nghe | Vòng sóng, gợn ở ngoài | Gợn theo âm lượng mic thật |
 | Đang nghĩ | Thêm vệt sao chổi | Sao chổi chạy quanh |
 | Đang trả lời | Sóng lớn, gợn ở ngoài | Theo giọng đọc thật |
 | Mic tắt | Vòng mảnh, gạch chéo đỏ | Đứng yên |
