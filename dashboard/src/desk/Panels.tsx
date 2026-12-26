@@ -6,11 +6,12 @@
  */
 import './panels.css';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlarmClock, Bell, CalendarDays, Check, Flag, GraduationCap, ListTodo, Music, Pause, Play, SkipBack, SkipForward, Square, X } from 'lucide-react';
+import { AlarmClock, Bell, CalendarDays, Check, Flag, GraduationCap, ListTodo, Music, Pause, Pin, Play, SkipBack, SkipForward, Square, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { PcPanelBody } from '@vega/contract';
 import type { Desk, PanelAct } from './bridge';
-import { HOME, Halo, Trail, calm, mix } from './light';
+import { Edge, HOME, Halo, Trail, calm, mix } from './light';
+import type { Leaving } from './light';
 import { Dial, Num, Waves, show, stops, theme } from './ring';
 import type { Hue } from './ring';
 import { Sky, sky } from './sky';
@@ -46,8 +47,12 @@ interface Box {
   w: number;
   h: number;
 }
+/** What VEGAS speaks about just now: items by their number, or a part of the weather. */
+type Lit = (number | 'weather' | 'rain')[];
 interface Board {
   key: string;
+  /** The shell's name for it. */
+  id: string;
   panel: Panel;
   /** When it came (ms), for a song that plays on. */
   since: number;
@@ -57,6 +62,13 @@ interface Board {
   from?: Box;
   /** The owner has answered the reminder; the panel says so before it goes. */
   said?: 'done' | 'snooze';
+  /** The shell counts: until then it stays. */
+  leaving?: Leaving;
+  /** The owner has clicked on it: it stays. */
+  kept?: boolean;
+  lit?: Lit;
+  /** What must stay in sight, from the moment it came. */
+  avoid?: Box;
 }
 
 const EDGE = 24;
@@ -93,12 +105,22 @@ const ideal = (p: Panel): number => {
 /** How many dials stand side by side. */
 export const dials = (n: number) => (n <= 4 ? n : Math.ceil(n / 2));
 
-/** Where a panel `h` high and up to `want` wide stands in a W × H window: on the free side of the orb, level with it. */
-export function stand(W: number, H: number, orb: Spot, want: number, h: number): { x: number; y: number; w: number } {
+/**
+ * Where a panel `h` high and up to `want` wide stands in a W × H window: on the free side of the orb, level with it. Where
+ * that would cover `avoid` (the text cursor or the mouse) it stands over it, under it, or farther from the orb; when it has
+ * no room there either, where it covers least.
+ */
+export function stand(W: number, H: number, orb: Spot, want: number, h: number, avoid?: Box): { x: number; y: number; w: number } {
   const [right, low] = [orb.x > W / 2, orb.y > H / 2];
   const clear = orb.r + EDGE + GAP;
   const w = Math.min(want, (right ? orb.x : W - orb.x) - clear - EDGE);
-  return { w, x: right ? orb.x - clear - w : orb.x + clear, y: clamp(low ? orb.y + orb.r - h : orb.y - orb.r, EDGE, Math.max(EDGE, H - EDGE - h)) };
+  const home = { w, x: right ? orb.x - clear - w : orb.x + clear, y: clamp(low ? orb.y + orb.r - h : orb.y - orb.r, EDGE, Math.max(EDGE, H - EDGE - h)) };
+  if (!avoid) return home;
+  const covers = (p: typeof home) => Math.max(0, Math.min(p.x + w, avoid.x + avoid.w) - Math.max(p.x, avoid.x)) * Math.max(0, Math.min(p.y + h, avoid.y + avoid.h) - Math.max(p.y, avoid.y));
+  const [over, under] = [avoid.y - GAP - h, avoid.y + avoid.h + GAP];
+  const ways = [home, { ...home, y: low ? over : under }, { ...home, y: low ? under : over }, { ...home, x: right ? avoid.x - GAP - w : avoid.x + avoid.w + GAP }];
+  const free = ways.filter((p) => p.x >= EDGE && p.x + w <= W - EDGE && (p === home || (p.y >= EDGE && p.y + h <= H - EDGE)));
+  return free.reduce((best, p) => (covers(p) < covers(best) ? p : best), home);
 }
 /** The timers' column: the dial's size and the top of each, the first one next to the orb. The size is the one with which three have room: it does not change as one goes. */
 export function column(H: number, orb: Spot, n: number): { size: number; tops: number[] } {
@@ -133,16 +155,19 @@ function usePanels(box: () => Box | undefined) {
   const [boards, setBoards] = useState<Board[]>([]);
   const [timers, setTimers] = useState<Timer[]>([]);
   const [orb, setOrb] = useState<Spot | null>(null);
+  const [counts, setCounts] = useState(false);
   useEffect(() => {
     let n = 0;
+    const change = (id: string | undefined, d: Partial<Board>) => setBoards((all) => all.map((b) => (b.phase || (id !== undefined && b.id !== id) ? b : { ...b, ...d })));
     const panel = (e: Event) => {
-      const d = (e as CustomEvent<{ id: string; panel: Panel | null; orb?: Spot }>).detail;
+      const d = (e as CustomEvent<{ id: string; panel: Panel | null; orb?: Spot; avoid?: [number, number, number, number] }>).detail;
       if (d.orb) setOrb(d.orb);
       if (!d.panel) return leave(true);
-      const next: Board = { key: `${d.id} ${n++}`, panel: d.panel, since: performance.now(), from: box() };
+      const [x, y, w, h] = d.avoid ?? [];
+      const next: Board = { key: `${d.id} ${n++}`, id: d.id, panel: d.panel, since: performance.now(), from: box(), avoid: h === undefined ? undefined : { x: x!, y: y!, w: w!, h } };
       setBoards((all) => {
         const up = all.find((b) => b.phase !== 'old'); // also one that has just begun its way back
-        if (up && same(up.panel, next.panel)) return all.map((b) => (b === up ? { ...b, panel: next.panel, since: next.since, phase: undefined } : b));
+        if (up && same(up.panel, next.panel)) return all.map((b) => (b === up ? { ...b, ...(b.id === d.id ? {} : { id: d.id, leaving: undefined, kept: false, lit: undefined }), panel: next.panel, since: next.since, phase: undefined } : b));
         return up && next.from ? [{ ...up, phase: 'old' }, next] : [{ ...next, from: undefined }];
       });
     };
@@ -152,8 +177,17 @@ function usePanels(box: () => Box | undefined) {
       if (d.orb) setOrb(d.orb);
       setTimers((before) => standing(items, before, Date.now()));
     };
+    const leaving = (e: Event) => {
+      const { ms, kept = false } = (e as CustomEvent<{ ms: number | null; kept?: boolean }>).detail;
+      setCounts(true);
+      change(undefined, { kept, leaving: ms === null ? undefined : { ms: Math.max(1, ms), end: performance.now() + ms } });
+    };
+    const lit = (e: Event) => {
+      const d = (e as CustomEvent<{ id: string; lit: Lit | null }>).detail;
+      change(d.id, { lit: d.lit?.length ? d.lit : undefined });
+    };
     const cards = (e: Event) => (e as CustomEvent<{ at: number | null }>).detail.at !== null && leave(); // an answer's cards go first
-    const on = Object.entries({ 'vega:panel': panel, 'vega:timers': clocks, 'vega:show': cards });
+    const on = Object.entries({ 'vega:panel': panel, 'vega:leaving': leaving, 'vega:panel-lit': lit, 'vega:timers': clocks, 'vega:show': cards });
     on.forEach(([name, f]) => window.addEventListener(name, f));
     return () => on.forEach(([name, f]) => window.removeEventListener(name, f));
   }, []);
@@ -167,7 +201,7 @@ function usePanels(box: () => Box | undefined) {
     return () => ids.forEach(clearTimeout);
   }, [boards]);
   const answer = (said: 'done' | 'snooze') => setBoards((all) => all.map((b) => (b.phase ? b : { ...b, said })));
-  return { boards, timers, orb, leave, answer };
+  return { boards, timers, orb, counts, leave, answer };
 }
 
 /** The time, each second (or each `step` ms) on the second while `on`. */
@@ -189,7 +223,7 @@ function useSecond(on: boolean, step = 1000): number {
 /** Everything over the programs but the cards; `busy`: those are there, the timers wait in the orb. */
 export function Panels({ desk, busy }: { desk: Desk | null; busy: boolean }) {
   const list = useRef<HTMLOListElement>(null);
-  const { boards, timers, orb: at, leave, answer } = usePanels(() => {
+  const { boards, timers, orb: at, counts, leave, answer } = usePanels(() => {
     const b = list.current?.querySelector('li:not([data-phase="old"]) > article[data-key]')?.getBoundingClientRect();
     return b && { x: b.x, y: b.y, w: b.width, h: b.height };
   });
@@ -249,7 +283,7 @@ export function Panels({ desk, busy }: { desk: Desk | null; busy: boolean }) {
   };
 
   const { size, tops } = column(H, orb, here.length);
-  const place = (b: Board) => stand(W, H, orb, ideal(b.panel), heights[b.key] ?? 300);
+  const place = (b: Board) => stand(W, H, orb, ideal(b.panel), heights[b.key] ?? 300, b.avoid);
   const solid = JSON.stringify(
     busy ? null : [...(open && !open.said && heights[open.key] ? [place(open)].map((p) => [p.x, p.y, p.w, heights[open.key]!]) : []), ...here.map((_, i) => [orb.x - size / 2, tops[i]!, size, size + 26])].map((r) => r.map(Math.round)),
   );
@@ -282,22 +316,30 @@ export function Panels({ desk, busy }: { desk: Desk | null; busy: boolean }) {
                 <article
                   data-key={b.key}
                   data-kind={b.panel.kind}
+                  data-lit={b.lit ? '' : undefined}
                   style={{ maxHeight: H - 2 * EDGE }}
+                  onClick={(e) => (e.target as Element).closest('button') || act('keep')}
                   onPointerMove={(e) => {
                     const o = e.currentTarget.getBoundingClientRect();
                     if (over.current) over.current.style.transform = `translate(${e.clientX - o.x}px, ${e.clientY - o.y}px)`;
                   }}
                 >
-                  <Body panel={b.panel} w={w} since={b.since} said={b.said} act={act} buttons={!!desk?.panel} />
+                  <Body panel={b.panel} w={w} since={b.since} said={b.said} lit={b.lit} act={act} buttons={!!desk?.panel} />
                   <div className="sheen" aria-hidden="true">
                     <div ref={b === open ? over : undefined} />
                   </div>
+                  {desk?.panel && counts && !b.said && (
+                    <button type="button" className="shut pin" aria-label="Giữ bảng" aria-pressed={!!b.kept} onClick={() => act('keep')}>
+                      <Pin size={15} fill={b.kept ? 'currentColor' : 'none'} aria-hidden="true" />
+                    </button>
+                  )}
                   {desk?.panel && b.panel.kind !== 'remind' && (
                     <button type="button" className="shut" aria-label="Đóng bảng" onClick={() => act('close')}>
                       <X size={16} aria-hidden="true" />
                     </button>
                   )}
                 </article>
+                <Edge w={w} h={h} right={orb.x > W / 2} level={Math.round(orb.y - y)} leaving={b.leaving} />
               </li>
             );
           })}
@@ -321,18 +363,21 @@ interface Hands {
   act: (what: PanelAct) => void;
   buttons: boolean;
 }
-function Body({ panel, w, since, said, act, buttons }: Hands & { panel: Panel; w: number; since: number; said?: Board['said'] }) {
+/** The class of a part of a panel that a spoken sentence may be about. */
+const part = (lit: Lit | undefined, ...of: Lit) => `part${of.some((p) => lit?.includes(p)) ? ' lit' : ''}`;
+
+function Body({ panel, w, since, said, lit, act, buttons }: Hands & { panel: Panel; w: number; since: number; said?: Board['said']; lit?: Lit }) {
   switch (panel.kind) {
     case 'day':
-      return <Day panel={panel} w={w} />;
+      return <Day panel={panel} w={w} lit={lit} />;
     case 'weather':
-      return <Weather panel={panel} w={w} />;
+      return <Weather panel={panel} w={w} lit={lit} />;
     case 'remind':
       return <Remind panel={panel} said={said} act={act} buttons={buttons} />;
     case 'gauges':
-      return <Gauges panel={panel} />;
+      return <Gauges panel={panel} lit={lit} />;
     case 'list':
-      return <List panel={panel} />;
+      return <List panel={panel} lit={lit} />;
     case 'music':
       return <Playing song={panel} since={since} w={w} act={act} buttons={buttons} />;
   }
@@ -346,7 +391,7 @@ const isNight = (title: string) => {
 
 const WHAT: Record<Of<'day'>['items'][number]['what'], [string, LucideIcon]> = { class: ['Lịch học', GraduationCap], event: ['Lịch', CalendarDays], deadline: ['Hạn nộp', Flag], reminder: ['Nhắc', Bell], task: ['Việc', ListTodo] };
 
-function Day({ panel: { title, items, weather }, w }: { panel: Of<'day'>; w: number }) {
+function Day({ panel: { title, items, weather }, w, lit }: { panel: Of<'day'>; w: number; lit?: Lit }) {
   const now = new Date(useSecond(true, 60_000));
   const clock = now.toTimeString().slice(0, 5);
   // the panel does not say which day it is: only its title does
@@ -372,7 +417,7 @@ function Day({ panel: { title, items, weather }, w }: { panel: Of<'day'>; w: num
         )}
         <h2>{title}</h2>
         {weather && (
-          <span className="now">
+          <span className={`now ${part(lit, 'weather', 'rain')}`}>
             <b>
               <Num value={weather.now} />°
             </b>
@@ -390,7 +435,7 @@ function Day({ panel: { title, items, weather }, w }: { panel: Of<'day'>; w: num
             const [name, Icon] = WHAT[it.what];
             return [
               i === here && mark,
-              <li key={i} data-what={it.what} className={i === next ? 'next' : today && it.at && it.at < clock ? 'past' : undefined} style={{ '--i': i } as React.CSSProperties}>
+              <li key={i} data-what={it.what} className={`${part(lit, i)} ${i === next ? 'next' : today && it.at && it.at < clock ? 'past' : ''}`} style={{ '--i': i } as React.CSSProperties}>
                 <time>{it.at ?? ''}</time>
                 <i>
                   <Icon size={16} aria-hidden="true" />
@@ -411,7 +456,7 @@ function Day({ panel: { title, items, weather }, w }: { panel: Of<'day'>; w: num
   );
 }
 
-function Weather({ panel: { title, weather }, w }: { panel: Of<'weather'>; w: number }) {
+function Weather({ panel: { title, weather }, w, lit }: { panel: Of<'weather'>; w: number; lit?: Lit }) {
   const rain = weather.rain ?? [];
   const most = rain.reduce((a, b) => (b.pct > a.pct ? b : a), { at: '', pct: 0 });
   const h = rain.length ? 396 : 250;
@@ -419,15 +464,15 @@ function Weather({ panel: { title, weather }, w }: { panel: Of<'weather'>; w: nu
     <div className="weather over-sky" style={{ height: h }}>
       <Sky code={weather.code} night={isNight(title)} w={w} h={h} />
       <h2>{title}</h2>
-      <b className="big">
+      <b className={`big ${part(lit, 'weather')}`}>
         <Num value={weather.now} />°
       </b>
-      <span className="words-of">
+      <span className={`words-of ${part(lit, 'weather')}`}>
         <b>{sky(weather.code)[1]}</b>
         {show(weather.min)}° đến {show(weather.max)}°
       </span>
       {rain.length > 0 && (
-        <div className="hours">
+        <div className={`hours ${part(lit, 'rain')}`}>
           <span>{most.pct >= 30 ? `Dễ mưa nhất lúc ${most.at}` : 'Ít khả năng mưa'}</span>
           <ul>
             {rain.map((r, i) => (
@@ -529,7 +574,7 @@ function Remind({ panel: { text, at }, said, act, buttons }: Hands & { panel: Of
 
 const LEVEL: Record<Of<'gauges'>['items'][number]['level'], [Hue, string]> = { ok: ['blue', ''], warn: ['gold', 'Nên để ý'], bad: ['red', 'Quá mức'] };
 
-function Gauges({ panel: { title, items } }: { panel: Of<'gauges'> }) {
+function Gauges({ panel: { title, items }, lit }: { panel: Of<'gauges'>; lit?: Lit }) {
   return (
     <>
       <h2>{title}</h2>
@@ -538,7 +583,7 @@ function Gauges({ panel: { title, items } }: { panel: Of<'gauges'> }) {
           const [hue, word] = LEVEL[g.level];
           const digits = Math.abs(g.value) < 100 ? 1 : 0;
           return (
-            <li key={i} data-level={g.level} style={{ '--i': i } as React.CSSProperties}>
+            <li key={i} className={part(lit, i)} data-level={g.level} style={{ '--i': i } as React.CSSProperties}>
               <Dial size={132} part={g.pct === undefined ? 1 : g.pct / 100} hue={hue} alive>
                 <b style={{ fontSize: show(g.value, digits).length > 4 ? 24 : 32 }}>
                   <Num value={g.value} digits={digits} />
@@ -555,7 +600,7 @@ function Gauges({ panel: { title, items } }: { panel: Of<'gauges'> }) {
   );
 }
 
-function List({ panel: { title, items } }: { panel: Of<'list'> }) {
+function List({ panel: { title, items }, lit }: { panel: Of<'list'>; lit?: Lit }) {
   const done = items.filter((i) => i.done).length;
   return (
     <>
@@ -566,7 +611,7 @@ function List({ panel: { title, items } }: { panel: Of<'list'> }) {
       {items.length ? (
         <ul className={items.length > 7 ? 'tight' : undefined}>
           {items.map((it, i) => (
-            <li key={i} className={it.done ? 'done' : undefined} style={{ '--i': i } as React.CSSProperties}>
+            <li key={i} className={`${part(lit, i)}${it.done ? ' done' : ''}`} style={{ '--i': i } as React.CSSProperties}>
               <i>{it.done && <Check size={13} strokeWidth={3} aria-label="Xong:" />}</i>
               <span>{it.text}</span>
             </li>

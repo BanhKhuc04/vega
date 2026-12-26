@@ -893,6 +893,26 @@ test('the panels over the other programs: they say what came as text, the mouse 
   const at = async () => board.boundingBox().then((b) => [b!.x, b!.y, b!.width, b!.height].map((v) => Math.round(v / 3)).join());
   await expect.poll(at).toBe((await solid())[0]!.map((v) => Math.round(v / 3)).join());
 
+  // what is being said is lit, by the panel's own name only
+  await send('vega:panel-lit', { id: 'z', lit: [0] });
+  await send('vega:panel-lit', { id: 'a', lit: [1, 'rain'] });
+  await expect(board.locator('.lit')).toHaveCount(2);
+  await expect(board.locator('li.lit')).toContainText('Tưới cây');
+  await send('vega:panel-lit', { id: 'a', lit: null });
+  await expect(board.locator('.lit')).toHaveCount(0);
+  // a click keeps it: the shell is asked, and its answer is what the pin shows
+  await expect(board.getByRole('button', { name: 'Giữ bảng' })).toHaveCount(0); // an older shell does not count
+  await send('vega:leaving', { ms: 60_000 });
+  const pin = board.getByRole('button', { name: 'Giữ bảng' });
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
+  await board.getByText('Tưới cây').click();
+  await send('vega:leaving', { ms: null, kept: true });
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await pin.click();
+  await send('vega:leaving', { ms: 60_000, kept: false });
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
+  expect(await said('panel')).toEqual([['keep'], ['keep']]);
+
   // a new panel takes the old one's place; the buttons say what the owner would
   await timers([4, 'Luộc trứng', 600], [5, 'Nghỉ', 4000]);
   await panel('a', null); // as the shell does it: the old one off, the new one on
@@ -914,7 +934,7 @@ test('the panels over the other programs: they say what came as text, the mouse 
   await deck.getByRole('button', { name: 'Tạm dừng' }).click();
   await board.hover();
   await deck.getByRole('button', { name: 'Đóng bảng' }).click();
-  expect(await said('panel')).toEqual([['snooze'], ['timer_stop', 5], ['play_pause'], ['close']]);
+  expect(await said('panel')).toEqual([['keep'], ['keep'], ['snooze'], ['timer_stop', 5], ['play_pause'], ['close']]);
 
   // an answer's cards go first; the timers come back after them
   await panel('d', { kind: 'gauges', title: 'Máy', items: [{ label: 'Ổ C', value: 94, unit: '%', pct: 94, level: 'bad' }] });

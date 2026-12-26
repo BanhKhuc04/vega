@@ -238,6 +238,19 @@ describe('the panels over the programs', () => {
               }
     expect(wrong.slice(0, 2)).toEqual([]);
   });
+  it('a panel keeps off the text cursor and the mouse: over them, under them, or farther from the orb', () => {
+    const orb = { x: 876, y: 536, r: 72 };
+    const covers = (p: { x: number; y: number; w: number }, h: number, a: { x: number; y: number; w: number; h: number }) => p.x < a.x + a.w && a.x < p.x + p.w && p.y < a.y + a.h && a.y < p.y + h;
+    const at = (x: number, y: number) => ({ x, y, w: 2, h: 22 });
+    const usual = stand(1000, 660, orb, 492, 242);
+    expect(stand(1000, 660, orb, 492, 242, at(100, 100))).toEqual(usual); // not in its way
+    for (const a of [at(500, 440), at(500, 590), at(300, 380), at(740, 560)]) {
+      const p = stand(1000, 660, orb, 492, 242, a);
+      expect(covers(p, 242, a)).toBe(false);
+      expect([p.x >= 0, p.y >= 0, p.x + p.w <= 1000, p.y + 242 <= 660, p.x + p.w < orb.x - orb.r]).toEqual([true, true, true, true, true]);
+    }
+    expect(stand(1000, 660, orb, 520, 600, at(500, 330))).toEqual(stand(1000, 660, orb, 520, 600)); // no room anywhere else
+  });
   it('a timer that ran out shines on when the brain takes it off its list; one that was stopped goes at once', () => {
     const t = (id: number, end: number) => ({ id, text: `Hẹn ${id}`, start: 0, end });
     const [over, stopped, runs] = [t(1, 100_000), t(2, 160_000), t(3, 200_000)];

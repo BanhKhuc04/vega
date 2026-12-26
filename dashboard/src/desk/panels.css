@@ -12,43 +12,63 @@
 .deck[data-side="left"] { --lean: -38deg; }
 .deck > ol > li { --in-orb: translateY(calc(var(--oy) - var(--h) * .025)) scale(.05); height: 0; z-index: 2; transform: translateX(var(--x)); transition: transform var(--fly); }
 .deck > ol > li.timer { z-index: 3; } /* what goes home goes behind them */
-.deck > ol > li > article { transform: translateY(var(--y)) scale(1) perspective(1200px) rotateX(0deg) rotateY(0deg); transition: transform var(--rise), opacity .08s linear; }
+.deck > ol > li > :is(article, .rim) { transform: translateY(var(--y)) scale(1) perspective(1200px) rotateX(0deg) rotateY(0deg); transition: transform var(--rise), opacity .08s linear; }
 .deck > ol > li > .halo { transform: translateY(var(--y)) scale(1); opacity: 0; transition: transform var(--rise), opacity .12s linear; pointer-events: none; }
-.deck > ol > li > .halo.on { opacity: 1; transition: transform var(--rise), opacity .3s linear .15s; }
+.deck > ol > li > .rim { pointer-events: none; }
+.deck .rim canvas { position: absolute; left: -26px; top: -26px; width: calc(var(--w) + 52px); }
+.deck > ol > li > .halo.on { opacity: calc(.1 + .9 * var(--lit, 1)); transition: transform var(--rise), opacity .3s linear .15s; }
 .deck .halo canvas { position: absolute; left: -26px; top: -26px; opacity: 0; will-change: transform, opacity; }
 /* one panel becomes the next: Panels.tsx moves both, the new one over the old one */
 .deck > ol > li[data-swap] { transition: none; }
-.deck > ol > li[data-swap] > article { transition: opacity .09s linear .04s; }
+.deck > ol > li[data-swap] > :is(article, .rim) { transition: opacity .09s linear .04s; }
 .deck > ol > li[data-swap] > .halo.on { transition: opacity .3s linear .15s; }
 .deck > ol > li[data-phase="old"] { z-index: 1; }
 /* its words go first, its ground last: two texts are never read through each other, and nothing shows through */
-.deck > ol > li[data-phase="old"] > article { opacity: 0; transition: opacity .1s linear .16s; }
+.deck > ol > li[data-phase="old"] > :is(article, .rim) { opacity: 0; transition: opacity .1s linear .16s; }
 .deck > ol > li[data-phase="old"] > article > * { opacity: 0; transition: opacity .07s linear; }
 .deck > ol > li[data-phase="out"] { --fly: .28s cubic-bezier(.45, .05, .8, .7); --rise: var(--fly); z-index: 1; transition: transform var(--fly); }
-.deck > ol > li[data-phase="out"] > article { opacity: 0; transition: transform var(--rise), opacity .05s linear .23s; }
+.deck > ol > li[data-phase="out"] > :is(article, .rim) { opacity: 0; transition: transform var(--rise), opacity .08s linear; }
 .deck > ol > li[data-phase="out"] > .halo { transition: transform var(--rise), opacity .1s linear; }
 .deck :is(.launch, .home) { position: absolute; }
 .deck :is(.launch, .home) .burst { opacity: 0; animation: launch .8s cubic-bezier(.15, .7, .4, 1) calc(var(--n) * .12s) backwards; }
 .deck .home .burst { animation: home .24s cubic-bezier(.4, 0, .8, .6) calc(var(--n) * .04s); }
 @keyframes launch { from { opacity: 1; transform: scale(.55); } to { opacity: 0; transform: scale(1.5) rotate(20deg); } }
 @keyframes home { from { opacity: 0; transform: scale(1.35) rotate(24deg); } 70% { opacity: .9; } to { opacity: 0; transform: scale(.6); } }
-@starting-style { .deck > ol > li > article { opacity: 0; } }
+@starting-style { .deck > ol > li > :is(article, .rim) { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
   .deck > ol > li[data-phase="out"] { transform: translateX(calc(var(--ox) - var(--w) * .025)); }
-  .deck > ol > li[data-phase="out"] > article { transform: var(--in-orb) perspective(1200px) rotateX(20deg) rotateY(var(--lean)); }
+  /* no fade on the way: the orb stands over this window, and what is small enough is behind it */
+  .deck > ol > li[data-phase="out"] > :is(article, .rim) { opacity: 1; transform: var(--in-orb) perspective(1200px) rotateX(20deg) rotateY(var(--lean)); }
   .deck > ol > li[data-phase="out"] > .halo { transform: var(--in-orb); }
   @starting-style {
     .deck > ol > li:not([data-swap]) { transform: translateX(calc(var(--ox) - var(--w) * .025)); }
-    .deck > ol > li:not([data-swap]) > article { transform: var(--in-orb) perspective(1200px) rotateX(50deg) rotateY(var(--lean)); }
+    .deck > ol > li:not([data-swap]) > :is(article, .rim) { opacity: 1; transform: var(--in-orb) perspective(1200px) rotateX(50deg) rotateY(var(--lean)); }
     .deck > ol > li:not([data-swap]) > .halo { transform: var(--in-orb); }
   }
 }
 
-.deck article[data-key] { overflow: hidden auto; scrollbar-width: none; background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius-l); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent), 0 10px 30px rgb(0 0 0 / .4); }
+.deck article[data-key] { overflow: hidden auto; scrollbar-width: none; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-l); box-shadow: 0 10px 30px rgb(0 0 0 / .4); } /* its light: Edge in light.tsx */
 .deck h2 { font: 600 22px/1.3 var(--font-display); overflow-wrap: anywhere; }
 .deck .none { display: block; padding: var(--space-4) var(--space-5) var(--space-5); font-size: 17px; }
 .deck .shut { position: absolute; right: 10px; top: 10px; z-index: 5; width: 32px; min-height: 32px; padding: 0; opacity: 0; transition: opacity var(--time-listen); }
-.deck article:hover .shut, .deck .shut:focus-visible { opacity: 1; }
+.deck article:hover .shut, .deck .shut:focus-visible, .deck .pin[aria-pressed="true"] { opacity: 1; }
+.deck .pin:not(:last-child) { right: 46px; }
+.deck .pin[aria-pressed="true"] { color: var(--accent); }
+.deck .pin svg { transform: rotate(35deg); transition: transform .22s cubic-bezier(.3, 1.6, .5, 1); }
+.deck .pin[aria-pressed="true"] svg { transform: rotate(0); }
+/* what VEGAS speaks about just now; the rest steps back, still readable */
+.deck .part { transition: opacity .28s; }
+.deck [data-lit] .part:not(.lit) { opacity: .55; }
+.deck [data-lit] .past > * { opacity: .85; }
+.deck [data-lit] .hours:not(.lit) { opacity: 1; } /* its ground stays */
+.hours > * { transition: opacity .28s; }
+[data-lit] .hours:not(.lit) > * { opacity: .5; }
+.deck li.part { position: relative; isolation: isolate; }
+.deck li.part::before { content: ""; position: absolute; inset: -5px -10px 3px; z-index: -1; border-radius: 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent) 7%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); opacity: 0; transition: opacity .28s; }
+.deck li.part.lit::before { opacity: 1; }
+.deck [data-kind="gauges"] li.part::before { inset: -2px 0; }
+.deck [data-kind="list"] li.part::before { inset: 0 -10px; }
+.deck .lit.past > * { opacity: 1; }
 /* a light that follows the mouse over a panel; without the mouse it is not drawn */
 .deck .sheen { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .3s; }
 .deck .sheen > div { position: absolute; left: -210px; top: -210px; width: 420px; height: 420px; background: radial-gradient(closest-side, color-mix(in srgb, var(--hi) 15%, transparent), transparent); }

@@ -33,11 +33,8 @@ const hue = (u: number, name: 'blue' | 'violet' = 'blue') => mix(u, tokens.waves
 
 const ROOM = 26; // around the card, for its waves
 
-function waves(canvas: HTMLCanvasElement, w: number, h: number, phase: number) {
-  canvas.width = w + 2 * ROOM; // set: also clears it
-  canvas.height = h + 2 * ROOM;
-  const g = canvas.getContext('2d');
-  if (!g) return;
+/** The way once round a card's edge, clockwise from the top left. */
+function edge(w: number, h: number) {
   const r = 20;
   const [a, b] = [w - 2 * r, h - 2 * r];
   const round = 2 * (a + b) + 2 * Math.PI * r;
@@ -59,6 +56,14 @@ function waves(canvas: HTMLCanvasElement, w: number, h: number, phase: number) {
     }
     return [r, 0 - out];
   };
+  return { round, at };
+}
+function waves(canvas: HTMLCanvasElement, w: number, h: number, phase: number) {
+  canvas.width = w + 2 * ROOM; // set: also clears it
+  canvas.height = h + 2 * ROOM;
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  const { round, at } = edge(w, h);
   g.translate(ROOM, ROOM);
   const n = Math.round(round / 90); // whole waves round the card, so that the ends meet
   for (let i = 0; i < 16; i++) {
@@ -107,6 +112,95 @@ export function Halo({ w, h, on }: { w: number; h: number; on: boolean }) {
     <div className={`halo${on ? ' on' : ''}`} ref={box} aria-hidden="true">
       <canvas />
       <canvas />
+    </div>
+  );
+}
+
+/** Until when a panel stays (ms, performance.now), and how long that was when it was told. */
+export interface Leaving {
+  end: number;
+  ms: number;
+}
+/**
+ * A panel's lit edge. When the shell begins to count, it burns down like a fuse, from the far side towards the orb at
+ * `level` px down the `right` or the left side; when both ends meet there the panel goes home. Called off, it runs back.
+ */
+export function Edge({ w, h, right, level, leaving }: { w: number; h: number; right: boolean; level: number; leaving?: Leaving }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const lit = useRef(1);
+  const [cw, ch] = [Math.round(w), Math.round(h)];
+  useEffect(() => {
+    const el = canvas.current!;
+    const k = Math.min(2, window.devicePixelRatio || 1);
+    el.width = (cw + 2 * ROOM) * k;
+    el.height = (ch + 2 * ROOM) * k;
+    const g = el.getContext('2d');
+    if (!g) return;
+    const look = getComputedStyle(el);
+    const [accent, hot] = ['--accent', '--hi'].map((n) => look.getPropertyValue(n)) as [string, string];
+    const { round, at } = edge(cw, ch);
+    const [a, b, q] = [cw - 40, ch - 40, Math.PI * 10];
+    const down = Math.max(0, Math.min(b, level - 20));
+    const near = right ? a + q + down : 2 * a + 3 * q + b + (b - down);
+    const spot = (s: number) => at(((s % round) + round) % round, -0.5);
+    const outside = new Path2D();
+    outside.rect(-ROOM, -ROOM, cw + 2 * ROOM, ch + 2 * ROOM);
+    outside.roundRect(0, 0, cw, ch, 20);
+    const draw = (part: number) => {
+      lit.current = part;
+      // the waves round it get fainter with it, in ten steps that a transition joins
+      el.closest('li')!.style.setProperty('--lit', String(Math.ceil(part * 10) / 10));
+      if (calm()) el.style.opacity = String(0.15 + 0.85 * part);
+      const f = calm() ? 1 : part;
+      g.setTransform(k, 0, 0, k, ROOM * k, ROOM * k);
+      g.clearRect(-ROOM, -ROOM, cw + 2 * ROOM, ch + 2 * ROOM);
+      if (f <= 0) return;
+      const line = new Path2D();
+      const far = (f * round) / 2;
+      const n = Math.ceil(far / 4);
+      for (let i = -n; i <= n; i++) line.lineTo(...spot(near + (far * i) / n));
+      if (f === 1) line.closePath();
+      g.strokeStyle = accent;
+      g.save();
+      g.clip(outside, 'evenodd');
+      for (const [width, alpha] of [[34, 0.045], [24, 0.06], [15, 0.09], [7, 0.16]] as const) {
+        g.lineWidth = width;
+        g.globalAlpha = alpha;
+        g.stroke(line);
+      }
+      g.restore();
+      g.lineWidth = 1.25;
+      g.stroke(line);
+      if (f === 1) return;
+      for (const s of [near - far, near + far]) {
+        const [x, y] = spot(s);
+        for (const [r, alpha] of [[9, 0.14], [5, 0.35], [2.4, 1]] as const) {
+          g.globalAlpha = alpha;
+          g.fillStyle = hot;
+          g.beginPath();
+          g.arc(x, y, r, 0, 2 * Math.PI);
+          g.fill();
+        }
+      }
+      g.globalAlpha = 1;
+    };
+    const goal = (ms: number) => (leaving ? Math.max(0, Math.min(1, (leaving.end - ms) / leaving.ms)) : 1);
+    const [from, began] = [lit.current, performance.now()];
+    let last = 0;
+    draw(from);
+    if (from === 1 && !leaving) return;
+    const stop = onBeat((ms) => {
+      const f = Math.min(1, (ms - began) / 300);
+      if (f === 1 && ms - last < (calm() ? 400 : 50)) return; // burning is slow
+      last = ms;
+      draw(goal(ms) + (from - goal(ms)) * (1 - f) ** 2);
+      if (f === 1 && (lit.current === 0 || !leaving)) stop();
+    });
+    return stop;
+  }, [cw, ch, right, level, leaving]);
+  return (
+    <div className="rim" aria-hidden="true">
+      <canvas ref={canvas} />
     </div>
   );
 }
