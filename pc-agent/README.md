@@ -64,8 +64,8 @@ Game đóng được một phút thì mọi thứ tự về như cũ, và Window
 chỉ nghe ở `127.0.0.1`. VEGAS không bao giờ tự mở. Lúc bộ cài `OllamaSetup` đang chạy thì nó báo "đang tự cập nhật" và không mở thêm lần nữa.
 
 **Vừa đọc vừa chiếu (brief 0050):** câu trả lời có thẻ (tìm trên mạng, mở nhạc) thì các thẻ hiện ngay trên chương trình sếp đang dùng,
-cạnh quả cầu, không khung, không nền, không lấy bàn phím (`cards.py`). Bấm ra ngoài thẻ thì chương trình bên dưới nhận. Mỗi thẻ sáng lên
-đúng lúc câu của nó được đọc; đọc xong thẻ ở lại 8 giây, lâu hơn nếu chuột còn ở trên. `Esc`, "Hey VEGAS" hoặc nút Dừng dừng cả tiếng lẫn
+cạnh quả cầu, không khung, không nền, không lấy bàn phím (`cards.py`). Bấm ra ngoài thẻ thì chương trình bên dưới nhận. Thẻ phóng to
+đúng lúc câu của nó được đọc; đọc xong thẻ ở lại 8 giây, lâu hơn nếu chuột còn ở trên. `Esc`, `Ctrl+Alt+N`, "Hey VEGAS" hoặc nút Dừng dừng cả tiếng lẫn
 hình, và bài nhạc chưa mở thì không mở nữa. `Esc` chỉ bị giữ trong lúc chiếu. Đang chơi game, có chương trình toàn màn hình hoặc đã khoá
 máy thì chỉ có tiếng. `SHOW=0` tắt hẳn phần hình.
 
