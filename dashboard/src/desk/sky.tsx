@@ -244,8 +244,10 @@ export const Sky = memo(function Sky({ code, night, w, h }: { code: number; nigh
   useEffect(() => {
     const all = box.current!.getAnimations({ subtree: true });
     all.forEach((a) => a.pause());
-    let last = performance.now();
+    const began = performance.now();
+    let last = began;
     return onBeat((ms) => {
+      if (h < 200 && ms - began > 4000 && ms - last < 60) return; // the day's strip is beside the matter: half as often once it has been seen
       const dt = Math.min(100, ms - last);
       last = ms;
       for (const a of all) a.currentTime = Number(a.currentTime ?? 0) + dt;
