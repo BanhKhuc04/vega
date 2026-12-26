@@ -171,7 +171,7 @@ Ngày, thời tiết, hẹn giờ, lời nhắc, số đo máy và nhà, nhạc,
 - **Giữ lại**: bấm vào bảng (không phải nút) hoặc nút ghim gửi `vegaDesk.panel('keep')`, bấm lần nữa thì thôi. Ghim chỉ đổi khi vỏ app trả lời `kept`, và chỉ có khi vỏ app biết đếm. Đang giữ thì ghim đứng thẳng, sáng màu, luôn thấy; chưa giữ thì nghiêng và chỉ hiện khi chuột ở trên.
 - **Tránh chỗ đang làm**: `vega:panel` có thể kèm `avoid: [x, y, rộng, cao]` (con trỏ chữ hoặc chuột). Bảng đứng trên, dưới, hoặc xa quả cầu hơn; không còn chỗ nào thì đứng chỗ thường. Chỉ tính lúc bảng ra, sau đó không dời.
 - **Đang nói tới đâu sáng tới đó**: `vega:panel-lit` = `{ id, lit }`, `lit` là số thứ tự mục, `"weather"`, `"rain"`, hoặc `null`. Mục đó có nền sáng, phần còn lại lùi về nhưng vẫn đọc được.
-- **Nhịp vẽ**: mọi thứ vẽ lại nhiều lần dùng chung một nhịp 30 lần mỗi giây (`onBeat` trong `light.tsx`), không theo tần số màn hình. Sóng quanh bảng lặng đi sau 6 giây không có giọng nói, như quả cầu.
+- **Nhịp vẽ**: mọi thứ vẽ lại nhiều lần dùng chung một nhịp 30 lần mỗi giây (`onBeat` trong `light.tsx`), không theo tần số màn hình. Sóng nhạc, vòng số đo và dải trời của bảng ngày còn một nửa sau vài giây. Sóng quanh bảng lặng đi sau 6 giây không có giọng nói, như quả cầu.
 - Mọi chữ vào dạng chữ. Chữ dài thì cắt bằng dấu ba chấm, không làm vỡ bảng. Ngày trống có câu riêng.
 - Tắt hiệu ứng trong Windows: bảng hiện mờ dần tại chỗ, không sóng, trời đứng yên. Viền không cháy mà mờ dần. Không có gì trên màn hình thì không vẽ gì.
 
