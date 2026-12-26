@@ -67,6 +67,20 @@
 Gói của thẻ nhạc: `winrt-Windows.Media.Control` 4!10.0.28000.3231, giấy phép MIT, tệp cài 14.624 byte, thuần Python, không kéo thêm gói nào ngoài
 những gói `winrt` đã có. **Chưa cài**: chờ chủ đồng ý. Vì vậy thẻ nhạc mới chạy với dữ liệu giả; đọc bìa thử được với luồng thật của Windows.
 
+### Chuyển động của quả cầu và cửa sổ (vòng 2)
+
+| Việc | Cách làm |
+|---|---|
+| Bảng bay ra | Quả cầu thu lại 0,12 giây rồi đẩy bảng ra. `cards.py` gửi `{"orb": "leave"}`, trang nhận bảng khi quả cầu đã thu xong |
+| Bảng về | Quả cầu phồng một nhịp 0,28 giây sau khi trang được báo đóng (`{"orb": "home"}`) |
+| Bảng mới thay bảng cũ | Trang nhận thẳng bảng mới, không có lệnh đóng ở giữa, nên không có lúc nào trống |
+| "Xong", "Nhắc lại" | Trang trả lời ngay trên bảng rồi mới về: quả cầu phồng sau 1,0 và 1,9 giây |
+| Thứ tự cửa sổ | Cửa sổ bảng đứng ngay dưới quả cầu: bảng chui ra từ phía sau và về phía sau, không che quả cầu |
+| Đổi trạng thái | Hình, màu và độ sáng của sóng đi cùng nhau trong 0,2 đến 0,3 giây; chữ cũ tắt hết rồi chữ mới mới hiện |
+| Nền quả cầu | Đặc hoàn toàn ở cả hai nền: chữ của cửa sổ phía sau không lọt qua |
+| Lần hiện đầu | Lúc cửa sổ vừa tải xong, mưa và nắng mẫu chạy thử 0,7 giây mỗi cái ở ngoài mọi màn hình, trong suốt. Đã có bảng thật chờ sẵn thì bỏ qua; bảng gọi giữa lúc chạy thử thì chờ nó xong, dưới 2 giây. Tiến trình cửa sổ được mở từ lúc VEGAS bắt đầu nghe |
+| Hết giờ | Cửa sổ còn đó 7 giây sau khi vòng cuối cùng hết |
+
 ### Ảnh chụp và chia sẻ màn hình (B4)
 
 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` **làm được** với cửa sổ WebView2 trong suốt này. Đo trên màn hình ẩn: bảng máy tính
@@ -74,17 +88,34 @@ những gói `winrt` đã có. **Chưa cài**: chờ chủ đồng ý. Vì vậy
 nên khi vòng đang đứng thì mọi bảng cùng cửa sổ đều bị che khỏi ảnh chụp. Chưa đo: chụp hay chia sẻ cả màn hình thật (người xem không thấy
 gì, hay thấy một mảng đen 1000 × 660), vì màn hình ẩn không cho chụp cả màn. Có một dòng nghiệm thu ở mục 9k.
 
-### Số đo (cửa sổ thật trên màn hình ẩn, trang của nhóm thiết kế bản `c72d01d`)
+### Số đo (cửa sổ thật trên màn hình ẩn 2560 × 1440, 144 Hz, dữ liệu mẫu)
 
-| Lúc | CPU, % của một nhân |
-|---|---|
-| Có cửa sổ, chưa hiện gì | 0,8 |
-| Chỉ vòng hẹn giờ | 2,2 |
-| Hôm nay | 4,5 |
-| Nhạc | 11,5 |
-| Đồng hồ đo | 26 |
-| Thời tiết (mưa) | 30 |
-| Sau khi đóng hết | 0,5 |
+Trước: vỏ `fb62e67` với trang `c72d01d`. Sau: vỏ vòng 2 với trang `66134f1`. CPU là % của một nhân, 7 giây sau khi bảng hiện, đo trong 10 giây, xen
+kẽ trước và sau, mỗi bên hai lượt.
+
+| Lúc | Trước | Sau | Mức đề ra |
+|---|---|---|---|
+| Có cửa sổ, chưa hiện gì (một lượt) | 0,8 | 0,7 | 1 |
+| Chỉ vòng hẹn giờ (một lượt) | 1,7 | 0,8 | 5 |
+| Hôm nay, có dải mưa | 15 và 54 | 7 và 12 | 5 |
+| Mưa | 27 và 26 | 7 và 8 | 20 |
+| Nắng | 28 và 17 | 5 và 20 | 20 |
+| Mưa dông | 27 và 29 | 6 và 8 | 20 |
+| Đồng hồ đo | 13 và 17 | 8 và 7 | 12 |
+| Nhạc | 10 và 13 | 6 và 1 | 5 |
+| Lời nhắc | 14 và 20 | 1 và 3 | 5 |
+| Danh sách | 8 và 5 | 4 và 1 | 5 |
+
+Vài giây đầu tốn hơn: đo một lượt từ giây 4 đến giây 16 thì bản mới dùng 13 đến 47 %, bản cũ 6 đến 54 %. Máy có việc khác chạy cùng nên các lượt lệch nhau
+tới vài lần; đọc bảng như cỡ lớn, đừng đọc từng số lẻ.
+
+| Khung hình dài nhất lúc bay | Trước | Sau |
+|---|---|---|
+| Nền tối | 49 ms (bảng đầu), 83 ms (lời nhắc), còn lại ≤ 14 | ≤ 14 ở cả hai lượt |
+| Nền sáng, tỉ lệ 125 % | chưa đo | 49 ms (bảng đầu), 56 (mưa dông), 97 (đồng hồ đo), còn lại ≤ 14 |
+| Bộ đệm đồ hoạ trống (máy vừa cập nhật WebView2 hay trình điều khiển) | 396 ms (bảng đầu), 153 (mưa), 160 (nắng), 215 (nhạc) | 208 ms (bảng đầu), 69 (mưa), 188 (nhạc), 396 (mưa thay bảng hôm nay) |
+
+Phím tắt đăng ký trên màn hình ẩn cũng chiếm phím đó trên màn hình thật. Bộ thử phải thay `desktop.esc_once` bằng hàm rỗng, không thì Esc của chủ bị nuốt.
 
 - Gõ 633 chữ vào chương trình bên dưới trong lúc bốn bảng hiện, bị bấm và đóng: tới đủ, đúng thứ tự.
 - Nút "Nhắc lại sau 10 phút", "Xong", × và nút tắt của từng vòng: bấm được, đúng câu. Tải lại trang: các vòng tự hiện lại.

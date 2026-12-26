@@ -146,7 +146,7 @@ class Shown(unittest.TestCase):
         self.hears(shown="P1")  # said late: the next one is up
         self.assertEqual(self.w.panel["id"], "P2")
         self.hears(shown="P2")
-        self.assertEqual((self.told(), self.w.panel), ([("P1", "weather", 10), ("P1", None, None), ("P2", "gauges", 10)], None))
+        self.assertEqual((self.told(), self.w.panel), ([("P1", "weather", 10), ("P2", "gauges", 10)], None))
         self.assertEqual(self.esc, ["taken", "free"] * 2)
 
     def test_the_cards_of_an_answer_win(self):

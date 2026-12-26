@@ -9,7 +9,7 @@ the corner of the eye and without colour. A short caption names the state.
 
     off        thin grey ring, still           "Giọng nói tắt" (the mic is not open yet)
     muted      thin ring struck through in red "Mic tắt"
-    idle       small waves, blue, breathing for 12 s and then still   no caption; fades to 80 % after 2 minutes
+    idle       small waves, blue, breathing for 12 s and then still   no caption; the waves fade to 80 % after 2 minutes, the ground never does
     ready      waves and an arc draining with the follow-up time left, blue   "Sẵn sàng · 0:06"
     listening  waves, ripples outside as loud as the mic really is, teal   "Đang nghe"
     thinking   calm waves, a comet running round them every 1.25 s, violet   "Đang nghĩ"
@@ -17,7 +17,10 @@ the corner of the eye and without colour. A short caption names the state.
     error      grey ring with a red notch      what is wrong and what to do
 
 The waves of each state are a loop of frames drawn once at the start, so a frame costs a copy: idle 6 s at 12 fps, the
-others 2.5 s at 32 fps. The arc, the ripples and the caption are drawn live over it. At rest nothing is drawn at all. With
+others 2.5 s at 32 fps. The arc, the ripples and the caption are drawn live over it. At rest nothing is drawn at all. From one
+state to the next the waves are drawn live too: place, colour and strength move together in 0.2 to 0.3 s. The ground is opaque, so
+nothing behind shows through the name. What cards.py sends out of the orb comes from behind it: the orb gathers first, pushes it out,
+and swells once when it is back (`leaves`, `home`). With
 Windows' animations off (reduced motion) every shape stays and nothing moves; ready counts down once a second. Nothing is
 drawn while the PC is locked or its screen is off, nor while a full-screen app is in front and VEGAS is not in a conversation,
 nor at all while a game runs (game.py).
@@ -55,6 +58,8 @@ MIC = {None: "off", "off": "muted", "missing": "error"}  # the mic's state shown
 PROBLEM = {"missing": "Không thấy mic\nsếp cắm lại giúp em"}
 DIM_AFTER, DIM = 120.0, 0.8  # idle this long: fades to 80 %; at the review's 45 % x 40 % the owner saw a dead grey ring
 BREATHE = 12.0  # idle this long: the breathing has faded out, and nothing is drawn until something happens
+PULL, DAMP = 22.0, 0.45  # the spring of the orb's size: some 0.28 s a swing, over after one
+GATHERED, THROW, SWELL = 0.9, 1.4, 2.4  # its size before something leaves it; the push as it goes, and as it comes home (sizes a second)
 RING = 1.36  # the ready arc's radius, times the waves' ring's
 COMET_TURNS = 2  # in the thinking loop's 2.5 s: 1.25 s a turn
 STRANDS = 26
@@ -131,86 +136,123 @@ def swing(a, tau, flow, secs):
 
 @functools.lru_cache(maxsize=2)
 def grid(S):
-    """For a window `S` px square: each pixel's place from the centre, its distance and its angle."""
+    """For a window `S` px square: each pixel's place from the centre, its distance, and which of the TURN angles it is at."""
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
     dx, dy = xx - S / 2 + 0.5, yy - S / 2 + 0.5
-    return dx, dy, np.hypot(dx, dy), np.arctan2(dy, dx)
+    return dx, dy, np.hypot(dx, dy), np.rint((np.arctan2(dy, dx) / (2 * np.pi) + 0.5) * len(TURN)).astype(np.intp) % len(TURN)
 
 
-def draw(state, phase, size, light=False):
-    """One frame (premultiplied BGRA, uint8, `size` px square) of `state` at `phase` (0..1 of its loop) for a theme, without
-    the live parts (arc, ripples, caption)."""
-    L, S = LOOKS[state], size
-    ink, waves, glass = theme(light)
-    tau = 2 * np.pi * phase
+TURN = np.linspace(-np.pi, np.pi, 1024, endpoint=False, dtype=np.float32)  # some 2 to a pixel at 240 px
+
+
+def line(dist, width):
+    """How much of each pixel a line `width` px wide covers, `dist` px from its middle."""
+    return np.clip(width / 2 + 0.5 - dist, 0, np.minimum(1, width))
+
+
+def lay(X, rgb, alpha):
+    """`rgb` as strong as `alpha` over X: blue, green, red (premultiplied) and alpha, a plane each, which is much quicker."""
+    X *= 1 - alpha
+    for plane, v in zip(X, (rgb[2] / 255, rgb[1] / 255, rgb[0] / 255, 1.0)):
+        plane += np.float32(v) * alpha
+
+
+def waves(parts, S, light, lit, share=1.0):
+    """The states with waves, [(state, weight, phase)] with weights that make 1: between two states the strands themselves are on
+    their way from the one's place, colour and strength to the other's. `share`: less than 1 while a plain ring (`ring`) comes or goes;
+    the waves lie down into it."""
+    ink, hues, glass = theme(light)
     R = S * 0.26
-    dx, dy, r, a = grid(S)
-    P, A = np.zeros((S, S, 3), np.float32), np.zeros((S, S), np.float32)  # premultiplied colour, alpha
-
-    def over(rgb, alpha):
-        nonlocal P, A
-        P, A = unit(rgb) * alpha[..., None] + P * (1 - alpha)[..., None], alpha + A * (1 - alpha)
-
-    def line(dist, width):  # how much of each pixel a line `width` px wide covers, `dist` px from its middle
-        return np.clip(width / 2 + 0.5 - dist, 0, np.minimum(1, width))
-
-    if "wave" in L:
+    dx, dy, r, turn = grid(S)
+    r0 = reach = slope = strength = 0.0
+    c = np.zeros((3, 3), np.float32)
+    for state, weight, phase in parts:
+        L, tau = LOOKS[state], 2 * np.pi * phase
         w = L["wave"]
-        c = waves[w["hue"]]
-        breath = 1 + 0.02 * np.sin(tau) if L["motion"] == "breathe" else 1.0
-        r0 = R * (0.92 if L["shape"] == "small" else 1) * breath
-        reach = w["swing"] * 1.23 + 0.05 + 0.03  # the sines together, half the strands' spread, a line's width
-        band = np.flatnonzero((r > r0 * (1 - reach)) & (r < r0 * (1 + reach)))
-        rb = r.ravel()[band]
-        y, slope = swing(a.ravel()[band], tau, w["flow"], LOOPS[state][0])
-        out = np.float32(r0) * (1 + w["swing"] * y + (U - 0.5) * 0.1)
-        # the glass ends at the outermost wave, wherever that is: the waves read over any app, light or dark, and no disc shows outside them
-        edge = np.full(S * S, r0, np.float32)
-        edge[band] = out.max(0)
-        over(glass, np.clip((edge.reshape(S, S) - r) / (R * 0.03), 0, 1) * 0.9)
-        x = r / r0
-        over(c[1], np.clip(np.minimum((x - 0.72) / 0.27, (1.62 - x) / 0.63), 0, 1) * (0.17 if light else 0.3) * w["strength"])
-        tilt = np.sqrt(1 + (w["swing"] * slope) ** 2)  # across the strand, not along the radius
-        cover = line(np.abs(rb - out) / tilt, S * (0.0032 + 0.0022 * MEAN)) * ((0.2 + 0.42 * MEAN) * w["strength"])
-        inner, mid, rim = (unit(v) for v in c)
-        cols = np.where(U < 0.5, inner + (mid - inner) * U * 2, mid + (rim - mid) * (U * 2 - 1))
-        p, al = P.reshape(-1, 3), A.ravel()
-        if light:  # ink: what the strands let through of white, as colour and alpha
-            through = np.stack([np.prod(1 - cover * (1 - cols[:, n:n + 1]), 0) for n in range(3)], -1)
-            sa = 1 - through.min(-1)
-            p[band] = through - (1 - sa)[:, None] + p[band] * (1 - sa)[:, None]
-        else:  # light: the strands add up
-            lit = np.clip(cover.T @ cols, 0, 1)
-            sa = lit.max(-1)
-            p[band] = np.minimum(p[band] + lit, (sa + al[band] * (1 - sa))[:, None])
-        al[band] = sa + al[band] * (1 - sa)
-        P, A = p.reshape(S, S, 3), al.reshape(S, S)
-        if L["shape"] == "comet":  # a bright head running round just outside the waves, its tail thinner and fading behind it
-            head = tau * COMET_TURNS
+        size = (0.92 if L["shape"] == "small" else 1) * (1 + 0.02 * math.sin(tau) if L["motion"] == "breathe" else 1)
+        y, dy_da = swing(TURN, tau, w["flow"], LOOPS[state][0])
+        r0 += weight * size
+        reach = reach + weight * (1 - share + share * size * (1 + w["swing"] * y + (U - 0.5) * 0.1))
+        slope = slope + weight * share * w["swing"] * dy_da
+        strength += weight * w["strength"]
+        c += weight * unit(hues[w["hue"]])
+    # the ground ends at the outermost wave, wherever that is: the waves read over any app, light or dark, and no disc shows outside them
+    edge = np.float32(R) * reach.max(0)[turn]
+    X = np.zeros((4, S, S), np.float32)
+    lay(X, glass, np.clip((edge - r) / (R * 0.03), 0, 1))
+    x = r / (R * r0)
+    lay(X, c[1] * 255, np.clip(np.minimum((x - 0.72) / 0.27, (1.62 - x) / 0.63), 0, 1) * (0.17 if light else 0.3) * strength * lit)
+    band = np.flatnonzero((r > R * reach.min() - 2) & (r < R * reach.max() + 2))
+    at = turn.ravel()[band]
+    dist = np.take(np.float32(R) * reach.astype(np.float32), at, 1)
+    np.abs(np.subtract(r.ravel()[band], dist, out=dist), out=dist)
+    dist *= np.take((1 / np.sqrt(1 + slope ** 2)).astype(np.float32), at, 1)  # across the strand, not along the radius
+    cover = line(dist, np.float32(S) * (0.0032 + 0.0022 * MEAN)) * ((0.2 + 0.42 * MEAN) * np.float32(strength * lit))
+    cols = np.where(U < 0.5, c[0] + (c[1] - c[0]) * U * 2, c[1] + (c[2] - c[1]) * (U * 2 - 1)).astype(np.float32)
+    flat = X.reshape(4, -1)
+    under = flat[:, band]
+    if light:  # ink: what the strands let through of white, as colour and alpha
+        through = np.stack([np.prod(1 - cover * (1 - cols[:, n:n + 1]), 0) for n in (2, 1, 0)])
+        sa = 1 - through.min(0)
+        lit_by = through - (1 - sa)
+    else:  # light: the strands add up
+        lit_by = np.clip(cols[:, ::-1].T @ cover, 0, 1)
+        sa = lit_by.max(0)
+    al = sa + under[3] * (1 - sa)
+    flat[:3, band] = lit_by + under[:3] * (1 - sa) if light else np.minimum(under[:3] + lit_by, al)
+    flat[3, band] = al
+    for state, weight, phase in parts:
+        if LOOKS[state]["shape"] == "comet":  # a bright head running round just outside the waves, its tail thinner and fading behind it
+            head = 2 * np.pi * phase * COMET_TURNS
             step = (head - np.arctan2(dx, -dy)) % (2 * np.pi) / 0.045
             tail = np.clip(1 - step / 46, 0, 1) ** 1.6 * line(np.abs(r - R * 1.27), S * 0.021 * np.clip(1 - step / 60, 0.05, 1))
             tip = line(np.hypot(dx - R * 1.27 * np.sin(head), dy + R * 1.27 * np.cos(head)), S * 0.021)
-            over(c[1], 0.95 * np.maximum(tail, tip))
-    else:  # no waves: a thin ring, struck through or notched
-        over(glass, np.clip((R - r) / (R * 0.12), 0, 1) * 0.85)
-        ring = line(np.abs(r - R), S * 0.009)
-        top = np.abs(np.arctan2(dx, -dy))
-        if L["shape"] == "notched":  # a thick red stretch at the top, cut off from the ring by two gaps
-            ring = ring * np.clip((top - 0.62) * R, 0, 1)
-        over(ink[L["color"]], ring)
-        if L["shape"] == "notched":
-            over(ink["bad"], line(np.abs(r - R), S * 0.022) * np.clip((0.42 - top) * R + 1, 0, 1))
-    if L["shape"] == "ringed":  # a thick ring round the waves
-        over(ink["bad"], line(np.abs(r - R * 1.3), S * 0.024))
-    if L["shape"] == "struck":  # from top right to bottom left, across the ring
-        over(ink["bad"], line(np.abs(dx + dy) / np.sqrt(2), S * 0.014) * np.clip(R * 1.13 - np.abs(dx - dy) / np.sqrt(2), 0, 1))
-    over(ink["ink"], word(S) * (0.5 if state in ("off", "muted") else 0.9))
-    return (np.dstack([P[..., ::-1], A]).clip(0, 1) * 255).round().astype(np.uint8)
+            lay(X, c[1] * 255, 0.95 * weight * np.maximum(tail, tip))
+        elif LOOKS[state]["shape"] == "ringed":  # a thick ring round the waves
+            lay(X, ink["bad"], weight * line(np.abs(r - R * 1.3), S * 0.024))
+    lay(X, ink["ink"], word(S) * 0.9 * lit)
+    return X
 
 
-def caption(text, S, col, glass):
+def ring(state, S, light):
+    """A state without waves: a thin ring, struck through or notched."""
+    ink, _, glass = theme(light)
+    shape, R = LOOKS[state]["shape"], S * 0.26
+    dx, dy, r, _ = grid(S)
+    X = np.zeros((4, S, S), np.float32)
+    lay(X, glass, np.clip((R - r) / (R * 0.03), 0, 1))
+    thin = line(np.abs(r - R), S * 0.009)
+    top = np.abs(np.arctan2(dx, -dy))
+    if shape == "notched":  # a thick red stretch at the top, cut off from the ring by two gaps
+        thin = thin * np.clip((top - 0.62) * R, 0, 1)
+    lay(X, ink[LOOKS[state]["color"]], thin)
+    if shape == "notched":
+        lay(X, ink["bad"], line(np.abs(r - R), S * 0.022) * np.clip((0.42 - top) * R + 1, 0, 1))
+    if shape == "struck":  # from top right to bottom left, across the ring
+        lay(X, ink["bad"], line(np.abs(dx + dy) / np.sqrt(2), S * 0.014) * np.clip(R * 1.13 - np.abs(dx - dy) / np.sqrt(2), 0, 1))
+    lay(X, ink["ink"], word(S) * (0.5 if state in ("off", "muted") else 0.9))
+    return X
+
+
+def paint(parts, size, light=False, lit=1.0):
+    """One frame (premultiplied BGRA, uint8, `size` px square) for a theme, without the live parts (arc, ripples, caption), of the
+    states [(state, weight, phase 0..1 of its loop)], several while one becomes another. `lit`: how strong its lines are; the
+    ground stays whole, or the text of the app behind would show through."""
+    wavy = [p for p in parts if "wave" in LOOKS[p[0]]]
+    share = sum(p[1] for p in wavy)
+    X = share * waves([(s, w / share, ph) for s, w, ph in wavy], size, light, lit, share) if share else 0
+    X = X + sum(w * ring(s, size, light) for s, w, _ in parts if "wave" not in LOOKS[s])
+    return np.ascontiguousarray((X.clip(0, 1) * 255).round().astype(np.uint8).transpose(1, 2, 0))
+
+
+def draw(state, phase, size, light=False):
+    """One frame of one state."""
+    return paint([(state, 1.0, phase)], size, light)
+
+
+def caption(text, S, col, glass, written=True):
     """A caption on its pill of glass for a window `S` px square: (premultiplied BGRA uint16, 256 - alpha) of the same size.
-    A second line (after a newline) is smaller and dimmer: the hint."""
+    A second line (after a newline) is smaller and dimmer: the hint. Not `written`: the pill alone."""
     from PIL import Image, ImageDraw, ImageFont
 
     lines = text.split("\n")
@@ -226,12 +268,12 @@ def caption(text, S, col, glass):
     heights = [round(sz * 1.3) for sz in sizes]
     w, h = min(S, max(b[2] - b[0] for b in boxes) + 2 * pad), sum(heights) + round(sizes[0] * 0.2)
     pill, ink = Image.new("L", (w, h), 0), Image.new("L", (w, h), 0)
-    ImageDraw.Draw(pill).rounded_rectangle((0, 0, w - 1, h - 1), radius=min(h // 2, round(sizes[0] * 0.75)), fill=225)
+    ImageDraw.Draw(pill).rounded_rectangle((0, 0, w - 1, h - 1), radius=min(h // 2, round(sizes[0] * 0.75)), fill=250)
     d, y = ImageDraw.Draw(ink), round(sizes[0] * 0.1)
     for n, (f, s, b, lh) in enumerate(zip(fonts, lines, boxes, heights)):
         d.text(((w - (b[2] - b[0])) // 2 - b[0], y + (lh - (b[3] - b[1])) // 2 - b[1]), s, fill=255 if n == 0 else 185, font=f)
         y += lh
-    p, k = np.asarray(pill, np.float32) / 255, np.asarray(ink, np.float32) / 255
+    p, k = np.asarray(pill, np.float32) / 255, np.asarray(ink, np.float32) / 255 * written
     a = p * (1 - k) + k
     rgb = unit(glass[::-1]) * (p * (1 - k))[..., None] + (np.array(col[::-1], np.float32) / 255) * k[..., None]
     img = np.dstack([rgb, a]) * 255
@@ -258,19 +300,23 @@ def loop(state, size, light=False, n=None):
     return frames
 
 
-def blend(a, b, w):
-    """Two uint8 frames mixed, `w` of 256 parts of b, in eighths: a few halvings in uint8, no wider copy."""
-    k = round(w / 32)
-    if k <= 0:
-        return a
-    if k >= 8:
-        return b
-    x = a
-    for bit in range(3):  # x = (x + a or b) / 2 per bit of k, lowest first: k / 8 of b
-        y = b if k >> bit & 1 else a
-        if x is not y:
-            x = (x & y) + ((x ^ y) >> 1)
-    return x
+def sized(frame, k):
+    """The frame `k` times as large, round its middle."""
+    from PIL import Image
+
+    S = len(frame)
+    off = S / 2 * (1 - 1 / k)
+    img = Image.frombuffer("RGBa", (S, S), frame, "raw", "RGBa", 0, 1)  # premultiplied: mixed as it is
+    return np.array(img.transform((S, S), Image.AFFINE, (1 / k, 0, off, 0, 1 / k, off), Image.BILINEAR))
+
+
+def spring(x, v, to, dt):
+    """The orb's size `x` and how fast it changes, `dt` s later, on a spring that pulls to `to`: a new push at any moment, never a jump."""
+    n = max(1, math.ceil(dt / 0.004))
+    for _ in range(n):
+        v += (-(PULL ** 2) * (x - to) - 2 * DAMP * PULL * v) * dt / n
+        x += v * dt / n
+    return x, v
 
 
 def envelope(samples, rate):
@@ -311,16 +357,16 @@ class Fields:
         self.arc_line = line.ravel()[self.arc_px]
         self.captions = {}
 
-    def arc(self, frame, left):
-        """The ready arc over a BGRA frame (in place): in full the `left` part (1..0) of the follow-up, a faint track after."""
+    def arc(self, frame, left, w=1.0):
+        """The ready arc over a BGRA frame (in place), `w` strong: in full the `left` part (1..0) of the follow-up, a faint track after."""
         flat = frame.reshape(-1).view(np.uint32)  # a pixel as one number: taken and put back in one go
-        a = (self.arc_line * np.where(self.arc_place <= left, 1.0, 0.18) * 256).astype(np.uint16)[:, None]
+        a = (self.arc_line * np.where(self.arc_place <= left, 1.0, 0.18) * 256 * w).astype(np.uint16)[:, None]
         px = np.take(flat, self.arc_px).view(np.uint8).reshape(-1, 4).astype(np.uint16)
         add = np.array(theme(self.light)[1]["blue"][1][::-1] + (255,), np.uint16)
         np.put(flat, self.arc_px, ((px * (256 - a) + add * a) >> 8).astype(np.uint8).view(np.uint32).ravel())
 
-    def ripples(self, frame, state, level_at, now):
-        """Three thin rings running out from the waves over a BGRA frame (in place). Each is as bright as the voice was when it
+    def ripples(self, frame, state, level_at, now, w=1.0):
+        """Three thin rings running out from the waves over a BGRA frame (in place), `w` strong. Each is as bright as the voice was when it
         left, and always faintly there, so the state shows in silence too: one 1D profile a frame, looked up by distance."""
         S = self.S
         R = S * 0.26
@@ -330,48 +376,67 @@ class Fields:
         prof = np.clip(width / 2 + 0.5 - np.abs(off) / 3 * 0.5 * R, 0, 1) * np.clip(1 - x, 0, 1) * (x > 0)
         prof *= 0.35 + 0.65 * level_at(now - np.clip(x, 0, 1) / 0.55)
         col = theme(self.light)[1][LOOKS[state]["wave"]["hue"]][1]
-        lut = (prof[:, None] * np.array(col[::-1] + (255,)) * (0.6 if state == "speaking" else 1)).astype(np.uint8)  # BGRA per distance, taken as one uint32
+        lut = (prof[:, None] * np.array(col[::-1] + (255,)) * (0.6 if state == "speaking" else 1) * w).astype(np.uint8)  # BGRA per distance, taken as one uint32
         add = np.take(lut.view(np.uint32).ravel(), self.ridx).view(np.uint8).reshape(frame.shape)
         room = 255 - frame
         frame += np.minimum(add, room, out=room)
 
-    def caption(self, frame, text, col):
-        """The caption's pill at the bottom of a BGRA frame (in place)."""
-        if not text:
+    def caption(self, frame, said):
+        """The captions' pill at the bottom of a BGRA frame (in place); `said`: [(text, colour, weight)], one turning into the next."""
+        said = [(text, col, w) for text, col, w in said if text and w > 0]
+        if not said:
             return
-        key = (text, col)
-        if key not in self.captions:
-            self.captions[key] = caption(text, self.S, col, theme(self.light)[2])
-        img, inv = self.captions[key]
-        h, w = inv.shape
-        S = self.S
-        y0 = S - h - max(2, S // 80) if "\n" in text else min(round(S * 0.875), S - h)
-        x0 = (S - w) // 2
-        sl = frame[y0:y0 + h, x0:x0 + w]
+        if said[0][2] >= 1:
+            img, inv = self.strip(*said[0][:2])
+        else:  # one pill becomes the other, and the first words are gone before the next ones come: never two on top of each other
+            img, inv = np.zeros((self.S // 4, self.S, 4), np.float32), np.full((self.S // 4, self.S), 256, np.float32)
+            for text, col, w in said:
+                bare, full, ink = self.strip(text, col, False), self.strip(text, col), max(0.0, 2 * w - 1) if len(said) > 1 else w
+                img += np.float32(w - ink) * bare[0] + np.float32(ink) * full[0]
+                inv -= np.float32(w - ink) * (256 - bare[1]) + np.float32(ink) * (256 - full[1])
+            img, inv = img.astype(np.uint16), inv.astype(np.uint16)
+        sl = frame[-len(img):]
         sl[:] = np.minimum(((sl * inv[..., None]) >> 8) + img, 255)
 
+    def strip(self, text, col, written=True):
+        """The window's lowest quarter with only that caption on it."""
+        key = (text, col, written)
+        if key not in self.captions:
+            pill, seen = caption(text, self.S, col, theme(self.light)[2], written)
+            S, (h, w) = self.S, seen.shape
+            y = S // 4 - h - max(2, S // 80) if "\n" in text else min(round(S * 0.875), S - h) - S + S // 4
+            x = (S - w) // 2
+            img, inv = np.zeros((S // 4, S, 4), np.uint16), np.full((S // 4, S), 256, np.uint16)
+            img[y:y + h, x:x + w], inv[y:y + h, x:x + w] = pill, seen
+            self.captions[key] = img, inv
+        return self.captions[key]
 
-def picture(loops, fields, state, t, *, still=False, level_at=None, now=0.0, left=1.0, text="", prev=None, mix=1.0):
-    """The frame shown (BGRA uint8) of `state` at `t` s into its loop: its waves (blended from the state before, `prev`,
-    while `mix` < 1), then the live parts. `level_at(times)`: the voice's loudness then (listening, speaking)."""
-    def base(s):
-        frames = loops[s]
-        if len(frames) == 1 or still:
-            return frames[0]
-        return frames[int(t * LOOPS[s][1]) % len(frames)]
 
-    frame = base(state)
-    if prev is not None and mix < 1:
-        frame = blend(base(prev), frame, int(mix * 256))
-    L = LOOKS[state]
-    if frame.base is not None and (text or L["motion"] in ("drain", "mic", "voice")):
+def picture(loops, fields, state, t, *, still=False, level_at=None, now=0.0, left=1.0, text="", was=(), lit=1.0, size=1.0):
+    """The frame shown (BGRA uint8) of `state` at `t` s into its loop: its waves, then the live parts. `was`: what it still is of
+    other states while it changes, [(state, weight, text)]. `lit`: how strong its lines are (paint). `size`: of the orb, 1 at rest.
+    `level_at(times)`: the voice's loudness then (listening, speaking)."""
+    parts = [(state, 1 - sum(p[1] for p in was), text), *was]
+    if was or lit != 1:
+        def phase(s):
+            return 0 if still or LOOKS[s]["motion"] == "still" else t / LOOPS[s][0] % 1
+
+        frame, ours = paint([(s, w, phase(s)) for s, w, _ in parts], fields.S, fields.light, lit), True
+    else:
+        frames = loops[state]
+        frame, ours = frames[0 if len(frames) == 1 or still else int(t * LOOPS[state][1]) % len(frames)], False
+    if size != 1:
+        frame, ours = sized(frame, size), True
+    if not ours and (text or LOOKS[state]["motion"] in ("drain", "mic", "voice")):
         frame = frame.copy()  # never draw on the kept frames
-    if L["motion"] == "drain":
-        fields.arc(frame, left)
-    elif L["motion"] in ("mic", "voice"):
-        silent = still or not level_at
-        fields.ripples(frame, state, np.zeros_like if silent else level_at, 0.7 if still else now)
-    fields.caption(frame, text, theme(fields.light)[0][L["color"]])
+    for s, w, _ in parts:
+        if LOOKS[s]["motion"] == "drain":
+            fields.arc(frame, left if s == state else 0.0, w)
+        elif LOOKS[s]["motion"] in ("mic", "voice"):
+            silent = still or not level_at
+            fields.ripples(frame, s, np.zeros_like if silent else level_at, 0.7 if still else now, w)
+    ink = theme(fields.light)[0]
+    fields.caption(frame, [(said, ink[LOOKS[s]["color"]], w) for s, w, said in parts])
     return frame
 
 
@@ -398,9 +463,9 @@ def save_pos(x, y):
 
 def ease(state):
     """How long the change to `state` takes, and its easing: listening at once (the wake word must show within
-    150 ms), back to idle slowly, the rest in between."""
+    150 ms: it is nearly all there by then), back to idle slowly, the rest in between."""
     if state == "listening":
-        return 0.12, lambda x: 1 - (1 - x) ** 3
+        return 0.2, lambda x: 1 - (1 - x) ** 3
     if state == "idle":
         return 0.6, lambda x: 1 - (1 - x) ** 2
     return 0.28, lambda x: x * x * (3 - 2 * x)
@@ -433,6 +498,7 @@ class FloatingOrb:
         self.dragging = self.catching = False
         self.still = self.full = self.locked = self.light = False
         self.screen_on = True
+        self.beats = []  # (when, the size it goes to, a push): panels leave it and come home
         self.broken = set()  # the parts left out so far (`part`)
         threading.Thread(target=self.run, daemon=True, name="orb").start()
 
@@ -473,6 +539,16 @@ class FloatingOrb:
         else:
             drop = max(0, int((now - 1 - start) / HOP))  # the past, but for a second
             self.voice = (start + drop * HOP, np.concatenate([values[drop:], lv]))
+
+    def leaves(self, s):
+        """Any thread: a panel comes out of the orb in `s` s. It gathers until then, and gives it a push."""
+        now = time.monotonic()
+        self.beats += [(now, GATHERED, 0.0), (now + s, 1.0, THROW)] if s else [(now, 1.0, THROW)]
+        self.wake()
+
+    def home(self, s):
+        """Any thread: a panel is back in the orb in `s` s, which swells once."""
+        self.beats.append((time.monotonic() + s, 1.0, SWELL))
 
     def unseen(self, cur):
         """Nobody sees the orb now. Over a game it never comes, urgent or not: what is urgent is said, and rings the phone."""
@@ -544,8 +620,11 @@ class FloatingOrb:
         last = polled = changed = time.monotonic()
         t = 0.0  # the waves' own time
         self.part("look at Windows", self.poll)
-        cur, prev, curve, dur = self.shown(), None, None, 0.0
-        fade, dim, level, hist, drawn, visible, away = 0.0, 1.0, 0.0, [], None, True, False
+        cur, curve, dur = self.shown(), None, 0.0
+        parts, was, texts = {cur: 1.0}, {}, {}  # how much of each state it is, what it was when the last change began, and each one's caption
+        fade, dim, level, hist, drawn, visible, away = 0.0, 1.0, 0.0, [(0.0, 0.0)], None, True, False
+        size, speed_of, goal = 1.0, 0.0, 1.0  # see spring()
+        winmm, fine = ctypes.WinDLL("winmm"), False
         while True:
             now = time.monotonic()
             dt, last = now - last, now
@@ -557,10 +636,11 @@ class FloatingOrb:
                     u.ShowWindow(self.hwnd, 0 if away else 4)  # SW_HIDE, SW_SHOWNOACTIVATE
             want = self.shown()
             if want != cur:
-                prev, cur, changed = cur, want, now
+                was, cur, changed = parts, want, now  # from where it is, maybe between two others
                 dur, curve = (0.0, None) if self.still else ease(cur)
             if self.unseen(cur):  # nothing drawn
                 self.box.pending = None  # an answer of now is old news after the game
+                self.beats, size, speed_of, goal = [], 1.0, 0.0, 1.0
                 if visible:
                     self.pane.push(0)
                     visible, drawn = False, None
@@ -572,25 +652,36 @@ class FloatingOrb:
             # the voice's loudness: rises within 40 ms, falls over 200 ms
             target = self.loudness_now()
             level += (target - level) * (1 - math.exp(-dt / (0.04 if target > level else 0.2)))
-            if cur in ("listening", "speaking"):
+            if parts.keys() & {"listening", "speaking"} or cur in ("listening", "speaking"):
                 hist = [h for h in hist if now - h[0] < 1.5] + [(now, level)]
-                ht, hv = np.array([h[0] for h in hist]), np.array([h[1] for h in hist])
+            ht, hv = np.array([h[0] for h in hist]), np.array([h[1] for h in hist])
             fade += (1 - fade) * 0.25  # fades in once, at the start
             dim_to = DIM if cur == "idle" and now - self.active_at > DIM_AFTER else 1.0
             dim += (dim_to - dim) * min(1.0, dt / 0.4)
+            if abs(dim - dim_to) < 0.005:
+                dim = dim_to
             mix = curve(min(1.0, (now - changed) / dur)) if dur and now - changed < dur else 1.0
+            rest = {s: w * (1 - mix) for s, w in was.items() if s != cur and w * (1 - mix) > 0.004}
+            parts = {cur: 1 - sum(rest.values()), **rest}
+            for beat in sorted(b for b in self.beats if b[0] <= now):
+                self.beats.remove(beat)
+                goal, speed_of = beat[1], speed_of + beat[2]
+            if self.still or abs(size - goal) < 0.002 and abs(speed_of) < 0.03:
+                size, speed_of = 1.0 if self.still else goal, 0.0
+            else:
+                size, speed_of = spring(size, speed_of, goal, min(dt, 1 / 30))  # it may have slept before the push
             L = LOOKS[cur]
             left = min(1.0, 1 - (now - self.since) / max(0.1, self.follow_s))  # the state may have changed just after `now`
-            text = label(cur, left * self.follow_s, self.problem)
+            text = texts[cur] = label(cur, left * self.follow_s, self.problem)
             speed = pace(cur, now - self.active_at)
             t += min(dt, 0.1) * speed
             moving = not self.still and L["motion"] != "still" and speed > 0
-            alpha = round(255 * fade * dim)
+            alpha = round(255 * fade)
             loops, fields.light = self.loops, self.light
-            key = (cur, text, alpha, mix, id(loops[cur]))
+            key = (cur, text, alpha, mix, dim, size, id(loops[cur]))
             if moving or key != drawn:
                 draw = lambda text: picture(loops, fields, cur, t, still=self.still, now=now, left=left, text=text,  # noqa: E731
-                                            level_at=lambda ts: np.interp(ts, ht, hv), prev=prev, mix=mix)
+                                            level_at=lambda ts: np.interp(ts, ht, hv), was=[(s, w, texts.get(s, "")) for s, w in rest.items()], lit=dim, size=size)
                 frame = self.part("caption", lambda: draw(text))
                 if frame is None:
                     frame = self.part("picture", lambda: draw(""))
@@ -598,9 +689,15 @@ class FloatingOrb:
                     self.pane.px[:] = frame
                 self.pane.push(alpha)
                 drawn = key
-            settling = mix < 1 or abs(dim - dim_to) > 0.01 or fade < 0.99 or self.box.say
+            settling = dim != dim_to or fade < 0.99 or self.box.say
             fps = LOOPS[cur][1] if moving else 30 if settling else 10  # still: 10 a second, for the cursor
-            self.pump(u, msg, max(0, int((1 / fps - (time.monotonic() - now)) * 1000)))
+            if moving != fine:  # else each wait is rounded up to Windows' 15.6 ms and the waves limp; only while they move
+                fine = moving
+                (winmm.timeBeginPeriod if fine else winmm.timeEndPeriod)(1)
+            wait = max(0, int((1 / fps - (time.monotonic() - now)) * 1000))
+            if rest or size != 1 or self.beats:  # as smooth as the screen
+                wait = 15 if ctypes.windll.dwmapi.DwmFlush() else 0
+            self.pump(u, msg, wait)
             self.part("answer", lambda: self.box.tick(self.rect, self.work()))
 
     def pump(self, u, msg, ms):

@@ -307,6 +307,28 @@ class Show(unittest.TestCase):
     def did_ask(self):
         return [m["do"] for m in iter(lambda: self.w.out.get_nowait() if not self.w.out.empty() else None, None) if "do" in m]
 
+    def test_the_window_is_started_as_the_owner_begins_to_speak(self):
+        del self.w.changed
+        self.w.proc = None
+        with mock.patch.object(self.w, "warm") as warm:
+            for state in ("idle", "listening"):
+                self.w.orb.shown = lambda state=state: state
+                self.w.changed()
+            for _ in range(100):
+                if warm.called:
+                    break
+                desktop.time.sleep(0.01)
+            self.w.started = desktop.time.monotonic()  # it is coming, or has just died
+            self.w.changed()
+            desktop.time.sleep(0.05)
+            warm.assert_called_once()
+
+    def test_the_orb_hears_what_leaves_it_and_comes_home(self):
+        moves = []
+        self.w.orb.leaves, self.w.orb.home = (lambda s: moves.append(("leave", s))), (lambda s: moves.append(("home", s)))
+        self.w.hear(SimpleNamespace(stdout=['{"orb": "leave", "s": 0.12}\n', '{"orb": "home", "s": 0.28}\n']))
+        self.assertEqual(moves, [("leave", 0.12), ("home", 0.28)])
+
     def test_esc_is_not_kept_when_the_window_dies(self):
         self.w.show("Q1", self.CARDS)
         self.w.hear(self.w.proc)
@@ -325,6 +347,7 @@ class CardsWindow(unittest.TestCase):
     """The window's side of it, with Windows played by a stand-in: 7 is the cards' window, 5 the app's, 9 the program in front."""
 
     ORB = [1660, 772, 240]  # its middle at (1780, 892)
+    RUNG_S = cards.RUNG_S
 
     def setUp(self):
         with mock.patch.object(appwindow.ctypes, "WinDLL", mock.MagicMock(), create=True):
@@ -336,6 +359,8 @@ class CardsWindow(unittest.TestCase):
         u.GetForegroundWindow = lambda: self.front
         u.SetForegroundWindow = lambda h: setattr(self, "front", h.value)
         u.GetDpiForSystem = lambda: 96
+        u.FindWindowW = lambda name, title: {"vega-orb": 11}[name]
+        u.GetSystemMetrics = lambda n: {76: -1280}[n]  # another screen on the left
         u.ShowWindow = lambda h, how: self.hid.append((h, how))
 
         def cursor(p):
@@ -352,7 +377,10 @@ class CardsWindow(unittest.TestCase):
         self.c.style = lambda on, off=0: self.styles.append("app" if on else "cards")  # who gets the mouse
         self.c.win = "cards"
         app.event = lambda name, d, win: self.events.append((d["id"], d["at"], d.get("orb")) if name == "vega:show" else d if name in ("vega:voice", "vega:level") else name)
-        self.c.tell = lambda **m: self.told.append(m)
+        self.moves, self.later = [], []  # what the orb is told; what waits
+        self.c.tell = lambda **m: self.moves.append((m["orb"], m["s"])) if "orb" in m else self.told.append(m)
+        self.c.soon = lambda s, action: action() if s == cards.GATHER_S else self.later.append((s, action))
+        self.c.busy = lambda: False
         self.sent = []
         self.c.send, send = lambda name, d: (self.sent.append((name, d)), send(name, d)) if name != "vega:show" else send(name, d), self.c.send
         self.c.away_s = lambda: self.away
@@ -379,6 +407,7 @@ class CardsWindow(unittest.TestCase):
         self.show(0)
         self.assertEqual(self.placed, [(7, (904, 356, 1904, 1016))])
         self.assertEqual(self.app.u.SetWindowPos.call_args[0][-1] & 0x10, 0x10)  # not activated
+        self.assertEqual(self.app.u.SetWindowPos.call_args[0][1].value, 11)  # right behind the orb
         self.show(1)
         self.show(None)
         orb = {"x": 876, "y": 536, "r": 72}
@@ -535,6 +564,71 @@ class CardsWindow(unittest.TestCase):
         self.assertTrue(self.c.panel)
         self.c.act("snooze")
         self.assertEqual(self.told, [{"up": "P1"}, {"act": "timer_stop", "id": 9}, {"act": "snooze", "id": "P1"}, {"shown": "P1"}])
+
+    def test_the_orb_gathers_before_a_panel_and_swells_when_it_is_back(self):
+        self.c.soon = lambda s, action: self.later.append((s, action))
+        self.panel(self.DAY, stay=60)
+        self.assertEqual((self.moves, self.sent), ([("leave", 0.12)], []))
+        self.panel({"kind": "day", "title": "x"}, stay=None)  # its words change while it waits
+        self.assertEqual(self.sent, [])
+        self.later.pop()[1]()
+        self.assertEqual([d["panel"]["title"] for _, d in self.sent], ["x"])
+        self.panel({"kind": "weather"}, "P2", 60)  # in its place: nothing leaves, nothing comes home
+        self.assertEqual((self.names()[1:], self.told), ([("vega:panel", "weather")], [{"up": "P1"}, {"up": "P2"}]))
+        self.assertEqual(len(self.moves), 1)
+        self.c.close()
+        self.assertEqual((self.names()[-1], self.moves[1:]), (("vega:panel", None), [("home", 0.28)]))
+        self.show(0)
+        self.show(0, "Q2")
+        self.show(None, "Q2")
+        self.assertEqual(self.moves[2:], [("leave", 0), ("home", 0.28)])
+
+    def test_closed_before_it_has_left_nothing_comes(self):
+        self.c.soon = lambda s, action: self.later.append((s, action))
+        self.panel(self.DAY)
+        self.c.close()
+        self.later.pop()[1]()
+        self.assertEqual((self.sent, self.told, self.moves), ([], [{"shown": "P1"}], [("leave", 0.12)]))
+
+    def test_after_done_and_snooze_the_page_answers_on_the_panel_and_has_the_time(self):
+        with mock.patch.dict(cards.ANSWERED_S, done=0.4):
+            self.panel(self.REMIND, stay=60)
+            at = appwindow.time.monotonic()
+            self.c.act("done")
+            self.assertEqual((len(self.sent), self.moves[1:]), (1, [("home", 0.4)]))  # no word to close: the page does it
+            self.until(lambda: self.hid)
+            self.assertGreater(appwindow.time.monotonic() - at, 0.4 - cards.HOME_S + cards.GONE_S)
+
+    def test_a_timer_that_has_run_out_shines_its_six_seconds(self):
+        self.assertGreaterEqual(self.RUNG_S, 6.5)
+        self.c.counts([1])
+        at = appwindow.time.monotonic()
+        self.c.counts([])
+        self.until(lambda: self.hid)
+        self.assertGreaterEqual(appwindow.time.monotonic() - at, cards.RUNG_S)
+        self.hid.clear()
+        self.c.counts([1])
+        self.c.counts([], rung=False)  # a game: at once
+        self.assertLess(self.c.leave - appwindow.time.monotonic(), cards.RUNG_S / 2)
+
+    def test_the_first_panel_is_rehearsed_where_nobody_sees_it(self):
+        self.c.win, self.c.ready, self.c.loaded_at = mock.Mock(), False, appwindow.time.time()
+        glass = self.app.u.SetLayeredWindowAttributes
+        self.c.loaded()
+        glass.assert_called_once_with(7, 0, 0, 2)  # wholly transparent, before it is placed
+        self.assertEqual(self.names(), [("vega:panel", "weather")])
+        self.assertEqual(self.placed, [(7, (-2380, 356, -1380, 1016))])  # and off every screen
+        self.panel(self.DAY)  # wanted meanwhile: it waits
+        self.assertEqual((len(self.sent), self.told, self.moves), (1, [], []))
+        while self.later:
+            self.later.pop()[1]()
+        self.assertEqual((self.names()[1:], self.hid), ([("vega:panel", "weather"), ("vega:panel", None), ("vega:panel", "day")], [(7, 0)]))
+        self.assertEqual((glass.call_args[0][2], self.told), (255, [{"up": "P1"}]))
+        self.c.close()
+        self.c.busy, self.c.ready = lambda: True, False  # over a full-screen program: not even that
+        self.sent.clear()
+        self.c.loaded()
+        self.assertEqual((self.sent, self.c.ready), ([], True))
 
     def test_opening_the_app_sends_them_away_and_a_question_does_not(self):
         self.app.keep = lambda: None

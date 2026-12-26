@@ -217,10 +217,10 @@ class AppWindow:
 
     def warm(self):
         """Starts the window's process, hidden, before there is anything to show: the first time takes it 2 s, and the voice
-        would be ahead of its card."""
+        would be ahead of its card. Called for a slow answer, and once the owner begins to speak."""
         try:
             with self.lock:
-                if panel.on("SHOW") and self.free() and self.run():
+                if (panel.on("SHOW") or panel.on("PANELS")) and self.free() and self.run():
                     self.tell(enrol=self.enrol)
         except OSError as e:
             self.log(f"[agent] no window to show an answer in: {e}")
@@ -257,7 +257,7 @@ class AppWindow:
             except OSError as e:
                 self.log(f"[agent] no window to show a panel in: {e}")
                 return False
-            self.drop_panel()
+            self.drop_panel(replaced=True)
             self.panel = {"id": pid, "panel": what}
             if not auto:
                 self.free_esc = esc_once(self.acts["stop"], self.log)
@@ -273,11 +273,11 @@ class AppWindow:
                 self.tell(id=self.panel["id"], panel=None, orb=self.orb.rect)
                 self.panel_out()
 
-    def drop_panel(self):
-        """It has to go, for another one or for a game: a reminder then comes as a notification."""
+    def drop_panel(self, replaced=False):
+        """It has to go, for a game or for another one, which the window then shows in its place: a reminder comes as a notification."""
         with self.lock:
             was = self.panel and self.panel["panel"]
-            self.end_panel()
+            self.panel_out() if replaced else self.end_panel()
             if was and was["kind"] == "remind":
                 self.seen[query.clean(was["text"], remind.TEXT_MAX)] = time.monotonic()  # this one says it, not the brain's sentence as well
                 self.missed(was["at"], was["text"])
@@ -425,6 +425,8 @@ class AppWindow:
                         self.seen[query.clean(self.panel["panel"]["text"], remind.TEXT_MAX)] = time.monotonic()
             elif "act" in msg:
                 self.pressed(msg["act"], msg.get("id"))
+            elif "orb" in msg:
+                (self.orb.leaves if msg["orb"] == "leave" else self.orb.home)(msg["s"])
             elif "captured" in msg:
                 self.log("[panel] Windows cannot keep this panel out of a shared screen")
             elif "mic" in msg:
@@ -442,9 +444,13 @@ class AppWindow:
 
     def changed(self):
         """The orb's state changed: the window shows the same one."""
-        if not self.orb or not self.proc or self.proc.poll() is not None:
+        if not self.orb:
             return
         state = self.orb.shown()
+        if not self.proc or self.proc.poll() is not None:
+            if state == "listening" and time.monotonic() - self.started > 30:
+                threading.Thread(target=self.warm, daemon=True, name="app-warm").start()
+            return
         left = self.orb.follow_s - (time.monotonic() - self.orb.since)
         self.tell(voice={"state": state, "until": round((time.time() + left) * 1000) if state == "ready" else None, "problem": self.orb.problem})
         (self.live.set if (self.visible or self.showing or self.panel) and state in ("listening", "speaking") else self.live.clear)()

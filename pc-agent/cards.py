@@ -1,7 +1,7 @@
 """An answer shown while it is read (brief 0050) and the panels (brief 0053), over whatever program the owner is using: a
 second window of the app's process, with no frame and no background, so only what /desk.html?float draws is seen.
 
-It is always on top and never has the keyboard. It takes the mouse only on what the page calls solid; elsewhere a click goes
+It is on top of every program, right under the orb, and never has the keyboard. It takes the mouse only on what the page calls solid; elsewhere a click goes
 to the program underneath. An answer stands by the orb, on the monitor of the program in front; a panel and the timers always by the orb.
 """
 
@@ -17,6 +17,12 @@ ORB = 124  # logical px from the middle of the orb to the window's edge, as the 
 RING = 0.3  # the orb's radius for the page, times its window: where it takes the mouse
 STAY_S = 8  # an answer's cards stay this long after the last word, longer while the mouse is on them
 GONE_S = 0.5  # the way back into the orb
+GATHER_S = 0.12  # the orb gathers before a panel leaves it
+HOME_S = 0.28  # closed: it is in the orb by then, which swells
+ANSWERED_S = {"done": 1.0, "snooze": 1.9}  # the same after a button the page answers on the panel itself before it goes
+REHEARSE_S = 0.7  # each sample: long enough to come out of the orb
+# what is hardest to draw: rain with its hours, the sun
+SAMPLES = [{"kind": "weather", "title": "", "weather": {"now": 20, "min": 18, "max": 22, "code": code, "rain": rain}} for code, rain in ((61, [{"at": "12:00", "pct": 60}]), (1, []))]
 RUNG_S = 7  # the last timer has ended: its light
 AWAY_S = 30  # without the mouse and the keyboard: nobody saw the reminder
 TICK_S, SLOW_S = 0.03, 0.1  # between two looks at the mouse; with nothing but the timers' ring
@@ -76,6 +82,7 @@ class Cards:
 
     def __init__(self, app, tell):
         self.app, self.tell, self.u = app, tell, app.u
+        self.u.FindWindowW.restype = ctypes.c_void_p
         self.url = app.url + "?float"
         self.show = None  # {"id", "cards", "at"}: the answer shown now
         self.panel = None  # {"id", "panel", "stay"}
@@ -129,17 +136,59 @@ class Cards:
         if not args.IsSuccess and str(args.WebErrorStatus) != "OperationCanceled":
             self.ready = False  # the next answer tries again
 
+    def soon(self, s, action):
+        t = threading.Timer(s, action)
+        t.daemon = True
+        t.start()
+
     def loaded(self, *_):
         if not self.loaded_at or not self.win.evaluate_js("document.documentElement.classList.contains('float')"):
             return
         self.win.run_js(self.app.bridge(self.CALLS, "solid: (r) => api.solid(r, ++turn),"))
         with self.lock:
-            self.ready, self.turn = True, 0
-            # what began before the page was there, or outlived the one before it
-            if self.show or self.panel:
-                self.stage()
-            if self.timers:
-                self.ring()
+            self.turn = 0
+            if self.show or self.panel or self.timers or self.busy():
+                self.begin()
+            else:
+                self.rehearse()
+
+    def begin(self):
+        """The page can show: what began before it was there, or outlived the one before it."""
+        self.ready = True
+        if self.panel and not self.panel.get("up"):
+            self.launch()
+        elif self.show or self.panel:
+            self.stage()
+        if self.timers:
+            self.ring()
+
+    def rehearse(self):
+        """The first panel after a start stuttered: fonts, canvases and the graphics chip were only then made ready. So one comes and
+        goes in a window nobody can see, left of every screen and wholly transparent, and what is wanted meanwhile waits for it."""
+        samples = iter(enumerate(SAMPLES))
+        self.u.SetLayeredWindowAttributes(self.hwnd, 0, 0, 2)
+        left, top, right, bottom = self.by_the_orb()
+        away = right - self.u.GetSystemMetrics(76) + 100  # SM_XVIRTUALSCREEN
+        self.stand((left - away, top, right - away, bottom))
+
+        def go():
+            n, sample = next(samples, (len(SAMPLES), None))
+            self.send("vega:panel", {"id": f"rehearsal {n}", "panel": sample})
+            self.soon(REHEARSE_S, go) if sample else self.soon(GONE_S, over)
+
+        def over():
+            with self.lock:
+                self.rect = None
+                self.u.ShowWindow(self.hwnd, 0)
+                self.u.SetLayeredWindowAttributes(self.hwnd, 0, 255, 2)
+                self.begin()
+
+        go()
+
+    def busy(self):
+        """A full-screen program is in front: no window of ours over it, not even one that nobody can see."""
+        state = ctypes.c_int()
+        return ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) == 0 and state.value in (2, 3, 4)  # as orb.py
 
     def there(self, new):
         """Is the page there? If not, or it is old, it comes, and loaded() shows what is up by then."""
@@ -155,17 +204,19 @@ class Cards:
         with self.lock:
             if show["at"] is None:
                 return self.show and self.show["id"] == show["id"] and self.close()
-            new = not self.show or self.show["id"] != show["id"]
+            first, new = not self.show, not self.show or self.show["id"] != show["id"]
             if new:
                 self.close_panel()
                 self.until = None
             self.show = show
             if self.there(new):
+                if first:
+                    self.tell(orb="leave", s=0)  # the voice does not wait for it
                 self.stage(new)
             self.start()
 
     def panels(self, msg):
-        """{"id", "panel", "stay"}; without `stay` only the words of the one shown change; `panel` None: close."""
+        """{"id", "panel", "stay"}: it takes the place of the one before; without `stay` only the words of the one shown change; `panel` None: close."""
         with self.lock:
             ours = self.panel and self.panel["id"] == msg["id"]
             if msg["panel"] is None:
@@ -173,12 +224,30 @@ class Cards:
             new = "stay" in msg
             if not new and not ours or self.show:  # an answer's cards win
                 return
+            other = self.panel and self.panel.get("up")
             if new:
                 self.until = None
-            self.panel = {**(self.panel or {}), **msg}
+                self.panel = dict(msg)
+            else:
+                self.panel.update(msg)
             if self.there(new):
-                self.stage(new)
+                if other:
+                    self.stage(new)  # in the place of the one that stands there
+                elif new:
+                    self.launch()
             self.start()
+
+    def launch(self):
+        """The panel comes out of the orb, which gathers first."""
+        pid = self.panel["id"]
+
+        def go():
+            with self.lock:
+                if self.panel and self.panel["id"] == pid:
+                    self.stage(True)
+
+        self.tell(orb="leave", s=GATHER_S)
+        self.soon(GATHER_S, go)
 
     def counts(self, items, rung=True):
         """The timers' ring, by the orb, which may have moved."""
@@ -218,7 +287,8 @@ class Cards:
             return
         self.rect = rect
         self.app.place(self.hwnd, rect)
-        self.u.SetWindowPos(self.hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10)  # topmost; no size, no move, no activate
+        # over every program but under the orb: what leaves it comes from behind it and goes back there; no size, no move, no activate
+        self.u.SetWindowPos(self.hwnd, ctypes.c_void_p(self.u.FindWindowW("vega-orb", None) or -1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10)
 
     def by_the_program(self):
         orb = self.app.orb
@@ -255,18 +325,21 @@ class Cards:
                 self.closed()
             self.close_panel()
 
-    def close_panel(self):
+    def close_panel(self, home=HOME_S):
         with self.lock:
             if self.panel:
-                if self.rect:
+                if self.rect and home == HOME_S:  # else the page lets it go by itself
                     self.send("vega:panel", {"id": self.panel["id"], "panel": None})
                 self.tell(shown=self.panel["id"])
-                self.panel = None
-                self.closed()
+                out, self.panel = self.panel.get("up"), None
+                self.closed(home, out)
 
-    def closed(self):
-        self.leave = max(self.leave, time.monotonic() + GONE_S)
+    def closed(self, home=HOME_S, out=True):
+        """In `home` s it is back in the orb, if it ever was `out`."""
+        self.leave = max(self.leave, time.monotonic() + home - HOME_S + GONE_S)
         self.catch(False)
+        if self.rect and out:
+            self.tell(orb="home", s=home)
 
     def act(self, act, timer=None):
         """A button of a panel, or of the ring of that `timer`."""
@@ -276,7 +349,7 @@ class Cards:
             if act != "close":
                 self.tell(act=act, id=timer if act == "timer_stop" else self.panel and self.panel["id"])
             if act in ("close", "snooze", "done"):
-                self.close_panel()
+                self.close_panel(ANSWERED_S.get(act, HOME_S))
 
     def event(self, show):
         self.send("vega:show", show)
