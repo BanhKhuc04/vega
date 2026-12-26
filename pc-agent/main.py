@@ -252,6 +252,7 @@ class Bus:
             self.waiting[cid] = (done, out)
         self.turn = (cid, threading.Event(), [])
         self.asked = text
+        getattr(overlay, "begin", lambda text: None)(text)  # its light starts as the sentence is known (PR 363, as in read)
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         info = self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice", **({"speaker": speaker} if speaker else {})}, ensure_ascii=False))
         try:
@@ -627,6 +628,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         show=show,
         read=bus.read,
         panels=orb and orb.panels.heard,
+        by_panel=orb and orb.panels.by_panel,
         who=who,
         speak=speak,
         hush=speak.hush,
@@ -650,6 +652,8 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         orb.show_enrol({"on": False, "at": voice.at()})
     if on_pc:
         setattr(overlay, "on_esc", agent.stop)  # Esc while a spotlight or a translation stands there (PR 363, as in Bus.read)
+        if orb:
+            setattr(overlay, "loud", orb.loudness_now)  # its edge follows the voice
         game.Watch(make_room(bus, engines), log).start()
     mic_loop(agent, bus, cfg, listener, muted, icon, edge, orb)
 

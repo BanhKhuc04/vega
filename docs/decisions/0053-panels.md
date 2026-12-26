@@ -60,7 +60,7 @@
 | Chờ bao lâu | Hôm nay 12 giây, thời tiết và đồng hồ đo 10, danh sách 15, lời nhắc 60, nhạc 6 (15 khi chủ hỏi). Đếm từ lúc VEGAS đọc xong; lời nhắc đếm từ lúc chủ có mặt (30 giây không chạm chuột phím là vắng); chuột ở trên thì chưa đi |
 | Esc | Bảng giữ Esc một lần như thẻ trả lời. Thẻ nhạc tự hiện và vòng hẹn giờ thì không giữ, vì chủ không gọi chúng |
 | Lời nhắc | Bảng đã hiện thì không có thông báo Windows. Bảng bị game, thẻ trả lời hay lời nhắc sau đẩy đi thì thông báo hiện thay, ghi "chưa xem" |
-| Nút | "Nhắc lại sau 10 phút", "Xong lời nhắc <số>", "Hủy hẹn giờ <số>", đi đường của ô gõ. VEGAS đang bận thì chờ tối đa 30 giây rồi báo |
+| Nút | "Nhắc lại lời nhắc <số> sau 10 phút", "Xong lời nhắc <số>", "Hủy hẹn giờ <số>", đi đường của ô gõ. VEGAS đang bận thì chờ tối đa 30 giây rồi báo |
 | Nói | "tắt bảng", "mở thẻ nhạc", "đang phát bài gì" xử lý ngay trên PC; không có nhạc thì câu hỏi vẫn đi tới bộ não |
 | Nhạc | `music.py`, hỏi Windows mỗi giây. Bài phải còn đó sau hai lần hỏi mới hiện, nên lướt qua thì không bật thẻ. Bìa: Pillow giải mã rồi vẽ lại JPEG 160 px |
 
@@ -74,11 +74,16 @@ những gói `winrt` đã có. **Chưa cài**: chờ chủ đồng ý. Vì vậy
 | Bảng bay ra | Quả cầu thu lại 0,12 giây rồi đẩy bảng ra. `cards.py` gửi `{"orb": "leave"}`, trang nhận bảng khi quả cầu đã thu xong |
 | Bảng về | Quả cầu phồng một nhịp 0,28 giây sau khi trang được báo đóng (`{"orb": "home"}`) |
 | Bảng mới thay bảng cũ | Trang nhận thẳng bảng mới, không có lệnh đóng ở giữa, nên không có lúc nào trống |
-| "Xong", "Nhắc lại" | Trang trả lời ngay trên bảng rồi mới về: quả cầu phồng sau 1,0 và 1,9 giây |
+| "Xong", "Nhắc lại" | Trang trả lời ngay trên bảng rồi mới về: quả cầu phồng sau 0,76 và 1,78 giây |
 | Thứ tự cửa sổ | Cửa sổ bảng đứng ngay dưới quả cầu: bảng chui ra từ phía sau và về phía sau, không che quả cầu |
 | Đổi trạng thái | Hình, màu và độ sáng của sóng đi cùng nhau trong 0,2 đến 0,3 giây; chữ cũ tắt hết rồi chữ mới mới hiện |
 | Nền quả cầu | Đặc hoàn toàn ở cả hai nền: chữ của cửa sổ phía sau không lọt qua |
-| Lần hiện đầu | Lúc cửa sổ vừa tải xong, mưa và nắng mẫu chạy thử 0,7 giây mỗi cái ở ngoài mọi màn hình, trong suốt. Đã có bảng thật chờ sẵn thì bỏ qua; bảng gọi giữa lúc chạy thử thì chờ nó xong, dưới 2 giây. Tiến trình cửa sổ được mở từ lúc VEGAS bắt đầu nghe |
+| Lần hiện đầu | Lúc cửa sổ vừa tải xong, mưa dông, nắng, một thẻ nhạc và đồng hồ đo mẫu chạy thử 0,7 giây mỗi cái ở ngoài mọi màn hình, trong suốt. Đã có bảng thật chờ sẵn thì bỏ qua; bảng gọi giữa lúc chạy thử thì chờ mẫu đang chạy xong, khoảng 1 giây. Tiến trình cửa sổ được mở từ lúc VEGAS bắt đầu nghe hay nghĩ |
+| Báo trước khi đi | Khi bắt đầu đếm, trang nhận `vega:leaving` `{ms, kept}` và viền sáng cháy dần tới lúc đi. Chuột ở trên bảng, hay VEGAS nói tiếp, thì thôi đếm; chuột rời ra thì đếm lại từ đầu |
+| Giữ lại | Bấm vào bảng (không trúng nút) hay vào ghim: bảng đứng yên tới khi bấm lần nữa, ×, Esc, "tắt bảng" hoặc có bảng khác. Thẻ nhạc đã giữ thì bài sau vẫn giữ |
+| Tránh chỗ đang làm | Bảng mới tới thì gửi kèm `avoid`: chỗ con trỏ chữ, không có thì chỗ con chuột. Nhiều chương trình (trình duyệt, VS Code) không báo con trỏ chữ cho Windows, lúc đó chỉ tránh được chuột. Khi phải tránh thì cửa sổ cao 980 thay vì 660, để bảng có chỗ đứng cao hơn; đang có vòng hẹn giờ thì giữ 660 cho vòng khỏi nhảy |
+| "hiện lại bảng", "bảng vừa nãy" | Trong 10 phút sau khi bảng đi. Chỉ nằm trong bộ nhớ của pc-agent, không ghi đĩa hay log. Không mở lại lời nhắc đã trả lời, và không mở cho giọng lạ |
+| Sáng theo lời nói | `parts` của `pc_panel` (v34): mỗi câu VEGAS đọc thì mục của câu đó sáng (`vega:panel-lit`). Bảng không hiện được thì đọc câu trả lời đầy đủ |
 | Hết giờ | Cửa sổ còn đó 7 giây sau khi vòng cuối cùng hết |
 
 ### Ảnh chụp và chia sẻ màn hình (B4)
@@ -112,8 +117,27 @@ tới vài lần; đọc bảng như cỡ lớn, đừng đọc từng số lẻ
 | Khung hình dài nhất lúc bay | Trước | Sau |
 |---|---|---|
 | Nền tối | 49 ms (bảng đầu), 83 ms (lời nhắc), còn lại ≤ 14 | ≤ 14 ở cả hai lượt |
-| Nền sáng, tỉ lệ 125 % | chưa đo | 49 ms (bảng đầu), 56 (mưa dông), 97 (đồng hồ đo), còn lại ≤ 14 |
+| Nền sáng, tỉ lệ 125 % | chưa đo | ≤ 21 ở cả hai lượt, từ khi đồng hồ đo cũng được chạy thử (trước đó 97 ms, hai lần đo đều vậy) |
 | Bộ đệm đồ hoạ trống (máy vừa cập nhật WebView2 hay trình điều khiển) | 396 ms (bảng đầu), 153 (mưa), 160 (nắng), 215 (nhạc) | 208 ms (bảng đầu), 69 (mưa), 188 (nhạc), 396 (mưa thay bảng hôm nay) |
+
+Với đủ phần báo trước, giữ, tránh và sáng theo lời nói (trang `246574e`), bảng đầu tiên lâu nhất 21 ms, các bảng khác ≤ 21. Riêng lần chạy đầu với trang
+mới, mưa thay bảng hôm nay khựng 299 ms; các lượt sau 14. CPU của cả cửa sổ, hai lượt:
+
+| Bảng | Giây 4 đến 7 | Giây 10 đến 16 | Khi đã giữ |
+|---|---|---|---|
+| Hôm nay | 4 và 14 | 4 và 8 | 6 và 7 |
+| Mưa | 7 và 24 | 14 và 19 | 6 và 9 |
+| Nắng | 20 và 6 | 3 và 3 | 6 và 8 |
+| Mưa dông | 6 và 11 | 11 và 7 | 10 và 5 |
+| Nhạc | 6 và 7 | 30 và 14 | 19 và 7 |
+| Đồng hồ đo | 6 và 14 | 7 và 1 | 10 và 9 |
+| Lời nhắc | 6 và 16 | 10 và 5 | 12 và 6 |
+| Danh sách | 4 và 5 | 5 và 5 | 0 và 2 |
+
+Cửa sổ mở mà trống: 0,3 %. Thẻ nhạc vượt mức 5 % ở cả hai lượt này, dù trước đó đo được 6 và 1; chưa rõ vì sao.
+
+Độ trễ của phần cửa sổ: từ lúc nhận bảng tới khung hình đầu 130 đến 152 ms (12 lần), trong đó 120 ms là quả cầu thu lại. "máy thế nào" đo CPU trong 0,2
+giây thay vì 0,5.
 
 Phím tắt đăng ký trên màn hình ẩn cũng chiếm phím đó trên màn hình thật. Bộ thử phải thay `desktop.esc_once` bằng hàm rỗng, không thì Esc của chủ bị nuốt.
 

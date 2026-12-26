@@ -13,16 +13,19 @@ from ctypes import wintypes
 import panel
 
 SIZE = (1000, 660)  # logical px
+TALL = 980  # its height when a panel must stand over what the owner is doing
 ORB = 124  # logical px from the middle of the orb to the window's edge, as the page expects
 RING = 0.3  # the orb's radius for the page, times its window: where it takes the mouse
 STAY_S = 8  # an answer's cards stay this long after the last word, longer while the mouse is on them
 GONE_S = 0.5  # the way back into the orb
 GATHER_S = 0.12  # the orb gathers before a panel leaves it
 HOME_S = 0.28  # closed: it is in the orb by then, which swells
-ANSWERED_S = {"done": 1.0, "snooze": 1.9}  # the same after a button the page answers on the panel itself before it goes
+ANSWERED_S = {"done": 0.76, "snooze": 1.78}  # the same after a button the page answers on the panel itself before it goes
 REHEARSE_S = 0.7  # each sample: long enough to come out of the orb
-# what is hardest to draw: rain with its hours, the sun
-SAMPLES = [{"kind": "weather", "title": "", "weather": {"now": 20, "min": 18, "max": 22, "code": code, "rain": rain}} for code, rain in ((61, [{"at": "12:00", "pct": 60}]), (1, []))]
+# what is hardest to draw: a storm with its rain hours, sun and clouds, a cover and its tint, the gauges' three colours
+SAMPLES = [{"kind": "weather", "title": "", "weather": {"now": 20, "min": 18, "max": 22, "code": code, "rain": rain}} for code, rain in ((95, [{"at": "12:00", "pct": 60}]), (2, []))]
+SAMPLES += [{"kind": "music", "app": "", "title": "-", "artist": "", "playing": True, "pos_s": 1, "dur_s": 9, "art": "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"}]
+SAMPLES += [{"kind": "gauges", "title": "", "items": [{"label": "-", "value": pct, "unit": "%", "pct": pct, "level": level} for pct, level in ((40, "ok"), (78, "warn"), (97, "bad"))]}]
 RUNG_S = 7  # the last timer has ended: its light
 AWAY_S = 30  # without the mouse and the keyboard: nobody saw the reminder
 TICK_S, SLOW_S = 0.03, 0.1  # between two looks at the mouse; with nothing but the timers' ring
@@ -33,10 +36,10 @@ class BlurBehind(ctypes.Structure):
     _fields_ = [("flags", wintypes.DWORD), ("on", wintypes.BOOL), ("region", ctypes.c_void_p), ("max", wintypes.BOOL)]
 
 
-def spot(work, scale, orb, fit):
+def spot(work, scale, orb, fit, size=SIZE):
     """Where the window stands (left, top, right, bottom): round the orb (left, top, side) when that is on this screen, in the
     corner it is nearest to; else at the bottom right."""
-    w, h = (round(v * scale) for v in SIZE)
+    w, h = (round(v * scale) for v in size)
     x, y = work[2] - w, work[3] - h
     if orb:
         cx, cy, pad = orb[0] + orb[2] // 2, orb[1] + orb[2] // 2, round(ORB * scale)
@@ -73,6 +76,10 @@ class Bridge:
 
 class LastInput(ctypes.Structure):
     _fields_ = [("size", wintypes.UINT), ("at", wintypes.DWORD)]
+
+
+class GuiThread(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("flags", wintypes.DWORD), *((n, wintypes.HWND) for n in ("active", "focus", "capture", "menu", "moving", "typing")), ("caret", wintypes.RECT)]
 
 
 class Cards:
@@ -159,6 +166,8 @@ class Cards:
             self.launch()
         elif self.show or self.panel:
             self.stage()
+            if self.panel:
+                self.panel.pop("goes", None)
         if self.timers:
             self.ring()
 
@@ -172,7 +181,7 @@ class Cards:
         self.stand((left - away, top, right - away, bottom))
 
         def go():
-            n, sample = next(samples, (len(SAMPLES), None))
+            n, sample = (len(SAMPLES), None) if self.show or self.panel else next(samples, (len(SAMPLES), None))  # wanted: no more of them
             self.send("vega:panel", {"id": f"rehearsal {n}", "panel": sample})
             self.soon(REHEARSE_S, go) if sample else self.soon(GONE_S, over)
 
@@ -227,7 +236,8 @@ class Cards:
             other = self.panel and self.panel.get("up")
             if new:
                 self.until = None
-                self.panel = dict(msg)
+                song = self.panel and self.panel["panel"]["kind"] == msg["panel"]["kind"] == "music"
+                self.panel = {**msg, "kept": song and self.panel.get("kept"), "tall": other and self.panel.get("tall")}  # the next song on a card that was kept
             else:
                 self.panel.update(msg)
             if self.there(new):
@@ -240,6 +250,10 @@ class Cards:
     def launch(self):
         """The panel comes out of the orb, which gathers first."""
         pid = self.panel["id"]
+        # shortcut: not while the timers' ring stands, which would jump; when that is missed, the page has to move it with the window
+        if not self.timers and self.avoid(self.by_the_orb()):
+            self.panel["tall"] = True
+            self.stand(self.by_the_orb())  # now, so that the page is laid out by the time the panel comes
 
         def go():
             with self.lock:
@@ -269,10 +283,44 @@ class Cards:
             self.event(self.show)
         else:
             self.privately(self.panel["panel"]["kind"])
-            self.send("vega:panel", {"id": self.panel["id"], "panel": self.panel["panel"]})
+            avoid = new and self.avoid(self.rect)
+            self.send("vega:panel", {"id": self.panel["id"], "panel": self.panel["panel"], **({"avoid": avoid} if avoid else {})})
             if new or not self.panel.get("up"):
                 self.panel["up"] = True
                 self.tell(up=self.panel["id"])
+            if self.panel.get("lit"):
+                self.light(self.panel)
+
+    def avoid(self, rect):
+        """Where the owner types, else the mouse, with some room round it, in the page's pixels: a panel that comes now leaves it
+        free. None when neither is in `rect`, the window. Not every program tells Windows where its text cursor is."""
+        info, p = GuiThread(ctypes.sizeof(GuiThread)), wintypes.POINT()
+        spots, scale = [], self.u.GetDpiForSystem() / 96
+        if self.u.GetGUIThreadInfo(0, ctypes.byref(info)) and info.typing:  # 0: the program in front
+            p.x, p.y = info.caret.left, info.caret.top
+            if self.u.ClientToScreen(ctypes.c_void_p(info.typing), ctypes.byref(p)):
+                spots.append((p.x, p.y, 120, 28, info.caret.bottom - info.caret.top))
+        if self.u.GetCursorPos(ctypes.byref(p)):
+            spots.append((p.x, p.y, 24, 24, 0))
+        for x, y, w, h, tall in spots:
+            if rect[0] <= x < rect[2] and rect[1] <= y < rect[3]:
+                x, y = (x - rect[0]) / scale, (y - rect[1]) / scale
+                return [round(x - w), round(y - h), 2 * w, round(2 * h + tall / scale)]
+
+    def light(self, msg):
+        """What VEGAS speaks about now."""
+        with self.lock:
+            if self.panel and self.panel["id"] == msg["id"]:
+                self.panel["lit"] = msg["lit"]
+                if self.panel.get("up") and self.rect:
+                    self.app.event("vega:panel-lit", {"id": msg["id"], "lit": msg["lit"]}, self.win)
+
+    def leaving(self, now):
+        """The page hears when the panel goes, and its light burns down until then; or that it stays, and whether it was kept."""
+        goes = self.until, bool(self.panel.get("kept"))
+        if self.panel.get("up") and self.rect and goes != self.panel.get("goes"):
+            self.panel["goes"] = goes
+            self.app.event("vega:leaving", {"ms": goes[0] and max(0, round((goes[0] - now) * 1000)), "kept": goes[1]}, self.win)
 
     def ring(self, items=None):
         if not (self.show or self.panel) and time.monotonic() >= self.leave:
@@ -298,7 +346,8 @@ class Cards:
 
     def by_the_orb(self):
         orb = self.app.orb
-        return spot(self.app.work(orb and (orb[0], orb[1], orb[0] + orb[2], orb[1] + orb[2])), self.u.GetDpiForSystem() / 96, orb, self.app.fit)
+        size = (SIZE[0], TALL) if self.panel and self.panel.get("tall") else SIZE
+        return spot(self.app.work(orb and (orb[0], orb[1], orb[0] + orb[2], orb[1] + orb[2])), self.u.GetDpiForSystem() / 96, orb, self.app.fit, size)
 
     def in_front(self, orb):
         """The rectangle of the program the owner is in; of the orb on the bare desktop."""
@@ -346,6 +395,10 @@ class Cards:
         with self.lock:
             if act not in panel.ACTS:
                 return
+            if act == "keep":
+                if self.panel:
+                    self.panel["kept"] = not self.panel.get("kept")
+                return  # follow() tells the page
             if act != "close":
                 self.tell(act=act, id=timer if act == "timer_stop" else self.panel and self.panel["id"])
             if act in ("close", "snooze", "done"):
@@ -396,11 +449,11 @@ class Cards:
 
     def over(self, now):
         """Has the big thing stood long enough? It is counted from the last word read, and a reminder's time from when the
-        owner is there."""
+        owner is there. A panel's starts again when the mouse has left it; one that was kept stays."""
         if self.show:
             busy, stay = self.show["at"] < len(self.show["cards"]), STAY_S
         else:
-            busy = self.app.voice["state"] in ("thinking", "speaking") or self.panel["panel"]["kind"] == "remind" and self.away_s() > AWAY_S
+            busy = self.panel.get("kept") or self.catching or self.app.voice["state"] in ("thinking", "speaking") or self.panel["panel"]["kind"] == "remind" and self.away_s() > AWAY_S
             stay = self.panel["stay"]
         self.until = None if busy else self.until or now + stay
         return not busy and now >= self.until
@@ -421,6 +474,8 @@ class Cards:
                         owner = front
                     if big and self.over(now) and not self.catching:
                         self.close()
+                    elif self.panel:
+                        self.leaving(now)
                     elif not big and self.rect and now >= self.leave and self.rect != self.by_the_orb():
                         self.ring()  # an answer stood by another program
                 elif now >= self.leave:

@@ -27,6 +27,7 @@ STORE = os.path.join(HERE, ".webview")  # WebView2's profile and the orb's spot:
 CHAT = "VEGAS"  # the window's title
 ASKED_S = 15  # the music card when the owner asks for it
 SEEN_S = 600  # the brain said it and sent its panel together: later, those words are another reminder
+AGAIN_S = 600  # "hiện lại bảng" works this long after it went
 LATE_S = 60  # a timer the brain never said has ended leaves the screen by itself
 BG, INK, ACCENT, HI = (DARK[k] for k in ("bg", "ink", "accent", "hi"))  # the shared design tokens (packages/brand/tokens.json)
 BRAND = os.path.join(HERE, "..", "packages", "brand")  # the project's one logo
@@ -143,6 +144,8 @@ class AppWindow:
         self.showing = None  # {"id", "cards", "at"}: the answer the window shows while it is read (brief 0050)
         self.free_esc = lambda: None
         self.panel, self.timers = None, []  # {"id", "panel"}: the panel shown (brief 0053); the timers that run
+        self.last = None  # (when, panel): the one that went last, for "hiện lại bảng"; only ever here
+        self.parts = None, []  # the command whose answer came with a panel, and what VEGAS says of it
         self.told, self.watching, self.started, self.news = None, False, -60.0, threading.Event()  # watch()
         self.seen = {}  # the words of each reminder shown as a panel, until remind.py asks: when
         self.missed = lambda at, text: None  # set by start(): a reminder whose panel had to go
@@ -239,10 +242,12 @@ class AppWindow:
         self.free_esc = lambda: None
 
     # --- the panels (brief 0053) ---------------------------------------------------------------------------------------
-    def put(self, pid, what, stay=None, auto=False):
+    def put(self, pid, what, stay=None, auto=False, parts=None):
         """A panel by the orb: the brain's (panel.py), or the music's. `auto`: nobody asked for it, so it takes neither Esc
-        nor another one's place. False when it may not show now."""
+        nor another one's place. `parts`: see by_panel(). False when it may not show now."""
         with self.lock:
+            if parts:
+                self.parts = pid, parts
             if what["kind"] == "timers":
                 self.timers = what["items"]
                 self.watched()
@@ -282,7 +287,45 @@ class AppWindow:
                 self.seen[query.clean(was["text"], remind.TEXT_MAX)] = time.monotonic()  # this one says it, not the brain's sentence as well
                 self.missed(was["at"], was["text"])
 
+    def by_panel(self, cid, speak):
+        """How the answer `speak` to `cid` is read when a panel came with it: its sentences and at(i), which lights up what
+        sentence i is about. None: as any answer. False: the panel is not there, so the whole answer is read, not its gist."""
+        with self.lock:
+            (pid, parts), self.parts = self.parts, (None, [])
+            if not parts or pid != cid:
+                return None
+            if not (self.panel and self.panel["id"] == cid):
+                return False
+        says, over = [p["say"] for p in parts], []
+        if " ".join(says) != speak:
+            return None
+
+        def at(i):
+            if i is None or i >= len(parts):
+                over.append(True)
+            self.tell(id=cid, lit=None if over else parts[i].get("lit"))
+
+        return says, at
+
+    def again(self):
+        """"hiện lại bảng": the last one, for ten minutes after it went."""
+        with self.lock:
+            if self.panel:
+                return ""
+            if not self.last or time.monotonic() - self.last[0] > AGAIN_S:
+                return "Không có bảng nào vừa hiện, sếp ạ."
+            return "" if self.put(f"again.{time.perf_counter_ns()}", self.last[1]) else "Giờ em chưa hiện bảng được, sếp ạ."
+
+    def answered(self):
+        """The reminder shown, or the last one, was: it does not come back."""
+        if self.panel and self.panel["panel"]["kind"] == "remind":
+            self.panel["answered"] = True
+        if self.last and self.last[1]["kind"] == "remind":
+            self.last = None
+
     def panel_out(self):
+        if self.panel and self.panel["panel"]["kind"] != "music" and not self.panel.get("answered"):
+            self.last = time.monotonic(), self.panel["panel"]
         self.panel = None
         self.free_esc()
         self.free_esc = lambda: None
@@ -329,7 +372,9 @@ class AppWindow:
         if act == "timer_stop" and any(t["id"] == pid for t in self.timers):
             sentence = f"Hủy hẹn giờ {pid:.0f}"
         elif act in ("snooze", "done") and what.get("kind") == "remind":
-            sentence = "Nhắc lại sau 10 phút" if act == "snooze" else f"Xong lời nhắc {what['id']:.0f}"
+            sentence = f"Nhắc lại lời nhắc {what['id']:.0f} sau 10 phút" if act == "snooze" else f"Xong lời nhắc {what['id']:.0f}"
+            with self.lock:
+                self.answered()
         else:
             return
         threading.Thread(target=self.say, args=(sentence,), daemon=True, name="panel-say").start()
@@ -341,7 +386,7 @@ class AppWindow:
             time.sleep(0.5)  # it is still reading something aloud
         self.orb.answer("Em đang bận nên chưa làm được. Sếp bấm lại giúp em nhé.")
 
-    def heard(self, text):
+    def heard(self, text, who=None):
         """What VEGAS says back to a sentence about the panels, "" for nothing; None: not one, the brain gets it. What plays on
         this PC is not told to the Pi, so its card is asked for here."""
         if panel.said(panel.OFF, text):
@@ -349,10 +394,15 @@ class AppWindow:
                 return "Không có bảng nào đang mở, sếp ạ."
             self.end_show()
             return ""
+        if panel.said(panel.AGAIN, text):
+            return "Em chưa nhận ra giọng sếp nên chưa mở lại bảng." if who == "unknown" else self.again()
         if panel.said(panel.MUSIC, text) and self.music and self.music.asked():
             return ""
-        if self.panel and self.panel["panel"]["kind"] == "remind" and panel.ANSWERED.search(text):
-            self.end_panel()
+        if panel.ANSWERED.search(text):
+            with self.lock:
+                self.answered()
+                if self.panel and self.panel["panel"]["kind"] == "remind":
+                    self.end_panel()
         return None
 
     def told_by_panel(self):
@@ -448,7 +498,7 @@ class AppWindow:
             return
         state = self.orb.shown()
         if not self.proc or self.proc.poll() is not None:
-            if state == "listening" and time.monotonic() - self.started > 30:
+            if state in ("listening", "thinking") and time.monotonic() - self.started > 30:
                 threading.Thread(target=self.warm, daemon=True, name="app-warm").start()
             return
         left = self.orb.follow_s - (time.monotonic() - self.orb.since)

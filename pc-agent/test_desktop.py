@@ -376,7 +376,8 @@ class CardsWindow(unittest.TestCase):
         app.place = lambda h, r, show=4: self.placed.append((h, r))
         self.c.style = lambda on, off=0: self.styles.append("app" if on else "cards")  # who gets the mouse
         self.c.win = "cards"
-        app.event = lambda name, d, win: self.events.append((d["id"], d["at"], d.get("orb")) if name == "vega:show" else d if name in ("vega:voice", "vega:level") else name)
+        self.goes, self.lit = [], []
+        app.event = lambda name, d, win: self.goes.append(d) if name == "vega:leaving" else self.lit.append(d) if name == "vega:panel-lit" else self.events.append((d["id"], d["at"], d.get("orb")) if name == "vega:show" else d if name in ("vega:voice", "vega:level") else name)
         self.moves, self.later = [], []  # what the orb is told; what waits
         self.c.tell = lambda **m: self.moves.append((m["orb"], m["s"])) if "orb" in m else self.told.append(m)
         self.c.soon = lambda s, action: action() if s == cards.GATHER_S else self.later.append((s, action))
@@ -501,6 +502,71 @@ class CardsWindow(unittest.TestCase):
         self.until(lambda: self.hid == [(7, 0)])
         self.assertEqual((self.names()[-1], self.told, self.affinity[-1]), (("vega:panel", None), [{"up": "P1"}, {"shown": "P1"}], (7, 0)))
 
+    def test_it_tells_when_it_goes_and_the_mouse_holds_it(self):
+        self.panel(self.DAY, stay=0.3)
+        self.until(lambda: self.goes)
+        self.assertEqual(self.goes[0]["kept"], False)
+        self.assertTrue(200 < self.goes[0]["ms"] <= 300)
+        self.c.solid([[0, 0, 1000, 660]], 1)
+        self.mouse[:] = [1000, 500]
+        self.until(lambda: len(self.goes) == 2)
+        appwindow.time.sleep(0.4)
+        self.assertTrue(self.c.panel)
+        self.mouse[:] = [0, 0]
+        self.until(lambda: not self.c.panel)
+        self.assertEqual([d["ms"] and d["ms"] > 200 for d in self.goes], [True, None, True])  # its whole time again
+
+    def test_a_click_keeps_it_and_another_lets_it_go(self):
+        self.panel({"kind": "music", "title": "a"})
+        self.c.act("keep")
+        appwindow.time.sleep(0.3)
+        self.assertEqual(self.goes[-1], {"ms": None, "kept": True})
+        self.panel({"kind": "music", "title": "b"}, "P2")  # the next song on the same card
+        appwindow.time.sleep(0.3)
+        self.assertEqual((self.c.panel["id"], self.goes[-1]), ("P2", {"ms": None, "kept": True}))
+        self.panel(self.DAY, "P3", 0.2)  # another panel is not kept
+        self.until(lambda: not self.c.panel)
+        self.assertEqual(self.goes[-1]["kept"], False)
+        self.panel(self.DAY, "P4")
+        self.c.act("keep")
+        self.c.act("keep")
+        self.until(lambda: not self.c.panel)
+        self.assertNotIn({"act": "keep", "id": "P4"}, self.told)
+
+    def test_it_leaves_the_place_of_the_mouse_or_the_text_cursor_free(self):
+        self.mouse[:] = [1000, 500]
+        self.panel(self.DAY, stay=60)
+        self.assertEqual([r for _, r in self.placed], [(904, 36, 1904, 1016)])  # taller: there is room over the mouse
+        self.assertEqual(self.sent[-1][1]["avoid"], [96 - 24, 464 - 24, 48, 48])
+        self.panel({"kind": "day", "title": "x"}, stay=None)  # it stays where it stands
+        self.assertNotIn("avoid", self.sent[-1][1])
+
+        def typing(thread, info):
+            info._obj.typing, info._obj.caret.left, info._obj.caret.top, info._obj.caret.bottom = 9, 10, 20, 36
+            return 1
+
+        def screen(h, p):
+            p._obj.x, p._obj.y = p._obj.x + 1200, p._obj.y + 600
+            return 1
+
+        self.app.u.GetGUIThreadInfo, self.app.u.ClientToScreen = typing, screen
+        self.panel(self.DAY, "P2", 60)
+        self.assertEqual(self.sent[-1][1]["avoid"], [1210 - 904 - 120, 620 - 36 - 28, 240, 72])
+        self.assertEqual(len(self.placed), 1)  # in the place of the other: the window stays as it is
+        self.c.close()
+        self.c.counts([1])
+        self.until(lambda: self.placed[-1][1] == (904, 356, 1904, 1016))
+
+    def test_what_vegas_speaks_about_lights_up_once_it_is_there(self):
+        self.c.soon = lambda s, action: self.later.append((s, action))
+        self.panel(self.DAY, stay=60)
+        self.c.light({"id": "P1", "lit": [0]})
+        self.assertEqual(self.lit, [])
+        self.later.pop()[1]()
+        self.c.light({"id": "P0", "lit": [1]})
+        self.c.light({"id": "P1", "lit": None})
+        self.assertEqual(self.lit, [{"id": "P1", "lit": [0]}, {"id": "P1", "lit": None}])
+
     def test_a_public_panel_may_be_shared(self):
         self.panel({"kind": "weather"})
         self.assertEqual(self.affinity, [])
@@ -622,7 +688,7 @@ class CardsWindow(unittest.TestCase):
         self.assertEqual((len(self.sent), self.told, self.moves), (1, [], []))
         while self.later:
             self.later.pop()[1]()
-        self.assertEqual((self.names()[1:], self.hid), ([("vega:panel", "weather"), ("vega:panel", None), ("vega:panel", "day")], [(7, 0)]))
+        self.assertEqual((self.names()[1:], self.hid), ([("vega:panel", None), ("vega:panel", "day")], [(7, 0)]))
         self.assertEqual((glass.call_args[0][2], self.told), (255, [{"up": "P1"}]))
         self.c.close()
         self.c.busy, self.c.ready = lambda: True, False  # over a full-screen program: not even that

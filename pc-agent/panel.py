@@ -3,6 +3,7 @@ a list. The same checks as every order (never retained or stale, strict), then d
 cards.py. It may hold the owner's own data: only its kind is ever logged.
 """
 
+import json
 import math
 import os
 import re
@@ -17,11 +18,13 @@ TOPIC = "vega/system/pc_panel"
 # seconds on the screen once VEGAS has stopped talking, longer while the mouse is on it; timers stay until none is left
 STAY = {"day": 12, "weather": 10, "gauges": 10, "list": 15, "remind": 60, "music": 6}
 PRIVATE = {"day", "timers", "remind", "list"}  # kept out of screenshots and shared screens
-ACTS = ("close", "snooze", "done", "timer_stop", "prev", "play_pause", "next")  # the page's buttons
+ACTS = ("close", "keep", "snooze", "done", "timer_stop", "prev", "play_pause", "next")  # the page's buttons
 
 _END = r"(?:\s+(?:này|đó|đi|lại|giúp|cho|anh|em|tôi|mình|nhé|nha|với|please))*[\s.!?]*"
 OFF = re.compile(rf"\s*(?:(?:tắt|đóng|ẩn|cất)\s+(?:cái\s+|các\s+)?(?:bảng|thẻ)(?:\s+(?:nhạc|nhắc|hôm nay|thời tiết))?|(?:close|hide)\s+(?:the\s+)?(?:panel|card)){_END}", re.I)
 MUSIC = re.compile(rf"\s*(?:(?:mở|bật|hiện|(?:cho\s+(?:anh\s+|tôi\s+|mình\s+)?)?xem)\s+(?:cái\s+)?(?:bảng|thẻ)\s+nhạc|(?:đang\s+(?:phát|nghe|mở)\s+|đây\s+là\s+)bài\s+(?:hát\s+)?(?:gì|nào)|bài\s+(?:hát\s+)?này\s+(?:tên\s+(?:là\s+)?|là\s+(?:bài\s+)?)gì|(?:show|open)\s+the\s+music\s+(?:panel|card)|what\s+song\s+is\s+this){_END}", re.I)
+_AGO = r"(?:\s+(?:lúc\s+nãy|vừa\s+(?:nãy|rồi|xong)|hồi\s+nãy|ban\s+nãy))"
+AGAIN = re.compile(rf"\s*(?:(?:(?:cho\s+(?:anh\s+|tôi\s+|mình\s+)?xem|hiện|mở|bật)\s+lại\s+(?:cái\s+)?bảng{_AGO}?|(?:(?:cho\s+(?:anh\s+|tôi\s+|mình\s+)?)?xem\s+|hiện\s+|mở\s+|bật\s+)?(?:cái\s+)?bảng{_AGO})(?:\s+đâu(?:\s+rồi)?)?|(?:show|open)\s+(?:the\s+)?(?:last\s+panel|panel\s+again)|bring\s+(?:back\s+the\s+panel|the\s+panel\s+back)){_END}", re.I)
 ANSWERED = re.compile(r"\b(?:nhắc\s+(?:tôi\s+|anh\s+|em\s+|mình\s+)?lại|hoãn|xong|snooze|done)\b", re.I)  # said while a reminder stands there
 
 
@@ -90,9 +93,18 @@ def panel_ok(v):
     return isinstance(v, dict) and isinstance(v.get("kind"), str) and v["kind"] in KINDS and KINDS[v["kind"]](v)
 
 
+def parts_ok(parts, what):
+    """What VEGAS says about the panel, sentence by sentence, and what lights up on it meanwhile: only what it has."""
+    w = what.get("weather")
+    there = lambda v: v == "weather" and bool(w) or v == "rain" and bool(w and w.get("rain")) or _whole(0, len(what.get("items", ())) - 1)(v)  # noqa: E731
+    say = lambda v: _text(300)(v) and re.fullmatch(r"\S(?:.*\S)?", v) is not None  # noqa: E731
+    return _many(_of({"say": say}, {"lit": _many(there, 1, 8)}), 1, 2)(parts)
+
+
 def handle(payload, retained, log, show):
-    """`show(id, panel)`: False when it may not show now."""
-    field, value = control.order_of(payload, retained, {"panel": panel_ok})
+    """`show(id, panel)`, with `parts` when the answer to that command is read here: False when it may not show now."""
+    field, value = control.order_of(payload, retained, {"panel": panel_ok}, may={"parts": parts_ok})
     if not field:
         return log(f"[panel] ignored: {value}")
-    log(f"[panel] {value['kind']}{'' if show(order_id(payload), value) else ': not shown now'}")
+    more = {k: v for k, v in json.loads(payload).items() if k == "parts"}
+    log(f"[panel] {value['kind']}{'' if show(order_id(payload), value, **more) else ': not shown now'}")

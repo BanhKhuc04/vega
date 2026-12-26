@@ -60,6 +60,20 @@ class Order(unittest.TestCase):
         nan = order(w).replace("21", "NaN")
         self.assertEqual(self.take(nan)[1], ["[panel] ignored: invalid"])
 
+    def test_what_vegas_says_about_it(self):
+        def take(body, parts):
+            got = []
+            panel.handle(order(body, parts=parts), False, lambda m: None, lambda i, p, parts=None: got.append(parts))
+            return got
+
+        good = [{"say": "Hôm nay có hai việc.", "lit": [0, 1]}, {"say": "Chiều mưa.", "lit": ["weather", "rain"]}]
+        self.assertEqual(take(GOOD[0], good), [good])
+        self.assertEqual(take(GOOD[0], [{"say": "x"}]), [[{"say": "x"}]])
+        for bad in (None, [], [{"say": "x"}] * 3, [{"say": ""}], [{"say": " x"}], [{"say": "x\ny"}], [{"say": "x" * 301}], [{"say": "x", "lit": []}], [{"say": "x", "lit": [2]}], [{"say": "x", "lit": [-1]}],
+                    [{"say": "x", "lit": [True]}], [{"say": "x", "lit": ["title"]}], [{"say": "x", "lit": [[0]]}], [{"say": "x", "html": "x"}], [{"lit": [0]}], "x"):
+            self.assertEqual(take(GOOD[0], bad), [], bad)
+        self.assertEqual(take(GOOD[5], [{"say": "x", "lit": ["weather"]}]), [])
+
     def test_never_a_replay_nor_a_word_of_it_in_the_log(self):
         self.assertEqual(self.take(order(REMIND), True), ([], ["[panel] ignored: retained"]))
         self.assertEqual(self.take(order(REMIND, (NOW - timedelta(minutes=2)).isoformat())), ([], ["[panel] ignored: stale"]))
@@ -87,16 +101,42 @@ class Words(unittest.TestCase):
             self.assertFalse(panel.said(panel.OFF, t), t)
         for t in ("mở thẻ nhạc", "đang phát bài gì đó?", "bài này tên gì", "bài hát này là bài gì", "đang nghe bài nào"):
             self.assertTrue(panel.said(panel.MUSIC, t), t)
+        for t in ("hiện lại bảng", "Hiện lại bảng đi em.", "bảng vừa nãy", "bảng lúc nãy đâu rồi?", "cho anh xem lại bảng vừa rồi", "mở bảng vừa nãy", "show the panel again"):
+            self.assertTrue(panel.said(panel.AGAIN, t), t)
+        for t in ("hiện bảng", "bảng", "tắt bảng", "nhắc lại", "hiện lại bảng điểm", "mở lại bảng tính", "bảng điện vừa nãy"):
+            self.assertFalse(panel.said(panel.AGAIN, t), t)
         for t in ("mở nhạc", "bài này nói về gì", "mở bài hát lạc trôi", "phát nhạc đi"):
             self.assertFalse(panel.said(panel.MUSIC, t), t)
 
     def test_they_never_reach_the_brain(self):
-        r, shown = Rig(panels=lambda text: {"tắt bảng": "", "đóng bảng": "Không có bảng nào."}.get(text)), []
+        r, shown = Rig(panels=lambda text, who: {"tắt bảng": "", "đóng bảng": "Không có bảng nào."}.get(text)), []
         r.agent.type("tắt bảng", shown.append)
         r.agent.type("đóng bảng", shown.append)
         self.assertEqual((r.asked, r.spoken, shown, r.agent.mode), ([], ["", "Không có bảng nào."], ["Không có bảng nào."], "idle"))
         r.agent.type("mấy giờ rồi")
         self.assertEqual(r.asked, ["mấy giờ rồi"])
+
+
+class Gist(unittest.TestCase):
+    """How an answer that came with a panel is read (contract v34 `parts`)."""
+
+    ANSWER = {"id": "V1", "result": "Dài, đủ ba việc.", "speak": "A. B."}
+
+    def test_part_by_part_with_what_lights_up(self):
+        said, at, shown = [], [], []
+        r = Rig(answer=self.ANSWER, show=lambda *a: None)
+        r.agent.by_panel = lambda cid, speak: (cid, speak) == ("V1", "A. B.") and (["A.", "B."], at.append)
+        r.agent.speak = lambda *a: said.append(a)
+        r.agent.type("hôm nay có gì", shown.append)
+        self.assertEqual((said, at, shown), ([("A. B.", ["A.", "B."], at.append)], [2], ["A. B."]))
+
+    def test_the_whole_answer_where_the_panel_is_not(self):
+        r, shown = Rig(answer=self.ANSWER), []
+        r.agent.by_panel = lambda cid, speak: False
+        r.agent.type("hôm nay có gì", shown.append)
+        r.agent.by_panel = lambda cid, speak: None
+        r.agent.type("hôm nay có gì")
+        self.assertEqual((r.spoken, shown), (["Dài, đủ ba việc.", "A. B."], ["Dài, đủ ba việc."]))
 
 
 class Shown(unittest.TestCase):
@@ -204,7 +244,7 @@ class Shown(unittest.TestCase):
         with mock.patch.object(desktop.time, "sleep"):
             self.hears(act="snooze", id="P1")
         self.until(lambda: not busy)
-        self.assertEqual(self.did, ["Nhắc lại sau 10 phút"] * 2)
+        self.assertEqual(self.did, ["Nhắc lại lời nhắc 3 sau 10 phút"] * 2)
 
     def test_which_sentence(self):
         said = []
@@ -235,6 +275,55 @@ class Shown(unittest.TestCase):
         self.assertTrue(self.w.told_by_panel())
         self.assertEqual(self.w.heard("tắt bảng đi"), "")
         self.assertEqual((self.w.panel, self.missed), (None, []))
+
+    def test_the_last_one_comes_back_for_ten_minutes(self):
+        none = "Không có bảng nào vừa hiện, sếp ạ."
+        self.assertEqual(self.w.heard("hiện lại bảng"), none)
+        self.w.put("P1", GOOD[0])
+        self.assertEqual(self.w.heard("hiện lại bảng"), "")  # it still stands there
+        self.w.end_show()
+        self.w.play({"kind": "music", "title": "x"}, "asked")
+        self.w.end_show()
+        self.told()
+        self.assertIn("giọng", self.w.heard("hiện lại bảng", "unknown"))
+        self.assertIsNone(self.w.panel)
+        self.assertEqual(self.w.heard("bảng vừa nãy đâu"), "")
+        self.assertEqual((self.w.panel["panel"], [m[1:] for m in self.told()]), (GOOD[0], [("day", 12)]))
+        self.w.end_show()
+        self.unseen = True
+        self.assertEqual(self.w.heard("hiện lại bảng"), "Giờ em chưa hiện bảng được, sếp ạ.")
+        self.unseen = False
+        self.w.last = self.w.last[0] - desktop.AGAIN_S - 1, self.w.last[1]
+        self.assertEqual(self.w.heard("hiện lại bảng"), none)
+
+    def test_not_a_reminder_that_was_answered(self):
+        self.w.say = lambda s: None
+        for answer in (lambda: (self.w.pressed("done", "P1"), self.hears(shown="P1")), lambda: self.w.heard("nhắc lại sau 5 phút"), lambda: (self.hears(shown="P1"), self.w.heard("xong rồi"))):
+            self.w.put("P1", REMIND)
+            answer()
+            self.assertEqual((self.w.panel, self.w.last), (None, None))
+        self.w.put("P1", REMIND)
+        self.hears(shown="P1")  # it went by itself
+        self.assertEqual(self.w.heard("hiện lại bảng"), "")
+
+    def test_the_gist_is_read_only_where_the_panel_stands(self):
+        parts = [{"say": "A.", "lit": [0]}, {"say": "B."}]
+        self.assertIsNone(self.w.by_panel("V1", "A. B."))
+        self.w.put("V1", GOOD[0], parts=parts)
+        self.assertIsNone(self.w.by_panel("V0", "A. B."))
+        self.w.end_show()
+        self.w.put("V1", GOOD[0], parts=parts)
+        says, at = self.w.by_panel("V1", "A. B.")
+        while not self.w.out.empty():
+            self.w.out.get_nowait()
+        for i in (0, 1, 0, 2, 0):  # the last one: a sound that was still on its way
+            at(i)
+        self.assertEqual((says, [self.w.out.get_nowait() for _ in range(5)]), (["A.", "B."], [{"id": "V1", "lit": x} for x in ([0], None, [0], None, None)]))
+        self.w.put("V2", GOOD[0], parts=parts)
+        self.assertIsNone(self.w.by_panel("V2", "A. C."))
+        self.unseen = True
+        self.w.put("V3", GOOD[0], parts=parts)
+        self.assertIs(self.w.by_panel("V3", "A. B."), False)
 
     def test_a_reminder_is_shown_once(self):
         toasts, done = [], threading.Event()

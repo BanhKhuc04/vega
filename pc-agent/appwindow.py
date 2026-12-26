@@ -7,6 +7,7 @@ over this process's stdin and stdout:
     agent -> window   {"do": "cycle" | "show" | "today" | "settings" | "quit"}   {"voice": {"state", "until", "problem"}}   {"level": 0..1}   {"enrol": a step (enrol.py)}
                       {"show": {"id", "cards", "at"}, "orb"}: an answer shown while it is read (brief 0050), in a window of its own (cards.py); "at": the card being read, their number when all are, null to close
                       {"panel": the brain's or the music's, null to close, "id", "stay": seconds, missing when only its words change, "orb"}   {"timers": those running, "orb", "rung": false when they only step back} (brief 0053, cards.py too)
+                      {"lit": what of the panel "id" VEGAS speaks about now, null for nothing}
     window -> agent   {"do": "stop" | "talk" | "enrol" | "forget"}   {"mic": true | false}   {"visible": true | false}   {"shown": id}: closed here
                       {"act": a panel's button (panel.ACTS), "id": the panel, or the timer to stop}   {"up": id}: the page has that panel   {"captured": true}: Windows cannot keep a panel out of a shared screen
                       {"orb": "leave" | "home", "s": seconds}: by then something leaves the orb, or is back in it
@@ -344,6 +345,8 @@ class App:
             elif "panel" in msg:
                 self.orb = msg.pop("orb", None) or self.orb
                 self.cards.panels(msg)
+            elif "lit" in msg:
+                self.cards.light(msg)
             elif "timers" in msg:
                 self.orb = msg.get("orb") or self.orb
                 self.cards.counts(msg["timers"], msg.get("rung"))
