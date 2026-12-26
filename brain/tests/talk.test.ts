@@ -157,6 +157,57 @@ describe('a short follow-up', () => {
     });
   });
 
+  // no word list knows these: that the PC's AI got them unasked is what makes them private
+  describe('what is only told to the PC\'s AI', () => {
+    const said = 'Dạ, chuyện kỷ luật lúc nãy thì sếp cứ bình tĩnh nhé.';
+    const everywhere = (t: ReturnType<typeof home>) => JSON.stringify([t.store.lastCommands(20), t.logs, t.retained, t.results.filter((r) => !r.once)]);
+
+    it.each(['trường vừa kỷ luật tôi', 'my school told me about kỷ luật today'])('"%s": answered, and kept nowhere', async (text) => {
+      const t = home({}, [said, said]);
+      expect((await t.say(text)).answer).toContain('kỷ luật');
+      await t.say('buồn ngủ ghê');
+      expect(everywhere(t)).not.toMatch(/kỷ luật/);
+      expect(t.store.lastCommands(1)[0]).toMatchObject({ text: '(riêng tư)', answer: '(riêng tư)' });
+    });
+
+    it('is not kept either when the PC\'s AI is off, and the owner still sees why there is no answer', async () => {
+      const t = home();
+      t.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
+      expect((await t.say('trường vừa kỷ luật tôi')).path).toBe('no_llm');
+      expect(everywhere(t)).not.toMatch(/kỷ luật/);
+      expect(t.store.lastCommands(1)[0]!.answer).toContain('Máy tính đang tắt');
+    });
+
+    it('from Telegram: said at home it is not seen there; said there, the talk goes on there and is not kept', async () => {
+      const t = home();
+      let n = 0;
+      const far = (text: string) => t.agent.handle({ ...owner(text, `TG-${++n}`), remote: true });
+      await t.say('trường vừa kỷ luật tôi');
+      await far('vừa nãy tôi nói gì ấy nhỉ');
+      expect(JSON.stringify(t.reqs.at(-1))).not.toMatch(/kỷ luật/);
+      await far('tôi đang phân vân giữa phở và bún');
+      await far('vậy nên chọn cái nào');
+      expect(JSON.stringify(t.reqs.at(-1))).toMatch(/phở và bún/);
+      await far('còn gì nữa không');
+      expect(JSON.stringify(t.reqs.at(-1))).toMatch(/phở và bún/);
+      expect(everywhere(t)).not.toMatch(/kỷ luật|phở và bún/);
+      // a word the list knows still ends it there, as before
+      await far('tôi bị viêm gan B');
+      await far('còn gì nữa không');
+      expect(JSON.stringify(t.reqs.at(-1))).not.toMatch(/viêm gan|phở và bún/);
+    });
+
+    it('an order and a public question are kept in words as before', async () => {
+      const t = home();
+      await t.say('thủ đô của Pháp là gì');
+      await t.say('bật đèn phòng khách');
+      const fresh = home();
+      fresh.answersCall({ name: 'get_sensor', args: { metric: 'temp', room: 'balcony' } });
+      await fresh.say('có nên phơi đồ ngoài đèn ban công lúc này không');
+      expect([...t.store.lastCommands(5), ...fresh.store.lastCommands(5)].map((r) => r.text)).not.toContain('(riêng tư)');
+    });
+  });
+
   it('asked again as it was when the AI is slow or writes something else', async () => {
     const t = home({ 'thế còn thứ hai?': 'Sếp học Kỹ thuật điện tử.' });
     await t.say('mai học gì');
