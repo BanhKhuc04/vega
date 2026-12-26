@@ -208,6 +208,11 @@ export function Panels({ desk, busy }: { desk: Desk | null; busy: boolean }) {
     <section className="show panels" aria-label="Bảng của VEGAS">
       <div className="deck" style={{ width: W, height: H, '--ox': `${orb.x}px`, '--oy': `${orb.y}px` } as React.CSSProperties}>
         <Trail w={W} h={H} beat={`${boards.map((b) => b.key + b.gone).join()} ${ids}`} all />
+        {open && [0, 1].map((n) => (
+          <div key={open.key + n} className="launch" style={{ left: orb.x - 2 * orb.r, top: orb.y - 2 * orb.r }}>
+            <Burst n={n} size={4 * orb.r} hue="violet" />
+          </div>
+        ))}
         <ol ref={list}>
           {boards.map((b) => {
             const { x, y, w } = place(b);
@@ -359,7 +364,7 @@ function Clock({ timer: { text, start, end }, size, now, stop }: { timer: Timer;
   const over = rest <= 0;
   return (
     <div className={`clock-of${over ? ' over' : ''}`} style={{ '--size': `${size}px` } as React.CSSProperties}>
-      {over && [0, 1, 2].map((i) => <Burst key={i} n={i} size={size} />)}
+      {over && [0, 1, 2].map((i) => <Burst key={i} n={i} size={size} hue="gold" />)}
       <Dial size={size} part={over ? 1 : clamp(rest / Math.max(1, end - start), 0, 1)} hue={over ? 'gold' : rest <= 10_000 ? 'violet' : 'blue'} alive={came || rest <= 10_000} still={!came} at={Math.ceil(rest / 1000)} swing={over ? 0.11 : undefined}>
         <time style={{ fontSize: rest >= 3_600_000 ? size * 0.17 : size * 0.23 }}>{over ? 'Hết giờ' : left(rest)}</time>
       </Dial>
@@ -373,16 +378,15 @@ function Clock({ timer: { text, start, end }, size, now, stop }: { timer: Timer;
   );
 }
 
-/** A ring of waves that leaves the dial of a timer that is over; panels.css moves it. */
-function Burst({ n, size }: { n: number; size: number }) {
+/** A ring of waves that leaves the dial of a timer that is over, or the orb as a panel leaves it; panels.css moves it. */
+function Burst({ n, size, hue }: { n: number; size: number; hue: Hue }) {
   return (
     <div className="burst" style={{ '--n': n } as React.CSSProperties}>
-      <Waves w={size} h={size} alive={false} at="" draw={(g) => (g.translate(size / 2, size / 2), rings(g, size * 0.4, n))} />
+      <Waves w={size} h={size} alive={false} at="" draw={(g) => (g.translate(size / 2, size / 2), rings(g, size * 0.4, n, stops(n === 1 ? 'blue' : hue)))} />
     </div>
   );
 }
-function rings(g: CanvasRenderingContext2D, r: number, n: number) {
-  g.globalCompositeOperation = 'lighter';
+function rings(g: CanvasRenderingContext2D, r: number, n: number, colors: readonly string[]) {
   for (let i = 0; i < 9; i++) {
     const u = i / 8;
     g.beginPath();
@@ -392,8 +396,8 @@ function rings(g: CanvasRenderingContext2D, r: number, n: number) {
       g.lineTo(Math.cos(a) * d, Math.sin(a) * d);
     }
     g.closePath();
-    g.strokeStyle = `rgba(${mix(u, stops(n === 1 ? 'blue' : 'gold', 'dark'))},.7)`;
-    g.lineWidth = 1.1;
+    g.strokeStyle = `rgba(${mix(u, colors)},.8)`;
+    g.lineWidth = 1.4;
     g.stroke();
   }
 }

@@ -1,22 +1,27 @@
 /* The panels over the programs (docs/design.md, "Bảng nổi"; Panels.tsx says where). They fly like the cards of the show:
    x moves on the li, y on what is in it, on two curves. Only transform and opacity move. Anything may be behind them, so
-   every surface is solid, with an edge and a shadow. */
+   every surface is solid, with an edge and a shadow. Both ends of a flight name the same functions: else it goes through a
+   mixed matrix, and the panel shears. */
 @layer app {
 
 .deck { position: relative; --fly: .52s cubic-bezier(.2, .9, .3, 1); --rise: .52s cubic-bezier(.34, 1.2, .4, 1); }
 .deck .trail { position: absolute; left: 0; top: 0; }
 .deck > ol > li, .deck > ol > li > * { position: absolute; left: 0; top: 0; width: var(--w); transform-origin: 0 0; will-change: transform; }
 .deck > ol > li { height: 0; z-index: 2; transform: translateX(var(--x)); transition: transform var(--fly); }
-.deck > ol > li > article { transform: translateY(var(--y)) perspective(1400px) rotateX(0deg) rotateY(0deg); transition: transform var(--rise), opacity .16s linear; }
-.deck > ol > li > .halo { transform: translateY(var(--y)); opacity: 0; transition: transform var(--rise), opacity .12s linear; pointer-events: none; }
+.deck > ol > li > article { transform: translateY(var(--y)) scale(1) perspective(1400px) rotateX(0deg) rotateY(0deg); transition: transform var(--rise), opacity .08s linear; }
+.deck > ol > li > .halo { transform: translateY(var(--y)) scale(1); opacity: 0; transition: transform var(--rise), opacity .12s linear; pointer-events: none; }
 .deck > ol > li > .halo.on { opacity: 1; transition: transform var(--rise), opacity .3s linear .15s; }
 .deck .halo canvas { position: absolute; left: -26px; top: -26px; opacity: 0; will-change: transform, opacity; }
 .deck > ol > li[data-phase="out"] { --fly: .3s cubic-bezier(.4, 0, 1, 1); --rise: .3s cubic-bezier(.6, 0, 1, 1); z-index: 1; }
 .deck > ol > li[data-phase="out"] > article { opacity: 0; transition: transform var(--rise), opacity .12s linear .18s; }
+.deck .launch { position: absolute; }
+.deck .launch .burst { opacity: 0; animation: launch .8s cubic-bezier(.15, .7, .4, 1) calc(var(--n) * .12s) backwards; }
+@keyframes launch { from { opacity: 1; transform: scale(.55); } to { opacity: 0; transform: scale(1.5) rotate(20deg); } }
 @starting-style { .deck > ol > li > article { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
   .deck > ol > li[data-phase="out"] { transform: translateX(var(--ox)); }
-  .deck > ol > li[data-phase="out"] > * { transform: translateY(var(--oy)) scale(.05) perspective(1400px) rotateX(40deg) rotateY(-30deg); }
+  .deck > ol > li[data-phase="out"] > article { transform: translateY(var(--oy)) scale(.05) perspective(1400px) rotateX(40deg) rotateY(-30deg); }
+  .deck > ol > li[data-phase="out"] > .halo { transform: translateY(var(--oy)) scale(.05); }
   @starting-style {
     .deck > ol > li { transform: translateX(var(--ox)); }
     .deck > ol > li > article { transform: translateY(var(--oy)) scale(.05) perspective(1400px) rotateX(55deg) rotateY(-40deg); }
@@ -143,7 +148,7 @@
 .clock-of.over .name { background: var(--warn); border-color: var(--warn); color: var(--panel); }
 @keyframes lit { 30% { transform: scale(1.16); } }
 .clock-of .burst { position: absolute; top: 0; width: var(--size); height: var(--size); opacity: 0; animation: burst 1.5s cubic-bezier(.15, .7, .4, 1) calc(var(--n) * .28s) 3; }
-@keyframes burst { from { opacity: 1; transform: scale(.9); } to { opacity: 0; transform: scale(2.1) rotate(16deg); } }
+@keyframes burst { from { opacity: 1; transform: scale(.9); } to { opacity: 0; transform: scale(2.4) rotate(16deg); } }
 
 /* --- a reminder --- */
 .remind { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-5) 20px var(--space-4); }
@@ -170,6 +175,7 @@
 .music { position: relative; display: grid; grid-template-columns: 144px minmax(0, 1fr); gap: 16px; padding: 16px; }
 .music > :not(.tint) { position: relative; }
 .music .tint { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .26; }
+@media (prefers-color-scheme: light) { .music .tint { opacity: .13; } } /* more would be grey */
 .music .cover { width: 144px; height: 144px; border-radius: var(--radius-m); overflow: hidden; display: grid; place-items: center; background: linear-gradient(140deg, #0D2A5C, #2A1C63); color: #BFE4FF; box-shadow: 0 6px 18px rgb(0 0 0 / .35); }
 .music .cover > * { grid-area: 1/1; }
 .music .cover img { width: 100%; height: 100%; object-fit: cover; }

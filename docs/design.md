@@ -152,6 +152,23 @@ Khi chủ hỏi bằng giọng nói một điều phải tìm trên mạng, ho�
 - Vỏ app gửi `orb: { x, y, r }` (tâm và bán kính vòng của quả cầu, pixel CSS của trang) trong `vega:show`, và nhận lại `vegaDesk.solid([[x, y, rộng, cao], …])`: những chỗ chuột thuộc về thẻ. Chỗ khác thì cú bấm đi xuyên qua.
 - Viền sáng mảnh này chỉ có một nghĩa ở mọi chỗ: "em đang nói tới cái này". Chỉ chuột vào thứ gì rồi hỏi cũng dùng đúng viền đó.
 
+## Bảng nổi
+
+Ngày, thời tiết, hẹn giờ, lời nhắc, số đo máy và nhà, nhạc, danh sách, hiện thẳng trên phần mềm đang dùng (brief 0053). Code: `dashboard/src/desk/Panels.tsx`, trời ở `sky.tsx`, vòng và vạch sóng ở `ring.tsx`, hình dáng ở `panels.css`.
+
+![Bảng trên phần mềm nền tối](design/panels-dark.png)
+![Bảng trên phần mềm nền sáng](design/panels-light.png)
+
+- Cùng cửa sổ, cùng đường bay, cùng ánh sáng với thẻ của phần chiếu ở trên: bảng bật khỏi quả cầu, quả cầu toả hai vòng sóng lúc đó, và xong thì bảng về lại quả cầu. Đáy bảng ngang đáy quả cầu, ở phía còn trống.
+- **Một bảng lớn mỗi lúc.** Bảng mới ra thì bảng cũ về. Thẻ trả lời ra thì bảng về hẳn, còn hẹn giờ lánh vào quả cầu rồi tự ra lại.
+- **Hẹn giờ** là vòng sóng nhỏ, xếp cột trên (hoặc dưới) quả cầu, tối đa ba. Phần sáng là thời gian còn lại. Giữa hai giây nó đứng yên; mười giây cuối nó chạy và đổi tím; hết giờ thì đổi vàng, toả sóng sáu giây rồi về, dù bộ não đã gỡ nó khỏi danh sách.
+- **Trời** theo mã WMO: quang, ít mây, nhiều mây, sương, mưa phùn, mưa, tuyết, dông; từ 18 giờ tới 6 giờ là trăng sao. Mỗi lớp chỉ vẽ một lần, sau đó chỉ `transform` và `opacity` đổi. Chữ trên trời luôn trắng, trên một lớp tối đủ đọc cả khi trời sáng nhất.
+- **Số đo**: vòng đầy tới phần trăm; không có phần trăm thì vòng tròn đủ. Vàng và đỏ luôn đi kèm chữ "Nên để ý", "Quá mức".
+- **Lời nhắc** có hai nút, "Xong" và "Nhắc lại sau 10 phút". Các bảng khác có nút × khi chuột ở trên. Nút dừng của hẹn giờ cũng vậy, và gửi kèm số của hẹn giờ đó: `vegaDesk.panel('timer_stop', id)`.
+- **Nhạc**: phần đã nghe là sóng, phần còn lại là vạch mảnh; tạm dừng thì sóng nằm xuống. Bìa chỉ nhận `data:image/jpeg` hoặc `png`; nền bảng lấy vài điểm màu của bìa.
+- Mọi chữ vào dạng chữ. Chữ dài thì cắt bằng dấu ba chấm, không làm vỡ bảng. Ngày trống có câu riêng.
+- Tắt hiệu ứng trong Windows: bảng hiện mờ dần tại chỗ, không sóng, trời đứng yên. Không có gì trên màn hình thì không vẽ gì.
+
 ## Trò chuyện nổi, và thứ đang trỏ
 
 Code: `dashboard/src/desk/Talk.tsx`. Ngoài app (cạnh quả cầu nổi, trên cửa sổ khác) thì pc-agent vẽ theo cùng các quy tắc này.
