@@ -142,6 +142,7 @@ class Shown(unittest.TestCase):
     def test_one_at_a_time_and_esc_is_given_back(self):
         self.assertTrue(self.w.put("P1", GOOD[1]))
         self.assertTrue(self.w.put("P2", GOOD[5]))
+        self.assertTrue(self.w.put("P2", GOOD[5]))  # delivered twice
         self.hears(shown="P1")  # said late: the next one is up
         self.assertEqual(self.w.panel["id"], "P2")
         self.hears(shown="P2")

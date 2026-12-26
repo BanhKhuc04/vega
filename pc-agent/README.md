@@ -69,6 +69,16 @@ cạnh quả cầu, không khung, không nền, không lấy bàn phím (`cards.
 hình, và bài nhạc chưa mở thì không mở nữa. `Esc` chỉ bị giữ trong lúc chiếu. Đang chơi game, có chương trình toàn màn hình hoặc đã khoá
 máy thì chỉ có tiếng. `SHOW=0` tắt hẳn phần hình.
 
+**Bảng nổi (brief 0053):** bộ não gửi `vega/system/pc_panel` thì bảng (hôm nay, thời tiết, lời nhắc, đồng hồ đo, danh sách) bay ra từ
+quả cầu, trong cùng cửa sổ trong suốt đó (`panel.py` kiểm, `cards.py` hiện). Bấm ×, `Esc` hay nói "tắt bảng" là mất, không thì nó tự
+đi sau 10 đến 15 giây kể từ lúc VEGAS đọc xong; lời nhắc đứng 1 phút, tính từ lúc sếp có mặt ở máy. Thẻ của một câu trả lời thắng bảng.
+Vòng hẹn giờ đứng cạnh quả cầu tới khi hết, đi theo quả cầu khi sếp kéo, tránh ra lúc chơi game rồi quay lại. Nút của bảng nói hộ sếp: "Nhắc lại
+sau 10 phút", "Xong", "Hủy hẹn giờ 9". Lời nhắc đã hiện thành bảng thì không hiện thông báo Windows nữa; bảng phải nhường chỗ
+trước khi sếp xem xong thì thông báo hiện thay, ghi "chưa xem". Bảng có dữ liệu của sếp không lọt vào ảnh chụp và chia sẻ màn hình.
+
+**Thẻ nhạc:** đổi bài thì hiện 6 giây (`music.py` đọc từ Windows: Spotify, YouTube trong trình duyệt…), hoặc khi sếp nói "mở thẻ nhạc", "đang phát
+bài gì". Tên bài không ghi log, không gửi lên Pi. Cần thêm một gói, chưa cài thì chỉ là không có thẻ (`requirements.txt`).
+
 **Cửa sổ VEGAS (brief 0048):** `Ctrl+Alt+V` mở cửa sổ gọn sát khay, bấm lần nữa thì đầy đủ, lần nữa thì ẩn; `Esc` đi ngược lại (đầy đủ → gọn
 → ẩn). Nút X chỉ ẩn nó; muốn tắt hẳn thì chọn Thoát ở menu. Cài đặt mở trong chính cửa sổ này; "Về VEGAS" hoặc nút X đưa nó về app. Nó nhớ chỗ và cỡ của từng kiểu. `Ctrl+Alt+N` để nói ngay không cần gọi "Hey VEGAS"; đang nghe
 hay đang đọc thì phím đó là Dừng. Pi mất liên lạc thì cửa sổ hiện đồng hồ và tự thử lại mỗi 10 giây. Cửa sổ là một tiến trình riêng (`appwindow.py`), hỏng thì
@@ -205,6 +215,8 @@ Lần chạy đầu tải model của openWakeWord (vài MB, từ GitHub của d
 | `HOTKEY` | `ctrl+alt+m` | Phím đóng/mở mic, xin Windows như hai phím dưới (không móc bàn phím). Để trống để tắt |
 | `APP_HOTKEY` | `ctrl+alt+v` | Phím mở cửa sổ VEGAS: gọn, đầy đủ, ẩn. Để trống để tắt |
 | `SHOW` | `1` | Vừa đọc vừa chiếu các trang của câu tìm trên mạng, hoặc bìa bài nhạc, cạnh quả cầu. Esc để dừng. `0`: chỉ đọc |
+| `PANELS` | `1` | Các bảng nổi cạnh quả cầu (brief 0053). `0`: không bảng nào, lời nhắc lại là thông báo Windows |
+| `MUSIC_CARD` | `1` | Thẻ nhạc tự hiện khi đổi bài. `0`: chỉ hiện khi sếp hỏi |
 | `TALK_HOTKEY` | `ctrl+alt+n` | Phím nói ngay, hoặc dừng. Để trống để tắt. App khác đã giữ phím thì `agent.log` ghi `no hotkey` |
 | `MQTT_URL` | `mqtt://127.0.0.1:1883` | Broker. Với Pi qua Tailscale: `wss://vega.<tailnet>.ts.net/mqtt` |
 | `MQTT_USER`, `MQTT_PASS` | trống | Với Pi: `agent` và `MQTT_AGENT_PASS` của Pi. User này chỉ gửi được lệnh và trạng thái mic |

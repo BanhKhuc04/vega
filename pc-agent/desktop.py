@@ -248,6 +248,8 @@ class AppWindow:
                 return panel.on("PANELS") and self.free()
             if not (panel.on("PANELS") and self.free()) or self.showing or auto and self.panel and self.panel["panel"]["kind"] != "music":
                 return False
+            if self.panel and self.panel["id"] == pid:
+                return True  # QoS 1: the same order may come twice
             try:
                 if self.run():
                     self.tell(enrol=self.enrol)
@@ -366,7 +368,7 @@ class AppWindow:
     def play(self, card, why):
         """The music card (music.py): the "next" song's, "asked" for, or the one shown has "changed"."""
         if why != "changed":
-            return self.put(f"music.{time.monotonic_ns()}", card, stay=ASKED_S if why == "asked" else None, auto=why == "next")
+            return self.put(f"music.{time.perf_counter_ns()}", card, stay=ASKED_S if why == "asked" else None, auto=why == "next")
         with self.lock:
             if self.playing():
                 self.panel["panel"] = card

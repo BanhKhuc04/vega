@@ -39,7 +39,8 @@
 - pc-agent → trang: sự kiện `vega:panel`, `detail = { id, panel, orb }`. `panel` là `panel` của `pc_panel`, hoặc
   `{kind: "music", title, artist, app, playing, pos_s, dur_s, art?}`, hoặc `null` (đóng bảng lớn). `orb` như của `vega:show`.
   Vòng hẹn giờ đi riêng bằng `vega:timers`, `detail = { items, orb }`.
-- Trang → pc-agent: `vegaDesk.panel(act)`, `act` một trong `close snooze done timer_stop prev play_pause next`; chỗ nhận chuột vẫn
+- Trang → pc-agent: `vegaDesk.panel(act, id?)`, `act` một trong `close snooze done timer_stop prev play_pause next`, `id` là số của
+  hẹn giờ cần tắt; chỗ nhận chuột vẫn
   báo bằng `vegaDesk.solid(rects)`.
 
 ## 4. Chia tệp (không ai sửa tệp của người khác)
@@ -50,3 +51,43 @@
 | design-lead | `dashboard/src/desk/`: hình và chuyển động của mọi bảng, phim demo |
 | product-lead | `brain/src/panels.ts` mới và chỗ gọi nó: dữ liệu P1–P5, câu lệnh |
 | voice-ai-lead | `brain/src/` phần màn hình (dịch, soi), `pc-agent/overlay.py` |
+
+## 5. Phần pc-agent (nhánh `claude/panels-pc`)
+
+| Việc | Cách làm |
+|---|---|
+| Nhận bảng | `panel.py`: kiểm như mọi lệnh (retained, cũ quá 30 giây, đúng từng trường của contract). Log chỉ có loại bảng |
+| Chờ bao lâu | Hôm nay 12 giây, thời tiết và đồng hồ đo 10, danh sách 15, lời nhắc 60, nhạc 6 (15 khi chủ hỏi). Đếm từ lúc VEGAS đọc xong; lời nhắc đếm từ lúc chủ có mặt (30 giây không chạm chuột phím là vắng); chuột ở trên thì chưa đi |
+| Esc | Bảng giữ Esc một lần như thẻ trả lời. Thẻ nhạc tự hiện và vòng hẹn giờ thì không giữ, vì chủ không gọi chúng |
+| Lời nhắc | Bảng đã hiện thì không có thông báo Windows. Bảng bị game, thẻ trả lời hay lời nhắc sau đẩy đi thì thông báo hiện thay, ghi "chưa xem" |
+| Nút | "Nhắc lại sau 10 phút", "Xong", "Hủy hẹn giờ <số>", đi đường của ô gõ. VEGAS đang bận thì chờ tối đa 30 giây rồi báo |
+| Nói | "tắt bảng", "mở thẻ nhạc", "đang phát bài gì" xử lý ngay trên PC; không có nhạc thì câu hỏi vẫn đi tới bộ não |
+| Nhạc | `music.py`, hỏi Windows mỗi giây. Bài phải còn đó sau hai lần hỏi mới hiện, nên lướt qua thì không bật thẻ. Bìa: Pillow giải mã rồi vẽ lại JPEG 160 px |
+
+Gói của thẻ nhạc: `winrt-Windows.Media.Control` 4!10.0.28000.3231, giấy phép MIT, tệp cài 14.624 byte, thuần Python, không kéo thêm gói nào ngoài
+những gói `winrt` đã có. **Chưa cài**: chờ chủ đồng ý. Vì vậy thẻ nhạc mới chạy với dữ liệu giả; đọc bìa thử được với luồng thật của Windows.
+
+### Ảnh chụp và chia sẻ màn hình (B4)
+
+`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` **làm được** với cửa sổ WebView2 trong suốt này. Đo trên màn hình ẩn: bảng máy tính
+(ai xem cũng được) thì `PrintWindow` và ảnh thu nhỏ của Windows đều lấy được hình; bảng hôm nay thì cả hai chỉ được một mảng đen. Vòng hẹn giờ cũng là dữ liệu của chủ,
+nên khi vòng đang đứng thì mọi bảng cùng cửa sổ đều bị che khỏi ảnh chụp. Chưa đo: chụp hay chia sẻ cả màn hình thật (người xem không thấy
+gì, hay thấy một mảng đen 1000 × 660), vì màn hình ẩn không cho chụp cả màn. Có một dòng nghiệm thu ở mục 9k.
+
+### Số đo (cửa sổ thật trên màn hình ẩn, trang của nhóm thiết kế bản `c72d01d`)
+
+| Lúc | CPU, % của một nhân |
+|---|---|
+| Có cửa sổ, chưa hiện gì | 0,8 |
+| Chỉ vòng hẹn giờ | 2,2 |
+| Hôm nay | 4,5 |
+| Nhạc | 11,5 |
+| Đồng hồ đo | 26 |
+| Thời tiết (mưa) | 30 |
+| Sau khi đóng hết | 0,5 |
+
+- Gõ 633 chữ vào chương trình bên dưới trong lúc bốn bảng hiện, bị bấm và đóng: tới đủ, đúng thứ tự.
+- Nút "Nhắc lại sau 10 phút", "Xong", × và nút tắt của từng vòng: bấm được, đúng câu. Tải lại trang: các vòng tự hiện lại.
+- Game bắt đầu: cửa sổ ẩn sau 0,5 giây; hết game: vòng quay lại sau 0,1 giây.
+
+![Bảng thật trên một chương trình nền tối và nền sáng](../design/panels-pc.png)
