@@ -202,6 +202,12 @@ describe('M8: health, backup, presence, OwnTracks', () => {
       expect(panel(p), JSON.stringify(p)).toBe(true);
     for (const p of [{ kind: 'html', title: 'x' }, { kind: 'weather', title: 'x' }, { kind: 'remind', id: 3, text: 'x', at: '9:00' }, { kind: 'remind', id: 3, text: 'x', at: '09:00', url: 'https://a.b' }, { kind: 'list', title: 'x', items: Array(13).fill({ text: 'x', done: false }) }])
       expect(panel(p), JSON.stringify(p).slice(0, 80)).toBe(false);
+    // what VEGAS says of it lights up only what the panel has
+    const said = (lit?: unknown, p: object = { kind: 'day', title: 'Hôm nay', items: [{ what: 'task', text: 'Giặt đồ' }], weather }, n = 1) => ok(pcPanel, { v: 1, ts, id: 'a.1', panel: p, parts: Array(n).fill({ say: 'Còn 1 việc.', ...(lit !== undefined && { lit }) }) });
+    for (const lit of [undefined, [0], [0, 'weather'], ['rain']]) expect(said(lit), JSON.stringify(lit)).toBe(true);
+    for (const lit of [[1], [-1], [], ['wind']]) expect(said(lit), JSON.stringify(lit)).toBe(false);
+    expect(said(['rain'], { kind: 'weather', title: 'x', weather: { now: 21, min: 17, max: 24, code: 0 } })).toBe(false);
+    expect([said([0], undefined, 2), said([0], undefined, 3), said([0], undefined, 0)]).toEqual([true, false, false]);
     const draw = (shapes: object[]) => ok(pcDraw, { v: 1, ts, id: 'a.1', shapes });
     const b = [0, 0, 100, 20];
     expect(draw([{ kind: 'spot', b, label: 'đây' }])).toBe(true);
