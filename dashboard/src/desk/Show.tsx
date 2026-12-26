@@ -45,7 +45,7 @@ export function place(i: number, at: number, of: number): number | 'all' {
   return at < of || of === 1 ? (i - Math.min(at, of - 1) + of) % of : 'all';
 }
 
-const EDGE = 16; // to the window's edge
+const EDGE = 24; // to the window's edge
 const GAP = 12;
 const TEXT = 150; // a card without a picture
 const LINE = 25;
