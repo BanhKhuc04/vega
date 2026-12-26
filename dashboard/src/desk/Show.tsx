@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { ExternalLink, Square, X } from 'lucide-react';
 import { useDesk } from './bridge';
 import type { Desk, Voice } from './bridge';
+import { Halo, Trail } from './light';
 import { Orb } from './orb';
 
 export interface ShowCard {
@@ -124,13 +125,20 @@ const px = (n: number) => `${Math.round(n)}px`;
 export function ShowStage({ show, desk, voice, gone = false }: { show: Show; desk: Desk | null; voice?: Voice; gone?: boolean }) {
   const [{ W, H }, setSize] = useState(size);
   const [bad, setBad] = useState<number[]>([]); // no picture after all
+  const [landed, setLanded] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setLanded(true), 800);
+    return () => clearTimeout(id);
+  }, []);
   const of = show.cards.length;
   const at = show.at!;
   const say = at >= of && of > 1 ? 'Em đọc xong rồi. Sếp bấm vào trang muốn xem.' : show.cards[Math.min(at, of - 1)]!.say;
   const [w, h] = voice ? [Math.min(W, 1000), Math.min(H, 660)] : [W, H];
   const orb = (!voice && show.orb) || { x: w - 124, y: h - 124, r: 60 };
   const pics = show.cards.map((c) => !!c.image && /^\/show\/[\w-]+$/.test(c.image) && !bad.includes(c.n));
-  const plan = arrange(w, h, orb, pics, at, say, { max: voice ? 720 : 560, calm: matchMedia('(prefers-reduced-motion: reduce)').matches });
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const plan = arrange(w, h, orb, pics, at, say, { max: voice ? 720 : 560, calm });
+  const phase = gone ? (at < of ? 'stop' : 'out') : landed ? 'run' : 'in';
   const solid = JSON.stringify(voice || gone ? [] : [[plan.bar.x, plan.bar.y, plan.w, plan.bar.h], ...plan.cards.flatMap((c) => (c ? [[c.x, c.y, plan.w * c.s, c.h * c.s]] : []))].map((q) => q.map(Math.round)));
   useEffect(() => void (voice || desk?.solid?.(JSON.parse(solid) as number[][])), [solid, desk, voice]);
   useEffect(() => {
@@ -149,15 +157,18 @@ export function ShowStage({ show, desk, voice, gone = false }: { show: Show; des
   }, [desk]);
   return (
     <section className={`show${voice ? ' framed' : ''}${gone ? ' gone' : ''}`} aria-label="VEGAS đang chiếu">
-      <div className="stage" style={{ width: w, height: h, '--w': px(plan.w), '--ox': px(orb.x), '--oy': px(orb.y) } as React.CSSProperties}>
+      <div className="stage" data-phase={phase} style={{ width: w, height: h, '--w': px(plan.w), '--ox': px(orb.x), '--oy': px(orb.y) } as React.CSSProperties}>
+        <Trail w={w} h={h} beat={`${at}${gone}`} all={!landed || gone} />
         <ol>
           {show.cards.map((c, i) => {
             const p = place(i, at, of);
-            const spot = plan.cards[i];
+            // with nothing allowed to move, one card fades into the next at the same place
+            const spot = plan.cards[i] ?? (calm ? plan.cards[Math.min(at, of - 1)] : null);
             const from = site(c.url);
             const open = p === 0 || p === 'all';
             return (
-              <li key={c.n} data-p={p} hidden={!spot} style={{ '--p': p === 'all' ? 0 : p, '--x': px(spot?.x ?? orb.x), '--y': px(spot?.y ?? orb.y), '--s': spot?.s ?? 0.05, '--h': px(spot?.h ?? TEXT) } as React.CSSProperties} aria-hidden={!open} inert={!open}>
+              <li key={c.n} data-p={p} hidden={!plan.cards[i]} style={{ '--p': p === 'all' ? 0 : p, '--x': px(spot?.x ?? orb.x), '--y': px(spot?.y ?? orb.y), '--s': spot?.s ?? 0.05, '--h': px(spot?.h ?? TEXT) } as React.CSSProperties} aria-hidden={!open} inert={!open}>
+                <Halo w={plan.w} h={spot?.h ?? TEXT} on={p === 0 && at < of && !gone && !!spot} />
                 <article className={pics[i] ? undefined : 'text'}>
                   {pics[i] ? (
                     // smaller than this it is a logo, not a picture
@@ -208,7 +219,7 @@ export function Floating() {
   if (show && show !== last) setLast(show);
   useEffect(() => {
     if (show || !last) return;
-    const id = setTimeout(() => setLast(null), 450);
+    const id = setTimeout(() => setLast(null), last.at! < last.cards.length ? 200 : 380);
     return () => clearTimeout(id);
   }, [show, last]);
   const now = show ?? last;
