@@ -45,7 +45,7 @@ export function ring(g: CanvasRenderingContext2D, r: number, part: number, t: nu
     const c = mix(light ? 0.5 : 0.9, colors);
     spark.addColorStop(0, `rgba(${c},1)`);
     spark.addColorStop(0.22, `rgba(${c},.85)`);
-    spark.addColorStop(0.3, `rgba(${c},.28)`);
+    spark.addColorStop(0.3, `rgba(${c},${light ? 0 : 0.28})`); // on white a glow would be a smudge
     spark.addColorStop(1, `rgba(${c},0)`);
     g.fillStyle = spark;
     g.fillRect(x - r, y - r, 2 * r, 2 * r);

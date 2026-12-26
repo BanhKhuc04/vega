@@ -866,3 +866,77 @@ test('the light of the cards: it follows the voice, a stop clears the screen at 
   expect(await spot()).toEqual(first); // the next one is at its place from its first moment
   await expect(show.locator('[data-p="0"]')).toContainText('Trang 2');
 });
+
+test('the panels over the other programs: they say what came as text, the mouse only where they stand, the buttons, the timers beside them, and nothing left behind', async ({ page }) => {
+  await shell(page);
+  await page.addInitScript(() => {
+    const log = (n: string) => (...a: unknown[]) => void (window as unknown as { calls: unknown[][] }).calls.push([n, ...a]);
+    Object.assign(window.vegaDesk!, { solid: log('solid'), panel: log('panel') });
+  });
+  await page.setViewportSize({ width: 1000, height: 660 });
+  await page.goto('/desk.html?float');
+  const orb = { x: 876, y: 536, r: 72 };
+  const send = (name: string, detail: object) => page.evaluate(([n, d]) => void window.dispatchEvent(new CustomEvent(n as string, { detail: d })), [name, { orb, ...detail }] as const);
+  const panel = (id: string, p: object | null) => send('vega:panel', { id, panel: p });
+  const timers = (...of: [id: number, text: string, secs: number][]) => send('vega:timers', { items: of.map(([id, text, secs]) => ({ id, text, start: new Date(Date.now() - 60_000).toISOString(), end: new Date(Date.now() + secs * 1000).toISOString() })) });
+  const said = async (name: string) => (await calls(page)).filter((c) => c[0] === name).map((c) => c.slice(1));
+  const solid = async () => ((await said('solid')).at(-1)?.[0] ?? []) as number[][];
+  const deck = page.getByRole('region', { name: 'Bảng của VEGAS' });
+  const board = deck.locator('li:not([inert]) > article[data-key]'); // not the one on its way back
+  await expect(deck).toHaveCount(0);
+
+  await panel('a', { kind: 'day', title: 'Hôm nay', items: [{ what: 'class', text: '<b>Vật lý</b> <img src=x onerror=alert(1)>', at: '07:30' }, { what: 'task', text: 'Tưới cây' }], weather: { now: -3.4, min: -12, max: 0, code: 73 } });
+  await expect(board).toContainText('<b>Vật lý</b> <img src=x onerror=alert(1)>');
+  await expect(board).toContainText('−3°');
+  await expect(board.locator('img, b b')).toHaveCount(0);
+  // where it comes to rest is what the shell is told
+  const at = async () => board.boundingBox().then((b) => [b!.x, b!.y, b!.width, b!.height].map((v) => Math.round(v / 3)).join());
+  await expect.poll(at).toBe((await solid())[0]!.map((v) => Math.round(v / 3)).join());
+
+  // a new panel takes the old one's place; the buttons say what the owner would
+  await timers([4, 'Luộc trứng', 600], [5, 'Nghỉ', 4000]);
+  await panel('b', { kind: 'remind', id: 1, text: 'Uống thuốc', at: '19:30' });
+  await expect(board).toHaveCount(1);
+  await expect(deck.getByRole('alert')).toContainText('Uống thuốc');
+  await expect.poll(async () => (await solid()).length).toBe(3);
+  await expect(deck.locator('.timer time').first()).toHaveText(/^(10:00|9:5\d)$/);
+  await expect(deck.locator('.timer time').last()).toHaveText(/^1:06:\d\d$/);
+  await deck.getByRole('button', { name: 'Nhắc lại sau 10 phút' }).click();
+  await expect(board).toHaveCount(0);
+  await deck.getByRole('button', { name: 'Tắt hẹn giờ Nghỉ' }).click();
+  await panel('c', { kind: 'music', title: 'Bài mẫu', artist: 'Ban nhạc', app: 'Spotify', playing: true, pos_s: 246, dur_s: 247, art: 'https://a.example/track.jpg' });
+  await expect(board.locator('img')).toHaveCount(0); // a cover comes inside the message or not at all
+  await expect(board.locator('.times')).toHaveText('4:074:07'); // it plays on by itself, and not past the end
+  await deck.getByRole('button', { name: 'Tạm dừng' }).click();
+  await board.hover();
+  await deck.getByRole('button', { name: 'Đóng bảng' }).click();
+  expect(await said('panel')).toEqual([['snooze'], ['timer_stop', 5], ['play_pause'], ['close']]);
+
+  // an answer's cards go first; the timers come back after them
+  await panel('d', { kind: 'gauges', title: 'Máy', items: [{ label: 'Ổ C', value: 94, unit: '%', pct: 94, level: 'bad' }] });
+  await expect(board).toContainText('Quá mức'); // not by colour alone
+  const show = { id: 'S', cards: [{ n: 1, title: 'Trang', url: 'https://a.example/', say: 'Câu.' }] };
+  await send('vega:show', { ...show, at: 0 });
+  await expect(board).toHaveCount(0);
+  await expect(deck.locator('.timer')).toHaveCount(0);
+  await send('vega:show', { ...show, at: null });
+  await expect(deck.locator('.timer')).toHaveCount(2);
+  await expect.poll(async () => (await solid()).length).toBe(2);
+
+  // it runs out: it shines, though the brain has taken it off its list
+  await timers([4, 'Luộc trứng', 1]);
+  await expect(deck.locator('.timer')).toHaveCount(1);
+  await page.waitForTimeout(700);
+  await timers();
+  await expect(deck.locator('.over time')).toHaveText('Hết giờ');
+  await expect(deck).toHaveCount(0, { timeout: 9000 });
+  expect(await solid()).toEqual([]);
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await panel('e', { kind: 'weather', title: 'Thời tiết', weather: { now: 30, min: 25, max: 33, code: 95 } });
+  const first = await at();
+  await page.waitForTimeout(400);
+  expect(await at()).toBe(first);
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+});

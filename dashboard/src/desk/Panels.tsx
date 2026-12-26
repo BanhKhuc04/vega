@@ -162,8 +162,8 @@ export function Panels({ desk, busy }: { desk: Desk | null; busy: boolean }) {
   const orb = at ?? { x: W - 124, y: H - 124, r: 60 };
   const open = boards.find((b) => !b.gone);
   const [seen, setSeen] = useState<Timer[]>([]); // also the ones on their way back
-  const here = standing(timers, [], now);
-  const ids = busy ? '' : here.map((t) => t.id).join();
+  const here = busy ? [] : standing(timers, [], now);
+  const ids = here.map((t) => t.id).join();
   const all = [...here, ...seen.filter((t) => !here.some((i) => i.id === t.id))];
   useEffect(() => {
     const id = setTimeout(() => setSeen(here), OUT);
@@ -227,7 +227,7 @@ export function Panels({ desk, busy }: { desk: Desk | null; busy: boolean }) {
             );
           })}
           {all.map((t) => {
-            const i = busy ? -1 : here.indexOf(t);
+            const i = here.indexOf(t);
             const top = tops[Math.max(0, i)] ?? orb.y;
             return (
               <li key={`t${t.id}`} className="timer" data-phase={phase(i < 0)} style={{ '--w': '200px', '--x': `${Math.round(orb.x - 100)}px`, '--y': `${Math.round(top)}px` } as React.CSSProperties} inert={i < 0}>
@@ -472,15 +472,15 @@ function List({ panel: { title, items } }: { panel: Of<'list'> }) {
   );
 }
 
-/** Waves lying flat, for a header without a sky. */
-function band(g: CanvasRenderingContext2D, w: number, h: number, t: number, look: 'light' | 'dark') {
+/** Waves lying flat: under the title of a day without a sky, and for a song without a cover. */
+function band(g: CanvasRenderingContext2D, w: number, h: number, t: number, look: 'light' | 'dark', under = true) {
   g.globalCompositeOperation = look === 'light' ? 'multiply' : 'lighter';
   for (let i = 0; i < 16; i++) {
     const u = i / 15;
     g.beginPath();
     for (let x = 0; x <= w; x += 6) {
-      const swell = 0.25 + 0.75 * (x / w) ** 1.6; // calm under the title
-      g.lineTo(x, h * 0.56 + (u - 0.5) * h * 0.34 * swell + h * 0.24 * swell * (Math.sin(x / 88 + t * 0.9 + u * 2.6) * 0.6 + Math.sin(x / 47 - t * 0.7 - u * 2) * 0.4));
+      const swell = under ? 0.16 + 0.84 * (x / w) ** 2 : 1;
+      g.lineTo(x, h * (under ? 0.92 - 0.4 * (x / w) ** 2 : 0.5) + (u - 0.5) * h * 0.34 * swell + h * 0.24 * swell * (Math.sin(x / 88 + t * 0.9 + u * 2.6) * 0.6 + Math.sin(x / 47 - t * 0.7 - u * 2) * 0.4));
     }
     g.strokeStyle = `rgba(${mix(u, stops('blue', look))},${(0.1 + 0.4 * (1 - Math.abs(2 * u - 1))) * 0.8})`;
     g.lineWidth = 1.1;
@@ -547,7 +547,7 @@ function Playing({ song, since, w, act, buttons }: { song: Song; since: number; 
           <img key={art} src={art} alt="" onError={() => setBad(art)} onLoad={(e) => tint.current?.getContext('2d')?.drawImage(e.currentTarget, 0, 0, 6, 4)} />
         ) : (
           <>
-            <Waves w={144} h={144} alive={playing} at="" draw={(g, t) => (g.translate(0, 28), band(g, 144, 88, t, 'dark'))} />
+            <Waves w={144} h={144} alive={playing} at="" draw={(g, t) => band(g, 144, 144, t, 'dark', false)} />
             <Music size={36} aria-hidden="true" />
           </>
         )}
