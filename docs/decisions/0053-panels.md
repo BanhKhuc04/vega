@@ -139,6 +139,17 @@ Cửa sổ mở mà trống: 0,3 %. Thẻ nhạc vượt mức 5 % ở cả hai 
 Phần viền sáng cháy. Đo riêng từ giây 6 đến 12 (hai lượt), đang cháy rồi đã giữ: hôm nay 18 và 10, rồi 2 và 2; nhạc 17 và 9, rồi 3 và 15;
 danh sách 14 và 11, rồi 1 và 1.
 
+Vì vậy trang `0156ba9` chỉ cho viền cháy trong 5 giây cuối. Đo lại, bảng đứng 20 giây, hai lượt:
+
+| Bảng | Giây 10 đến 14, viền đứng yên | 5 giây cuối, viền cháy | Mức khi đứng yên |
+|---|---|---|---|
+| Nhạc | 0 và 1 | 6 và 12 | 5 |
+| Đồng hồ đo | 6 và 5 | 7 và 11 | 12 |
+| Lời nhắc | 5 và 4 | 10 và 13 | 5 |
+| Hôm nay, có dải mưa | **14 và 15** | 3 và 6 | 5 |
+
+Khung hình với trang này, một lượt nền tối: ≤ 21 ms, trừ lần đầu của mưa (69) và của mưa thay bảng hôm nay (306).
+
 Độ trễ của phần cửa sổ: từ lúc nhận bảng tới khung hình đầu 130 đến 152 ms (12 lần), trong đó 120 ms là quả cầu thu lại. "máy thế nào" đo CPU trong 0,2
 giây thay vì 0,5.
 
