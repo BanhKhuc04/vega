@@ -130,6 +130,13 @@ class Gist(unittest.TestCase):
         r.agent.type("hôm nay có gì", shown.append)
         self.assertEqual((said, at, shown), ([("A. B.", ["A.", "B."], at.append)], [2], ["A. B."]))
 
+    def test_the_whole_answer_on_a_pc_without_the_orb(self):
+        put, by_panel = panel.unseen()
+        panel.handle(order(GOOD[0], id="V1", parts=[{"say": "A."}]), False, lambda m: None, put)
+        self.assertEqual((by_panel("V1", "A."), by_panel("V0", "A."), by_panel(None, "A.")), (False, None, None))
+        panel.handle(order(GOOD[0], id="V2"), False, lambda m: None, put)
+        self.assertIsNone(by_panel("V2", "A."))
+
     def test_the_whole_answer_where_the_panel_is_not(self):
         r, shown = Rig(answer=self.ANSWER), []
         r.agent.by_panel = lambda cid, speak: False

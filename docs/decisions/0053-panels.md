@@ -83,7 +83,7 @@ những gói `winrt` đã có. **Chưa cài**: chờ chủ đồng ý. Vì vậy
 | Giữ lại | Bấm vào bảng (không trúng nút) hay vào ghim: bảng đứng yên tới khi bấm lần nữa, ×, Esc, "tắt bảng" hoặc có bảng khác. Thẻ nhạc đã giữ thì bài sau vẫn giữ |
 | Tránh chỗ đang làm | Bảng mới tới thì gửi kèm `avoid`: chỗ con trỏ chữ, không có thì chỗ con chuột. Nhiều chương trình (trình duyệt, VS Code) không báo con trỏ chữ cho Windows, lúc đó chỉ tránh được chuột. Khi phải tránh thì cửa sổ cao 980 thay vì 660, để bảng có chỗ đứng cao hơn; đang có vòng hẹn giờ thì giữ 660 cho vòng khỏi nhảy |
 | "hiện lại bảng", "bảng vừa nãy" | Trong 10 phút sau khi bảng đi. Chỉ nằm trong bộ nhớ của pc-agent, không ghi đĩa hay log. Không mở lại lời nhắc đã trả lời, và không mở cho giọng lạ |
-| Sáng theo lời nói | `parts` của `pc_panel` (v34): mỗi câu VEGAS đọc thì mục của câu đó sáng (`vega:panel-lit`). Bảng không hiện được thì đọc câu trả lời đầy đủ |
+| Sáng theo lời nói | `parts` của `pc_panel` (v34): mỗi câu VEGAS đọc thì mục của câu đó sáng (`vega:panel-lit`). Bảng không hiện được, hay PC không có quả cầu, thì đọc câu trả lời đầy đủ |
 | Hết giờ | Cửa sổ còn đó 7 giây sau khi vòng cuối cùng hết |
 
 ### Ảnh chụp và chia sẻ màn hình (B4)
@@ -134,7 +134,10 @@ mới, mưa thay bảng hôm nay khựng 299 ms; các lượt sau 14. CPU của 
 | Lời nhắc | 6 và 16 | 10 và 5 | 12 và 6 |
 | Danh sách | 4 và 5 | 5 và 5 | 0 và 2 |
 
-Cửa sổ mở mà trống: 0,3 %. Thẻ nhạc vượt mức 5 % ở cả hai lượt này, dù trước đó đo được 6 và 1; chưa rõ vì sao.
+Cửa sổ mở mà trống: 0,3 %. Thẻ nhạc vượt mức 5 % ở cả hai lượt này, dù trước đó đo được 6 và 1 với trang chưa có viền cháy.
+
+Phần viền sáng cháy. Đo riêng từ giây 6 đến 12 (hai lượt), đang cháy rồi đã giữ: hôm nay 18 và 10, rồi 2 và 2; nhạc 17 và 9, rồi 3 và 15;
+danh sách 14 và 11, rồi 1 và 1.
 
 Độ trễ của phần cửa sổ: từ lúc nhận bảng tới khung hình đầu 130 đến 152 ms (12 lần), trong đó 120 ms là quả cầu thu lại. "máy thế nào" đo CPU trong 0,2
 giây thay vì 0,5.

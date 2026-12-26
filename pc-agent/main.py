@@ -115,7 +115,7 @@ class Bus:
         self.state = "idle"
         self.wanted = False  # sound events, as the brain says on EAR
         self.remind = None  # set by serve() where there is a tray icon: shows the brain's reminders
-        self.panel = None  # set by serve() where there is an orb: shows a panel (desktop.AppWindow.put)
+        self.panel = None  # set by serve(): shows a panel (desktop.AppWindow.put)
         self.can_hear = False  # set by main() once the sound model is loaded
         self.connected = threading.Event()
         self.url, self.refused = cfg.mqtt_url, None
@@ -605,13 +605,14 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     # the orb floating over the screen, its ask box and the tray icon; a typed question goes the voice's way (agent is
     # made below, before anyone can type)
     orb, icon, show = (None, None, None)
+    bus.panel, by_panel = panel.unseen()
     if on_pc:
         orb, icon = desktop.start(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus),
                                   lambda text: agent.type(text, lambda answer: orb.panels.told_by_panel() or orb.answer(answer)), lambda: agent.stop(), lambda: talk(agent, orb), log,
                                   {"enrol": lambda: agent.enrol(), "forget": lambda: agent.voice.forget(agent, aloud=False)})
         if orb:
             bus.remind = orb.remind
-            show, bus.panel = orb.show, orb.panels.put
+            show, bus.panel, by_panel = orb.show, orb.panels.put, orb.panels.by_panel
             orb.follow_s = cfg.follow_up_s  # the ring that runs down while VEGAS waits for the next sentence
     local = None if args.wav else local_voice(cfg, orb and orb.out)
     speak = make_speak(cfg, play_wav, local)
@@ -628,7 +629,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         show=show,
         read=bus.read,
         panels=orb and orb.panels.heard,
-        by_panel=orb and orb.panels.by_panel,
+        by_panel=by_panel,
         who=who,
         speak=speak,
         hush=speak.hush,

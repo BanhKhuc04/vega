@@ -108,3 +108,14 @@ def handle(payload, retained, log, show):
         return log(f"[panel] ignored: {value}")
     more = {k: v for k, v in json.loads(payload).items() if k == "parts"}
     log(f"[panel] {value['kind']}{'' if show(order_id(payload), value, **more) else ': not shown now'}")
+
+
+def unseen():
+    """A PC without the floating orb, in the place of AppWindow's (put, by_panel): no panel shows, so the whole answer is read."""
+    last = []
+
+    def put(pid, what, parts=None):
+        last[:] = [pid] if parts else []
+        return False
+
+    return put, lambda cid, speak: False if cid in last else None
