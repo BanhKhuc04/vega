@@ -3,6 +3,7 @@ import type { ChatFn } from '../src/agent';
 import { researchQuestion, searchQuery } from '../src/agent';
 import type { ChatResponse } from '../src/llm';
 import { checkCitations, jsonOf, pickSources } from '../src/research';
+import { titleOf } from '../src/search';
 import { clip } from '../src/text';
 import { CO2_PAGES, fakeTavily } from './faketavily';
 import { makeAgent } from './harness';
@@ -44,6 +45,16 @@ describe('research helpers', () => {
     ['tìm kiếm', null],
     ['nghiên cứu cảm biến CO2', null],
   ])('searchQuery: %s', (text, q) => expect(searchQuery(text)).toBe(q));
+
+  it.each([
+    ['a real title stays', 'Vì sao biển mặn? - Báo Khoa Học', 'https://a.example.vn/vi-sao-bien-man', '', 'Vì sao biển mặn? - Báo Khoa Học'],
+    ['one with a slash and a dot too', 'Node.js/Express', 'https://a.example.vn/x', '', 'Node.js/Express'],
+    ['an address: the line of the page it was made from', 'https://www.a.example.vn/hoi-dap/vi-sao-nuoc-bien-co-vi-man-12345.html', 'https://www.a.example.vn/hoi-dap/vi-sao-nuoc-bien-co-vi-man-12345.html', 'Trang chủ\nVì sao nước biển có vị mặn?\nMưa rửa trôi muối từ đá.', 'Vì sao nước biển có vị mặn?'],
+    ['no such line: the name of the site', 'https://www.a.example.vn/vi-sao-nuoc-bien-man', 'https://www.a.example.vn/vi-sao-nuoc-bien-man', 'Mưa rửa trôi muối từ đá.', 'a.example.vn'],
+    ['cut short, or without https', 'a.example.vn/hoi-dap/vi-sao ...', 'https://a.example.vn/?p=12', 'Mưa', 'a.example.vn'],
+    ['an address that does not decode', 'https://a.example.vn/%E0%A4%A', 'https://a.example.vn/%E0%A4%A', 'Mưa', 'a.example.vn'],
+    ['no title', '', 'https://a.example.vn/x', 'Mưa', 'a.example.vn'],
+  ])('titleOf: %s', (_what, title, url, page, want) => expect(titleOf(title, url, page)).toBe(want));
 
   it('pickSources: distinct URLs, at most 2 per site, queries taken in turn, at most 8', () => {
     const hit = (i: number, url?: string) => ({ title: CO2_PAGES[i]!.title, url: url ?? CO2_PAGES[i]!.url, text: CO2_PAGES[i]!.content });
