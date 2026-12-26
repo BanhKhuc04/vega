@@ -8,12 +8,20 @@ import tokens from '../../../packages/brand/tokens.json';
 import { level } from './bridge';
 
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Whether the browser draws without a graphics card (a virtual machine, remote desktop, CI). There what is drawn queues up faster than it gets drawn, and the page stands still for seconds until all of it is done: so 5 times a second is enough, and no trails. */
+export const SLOW = (() => {
+  const gl = document.createElement('canvas').getContext('webgl');
+  const info = gl?.getExtension('WEBGL_debug_renderer_info');
+  const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return /swiftshader|llvmpipe|basic render/i.test(name);
+})();
 const due = new Set<(ms: number) => void>();
 let clock: ReturnType<typeof setInterval> | undefined;
 /** Everything that is drawn again and again is drawn on one beat, 30 times a second: drawing at each refresh of a fast screen costs several times as much. Returns how to stop. */
 export function onBeat(f: (ms: number) => void): () => void {
   due.add(f);
-  clock ??= setInterval(() => due.forEach((g) => g(performance.now())), 33);
+  clock ??= setInterval(() => due.forEach((g) => g(performance.now())), SLOW ? 190 : 33);
   return () => {
     due.delete(f);
     if (due.size) return;
@@ -237,7 +245,7 @@ export function Trail({ w, h, beat, all }: { w: number; h: number; beat: string;
   useEffect(() => {
     const el = canvas.current!; // a frame may still come after it has left the page
     const g = el.getContext('2d');
-    if (!g || calm()) return;
+    if (!g || calm() || SLOW) return;
     const began = performance.now();
     const ways = new Map<Element, { ms: number; x: number; y: number }[]>();
     let raf = 0;
