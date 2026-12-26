@@ -47,6 +47,8 @@ export interface Desk {
   full(): unknown;
   /** Something waits for the owner: shows the window if it is hidden, without taking the focus. */
   notify(): unknown;
+  /** Only the window over the other programs: where the mouse is this page's ([x, y, w, h] in CSS pixels); elsewhere a click goes through. */
+  solid?(rects: number[][]): unknown;
 }
 declare global {
   interface Window {

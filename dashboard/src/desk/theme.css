@@ -216,43 +216,52 @@ dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1f
 }
 
 /* --- vừa chiếu vừa nói: only transform and opacity move, no blur, so it stays smooth beside the AI on the graphics card.
-   x moves on the li and y on the article, on two curves: a card flies out of the orb in an arc --- */
-.show { position: fixed; inset: 0; z-index: 5; background: var(--bg); display: grid; place-items: center; }
-.stage { --cw: min(100cqw - 268px, 720px); --ch: calc(100cqh - 150px); --small: .27; --edge: var(--space-5); container-type: size; position: relative; width: min(100%, 1000px); height: min(100%, 660px); }
-.stage li, .stage article { position: absolute; left: 0; top: 0; width: var(--cw); transform-origin: 0 0; }
-.stage li { height: 0; z-index: calc(5 - var(--p)); transition: transform .62s cubic-bezier(.2, .95, .3, 1) calc(var(--p) * 60ms); transform: translateX(calc(var(--edge) * 2 + var(--cw))); }
-.stage article { height: var(--ch); overflow: hidden; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-l); opacity: .5; transform: translateY(calc(var(--edge) + (var(--p) - 1) * (var(--ch) * var(--small) + 12px))) scale(var(--small)); transition: transform .62s cubic-bezier(.34, 1.16, .4, 1) calc(var(--p) * 60ms), opacity var(--time-change); }
-.stage [data-p="0"] { transform: translateX(var(--edge)); }
-.stage [data-p="0"] article { transform: translateY(var(--edge)); opacity: 1; border-color: var(--accent); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 30%, transparent); }
-.stage [data-p="all"] { transform: translateX(calc(var(--edge) + var(--col) * (var(--cw) * .5 + 6px))); }
-.stage [data-p="all"] article { transform: translateY(calc(var(--edge) + var(--row) * (var(--ch) * .5 + 6px))) scale(.49); opacity: 1; }
+   x moves on the li and y on the article, on two curves: a card flies out of the orb in an arc. Show.tsx says where (arrange).
+   Over other programs anything may be behind it: every surface is solid, with a shadow and an edge --- */
+.float body { background: none; }
+.show { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; }
+.show.framed { background: var(--bg); }
+.stage { position: relative; }
+.stage li, .stage article { position: absolute; left: 0; top: 0; width: var(--w); transform-origin: 0 0; }
+.stage li { height: 0; z-index: calc(5 - var(--p)); transform: translateX(var(--x)); transition: transform .62s cubic-bezier(.2, .95, .3, 1) calc(var(--p) * 60ms); }
+.stage li[hidden] { display: block; visibility: hidden; }
+.stage article { height: var(--h); overflow: hidden; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-l); transform: translateY(var(--y)) scale(var(--s)); transition: transform .62s cubic-bezier(.34, 1.16, .4, 1) calc(var(--p) * 60ms), opacity var(--time-change); }
+.stage article::before { content: ""; position: absolute; inset: 0; z-index: 1; background: var(--panel); opacity: .4; pointer-events: none; transition: opacity var(--time-change); } /* what waits is dimmed, and still solid */
+.stage :is([data-p="0"], [data-p="all"]) article::before { opacity: 0; }
+.stage [data-p="0"] article { border-color: var(--accent); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 30%, transparent); }
 .stage [data-p="all"] article:has(a:hover), .stage [data-p="all"] article:has(a:focus-visible) { border-color: var(--accent); }
+.float .stage article, .float .stage .words { box-shadow: 0 10px 30px rgb(0 0 0 / .4); }
+.float .stage [data-p="0"] article { box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent), 0 10px 30px rgb(0 0 0 / .4); }
+.gone .stage li { transform: translateX(var(--ox)); }
+.gone .stage article { transform: translateY(var(--oy)) scale(.05); opacity: 0; }
+.gone .stage .words { opacity: 0; }
 @starting-style {
-  .stage li { transform: translateX(calc(100cqw - 124px)); }
-  .stage article { transform: translateY(calc(100cqh - 124px)) scale(.05); opacity: 0; }
+  .stage li { transform: translateX(var(--ox)); }
+  .stage article { transform: translateY(var(--oy)) scale(.05); opacity: 0; }
 }
 .stage article > img { width: 100%; height: 100%; object-fit: cover; }
-.stage .letter { display: grid; place-items: center; background: var(--raised); color: var(--accent); font: 600 120px/1 var(--font-display); }
 .stage article > div { padding: var(--space-3) var(--space-4) var(--space-4); }
 .stage h2 { font: 600 24px/1.3 var(--font-display); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .stage article p { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 36px; }
 .stage article small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stage article a { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+/* no picture: the words are the card */
+.stage .text { grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); align-items: center; padding-left: var(--space-5); }
+.stage .letter { width: 56px; height: 56px; display: grid; place-items: center; border-radius: var(--radius-m); background: var(--raised); color: var(--accent); font: 600 28px/1 var(--font-display); }
+/* the text of a small card is drawn larger, so that it can be read at its size */
+.stage li:not([data-p="0"], [data-p="all"]) h2 { font-size: 44px; transition: font-size 0s .25s; } /* on the way, not before the card has left */
+.stage li:not([data-p="0"], [data-p="all"]) article:not(.text) h2 { -webkit-line-clamp: 1; }
+.stage li:not([data-p="0"], [data-p="all"]) :is(p, .letter) { display: none; }
 .stage [data-p="all"] a { font-size: 26px; } /* half size there: as large as before to read, and the whole card opens the page */
 .stage [data-p="all"] a::after { content: ""; position: absolute; inset: 0; }
 .stage [data-p="all"] a svg { width: 26px; height: 26px; }
 .stage [data-p="all"] small { font-size: 26px; }
 .stage [data-p="all"] h2 { font-size: 34px; }
-.stage .words { position: absolute; left: var(--edge); bottom: var(--space-4); width: var(--cw); height: 94px; display: flex; align-items: center; gap: var(--space-4); }
-.stage .words p { flex: 1; font-size: 18px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; transition: opacity var(--time-change); }
-@starting-style { .stage .words p { opacity: 0; } }
-.stage > .orb { position: absolute; right: var(--space-5); bottom: var(--space-5); }
-/* a narrow window: the card being read alone, without the orb */
-@container (max-width: 639px) {
-  .stage ol, .stage .words { --cw: calc(100cqw - 48px); }
-  .stage li:not([data-p="0"]):not([data-p="all"]) { visibility: hidden; }
-  .stage > .orb { display: none; }
-}
+.stage .words { position: absolute; z-index: 6; width: var(--w); display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-4) 0 var(--space-5); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-l); transition: opacity var(--time-change); }
+.stage .words p { flex: 1; font-size: 17px; line-height: 25px; display: -webkit-box; -webkit-line-clamp: var(--lines); -webkit-box-orient: vertical; overflow: hidden; transition: opacity var(--time-change); }
+.stage .words button { flex: none; }
+@starting-style { .stage .words, .stage .words p { opacity: 0; } }
+.stage > .orb { position: absolute; left: calc(var(--ox) - 100px); top: calc(var(--oy) - 100px); }
 
 /* --- the small window by the tray --- */
 .compact { height: 100%; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-4); }
@@ -295,6 +304,5 @@ dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1f
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
-  .stage li:not([data-p="0"]):not([data-p="all"]) { visibility: hidden; } /* nothing jumps about: one card, then the next */
 }
 }

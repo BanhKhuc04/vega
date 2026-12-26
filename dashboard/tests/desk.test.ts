@@ -5,7 +5,7 @@ import { MqttSource } from '../src/data/mqtt-source';
 import type { MqttLikeClient } from '../src/data/mqtt-source';
 import type { Snapshot } from '../src/data/types';
 import { sentence } from '../src/desk/done';
-import { place, site } from '../src/desk/Show';
+import { arrange, place, site } from '../src/desk/Show';
 import { agenda, headline } from '../src/desk/screens/Today';
 import { level, summary, warnings } from '../src/desk/screens/System';
 import { dayText, fold, inText, lunar } from '../src/desk/text';
@@ -191,6 +191,26 @@ describe('vừa chiếu vừa nói (brief 0050)', () => {
     expect([0, 1, 2].map((i) => place(i, 2, 3))).toEqual([1, 2, 0]);
     expect([0, 1, 2].map((i) => place(i, 3, 3))).toEqual(['all', 'all', 'all']);
     expect(place(0, 1, 1)).toBe(0); // a song stays as it is
+  });
+  it('nothing leaves the window, covers the orb or covers another, with the orb in any corner and the window of any size', () => {
+    const boxes = [];
+    for (const [W, H] of [[1000, 660], [911, 485], [640, 440], [480, 400]] as const)
+      for (const x of [168, W - 168])
+        for (const y of [168, H - 168])
+          for (const pics of [[true], [false], [false, false], [true, false, true], [false, false, false, false], [true, true, true, true]])
+            for (let at = 0; at <= pics.length; at++)
+              for (const say of ['Ngắn.', 'Một câu dài. '.repeat(20)]) {
+                const orb = { x, y, r: 72 };
+                const plan = arrange(W, H, orb, pics, at, say);
+                const all = [{ ...plan.bar, w: plan.w }, ...plan.cards.flatMap((c) => (c ? [{ x: c.x, y: c.y, w: plan.w * c.s, h: c.h * c.s }] : []))];
+                const hit = all.some((a, i) => a.x < 0 || a.y < 0 || a.x + a.w > W || a.y + a.h > H || Math.hypot(Math.max(a.x - x, 0, x - a.x - a.w), Math.max(a.y - y, 0, y - a.y - a.h)) < 72 || all.some((b, j) => j > i && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
+                if (hit || (W > 900 && !plan.cards[Math.min(at, pics.length - 1)])) boxes.push({ W, H, x, y, pics, at, say: say.length, all });
+              }
+    expect(boxes.slice(0, 2)).toEqual([]);
+  });
+  it('with nothing allowed to move, only the card being read is there', () => {
+    const cards = arrange(1000, 660, { x: 832, y: 492, r: 72 }, [true, true, true], 1, 'Câu.', { calm: true }).cards;
+    expect(cards.map(Boolean)).toEqual([false, true, false]);
   });
   it('only an https page can be opened', () => {
     expect(site('https://www.vat-ly.example/a?b')).toBe('vat-ly.example');

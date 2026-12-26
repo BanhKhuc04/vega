@@ -15,7 +15,7 @@ import { api, useLoad } from '../api';
 import type { Home } from '../api';
 import { OwnerVoice } from './OwnerVoice';
 import { Question } from './Question';
-import { ShowStage, useShow } from './Show';
+import { Floating, ShowStage, useShow } from './Show';
 import { Talk, talking, usePoint } from './Talk';
 import { useDesk } from './bridge';
 import type { Desk, Voice } from './bridge';
@@ -343,4 +343,7 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+// the window over the other programs shows the cards on nothing: no app behind them, no link to the Pi
+const floating = new URLSearchParams(location.search).has('float');
+document.documentElement.classList.toggle('float', floating);
+createRoot(document.getElementById('root')!).render(floating ? <Floating /> : <App />);

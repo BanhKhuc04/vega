@@ -130,13 +130,20 @@ Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp 
 
 ## Vừa chiếu vừa nói
 
-Khi chủ hỏi bằng giọng nói một điều phải tìm trên mạng, hoặc nhờ mở nhạc ([bản vẽ chạy được](design/live.html), hướng A; việc của từng phần ở brief 0050). Code: `dashboard/src/desk/Show.tsx`.
+Khi chủ hỏi bằng giọng nói một điều phải tìm trên mạng, hoặc nhờ mở nhạc ([bản vẽ chạy được](design/live.html), hướng A; việc của từng phần ở brief 0050). Code: `dashboard/src/desk/Show.tsx`; chỗ đứng của mọi thứ là hàm `arrange`.
 
-- Thẻ bay ra từ quả cầu. Thẻ đang được đọc đứng lớn, có viền sáng; các thẻ chờ thu nhỏ, mờ đi, xếp phía trên quả cầu, thẻ kế tiếp ở trên cùng.
-- Hình theo tiếng: vỏ app báo đang đọc thẻ nào, trang không tự đoán giờ. Câu đang đọc nằm dưới thẻ, cạnh nút Dừng luôn thấy được. Esc cũng dừng.
+![Thẻ nổi trên một phần mềm nền sáng](design/show-over-light.png)
+![Thẻ nổi trên hình rối, đọc xong](design/show-over-busy.png)
+
+- **Nổi thẳng trên phần mềm đang dùng**, không có cửa sổ bao quanh: `/desk.html?float` là trang trong suốt, chỉ có thẻ, không nối Pi. Thẻ bay ra từ quả cầu nổi thật và xong thì bay về đó. App đang mở toàn màn thì chiếu ngay trong app, với quả cầu của app.
+- Câu đang đọc và nút Dừng nằm cạnh quả cầu, ngang tầm nó. Thẻ đang được đọc đứng lớn ở trên câu đó (ở dưới nếu quả cầu nằm cao), có viền sáng. Các thẻ chờ thu nhỏ, dịu đi, xếp phía trên hoặc dưới quả cầu, thẻ kế tiếp ở trên cùng.
+- Kéo quả cầu tới góc nào cũng được: thẻ đứng về phía còn trống. Không gì che quả cầu, không gì ra ngoài màn hình.
+- Phía sau có thể là bất cứ gì, nên mọi mặt thẻ đều **đặc**, có viền và bóng. Không dựa vào làm mờ nền: trang không thấy được nền.
+- Hình theo tiếng: vỏ app báo đang đọc thẻ nào, trang không tự đoán giờ. Nút Dừng luôn thấy được. Esc cũng dừng.
 - Đọc xong thì các thẻ đứng cạnh nhau để chủ bấm mở. Một bài nhạc chỉ có một thẻ nên đứng yên.
-- Trang không có hình thì dùng chữ cái đầu của tên trang. Hình chỉ lấy từ `/show/` của Pi, chữ vào dạng chữ, chỉ mở trang `https`.
+- Trang không có hình (hoặc hình nhỏ hơn 200×120, tức là logo) thì thẻ thấp, chữ là chính, chỉ có một ô nhỏ mang chữ cái đầu của tên trang. Hình chỉ lấy từ `/show/` của Pi, chữ vào dạng chữ, chỉ mở trang `https`.
 - Chỉ `transform` và `opacity` chuyển động, không làm mờ nhoè. Khi Windows tắt hiệu ứng: chỉ có thẻ đang đọc, đổi tại chỗ.
+- Vỏ app gửi `orb: { x, y, r }` (tâm và bán kính vòng của quả cầu, pixel CSS của trang) trong `vega:show`, và nhận lại `vegaDesk.solid([[x, y, rộng, cao], …])`: những chỗ chuột thuộc về thẻ. Chỗ khác thì cú bấm đi xuyên qua.
 - Viền sáng mảnh này chỉ có một nghĩa ở mọi chỗ: "em đang nói tới cái này". Chỉ chuột vào thứ gì rồi hỏi cũng dùng đúng viền đó.
 
 ## Trò chuyện nổi, và thứ đang trỏ
