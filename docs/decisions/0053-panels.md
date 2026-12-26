@@ -60,7 +60,7 @@
 | Chờ bao lâu | Hôm nay 12 giây, thời tiết và đồng hồ đo 10, danh sách 15, lời nhắc 60, nhạc 6 (15 khi chủ hỏi). Đếm từ lúc VEGAS đọc xong; lời nhắc đếm từ lúc chủ có mặt (30 giây không chạm chuột phím là vắng); chuột ở trên thì chưa đi |
 | Esc | Bảng giữ Esc một lần như thẻ trả lời. Thẻ nhạc tự hiện và vòng hẹn giờ thì không giữ, vì chủ không gọi chúng |
 | Lời nhắc | Bảng đã hiện thì không có thông báo Windows. Bảng bị game, thẻ trả lời hay lời nhắc sau đẩy đi thì thông báo hiện thay, ghi "chưa xem" |
-| Nút | "Nhắc lại sau 10 phút", "Xong", "Hủy hẹn giờ <số>", đi đường của ô gõ. VEGAS đang bận thì chờ tối đa 30 giây rồi báo |
+| Nút | "Nhắc lại sau 10 phút", "Xong lời nhắc <số>", "Hủy hẹn giờ <số>", đi đường của ô gõ. VEGAS đang bận thì chờ tối đa 30 giây rồi báo |
 | Nói | "tắt bảng", "mở thẻ nhạc", "đang phát bài gì" xử lý ngay trên PC; không có nhạc thì câu hỏi vẫn đi tới bộ não |
 | Nhạc | `music.py`, hỏi Windows mỗi giây. Bài phải còn đó sau hai lần hỏi mới hiện, nên lướt qua thì không bật thẻ. Bìa: Pillow giải mã rồi vẽ lại JPEG 160 px |
 

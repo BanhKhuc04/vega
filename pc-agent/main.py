@@ -275,6 +275,8 @@ class Bus:
         if turn and not turn[1].is_set():
             turn[2].append(stopped)
             turn[1].set()
+            # getattr: overlay.py gets it with the spotlight (PR 363), whichever is merged first
+            getattr(overlay, "read_out", lambda cid: None)(turn[0])  # the light goes out with the last word
 
     def stopped(self, cid, timeout=15):
         """Waits until the answer to `cid` is read (v33 `after`), in the order's own thread; True when the owner stopped it.
@@ -647,6 +649,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     if voice:
         orb.show_enrol({"on": False, "at": voice.at()})
     if on_pc:
+        overlay.on_esc = agent.stop  # Esc while a spotlight or a translation stands there
         game.Watch(make_room(bus, engines), log).start()
     mic_loop(agent, bus, cfg, listener, muted, icon, edge, orb)
 

@@ -26,6 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, ".webview")  # WebView2's profile and the orb's spot: on this drive, not in C:'s AppData
 CHAT = "VEGAS"  # the window's title
 ASKED_S = 15  # the music card when the owner asks for it
+SEEN_S = 600  # the brain said it and sent its panel together: later, those words are another reminder
 LATE_S = 60  # a timer the brain never said has ended leaves the screen by itself
 BG, INK, ACCENT, HI = (DARK[k] for k in ("bg", "ink", "accent", "hi"))  # the shared design tokens (packages/brand/tokens.json)
 BRAND = os.path.join(HERE, "..", "packages", "brand")  # the project's one logo
@@ -143,7 +144,7 @@ class AppWindow:
         self.free_esc = lambda: None
         self.panel, self.timers = None, []  # {"id", "panel"}: the panel shown (brief 0053); the timers that run
         self.told, self.watching, self.started, self.news = None, False, -60.0, threading.Event()  # watch()
-        self.seen = {}  # the words of each reminder shown as a panel, until remind.py asks
+        self.seen = {}  # the words of each reminder shown as a panel, until remind.py asks: when
         self.missed = lambda at, text: None  # set by start(): a reminder whose panel had to go
         self.music = None
         self.live = threading.Event()  # the window is seen while VEGAS listens or speaks: it gets the voice's level
@@ -278,6 +279,7 @@ class AppWindow:
             was = self.panel and self.panel["panel"]
             self.end_panel()
             if was and was["kind"] == "remind":
+                self.seen[query.clean(was["text"], remind.TEXT_MAX)] = time.monotonic()  # this one says it, not the brain's sentence as well
                 self.missed(was["at"], was["text"])
 
     def panel_out(self):
@@ -327,7 +329,7 @@ class AppWindow:
         if act == "timer_stop" and any(t["id"] == pid for t in self.timers):
             sentence = f"Hủy hẹn giờ {pid:.0f}"
         elif act in ("snooze", "done") and what.get("kind") == "remind":
-            sentence = "Nhắc lại sau 10 phút" if act == "snooze" else "Xong"
+            sentence = "Nhắc lại sau 10 phút" if act == "snooze" else f"Xong lời nhắc {what['id']:.0f}"
         else:
             return
         threading.Thread(target=self.say, args=(sentence,), daemon=True, name="panel-say").start()
@@ -359,11 +361,12 @@ class AppWindow:
 
     def reminded(self, texts):
         """Which of these reminders were shown as a panel. One may come a moment after the brain's sentence."""
+        self.seen = {t: at for t, at in self.seen.items() if time.monotonic() - at < SEEN_S}  # tomorrow's has the same words
         for _ in range(12 if panel.on("PANELS") else 0):
             if self.seen.keys() >= set(texts):
                 break
             time.sleep(0.5)
-        return {t for t in texts if self.seen.pop(t, None)}
+        return {t for t in texts if self.seen.pop(t, None) is not None}
 
     def play(self, card, why):
         """The music card (music.py): the "next" song's, "asked" for, or the one shown has "changed"."""
@@ -419,7 +422,7 @@ class AppWindow:
             elif "up" in msg:
                 with self.lock:
                     if self.panel and self.panel["id"] == msg["up"] and self.panel["panel"]["kind"] == "remind":
-                        self.seen[query.clean(self.panel["panel"]["text"], remind.TEXT_MAX)] = True
+                        self.seen[query.clean(self.panel["panel"]["text"], remind.TEXT_MAX)] = time.monotonic()
             elif "act" in msg:
                 self.pressed(msg["act"], msg.get("id"))
             elif "captured" in msg:

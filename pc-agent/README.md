@@ -73,7 +73,7 @@ máy thì chỉ có tiếng. `SHOW=0` tắt hẳn phần hình.
 quả cầu, trong cùng cửa sổ trong suốt đó (`panel.py` kiểm, `cards.py` hiện). Bấm ×, `Esc` hay nói "tắt bảng" là mất, không thì nó tự
 đi sau 10 đến 15 giây kể từ lúc VEGAS đọc xong; lời nhắc đứng 1 phút, tính từ lúc sếp có mặt ở máy. Thẻ của một câu trả lời thắng bảng.
 Vòng hẹn giờ đứng cạnh quả cầu tới khi hết, đi theo quả cầu khi sếp kéo, tránh ra lúc chơi game rồi quay lại. Nút của bảng nói hộ sếp: "Nhắc lại
-sau 10 phút", "Xong", "Hủy hẹn giờ 9". Lời nhắc đã hiện thành bảng thì không hiện thông báo Windows nữa; bảng phải nhường chỗ
+sau 10 phút", "Xong lời nhắc 3", "Hủy hẹn giờ 9". Lời nhắc đã hiện thành bảng thì không hiện thông báo Windows nữa; bảng phải nhường chỗ
 trước khi sếp xem xong thì thông báo hiện thay, ghi "chưa xem". Bảng có dữ liệu của sếp không lọt vào ảnh chụp và chia sẻ màn hình.
 
 **Thẻ nhạc:** đổi bài thì hiện 6 giây (`music.py` đọc từ Windows: Spotify, YouTube trong trình duyệt…), hoặc khi sếp nói "mở thẻ nhạc", "đang phát

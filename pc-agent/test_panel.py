@@ -221,7 +221,7 @@ class Shown(unittest.TestCase):
             self.w.pressed("next", None)
         press.assert_called_once_with("next")
         self.until(lambda: len(said) == 2)
-        self.assertEqual(sorted(said), ["Hủy hẹn giờ 9", "Xong"])
+        self.assertEqual(sorted(said), ["Hủy hẹn giờ 9", "Xong lời nhắc 3"])
 
     def test_what_the_owner_says_about_it(self):
         self.assertEqual(self.w.heard("tắt bảng"), "Không có bảng nào đang mở, sếp ạ.")
@@ -246,8 +246,12 @@ class Shown(unittest.TestCase):
         self.hears(up="P1")
         self.until(lambda: not self.w.seen)  # asked for: no notification
         self.assertEqual(toasts, [])
+        r.handle(said("gọi mẹ"), False)
         self.w.put("P2", {**REMIND, "text": "gọi mẹ", "at": "09:01"})  # the first one had to go
+        self.hears(up="P1")  # late
+        self.hears(up="P2")
         self.assertTrue(done.wait(3))
+        self.until(lambda: "gọi mẹ" not in self.w.seen)
         self.assertEqual(toasts, [("Nhắc sếp, chưa xem · 09:00", "uống nước")])
         self.w.end_show()
         done.clear()
@@ -255,6 +259,26 @@ class Shown(unittest.TestCase):
             r.handle(said("đổ rác"), False)
             self.assertTrue(done.wait(3))
         self.assertEqual(toasts[-1][1], "đổ rác")
+
+    def test_two_due_together_each_once(self):
+        """announce, panel, announce, panel, before the window answers: the panel of the second, a notification of the first."""
+        toasts, quiet = [], []
+        said = lambda t: json.dumps({"v": 1, "type": "announce", "text": t, "ts": datetime.now(timezone.utc).isoformat()})  # noqa: E731
+        r = remind.Reminders(lambda *a: toasts.append(a[1]), lambda: False, lambda m: None, sleep=quiet.append, panelled=self.w.reminded)
+        self.w.missed = r.missed
+        r.handle(said("Lời nhắc bị lỡ lúc 08:00: uống nước"), False)
+        self.w.put("P1", REMIND)
+        r.handle(said("Nhắc sếp: gọi mẹ"), False)
+        self.w.put("P2", {**REMIND, "text": "gọi mẹ"})
+        self.hears(up="P2")
+        self.until(lambda: toasts and not self.w.seen)
+        desktop.time.sleep(0.05)
+        self.assertEqual(toasts, ["uống nước"])
+
+    def test_words_of_long_ago_hide_no_notification(self):
+        self.w.seen = {"uống nước": desktop.time.monotonic() - desktop.SEEN_S - 1}
+        with mock.patch.object(desktop.time, "sleep"):
+            self.assertEqual(self.w.reminded(["uống nước"]), set())
 
     def test_the_music_card_takes_no_key_and_nobodys_place(self):
         song = {"kind": "music", "title": "x"}
