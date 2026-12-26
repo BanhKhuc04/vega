@@ -102,10 +102,13 @@ class Music:
         failed = False
         while True:
             try:
+                self.read = self.read or reader()
                 self.look()
+                if failed:
+                    self.log("[music] read again")
                 failed = False
             except Exception as e:  # noqa: BLE001 - a player that closes meanwhile
-                self.now = None
+                self.now = self.read = None  # a new one next time: Windows' own service may have gone with the player
                 if not failed:
                     self.log(f"[music] not read: {type(e).__name__}")
                 failed = True

@@ -211,6 +211,11 @@ Vì vậy trang `0156ba9` chỉ cho viền cháy trong 5 giây cuối. Đo lại
 
 Khung hình với trang này, một lượt nền tối: ≤ 21 ms, trừ lần đầu của mưa (69) và của mưa thay bảng hôm nay (306).
 
+Trang `d11bdbe` (dải mưa của bảng hôm nay vẽ 15 lần mỗi giây khi đứng yên), ba lượt, giây 10 đến 14: nhạc 2, 4 và 13; hôm nay 5, 9 và 12. Lượt đo sau đó bỏ
+đi vì các việc khác chiếm 62 đến 95 % máy. Vậy bảng hôm nay chưa chắc đạt mức 5, cần đo lại lúc máy rảnh. Sóng nhạc vẫn chạy khi bảng đứng yên.
+
+Trình phát bị đóng giữa lúc đang đọc thì `music.py` ghi "not read" một lần, xin Windows một đầu đọc mới ở giây sau, và ghi "read again" khi đọc lại được.
+
 Độ trễ của phần cửa sổ: từ lúc nhận bảng tới khung hình đầu 130 đến 152 ms (12 lần), trong đó 120 ms là quả cầu thu lại. "máy thế nào" đo CPU trong 0,2
 giây thay vì 0,5.
 
