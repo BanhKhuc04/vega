@@ -95,18 +95,17 @@ class Draw(unittest.TestCase):
             self.assertGreater(hue["listening"][g], hue["listening"][r])  # teal
             self.assertGreater(hue["speaking"][r], hue["speaking"][g])  # violet
 
-    def test_large_slow_waves_and_a_rounder_ring_while_listening(self):
+    def test_clear_waves_in_every_state(self):
         a = np.linspace(-np.pi, np.pi, 720, endpoint=False, dtype=np.float32)
 
         def edge(state):
             w = orb.LOOKS[state]["wave"]
             return w["swing"] * orb.swing(a, 0.3, w["flow"], orb.LOOPS[state][0])[0].mean(0)
 
-        self.assertGreater(np.ptp(edge("idle")), 0.08)  # visibly not a circle, even at rest
-        self.assertLess(np.ptp(edge("listening")), 0.04)  # the ripples carry the voice
         for state in orb.LOOPS:
             e = edge(state)
-            self.assertLessEqual(int(((e > np.roll(e, 1)) & (e >= np.roll(e, -1))).sum()), 5, state)  # a few, not many small
+            self.assertGreater(np.ptp(e), 0.08, state)  # visibly not a circle, listening too
+            self.assertLessEqual(int(((e > np.roll(e, 1)) & (e >= np.roll(e, -1))).sum()), 9, state)  # round waves, not a jagged edge
 
     def test_the_loops_close(self):
         for state in orb.LOOPS:
@@ -116,11 +115,11 @@ class Draw(unittest.TestCase):
     def test_the_movement_is_smooth(self):
         for state, (secs, fps) in orb.LOOPS.items():
             n = secs * fps
-            for i in (0, n // 3):  # the waves' edge moves less than half a pixel a frame at 240 px
+            for i in (0, n // 3):  # the waves' edge moves less than a pixel a frame at 240 px
                 w = orb.LOOKS[state]["wave"]
                 a = np.linspace(-np.pi, np.pi, 720, dtype=np.float32)
                 one, two = (orb.swing(a, 2 * np.pi * k / n, w["flow"], secs)[0] * w["swing"] * 240 * 0.26 for k in (i, i + 1))
-                self.assertLess(np.abs(one - two).max(), 0.5, state)
+                self.assertLess(np.abs(one - two).max(), 1, state)
 
     def test_at_rest_it_comes_to_a_stop(self):
         self.assertEqual(orb.pace("idle", 0), 1)

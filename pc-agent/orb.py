@@ -11,7 +11,7 @@ the corner of the eye and without colour. A short caption names the state.
     muted      thin ring struck through in red "Mic tắt"
     idle       small waves, blue, breathing for 12 s and then still   no caption; fades to 80 % after 2 minutes
     ready      waves and an arc draining with the follow-up time left, blue   "Sẵn sàng · 0:06"
-    listening  a smooth ring, ripples outside as loud as the mic really is, teal   "Đang nghe"
+    listening  waves, ripples outside as loud as the mic really is, teal   "Đang nghe"
     thinking   calm waves, a comet running round them every 1.25 s, violet   "Đang nghĩ"
     speaking   large waves, ripples outside as loud as the voice really is, violet   "Đang trả lời · chạm để dừng"
     error      grey ring with a red notch      what is wrong and what to do
@@ -120,7 +120,7 @@ def swing(a, tau, flow, secs):
     the angle. The app's three sines; there they flow on for ever, here each sways round a circle, so the loop closes."""
     far = flow * secs / (2 * np.pi)
     y = slope = 0.0
-    for k, part, at, turn in ((3, 0.55, 1.3 + 1.9 * U, 0.0), (5, 0.28, -1.04 + 2.6 * U, 2.1), (2, 0.4, 0.78 - 1.4 * U, 4.2)):
+    for k, part, at, turn in ((6, 0.5, 1.3 + 3.0 * U, 0.0), (9, 0.32, -1.04 - 3.6 * U, 2.1), (4, 0.35, 0.78 + 2.2 * U, 4.2)):
         p = at + np.float32(far * math.sin(tau + turn))
         s, c = part * np.sin(k * a), part * np.cos(k * a)
         sp, cp = np.sin(p), np.cos(p)
@@ -164,10 +164,10 @@ def draw(state, phase, size, light=False):
         rb = r.ravel()[band]
         y, slope = swing(a.ravel()[band], tau, w["flow"], LOOPS[state][0])
         out = np.float32(r0) * (1 + w["swing"] * y + (U - 0.5) * 0.1)
-        # the glass ends at the waves' middle, wherever that is, so no disc shows outside them
+        # the glass ends at the outermost wave, wherever that is: the waves read over any app, light or dark, and no disc shows outside them
         edge = np.full(S * S, r0, np.float32)
-        edge[band] = out.mean(0)
-        over(glass, np.clip((edge.reshape(S, S) - r) / (R * 0.12), 0, 1) * 0.85)
+        edge[band] = out.max(0)
+        over(glass, np.clip((edge.reshape(S, S) - r) / (R * 0.03), 0, 1) * 0.9)
         x = r / r0
         over(c[1], np.clip(np.minimum((x - 0.72) / 0.27, (1.62 - x) / 0.63), 0, 1) * (0.17 if light else 0.3) * w["strength"])
         tilt = np.sqrt(1 + (w["swing"] * slope) ** 2)  # across the strand, not along the radius

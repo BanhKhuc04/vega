@@ -28,7 +28,7 @@ ngắn bên dưới gọi tên trạng thái (theo mục 5 bài đánh giá giao
 | Vòng xám mảnh có gạch chéo đỏ, "Mic tắt" | Sếp đã tắt mic (`Ctrl+Alt+M` hoặc menu) |
 | Sóng nhỏ xanh dương, thở chậm 12 giây rồi đứng yên, không chữ | Nghỉ: chờ "Hey VEGAS". Đứng yên thì không vẽ gì nữa. Nghỉ quá 2 phút thì mờ xuống 80 %, rê chuột hoặc có việc là sáng và thở lại |
 | Sóng xanh dương, cung xanh bên ngoài chạy dần hết, "Sẵn sàng · 0:06" | Nói tiếp không cần gọi lại; cung và số là thời gian còn lại của `FOLLOW_UP_S` |
-| Xanh ngọc, vòng tròn đều, gợn lan ra ngoài theo đúng âm lượng mic, "Đang nghe" | Đang ghi câu của sếp: sếp im thì gợn mờ đi |
+| Xanh ngọc, sóng uốn, gợn lan ra ngoài theo đúng âm lượng mic, "Đang nghe" | Đang ghi câu của sếp: sếp im thì gợn mờ đi |
 | Tím, sóng nhẹ, sao chổi chạy quanh, "Đang nghĩ" | VEGAS đang hỏi bộ não |
 | Tím, sóng to, gợn lan ra ngoài theo đúng giọng đang đọc, "Đang trả lời · chạm để dừng" | VEGAS đang đọc câu trả lời |
 | Vòng xám có khấc đỏ, câu báo lỗi | Có chuyện cần sếp làm, ví dụ "Không thấy mic · sếp cắm lại giúp em" |
