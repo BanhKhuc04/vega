@@ -273,6 +273,19 @@ class Show(unittest.TestCase):
             run.assert_called_once()
         self.assertEqual((self.told(), self.keys), ([], []))  # hidden: nothing to show, and no key taken
 
+    def test_the_hotkey_opens_a_window_that_was_started_for_an_answer(self):
+        with mock.patch.object(self.w, "run", return_value=False), mock.patch.object(desktop.ctypes, "windll", mock.MagicMock(), create=True):
+            self.w.warm()
+            for _ in range(3):  # impatient: it comes once
+                self.w.open("cycle")
+            self.assertEqual(self.did_ask(), ["cycle"])
+            self.w.hear(SimpleNamespace(stdout=['{"visible": true}\n']))
+            self.w.open("cycle")
+            self.assertEqual(self.did_ask(), ["cycle"])
+
+    def did_ask(self):
+        return [m["do"] for m in iter(lambda: self.w.out.get_nowait() if not self.w.out.empty() else None, None) if "do" in m]
+
     def test_esc_is_not_kept_when_the_window_dies(self):
         self.w.show("Q1", self.CARDS)
         self.w.hear(self.w.proc)

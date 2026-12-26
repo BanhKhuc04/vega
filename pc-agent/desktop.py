@@ -131,7 +131,7 @@ class AppWindow:
         self.lock = threading.RLock()  # the hotkey, the menu, the page and the voice may all open it
         self.out = queue.Queue()
         self.visible = False
-        self.up = True  # False while its process starts, 1 to 8 s: more presses then would only close it again
+        self.up = True  # False from the first press until the window is there, 1 to 8 s while its process starts: more presses then would only close it again
         self.showing = None  # {"id", "cards", "at"}: the answer the window shows while it is read (brief 0050)
         self.free_esc = lambda: None
         self.live = threading.Event()  # the window is seen while VEGAS listens or speaks: it gets the voice's level
@@ -142,6 +142,7 @@ class AppWindow:
         with self.lock:
             if not self.run() and not self.up:
                 return
+            self.up = self.visible
             ctypes.windll.user32.AllowSetForegroundWindow(-1)  # any: a venv's python.exe only starts the real one, whose id we do not have
         self.changed()
         self.tell(enrol=self.enrol)
@@ -151,7 +152,7 @@ class AppWindow:
         """Starts the window's process if there is none (hidden, until it is told what to do). True when it did."""
         if self.proc and self.proc.poll() is None:
             return False
-        self.up = False
+        self.visible = False
         os.makedirs(STORE, exist_ok=True)
         with open(os.path.join(STORE, "app.log"), "w", encoding="utf-8") as err:
             self.proc = subprocess.Popen([sys.executable, os.path.join(HERE, "appwindow.py"), self.url, json.dumps({"orb": self.orb and self.orb.rect, "talkKey": "+".join(k.strip().capitalize() for k in self.talk_key.split("+"))})],
@@ -261,11 +262,12 @@ class AppWindow:
                 self.acts["mic"](msg["mic"])
             elif msg.get("do") in ("stop", "talk", "enrol", "forget"):
                 self.acts[msg["do"]]()
-        self.visible = False
         self.live.clear()
         with self.lock:
-            if proc is self.proc and self.showing:
-                self.shown_out()
+            if proc is self.proc:
+                self.visible, self.up = False, True
+                if self.showing:
+                    self.shown_out()
 
     def changed(self):
         """The orb's state changed: the window shows the same one."""
