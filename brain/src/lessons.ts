@@ -71,7 +71,7 @@ export function parseLessons(reply: string, n: number): string[] {
 
 export type Fact = { id?: number; text: string };
 
-/** A command worth reading for facts: free words the AI answered (review r2 §3.3), not a device switch, a cancel or a test. */
+/** A command worth reading for facts: free words the AI answered with a tool (review r2 §3.3), not a device switch, a cancel or a test. Plain talk is not in the log (docs/security.md): it is the owner's own. */
 const FACT_MIN_CHARS = 25;
 /** A 4B model follows examples better than rules (review r2 §3.3): two facts, two things that are not facts. */
 const FACT_EXAMPLES = {

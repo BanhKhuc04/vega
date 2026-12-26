@@ -323,6 +323,12 @@ rõ là không huấn luyện trên dữ liệu API. Vì vậy VEGAS coi **mọi
 - **Câu trả lời khi AI đã thấy một lượt riêng tư** có thể nhắc lại lượt đó, nên cũng được coi là riêng tư: không vào SQLite, log hay tin
   retained, và lượt đó cũng chỉ dành cho AI trên PC. Hỏi từ Telegram thì AI không thấy gì từ lượt riêng tư cuối trở về trước, vì câu trả lời
   đi qua máy chủ Telegram (`brain/tests/talk.test.ts`).
+- **Trò chuyện là chuyện riêng, không cần từ khoá:** câu đi tới AI trên PC mà chưa ai nói là công khai, và AI trả lời không cần tool nào, được
+  xử như câu riêng tư: `(riêng tư)` trong SQLite và log, `command_result` không retained, đánh dấu `home`. Lý do: không danh sách từ nào biết "trường vừa kỷ luật tôi".
+  PC tắt hay lỗi thì câu của chủ cũng không lưu, chỉ lưu câu báo lỗi của VEGAS. Cuộc trò chuyện chủ tự nhắn từ Telegram vẫn nối tiếp được ở Telegram, nhưng
+  không lưu. Câu lệnh và câu hỏi công khai vẫn lưu như cũ. Cái giá: lịch sử trò chuyện mất khi tải lại trang, và bộ tự học ban đêm không
+  còn đọc trò chuyện (thử với qwen3.5:4b: nó đã ghi "Trường kỷ luật tôi vì đi muộn nhiều lần" thành một mục nhớ thường); muốn VEGAS nhớ
+  thì nói "nhớ là …". Ngoại lệ: câu AI không hiểu mà chủ sửa ngay sau đó ("không, ý tôi là …") được lưu làm ví dụ (`talk.test.ts`).
 - **Câu hỏi nối** ("thế còn thứ hai?", "à 15 phút cơ") được AI trên PC viết lại thành câu đủ. Câu viết lại không bao giờ lên cloud hay
   vào ô tìm web, và bộ não chỉ tự làm theo nó khi nó đọc số liệu hoặc đặt lời nhắc; việc khác đi đường có tool
   như thường, và nếu AI chọn bật tắt, chạy cảnh, mở, mua, xoá hay ghi theo câu viết lại thì chờ chủ đồng ý trên thẻ (trừ bật tắt
