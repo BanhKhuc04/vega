@@ -24,7 +24,7 @@ TOPIC = "vega/system/events/announce"
 # change; a `kind` in the contract is the way out once a third reader needs it
 SAID = re.compile(r"(?:Nhắc sếp|Reminder|(?P<missed>Lời nhắc bị lỡ lúc|Missed reminder from) \d\d:\d\d): (?P<text>.+)|(?P<cls>\d+ phút nữa sếp học .+)|(?P<after>(?:Lúc sếp chơi|While you played) .+)", re.S)
 AFTER_S = 25  # the brain looks every 15 s whether the game is over; without its line the reminders show alone
-AFTER = "Sau khi chơi"
+AFTER, CLASS, MISSED = "Sau khi chơi", "Sắp tới giờ học", "Nhắc sếp, chưa xem"
 TEXT_MAX = 250  # Windows takes 255
 APART_S = 8  # two at once: Windows replaces the one on screen
 
@@ -54,7 +54,7 @@ def reminder_of(payload, retained, now=None):
     m = SAID.fullmatch(msg["text"])
     if not m:
         return None
-    title = AFTER if m["after"] else "Sắp tới giờ học" if m["cls"] else "Lời nhắc bị lỡ" if m["missed"] else "Nhắc sếp"
+    title = AFTER if m["after"] else CLASS if m["cls"] else "Lời nhắc bị lỡ" if m["missed"] else "Nhắc sếp"
     # the time it was said: one that waited behind a full-screen app must not read "15 phút nữa" as if it were now
     return f"{title} · {ts.astimezone():%H:%M}", query.clean(m["after"] or m["cls"] or m["text"], TEXT_MAX)
 
@@ -74,10 +74,12 @@ def together(rs):
 
 class Reminders:
     """Shows them one after another, off the MQTT thread. `show(title, text)`; `full()`: a full-screen app is in front;
-    `urgent()`: the brain said something urgent (`level` high, contract v30), which the orb shows instead."""
+    `urgent()`: the brain said something urgent (`level` high, contract v30), which the orb shows instead; `panelled(texts)`:
+    those shown as a panel by the orb (brief 0053), which are not shown twice."""
 
-    def __init__(self, show, full, log, sleep=time.sleep, urgent=lambda: None, clock=time.monotonic):
+    def __init__(self, show, full, log, sleep=time.sleep, urgent=lambda: None, clock=time.monotonic, panelled=lambda texts: ()):
         self.show, self.full, self.log, self.sleep, self.urgent, self.clock = show, full, log, sleep, urgent, clock
+        self.panelled = panelled
         self.queue = queue.Queue()
         threading.Thread(target=self.run, daemon=True, name="reminders").start()
 
@@ -89,10 +91,20 @@ class Reminders:
         if r:
             self.queue.put(r)
 
+    def missed(self, at, text):
+        """Its panel had to go before the owner was done with it."""
+        self.queue.put((f"{MISSED} · {at}", query.clean(text, TEXT_MAX)))
+
     def run(self):
         while True:
             try:
                 rs = self.wait([self.queue.get()])
+                ours = lambda r: not r[0].startswith((MISSED, AFTER, CLASS))  # noqa: E731 (one that may have a panel)
+                if texts := [r[1] for r in rs if ours(r)]:
+                    done = self.panelled(texts)
+                    rs = [r for r in rs if not (ours(r) and r[1] in done)]
+                if not rs:
+                    continue
                 self.show(*together(rs))
                 self.log(f"[remind] shown{f': {len(rs)} at once' if len(rs) > 1 else ''}")
             except Exception as e:  # noqa: BLE001 - one that fails must not end the ones after it

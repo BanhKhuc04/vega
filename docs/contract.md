@@ -87,7 +87,7 @@ disagree, the code wins and this page is a bug.
   `text` (a translation over the words it translates). Additive: a pc-agent older than v34 does not read the topic and drops a
   drawing with the new shapes; the answer is still read aloud.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 33` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 34` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions

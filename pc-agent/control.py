@@ -35,9 +35,9 @@ SYSTEM_NAMES = SYSTEM | {"file explorer", "windows explorer", "desktop window ma
                          "windows start experience host", "client server runtime process", "local security authority process"}
 
 
-def order_of(payload, retained, fields, now=None):
+def order_of(payload, retained, fields, now=None, may=None):
     """(field, value) of a strict {v, ts, id, <one field>} order, or (None, why it was dropped). `fields` maps each field
-    the order may carry to the check of its value."""
+    the order may carry to the check of its value; `may`, one that may come with it, to a check of both values."""
     if retained:
         return None, "retained"
     try:
@@ -48,10 +48,10 @@ def order_of(payload, retained, fields, now=None):
     except (ValueError, TypeError, RecursionError):  # RecursionError: JSON nested deeper than Python parses
         return None, "invalid"
     named = [f for f in fields if f in msg]
-    if len(named) != 1 or set(msg) != {"v", "ts", "id", named[0]} or type(msg["v"]) is not int or msg["v"] != 1 or order_id(payload) is None:
+    if len(named) != 1 or set(msg) - set(may or ()) != {"v", "ts", "id", named[0]} or type(msg["v"]) is not int or msg["v"] != 1 or order_id(payload) is None:
         return None, "invalid"
     field, value = named[0], msg[named[0]]
-    if not fields[field](value):
+    if not fields[field](value) or not all(ok(msg[f], value) for f, ok in (may or {}).items() if f in msg):
         return None, "invalid"
     if ts.tzinfo is None or abs(((now or datetime.now(timezone.utc)) - ts).total_seconds()) > MAX_AGE_S:
         return None, "stale"
