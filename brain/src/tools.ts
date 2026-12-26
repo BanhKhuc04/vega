@@ -43,7 +43,7 @@ export type ToolCall =
   | { name: 'add_reminder'; args: { at: number; text: string; daily?: boolean; repeat?: string; timer?: boolean } } // daily, repeat: it comes again (remind.ts); timer: a countdown; local command only
   | { name: 'list_reminders'; args: Record<string, never> }
   | { name: 'cancel_reminder'; args: { id: number } }
-  | { name: 'snooze'; args: { minutes?: number } } // minutes: local command only
+  | { name: 'snooze'; args: { minutes?: number; id?: number } } // both: local command only
   | { name: 'focus_stop'; args: Record<string, never> }
   // local commands only, offline: the time or date, and what VEGAS can do with what is set up
   | { name: 'clock'; args: { what: 'time' | 'date' } }

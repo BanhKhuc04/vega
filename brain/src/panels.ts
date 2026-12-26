@@ -2,7 +2,7 @@
  * Brief 0053: the panels pc-agent shows over the programs (`vega/system/pc_panel`, contract v34). Pure functions, from what the
  * brain already knows to a panel, and the short sentences that go with them. All local: no AI, and no text of a panel is logged.
  */
-import type { PcPanelBody, PcQueryResult } from '@vega/contract';
+import type { PanelPart, PcPanelBody, PcQueryResult } from '@vega/contract';
 import { L } from './assistant';
 import type { Lang } from './assistant';
 import type { CalEvent } from './google';
@@ -13,35 +13,61 @@ import { dayOf } from './store';
 import type { ClassRow, Deadline, ListItem, ListName, Reminder, TimerRow } from './store';
 import { clip, fold, spokenNumbers, stripWake } from './text';
 import { atDay } from './study';
+import { weatherText } from './weather';
 import type { Weather } from './weather';
 
 /** The first contract with panels: an older pc-agent does not read the topic. */
 export const PANEL_CONTRACT = 34;
 
 type Panel<K extends PcPanelBody['kind']> = Extract<PcPanelBody, { kind: K }>;
+/** A panel and what VEGAS says of it instead of the whole answer: the gist, at most two short sentences, never the list. */
+export interface Shown<P extends PcPanelBody = PcPanelBody> {
+  panel: P;
+  parts: PanelPart[];
+}
+type Lit = NonNullable<PanelPart['lit']>;
+const part = (say: string, ...lit: Lit): PanelPart => ({ say, ...(lit.length && { lit }) });
 type Gauge = Panel<'gauges'>['items'][number];
 type DayItem = Panel<'day'>['items'][number];
 
 const MIN = 60_000;
 const DAY_ITEMS = 8;
+const GAUGES = 8;
 const LIST_ITEMS = 12;
 const DEADLINES = 3;
 /** The same chance of rain from which the spoken answer mentions it. */
 const RAIN_PCT = 30;
 const AHEAD_MS = 24 * 3_600_000;
+/** A name in a sentence that is read aloud. */
+const SAID = 60;
 const line = (s: string) => clip(s, 200) || '…';
 const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 
-/** `rain`: the hours of the next 24 in which rain is likely, each by when it begins. */
+/** The hours of the next 24 in which rain is likely, each by the hour it begins. */
+const rainy = (w: Weather, now: number) => w.hours.filter((h) => h.at > now && h.at <= now + AHEAD_MS && h.pct >= RAIN_PCT).map((h) => ({ from: h.at - 60 * MIN, pct: h.pct }));
 const sky = (w: Weather, now: number): Panel<'weather'>['weather'] => {
-  const rain = w.hours
-    .filter((h) => h.at > now && h.at <= now + AHEAD_MS && h.pct >= RAIN_PCT)
-    .slice(0, 12)
-    .map((h) => ({ at: hhmm(h.at - 60 * MIN), pct: Math.min(100, Math.round(h.pct)) }));
+  const rain = rainy(w, now).slice(0, 12).map((h) => ({ at: hhmm(h.from), pct: Math.min(100, Math.round(h.pct)) }));
   return { now: Math.round(w.tempC), min: Math.round(w.minC), max: Math.round(w.maxC), code: w.code, ...(rain.length && { rain }) };
 };
 
-export const weatherPanel = (w: Weather | null, now: number, lang: Lang): Panel<'weather'> | null => w && { kind: 'weather', title: L(lang, 'Thời tiết', 'Weather'), weather: sky(w, now) };
+/** When it may rain first; null when no hour says so. `until`: rain after that is not worth a word. */
+function rainPart(w: Weather, now: number, lang: Lang, until = Infinity): PanelPart | null {
+  const first = rainy(w, now)[0];
+  if (!first || first.from >= until) return null;
+  if (first.from <= now) return part(L(lang, 'Giờ này đang dễ mưa ạ.', 'Rain is likely right now.'), 'rain');
+  const day = first.from < atDay(now, 1) ? '' : L(lang, ' ngày mai', ' tomorrow');
+  return part(L(lang, `Khoảng ${hhmm(first.from)}${day} dễ mưa ạ.`, `Rain is likely around ${hhmm(first.from)}${day}.`), 'rain');
+}
+
+export function weatherPanel(w: Weather | null, now: number, lang: Lang): Shown<Panel<'weather'>> | null {
+  if (!w) return null;
+  // no forecast by the hour: the day's chance; a dry one is said, as "có mưa không" asks for it
+  const rain = rainPart(w, now, lang) ?? (w.rainPct >= RAIN_PCT ? (w.hours.length ? null : part(L(lang, `Khả năng mưa ${Math.round(w.rainPct)}%.`, `${Math.round(w.rainPct)}% chance of rain.`))) : w.code < 51 ? part(L(lang, 'Hôm nay khó mưa ạ.', 'Rain is unlikely today.')) : null);
+  return {
+    panel: { kind: 'weather', title: L(lang, 'Thời tiết', 'Weather'), weather: sky(w, now) },
+    parts: [part(L(lang, `Trời ${Math.round(w.tempC)} độ, ${weatherText(w.code, 'vi')}.`, `${Math.round(w.tempC)}°C, ${weatherText(w.code, 'en')}.`), 'weather'), ...(rain ? [rain] : [])],
+  };
+}
 
 export interface DayData {
   now: number;
@@ -57,7 +83,7 @@ export interface DayData {
 }
 
 /** Today in time order, then what has no hour: deadlines, all-day events, tasks. On a full day what is over goes first; the deadlines always stay. */
-export function dayPanel(d: DayData, lang: Lang): Panel<'day'> | null {
+export function dayPanel(d: DayData, lang: Lang): Shown<Panel<'day'>> | null {
   const { now } = d;
   const today = (ms: number) => ms >= atDay(now) && ms < atDay(now, 1);
   // a deadline's own reminders would say it twice
@@ -70,7 +96,8 @@ export function dayPanel(d: DayData, lang: Lang): Panel<'day'> | null {
   const when = (day: string) => (day === dayOf(now) ? L(lang, 'hôm nay', 'today') : day === dayOf(atDay(now, 1)) ? L(lang, 'ngày mai', 'tomorrow') : `${Number(day.slice(8))}/${Number(day.slice(5, 7))}`);
   const due: DayItem[] = d.deadlines.slice(0, DEADLINES).map((x) => ({ what: 'deadline', text: line(`${clip(x.title, 160)}, ${L(lang, 'hạn', 'due')} ${when(x.day)}`) }));
   const room = DAY_ITEMS - due.length;
-  const left = timed.filter((x) => x.end >= now).slice(0, room);
+  const ahead = timed.filter((x) => x.end >= now);
+  const left = ahead.slice(0, room);
   const over = timed.filter((x) => x.end < now);
   const shown = [...over.slice(Math.max(0, over.length - (room - left.length))), ...left];
   const rest: DayItem[] = [
@@ -80,7 +107,22 @@ export function dayPanel(d: DayData, lang: Lang): Panel<'day'> | null {
   const items = [...shown.map((x): DayItem => ({ what: x.what, text: line(x.text), at: hhmm(x.ms) })), ...due, ...rest].slice(0, DAY_ITEMS);
   if (!items.length && !d.weather) return null;
   const date = new Date(now).toLocaleDateString(L(lang, 'vi-VN', 'en-GB'), { weekday: 'long' });
-  return { kind: 'day', title: `${L(lang, 'Hôm nay', 'Today')}, ${date} ${new Date(now).getDate()}/${new Date(now).getMonth() + 1}`, items, ...(d.weather && { weather: sky(d.weather, now) }) };
+  const parts = [dayGist(ahead.length + rest.length + d.deadlines.filter((x) => x.day === dayOf(now)).length)];
+  const soon = d.deadlines[0];
+  const second = (d.weather && rainPart(d.weather, now, lang, atDay(now, 1))) ?? (soon ? part(L(lang, `Hạn gần nhất là ${clip(soon.title, SAID)}, ${when(soon.day)}.`, `Next deadline: ${clip(soon.title, SAID)}, ${when(soon.day)}.`), shown.length) : null);
+  if (second) parts.push(second);
+  return { panel: { kind: 'day', title: `${L(lang, 'Hôm nay', 'Today')}, ${date} ${new Date(now).getDate()}/${new Date(now).getMonth() + 1}`, items, ...(d.weather && { weather: sky(d.weather, now) }) }, parts };
+
+  /** How many are left today and the next one, or the one going on. */
+  function dayGist(n: number): PanelPart {
+    const still = over.length ? 'còn' : 'có';
+    if (!n) return part(L(lang, `Hôm nay không ${still} việc gì ạ.`, 'Nothing left for today.'));
+    const next = left.find((x) => x.ms > now) ?? left[0];
+    const count = L(lang, `Hôm nay ${still} ${n} việc`, `${n} thing${n === 1 ? '' : 's'} ${over.length ? 'left ' : ''}today`);
+    if (!next) return part(L(lang, `${count}, không việc nào có giờ.`, `${count}, none at a set time.`));
+    const name = clip(next.text, SAID);
+    return part(`${count}, ${next.ms > now ? L(lang, `tiếp theo là ${name} lúc ${hhmm(next.ms)}`, `next is ${name} at ${hhmm(next.ms)}`) : L(lang, `giờ đang là ${name}`, `now it is ${name}`)}.`, shown.indexOf(next));
+  }
 }
 
 /** "Hết giờ: luộc trứng" -> "luộc trứng", "Hết giờ (10 phút)" -> "10 phút" (remind.ts `parseTimer` writes them). */
@@ -97,27 +139,48 @@ export const remindPanel = (r: Reminder): Panel<'remind'> => ({ kind: 'remind', 
 const over = (v: number, warn: number, bad: number): Gauge['level'] => (v >= bad ? 'bad' : v >= warn ? 'warn' : 'ok');
 
 type Data = Pick<PcQueryResult, 'system' | 'disks'>;
+/** A gauge, and what is said of it when it is not fine. */
+type Read = { gauge: Gauge; say: string };
+/** Only what needs attention, the worst first; `fine` when nothing does. */
+function gist(all: Read[], fine: PanelPart, lang: Lang): PanelPart[] {
+  const bad = all.flatMap((x, i) => (x.gauge.level === 'ok' ? [] : [{ ...x, i }])).sort((a, b) => Number(b.gauge.level === 'bad') - Number(a.gauge.level === 'bad'));
+  const [first, second, ...more] = bad.map((x) => part(x.say, ...(x.i < GAUGES ? [x.i] : [])));
+  if (!first) return [fine];
+  if (!more.length) return second ? [first, second] : [first];
+  const others = bad.slice(1);
+  const names = others.map((x) => x.gauge.label).join(', ');
+  return [first, part(clip(L(lang, `${names} cũng cần để ý ạ`, `${names} need a look too`), 160) + '.', ...others.map((x) => x.i).filter((i) => i < GAUGES))];
+}
 type Disk = { drive: string; freeGb: number; usedPct: number; health?: string };
-const driveGauge = (d: Disk, lang: Lang): Gauge => ({
-  label: L(lang, `Ổ ${d.drive[0]}`, `Drive ${d.drive[0]}`),
-  value: Math.round(d.freeGb),
-  unit: L(lang, 'GB trống', 'GB free'),
-  pct: d.usedPct,
-  level: d.health === 'bad' ? 'bad' : d.health === 'warning' ? 'warn' : over(d.usedPct, 90, 95),
+const driveGauge = (d: Disk, lang: Lang): Read => ({
+  say:
+    d.health === 'bad' || d.health === 'warning'
+      ? L(lang, `Ổ ${d.drive[0]} có dấu hiệu hỏng, sếp nên sao lưu sớm.`, `Drive ${d.drive[0]} shows signs of failing: back it up soon.`)
+      : L(lang, `Ổ ${d.drive[0]} chỉ còn ${Math.round(d.freeGb)} GB trống.`, `Drive ${d.drive[0]} has only ${Math.round(d.freeGb)} GB free.`),
+  gauge: {
+    label: L(lang, `Ổ ${d.drive[0]}`, `Drive ${d.drive[0]}`),
+    value: Math.round(d.freeGb),
+    unit: L(lang, 'GB trống', 'GB free'),
+    pct: d.usedPct,
+    level: d.health === 'bad' ? 'bad' : d.health === 'warning' ? 'warn' : over(d.usedPct, 90, 95),
+  },
 });
 /** The PC as it just answered; `fullest`: its fullest drive, asked every 30 minutes (pcwatch.ts). The limits are those of `systemText`. */
-export function pcGauges(r: Data, fullest: Disk | null, lang: Lang, drive?: string): Panel<'gauges'> | null {
-  const items: Gauge[] = [];
+export function pcGauges(r: Data, fullest: Disk | null, lang: Lang, drive?: string): Shown<Panel<'gauges'>> | null {
+  const items: Read[] = [];
   const s = r.system;
   if (s) {
-    items.push({ label: 'CPU', value: Math.round(s.cpu_pct), unit: '%', pct: s.cpu_pct, level: over(s.cpu_pct, 60, 85) });
-    items.push({ label: 'RAM', value: Math.round(s.mem_pct), unit: '%', pct: s.mem_pct, level: over(s.mem_pct, 80, 90) });
-    if (s.battery_pct !== undefined) items.push({ label: L(lang, 'Pin', 'Battery'), value: Math.round(s.battery_pct), unit: '%', pct: s.battery_pct, level: s.battery_pct < 20 && !s.plugged ? 'warn' : 'ok' });
+    const load = (label: string, v: number, warn: number, bad: number): Read => ({
+      gauge: { label, value: Math.round(v), unit: '%', pct: v, level: over(v, warn, bad) },
+      say: v >= bad ? L(lang, `${label} đang rất cao, ${Math.round(v)}%.`, `${label} is very high, ${Math.round(v)}%.`) : L(lang, `${label} đang hơi cao, ${Math.round(v)}%.`, `${label} is rather high, ${Math.round(v)}%.`),
+    });
+    items.push(load('CPU', s.cpu_pct, 60, 85), load('RAM', s.mem_pct, 80, 90));
+    if (s.battery_pct !== undefined) items.push({ gauge: { label: L(lang, 'Pin', 'Battery'), value: Math.round(s.battery_pct), unit: '%', pct: s.battery_pct, level: s.battery_pct < 20 && !s.plugged ? 'warn' : 'ok' }, say: L(lang, `Pin còn ${Math.round(s.battery_pct)}%, sếp cắm sạc nhé.`, `Battery at ${Math.round(s.battery_pct)}%: plug it in.`) });
     if (fullest) items.push(driveGauge(fullest, lang));
   }
   for (const d of r.disks ?? [])
     if (d.total_gb > 0 && (!drive || d.drive === `${drive}:`)) items.push(driveGauge({ drive: d.drive, freeGb: d.free_gb, usedPct: Math.min(100, Math.max(0, Math.round((1 - d.free_gb / d.total_gb) * 100))), health: d.health }, lang));
-  return items.length ? { kind: 'gauges', title: L(lang, 'Máy tính', 'PC'), items: items.slice(0, 8) } : null;
+  return items.length ? { panel: { kind: 'gauges', title: L(lang, 'Máy tính', 'PC'), items: items.slice(0, GAUGES).map((x) => x.gauge) }, parts: gist(items, part(L(lang, 'Máy ổn ạ.', 'The PC is fine.')), lang) } : null;
 }
 
 const NAME: Record<Metric, [string, string]> = { temp: ['Nhiệt độ', 'Temperature'], humidity: ['Độ ẩm', 'Humidity'], co2: ['CO₂', 'CO₂'] };
@@ -131,17 +194,23 @@ const readings = (reg: Registry) =>
     }),
   );
 
-export function homeGauges(reg: Registry, lang: Lang): Panel<'gauges'> | null {
+export function homeGauges(reg: Registry, lang: Lang): Shown<Panel<'gauges'>> | null {
   const all = readings(reg);
   const one = new Set(all.map((x) => x.room)).size === 1;
-  const items = all.slice(0, 8).map(({ metric, room, value }): Gauge => ({
-    label: clip(one ? L(lang, ...NAME[metric]) : `${L(lang, ...NAME[metric])} ${room}`, 24),
-    value: metric === 'temp' ? Math.round(value * 10) / 10 : Math.round(value),
-    unit: UNIT[metric],
-    ...(metric === 'humidity' && { pct: Math.min(100, Math.max(0, value)) }),
-    level: metric === 'co2' ? over(value, CO2_HIGH, 1500) : 'ok',
+  const items = all.map(({ metric, room, value }): Read => ({
+    say: L(lang, `CO₂ ${one ? 'trong phòng' : room} đang cao, ${Math.round(value)} ppm, sếp mở cửa cho thoáng nhé.`, `CO₂ ${one ? 'in the room' : `in ${room}`} is high, ${Math.round(value)} ppm: open a window.`),
+    gauge: {
+      label: clip(one ? L(lang, ...NAME[metric]) : `${L(lang, ...NAME[metric])} ${room}`, 24),
+      value: metric === 'temp' ? Math.round(value * 10) / 10 : Math.round(value),
+      unit: UNIT[metric],
+      ...(metric === 'humidity' && { pct: Math.min(100, Math.max(0, value)) }),
+      level: metric === 'co2' ? over(value, CO2_HIGH, 1500) : 'ok',
+    },
   }));
-  return items.length ? { kind: 'gauges', title: one ? all[0]!.room : L(lang, 'Nhà', 'Home'), items } : null;
+  // how warm it is has no level: said when there is one number to say
+  const [t, another] = all.filter((x) => x.metric === 'temp');
+  const fine = t && !another ? part(L(lang, `Trong nhà ổn ạ, ${Math.round(t.value)} độ.`, `All fine at home, ${Math.round(t.value)}°C.`), all.indexOf(t)) : part(L(lang, 'Trong nhà ổn ạ.', 'All fine at home.'));
+  return items.length ? { panel: { kind: 'gauges', title: one ? all[0]!.room : L(lang, 'Nhà', 'Home'), items: items.slice(0, GAUGES).map((x) => x.gauge) }, parts: gist(items, fine, lang) } : null;
 }
 
 /** "Phòng khách 26,1 độ, độ ẩm 60%, CO₂ 800 ppm.": the answer to "nhà thế nào", from the same readings. */
@@ -154,12 +223,20 @@ export function homeText(reg: Registry, lang: Lang): string {
   return clip(rooms.map((r) => `${r} ${all.filter((x) => x.room === r).map(say).join(', ')}.`).join(' '), 480);
 }
 
-export const listPanel = (list: ListName, items: ListItem[], lang: Lang): Panel<'list'> | null =>
-  items.length ? { kind: 'list', title: list === 'shop' ? L(lang, 'Danh sách mua sắm', 'Shopping list') : L(lang, 'Việc cần làm', 'To do'), items: items.slice(0, LIST_ITEMS).map((i) => ({ text: line(i.text), done: false })) } : null;
+/** One or two are said by name, more only by how many. */
+function listGist(list: ListName, items: ListItem[], lang: Lang): PanelPart {
+  const n = items.length;
+  const names = items.map((i) => clip(i.text, SAID)).join(', ');
+  if (n <= 2) return part(list === 'shop' ? L(lang, `Cần mua ${names} ạ.`, `To buy: ${names}.`) : L(lang, `Còn ${n} việc: ${names}.`, `Still to do: ${names}.`), ...items.map((_, i) => i));
+  return part(list === 'shop' ? L(lang, `Có ${n} món cần mua, sếp xem trên bảng nhé.`, `${n} things to buy, they are on the panel.`) : L(lang, `Còn ${n} việc cần làm, sếp xem trên bảng nhé.`, `${n} things to do, they are on the panel.`));
+}
+
+export const listPanel = (list: ListName, items: ListItem[], lang: Lang): Shown<Panel<'list'>> | null =>
+  items.length ? { parts: [listGist(list, items, lang)], panel: { kind: 'list', title: list === 'shop' ? L(lang, 'Danh sách mua sắm', 'Shopping list') : L(lang, 'Việc cần làm', 'To do'), items: items.slice(0, LIST_ITEMS).map((i) => ({ text: line(i.text), done: false })) } } : null;
 
 // --- the sentences: only when they are the whole of what was said, so no longer sentence changes its meaning ---
 
-export type PanelAsk = { ask: 'day' | 'weather' | 'pc' | 'home' | 'close' | 'music' } | { ask: 'done'; id?: number } | { ask: 'snooze'; minutes: number } | { ask: 'stop_timer'; all: boolean };
+export type PanelAsk = { ask: 'day' | 'weather' | 'pc' | 'home' | 'close' | 'music' } | { ask: 'done'; id?: number } | { ask: 'snooze'; minutes: number; id?: number } | { ask: 'stop_timer'; all: boolean };
 
 const END = String.raw`(?: (?:roi|nhe|nha|a|nhi|di|vay|em|the|luon))*$`;
 const HOW = String.raw`(?: (?:hom nay|bay gio|dang|dao nay))*(?: (?:the nao|ra sao|sao|co on khong|on khong|on chu))`;
@@ -173,7 +250,7 @@ const CLOSE = whole(String.raw`(?:tat|dong|an|cat) (?:cai |het )?bang(?: (?:nay|
 const MUSIC = whole(String.raw`(?:mo|bat|hien|xem|tat|dong|an) (?:cai )?the nhac(?: len| nay)?`);
 const STOP = whole(String.raw`(?:tat|huy|dung|xoa|bo) (het |tat ca )?(?:cai |cac )?hen gio(?: (?:nay|do))?|(?:cancel|stop) (?:the |my )?timer`);
 const AMOUNT = String.raw`(\d{1,4}) (phut|tieng|gio)`;
-const AGAIN = whole(String.raw`(?:(?:nhac|bao) lai(?: (?:toi|minh|anh|em))?(?: sau)? ${AMOUNT}(?: nua)?|${AMOUNT} nua (?:nhac|bao) lai(?: (?:toi|minh|anh|em))?|hoan (?:lai |them )?${AMOUNT})`);
+const AGAIN = whole(String.raw`(?:(?:nhac|bao) lai(?: (?:toi|minh|anh|em))?(?: loi nhac(?: so)? (\d{1,6}))?(?: sau)? ${AMOUNT}(?: nua)?|${AMOUNT} nua (?:nhac|bao) lai(?: (?:toi|minh|anh|em))?|hoan (?:lai |them )?${AMOUNT})`);
 
 /** A sentence that asks for a panel or answers one, or null. */
 export function panelAsk(text: string): PanelAsk | null {
@@ -192,7 +269,7 @@ export function panelAsk(text: string): PanelAsk | null {
   if (stop) return { ask: 'stop_timer', all: !!stop[1] };
   const m = AGAIN.exec(f);
   if (!m) return null;
-  const [n, unit] = m.slice(1).filter((x) => x !== undefined);
+  const [n, unit] = m.slice(2).filter((x) => x !== undefined);
   const minutes = Number(n) * (unit === 'phut' ? 1 : 60);
-  return minutes >= 1 && minutes <= 24 * 60 ? { ask: 'snooze', minutes } : null;
+  return minutes >= 1 && minutes <= 24 * 60 ? { ask: 'snooze', minutes, ...(m[1] && { id: Number(m[1]) }) } : null;
 }

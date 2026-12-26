@@ -9,6 +9,7 @@ import type { CiWatcher } from './github';
 import { GoogleError } from './google';
 import type { CalEvent, GoogleApi, Mail } from './google';
 import { dayPanel, remindPanel, timersPanel } from './panels';
+import type { Shown } from './panels';
 import { roomLabel } from './registry';
 import type { Registry } from './registry';
 import { repeatText } from './remind';
@@ -40,6 +41,12 @@ const startOfDay = (ms: number, plusDays = 0) => {
   const d = new Date(ms);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + plusDays).getTime();
 };
+/** Waits for `p`, not longer than `ms`: it goes on by itself then. */
+export async function within(ms: number, p: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([p, new Promise((r) => (timer = setTimeout(r, ms)))]);
+  clearTimeout(timer);
+}
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 /** "" today, " ngày mai" / " tomorrow", else " 29/11/2026". */
 const dayWord = (at: number, now: number, lang: Lang) =>
@@ -308,15 +315,21 @@ export class Assistant {
     return this.deps.store.cancelReminder(id) ? L(lang, `Đã huỷ lời nhắc #${id}.`, `Reminder #${id} cancelled.`) : L(lang, `Không có lời nhắc #${id}.`, `There is no reminder #${id}.`);
   }
 
-  /** The reminder that was shown last goes back in the queue, for 10 minutes unless said otherwise. */
-  snooze(lang: Lang, minutes = 10): string {
-    const r = this.lastFired;
+  /**
+   * The reminder that was shown last goes back in the queue, for 10 minutes unless said otherwise. `id`: the one on the panel
+   * whose button was pressed, also after a restart; that answer has not the reminder's words, they stand on the panel.
+   */
+  snooze(lang: Lang, minutes = 10, id?: number): string {
+    const kept = id === undefined || id === this.lastFired?.id ? null : this.deps.store.reminder(id);
+    if (kept && !kept.done && !repeatText(kept)) return L(lang, `Lời nhắc này em đã hẹn lúc ${hhmm(kept.at)} rồi ạ.`, `That one is already set for ${hhmm(kept.at)}.`); // pressed twice
+    const r = id === undefined || id === this.lastFired?.id ? this.lastFired : kept;
     if (!r) return L(lang, 'Không có lời nhắc nào để hoãn.', 'Nothing to snooze.');
     const at = this.now() + minutes * MIN;
     // one that repeats keeps its own time: the snooze is a one-off copy
     if (repeatText(r)) this.deps.store.addReminder(at, r.text, this.now());
     else this.deps.store.rescheduleReminder(r.id, at, this.now());
-    this.lastFired = null;
+    if (r.id === this.lastFired?.id) this.lastFired = null;
+    if (id !== undefined) return L(lang, `Dạ, ${hhmm(at)} em nhắc lại ạ.`, `OK, again at ${hhmm(at)}.`);
     const l = langOf(r.text, lang); // the Snooze button sends English "snooze": answer in the reminder's language
     return L(l, `Được, ${hhmm(at)} em nhắc lại: ${r.text}.`, `OK, again at ${hhmm(at)}: ${r.text}.`);
   }
@@ -350,7 +363,7 @@ export class Assistant {
   }
 
   /** Today as a panel, from what the briefing says and the reminders. */
-  dayPanel(lang: Lang): PcPanelBody | null {
+  dayPanel(lang: Lang): Shown | null {
     const { store } = this.deps;
     const now = this.now();
     return dayPanel(
@@ -603,12 +616,10 @@ export class Assistant {
   }
 
   /** Reads again what is older than 5 minutes, waiting 8 s at most (the briefing is shown with what there is). */
-  async refresh(): Promise<void> {
+  async refresh(most = 8000): Promise<void> {
     const now = this.now();
-    const fresh = [now - this.calendarAt > 5 * MIN && this.pollCalendar(), now - this.mailAt > 5 * MIN && this.pollMail(), this.pollWeather()].filter((p): p is Promise<boolean> => p !== false);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([Promise.all(fresh), new Promise((r) => (timer = setTimeout(r, 8000)))]);
-    clearTimeout(timer);
+    const fresh = [now - this.calendarAt > 5 * MIN && this.pollCalendar(), now - this.mailAt > 10 * MIN && this.pollMail(), now - this.weatherAt > 30 * MIN && this.pollWeather()].filter((p): p is Promise<boolean> => p !== false);
+    await within(most, Promise.all(fresh));
   }
 
   /** Not held back by Focus, where it would come after the class began: only said then, and the Focus screen stays. */

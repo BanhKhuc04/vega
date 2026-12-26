@@ -549,6 +549,11 @@ export class Store {
     return this.db.prepare('SELECT id, at, text, daily, repeat FROM reminders WHERE done = 0 ORDER BY at, id').all() as unknown as Reminder[];
   }
 
+  /** One reminder, also one that already came. */
+  reminder(id: number): (Reminder & { done: 0 | 1 }) | undefined {
+    return this.db.prepare('SELECT id, at, text, daily, repeat, done FROM reminders WHERE id = ?').get(id) as unknown as (Reminder & { done: 0 | 1 }) | undefined;
+  }
+
   /** The countdowns still running, soonest first. */
   timers(): TimerRow[] {
     return this.db.prepare('SELECT id, at, text, created FROM reminders WHERE done = 0 AND timer = 1 ORDER BY at, id').all() as unknown as TimerRow[];

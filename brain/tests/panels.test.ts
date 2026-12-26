@@ -1,12 +1,12 @@
-import { pcPanelBody } from '@vega/contract';
+import { pcPanel, pcPanelBody } from '@vega/contract';
 import type { PcPanelBody } from '@vega/contract';
 import { describe, expect, it } from 'vitest';
-import type { AgentDeps } from '../src/agent';
+import type { AgentDeps, ChatFn } from '../src/agent';
 import { Assistant } from '../src/assistant';
 import { dayPanel, homeGauges, homeText, listPanel, panelAsk, pcGauges, timersPanel, weatherPanel } from '../src/panels';
-import type { DayData } from '../src/panels';
+import type { DayData, Shown } from '../src/panels';
 import { Registry } from '../src/registry';
-import { makeAgent } from './harness';
+import { makeAgent, script } from './harness';
 
 const at = (hm: string, day = '2026-12-28') => Date.parse(`${day}T${hm}:00`); // a Monday
 const MIN = 60_000;
@@ -14,10 +14,10 @@ const weather = { tempC: 19.4, minC: 15.2, maxC: 22.6, rainPct: 70, rain12hPct: 
 const event = (title: string, start: number, end = start + 60 * MIN, allDay = false) => ({ id: title, calendar: 'c', title, start, end, allDay });
 
 /** The agent with its assistant, a clock that moves and a pc-agent that knows panels, as service.ts puts them together. */
-function home(opts: { contract?: number; online?: boolean } = {}) {
+function home(opts: { contract?: number; online?: boolean; chat?: ChatFn } = {}) {
   let t = at('14:50');
   const now = () => t;
-  const h = makeAgent({ deps: { now }, noPcState: true });
+  const h = makeAgent({ deps: { now }, noPcState: true, ...(opts.chat && { chat: opts.chat }) });
   const assistant = new Assistant({ bus: h.bus, registry: h.registry, store: h.store, config: h.config, now, later: (fn) => fn(), gaming: () => h.agent.gaming(), panel: (p) => h.agent.panel(p) });
   (h.agent as unknown as { deps: AgentDeps }).deps.assistant = assistant;
   const pc = (online: boolean, extra = {}) => h.agent.pcStateMsg(JSON.stringify(online ? { v: 1, online, ts: new Date(t).toISOString(), agent: 'test', contract: opts.contract ?? 34, host: 'PC', ...extra } : { v: 1, online }));
@@ -26,7 +26,9 @@ function home(opts: { contract?: number; online?: boolean } = {}) {
   let n = 0;
   const say = async (text: string, cmd = {}) => (await h.agent.handle({ id: `c${++n}`, text, origin: 'owner', ...cmd })).answer;
   const sent = (): PcPanelBody[] => h.panels.splice(0).map((x) => pcPanelBody.parse(x.panel));
-  return { ...h, assistant, pc, say, sent, now, pass: async (ms: number) => ((t += ms), assistant.tick()) };
+  /** The brain starts again: only the database is left. */
+  const restart = () => void ((assistant as unknown as { lastFired: null }).lastFired = null);
+  return { ...h, assistant, pc, say, sent, now, restart, pass: async (ms: number) => ((t += ms), assistant.tick()) };
 }
 
 describe('panels over the programs (brief 0053): the sentences', () => {
@@ -66,7 +68,7 @@ describe('panels: what is in them', () => {
         weather,
       }),
       'vi',
-    )!;
+    )!.panel;
     expect(pcPanelBody.parse(p)).toEqual({
       kind: 'day',
       title: 'Hôm nay, Thứ Hai 28/12',
@@ -85,20 +87,20 @@ describe('panels: what is in them', () => {
 
   it('P1: a full day keeps what is to come and the deadlines; an empty one has no panel', () => {
     const events = Array.from({ length: 12 }, (_, i) => event(`e${i}`, at(`${String(9 + i).padStart(2, '0')}:00`)));
-    const p = dayPanel(day({ events, deadlines: [{ id: 1, title: 'Báo cáo', day: '2026-12-28', reminders: [], plan: [] }], todo: [{ id: 1, text: 'x'.repeat(400) }] }), 'vi')!;
+    const p = dayPanel(day({ events, deadlines: [{ id: 1, title: 'Báo cáo', day: '2026-12-28', reminders: [], plan: [] }], todo: [{ id: 1, text: 'x'.repeat(400) }] }), 'vi')!.panel;
     expect(pcPanelBody.parse(p)).toBeTruthy();
     expect(p.items.map((i) => i.text)).toEqual(['e5', 'e6', 'e7', 'e8', 'e9', 'e10', 'e11', 'Báo cáo, hạn hôm nay']);
     expect(dayPanel(day(), 'vi')).toBeNull();
   });
 
   it('P2: the weather with the hours it may rain, each by when it begins; none when it stays dry', () => {
-    expect(pcPanelBody.parse(weatherPanel(weather, at('14:50'), 'vi'))).toMatchObject({ kind: 'weather', weather: { now: 19, rain: [{ at: '15:00', pct: 70 }, { at: '16:00', pct: 45 }] } });
-    expect(weatherPanel({ ...weather, hours: [] }, at('14:50'), 'vi')!.weather).not.toHaveProperty('rain');
+    expect(pcPanelBody.parse(weatherPanel(weather, at('14:50'), 'vi')!.panel)).toMatchObject({ kind: 'weather', weather: { now: 19, rain: [{ at: '15:00', pct: 70 }, { at: '16:00', pct: 45 }] } });
+    expect(weatherPanel({ ...weather, hours: [] }, at('14:50'), 'vi')!.panel.weather).not.toHaveProperty('rain');
     expect(weatherPanel(null, 0, 'vi')).toBeNull();
   });
 
   it('P5: the PC as it answered, with its fullest drive; the home only from sensors that report', () => {
-    const p = pcGauges({ system: { cpu_pct: 88.4, mem_pct: 61, uptime_h: 3 } }, { drive: 'C:', freeGb: 11.6, usedPct: 95 }, 'vi')!;
+    const p = pcGauges({ system: { cpu_pct: 88.4, mem_pct: 61, uptime_h: 3 } }, { drive: 'C:', freeGb: 11.6, usedPct: 95 }, 'vi')!.panel;
     expect(pcPanelBody.parse(p)).toEqual({
       kind: 'gauges',
       title: 'Máy tính',
@@ -109,8 +111,8 @@ describe('panels: what is in them', () => {
       ],
     });
     const disks = [{ drive: 'C:', label: '', kind: 'fixed' as const, total_gb: 100, free_gb: 50 }, { drive: 'E:', label: '', kind: 'fixed' as const, total_gb: 1000, free_gb: 700, health: 'warning' as const }];
-    expect(pcGauges({ disks }, null, 'vi')!.items.map((i) => [i.label, i.pct, i.level])).toEqual([['Ổ C', 50, 'ok'], ['Ổ E', 30, 'warn']]);
-    expect(pcGauges({ disks }, null, 'vi', 'E')!.items).toHaveLength(1);
+    expect(pcGauges({ disks }, null, 'vi')!.panel.items.map((i) => [i.label, i.pct, i.level])).toEqual([['Ổ C', 50, 'ok'], ['Ổ E', 30, 'warn']]);
+    expect(pcGauges({ disks }, null, 'vi', 'E')!.panel.items).toHaveLength(1);
 
     const reg = new Registry();
     const now = Date.now();
@@ -119,19 +121,144 @@ describe('panels: what is in them', () => {
     expect(homeText(reg, 'vi')).toBe('Trong nhà chưa có cảm biến nào đang báo số ạ.');
     state('climate', { temp_c: 26.14, humidity: 60 });
     state('air', { co2_ppm: 1200 });
-    expect(pcPanelBody.parse(homeGauges(reg, 'vi'))).toMatchObject({ kind: 'gauges', items: [{ label: 'Nhiệt độ', value: 26.1, unit: '°C', level: 'ok' }, { label: 'Độ ẩm', value: 60, unit: '%', pct: 60 }, { label: 'CO₂', value: 1200, unit: 'ppm', level: 'warn' }] });
+    expect(pcPanelBody.parse(homeGauges(reg, 'vi')!.panel)).toMatchObject({ kind: 'gauges', items: [{ label: 'Nhiệt độ', value: 26.1, unit: '°C', level: 'ok' }, { label: 'Độ ẩm', value: 60, unit: '%', pct: 60 }, { label: 'CO₂', value: 1200, unit: 'ppm', level: 'warn' }] });
     expect(homeText(reg, 'vi')).toBe('bedroom 26,1 độ, độ ẩm 60%, CO₂ 1200 ppm.');
     reg.apply('vega/bedroom/climate/availability', 'offline', now);
-    expect(homeGauges(reg, 'vi')!.items.map((i) => i.label)).toEqual(['CO₂']);
+    expect(homeGauges(reg, 'vi')!.panel.items.map((i) => i.label)).toEqual(['CO₂']);
   });
 
   it('timers and lists stay within the contract however long they are', () => {
     const rows = [1, 2, 3, 4].map((id) => ({ id, at: at('15:00'), text: id === 1 ? 'Hết giờ: nấu (cơm)' : id === 2 ? "Time's up (10 min)" : 'y'.repeat(300), created: at('14:50') }));
     const p = pcPanelBody.parse(timersPanel(rows));
     expect(p.kind === 'timers' && p.items.map((i) => i.text).slice(0, 2)).toEqual(['nấu (cơm)', '10 min']);
-    const l = pcPanelBody.parse(listPanel('shop', Array.from({ length: 30 }, (_, id) => ({ id, text: `món ${id}` })), 'vi'));
+    const l = pcPanelBody.parse(listPanel('shop', Array.from({ length: 30 }, (_, id) => ({ id, text: `món ${id}` })), 'vi')!.panel);
     expect(l.kind === 'list' && l.items).toHaveLength(12);
     expect(listPanel('todo', [], 'vi')).toBeNull();
+  });
+});
+
+describe('panels: what VEGAS says of them (round 2, D5 and D6)', () => {
+  const day = (d: Partial<DayData> = {}): DayData => ({ now: at('14:50'), classes: [], events: [], deadlines: [], reminders: [], timers: [], todo: [], weather: null, ...d });
+  /** Its sentences and what they light, each valid for its panel in the contract. */
+  const gist = (x: Shown | null) => {
+    pcPanel.parse({ v: 1, ts: new Date(0).toISOString(), id: 'a', panel: x!.panel, parts: x!.parts });
+    expect(x!.parts.map((p) => p.say).join(' ').length).toBeLessThan(200);
+    return x!.parts.map((p) => [p.say, ...(p.lit ? [p.lit] : [])]);
+  };
+  const dry = { ...weather, code: 1, rainPct: 5, hours: [{ at: at('16:00'), pct: 5 }] };
+
+  it('the day: how many, the next one, then the rain, else the nearest deadline', () => {
+    const events = [event('Họp', at('09:00')), event('Họp nhóm', at('15:30')), event('Ăn tối', at('19:00'))];
+    const deadlines = [{ id: 1, title: 'Báo cáo', day: '2026-12-29', reminders: [], plan: [] }];
+    const todo = [{ id: 1, text: 'giặt đồ' }];
+    expect(gist(dayPanel(day({ events, deadlines, todo, weather }), 'vi'))).toEqual([['Hôm nay còn 3 việc, tiếp theo là Họp nhóm lúc 15:30.', [1]], ['Khoảng 15:00 dễ mưa ạ.', ['rain']]]);
+    expect(gist(dayPanel(day({ events, deadlines, todo, weather: dry }), 'vi'))[1]).toEqual(['Hạn gần nhất là Báo cáo, ngày mai.', [3]]);
+    expect(gist(dayPanel(day({ events: [event('Họp', at('14:00'), at('15:00'))] }), 'vi'))).toEqual([['Hôm nay có 1 việc, giờ đang là Họp.', [0]]]);
+    expect(gist(dayPanel(day({ todo }), 'vi'))).toEqual([['Hôm nay có 1 việc, không việc nào có giờ.']]);
+    expect(gist(dayPanel(day({ events: [events[0]!] }), 'vi'))).toEqual([['Hôm nay không còn việc gì ạ.']]);
+    expect(gist(dayPanel(day({ weather: dry }), 'vi'))).toEqual([['Hôm nay không có việc gì ạ.']]);
+    // rain after midnight is not today's; a long name is cut
+    expect(gist(dayPanel(day({ events: [event('x '.repeat(200), at('15:30'))], weather: { ...weather, hours: [{ at: at('05:00', '2026-12-29'), pct: 80 }] } }), 'vi'))).toHaveLength(1);
+  });
+
+  it('the weather: now, then the rain or that it stays dry', () => {
+    expect(gist(weatherPanel(weather, at('14:50'), 'vi'))).toEqual([['Trời 19 độ, mưa.', ['weather']], ['Khoảng 15:00 dễ mưa ạ.', ['rain']]]);
+    const rain = (w: object, now = at('14:50')) => gist(weatherPanel({ ...weather, ...w }, now, 'vi'))[1];
+    expect(rain({}, at('15:20'))).toEqual(['Giờ này đang dễ mưa ạ.', ['rain']]);
+    expect(rain({ hours: [{ at: at('05:00', '2026-12-29'), pct: 80 }] })).toEqual(['Khoảng 04:00 ngày mai dễ mưa ạ.', ['rain']]);
+    expect(rain(dry)).toEqual(['Hôm nay khó mưa ạ.']);
+    expect(rain({ hours: [] })).toEqual(['Khả năng mưa 70%.']);
+    expect(rain({ hours: [{ at: at('16:00'), pct: 5 }] })).toBeUndefined(); // it rained before
+  });
+
+  it('gauges: only what needs attention, the worst first', () => {
+    const pc = (cpu_pct: number, mem_pct: number, usedPct = 40, battery_pct = 80) => gist(pcGauges({ system: { cpu_pct, mem_pct, uptime_h: 3, battery_pct } }, { drive: 'C:', freeGb: 11.6, usedPct }, 'vi'));
+    expect(pc(20, 50)).toEqual([['Máy ổn ạ.']]);
+    expect(pc(64, 50, 96)).toEqual([['Ổ C chỉ còn 12 GB trống.', [3]], ['CPU đang hơi cao, 64%.', [0]]]);
+    expect(pc(88, 92, 96, 12)).toEqual([['CPU đang rất cao, 88%.', [0]], ['RAM, Ổ C, Pin cũng cần để ý ạ.', [1, 3, 2]]]);
+    const disk = (health: 'warning' | 'unknown') => gist(pcGauges({ disks: [{ drive: 'E:', label: '', kind: 'fixed', total_gb: 100, free_gb: 5, health }] }, null, 'vi'));
+    expect(disk('warning')).toEqual([['Ổ E có dấu hiệu hỏng, sếp nên sao lưu sớm.', [0]]]);
+    expect(disk('unknown')).toEqual([['Ổ E chỉ còn 5 GB trống.', [0]]]);
+
+    const reg = new Registry();
+    const state = (room: string, id: string, body: object) => reg.apply(`vega/${room}/${id}/state`, JSON.stringify({ v: 1, ts: new Date(0).toISOString(), ...body }), 0);
+    state('bedroom', 'climate', { temp_c: 26.14, humidity: 60 });
+    state('bedroom', 'air', { co2_ppm: 700 });
+    expect(gist(homeGauges(reg, 'vi'))).toEqual([['Trong nhà ổn ạ, 26 độ.', [0]]]);
+    state('kitchen', 'climate', { temp_c: 28 });
+    expect(gist(homeGauges(reg, 'vi'))).toEqual([['Trong nhà ổn ạ.']]);
+    state('bedroom', 'air', { co2_ppm: 1600 });
+    expect(gist(homeGauges(reg, 'vi'))).toEqual([['CO₂ bedroom đang cao, 1600 ppm, sếp mở cửa cho thoáng nhé.', [2]]]);
+  });
+
+  it('a list: one or two by name, more only by how many', () => {
+    const items = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i, text: `món ${i}` }));
+    expect(gist(listPanel('shop', items(2), 'vi'))).toEqual([['Cần mua món 0, món 1 ạ.', [0, 1]]]);
+    expect(gist(listPanel('todo', items(30), 'vi'))).toEqual([['Còn 30 việc cần làm, sếp xem trên bảng nhé.']]);
+  });
+
+  it('is read at the PC once its panel went there, before the answer, which keeps the whole of it', async () => {
+    const h = home();
+    const order: string[] = [];
+    const { pcPanel: put, result } = h.bus;
+    h.bus.pcPanel = (...a) => (order.push('panel'), put(...a));
+    h.bus.result = (...a) => (order.push('answer'), result(...a));
+    h.assistant.weather = weather;
+    for (const s of ['sữa', 'trứng', 'gạo']) h.store.addListItem('shop', s, h.now());
+    h.pcq.reply = (w) => (w === 'system' ? { ok: true, system: { cpu_pct: 20, mem_pct: 50, uptime_h: 3 } } : null);
+    for (const [ask, gist, all] of [
+      ['hôm nay có gì', 'Hôm nay không có việc gì ạ. Khoảng 15:00 dễ mưa ạ.', h.assistant.briefing('vi').speech],
+      ['thời tiết', 'Trời 19 độ, mưa. Khoảng 15:00 dễ mưa ạ.', h.assistant.weatherSentence('vi')],
+      ['danh sách mua sắm', 'Có 3 món cần mua, sếp xem trên bảng nhé.', expect.stringMatching(/sữa.*trứng.*gạo/)],
+      ['nhà thế nào', expect.stringMatching(/^Trong nhà ổn ạ/), expect.stringMatching(/ppm/)],
+      ['máy thế nào', 'Máy ổn ạ.', expect.stringMatching(/CPU 20%, RAM 50%/)],
+    ] as const) {
+      expect(await h.say(ask, { via: 'voice' }), ask).toEqual(all);
+      const [r, p] = [h.results.at(-1)!, h.panels.at(-1)!];
+      expect(r, ask).toMatchObject({ text: all, speak: gist });
+      expect(p.id).toBe(r.id);
+      expect(p.parts!.map((x) => x.say).join(' ')).toBe(r.speak);
+      expect(order.splice(0)).toEqual(['panel', 'answer']);
+    }
+  });
+
+  it('the first greeting of the morning has it too; a later one only greets', async () => {
+    const h = home();
+    await h.pass(at('08:00', '2026-12-29') - at('14:50'));
+    h.store.addListItem('todo', 'giặt đồ', h.now());
+    h.store.addDeadline('Báo cáo', '2026-12-30', [], h.now());
+    await h.say('chào buổi sáng', { via: 'voice' });
+    expect(h.results.at(-1)!.speak).toBe('Chào buổi sáng sếp, hôm nay có 1 việc, không việc nào có giờ. Hạn gần nhất là Báo cáo, ngày mai.');
+    await h.say('chào buổi sáng', { via: 'voice' });
+    expect(h.results.at(-1)).not.toHaveProperty('speak');
+  });
+
+  it('nothing is cut short where the panel is not seen: typed on another screen, no panel sent, two questions at once', async () => {
+    const speaks = async (h: ReturnType<typeof home>, text: string, cmd = {}) => {
+      h.assistant.weather = weather;
+      h.store.addListItem('shop', 'sữa', h.now());
+      await h.say(text, cmd);
+      return [h.results.at(-1)!.speak, h.panels.at(-1)?.parts];
+    };
+    const voice = { via: 'voice' };
+    expect(await speaks(home(), 'thời tiết')).toEqual([undefined, undefined]);
+    expect(await speaks(home({ online: false }), 'thời tiết', voice)).toEqual([undefined, undefined]);
+    expect(await speaks(home({ contract: 33 }), 'nhà thế nào', voice)).toEqual([undefined, undefined]);
+    const playing = home();
+    playing.pc(true, { game: true });
+    expect(await speaks(playing, 'danh sách mua sắm', voice)).toEqual([undefined, undefined]);
+  });
+
+  it('D7: the panel does not wait for what the AI writes, which stays the answer', async () => {
+    const seen: number[] = [];
+    const model = script([{ name: 'weather', args: {} }]);
+    const h: ReturnType<typeof home> = home({ chat: (...a) => (seen.push(h.panels.length), model(...a)) });
+    h.assistant.weather = weather;
+    await h.say('chiều nay ra ngoài thì nên mặc gì nhỉ', { via: 'voice' });
+    expect(seen).toEqual([0, 1]);
+    expect(h.results.at(-1)).toMatchObject({ text: 'done' });
+    expect(h.results.at(-1)).not.toHaveProperty('speak');
+    expect(h.panels[0]).not.toHaveProperty('parts');
   });
 });
 
@@ -246,6 +373,27 @@ describe('panels: when they go to the PC', () => {
     await press('hẹn giờ 5 phút');
     expect(await press('Hủy hẹn giờ 3')).toBe('Đã huỷ lời nhắc #3.');
     expect(h.sent().at(-1)).toEqual({ kind: 'timers', items: [] });
+    expect(h.llm.calls).toBe(0);
+  });
+
+  it('P4: "nhắc lại lời nhắc <số>" from the waiting panel still works after a restart, without its words', async () => {
+    const h = home();
+    const press = (id: number) => h.say(`Nhắc lại lời nhắc ${id} sau 10 phút`, { via: 'voice' });
+    h.store.addReminder(at('14:55'), 'gọi mẹ', h.now());
+    h.store.addReminder(at('14:55'), 'uống thuốc', h.now(), true);
+    await h.pass(5 * MIN);
+    h.restart();
+    expect(await press(1)).toBe('Dạ, 15:05 em nhắc lại ạ.');
+    expect(await press(1)).toBe('Lời nhắc này em đã hẹn lúc 15:05 rồi ạ.'); // pressed twice
+    expect(await press(2)).toBe('Dạ, 15:05 em nhắc lại ạ.'); // a daily one keeps its own time
+    expect(h.store.pendingReminders().filter((r) => r.text === 'uống thuốc').map((r) => r.at)).toEqual([at('15:05'), at('14:55', '2026-12-29')]);
+    expect(await press(9)).toBe('Không có lời nhắc nào để hoãn.');
+    expect(h.store.pendingReminders().map((r) => [r.id, r.at])).toContainEqual([1, at('15:05')]);
+    h.sent();
+    await h.pass(10 * MIN);
+    expect(h.sent()).toMatchObject([{ kind: 'remind', id: 1, text: 'gọi mẹ', at: '15:05' }, { kind: 'remind', id: 3, text: 'uống thuốc' }]);
+    expect(await press(3)).toBe('Dạ, 15:15 em nhắc lại ạ.'); // the one shown last, by its number
+    expect(await h.say('nhắc lại sau 10 phút')).toBe('Không có lời nhắc nào để hoãn.');
     expect(h.llm.calls).toBe(0);
   });
 
