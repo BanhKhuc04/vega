@@ -556,7 +556,8 @@ def draw(target, rect, layer):
                 if layer.kind == "spot" and on_esc:
                     on_esc()
 
-            free_esc = desktop.esc_once(esc, print)
+            taken, again = threading.Event(), 0.0  # Esc is with an answer's cards or a panel: asked for again until they let go
+            free_esc = desktop.esc_once(esc, lambda _: taken.set())
         paint(0 if stays else 255)
         a["ShowWindow"](win, 4)  # SW_SHOWNOACTIVATE
         msg, start = W.MSG(), time.monotonic()
@@ -572,6 +573,10 @@ def draw(target, rect, layer):
                     end = now
                     layer.stop.set()
                 else:
+                    if taken.is_set() and now >= again:
+                        taken.clear()
+                        again = now + 1
+                        free_esc = desktop.esc_once(esc, lambda _: taken.set())
                     x, y, nw, nh = where()
                     if (nw, nh) != (w, h):
                         break  # resized: every line is elsewhere now
