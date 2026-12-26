@@ -11,6 +11,8 @@ from unittest import mock
 import overlay
 import pointer
 import query
+import scenes
+import typeset
 from query import Denied
 
 
@@ -176,6 +178,9 @@ class DrawTest(unittest.TestCase):
         self.assertEqual(self.go(draw()), 1)
         self.assertEqual(self.shown, [(7, (100, 50, 800, 600), [{"kind": "circle", "b": [870, 35, 90, 30], "label": "Đăng ký"}], "PCQ-1.1")])
         self.assertFalse(any("Đăng ký" in m for m in self.logs))
+        b = [0, 0, 9, 9]
+        self.assertEqual(self.go(draw(shapes=[{"kind": "text", "b": b, "more": True}, {"kind": "text", "b": b, "label": "Lá", "more": True}, {"kind": "text", "b": b}])), 3)
+        self.assertEqual([(s["label"], s.get("more")) for s in self.shown[1][2]], [("", True), ("Lá", True), ("", None)])
 
     def test_marks_what_the_mouse_is_on_but_not_half_a_window(self):
         mark = lambda look, oid="PCQ-1.1", asked="Cái này là gì?": overlay.mark(asked, oid, look, show=lambda *a: self.shown.append(a))  # noqa: E731
@@ -194,7 +199,7 @@ class DrawTest(unittest.TestCase):
             draw(shapes=[{"kind": "html", "b": [0, 0, 1, 1]}]), draw(shapes=[{"kind": "box", "b": [0, 0, 1001, 1]}]), draw(shapes=[{"kind": "box", "b": [0, 0, 1.0, 1]}]),
             draw(shapes=[{"kind": "box", "b": [0, 0, 1]}]), draw(shapes=[{"kind": "box", "b": [0, 0, 1, 1], "label": "x" * 41}]),
             draw(shapes=[{"kind": "box", "b": [0, 0, 1, 1], "color": "red"}]), draw(id="PCQ-9.9"), "[[[[", "null",
-            draw(shapes=[{"kind": "text", "b": [0, 0, 1, 1]}]), draw(shapes=[{"kind": "text", "b": [0, 0, 1, 1], "label": "x" * 901}]),
+            draw(shapes=[{"kind": "text", "b": [0, 0, 1, 1], "more": False}]), draw(shapes=[{"kind": "spot", "b": [0, 0, 1, 1], "more": True}]), draw(shapes=[{"kind": "text", "b": [0, 0, 1, 1], "label": "x" * 901}]),
             draw(shapes=[{"kind": "text", "b": [0, 0, 1, 1], "label": "x"}] * 41), draw(shapes=[{"kind": "text", "b": [0, 0, 1, 1], "label": "x"}, {"kind": "box", "b": [0, 0, 1, 1]}]),
             draw(shapes=[{"kind": "box", "b": [0, 0, 1, 1]}, {"kind": "text", "b": [0, 0, 1, 1], "label": "x"}]),
         ]
@@ -237,32 +242,168 @@ class OverTest(unittest.TestCase):
     """Brief 0053: a translation over the words, a light on one place."""
 
     def setUp(self):
-        self.addCleanup(lambda: (setattr(overlay.Overlay, "now", None), overlay.Overlay.gone.clear(), overlay.SHOTS.clear()))
+        self.addCleanup(lambda: (setattr(overlay.Overlay, "now", None), overlay.Overlay.gone.clear(), overlay.PAGES.clear(), query.SEEN.clear()))
 
-    def test_a_translation_hides_the_words_in_the_windows_own_colours(self):
-        base = page()
-        img = overlay.render((1000, 1000), [{"kind": "text", "b": [100, 100, 392, 74], "label": "Lá cây xanh vì có diệp lục."}], 1.0, base)
-        got = {c for _, c in img.crop((100, 100, 492, 174)).getcolors(1 << 20)}
-        self.assertTrue(all(c[3] == 255 for c in got))  # nothing of what was there shows through
-        self.assertIn((250, 250, 240, 255), got)
-        self.assertIn((20, 30, 40, 255), got)  # the letters
-        self.assertEqual(img.getpixel((800, 500))[3], 0)
-        more = overlay.render((1000, 1000), [{"kind": "text", "b": [100, 400, 392, 20], "label": "Thêm"}], 1.0, base, img)
-        self.assertEqual((more.getpixel((101, 101))[3], more.getpixel((101, 410))[3]), (255, 255))  # the first stays
+    OLD, BACK, INK = 0xFF000000, (250, 250, 240), (20, 30, 40)
 
-    def test_a_long_translation_gets_smaller_letters_and_stays_in_its_place(self):
+    def paragraph(self, base=None):
+        lines = [("some words of a page here", (100, y, 492, y + 14)) for y in (100, 130, 160)]
+        return typeset.Paragraph(page() if base is None else base, (100, 100, 492, 174), lines, 1.0)
+
+    def play(self, scene, start, end, each, px=None, step=1 / 60):
+        """Runs a scene like the window does; `each(t, px, alpha)` after every picture."""
         import numpy as np
 
-        base = page(((100, 100), (100, 130), (100, 160), (100, 200)))  # another paragraph right below
-        img = overlay.render((1000, 1000), [{"kind": "text", "b": [100, 100, 392, 74], "label": "một câu khá dài " * 14}], 1.0, base)
-        rows = np.asarray(img)[..., 3].any(axis=1).nonzero()[0]
-        self.assertLess(rows.max(), 200)
-        self.assertGreaterEqual(rows.min(), 95)
+        px = np.zeros((1000, 1000), np.uint32) if px is None else px
+        for i in range(round((end - start) / step) + 1):
+            t = start + i * step
+            _, alpha, _ = scene.frame(t, px)
+            each(t, px, alpha)
+        return px
 
-    def test_the_light_leaves_its_place_clear_and_all_else_dark(self):
-        a = overlay.render((1000, 1000), [{"kind": "spot", "b": [400, 400, 200, 100], "label": ""}], 1.0).getchannel("A")
-        self.assertEqual(a.getpixel((500, 450)), 0)
-        self.assertGreater(a.getpixel((50, 950)), 150)
+    def test_a_translation_stands_in_the_windows_own_colours_and_place(self):
+        new = self.paragraph().set("Lá cây xanh vì có diệp lục.")
+        px = new.pixels
+        self.assertTrue((px >> 24 == 255).all())  # nothing of what was there shows through
+        self.assertIn(0xFFFAFAF0, px)
+        self.assertIn(0xFF141E28, px)  # the letters
+        below = page(((100, 100), (100, 130), (100, 160), (100, 200)))  # another paragraph right below
+        long = self.paragraph(below).set("một câu khá dài " * 14)
+        self.assertLessEqual(long.place.y0 + long.pixels.shape[0], 200)
+        self.assertGreaterEqual(long.place.y0, 90)
+        self.assertLess(long.size[0], new.size[0])  # smaller letters
+
+    def test_the_pages_own_letters_are_found(self):
+        import numpy as np
+        from PIL import Image, ImageDraw
+
+        img = Image.new("RGB", (1000, 1000), (255, 255, 255))
+        lines = []
+        for i, text in enumerate(("Leaves are green because they hold", "chlorophyll, which catches the light", "of the sun and makes sugar of it.")):
+            f, at = typeset.face("arial.ttf", 20), (100, 100 + i * 30)
+            ImageDraw.Draw(img).text(at, text, font=f, fill=(0, 0, 0))
+            lines.append((text, tuple(v + at[n % 2] for n, v in enumerate(f.getbbox(text)))))
+        p = typeset.Paragraph(np.asarray(img), (98, 100, max(b[2] for _, b in lines) + 2, 185), lines, 1.0)
+        self.assertAlmostEqual(p.px, 20, delta=0.7)
+        self.assertAlmostEqual(p.pitch, 30, delta=0.7)
+
+    def test_the_ground_covers_the_old_words_before_the_new_ones_come(self):
+        import numpy as np
+
+        scene, p = scenes.Words((1000, 1000)), self.paragraph()
+        scene.expect(0.0, "a", (100, 100, 492, 174))
+        self.play(scene, 0.0, 0.5, lambda *_: None)
+        new = p.set("Lá cây xanh vì có diệp lục, chất bắt lấy ánh nắng mặt trời để làm ra đường.")
+        scene.write(1.0, "a", new, True)
+        took = []
+
+        def look(t, px, alpha):
+            part = px[p.y0 : p.y0 + new.pixels.shape[0], p.x0 : p.x0 + new.pixels.shape[1]]
+            a = (part >> 24).astype(int)
+            dark = (part >> 16 & 255) < 125 * a // 255  # new ink
+            self.assertFalse((dark & (a < 250) & (a > 100)).any(), t)  # never both to be read in one place
+            if (part == new.pixels).all():
+                took.append(t)
+
+        self.play(scene, 1.0, 1.6, look)
+        self.assertLess(took[0] - 1.0, 0.35)
+        self.assertEqual(len(took), len([t for t in np.arange(took[0], 1.6 + 1e-6, 1 / 60)]))  # and then it stands
+
+    def test_more_words_do_not_touch_the_lines_that_stand(self):
+        scene, p = scenes.Words((1000, 1000)), self.paragraph()
+        scene.expect(0.0, "a", (100, 100, 492, 174))
+        text = "Lá cây xanh vì có diệp lục, chất bắt lấy ánh nắng mặt trời để làm ra đường nuôi cây."
+        half = p.set(text[:52], more=True)
+        self.assertGreaterEqual(half.whole, 1)
+        scene.write(0.0, "a", half, False)
+        px = self.play(scene, 0.0, 1.0, lambda *_: None)
+        first = (slice(p.y0, int(half.base[0])), slice(p.x0, p.x1))
+        was = px[first].copy()
+        scene.write(1.0, "a", p.set(text, was=half), True)
+        self.play(scene, 1.0, 1.5, lambda t, px, _: self.assertTrue((px[first] == was).all(), t), px)
+
+    def test_words_coming_in_any_pieces_never_uncover_the_page_and_end_right(self):
+        import random
+
+        import numpy as np
+
+        text = "Lá cây xanh vì có diệp lục, chất bắt lấy ánh nắng mặt trời để làm ra đường nuôi cây và giữ cho cây sống qua mùa hè dài trước khi thu về."
+        dice = random.Random(1)
+        for calm in (False, True):
+            for _ in range(8):
+                p, scene, px, new, t = self.paragraph(), scenes.Words((1000, 1000), calm=calm), np.zeros((1000, 1000), np.uint32), None, 0.0
+                scene.expect(0.0, "a", (100, 100, 492, 174))
+                for cut in [*sorted(dice.sample(range(10, len(text)), 4)), len(text)]:
+                    new = p.set(text[:cut], more=cut < len(text), was=new)
+                    scene.write(t, "a", new, cut == len(text))
+                    for _ in range(dice.choice((4, 14, 30)) + 60 * (cut == len(text))):
+                        hidden = px[:, 97:495] >> 24 == 255
+                        scene.frame(t, px)
+                        self.assertTrue((px[:, 97:495] >> 24 == 255)[hidden].all(), (calm, cut))
+                        t += 1 / 60
+                h, w = new.pixels.shape
+                self.assertTrue((px[p.y0 : p.y0 + h, p.x0 : p.x0 + w] == new.pixels).all())
+
+    def test_the_page_is_seen_being_read_and_its_marks_go(self):
+        lit, scene = [], scenes.Words((1000, 1000))
+        scene.read(0.0, 0, 1000)
+        px = self.play(scene, 0.0, 1.0, lambda t, px, _: lit.append((px >> 24).max(axis=1).argmax()))
+        self.assertTrue(all(b >= a for a, b in zip(lit, lit[1:])))  # once, downwards
+        scene.expect(1.0, "a", (100, 100, 492, 174))
+        scene.expect(1.0, "b", (100, 300, 492, 374), 0.05)
+        self.play(scene, 1.0, 1.6, lambda *_: None, px)
+        self.assertTrue(px[100:174, 95:492].any() and px[300:374, 95:97].any())
+        self.assertFalse(px[300:374, 100:].any())  # only the first is being translated
+        scene.drop("a")
+        scene.drop("b")
+        self.play(scene, 1.61, 1.61, lambda *_: None, px)
+        self.assertFalse(px.any())
+        self.assertTrue(scene.over(1.7))
+
+    def test_everything_leaves_within_200_ms(self):
+        words, p = scenes.Words((1000, 1000)), self.paragraph()
+        words.expect(0.0, "a", (100, 100, 492, 174))
+        words.write(0.0, "a", p.set("Lá cây xanh."), True)
+        light = scenes.Light((1000, 1000), mouse=(300, 300))
+        light.frame(0.0, __import__("numpy").zeros((1000, 1000), "u4"))
+        light.show(0.0, (100, 100, 492, 174))
+        for scene in (words, light):
+            self.play(scene, 0.0, 1.0, lambda *_: None)
+            self.assertFalse(scene.over(1.0))
+            scene.leave(1.0)
+            self.assertTrue(scene.over(1.2))
+
+    def test_the_light_opens_glides_and_leaves_its_place_clear(self):
+        import numpy as np
+
+        light, px = scenes.Light((1000, 1000), mouse=(300, 800)), np.zeros((1000, 1000), np.uint32)
+        at = lambda x, y: int(px[y, x] >> 24)  # noqa: E731
+        self.play(light, 0.0, 0.5, lambda *_: None, px)
+        self.assertEqual(at(300, 800), 0)
+        light.show(0.5, (400, 400, 600, 500))
+        seen = []
+        self.play(light, 0.5, 1.2, lambda t, px, alpha: seen.append(alpha), px)
+        self.assertEqual((at(500, 450), at(410, 410)), (0, 0))
+        self.assertGreater(at(50, 950), 150)
+        self.assertGreater(at(500, 535), 0)  # a soft edge, no cut
+        self.assertLess(at(500, 535), 150)
+        self.assertEqual(sorted(seen), seen)  # the dark only falls
+        light.show(1.2, (400, 700, 600, 800))
+        self.play(light, 1.2, 1.25, lambda *_: None, px)
+        self.assertGreater(light.shape[1], 460)
+        self.assertLess(light.shape[1], 740)  # on its way, not there at once
+        self.play(light, 1.25, 1.9, lambda *_: None, px)
+        self.assertEqual(at(500, 750), 0)
+        self.assertGreater(at(500, 450), 150)
+
+    def test_animation_effects_off_nothing_moves(self):
+        light = scenes.Light((1000, 1000), calm=True, mouse=(300, 800))
+        light.show(0.0, (400, 400, 600, 500))
+        px = self.play(light, 0.0, 0.0, lambda *_: None)
+        self.assertEqual(int(px[450, 500] >> 24), 0)
+        words = scenes.Words((1000, 1000), calm=True)
+        words.read(0.0, 0, 1000)
+        self.assertFalse(self.play(words, 0.0, 0.5, lambda *_: None).any())
 
     def test_scrolled_or_another_page_is_seen_a_blinking_cursor_is_not(self):
         import numpy as np
@@ -278,34 +419,64 @@ class OverTest(unittest.TestCase):
         self.assertFalse(overlay.changed(was, None, boxes))  # a window that does not answer: not known
 
     def test_more_of_a_page_joins_until_it_was_closed(self):
-        ran, text = [], lambda s: [{"kind": "text", "b": [0, 0, 9, 9], "label": s}]
-        with mock.patch.object(overlay, "run", lambda h, r, layer: ran.append(layer)):
-            show = lambda s, oid: overlay.Overlay.show(7, (0, 0, 9, 9), s, oid)  # noqa: E731
+        text = lambda s: [{"kind": "text", "b": [0, 0, 9, 9], "label": s}]  # noqa: E731
+        spot = [{"kind": "spot", "b": [0, 0, 9, 9], "label": ""}]
+        show = lambda s, oid: overlay.Overlay.show(7, (0, 0, 9, 9), s, oid)  # noqa: E731
+        with mock.patch.object(overlay, "run", lambda *_: None):
+            show(text(""), "V-1.1")  # nothing to take away
+            self.assertIsNone(overlay.Overlay.now)
             show(text("một"), "V-1.1")
             show(text("hai"), "V-1.1")
             first = overlay.Overlay.now
-            self.assertEqual((first.kind, first.more, first.stop.is_set()), ("text", [text("hai")], False))
+            self.assertEqual((first.kind, first.inbox, first.stop.is_set()), ("text", [text("một"), text("hai")], False))
             overlay.Overlay.over(first)  # Esc
             show(text("ba"), "V-1.1")
-            self.assertEqual(len(first.more), 1)
-            show([{"kind": "spot", "b": [0, 0, 9, 9], "label": ""}], "V-2.1")
+            self.assertEqual(len(first.inbox), 2)
+            show(spot, "V-2.1")
             light = overlay.Overlay.now
             self.assertTrue(first.stop.is_set())
-            for other in ("V-1", "V-22", ""):
+            show(spot, "V-3.1")  # another place: the same light glides there
+            self.assertIs(overlay.Overlay.now, light)
+            for other in ("V-2", "V-33", ""):
                 overlay.read_out(other)
             self.assertFalse(light.stop.is_set())
-            overlay.read_out("V-2")
+            overlay.read_out("V-3")
             self.assertTrue(light.stop.is_set())
-            deadline = time.monotonic() + 2
-            while len(ran) < 2 and time.monotonic() < deadline:
-                time.sleep(0.01)
-        self.assertEqual(len(ran), 2)
 
-    def test_the_page_is_remembered_only_when_a_translation_is_asked(self):
-        kept = []
-        for asked in ("dịch màn hình này", "translate this page", "cái này là gì", "", "dịch đoạn này"):
-            overlay.mark(asked, "V-1.1", {"lines": []}, show=lambda *_: None, keep=lambda oid, asked=asked: kept.append(asked))
-        self.assertEqual(kept, ["dịch màn hình này", "translate this page", "dịch đoạn này"])
+    def test_the_first_light_belongs_to_the_look_that_follows(self):
+        look, kept = {"lines": [], "under": {"kind": "text", "b": [10, 10, 90, 30]}}, []
+        keep = lambda oid, lines: kept.append(oid)  # noqa: E731
+        with mock.patch.object(overlay, "run", lambda *_: None):
+            query.SEEN["V-1.1"] = query.SEEN["V-2.1"] = query.SEEN["V-3.1"] = (7, (0, 0, 9, 9), time.monotonic())
+            page = overlay.Overlay.first(7, "page")
+            overlay.mark("dịch màn hình này", "V-1.1", look, keep=keep)
+            self.assertEqual((page.oid, kept), ("V-1.1", ["V-1.1"]))
+            overlay.Overlay.show(7, (0, 0, 9, 9), [{"kind": "text", "b": [0, 0, 9, 9], "label": "", "more": True}], "V-1.1")
+            self.assertIs(overlay.Overlay.now, page)
+            shut = overlay.Overlay.first(7, "here")
+            shut.end(closed=True)  # Esc before the window was read: what comes for it is not shown
+            overlay.mark("dịch đoạn này", "V-2.1", look, keep=keep)
+            overlay.Overlay.show(7, (0, 0, 9, 9), [{"kind": "text", "b": [0, 0, 9, 9], "label": "Lá"}], "V-2.1")
+            self.assertIs(overlay.Overlay.now, shut)
+            light = overlay.Overlay.first(7, "spot")
+            overlay.mark("soi chỗ này", "V-3.1", look, keep=keep)
+            self.assertEqual((light.oid, kept), ("V-3.1", ["V-1.1", "V-2.1"]))
+            self.assertIs(overlay.Overlay.first(7, "spot"), light)
+
+    def test_what_gets_a_first_light(self):
+        for asked, want in (("dịch màn hình này", "page"), ("Dịch giúp em trang này nhé", "page"), ("translate this page", "page"), ("dịch đoạn này", "here"), ("soi chỗ này", "spot"),
+                            ("giải thích cho anh chỗ này", "spot"), ("dịch màn hình sang trái", None), ("cái này là gì", None), ("dịch câu xin chào sang tiếng Anh", None), ("", None)):
+            self.assertEqual(overlay.wanted(asked), want, asked)
+
+    def test_no_light_over_a_window_that_may_not_be_read(self):
+        lit = []
+        with mock.patch.object(query, "pointed", lambda: (7, "", "", "")), mock.patch.object(overlay.Overlay, "first", lambda *a: lit.append(a) or overlay.Layer(7, "", want="page")):
+            with mock.patch.object(query, "allowed", side_effect=Denied()):
+                overlay.first_light("page")
+            self.assertEqual(lit, [])
+            with mock.patch.object(query, "allowed"):
+                overlay.first_light("page")
+        self.assertEqual(lit, [(7, "page")])
 
 
 class OnThisMachineTest(unittest.TestCase):

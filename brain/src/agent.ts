@@ -282,6 +282,8 @@ const SHOW_CONTRACT = 33;
 const OVER_CONTRACT = 34;
 /** pc-agent draws over a window only this long after it read it (its SEEN_S, 120 s). */
 const DRAW_MS = 110_000;
+/** How often a paragraph that is being translated is drawn again with the words so far. */
+const PART_MS = 220;
 /** pc-agent holds such a page for at most 15 s, then answers. */
 const PC_AFTER_MS = 20_000;
 /** The AI gives up this long before the turn's limit, so its own reason is the answer and not the general one. */
@@ -353,7 +355,7 @@ export function withAliases(chat: ChatFn, aliases: () => Aliases | null): ChatFn
       if (m.role === 'assistant') return { ...m, content: m.content === null ? null : a.hide(m.content), ...(m.tool_calls && { tool_calls: m.tool_calls.map((t) => ({ ...t, function: { ...t.function, arguments: a.hide(t.function.arguments) } })) }) };
       return { ...m, content: a.hide(m.content as string) } as ChatMessage;
     });
-    const res = await chat(p, { ...req, messages }, opts);
+    const res = await chat(p, { ...req, messages }, opts?.onText ? { ...opts, onText: (s) => opts.onText!(a.reveal(s)) } : opts);
     const msg = res.message;
     return {
       ...res,
@@ -1935,33 +1937,47 @@ export class Agent {
     const ai = await this.screenAi();
     if (!ai) return { ok: false, text: this.noPcAi(run.lang) + L(run.lang, ' nên em chưa dịch được: chữ trên màn hình của sếp không gửi lên cloud.', ', so I cannot translate it: the words on your screen never go to the cloud.') };
     const job = (this.translating = {});
+    const all = parts.length;
+    const id = got.r.id;
+    // every place at once, so the owner sees what is coming; each is then written over as the model writes it
+    const coming = parts.map((p) => ({ kind: 'text' as const, b: p.b, more: true as const }));
+    for (let i = 0; i < all; i += 40) this.deps.bus.pcDraw(id, coming.slice(i, i + 40));
     let drawn = 0;
+    let shown = false; // something can be read there
+    let seen = () => {};
+    const first = new Promise<void>((r) => (seen = r)).then(() => void (shown = true));
     const before: [string, string][] = [];
     const next = async (): Promise<boolean> => {
-      const p = parts.shift();
+      const p = parts[0];
       if (!p || this.translating !== job || this.gaming() || this.now() - t0 > DRAW_MS) return false;
-      const reply = await this.screenChat(ai, translateMessages(p.t, into, before), run, 'translation');
+      let sent = Date.now();
+      const write = (soFar: string) => {
+        const shape = this.translating === job && Date.now() - sent >= PART_MS ? textShape(p, soFar, true) : null;
+        if (!shape) return;
+        sent = Date.now();
+        this.deps.bus.pcDraw(id, [shape]);
+        seen();
+      };
+      const reply = await this.screenChat(ai, translateMessages(p.t, into, before), run, 'translation', write);
       if (reply === null || this.translating !== job) return false; // the model failed: the next one would too
       const shape = textShape(p, reply);
+      this.deps.bus.pcDraw(id, [shape ?? { kind: 'text', b: p.b }]);
+      parts.shift();
       if (shape) {
-        this.deps.bus.pcDraw(got.r.id, [shape]);
         before.push([p.t, shape.label]);
         drawn++;
+        seen();
       }
       return true;
     };
-    const all = parts.length;
-    let more = true;
-    while (more && !drawn) more = await next();
-    const log = () => this.log(`[pc] ${drawn} of ${all} paragraphs translated on screen in ${Math.round((this.now() - t0) / 1000)} s`); // never their words
-    if (!drawn) {
-      log();
-      return { ok: false, text: L(run.lang, 'Em chưa dịch được chỗ này, sếp thử lại nhé.', 'I could not translate this. Please try again.') };
-    }
-    void (async () => {
+    const done = (async () => {
       while (await next());
-      log();
+      // what is left will not come: its marks go
+      for (let i = 0; i < parts.length; i += 40) this.deps.bus.pcDraw(id, parts.slice(i, i + 40).map((p) => ({ kind: 'text' as const, b: p.b })));
+      this.log(`[pc] ${drawn} of ${all} paragraphs translated on screen in ${Math.round((this.now() - t0) / 1000)} s`); // never their words
     })();
+    await Promise.race([first, done]);
+    if (!shown) return { ok: false, text: L(run.lang, 'Em chưa dịch được chỗ này, sếp thử lại nhé.', 'I could not translate this. Please try again.') };
     return { ok: true, text: want === 'here' ? L(run.lang, 'Em phủ lời dịch lên đoạn đó rồi ạ.', 'The translation is over that paragraph.') : L(run.lang, 'Em đang phủ lời dịch lên màn hình, sếp bấm Esc là tắt ạ.', 'I am laying the translation over the screen. Esc takes it away.'), external: 'pc' };
   }
 
@@ -1983,10 +1999,10 @@ export class Agent {
   }
 
   /** One tool-less call to the PC's model, private through the cloud gate, its cost logged; its reply, or null when it failed (logged without the screen). */
-  private async screenChat(ai: Provider, messages: ChatMessage[], run: Run, what: string): Promise<string | null> {
+  private async screenChat(ai: Provider, messages: ChatMessage[], run: Run, what: string, onText?: (soFar: string) => void): Promise<string | null> {
     const { config, store } = this.deps;
     try {
-      const res = await this.chat(ai, { messages }, { timeoutMs: left(run, Math.max(config.localAiTimeoutMs, SCREEN_AI_MS)) }, 'private');
+      const res = await this.chat(ai, { messages }, { timeoutMs: left(run, Math.max(config.localAiTimeoutMs, SCREEN_AI_MS)), ...(onText && { onText }) }, 'private');
       store.logUsage({ ts: this.now(), commandId: run.cmdId, task: 'chat', provider: ai.name, model: ai.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(ai, res.usage) });
       this.publishUsage();
       run.localAi = true;

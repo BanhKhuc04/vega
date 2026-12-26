@@ -126,7 +126,10 @@ export function toTranslate(s: Look, want: 'page' | 'here', question: string): {
   const words = (p: Paragraph) => p.t.split(/\s+/).length;
   const long = all.filter((p) => p.t.length > 80 && words(p) / p.lines.length >= 4);
   const main = all.filter((p) => (words(p) >= 5 && words(p) / p.lines.length >= 3.5) || (s.lines[p.lines[0]!]!.b[3] >= usual && long.some((l) => Math.abs(l.b[0] - p.b[0]) < 12)));
-  return { into, parts: (long.length >= 2 ? main.sort((a, b) => a.b[1] - b.b[1]) : all).flatMap((p) => parts(s.lines, p)) };
+  // the column with the most text first, from the top: what the owner reads; the captions and boxes beside it after that
+  const col = long.reduce<Paragraph | null>((a, p) => (!a || p.t.length > a.t.length ? p : a), null);
+  const beside = (p: Paragraph) => Number(!!col && (p.b[0] >= col.b[0] + col.b[2] || p.b[0] + p.b[2] <= col.b[0]));
+  return { into, parts: (long.length >= 2 ? main.sort((a, b) => beside(a) - beside(b) || a.b[1] - b.b[1]) : all).flatMap((p) => parts(s.lines, p)) };
 }
 
 /** `before`: what this page's earlier paragraphs became, so a term keeps its word (without it "photosynthesis" was once "phân quang"). */
@@ -147,10 +150,12 @@ export function translateMessages(text: string, into: string, before: [string, s
   ];
 }
 
-/** The model's translation as a shape over `p`, or null when there is nothing to lay there. */
-export function textShape(p: Paragraph, reply: string): { kind: 'text'; b: Box; label: string } | null {
-  const label = clip(reply.replace(/<\/?external[^>]*>/gi, '').replace(/^["“](.*)["”]$/s, '$1'), DRAW_TEXT_MAX);
-  return !/\p{L}/u.test(label) || label === clip(p.t, DRAW_TEXT_MAX) ? null : { kind: 'text', b: p.b, label };
+/** The model's translation as a shape over `p`, or null when there is nothing to lay there. `more`: `reply` is its beginning, up to its last whole word. */
+export function textShape(p: Paragraph, reply: string, more = false): { kind: 'text'; b: Box; label: string; more?: true } | null {
+  const said = more ? reply.replace(/<[^>]*$/, '').replace(/^["“]/, '').replace(/\S*$/, '') : reply;
+  const label = clip(said.replace(/<\/?external[^>]*>/gi, '').replace(/^["“](.*)["”]$/s, '$1'), DRAW_TEXT_MAX).trim();
+  if (!/\p{L}/u.test(label) || (more ? p.t.startsWith(label) : label === clip(p.t, DRAW_TEXT_MAX))) return null;
+  return { kind: 'text', b: p.b, label, ...(more && { more: true as const }) };
 }
 
 const HALF = 500_000; // of the window's 1000 x 1000: a light on that much shows nothing

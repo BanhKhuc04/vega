@@ -79,6 +79,8 @@ describe('brief 0053 · the OCR\'s lines as paragraphs', () => {
     const p = paragraphs(PAGE.lines)[0]!;
     for (const same of ['=', '', p.t]) expect(textShape(p, same)).toBeNull();
     expect(textShape(p, 'dài '.repeat(400))!.label.length).toBeLessThanOrEqual(900);
+    expect(textShape(p, '"Lá cây xa', true)).toMatchObject({ label: 'Lá cây', more: true });
+    for (const early of ['', 'Lá', p.t.slice(0, 5), '<exter']) expect(textShape(p, early, true)).toBeNull();
   });
 });
 
@@ -92,14 +94,18 @@ describe('brief 0053 · where the light falls', () => {
 });
 
 describe('brief 0053 · end to end', () => {
-  const run = async (say: string, opts: { reply?: (text: string, n: number) => string; contract?: number; look?: Look | null; pc?: boolean } = {}) => {
+  const run = async (say: string, opts: { reply?: (text: string, n: number) => string; parts?: string[]; contract?: number; look?: Look | null; pc?: boolean } = {}) => {
     const o = await fakeOllama();
     const asked: { provider: string; req: ChatRequest }[] = [];
     const logs: string[] = [];
     const h = makeAgent({
       env: opts.pc === false ? {} : o.env,
-      chat: async (p, req) => {
+      chat: async (p, req, o) => {
         asked.push({ provider: p.name, req });
+        for (const part of opts.parts ?? []) {
+          await new Promise((r) => setTimeout(r, 230));
+          o?.onText?.(part);
+        }
         const text = String(req.messages.at(-1)!.content).replace(/<[^>]*>/g, '').trim();
         return { message: { role: 'assistant', content: opts.reply ? opts.reply(text, asked.length) : `Bản dịch ${asked.length}` }, usage: { in: 1, out: 1 } };
       },
@@ -115,7 +121,11 @@ describe('brief 0053 · end to end', () => {
   it('a page is drawn a paragraph at a time by the PC\'s own model, answered after the first, and nothing of it is kept', async () => {
     const h = await run('dịch màn hình này');
     expect(h.out.answer).toBe('Em đang phủ lời dịch lên màn hình, sếp bấm Esc là tắt ạ.');
-    await vi.waitFor(() => expect(h.draws).toHaveLength(3));
+    await vi.waitFor(() => expect(h.draws).toHaveLength(4));
+    // all the places first, in the order they will be translated
+    const places = [[200, 100, 300, 34], [200, 200, 398, 48], [200, 290, 390, 48]];
+    expect(h.draws.shift()!.shapes).toEqual(places.map((b) => ({ kind: 'text', b, more: true })));
+    expect(h.draws.map((d) => (d.shapes[0] as { b: number[] }).b)).toEqual(places);
     expect(new Set(h.draws.map((d) => d.id)).size).toBe(1);
     expect(h.draws[0]!.id).toMatch(/^VOICE-1\./);
     for (const d of h.draws) expect(pcDraw.safeParse({ v: 1, ts: new Date().toISOString(), ...d }).success).toBe(true);
@@ -129,9 +139,10 @@ describe('brief 0053 · end to end', () => {
   it('one paragraph; what is not translated is not covered', async () => {
     const h = await run('dịch đoạn này');
     expect(h.out.answer).toBe('Em phủ lời dịch lên đoạn đó rồi ạ.');
-    expect(h.draws.map((d) => d.shapes)).toEqual([[{ kind: 'text', b: [200, 290, 390, 48], label: 'Bản dịch 1' }]]);
+    const b = [200, 290, 390, 48];
+    expect(h.draws.map((d) => d.shapes)).toEqual([[{ kind: 'text', b, more: true }], [{ kind: 'text', b, label: 'Bản dịch 1' }]]);
     const same = await run('dịch màn hình này', { reply: () => '=' });
-    expect(same.draws).toEqual([]);
+    expect(same.draws.slice(1).map((d) => d.shapes)).toEqual([[200, 100, 300, 34], [200, 200, 398, 48], b].map((b) => [{ kind: 'text', b }])); // their marks go
     expect(same.out.answer).toContain('chưa dịch được');
   });
   it('a new question about the screen ends the page before', async () => {
@@ -151,8 +162,22 @@ describe('brief 0053 · end to end', () => {
     await h.agent.handle({ id: 'UI-2', text: 'cái này là gì', origin: 'owner' });
     go();
     await new Promise((r) => setTimeout(r, 20));
-    expect(h.draws.filter((d) => d.id.startsWith('UI-1'))).toHaveLength(1);
+    const old = h.draws.filter((d) => d.id.startsWith('UI-1')).map((d) => d.shapes);
+    expect(old).toHaveLength(3); // the places, the first translation, and the marks of the two that will not come
+    expect(old[2]).toEqual([{ kind: 'text', b: [200, 200, 398, 48] }, { kind: 'text', b: [200, 290, 390, 48] }]);
     await o.close();
+  });
+  it('the words so far are drawn while the model writes, whole words only, and VEGAS answers at the first of them', async () => {
+    const h = await run('dịch đoạn này', { parts: ['Vào mùa', 'Vào mùa thu diệp lục'], reply: () => 'Vào mùa thu diệp lục tan đi.' });
+    await vi.waitFor(() => expect(h.draws).toHaveLength(4));
+    expect((h.draws.map((d) => d.shapes[0]) as { label?: string; more?: true }[]).map((s) => [s.label, s.more])).toEqual([[undefined, true], ['Vào', true], ['Vào mùa thu diệp', true], ['Vào mùa thu diệp lục tan đi.', undefined]]);
+    for (const d of h.draws) expect(pcDraw.safeParse({ v: 1, ts: new Date().toISOString(), ...d }).success).toBe(true);
+  });
+  it('the model fails: its marks go, and VEGAS says so', async () => {
+    const h = await run('dịch màn hình này', { reply: () => { throw new Error('broke'); } });
+    expect(h.out.answer).toContain('chưa dịch được');
+    expect(h.draws.at(-1)!.shapes).toHaveLength(3);
+    expect((h.draws.at(-1)!.shapes as object[]).every((s) => !('label' in s) && !('more' in s))).toBe(true);
   });
   it('never the cloud: no model on the PC, a window that stays private, an old pc-agent', async () => {
     const off = await run('dịch màn hình này', { pc: false });
