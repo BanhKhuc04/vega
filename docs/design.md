@@ -142,7 +142,13 @@ Khi chủ hỏi bằng giọng nói một điều phải tìm trên mạng, ho�
 - Hình theo tiếng: vỏ app báo đang đọc thẻ nào, trang không tự đoán giờ. Nút Dừng luôn thấy được. Esc cũng dừng.
 - Đọc xong thì các thẻ đứng cạnh nhau để chủ bấm mở. Một bài nhạc chỉ có một thẻ nên đứng yên.
 - Trang không có hình (hoặc hình nhỏ hơn 200×120, tức là logo) thì thẻ thấp, chữ là chính, chỉ có một ô nhỏ mang chữ cái đầu của tên trang. Hình chỉ lấy từ `/show/` của Pi, chữ vào dạng chữ, chỉ mở trang `https`.
-- Chỉ `transform` và `opacity` chuyển động, không làm mờ nhoè. Khi Windows tắt hiệu ứng: chỉ có thẻ đang đọc, đổi tại chỗ.
+- Bốn hiệu ứng, cùng một chất với quả cầu: nhiều nét sóng mảnh xếp cạnh nhau (`dashboard/src/desk/light.tsx`).
+  - **Ra** (0,52 giây): thẻ bật khỏi quả cầu theo đường cong, nghiêng rồi mở phẳng, kéo theo một dải sóng; một vệt sáng lướt qua thẻ lớn một lần.
+  - **Đổi thẻ** (0,36 giây): thẻ kế tiếp bay ra trước và lớn lên, thẻ cũ thu nhỏ về chỗ chờ. Bắt đầu đúng lúc câu mới bắt đầu.
+  - **Đang đọc**: sóng quanh thẻ sáng theo độ lớn của giọng (`vega:level`). Sóng chỉ vẽ một lần; sau đó chỉ độ sáng và cỡ đổi. Dùng màu của bản tối ở cả hai giao diện, vì phía sau có thể sáng hoặc tối.
+  - **Về**: đọc xong thì các thẻ bị hút về quả cầu (dưới 0,4 giây). Dừng giữa chừng thì sạch màn hình trong 0,2 giây.
+- Câu đang đọc hiện ngay từ từ đầu tiên, không đợi thẻ đáp xuống.
+- Chỉ `transform` và `opacity` chuyển động, không làm mờ nhoè; đứng yên thì không vẽ gì. Khi Windows tắt hiệu ứng: chỉ có thẻ đang đọc, đổi tại chỗ bằng mờ dần, không sóng, không vệt sáng.
 - Vỏ app gửi `orb: { x, y, r }` (tâm và bán kính vòng của quả cầu, pixel CSS của trang) trong `vega:show`, và nhận lại `vegaDesk.solid([[x, y, rộng, cao], …])`: những chỗ chuột thuộc về thẻ. Chỗ khác thì cú bấm đi xuyên qua.
 - Viền sáng mảnh này chỉ có một nghĩa ở mọi chỗ: "em đang nói tới cái này". Chỉ chuột vào thứ gì rồi hỏi cũng dùng đúng viền đó.
 

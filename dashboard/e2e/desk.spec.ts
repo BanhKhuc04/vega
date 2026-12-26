@@ -826,3 +826,43 @@ test('the cards over the other programs: nothing behind them, no link to the Pi,
   expect(await solid()).toEqual([]);
   expect(asked.filter((u) => u.startsWith('/api') || u.startsWith('ws'))).toEqual([]);
 });
+
+test('the light of the cards: it follows the voice, a stop clears the screen at once, and without motion there is none', async ({ page }) => {
+  await shell(page);
+  await page.goto('/desk.html?float');
+  const cards = [1, 2].map((n) => ({ n, title: `Trang ${n}`, url: `https://a.example/${n}`, say: `Câu ${n}.` }));
+  const send = (name: string, detail: unknown) => page.evaluate(([n, d]) => void window.dispatchEvent(new CustomEvent(n as string, { detail: d })), [name, detail]);
+  const show = page.getByRole('region', { name: 'VEGAS đang chiếu' });
+  /** The brightest the light gets in half a second. */
+  const light = () =>
+    page.evaluate(async () => {
+      let most = 0;
+      for (const end = performance.now() + 500; performance.now() < end; await new Promise(requestAnimationFrame))
+        for (const c of document.querySelectorAll<HTMLElement>('.halo.on canvas')) most = Math.max(most, +getComputedStyle(c).opacity);
+      return most;
+    });
+  await send('vega:show', { id: 'A', cards, at: 0 });
+  await expect(show.locator('.halo.on')).toHaveCount(1);
+  const quiet = await light();
+  await send('vega:level', 1);
+  expect(quiet).toBeGreaterThan(0.2);
+  expect(await light()).toBeGreaterThan(quiet + 0.2);
+  await send('vega:level', 0);
+  const took = await page.evaluate(async (d) => {
+    const from = performance.now();
+    window.dispatchEvent(new CustomEvent('vega:show', { detail: d }));
+    while (document.querySelector('.show')) await new Promise((ok) => setTimeout(ok, 5));
+    return performance.now() - from;
+  }, { id: 'A', cards, at: null });
+  expect(took).toBeLessThan(300);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await send('vega:show', { id: 'B', cards, at: 0 });
+  await send('vega:level', 1);
+  expect(await light()).toBe(0);
+  const spot = () => show.locator('[data-p="0"] article').boundingBox();
+  const first = await spot();
+  await send('vega:show', { id: 'B', cards, at: 1 });
+  expect(await spot()).toEqual(first); // the next one is at its place from its first moment
+  await expect(show.locator('[data-p="0"]')).toContainText('Trang 2');
+});
