@@ -34,6 +34,41 @@
 | B7 | **Không thêm model.** P6 cần gói `winrt-Windows.Media.Control` (cùng bộ với các gói winrt đang dùng); không có gói thì tính năng tự tắt |
 | B8 | **Tắt được từng cái** trong phần cài đặt đang có của pc-agent: `PANELS=0` tắt hết, `MUSIC_CARD=0` tắt thẻ nhạc tự hiện |
 
+## 2b. P7 và P8 làm thế nào
+
+**Chạy ở đâu:** chữ trên màn hình chỉ tới model trên PC qua gate, không bao giờ lên cloud, kể cả khi PC tắt hay đang chơi game (khi đó
+VEGAS nói rõ là chưa dịch được). Cửa sổ bị cấm đọc (riêng tư, ngân hàng, ô mật khẩu, danh sách cấm) thì cũng không dịch, không soi.
+
+**P7, dịch tại chỗ** ("dịch màn hình này", "dịch trang này"; "dịch đoạn này" là đoạn dưới con chuột):
+- Bộ não gom các dòng OCR thành đoạn (`brain/src/onscreen.ts`), bỏ thanh tab, địa chỉ, menu và chữ đã là tiếng Việt, rồi dịch **từng
+  đoạn một** từ trên xuống. Các đoạn trước đi kèm để thuật ngữ không đổi giữa chừng.
+- Mỗi đoạn xong là một `pc_draw` mới cùng `id`. **Các hình `text` cùng `id` cộng thêm vào nhau**, không thay nhau; mọi hình khác vẫn thay.
+  Nhãn của `text` dài tới 900 ký tự (300 không đủ một đoạn thường).
+- VEGAS chỉ nói một câu ngắn, ngay khi đoạn đầu đã hiện.
+- pc-agent tô nền đặc bằng chính màu nền của cửa sổ, chữ cùng màu, cỡ không lớn hơn chữ gốc và nhỏ dần cho vừa khung; vạch xanh bên trái
+  cho biết đó là lời của VEGAS.
+- Lời dịch đi theo cửa sổ, và mất khi bấm Esc, cuộn, đổi cỡ, thu nhỏ, đóng hay chuyển sang chương trình khác, khi vào game, hoặc sau 10
+  phút. Đã mất thì các đoạn dịch xong sau đó không hiện lại nữa. Cuộn được nhận ra bằng cách so hình cửa sổ (trong bộ nhớ) sau mỗi lần
+  chủ động vào chuột hay phím.
+- Hỏi câu khác về màn hình thì trang đang dịch dở dừng lại. Câu hỏi khác cần AI trên PC chờ nhiều nhất hết đoạn đang dịch.
+- "dịch chỗ này", "dịch câu này" vẫn đọc lời dịch như trước (0051). Dịch sang tiếng Nhật, Hàn, Trung cũng chỉ đọc: phông chữ không có.
+
+**P8, đèn soi** ("soi chỗ này", "giải thích chỗ này"): đèn bật ngay khi đọc xong cửa sổ, trước khi AI nghĩ. Sáng ở đoạn chữ con chuột nằm
+trong, hoặc nút hay hình Windows gọi tên được; chỗ chiếm quá nửa cửa sổ thì không soi. Đèn tắt khi đọc xong, khi bấm Esc (tiếng cũng dừng),
+khi cuộn, hoặc sau 60 giây.
+
+**pc-agent bản cũ** (contract dưới 34): VEGAS đọc lời dịch và giải thích như trước, không vẽ gì mới.
+
+**Đo trên PC này** (2026-12-26, Ollama 0.40.26, qwen3.5:4b, model đã nạp sẵn; tính từ lúc có chữ, chưa kể khoảng 1 giây đọc cửa sổ):
+
+| Trang | Đoạn đầu (tiêu đề) | Đoạn văn đầu | Đoạn cuối |
+|---|---|---|---|
+| Trang mẫu, 7 đoạn, khoảng 860 ký tự | 0,9–1,2 s | 4,5–6,6 s | 17–25 s |
+| Wikipedia "Photosynthesis" đầu trang, 8 đoạn, khoảng 1.800 ký tự | 0,9 s | 10 s | 34 s |
+| Cùng bài, phần giữa, 10 đoạn, khoảng 2.250 ký tự | 0,9 s | 9 s | 40 s |
+
+Lời giải thích của P8: 4,7–6,1 giây (3 lần).
+
 ## 3. Giao diện giữa pc-agent và trang (`desk.html?float`)
 
 - pc-agent → trang: sự kiện `vega:panel`, `detail = { id, panel, orb }`. `panel` là `panel` của `pc_panel`, hoặc

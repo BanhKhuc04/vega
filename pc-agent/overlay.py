@@ -230,11 +230,13 @@ def write(img, base, shape, scale):
     k = lambda v: max(1, round(v * scale))  # noqa: E731
     x0, y0, x1, y1 = (round(v) for v in pixels(shape["b"], w, h))
     x0, y0, x1, y1 = max(0, x0 - k(3)), max(0, y0 - k(3)), min(w, x1 + k(3)), min(h, y1 + k(3))
-    back, ink, tall, rows = INK, (255, 255, 255), k(16), 2
+    back, ink, tall, rows, bold = INK, (255, 255, 255), k(16), 2, False
     if base is not None and base.shape[:2] == (h, w) and x1 > x0 and y1 > y0:
         back, ink, on = ground(base, (x0, y0, x1, y1))
         at = [b - a for a, b in runs(on.any(axis=1)) if b - a >= k(5)]
         tall, rows = float(np.median(at)) if at else (y1 - y0) * 0.8, len(at)
+        strokes = [b - a for line in on[::3] for a, b in runs(line)]
+        bold = bool(strokes) and float(np.median(strokes)) > tall * 0.165  # 0.08 to 0.13 in ordinary letters, 0.19 and more in bold ones
         empty = lambda part: np.abs(part.astype(np.int16) - np.array(back)).sum(axis=2) < 40  # noqa: E731
         was = x1
         right = min(w - k(8), x0 + round((x1 - x0) * (2.5 if rows <= 1 else 1.03)))
@@ -247,7 +249,7 @@ def write(img, base, shape, scale):
     words, width = unicodedata.normalize("NFC", shape["label"]).split(), x1 - x0 - k(6)
     px = max(k(9), round(tall * 1.08))
     while True:
-        f = font(px, bold=False)
+        f = font(px, bold)
         lines = wrap(words, f, width)
         need = len(lines) * px * 1.25
         if need <= y1 - y0 + room or px <= k(9):
