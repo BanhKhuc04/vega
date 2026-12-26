@@ -265,9 +265,10 @@ function Body({ panel, w, since, act, buttons }: { panel: Panel; w: number; sinc
   }
 }
 
-const isNight = () => {
+/** Stars, by the clock here; tomorrow is always shown by day. */
+const isNight = (title: string) => {
   const h = new Date().getHours();
-  return h < 6 || h >= 18;
+  return (h < 6 || h >= 18) && !/ngày mai/i.test(title);
 };
 
 const WHAT: Record<Of<'day'>['items'][number]['what'], [string, LucideIcon]> = { class: ['Lịch học', GraduationCap], event: ['Lịch', CalendarDays], deadline: ['Hạn nộp', Flag], reminder: ['Nhắc', Bell], task: ['Việc', ListTodo] };
@@ -281,7 +282,7 @@ function Day({ panel: { title, items, weather }, w }: { panel: Of<'day'>; w: num
     <>
       <header className={weather ? 'over-sky' : undefined}>
         {weather ? (
-          <Sky code={weather.code} night={isNight()} w={w} h={112} />
+          <Sky code={weather.code} night={isNight(title)} w={w} h={112} />
         ) : (
           <Waves w={w} h={88} alive at="" className="band" draw={(g, t) => band(g, w, 88, t, look)} />
         )}
@@ -328,7 +329,7 @@ function Weather({ panel: { title, weather }, w }: { panel: Of<'weather'>; w: nu
   const h = rain.length ? 372 : 250;
   return (
     <div className="weather over-sky" style={{ height: h }}>
-      <Sky code={weather.code} night={isNight()} w={w} h={h} />
+      <Sky code={weather.code} night={isNight(title)} w={w} h={h} />
       <h2>{title}</h2>
       <b className="big">{show(weather.now)}°</b>
       <span className="words-of">
