@@ -135,8 +135,10 @@ const SCREEN_ASK = [
   'dich cho nay', 'dich cai nay', 'dich cau nay', 'dich chu nay', 'doc cho nay', 'doc cau nay', 'doc chu nay', 'tom tat cho nay', 'cau nay nghia la gi', 'cau nay la gi', 'cho nay noi gi', 'cho nay viet gi', 'dang tro vao', 'dang chi vao',
   'trang nay', 'doan nay', 'dong nay', 'hinh nay', 'bai nay noi', 'bai nay viet', 'bai nay la gi', 'tu nay la gi', 'tu nay nghia la gi', 'cho nay la gi', 'cho nay nghia la gi',
   'doc doan',
+  // brief 0053: translated in place, a light on what the mouse is on
+  'dich man hinh', 'dich ca man hinh', 'dich toan bo man hinh', 'dich het man hinh', 'dich ca trang', 'dich toan bo trang', 'soi cho nay', 'soi doan nay', 'soi cai nay', 'soi vao day', 'soi vao cho nay',
   'what is this', 'what s this', 'whats this', 'explain this', 'which button', 'what button', 'where do i click', 'where should i click', 'where do i press',
-  'translate this', 'pointing at',
+  'translate this', 'translate the screen', 'translate my screen', 'translate the page', 'spotlight this', 'pointing at',
   'this page', 'this article', 'this paragraph', 'this word', 'this picture',
 ];
 const NOT_SCREEN = ['camera', 'tren ban', 'ban co', 'desk'];

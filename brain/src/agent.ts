@@ -50,6 +50,7 @@ import type { PanelAsk, Shown } from './panels';
 import { START_NAME, pcCloseResult, pcOpenResult, pcQueryResult, pcState, pcVolumeResult, youtubeId } from '@vega/contract';
 import type { MediaKey, PanelPart, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenResult, PcPanelBody, PcQueryResult, PcVolumeError, PcVolumeResult, ShowPart, SourceRef } from '@vega/contract';
 import type { ZodType } from 'zod';
+import { onScreen, spotOn, textShape, toTranslate, translateMessages } from './onscreen';
 import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, READ_PART, pageLines, readScreenAnswer, readingPart, screenAskMessages, screenMessages, screenPlain, screenReadMessages } from './pc';
 import { TTS_MAX_CHARS } from './tts';
 import { PcWatch } from './pcwatch';
@@ -288,6 +289,12 @@ const PC_VOLUME_WHY: Record<PcVolumeError, [string, string]> = {
 };
 /** pc-agent shows cards and lets a page wait for the answer from this contract on (brief 0050). */
 const SHOW_CONTRACT = 33;
+/** Brief 0053: pc-agent lays a translation over the page and puts a light on a place from here on. */
+const OVER_CONTRACT = 34;
+/** pc-agent draws over a window only this long after it read it (its SEEN_S, 120 s). */
+const DRAW_MS = 110_000;
+/** How often a paragraph that is being translated is drawn again with the words so far. */
+const PART_MS = 220;
 /** pc-agent holds such a page for at most 15 s, then answers. */
 const PC_AFTER_MS = 20_000;
 /** The AI gives up this long before the turn's limit, so its own reason is the answer and not the general one. */
@@ -359,7 +366,7 @@ export function withAliases(chat: ChatFn, aliases: () => Aliases | null): ChatFn
       if (m.role === 'assistant') return { ...m, content: m.content === null ? null : a.hide(m.content), ...(m.tool_calls && { tool_calls: m.tool_calls.map((t) => ({ ...t, function: { ...t.function, arguments: a.hide(t.function.arguments) } })) }) };
       return { ...m, content: a.hide(m.content as string) } as ChatMessage;
     });
-    const res = await chat(p, { ...req, messages }, opts);
+    const res = await chat(p, { ...req, messages }, opts?.onText ? { ...opts, onText: (s) => opts.onText!(a.reveal(s)) } : opts);
     const msg = res.message;
     return {
       ...res,
@@ -506,6 +513,8 @@ export class Agent {
   private warming = 0;
   /** The run being answered (commands go one at a time). */
   private current: Run | null = null;
+  /** The page being translated on the screen now (brief 0053): a newer one, or a question about the screen, ends it. */
+  private translating: object | null = null;
   /** pc_open orders waiting for pc-agent's answer (brief 0031), by id. */
   private readonly pcWaits = new Map<string, (r: PcOpenResult) => void>();
   /** Private answers just given (brief 0040), as the page asks to read them aloud: read by Piper on the Pi, never a cloud voice. */
@@ -1976,19 +1985,81 @@ export class Agent {
    */
   private async screenAsk(c: Extract<ToolCall, { name: 'screen_ask' }>, run: Run): Promise<ToolResult> {
     run.long = true;
+    this.translating = null; // the last page's translation gives the PC's AI back
     const got = await this.screenLook(run);
     if ('res' in got) return got.res;
+    const over = this.pcInfo?.online && (this.pcInfo.contract ?? 0) >= OVER_CONTRACT ? onScreen(c.args.question) : null;
+    if (over === 'page' || over === 'here') return this.screenTranslate(over, got, c.args.question, run);
     const plain = pcQueryText('look', got.r, run.lang);
     const ai = await this.screenAi();
     if (!ai) return { ok: true, text: `${plain} ${L(run.lang, 'Em cần AI trên máy tính để trả lời câu hỏi về màn hình.', 'I need the AI on the PC to answer questions about the screen.')}`, external: 'pc' };
-    const content = await this.screenChat(ai, screenAskMessages(got.look, c.args.question, run.lang, true), run, 'question');
+    const spot = over === 'spot' ? spotOn(got.look) : null;
+    if (spot) this.deps.bus.pcDraw(got.r.id, [{ kind: 'spot', b: spot.b }]); // before the AI thinks: the owner sees at once what it looks at
+    const asked = spot ? L(run.lang, 'giải thích chỗ này', 'explain this') : c.args.question;
+    const content = await this.screenChat(ai, screenAskMessages(spot?.look ?? got.look, asked, run.lang, true), run, 'question');
     if (content === null) return { ok: true, text: `${plain} ${L(run.lang, 'Em chưa trả lời được câu hỏi về màn hình lúc này.', 'I could not answer about the screen just now.')}`, external: 'pc' };
     const { say, shapes } = readScreenAnswer(content, got.look, run.lang);
-    if (shapes.length) this.deps.bus.pcDraw(got.r.id, shapes);
+    if (shapes.length && !spot) this.deps.bus.pcDraw(got.r.id, shapes);
     this.log(`[pc] screen question answered, ${shapes.length} marks`); // never the question, the answer or the screen
     // the 4B model once read its own mark aloud: "[11] (39,434,67,14)"
     const spoken = say.replace(/\s*(?:\[\d+\]\s*)?\(\d{1,4}(?:,\s*\d{1,4}){3}\)/g, '').trim();
     return { ok: true, text: callsSep(spoken, c.args.question, true) || plain, external: 'pc' };
+  }
+
+  /**
+   * Brief 0053 P7: the words of the page, or of the paragraph under the mouse, in the owner's language, drawn over them a
+   * paragraph at a time. The PC's own model only, never the cloud (cloud-gate.ts). The answer is said once the first one is
+   * there; the others follow until a newer question about the screen comes, or pc-agent has forgotten the window.
+   */
+  private async screenTranslate(want: 'page' | 'here', got: { r: PcQueryResult; look: NonNullable<PcQueryResult['look']> }, question: string, run: Run): Promise<ToolResult> {
+    const t0 = this.now();
+    const { into, parts } = toTranslate(got.look, want, question);
+    if (!parts.length) return { ok: true, text: L(run.lang, 'Em không thấy chữ nào cần dịch trên cửa sổ này.', 'I see nothing to translate in this window.'), external: 'pc' };
+    const ai = await this.screenAi();
+    if (!ai) return { ok: false, text: this.noPcAi(run.lang) + L(run.lang, ' nên em chưa dịch được: chữ trên màn hình của sếp không gửi lên cloud.', ', so I cannot translate it: the words on your screen never go to the cloud.') };
+    const job = (this.translating = {});
+    const all = parts.length;
+    const id = got.r.id;
+    // every place at once, so the owner sees what is coming; each is then written over as the model writes it
+    const coming = parts.map((p) => ({ kind: 'text' as const, b: p.b, more: true as const }));
+    for (let i = 0; i < all; i += 40) this.deps.bus.pcDraw(id, coming.slice(i, i + 40));
+    let drawn = 0;
+    let shown = false; // something can be read there
+    let seen = () => {};
+    const first = new Promise<void>((r) => (seen = r)).then(() => void (shown = true));
+    const before: [string, string][] = [];
+    const next = async (): Promise<boolean> => {
+      const p = parts[0];
+      if (!p || this.translating !== job || this.gaming() || this.now() - t0 > DRAW_MS) return false;
+      let sent = Date.now();
+      const write = (soFar: string) => {
+        const shape = this.translating === job && Date.now() - sent >= PART_MS ? textShape(p, soFar, true) : null;
+        if (!shape) return;
+        sent = Date.now();
+        this.deps.bus.pcDraw(id, [shape]);
+        seen();
+      };
+      const reply = await this.screenChat(ai, translateMessages(p.t, into, before), run, 'translation', write);
+      if (reply === null || this.translating !== job) return false; // the model failed: the next one would too
+      const shape = textShape(p, reply);
+      this.deps.bus.pcDraw(id, [shape ?? { kind: 'text', b: p.b }]);
+      parts.shift();
+      if (shape) {
+        before.push([p.t, shape.label]);
+        drawn++;
+        seen();
+      }
+      return true;
+    };
+    const done = (async () => {
+      while (await next());
+      // what is left will not come: its marks go
+      for (let i = 0; i < parts.length; i += 40) this.deps.bus.pcDraw(id, parts.slice(i, i + 40).map((p) => ({ kind: 'text' as const, b: p.b })));
+      this.log(`[pc] ${drawn} of ${all} paragraphs translated on screen in ${Math.round((this.now() - t0) / 1000)} s`); // never their words
+    })();
+    await Promise.race([first, done]);
+    if (!shown) return { ok: false, text: L(run.lang, 'Em chưa dịch được chỗ này, sếp thử lại nhé.', 'I could not translate this. Please try again.') };
+    return { ok: true, text: want === 'here' ? L(run.lang, 'Em phủ lời dịch lên đoạn đó rồi ạ.', 'The translation is over that paragraph.') : L(run.lang, 'Em đang phủ lời dịch lên màn hình, sếp bấm Esc là tắt ạ.', 'I am laying the translation over the screen. Esc takes it away.'), external: 'pc' };
   }
 
   /** The window in front as pc-agent's `look` (v26), or the result to give when it cannot be had. */
@@ -2009,10 +2080,10 @@ export class Agent {
   }
 
   /** One tool-less call to the PC's model, private through the cloud gate, its cost logged; its reply, or null when it failed (logged without the screen). */
-  private async screenChat(ai: Provider, messages: ChatMessage[], run: Run, what: string): Promise<string | null> {
+  private async screenChat(ai: Provider, messages: ChatMessage[], run: Run, what: string, onText?: (soFar: string) => void): Promise<string | null> {
     const { config, store } = this.deps;
     try {
-      const res = await this.chat(ai, { messages }, { timeoutMs: left(run, Math.max(config.localAiTimeoutMs, SCREEN_AI_MS)) }, 'private');
+      const res = await this.chat(ai, { messages }, { timeoutMs: left(run, Math.max(config.localAiTimeoutMs, SCREEN_AI_MS)), ...(onText && { onText }) }, 'private');
       store.logUsage({ ts: this.now(), commandId: run.cmdId, task: 'chat', provider: ai.name, model: ai.model, tokensIn: res.usage.in, tokensOut: res.usage.out, usd: costUsd(ai, res.usage) });
       this.publishUsage();
       run.localAi = true;
@@ -2031,6 +2102,7 @@ export class Agent {
    */
   private async screenRead(part: ScreenPart, run: Run): Promise<ToolResult> {
     run.long = true;
+    this.translating = null;
     const lang = run.lang;
     const now = this.now();
     let s = this.reading && this.reading.until > now ? this.reading : null;

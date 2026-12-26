@@ -177,7 +177,7 @@ const ABOUT_WORDS = /\b(dich|doc|tom tat|giai thich|nghia la gi|noi gi|viet gi|t
 const WIDER = /\b(trang|bai|man hinh|page|article|screen)\b/; // more than what is pointed at
 /** The small model does not work out by itself which language to translate into: the one named, else Vietnamese, else (it is Vietnamese already) English. */
 const TONGUES: Record<string, string> = { anh: 'English', viet: 'Vietnamese', nhat: 'Japanese', han: 'Korean', trung: 'Chinese', phap: 'French', duc: 'German' };
-const targetOf = (question: string, words: string) => {
+export const targetOf = (question: string, words: string) => {
   const named = /\b(?:tieng|into) (\w+)/.exec(fold(question))?.[1];
   return (named && (TONGUES[named] ?? named)) || (/[ăđơưạ-ỹ]/i.test(words) ? 'English' : 'Vietnamese');
 };
@@ -228,7 +228,7 @@ export function screenAskMessages(s: Data['look'], question: string, lang: Lang,
 }
 
 /** The index of the line nearest the mouse (none without a mouse or lines). */
-function nearestLine(s: Data['look']): number {
+export function nearestLine(s: Data['look']): number {
   if (!s.cursor) return -1;
   const [mx, my] = s.cursor;
   let best = -1;
