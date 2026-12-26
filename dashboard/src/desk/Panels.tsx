@@ -752,7 +752,7 @@ function Playing({ song, since, w, act, buttons }: Hands & { song: Song; since: 
           <img src={art} alt="" onError={() => setBad(art)} />
         ) : (
           <>
-            <Waves w={144} h={144} alive={moves} at="" draw={(g, t) => band(g, 144, 144, t, 'dark', false)} />
+            <Waves w={144} h={144} alive={moves} rest={66} at="" draw={(g, t) => band(g, 144, 144, t, 'dark', false)} />
             <Music size={36} aria-hidden="true" />
           </>
         )}
@@ -769,6 +769,7 @@ function Playing({ song, since, w, act, buttons }: Hands & { song: Song; since: 
               w={wide}
               h={26}
               alive={moves}
+              rest={66}
               at={`${playing} ${song.pos_s} ${title}`}
               draw={(g, t) => {
                 tall.current += ((playing ? 1 : 0) - tall.current) * (moves && !calm() ? 0.12 : 1);
