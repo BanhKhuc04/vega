@@ -7,14 +7,16 @@ import { useEffect, useRef } from 'react';
 import tokens from '../../../packages/brand/tokens.json';
 import { level } from './bridge';
 
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-/** The colour at 0..1 across the waves. In both themes the dark one's, deep to pale: what lies behind is another program, light or dark. */
-function hue(u: number, name: 'blue' | 'violet' = 'blue'): string {
-  const c = tokens.waves.dark[name].map(rgb);
+/** The colour at 0..1 across the waves, deep to pale. */
+export function mix(u: number, stops: readonly string[]): string {
+  const c = stops.map(rgb);
   const [a, b, f] = u < 0.5 ? [c[0]!, c[1]!, u * 2] : [c[1]!, c[2]!, u * 2 - 1];
   return a.map((v, i) => Math.round(v + (b[i]! - v) * f)).join();
 }
+/** In both themes the dark one's: what lies behind is another program, light or dark. */
+const hue = (u: number, name: 'blue' | 'violet' = 'blue') => mix(u, tokens.waves.dark[name]);
 
 const ROOM = 26; // around the card, for its waves
 

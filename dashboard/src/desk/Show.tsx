@@ -11,6 +11,7 @@ import { useDesk } from './bridge';
 import type { Desk, Voice } from './bridge';
 import { Halo, Trail } from './light';
 import { Orb } from './orb';
+import { Panels } from './Panels';
 
 export interface ShowCard {
   n: number;
@@ -223,5 +224,10 @@ export function Floating() {
     return () => clearTimeout(id);
   }, [show, last]);
   const now = show ?? last;
-  return now && <ShowStage key={now.id} show={now} desk={desk} gone={!show} />;
+  return (
+    <>
+      {now && <ShowStage key={now.id} show={now} desk={desk} gone={!show} />}
+      <Panels desk={desk} busy={!!now} />
+    </>
+  );
 }
