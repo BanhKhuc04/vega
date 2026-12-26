@@ -41,6 +41,11 @@ nhắc nhẹ khi sa vào YouTube lúc đang tập trung, và biết hôm nay đ�
 - Mốc "đã báo ổ đầy hôm nay" và đợt xao nhãng chỉ nằm trong RAM: khởi động lại bộ não có thể báo ổ đầy thêm một lần trong ngày.
 - Mẫu cửa sổ 60 giây: nhật ký tính theo phút, một app ở trước dưới một phút có thể không được tính.
 - Ollama bỏ model khỏi bộ nhớ sau 5 phút không dùng (`keep_alive` mặc định): câu đầu sau lúc đó vẫn chậm; bộ não chỉ làm ấm khi PC vừa bật.
+- **AI trên PC có lúc đọc chậm gấp 7 lần** (26/12, 00:03–00:17 và 19:19–19:21: 100–150 từ/giây thay vì 500–1.200, cùng một lần nạp, viết vẫn nhanh như
+  thường). Trong 2.795 lần đọc dài của nhật ký Ollama, ngoài hai đợt đó chỉ có 8 lần dưới 250. Nguyên nhân gốc **chưa tìm ra**. Đã loại: card đầy tự nó không gây ra
+  (chiếm thêm 1–2 GB, đẩy hết model ra RAM rồi hỏi lại, thêm một Whisper thứ hai: vẫn đọc 800–1.000, chỉ xuống 470 khi chương trình kia đang chạy). Dấu hiệu còn lại:
+  phần chậm tăng theo số từ, đợt đầu đến sau khi pc-agent khởi động lại lúc model đang nằm trên card. Cách xử: bộ não đo tốc độ đọc ở mỗi câu
+  trả lời của Ollama; dưới 250 từ/giây thì sau khi trả lời xong nó cho model ra khỏi card rồi nạp lại (~13 giây), tối đa 10 phút một lần, không làm lúc chơi game, và ghi một dòng log.
 - Trang quản trị hiện "contract v24 (Pi v25)" màu vàng cho pc-agent v24, dù v25 không đổi gì phía PC.
 
 ## 5. Chia việc giữa các AI (luật của chủ)
