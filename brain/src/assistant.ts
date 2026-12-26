@@ -75,8 +75,6 @@ interface Held {
   about?: Reminder;
 }
 
-/** "xong" this long after a reminder came still means that reminder. */
-const DONE_MS = 30 * MIN;
 const DAY_MS = 24 * 60 * MIN;
 /** How late the evening message may be; a class reminder is never this late, the class has begun by then. */
 const CATCH_UP_MS = 30 * 60_000;
@@ -98,7 +96,7 @@ export class Assistant {
   /** What came while the owner plays a game on the PC, for one short line after it: held back, or `told` although they may not have heard it. null when they do not play. */
   private played: { held: Held[]; told: string[] } | null = null;
   /** The reminder shown last, until it is snoozed or done. */
-  private lastFired: (Reminder & { shown: number }) | null = null;
+  private lastFired: Reminder | null = null;
   private sentTimers = '[]';
   private nextTimer: ReturnType<typeof setTimeout> | undefined;
   private briefedDay = '';
@@ -325,12 +323,12 @@ export class Assistant {
 
   /**
    * "xong", or "xong lời nhắc 12" (the panel's button): the reminder shown last needs no more. It already fired, so nothing is
-   * stored. Null for a bare "xong" when none was shown lately; it means something else then. Never the reminder's own words:
+   * stored. However long ago: its panel waits on the PC until the owner is back. Null for a bare "xong" with none left to end. Never the reminder's own words:
    * this answer is kept in the conversation.
    */
   done(lang: Lang, id?: number): string | null {
     const r = this.lastFired;
-    if (r && (id === undefined ? this.now() - r.shown <= DONE_MS : id === r.id)) this.lastFired = null;
+    if (r && (id === undefined || id === r.id)) this.lastFired = null;
     else if (id === undefined) return null;
     else if (this.deps.store.pendingReminders().some((x) => x.id === id)) return L(lang, `Lời nhắc #${id} chưa tới giờ. Muốn bỏ thì sếp nói "huỷ lời nhắc ${id}" ạ.`, `Reminder #${id} is not due yet. To drop it, say "cancel reminder ${id}".`);
     return L(lang, 'Dạ, xong rồi ạ.', 'Done.');
@@ -403,7 +401,7 @@ export class Assistant {
 
   /** A reminder is on the screens now; on the PC also as a panel with its two buttons. */
   private shown(r: Reminder): void {
-    this.lastFired = { ...r, shown: this.now() };
+    this.lastFired = r;
     this.deps.panel?.(remindPanel(r));
   }
 

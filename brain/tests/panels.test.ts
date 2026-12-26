@@ -217,8 +217,9 @@ describe('panels: when they go to the PC', () => {
     await h.pass(4 * MIN);
     expect(h.sent()).toEqual([{ kind: 'remind', id: 1, text: 'gọi mẹ', at: '15:00' }]);
     expect(h.store.pendingReminders()).toEqual([]);
-    await h.pass(40 * MIN);
-    expect(await h.say('xong')).not.toBe('Dạ, xong rồi ạ.'); // long after, it means something else
+    await h.pass(5 * 60 * MIN); // the panel waited for the owner to come back
+    expect(await h.say('Xong', { via: 'voice' })).toBe('Dạ, xong rồi ạ.');
+    expect(await h.say('xong')).not.toBe('Dạ, xong rồi ạ.'); // no reminder left: it means something else
   });
 
   it('P4: the exact sentences of the panel\'s buttons; its words are those read aloud, sent at the same moment', async () => {
@@ -235,7 +236,7 @@ describe('panels: when they go to the PC', () => {
     expect(await press('Nhắc lại sau 10 phút')).toMatch(/^Được, 15:05 em nhắc lại/);
     expect(await press('Xong lời nhắc 1')).toMatch(/#1 chưa tới giờ/); // put off: not over
     await h.pass(10 * MIN);
-    await h.pass(60 * MIN); // the button still works when a bare "xong" would not
+    await h.pass(60 * MIN);
     expect(await press('Xong lời nhắc 1')).toBe('Dạ, xong rồi ạ.');
     expect(await press('Nhắc lại sau 10 phút')).toBe('Không có lời nhắc nào để hoãn.');
     expect(await press('Xong lời nhắc 1')).toBe('Dạ, xong rồi ạ.'); // pressed twice
