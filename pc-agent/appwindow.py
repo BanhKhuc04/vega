@@ -5,7 +5,12 @@ desktop.py starts it on the first Ctrl+Alt+V and keeps it, hidden, so the next o
 over this process's stdin and stdout:
 
     agent -> window   {"do": "cycle" | "show" | "today" | "settings" | "quit"}   {"voice": {"state", "until", "problem"}}   {"level": 0..1}   {"enrol": a step (enrol.py)}
-    window -> agent   {"do": "stop" | "talk" | "enrol" | "forget"}   {"mic": true | false}   {"visible": true | false}
+                      {"show": {"id", "cards", "at"}, "orb"}: an answer shown while it is read (brief 0050), in a window of its own (cards.py); "at": the card being read, their number when all are, null to close
+                      {"panel": the brain's or the music's, null to close, "id", "stay": seconds, missing when only its words change, "orb"}   {"timers": those running, "orb", "rung": false when they only step back} (brief 0053, cards.py too)
+                      {"lit": what of the panel "id" VEGAS speaks about now, null for nothing}
+    window -> agent   {"do": "stop" | "talk" | "enrol" | "forget"}   {"mic": true | false}   {"visible": true | false}   {"shown": id}: closed here
+                      {"act": a panel's button (panel.ACTS), "id": the panel, or the timer to stop}   {"up": id}: the page has that panel   {"captured": true}: Windows cannot keep a panel out of a shared screen
+                      {"orb": "leave" | "home", "s": seconds}: by then something leaves the orb, or is back in it
 
 The page gets `window.vegaDesk` (dashboard/src/desk/bridge.ts), so nothing but that page may ever load here: a link
 that leaves the Pi's address opens in the normal browser instead, and one to the old dashboard does nothing. While the Pi does not answer, offline.html is shown.
@@ -22,6 +27,7 @@ import webbrowser
 from ctypes import wintypes
 from urllib.parse import urljoin, urlsplit
 
+import cards
 import desktop
 from tokens import DARK, LIGHT
 
@@ -35,7 +41,8 @@ OLD = "Pi 4 chưa có màn này. Sếp cập nhật Pi rồi em tự mở."
 CALLS = ("voice", "stop", "talk", "mic", "back", "full", "notify", "enrolled", "enrol", "forget")
 BRIDGE = """(() => {
   const api = window.pywebview.api;
-  window.vegaDesk = Object.freeze({ version: 1, talkKey: %s, ...Object.fromEntries(%s.map((n) => [n, (...a) => api[n](...a)])) });
+  let turn = 0;
+  window.vegaDesk = Object.freeze({ version: 1, talkKey: %s, %s ...Object.fromEntries(%s.map((n) => [n, (...a) => api[n](...a)])) });
   window.dispatchEvent(new Event('vega:desk'));
 })()"""
 
@@ -144,6 +151,8 @@ class Bridge:
 
 
 class App:
+    STALE, fit = STALE, staticmethod(fit)  # for cards.py, which cannot import what is __main__
+
     def __init__(self, url, orb=None, talkKey=""):
         self.url, self.orb, self.talk_key = url, orb, talkKey
         self.page = url  # what is loaded next, with the screen someone asked for meanwhile
@@ -153,17 +162,18 @@ class App:
         self.loaded_at = None  # when the Pi's page was loaded; None: offline.html is shown
         self.before = None  # the owner's window that was in front when this one came: it gets the keyboard back
         self.lock = threading.RLock()  # to(): the hotkey, the page and the X come from different threads
-        self.made = threading.Event()  # the window exists
+        self.made = threading.Event()  # both windows exist: the cards' is the last
         self.spots = {}
         try:
             with open(SPOTS, encoding="utf-8") as f:
-                self.spots = {k: v for k, v in json.load(f).items() if k in SIZES and len(v) == 5 and all(isinstance(n, int) for n in v)}
+                self.spots = {k: v for k, v in json.load(f).items() if k in ("compact", "full") and len(v) == 5 and all(isinstance(n, int) for n in v)}
         except (OSError, ValueError, AttributeError, TypeError):
             pass
         self.u = ctypes.WinDLL("user32")
         self.u.MonitorFromRect.restype = ctypes.c_void_p
         self.u.GetMonitorInfoW.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
-        self.u.GetForegroundWindow.restype = ctypes.c_void_p
+        self.u.GetForegroundWindow.restype = self.u.GetShellWindow.restype = ctypes.c_void_p
+        self.cards = cards.Cards(self, tell)
 
     # --- the window ----------------------------------------------------------------------------------------------------
     def run(self):
@@ -177,6 +187,7 @@ class App:
         self.win.events.before_show += self.hook
         self.win.events.loaded += self.loaded
         self.win.events.closing += self.closing
+        self.cards.create(webview)
         webview.start(self.listen, private_mode=False, storage_path=desktop.STORE, icon=desktop.icon_file())
 
     def offline(self):
@@ -188,7 +199,6 @@ class App:
         view = self.win.native.browser.webview
         view.NavigationStarting += self.starting
         view.NavigationCompleted += self.completed
-        self.made.set()
 
     def starting(self, _sender, args):
         uri = str(args.Uri)
@@ -205,7 +215,10 @@ class App:
 
     def loaded(self, *_):
         if self.loaded_at and origin(self.win.get_current_url() or "") == origin(self.url):
-            self.win.run_js(BRIDGE % (json.dumps(self.talk_key), json.dumps(CALLS)))
+            self.win.run_js(self.bridge(CALLS))
+
+    def bridge(self, calls, more=""):
+        return BRIDGE % (json.dumps(self.talk_key), more, json.dumps(calls))
 
     def closing(self):
         """The X hides it to the tray; only the menu's Thoát ends it."""
@@ -237,6 +250,7 @@ class App:
         self.loaded_at = time.time()
         self.win.load_url(self.page)
         self.page = self.url
+        self.cards.load()
 
     # --- its size and place --------------------------------------------------------------------------------------------
     def visible(self):
@@ -266,11 +280,9 @@ class App:
         with self.lock:
             self.keep()
             if mode is None:
-                front = self.u.GetForegroundWindow() == self.hwnd
-                self.u.ShowWindow(self.hwnd, 0)
-                if front and self.before:  # else Windows leaves the keyboard on the hidden window
-                    self.u.SetForegroundWindow(ctypes.c_void_p(self.before))
-                return tell(visible=False)
+                return self.hide()
+            if not quiet:
+                self.cards.close()  # they would lie over it
             was, now = self.visible(), self.u.GetForegroundWindow()
             if now != self.hwnd:
                 self.before = now
@@ -281,10 +293,7 @@ class App:
                 rect, big = first_spot(mode, self.work(), self.u.GetDpiForSystem() / 96, self.orb), 0
             self.mode = mode
             desktop.frame(self.hwnd, desktop.light_theme("AppsUseLightTheme"))
-            if self.u.IsIconic(self.hwnd):  # restored first: else the window's own code gives it back the size it was minimized at
-                self.u.ShowWindow(self.hwnd, 4)
-            p = Placement(length=ctypes.sizeof(Placement), show=4 if quiet else 3 if big else 1, normal=wintypes.RECT(*rect))
-            self.u.SetWindowPlacement(self.hwnd, ctypes.byref(p))
+            self.place(self.hwnd, rect, 4 if quiet else 3 if big else 1)
             if quiet:  # raised over the app in front, which keeps the focus
                 for after in (-1, -2):  # topmost, and back
                     self.u.SetWindowPos(self.hwnd, ctypes.c_void_p(after), 0, 0, 0, 0, 0x1 | 0x2 | 0x10)  # no size, no move, no activate
@@ -293,6 +302,19 @@ class App:
             tell(visible=True)
             if not was and self.loaded_at and time.time() - self.loaded_at > STALE:
                 self.load()
+
+    def hide(self):
+        front = self.u.GetForegroundWindow() == self.hwnd
+        self.u.ShowWindow(self.hwnd, 0)
+        if front and self.before:  # else Windows leaves the keyboard on the hidden window
+            self.u.SetForegroundWindow(ctypes.c_void_p(self.before))
+        tell(visible=False)
+
+    def place(self, hwnd, rect, show=4):
+        if self.u.IsIconic(hwnd):  # restored first: else the window's own code gives it back the size it was minimized at
+            self.u.ShowWindow(hwnd, 4)
+        p = Placement(length=ctypes.sizeof(Placement), show=show, normal=wintypes.RECT(*rect))
+        self.u.SetWindowPlacement(hwnd, ctypes.byref(p))
 
     def notify(self):
         """Something waits for the owner's answer: seen even when the window is hidden or minimized."""
@@ -305,7 +327,7 @@ class App:
 
         self.made.wait()
         self.Action = Action
-        self.win.native.Invoke(Action(lambda: None))  # after its first show and hide, which pywebview does to every hidden window
+        self.win.native.Invoke(Action(self.cards.prepare))  # after their first show and hide, which pywebview does to every hidden window
         threading.Thread(target=self.connect, daemon=True).start()
         for line in sys.stdin:
             msg = json.loads(line)
@@ -313,11 +335,25 @@ class App:
                 self.voice = msg["voice"]
                 desktop.frame(self.hwnd, desktop.light_theme("AppsUseLightTheme"))  # it also comes when Windows' theme changes
                 self.event("vega:voice", self.voice)
+                self.cards.hear("vega:voice", self.voice)
             elif "enrol" in msg:
                 self.enrol = msg["enrol"]
                 self.event("vega:enrol", self.enrol)
+            elif "show" in msg:
+                self.orb = msg.get("orb") or self.orb
+                self.cards.shows(msg["show"])
+            elif "panel" in msg:
+                self.orb = msg.pop("orb", None) or self.orb
+                self.cards.panels(msg)
+            elif "lit" in msg:
+                self.cards.light(msg)
+            elif "timers" in msg:
+                self.orb = msg.get("orb") or self.orb
+                self.cards.counts(msg["timers"], msg.get("rung"))
             elif "level" in msg:
-                self.event("vega:level", msg["level"])
+                if self.visible():
+                    self.event("vega:level", msg["level"])
+                self.cards.hear("vega:level", msg["level"])
             elif msg.get("do") == "cycle":
                 front = self.u.GetForegroundWindow() == self.hwnd and not self.u.IsIconic(self.hwnd)
                 self.to(after_hotkey(self.mode, self.visible(), front))
@@ -332,15 +368,17 @@ class App:
         # told to quit, or the agent is gone
         self.quitting = True
         self.keep()
+        self.cards.win.destroy()
         self.win.destroy()
 
-    def event(self, name, detail):
-        self.script(f"window.dispatchEvent(new CustomEvent({json.dumps(name)}, {{ detail: {json.dumps(detail)} }}))")
+    def event(self, name, detail, win=None):
+        self.script(f"window.dispatchEvent(new CustomEvent({json.dumps(name)}, {{ detail: {json.dumps(detail)} }}))", win)
 
-    def script(self, js):
+    def script(self, js, win=None):
         """Sent without waiting for the page (run_js waits): a minimized page answers late, and the hotkey is read after this."""
         if self.loaded_at:
-            self.win.native.BeginInvoke(self.Action(lambda: self.win.native.browser.webview.ExecuteScriptAsync(js)))
+            form = (win or self.win).native
+            form.BeginInvoke(self.Action(lambda: form.browser.webview.ExecuteScriptAsync(js)))
 
 
 def give_up(args):

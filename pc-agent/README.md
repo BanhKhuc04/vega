@@ -26,9 +26,9 @@ ngắn bên dưới gọi tên trạng thái (theo mục 5 bài đánh giá giao
 |---|---|
 | Vòng xám mảnh, không sóng, "Giọng nói tắt" | Mic chưa mở (agent đang khởi động) |
 | Vòng xám mảnh có gạch chéo đỏ, "Mic tắt" | Sếp đã tắt mic (`Ctrl+Alt+M` hoặc menu) |
-| Sóng nhỏ xanh dương, thở chậm 12 giây rồi đứng yên, không chữ | Nghỉ: chờ "Hey VEGAS". Đứng yên thì không vẽ gì nữa. Nghỉ quá 2 phút thì mờ xuống 80 %, rê chuột hoặc có việc là sáng và thở lại |
+| Sóng nhỏ xanh dương, thở chậm 12 giây rồi đứng yên, không chữ | Nghỉ: chờ "Hey VEGAS". Đứng yên thì không vẽ gì nữa. Nghỉ quá 2 phút thì sóng mờ xuống 80 % (nền vẫn đặc), rê chuột hoặc có việc là sáng và thở lại |
 | Sóng xanh dương, cung xanh bên ngoài chạy dần hết, "Sẵn sàng · 0:06" | Nói tiếp không cần gọi lại; cung và số là thời gian còn lại của `FOLLOW_UP_S` |
-| Xanh ngọc, vòng tròn đều, gợn lan ra ngoài theo đúng âm lượng mic, "Đang nghe" | Đang ghi câu của sếp: sếp im thì gợn mờ đi |
+| Xanh ngọc, sóng uốn, gợn lan ra ngoài theo đúng âm lượng mic, "Đang nghe" | Đang ghi câu của sếp: sếp im thì gợn mờ đi |
 | Tím, sóng nhẹ, sao chổi chạy quanh, "Đang nghĩ" | VEGAS đang hỏi bộ não |
 | Tím, sóng to, gợn lan ra ngoài theo đúng giọng đang đọc, "Đang trả lời · chạm để dừng" | VEGAS đang đọc câu trả lời |
 | Vòng xám có khấc đỏ, câu báo lỗi | Có chuyện cần sếp làm, ví dụ "Không thấy mic · sếp cắm lại giúp em" |
@@ -62,6 +62,23 @@ Game đóng được một phút thì mọi thứ tự về như cũ, và Window
 
 **Mở lại Ollama:** nói hoặc gõ "mở lại AI riêng" ("mở lại Ollama" cũng được), hoặc nút "Mở lại" ở Hệ thống. pc-agent mở nó bằng lối tắt trong Start menu và ép nó
 chỉ nghe ở `127.0.0.1`. VEGAS không bao giờ tự mở. Lúc bộ cài `OllamaSetup` đang chạy thì nó báo "đang tự cập nhật" và không mở thêm lần nữa.
+
+**Vừa đọc vừa chiếu (brief 0050):** câu trả lời có thẻ (tìm trên mạng, mở nhạc) thì các thẻ hiện ngay trên chương trình sếp đang dùng,
+cạnh quả cầu, không khung, không nền, không lấy bàn phím (`cards.py`). Bấm ra ngoài thẻ thì chương trình bên dưới nhận. Thẻ phóng to
+đúng lúc câu của nó được đọc; đọc xong thẻ ở lại 8 giây, lâu hơn nếu chuột còn ở trên. `Esc`, `Ctrl+Alt+N`, "Hey VEGAS" hoặc nút Dừng dừng cả tiếng lẫn
+hình, và bài nhạc chưa mở thì không mở nữa. `Esc` chỉ bị giữ trong lúc chiếu. Đang chơi game, có chương trình toàn màn hình hoặc đã khoá
+máy thì chỉ có tiếng. `SHOW=0` tắt hẳn phần hình.
+
+**Bảng nổi (brief 0053):** bộ não gửi `vega/system/pc_panel` thì bảng (hôm nay, thời tiết, lời nhắc, đồng hồ đo, danh sách) bay ra từ
+quả cầu, trong cùng cửa sổ trong suốt đó (`panel.py` kiểm, `cards.py` hiện). Bấm ×, `Esc` hay nói "tắt bảng" là mất, không thì nó tự
+đi sau 10 đến 15 giây kể từ lúc VEGAS đọc xong; lời nhắc đứng 1 phút, tính từ lúc sếp có mặt ở máy. Thẻ của một câu trả lời thắng bảng.
+Sắp đi thì viền sáng cháy dần. Bấm vào bảng là giữ lại, bấm lần nữa là thả. "Hiện lại bảng" mở lại bảng vừa rồi trong 10 phút.
+Vòng hẹn giờ đứng cạnh quả cầu tới khi hết, đi theo quả cầu khi sếp kéo, tránh ra lúc chơi game rồi quay lại. Nút của bảng nói hộ sếp: "Nhắc lại
+lời nhắc 3 sau 10 phút", "Xong lời nhắc 3", "Hủy hẹn giờ 9". Lời nhắc đã hiện thành bảng thì không hiện thông báo Windows nữa; bảng phải nhường chỗ
+trước khi sếp xem xong thì thông báo hiện thay, ghi "chưa xem". Bảng có dữ liệu của sếp không lọt vào ảnh chụp và chia sẻ màn hình.
+
+**Thẻ nhạc:** đổi bài thì hiện 6 giây (`music.py` đọc từ Windows: Spotify, YouTube trong trình duyệt…), hoặc khi sếp nói "mở thẻ nhạc", "đang phát
+bài gì". Tên bài không ghi log, không gửi lên Pi. Cần thêm một gói, chưa cài thì chỉ là không có thẻ (`requirements.txt`).
 
 **Cửa sổ VEGAS (brief 0048):** `Ctrl+Alt+V` mở cửa sổ gọn sát khay, bấm lần nữa thì đầy đủ, lần nữa thì ẩn; `Esc` đi ngược lại (đầy đủ → gọn
 → ẩn). Nút X chỉ ẩn nó; muốn tắt hẳn thì chọn Thoát ở menu. Cài đặt mở trong chính cửa sổ này; "Về VEGAS" hoặc nút X đưa nó về app. Nó nhớ chỗ và cỡ của từng kiểu. `Ctrl+Alt+N` để nói ngay không cần gọi "Hey VEGAS"; đang nghe
@@ -109,7 +126,8 @@ vega/system/pc_open/result` cho user `agent`).
 
 `window`, `screen` và `look` trả `denied` khi màn đang khoá, khi app ở trước (tên, exe hoặc tiêu đề) có một chữ trong `PC_SCREEN_DENY` (mặc định các
 trình quản lý mật khẩu: 1Password, Bitwarden, KeePass, LastPass…), hoặc khi `PC_SCREEN=off` trong `.env` (tiêu đề cửa sổ cũng có thể
-lộ điều riêng tư). Không có cửa sổ nào ở trước thì cả hai trả chuỗi rỗng. OCR đọc tiếng Việt khi máy
+lộ điều riêng tư). Cửa sổ ẩn danh hay khách của trình duyệt, trang ngân hàng và ví cũng `denied` (brief 0051); số thẻ, OTP, mật khẩu có ghi rõ thì
+thay bằng "•••". Không có cửa sổ nào ở trước thì cả hai trả chuỗi rỗng. OCR đọc tiếng Việt khi máy
 có gói OCR tiếng Việt, không thì đọc tiếng Anh (chữ Việt mất dấu). Cài gói (PowerShell **quản trị**):
 `Add-WindowsCapability -Online -Name 'Language.OCR~~~vi-VN~0.0.1.0'`. Chữ từ PC (tiêu đề, chữ trên màn, nhãn ổ) là dữ liệu không tin
 cậy với bộ não: agent bỏ ký tự điều khiển và cắt đúng giới hạn (60, 200, 3000 ký tự, đếm như zod). Log chỉ ghi loại câu hỏi, không
@@ -197,6 +215,9 @@ Lần chạy đầu tải model của openWakeWord (vài MB, từ GitHub của d
 | `BARGE_THRESHOLD` | `0` | Ngưỡng riêng cho lúc VEGAS đang đọc, nếu cao hơn `WAKE_THRESHOLD` (`0`: dùng `WAKE_THRESHOLD`) |
 | `HOTKEY` | `ctrl+alt+m` | Phím đóng/mở mic, xin Windows như hai phím dưới (không móc bàn phím). Để trống để tắt |
 | `APP_HOTKEY` | `ctrl+alt+v` | Phím mở cửa sổ VEGAS: gọn, đầy đủ, ẩn. Để trống để tắt |
+| `SHOW` | `1` | Vừa đọc vừa chiếu các trang của câu tìm trên mạng, hoặc bìa bài nhạc, cạnh quả cầu. Esc để dừng. `0`: chỉ đọc |
+| `PANELS` | `1` | Các bảng nổi cạnh quả cầu (brief 0053). `0`: không bảng nào, lời nhắc lại là thông báo Windows |
+| `MUSIC_CARD` | `1` | Thẻ nhạc tự hiện khi đổi bài. `0`: chỉ hiện khi sếp hỏi |
 | `TALK_HOTKEY` | `ctrl+alt+n` | Phím nói ngay, hoặc dừng. Để trống để tắt. App khác đã giữ phím thì `agent.log` ghi `no hotkey` |
 | `MQTT_URL` | `mqtt://127.0.0.1:1883` | Broker. Với Pi qua Tailscale: `wss://vega.<tailnet>.ts.net/mqtt` |
 | `MQTT_USER`, `MQTT_PASS` | trống | Với Pi: `agent` và `MQTT_AGENT_PASS` của Pi. User này chỉ gửi được lệnh và trạng thái mic |

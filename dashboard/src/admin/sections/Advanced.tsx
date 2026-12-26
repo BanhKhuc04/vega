@@ -1,8 +1,7 @@
-import { Badge } from '@astryxdesign/core/Badge';
-import { TECH_GROUPS } from '../labels';
+import { SECRET, TECH_GROUPS } from '../labels';
 import type { PageProps } from '../sections';
-import { Loading, Note, Problem, Rows, Title } from '../ui';
-import { SettingList, useSettings } from './Settings';
+import { Loading, Note, Problem } from '../ui';
+import { Setting, SettingList, useSettings } from './Settings';
 
 /** Giới hạn và khoá: the settings one rarely touches, and which keys are set. */
 export default function Advanced({ answers }: PageProps) {
@@ -15,17 +14,19 @@ export default function Advanced({ answers }: PageProps) {
         <Problem key={w} error={`Lúc khởi động bỏ qua: ${w}`} />
       ))}
       <SettingList data={data} save={save} groups={TECH_GROUPS} />
-      <Title>Khoá bí mật</Title>
-      <Rows
-        label="Khoá bí mật"
-        idKey="key"
-        data={data.secrets}
-        columns={[
-          { key: 'key', header: 'Khoá', renderCell: (r) => <code>{r.key}</code> },
-          { key: 'set', header: 'Trạng thái', renderCell: (r) => <Badge label={r.set ? 'đã đặt' : 'chưa đặt'} variant={r.set ? 'success' : 'neutral'} /> },
-        ]}
-      />
-      <Note>Em không bao giờ hiện hay nhận giá trị của khoá ở đây. Đổi trong infra/pi/brain.env trên Pi rồi khởi động lại bộ não. Giá trị sếp đặt ở Cài đặt đè lên brain.env và có trong bản sao lưu; "Về mặc định" bỏ giá trị đó.</Note>
+      <section aria-label="Khoá bí mật" className="setting-list">
+        <h2>Khoá bí mật</h2>
+        <ul>
+          {data.secrets.map((s) => (
+            <li key={s.key}>
+              <Setting label={SECRET[s.key] ?? 'AI trên mạng'} hint={s.key} name={s.key}>
+                <span className={s.set ? undefined : 'dim'}>{s.set ? 'Đã đặt' : 'Chưa đặt'}</span>
+              </Setting>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <Note>Em không bao giờ hiện hay nhận khoá ở đây. Sếp đặt khoá trong infra/pi/brain.env trên Pi, rồi khởi động lại bộ não. Số sếp đổi ở Cài đặt được dùng trước số trong file đó; "Về mặc định" thì bỏ đi.</Note>
     </>
   );
 }

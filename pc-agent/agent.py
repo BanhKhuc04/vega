@@ -198,6 +198,25 @@ VOICE_ACT = re.compile(r"^\W*(?:(?:em|vegas|hãy|giúp|cho)\W+)*(?:(?P<enrol>(?:
 WAKE_AGAIN = re.compile(r"^\W*(?:(?:hey|hây|hê|hi|hai|hoi|ê|ơi|này|ok)\W+)?v[eê]\W?ga(?:s|x|z)?\b\W*", re.I)
 
 
+def cards_of(r):
+    """The answer's parts with the page each speaks of (contract v33 `show`), in the order they are read, or None: then it is
+    only read, as before. Checked again here: these words and links come from the web."""
+    try:
+        pages = {s["n"]: s for s in r.get("sources") or []}
+        cards = []
+        for p in r.get("show") or []:
+            page = pages.pop(p["n"])  # each once: the page keys its cards by it
+            card = {"n": p["n"], "title": page["title"], "url": page["url"], "say": p["say"]}
+            if not all(isinstance(v, str) and v.strip() for v in (card["title"], card["url"], card["say"])) or not card["url"].startswith("https://"):
+                return None
+            if re.fullmatch(r"/show/[\w-]{8,64}", str(page.get("image")), re.ASCII):
+                card["image"] = page["image"]
+            cards.append(card)
+    except (KeyError, TypeError, AttributeError):
+        return None
+    return cards if 1 <= len(cards) <= 4 and sum(len(c["say"]) for c in cards) <= 300 else None
+
+
 def lang_of(text):
     return "vi" if any(c in VI for c in text.lower()) else "en"
 
@@ -212,10 +231,14 @@ class Agent:
     `hush()` cuts the voice short. stop() (a click on the orb, "thôi") ends it all: no speech, no follow-up, idle.
     """
 
-    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None, voice=None):
+    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None, voice=None, show=None, read=None, panels=None, by_panel=None):
         self.cfg = cfg
         self.who = who  # audio -> ("owner" | "unknown", score); None = no voiceprint, commands go untagged
         self.voice = voice  # enrol.Voice: records and forgets the owner's voice; None = not on this machine
+        self.show = show  # (id, cards) -> at(i) of the window that shows them, or None when it may not show now (desktop.AppWindow.show)
+        self.panels = panels or (lambda text, who: None)  # -> what to say back when it is about the panels on this PC, else None
+        self.by_panel = by_panel or (lambda cid, speak: None)  # how an answer that came with a panel is read (desktop.AppWindow.by_panel)
+        self.read = read or (lambda stopped: None)  # the answer is read, or the owner stopped it: a page may be waiting for that
         self.tap = None  # a queue while listen() records: it gets the frames, nothing else does
         self.wake, self.wake_reset, self.vad = wake, wake_reset, vad
         self.stt, self.ask, self.speak, self.beep, self.publish = stt, ask, speak, beep, state
@@ -370,7 +393,7 @@ class Agent:
         return True
 
     def handle(self, frames, typed=None, shown=None, enrol=False):
-        answered = False
+        answered, at = False, None
         try:
             if enrol:
                 return self.voice.enrol(self)
@@ -402,20 +425,40 @@ class Agent:
                     return self.voice.enrol(self) if act["enrol"] else self.voice.forget(self)
             else:
                 text, who = typed, None
+            here = self.panels(text, who)
+            if here is not None:
+                self.log("[agent] about the panels on this PC: nothing sent")
+                if here and shown:
+                    shown(here)
+                return self.speak(here)
             r = self.ask(text, who) if typed is not None or not self.hum else self.ask_aloud(text, who)
             if self.cancelled:
                 return
             if r is None:
                 return self.say_problem("no_answer", shown)
             reply = r.get("speak") or r.get("result") or ""
-            if shown:
+            cards = cards_of(r) if self.show else None
+            at = self.show(r.get("id"), cards) if cards else None
+            says = [c["say"] for c in cards] if at else None
+            gist = None if at else self.by_panel(r.get("id"), reply)
+            if gist is False:
+                reply = r.get("result") or reply
+            if shown and not at:  # the cards stand where the orb's answer would
                 shown(reply)
+            if gist:
+                says, at = gist
             self.publish("speaking")
             self.speaking, self.barge_best = True, 0.0
             try:
-                self.speak(reply)
+                if at:
+                    self.speak(reply, says, at)
+                else:
+                    self.speak(reply)
             finally:
                 self.speaking = False
+            if at and not self.cancelled and not self.barged:
+                at(len(says))  # all read: they stand a while, to be opened
+                at = None
             if self.cfg.barge_in and not self.barged:
                 self.log(f"[agent] wake word while speaking: best {self.barge_best:.2f}")
             answered = typed is None and not BYE.search(text) and not self.cancelled
@@ -428,6 +471,9 @@ class Agent:
                 shown(PROBLEM["provider"])
             self.beep("error")
         finally:
+            if at:
+                at(None)  # cut short: the pictures go with the voice
+            self.read(self.cancelled or self.barged)
             self.wake_reset()
             if self.barged and not self.cancelled:
                 self.beep("wake")

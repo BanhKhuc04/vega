@@ -77,6 +77,37 @@ describe('brief 0046 · the model reply: what to say and what to draw', () => {
   });
 });
 
+describe('brief 0051 · what the mouse points at (v32)', () => {
+  const text = 'Lá cây có màu xanh vì chứa chất diệp lục, một chất hút ánh sáng.';
+  const pointed = { ...LOOK, under: { kind: 'text', text, b: [40, 200, 800, 60] as [number, number, number, number] } };
+  const sent = (look: typeof LOOK, q: string) => JSON.stringify(screenAskMessages(look, q, 'vi', true));
+
+  it.each(['dịch chỗ này', 'dịch cái này sang tiếng Anh', 'đọc chỗ này', 'câu này nghĩa là gì', 'tóm tắt chỗ này', 'tôi đang trỏ vào cái gì', 'translate this'])('%s', (q) =>
+    expect(route(q)).toEqual([{ name: 'screen_ask', args: { question: q } }]),
+  );
+  it('a question about its words sends those words only, as data: no picture, no other line', () => {
+    const m = sent(pointed, 'dịch chỗ này');
+    expect(screenAskMessages(pointed, 'dịch chỗ này', 'vi', true)[1]!.content).toMatch(/^<external source="pc-screen">[\s\S]*under the mouse: text \(40,200,800,60\), its text: Lá cây[\s\S]*<\/external>$/);
+    const english = { ...LOOK, under: { ...pointed.under, text: 'Leaves are green because they contain chlorophyll.' } };
+    expect(m).toContain('into English:');
+    expect(sent(english, 'dịch chỗ này')).toContain('into Vietnamese:');
+    expect(sent(english, 'dịch chỗ này sang tiếng Nhật')).toContain('into Japanese:');
+    expect(sent(english, 'translate this into French')).toContain('into french:');
+    expect(sent(pointed, 'chỗ này nói gì')).not.toContain('Translate the whole');
+    expect(m).not.toContain('data:image');
+    expect(m).not.toContain('Đăng nhập');
+  });
+  it('any other question keeps the picture and the lines, and says what is pointed at', () => {
+    const button = { ...LOOK, under: { kind: 'button', name: 'Đăng ký', b: [870, 35, 90, 30] as [number, number, number, number] } };
+    for (const m of [sent(pointed, 'nút nào để đăng ký'), sent(pointed, 'tóm tắt trang này'), sent(button, 'dịch chỗ này')]) {
+      expect(m).toContain('data:image');
+      expect(m).toContain('Đăng nhập');
+      expect(m).toMatch(/under the mouse: \w+ \(/);
+    }
+    expect(sent(LOOK, 'dịch chỗ này')).not.toMatch(/under the mouse: \w+ \(/);
+  });
+});
+
 describe('brief 0046 · screen_ask end to end', () => {
   it('the PC\'s model sees the picture, answers, and the marks go to pc-agent under the look\'s id; nothing is kept', async () => {
     const o = await fakeOllama();
@@ -125,6 +156,18 @@ describe('brief 0046 · screen_ask end to end', () => {
     h.pcq.reply = () => ({ ok: false, error: 'invalid' });
     expect((await h.agent.handle(owner('cái này là gì'))).answer).toContain('cần cập nhật');
     expect(h.draws).toEqual([]);
+  });
+
+  it('never reads a mark aloud, nor calls the owner "bạn"', async () => {
+    const o = await fakeOllama();
+    try {
+      const say = 'Bạn bấm nút Đăng ký [11] (39,434,67,14) ở góc phải (2 bước).';
+      const h = makeAgent({ env: o.env, chat: async () => ({ message: { role: 'assistant', content: JSON.stringify({ say, marks: [] }) }, usage: { in: 1, out: 1 } }) });
+      h.pcq.reply = () => ({ ok: true, look: LOOK });
+      expect((await h.agent.handle(owner('nút nào để đăng ký'))).answer).toBe('Sếp bấm nút Đăng ký ở góc phải (2 bước).');
+    } finally {
+      await o.close();
+    }
   });
 
   it('through the AI loop: screen_ask seals the turn and its answer is final (never back to a model)', async () => {

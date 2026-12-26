@@ -53,7 +53,8 @@ type Disk = { drive: string; freeGb: number; usedPct: number };
 
 export class PcWatch {
   private sent: string | null = null;
-  private disk: Disk | null = null;
+  /** The fullest fixed drive, as last asked. */
+  disk: Disk | null = null;
   private diskAt = 0;
   private asking = false;
   private windowAt = 0;

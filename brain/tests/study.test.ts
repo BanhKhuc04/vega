@@ -696,6 +696,8 @@ describe('one class on one day', () => {
     expect(await t.say('mai có mưa không')).toBe('Mai có thể mưa, khả năng cao nhất 30% vào khoảng 14 giờ.');
     rain(t.store, {}, day);
     expect(await t.say('mai có mưa không')).toBe('Mai ít khả năng mưa, cao nhất 5%.');
+    saveRain(t.store, Array.from({ length: 48 }, (_, i) => ({ at: day + i * 3_600_000, pct: 0 })), day);
+    expect(await t.say('mai có mưa không')).toBe('Mai không mưa.');
     rain(t.store, { 14: 70 }, day - 3 * 3_600_000 - 1);
     expect(await t.say('mai có mưa không')).toBe(none);
     expect(t.llm.calls).toBe(0);

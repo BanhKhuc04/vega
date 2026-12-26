@@ -667,9 +667,10 @@ step_log_forward() {
 # managed by VEGA infra/pi/setup.sh (brief 0017 O9): forwards the journal to the Pi 3, writes nothing here
 global(workDirectory="/var/lib/rsyslog")
 module(load="imjournal" StateFile="imjournal.state" IgnorePreviousMessages="on")
-# a queue in RAM: while the Pi 3 is away, up to 20000 lines wait here, then the oldest are dropped; nothing blocks
+# While the Pi 3 is away the lines wait in the journal, not in RAM: at most 1000 are held here, then rsyslog stops reading
+# (timeoutEnqueue, 23 days) and later goes on where it stopped. The journal drops its own oldest lines at its size limit.
+main_queue(queue.type="LinkedList" queue.size="1000" queue.timeoutEnqueue="2000000000")
 action(type="omfwd" target="$host" port="514" protocol="tcp" template="RSYSLOG_ForwardFormat"
-       queue.type="LinkedList" queue.size="20000" queue.discardMark="18000"
        action.resumeRetryCount="-1" action.resumeInterval="10")
 EOF
   if [ "$DRY" = 1 ] || rsyslogd -N1 -f "$tmp" >/dev/null 2>&1; then

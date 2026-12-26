@@ -2,11 +2,14 @@
  * The personal assistant (Brief 0006): calendar, mail and weather kept fresh in the background, the morning
  * briefing, reminders and Focus. Everything VEGA shows on its own goes through `notify`, which holds it during Focus.
  */
+import type { PcPanelBody } from '@vega/contract';
 import type { Bus, SceneOut } from './bus';
 import type { Config } from './config';
 import type { CiWatcher } from './github';
 import { GoogleError } from './google';
 import type { CalEvent, GoogleApi, Mail } from './google';
+import { dayPanel, remindPanel, timersPanel } from './panels';
+import type { Shown } from './panels';
 import { roomLabel } from './registry';
 import type { Registry } from './registry';
 import { repeatText } from './remind';
@@ -25,7 +28,7 @@ export const L = (lang: Lang, vi: string, en: string) => (lang === 'vi' ? vi : e
 /** A figure in a sentence: Vietnamese writes 1,5 where English writes 1.5. */
 export const num = (lang: Lang, n: number | string) => (lang === 'vi' ? String(n).replace('.', ',') : String(n));
 /** The owner's wish for every AI reply that talks to them: VEGAS calls them "sếp" in Vietnamese. */
-export const VI_ADDRESS = 'In Vietnamese, address the owner as "sếp" and refer to yourself as "em"; never call the owner "bạn".';
+export const VI_ADDRESS = 'In Vietnamese, address the owner as "sếp" and refer to yourself as "em"; never call the owner "bạn" or "anh", even when they call themselves "anh", "tôi" or "mình".';
 /** Vietnamese if the text has Vietnamese letters, otherwise the fallback. */
 export const langOf = (text: string, fallback: Lang): Lang => (/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(text) ? 'vi' : fallback);
 
@@ -38,6 +41,12 @@ const startOfDay = (ms: number, plusDays = 0) => {
   const d = new Date(ms);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + plusDays).getTime();
 };
+/** Waits for `p`, not longer than `ms`: it goes on by itself then. */
+export async function within(ms: number, p: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([p, new Promise((r) => (timer = setTimeout(r, ms)))]);
+  clearTimeout(timer);
+}
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 /** "" today, " ngày mai" / " tomorrow", else " 29/11/2026". */
 const dayWord = (at: number, now: number, lang: Lang) =>
@@ -61,14 +70,19 @@ export interface AssistantDeps {
   gaming?: () => boolean;
   /** The PC is on but its AI is not running. */
   pcAiOff?: () => boolean;
+  /** A panel over the programs on the PC (brief 0053); the agent knows whether the PC can show it. */
+  panel?: (p: PcPanelBody) => void;
 }
 
 interface Held {
   scene: SceneOut;
   label: string;
   speech?: string;
+  /** The reminder it is about: "nhắc lại" and "xong" mean this one once it is shown. */
+  about?: Reminder;
 }
 
+const DAY_MS = 24 * 60 * MIN;
 /** How late the evening message may be; a class reminder is never this late, the class has begun by then. */
 const CATCH_UP_MS = 30 * 60_000;
 
@@ -88,7 +102,10 @@ export class Assistant {
   private focus: (SavedFocus & { held: Held[] }) | null = null;
   /** What came while the owner plays a game on the PC, for one short line after it: held back, or `told` although they may not have heard it. null when they do not play. */
   private played: { held: Held[]; told: string[] } | null = null;
+  /** The reminder shown last, until it is snoozed or done. */
   private lastFired: Reminder | null = null;
+  private sentTimers = '[]';
+  private nextTimer: ReturnType<typeof setTimeout> | undefined;
   private briefedDay = '';
   /** The last tick; at the start CATCH_UP_MS ago, so a class reminder or evening message due during a restart still comes. */
   private lastTick: number;
@@ -134,6 +151,7 @@ export class Assistant {
 
   stop(): void {
     for (const t of this.timers) clearInterval(t);
+    clearTimeout(this.nextTimer);
     this.timers = [];
   }
 
@@ -273,8 +291,8 @@ export class Assistant {
 
   // --- reminders ---
 
-  addReminder(at: number, text: string, lang: Lang, daily = false, repeat: string | null = null): string {
-    const r = this.deps.store.addReminder(at, text, this.now(), daily, repeat);
+  addReminder(at: number, text: string, lang: Lang, daily = false, repeat: string | null = null, timer = false): string {
+    const r = this.deps.store.addReminder(at, text, this.now(), daily, repeat, timer);
     if (repeat) {
       const first = new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'numeric' });
       const short = repeat[0] === 'm' && repeat.slice(1).split(',').some((d) => Number(d) > 28); // no 31st in April
@@ -297,23 +315,75 @@ export class Assistant {
     return this.deps.store.cancelReminder(id) ? L(lang, `Đã huỷ lời nhắc #${id}.`, `Reminder #${id} cancelled.`) : L(lang, `Không có lời nhắc #${id}.`, `There is no reminder #${id}.`);
   }
 
-  /** Snooze 10 min: the reminder that fired last goes back in the queue. */
-  snooze(lang: Lang): string {
-    const r = this.lastFired;
+  /**
+   * The reminder that was shown last goes back in the queue, for 10 minutes unless said otherwise. `id`: the one on the panel
+   * whose button was pressed, also after a restart; that answer has not the reminder's words, they stand on the panel.
+   */
+  snooze(lang: Lang, minutes = 10, id?: number): string {
+    const kept = id === undefined || id === this.lastFired?.id ? null : this.deps.store.reminder(id);
+    if (kept && !kept.done && !repeatText(kept)) return L(lang, `Lời nhắc này em đã hẹn lúc ${hhmm(kept.at)} rồi ạ.`, `That one is already set for ${hhmm(kept.at)}.`); // pressed twice
+    const r = id === undefined || id === this.lastFired?.id ? this.lastFired : kept;
     if (!r) return L(lang, 'Không có lời nhắc nào để hoãn.', 'Nothing to snooze.');
-    const at = this.now() + 10 * MIN;
+    const at = this.now() + minutes * MIN;
     // one that repeats keeps its own time: the snooze is a one-off copy
     if (repeatText(r)) this.deps.store.addReminder(at, r.text, this.now());
-    else this.deps.store.rescheduleReminder(r.id, at);
-    this.lastFired = null;
+    else this.deps.store.rescheduleReminder(r.id, at, this.now());
+    if (r.id === this.lastFired?.id) this.lastFired = null;
+    if (id !== undefined) return L(lang, `Dạ, ${hhmm(at)} em nhắc lại ạ.`, `OK, again at ${hhmm(at)}.`);
     const l = langOf(r.text, lang); // the Snooze button sends English "snooze": answer in the reminder's language
     return L(l, `Được, ${hhmm(at)} em nhắc lại: ${r.text}.`, `OK, again at ${hhmm(at)}: ${r.text}.`);
+  }
+
+  /**
+   * "xong", or "xong lời nhắc 12" (the panel's button): the reminder shown last needs no more. It already fired, so nothing is
+   * stored. However long ago: its panel waits on the PC until the owner is back. Null for a bare "xong" with none left to end. Never the reminder's own words:
+   * this answer is kept in the conversation.
+   */
+  done(lang: Lang, id?: number): string | null {
+    const r = this.lastFired;
+    if (r && (id === undefined || id === r.id)) this.lastFired = null;
+    else if (id === undefined) return null;
+    else if (this.deps.store.pendingReminders().some((x) => x.id === id)) return L(lang, `Lời nhắc #${id} chưa tới giờ. Muốn bỏ thì sếp nói "huỷ lời nhắc ${id}" ạ.`, `Reminder #${id} is not due yet. To drop it, say "cancel reminder ${id}".`);
+    return L(lang, 'Dạ, xong rồi ạ.', 'Done.');
+  }
+
+  /**
+   * The countdowns, the whole set, to the PC when it changed since the last time, or `again`: to a pc-agent that just came
+   * online. Also looks when the first one ends, not up to 15 s later: its ring is at zero by then.
+   */
+  syncTimers(again = false): void {
+    const rows = this.deps.store.timers();
+    const key = JSON.stringify(rows);
+    if (again || key !== this.sentTimers) this.deps.panel?.(timersPanel(rows));
+    this.sentTimers = key;
+    clearTimeout(this.nextTimer);
+    if (!this.timers.length || !rows[0]) return; // not started, or stopped
+    this.nextTimer = setTimeout(() => this.survive('timer', () => this.tick()), Math.min(DAY_MS, Math.max(0, rows[0].at - this.now())) + 20); // setTimeout cannot wait for more than 24 days
+    this.nextTimer.unref();
+  }
+
+  /** Today as a panel, from what the briefing says and the reminders. */
+  dayPanel(lang: Lang): Shown | null {
+    const { store } = this.deps;
+    const now = this.now();
+    return dayPanel(
+      {
+        now,
+        classes: classesOn(store, dayOf(now)),
+        events: this.events,
+        deadlines: store.deadlines(dayOf(now), dayOf(atDay(now, 3))),
+        reminders: store.pendingReminders(),
+        timers: store.timers().map((r) => r.id),
+        todo: store.listItems('todo'),
+        weather: this.weather,
+      },
+      lang,
+    );
   }
 
   private fire(r: Reminder): void {
     const lang = langOf(r.text, this.deps.config.lang);
     const missed = this.now() - r.at > 60 * MIN;
-    this.lastFired = r;
     const speech = missed ? L(lang, `Lời nhắc bị lỡ lúc ${hhmm(r.at)}: ${r.text}`, `Missed reminder from ${hhmm(r.at)}: ${r.text}`) : L(lang, `Nhắc sếp: ${r.text}`, `Reminder: ${r.text}`);
     this.notify(
       {
@@ -326,18 +396,26 @@ export class Assistant {
       clip(`${L(lang, 'Nhắc sếp', 'Reminder')}: ${r.text}`, 80),
       clip(speech, 300),
       r.text,
+      r,
     );
   }
 
   // --- Focus: what VEGA shows on its own waits until it ends (G8) ---
 
   /** `asked`: the owner set it (a reminder, a timer), in a few words: it also comes during a game, and is told again after. Not during Focus, as before. What is urgent waits for neither. */
-  notify(scene: SceneOut, label: string, speech?: string, asked?: string): void {
+  notify(scene: SceneOut, label: string, speech?: string, asked?: string, about?: Reminder): void {
     this.deps.push?.(scene, label);
     const wait = scene.level === 'high' ? null : (this.focus?.held ?? (this.deps.gaming?.() && !asked && !/^(?:door-)?alarm-/.test(scene.id ?? '') ? this.game().held : null));
-    if (wait) return void wait.push({ scene, label, ...(speech && { speech }) });
+    if (wait) return void wait.push({ scene, label, ...(speech && { speech }), ...(about && { about }) });
     this.show(scene, speech);
+    if (about) this.shown(about);
     if (asked) this.toldInGame(asked);
+  }
+
+  /** A reminder is on the screens now; on the PC also as a panel with its two buttons. */
+  private shown(r: Reminder): void {
+    this.lastFired = r;
+    this.deps.panel?.(remindPanel(r));
   }
 
   private game() {
@@ -397,6 +475,11 @@ export class Assistant {
     return this.focus !== null;
   }
 
+  /** What VEGAS says on its own waits now: Focus, or a game until its line after (`endGame`). */
+  get holding(): boolean {
+    return this.focusing || this.played !== null || !!this.deps.gaming?.();
+  }
+
   /** `subject`: a study session (brief 0047 D10), '' when none was said. One still running ends here, with its minutes. */
   startFocus(minutes: number, subject?: string): SceneOut {
     if (this.focus) this.endStudy(this.focus);
@@ -452,6 +535,8 @@ export class Assistant {
             if (this.deps.gaming?.()) return void this.game().held.push(...held);
             const speech = held.map((h) => h.speech).filter(Boolean).join(' · ');
             this.show(held.at(-1)!.scene, speech ? clip(speech, 300) : undefined);
+            const last = held.at(-1)!.about;
+            if (last) this.shown(last);
           }),
         10_000,
       );
@@ -531,12 +616,10 @@ export class Assistant {
   }
 
   /** Reads again what is older than 5 minutes, waiting 8 s at most (the briefing is shown with what there is). */
-  async refresh(): Promise<void> {
+  async refresh(most = 8000): Promise<void> {
     const now = this.now();
-    const fresh = [now - this.calendarAt > 5 * MIN && this.pollCalendar(), now - this.mailAt > 5 * MIN && this.pollMail(), this.pollWeather()].filter((p): p is Promise<boolean> => p !== false);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([Promise.all(fresh), new Promise((r) => (timer = setTimeout(r, 8000)))]);
-    clearTimeout(timer);
+    const fresh = [now - this.calendarAt > 5 * MIN && this.pollCalendar(), now - this.mailAt > 10 * MIN && this.pollMail(), now - this.weatherAt > 30 * MIN && this.pollWeather()].filter((p): p is Promise<boolean> => p !== false);
+    await within(most, Promise.all(fresh));
   }
 
   /** Not held back by Focus, where it would come after the class began: only said then, and the Focus screen stays. */
@@ -552,7 +635,9 @@ export class Assistant {
   async tick(): Promise<void> {
     const now = this.now();
     const evening = takeEveningMessage(this.deps.store, this.lastTick, now);
-    for (const r of this.deps.store.takeDueReminders(now)) if (!evening?.told.includes(r.id)) this.fire(r);
+    const due = this.deps.store.takeDueReminders(now);
+    this.syncTimers(); // a ring that ended is gone before its reminder's panel comes
+    for (const r of due) if (!evening?.told.includes(r.id)) this.fire(r);
     if (evening) this.notify({ scene: 'alert', ttl: 600, level: 'normal', status: 'Lời nhắc', data: { title: 'ngày mai', ref: 'thời khoá biểu', error: evening.text } }, 'Ngày mai', `Nhắc sếp: ${evening.text}`, evening.text); // said like a reminder: pc-agent/remind.py shows those on Windows
     if (this.focus && now >= this.focus.until) this.endFocus();
     if (this.deps.gaming?.()) this.game();

@@ -8,6 +8,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { handleApi } from './api';
 import type { ApiDeps } from './api';
 import type { Config, SttConfig } from './config';
+import type { Pictures } from './picture';
 import { dayOf } from './store';
 import type { Store } from './store';
 import { TTS_MAX_CHARS, textToSpeech } from './tts';
@@ -105,6 +106,8 @@ export interface VoiceDeps {
   onSpent(): void;
   /** The photo the Vision screen shows (M7), served at /vision/frame/<id>. */
   frames?: FrameCache;
+  /** Pictures for the cards of an answer (brief 0050), served at /show/<code>. */
+  pictures?: Pick<Pictures, 'read'>;
   /** The Console API (M8) at /api/*. */
   api?: ApiDeps;
   now?: () => number;
@@ -160,6 +163,7 @@ function readBody(req: IncomingMessage, max: number): Promise<Uint8Array<ArrayBu
  * `GET /voice/stt` → `{ on }` (does the brain transcribe?) · `POST /voice/stt` (audio body) → `{ text }` or `{ error }` ·
  * `GET /voice/tts?text=…&lang=vi|en` → WAV, cloud voice or Piper (brief 0030) ·
  * `GET /vision/frame/<id>` → the photo just taken (M7), from memory, 404 once gone · `/api/*` → the Console (M8, api.ts) ·
+ * `GET /show/<code>` → a picture the brain fetched for a card (brief 0050), from memory, 404 once gone ·
  * `GET /health` → 200 `{ ok: true }`, or 503 `{ ok: false, error }` when `alive` says why not (stability review P1 #12).
  * Nothing else. Reachable only through vega-ui's nginx on the Pi (no host port) or on 127.0.0.1 in dev.
  */
@@ -198,6 +202,12 @@ export function voiceServer(d: VoiceDeps): Server {
       if (!jpeg) return json(res, 404, { error: 'gone' });
       res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': jpeg.length, 'cache-control': 'no-store' });
       return void res.end(jpeg);
+    }
+    const show = /^\/show\/([\w-]{8,64})$/.exec(path);
+    const picture = show && req.method === 'GET' && d.pictures?.read(show[1]!);
+    if (picture) {
+      res.writeHead(200, { 'content-type': picture.type, 'content-length': picture.body.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      return void res.end(picture.body);
     }
     if (path !== '/voice/stt') return json(res, 404, { error: 'not found' });
     if (req.method === 'GET') return json(res, 200, { on: !!d.config.stt });

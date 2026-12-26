@@ -75,6 +75,14 @@ def draw_say(text, scale=1.0, light=False):
     return img.resize((max(1, w // k), max(1, h // k)), Image.LANCZOS)
 
 
+def premultiplied(img):
+    """A PIL RGBA picture as BGRA uint8 with colour times alpha: what a layered window takes."""
+    import numpy as np
+
+    a = np.asarray(img, np.uint16)
+    return np.dstack([a[..., 2::-1] * a[..., 3:] // 255, a[..., 3]]).astype(np.uint8)
+
+
 def label_bgra(width, light=False):
     """The box's label: the logo's VEGΛS in the accent blue on the box's fill, as BGRA rows for a DIB."""
     import numpy as np
@@ -235,14 +243,14 @@ class AskBox:
 
     def show_say(self, text, orb, work):
         import glow
-        import orb as orb_module
 
         self.drop_say()
         img = draw_say(text, self.scale, light_theme("AppsUseLightTheme"))
+        px = premultiplied(img)  # before the window: one that cannot be drawn leaves none behind
         w, h = img.size
         x, y = beside(orb, w, h, work, round(GAP * self.scale))
         pane = glow.Pane(x, y, w, h, "vega-say", glow.EX_STYLE, "VEGAS · Trả lời")
-        pane.px[:] = orb_module.premultiplied(img)
+        pane.px[:] = px
         self.say = [pane, time.monotonic(), say_time(text)]
 
     def hovered(self, pane):

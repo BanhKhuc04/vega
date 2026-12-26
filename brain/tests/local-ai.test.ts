@@ -327,6 +327,20 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(r).toEqual({ message: { role: 'assistant', content: 'một con mèo' }, usage: { in: 9, out: 3 } });
   });
 
+  it('NUM_CTX: the words so far while Ollama writes, cut anywhere on the way; a stream that breaks off is no answer', async () => {
+    const pc = makeAgent({ env: { LLM_ROUTER: 'mock', LLM_PC_BASE_URL: 'http://127.0.0.1:11434/v1', LLM_PC_MODEL: 'm', LLM_PC_PRICE_IN: '0', LLM_PC_PRICE_OUT: '0', LLM_PC_NUM_CTX: '8192' } }).config.providers.pc!;
+    const bytes = new TextEncoder().encode(['Lá ', 'cây ', 'xanh'].map((content) => JSON.stringify({ message: { content }, done: false })).concat(JSON.stringify({ message: { content: '' }, done: true, prompt_eval_count: 9, eval_count: 3 })).join('\n') + '\n');
+    const ask = async (all: Uint8Array) => {
+      const parts: string[] = [];
+      let stream: unknown;
+      const body = new ReadableStream<Uint8Array>({ start: (c) => { for (let i = 0; i < all.length; i += 7) c.enqueue(all.slice(i, i + 7)); c.close(); } });
+      const res = chat(pc, { messages: [{ role: 'user', content: 'x' }] }, { onText: (s) => parts.push(s), fetchImpl: (async (_: string, init: { body: string }) => ((stream = (JSON.parse(init.body) as { stream: unknown }).stream), new Response(body))) as unknown as typeof fetch });
+      return { res: await res.catch((e: Error) => e), parts, stream };
+    };
+    expect(await ask(bytes)).toEqual({ res: { message: { role: 'assistant', content: 'Lá cây xanh' }, usage: { in: 9, out: 3 } }, parts: ['Lá ', 'Lá cây ', 'Lá cây xanh'], stream: true });
+    expect((await ask(bytes.slice(0, 120))).res).toBeInstanceOf(Error);
+  });
+
   it('NUM_CTX: a prompt over 90% of it is a warning in the log, with numbers only', async () => {
     const c = makeAgent({ env: { LLM_ROUTER: 'mock', LLM_PC_BASE_URL: 'http://127.0.0.1:11434/v1', LLM_PC_MODEL: 'm', LLM_PC_PRICE_IN: '0', LLM_PC_PRICE_OUT: '0', LLM_PC_NUM_CTX: '8192' } }).config;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

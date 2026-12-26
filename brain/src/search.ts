@@ -11,6 +11,8 @@ export interface SearchHit {
   url: string;
   /** The page's text as the provider extracted it (outside content). */
   text: string;
+  /** Up to 2 pictures of the page, by their address (never opened by a screen: picture.ts fetches and checks them). */
+  images?: string[];
 }
 
 export class SearchError extends Error {
@@ -60,8 +62,8 @@ export class WebSearch {
     return Math.max(0, this.cfg.maxMonth - this.store.searchesInMonth(this.now()));
   }
 
-  /** `domains`: only pages of these sites (brief 0031: songs on youtube.com). */
-  async search(query: string, commandId: string, max = 5, domains?: string[]): Promise<SearchHit[]> {
+  /** `domains`: only pages of these sites (brief 0031: songs on youtube.com). `images`: the pages' pictures too (brief 0050). */
+  async search(query: string, commandId: string, max = 5, domains?: string[], images = false): Promise<SearchHit[]> {
     if (this.left() <= 0) throw new SearchError('quota', `monthly web search limit reached (${this.cfg.maxMonth})`);
     this.store.logSearch(this.now(), commandId, 'tavily'); // counted before the call: a timeout still used a credit
     let res: Response;
@@ -69,7 +71,7 @@ export class WebSearch {
       res = await this.f(`${this.cfg.apiUrl}/search`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${this.cfg.apiKey}` },
-        body: JSON.stringify({ query: query.slice(0, 400), search_depth: 'basic', max_results: max, include_answer: false, include_raw_content: 'text', ...(domains && { include_domains: domains }) }),
+        body: JSON.stringify({ query: query.slice(0, 400), search_depth: 'basic', max_results: max, include_answer: false, include_raw_content: 'text', ...(domains && { include_domains: domains }), ...(images && { include_images: true }) }),
         signal: AbortSignal.timeout(20_000),
       });
     } catch (e) {
@@ -78,13 +80,22 @@ export class WebSearch {
     if (res.status === 401 || res.status === 403) throw new SearchError('auth', `web search ${res.status}: key rejected`);
     if (res.status === 429 || res.status === 432) throw new SearchError('quota', `web search ${res.status}: provider limit reached`);
     if (!res.ok) throw new SearchError('http', `web search ${res.status}`);
-    const j = (await res.json()) as { results?: { title?: string; url?: string; content?: string; raw_content?: string | null }[] };
+    const j = (await res.json()) as { results?: { title?: string; url?: string; content?: string; raw_content?: string | null; images?: unknown }[] };
     return (j.results ?? [])
-      .filter((r): r is { title?: string; url: string; content?: string; raw_content?: string | null } => typeof r.url === 'string' && /^https:\/\/\S+$/.test(r.url) && r.url.length <= 500)
-      .map((r) => ({ title: (r.title?.trim() || hostOf(r.url)).slice(0, 120), url: r.url, text: (r.raw_content?.trim() || r.content?.trim() || '').replace(/\s+/g, ' ') }))
+      .filter((r): r is typeof r & { url: string } => typeof r.url === 'string' && /^https:\/\/\S+$/.test(r.url) && r.url.length <= 500)
+      .map((r) => ({ title: (r.title?.trim() || hostOf(r.url)).slice(0, 120), url: r.url, text: (r.raw_content?.trim() || r.content?.trim() || '').replace(/\s+/g, ' '), ...(images && { images: picturesOf(r.images) }) }))
       .filter((r) => r.text.length > 0);
   }
 }
+
+/** Not a picture of the page: seen on 6 of 8 pages of the first real search (2026-12-26). */
+const NOT_A_PHOTO = /logo|avatar|icon|lazy|placeholder|sprite|\.(?:svg|gif|ico)(?:[?#]|$)/i;
+/** The https addresses among a result's pictures: plain strings, or objects with a `url`. */
+const picturesOf = (x: unknown): string[] =>
+  (Array.isArray(x) ? x : [])
+    .map((i: unknown) => (typeof i === 'string' ? i : (i as { url?: unknown } | null)?.url))
+    .filter((u): u is string => typeof u === 'string' && u.length <= 1000 && /^https:\/\/\S+$/.test(u) && !NOT_A_PHOTO.test(u))
+    .slice(0, 2);
 
 export const hostOf = (url: string): string => {
   try {

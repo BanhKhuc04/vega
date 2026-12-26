@@ -11,12 +11,13 @@ import { InternationalizationProvider } from '@astryxdesign/core';
 import { LayerProvider } from '@astryxdesign/core/Layer';
 import { Theme } from '@astryxdesign/core/theme';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
-import { GROUPS, SECTIONS, href } from './sections';
+import { GROUPS, SECTIONS, href, inMenu } from './sections';
 import type { PageProps, Section } from './sections';
 import { Loading } from './ui';
 
-export default function Settings({ section, ...live }: PageProps & { section: Section }) {
+export default function Settings({ section, plantsOrDoors, ...live }: PageProps & { section: Section; plantsOrDoors: boolean }) {
   const Page = section.page;
+  const groups = GROUPS.map(([title, list]) => [title, list.filter((s) => s === section || inMenu(s, plantsOrDoors))] as const);
   return (
     <InternationalizationProvider locale="vi-VN">
       <Theme theme={neutralTheme} mode="system">
@@ -24,7 +25,7 @@ export default function Settings({ section, ...live }: PageProps & { section: Se
         <LayerProvider>
           <div className="settings-screen">
             <nav aria-label="Các mục cài đặt">
-              {GROUPS.map(([title, list]) => (
+              {groups.map(([title, list]) => (
                 <div key={title}>
                   <h2>{title}</h2>
                   {list.map((s) => (
@@ -37,7 +38,7 @@ export default function Settings({ section, ...live }: PageProps & { section: Se
             </nav>
             {/* on a phone the list is one line */}
             <select aria-label="Mục cài đặt" value={section.id} onChange={(e) => void (location.hash = href(SECTIONS.find((s) => s.id === e.target.value)!))}>
-              {GROUPS.map(([title, list]) => (
+              {groups.map(([title, list]) => (
                 <optgroup key={title} label={title}>
                   {list.map((s) => (
                     <option key={s.id} value={s.id}>

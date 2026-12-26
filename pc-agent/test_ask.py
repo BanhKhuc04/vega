@@ -1,8 +1,12 @@
+import sys
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
 import ask
+import glow
 
 
 class Beside(unittest.TestCase):
@@ -40,6 +44,23 @@ class Say(unittest.TestCase):
 
     def test_hidpi_is_bigger(self):
         self.assertGreater(ask.draw_say("Dạ", 1.5).height, ask.draw_say("Dạ").height)
+
+
+class Shown(unittest.TestCase):
+    def test_an_answer_gets_its_window_with_the_card_in_it(self):
+        """The whole way, into a real window's bitmap on Windows (never pushed, so nobody sees it)."""
+        box = ask.AskBox(None, None)
+        box.scale = 1.0
+        fake = lambda x, y, w, h, *a: SimpleNamespace(px=np.zeros((h, w, 4), np.uint8), close=lambda: None)  # noqa: E731
+        with mock.patch.object(glow, "Pane", glow.Pane if sys.platform == "win32" else fake), mock.patch.object(ask, "light_theme", lambda _: False):
+            box.show_say("Đã bật đèn.", (1800, 900, 108), (0, 0, 1920, 1040))
+        px, card = box.say[0].px.copy(), np.asarray(ask.draw_say("Đã bật đèn."))
+        box.drop_say()
+        self.assertEqual(px.shape, card.shape)
+        self.assertTrue((px[..., 3] == card[..., 3]).all())
+        self.assertTrue((px[..., :3] <= px[..., 3:]).all())  # premultiplied, as the window takes it
+        y, x = card.shape[0] // 2, 6  # the glass, left of the text: BGR
+        self.assertEqual(tuple(px[y, x, :3]), tuple(int(v) * int(card[y, x, 3]) // 255 for v in card[y, x, 2::-1]))
 
 
 class Label(unittest.TestCase):

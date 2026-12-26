@@ -46,11 +46,11 @@ WAVES = {
 VOICE = {
     "off": dict(shape="thin", motion="still", light=0.25, color="grey", caption="Giọng nói tắt"),
     "muted": dict(shape="struck", motion="still", light=0.35, color="grey", caption="Mic tắt"),
-    "idle": dict(shape="small", motion="breathe", light=0.7, color="accent", caption="", wave=dict(hue="blue", swing=0.07, flow=0.3, strength=0.62)),
-    "ready": dict(shape="arc", motion="drain", light=0.75, color="accent", caption="Sẵn sàng · {left}", wave=dict(hue="blue", swing=0.075, flow=0.5, strength=0.8)),
-    "listening": dict(shape="rim ripples", motion="mic", light=1, color="teal", caption="Đang nghe", wave=dict(hue="teal", swing=0.016, flow=0.5, strength=1)),
-    "thinking": dict(shape="comet", motion="spin", light=0.7, color="violet", caption="Đang nghĩ", wave=dict(hue="violet", swing=0.045, flow=0.15, strength=0.75)),
-    "speaking": dict(shape="core ripples", motion="voice", light=1, color="bright", caption="Đang trả lời", wave=dict(hue="violet", swing=0.085, flow=1.1, strength=1)),
+    "idle": dict(shape="small", motion="breathe", light=0.7, color="accent", caption="", wave=dict(hue="blue", swing=0.13, flow=0.5, strength=0.62)),
+    "ready": dict(shape="arc", motion="drain", light=0.75, color="accent", caption="Sẵn sàng · {left}", wave=dict(hue="blue", swing=0.13, flow=0.9, strength=0.8)),
+    "listening": dict(shape="rim ripples", motion="mic", light=1, color="teal", caption="Đang nghe", wave=dict(hue="teal", swing=0.15, flow=1.7, strength=1)),
+    "thinking": dict(shape="comet", motion="spin", light=0.7, color="violet", caption="Đang nghĩ", wave=dict(hue="violet", swing=0.105, flow=0.8, strength=0.75)),
+    "speaking": dict(shape="core ripples", motion="voice", light=1, color="bright", caption="Đang trả lời", wave=dict(hue="violet", swing=0.15, flow=2.2, strength=1)),
     "error": dict(shape="notched", motion="still", light=0.6, color="grey", caption="Có lỗi"),
-    "urgent": dict(shape="ringed", motion="still", light=1, color="bad", caption="Có việc khẩn", wave=dict(hue="red", swing=0.1, flow=0, strength=1)),
+    "urgent": dict(shape="ringed", motion="still", light=1, color="bad", caption="Có việc khẩn", wave=dict(hue="red", swing=0.17, flow=0, strength=1)),
 }

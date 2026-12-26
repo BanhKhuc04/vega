@@ -128,7 +128,8 @@
 .admin-stat { display: inline-flex; align-items: center; gap: var(--spacing-1, 4px); }
 .admin-spark { color: var(--color-accent, currentColor); display: inline-block; line-height: 0; }
 .admin-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--spacing-2, 8px); }
-.admin-wrap { min-width: 220px; display: block; }
+.admin-tools { align-items: center; }
+.admin-wrap { display: block; overflow-wrap: anywhere; }
 .admin-section { display: grid; gap: var(--spacing-3, 12px); }
 .admin-mono textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
 .admin-touches { display: grid; gap: var(--spacing-1, 4px); min-width: 220px; }
@@ -136,23 +137,19 @@
 .admin-between { justify-content: space-between; align-items: center; }
 .admin-chart { margin: 0; display: grid; gap: var(--spacing-1, 4px); color: var(--color-accent, currentColor); }
 .admin-chart-area { fill: currentColor; opacity: 0.12; stroke: none; }
-.admin-grid-cards { display: grid; gap: var(--spacing-2, 8px); grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 .admin-bars { color: var(--color-accent, currentColor); }
 .admin-bars rect { fill: currentColor; opacity: 0.8; }
 .admin-bars rect.admin-bars-over { fill: var(--color-error); opacity: 1; }
 .admin-bars-budget { stroke: var(--color-text-supporting, currentColor); stroke-dasharray: 4 3; stroke-width: 1; }
-.admin-grid-wide {
-  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
-}
 .admin-pre { margin: 0; padding: var(--spacing-2, 8px); border-radius: var(--radius-container, 8px); background: var(--color-background-muted); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; }
 .admin-diff { max-height: 320px; overflow: auto; white-space: pre; }
 .admin-diff-add { color: var(--color-text-success); }
 .admin-diff-del { color: var(--color-text-error); }
-/* a phone-narrow table scrolls sideways rather than breaking a header mid-word or cutting a name */
+/* a phone-narrow table scrolls sideways rather than breaking a header mid-word; a long name takes more lines, never cut */
 .admin-scroll th { white-space: nowrap; }
 .admin-scroll th .astryx-button { min-height: 28px; } /* the app gives buttons 36 px: too tall for a heading row */
-.admin-open, .admin-open * { white-space: nowrap; overflow: visible; text-overflow: clip; }
-.admin-open { display: inline-block; min-width: max-content; }
+.admin-open, .admin-open * { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.admin-open .astryx-button { height: auto; padding: 4px 0; text-align: start; justify-content: flex-start; }
 .admin-detail { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .admin-detail code, .admin-detail span { white-space: normal; }
 .admin-chart { min-width: 0; grid-template-columns: minmax(0, 1fr); }

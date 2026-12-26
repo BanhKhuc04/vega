@@ -47,7 +47,12 @@ export interface Desk {
   full(): unknown;
   /** Something waits for the owner: shows the window if it is hidden, without taking the focus. */
   notify(): unknown;
+  /** Only the window over the other programs: where the mouse is this page's ([x, y, w, h] in CSS pixels); elsewhere a click goes through. */
+  solid?(rects: number[][]): unknown;
+  /** A button of a panel (Panels.tsx), or `keep`: a click on it, which keeps it or lets it go again. `id`: which timer. The shell sends the sentence the owner would say. */
+  panel?(act: PanelAct, id?: number): unknown;
 }
+export type PanelAct = 'close' | 'keep' | 'snooze' | 'done' | 'timer_stop' | 'prev' | 'play_pause' | 'next';
 declare global {
   interface Window {
     vegaDesk?: Desk;

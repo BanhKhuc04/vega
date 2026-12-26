@@ -1,21 +1,29 @@
-import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
 import { Switch } from '@astryxdesign/core/Switch';
-import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useToast } from '@astryxdesign/core/Toast';
-import { VStack } from '@astryxdesign/core/VStack';
 import { ago, api, errorText, put, useLoad } from '../api';
 import type { Access, ModuleRow } from '../api';
-import { MODULE } from '../labels';
-import { Loading, Note, Problem, RestartBrain, Rows, Title, useDraft } from '../ui';
+import { CONFIG, MODULE, TASK } from '../labels';
+import { Loading, Note, Problem, RestartBrain, useDraft } from '../ui';
+import { Setting } from './Settings';
 
-const STATE: Record<ModuleRow['state'], [string, 'success' | 'neutral' | 'warning' | 'error']> = { on: ['bật', 'success'], off: ['tắt', 'neutral'], missing: ['thiếu cấu hình', 'warning'], error: ['lỗi', 'error'] };
+const WORD: Record<ModuleRow['state'], string> = { on: 'Đang chạy', off: 'Đang tắt', missing: 'Chưa dùng', error: 'Có lỗi' };
 const GROUPS: [string, (m: ModuleRow) => boolean][] = [
   ['Dịch vụ', (m) => m.switchable],
   ['Phần cứng và camera', (m) => !m.switchable],
 ];
+
+const name = (m: ModuleRow) => MODULE[m.id]?.label ?? m.id;
+/** What the owner should know about its state, beyond on and off. */
+function why(m: ModuleRow): string {
+  if (m.hardware) return m.hardware.total ? `${m.hardware.online} trong ${m.hardware.total} board đang nối.` : 'Chưa nối board nào.';
+  if (m.state === 'missing') {
+    const keys = m.secrets.filter((s) => !s.set).map((s) => s.key);
+    return keys.length ? `Thiếu khoá ${keys.join(', ')}.` : 'Chưa cài đặt.';
+  }
+  return m.restart ? `Vẫn đang ${m.enabled ? 'tắt' : 'chạy'} tới khi khởi động lại bộ não.` : m.why ? `${m.why}.` : '';
+}
 
 /** Tính năng: each optional feature on, off, missing what it needs or in error; switch it, set what is not secret (brief 0034 S6, M1–M4). */
 export default function Modules() {
@@ -32,98 +40,77 @@ export default function Modules() {
     }
     reload();
   };
-  const toggle = (m: ModuleRow, on: boolean) => send({ id: m.id, enabled: on }, `${name(m)}: ${on ? 'đã bật' : 'đã tắt'}${m.live ? '.' : ', áp dụng khi khởi động lại bộ não.'}`);
-  const setConfig = (m: ModuleRow, key: string, value: string | null) => send({ id: m.id, key, value }, value === null ? `${key}: đã về mặc định.` : `${key}: đã lưu, áp dụng khi khởi động lại bộ não.`);
+  const toggle = (m: ModuleRow, on: boolean) => send({ id: m.id, enabled: on }, `${name(m)}: ${on ? 'đã bật' : 'đã tắt'}${m.live ? '.' : ', em dùng sau khi khởi động lại bộ não.'}`);
+  const setConfig = (m: ModuleRow, key: string, value: string | null) => send({ id: m.id, key, value }, `${CONFIG[key]?.label ?? key}: ${value === null ? 'đã về mặc định' : 'đã lưu'}, em dùng sau khi khởi động lại bộ não.`);
   const pending = data.filter((m) => m.restart || m.config.some((c) => c.saved !== null && c.saved !== c.value));
   return (
     <>
       {error && <Problem error={error} />}
       <RestartBrain waiting={pending.map(name)} />
       {GROUPS.map(([title, pick]) => (
-        <section key={title}>
-          <Title>{title}</Title>
-          <div className="admin-grid-cards admin-grid-wide">
-            {data.filter(pick).map((m) => (
-              <Item key={`${m.id}:${m.config.map((c) => c.saved).join()}`} m={m} toggle={toggle} setConfig={setConfig} />
-            ))}
-          </div>
+        <section key={title} aria-label={title} className="setting-list">
+          <h2>{title}</h2>
+          <ul>
+            {data.filter(pick).flatMap((m) => [
+              <li key={m.id}>
+                <Setting label={name(m)} hint={[MODULE[m.id]?.hint, why(m)].filter(Boolean).join(' ')} name={m.id}>
+                  {m.switchable && m.state !== 'missing' ? <Switch label={`Bật ${name(m)}`} isLabelHidden value={m.enabled} changeAction={(v) => toggle(m, v)} /> : <span className={m.state === 'on' ? undefined : 'dim'}>{WORD[m.state]}</span>}
+                </Setting>
+              </li>,
+              ...m.config.map((c) => (
+                <li key={`${c.key}:${c.saved}`}>
+                  <Field c={c} save={(v) => setConfig(m, c.key, v)} />
+                </li>
+              )),
+            ])}
+          </ul>
         </section>
       ))}
       {access && <InUse a={access} />}
-      <Note>Bí mật (khoá API, token) không bao giờ hiện hay nhận ở đây: thêm vào infra/pi/brain.env trên Pi rồi khởi động lại bộ não. Tắt một tính năng không xoá khoá của nó. Mọi lần bật tắt ghi vào Nhật ký thay đổi. Nội dung bên ngoài (mail, log, trang web) không bao giờ kích hoạt được hành động.</Note>
+      <Note>
+        Khoá không bao giờ hiện hay nhận ở đây: sếp đặt trên Pi, danh sách ở <a href="#cai-dat/advanced">Giới hạn và khoá</a>. Tắt một tính năng không xoá khoá của nó.
+      </Note>
     </>
   );
 }
 
-const name = (m: ModuleRow) => MODULE[m.id]?.label ?? m.id;
-
-/** What VEGAS uses beyond the module cards: the AI per task, speech to text, the camera, the phone (was Quyền truy cập). */
+/** What VEGAS uses beyond the features above: the AI per task, speech to text, the camera, the phone (was Quyền truy cập). */
 function InUse({ a }: { a: Access }) {
-  const rows = [
-    ['AI', Object.entries(a.ai).map(([k, v]) => `${k}: ${v ?? 'tắt'}`).join(' · ')],
-    ['Giọng nói thành chữ', a.speechToText ?? 'chỉ trình duyệt'],
-    ['Google', a.google ? a.google.join(', ') : 'chưa kết nối'],
-    ['GitHub', a.github ? `chỉ đọc Actions: ${a.github.join(', ')}` : 'chưa kết nối'],
-    ['Camera', a.cameraLastUsed ? `chụp lần cuối ${ago(a.cameraLastUsed)}` : 'chưa chụp lần nào'],
-    ['Vị trí điện thoại', a.phone ? `${a.phone.device}, điểm cuối ${ago(a.phone.updated)} (chỉ giữ điểm mới nhất)` : 'không có điện thoại'],
-  ].map(([what, v]) => ({ what: what!, v: v! }));
+  const models = new Map<string, string[]>();
+  for (const [task, model] of Object.entries(a.ai)) if (model) models.set(model, [...(models.get(model) ?? []), TASK[task] ?? task]);
+  const rows: [what: string, hint: string, value: string][] = [
+    ...(models.size ? [...models].map(([model, tasks]): [string, string, string] => ['AI', `Để ${tasks.join(', ')}.`, model]) : ([['AI', '', 'Đang tắt']] as [string, string, string][])),
+    ['Giọng nói thành chữ', a.speechToText?.startsWith('pc ') ? 'Chạy trên máy tính của sếp.' : '', a.speechToText?.replace(/^pc /, '') ?? 'Trình duyệt tự làm'],
+    ['Camera', 'Lần cuối em nhìn qua camera.', a.cameraLastUsed ? ago(a.cameraLastUsed) : 'Chưa lần nào'],
+    ['Vị trí điện thoại', 'Em chỉ giữ điểm mới nhất.', a.phone ? ago(a.phone.updated) : 'Chưa có'],
+  ];
   return (
-    <section>
-      <Title>Đang dùng</Title>
-      <Rows label="Đang dùng" idKey="what" data={rows} columns={[{ key: 'what', header: 'Cái gì' }, { key: 'v', header: 'Quyền', renderCell: (r) => <span className="admin-wrap">{r.v}</span> }]} />
-    </section>
-  );
-}
-
-/** One module: state, why, its switch, what it needs, and its non-secret settings. */
-function Item({ m, toggle, setConfig }: { m: ModuleRow; toggle: (m: ModuleRow, on: boolean) => Promise<void>; setConfig: (m: ModuleRow, key: string, value: string | null) => Promise<void> }) {
-  const [label, tone] = STATE[m.state];
-  const missing = m.secrets.filter((s) => !s.set);
-  return (
-    <Card padding={3}>
-      <VStack gap={2}>
-        <div className="admin-row admin-between" data-module={m.id}>
-          <Text type="body" weight="semibold">
-            {name(m)}
-          </Text>
-          <span className="admin-row">
-            <Badge label={label} variant={tone} />
-            {m.switchable && <Switch label={`Bật ${name(m)}`} isLabelHidden value={m.enabled} isDisabled={m.state === 'missing'} changeAction={(v) => toggle(m, v)} />}
-          </span>
-        </div>
-        <Text type="supporting">{MODULE[m.id]?.hint ?? ''}</Text>
-        {m.why && <Text type="supporting">{m.state === 'missing' ? `Thiếu: ${m.why}` : m.why}</Text>}
-        {m.hardware && <Text type="supporting">{`${m.hardware.online}/${m.hardware.total} board online`}</Text>}
-        {m.switchable && <Text type="supporting">{m.live ? 'Bật tắt áp dụng ngay.' : 'Bật tắt áp dụng khi khởi động lại bộ não.'}</Text>}
-        {m.restart && <Note>{`Đang chạy ${m.enabled ? 'tắt' : 'bật'}; khởi động lại bộ não để áp dụng.`}</Note>}
-        {m.secrets.length > 0 && (
-          <span className="admin-row">
-            {m.secrets.map((s) => (
-              <Badge key={s.key} label={`${s.key}: ${s.set ? 'đã đặt' : 'chưa đặt'}`} variant={s.set ? 'success' : 'neutral'} />
-            ))}
-          </span>
-        )}
-        {missing.length > 0 && <pre className="admin-pre">{missing.map((s) => `${s.key}=…`).join('\n')}</pre>}
-        {m.config.map((c) => (
-          <Field key={c.key} c={c} save={(v) => setConfig(m, c.key, v)} />
+    <section aria-label="Đang dùng" className="setting-list">
+      <h2>Đang dùng</h2>
+      <ul>
+        {rows.map(([what, hint, value]) => (
+          <li key={what + value}>
+            <Setting label={what} hint={hint}>
+              <span>{value}</span>
+            </Setting>
+          </li>
         ))}
-      </VStack>
-    </Card>
+      </ul>
+    </section>
   );
 }
 
 /** A non-secret setting: what runs, what the page saved, and a field to change it. */
 function Field({ c, save }: { c: ModuleRow['config'][number]; save: (v: string | null) => Promise<void> }) {
-  const [draft, setDraft, latest] = useDraft(c.saved ?? c.value ?? '');
   const current = c.saved ?? c.value ?? '';
+  const [draft, setDraft, latest] = useDraft(current);
+  const label = CONFIG[c.key]?.label ?? c.key;
+  const waits = c.saved !== null && c.saved !== c.value && `Đang chạy với ${c.value ?? 'chưa đặt'} tới khi khởi động lại bộ não.`;
   return (
-    <VStack gap={1}>
-      <div className="admin-row" data-config={c.key}>
-        <TextInput label={c.key} value={draft} onChange={setDraft} width={220} />
-        <Button label="Lưu" size="sm" variant={draft !== current ? 'primary' : 'secondary'} clickAction={() => (latest.current.trim() && latest.current !== current ? save(latest.current) : undefined)} />
-        {c.saved !== null && <Button label="Về mặc định" size="sm" variant="ghost" clickAction={() => save(null)} />}
-      </div>
-      {c.saved !== null && c.saved !== c.value && <Text type="supporting">{`Đang chạy: ${c.value ?? 'chưa đặt'}; khởi động lại bộ não để dùng ${c.saved}.`}</Text>}
-    </VStack>
+    <Setting label={label} hint={[CONFIG[c.key]?.hint, waits].filter(Boolean).join(' ')} name={c.key}>
+      {c.saved !== null && <Button label="Về mặc định" size="sm" variant="ghost" clickAction={() => save(null)} />}
+      <TextInput label={label} isLabelHidden value={draft} onChange={setDraft} width={220} />
+      <Button label="Lưu" size="sm" variant={draft !== current ? 'primary' : 'secondary'} clickAction={() => (latest.current.trim() && latest.current !== current ? save(latest.current) : undefined)} />
+    </Setting>
   );
 }

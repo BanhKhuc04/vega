@@ -6,6 +6,7 @@ import { useToast } from '@astryxdesign/core/Toast';
 import type { Example, Habit, MemoryItem, VisionSet } from '../api';
 import { DataTable, Detail, Dot, Empty, Facts, Loading, Note, Open, Problem, Rows, Title, useConfirm, useDetail } from '../ui';
 import { Badge } from '@astryxdesign/core/Badge';
+import { pixel, proportional } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { Brain } from 'lucide-react';
 
@@ -76,14 +77,16 @@ export default function Memory() {
             data={list as (MemoryItem & Record<string, unknown>)[]}
             empty="VEGAS chưa nhớ gì."
             search={(m) => `${m.text} ${m.kind} ${m.level}`}
+            phone={['text', 'actions']}
             columns={[
-              { key: 'text', header: 'Nội dung', sortable: true, renderCell: (m) => <Open label={m.text.length > 50 ? `${m.text.slice(0, 50)}…` : m.text} onOpen={() => detail.open(m)} /> },
+              { key: 'text', header: 'Nội dung', sortable: true, width: proportional(3), renderCell: (m) => <Open label={m.text} onOpen={() => detail.open(m)} /> },
               { key: 'kind', header: 'Loại', sortable: true, renderCell: (m) => `${KIND[m.kind] ?? m.kind}${m.pinned ? ' · ghim' : m.expires ? ` · tới ${time(m.expires)}` : ''}` },
               { key: 'level', header: 'Mức', sortable: true, renderCell: (m) => <Dot tone={m.level === 'private' ? 'success' : m.auto ? 'warning' : 'neutral'} label={`${m.level === 'private' ? 'riêng tư' : 'thường'}${m.auto ? ' · tự học' : ''}`} /> },
               { key: 'sent', header: 'Gửi cho AI', renderCell: (m) => (m.sent.n ? `${m.sent.n}× · ${time(m.sent.last!)}` : 'chưa bao giờ') },
               {
                 key: 'actions',
                 header: '',
+                width: pixel(172),
                 renderCell: (m) => (
                   <span className="admin-row">
                     {m.auto && <Button label="Giữ" size="sm" clickAction={() => action('/api/memory/keep', { id: m.id }, () => `Đã giữ mục #${m.id}.`)} />}
@@ -184,7 +187,7 @@ export default function Memory() {
       <Title>Dạy đồ vật</Title>
       {vset ? (
         <div className="admin-row">
-          <TextInput label="Tên đồ vật" value={label} onChange={setLabel} placeholder="ví dụ: Cốc của Vanh" width={240} />
+          <TextInput label="Tên đồ vật" value={label} onChange={setLabel} placeholder="ví dụ: Cốc của sếp" width={240} />
           <Button label="Chụp để dạy" clickAction={() => snap('teach')} />
           <Button label="Chụp để kiểm" variant="secondary" clickAction={() => snap('test')} />
           {learned && <Button label="Học lại" variant="secondary" clickAction={() => action('/api/vision/reload', {}, () => 'Đang học lại các ảnh dạy.')} />}

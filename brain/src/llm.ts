@@ -21,6 +21,8 @@ export interface ToolSpec {
 export interface ChatRequest {
   messages: ChatMessage[];
   tools?: ToolSpec[];
+  /** 0 unless said: a joke or a story varies, so the same one is not told every day. */
+  temperature?: number;
 }
 export interface Usage {
   in: number;
@@ -46,6 +48,8 @@ export const costUsd = (p: Provider, u: Usage): number => (u.in * p.priceIn + u.
 export interface ChatOptions {
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  /** Gets the reply so far while it is being written (Ollama's `/api/chat` only; others give it whole at the end). */
+  onText?: (soFar: string) => void;
 }
 
 /**
@@ -126,9 +130,36 @@ function ollamaBody(p: Provider, req: ChatRequest): Record<string, unknown> {
       return { role: 'user', content: m.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n'), images: m.content.flatMap((c) => (c.type === 'image_url' ? [c.image_url.url.replace(/^data:[^,]*,/, '')] : [])) };
     return m;
   });
-  return { model: p.model, messages, stream: false, ...(req.tools?.length && { tools: req.tools }), ...(p.reasoning && { think: p.reasoning !== 'none' }), options: { num_ctx: p.numCtx, temperature: 0, num_predict: p.maxOut ?? 512 } };
+  return { model: p.model, messages, stream: false, ...(req.tools?.length && { tools: req.tools }), ...(p.reasoning && { think: p.reasoning !== 'none' }), options: { num_ctx: p.numCtx, temperature: req.temperature ?? 0, num_predict: p.maxOut ?? 512 } };
 }
 let ollamaSeq = 0;
+
+type OllamaOut = { message?: { content?: string; tool_calls?: { function: { name: string; arguments: unknown } }[] }; prompt_eval_count?: number; eval_count?: number; done?: boolean };
+
+/** Ollama's stream, one JSON object a line, put together again as the one answer it makes; null when it broke off. */
+async function streamed(body: ReadableStream<Uint8Array>, onText: (soFar: string) => void, name: string): Promise<OllamaOut | null> {
+  const text = new TextDecoder();
+  let rest = '';
+  let content = '';
+  let last: OllamaOut | null = null;
+  const line = (s: string) => {
+    if (!s.trim()) return;
+    last = JSON.parse(s) as OllamaOut;
+    if (last.message?.content) onText((content += last.message.content));
+  };
+  try {
+    for await (const chunk of body) {
+      const lines = (rest + text.decode(chunk, { stream: true })).split('\n');
+      rest = lines.pop()!;
+      lines.forEach(line);
+    }
+    line(rest);
+  } catch (e) {
+    throw new LlmUnavailable('offline', `${name}: ${(e as Error).name === 'TimeoutError' ? 'timeout' : 'the answer broke off'}`);
+  }
+  const o = last as OllamaOut | null;
+  return o?.done && o.message ? { ...o, message: { ...o.message, content } } : null;
+}
 
 type ResponsesOut = {
   output?: ({ type: 'function_call'; call_id: string; name: string; arguments: string } | { type: 'message'; content?: { type: string; text?: string }[] } | { type: string })[];
@@ -148,10 +179,10 @@ export async function chat(p: Provider, req: ChatRequest, opts: ChatOptions = {}
       headers: { 'content-type': 'application/json', ...(p.apiKey && { authorization: `Bearer ${p.apiKey}` }) },
       body: JSON.stringify(
         native
-          ? ollamaBody(p, req)
+          ? { ...ollamaBody(p, req), ...(opts.onText && { stream: true }) }
           : responses
           ? responsesBody(p, req)
-          : { model: p.model, messages: req.messages, temperature: 0, max_tokens: p.maxOut ?? 512, ...(p.reasoning && { reasoning_effort: p.reasoning }), ...(req.tools?.length && { tools: req.tools, tool_choice: 'auto' }) },
+          : { model: p.model, messages: req.messages, temperature: req.temperature ?? 0, max_tokens: p.maxOut ?? 512, ...(p.reasoning && { reasoning_effort: p.reasoning }), ...(req.tools?.length && { tools: req.tools, tool_choice: 'auto' }) },
       ),
       signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
     });
@@ -177,7 +208,7 @@ export async function chat(p: Provider, req: ChatRequest, opts: ChatOptions = {}
     };
   }
   if (native) {
-    const o = (await res.json().catch(() => null)) as { message?: { content?: string; tool_calls?: { function: { name: string; arguments: unknown } }[] }; prompt_eval_count?: number; eval_count?: number } | null;
+    const o = opts.onText && res.body ? await streamed(res.body, opts.onText, p.name) : ((await res.json().catch(() => null)) as OllamaOut | null);
     if (!o?.message) throw new LlmUnavailable('error', `${p.name}: response without message`);
     // past the window Ollama drops the oldest text without an error: say so before it happens (review r2 R3)
     const tokensIn = o.prompt_eval_count ?? 0;

@@ -28,7 +28,7 @@ export default function Devices() {
   const acCount = list.filter((d) => d.ac).length;
   const state = (d: DeviceRow) =>
     d.phrase && d.on !== undefined ? (
-      <Switch label={d.name} isLabelHidden value={d.on} isDisabled={!d.online} disabledMessage="Thiết bị đang offline" changeAction={(on) => command(`${on ? 'bật' : 'tắt'} ${d.phrase}`)} />
+      <Switch label={d.name} isLabelHidden value={d.on} isDisabled={!d.online} disabledMessage="Thiết bị đang mất kết nối" changeAction={(on) => command(`${on ? 'bật' : 'tắt'} ${d.phrase}`)} />
     ) : d.ac ? (
       <Text type="body">{d.ac.power === null ? 'chưa gửi lệnh' : d.ac.power ? `bật · ${d.ac.targetC ?? '—'} °C` : 'tắt'}</Text>
     ) : d.on !== undefined ? (
@@ -40,7 +40,7 @@ export default function Devices() {
   return (
     <>
       {error && <Problem error={error} />}
-      <Note>{`${online}/${list.length} online. Bấm tên thiết bị để xem mọi thông tin, biểu đồ 24 giờ và điều khiển.`}</Note>
+      <Note>{`${online} trong ${list.length} thiết bị đang nối. Bấm tên để xem chi tiết và điều khiển.`}</Note>
       <DataTable
         label="Thiết bị"
         idKey="key"
@@ -52,8 +52,8 @@ export default function Devices() {
           { key: 'name', header: 'Thiết bị', sortable: true, renderCell: (d) => <Open label={d.name} onOpen={() => detail.open(d)} /> },
           { key: 'room', header: 'Phòng', sortable: true },
           { key: 'on', header: 'Trạng thái', renderCell: state },
-          { key: 'trend', header: '24 giờ qua', renderCell: (d) => (series(d.key)[0] ? <Spark s={series(d.key)[0]!} /> : null) },
-          { key: 'online', header: 'Online', sortable: true, renderCell: (d) => <Dot tone={d.online ? 'success' : 'error'} label={d.online ? 'có' : 'không'} /> },
+          ...(list.some((d) => series(d.key)[0]) ? [{ key: 'trend' as const, header: '24 giờ qua', renderCell: (d: DeviceRow) => (series(d.key)[0] ? <Spark s={series(d.key)[0]!} /> : null) }] : []),
+          { key: 'online', header: 'Kết nối', sortable: true, renderCell: (d) => <Dot tone={d.online ? 'success' : 'error'} label={d.online ? 'đang nối' : 'mất nối'} /> },
           { key: 'updated', header: 'Cập nhật', sortable: true, renderCell: (d) => <Ago ms={d.updated} /> },
         ]}
       />
@@ -73,7 +73,7 @@ function DeviceInfo({ row, series, send, acCount }: { row: DeviceRow; series: Se
   return (
     <>
       <div className="admin-row">
-        <Badge label={row.online ? 'online' : 'offline'} variant={row.online ? 'success' : 'error'} />
+        <Badge label={row.online ? 'đang nối' : 'mất nối'} variant={row.online ? 'success' : 'error'} />
         {d?.risk !== undefined && <Badge label={`rủi ro ${d.risk === 'low' ? 'thấp' : d.risk === 'high' ? 'cao' : 'chưa khai (coi là cao)'}`} variant={d.risk === 'low' ? 'neutral' : 'warning'} />}
         {row.kind && <Badge label={KIND[row.kind] ?? row.kind} variant="info" />}
       </div>
@@ -123,7 +123,6 @@ function DeviceInfo({ row, series, send, acCount }: { row: DeviceRow; series: Se
           />
         </>
       )}
-      <Note>Firmware chưa báo phiên bản, RSSI hay thời gian chạy; trạng thái online lấy từ tin `availability` cuối cùng.</Note>
     </>
   );
 }

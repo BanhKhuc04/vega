@@ -11,7 +11,7 @@ import type { Voice, VoiceState } from './bridge';
 const TURN = 2 * Math.PI;
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const STRANDS = 26;
-const POINTS = 96;
+const POINTS = 180;
 /** At rest the orb breathes this long (ms), the last part of it fading out. */
 const BREATHE = 12_000;
 
@@ -91,7 +91,7 @@ function start(canvas: HTMLCanvasElement, now: () => Voice) {
         g.beginPath();
         for (let j = 0; j < POINTS; j++) {
           const a = (j / POINTS) * TURN;
-          const y = Math.sin(3 * a + t + u * 1.9) * 0.55 + Math.sin(5 * a - t * 0.8 + u * 2.6) * 0.28 + Math.sin(2 * a + t * 0.6 - u * 1.4) * 0.4;
+          const y = Math.sin(6 * a + t + u * 3) * 0.5 + Math.sin(9 * a - t * 0.8 - u * 3.6) * 0.32 + Math.sin(4 * a + t * 0.6 + u * 2.2) * 0.35;
           const r = r0 * (1 + amp * y + (u - 0.5) * 0.1);
           g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
         }

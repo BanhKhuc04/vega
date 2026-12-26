@@ -1078,6 +1078,7 @@ function rainText(store: Store, now: number, plus: 0 | 1): string | null {
   const day = plus ? 'Mai' : 'Hôm nay';
   const top = hours.reduce((a, h) => (h.pct > a.pct ? h : a));
   const pct = `${Math.round(top.pct)}%`;
+  if (Math.round(top.pct) === 0) return `${day} không mưa.`;
   if (top.pct < 30) return `${day} ít khả năng mưa, cao nhất ${pct}.`;
   return `${day} có thể mưa, khả năng cao nhất ${pct} vào khoảng ${new Date(top.at).getHours() || 24} giờ${top.pct >= RAIN_PCT ? ', sếp mang áo mưa nhé' : ''}.`;
 }

@@ -55,7 +55,9 @@ test('M19 admin › Cây & cửa: water the plant, a finger in the door history,
   sim.finger(3);
   await expect.poll(() => brain.store.deviceEvents('entry/door', 5).length, { timeout: T(3000) }).toBe(1);
 
-  await page.goto('/admin.html#home');
+  // the menu lists Cây và cửa because this home has them (a home without: desk.spec)
+  await page.goto('/admin.html#settings');
+  await page.getByRole('navigation', { name: 'Các mục cài đặt' }).getByRole('link', { name: 'Cây và cửa' }).click();
   await expect(page.getByRole('main')).toContainText('mở bởi Mẹ', { timeout: T(4000) });
   const secs = page.getByRole('spinbutton', { name: 'Số giây' });
   await secs.fill('7');

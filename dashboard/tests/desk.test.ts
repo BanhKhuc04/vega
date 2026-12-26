@@ -5,6 +5,11 @@ import { MqttSource } from '../src/data/mqtt-source';
 import type { MqttLikeClient } from '../src/data/mqtt-source';
 import type { Snapshot } from '../src/data/types';
 import { sentence } from '../src/desk/done';
+import { SHINE, column, cover, left, same, stand, standing, until } from '../src/desk/Panels';
+import type { Panel } from '../src/desk/Panels';
+import { show } from '../src/desk/ring';
+import { arrange, place, site } from '../src/desk/Show';
+import { sky } from '../src/desk/sky';
 import { agenda, headline } from '../src/desk/screens/Today';
 import { level, summary, warnings } from '../src/desk/screens/System';
 import { dayText, fold, inText, lunar } from '../src/desk/text';
@@ -177,9 +182,103 @@ describe('Hệ thống', () => {
       health: { diskFreePct: 4, problems: [{ key: 'svc-vega-voice', title: 'x', detail: 'x' }, { key: 'watch', title: 'Pi 3 im lặng', detail: 'x', level: 'normal', since: 0 }] },
     } as unknown as SystemInfo;
     const snap = { mic: null, pc: { online: false, disk: null } } as unknown as Snapshot;
-    expect(warnings(s, snap)).toMatchObject([{ title: 'Giọng nói trên Pi không chạy', urgency: 'medium' }, { title: 'Pi 3 im lặng, đã 11 ngày', urgency: 'normal' }]);
+    expect(warnings(s, snap)).toMatchObject([{ title: 'Giọng nói trên Pi không chạy', urgency: 'medium' }, { title: 'Pi 3 im lặng, lần cuối thấy 1/1', urgency: 'normal' }]);
     const lost = { key: 'db-damaged', title: 'brain.db bị hỏng', detail: 'x', level: 'high', since: s.now } as const;
     expect(warnings({ ...s, health: { ...s.health!, problems: [lost] } }, snap)[0]).toMatchObject({ title: 'brain.db bị hỏng', urgency: 'high' }); // before a part that is down
     expect(warnings({ ...s, parts: undefined }, snap)).toHaveLength(2); // an older brain: the health problems as before
+  });
+});
+
+describe('vừa chiếu vừa nói (brief 0050)', () => {
+  it('the card being read is first, the next one waits nearest, and all stand side by side at the end', () => {
+    expect([0, 1, 2].map((i) => place(i, 0, 3))).toEqual([0, 1, 2]);
+    expect([0, 1, 2].map((i) => place(i, 2, 3))).toEqual([1, 2, 0]);
+    expect([0, 1, 2].map((i) => place(i, 3, 3))).toEqual(['all', 'all', 'all']);
+    expect(place(0, 1, 1)).toBe(0); // a song stays as it is
+  });
+  it('nothing leaves the window, covers the orb or covers another, with the orb in any corner and the window of any size', () => {
+    const boxes = [];
+    for (const [W, H] of [[1000, 660], [911, 485], [640, 440], [480, 400]] as const)
+      for (const x of [168, W - 168])
+        for (const y of [168, H - 168])
+          for (const pics of [[true], [false], [false, false], [true, false, true], [false, false, false, false], [true, true, true, true]])
+            for (let at = 0; at <= pics.length; at++)
+              for (const say of ['Ngắn.', 'Một câu dài. '.repeat(20)]) {
+                const orb = { x, y, r: 72 };
+                const plan = arrange(W, H, orb, pics, at, say);
+                const all = [{ ...plan.bar, w: plan.w }, ...plan.cards.flatMap((c) => (c ? [{ x: c.x, y: c.y, w: plan.w * c.s, h: c.h * c.s }] : []))];
+                const hit = all.some((a, i) => a.x < 0 || a.y < 0 || a.x + a.w > W || a.y + a.h > H || Math.hypot(Math.max(a.x - x, 0, x - a.x - a.w), Math.max(a.y - y, 0, y - a.y - a.h)) < 72 || all.some((b, j) => j > i && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
+                if (hit || (W > 900 && !plan.cards[Math.min(at, pics.length - 1)])) boxes.push({ W, H, x, y, pics, at, say: say.length, all });
+              }
+    expect(boxes.slice(0, 2)).toEqual([]);
+  });
+  it('with nothing allowed to move, only the card being read is there', () => {
+    const cards = arrange(1000, 660, { x: 832, y: 492, r: 72 }, [true, true, true], 1, 'Câu.', { calm: true }).cards;
+    expect(cards.map(Boolean)).toEqual([false, true, false]);
+  });
+  it('only an https page can be opened', () => {
+    expect(site('https://www.vat-ly.example/a?b')).toBe('vat-ly.example');
+    for (const url of ['http://vat-ly.example/', 'javascript:alert(1)', '/show/abc', '']) expect(site(url), url).toBeNull();
+  });
+});
+
+describe('the panels over the programs', () => {
+  it('a panel and the timers stay in the window, off the orb and off each other, with the orb in any corner', () => {
+    const wrong = [];
+    for (const [W, H] of [[1000, 660], [911, 560]] as const)
+      for (const r of [60, 72])
+        for (const x of [124, 168, W - 168, W - 124])
+          for (const y of [124, 168, H - 168, H - 124])
+            for (const h of [96, 374, H - 48])
+              for (const n of [1, 2, 3]) {
+                const p = stand(W, H, { x, y, r }, 640, h);
+                const { size, tops } = column(H, { x, y, r }, n);
+                const all = [{ ...p, h }, ...tops.map((top) => ({ x: x - size / 2, y: top, w: size, h: size + 26 }))];
+                if (size < 56 || p.w < 400 || all.some((a, i) => a.x < 0 || a.y < 0 || a.x + a.w > W || a.y + a.h > H || Math.hypot(Math.max(a.x - x, 0, x - a.x - a.w), Math.max(a.y - y, 0, y - a.y - a.h)) < r || all.some((b, j) => j > i && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h))) wrong.push({ W, H, r, x, y, h, n, size, all });
+              }
+    expect(wrong.slice(0, 2)).toEqual([]);
+  });
+  it('a panel keeps off the text cursor and the mouse: over them, under them, or farther from the orb', () => {
+    const orb = { x: 876, y: 536, r: 72 };
+    const covers = (p: { x: number; y: number; w: number }, h: number, a: { x: number; y: number; w: number; h: number }) => p.x < a.x + a.w && a.x < p.x + p.w && p.y < a.y + a.h && a.y < p.y + h;
+    const at = (x: number, y: number) => ({ x, y, w: 2, h: 22 });
+    const usual = stand(1000, 660, orb, 492, 242);
+    expect(stand(1000, 660, orb, 492, 242, at(100, 100))).toEqual(usual); // not in its way
+    for (const a of [at(500, 440), at(500, 590), at(300, 380), at(740, 560)]) {
+      const p = stand(1000, 660, orb, 492, 242, a);
+      expect(covers(p, 242, a)).toBe(false);
+      expect([p.x >= 0, p.y >= 0, p.x + p.w <= 1000, p.y + 242 <= 660, p.x + p.w < orb.x - orb.r]).toEqual([true, true, true, true, true]);
+    }
+    expect(stand(1000, 660, orb, 520, 600, at(500, 330))).toEqual(stand(1000, 660, orb, 520, 600)); // no room anywhere else
+  });
+  it('a timer that ran out shines on when the brain takes it off its list; one that was stopped goes at once', () => {
+    const t = (id: number, end: number) => ({ id, text: `Hẹn ${id}`, start: 0, end });
+    const [over, stopped, runs] = [t(1, 100_000), t(2, 160_000), t(3, 200_000)];
+    expect(standing([runs], [over, stopped, runs], 100_200)).toEqual([runs, over]);
+    expect(standing([over, runs], [], 100_000 + SHINE)).toEqual([runs]);
+    expect(standing([t(1, 300_000)], [over], 100_200)).toEqual([t(1, 300_000)]); // the same one, set again
+  });
+  it('times and numbers read the Vietnamese way', () => {
+    expect([358_000, 357_001, 1, 0, -5000, 3_600_000, 3_905_000].map(left)).toEqual(['5:58', '5:58', '0:01', '0:00', '0:00', '1:00:00', '1:05:05']);
+    expect([show(-0.4), show(-5), show(71.46, 1), show(1240)]).toEqual(['0', '−5', '71,5', '1.240']);
+  });
+  it('how long until an item of the day', () => {
+    const now = new Date(2026, 11, 26, 13, 15, 59);
+    expect(['13:15', '13:16', '14:00', '15:15', '15:20'].map((at) => until(at, now))).toEqual(['ngay bây giờ', 'còn 1 phút', 'còn 45 phút', 'còn 2 giờ', 'còn 2 giờ 5 phút']);
+  });
+  it('newer numbers of the same things stay on their panel; another room, list or reminder is another panel', () => {
+    const gauges = (title: string, ...labels: string[]): Panel => ({ kind: 'gauges', title, items: labels.map((label) => ({ label, value: 1, unit: '%', level: 'ok' })) });
+    const weather = (hours: number): Panel => ({ kind: 'weather', title: 'Thời tiết', weather: { now: 27, min: 22, max: 31, code: 61, rain: Array.from({ length: hours }, () => ({ at: '16:00', pct: 40 })) } });
+    const song = (title: string): Panel => ({ kind: 'music', title, artist: '', app: '', playing: true, pos_s: 0, dur_s: 1 });
+    const remind: Panel = { kind: 'remind', id: 1, text: 'Uống thuốc', at: '13:15' };
+    expect([same(gauges('Nhà', 'CPU'), gauges('Nhà', 'CPU')), same(weather(3), weather(3)), same(song('A'), song('B'))]).toEqual([true, true, true]);
+    expect([same(gauges('Nhà', 'CPU'), gauges('Máy', 'CPU')), same(gauges('Máy', 'CPU'), gauges('Máy', 'CPU', 'RAM')), same(weather(3), weather(4)), same(remind, remind), same(song('A'), remind)]).toEqual([false, false, false, false, false]);
+  });
+  it('every WMO code has a sky', () => {
+    expect([0, 2, 3, 45, 53, 63, 73, 81, 86, 95, 99, 42].map((c) => sky(c)[0])).toEqual(['clear', 'partly', 'cloudy', 'fog', 'drizzle', 'rain', 'snow', 'rain', 'snow', 'storm', 'storm', 'cloudy']);
+  });
+  it('a cover is only a JPEG or PNG inside the message', () => {
+    expect(cover('data:image/png;base64,iVBORw0KGgo=')).toBeTruthy();
+    for (const art of [undefined, '', 'https://a.example/x.jpg', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:text/html;base64,PGI+', 'data:image/png;base64,AA==" onload="x']) expect(cover(art), String(art)).toBeUndefined();
   });
 });

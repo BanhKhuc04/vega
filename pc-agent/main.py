@@ -34,6 +34,7 @@ import game
 import glow
 import opener
 import overlay
+import panel
 import power
 import query
 import remind
@@ -93,6 +94,8 @@ class Bus:
 
     flags = frozenset()  # of pc_state (v31), only ever sent as true: "game", "ollamaUpdating"
 
+    asked = ""  # the last question asked at this PC
+
     def __init__(self, cfg):
         import paho.mqtt.client as mqtt
 
@@ -106,11 +109,13 @@ class Bus:
         if cfg.mqtt_user:
             self.c.username_pw_set(cfg.mqtt_user, cfg.mqtt_pass)
         self.waiting = {}
+        self.turn = None  # the question being answered: (id, set once the answer is read, [True] when the owner stopped it)
         self.lock = threading.Lock()
         self.mic = "on"
         self.state = "idle"
         self.wanted = False  # sound events, as the brain says on EAR
         self.remind = None  # set by serve() where there is a tray icon: shows the brain's reminders
+        self.panel = None  # set by serve(): shows a panel (desktop.AppWindow.put)
         self.can_hear = False  # set by main() once the sound model is loaded
         self.connected = threading.Event()
         self.url, self.refused = cfg.mqtt_url, None
@@ -140,7 +145,7 @@ class Bus:
                 log(f"[agent] MQTT refused the connection to {self.url}: {rc} (check MQTT_USER and MQTT_PASS)")
             return
         self.refused = None
-        c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0), (query.TOPIC, 1), (control.CLOSE_TOPIC, 1), (control.VOLUME_TOPIC, 1), (overlay.TOPIC, 1), (remind.TOPIC, 0)])  # QoS 1: not lost on a flaky link
+        c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0), (query.TOPIC, 1), (control.CLOSE_TOPIC, 1), (control.VOLUME_TOPIC, 1), (overlay.TOPIC, 1), (panel.TOPIC, 1), (remind.TOPIC, 0)])  # QoS 1: not lost on a flaky link
         if sys.platform == "win32":
             query.health_now(wait=0)  # the disks' health is ready before the first question
             threading.Thread(target=opener.warm_store, daemon=True).start()  # and the Store apps (Get-StartApps takes ~2 s)
@@ -151,7 +156,7 @@ class Bus:
         log(f"[agent] connected to {self.url}")
 
     def pc_state(self):
-        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 31, "host": query.clean(socket.gethostname(), 40) or "PC",
+        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 34, "host": query.clean(socket.gethostname(), 40) or "PC",
                 **dict.fromkeys(self.flags, True)}  # only when true: a brain older than v31 drops a message with a field it does not know
 
     def tell(self, **now):
@@ -192,7 +197,7 @@ class Bus:
             return power.handle(msg.payload, msg.retain, log)
         if msg.topic == opener.TOPIC:
             # off paho's thread too: Windows may take its time to open a program, and MQTT must keep flowing meanwhile
-            return threading.Thread(target=opener.handle, args=(msg.payload, msg.retain, log), kwargs={"reply": self.open_result}, daemon=True).start()
+            return threading.Thread(target=opener.handle, args=(msg.payload, msg.retain, log), kwargs={"reply": self.open_result, "stopped": self.stopped}, daemon=True).start()
         if msg.topic in (control.CLOSE_TOPIC, control.VOLUME_TOPIC):  # off paho's thread as well
             close = msg.topic == control.CLOSE_TOPIC
             act, topic = (control.handle_close, control.CLOSE_RESULT) if close else (control.handle_volume, control.VOLUME_RESULT)
@@ -200,6 +205,8 @@ class Bus:
             return threading.Thread(target=act, args=(msg.payload, msg.retain, log, reply), daemon=True).start()
         if msg.topic == overlay.TOPIC:  # v26: shapes over the window a look read (the drawing runs in its own thread)
             return overlay.handle(msg.payload, msg.retain, log)
+        if msg.topic == panel.TOPIC:  # v34: a panel over the programs (brief 0053)
+            return self.panel and panel.handle(msg.payload, msg.retain, log, self.panel)
         if msg.topic == remind.TOPIC:
             return self.remind and self.remind(msg.payload, msg.retain)
         if msg.topic == query.TOPIC:
@@ -231,6 +238,8 @@ class Bus:
 
     def query_result(self, oid, error, data):
         self.open_result(oid, error, data, query.RESULT_TOPIC)
+        if data and "look" in data:
+            overlay.mark(self.asked if self.waiting else "", oid, data["look"])
 
     def sound(self, event, score):
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -241,6 +250,9 @@ class Bus:
         done, out = threading.Event(), {}
         with self.lock:
             self.waiting[cid] = (done, out)
+        self.turn = (cid, threading.Event(), [])
+        self.asked = text
+        getattr(overlay, "begin", lambda text: None)(text)  # its light starts as the sentence is known (PR 363, as in read)
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         info = self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice", **({"speaker": speaker} if speaker else {})}, ensure_ascii=False))
         try:
@@ -257,6 +269,24 @@ class Bus:
         with self.lock:
             self.waiting.pop(cid, None)
         return out if ok else None
+
+    def read(self, stopped):
+        """The answer to the last question is read, or was stopped (agent.py): a page that waits for it goes on."""
+        turn = self.turn
+        if turn and not turn[1].is_set():
+            turn[2].append(stopped)
+            turn[1].set()
+            # getattr: overlay.py gets it with the spotlight (PR 363), whichever is merged first
+            getattr(overlay, "read_out", lambda cid: None)(turn[0])  # the light goes out with the last word
+
+    def stopped(self, cid, timeout=15):
+        """Waits until the answer to `cid` is read (v33 `after`), in the order's own thread; True when the owner stopped it.
+        At once for a question that is not the one being answered here."""
+        turn = self.turn
+        if not turn or turn[0] != cid:
+            return False
+        turn[1].wait(timeout)
+        return any(turn[2])
 
     def publish_core(self, state=None, mic=None):
         self.state, self.mic = state or self.state, mic or self.mic
@@ -308,7 +338,7 @@ def local_voice(cfg, level=None):
             tts = Vieneu(precision="int8")  # int8 needs AVX-VNNI (12th-gen Intel has it); fp32 is ~1.6x slower
             rate = tts.sample_rate
 
-            def say(text, quiet=None):
+            def say(text, quiet=None, parts=None, at=None):
                 # generated in its own thread, ahead of playback: out.write() returns once the chunk fits the sound card's
                 # small buffer, so generating the next chunk between writes would leave the speaker empty (stutter)
                 fx = Robot(rate, cfg.voice_robot)
@@ -316,8 +346,13 @@ def local_voice(cfg, level=None):
 
                 def produce():
                     try:
-                        for chunk in tts.infer_stream(text, voice=cfg.voice_local):
-                            q.put(fx(chunk))
+                        for i, part in enumerate(parts or [text]):
+                            if at:
+                                q.put(i)  # goes with the sound, so the picture changes when this part is heard, not when it is made
+                            for chunk in tts.infer_stream(part, voice=cfg.voice_local):
+                                if quiet and quiet.is_set():
+                                    return
+                                q.put(fx(chunk))
                     except Exception as e:  # noqa: BLE001
                         failed.append(e)
                     finally:
@@ -327,17 +362,25 @@ def local_voice(cfg, level=None):
                 head, have, chunk = [], 0, None
                 while have < rate * 0.4 and (chunk := q.get()) is not None:  # 0.4 s ahead before the speaker starts
                     head.append(chunk)
-                    have += len(chunk)
-                if not head:
+                    have += 0 if isinstance(chunk, int) else len(chunk)
+                if not have:
                     if failed:
                         raise failed[0]
                     return False
                 gaps = 0
                 with sd.OutputStream(samplerate=rate, channels=1, dtype="float32", latency="high") as out:
                     def play(c):
+                        if isinstance(c, int):  # the part it opens is heard once what the speaker still holds is out
+                            threading.Timer(out.latency, at, (c,)).start()
+                            return 0
                         if level:
                             level(c, rate, out.latency)
-                        return out.write(c)
+                        late, step = False, rate // 20
+                        for i in range(0, len(c), step):  # a chunk is up to half a second, and a stop is not to wait for its end
+                            if quiet and quiet.is_set():
+                                break
+                            late |= bool(out.write(c[i : i + step]))
+                        return late
 
                     for c in head:
                         if quiet and quiet.is_set():
@@ -363,11 +406,13 @@ def local_voice(cfg, level=None):
     return ready
 
 
-def make_hum(local):
+def make_hum(local, slow=None):
     """hum() starts "Để em xem", made once by the voice on this PC, and returns at once; speak.hush() cuts it. False without
-    that voice: /voice/tts may send text to a cloud voice, so it is not asked."""
+    that voice: /voice/tts may send text to a cloud voice, so it is not asked. `slow()` is called too: the answer takes long."""
 
     def hum():
+        if slow:
+            threading.Thread(target=slow, daemon=True).start()
         if "hum" not in local:
             return False
         import sounddevice as sd
@@ -384,7 +429,8 @@ def make_speak(cfg, play_wav, local=None):
     local = {} if local is None else local
     quiet = threading.Event()
 
-    def speak(text):
+    def speak(text, parts=None, at=None):
+        """`parts`: the text in pieces, `at(i)` is called when piece i is heard (brief 0050)."""
         quiet.clear()
         if not text.strip():
             return
@@ -393,20 +439,25 @@ def make_speak(cfg, play_wav, local=None):
             return
         if "say" in local:
             try:
-                if local["say"](text, quiet) or quiet.is_set():
+                if local["say"](text, quiet, parts, at) or quiet.is_set():
                     return
             except Exception as e:  # noqa: BLE001
                 log(f"[agent] local voice failed ({e}): Piper reads it")
         if not cfg.tts_url:
             return
-        data = get_tts(cfg.tts_url, text, lang_of(text))
-        if quiet.is_set():
-            return
-        if data:
-            play_wav(data)
-        elif not told:
-            told.append(1)
-            log(f"[agent] no vega-voice at {cfg.tts_url}: answers are shown, not read aloud (docker start vega-voice)")
+        for i, part in enumerate(parts or [text]):
+            data = get_tts(cfg.tts_url, part, lang_of(text))
+            if quiet.is_set():
+                return
+            if data:
+                if at:
+                    at(i)
+                play_wav(data)
+            elif not told:
+                told.append(1)
+                log(f"[agent] no vega-voice at {cfg.tts_url}: answers are shown, not read aloud (docker start vega-voice)")
+            if quiet.is_set():
+                return
 
     def hush():
         quiet.set()
@@ -553,13 +604,15 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     muted = threading.Event()
     # the orb floating over the screen, its ask box and the tray icon; a typed question goes the voice's way (agent is
     # made below, before anyone can type)
-    orb, icon = (None, None)
+    orb, icon, show = (None, None, None)
+    bus.panel, by_panel = panel.unseen()
     if on_pc:
         orb, icon = desktop.start(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus),
-                                  lambda text: agent.type(text, orb.answer), lambda: agent.stop(), lambda: talk(agent, orb), log,
+                                  lambda text: agent.type(text, lambda answer: orb.panels.told_by_panel() or orb.answer(answer)), lambda: agent.stop(), lambda: talk(agent, orb), log,
                                   {"enrol": lambda: agent.enrol(), "forget": lambda: agent.voice.forget(agent, aloud=False)})
         if orb:
             bus.remind = orb.remind
+            show, bus.panel, by_panel = orb.show, orb.panels.put, orb.panels.by_panel
             orb.follow_s = cfg.follow_up_s  # the ring that runs down while VEGAS waits for the next sentence
     local = None if args.wav else local_voice(cfg, orb and orb.out)
     speak = make_speak(cfg, play_wav, local)
@@ -573,10 +626,14 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         vad=lambda f: float(vad_model.predict(f)),
         stt=lambda audio: ear.transcribe(audio, engines, log),
         ask=bus.ask,
+        show=show,
+        read=bus.read,
+        panels=orb and orb.panels.heard,
+        by_panel=by_panel,
         who=who,
         speak=speak,
         hush=speak.hush,
-        hum=None if local is None else make_hum(local),
+        hum=None if local is None else make_hum(local, orb and orb.warm),  # a slow answer is a search, most often: its cards need the window
         beep=beep,
         # "follow" is the PC's own: the contract's core states have no such thing, the screens see idle
         state=lambda s: (bus.publish_core("idle" if s == "follow" else s), edge and edge.state("idle" if game.ON.is_set() else s), orb and orb.state(s)),
@@ -595,6 +652,9 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     if voice:
         orb.show_enrol({"on": False, "at": voice.at()})
     if on_pc:
+        setattr(overlay, "on_esc", agent.stop)  # Esc while a spotlight or a translation stands there (PR 363, as in Bus.read)
+        if orb:
+            setattr(overlay, "loud", orb.loudness_now)  # its edge follows the voice
         game.Watch(make_room(bus, engines), log).start()
     mic_loop(agent, bus, cfg, listener, muted, icon, edge, orb)
 

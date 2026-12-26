@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DASHBOARD_SUBSCRIPTIONS, SYSTEM_PC_DRAW, SYSTEM_PC_SUMMARY, pcDraw, pcSummary } from '../src';
+import { DASHBOARD_SUBSCRIPTIONS, SYSTEM_PC_DRAW, SYSTEM_PC_PANEL, SYSTEM_PC_SUMMARY, pcDraw, pcPanel, pcSummary } from '../src';
 import { CONTRACT_VERSION, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_STATE, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, pcClose, pcCloseResult, pcState, pcVolume, pcVolumeResult, SYSTEM_PRESENCE, backupState, earMode, pcOpen, pcOpenResult, pcPower, pcQuery, pcQueryResult, soundEvent, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
 
 const ok = (schema: { safeParse: (x: unknown) => { success: boolean } }, v: unknown) => schema.safeParse(v).success;
@@ -119,6 +119,33 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(ok(pcOpenResult, { v: 1, ts, id: 'a.1', ok: false, error: 'not_found' })).toBe(true);
     expect(ok(pcOpenResult, { v: 1, ts, id: 'a.1', ok: true, file: 'bao cao.pdf' })).toBe(false);
   });
+  it('command_result.show (v33): every part has a source of its own, and speak is the parts joined', () => {
+    expect(CONTRACT_VERSION).toBeGreaterThanOrEqual(33);
+    const s = (n: number, image?: string) => ({ n, title: `Trang ${n}`, url: `https://example.net/${n}`, ...(image && { image }) });
+    const r = { v: 1, type: 'command_result', id: 'VOICE-1', result: 'A [1]. B [2].', speak: 'A. B.', sources: [s(1, '/show/Zk3v0c9QeT1a'), s(2)], show: [{ n: 1, say: 'A.' }, { n: 2, say: 'B.' }] };
+    expect(ok(systemEvent, r)).toBe(true);
+    for (const [why, bad] of Object.entries({
+      'speak says something else': { speak: 'A. B. C.' },
+      'no speak': { speak: undefined },
+      'a part without its source': { sources: [s(1)] },
+      'no sources': { sources: undefined },
+      'one source twice': { show: [{ n: 1, say: 'A.' }, { n: 1, say: 'B.' }] },
+      'no parts': { show: [], speak: 'A.' },
+      'an empty part': { show: [{ n: 1, say: '' }, { n: 2, say: 'A. B.' }], speak: ' A. B.' },
+      'five parts': { speak: 'x x x x x', sources: [1, 2, 3, 4, 5].map((n) => s(n)), show: [1, 2, 3, 4, 5].map((n) => ({ n, say: 'x' })) },
+      'over 300 characters': { speak: `${'x'.repeat(200)} ${'y'.repeat(200)}`, show: [{ n: 1, say: 'x'.repeat(200) }, { n: 2, say: 'y'.repeat(200) }] },
+    }))
+      expect(ok(systemEvent, { ...r, ...bad }), why).toBe(false);
+    for (const image of ['https://evil.example/a.jpg', '//evil.example/a.jpg', '/show/../config.js', '/show/abc', '/show/Zk3v0c9QeT1a?x', '/api/system'])
+      expect(ok(systemEvent, { ...r, sources: [s(1, image), s(2)] }), image).toBe(false);
+  });
+  it('pcOpen.after (v33): only a page waits for an answer, and stopped is a fixed word', () => {
+    const url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+    expect(ok(pcOpen, { v: 1, ts, id: 'a.1', url, after: 'VOICE-0a1b2c3d4e' })).toBe(true);
+    expect(ok(pcOpen, { v: 1, ts, id: 'a.1', url, after: 'a b' })).toBe(false);
+    expect(ok(pcOpen, { v: 1, ts, id: 'a.1', app: 'chrome', after: 'VOICE-1' })).toBe(false);
+    expect(ok(pcOpenResult, { v: 1, ts, id: 'a.1', ok: false, error: 'stopped' })).toBe(true);
+  });
   it('pcQuery (v23, v24 space): one of six questions, with an id', () => {
     expect([SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT]).toEqual(['vega/system/pc_query', 'vega/system/pc_query/result']);
     for (const what of ['disks', 'apps', 'window', 'screen', 'system', 'space']) expect(ok(pcQuery, { v: 1, ts, id: 'a.1', what })).toBe(true);
@@ -155,6 +182,47 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     for (const shapes of [[], Array(6).fill({ kind: 'box', b: [0, 0, 1, 1] }), [{ kind: 'html', b: [0, 0, 1, 1] }], [{ kind: 'box', b: [0, 0, 1, 1], label: 'x'.repeat(41) }], [{ kind: 'box', b: [0, 0, 1, 1], color: 'red' }]])
       expect(ok(pcDraw, { ...d, shapes }), JSON.stringify(shapes).slice(0, 60)).toBe(false);
     expect(ok(pcDraw, { v: 1, ts, shapes: [{ kind: 'box', b: [0, 0, 1, 1] }] })).toBe(false);
+  });
+
+  it('v34: panels over the programs, and the shapes spot and text', () => {
+    expect(CONTRACT_VERSION).toBeGreaterThanOrEqual(34);
+    expect(SYSTEM_PC_PANEL).toBe('vega/system/pc_panel');
+    expect(DASHBOARD_SUBSCRIPTIONS).not.toContain(SYSTEM_PC_PANEL); // the owner's own data: no screen reads it
+    const panel = (p: object) => ok(pcPanel, { v: 1, ts, id: 'a.1', panel: p });
+    const weather = { now: 21, min: 17, max: 24, code: 61, rain: [{ at: '14:00', pct: 70 }] };
+    for (const p of [
+      { kind: 'day', title: 'Hôm nay', items: [{ what: 'class', text: 'Toán', at: '07:30' }, { what: 'task', text: 'Giặt đồ' }], weather },
+      { kind: 'weather', title: 'Hà Nội', weather },
+      { kind: 'timers', items: [{ id: 3, text: 'mì', start: ts, end: ts }] },
+      { kind: 'timers', items: [] },
+      { kind: 'remind', id: 3, text: 'uống nước', at: '09:00' },
+      { kind: 'gauges', title: 'Máy tính', items: [{ label: 'CPU', value: 41, unit: '%', pct: 41, level: 'ok' }] },
+      { kind: 'list', title: 'Mua sắm', items: [{ text: 'sữa', done: false }] },
+    ])
+      expect(panel(p), JSON.stringify(p)).toBe(true);
+    for (const p of [{ kind: 'html', title: 'x' }, { kind: 'weather', title: 'x' }, { kind: 'remind', id: 3, text: 'x', at: '9:00' }, { kind: 'remind', id: 3, text: 'x', at: '09:00', url: 'https://a.b' }, { kind: 'list', title: 'x', items: Array(13).fill({ text: 'x', done: false }) }])
+      expect(panel(p), JSON.stringify(p).slice(0, 80)).toBe(false);
+    // what VEGAS says of it lights up only what the panel has
+    const said = (lit?: unknown, p: object = { kind: 'day', title: 'Hôm nay', items: [{ what: 'task', text: 'Giặt đồ' }], weather }, n = 1) => ok(pcPanel, { v: 1, ts, id: 'a.1', panel: p, parts: Array(n).fill({ say: 'Còn 1 việc.', ...(lit !== undefined && { lit }) }) });
+    for (const lit of [undefined, [0], [0, 'weather'], ['rain']]) expect(said(lit), JSON.stringify(lit)).toBe(true);
+    for (const lit of [[1], [-1], [], ['wind']]) expect(said(lit), JSON.stringify(lit)).toBe(false);
+    expect(said(['rain'], { kind: 'weather', title: 'x', weather: { now: 21, min: 17, max: 24, code: 0 } })).toBe(false);
+    expect([said([0], undefined, 2), said([0], undefined, 3), said([0], undefined, 0)]).toEqual([true, false, false]);
+    const draw = (shapes: object[]) => ok(pcDraw, { v: 1, ts, id: 'a.1', shapes });
+    const b = [0, 0, 100, 20];
+    expect(draw([{ kind: 'spot', b, label: 'đây' }])).toBe(true);
+    expect(draw(Array(40).fill({ kind: 'text', b, label: 'x'.repeat(900) }))).toBe(true);
+    expect(draw([{ kind: 'text', b, more: true }, { kind: 'text', b, label: 'Lá', more: true }, { kind: 'text', b }])).toBe(true);
+    for (const shapes of [[{ kind: 'text', b, more: false }], [{ kind: 'spot', b, more: true }], Array(41).fill({ kind: 'text', b, label: 'x' }), [{ kind: 'text', b, label: 'x'.repeat(901) }], [{ kind: 'text', b, label: 'x' }, { kind: 'box', b }]]) expect(draw(shapes)).toBe(false);
+  });
+
+  it('v32: a look says what is under the mouse, with a name or a text', () => {
+    expect(CONTRACT_VERSION).toBeGreaterThanOrEqual(32);
+    const look = (under: object) => ok(pcQueryResult, { v: 1, ts, id: 'a.1', ok: true, look: { app: 'Edge', title: 'x', lines: [], under } });
+    const b = [10, 10, 50, 20];
+    expect(look({ kind: 'button', name: 'Đăng ký', b })).toBe(true);
+    expect(look({ kind: '', text: 'x'.repeat(600), b })).toBe(true);
+    for (const bad of [{ kind: 'button', b }, { kind: 'button', name: '', b }, { kind: 'button', name: 'x' }, { kind: 'text', text: 'x'.repeat(601), b }, { kind: 'text', name: 'x', b, url: 'x' }]) expect(look(bad), JSON.stringify(bad).slice(0, 60)).toBe(false);
   });
 
   it('v31: pc_state says a game or an Ollama update, only as true; pc_open may answer `updating`', () => {

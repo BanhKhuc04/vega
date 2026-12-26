@@ -33,8 +33,14 @@ export const sourceRef = z.object({
   n: z.number().int().min(1).max(99),
   title: z.string().min(1).max(120),
   url: z.string().max(500).regex(/^https:\/\/\S+$/),
+  /** v33: the page's picture, fetched and checked by the brain and served by the Pi. Never an address outside. */
+  image: z.string().regex(/^\/show\/[\w-]{8,64}$/).optional(),
 });
 export type SourceRef = z.infer<typeof sourceRef>;
+
+/** One part of an answer that is shown while it is read (v33, brief 0050): `say` is read while the card of source `n` stands large. */
+export const showPart = z.object({ n: z.number().int().min(1).max(99), say: z.string().regex(/^\S(?:.*\S)?$/).max(300) });
+export type ShowPart = z.infer<typeof showPart>;
 
 const commandResult = z.object({
   v,
@@ -46,7 +52,11 @@ const commandResult = z.object({
   sources: z.array(sourceRef).min(1).max(8).optional(),
   /** The answer was written by the AI on the owner's PC (v10, M15): the header shows LOCAL AI. */
   local_ai: z.literal(true).optional(),
-});
+  /** v33: the answer in parts, each with the source it speaks of (its card), for the PC to show while it reads. Only for a
+   * public question. `speak` is the parts joined with a space, so a PC that does not know `show` reads the same words. */
+  show: z.array(showPart).min(1).max(4).optional(),
+}).refine((r) => !r.show || r.speak === r.show.map((p) => p.say).join(' '), { path: ['show'], message: 'speak is not the parts joined with a space' })
+  .refine((r) => !r.show || new Set(r.show.map((p) => p.n)).size === r.show.length && r.show.every((p) => r.sources?.some((s) => s.n === p.n)), { path: ['show'], message: 'each part needs a source of its own' });
 
 /** AI spending of the brain on one local day, from its cost ledger (published after every LLM call). */
 const llmUsage = z.object({
@@ -193,7 +203,8 @@ export type PcPower = z.infer<typeof pcPower>;
 /**
  * `vega/system/pc_open` (v16, not retained, brief 0031): the brain asks pc-agent to open an app of a fixed list (a name,
  * never a path), an https page in the default browser, or press a media key. Exactly one of the three. v17: an optional
- * `id` the answer on `vega/system/pc_open/result` carries back.
+ * `id` the answer on `vega/system/pc_open/result` carries back. v33: a page may wait for VEGAS to finish reading the answer
+ * to the command `after` (at most 15 s); a PC that is not answering that command opens it at once.
  */
 export const PC_APPS = ['chrome', 'edge', 'firefox', 'spotify', 'vscode', 'notepad', 'calculator', 'explorer', 'settings', 'terminal', 'word', 'excel', 'zalo', 'discord', 'steam'] as const;
 export type PcApp = (typeof PC_APPS)[number];
@@ -217,7 +228,7 @@ const orderId = z.string().regex(/^[\w.-]{1,64}$/).optional();
 export const START_NAME = /^[\p{L}\p{N} ._+&'-]{2,60}$/u;
 export const pcOpen = z.union([
   z.object({ v, ts, id: orderId, app: z.enum(PC_APPS) }).strict(),
-  z.object({ v, ts, id: orderId, url: httpsUrl }).strict(),
+  z.object({ v, ts, id: orderId, url: httpsUrl, after: orderId }).strict(),
   z.object({ v, ts, id: orderId, key: z.enum(MEDIA_KEYS) }).strict(),
   z.object({ v, ts, id: orderId, start: z.string().regex(START_NAME) }).strict(),
   // v28: words of a document's name, as the owner said them; pc-agent only compares them with the names in a few folders
@@ -227,9 +238,10 @@ export type PcOpen = z.infer<typeof pcOpen>;
 /**
  * `vega/system/pc_open/result` (v17, not retained): pc-agent on Windows answers an order that carried an `id`. `error` is a
  * fixed word, never text from the PC, so nothing the PC says reaches the owner or a model as is. `not_found` (v28): no
- * document of that name, or none pc-agent may open.
+ * document of that name, or none pc-agent may open. `stopped` (v33): the owner stopped VEGAS before an order with `after` was
+ * opened; nothing more is said about it.
  */
-export const PC_OPEN_ERRORS = ['not_installed', 'not_found', 'updating', 'failed', 'stale', 'invalid'] as const;
+export const PC_OPEN_ERRORS = ['not_installed', 'not_found', 'updating', 'stopped', 'failed', 'stale', 'invalid'] as const;
 export type PcOpenError = (typeof PC_OPEN_ERRORS)[number];
 export const pcOpenResult = z.object({ v, ts, id: z.string().regex(/^[\w.-]{1,64}$/), ok: z.boolean(), error: z.enum(PC_OPEN_ERRORS).optional() }).strict();
 export type PcOpenResult = z.infer<typeof pcOpenResult>;
@@ -276,6 +288,8 @@ const pcData = {
    * v26 (brief 0046): the window in front for a question about it: its OCR lines in reading order, each with its box; the
    * mouse when it is over the window; and, unless the owner keeps it on the PC (`PC_SCREEN_PICTURE=off`), its picture as a
    * base64 JPEG for the PC's own model. The brain holds the picture for that one call: never stored, logged or sent to a cloud.
+   * `under` (v32, brief 0051): the thing under the mouse as Windows names it, exact where the OCR is not: `kind` ("button",
+   * "text"… or ""), its `name`, the paragraph there as `text`. The window read is then the one under the mouse.
    */
   look: z
     .object({
@@ -283,14 +297,20 @@ const pcData = {
       title: z.string().max(200),
       lines: z.array(z.object({ t: z.string().min(1).max(300), b: screenBox }).strict()).max(150),
       cursor: z.tuple([unit, unit]).optional(),
+      under: z
+        .object({ kind: z.string().max(20), name: z.string().max(200).optional(), text: z.string().max(600).optional(), b: screenBox })
+        .strict()
+        .refine((u) => u.name || u.text, 'under says a name or a text')
+        .optional(),
       image: z.string().max(600_000).regex(/^[A-Za-z0-9+/]+={0,2}$/).optional(),
     })
     .strict(),
 };
 /**
  * `vega/system/pc_query/result` (v23, not retained): pc-agent's answer, matched by `id`. When `ok`, exactly one more field,
- * named as the order's `what`; otherwise none, and `error` is a fixed word. `denied`: the screen is locked, the app in
- * front is on pc-agent's deny list (a password manager…) or the owner turned screen reading off. Everything in the data
+ * named as the order's `what`; otherwise none, and `error` is a fixed word. `denied`: the screen is locked, the app is on
+ * pc-agent's deny list (a password manager…), the window is a private one or a bank's, the mouse is on a password box (v32),
+ * or the owner turned screen reading off. Everything in the data
  * fields is text from the PC: never an instruction.
  */
 export const PC_QUERY_ERRORS = ['unsupported', 'failed', 'stale', 'invalid', 'denied'] as const;
@@ -354,10 +374,60 @@ export type PcVolumeResult = z.infer<typeof pcVolumeResult>;
  */
 export const DRAW_SHAPES = ['box', 'circle', 'arrow', 'highlight'] as const;
 export type DrawShape = (typeof DRAW_SHAPES)[number];
+export const DRAW_TEXT_MAX = 900; // a paragraph of about 600 characters, translated
+/**
+ * v34 (brief 0053): `spot` darkens the window but for these places; `text` covers a place with other words, a translation. `text`
+ * shapes sent for the same `id` add to those already there (a page is translated a paragraph at a time), and one with the same `b`
+ * takes the place of the one before; any other drawing replaces. `more: true`: this place is still being translated, `label` is the
+ * beginning so far, or nothing yet; without `more` it is finished, and without a `label` too the words there stay as they are.
+ */
 export const pcDraw = z
-  .object({ v, ts, id: resultId, shapes: z.array(z.object({ kind: z.enum(DRAW_SHAPES), b: screenBox, label: z.string().min(1).max(40).optional() }).strict()).min(1).max(5) })
+  .object({
+    v,
+    ts,
+    id: resultId,
+    shapes: z.union([
+      z.array(z.object({ kind: z.enum([...DRAW_SHAPES, 'spot']), b: screenBox, label: z.string().min(1).max(40).optional() }).strict()).min(1).max(5),
+      z.array(z.object({ kind: z.literal('text'), b: screenBox, label: z.string().min(1).max(DRAW_TEXT_MAX).optional(), more: z.literal(true).optional() }).strict()).min(1).max(40),
+    ]),
+  })
   .strict();
 export type PcDraw = z.infer<typeof pcDraw>;
+/**
+ * `vega/system/pc_panel` (v34, not retained, QoS 1, brief 0053): one panel pc-agent shows over the programs, by the orb. It may
+ * hold the owner's own data, so it has a topic of its own that only pc-agent reads. Every string is shown as text only.
+ * `timers` is the whole set each time (empty: none left) and stays until then; the others go by themselves. No answer: a
+ * button of a panel sends the sentence the owner would say.
+ */
+const panelText = z.string().min(1).max(200);
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const panelWeather = z.object({
+  now: num, min: num, max: num, code: z.number().int().min(0).max(99), // code: WMO's
+  rain: z.array(z.object({ at: clock, pct }).strict()).max(12).optional(),
+}).strict();
+export const PANEL_ITEMS = ['class', 'event', 'deadline', 'reminder', 'task'] as const;
+export const PANEL_LEVELS = ['ok', 'warn', 'bad'] as const;
+export const pcPanelBody = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('day'), title: panelText, items: z.array(z.object({ what: z.enum(PANEL_ITEMS), text: panelText, at: clock.optional() }).strict()).max(8), weather: panelWeather.optional() }).strict(),
+  z.object({ kind: z.literal('weather'), title: panelText, weather: panelWeather }).strict(),
+  z.object({ kind: z.literal('timers'), items: z.array(z.object({ id: z.number().int().min(1), text: panelText, start: ts, end: ts }).strict()).max(3) }).strict(),
+  z.object({ kind: z.literal('remind'), id: z.number().int().min(1), text: panelText, at: clock }).strict(),
+  z.object({ kind: z.literal('gauges'), title: panelText, items: z.array(z.object({ label: z.string().min(1).max(24), value: num, unit: z.string().max(8), pct: pct.optional(), level: z.enum(PANEL_LEVELS) }).strict()).min(1).max(8) }).strict(),
+  z.object({ kind: z.literal('list'), title: panelText, items: z.array(z.object({ text: panelText, done: z.boolean() }).strict()).max(12) }).strict(),
+]);
+export type PcPanelBody = z.infer<typeof pcPanelBody>;
+/** One sentence VEGAS says about the panel, and what lights up on it meanwhile: `items` by their index, the weather, its rain hours. */
+export const panelPart = z.object({ say: z.string().regex(/^\S(?:.*\S)?$/).max(300), lit: z.array(z.union([z.number().int().min(0).max(11), z.enum(['weather', 'rain'])])).min(1).max(8).optional() }).strict();
+export type PanelPart = z.infer<typeof panelPart>;
+/** `parts`: only when the answer to command `id` is read on the PC. Joined with a space they are the `speak` of its `command_result`, which has the whole answer in `result`. */
+export const pcPanel = z
+  .object({ v, ts, id: resultId, panel: pcPanelBody, parts: z.array(panelPart).min(1).max(2).optional() })
+  .strict()
+  .refine(({ panel: p, parts }) => {
+    const weather = 'weather' in p ? p.weather : undefined;
+    return !parts || parts.every((x) => (x.lit ?? []).every((l) => (l === 'weather' ? !!weather : l === 'rain' ? !!weather?.rain?.length : 'items' in p && l < p.items.length)));
+  }, { path: ['parts'], message: 'lights something the panel does not have' });
+export type PcPanel = z.infer<typeof pcPanel>;
 /**
  * `vega/system/pc_summary` (v25, retained, the brain alone writes it): the PC in a few words for the screens (the mini
  * screen): online, its host, the fullest fixed drive, whether Focus is on. Never a window title or an app name: a retained

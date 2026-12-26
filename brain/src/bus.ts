@@ -1,7 +1,7 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
-import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, acSet, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_OPEN, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_POWER, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, pcQuery, SYSTEM_PC_STATE, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, SYSTEM_PC_SUMMARY, SYSTEM_PC_DRAW, pcDraw, pcClose, pcSummary, pcVolume, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcOpen, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
-import type { AcMode, FanSpeed, MediaKey, MoodName, PcAction, PcApp, PcDraw, PcQueryWhat, PcSummary, SceneMessage, SourceRef } from '@vega/contract';
+import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, acSet, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_OPEN, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_POWER, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, pcQuery, SYSTEM_PC_STATE, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, SYSTEM_PC_SUMMARY, SYSTEM_PC_DRAW, pcDraw, SYSTEM_PC_PANEL, pcPanel, pcClose, pcSummary, pcVolume, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcOpen, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
+import type { AcMode, FanSpeed, MediaKey, MoodName, PanelPart, PcAction, PcApp, PcDraw, PcPanelBody, PcQueryWhat, PcSummary, SceneMessage, ShowPart, SourceRef } from '@vega/contract';
 
 /** A command to the air conditioner (brief 0032): part of its state, or learn the remote's protocol. */
 export type AcCmd = { power?: boolean; mode?: AcMode; target_c?: number; fan_speed?: FanSpeed } | { learn: 'protocol' };
@@ -14,7 +14,7 @@ export interface Bus {
   /** `once`: not retained, for a scene whose words the broker must not keep. */
   scene(s: SceneOut, once?: boolean): void;
   /** The answer to a command; `speak` is read aloud instead of the text, `sources` are the links it cites, `localAi`: written by the PC model (M15), `once`: not retained (brief 0040: never kept on the broker). */
-  result(id: string, text: string, extra?: { speak?: string; sources?: SourceRef[]; localAi?: boolean; once?: boolean }): void;
+  result(id: string, text: string, extra?: { speak?: string; /** `speak` in parts, each with its source's card (v33). */ show?: ShowPart[]; sources?: SourceRef[]; localAi?: boolean; once?: boolean }): void;
   setDevice(room: string, id: string, on: boolean): void;
   /** A command to the plant waterer or the door lock (brief 0025), or the air conditioner (brief 0032), on its `set` topic. */
   send(room: string, id: string, cmd: { water_s: number } | { hold_h: number } | { unlock: true } | { enroll: number } | { delete: number } | AcCmd): void;
@@ -42,7 +42,7 @@ export interface Bus {
   /** Lock, sleep or shut down the PC through pc-agent (M14), only after the owner confirmed. Not retained. */
   pcPower(action: PcAction): void;
   /** Open an app or https page on the PC, or press a media key, through pc-agent (brief 0031). Not retained. `id`: its answer on `pc_open/result` (v17). */
-  pcOpen(what: { app: PcApp } | { url: string } | { key: MediaKey } | { start: string } | { file: string }, id?: string): void;
+  pcOpen(what: { app: PcApp } | { url: string; /** Wait until the answer to this command is read (v33). */ after?: string } | { key: MediaKey } | { start: string } | { file: string }, id?: string): void;
   /** Ask pc-agent about the PC (v23): its answer on `pc_query/result`, matched by `id`. Not retained, QoS 1. */
   pcQuery(what: PcQueryWhat, id: string): void;
   /** Close a program on the PC by name (v24), only after the owner confirmed: its answer on `pc_close/result`. Not retained. */
@@ -51,6 +51,8 @@ export interface Bus {
   pcVolume(set: { level: number } | { mute: boolean }, id: string): void;
   /** Shapes pc-agent draws over the window it read for the `look` of `id` (v26, brief 0046). Not retained, QoS 1, no answer. */
   pcDraw(id: string, shapes: PcDraw['shapes']): void;
+  /** A panel over the programs on the PC (v34, brief 0053); `parts`: what is read aloud about it. */
+  pcPanel(id: string, panel: PcPanelBody, parts?: PanelPart[]): void;
   /** The PC in a few words for the screens (v25, retained): never a window title or an app name. */
   pcSummary(s: Omit<PcSummary, 'v' | 'ts'>): void;
 }
@@ -77,6 +79,7 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now, announ
         result: text.slice(0, 2000),
         ...(extra.speak && { speak: extra.speak.slice(0, 300) }),
         ...(extra.sources?.length && { sources: extra.sources.slice(0, 8) }),
+        ...(extra.show?.length && { show: extra.show }),
         ...(extra.localAi && { local_ai: true }),
       });
       client.publish(eventTopic('command_result'), JSON.stringify(msg), { retain: !extra.once });
@@ -143,6 +146,9 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now, announ
     },
     pcDraw(id, shapes) {
       client.publish(SYSTEM_PC_DRAW, JSON.stringify(pcDraw.parse({ v, ts: new Date(now()).toISOString(), id, shapes })), { qos: 1 });
+    },
+    pcPanel(id, panel, parts) {
+      client.publish(SYSTEM_PC_PANEL, JSON.stringify(pcPanel.parse({ v, ts: new Date(now()).toISOString(), id, panel, ...(parts && { parts }) })), { qos: 1 });
     },
     pcSummary(s) {
       client.publish(SYSTEM_PC_SUMMARY, JSON.stringify(pcSummary.parse({ v, ts: new Date(now()).toISOString(), ...s })), { retain: true });

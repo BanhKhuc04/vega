@@ -193,6 +193,99 @@ dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1f
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-4); }
 .answers button { min-height: 44px; }
 
+/* --- the floating chat, and the edge around what VEGAS is talking about. The card finds its own free side of the edge;
+   when none has room it goes to its corner --- */
+.frame > footer { anchor-name: --foot; }
+.talk { position: fixed; right: var(--space-5); bottom: calc(anchor(--foot top, 84px) + 4px); z-index: 4; width: min(400px, 100vw - 32px); display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-4) var(--space-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-l); box-shadow: 0 12px 32px rgb(0 0 0 / .35); transition: transform var(--time-change) cubic-bezier(.2, .95, .3, 1), opacity var(--time-change); transform-origin: 100% 100%; }
+.talk:not(.alone, .beside) { right: 178px; }
+.talk.beside { position-anchor: --pointed; inset: auto; margin: 12px; position-area: right span-bottom; position-try-fallbacks: --left, --under, --over, --corner; transform-origin: 0 0; }
+@position-try --left { position-area: left span-bottom; }
+@position-try --under { position-area: bottom span-right; }
+@position-try --over { position-area: top span-right; }
+@position-try --corner { position-area: none; inset: auto 24px calc(anchor(--foot top, 84px) + 4px) auto; margin: 0; }
+.talk + .orb { position: fixed; right: 14px; bottom: calc(anchor(--foot top, 84px) - 8px); z-index: 4; background: radial-gradient(closest-side, var(--bg) 80%, transparent); } /* what is behind it does not show through */
+.talk .asked { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk .answer { font-size: 17px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.talk > div { display: flex; align-items: center; gap: var(--space-3); min-height: 36px; }
+.talk small { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.talk a { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+.edge { position: fixed; z-index: 4; anchor-name: --pointed; pointer-events: none; border: 1.5px solid var(--accent); border-radius: 12px; box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 40%, transparent); transition: transform var(--time-change), opacity var(--time-change); }
+@starting-style {
+  .talk { transform: scale(.94); opacity: 0; }
+  .edge { transform: scale(1.04); opacity: 0; }
+}
+
+/* --- vừa chiếu vừa nói: only transform and opacity move, no blur, so it stays smooth beside the AI on the graphics card.
+   x moves on the li and y on the article, on two curves: a card flies out of the orb in an arc. Show.tsx says where (arrange).
+   Over other programs anything may be behind it: every surface is solid, with a shadow and an edge --- */
+.float body { background: none; }
+.show { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; }
+.show.framed { background: var(--bg); }
+.stage { position: relative; }
+.stage { --fly: .36s cubic-bezier(.2, .8, .2, 1); --rise: .36s cubic-bezier(.2, .8, .2, 1); --wait: 30ms; }
+.stage[data-phase="in"] { --fly: .52s cubic-bezier(.2, .9, .3, 1); --rise: .52s cubic-bezier(.34, 1.2, .4, 1); --wait: 50ms; }
+.stage[data-phase="out"] { --fly: .3s cubic-bezier(.4, 0, 1, 1); --rise: .3s cubic-bezier(.6, 0, 1, 1); --wait: 20ms; }
+.stage[data-phase="stop"] { --fly: .18s cubic-bezier(.4, 0, 1, 1); --rise: .18s cubic-bezier(.6, 0, 1, 1); --wait: 0ms; }
+.stage .trail { position: absolute; left: 0; top: 0; }
+.stage li, .stage article, .stage .halo { position: absolute; left: 0; top: 0; width: var(--w); transform-origin: 0 0; will-change: transform; }
+.stage li { height: 0; z-index: calc(5 - var(--p)); transform: translateX(var(--x)); transition: transform var(--fly) calc(var(--p) * var(--wait)); }
+.stage li[hidden] { display: block; opacity: 0; pointer-events: none; }
+.stage article { height: var(--h); overflow: hidden; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-l); transform: translateY(var(--y)) scale(var(--s)) perspective(1400px) rotateX(0deg) rotateY(0deg); transition: transform var(--rise) calc(var(--p) * var(--wait)), opacity .16s linear; }
+/* the light around the card being read: Halo moves its opacity and scale with the voice */
+.stage .halo { height: var(--h); transform: translateY(var(--y)) scale(var(--s)); opacity: 0; transition: transform var(--rise) calc(var(--p) * var(--wait)), opacity .12s linear; pointer-events: none; }
+.stage .halo.on { opacity: 1; transition: transform var(--rise), opacity .3s linear .15s; }
+.stage .halo canvas { position: absolute; left: -26px; top: -26px; opacity: 0; will-change: transform, opacity; }
+/* one glint over the picture that has just come forward, never over words */
+.stage [data-p="0"] article > div { position: relative; z-index: 3; background: var(--panel); }
+.stage article:not(.text)::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--accent) 30%, transparent) 47%, rgb(255 255 255 / .3) 50%, color-mix(in srgb, var(--accent) 30%, transparent) 53%, transparent 62%); transform: translateX(-100%); }
+.stage [data-p="0"] article:not(.text)::after { animation: glint .5s ease-in-out .2s; }
+.stage[data-phase="in"] [data-p="0"] article:not(.text)::after { animation-delay: .43s; }
+@keyframes glint { to { transform: translateX(100%); } }
+.stage article::before { content: ""; position: absolute; inset: 0; z-index: 1; background: var(--panel); opacity: .4; pointer-events: none; transition: opacity var(--time-change); } /* what waits is dimmed, and still solid */
+.stage :is([data-p="0"], [data-p="all"]) article::before { opacity: 0; }
+.stage [data-p="0"] article { border-color: var(--accent); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 30%, transparent); }
+.stage [data-p="all"] article:has(a:hover), .stage [data-p="all"] article:has(a:focus-visible) { border-color: var(--accent); }
+.float .stage article, .float .stage .words { box-shadow: 0 10px 30px rgb(0 0 0 / .4); }
+.float .stage [data-p="0"] article { box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent), 0 10px 30px rgb(0 0 0 / .4); }
+.gone .stage li { transform: translateX(var(--ox)); }
+.gone .stage :is(article, .halo) { transform: translateY(var(--oy)) scale(.05) perspective(1400px) rotateX(40deg) rotateY(-30deg); }
+.gone .stage article { opacity: 0; transition: transform var(--rise) calc(var(--p) * var(--wait)), opacity .1s linear .2s; }
+.gone .stage[data-phase="stop"] article { transition: transform var(--rise), opacity .1s linear .08s; }
+.gone .stage .words { opacity: 0; transition: opacity .12s linear; }
+.gone .stage .trail { opacity: 0; transition: opacity .16s linear .14s; }
+.gone .stage[data-phase="stop"] .trail { transition: opacity .08s linear .1s; }
+@starting-style {
+  .stage li { transform: translateX(var(--ox)); }
+  .stage article { transform: translateY(var(--oy)) scale(.05) perspective(1400px) rotateX(55deg) rotateY(-40deg); opacity: 0; }
+  .stage .halo { transform: translateY(var(--oy)) scale(.05); opacity: 0; }
+}
+.stage article > img { background: var(--raised); width: 100%; height: 100%; object-fit: cover; }
+.stage article > div { padding: var(--space-3) var(--space-4) var(--space-4); }
+.stage h2 { font: 600 24px/1.3 var(--font-display); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.stage article p { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 36px; }
+.stage article small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage article a { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+/* no picture: the words are the card */
+.stage .text { grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); align-items: center; padding-left: var(--space-5); }
+.stage .letter { width: 56px; height: 56px; display: grid; place-items: center; border-radius: var(--radius-m); background: var(--raised); color: var(--accent); font: 600 28px/1 var(--font-display); }
+/* the text of a small card is drawn larger, so that it can be read at its size */
+.stage li:not([data-p="0"], [data-p="all"], [hidden]) h2 { font-size: 44px; transition: font-size 0s .25s; } /* on the way, not before the card has left */
+.stage li:not([data-p="0"], [data-p="all"], [hidden]) article:not(.text) h2 { -webkit-line-clamp: 1; }
+.stage li:not([data-p="0"], [data-p="all"], [hidden]) :is(p, .letter) { display: none; }
+.stage [data-p="all"] a { font-size: 26px; } /* half size there: as large as before to read, and the whole card opens the page */
+.stage [data-p="all"] a::after { content: ""; position: absolute; inset: 0; }
+.stage [data-p="all"] a svg { width: 26px; height: 26px; }
+.stage [data-p="all"] small { font-size: 26px; }
+.stage [data-p="all"] h2 { font-size: 34px; }
+.stage .words { position: absolute; z-index: 6; width: var(--w); display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-4) 0 var(--space-5); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-l); transition: opacity var(--time-change); }
+.stage .words p { flex: 1; font-size: 17px; line-height: 25px; display: -webkit-box; -webkit-line-clamp: var(--lines); -webkit-box-orient: vertical; overflow: hidden; transition: opacity .18s linear, transform .18s ease-out; }
+.stage .words button { flex: none; }
+@starting-style {
+  .stage .words { opacity: 0; }
+  .stage .words p { opacity: 0; transform: translateY(4px); }
+}
+.stage > .orb { position: absolute; left: calc(var(--ox) - 100px); top: calc(var(--oy) - 100px); }
+
 /* --- the small window by the tray --- */
 .compact { height: 100%; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-4); }
 .compact header { display: flex; align-items: center; gap: 10px; }
@@ -232,5 +325,9 @@ dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1f
   footer .quick button, .answers button, .paste button, .paste input, .parts button, .care button, .done-button, .fix { min-height: 44px; }
   .day-line .done-button, .due .done-button { margin-top: 0; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+  .show, .show * { transition: opacity .16s linear !important; animation: none !important; } /* the show fades, and nothing in it moves */
+  .stage li[hidden] { transition: opacity 0s .16s !important; } /* the last card stays under the next one until that is there */
+}
 }

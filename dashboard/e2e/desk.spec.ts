@@ -328,7 +328,7 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
     [{ key: 'disk', title: 'Ổ đĩa Pi sắp đầy', detail: 'x', level: 'medium', since: Date.now() }],
   );
   await page.reload();
-  await expect(page.getByText('AI riêng trên máy tính không chạy và 1 việc khác.')).toBeVisible({ timeout: T(8000) });
+  await expect(page.getByText('AI riêng trên máy tính không chạy. Còn 1 việc khác.')).toBeVisible({ timeout: T(8000) });
   await page.getByRole('link', { name: 'Xem Hệ thống' }).last().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Có 1 phần hỏng hoặc tắt: trả lời bằng AI riêng, còn 1 phần em chưa rõ.');
   await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Gác cửa AI riêng' })).toContainText(/Em đang kiểm tra\..*Chưa rõ/);
@@ -348,13 +348,13 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
   await expect(page.getByRole('main')).not.toContainText('chạy tốt');
 });
 
-test('three levels of warning: an old problem is a plain line, an urgent alert a red one until it is seen', async ({ page }) => {
-  await open(page, '#tro-chuyen');
+test('three levels of warning: an old problem is a plain line on Hôm nay only, an urgent alert a red one until it is seen', async ({ page }) => {
+  await open(page);
   await system(page, Object.fromEntries(['ollama', 'gate', 'mic', 'pc-agent', 'same-version', 'voice', 'vision', 'ui', 'mqtt', 'health', 'backup'].map((id) => [id, {}])), [
     { key: 'watch', title: 'Pi 3 im lặng', detail: 'Kiểm tra nguồn và Wi-Fi của Pi 3.', level: 'normal', since: Date.now() - 11.1 * 86_400_000 },
   ]);
   await page.reload();
-  const line = page.locator('.care').filter({ hasText: 'Pi 3 im lặng, đã 11 ngày.' });
+  const line = page.locator('.care').filter({ hasText: /Pi 3 im lặng, lần cuối thấy \d+\/\d+\./ });
   await expect(line).toContainText('Thông tin', { timeout: T(8000) });
   await expect(page.getByRole('alert')).toHaveCount(0);
   const pub = mqtt.connect(`mqtt://127.0.0.1:${broker.port}`);
@@ -367,6 +367,9 @@ test('three levels of warning: an old problem is a plain line, an urgent alert a
   await page.getByRole('button', { name: 'Đã biết' }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(line).toBeVisible();
+  await page.evaluate(() => void (location.hash = 'cai-dat'));
+  await expect(page.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeVisible();
+  await expect(line).toHaveCount(0);
 });
 
 test("Hệ thống: the PC's AI closed for a game is off, not broken, and no screen warns of it", async ({ page }) => {
@@ -641,6 +644,8 @@ test('Cài đặt on a phone: the parts are one list on top, nothing scrolls sid
   await open(page, '#cai-dat');
   await expect(page.getByText('Bật tắt trên máy tính.')).toBeVisible({ timeout: T(6000) });
   await expect(page.getByRole('switch', { name: 'Nghe sếp nói' })).toHaveCount(0);
+  // no plant waterer and no door lock in this home: their part is not listed
+  await expect(page.getByRole('combobox', { name: 'Mục cài đặt' }).getByRole('option', { name: 'Cây và cửa' })).toHaveCount(0);
   for (const part of ['Trí nhớ', 'Lịch học và chi tiêu', 'Giới hạn và khoá', 'Chung']) {
     await page.getByRole('combobox', { name: 'Mục cài đặt' }).selectOption({ label: part });
     await expect(page.getByRole('heading', { level: 1, name: part === 'Chung' ? 'Cài đặt' : part })).toBeVisible();
@@ -712,4 +717,254 @@ test('on a phone: one column, no microphone or window buttons, and the command b
   await expect(page.getByRole('button', { name: /Nói|Tắt mic/ })).toHaveCount(0);
   await ask(page, 'mấy giờ rồi');
   await expect(page.locator('.reply')).toContainText('Bây giờ là', { timeout: T(6000) });
+});
+
+test('Vừa chiếu vừa nói: the picture follows the voice, what comes from the web is text, Esc stops it, and the screen behind is as it was', async ({ page }) => {
+  await shell(page);
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(r.url()));
+  await page.setViewportSize({ width: 1000, height: 660 });
+  await open(page);
+  await page.route('**/show/*', (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#3b82c4"/></svg>' }));
+  await box(page).fill('đang gõ dở');
+  const cards = [
+    { n: 1, title: '<b>Cầu vồng đôi</b>', url: 'https://www.thien-van.example/a', image: '/show/abc', say: 'Đây là cầu vồng đôi.' },
+    { n: 2, title: 'Góc nhìn', url: 'javascript:alert(1)', image: 'https://la.example/x.png', say: 'Cung chính ở góc bốn mươi hai độ.' },
+    { n: 4, title: 'Dải Alexander', url: 'https://bau-troi.example/', say: 'Phần trời ở giữa tối hơn.' },
+  ];
+  const at = (n: number | null) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('vega:show', { detail: d })), { id: 'A', cards, at: n });
+  const show = page.getByRole('region', { name: 'VEGAS đang chiếu' });
+  await at(0);
+  await expect(show.locator('[data-p="0"]')).toContainText('<b>Cầu vồng đôi</b>');
+  await expect(show.locator('[data-p="0"] img')).toBeVisible();
+  await expect(show.locator('.words')).toContainText('Đây là cầu vồng đôi.');
+  await expect(show.getByRole('link')).toHaveCount(1); // a card that waits is not reached by the keyboard
+  await expect(show.getByRole('link')).toHaveAttribute('href', 'https://www.thien-van.example/a');
+  await at(1);
+  await expect(show.locator('[data-p="0"]')).toContainText('Góc nhìn');
+  await expect(show.locator('[data-p="0"] .letter')).toHaveText('G'); // its picture is not the Pi's own
+  await expect(show.getByRole('link')).toHaveCount(0);
+  await at(3);
+  await expect(show.locator('[data-p="all"]')).toHaveCount(3);
+  await expect(show.getByRole('link')).toHaveCount(2);
+  expect(asked.filter((u) => u.includes('la.example'))).toEqual([]);
+  await page.keyboard.press('Escape'); // the voice stops; the window itself is the shell's to put back
+  await expect.poll(async () => (await calls(page)).map((c) => c[0])).toEqual(['stop']);
+  await at(null);
+  await expect(show).toHaveCount(0);
+  await expect(box(page)).toHaveValue('đang gõ dở');
+});
+
+test('the floating chat: the turn being spoken stands in the corner of the other screens; the edge and its card never cover the thing pointed at', async ({ page }) => {
+  await shell(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, '#he-thong');
+  const long = 'Phần này nghe sếp nói. '.repeat(20);
+  await page.route('**/api/commands*', (r) => r.fulfill({ json: [{ id: 'VOICE-9', ts: Date.now(), text: 'cái này là gì', answer: long, ms: 5, llmCalls: 0, origin: 'owner', path: 'x', tools: [] }] }));
+  await page.reload();
+  const talk = page.getByRole('complementary', { name: 'Đang trò chuyện' });
+  const point = (box: number[] | null) => page.evaluate((b) => void window.dispatchEvent(new CustomEvent('vega:point', { detail: b && { box: b } })), box);
+  await expect(page.getByRole('button', { name: /cái này là gì/ })).toBeVisible({ timeout: T(8000) }); // the last answer, above the command box
+  await expect(talk).toHaveCount(0);
+  await voice(page, { state: 'listening' });
+  await expect(talk).toContainText('Đang nghe');
+  await page.evaluate(() => void (location.hash = 'tro-chuyen')); // that screen shows the turn itself
+  await expect(talk).toHaveCount(0);
+  await page.evaluate(() => void (location.hash = 'he-thong'));
+  await expect(talk).not.toContainText('cái này là gì'); // the turn before this one
+  await voice(page, { state: 'speaking' });
+  await expect(talk).toContainText('cái này là gì');
+  await expect(talk.getByRole('link', { name: 'Đọc cả câu' })).toBeVisible();
+  const apart = async () => {
+    const [a, b] = [(await talk.boundingBox())!, (await page.locator('.edge').boundingBox())!];
+    expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= 1280 && a.y + a.height <= 800).toBe(true);
+    return a.x >= b.x + b.width || a.x + a.width <= b.x || a.y >= b.y + b.height || a.y + a.height <= b.y;
+  };
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const box of [[120, 200, 300, 60], [900, 500, 340, 80], [110, 90, 1150, 60], [110, 640, 1150, 100]]) {
+    await point(box);
+    await expect.poll(apart, { message: box.join() }).toBe(true);
+  }
+  await page.keyboard.press('Escape'); // takes the edge off and stops the voice; the window stays
+  await expect(page.locator('.edge')).toHaveCount(0);
+  expect((await calls(page)).map((c) => c[0])).toEqual(['stop']);
+  await voice(page, { state: 'idle' });
+  await expect(talk).toHaveCount(0);
+});
+
+test('the cards over the other programs: nothing behind them, no link to the Pi, the mouse only where they stand, and back into the orb', async ({ page }) => {
+  await shell(page);
+  await page.addInitScript(() => void Object.assign(window.vegaDesk!, { solid: (r: number[][]) => void (window as unknown as { calls: unknown[][] }).calls.push(['solid', r]) }));
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  page.on('websocket', (w) => asked.push(w.url()));
+  await page.setViewportSize({ width: 1000, height: 660 });
+  await page.goto('/desk.html?float');
+  const cards = [
+    { n: 1, title: '<b>Cầu vồng đôi</b>', url: 'https://www.thien-van.example/a', say: 'Đây là cầu vồng đôi.' },
+    { n: 2, title: 'Góc nhìn', url: 'https://vat-ly.example/', say: 'Cung chính ở góc bốn mươi hai độ.' },
+  ];
+  const at = (n: number | null, orb = { x: 832, y: 492, r: 72 }) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('vega:show', { detail: d })), { id: 'A', cards, at: n, orb });
+  const solid = async () => (await calls(page)).filter((c) => c[0] === 'solid').at(-1)?.[1] as number[][] | undefined;
+  const show = page.getByRole('region', { name: 'VEGAS đang chiếu' });
+  await at(0);
+  await expect(show.locator('[data-p="0"]')).toContainText('<b>Cầu vồng đôi</b>');
+  expect(await page.evaluate(() => [document.body, document.querySelector('.show')!].map((e) => getComputedStyle(e).backgroundColor))).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+  await expect(page.locator('.orb, .frame')).toHaveCount(0); // the real orb is on the screen already
+  // what the shell is told is where the cards come to rest
+  const boxes = async () => (await Promise.all([show.locator('.words'), show.locator('[data-p="0"] article'), show.locator('[data-p="1"] article')].map((l) => l.boundingBox()))).map((b) => [b!.x, b!.y, b!.width, b!.height].map((v) => Math.round(v / 3)));
+  await expect.poll(async () => JSON.stringify(await boxes())).toBe(JSON.stringify((await solid())!.map((r) => r.map((v) => Math.round(v / 3)))));
+  const before = (await solid())![0]![0]!;
+  await at(0, { x: 168, y: 168, r: 72 }); // dragged to the other corner
+  await expect.poll(async () => (await solid())![0]![0]! > before).toBe(true);
+  await at(2);
+  await expect(show.getByRole('link')).toHaveCount(2);
+  await show.getByRole('button', { name: 'Đóng' }).click();
+  expect((await calls(page)).filter((c) => c[0] === 'stop')).toHaveLength(1);
+  await at(null);
+  await expect(show).toHaveCount(0);
+  expect(await solid()).toEqual([]);
+  expect(asked.filter((u) => u.startsWith('/api') || u.startsWith('ws'))).toEqual([]);
+});
+
+test('the light of the cards: it follows the voice, a stop clears the screen at once, and without motion there is none', async ({ page }) => {
+  await shell(page);
+  await page.goto('/desk.html?float');
+  const cards = [1, 2].map((n) => ({ n, title: `Trang ${n}`, url: `https://a.example/${n}`, say: `Câu ${n}.` }));
+  const send = (name: string, detail: unknown) => page.evaluate(([n, d]) => void window.dispatchEvent(new CustomEvent(n as string, { detail: d })), [name, detail]);
+  const show = page.getByRole('region', { name: 'VEGAS đang chiếu' });
+  /** The brightest the light gets in half a second. */
+  const light = () =>
+    page.evaluate(async () => {
+      let most = 0;
+      for (const end = performance.now() + 500; performance.now() < end; await new Promise(requestAnimationFrame))
+        for (const c of document.querySelectorAll<HTMLElement>('.halo.on canvas')) most = Math.max(most, +getComputedStyle(c).opacity);
+      return most;
+    });
+  await send('vega:show', { id: 'A', cards, at: 0 });
+  await expect(show.locator('.halo.on')).toHaveCount(1);
+  const quiet = await light();
+  await send('vega:level', 1);
+  expect(quiet).toBeGreaterThan(0.2);
+  expect(await light()).toBeGreaterThan(quiet + 0.2);
+  await send('vega:level', 0);
+  const took = await page.evaluate(async (d) => {
+    const from = performance.now();
+    window.dispatchEvent(new CustomEvent('vega:show', { detail: d }));
+    while (document.querySelector('.show')) await new Promise((ok) => setTimeout(ok, 5));
+    return performance.now() - from;
+  }, { id: 'A', cards, at: null });
+  expect(took).toBeLessThan(300);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await send('vega:show', { id: 'B', cards, at: 0 });
+  await send('vega:level', 1);
+  expect(await light()).toBe(0);
+  const spot = () => show.locator('[data-p="0"] article').boundingBox();
+  const first = await spot();
+  await send('vega:show', { id: 'B', cards, at: 1 });
+  expect(await spot()).toEqual(first); // the next one is at its place from its first moment
+  await expect(show.locator('[data-p="0"]')).toContainText('Trang 2');
+});
+
+test('the panels over the other programs: they say what came as text, the mouse only where they stand, the buttons, the timers beside them, and nothing left behind', async ({ page }) => {
+  await shell(page);
+  await page.addInitScript(() => {
+    const log = (n: string) => (...a: unknown[]) => void (window as unknown as { calls: unknown[][] }).calls.push([n, ...a]);
+    Object.assign(window.vegaDesk!, { solid: log('solid'), panel: log('panel') });
+  });
+  await page.setViewportSize({ width: 1000, height: 660 });
+  await page.goto('/desk.html?float');
+  const orb = { x: 876, y: 536, r: 72 };
+  const send = (name: string, detail: object) => page.evaluate(([n, d]) => void window.dispatchEvent(new CustomEvent(n as string, { detail: d })), [name, { orb, ...detail }] as const);
+  const panel = (id: string, p: object | null) => send('vega:panel', { id, panel: p });
+  const timers = (...of: [id: number, text: string, secs: number][]) => send('vega:timers', { items: of.map(([id, text, secs]) => ({ id, text, start: new Date(Date.now() - 60_000).toISOString(), end: new Date(Date.now() + secs * 1000).toISOString() })) });
+  const said = async (name: string) => (await calls(page)).filter((c) => c[0] === name).map((c) => c.slice(1));
+  const solid = async () => ((await said('solid')).at(-1)?.[0] ?? []) as number[][];
+  const deck = page.getByRole('region', { name: 'Bảng của VEGAS' });
+  const board = deck.locator('li:not([inert]) > article[data-key]'); // not the one on its way back
+  await expect(deck).toHaveCount(0);
+
+  await panel('a', { kind: 'day', title: 'Hôm nay', items: [{ what: 'class', text: '<b>Vật lý</b> <img src=x onerror=alert(1)>', at: '07:30' }, { what: 'task', text: 'Tưới cây' }], weather: { now: -3.4, min: -12, max: 0, code: 73 } });
+  await expect(board).toContainText('<b>Vật lý</b> <img src=x onerror=alert(1)>');
+  await expect(board).toContainText('−3°');
+  await expect(board.locator('img, b b')).toHaveCount(0);
+  // where it comes to rest is what the shell is told
+  const at = async () => board.boundingBox().then((b) => [b!.x, b!.y, b!.width, b!.height].map((v) => Math.round(v / 3)).join());
+  await expect.poll(at).toBe((await solid())[0]!.map((v) => Math.round(v / 3)).join());
+
+  // what is being said is lit, by the panel's own name only
+  await send('vega:panel-lit', { id: 'z', lit: [0] });
+  await send('vega:panel-lit', { id: 'a', lit: [1, 'rain'] });
+  await expect(board.locator('.lit')).toHaveCount(2);
+  await expect(board.locator('li.lit')).toContainText('Tưới cây');
+  await send('vega:panel-lit', { id: 'a', lit: null });
+  await expect(board.locator('.lit')).toHaveCount(0);
+  // a click keeps it: the shell is asked, and its answer is what the pin shows
+  await expect(board.getByRole('button', { name: 'Giữ bảng' })).toHaveCount(0); // an older shell does not count
+  await send('vega:leaving', { ms: 60_000 });
+  const pin = board.getByRole('button', { name: 'Giữ bảng' });
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
+  await board.getByText('Tưới cây').click();
+  await send('vega:leaving', { ms: null, kept: true });
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await pin.click();
+  await send('vega:leaving', { ms: 60_000, kept: false });
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
+  expect(await said('panel')).toEqual([['keep'], ['keep']]);
+
+  // a new panel takes the old one's place; the buttons say what the owner would
+  await timers([4, 'Luộc trứng', 600], [5, 'Nghỉ', 4000]);
+  await panel('a', null); // as the shell does it: the old one off, the new one on
+  await panel('b', { kind: 'remind', id: 1, text: 'Uống thuốc', at: '19:30' });
+  await expect(board).toHaveCount(1);
+  await expect(deck.locator('[data-swap]')).toHaveCount(1); // out of the old one, not out of the orb
+  await expect(deck.getByRole('alert')).toContainText('Uống thuốc');
+  await expect.poll(async () => (await solid()).length).toBe(3);
+  await expect(deck.locator('.timer time').first()).toHaveText(/^(10:00|9:5\d)$/);
+  await expect(deck.locator('.timer time').last()).toHaveText(/^1:06:\d\d$/);
+  await deck.getByRole('button', { name: 'Nhắc lại sau 10 phút' }).click();
+  await panel('b', null); // the shell's answer: the panel still says that it was heard
+  await expect(deck.getByRole('alert')).toContainText(/Em nhắc lại lúc \d\d:\d\d/);
+  await expect(board).toHaveCount(0);
+  await deck.getByRole('button', { name: 'Tắt hẹn giờ Nghỉ' }).click();
+  await panel('c', { kind: 'music', title: 'Bài mẫu', artist: 'Ban nhạc', app: 'Spotify', playing: true, pos_s: 246, dur_s: 247, art: 'https://a.example/track.jpg' });
+  await expect(board.locator('img')).toHaveCount(0); // a cover comes inside the message or not at all
+  await expect(board.locator('.times')).toHaveText('4:074:07'); // it plays on by itself, and not past the end
+  await deck.getByRole('button', { name: 'Tạm dừng' }).click();
+  await board.hover();
+  await deck.getByRole('button', { name: 'Đóng bảng' }).click();
+  expect(await said('panel')).toEqual([['keep'], ['keep'], ['snooze'], ['timer_stop', 5], ['play_pause'], ['close']]);
+
+  // an answer's cards go first; the timers come back after them
+  await panel('d', { kind: 'gauges', title: 'Máy', items: [{ label: 'Ổ C', value: 94, unit: '%', pct: 94, level: 'bad' }] });
+  await expect(board).toContainText('Quá mức'); // not by colour alone
+  const key = await board.getAttribute('data-key');
+  await panel('d2', { kind: 'gauges', title: 'Máy', items: [{ label: 'Ổ C', value: 71, unit: '%', pct: 71, level: 'warn' }] });
+  await expect(board).toContainText('71%Ổ CNên để ý');
+  expect(await board.getAttribute('data-key')).toBe(key); // the same panel, with fresh numbers in it
+  const show = { id: 'S', cards: [{ n: 1, title: 'Trang', url: 'https://a.example/', say: 'Câu.' }] };
+  await send('vega:show', { ...show, at: 0 });
+  await expect(board).toHaveCount(0);
+  await expect(deck.locator('.timer')).toHaveCount(0);
+  await send('vega:show', { ...show, at: null });
+  await expect(deck.locator('.timer')).toHaveCount(2);
+  await expect.poll(async () => (await solid()).length).toBe(2);
+
+  // it runs out: it shines, though the brain has taken it off its list
+  await timers([4, 'Luộc trứng', 1]);
+  await expect(deck.locator('.timer')).toHaveCount(1);
+  await page.waitForTimeout(700);
+  await timers();
+  await expect(deck.locator('.over time')).toHaveText('Hết giờ');
+  await expect(deck).toHaveCount(0, { timeout: 9000 });
+  expect(await solid()).toEqual([]);
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await panel('e', { kind: 'weather', title: 'Thời tiết', weather: { now: 30, min: 25, max: 33, code: 95 } });
+  const first = await at();
+  await page.waitForTimeout(400);
+  expect(await at()).toBe(first);
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 });

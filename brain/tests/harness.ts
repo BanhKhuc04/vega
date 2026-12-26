@@ -1,5 +1,5 @@
 import { parseScene } from '@vega/contract';
-import type { SceneMessage } from '@vega/contract';
+import type { PanelPart, PcPanelBody, SceneMessage } from '@vega/contract';
 import { Agent } from '../src/agent';
 import type { AgentDeps, ChatFn } from '../src/agent';
 import type { Bus } from '../src/bus';
@@ -9,12 +9,13 @@ import { chat } from '../src/llm';
 import type { ChatRequest } from '../src/llm';
 import { Store } from '../src/store';
 import { simRegistry } from '../bench/registry';
+import { RESTATE_PROMPT } from '../src/talk';
 import { HARM_PROMPT, JUDGE_PROMPT, MUSIC_PROMPT } from '../src/wall';
 
 /** A bus that records what the brain sends, after checking every scene against the contract like a display would. */
 export function recordingBus() {
   const scenes: SceneMessage[] = [];
-  const results: { id: string; text: string; speak?: string; sources?: { n: number; title: string; url: string }[]; once?: boolean }[] = [];
+  const results: { id: string; text: string; speak?: string; show?: { n: number; say: string }[]; sources?: { n: number; title: string; url: string; image?: string }[]; once?: boolean }[] = [];
   /** The scenes the broker keeps. */
   const retained: SceneMessage[] = [];
   const sets: { device: string; on: boolean }[] = [];
@@ -33,6 +34,7 @@ export function recordingBus() {
   const closed: string[] = [];
   const volumes: Record<string, unknown>[] = [];
   const draws: { id: string; shapes: unknown[] }[] = [];
+  const panels: { id: string; panel: PcPanelBody; parts?: PanelPart[] }[] = [];
   const summaries: Record<string, unknown>[] = [];
   const bus: Bus = {
     scene(s, once) {
@@ -61,12 +63,13 @@ export function recordingBus() {
     pcVolume: (set) => volumes.push(set),
     pcSummary: (s) => summaries.push(s),
     pcDraw: (id, shapes) => draws.push({ id, shapes }),
+    pcPanel: (id, panel, parts) => panels.push({ id, panel, ...(parts && { parts }) }),
   };
   const thinks = () => scenes.filter((s): s is Extract<SceneMessage, { scene: 'think' }> => s.scene === 'think');
-  return { bus, scenes, retained, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries, closed, volumes, summaries, draws };
+  return { bus, scenes, retained, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries, closed, volumes, summaries, draws, panels };
 }
 
-export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps>; noPcState?: boolean; judge?: (text: string, provider: string) => string | Promise<string>; danger?: (text: string) => string | Promise<string>; music?: (text: string) => string | Promise<string> } = {}) {
+export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps>; noPcState?: boolean; restate?: (text: string) => string | undefined; judge?: (text: string, provider: string) => string | Promise<string>; danger?: (text: string) => string | Promise<string>; music?: (text: string) => string | Promise<string> } = {}) {
   const rec = recordingBus();
   const registry = simRegistry({ ...(opts.temp !== undefined && { temp: opts.temp }) });
   const config = { ...loadConfig({ LLM_ROUTER: 'mock', ...opts.env }), ...opts.config };
@@ -75,6 +78,11 @@ export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; c
   const judged: string[] = [];
   const spy: ChatFn = async (p, req, o) => {
     if (req.messages[0]?.content === HARM_PROMPT) return { message: { role: 'assistant', content: await (opts.danger?.(String(req.messages[1]!.content)) ?? 'NO') }, usage: { in: 1, out: 1 } };
+    // talk.ts: every sentence is an order unless a test says how it reads
+    if (req.messages[0]?.content === RESTATE_PROMPT) {
+      const text = String(req.messages.at(-1)!.content).split('Last: ').at(-1)!;
+      return { message: { role: 'assistant', content: opts.restate?.(text) ?? `${text} | DO` }, usage: { in: 1, out: 1 } };
+    }
     if (req.messages[0]?.content === MUSIC_PROMPT) return { message: { role: 'assistant', content: await (opts.music?.(String(req.messages[1]!.content)) ?? 'SONG') }, usage: { in: 1, out: 1 } };
     if (req.messages[0]?.content === JUDGE_PROMPT) {
       const text = String(req.messages[1]!.content);

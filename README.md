@@ -53,7 +53,7 @@ phía trên ô nhập, và VEGAS **đọc to** câu trả lời (nút loa để 
 | Đọc to | mở từ Pi: giọng **Piper** chạy offline trên Pi, máy nào cũng như nhau (M5). Trên PC dev: giọng có sẵn của máy (câu tiếng Việt cần giọng tiếng Việt: Edge có sẵn, hoặc thêm trong Windows Settings › Time & language › Speech; không có thì VEGAS im lặng và báo trong khung chat), hoặc Piper nếu đặt `VOICE_TTS_URL` (mục M5) |
 | Nói (mic) | trang **HTTPS** hoặc `localhost`, có internet. Có `STT_API_KEY`: bộ não nhận dạng (mọi trình duyệt có mic, kể cả iPhone). Không có: nhận dạng của Chrome/Edge (Google/Microsoft) |
 
-AI dùng nhà cung cấp trong `.env` (`LLM_ROUTER`); không có thì chỉ chạy lệnh cục bộ. VEGAS nhớ hội thoại ngắn: 6 lượt gần nhất (chỉ trong RAM, mất sau 10 phút im lặng), nên hỏi tiếp được kiểu "tắt nó đi", "phòng đó mấy độ". Nói "trợ giúp" để xem các lệnh đang dùng được.
+AI dùng nhà cung cấp trong `.env` (`LLM_ROUTER`); không có thì chỉ chạy lệnh cục bộ. VEGAS nhớ hội thoại ngắn: 12 lượt gần nhất (chỉ trong RAM, mất sau 10 phút im lặng), nên hỏi tiếp được kiểu "tắt nó đi", "thế còn thứ hai?", "à 15 phút cơ". Nói "trợ giúp" để xem các lệnh đang dùng được.
 Cột phải của màn Idle có ô **AI budget · today**: số tiền AI đã dùng hôm nay, còn lại bao nhiêu so với trần `BUDGET_USD_DAY`, số lượt gọi
 (lấy từ sổ chi phí của bộ não). Màn hẹp hơn 900 px thì hai cột số liệu ẩn đi.
 
@@ -131,6 +131,8 @@ một link mở ở tab mới. VEGAS chỉ đọc to phần tóm tắt.
 
 - **Tìm kiếm:** gõ `tìm kiếm …`, `search …` (hoặc `/search …`) để có ngay danh sách tối đa 8 trang, mỗi trang một dòng
   `[n] Tiêu đề — đoạn trích` kèm link. Một lượt tìm web, không gọi AI, không tốn ngân sách AI. Chữ `tìm …` một mình vẫn là tìm điện thoại.
+  **Nói** `tìm kiếm …` hay `tìm … trên mạng` thì VEGAS đọc 3–4 câu ngắn, mỗi câu lấy từ một trang (một lượt AI cloud); hết ngân sách hay
+  AI lỗi thì đọc tiêu đề 3 trang đầu. PC từ contract v33 vừa đọc vừa hiện thẻ của trang đang nói (brief 0050).
 
 - **Trích dẫn kiểm tra được:** số trích dẫn không có thật bị xoá, URL do AI tự viết bị xoá, link luôn lấy từ kết quả tìm. Dưới 3
   website thì câu trả lời ghi rõ "chỉ tìm được N nguồn".
@@ -215,6 +217,8 @@ huấn luyện model: **`pc-agent/README.md`**.
 | `phát bài Nơi này có anh`, `mở nhạc Sơn Tùng`, `play Shape of You` | tìm trên YouTube (cần `YOUTUBE_API_KEY` hoặc `TAVILY_API_KEY`, xem dưới), PC đang bật thì mở bài đó trong trình duyệt của PC (có tự phát hay không là do trình duyệt, xem dưới), PC tắt thì phát trên màn Pi; nhạc vẫn chạy khi màn đổi cảnh. `mở nhạc` không kèm tên: lofi chill |
 | `dừng nhạc`, `tắt nhạc` | tắt nhạc trên mọi màn; bài vừa mở trên PC thì bấm phím tạm dừng của PC |
 | `bài tiếp`, `bài trước`, `tạm dừng nhạc`, `to lên`, `nhỏ xuống`, `tắt tiếng` | bấm phím media trên PC (Spotify, trình duyệt trên PC) |
+
+Nói "mở bài …" thì VEGAS trả lời trước, PC đọc xong mới mở trang (từ contract v33); gõ chữ thì mở ngay.
 
 **Nhạc trên PC không tự phát?** Edge và Chrome mặc định chỉ tự phát có tiếng ở trang mình hay nghe. Cho phép hẳn trong Edge: mở
 `edge://settings/content/mediaAutoplay`, mục **Allow** bấm **Add site**, thêm `https://www.youtube.com`.
@@ -465,6 +469,16 @@ SHOTS=1 npm run test:e2e                       # chụp ảnh vào docs/screensh
 npm run compare                                # ảnh cạnh nhau với template gốc (docs/screenshots/m0/compare)
 ```
 
+## Gộp nhiều PR dựa lên nhau
+
+GitHub từ chối gộp khi một nhánh và `main` có hơn một điểm gốc chung (criss-cross), dù git ở máy ghép sạch. Đã gặp ở PR 329, 332
+và 334: chúng đã lấy `main` hoặc nhánh của PR khác vào, rồi các nhánh đó lại vào `main` bằng đường riêng.
+
+- **Tránh từ đầu:** xếp nhánh thẳng hàng, mỗi nhánh chỉ dựa trên một nhánh ngay trước nó, gộp từ dưới lên. Đừng kéo chéo nhánh của PR khác.
+- **Kiểm tra trước mỗi lần gộp** (`main` đổi sau từng PR): `git fetch && git merge-base --all origin/main origin/claude/<nhánh>`. Ra hơn một dòng thì GitHub có thể từ chối.
+- **Đã bị chéo:** trên nhánh cuối, `git merge origin/main`, rồi ghép các nhánh còn lại vào đó. Đẩy lên, chờ CI xanh, gộp một PR đó bằng merge
+  commit. GitHub tự ghi các PR nằm trong nó là đã gộp. Không squash, không rebase: làm vậy thì nhánh dựa trên nó lại lệch.
+
 ## Triển khai
 
 - Chỉ dashboard, chế độ SIM: `docker compose -f infra/docker-compose.yml up --build` → http://localhost:8080
@@ -478,6 +492,7 @@ npm run compare                                # ảnh cạnh nhau với templat
 - `docs/design.md`: hướng thiết kế của app PC và quả cầu (màu, chữ, chuyển động, bản vẽ)
 - `docs/contract.md`: topic, payload, giao thức cảnh (revision 10)
 - `docs/security.md`: bảo mật lệnh (ai được ra lệnh, xác nhận, giới hạn tần suất, prompt injection)
+- `docs/new-tech.md`: xét thư viện, model, dịch vụ mới trước khi vào PR
 - `docs/pi-setup.md`: cài Pi
 - `docs/decisions/0002-vega-product-plan-1.0.md`: phương án sản phẩm 1.0 (9 mốc)
 - `docs/decisions/0016-two-tracks-pi3-pi4.md`: chia hai phần, Pi 4 (bộ não) và Pi 3 (hạ tầng), các mốc P3.x

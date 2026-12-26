@@ -44,6 +44,8 @@ export const SYSTEM_PC_VOLUME_RESULT = 'vega/system/pc_volume/result';
 /** v25, retained, written by the brain only: the PC in a few words for the screens (no window title, no app name). */
 /** v26, not retained: shapes pc-agent draws over the window a `look` read (brief 0046). */
 export const SYSTEM_PC_DRAW = 'vega/system/pc_draw';
+/** v34, not retained: a panel pc-agent shows over the programs (brief 0053). The owner's own data: only pc-agent reads it. */
+export const SYSTEM_PC_PANEL = 'vega/system/pc_panel';
 export const SYSTEM_PC_SUMMARY = 'vega/system/pc_summary';
 /**
  * Brief 0034 (v19): restart one container of a fixed list, from the brain to infra/pi/ops.sh (not retained: a replay must never

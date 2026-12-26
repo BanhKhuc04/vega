@@ -98,6 +98,8 @@ topic read vega/system/pc_volume
 topic write vega/system/pc_volume/result
 # ... and draws the shapes the brain sends over the window it read for a question about the screen (v26, brief 0046)
 topic read vega/system/pc_draw
+# ... and shows the brain's panels over the programs (v34, brief 0053)
+topic read vega/system/pc_panel
 # ... and shows the reminders among what the brain announces as a Windows notification
 topic read vega/system/events/announce
 

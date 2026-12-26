@@ -74,13 +74,13 @@ yên.
 ![Tám trạng thái trên nền tối](design/orb-dark.png)
 ![Tám trạng thái trên nền sáng](design/orb-light.png)
 
-Vòng tròn, viền là nhiều dải sóng mảnh chạy cạnh nhau. Không răng cưa, không mảnh vụn. Trong app: `dashboard/src/desk/orb.tsx`; nổi ngoài màn hình: `pc-agent/orb.py`. Hai chỗ lấy màu và nhịp sóng từ `packages/brand/tokens.json`.
+Viền là nhiều dải sóng mảnh xoắn vào nhau, uốn thấy rõ ở mọi trạng thái có sóng, kể cả lúc nghe: không bao giờ thành hình tròn trơn (chủ, 26/12). Không răng cưa, không mảnh vụn. Trong app: `dashboard/src/desk/orb.tsx`; nổi ngoài màn hình: `pc-agent/orb.py`. Hai chỗ lấy màu và nhịp sóng từ `packages/brand/tokens.json`.
 
 | Trạng thái | Hình | Chuyển động |
 |---|---|---|
 | Nghỉ | Vòng sóng, hơi nhỏ | Thở chậm 12 giây rồi đứng yên, không vẽ gì nữa |
 | Sẵn sàng | Thêm cung ngoài | Cung rút dần theo thời gian còn lại |
-| Đang nghe | Vòng gần tròn trơn, gợn ở ngoài | Gợn theo âm lượng mic thật |
+| Đang nghe | Vòng sóng, gợn ở ngoài | Gợn theo âm lượng mic thật |
 | Đang nghĩ | Thêm vệt sao chổi | Sao chổi chạy quanh |
 | Đang trả lời | Sóng lớn, gợn ở ngoài | Theo giọng đọc thật |
 | Mic tắt | Vòng mảnh, gạch chéo đỏ | Đứng yên |
@@ -109,7 +109,7 @@ Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp 
 
 - Đầu màn: quả cầu, câu lớn về việc tiếp theo (còn bao lâu, môn gì, phòng nào), đồng hồ và ngày âm lịch bên phải. Hết việc thì câu lớn nói là hết việc.
 - Dưới: dòng thời gian cả ngày (việc đã qua mờ đi, vạch "Bây giờ", việc kế tiếp màu nhấn), hạn nộp với số ngày còn lại, chi tiêu tháng.
-- Có gì hỏng, hoặc Pi hay máy tính mất liên lạc: một dòng ở mọi màn theo [mức của nó](#ba-mức-cảnh-báo), có liên kết "Xem Hệ thống".
+- Có gì hỏng, hoặc Pi hay máy tính mất liên lạc: một dòng ở mọi màn theo [mức của nó](#ba-mức-cảnh-báo), có liên kết "Xem Hệ thống". Mức Thông tin chỉ có dòng ở Hôm nay, và nằm trong Hệ thống.
 - Nút nhanh nằm ngay trên ô lệnh.
 - Đạt khi: ở 1280×800, việc kế tiếp là câu chữ lớn nhất (chỉ đồng hồ to hơn), mỗi việc hiện một lần, không gì bị cắt, ở cả hai nền.
 
@@ -128,6 +128,64 @@ Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp 
 - Dưới câu nói gần nhất có nút "Sửa": đưa câu đó xuống ô lệnh để chủ chữa rồi tự gửi. Không có ở câu riêng tư; ô lệnh đang có chữ thì nút mờ đi.
 - Chờ AI thì không hiện phần trăm hay đếm ngược, vì không đoán được bao lâu.
 
+## Vừa chiếu vừa nói
+
+Khi chủ hỏi bằng giọng nói một điều phải tìm trên mạng, hoặc nhờ mở nhạc ([bản vẽ chạy được](design/live.html), hướng A; việc của từng phần ở brief 0050). Code: `dashboard/src/desk/Show.tsx`; chỗ đứng của mọi thứ là hàm `arrange`.
+
+![Thẻ nổi trên một phần mềm nền sáng](design/show-over-light.png)
+![Thẻ nổi trên hình rối, đọc xong](design/show-over-busy.png)
+
+- **Nổi thẳng trên phần mềm đang dùng**, không có cửa sổ bao quanh: `/desk.html?float` là trang trong suốt, chỉ có thẻ, không nối Pi. Thẻ bay ra từ quả cầu nổi thật và xong thì bay về đó. App đang mở toàn màn thì chiếu ngay trong app, với quả cầu của app.
+- Câu đang đọc và nút Dừng nằm cạnh quả cầu, ngang tầm nó. Thẻ đang được đọc đứng lớn ở trên câu đó (ở dưới nếu quả cầu nằm cao), có viền sáng. Các thẻ chờ thu nhỏ, dịu đi, xếp phía trên hoặc dưới quả cầu, thẻ kế tiếp ở trên cùng.
+- Kéo quả cầu tới góc nào cũng được: thẻ đứng về phía còn trống. Không gì che quả cầu, không gì ra ngoài màn hình.
+- Phía sau có thể là bất cứ gì, nên mọi mặt thẻ đều **đặc**, có viền và bóng. Không dựa vào làm mờ nền: trang không thấy được nền.
+- Hình theo tiếng: vỏ app báo đang đọc thẻ nào, trang không tự đoán giờ. Nút Dừng luôn thấy được. Esc cũng dừng.
+- Đọc xong thì các thẻ đứng cạnh nhau để chủ bấm mở. Một bài nhạc chỉ có một thẻ nên đứng yên.
+- Trang không có hình (hoặc hình nhỏ hơn 200×120, tức là logo) thì thẻ thấp, chữ là chính, chỉ có một ô nhỏ mang chữ cái đầu của tên trang. Hình chỉ lấy từ `/show/` của Pi, chữ vào dạng chữ, chỉ mở trang `https`.
+- Bốn hiệu ứng, cùng một chất với quả cầu: nhiều nét sóng mảnh xếp cạnh nhau (`dashboard/src/desk/light.tsx`).
+  - **Ra** (0,52 giây): thẻ bật khỏi quả cầu theo đường cong, nghiêng rồi mở phẳng, kéo theo một dải sóng; một vệt sáng lướt qua thẻ lớn một lần.
+  - **Đổi thẻ** (0,36 giây): thẻ kế tiếp bay ra trước và lớn lên, thẻ cũ thu nhỏ về chỗ chờ. Bắt đầu đúng lúc câu mới bắt đầu.
+  - **Đang đọc**: sóng quanh thẻ sáng theo độ lớn của giọng (`vega:level`). Sóng chỉ vẽ một lần; sau đó chỉ độ sáng và cỡ đổi. Dùng màu của bản tối ở cả hai giao diện, vì phía sau có thể sáng hoặc tối.
+  - **Về**: đọc xong thì các thẻ bị hút về quả cầu (dưới 0,4 giây). Dừng giữa chừng thì sạch màn hình trong 0,2 giây.
+- Câu đang đọc hiện ngay từ từ đầu tiên, không đợi thẻ đáp xuống.
+- Chỉ `transform` và `opacity` chuyển động, không làm mờ nhoè; đứng yên thì không vẽ gì. Khi Windows tắt hiệu ứng: chỉ có thẻ đang đọc, đổi tại chỗ bằng mờ dần, không sóng, không vệt sáng.
+- Vỏ app gửi `orb: { x, y, r }` (tâm và bán kính vòng của quả cầu, pixel CSS của trang) trong `vega:show`, và nhận lại `vegaDesk.solid([[x, y, rộng, cao], …])`: những chỗ chuột thuộc về thẻ. Chỗ khác thì cú bấm đi xuyên qua.
+- Viền sáng mảnh này chỉ có một nghĩa ở mọi chỗ: "em đang nói tới cái này". Chỉ chuột vào thứ gì rồi hỏi cũng dùng đúng viền đó.
+
+## Bảng nổi
+
+Ngày, thời tiết, hẹn giờ, lời nhắc, số đo máy và nhà, nhạc, danh sách, hiện thẳng trên phần mềm đang dùng (brief 0053). Code: `dashboard/src/desk/Panels.tsx`, trời ở `sky.tsx`, vòng và vạch sóng ở `ring.tsx`, hình dáng ở `panels.css`.
+
+![Bảng trên phần mềm nền tối](design/panels-dark.png)
+![Bảng trên phần mềm nền sáng](design/panels-light.png)
+
+- Cùng cửa sổ, cùng đường bay, cùng ánh sáng với thẻ của phần chiếu ở trên: bảng bật khỏi quả cầu với đủ nội dung trên nó, quả cầu toả hai vòng sóng lúc đó. Đường về ngắn hơn (280 ms), chui sau các hẹn giờ, nhỏ dần vào giữa quả cầu, và vòng sóng khép lại. Đáy bảng ngang đáy quả cầu, ở phía còn trống.
+- **Một bảng lớn mỗi lúc.** Bảng này sang bảng khác thì đổi hình tại chỗ, không bay về rồi bay ra: chữ cũ đi trước, nền cũ đi sau, nên không lúc nào hai lớp chữ đè nhau hay nhìn xuyên xuống dưới. Cùng loại và cùng các mục (số đo, thời tiết, bài mới) thì bảng đứng yên, chỉ phần đổi mới động. Thẻ trả lời ra thì bảng về hẳn, còn hẹn giờ lánh vào quả cầu rồi tự ra lại.
+- **Ngày**: đường nối tự vẽ từ trên xuống, vạch "Bây giờ" đứng giữa việc đã qua và việc sắp tới, việc kế tiếp nói "còn 45 phút". Bảng của ngày khác không có vạch này.
+- **Hẹn giờ** là vòng sóng nhỏ, xếp cột trên (hoặc dưới) quả cầu, tối đa ba, cỡ không đổi khi bớt một cái: cái còn lại trượt vào chỗ. Phần sáng là thời gian còn lại; giữa hai giây sóng đứng yên. Mười giây cuối vòng đầy lại, đổi tím và đập từng giây; hết giờ thì đổi vàng, toả sóng sáu giây rồi về, dù bộ não đã gỡ nó khỏi danh sách.
+- **Trời** theo mã WMO: quang, ít mây, nhiều mây, sương, mưa phùn, mưa, tuyết, dông; từ 18 giờ tới 6 giờ là trăng sao. Mây có hai lớp nhanh chậm khác nhau, sáng ở phía mặt trời. Tia chớp làm sáng mây và mép bảng; mưa có vài giọt chảy trên kính. Mỗi lớp chỉ vẽ một lần, sau đó chỉ `transform` và `opacity` đổi. Chữ trên trời luôn trắng, trên một lớp tối đủ đọc cả khi trời sáng nhất.
+- **Số đo**: số và vòng cùng chạy lên trong 600 ms, một lần. Nhiệt độ của trời không có vòng nên chỉ chạy từ thấp hơn 2 độ, để không lúc nào nói sai hẳn. Vòng đầy tới phần trăm; không có phần trăm thì vòng tròn đủ. Vàng và đỏ luôn đi kèm chữ "Nên để ý", "Quá mức".
+- **Lời nhắc** có hai nút, bấm được ngay từ khung hình đầu. "Xong" vẽ dấu tích rồi về (0,5 giây); "Nhắc lại sau 10 phút" trả lời "Em nhắc lại lúc 13:25" rồi về (1,5 giây). Vỏ app phải để cửa sổ thêm từng ấy cộng đường về. Các bảng khác có nút × khi chuột ở trên. Nút dừng của hẹn giờ cũng vậy, và gửi kèm số của hẹn giờ đó: `vegaDesk.panel('timer_stop', id)`.
+- **Nhạc**: phần đã nghe là sóng, phần còn lại là vạch mảnh; tạm dừng thì sóng nằm xuống từ từ. Bài mới đẩy bìa và tên bài cũ đi theo hướng vừa bấm. Bìa chỉ nhận `data:image/jpeg` hoặc `png`; nền bảng lấy vài điểm màu của bìa.
+- **Báo trước khi đi**: vỏ app gửi `vega:leaving` = `{ ms, kept? }` lúc bắt đầu đếm. Viền sáng của bảng cháy dần như dây cháy chậm, từ phía xa về điểm cạnh quả cầu; hai đầu gặp nhau thì bảng về. `ms: null` (chuột ở trên, VEGAS nói tiếp, đã giữ) thì viền sáng lại trong 0,3 giây. Không số, không thanh.
+- **Giữ lại**: bấm vào bảng (không phải nút) hoặc nút ghim gửi `vegaDesk.panel('keep')`, bấm lần nữa thì thôi. Ghim chỉ đổi khi vỏ app trả lời `kept`, và chỉ có khi vỏ app biết đếm. Đang giữ thì ghim đứng thẳng, sáng màu, luôn thấy; chưa giữ thì nghiêng và chỉ hiện khi chuột ở trên.
+- **Tránh chỗ đang làm**: `vega:panel` có thể kèm `avoid: [x, y, rộng, cao]` (con trỏ chữ hoặc chuột). Bảng đứng trên, dưới, hoặc xa quả cầu hơn; không còn chỗ nào thì đứng chỗ thường. Chỉ tính lúc bảng ra, sau đó không dời.
+- **Đang nói tới đâu sáng tới đó**: `vega:panel-lit` = `{ id, lit }`, `lit` là số thứ tự mục, `"weather"`, `"rain"`, hoặc `null`. Mục đó có nền sáng, phần còn lại lùi về nhưng vẫn đọc được.
+- **Nhịp vẽ**: mọi thứ vẽ lại nhiều lần dùng chung một nhịp 30 lần mỗi giây (`onBeat` trong `light.tsx`), không theo tần số màn hình. Sóng quanh bảng lặng đi sau 6 giây không có giọng nói, như quả cầu.
+- Mọi chữ vào dạng chữ. Chữ dài thì cắt bằng dấu ba chấm, không làm vỡ bảng. Ngày trống có câu riêng.
+- Tắt hiệu ứng trong Windows: bảng hiện mờ dần tại chỗ, không sóng, trời đứng yên. Viền không cháy mà mờ dần. Không có gì trên màn hình thì không vẽ gì.
+
+## Trò chuyện nổi, và thứ đang trỏ
+
+Code: `dashboard/src/desk/Talk.tsx`. Ngoài app (cạnh quả cầu nổi, trên cửa sổ khác) thì pc-agent vẽ theo cùng các quy tắc này.
+
+- Đang nói chuyện mà app mở ở màn khác Trò chuyện: quả cầu nhỏ ở góc dưới bên phải, thẻ của lượt này bên trái nó, trên ô lệnh. Hôm nay đã có quả cầu lớn nên chỉ có thẻ. Cửa sổ gọn và màn Trò chuyện đã hiện lượt nói nên không có thẻ này.
+- Trong thẻ: câu của chủ (mờ, một dòng), rồi câu trả lời, tối đa sáu dòng. Dài hơn thì có "Đọc cả câu" mở Trò chuyện. Lúc đang nghe thì chưa hiện chữ của lượt trước.
+- Nút Dừng luôn có. Hết trò chuyện thì thẻ tự đi; câu trả lời gần nhất còn trên ô lệnh như trước.
+- Hỏi về thứ con chuột đang trỏ: viền sáng ôm đúng thứ đó, thẻ đứng ở phía còn trống cạnh nó và không che nó. Thứ đó to gần hết màn thì thẻ về góc. Viền đi theo khi cuộn, mất khi đổi màn hay đổi cỡ cửa sổ.
+- Tắt viền: Esc hoặc nút trên thẻ ("Dừng" lúc đang nói, sau đó là "Bỏ viền"). Esc này không ẩn cửa sổ.
+- Vỏ app báo thứ đang trỏ bằng `vega:point` = `{ box: [x, y, rộng, cao] }`, tính bằng pixel CSS của trang, hoặc `null` khi thôi. Trang không tự đoán.
+
 ## Hệ thống
 
 - Câu lớn nói chung cả hệ: phần nào hỏng hoặc tắt, còn mấy phần chưa rõ. Chỉ nói "tốt" khi biết rõ mọi phần.
@@ -138,9 +196,11 @@ Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp 
 ## Cài đặt
 
 - Là một màn của app: thanh trái và ô lệnh đứng yên khi mở. Danh sách mục nằm trong màn; màn hẹp thì danh sách là một ô chọn ở trên.
-- Trang đầu là thứ chủ hay đổi: giọng nói và mic, thông báo, riêng tư, AI. Thứ kỹ thuật nằm dưới nhóm "Chi tiết kỹ thuật".
+- Trang đầu là thứ chủ hay đổi: giọng nói và mic, thông báo, riêng tư, AI. Thứ kỹ thuật, kể cả "Cảnh và luật" (file cấu hình), nằm dưới nhóm "Chi tiết kỹ thuật". "Cây và cửa" chỉ có trong danh sách khi nhà có máy tưới cây hoặc khoá cửa.
 - Một tên cho một thứ. Việc, hạn, lịch học đã có ở Hôm nay, tình trạng các phần đã có ở Hệ thống: Cài đặt chỉ dẫn tới, không hiện lại.
 - Thành phần (Astryx) lấy màu, cỡ chữ, góc bo từ `packages/brand/tokens.css` qua `dashboard/src/admin/admin.css`. File đó không có mã màu riêng (có test).
+- Mỗi thứ là một dòng: tên, một câu nói nó làm gì, nút hoặc trạng thái ở bên phải. Tên khoá trong `brain.env` chỉ ở dòng chữ nhỏ, và chỉ trong "Chi tiết kỹ thuật". Thứ chưa dùng được thì không có công tắc.
+- Bảng: chữ dài xuống dòng, không bị cắt. Trên điện thoại chỉ còn cột chính, phần còn lại nằm trong chi tiết. Bảng trống là một câu, không phải khung rỗng.
 - Mic là một công tắc chung cho app, quả cầu, khay và Cài đặt. Cài đặt đổi ở máy khác thì hiện ra trong 10 giây.
 - Địa chỉ cũ `/admin` và `/console` tự chuyển tới đúng mục.
 
@@ -155,7 +215,7 @@ Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp 
 | Khẩn | Phải làm ngay: báo khói, kính vỡ, cửa mở khi không ai ở nhà, Pi quá nóng, dữ liệu đang mất | Đỏ cả màn, có tiếng báo | Dòng viền đỏ | Đỏ, "Có việc khẩn" | Reo |
 
 - Chỉ mức Khẩn được đỏ cả màn hoặc kêu. Khẩn không chờ hết giờ tập trung.
-- Việc còn đó quá một ngày thì hạ một mức và ghi "đã 11 ngày". Việc mới luôn nổi hơn việc cũ.
+- Việc còn đó quá một ngày thì hạ một mức và ghi "đã 11 ngày". Riêng Pi 3 ghi ngày thấy lần cuối, vì Pi 4 có thể cũng tắt trong quãng đó. Việc mới luôn nổi hơn việc cũ.
 - Mỗi cảnh báo nói chuyện gì và phải làm gì, bằng tiếng Việt. Mức luôn có chữ và hình riêng, không chỉ màu.
 - Bộ não quyết định mức (`level`, contract v30); các màn chỉ vẽ theo.
 

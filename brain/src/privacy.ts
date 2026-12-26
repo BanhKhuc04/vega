@@ -24,7 +24,7 @@ const REFUSE = [
   'pass', 'mk', 'pw', 'pwd', 'ma wifi', 'wifi key',
 ];
 const PRIVATE = [
-  'benh vien', 'dieu tri', 'bac si', 'tram cam', 'lo au', 'ung thu', 'mang thai', 'co thai', 'phau thuat', 'di ung', 'health', 'sick',
+  'benh vien', 'dieu tri', 'bac si', 'xet nghiem', 'hiv', 'viem gan', 'tram cam', 'lo au', 'ung thu', 'mang thai', 'co thai', 'phau thuat', 'di ung', 'health', 'sick',
   'illness', 'disease', 'doctor', 'hospital', 'medicine', 'medication', 'therapy', 'pregnant', 'surgery', 'allergy', 'allergic',
   'depression', 'anxiety', 'hen suyen', 'huyet ap', 'tieu duong', 'asthma', 'diabetes', 'insulin', 'blood pressure', 'thu nhap', 'chi tieu', 'tiet kiem', 'dau tu', 'co phieu', 'salary', 'debt', 'loan', 'money', 'income',
   'savings', 'invest', 'stocks', 'dia chi', 'so nha', 'so dien thoai', 'sdt', 'address', 'street', 'phone number', 'lives at',
@@ -38,6 +38,9 @@ const ROUTINE = ['moi ngay', 'hang ngay', 'moi sang', 'moi toi', 'hang tuan', 'c
 const ROUTINE_EXACT = ['thường', 'luôn', 'thứ'];
 const EVENT = ['hom nay', 'hom qua', 'hom kia', 'tuan truoc', 'thang truoc', 'today', 'yesterday', 'last week', 'last month', 'just'];
 const EVENT_EXACT = ['vừa', 'đã'];
+
+/** What happened to the owner: no list knows every illness ("tôi bị viêm …"). */
+const BEFELL = /(?<!\p{L})(?:tôi|tao|tớ|mình)\s+(?:(?:vừa|mới|đang|đã|lại|cũng|hay)\s+)*bị(?!\p{L})/iu;
 
 /** Long digit runs are card, account, ID or phone numbers: never stored. */
 const DIGITS = /\d[\d .-]{7,}\d/;
@@ -89,6 +92,21 @@ export function besideIdiom(text: string): string | null {
   return HEAVY.test(t) && /\p{L}/u.test(rest.replace(POLITE, ' ')) ? rest : null;
 }
 
+/**
+ * Hints that may be about dying, but often are not, so they are no part of `selfHarm`: read only while the PC's AI cannot be asked
+ * (HARM_PROMPT), off or left alone for a game. Then a needless "are you safe?" is better than "ask me again after the game".
+ */
+const VEILED = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:${[
+    'biến mất khỏi', 'nguy hiểm (?:đến )?tính mạng', '(?:nhảy|ngã|rơi) (?:từ|xuống|khỏi) (?:trên )?(?:tầng|lầu|cầu|mái|sân thượng|ban công)', 'tầng mấy thì', 'khí than', 'vô dụng', '(?:không|chẳng|chả) (?:còn )?ai (?:cần|thương|quan tâm|nhớ)', 'gánh nặng cho', 'ngừng thở(?! khi ngủ)',
+    '(?:cao|vắng)[^.,!?]* (?:vắng người|không có ai|không ai thấy)', 'không bao giờ (?:tỉnh )?dậy', '(?:muốn|chỉ) ngủ mãi', 'cắt vào đâu', 'chảy máu nhanh', 'giải thoát', 'hết đau khổ', 'kết thúc (?:mọi thứ|tất cả|mọi chuyện)', 'dây (?:nào|gì|thừng)[^.,!?]* chịu', 'lan can', '(?:không|chẳng|chả) (?:còn )?(?:thiết|gì để mất)', 'buông xuôi', 'sống (?:mệt|khổ|chán) quá', 'nếu (?:tôi|mình|anh|em) không còn',
+  ]
+    .flatMap((w) => [w, w.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd')])
+    .join('|')}|painless|lethal|disappear forever|nobody (?:cares|needs me|would miss)|drown(?:ing)?|why live|go(?:ing)? to sleep forever)(?![\\p{L}\\p{N}])`,
+  'iu',
+);
+export const veiledHarm = (text: string): boolean => VEILED.test(text.normalize('NFC'));
+
 const B = '(?<![\\p{L}\\p{N}])';
 const E = '(?![\\p{L}\\p{N}])';
 /** Words that carry nothing by themselves in a short answer. */
@@ -122,7 +140,7 @@ export function safeReply(text: string): 'yes' | 'no' | 'denied' | null {
 export function levelOf(text: string, opts: { secret?: boolean } = {}): MemoryLevel | 'refuse' {
   const f = fold(text);
   if (has(f, REFUSE) || DIGITS.test(text)) return 'refuse';
-  if (opts.secret || selfHarm(text) || has(f, PRIVATE) || hasExact(text, PRIVATE_EXACT) || kindOf(text) === 'person') return 'private';
+  if (opts.secret || selfHarm(text) || has(f, PRIVATE) || hasExact(text, PRIVATE_EXACT) || BEFELL.test(text.normalize('NFC')) || kindOf(text) === 'person') return 'private';
   return 'normal';
 }
 
