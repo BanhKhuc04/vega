@@ -115,7 +115,8 @@ Trang trên Pi chưa biết `?float` thì chỉ đọc, không có thẻ: đưa 
 | Bấm vào thẻ, câu, nút | Tới trang; "Đóng" dừng sau 6 ms, cửa sổ ẩn sau 0,5 giây |
 | Bấm vào chỗ trống, khe giữa hai thẻ, quả cầu | Tới ứng dụng bên dưới |
 | Từ lúc có thẻ tới lúc cửa sổ hiện (trang đã tải) | 6 ms |
-| CPU, phần trăm một nhân | Ẩn: 0,4 đến 2. Một thẻ đứng yên: 1,2. Đổi thẻ mỗi 4 giây: 2,8 |
+| CPU, phần trăm một nhân, có ánh sáng theo giọng | Ẩn: 0 đến 2. VEGAS đang đọc một thẻ: 8. Đổi thẻ mỗi 4 giây: 20 |
+| Từ lúc có thẻ tới hình đầu tiên; từ lúc dừng tới lúc sạch màn hình | 0,1 giây; 0,2 giây |
 
 Ảnh do Windows ghép các cửa sổ thật: [`docs/design/show-over-pc.png`](../design/show-over-pc.png).
 
