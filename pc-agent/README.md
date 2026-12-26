@@ -63,10 +63,11 @@ Game đóng được một phút thì mọi thứ tự về như cũ, và Window
 **Mở lại Ollama:** nói hoặc gõ "mở lại AI riêng" ("mở lại Ollama" cũng được), hoặc nút "Mở lại" ở Hệ thống. pc-agent mở nó bằng lối tắt trong Start menu và ép nó
 chỉ nghe ở `127.0.0.1`. VEGAS không bao giờ tự mở. Lúc bộ cài `OllamaSetup` đang chạy thì nó báo "đang tự cập nhật" và không mở thêm lần nữa.
 
-**Vừa đọc vừa chiếu (brief 0050):** câu trả lời có thẻ (tìm trên mạng, mở nhạc) thì cửa sổ VEGAS hiện cạnh quả cầu, cỡ 1000 × 660, không lấy
-bàn phím. Thẻ đang được đọc phóng to. Đọc xong 8 giây thì cửa sổ trở lại như trước; chuột đang ở trên nó thì chờ. `Esc`, `Ctrl+Alt+N`,
-"Hey VEGAS" hoặc nút X dừng cả tiếng lẫn hình, và bài nhạc chưa mở thì không mở nữa. `Esc` chỉ bị giữ trong lúc chiếu. Đang chơi game, có
-chương trình toàn màn hình hoặc màn hình khoá thì chỉ đọc.
+**Vừa đọc vừa chiếu (brief 0050):** câu trả lời có thẻ (tìm trên mạng, mở nhạc) thì các thẻ hiện ngay trên chương trình sếp đang dùng,
+cạnh quả cầu, không khung, không nền, không lấy bàn phím (`cards.py`). Bấm ra ngoài thẻ thì chương trình bên dưới nhận. Mỗi thẻ sáng lên
+đúng lúc câu của nó được đọc; đọc xong thẻ ở lại 8 giây, lâu hơn nếu chuột còn ở trên. `Esc`, "Hey VEGAS" hoặc nút Dừng dừng cả tiếng lẫn
+hình, và bài nhạc chưa mở thì không mở nữa. `Esc` chỉ bị giữ trong lúc chiếu. Đang chơi game, có chương trình toàn màn hình hoặc đã khoá
+máy thì chỉ có tiếng. `SHOW=0` tắt hẳn phần hình.
 
 **Cửa sổ VEGAS (brief 0048):** `Ctrl+Alt+V` mở cửa sổ gọn sát khay, bấm lần nữa thì đầy đủ, lần nữa thì ẩn; `Esc` đi ngược lại (đầy đủ → gọn
 → ẩn). Nút X chỉ ẩn nó; muốn tắt hẳn thì chọn Thoát ở menu. Cài đặt mở trong chính cửa sổ này; "Về VEGAS" hoặc nút X đưa nó về app. Nó nhớ chỗ và cỡ của từng kiểu. `Ctrl+Alt+N` để nói ngay không cần gọi "Hey VEGAS"; đang nghe

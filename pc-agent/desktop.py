@@ -164,7 +164,7 @@ class AppWindow:
 
     # --- an answer shown while it is read (brief 0050) -----------------------------------------------------------------
     def show(self, cid, cards):
-        """Shows the cards of an answer beside the orb, without the keyboard: returns at(i), which says which one is being read
+        """Shows the cards of an answer by the orb, over the program in front and without the keyboard: returns at(i), which says which one is being read
         (len(cards): all are, the window goes by itself; None: close now). None when it may only be read: a game, a
         full-screen program, a locked or dark screen, or SHOW=0."""
         if not self.may_show():
@@ -182,6 +182,13 @@ class AppWindow:
             return None
         self.changed()
 
+        def seen():
+            """A game, a full-screen program or the lock screen that comes meanwhile sends the cards away; the voice reads on."""
+            while (now := self.showing) and now["id"] == cid:
+                if not self.may_show():
+                    at(None)
+                time.sleep(0.5)
+
         def at(i):
             with self.lock:
                 now = self.showing
@@ -194,6 +201,7 @@ class AppWindow:
                 self.showing = {**now, "at": i}
                 self.tell(show=self.showing, orb=self.orb.rect)
 
+        threading.Thread(target=seen, daemon=True, name="show-seen").start()
         return at
 
     def may_show(self):

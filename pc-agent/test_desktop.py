@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import appwindow
+import cards
 import desktop
 from desktop import dashboard_url, icon_file, light_theme, parse_hotkey
 from main import mic_loop, talk
@@ -81,6 +82,7 @@ class AppWindow(unittest.TestCase):
 
     def test_a_screen_asked_for_before_the_pi_answers(self):
         app = self.window(loaded=False)
+        app.cards = mock.Mock()
         app.open("cai-dat")
         self.assertEqual(app.did, ["full"])
         with mock.patch.object(appwindow, "probe", return_value=None):
@@ -118,7 +120,7 @@ class AppWindow(unittest.TestCase):
         self.assertIn(appwindow.MARK, (src / "desk.html").read_bytes()[:4096])  # else the window never leaves offline.html
         bridge = (src / "src" / "desk" / "bridge.ts").read_text(encoding="utf-8")
         body = bridge[bridge.index("interface Desk "):]
-        self.assertEqual(set(re.findall(r"^  (\w+)\??\(", body[:body.index("\n}")], re.M)), set(appwindow.CALLS))
+        self.assertEqual(set(re.findall(r"^  (\w+)\??\(", body[:body.index("\n}")], re.M)), {*appwindow.CALLS, *cards.Cards.CALLS, "solid"})
         for name in appwindow.CALLS:
             self.assertTrue(callable(getattr(appwindow.Bridge, name)), name)
 
@@ -263,6 +265,15 @@ class Show(unittest.TestCase):
             self.assertIsNone(self.w.show("Q1", self.CARDS))
         self.assertEqual((self.told(), self.keys), ([], []))
 
+    def test_a_game_that_starts_meanwhile_sends_the_cards_away(self):
+        self.w.show("Q1", self.CARDS)
+        self.w.orb.unseen = lambda cur: True
+        for _ in range(200):
+            if self.w.showing is None:
+                break
+            desktop.time.sleep(0.01)
+        self.assertEqual((self.told(), self.keys), ([("Q1", 0), ("Q1", None)], ["taken", "free"]))
+
     def test_the_window_is_started_before_a_slow_answer_only_where_it_may_show(self):
         with mock.patch.object(self.w, "run", return_value=False) as run:
             self.w.orb.unseen = lambda cur: True
@@ -297,115 +308,129 @@ class Show(unittest.TestCase):
         self.assertEqual(self.keys, [])
 
 
-class ShowWindow(unittest.TestCase):
-    """The window's side of it, with Windows played by a stand-in: hwnd 7 is ours, 9 is the program in front."""
+class CardsWindow(unittest.TestCase):
+    """The window's side of it, with Windows played by a stand-in: 7 is the cards' window, 5 the app's, 9 the program in front."""
+
+    ORB = [1660, 772, 240]  # its middle at (1780, 892)
 
     def setUp(self):
         with mock.patch.object(appwindow.ctypes, "WinDLL", mock.MagicMock(), create=True):
-            self.app = app = appwindow.App(DESK, orb=(1700, 800, 190))
-        self.seen, self.front, self.big = False, 9, False
-        app.hwnd, app.loaded_at, app.ready, app.mode = 7, appwindow.time.time(), True, "compact"
-        app.spots = {"compact": [10, 20, 410, 660, 0], "full": [0, 0, 1280, 800, 1]}
-        app.u.GetForegroundWindow = lambda: self.front
-        app.u.IsWindowVisible = lambda h: self.seen
-        app.u.IsIconic = lambda h: False
-        app.u.GetDpiForSystem = lambda: 96
-        app.work = lambda rect=None: (0, 0, 1920, 1032)
-        app.keep = lambda: self.did.append("keep")
-        self.did, self.told, self.events = [], [], []
+            self.app = app = appwindow.App(DESK, orb=self.ORB)
+        self.c, u = app.cards, app.u
+        app.hwnd, self.c.hwnd, self.c.ready, self.c.loaded_at = 5, 7, True, appwindow.time.time()
+        self.front, self.mouse, self.styles, self.placed, self.events, self.told, self.hid = 9, [0, 0], [], [], [], [], []
+        self.where = (0, 0, 800, 600)  # the program in front
+        u.GetForegroundWindow = lambda: self.front
+        u.SetForegroundWindow = lambda h: setattr(self, "front", h.value)
+        u.GetDpiForSystem = lambda: 96
+        u.ShowWindow = lambda h, how: self.hid.append((h, how))
 
-        def put(rect, show=4, flags=0):
-            self.seen = True
-            self.did.append((tuple(rect), show))
+        def cursor(p):
+            p._obj.x, p._obj.y = self.mouse
+            return 1
 
-        def hide(h, how):
-            self.seen = False
-            self.did.append(("hide", how))
+        def rect(h, r):
+            r._obj.left, r._obj.top, r._obj.right, r._obj.bottom = self.where
+            return 1
 
-        app.put, app.over, app.u.ShowWindow = put, lambda: self.did.append("over"), hide
-        app.event = lambda name, d: self.events.append((d["id"], d["at"]))
-        for p in (mock.patch.object(appwindow, "tell", lambda **m: self.told.append(m)), mock.patch.object(desktop, "frame", lambda *a: None), mock.patch.object(desktop, "light_theme", lambda *a: False)):
+        u.GetCursorPos, u.GetWindowRect = cursor, rect
+        app.work = lambda r=None: (1920, 0, 3200, 984) if r and r[0] >= 1920 else (0, 0, 1920, 1032)
+        app.place = lambda h, r, show=4: self.placed.append((h, r))
+        self.c.style = lambda on, off=0: self.styles.append("app" if on else "cards")  # who gets the mouse
+        self.c.event = lambda d: self.events.append((d["id"], d["at"], d.get("orb")))
+        self.c.tell = lambda **m: self.told.append(m)
+        for k, v in dict(STAY_S=0.15, GONE_S=0.05, TICK_S=0.005).items():
+            p = mock.patch.object(cards, k, v)
             p.start()
             self.addCleanup(p.stop)
+        self.addCleanup(self.c.close)
 
     def show(self, at, id="Q1"):
-        self.app.shows({"id": id, "cards": [1, 2], "at": at}, [1700, 800, 190])
+        self.c.shows({"id": id, "cards": [1, 2], "at": at})
 
-    def test_beside_the_orb_without_the_keyboard_then_hidden_again(self):
+    def until(self, f):
+        for _ in range(300):
+            if f():
+                return
+            appwindow.time.sleep(0.005)
+        self.fail("never")
+
+    def test_round_the_orb_without_the_keyboard_then_gone_after_the_way_back(self):
         self.show(0)
-        rect, how = self.did[1]
-        self.assertEqual((self.did[0], how, self.did[2]), ("keep", 4, "over"))  # 4: shown, not activated
-        self.assertEqual((rect[2] - rect[0], rect[3] - rect[1], rect[3]), (1000, 660, 1020))  # at the bottom
-        self.assertLess(rect[2], 1700 + 95)  # the orb stays free
+        self.assertEqual(self.placed, [(7, (904, 356, 1904, 1016))])
+        self.assertEqual(self.app.u.SetWindowPos.call_args[0][-1] & 0x10, 0x10)  # not activated
         self.show(1)
-        self.assertEqual(len(self.did), 3)  # stays where it is
         self.show(None)
-        self.assertEqual(self.did[3:], [("hide", 0)])
-        self.assertEqual(self.events, [("Q1", 0), ("Q1", 1), ("Q1", None)])
-        self.assertEqual(self.told, [{"visible": True}, {"shown": "Q1"}, {"visible": False}])
-        self.app.u.SetForegroundWindow.assert_not_called()
+        orb = {"x": 876, "y": 536, "r": 72}
+        self.assertEqual(self.events, [("Q1", 0, orb), ("Q1", 1, orb), ("Q1", None, None)])
+        self.assertEqual((self.told, len(self.placed), self.hid), ([{"shown": "Q1"}], 1, []))
+        self.until(lambda: self.hid == [(7, 0)])
+        self.assertEqual(self.front, 9)
 
-    def test_an_app_that_was_open_goes_back_to_its_place_behind_the_other(self):
-        self.seen = True
+    def test_on_the_monitor_of_the_program_in_front(self):
+        self.where = (2000, 50, 3000, 900)
         self.show(0)
-        self.show(None)
-        self.assertEqual(self.did[-1], ((10, 20, 410, 660), 4))
-        after = self.app.u.SetWindowPos.call_args[0]
-        self.assertEqual((after[0], after[1].value), (7, 9))
-        self.app.mode = "full"  # maximized
-        self.show(0)
-        self.show(None)
-        self.assertEqual(self.did[-1], ((0, 0, 1280, 800), 7))  # 7: on the taskbar
+        self.assertEqual(self.placed, [(7, (2200, 324, 3200, 984))])
+        self.assertEqual(self.events, [("Q1", 0, None)])  # the orb is on the other one
 
-    def test_the_full_app_in_front_stays_as_it_is(self):
-        self.seen, self.front, self.app.mode = True, 7, "full"
+    def test_the_mouse_is_the_pages_only_on_the_cards(self):
         self.show(0)
+        self.c.solid([[208, 0, 560, 400]], 2)
+        self.c.solid([[0, 0, 1000, 660]], 1)  # an older call that comes late
+        self.mouse[:] = 904 + 300, 356 + 100
+        self.until(lambda: self.styles == ["cards"])
+        self.mouse[:] = 904 + 100, 356 + 100
+        self.until(lambda: self.styles == ["cards", "app"])
+        self.mouse[:] = 904 + 300, 356 + 100
+        self.until(lambda: len(self.styles) == 3)
         self.show(None)
-        self.assertEqual((self.did, self.events), ([], [("Q1", 0), ("Q1", None)]))
+        self.assertEqual(self.styles[-1], "app")  # nothing stays in the way
 
-    def test_a_page_that_comes_late_gets_the_card_being_read(self):
-        self.app.ready = False
+    def test_a_click_that_takes_the_keyboard_gives_it_back(self):
         self.show(0)
-        self.show(1)
-        self.assertEqual((self.did, self.events), ([], []))
-        self.app.win = SimpleNamespace(get_current_url=lambda: DESK, run_js=lambda js: None)
-        self.app.loaded()
-        self.assertEqual(self.events, [("Q1", 1)])
-        self.assertEqual(self.did[-1], "over")
+        appwindow.time.sleep(0.05)
+        self.front = 7
+        self.until(lambda: self.front == 9)
 
     def test_all_read_it_stays_a_while_and_as_long_as_the_mouse_is_on_it(self):
-        mouse = [True]
-        self.app.pointed = lambda: mouse[0]
-        with mock.patch.object(appwindow, "SHOW_S", 0.1):
-            self.show(2)
-            appwindow.time.sleep(0.5)
-            self.assertEqual(self.events, [("Q1", 2)])
-            mouse[0] = False
-            appwindow.time.sleep(0.5)
-        self.assertEqual(self.events, [("Q1", 2), ("Q1", None)])
-        self.assertFalse(self.seen)
+        self.show(0)
+        self.c.solid([[0, 0, 1000, 660]], 1)
+        self.mouse[:] = 1000, 500
+        self.show(2)
+        appwindow.time.sleep(0.4)
+        self.assertIsNotNone(self.c.show)
+        self.mouse[:] = 0, 0
+        self.until(lambda: self.told == [{"shown": "Q1"}] and self.hid)
 
     def test_the_next_answer_is_not_closed_by_the_clock_of_the_last(self):
-        self.app.pointed = lambda: False
-        with mock.patch.object(appwindow, "SHOW_S", 0.1):
-            self.show(2)
-            self.show(0, "Q2")
-            appwindow.time.sleep(0.5)
-        self.assertEqual(self.events, [("Q1", 2), ("Q2", 0)])
-        self.assertTrue(self.seen)
-
-    def test_the_hotkey_during_it_brings_the_app_and_a_question_stays_open_after_it(self):
-        self.show(0)
-        self.assertEqual(appwindow.after_hotkey(self.app.mode, self.app.visible(), False), "compact")  # it was hidden
-        self.app.to("compact")
-        self.assertEqual(self.did.count("keep"), 1)  # the show's place is never the app's own
-        self.assertEqual(self.did[-1], ((10, 20, 410, 660), 1))
-        self.assertIn({"shown": "Q1"}, self.told)
-        self.seen = False
+        self.show(2)
         self.show(0, "Q2")
-        self.app.notify()
-        self.show(None, "Q2")
-        self.assertTrue(self.seen)
+        appwindow.time.sleep(0.4)
+        self.assertEqual((self.c.show["id"], self.told, self.hid), ("Q2", [], []))
+
+    def test_a_page_that_comes_late_gets_the_card_being_read_and_one_that_cannot_float_nothing(self):
+        self.c.ready = False
+        self.c.win = mock.Mock()
+        self.show(0)
+        self.show(1)
+        self.assertEqual((self.placed, self.events), ([], []))
+        self.c.win.evaluate_js.return_value = False
+        self.c.loaded()
+        self.assertEqual(self.placed, [])
+        self.c.win.evaluate_js.return_value = True
+        self.c.loaded()
+        self.assertEqual([e[:2] for e in self.events], [("Q1", 1)])
+
+    def test_opening_the_app_sends_them_away_and_a_question_does_not(self):
+        self.app.keep = lambda: None
+        self.app.u.IsWindowVisible = lambda h: False
+        with mock.patch.object(appwindow, "tell"), mock.patch.object(desktop, "frame"), mock.patch.object(desktop, "light_theme", return_value=True):
+            self.show(0)
+            self.app.to("compact", quiet=True)
+            self.assertEqual(self.told, [])
+            self.app.u.SetForegroundWindow = mock.Mock()
+            self.app.to("compact")
+        self.assertEqual(self.told, [{"shown": "Q1"}])
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows only")

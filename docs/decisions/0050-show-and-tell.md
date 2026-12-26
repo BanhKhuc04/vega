@@ -91,6 +91,34 @@ Kỹ thuật làm contract trước. Sau đó ba nhóm làm song song theo bản
 
 Tiêu chí 1 hoặc 2 không đạt: giữ lời nói như cũ và báo lại, không sửa bằng cách đoán thẻ.
 
+## 6b. Bổ sung 26/12/2026: chiếu ngay trên ứng dụng đang dùng (thay S10)
+
+Sếp muốn thẻ hiện ngay trên ứng dụng khác, không nằm trong cửa sổ VEGAS. Nay có một cửa sổ thứ hai (`pc-agent/cards.py`), cùng tiến
+trình với app, tải `desk.html?float`. Cửa sổ app thường không bị dời, đổi cỡ hay giành phím nữa.
+
+| Mục | Cách làm |
+|---|---|
+| Trong suốt | Không khung, nền WebView trong suốt, `DwmEnableBlurBehindWindow` với vùng rỗng: Windows trộn theo độ trong của từng điểm ảnh. Không dùng `transparent=True` của pywebview, vì nó giành bàn phím mỗi lần tải trang |
+| Bàn phím | `WS_EX_NOACTIVATE`, và đặt lên trên mà không kích hoạt. Lỡ thành cửa sổ trước mặt thì trả ngay cho ứng dụng của sếp |
+| Chuột | Trang báo khung các thẻ qua `vegaDesk.solid([[x, y, w, h]])`. Chuột ở ngoài các khung đó thì bấm xuyên xuống ứng dụng bên dưới (`WS_EX_TRANSPARENT`, xét 33 lần mỗi giây, chỉ khi đang chiếu) |
+| Chỗ đứng | Màn hình của ứng dụng đang ở trước, quanh quả cầu nếu nó ở màn đó, không thì góc dưới phải. `show.orb` = `{x, y, r}` cho trang biết quả cầu ở đâu |
+| Tự ẩn | Như cũ, thêm: game, toàn màn hình hoặc khoá máy bắt đầu giữa chừng thì thẻ đi trong 1 giây, tiếng vẫn đọc. Mở app bằng phím tắt hay menu cũng đóng thẻ |
+| Đánh dấu | Sếp hỏi "cái này là gì" tại PC: khung hiện quanh món dưới chuột (brief 0051) trong lúc chờ. Bỏ qua nếu món đó chiếm từ nửa cửa sổ. Không đổi contract |
+
+Trang trên Pi chưa biết `?float` thì chỉ đọc, không có thẻ: đưa bản mới lên Pi trước, rồi mới tới PC.
+
+Đã đo trên một màn hình ẩn của máy sếp (không phải màn hình thật):
+
+| Phép thử | Kết quả |
+|---|---|
+| Gửi 411 rồi 1.362 chữ vào ứng dụng bên dưới, trong lúc thẻ hiện, đổi, bị bấm và đóng | Đủ, đúng thứ tự; ứng dụng giữ nguyên ô đang gõ |
+| Bấm vào thẻ, câu, nút | Tới trang; "Đóng" dừng sau 6 ms, cửa sổ ẩn sau 0,5 giây |
+| Bấm vào chỗ trống, khe giữa hai thẻ, quả cầu | Tới ứng dụng bên dưới |
+| Từ lúc có thẻ tới lúc cửa sổ hiện (trang đã tải) | 6 ms |
+| CPU, phần trăm một nhân | Ẩn: 0,4 đến 2. Một thẻ đứng yên: 1,2. Đổi thẻ mỗi 4 giây: 2,8 |
+
+Ảnh do Windows ghép các cửa sổ thật: [`docs/design/show-over-pc.png`](../design/show-over-pc.png).
+
 ## 7. Chưa làm
 
 Chiếu câu gõ trong app hay câu từ điện thoại và Telegram; chiếu trên màn hình chính; tự cuộn hay chụp trang web; phát nhạc ngay trong
