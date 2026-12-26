@@ -791,3 +791,38 @@ test('the floating chat: the turn being spoken stands in the corner of the other
   await voice(page, { state: 'idle' });
   await expect(talk).toHaveCount(0);
 });
+
+test('the cards over the other programs: nothing behind them, no link to the Pi, the mouse only where they stand, and back into the orb', async ({ page }) => {
+  await shell(page);
+  await page.addInitScript(() => void Object.assign(window.vegaDesk!, { solid: (r: number[][]) => void (window as unknown as { calls: unknown[][] }).calls.push(['solid', r]) }));
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  page.on('websocket', (w) => asked.push(w.url()));
+  await page.setViewportSize({ width: 1000, height: 660 });
+  await page.goto('/desk.html?float');
+  const cards = [
+    { n: 1, title: '<b>Cầu vồng đôi</b>', url: 'https://www.thien-van.example/a', say: 'Đây là cầu vồng đôi.' },
+    { n: 2, title: 'Góc nhìn', url: 'https://vat-ly.example/', say: 'Cung chính ở góc bốn mươi hai độ.' },
+  ];
+  const at = (n: number | null, orb = { x: 832, y: 492, r: 72 }) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('vega:show', { detail: d })), { id: 'A', cards, at: n, orb });
+  const solid = async () => (await calls(page)).filter((c) => c[0] === 'solid').at(-1)?.[1] as number[][] | undefined;
+  const show = page.getByRole('region', { name: 'VEGAS đang chiếu' });
+  await at(0);
+  await expect(show.locator('[data-p="0"]')).toContainText('<b>Cầu vồng đôi</b>');
+  expect(await page.evaluate(() => [document.body, document.querySelector('.show')!].map((e) => getComputedStyle(e).backgroundColor))).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+  await expect(page.locator('.orb, .frame')).toHaveCount(0); // the real orb is on the screen already
+  // what the shell is told is where the cards come to rest
+  const boxes = async () => (await Promise.all([show.locator('.words'), show.locator('[data-p="0"] article'), show.locator('[data-p="1"] article')].map((l) => l.boundingBox()))).map((b) => [b!.x, b!.y, b!.width, b!.height].map((v) => Math.round(v / 3)));
+  await expect.poll(async () => JSON.stringify(await boxes())).toBe(JSON.stringify((await solid())!.map((r) => r.map((v) => Math.round(v / 3)))));
+  const before = (await solid())![0]![0]!;
+  await at(0, { x: 168, y: 168, r: 72 }); // dragged to the other corner
+  await expect.poll(async () => (await solid())![0]![0]! > before).toBe(true);
+  await at(2);
+  await expect(show.getByRole('link')).toHaveCount(2);
+  await show.getByRole('button', { name: 'Đóng' }).click();
+  expect((await calls(page)).filter((c) => c[0] === 'stop')).toHaveLength(1);
+  await at(null);
+  await expect(show).toHaveCount(0);
+  expect(await solid()).toEqual([]);
+  expect(asked.filter((u) => u.startsWith('/api') || u.startsWith('ws'))).toEqual([]);
+});
