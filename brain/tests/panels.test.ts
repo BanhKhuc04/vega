@@ -226,8 +226,8 @@ describe('panels: when they go to the PC', () => {
     await h.say('hẹn giờ 10 phút');
     await h.pass(10 * MIN);
     h.sent();
-    await h.say('nhắc lại sau 5 phút');
-    expect(h.sent()).toMatchObject([{ kind: 'timers', items: [{ id: 1, start: new Date(at('15:00')).toISOString(), end: new Date(at('15:05')).toISOString() }] }]);
+    await h.say('nhắc lại sau mười phút');
+    expect(h.sent()).toMatchObject([{ kind: 'timers', items: [{ id: 1, start: new Date(at('15:00')).toISOString(), end: new Date(at('15:10')).toISOString() }] }]);
   });
 
   it('P4: nothing during Focus, where "xong" and "nhắc lại" still mean the reminder on screen; its panel comes after; none in a game', async () => {

@@ -11,7 +11,7 @@ import { METRICS, roomLabel } from './registry';
 import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { ClassRow, Deadline, ListItem, ListName, Reminder, TimerRow } from './store';
-import { clip, fold, stripWake } from './text';
+import { clip, fold, spokenNumbers, stripWake } from './text';
 import { atDay } from './study';
 import type { Weather } from './weather';
 
@@ -176,7 +176,7 @@ const AGAIN = whole(String.raw`(?:(?:nhac|bao) lai(?: (?:toi|minh|anh|em))?(?: s
 
 /** A sentence that asks for a panel or answers one, or null. */
 export function panelAsk(text: string): PanelAsk | null {
-  const raw = stripWake(text).toLowerCase();
+  const raw = spokenNumbers(stripWake(text).toLowerCase());
   const f = fold(raw);
   if (DAY.test(f)) return { ask: 'day' };
   if (WEATHER.test(f)) return { ask: 'weather' };
