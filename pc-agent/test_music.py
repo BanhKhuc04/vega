@@ -73,12 +73,14 @@ class Card(unittest.TestCase):
         class Enough(BaseException):
             pass
 
-        naps = [None, None, Enough]
         self.logs.clear()
-        self.m.read = mock.Mock(side_effect=OSError("Lạc trôi"))
-        with mock.patch.object(music.time, "sleep", side_effect=naps), self.assertRaises(Enough):
+        broken, works = mock.Mock(side_effect=OSError("Lạc trôi")), mock.Mock(return_value=song())
+        with mock.patch.object(music, "reader", side_effect=[broken, broken, OSError("Lạc trôi"), works]) as made, \
+                mock.patch.object(music.time, "sleep", side_effect=[None] * 5 + [Enough]), self.assertRaises(Enough):
             self.m.run()
-        self.assertEqual(self.logs, ["[music] not read: OSError"])  # once, and not the title
+        self.assertEqual(self.logs, ["[music] not read: OSError", "[music] read again"])  # once, and not the title
+        self.assertEqual((made.call_count, works.call_count), (4, 3))  # a new reader after each failure, and only then
+        self.assertTrue(self.m.asked())
 
 
 class Read(unittest.TestCase):

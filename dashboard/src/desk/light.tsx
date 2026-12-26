@@ -103,7 +103,7 @@ export function Halo({ w, h, on }: { w: number; h: number; on: boolean }) {
       t += dt * go; // it slows down to a stop
       loud += (level.value - loud) * (1 - Math.exp(-dt / (level.value > loud ? 0.04 : 0.18)));
       sets.forEach((c, i) => {
-        c.style.opacity = String((0.45 + 0.55 * loud) * (0.55 + 0.45 * Math.sin(t / 0.42 + i * Math.PI)));
+        c.style.opacity = `calc(${(0.45 + 0.55 * loud) * (0.55 + 0.45 * Math.sin(t / 0.42 + i * Math.PI))} * (.1 + .9 * var(--lit, 1)))`;
         c.style.transform = `scale(${1 + 0.012 * loud * (i ? 1 : -0.4)}, ${1 + 0.02 * loud * (i ? 1 : -0.4)})`;
       });
     });
@@ -121,8 +121,10 @@ export interface Leaving {
   end: number;
   ms: number;
 }
+/** Only so long before the end does the edge burn: before that the owner reads in peace, and nothing is drawn. */
+const BURN = 5000;
 /**
- * A panel's lit edge. When the shell begins to count, it burns down like a fuse, from the far side towards the orb at
+ * A panel's lit edge. For the last seconds that the shell counts it burns down like a fuse, from the far side towards the orb at
  * `level` px down the `right` or the left side; when both ends meet there the panel goes home. Called off, it runs back.
  */
 export function Edge({ w, h, right, level, leaving }: { w: number; h: number; right: boolean; level: number; leaving?: Leaving }) {
@@ -148,8 +150,8 @@ export function Edge({ w, h, right, level, leaving }: { w: number; h: number; ri
     outside.roundRect(0, 0, cw, ch, 20);
     const draw = (part: number) => {
       lit.current = part;
-      // the waves round it get fainter with it, in ten steps that a transition joins
-      el.closest('li')!.style.setProperty('--lit', String(Math.ceil(part * 10) / 10));
+      // the waves round it get fainter with it; without a transition, which would draw at each refresh of the screen
+      el.closest('li')!.querySelector<HTMLElement>('.halo')!.style.setProperty('--lit', part.toFixed(3));
       if (calm()) el.style.opacity = String(0.15 + 0.85 * part);
       const f = calm() ? 1 : part;
       g.setTransform(k, 0, 0, k, ROOM * k, ROOM * k);
@@ -184,7 +186,7 @@ export function Edge({ w, h, right, level, leaving }: { w: number; h: number; ri
       }
       g.globalAlpha = 1;
     };
-    const goal = (ms: number) => (leaving ? Math.max(0, Math.min(1, (leaving.end - ms) / leaving.ms)) : 1);
+    const goal = (ms: number) => (leaving ? Math.max(0, Math.min(1, (leaving.end - ms) / Math.min(BURN, leaving.ms))) : 1);
     const [from, began] = [lit.current, performance.now()];
     let last = 0;
     draw(from);
@@ -193,7 +195,8 @@ export function Edge({ w, h, right, level, leaving }: { w: number; h: number; ri
       const f = Math.min(1, (ms - began) / 300);
       if (f === 1 && ms - last < (calm() ? 400 : 50)) return; // burning is slow
       last = ms;
-      draw(goal(ms) + (from - goal(ms)) * (1 - f) ** 2);
+      const part = goal(ms) + (from - goal(ms)) * (1 - f) ** 2;
+      if (part !== lit.current) draw(part);
       if (f === 1 && (lit.current === 0 || !leaving)) stop();
     });
     return stop;

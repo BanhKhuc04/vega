@@ -316,6 +316,34 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     for (const bad of ['1024', '8k', '999999']) expect(makeAgent({ env: { ...p.env, LLM_OLLAMA_NUM_CTX: bad } }).config.providers.ollama).toBeUndefined();
   });
 
+  it('a model that reads far too slowly is loaded again after the answer, at most once in 10 minutes', async () => {
+    let now = Date.now();
+    let ms = 3300; // for 440 tokens: 133 a second, as measured on 2026-12-26
+    const bodies: { messages: unknown[]; keep_alive?: number }[] = [];
+    vi.stubGlobal('fetch', async (u: unknown, i?: { body?: string }) => {
+      if (!String(u).endsWith('/api/chat')) return new Response(JSON.stringify({ data: [{ id: 'm' }] }));
+      bodies.push(JSON.parse(i!.body!) as (typeof bodies)[number]);
+      return new Response(JSON.stringify({ message: { content: 'Dạ sếp.' }, done: true, prompt_eval_count: 440, prompt_eval_duration: ms * 1e6, eval_count: 2 }));
+    });
+    const env = { LLM_ROUTER: 'ollama', LLM_LOCAL: 'ollama', LLM_OLLAMA_BASE_URL: 'http://127.0.0.1:9/v1', LLM_OLLAMA_MODEL: 'm', LLM_OLLAMA_PRICE_IN: '0', LLM_OLLAMA_PRICE_OUT: '0', LLM_OLLAMA_NUM_CTX: '8192' };
+    const t = makeAgent({ env, chat, noPcState: true, deps: { now: () => now } });
+    const unloads = () => bodies.filter((b) => b.keep_alive === 0 && !b.messages.length).length;
+    const ask = async () => (await t.agent.handle(owner('buồn ngủ ghê')), await new Promise((r) => setTimeout(r, 20)));
+    await ask();
+    expect(unloads()).toBe(1);
+    expect(bodies.at(-1)!.messages).toHaveLength(2); // and warm again
+    await ask();
+    expect(unloads()).toBe(1);
+    now += 11 * 60_000;
+    await ask();
+    expect(unloads()).toBe(2);
+    now += 11 * 60_000;
+    ms = 500;
+    await ask();
+    expect(unloads()).toBe(2);
+    vi.unstubAllGlobals();
+  });
+
   it('NUM_CTX: a photo goes as bare base64 in images', async () => {
     const c = makeAgent({ env: { LLM_ROUTER: 'mock', LLM_PC_BASE_URL: 'http://127.0.0.1:11434/v1', LLM_PC_MODEL: 'm', LLM_PC_PRICE_IN: '0', LLM_PC_PRICE_OUT: '0', LLM_PC_NUM_CTX: '8192' } }).config;
     let url = '';

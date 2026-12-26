@@ -18,6 +18,14 @@ describe('parseReminder', () => {
     expect(p('Vegas ơi, nhắc mình trong nửa tiếng nữa tắt bếp nhé')).toEqual({ at: NOW + 30 * 60_000, text: 'tắt bếp' });
   });
 
+  it('"10 phút nữa" without "sau", before or after what to do', () => {
+    expect(p('nhắc tôi 1 phút nữa uống nước')).toEqual({ at: NOW + 60_000, text: 'uống nước' });
+    expect(p('nhắc tôi uống nước 10 phút nữa nhé')).toEqual({ at: NOW + 10 * 60_000, text: 'uống nước' });
+    expect(p('nhac toi 1 tieng ruoi nua goi me')).toEqual({ at: NOW + 90 * 60_000, text: 'goi me' });
+    expect(p('nhắc tôi 5 giờ nữa gọi mẹ')).toEqual({ at: NOW + 5 * 3_600_000, text: 'gọi mẹ' }); // not at 5 o'clock
+    expect(p('nhắc tôi học thêm 30 phút nữa')).toBeNull(); // how long, not when
+  });
+
   it('clock times, Vietnamese and English', () => {
     expect(p('nhắc tôi 3 giờ chiều gọi mẹ')).toEqual({ at: at(19, 15), text: 'gọi mẹ' });
     expect(p('nhắc tôi lúc 15:30 họp nhóm')).toEqual({ at: at(19, 15, 30), text: 'họp nhóm' });
