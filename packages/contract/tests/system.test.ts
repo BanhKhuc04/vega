@@ -205,8 +205,8 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     const draw = (shapes: object[]) => ok(pcDraw, { v: 1, ts, id: 'a.1', shapes });
     const b = [0, 0, 100, 20];
     expect(draw([{ kind: 'spot', b, label: 'đây' }])).toBe(true);
-    expect(draw(Array(40).fill({ kind: 'text', b, label: 'x'.repeat(300) }))).toBe(true);
-    for (const shapes of [[{ kind: 'text', b }], Array(41).fill({ kind: 'text', b, label: 'x' }), [{ kind: 'text', b, label: 'x' }, { kind: 'box', b }]]) expect(draw(shapes)).toBe(false);
+    expect(draw(Array(40).fill({ kind: 'text', b, label: 'x'.repeat(900) }))).toBe(true);
+    for (const shapes of [[{ kind: 'text', b }], Array(41).fill({ kind: 'text', b, label: 'x' }), [{ kind: 'text', b, label: 'x'.repeat(901) }], [{ kind: 'text', b, label: 'x' }, { kind: 'box', b }]]) expect(draw(shapes)).toBe(false);
   });
 
   it('v32: a look says what is under the mouse, with a name or a text', () => {

@@ -374,7 +374,11 @@ export type PcVolumeResult = z.infer<typeof pcVolumeResult>;
  */
 export const DRAW_SHAPES = ['box', 'circle', 'arrow', 'highlight'] as const;
 export type DrawShape = (typeof DRAW_SHAPES)[number];
-/** v34 (brief 0053): `spot` darkens the window but for these places; `text` covers a place with other words, a translation. */
+export const DRAW_TEXT_MAX = 900; // a paragraph of about 600 characters, translated
+/**
+ * v34 (brief 0053): `spot` darkens the window but for these places; `text` covers a place with other words, a translation. `text`
+ * shapes sent for the same `id` add to those already there (a page is translated a paragraph at a time); any other drawing replaces.
+ */
 export const pcDraw = z
   .object({
     v,
@@ -382,7 +386,7 @@ export const pcDraw = z
     id: resultId,
     shapes: z.union([
       z.array(z.object({ kind: z.enum([...DRAW_SHAPES, 'spot']), b: screenBox, label: z.string().min(1).max(40).optional() }).strict()).min(1).max(5),
-      z.array(z.object({ kind: z.literal('text'), b: screenBox, label: z.string().min(1).max(300) }).strict()).min(1).max(40),
+      z.array(z.object({ kind: z.literal('text'), b: screenBox, label: z.string().min(1).max(DRAW_TEXT_MAX) }).strict()).min(1).max(40),
     ]),
   })
   .strict();
