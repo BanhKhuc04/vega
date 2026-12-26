@@ -235,10 +235,11 @@ dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1f
 .stage .halo { height: var(--h); transform: translateY(var(--y)) scale(var(--s)); opacity: 0; transition: transform var(--rise) calc(var(--p) * var(--wait)), opacity .12s linear; pointer-events: none; }
 .stage .halo.on { opacity: 1; transition: transform var(--rise), opacity .3s linear .15s; }
 .stage .halo canvas { position: absolute; left: -26px; top: -26px; opacity: 0; will-change: transform, opacity; }
-/* one glint over the card that has just come forward */
-.stage article::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--accent) 30%, transparent) 47%, rgb(255 255 255 / .3) 50%, color-mix(in srgb, var(--accent) 30%, transparent) 53%, transparent 62%); transform: translateX(-100%); }
-.stage [data-p="0"] article::after { animation: glint .5s ease-in-out .2s; }
-.stage[data-phase="in"] [data-p="0"] article::after { animation-delay: .43s; }
+/* one glint over the picture that has just come forward, never over words */
+.stage [data-p="0"] article > div { position: relative; z-index: 3; background: var(--panel); }
+.stage article:not(.text)::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--accent) 30%, transparent) 47%, rgb(255 255 255 / .3) 50%, color-mix(in srgb, var(--accent) 30%, transparent) 53%, transparent 62%); transform: translateX(-100%); }
+.stage [data-p="0"] article:not(.text)::after { animation: glint .5s ease-in-out .2s; }
+.stage[data-phase="in"] [data-p="0"] article:not(.text)::after { animation-delay: .43s; }
 @keyframes glint { to { transform: translateX(100%); } }
 .stage article::before { content: ""; position: absolute; inset: 0; z-index: 1; background: var(--panel); opacity: .4; pointer-events: none; transition: opacity var(--time-change); } /* what waits is dimmed, and still solid */
 .stage :is([data-p="0"], [data-p="all"]) article::before { opacity: 0; }
@@ -251,7 +252,7 @@ dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1f
 .gone .stage article { opacity: 0; transition: transform var(--rise) calc(var(--p) * var(--wait)), opacity .1s linear .2s; }
 .gone .stage[data-phase="stop"] article { transition: transform var(--rise), opacity .1s linear .08s; }
 .gone .stage .words { opacity: 0; transition: opacity .12s linear; }
-.gone .stage .trail { opacity: 0; transition: opacity .12s linear .24s; }
+.gone .stage .trail { opacity: 0; transition: opacity .16s linear .14s; }
 .gone .stage[data-phase="stop"] .trail { transition: opacity .08s linear .1s; }
 @starting-style {
   .stage li { transform: translateX(var(--ox)); }
