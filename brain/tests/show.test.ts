@@ -182,6 +182,20 @@ describe('Agent · shown while it is read (brief 0050)', () => {
     expect(poor.last().speak).toBe('Trang 1. Trang 2. Trang 3.');
   });
 
+  it('what is new: asked of the news with its dates, and the AI knows today; no news about it, or nothing new asked: the whole web', async () => {
+    tv.setDefault([{ title: 'Rét đậm', url: 'https://a.example.vn/ret', content: 'Rét đậm ở vùng núi.', published_date: 'Sat, 26 Dec 2026 05:00:00 GMT' }]);
+    const t = vegas();
+    await t.agent.handle(voice('tìm trên mạng tin mới nhất hôm nay ở Việt Nam'));
+    expect(tv.seen.map((s) => [s.body.topic, s.body.days])).toEqual([['news', 3]]);
+    const sent = JSON.stringify(t.reqs.filter((x) => x.who === 'cloud').at(-1));
+    expect(sent).toContain('2026-12-26: Rét đậm ở vùng núi.');
+    expect(sent).toMatch(/Today is \d{4}-\d\d-\d\d\./);
+    tv.setDefault([]);
+    await vegas().agent.handle(voice('tìm trên mạng tin tức về máy lọc không khí'));
+    await vegas().agent.handle(voice('tìm trên mạng máy lọc không khí loại nào tốt'));
+    expect(tv.seen.slice(1).map((s) => s.body.topic)).toEqual(['news', undefined, undefined]);
+  });
+
   it('research said aloud: the summary cites a page a sentence; typed, it asks for no numbers and shows nothing', async () => {
     const cloud = () => JSON.stringify({ summary: SAID, answer: 'A [1]. B [2]. C [3].' });
     const t = vegas({ cloud });
