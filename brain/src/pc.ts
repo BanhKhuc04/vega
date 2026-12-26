@@ -258,7 +258,7 @@ export function readScreenAnswer(content: string, s: Data['look'], lang: Lang): 
   }
   const o = (x && typeof x === 'object' ? x : {}) as { say?: unknown; marks?: unknown };
   const say = typeof o.say === 'string' ? clip(o.say.trim(), 800) : '';
-  const shapes: PcDraw['shapes'] = [];
+  const shapes: { kind: DrawShape; b: [number, number, number, number]; label?: string }[] = [];
   for (const m of Array.isArray(o.marks) ? o.marks.slice(0, MARKS_MAX) : []) {
     if (!m || typeof m !== 'object') continue;
     const { line, box, shape, label } = m as Record<string, unknown>;

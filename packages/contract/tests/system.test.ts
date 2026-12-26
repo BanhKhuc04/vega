@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DASHBOARD_SUBSCRIPTIONS, SYSTEM_PC_DRAW, SYSTEM_PC_SUMMARY, pcDraw, pcSummary } from '../src';
+import { DASHBOARD_SUBSCRIPTIONS, SYSTEM_PC_DRAW, SYSTEM_PC_PANEL, SYSTEM_PC_SUMMARY, pcDraw, pcPanel, pcSummary } from '../src';
 import { CONTRACT_VERSION, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, SYSTEM_PC_STATE, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, pcClose, pcCloseResult, pcState, pcVolume, pcVolumeResult, SYSTEM_PRESENCE, backupState, earMode, pcOpen, pcOpenResult, pcPower, pcQuery, pcQueryResult, soundEvent, watchBeat, netStats, owntracksLocation, parseMessage, piStats, systemCommand, systemEvent, systemHealth } from '../src';
 
 const ok = (schema: { safeParse: (x: unknown) => { success: boolean } }, v: unknown) => schema.safeParse(v).success;
@@ -182,6 +182,31 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     for (const shapes of [[], Array(6).fill({ kind: 'box', b: [0, 0, 1, 1] }), [{ kind: 'html', b: [0, 0, 1, 1] }], [{ kind: 'box', b: [0, 0, 1, 1], label: 'x'.repeat(41) }], [{ kind: 'box', b: [0, 0, 1, 1], color: 'red' }]])
       expect(ok(pcDraw, { ...d, shapes }), JSON.stringify(shapes).slice(0, 60)).toBe(false);
     expect(ok(pcDraw, { v: 1, ts, shapes: [{ kind: 'box', b: [0, 0, 1, 1] }] })).toBe(false);
+  });
+
+  it('v34: panels over the programs, and the shapes spot and text', () => {
+    expect(CONTRACT_VERSION).toBeGreaterThanOrEqual(34);
+    expect(SYSTEM_PC_PANEL).toBe('vega/system/pc_panel');
+    expect(DASHBOARD_SUBSCRIPTIONS).not.toContain(SYSTEM_PC_PANEL); // the owner's own data: no screen reads it
+    const panel = (p: object) => ok(pcPanel, { v: 1, ts, id: 'a.1', panel: p });
+    const weather = { now: 21, min: 17, max: 24, code: 61, rain: [{ at: '14:00', pct: 70 }] };
+    for (const p of [
+      { kind: 'day', title: 'Hôm nay', items: [{ what: 'class', text: 'Toán', at: '07:30' }, { what: 'task', text: 'Giặt đồ' }], weather },
+      { kind: 'weather', title: 'Hà Nội', weather },
+      { kind: 'timers', items: [{ id: 3, text: 'mì', start: ts, end: ts }] },
+      { kind: 'timers', items: [] },
+      { kind: 'remind', id: 3, text: 'uống nước', at: '09:00' },
+      { kind: 'gauges', title: 'Máy tính', items: [{ label: 'CPU', value: 41, unit: '%', pct: 41, level: 'ok' }] },
+      { kind: 'list', title: 'Mua sắm', items: [{ text: 'sữa', done: false }] },
+    ])
+      expect(panel(p), JSON.stringify(p)).toBe(true);
+    for (const p of [{ kind: 'html', title: 'x' }, { kind: 'weather', title: 'x' }, { kind: 'remind', id: 3, text: 'x', at: '9:00' }, { kind: 'remind', id: 3, text: 'x', at: '09:00', url: 'https://a.b' }, { kind: 'list', title: 'x', items: Array(13).fill({ text: 'x', done: false }) }])
+      expect(panel(p), JSON.stringify(p).slice(0, 80)).toBe(false);
+    const draw = (shapes: object[]) => ok(pcDraw, { v: 1, ts, id: 'a.1', shapes });
+    const b = [0, 0, 100, 20];
+    expect(draw([{ kind: 'spot', b, label: 'đây' }])).toBe(true);
+    expect(draw(Array(40).fill({ kind: 'text', b, label: 'x'.repeat(300) }))).toBe(true);
+    for (const shapes of [[{ kind: 'text', b }], Array(41).fill({ kind: 'text', b, label: 'x' }), [{ kind: 'text', b, label: 'x' }, { kind: 'box', b }]]) expect(draw(shapes)).toBe(false);
   });
 
   it('v32: a look says what is under the mouse, with a name or a text', () => {

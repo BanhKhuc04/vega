@@ -385,6 +385,20 @@ Cần cả ba phần: câu trả lời có thẻ (bộ não), trang có thẻ (d
 | [ ] | Có hai màn hình: để chương trình đang dùng ở màn không có quả cầu rồi hỏi | Thẻ hiện ở màn của chương trình đó | 0050 mục 6b |
 | [ ] | Để chuột lên một nút rồi hỏi "cái này là gì" | Khung hiện quanh đúng nút đó trong lúc chờ câu trả lời | 0050 mục 6b, 0051 |
 
+## 9k. Bảng nổi trên màn hình (brief 0053, contract v34)
+
+Cập nhật Pi trước (có thêm quyền đọc `vega/system/pc_panel`), rồi khởi động lại pc-agent.
+
+| Đạt | Việc | Mong đợi | Ghi vào |
+|---|---|---|---|
+| [ ] | "hôm nay có gì", "thời tiết", "máy thế nào", "nhà thế nào" | Bảng bay ra từ quả cầu, đúng số liệu, tự thu về | 0053 P1, P2, P5 |
+| [ ] | "hẹn giờ 1 phút" rồi làm việc khác | Vòng đếm ngược đứng cạnh quả cầu, hết giờ thì toả sáng và đọc | 0053 P3 |
+| [ ] | Tới một lời nhắc, bấm "Nhắc lại sau" | Lời nhắc tới lại sau 10 phút | 0053 P4 |
+| [ ] | Đổi bài trên Spotify và trên YouTube | Thẻ nhạc hiện đúng tên bài, nút dừng và tới chạy | 0053 P6 |
+| [ ] | Mở một trang tiếng Anh, "dịch màn hình này" | Lời Việt nằm đúng chỗ chữ cũ, đọc được | 0053 P7 |
+| [ ] | Trỏ vào một nút, "soi chỗ này" | Chỉ chỗ đó sáng, lời giải thích đúng | 0053 P8 |
+| [ ] | Chia sẻ màn hình trong một cuộc gọi thử lúc bảng hôm nay đang hiện | Người xem không thấy bảng | 0053 B4 |
+
 ## 10. Sau khi xong
 
 - Chạy `acceptance.sh` trên cả hai Pi lần cuối, chép kết quả vào PR nghiệm thu.

@@ -29,8 +29,9 @@
  * installer runs, and `pc_open/result` its error `updating`; v32 = `pc_query` `look` gains `under`: what the mouse points at,
  * as Windows names it, and private windows, banks and password boxes are `denied` (brief 0051); v33 = `command_result.show`
  * (an answer in parts, each with its source's card), `sources[].image` (served by the Pi at `/show/`), `pc_open` `url` with
- * `after` (open it once that answer is read) and the `pc_open/result` error `stopped` (brief 0050).
+ * `after` (open it once that answer is read) and the `pc_open/result` error `stopped` (brief 0050); v34 = `system/pc_panel` (panels shown over
+ * the programs on the PC) and the `pc_draw` shapes `spot` and `text` (brief 0053).
  */
-export const CONTRACT_VERSION = 33;
+export const CONTRACT_VERSION = 34;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

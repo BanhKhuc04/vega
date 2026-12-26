@@ -374,10 +374,44 @@ export type PcVolumeResult = z.infer<typeof pcVolumeResult>;
  */
 export const DRAW_SHAPES = ['box', 'circle', 'arrow', 'highlight'] as const;
 export type DrawShape = (typeof DRAW_SHAPES)[number];
+/** v34 (brief 0053): `spot` darkens the window but for these places; `text` covers a place with other words, a translation. */
 export const pcDraw = z
-  .object({ v, ts, id: resultId, shapes: z.array(z.object({ kind: z.enum(DRAW_SHAPES), b: screenBox, label: z.string().min(1).max(40).optional() }).strict()).min(1).max(5) })
+  .object({
+    v,
+    ts,
+    id: resultId,
+    shapes: z.union([
+      z.array(z.object({ kind: z.enum([...DRAW_SHAPES, 'spot']), b: screenBox, label: z.string().min(1).max(40).optional() }).strict()).min(1).max(5),
+      z.array(z.object({ kind: z.literal('text'), b: screenBox, label: z.string().min(1).max(300) }).strict()).min(1).max(40),
+    ]),
+  })
   .strict();
 export type PcDraw = z.infer<typeof pcDraw>;
+/**
+ * `vega/system/pc_panel` (v34, not retained, QoS 1, brief 0053): one panel pc-agent shows over the programs, by the orb. It may
+ * hold the owner's own data, so it has a topic of its own that only pc-agent reads. Every string is shown as text only.
+ * `timers` is the whole set each time (empty: none left) and stays until then; the others go by themselves. No answer: a
+ * button of a panel sends the sentence the owner would say.
+ */
+const panelText = z.string().min(1).max(200);
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const panelWeather = z.object({
+  now: num, min: num, max: num, code: z.number().int().min(0).max(99), // code: WMO's
+  rain: z.array(z.object({ at: clock, pct }).strict()).max(12).optional(),
+}).strict();
+export const PANEL_ITEMS = ['class', 'event', 'deadline', 'reminder', 'task'] as const;
+export const PANEL_LEVELS = ['ok', 'warn', 'bad'] as const;
+export const pcPanelBody = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('day'), title: panelText, items: z.array(z.object({ what: z.enum(PANEL_ITEMS), text: panelText, at: clock.optional() }).strict()).max(8), weather: panelWeather.optional() }).strict(),
+  z.object({ kind: z.literal('weather'), title: panelText, weather: panelWeather }).strict(),
+  z.object({ kind: z.literal('timers'), items: z.array(z.object({ id: z.number().int().min(1), text: panelText, start: ts, end: ts }).strict()).max(3) }).strict(),
+  z.object({ kind: z.literal('remind'), id: z.number().int().min(1), text: panelText, at: clock }).strict(),
+  z.object({ kind: z.literal('gauges'), title: panelText, items: z.array(z.object({ label: z.string().min(1).max(24), value: num, unit: z.string().max(8), pct: pct.optional(), level: z.enum(PANEL_LEVELS) }).strict()).min(1).max(8) }).strict(),
+  z.object({ kind: z.literal('list'), title: panelText, items: z.array(z.object({ text: panelText, done: z.boolean() }).strict()).max(12) }).strict(),
+]);
+export type PcPanelBody = z.infer<typeof pcPanelBody>;
+export const pcPanel = z.object({ v, ts, id: resultId, panel: pcPanelBody }).strict();
+export type PcPanel = z.infer<typeof pcPanel>;
 /**
  * `vega/system/pc_summary` (v25, retained, the brain alone writes it): the PC in a few words for the screens (the mini
  * screen): online, its host, the fullest fixed drive, whether Focus is on. Never a window title or an app name: a retained
