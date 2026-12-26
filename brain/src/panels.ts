@@ -159,7 +159,7 @@ export const listPanel = (list: ListName, items: ListItem[], lang: Lang): Panel<
 
 // --- the sentences: only when they are the whole of what was said, so no longer sentence changes its meaning ---
 
-export type PanelAsk = { ask: 'day' | 'weather' | 'pc' | 'home' | 'done' | 'close' } | { ask: 'snooze'; minutes: number } | { ask: 'stop_timer'; all: boolean };
+export type PanelAsk = { ask: 'day' | 'weather' | 'pc' | 'home' | 'close' | 'music' } | { ask: 'done'; id?: number } | { ask: 'snooze'; minutes: number } | { ask: 'stop_timer'; all: boolean };
 
 const END = String.raw`(?: (?:roi|nhe|nha|a|nhi|di|vay|em|the|luon))*$`;
 const HOW = String.raw`(?: (?:hom nay|bay gio|dang|dao nay))*(?: (?:the nao|ra sao|sao|co on khong|on khong|on chu))`;
@@ -168,8 +168,9 @@ const DAY = whole(String.raw`(?:hom nay (?:toi |minh |anh |em )?co (?:nhung )?(?
 const WEATHER = whole(String.raw`(?:(?:thoi tiet|troi) hom nay|hom nay (?:thoi tiet|troi)|thoi tiet)(?: (?:the nao|ra sao))|hom nay (?:troi )?co mua khong`);
 const PC = whole(String.raw`(?:cai )?(?:may tinh|may|pc)(?: cua (?:toi|minh|anh|em))?${HOW}`);
 const HOME = whole(String.raw`(?:trong |can )?nha(?: cua| minh)?${HOW}`);
-const DONE = whole(String.raw`(?:(?:ok|da|vang|uh?) )?(?:(?:toi|minh|anh|em) )?(?:da )?(?:lam )?xong|done`);
+const DONE = whole(String.raw`(?:(?:ok|da|vang|uh?) )?(?:(?:toi|minh|anh|em) )?(?:da )?(?:lam )?xong(?: loi nhac(?: so)? (\d{1,6}))?|done`);
 const CLOSE = whole(String.raw`(?:tat|dong|an|cat) (?:cai |het )?bang(?: (?:nay|do))?|(?:close|hide) (?:the |this )?panel`);
+const MUSIC = whole(String.raw`(?:mo|bat|hien|xem|tat|dong|an) (?:cai )?the nhac(?: len| nay)?`);
 const STOP = whole(String.raw`(?:tat|huy|dung|xoa|bo) (het |tat ca )?(?:cai |cac )?hen gio(?: (?:nay|do))?|(?:cancel|stop) (?:the |my )?timer`);
 const AMOUNT = String.raw`(\d{1,4}) (phut|tieng|gio)`;
 const AGAIN = whole(String.raw`(?:(?:nhac|bao) lai(?: (?:toi|minh|anh|em))?(?: sau)? ${AMOUNT}(?: nua)?|${AMOUNT} nua (?:nhac|bao) lai(?: (?:toi|minh|anh|em))?|hoan (?:lai |them )?${AMOUNT})`);
@@ -183,8 +184,10 @@ export function panelAsk(text: string): PanelAsk | null {
   // "mây thế nào" and "nhạ thế nào" fold to the same letters
   if (PC.test(f) && /(?<!\p{L})(?:máy|may|pc)(?!\p{L})/u.test(raw)) return { ask: 'pc' };
   if (HOME.test(f) && /(?<!\p{L})(?:nhà|nha)(?!\p{L})/u.test(raw)) return { ask: 'home' };
-  if (DONE.test(f)) return { ask: 'done' };
+  const done = DONE.exec(f);
+  if (done) return { ask: 'done', ...(done[1] && { id: Number(done[1]) }) };
   if (CLOSE.test(f)) return { ask: 'close' };
+  if (MUSIC.test(f)) return { ask: 'music' };
   const stop = STOP.exec(f);
   if (stop) return { ask: 'stop_timer', all: !!stop[1] };
   const m = AGAIN.exec(f);

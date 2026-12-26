@@ -221,6 +221,33 @@ describe('panels: when they go to the PC', () => {
     expect(await h.say('xong')).not.toBe('Dạ, xong rồi ạ.'); // long after, it means something else
   });
 
+  it('P4: the exact sentences of the panel\'s buttons; its words are those read aloud, sent at the same moment', async () => {
+    const h = home();
+    const press = (text: string) => h.say(text, { via: 'voice' }); // no speaker tag
+    await h.say('thêm việc lời nhắc 1');
+    h.store.addReminder(at('14:55'), `nộp  bài ${'rất dài '.repeat(22)}`, h.now());
+    h.store.addReminder(at('21:00'), 'gọi mẹ', h.now());
+    h.said.length = 0;
+    await h.pass(5 * MIN);
+    const [p] = h.sent();
+    expect(p).toMatchObject({ kind: 'remind', id: 1 });
+    expect(h.said).toEqual([`Nhắc sếp: ${(p as { text: string }).text}`]); // pc-agent shows one of the two, matched by these words
+    expect(await press('Nhắc lại sau 10 phút')).toMatch(/^Được, 15:05 em nhắc lại/);
+    expect(await press('Xong lời nhắc 1')).toMatch(/#1 chưa tới giờ/); // put off: not over
+    await h.pass(10 * MIN);
+    await h.pass(60 * MIN); // the button still works when a bare "xong" would not
+    expect(await press('Xong lời nhắc 1')).toBe('Dạ, xong rồi ạ.');
+    expect(await press('Nhắc lại sau 10 phút')).toBe('Không có lời nhắc nào để hoãn.');
+    expect(await press('Xong lời nhắc 1')).toBe('Dạ, xong rồi ạ.'); // pressed twice
+    expect(await press('Xong lời nhắc 2')).toMatch(/#2 chưa tới giờ/);
+    expect(h.store.pendingReminders()).toHaveLength(1);
+    expect(h.store.listItems('todo')).toHaveLength(1); // never taken for a task
+    await press('hẹn giờ 5 phút');
+    expect(await press('Hủy hẹn giờ 3')).toBe('Đã huỷ lời nhắc #3.');
+    expect(h.sent().at(-1)).toEqual({ kind: 'timers', items: [] });
+    expect(h.llm.calls).toBe(0);
+  });
+
   it('P4: a timer put off runs again from now', async () => {
     const h = home();
     await h.say('hẹn giờ 10 phút');
@@ -251,6 +278,7 @@ describe('panels: when they go to the PC', () => {
   it('"tắt bảng" is no order to the home and no question for an AI', async () => {
     const h = home();
     expect(await h.say('tắt bảng')).toMatch(/tắt bảng.*máy tính/);
+    expect(await h.say('mở thẻ nhạc')).toMatch(/máy tính/);
     expect(h.sets).toEqual([]);
     expect(h.llm.calls).toBe(0);
   });

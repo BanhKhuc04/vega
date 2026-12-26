@@ -323,12 +323,17 @@ export class Assistant {
     return L(l, `Được, ${hhmm(at)} em nhắc lại: ${r.text}.`, `OK, again at ${hhmm(at)}: ${r.text}.`);
   }
 
-  /** "xong": the reminder shown last needs no more. It already fired, so nothing is stored. False when none was shown lately. */
-  done(): boolean {
+  /**
+   * "xong", or "xong lời nhắc 12" (the panel's button): the reminder shown last needs no more. It already fired, so nothing is
+   * stored. Null for a bare "xong" when none was shown lately; it means something else then. Never the reminder's own words:
+   * this answer is kept in the conversation.
+   */
+  done(lang: Lang, id?: number): string | null {
     const r = this.lastFired;
-    if (!r || this.now() - r.shown > DONE_MS) return false;
-    this.lastFired = null;
-    return true;
+    if (r && (id === undefined ? this.now() - r.shown <= DONE_MS : id === r.id)) this.lastFired = null;
+    else if (id === undefined) return null;
+    else if (this.deps.store.pendingReminders().some((x) => x.id === id)) return L(lang, `Lời nhắc #${id} chưa tới giờ. Muốn bỏ thì sếp nói "huỷ lời nhắc ${id}" ạ.`, `Reminder #${id} is not due yet. To drop it, say "cancel reminder ${id}".`);
+    return L(lang, 'Dạ, xong rồi ạ.', 'Done.');
   }
 
   /**

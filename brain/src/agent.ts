@@ -1055,6 +1055,8 @@ export class Agent {
       case 'close':
         // pc-agent closes it and does not ask here; from another screen it stays, so this says how
         return say(L(run.lang, 'Sếp nói "tắt bảng" ở máy tính, hoặc bấm dấu × trên bảng là nó đóng ạ.', 'Say "close the panel" at the PC, or press × on it.'));
+      case 'music':
+        return say(L(run.lang, 'Thẻ nhạc nằm ở máy tính ạ, sếp nói câu đó ở máy tính nhé.', 'The music card is on the PC: say that there.'));
     }
     if (!a) return null;
     switch (p.ask) {
@@ -1064,9 +1066,10 @@ export class Agent {
         return call({ name: 'weather', args: {} });
       case 'snooze':
         return call({ name: 'snooze', args: { minutes: p.minutes } });
-      case 'done':
-        // not the reminder's own words: this answer is kept in the conversation
-        return a.done() ? say(L(run.lang, 'Dạ, xong rồi ạ.', 'Done.')) : null;
+      case 'done': {
+        const text = a.done(run.lang, p.id);
+        return text ? say(text) : null;
+      }
       case 'stop_timer': {
         const rows = store.timers();
         if (!rows.length) return say(L(run.lang, 'Không có hẹn giờ nào đang chạy ạ.', 'No timer is running.'));
