@@ -649,7 +649,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     if voice:
         orb.show_enrol({"on": False, "at": voice.at()})
     if on_pc:
-        overlay.on_esc = agent.stop  # Esc while a spotlight or a translation stands there
+        setattr(overlay, "on_esc", agent.stop)  # Esc while a spotlight or a translation stands there (PR 363, as in Bus.read)
         game.Watch(make_room(bus, engines), log).start()
     mic_loop(agent, bus, cfg, listener, muted, icon, edge, orb)
 
