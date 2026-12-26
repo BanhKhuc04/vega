@@ -317,6 +317,9 @@ class Show(unittest.TestCase):
         self.assertEqual(self.keys, [])
 
 
+VOICE = {"state": "off", "until": None, "problem": ""}  # what the page hears first
+
+
 class CardsWindow(unittest.TestCase):
     """The window's side of it, with Windows played by a stand-in: 7 is the cards' window, 5 the app's, 9 the program in front."""
 
@@ -347,7 +350,7 @@ class CardsWindow(unittest.TestCase):
         app.place = lambda h, r, show=4: self.placed.append((h, r))
         self.c.style = lambda on, off=0: self.styles.append("app" if on else "cards")  # who gets the mouse
         self.c.win = "cards"
-        self.c.event = lambda d: self.events.append((d["id"], d["at"], d.get("orb")))
+        app.event = lambda name, d, win: self.events.append((d["id"], d["at"], d.get("orb")) if name == "vega:show" else d)
         self.c.tell = lambda **m: self.told.append(m)
         for k, v in dict(STAY_S=0.15, GONE_S=0.05, TICK_S=0.005).items():
             p = mock.patch.object(cards, k, v)
@@ -372,26 +375,31 @@ class CardsWindow(unittest.TestCase):
         self.show(1)
         self.show(None)
         orb = {"x": 876, "y": 536, "r": 72}
-        self.assertEqual(self.events, [("Q1", 0, orb), ("Q1", 1, orb), ("Q1", None, None)])
+        self.assertEqual(self.events, [VOICE, ("Q1", 0, orb), ("Q1", 1, orb), ("Q1", None, orb)])
         self.assertEqual((self.told, len(self.placed), self.hid), ([{"shown": "Q1"}], 1, []))
         self.until(lambda: self.hid == [(7, 0)])
         self.assertEqual(self.front, 9)
 
     def test_the_page_hears_the_voice_only_while_it_shows(self):
-        self.app.event = mock.Mock()
         self.c.hear("vega:level", 0.1)
         self.app.voice = {"state": "speaking"}
         self.show(0)
         self.c.hear("vega:level", 0.5)
         self.show(None)
         self.c.hear("vega:level", 0.9)
-        self.assertEqual(self.app.event.call_args_list, [mock.call("vega:voice", {"state": "speaking"}, "cards"), mock.call("vega:level", 0.5, "cards")])
+        self.assertEqual([e for e in self.events if not isinstance(e, tuple)], [{"state": "speaking"}, 0.5])
+
+    def test_they_go_back_into_the_orb_where_it_was_dragged_to(self):
+        self.show(0)
+        self.app.orb = [1360, 772, 240]
+        self.show(None)
+        self.assertEqual(self.events[-1], ("Q1", None, {"x": 576, "y": 536, "r": 72}))
 
     def test_on_the_monitor_of_the_program_in_front(self):
         self.where = (2000, 50, 3000, 900)
         self.show(0)
         self.assertEqual(self.placed, [(7, (2200, 324, 3200, 984))])
-        self.assertEqual(self.events, [("Q1", 0, None)])  # the orb is on the other one
+        self.assertEqual(self.events, [VOICE, ("Q1", 0, None)])  # the orb is on the other one
 
     def test_the_mouse_is_the_pages_only_on_the_cards(self):
         self.show(0)
@@ -439,7 +447,7 @@ class CardsWindow(unittest.TestCase):
         self.assertEqual(self.placed, [])
         self.c.win.evaluate_js.return_value = True
         self.c.loaded()
-        self.assertEqual([e[:2] for e in self.events], [("Q1", 1)])
+        self.assertEqual([e[:2] for e in self.events[1:]], [("Q1", 1)])
 
     def test_opening_the_app_sends_them_away_and_a_question_does_not(self):
         self.app.keep = lambda: None

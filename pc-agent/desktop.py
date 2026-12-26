@@ -221,7 +221,7 @@ class AppWindow:
         """Closes what is shown, and gives Esc back. Any thread; nothing when nothing is shown."""
         with self.lock:
             if self.showing:
-                self.tell(show={**self.showing, "at": None})
+                self.tell(show={**self.showing, "at": None}, orb=self.orb.rect)
                 self.shown_out()
 
     def shown_out(self):

@@ -136,16 +136,15 @@ class Cards:
             threading.Thread(target=self.follow, args=(show["id"],), daemon=True, name="cards").start()
 
     def stage(self):
-        orb = self.app.orb
-        scale = self.u.GetDpiForSystem() / 96
         if not self.rect:
+            orb = self.app.orb
             work = self.app.work(self.in_front(orb))
             here = orb and work[0] <= orb[0] + orb[2] / 2 < work[2] and work[1] <= orb[1] + orb[2] / 2 < work[3]
-            self.rect = spot(work, scale, orb if here else None, self.app.fit)
+            self.rect = spot(work, self.u.GetDpiForSystem() / 96, orb if here else None, self.app.fit)
             self.app.place(self.hwnd, self.rect)
             self.u.SetWindowPos(self.hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10)  # topmost; no size, no move, no activate
             self.hear("vega:voice", self.app.voice)  # it was told nothing while hidden
-        self.event({**self.show, **({"orb": at} if (at := orb_in(self.rect, scale, orb)) else {})})
+        self.event(self.show)
 
     def in_front(self, orb):
         """The rectangle of the program the owner is in; of the orb on the bare desktop."""
@@ -165,7 +164,9 @@ class Cards:
             self.catch(False)
 
     def event(self, show):
-        self.app.event("vega:show", show, self.win)
+        """With where the orb stands now: the owner may have dragged it since."""
+        orb = orb_in(self.rect, self.u.GetDpiForSystem() / 96, self.app.orb)
+        self.app.event("vega:show", {**show, **({"orb": orb} if orb else {})}, self.win)
 
     def hear(self, name, detail):
         """The voice's state and loudness, which the light on the card being read follows. Nothing to a hidden page."""
