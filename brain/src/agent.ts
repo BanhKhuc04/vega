@@ -2209,6 +2209,10 @@ export class Agent {
       case 'media':
         if (c.args.key === 'stop') {
           run.screen = MUSIC_OFF;
+          if (this.pcInfo?.online && (this.pcInfo.contract ?? 0) >= 35) {
+            if (this.songOnPc) this.songOnPc = 'paused';
+            return this.pcDo({ key: 'stop' }, 'stop', ['Đã dừng nhạc.', 'Music stopped.'], run);
+          }
           if (this.songOnPc === 'playing' && this.pcInfo?.online) {
             this.songOnPc = 'paused';
             return this.pcDo({ key: 'play_pause' }, 'play_pause', ['Em đã bấm tạm dừng nhạc trên máy tính.', 'Pressed pause on the PC.'], run);

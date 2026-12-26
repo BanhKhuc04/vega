@@ -134,6 +134,13 @@ describe('brief 0031 · open apps and pages on the PC, play music on the screen'
     expect(h.opened.slice(1)).toEqual([{ key: 'play_pause' }]);
   });
 
+  it('music the owner started alone stops too, and twice does not start it again (contract v35)', async () => {
+    const h = makeAgent({ env: t.env });
+    h.agent.pcStateMsg(JSON.stringify({ v: 1, online: true, ts: new Date().toISOString(), agent: 'test', contract: 35, host: 'TEST-PC' }));
+    for (const s of ['tạm dừng nhạc', 'dừng nhạc', 'pause the music']) expect(await h.agent.handle(owner(s))).toMatchObject({ path: 'local', calls: [{ name: 'media', args: { key: 'stop' } }] });
+    expect(h.opened).toEqual([{ key: 'stop' }, { key: 'stop' }, { key: 'stop' }]);
+  });
+
   it('the next song pauses the one before it on the PC, unless that one is already paused', async () => {
     t.setDefault([{ title: 'Lạc Trôi - YouTube', url: 'https://www.youtube.com/watch?v=Llw9Q6akRo4', content: 'video' }]);
     const h = makeAgent({ env: t.env });

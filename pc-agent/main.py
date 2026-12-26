@@ -156,7 +156,7 @@ class Bus:
         log(f"[agent] connected to {self.url}")
 
     def pc_state(self):
-        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 34, "host": query.clean(socket.gethostname(), 40) or "PC",
+        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 35, "host": query.clean(socket.gethostname(), 40) or "PC",
                 **dict.fromkeys(self.flags, True)}  # only when true: a brain older than v31 drops a message with a field it does not know
 
     def tell(self, **now):

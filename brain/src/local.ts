@@ -239,9 +239,10 @@ export function routeClose(text: string, reg: Registry, anyName = true): ToolCal
 }
 
 /** Only phrases that name the music: "tạm dừng" alone may be about Focus. */
-const MEDIA: [MediaKey | 'stop', string[]][] = [
-  ['stop', ['dung phat nhac', 'dung nhac', 'tat nhac', 'ngung nhac', 'ngung phat', 'stop the music', 'stop music', 'stop playing']],
-  ['play_pause', ['tam dung nhac', 'tam dung bai', 'phat tiep', 'tiep tuc phat', 'pause the music', 'pause music', 'resume the music', 'resume music']],
+const MEDIA: [MediaKey, string[]][] = [
+  // "tạm dừng nhạc" before "dừng nhạc", which is part of it
+  ['stop', ['tam dung nhac', 'tam dung bai', 'pause the music', 'pause music', 'dung phat nhac', 'dung nhac', 'tat nhac', 'ngung nhac', 'ngung phat', 'stop the music', 'stop music', 'stop playing']],
+  ['play_pause', ['phat tiep', 'tiep tuc phat', 'resume the music', 'resume music']],
   ['next', ['bai tiep theo', 'bai tiep', 'chuyen bai', 'qua bai', 'next song', 'next track']],
   ['prev', ['bai truoc', 'previous song', 'previous track']],
   ['vol_up', ['tang am luong', 'mo to len', 'to len', 'to hon', 'volume up', 'louder', 'turn it up']],
