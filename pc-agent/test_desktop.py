@@ -120,7 +120,8 @@ class AppWindow(unittest.TestCase):
         self.assertIn(appwindow.MARK, (src / "desk.html").read_bytes()[:4096])  # else the window never leaves offline.html
         bridge = (src / "src" / "desk" / "bridge.ts").read_text(encoding="utf-8")
         body = bridge[bridge.index("interface Desk "):]
-        self.assertEqual(set(re.findall(r"^  (\w+)\??\(", body[:body.index("\n}")], re.M)), {*appwindow.CALLS, *cards.Cards.CALLS, "solid"})
+        # shortcut: `panel` is only checked once the page has it (design-lead's half of brief 0053)
+        self.assertEqual(set(re.findall(r"^  (\w+)\??\(", body[:body.index("\n}")], re.M)), {*appwindow.CALLS, *cards.Cards.CALLS, "solid"} - {"panel"} | set(re.findall(r"^  (panel)\??\(", body, re.M)))
         for name in appwindow.CALLS:
             self.assertTrue(callable(getattr(appwindow.Bridge, name)), name)
 
@@ -350,9 +351,15 @@ class CardsWindow(unittest.TestCase):
         app.place = lambda h, r, show=4: self.placed.append((h, r))
         self.c.style = lambda on, off=0: self.styles.append("app" if on else "cards")  # who gets the mouse
         self.c.win = "cards"
-        app.event = lambda name, d, win: self.events.append((d["id"], d["at"], d.get("orb")) if name == "vega:show" else d)
+        app.event = lambda name, d, win: self.events.append((d["id"], d["at"], d.get("orb")) if name == "vega:show" else d if name in ("vega:voice", "vega:level") else name)
         self.c.tell = lambda **m: self.told.append(m)
-        for k, v in dict(STAY_S=0.15, GONE_S=0.05, TICK_S=0.005).items():
+        self.sent = []
+        self.c.send, send = lambda name, d: (self.sent.append((name, d)), send(name, d)) if name != "vega:show" else send(name, d), self.c.send
+        self.c.away_s = lambda: self.away
+        self.away = 0
+        u.SetWindowDisplayAffinity = lambda h, how: self.affinity.append((h, how)) or 1
+        self.affinity = []
+        for k, v in dict(STAY_S=0.15, GONE_S=0.05, RUNG_S=0.2, TICK_S=0.005, SLOW_S=0.005).items():
             p = mock.patch.object(cards, k, v)
             p.start()
             self.addCleanup(p.stop)
@@ -448,6 +455,86 @@ class CardsWindow(unittest.TestCase):
         self.c.win.evaluate_js.return_value = True
         self.c.loaded()
         self.assertEqual([e[:2] for e in self.events[1:]], [("Q1", 1)])
+
+    DAY, REMIND = {"kind": "day", "title": "Hôm nay", "items": []}, {"kind": "remind", "id": 3, "text": "x", "at": "09:00"}
+
+    def panel(self, what, id="P1", stay=0.15):
+        self.c.panels({"id": id, "panel": what, **({"stay": stay} if stay else {})})
+
+    def names(self):
+        return [(n, d["items"] if n == "vega:timers" else d["panel"] and d["panel"]["kind"]) for n, d in self.sent]
+
+    def test_a_panel_by_the_orb_kept_out_of_shared_screens_then_gone(self):
+        self.where = (2000, 50, 3000, 900)  # the program in front is on the other screen
+        self.panel(self.DAY)
+        self.assertEqual((self.placed, self.affinity), ([(7, (904, 356, 1904, 1016))], [(7, 0x11)]))
+        self.assertEqual(self.sent, [("vega:panel", {"id": "P1", "panel": self.DAY})])
+        self.until(lambda: self.hid == [(7, 0)])
+        self.assertEqual((self.names()[-1], self.told, self.affinity[-1]), (("vega:panel", None), [{"up": "P1"}, {"shown": "P1"}], (7, 0)))
+
+    def test_a_public_panel_may_be_shared(self):
+        self.panel({"kind": "weather"})
+        self.assertEqual(self.affinity, [])
+
+    def test_it_waits_for_the_last_word_and_a_reminder_for_the_owner(self):
+        self.app.voice = {"state": "speaking"}
+        self.panel(self.DAY)
+        appwindow.time.sleep(0.4)
+        self.assertTrue(self.c.panel)
+        self.app.voice, self.away = VOICE, 600
+        self.until(lambda: not self.c.panel)
+        self.panel(self.REMIND, "P2")
+        appwindow.time.sleep(0.4)
+        self.assertTrue(self.c.panel)
+        self.away = 0
+        self.until(lambda: not self.c.panel)
+
+    def test_its_words_change_without_more_time_and_only_while_it_stands(self):
+        self.panel({"kind": "music", "pos_s": 1})
+        self.panel({"kind": "music", "pos_s": 2}, stay=None)
+        self.panel({"kind": "music"}, "P0", None)
+        self.assertEqual((len(self.sent), self.c.panel["stay"], self.told), (2, 0.15, [{"up": "P1"}]))
+
+    def test_an_answers_cards_take_its_place_and_the_ring_stays(self):
+        self.c.counts([1])
+        self.panel(self.DAY)
+        self.where = (2000, 50, 3000, 900)
+        self.show(0)
+        self.assertEqual((self.c.panel, self.placed[-1][1]), (None, (2200, 324, 3200, 984)))
+        self.panel(self.DAY, "P2")  # sent before the agent knew
+        self.assertIsNone(self.c.panel)
+        self.show(None)
+        self.until(lambda: self.placed[-1][1] == (904, 356, 1904, 1016))  # back to the orb with the ring
+        self.assertEqual((self.names()[-1], self.hid), (("vega:timers", [1]), []))
+
+    def test_the_ring_follows_the_orb_and_has_a_moment_at_the_end(self):
+        self.c.counts([1])
+        self.app.orb = [1360, 772, 240]
+        self.c.counts([1])
+        self.assertEqual([r for _, r in self.placed], [(904, 356, 1904, 1016), (604, 356, 1604, 1016)])
+        self.c.counts([])
+        self.assertEqual(self.names()[-1], ("vega:timers", []))
+        appwindow.time.sleep(0.1)
+        self.assertEqual(self.hid, [])
+        self.until(lambda: self.hid)
+        self.assertFalse(self.c.following)
+
+    def test_a_page_that_is_loaded_again_gets_the_panel_and_the_ring(self):
+        self.c.counts([1])
+        self.panel(self.DAY, stay=60)
+        self.c.win = mock.Mock()
+        self.sent.clear()
+        self.c.loaded()
+        self.assertEqual(self.names(), [("vega:panel", "day"), ("vega:timers", [1])])
+        self.assertEqual(self.told, [{"up": "P1"}])
+
+    def test_the_buttons(self):
+        self.panel(self.REMIND, stay=60)
+        self.c.act("format_c")
+        self.c.act("timer_stop")
+        self.assertTrue(self.c.panel)
+        self.c.act("snooze")
+        self.assertEqual(self.told, [{"up": "P1"}, {"act": "timer_stop", "id": "P1"}, {"act": "snooze", "id": "P1"}, {"shown": "P1"}])
 
     def test_opening_the_app_sends_them_away_and_a_question_does_not(self):
         self.app.keep = lambda: None

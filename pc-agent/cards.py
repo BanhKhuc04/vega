@@ -1,8 +1,8 @@
-"""An answer shown while it is read (brief 0050), over whatever program the owner is using: a second window of the app's
-process, with no frame and no background, so only the cards, the sentence and the button of /desk.html?float are seen.
+"""An answer shown while it is read (brief 0050) and the panels (brief 0053), over whatever program the owner is using: a
+second window of the app's process, with no frame and no background, so only what /desk.html?float draws is seen.
 
 It is always on top and never has the keyboard. It takes the mouse only on what the page calls solid; elsewhere a click goes
-to the program underneath. It stands by the orb, on the monitor of the program in front.
+to the program underneath. An answer stands by the orb, on the monitor of the program in front; a panel and the timers always by the orb.
 """
 
 import ctypes
@@ -10,12 +10,16 @@ import threading
 import time
 from ctypes import wintypes
 
+import panel
+
 SIZE = (1000, 660)  # logical px
 ORB = 124  # logical px from the middle of the orb to the window's edge, as the page expects
 RING = 0.3  # the orb's radius for the page, times its window: where it takes the mouse
 STAY_S = 8  # an answer's cards stay this long after the last word, longer while the mouse is on them
 GONE_S = 0.5  # the way back into the orb
-TICK_S = 0.03
+RUNG_S = 4  # the last timer has ended: its light
+AWAY_S = 30  # without the mouse and the keyboard: nobody saw the reminder
+TICK_S, SLOW_S = 0.03, 0.1  # between two looks at the mouse; with nothing but the timers' ring
 LAYERED, THROUGH, TOPMOST, TOOL, NOACTIVATE, APPWINDOW = 0x80000, 0x20, 0x8, 0x80, 0x8000000, 0x40000  # WS_EX_…
 
 
@@ -54,21 +58,35 @@ class Bridge:
     def stop(self):
         self._cards.tell(do="stop")
 
+    def panel(self, act):
+        self._cards.act(act)
+
     def solid(self, rects, turn):
         self._cards.solid(rects, turn)
 
 
+class LastInput(ctypes.Structure):
+    _fields_ = [("size", wintypes.UINT), ("at", wintypes.DWORD)]
+
+
 class Cards:
-    CALLS = ("voice", "stop")
+    """One big thing at a time: an answer (`show`) or a panel (brief 0053); the timers' ring may stand there with either."""
+
+    CALLS = ("voice", "stop", "panel")
 
     def __init__(self, app, tell):
         self.app, self.tell, self.u = app, tell, app.u
         self.url = app.url + "?float"
         self.show = None  # {"id", "cards", "at"}: the answer shown now
+        self.panel = None  # {"id", "panel", "stay"}
+        self.timers = []
+        self.until = None  # when the big thing goes by itself; None: not yet known
+        self.leave = 0.0  # what closed last is back in the orb by then
+        self.following = False
         self.loaded_at, self.ready = 0, False  # ready: the page is there and knows how to float; the one of an older Pi does not
         self.rect = None  # where the window stands; None: hidden
         self.boxes, self.turn = [], 0  # what takes the mouse, in the page's pixels; calls of the page come on threads of their own
-        self.catching = False
+        self.catching = self.private = False
         self.lock = threading.RLock()
 
     # --- the window ----------------------------------------------------------------------------------------------------
@@ -117,34 +135,100 @@ class Cards:
         self.win.run_js(self.app.bridge(self.CALLS, "solid: (r) => api.solid(r, ++turn),"))
         with self.lock:
             self.ready, self.turn = True, 0
-            if self.show:
-                self.stage()  # an answer that began before the page was there
+            # what began before the page was there, or outlived the one before it
+            if self.show or self.panel:
+                self.stage()
+            if self.timers:
+                self.ring()
 
-    # --- an answer -----------------------------------------------------------------------------------------------------
+    def there(self, new):
+        """Is the page there? If not, or it is old, it comes, and loaded() shows what is up by then."""
+        if self.ready and not (new and time.time() - self.loaded_at > self.app.STALE):
+            return True
+        if time.time() - self.loaded_at > 10:  # else it is on its way
+            self.load()
+        return False
+
+    # --- what it shows -------------------------------------------------------------------------------------------------
     def shows(self, show):
         """at: the card being read; the number of cards when all are; None: close."""
         with self.lock:
             if show["at"] is None:
                 return self.show and self.show["id"] == show["id"] and self.close()
             new = not self.show or self.show["id"] != show["id"]
+            if new:
+                self.close_panel()
+                self.until = None
             self.show = show
-            if self.ready and not (new and time.time() - self.loaded_at > self.app.STALE):
-                self.stage()
-            elif time.time() - self.loaded_at > 10:  # else it is on its way
-                self.load()
-        if new:
-            threading.Thread(target=self.follow, args=(show["id"],), daemon=True, name="cards").start()
+            if self.there(new):
+                self.stage(new)
+            self.start()
 
-    def stage(self):
-        if not self.rect:
-            orb = self.app.orb
-            work = self.app.work(self.in_front(orb))
-            here = orb and work[0] <= orb[0] + orb[2] / 2 < work[2] and work[1] <= orb[1] + orb[2] / 2 < work[3]
-            self.rect = spot(work, self.u.GetDpiForSystem() / 96, orb if here else None, self.app.fit)
-            self.app.place(self.hwnd, self.rect)
-            self.u.SetWindowPos(self.hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10)  # topmost; no size, no move, no activate
+    def panels(self, msg):
+        """{"id", "panel", "stay"}; without `stay` only the words of the one shown change; `panel` None: close."""
+        with self.lock:
+            ours = self.panel and self.panel["id"] == msg["id"]
+            if msg["panel"] is None:
+                return ours and self.close_panel()
+            new = "stay" in msg
+            if not new and not ours or self.show:  # an answer's cards win
+                return
+            if new:
+                self.until, self.boxes = None, []
+            self.panel = {**(self.panel or {}), **msg}
+            if self.there(new):
+                self.stage(new)
+            self.start()
+
+    def counts(self, items, rung=True):
+        """The timers' ring, by the orb, which may have moved."""
+        with self.lock:
+            if self.timers and not items:
+                self.leave = max(self.leave, time.monotonic() + (RUNG_S if rung else GONE_S))
+                if self.rect:
+                    self.ring([])
+            new, self.timers = not self.timers, items
+            if items and self.there(new):
+                self.ring()
+            self.start()
+
+    def stage(self, new=False):
+        if not self.rect or new:
+            self.stand(self.by_the_program() if self.show else self.by_the_orb())
             self.hear("vega:voice", self.app.voice)  # it was told nothing while hidden
-        self.event(self.show)
+        if self.show:
+            self.event(self.show)
+        else:
+            self.privately(self.panel["panel"]["kind"])
+            self.send("vega:panel", {"id": self.panel["id"], "panel": self.panel["panel"]})
+            if new or not self.panel.get("up"):
+                self.panel["up"] = True
+                self.tell(up=self.panel["id"])
+
+    def ring(self, items=None):
+        if not (self.show or self.panel) and time.monotonic() >= self.leave:
+            self.stand(self.by_the_orb())
+        elif not self.rect:
+            return
+        self.privately("timers")
+        self.send("vega:timers", {"items": self.timers if items is None else items})
+
+    def stand(self, rect):
+        if rect == self.rect:
+            return
+        self.rect = rect
+        self.app.place(self.hwnd, rect)
+        self.u.SetWindowPos(self.hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10)  # topmost; no size, no move, no activate
+
+    def by_the_program(self):
+        orb = self.app.orb
+        work = self.app.work(self.in_front(orb))
+        here = orb and work[0] <= orb[0] + orb[2] / 2 < work[2] and work[1] <= orb[1] + orb[2] / 2 < work[3]
+        return spot(work, self.u.GetDpiForSystem() / 96, orb if here else None, self.app.fit)
+
+    def by_the_orb(self):
+        orb = self.app.orb
+        return spot(self.app.work(orb and (orb[0], orb[1], orb[0] + orb[2], orb[1] + orb[2])), self.u.GetDpiForSystem() / 96, orb, self.app.fit)
 
     def in_front(self, orb):
         """The rectangle of the program the owner is in; of the orb on the bare desktop."""
@@ -153,30 +237,64 @@ class Cards:
             return r.left, r.top, r.right, r.bottom
         return orb and (orb[0], orb[1], orb[0] + orb[2], orb[1] + orb[2])
 
+    def privately(self, kind):
+        """The owner's own data is not in what other programs capture of the screen; until the window is hidden again."""
+        if kind in panel.PRIVATE and not self.private:
+            self.private = bool(self.u.SetWindowDisplayAffinity(self.hwnd, 0x11))  # WDA_EXCLUDEFROMCAPTURE
+            if not self.private:
+                self.tell(captured=True)
+
     def close(self):
+        """An answer's cards and a panel; the timers stay."""
         with self.lock:
-            if not self.show:
+            if self.show:
+                if self.rect:
+                    self.event({**self.show, "at": None})
+                self.tell(shown=self.show["id"])
+                self.show = None
+                self.closed()
+            self.close_panel()
+
+    def close_panel(self):
+        with self.lock:
+            if self.panel:
+                if self.rect:
+                    self.send("vega:panel", {"id": self.panel["id"], "panel": None})
+                self.tell(shown=self.panel["id"])
+                self.panel = None
+                self.closed()
+
+    def closed(self):
+        self.boxes, self.leave = [], max(self.leave, time.monotonic() + GONE_S)
+        self.catch(False)
+
+    def act(self, act):
+        """A button of a panel or of the ring."""
+        with self.lock:
+            if act not in panel.ACTS:
                 return
-            if self.rect:
-                self.event({**self.show, "at": None})
-            self.tell(shown=self.show["id"])
-            self.show, self.boxes = None, []
-            self.catch(False)
+            if act != "close":
+                self.tell(act=act, id=self.panel and self.panel["id"])
+            if act in ("close", "snooze", "done"):
+                self.close_panel()
 
     def event(self, show):
+        self.send("vega:show", show)
+
+    def send(self, name, detail):
         """With where the orb stands now: the owner may have dragged it since."""
         orb = orb_in(self.rect, self.u.GetDpiForSystem() / 96, self.app.orb)
-        self.app.event("vega:show", {**show, **({"orb": orb} if orb else {})}, self.win)
+        self.app.event(name, {**detail, **({"orb": orb} if orb else {})}, self.win)
 
     def hear(self, name, detail):
         """The voice's state and loudness, which the light on the card being read follows. Nothing to a hidden page."""
-        if self.show and self.rect:
+        if (self.show or self.panel) and self.rect:
             self.app.event(name, detail, self.win)
 
     # --- the mouse -----------------------------------------------------------------------------------------------------
     def solid(self, rects, turn):
         with self.lock:
-            if turn > self.turn and self.show:
+            if turn > self.turn and (self.show or self.panel or self.timers):
                 self.turn, self.boxes = turn, [tuple(map(float, r)) for r in rects if len(r) == 4]
 
     def catch(self, on):
@@ -192,28 +310,52 @@ class Cards:
         x, y = (p.x - self.rect[0]) / scale, (p.y - self.rect[1]) / scale
         return any(bx <= x < bx + w and by <= y < by + h for bx, by, w, h in self.boxes)
 
-    def follow(self, cid):
-        """While this answer is shown: the mouse is the page's on the cards alone, the keyboard stays with the owner's
-        program, and STAY_S after the last word all goes."""
-        until = owner = None
+    def start(self):
+        if not self.following:
+            self.following = True
+            threading.Thread(target=self.follow, daemon=True, name="cards").start()
+
+    def away_s(self):
+        """Seconds since the owner last touched the mouse or the keyboard."""
+        last = LastInput(ctypes.sizeof(LastInput))
+        self.u.GetLastInputInfo(ctypes.byref(last))
+        return (ctypes.windll.kernel32.GetTickCount() - last.at) % 2**32 / 1000
+
+    def over(self, now):
+        """Has the big thing stood long enough? It is counted from the last word read, and a reminder's time from when the
+        owner is there."""
+        if self.show:
+            busy, stay = self.show["at"] < len(self.show["cards"]), STAY_S
+        else:
+            busy = self.app.voice["state"] in ("thinking", "speaking") or self.panel["panel"]["kind"] == "remind" and self.away_s() > AWAY_S
+            stay = self.panel["stay"]
+        self.until = None if busy else self.until or now + stay
+        return not busy and now >= self.until
+
+    def follow(self):
+        """While anything is shown: the mouse is the page's on the solid places alone, the keyboard stays with the owner's
+        program, and what has stood long enough goes."""
+        owner = None
         while True:
             with self.lock:
-                show = self.show
-                if not show or show["id"] != cid:
-                    break
-                self.catch(self.pointed())
-                front = self.u.GetForegroundWindow()
-                if front == self.hwnd and owner:  # a click on a card made it the front one after all
-                    self.u.SetForegroundWindow(ctypes.c_void_p(owner))
-                elif front:
-                    owner = front
-                if show["at"] >= len(show["cards"]):
-                    until = until or time.monotonic() + STAY_S
-                    if time.monotonic() >= until and not self.catching:
+                now, big = time.monotonic(), self.show or self.panel
+                if big or self.timers:
+                    self.catch(self.pointed())
+                    front = self.u.GetForegroundWindow()
+                    if front == self.hwnd and owner:  # a click on a card made it the front one after all
+                        self.u.SetForegroundWindow(ctypes.c_void_p(owner))
+                    elif front:
+                        owner = front
+                    if big and self.over(now) and not self.catching:
                         self.close()
-            time.sleep(TICK_S)
-        time.sleep(GONE_S)
-        with self.lock:
-            if not self.show and self.rect:
-                self.rect = None
-                self.u.ShowWindow(self.hwnd, 0)
+                    elif not big and self.rect and now >= self.leave and self.rect != self.by_the_orb():
+                        self.ring()  # an answer stood by another program
+                elif now >= self.leave:
+                    if self.rect:
+                        self.rect = None
+                        self.u.ShowWindow(self.hwnd, 0)
+                    if self.private:
+                        self.private = not self.u.SetWindowDisplayAffinity(self.hwnd, 0)
+                    self.following = False
+                    return
+            time.sleep(TICK_S if big else SLOW_S)

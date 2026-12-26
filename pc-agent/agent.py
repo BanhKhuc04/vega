@@ -231,11 +231,12 @@ class Agent:
     `hush()` cuts the voice short. stop() (a click on the orb, "thôi") ends it all: no speech, no follow-up, idle.
     """
 
-    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None, voice=None, show=None, read=None):
+    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None, voice=None, show=None, read=None, panels=None):
         self.cfg = cfg
         self.who = who  # audio -> ("owner" | "unknown", score); None = no voiceprint, commands go untagged
         self.voice = voice  # enrol.Voice: records and forgets the owner's voice; None = not on this machine
         self.show = show  # (id, cards) -> at(i) of the window that shows them, or None when it may not show now (desktop.AppWindow.show)
+        self.panels = panels or (lambda text: None)  # text -> what to say back when it is about the panels on this PC, else None
         self.read = read or (lambda stopped: None)  # the answer is read, or the owner stopped it: a page may be waiting for that
         self.tap = None  # a queue while listen() records: it gets the frames, nothing else does
         self.wake, self.wake_reset, self.vad = wake, wake_reset, vad
@@ -423,6 +424,12 @@ class Agent:
                     return self.voice.enrol(self) if act["enrol"] else self.voice.forget(self)
             else:
                 text, who = typed, None
+            here = self.panels(text)
+            if here is not None:
+                self.log("[agent] about the panels on this PC: nothing sent")
+                if here and shown:
+                    shown(here)
+                return self.speak(here)
             r = self.ask(text, who) if typed is not None or not self.hum else self.ask_aloud(text, who)
             if self.cancelled:
                 return
