@@ -419,7 +419,7 @@ function Day({ panel: { title, items, weather }, w, lit }: { panel: Of<'day'>; w
         {weather && (
           <span className={`now ${part(lit, 'weather', 'rain')}`}>
             <b>
-              <Num value={weather.now} />°
+              <Num value={weather.now} start={weather.now - 2} />°
             </b>
             <span>
               {sky(weather.code)[1]}
@@ -465,7 +465,7 @@ function Weather({ panel: { title, weather }, w, lit }: { panel: Of<'weather'>; 
       <Sky code={weather.code} night={isNight(title)} w={w} h={h} />
       <h2>{title}</h2>
       <b className={`big ${part(lit, 'weather')}`}>
-        <Num value={weather.now} />°
+        <Num value={weather.now} start={weather.now - 2} />°
       </b>
       <span className={`words-of ${part(lit, 'weather')}`}>
         <b>{sky(weather.code)[1]}</b>

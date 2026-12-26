@@ -138,10 +138,10 @@ export function Dial({ size, part, hue = 'blue', alive, slow = false, still = fa
 
 /** A number the Vietnamese way, with a real minus and never "-0". */
 export const show = (n: number, digits = 0) => (Number(n.toFixed(digits)) || 0).toLocaleString('vi-VN', { maximumFractionDigits: digits }).replace('-', '−');
-/** It runs up from nothing as it comes, later from the value before, with its ring. */
-export function Num({ value, digits = 0 }: { value: number; digits?: number }) {
+/** It runs up as it comes, with its ring; later from the value before. `start`: where a number without a ring begins, near enough to be true. */
+export function Num({ value, digits = 0, start = 0 }: { value: number; digits?: number; start?: number }) {
   const el = useRef<HTMLSpanElement>(null);
-  const now = useRef(0);
+  const now = useRef(start);
   useLayoutEffect(() => {
     const [from, began] = [now.current, performance.now()];
     const put = (v: number) => void (el.current!.textContent = show((now.current = v), Number.isInteger(value) ? 0 : digits)); // no tenths on the way to a whole number
