@@ -30,7 +30,7 @@ class Rig:
         self.stt_error = kw.pop("stt_error", None)
         self.speakers = []
         who, voice = kw.pop("who", None), kw.pop("voice", None)
-        kw_agent = {k: kw.pop(k) for k in ("show", "read") if k in kw}
+        kw_agent = {k: kw.pop(k) for k in ("show", "read", "panels") if k in kw}
 
         def stt(audio):
             self.sent.append(audio)

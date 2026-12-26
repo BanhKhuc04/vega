@@ -374,7 +374,13 @@ export type PcVolumeResult = z.infer<typeof pcVolumeResult>;
  */
 export const DRAW_SHAPES = ['box', 'circle', 'arrow', 'highlight'] as const;
 export type DrawShape = (typeof DRAW_SHAPES)[number];
-/** v34 (brief 0053): `spot` darkens the window but for these places; `text` covers a place with other words, a translation. */
+export const DRAW_TEXT_MAX = 900; // a paragraph of about 600 characters, translated
+/**
+ * v34 (brief 0053): `spot` darkens the window but for these places; `text` covers a place with other words, a translation. `text`
+ * shapes sent for the same `id` add to those already there (a page is translated a paragraph at a time), and one with the same `b`
+ * takes the place of the one before; any other drawing replaces. `more: true`: this place is still being translated, `label` is the
+ * beginning so far, or nothing yet; without `more` it is finished, and without a `label` too the words there stay as they are.
+ */
 export const pcDraw = z
   .object({
     v,
@@ -382,7 +388,7 @@ export const pcDraw = z
     id: resultId,
     shapes: z.union([
       z.array(z.object({ kind: z.enum([...DRAW_SHAPES, 'spot']), b: screenBox, label: z.string().min(1).max(40).optional() }).strict()).min(1).max(5),
-      z.array(z.object({ kind: z.literal('text'), b: screenBox, label: z.string().min(1).max(300) }).strict()).min(1).max(40),
+      z.array(z.object({ kind: z.literal('text'), b: screenBox, label: z.string().min(1).max(DRAW_TEXT_MAX).optional(), more: z.literal(true).optional() }).strict()).min(1).max(40),
     ]),
   })
   .strict();
@@ -410,7 +416,17 @@ export const pcPanelBody = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('list'), title: panelText, items: z.array(z.object({ text: panelText, done: z.boolean() }).strict()).max(12) }).strict(),
 ]);
 export type PcPanelBody = z.infer<typeof pcPanelBody>;
-export const pcPanel = z.object({ v, ts, id: resultId, panel: pcPanelBody }).strict();
+/** One sentence VEGAS says about the panel, and what lights up on it meanwhile: `items` by their index, the weather, its rain hours. */
+export const panelPart = z.object({ say: z.string().regex(/^\S(?:.*\S)?$/).max(300), lit: z.array(z.union([z.number().int().min(0).max(11), z.enum(['weather', 'rain'])])).min(1).max(8).optional() }).strict();
+export type PanelPart = z.infer<typeof panelPart>;
+/** `parts`: only when the answer to command `id` is read on the PC. Joined with a space they are the `speak` of its `command_result`, which has the whole answer in `result`. */
+export const pcPanel = z
+  .object({ v, ts, id: resultId, panel: pcPanelBody, parts: z.array(panelPart).min(1).max(2).optional() })
+  .strict()
+  .refine(({ panel: p, parts }) => {
+    const weather = 'weather' in p ? p.weather : undefined;
+    return !parts || parts.every((x) => (x.lit ?? []).every((l) => (l === 'weather' ? !!weather : l === 'rain' ? !!weather?.rain?.length : 'items' in p && l < p.items.length)));
+  }, { path: ['parts'], message: 'lights something the panel does not have' });
 export type PcPanel = z.infer<typeof pcPanel>;
 /**
  * `vega/system/pc_summary` (v25, retained, the brain alone writes it): the PC in a few words for the screens (the mini

@@ -961,7 +961,7 @@ def space(env, wait=SPACE_WAIT_S, keep=SPACE_KEEP_S, walk_s=SPACE_WALK_S, pick=N
     return w.snapshot()
 
 
-def system(_env, wait=0.5):
+def system(_env, wait=0.2):  # the panel of "máy thế nào" waits for it
     a = api()
     W, byref = a["W"], a["byref"]
 

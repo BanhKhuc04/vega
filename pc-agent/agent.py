@@ -231,11 +231,13 @@ class Agent:
     `hush()` cuts the voice short. stop() (a click on the orb, "thôi") ends it all: no speech, no follow-up, idle.
     """
 
-    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None, voice=None, show=None, read=None):
+    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None, voice=None, show=None, read=None, panels=None, by_panel=None):
         self.cfg = cfg
         self.who = who  # audio -> ("owner" | "unknown", score); None = no voiceprint, commands go untagged
         self.voice = voice  # enrol.Voice: records and forgets the owner's voice; None = not on this machine
         self.show = show  # (id, cards) -> at(i) of the window that shows them, or None when it may not show now (desktop.AppWindow.show)
+        self.panels = panels or (lambda text, who: None)  # -> what to say back when it is about the panels on this PC, else None
+        self.by_panel = by_panel or (lambda cid, speak: None)  # how an answer that came with a panel is read (desktop.AppWindow.by_panel)
         self.read = read or (lambda stopped: None)  # the answer is read, or the owner stopped it: a page may be waiting for that
         self.tap = None  # a queue while listen() records: it gets the frames, nothing else does
         self.wake, self.wake_reset, self.vad = wake, wake_reset, vad
@@ -423,6 +425,12 @@ class Agent:
                     return self.voice.enrol(self) if act["enrol"] else self.voice.forget(self)
             else:
                 text, who = typed, None
+            here = self.panels(text, who)
+            if here is not None:
+                self.log("[agent] about the panels on this PC: nothing sent")
+                if here and shown:
+                    shown(here)
+                return self.speak(here)
             r = self.ask(text, who) if typed is not None or not self.hum else self.ask_aloud(text, who)
             if self.cancelled:
                 return
@@ -431,19 +439,25 @@ class Agent:
             reply = r.get("speak") or r.get("result") or ""
             cards = cards_of(r) if self.show else None
             at = self.show(r.get("id"), cards) if cards else None
+            says = [c["say"] for c in cards] if at else None
+            gist = None if at else self.by_panel(r.get("id"), reply)
+            if gist is False:
+                reply = r.get("result") or reply
             if shown and not at:  # the cards stand where the orb's answer would
                 shown(reply)
+            if gist:
+                says, at = gist
             self.publish("speaking")
             self.speaking, self.barge_best = True, 0.0
             try:
                 if at:
-                    self.speak(reply, [c["say"] for c in cards], at)
+                    self.speak(reply, says, at)
                 else:
                     self.speak(reply)
             finally:
                 self.speaking = False
             if at and not self.cancelled and not self.barged:
-                at(len(cards))  # all read: they stand a while, to be opened
+                at(len(says))  # all read: they stand a while, to be opened
                 at = None
             if self.cfg.barge_in and not self.barged:
                 self.log(f"[agent] wake word while speaking: best {self.barge_best:.2f}")

@@ -66,7 +66,8 @@ class Grammar(unittest.TestCase):
         self.assertEqual(set(orb.ACTIVE) | set(orb.PASSIVE) | {"urgent"}, set(orb.LOOKS))
 
     def test_listening_comes_in_fast(self):
-        self.assertLessEqual(orb.ease("listening")[0], 0.15)
+        secs, curve = orb.ease("listening")
+        self.assertGreater(curve(0.15 / secs), 0.9)  # the wake word shows within 150 ms
 
 
 class Draw(unittest.TestCase):
@@ -76,7 +77,8 @@ class Draw(unittest.TestCase):
             self.assertEqual(img.shape, (160, 160, 4))
             self.assertEqual(img[0, 0, 3], 0, state)  # clicks and looks pass through the corners
             glass = img[RR < 30]  # where the word is
-            self.assertGreater(int(glass[:, 3].min()), 190, state)  # glass inside: the word reads over any app
+            self.assertEqual(int(glass[:, 3].min()), 255, state)  # nothing of the app behind shows under the word
+            self.assertEqual(int(orb.paint([(state, 1.0, 0.25)], 160, light, orb.DIM)[RR < 30][:, 3].min()), 255, state)  # nor when it has dimmed
             word = img[74:86, 54:106, :3].max(-1).astype(int)
             contrast = 255 - word.min() if light else word.max()  # VEGΛS: dark on white glass, light on dark glass
             self.assertGreater(contrast, 90, (state, light))
@@ -171,12 +173,41 @@ class Live(unittest.TestCase):
         orb.picture(self.loops, self.f, "ready", 0, left=0.5, text="Sẵn sàng · 0:03")
         self.assertTrue((keep == self.loops["ready"]).all())
 
-    def test_blend_in_eighths(self):
-        a, b = np.zeros((2, 2, 4), np.uint8), np.full((2, 2, 4), 255, np.uint8)
-        self.assertIs(orb.blend(a, b, 0), a)
-        self.assertIs(orb.blend(a, b, 256), b)
-        self.assertAlmostEqual(int(orb.blend(a, b, 128)[0, 0, 0]), 127, delta=1)
-        self.assertAlmostEqual(int(orb.blend(a, b, 64)[0, 0, 0]), 64, delta=2)
+    def test_one_state_becomes_another_without_a_cut(self):
+        """Every change, frame by frame as serve() draws it: colour, shape, ripples, arc and caption; both themes."""
+        for light in (False, True):
+            f = orb.Fields(160, light)
+            loops = {s: np.stack([orb.draw(s, p, 160, light) for p in (0.0, 0.5)]) if s in orb.LOOPS else orb.draw(s, 0, 160, light)[None] for s in orb.LOOKS}
+            loud = lambda ts: np.full(np.shape(ts), 0.8)  # noqa: E731
+            for a, b in itertools.permutations(orb.LOOKS, 2):
+                def at(w):
+                    was = [(a, 1 - w, orb.label(a, 0.5))] if w < 1 else []
+                    return orb.picture(loops, f, b, 0.0, level_at=loud, now=0.7, left=0.6, text=orb.label(b, 3), was=was).astype(int)
+
+                frames = [at(w) for w in np.linspace(0, 1, 9)]
+                whole = np.abs(frames[-1] - frames[0]).mean()
+                for one, two in zip(frames, frames[1:]):
+                    self.assertLess(np.abs(two - one).mean(), max(1.0, whole * 0.45), (light, a, b))
+                self.assertEqual(min(int(x[RR < 30][:, 3].min()) for x in frames), 255, (light, a, b))  # nor does the ground let the app through
+
+    def test_gathering_and_swelling_never_jump_and_come_to_rest(self):
+        x, v, sizes = 1.0, 0.0, []
+        for ms in range(0, 1500, 16):
+            goal = orb.GATHERED if ms < 120 else 1.0
+            v += orb.THROW if 112 < ms <= 128 else orb.SWELL if 592 < ms <= 608 else 0
+            x, v = orb.spring(x, v, goal, 0.016)
+            sizes.append(x)
+        self.assertLess(np.abs(np.diff(sizes)).max(), 0.05)
+        self.assertLess(min(sizes[:9]), 0.92)
+        self.assertGreater(max(sizes[8:30]), 1.02)
+        self.assertGreater(max(sizes[36:]), 1.05)
+        self.assertLess(max(sizes), 1.12)  # it stays inside its window
+        self.assertAlmostEqual(sizes[-1], 1, delta=0.003)
+        img = orb.draw("idle", 0.2, 160)
+        big, small = (orb.sized(img, k) for k in (1.1, 0.9))
+        self.assertGreater(big[..., 3].astype(int).sum(), img[..., 3].astype(int).sum())
+        self.assertGreater(img[..., 3].astype(int).sum(), small[..., 3].astype(int).sum())
+        self.assertTrue((big[..., :3] <= big[..., 3:]).all())
 
     def test_the_voice_timeline(self):
         rate = 24000

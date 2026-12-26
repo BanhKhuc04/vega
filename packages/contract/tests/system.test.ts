@@ -202,11 +202,18 @@ describe('M8: health, backup, presence, OwnTracks', () => {
       expect(panel(p), JSON.stringify(p)).toBe(true);
     for (const p of [{ kind: 'html', title: 'x' }, { kind: 'weather', title: 'x' }, { kind: 'remind', id: 3, text: 'x', at: '9:00' }, { kind: 'remind', id: 3, text: 'x', at: '09:00', url: 'https://a.b' }, { kind: 'list', title: 'x', items: Array(13).fill({ text: 'x', done: false }) }])
       expect(panel(p), JSON.stringify(p).slice(0, 80)).toBe(false);
+    // what VEGAS says of it lights up only what the panel has
+    const said = (lit?: unknown, p: object = { kind: 'day', title: 'Hôm nay', items: [{ what: 'task', text: 'Giặt đồ' }], weather }, n = 1) => ok(pcPanel, { v: 1, ts, id: 'a.1', panel: p, parts: Array(n).fill({ say: 'Còn 1 việc.', ...(lit !== undefined && { lit }) }) });
+    for (const lit of [undefined, [0], [0, 'weather'], ['rain']]) expect(said(lit), JSON.stringify(lit)).toBe(true);
+    for (const lit of [[1], [-1], [], ['wind']]) expect(said(lit), JSON.stringify(lit)).toBe(false);
+    expect(said(['rain'], { kind: 'weather', title: 'x', weather: { now: 21, min: 17, max: 24, code: 0 } })).toBe(false);
+    expect([said([0], undefined, 2), said([0], undefined, 3), said([0], undefined, 0)]).toEqual([true, false, false]);
     const draw = (shapes: object[]) => ok(pcDraw, { v: 1, ts, id: 'a.1', shapes });
     const b = [0, 0, 100, 20];
     expect(draw([{ kind: 'spot', b, label: 'đây' }])).toBe(true);
-    expect(draw(Array(40).fill({ kind: 'text', b, label: 'x'.repeat(300) }))).toBe(true);
-    for (const shapes of [[{ kind: 'text', b }], Array(41).fill({ kind: 'text', b, label: 'x' }), [{ kind: 'text', b, label: 'x' }, { kind: 'box', b }]]) expect(draw(shapes)).toBe(false);
+    expect(draw(Array(40).fill({ kind: 'text', b, label: 'x'.repeat(900) }))).toBe(true);
+    expect(draw([{ kind: 'text', b, more: true }, { kind: 'text', b, label: 'Lá', more: true }, { kind: 'text', b }])).toBe(true);
+    for (const shapes of [[{ kind: 'text', b, more: false }], [{ kind: 'spot', b, more: true }], Array(41).fill({ kind: 'text', b, label: 'x' }), [{ kind: 'text', b, label: 'x'.repeat(901) }], [{ kind: 'text', b, label: 'x' }, { kind: 'box', b }]]) expect(draw(shapes)).toBe(false);
   });
 
   it('v32: a look says what is under the mouse, with a name or a text', () => {

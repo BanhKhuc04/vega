@@ -34,6 +34,7 @@ import game
 import glow
 import opener
 import overlay
+import panel
 import power
 import query
 import remind
@@ -114,6 +115,7 @@ class Bus:
         self.state = "idle"
         self.wanted = False  # sound events, as the brain says on EAR
         self.remind = None  # set by serve() where there is a tray icon: shows the brain's reminders
+        self.panel = None  # set by serve(): shows a panel (desktop.AppWindow.put)
         self.can_hear = False  # set by main() once the sound model is loaded
         self.connected = threading.Event()
         self.url, self.refused = cfg.mqtt_url, None
@@ -143,7 +145,7 @@ class Bus:
                 log(f"[agent] MQTT refused the connection to {self.url}: {rc} (check MQTT_USER and MQTT_PASS)")
             return
         self.refused = None
-        c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0), (query.TOPIC, 1), (control.CLOSE_TOPIC, 1), (control.VOLUME_TOPIC, 1), (overlay.TOPIC, 1), (remind.TOPIC, 0)])  # QoS 1: not lost on a flaky link
+        c.subscribe([(RESULT, 0), (EAR, 0), (power.TOPIC, 0), (opener.TOPIC, 0), (query.TOPIC, 1), (control.CLOSE_TOPIC, 1), (control.VOLUME_TOPIC, 1), (overlay.TOPIC, 1), (panel.TOPIC, 1), (remind.TOPIC, 0)])  # QoS 1: not lost on a flaky link
         if sys.platform == "win32":
             query.health_now(wait=0)  # the disks' health is ready before the first question
             threading.Thread(target=opener.warm_store, daemon=True).start()  # and the Store apps (Get-StartApps takes ~2 s)
@@ -154,7 +156,7 @@ class Bus:
         log(f"[agent] connected to {self.url}")
 
     def pc_state(self):
-        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 33, "host": query.clean(socket.gethostname(), 40) or "PC",
+        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 34, "host": query.clean(socket.gethostname(), 40) or "PC",
                 **dict.fromkeys(self.flags, True)}  # only when true: a brain older than v31 drops a message with a field it does not know
 
     def tell(self, **now):
@@ -203,6 +205,8 @@ class Bus:
             return threading.Thread(target=act, args=(msg.payload, msg.retain, log, reply), daemon=True).start()
         if msg.topic == overlay.TOPIC:  # v26: shapes over the window a look read (the drawing runs in its own thread)
             return overlay.handle(msg.payload, msg.retain, log)
+        if msg.topic == panel.TOPIC:  # v34: a panel over the programs (brief 0053)
+            return self.panel and panel.handle(msg.payload, msg.retain, log, self.panel)
         if msg.topic == remind.TOPIC:
             return self.remind and self.remind(msg.payload, msg.retain)
         if msg.topic == query.TOPIC:
@@ -248,6 +252,7 @@ class Bus:
             self.waiting[cid] = (done, out)
         self.turn = (cid, threading.Event(), [])
         self.asked = text
+        getattr(overlay, "begin", lambda text: None)(text)  # its light starts as the sentence is known (PR 363, as in read)
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         info = self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice", **({"speaker": speaker} if speaker else {})}, ensure_ascii=False))
         try:
@@ -271,6 +276,8 @@ class Bus:
         if turn and not turn[1].is_set():
             turn[2].append(stopped)
             turn[1].set()
+            # getattr: overlay.py gets it with the spotlight (PR 363), whichever is merged first
+            getattr(overlay, "read_out", lambda cid: None)(turn[0])  # the light goes out with the last word
 
     def stopped(self, cid, timeout=15):
         """Waits until the answer to `cid` is read (v33 `after`), in the order's own thread; True when the owner stopped it.
@@ -598,13 +605,14 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     # the orb floating over the screen, its ask box and the tray icon; a typed question goes the voice's way (agent is
     # made below, before anyone can type)
     orb, icon, show = (None, None, None)
+    bus.panel, by_panel = panel.unseen()
     if on_pc:
         orb, icon = desktop.start(cfg.mqtt_url, lambda: not muted.is_set(), lambda: toggle_mic(muted), lambda: quit_agent(bus),
-                                  lambda text: agent.type(text, orb.answer), lambda: agent.stop(), lambda: talk(agent, orb), log,
+                                  lambda text: agent.type(text, lambda answer: orb.panels.told_by_panel() or orb.answer(answer)), lambda: agent.stop(), lambda: talk(agent, orb), log,
                                   {"enrol": lambda: agent.enrol(), "forget": lambda: agent.voice.forget(agent, aloud=False)})
         if orb:
             bus.remind = orb.remind
-            show = orb.show
+            show, bus.panel, by_panel = orb.show, orb.panels.put, orb.panels.by_panel
             orb.follow_s = cfg.follow_up_s  # the ring that runs down while VEGAS waits for the next sentence
     local = None if args.wav else local_voice(cfg, orb and orb.out)
     speak = make_speak(cfg, play_wav, local)
@@ -620,6 +628,8 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         ask=bus.ask,
         show=show,
         read=bus.read,
+        panels=orb and orb.panels.heard,
+        by_panel=by_panel,
         who=who,
         speak=speak,
         hush=speak.hush,
@@ -642,6 +652,9 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     if voice:
         orb.show_enrol({"on": False, "at": voice.at()})
     if on_pc:
+        setattr(overlay, "on_esc", agent.stop)  # Esc while a spotlight or a translation stands there (PR 363, as in Bus.read)
+        if orb:
+            setattr(overlay, "loud", orb.loudness_now)  # its edge follows the voice
         game.Watch(make_room(bus, engines), log).start()
     mic_loop(agent, bus, cfg, listener, muted, icon, edge, orb)
 
