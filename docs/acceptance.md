@@ -394,15 +394,15 @@ Cập nhật Pi trước (có thêm quyền đọc `vega/system/pc_panel`), rồ
 | [ ] | "hôm nay có gì", "thời tiết", "máy thế nào", "nhà thế nào" | Bảng bay ra từ quả cầu, đúng số liệu, tự thu về | 0053 P1, P2, P5 |
 | [ ] | "hẹn giờ 1 phút" rồi làm việc khác | Vòng đếm ngược đứng cạnh quả cầu, hết giờ thì toả sáng và đọc | 0053 P3 |
 | [ ] | Tới một lời nhắc, bấm "Nhắc lại sau" | Lời nhắc tới lại sau 10 phút | 0053 P4 |
-| [ ] | Tới một lời nhắc khi đang ở máy | Chỉ có bảng, không kèm thông báo Windows | 0053 mục 5 |
+| [x] | Tới một lời nhắc khi đang ở máy | Chỉ có bảng, không kèm thông báo Windows | 0053 mục 5 |
 | [ ] | "hẹn giờ 5 phút" rồi mở một game hay phim toàn màn hình, xong thoát ra | Vòng biến mất ngay, thoát ra thì quay lại, số đúng | 0053 P3 |
 | [ ] | Đang có bảng, gõ chữ vào chương trình bên dưới, rồi bấm Esc | Không mất chữ nào; Esc đóng bảng, Esc lần sau là của chương trình | 0053 B3 |
 | [ ] | Bấm vào bảng hôm nay, chờ một phút, bấm lần nữa | Bảng đứng yên, ghim sáng; thả ra thì viền sáng cháy dần rồi bảng về | 0053 mục 5 |
-| [ ] | Bảng vừa đi, nói "hiện lại bảng" | Bảng đó trở lại | 0053 mục 5 |
-| [ ] | Để chuột ở góc cạnh quả cầu rồi hỏi "thời tiết" | Bảng đứng chỗ khác, không đè con chuột | 0053 mục 5 |
+| [x] | Bảng vừa đi, nói "hiện lại bảng" | Bảng đó trở lại | 0053 mục 5 |
+| [x] | Để chuột ở góc cạnh quả cầu rồi hỏi "thời tiết" | Bảng đứng chỗ khác, không đè con chuột | 0053 mục 5 |
 | [ ] | "hôm nay có gì", nghe và nhìn bảng | Đang nói việc nào thì việc đó sáng | 0053 mục 5 |
 | [ ] | Đổi bài trên Spotify và trên YouTube | Thẻ nhạc hiện đúng tên bài, nút dừng và tới chạy | 0053 P6 |
-| [ ] | Mở một trang tiếng Anh, "dịch màn hình này" | Lời Việt nằm đúng chỗ chữ cũ, đọc được | 0053 P7 |
+| [x] | Mở một trang tiếng Anh, "dịch màn hình này" | Lời Việt nằm đúng chỗ chữ cũ, đọc được | 0053 P7 |
 | [ ] | Trỏ vào một nút, "soi chỗ này" | Chỉ chỗ đó sáng, lời giải thích đúng | 0053 P8 |
 | [ ] | Chia sẻ màn hình trong một cuộc gọi thử lúc bảng hôm nay đang hiện | Người xem không thấy bảng | 0053 B4 |
 

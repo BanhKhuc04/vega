@@ -19,6 +19,8 @@ const HOURS = /^(giờ|gio|tiếng|tieng|h|hours?|hrs?)$/i;
 const extraMin = (hours: boolean, ruoi?: string, mins?: string) => (!ruoi && !mins ? 0 : !hours ? null : ruoi ? 30 : Number(mins));
 const REL = new RegExp(String.raw`(?:^|\s)(?:sau|trong|in|after)\s+(\d{1,4}|một|mot|an?|nửa|nua|half an?)\s*${UNIT}${END}${EXTRA}(?:\s+(?:nữa|nua))?`, 'i');
 const SOON_FIRST = new RegExp(String.raw`^\s*((?:\d{1,4}|một|mot|nửa|nua)\s*${UNIT}${END}${EXTRA}\s+(?:nữa|nua))\s*,?\s+(?:(?:thì|thi|vegas ơi|em)\s+)*(\S.*)$`, 'isu');
+/** "nhắc tôi 10 phút nữa uống nước", "nhắc tôi uống nước 10 phút nữa": no "sau". "học thêm 30 phút nữa" is how long, not when. */
+const SOON = new RegExp(String.raw`(?<=^|\s)(?<!(?:thêm|them|sau|trong)\s+)((?:\d{1,4}|một|mot|nửa|nua)\s*${UNIT}${END}${EXTRA}\s+(?:nữa|nua))${END}`, 'iu');
 const PERIOD = String.raw`(sáng|sang|trưa|trua|chiều|chieu|tối|toi|đêm|dem|am|pm|a\.m\.|p\.m\.)`;
 const ABS = new RegExp(
   String.raw`(?:^|\s)((?:vào\s+|vao\s+)?(?:lúc|luc)\s+|at\s+)?(\d{1,2})(?:\s*(:|h|g|giờ|gio)\s*(\d{2}|rưỡi|ruoi)?)?(?:\s*(?:phút|phut))?(?:\s*${PERIOD})?(?:\s+(mai|nay))?${END}`,
@@ -78,7 +80,7 @@ function readTime(input: string, now: number, prefix: RegExp, fallback: string, 
   const s = input.normalize('NFC').trim();
   const pre = prefix.exec(s);
   if (!pre) return undefined;
-  let rest = s.slice(pre[0].length);
+  let rest = s.slice(pre[0].length).replace(SOON, 'sau $1');
   const cut = (m: RegExpExecArray | RegExpMatchArray) => (rest = `${rest.slice(0, m.index!)} ${rest.slice(m.index! + m[0].length)}`);
 
   let dayOffset = 0;
