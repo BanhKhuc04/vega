@@ -13,7 +13,7 @@ import type { CiWatcher } from './github';
 import type { HealthWatch } from './health';
 import type { Locator } from './locate';
 import { RateLimiter, reply } from './guard';
-import { LlmUnavailable, Reachability, costUsd } from './llm';
+import { LlmUnavailable, Reachability, costUsd, unload } from './llm';
 import { CloudRefused, cloudAllowed, gate, isLocal, timedOut } from './cloud-gate';
 import type { ChatFn, DataKind, GatedChat } from './cloud-gate';
 import type { ChatMessage, ChatResponse, ToolSpec } from './llm';
@@ -319,6 +319,10 @@ function parsed<T>(schema: ZodType<T>, payload: string): T | null {
 const CLOUD_DOWN_MS = 60_000;
 /** The PC model was asked this recently: no warm-up when the owner speaks (Ollama keeps it loaded longer than this). */
 const WARM_AGAIN_MS = 4 * 60_000;
+/** The PC's model reads 500–1,200 tokens a second. Twice on 2026-12-26 it stayed at 100–150 until it was loaded again (docs/decisions/0043 §4). */
+const SLOW_READ_PER_S = 250;
+/** Loading again did not help, or something else uses the card: not over and over. */
+const RELOAD_AGAIN_MS = 10 * 60_000;
 /** pc-agent gone this long during a game: the PC was turned off, not a cut. */
 const GAME_CUT_MS = 2 * 60_000;
 /** The conversation (M9, T7): the last turns, in RAM only, gone after 10 minutes of silence. With the tools in front of the AI: */
@@ -511,6 +515,9 @@ export class Agent {
   private localAt = -Infinity;
   /** Warm-ups under way: the PC model is still loading. */
   private warming = 0;
+  /** The PC's model read this turn's text far too slowly, tokens a second; it is loaded again once the owner has the answer. */
+  private slowRead = 0;
+  private reloadedAt = -Infinity;
   /** The run being answered (commands go one at a time). */
   private current: Run | null = null;
   /** The page being translated on the screen now (brief 0053): a newer one, or a question about the screen, ends it. */
@@ -542,7 +549,12 @@ export class Agent {
   /** The conversation so far (T7): turns for the AI, and the devices and room just talked about, for "nó", "phòng đó". */
   private convo: { turns: { user: string; answer: string; /** For the PC's AI only. */ home: boolean; /** Something was read or done. */ did: boolean }[]; reminder?: number; devices: string[]; room: string | null; at: number; suggested: boolean; /** Something private was said in it. */ private?: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
   constructor(private readonly deps: AgentDeps) {
-    this.chat = gate(deps.config.localAi, deps.chat, (c) => withAliases(c, () => deps.memory?.aliases() ?? null));
+    const chat = gate(deps.config.localAi, deps.chat, (c) => withAliases(c, () => deps.memory?.aliases() ?? null));
+    this.chat = async (...a) => {
+      const res = await chat(...a);
+      if (a[0].name === deps.config.localAi && res.readPerS !== undefined) this.slowRead = res.readPerS < SLOW_READ_PER_S ? res.readPerS : 0;
+      return res;
+    };
     this.log = deps.log ?? (() => {});
     this.now = deps.now ?? Date.now;
     this.unsureUntil = this.now() + PRIVATE_TTS_MS;
@@ -567,6 +579,16 @@ export class Agent {
     this.study = new Study(deps.store, this.now);
     this.fx = deps.fx ?? new Fx(fetch, this.now);
     this.pc = deps.config.localAi ? new Reachability(deps.config.providers[deps.config.localAi]!, this.now) : null;
+  }
+
+  /** Loading it again is the only thing that has made a slow model fast (~13 s, while nobody waits). */
+  private reloadSlow(): void {
+    const read = this.slowRead;
+    this.slowRead = 0;
+    if (!read || this.gaming() || this.now() - this.reloadedAt < RELOAD_AGAIN_MS) return;
+    this.reloadedAt = this.now();
+    this.log(`[brain] the PC model reads ${read} tokens a second: loaded again`);
+    unload(this.deps.config.providers[this.deps.config.localAi!]!).then(() => this.warmLocal(), (e: Error) => this.log(`[brain] the PC model was not taken off the card: ${e.message}`));
   }
 
   /** pc-agent's answer on `vega/system/pc_open/result` (contract v17); anything not awaited or invalid is dropped. */
@@ -2701,5 +2723,6 @@ export class Agent {
     // (SQLite keeps the "nhớ là …" row: deleteMemory removes it with the item); so do deadlines, classes and spending (0047)
     const quiet = (s: string) => (!hide && out.calls.some((x) => MEMORY_TOOLS.has(x.name) || x.name === 'study') ? `<${s.length} chars>` : s);
     this.log(`[brain] ${cmd.id} ${out.path} (${out.llmCalls} LLM, ${this.now() - run.startedAt} ms) "${quiet(text)}" -> ${quiet(answer)}`);
+    this.reloadSlow();
   }
 }
