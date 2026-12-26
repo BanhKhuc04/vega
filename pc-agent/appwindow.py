@@ -331,6 +331,7 @@ class App:
                 self.voice = msg["voice"]
                 desktop.frame(self.hwnd, desktop.light_theme("AppsUseLightTheme"))  # it also comes when Windows' theme changes
                 self.event("vega:voice", self.voice)
+                self.cards.hear("vega:voice", self.voice)
             elif "enrol" in msg:
                 self.enrol = msg["enrol"]
                 self.event("vega:enrol", self.enrol)
@@ -338,7 +339,9 @@ class App:
                 self.orb = msg.get("orb") or self.orb
                 self.cards.shows(msg["show"])
             elif "level" in msg:
-                self.event("vega:level", msg["level"])
+                if self.visible():
+                    self.event("vega:level", msg["level"])
+                self.cards.hear("vega:level", msg["level"])
             elif msg.get("do") == "cycle":
                 front = self.u.GetForegroundWindow() == self.hwnd and not self.u.IsIconic(self.hwnd)
                 self.to(after_hotkey(self.mode, self.visible(), front))
@@ -356,8 +359,8 @@ class App:
         self.cards.win.destroy()
         self.win.destroy()
 
-    def event(self, name, detail):
-        self.script(f"window.dispatchEvent(new CustomEvent({json.dumps(name)}, {{ detail: {json.dumps(detail)} }}))")
+    def event(self, name, detail, win=None):
+        self.script(f"window.dispatchEvent(new CustomEvent({json.dumps(name)}, {{ detail: {json.dumps(detail)} }}))", win)
 
     def script(self, js, win=None):
         """Sent without waiting for the page (run_js waits): a minimized page answers late, and the hotkey is read after this."""

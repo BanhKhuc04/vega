@@ -265,6 +265,15 @@ class Show(unittest.TestCase):
             self.assertIsNone(self.w.show("Q1", self.CARDS))
         self.assertEqual((self.told(), self.keys), ([], []))
 
+    def test_its_loudness_is_sent_while_a_hidden_app_shows_cards(self):
+        del self.w.changed  # the real one
+        self.w.live = mock.Mock()
+        self.w.orb.shown = lambda: "speaking"
+        self.w.changed()
+        self.w.live.set.assert_not_called()
+        self.w.show("Q1", self.CARDS)
+        self.w.live.set.assert_called()
+
     def test_a_game_that_starts_meanwhile_sends_the_cards_away(self):
         self.w.show("Q1", self.CARDS)
         self.w.orb.unseen = lambda cur: True
@@ -337,6 +346,7 @@ class CardsWindow(unittest.TestCase):
         app.work = lambda r=None: (1920, 0, 3200, 984) if r and r[0] >= 1920 else (0, 0, 1920, 1032)
         app.place = lambda h, r, show=4: self.placed.append((h, r))
         self.c.style = lambda on, off=0: self.styles.append("app" if on else "cards")  # who gets the mouse
+        self.c.win = "cards"
         self.c.event = lambda d: self.events.append((d["id"], d["at"], d.get("orb")))
         self.c.tell = lambda **m: self.told.append(m)
         for k, v in dict(STAY_S=0.15, GONE_S=0.05, TICK_S=0.005).items():
@@ -366,6 +376,16 @@ class CardsWindow(unittest.TestCase):
         self.assertEqual((self.told, len(self.placed), self.hid), ([{"shown": "Q1"}], 1, []))
         self.until(lambda: self.hid == [(7, 0)])
         self.assertEqual(self.front, 9)
+
+    def test_the_page_hears_the_voice_only_while_it_shows(self):
+        self.app.event = mock.Mock()
+        self.c.hear("vega:level", 0.1)
+        self.app.voice = {"state": "speaking"}
+        self.show(0)
+        self.c.hear("vega:level", 0.5)
+        self.show(None)
+        self.c.hear("vega:level", 0.9)
+        self.assertEqual(self.app.event.call_args_list, [mock.call("vega:voice", {"state": "speaking"}, "cards"), mock.call("vega:level", 0.5, "cards")])
 
     def test_on_the_monitor_of_the_program_in_front(self):
         self.where = (2000, 50, 3000, 900)

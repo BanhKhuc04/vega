@@ -6,7 +6,6 @@ to the program underneath. It stands by the orb, on the monitor of the program i
 """
 
 import ctypes
-import json
 import threading
 import time
 from ctypes import wintypes
@@ -145,6 +144,7 @@ class Cards:
             self.rect = spot(work, scale, orb if here else None, self.app.fit)
             self.app.place(self.hwnd, self.rect)
             self.u.SetWindowPos(self.hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10)  # topmost; no size, no move, no activate
+            self.hear("vega:voice", self.app.voice)  # it was told nothing while hidden
         self.event({**self.show, **({"orb": at} if (at := orb_in(self.rect, scale, orb)) else {})})
 
     def in_front(self, orb):
@@ -165,7 +165,12 @@ class Cards:
             self.catch(False)
 
     def event(self, show):
-        self.app.script(f"window.dispatchEvent(new CustomEvent('vega:show', {{ detail: {json.dumps(show)} }}))", self.win)
+        self.app.event("vega:show", show, self.win)
+
+    def hear(self, name, detail):
+        """The voice's state and loudness, which the light on the card being read follows. Nothing to a hidden page."""
+        if self.show and self.rect:
+            self.app.event(name, detail, self.win)
 
     # --- the mouse -----------------------------------------------------------------------------------------------------
     def solid(self, rects, turn):

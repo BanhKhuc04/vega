@@ -284,7 +284,7 @@ class AppWindow:
         state = self.orb.shown()
         left = self.orb.follow_s - (time.monotonic() - self.orb.since)
         self.tell(voice={"state": state, "until": round((time.time() + left) * 1000) if state == "ready" else None, "problem": self.orb.problem})
-        (self.live.set if self.visible and state in ("listening", "speaking") else self.live.clear)()
+        (self.live.set if (self.visible or self.showing) and state in ("listening", "speaking") else self.live.clear)()
 
     def levels(self):
         while self.live.wait():
