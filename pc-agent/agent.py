@@ -238,6 +238,13 @@ def own_words(text, reply):
     return bool(said) and sum(w in read for w in said) >= 0.7 * len(said)
 
 
+SAME_VOICE = 0.35  # who goes on while VEGAS thinks is at least this loud, beside the sentence before
+
+
+def loudest(frames):
+    return max((float(np.sqrt(np.mean(np.square(f, dtype=np.float32)))) for f in frames), default=0.0)
+
+
 class Agent:
     """
     idle      waiting for the wake word (nothing is sent anywhere)
@@ -361,12 +368,12 @@ class Agent:
         self.publish("listening")
 
     def go_on(self, frame):
-        """The mic from the end of a sentence until VEGAS speaks."""
+        """The mic from the end of a sentence until VEGAS speaks. Someone far quieter than the sentence is not who asked: the TV, a call."""
         speech = self.vad(frame) >= self.cfg.vad_threshold
         self.silent = 0 if speech else self.silent + 1
         self.more.append(frame)
         self.run_len = self.run_len + 1 if speech and time.monotonic() >= self.deaf_until else 0
-        if not self.going and self.run_len >= self.frames_for(self.cfg.follow_start_s):
+        if not self.going and self.run_len >= self.frames_for(self.cfg.follow_start_s) and loudest(self.more[-self.run_len :]) >= SAME_VOICE * loudest(self.said):
             self.going, self.more_from = True, max(0, len(self.more) - self.run_len - self.pre.maxlen)
 
     def resume(self, whole):

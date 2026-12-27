@@ -171,6 +171,20 @@ class AgentTest(unittest.TestCase):
         self.assertGreater(len(r.sent[1]) / 16000, 2.4)  # both halves and the pause
         self.assertEqual(r.spoken, ["Bedroom 25.0°C"])
 
+    def test_a_far_voice_does_not_replace_the_question(self):
+        for loud, asked in ((200, 1), (600, 2)):
+            r = Rig()
+            ask, r.agent.vad = r.agent.ask, lambda f: float(np.abs(f).max() > 100)
+
+            def thinking(t, s, r=r, ask=ask, loud=loud):
+                if not r.asked:
+                    r.feed(frames(loud, 0.8))
+                return ask(t, s)
+
+            r.agent.ask = thinking
+            r.feed(frames(WAKE, 0.1), frames(1000, 1), frames(QUIET, 1), frames(QUIET, 1))
+            self.assertEqual(len(r.asked), asked, loud)
+
     def test_someone_who_never_stops_talking_is_still_answered(self):
         r = Rig()
         r.agent.stt = lambda audio: (r.sent.append(audio), len(r.sent) < 9 and r.feed(frames(SPEECH, 0.4)))[1] or "phòng mấy độ"
