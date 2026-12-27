@@ -43,7 +43,7 @@ import { acs, doors, label, needsConfirm, plants, roomLabel } from './registry';
 import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { Store } from './store';
-import { clip, fold, stripWake, wrapExternal } from './text';
+import { clip, fold, stripWake, wrapExternal, spokenNumbers } from './text';
 import { randomUUID } from 'node:crypto';
 import { PANEL_CONTRACT, homeGauges, homeText, listPanel, panelAsk, pcGauges, weatherPanel } from './panels';
 import type { PanelAsk, Shown } from './panels';
@@ -63,7 +63,7 @@ import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
 import { openFile } from './open-file';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, keptHome, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
-import { asksSomething, lacksData, leans, needsTools, replaces, restateMessages, restated, soundsLike, switches, talkPrompt, wantsNew, withoutFalseMemories } from './talk';
+import { asksSomething, cannotDo, cutOff, lacksData, leans, needsTools, ownFact, replaces, restateMessages, restated, soundsLike, switches, talkPrompt, wantsNew, withoutFalseMemories } from './talk';
 import type { ScreenPart, ToolCall, ToolName } from './tools';
 
 /** Memory tools whose answer holds an item's words. */
@@ -331,6 +331,12 @@ const CONVO_TURNS = 6;
 const TALK_TURNS = 12;
 /** The turns the PC's AI gets to say what a follow-up means. */
 const RESTATE_TURNS = 3;
+/** "ở đâu", "mấy giờ bắt đầu", said of what was just read. */
+const ASKS_OF_IT = /^(?:(?:thế|vậy|mà|thế thì)\s+)?(?:(?:nó|buổi đó|cái đó|việc đó)\s+)?(?:ở đâu|chỗ nào|ở chỗ nào|địa điểm ở đâu|mấy giờ|mấy giờ (?:thì )?(?:bắt đầu|diễn ra)|khi nào|lúc nào|lúc mấy giờ|bắt đầu lúc mấy giờ)(?:\s+(?:vậy|thế|nhỉ|ạ|em|đấy))*\s*\??$/iu;
+/** "môn đầu tiên mấy giờ", "học phòng nào", said of the classes just read. */
+const ASKS_OF_CLASS = /^(?:(?:thế|vậy|mà)\s+)?(?:(?:môn|tiết|lớp|buổi)\s+(?:đầu|cuối|sau)(?:\s+(?:tiên|cùng))?\s+)?(?:(?:là|lúc|học|vào học)\s+)*(?:(?:ở\s+)?phòng nào|mấy giờ(?:\s+(?:vào|học|vào học|tan))?|ở đâu|môn gì)(?:\s+(?:vậy|thế|nhỉ|ạ|em))*\s*\??$/iu;
+/** This long after "Bài gì ạ?" the next words are still its answer. */
+const HALF_MS = 60_000;
 /** And the time; past it the sentence is taken as it was said. */
 const RESTATE_MS = 5000;
 /** Kept of an answer that held words from outside (mail, calendar titles, the PC's screen): that it was given, never what it said. */
@@ -528,6 +534,8 @@ export class Agent {
   private privateSaid: { text: string; until: number }[] = [];
   /** Until then every text counts as private: the page may still ask for one from before the restart, which `privateSaid` lost. */
   private readonly unsureUntil: number;
+  /** The owner's order that stopped before its point, for what comes next. RAM only. */
+  private half: { text: string; at: number; remote: boolean } | null = null;
   /** The owner's last command (brief 0045 B1): a correction right after it teaches an example. */
   private lastOwn: { text: string; ts: number; path: string; hidden: boolean } | null = null;
   /** Brief 0046: the page read last (its OCR lines and how far "đọc hết" got), for "đọc tiếp"; RAM only, never logged. */
@@ -547,7 +555,7 @@ export class Agent {
   /** Brief 0043: what the brain watches on the PC by itself, and `pc_summary`. */
   readonly pcWatch: PcWatch;
   /** The conversation so far (T7): turns for the AI, and the devices and room just talked about, for "nó", "phòng đó". */
-  private convo: { turns: { user: string; answer: string; /** For the PC's AI only. */ home: boolean; /** Something was read or done. */ did: boolean }[]; reminder?: number; devices: string[]; room: string | null; at: number; suggested: boolean; /** Something private was said in it. */ private?: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
+  private convo: { turns: { user: string; answer: string; /** For the PC's AI only. */ home: boolean; /** Something was read or done. */ did: boolean }[]; reminder?: number; /** The day of the calendar just read. */ day?: 'today' | 'tomorrow' | 'next'; /** And of the timetable. */ classes?: string; devices: string[]; room: string | null; at: number; suggested: boolean; /** Something private was said in it. */ private?: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
   constructor(private readonly deps: AgentDeps) {
     const chat = gate(deps.config.localAi, deps.chat, (c) => withAliases(c, () => deps.memory?.aliases() ?? null));
     this.chat = async (...a) => {
@@ -878,9 +886,15 @@ export class Agent {
   async handle(cmd: Command): Promise<Outcome> {
     // "Hai Vegas, bật đèn": every route and the LLM see the request without the misheard wake word (review r2 R6)
     const said = soundsLike(stripWake(cmd.text).trim(), this.convo.turns.at(-1)?.user);
-    if (said) cmd = { ...cmd, text: said };
+    // "nhắc tôi mười phút nữa": the PC's ears write numbers as words. Only where a time or an amount is said: "Cách mạng tháng
+    // Tám" and a song keep their names, a pasted timetable its lines.
+    if (said) cmd = { ...cmd, text: /\n/.test(said) || !/(?<!\p{L})(?:giờ|phút|giây|tiếng|độ|phần trăm)(?!\p{L})/iu.test(said) ? said : spokenNumbers(said) };
     const { config } = this.deps;
     const now = this.now();
+    // "mở cho tôi bài" … "Bài gì ạ?" … "Chạy ngay đi": one sentence; a new order or a short yes or no is a sentence of its own
+    const half = this.half;
+    this.half = null;
+    if (half && cmd.origin === 'owner' && half.remote === !!cmd.remote && now - half.at < HALF_MS && !reply(cmd.text) && !/^(?:à )?(?:thôi|khỏi|không cần|bỏ)(?!\p{L})/iu.test(cmd.text) && !needsTools(cmd.text) && cmd.text.split(/\s+/).length <= 10) cmd = { ...cmd, text: `${half.text.replace(/[\s.,…]+$/, '')} ${cmd.text}` };
     const run = this.newRun(cmd);
     this.current = run;
     const heard = cmd;
@@ -942,6 +956,13 @@ export class Agent {
     const hi = run.trusted ? greetText(cmd.text, now) : null;
     if (hi) return done({ answer: hi, path: 'local', calls: [], llmCalls: 0 });
 
+    if (run.trusted && run.lang === 'vi' && !listening) {
+      const ask = cutOff(cmd.text);
+      if (ask) this.half = { text: cmd.text, at: now, remote: run.remote };
+      const no = ask ?? cannotDo(cmd.text);
+      if (no) return done({ answer: no, path: 'local', calls: [], llmCalls: 0 });
+    }
+
     // "không, ý tôi là mai học gì": the local patterns read "mai học gì"; the AI, the log and the learning get the whole sentence
     if (run.trusted && !this.mayLeave(cmd.text)) this.convo.private = true;
     // whoever speaks: the privacy checks below read what is meant too (the opener's own "ý tôi là" says nothing of the owner's)
@@ -984,6 +1005,9 @@ export class Agent {
     if (!local && run.trusted && this.deps.assistant) {
       // "nhắc tôi 3 giờ chiều gọi mẹ": common forms need no AI; the rest goes to the LLM's add_reminder tool
       // "hẹn giờ 10 phút", "báo thức 6 giờ sáng": a timer or an alarm is a reminder too
+      // "tối nay có việc gì" … "ở đâu": the calendar once more. The AI is not shown it again (outside words), and guessed
+      if (!local && this.convo.day && ASKS_OF_IT.test(cmd.text.trim())) local = [{ name: 'calendar_list', args: { day: this.convo.day } }];
+      if (!local && this.convo.classes && (ASKS_OF_IT.test(cmd.text.trim()) || ASKS_OF_CLASS.test(cmd.text.trim()))) local = [{ name: 'study', args: { do: 'class_list', when: this.convo.classes } }];
       const rem = parseReminder(cmd.text, now) ?? parseTimer(cmd.text, now) ?? parseAlarm(cmd.text, now);
       if (rem) local = [{ name: 'add_reminder', args: rem }];
       // "thêm lịch họp 3h chiều mai" (M14): the same time words; held for the owner's Confirm like every write
@@ -994,6 +1018,12 @@ export class Agent {
       // "tôi dậy mấy giờ": answered from the memory, no AI
       const hit = this.deps.memory.recall(cmd.text);
       if (hit) local = [{ name: 'recall', args: { id: hit.id } }];
+      // "tôi để chìa khoá ở đâu", never told: it says so, where the AI made up a place
+      const about = !local && run.lang === 'vi' && !this.deps.memory.touchesPrivate(cmd.text) ? ownFact(cmd.text) : null;
+      if (about) {
+        const told = [...this.convo.turns.map((t) => `${t.user} ${t.answer}`), ...this.deps.memory.relevant(cmd.text).map((m) => m.text), ...this.deps.memory.relevant(cmd.text, true).map((m) => m.text)].join(' ').normalize('NFC').toLowerCase();
+        if (!about.some((w) => told.includes(w))) return done({ answer: 'Sếp chưa nói với em nên em không biết ạ. Sếp nói một lần là em nhớ.', path: 'local', calls: [], llmCalls: 0 });
+      }
     }
     // "đun nước", "bật ấm" with no kettle in the house: said plainly, no AI (one kettle: routeLocal switched it like any plug)
     if (!local && isKettleCommand(cmd.text) && !kettles(this.deps.registry).length)
@@ -1522,11 +1552,12 @@ export class Agent {
       }
       if (tcs.length === 0) {
         this.think(run, chips);
-        const wrote = res.message.content?.trim() || lastTexts.join(' · ');
+        // a small model sometimes writes a tool call out as text: "<tool_code> / </tool_code>" is not to be read aloud
+        const wrote = res.message.content?.replace(/<(tool_code|tool_call|think)>[\s\S]*?(?:<\/\1>|$)/g, '').trim() || lastTexts.join(' · ');
         // "anh" in a public answer is mostly England or someone it tells about; a guest is no "sếp"
         const sep = (text: string) => (run.guest ? text : callsSep(text, cmd.text, publicTask)) + privateNote;
         const talked = chat ? messages.slice(1).map((m) => m.content).join('\n') : '';
-        if (chat && lacksData(wrote, talked)) {
+        if (chat && !wantsNew(cmd.text) && lacksData(wrote, talked)) { // the hours in a made-up story are no data
           run.talk = false;
           const out = await this.runLlm(cmd, chips, run);
           return { ...out, llmCalls: out.llmCalls + llmCalls };
@@ -1539,6 +1570,8 @@ export class Agent {
         }
         // "em bật đèn chưa": the AI may tell what the turns before did
         const before = history.length > 0 && ASKS_BEFORE.test(cmd.text.normalize('NFC'));
+        // the AI said "sáng mai" of a reminder it had set for Monday: the hour and the day as they were kept
+        if (calls.length === 1 && calls[0]!.name === 'add_reminder' && doneTexts.length === 1) return { answer: doneTexts[0]!, path: 'llm', calls, llmCalls };
         const answer = calls.length || cmd.external?.length || (before && wrote) ? wrote || 'Done.' : nothingDone(wrote, run.lang, cmd.text);
         return { answer: sep(answer), path: 'llm', calls, llmCalls, ...(run.sources.length && { sources: run.sources }) };
       }
@@ -2662,6 +2695,9 @@ export class Agent {
     // outside (mail, calendar titles, the PC) would come back as VEGAS's own with the tools beside them, so only that it answered
     const outside = !run.trusted || out.calls.some((x) => NO_HISTORY.has(x.name) && !OWN_WORDS.has(x.name)) || out.calls.some(pcPrivate);
     const home = outside || names.some((n) => NO_HISTORY.has(n)) || levelOf(cmd.text) !== 'normal' || !!run.secret || !!run.fromHome;
+    const cal = out.calls.at(-1);
+    c.classes = cal?.name === 'study' && 'do' in cal.args && cal.args.do === 'class_list' && cal.args.when !== 'week' && !run.remote ? cal.args.when : undefined;
+    c.day = cal?.name === 'calendar_list' && !run.remote ? cal.args.day : undefined;
     // only the reminder of the very last turn is replaced by "à 15 phút cơ"
     c.reminder = !names.includes('add_reminder') ? undefined : this.deps.store.pendingReminders().reduce<number | undefined>((m, x) => (m === undefined || x.id > m ? x.id : m), undefined);
     c.turns = [...c.turns, { user: clip(cmd.text, 500), answer: outside ? ANSWERED : clip(out.answer, 500), home, did: out.path !== 'llm' || !!names.length }].slice(-TALK_TURNS);

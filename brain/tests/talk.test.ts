@@ -7,9 +7,11 @@ import { loadConfig } from '../src/config';
 import type { GoogleApi } from '../src/google';
 import type { ChatRequest } from '../src/llm';
 import { nothingDone } from '../src/honest';
+import { routeIntent } from '../src/intent';
 import { Memory } from '../src/memory';
 import { Store } from '../src/store';
-import { lacksData, leans, needsTools, replaces, restated, soundsLike, withoutFalseMemories } from '../src/talk';
+import { parseStudy } from '../src/study';
+import { cannotDo, cutOff, lacksData, leans, needsTools, ownFact, replaces, restated, soundsLike, withoutFalseMemories } from '../src/talk';
 import { fakeOllama } from './fakeollama';
 import { makeAgent, recordingBus } from './harness';
 
@@ -192,15 +194,121 @@ describe('a short follow-up', () => {
 });
 
 it('after outside content only the owner\'s question stays, and what follows it is looked up again', async () => {
-  const t = home({ 'ở đâu thế': 'trận đó ở đâu | TALK' });
+  const t = home({ 'có đông không thế': 'trận đó có đông không | TALK' });
   const chat = t.agent as unknown as { convo: { turns: { user: string; answer: string; home: boolean }[] } };
   t.answersCall({ name: 'calendar_list', args: { day: 'today' } });
   await t.say('tối nay có lịch gì không');
   expect(chat.convo.turns).toMatchObject([{ user: 'tối nay có lịch gì không', home: true }]);
   expect(JSON.stringify(chat.convo.turns)).not.toContain('Sân');
-  await t.say('ở đâu thế');
-  expect(t.reqs.at(-1)!.messages.at(-1)!.content).toBe('(tối nay có lịch gì không: ở đâu thế)');
+  await t.say('có đông không thế');
+  expect(t.reqs.at(-1)!.messages.at(-1)!.content).toBe('(tối nay có lịch gì không: có đông không thế)');
   expect(t.reqs.at(-1)!.tools?.length).toBeGreaterThan(10);
+});
+
+describe('an order that stopped before its point, and what VEGAS has no way to do', () => {
+  it('asks for the rest', () => {
+    for (const t of ['mở cho tôi bài', 'phát bài', 'Mở bài hát.']) expect(cutOff(t), t).toBe('Bài gì ạ, sếp?');
+    for (const t of ['nhắc tôi lúc', 'hẹn giờ vào lúc']) expect(cutOff(t), t).toBe('Lúc nào ạ, sếp?');
+    for (const t of ['tìm cho tôi cái', 'ghi vào danh sách là', 'đặt tên là']) expect(cutOff(t), t).toMatch(/chưa nghe hết/);
+    for (const t of ['mở bài Chạy ngay đi', 'tắt đèn', 'bật lên', 'tắt nó đi', 'mở lịch', 'nhắc tôi 3 giờ gọi mẹ', 'bật đèn phòng khách', 'thế thì sao', 'đi về', 'mở nhạc', 'dừng bài này lại', 'mở cửa', 'mở phòng ngủ giúp cái']) expect(cutOff(t), t).toBeNull();
+  });
+
+  it('takes the next words as the rest, not a new order, a no, or words of a minute later', async () => {
+    const ask = async (second: string, later = 0) => {
+      let now = NOW;
+      const { chat, reqs } = { reqs: [] as string[], chat: ((_p, req) => (reqs.push(String(req.messages.at(-1)!.content)), Promise.resolve({ message: { role: 'assistant', content: 'Dạ sếp.' }, usage: { in: 1, out: 1 } }))) as ChatFn };
+      const { agent } = makeAgent({ chat, env: { ...CLOUD, ...pc.env }, deps: { now: () => now } });
+      expect((await agent.handle(owner('mở cho tôi bài', 'h1'))).answer).toBe('Bài gì ạ, sếp?');
+      expect(reqs).toEqual([]);
+      now += later;
+      await agent.handle(owner(second, 'h2'));
+      return reqs.join('\n');
+    };
+    expect(await ask('Chạy ngay đi')).toContain('mở cho tôi bài Chạy ngay đi');
+    for (const [second, later] of [['tắt đèn đi', 0], ['thôi khỏi', 0], ['Chạy ngay đi', 61_000]] as const) expect(await ask(second, later), second).not.toContain('mở cho tôi bài ' + second);
+  });
+
+  it('says plainly what it cannot do', () => {
+    for (const t of ['đặt cho tôi một cốc trà sữa', 'gọi điện cho mẹ đi', 'gọi cho Minh', 'gửi tin nhắn zalo cho Minh bảo tối nay đi ăn', 'nhắn tin cho Lan là tôi về muộn', 'em ơi gọi taxi cho tôi', 'nấu cơm hộ tôi', 'quét nhà đi em']) expect(cannotDo(t), t).toMatch(/chưa .*được/);
+    for (const t of ['nhắc tôi gọi điện cho mẹ', 'gọi tôi dậy lúc 6 giờ', 'đặt báo thức 6 giờ', 'đặt lịch họp với Minh', 'thêm cà phê vào danh sách mua', 'nhắn tôi lúc 3 giờ', 'cách pha cà phê', 'bật nhạc quán cà phê', 'giặt đồ xong chưa em', 'nấu phở thế nào cho ngon nhé', 'rửa bát xong rồi nhé', 'đun nước đi']) expect(cannotDo(t), t).toBeNull();
+  });
+
+  it('a fridge is not the weather, and "vê gát" is its name', async () => {
+    expect(routeIntent('tủ lạnh còn gì ăn không', simRegistry(), { defaultRoom: 'bedroom' })).toBeNull();
+    const { agent } = home();
+    expect((await agent.handle(owner('vê gát ơi mấy dờ rồi', 'v1'))).path).toBe('local');
+    expect((await agent.handle(owner('ngày kia trời thế nào', 'v2'))).answer).toMatch(/chỉ có dự báo/);
+  });
+
+  it('numbers said as words are numbers', async () => {
+    const { agent, reqs } = home();
+    for (const [text, at] of [
+      ['nhắc tôi mười phút nữa kiểm tra nồi cơm', '19:10'],
+      ['nhắc tôi ba phút nữa', 'Nhắc việc'],
+      ['nhắc tôi chín giờ rưỡi tối gọi mẹ', '21:30'],
+      ['báo thức sáu giờ sáng mai', '6:00'],
+    ] as const) expect((await agent.handle(owner(text, text))).answer, text).toContain(at);
+    expect(reqs).toEqual([]);
+  });
+
+  it('"ở đâu" right after the calendar reads the calendar again; later it is a question of its own', async () => {
+    const { agent, reqs } = home();
+    await agent.handle(owner('hôm nay có lịch gì', 'k1'));
+    for (const t of ['mấy giờ bắt đầu', 'thế ở đâu vậy?']) expect(await agent.handle(owner(t, t))).toMatchObject({ path: 'local', answer: 'Hôm nay: 20:00 Đá bóng ở Sân Mỹ Đình.' });
+    await agent.handle(owner('cảm ơn em', 'k2'));
+    const n = reqs.length;
+    await agent.handle(owner('ở đâu', 'k3'));
+    expect(reqs.length).toBeGreaterThan(n);
+  });
+
+  it('an hour in a story is part of the story', async () => {
+    const { agent, reqs } = home({}, ['Có con mèo cứ 5 giờ sáng là gọi cả nhà dậy.', 'không dùng']);
+    expect((await agent.handle(owner('kể chuyện gì vui đi', 's1'))).answer).toContain('5 giờ sáng');
+    expect(reqs).toHaveLength(1);
+  });
+
+  it('what the owner never told it is not made up; what they told is asked of the AI', async () => {
+    for (const t of ['tôi để chìa khoá ở đâu', 'mình cất hộ chiếu chỗ nào nhỉ', 'sinh nhật mẹ tôi là ngày nào', 'số điện thoại của mẹ tôi là bao nhiêu']) {
+      const { agent, reqs } = home();
+      expect((await agent.handle(owner(t, t))).answer, t).toMatch(/chưa nói với em/);
+      expect(reqs, t).toEqual([]);
+    }
+    const { agent, reqs } = home();
+    await agent.handle(owner('tôi vừa để chìa khoá trong ngăn kéo', 'w1'));
+    const n = reqs.length;
+    await agent.handle(owner('tôi để chìa khoá ở đâu', 'w2'));
+    expect(reqs.length).toBeGreaterThan(n);
+    for (const t of ['quán ăn ngon ở đâu', 'tên bài hát này là gì', 'tôi nên đặt bàn làm việc ở đâu', 'tôi tên gì', 'thủ đô của Úc ở đâu']) expect(ownFact(t), t).toBeNull();
+  });
+
+  it('the sun is not the bedroom, a grade is no deadline, and the timetable answers what is asked of it', async () => {
+    for (const t of ['mặt trời cách trái đất bao xa', 'mặt trăng có lạnh như trái đất không']) expect(JSON.stringify(routeIntent(t, simRegistry(), { defaultRoom: 'bedroom' }) ?? ''), t).not.toContain(t.includes('lạnh') ? 'humidity' : 'get_sensor');
+    expect(routeIntent('phòng ngủ có mát không', simRegistry(), { defaultRoom: 'bedroom' })).toMatchObject([{ name: 'get_sensor' }]);
+    const { agent, reqs } = home();
+    for (const t of ['ngày mai tôi học mấy môn', 'môn đầu tiên mấy giờ', 'học ở phòng nào']) expect((await agent.handle(owner(t, t))).answer, t).toMatch(/7:00.*D9-301/);
+    expect(reqs).toEqual([]);
+    expect((await agent.handle(owner('điểm thi toán của tôi được mấy', 'g1'))).calls).toEqual([]);
+    expect(nothingDone('Em kiểm tra lịch ngày hôm qua cho sếp.', 'vi', 'hôm trước tôi hẹn ai đi cà phê ấy nhỉ')).not.toContain('kiểm tra');
+  });
+
+  it('money that is nobody\'s spending', () => {
+    for (const t of ['nước Nhật dùng tiền gì', 'iPhone mới bao nhiêu tiền', 'vé xem phim giá bao nhiêu tiền?']) expect(parseStudy(t, NOW), t).toBeNull();
+    for (const t of ['hôm nay hết bao nhiêu tiền', 'tháng này tôi tiêu bao nhiêu', 'tiền xăng tuần này bao nhiêu']) expect(parseStudy(t, NOW), t).toMatchObject({ do: 'spend_sum' });
+  });
+
+  it('a reminder is read back with its real day, whatever the AI says of it', async () => {
+    const { agent, answersCall } = home({}, ['Em đã nhắc sếp lúc 8 giờ 30 sáng mai.']);
+    answersCall({ name: 'add_reminder', args: { at: '2026-12-28T08:30', text: 'Đi học' } });
+    const { answer } = await agent.handle(owner('nhắc tôi trước buổi học thứ hai nửa tiếng', 'r1'));
+    expect(answer).toMatch(/28\/12.*Đi học/);
+    expect(answer).not.toContain('sáng mai');
+  });
+
+  it('a tool call written out as text is not read aloud', async () => {
+    const { agent } = home({}, ['<tool_code> / </tool_code>', '<tool_code>x</tool_code> Dạ em nghe.']);
+    expect((await agent.handle(owner('kể chuyện gì vui đi', 't1'))).answer).not.toContain('tool_code');
+    expect((await agent.handle(owner('kể chuyện khác đi', 't2'))).answer).not.toContain('tool_code');
+  });
 });
 
 describe('ordinary talk', () => {

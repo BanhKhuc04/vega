@@ -159,8 +159,9 @@ const LATER = ['toi nay', 'sang nay', 'trua nay', 'chieu nay', 'dem nay', 'lat n
 
 /** A read here gives today's value only: advice, comparison, cause, past and future are the LLM's ("có nên mặc áo khoác"). */
 // "trong lành" (fresh) folds to the same letters as "lạnh" (cold): the classifier cannot tell them apart
+// "tủ lạnh" is a fridge: "tủ lạnh còn gì ăn không" was answered with the bedroom's temperature
 // "âm lượng" (volume) reads close to "chất lượng (không khí)": a volume command is never a CO₂ reading
-const READ_BLOCK = ['am luong', 'volume', 'trong lanh', 'nen', 'hon', 'tai sao', 'vi sao', 'lam sao', 'hom qua', 'ngay mai', 'du bao', 'should', 'than', 'why', 'yesterday', 'tomorrow', 'forecast'];
+const READ_BLOCK = ['am luong', 'volume', 'trong lanh', 'tu lanh', 'nen', 'hon', 'tai sao', 'vi sao', 'lam sao', 'hom qua', 'ngay mai', 'du bao', 'should', 'than', 'why', 'yesterday', 'tomorrow', 'forecast'];
 
 /**
  * A device list needs a device or an on/off-state word (review r2 R1): "những gì" alone is as close to "những gì đang bật"
@@ -311,7 +312,9 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     if (p.intent === 'none' || p.score < MIN_SCORE || READ_BLOCK.some((w) => has(p.s, w))) return null;
     const room = longest(p.s, rooms)[0] ?? ctxRoom;
     if (p.intent === 'temp' || p.intent === 'humidity' || p.intent === 'co2') {
-      if (!ABOUT[p.intent].test(` ${p.s} `)) return null; // "cái đó mấy giờ", "đói quá", "what is a black hole": only the letters are close
+      // "mặt trời cách trái đất bao xa": folded, "mặt" is "mát"
+      const about = /(?<!\p{L})m[ặắấậ]t(?!\p{L})/iu.test(text.normalize('NFC')) ? p.s.replace(/\bmat\b/g, ' ') : p.s;
+      if (!ABOUT[p.intent].test(` ${about} `)) return null; // "cái đó mấy giờ", "đói quá", "what is a black hole": only the letters are close
       calls.push({ name: 'get_sensor', args: { metric: p.intent, room: room ?? opts.defaultRoom } });
       continue;
     }

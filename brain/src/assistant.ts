@@ -222,7 +222,7 @@ export class Assistant {
     if (!this.deps.google) return L(lang, 'Chưa kết nối lịch Google: xem README, mục M4.', 'Google Calendar is not set up: see the README, section M4.');
     if (!this.calendarAt) return L(lang, 'Chưa đọc được lịch Google (chạy npm run google-login).', 'The calendar has not been read yet (run npm run google-login).');
     const now = this.now();
-    const fmt = (e: CalEvent) => `${e.allDay ? L(lang, 'cả ngày', 'all day') : hhmm(e.start)} ${e.title}`;
+    const fmt = (e: CalEvent) => `${e.allDay ? L(lang, 'cả ngày', 'all day') : hhmm(e.start)} ${e.title}${e.location ? L(lang, ` ở ${clip(e.location, 60)}`, ` at ${clip(e.location, 60)}`) : ''}`;
     if (day === 'next') {
       const e = this.events.find((x) => !x.allDay && x.start > now);
       return e ? L(lang, `Lịch tiếp theo: ${fmt(e)}.`, `Next: ${fmt(e)}.`) : L(lang, 'Không còn lịch nào tới hết ngày mai.', 'Nothing else until the end of tomorrow.');

@@ -149,8 +149,8 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
 ### "Hey Vegas" (M5.2, `pc-agent`)
 
 - Mic luôn mở, nhưng **wake word chạy trên máy** (openWakeWord, ONNX). Trước khi nghe thấy wake word, không có âm thanh nào rời PC.
-  Sau đó câu lệnh (tối đa 10 giây; không có tiếng nói trong 4 giây thì bỏ) được **chuyển thành chữ ngay trên PC** (Whisper trên GPU,
-  Zipformer trên CPU, `docs/stt-local.md`); chỉ chữ được gửi lên bộ não. Cả hai lỗi thì VEGAS nói chưa nghe được, không gửi âm thanh
+  Sau đó câu lệnh (tối đa 20 giây; không có tiếng nói trong 4 giây thì bỏ) được **chuyển thành chữ ngay trên PC** (Whisper trên GPU,
+  Zipformer trên CPU, `docs/stt-local.md`). Lúc VEGAS nghĩ và đọc, mic vẫn nghe tiếp trong RAM (0054); chỉ chữ được gửi lên bộ não. Cả hai lỗi thì VEGAS nói chưa nghe được, không gửi âm thanh
   đi đâu (`test_ear.py`).
 - Agent **không giữ key nào**. Có test kiểm cấu hình của agent không có trường key nào.
 - `Ctrl+Alt+M` **đóng luồng mic** (không chỉ bỏ qua âm thanh) và báo `mic: off` lên màn hình. Mỗi lần gửi âm thanh, agent ghi một

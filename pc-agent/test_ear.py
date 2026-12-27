@@ -32,6 +32,25 @@ class TranscribeTest(unittest.TestCase):
         self.assertNotIn("mấy giờ", " ".join(lines))  # the words never reach the log (finding 77)
         self.assertIn("for 2.0 s: 11 chars, peak 0, 0.0% clipped", lines[1])
 
+    def test_two_recognisers_agree_on_the_words(self):
+        for w, dropped, z, want in (
+            ("Phụ đố của nước Úc là thân phố nào?", "", "thủ đô của nước úc là thành phố nào", "thủ đô của nước úc là thành phố nào"),
+            ("Mấy giờ rồi?", "", "mấy giờ rồi", "Mấy giờ rồi?"),  # the same words: with their capitals and question mark
+            ("Có mail mới không?", "", "có mèo mới không", "Có mail mới không?"),
+            ("Độ ẩm và CO2 trong phòng.", "", "độ ẩm và có hai trong phòng", "Độ ẩm và CO2 trong phòng."),
+            ("", "Mấy giờ rồi.", "bấy giờ rồi", "Mấy giờ rồi."),  # said, not the hint read back
+            ("", "Tập trung 25 phút.", "đóng cửa sổ chôm", ""),
+            ("", "", "ờ", ""),  # noise: Zipformer makes words of it
+            ("Tắt đèn.", "", "", "Tắt đèn."),
+        ):
+            def whisper(audio):
+                whisper.dropped = dropped
+                return w
+
+            self.assertEqual(ear.transcribe(secs(2), [("whisper", whisper), ("zipformer", lambda a: z)], lambda m: None), want)
+        for t in ("nghiêng nghiêng khuỷu tay", "hoà thuận nguyễn quyết", "tắt quạt phòng ngủ 25 phút", "giặt giũ gì đó", "yêu quý uống rượu"):
+            self.assertFalse(ear.foreign(t), t)
+
     def test_a_hint_phrase_whisper_is_unsure_of_is_dropped(self):
         # from the bench (docs/stt-local.md): mangled clips that came back as a hint command, and real ones
         self.assertTrue(ear.echoes_prompt("Tập trung 25 phút.", -0.457))

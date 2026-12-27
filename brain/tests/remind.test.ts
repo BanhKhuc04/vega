@@ -84,8 +84,9 @@ describe('parseReminder', () => {
     expect(parseAlarm('đặt báo thức 4 giờ 30', at(19, 22))).toMatchObject({ at: at(20, 4, 30) });
   });
 
-  it('no text left → "Reminder"', () => {
-    expect(p('nhắc tôi sau 5 phút')).toEqual({ at: NOW + 5 * 60_000, text: 'Reminder' });
+  it('no text left → its kind', () => {
+    expect(p('nhắc tôi sau 5 phút')).toEqual({ at: NOW + 5 * 60_000, text: 'Nhắc việc' });
+    expect(p('remind me in 5 minutes')).toMatchObject({ text: 'Reminder' });
   });
 });
 

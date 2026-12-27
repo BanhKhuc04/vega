@@ -69,6 +69,7 @@ const HALLUCINATIONS = [
   'cảm ơn các bạn đã theo dõi',
   'cám ơn các bạn đã theo dõi',
   'cảm ơn bạn đã theo dõi',
+  'cảm ơn các bạn đã xem video',
   'hẹn gặp lại các bạn',
   'để không bỏ lỡ những video',
   'đăng ký kênh',

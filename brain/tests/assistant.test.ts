@@ -115,7 +115,7 @@ describe('Assistant (fake Google, fake clock)', () => {
     const a = setup();
     t = at(8);
     const cal = await a.agent.handle(owner('hôm nay có lịch gì'));
-    expect(cal).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Hôm nay: 09:00 Họp nhóm; 16:30 Nộp báo cáo.' });
+    expect(cal).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Hôm nay: 09:00 Họp nhóm ở Phòng 302; 16:30 Nộp báo cáo.' });
     expect(a.next.at(-1)).toEqual({ title: 'Họp nhóm', detail: 'Phòng 302', at: at(9) });
     const mail = await a.agent.handle(owner('có mail gì mới không'));
     expect(mail).toMatchObject({ path: 'local', llmCalls: 0, answer: '2 mail chưa đọc. Lan: Slide thứ 6; GitHub: Your CI run failed.' });

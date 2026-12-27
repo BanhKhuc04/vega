@@ -30,7 +30,7 @@ class Rig:
         self.stt_error = kw.pop("stt_error", None)
         self.speakers = []
         who, voice = kw.pop("who", None), kw.pop("voice", None)
-        kw_agent = {k: kw.pop(k) for k in ("show", "read", "panels") if k in kw}
+        kw_agent = {k: kw.pop(k) for k in ("show", "read", "panels", "playing", "echo", "vad_over", "wake_over") if k in kw}
 
         def stt(audio):
             self.sent.append(audio)
@@ -124,13 +124,17 @@ class AgentTest(unittest.TestCase):
             self.assertFalse(STOP.match(said), said)
 
     def test_the_wake_word_said_again_is_not_a_question(self):
+        r = Rig(text="hây")  # all that Zipformer made of it
+        self.command(r)
+        self.assertEqual((r.asked, r.agent.mode), ([], "listening"))
         r = Rig(text="Hoi Vegas!")
         self.command(r)
         self.assertEqual(r.asked, [])
         self.assertEqual(r.agent.mode, "listening")  # it listens for the question that comes next
         self.assertEqual(r.beeps[-1], "wake")
         for said, sent in (("Hai Vegas. Mấy giờ rồi?", "Mấy giờ rồi?"), ("Vegas, phòng mấy độ", "phòng mấy độ"),
-                           ("Ê Vê-ga bật đèn", "bật đèn"), ("Mở Vegas trên máy tính", "Mở Vegas trên máy tính")):
+                           ("Ê Vê-ga bật đèn", "bật đèn"), ("Mở Vegas trên máy tính", "Mở Vegas trên máy tính"),
+                           ("Mấy giờ rồi? Để em xem.", "Mấy giờ rồi")):  # its own voice under the end
             r = Rig(text=said)
             self.command(r)
             self.assertEqual(r.asked, [sent], said)
@@ -149,6 +153,128 @@ class AgentTest(unittest.TestCase):
         self.command(r)
         self.assertEqual((hushed, r.agent.mode), ([1], "follow"))
 
+    def test_a_pause_for_breath_does_not_cut_the_sentence(self):
+        r = Rig()
+        texts = iter(["mở bài", "mở bài Chạy ngay đi"])
+
+        def stt(audio):
+            r.sent.append(audio)
+            if len(r.sent) == 1:
+                r.feed(frames(SPEECH, 0.8))  # goes on while the first half is being heard
+            return next(texts)
+
+        r.agent.stt = stt
+        self.command(r)
+        self.assertEqual((r.agent.mode, r.asked), ("listening", []))
+        r.feed(frames(QUIET, 0.8))
+        self.assertEqual(r.asked, ["mở bài Chạy ngay đi"])
+        self.assertGreater(len(r.sent[1]) / 16000, 2.4)  # both halves and the pause
+        self.assertEqual(r.spoken, ["Bedroom 25.0°C"])
+
+    def test_someone_who_never_stops_talking_is_still_answered(self):
+        r = Rig()
+        r.agent.stt = lambda audio: (r.sent.append(audio), len(r.sent) < 9 and r.feed(frames(SPEECH, 0.4)))[1] or "phòng mấy độ"
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 22))
+        self.assertEqual((len(r.sent), len(r.asked)), (1, 1))
+
+    def test_what_is_said_while_vegas_thinks_is_answered_instead(self):
+        r = Rig()
+        ask = r.agent.ask
+
+        def thinking(t, s):
+            if not r.asked:
+                r.feed(frames(QUIET, 0.4), frames(SPEECH, 1), frames(QUIET, 0.4))
+            return ask(t, s)
+
+        r.agent.ask = thinking
+        self.command(r)
+        self.assertEqual((r.agent.mode, r.spoken), ("listening", []))
+        r.text, r.answer = "à tắt đèn đi", {"result": "Đã tắt đèn."}
+        r.feed(frames(QUIET, 0.4))
+        self.assertEqual((r.asked, r.spoken), (["phòng mấy độ", "à tắt đèn đi"], ["Đã tắt đèn."]))
+        self.assertLess(len(r.sent[1]) / 16000, 2.4)  # the first sentence is not in it
+
+    def test_a_noise_while_vegas_thinks_does_not_lose_the_answer(self):
+        r = Rig()
+        ask = r.agent.ask
+        r.agent.ask = lambda t, s: (r.feed(frames(SPEECH, 0.4)), ask(t, s))[1]
+        self.command(r)
+        r.text = ""
+        r.feed(frames(QUIET, 0.8))
+        self.assertEqual((r.asked, r.spoken, r.agent.mode), (["phòng mấy độ"], ["Bedroom 25.0°C"], "follow"))
+
+    def test_a_singer_is_not_the_owner(self):
+        r = Rig(playing=lambda: True)
+        ask = r.agent.ask
+        r.agent.ask = lambda t, s: (r.feed(frames(SPEECH, 1)), ask(t, s))[1]
+        self.command(r)
+        self.assertEqual((r.spoken, r.agent.mode), (["Bedroom 25.0°C"], "follow"))
+        r.feed(frames(SPEECH, 2), frames(QUIET, 1))
+        self.assertEqual((len(r.sent), r.agent.mode), (1, "idle"))
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))  # "Hey VEGAS" works all the same
+        self.assertEqual(len(r.sent), 2)
+
+    def over_rig(self, talk, **kw):
+        """The owner talks over the first answer; the raw mic's frames come without VEGAS's voice."""
+        class Clean:
+            start = staticmethod(lambda: None)
+            clean = staticmethod(lambda f: f * 1000)
+
+        r = Rig(echo=Clean, vad_over=lambda f: f[0] / 2000, **kw)
+        r.hushed = []
+        r.agent.hush = lambda: r.hushed.append(1)
+
+        def speak(t):
+            r.spoken.append(t)
+            if len(r.spoken) == 1:
+                for f in talk:
+                    r.agent.over(f)
+
+        r.agent.speak = speak
+        self.command(r)
+        return r
+
+    def test_the_owner_talking_over_vegas_stops_it_and_is_heard(self):
+        r = self.over_rig(frames(QUIET, 1) + frames(SPEECH, 1.6))
+        self.assertEqual((r.hushed, r.agent.mode, r.beeps), ([1], "listening", ["wake"]))
+        r.text = "thôi mở bài khác"
+        r.feed(frames(QUIET, 0.8))
+        self.assertEqual(r.asked, ["phòng mấy độ", "thôi mở bài khác"])
+        self.assertGreater(len(r.sent[1]) / 16000, 2.3)  # from the first word on
+
+    def test_half_sure_speech_counts_when_it_is_louder_than_what_is_left_of_vegas(self):
+        half = [np.full(FRAME, 1, dtype=np.int16)] * 20  # speech 0.3, left 1000
+        for raw, stopped in ((2000, [1]), (4000, [])):
+            class Clean:
+                start = staticmethod(lambda: None)
+                clean = staticmethod(lambda f: np.full(FRAME, 1000, dtype=np.int16))
+
+            r = Rig(echo=Clean, vad_over=lambda f: 0.3)
+            hushed = []
+            r.agent.hush = lambda: hushed.append(1)
+            r.agent.speak = lambda t: [r.agent.over(f * raw) for f in half]
+            self.command(r)
+            self.assertEqual(hushed, stopped, raw)
+
+    def test_the_raw_microphone_hears_the_wake_word_too_and_one_call_counts_once(self):
+        resets = []
+        r = Rig(wake_over=(lambda f: float(f[0] == WAKE), lambda: resets.append(1)))
+        for f in frames(QUIET, 0.5) + frames(WAKE, 0.16):
+            r.agent.over(f)
+        self.assertEqual((r.agent.mode, r.beeps, len(resets), r.resets), ("listening", ["wake"], 1, 1))
+        r.feed(frames(WAKE, 0.08))
+        self.assertEqual(r.beeps, ["wake"])
+
+    def test_vegas_is_not_stopped_by_itself_a_cough_or_music(self):
+        self.assertEqual(self.over_rig(frames(QUIET, 3)).hushed, [])
+        self.assertEqual(self.over_rig(frames(SPEECH, 0.4) + frames(QUIET, 1) + frames(SPEECH, 0.4)).hushed, [])
+        self.assertEqual(self.over_rig(frames(SPEECH, 2), playing=lambda: True).hushed, [])
+        self.assertEqual(self.over_rig(frames(SPEECH, 2), barge_in=False).hushed, [])
+        r = self.over_rig(frames(SPEECH, 1.6))  # its own voice got through after all
+        r.text = "bedroom 25 0"
+        r.feed(frames(QUIET, 0.8))
+        self.assertEqual((r.asked, r.agent.mode), (["phòng mấy độ"], "idle"))
+
     def test_nothing_leaves_without_the_wake_word(self):
         r = Rig()
         r.feed(frames(SPEECH, 5), frames(QUIET, 2))
@@ -162,10 +288,10 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(r.sent, [])
         self.assertEqual(r.states, ["listening", "idle"])
 
-    def test_long_command_is_cut_at_10_seconds(self):
+    def test_long_command_is_cut_at_20_seconds(self):
         r = Rig()
-        r.feed(frames(WAKE, 0.1), frames(SPEECH, 12))
-        self.assertLessEqual(len(r.sent[0]) / 16000, 10.1)
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 22))
+        self.assertLessEqual(len(r.sent[0]) / 16000, 20.1)
 
     def test_follow_up_without_wake_word_then_back_to_idle(self):
         r = Rig()
@@ -246,9 +372,10 @@ class AgentTest(unittest.TestCase):
         r = self.hum_rig(0)
 
         def talk(_t, _s):
-            for _ in range(5):  # the owner goes on talking while VEGAS thinks
+            for _ in range(5):  # someone else in the room talks a little while VEGAS thinks
                 r.feed(frames(SPEECH, 0.08))
                 time.sleep(0.1)
+                r.feed(frames(QUIET, 0.08))
             self.assertEqual(r.order, [])
             r.feed(frames(QUIET, 0.8))
             time.sleep(0.3)

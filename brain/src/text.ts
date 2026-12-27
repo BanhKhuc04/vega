@@ -11,9 +11,9 @@ export function fold(s: string): string {
 
 /**
  * The wake word left at the start of a transcript, as STT hears it (review r2 R6): "Hey Vegas", "Hai Vegas", "Hoi Vegas",
- * "Hây Vegas", "Hey Vega", "Vegas ơi", "Vê ga ơi,". Only with the name: a bare "hi" is a greeting, not a wake word.
+ * "Hây Vegas", "Hey Vega", "Vegas ơi", "Vê ga ơi,", "vê gát ơi". Only with the name: a bare "hi" is a greeting, not a wake word.
  */
-const WAKE = /^\s*(?:(?:hey|hây|hay|hai|hoi|hôi|hơi|này|ê|ok|okay|hi|hello)[\s,]+)?(?:vegas?|vê[\s-]?gas?)(?:[\s,]+(?:ơi|oi))?(?=[\s,.!?:]|$)[\s,.!?:]*/iu;
+const WAKE = /^\s*(?:(?:hey|hây|hay|hai|hoi|hôi|hơi|này|ê|ok|okay|hi|hello)[\s,]+)?(?:vegas?|v[êéeiì][\s-]?g(?:as?|át|ás|ác|ạt|ax))(?:[\s,]+(?:ơi|oi))?(?=[\s,.!?:]|$)[\s,.!?:]*/iu;
 /** `text` without a leading wake word; the rest as said (an empty string when it was only the wake word). */
 export const stripWake = (text: string) => text.normalize('NFC').replace(WAKE, '');
 
@@ -27,7 +27,7 @@ const NUMBER_WORDS = (() => {
 })();
 /** A lone "ba" or "năm" is a number only next to one of these. */
 const COUNTED_BEFORE = /(?<![\p{L}\p{N}])(?:tiết|ngày|tháng|số|tiết [\p{L}\d]+ (?:đến|tới))\s$/iu;
-const COUNTED_AFTER = /^\s(?:giờ|nghìn|ngàn|triệu|củ|đồng)(?![\p{L}\p{N}])/iu;
+const COUNTED_AFTER = /^\s(?:giờ|phút|giây|tiếng|độ|phần trăm|nghìn|ngàn|triệu|củ|đồng)(?![\p{L}\p{N}])/iu;
 
 /** "hai mươi tư" → 24, "ba lăm" → 35, "một trăm linh năm" → 105; null when the words are not one clear number ("hai ba", "một trăm hai"). */
 function wordsToNumber(w: string[]): number | null {

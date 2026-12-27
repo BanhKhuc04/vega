@@ -184,8 +184,8 @@ IID_ENUMERATOR = "A95664D2-9614-4F35-A746-DE8DB63617E6"
 IID_ENDPOINT_VOLUME = "5CDF2C82-841E-4546-9722-0CF74078229A"
 
 
-def endpoint(act):
-    """act(call, volume) with the default speakers' IAudioEndpointVolume, COM set up and released in this thread."""
+def endpoint(act, iid=IID_ENDPOINT_VOLUME):
+    """act(call, volume) with the default speakers' IAudioEndpointVolume (or their `iid`), COM set up and released in this thread."""
     import ctypes
     import uuid
     from ctypes import POINTER, byref, c_void_p
@@ -205,6 +205,7 @@ def endpoint(act):
             vtbl = ctypes.cast(obj, POINTER(POINTER(c_void_p)))[0]
             ctypes.WINFUNCTYPE(ctypes.c_ulong, c_void_p)(vtbl[2])(obj)
 
+    call.guid, call.release = guid, release  # duck.py goes further from here
     ole = ctypes.OleDLL("ole32")
     ole.CoInitializeEx.argtypes, ole.CoCreateInstance.argtypes = (c_void_p, ctypes.c_ulong), (POINTER(GUID), c_void_p, ctypes.c_ulong, POINTER(GUID), POINTER(c_void_p))
     ole.CoUninitialize.restype, ole.CoUninitialize.argtypes = None, ()
@@ -213,7 +214,7 @@ def endpoint(act):
     try:
         ole.CoCreateInstance(byref(guid(CLSID_ENUMERATOR)), None, 0x17, byref(guid(IID_ENUMERATOR)), byref(enum))  # CLSCTX_ALL
         call(enum, 4, (ctypes.c_int, ctypes.c_int, POINTER(c_void_p)), 0, 1, byref(dev))  # GetDefaultAudioEndpoint(eRender, eMultimedia)
-        call(dev, 3, (POINTER(GUID), ctypes.c_ulong, c_void_p, POINTER(c_void_p)), byref(guid(IID_ENDPOINT_VOLUME)), 0x17, None, byref(vol))  # Activate
+        call(dev, 3, (POINTER(GUID), ctypes.c_ulong, c_void_p, POINTER(c_void_p)), byref(guid(iid)), 0x17, None, byref(vol))  # Activate
         return act(call, vol)
     finally:
         for obj in (vol, dev, enum):
