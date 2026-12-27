@@ -298,7 +298,7 @@ describe('an order that stopped before its point, and what VEGAS has no way to d
 
   it('a reminder is read back with its real day, whatever the AI says of it', async () => {
     const { agent, answersCall } = home({}, ['Em đã nhắc sếp lúc 8 giờ 30 sáng mai.']);
-    answersCall({ name: 'add_reminder', args: { at: new Date('2026-12-28T08:30:00').getTime(), text: 'Đi học' } });
+    answersCall({ name: 'add_reminder', args: { at: '2026-12-28T08:30', text: 'Đi học' } });
     const { answer } = await agent.handle(owner('nhắc tôi trước buổi học thứ hai nửa tiếng', 'r1'));
     expect(answer).toMatch(/28\/12.*Đi học/);
     expect(answer).not.toContain('sáng mai');
