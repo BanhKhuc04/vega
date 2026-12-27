@@ -407,7 +407,7 @@ test('M4: calendar and mail answered locally, the briefing on screen, a reminder
     await expect(page.locator('[data-live="next"]').first()).toHaveText('14:00 Họp nhóm', { timeout: T(4000) });
 
     let id = await say(page, 'hôm nay có lịch gì');
-    await expect(page.locator('#chat .msg.vega span').last()).toHaveText('Hôm nay: 14:00 Họp nhóm.', { timeout: T(4000) });
+    await expect(page.locator('#chat .msg.vega span').last()).toHaveText('Hôm nay: 14:00 Họp nhóm ở Phòng 302.', { timeout: T(4000) });
     expect(brain.store.llmCallsFor(id)).toBe(0);
     id = await say(page, 'có mail gì mới không');
     await expect(page.locator('#chat .msg.vega span').last()).toHaveText('1 mail chưa đọc. Lan: Slide thứ 6.', { timeout: T(4000) });
