@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -76,9 +77,8 @@ class DuckTest(unittest.TestCase):
                 self.mixer[name][1] = new
 
     def duck(self):
-        d = duck.Duck(print, self.others, self.path)
-        d.q.put = lambda _: None  # `set` is called here, not in the thread
-        return d
+        with mock.patch.object(duck.threading, "Thread"):  # `set` is called here, not in the thread
+            return duck.Duck(print, self.others, self.path)
 
     def test_down_while_talking_and_back(self):
         d = self.duck()

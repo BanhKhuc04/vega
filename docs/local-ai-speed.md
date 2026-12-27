@@ -32,6 +32,14 @@ A voice turn, timed from the end of speech (3 s of speech, Whisper, then a 28-to
 
 Whisper alone takes 0.48-0.54 s, so a command that needs no AI is not slowed by loading at the wake word.
 
+## Whisper leaves the card after each sentence (2026-12-27)
+
+The model reads a prompt never seen before at ~1,000 tokens/s. Beside the running agent (Whisper, the floating window, a browser)
+it fell to 110, and stayed there until the model was loaded again: the card had run over its 4 GB. So Whisper is on the card only
+while it hears (`ear.py`): 0.18 s to come, 0.17-0.25 s to go, ~900 MB. After two spoken questions the model still read 970-1,000
+tokens/s, and "tủ lạnh nhà mình còn gì ăn không" took 4.8 s instead of 11.6 s. Zipformer hears at the same time on the CPU, not
+after Whisper: speech to text 1.1-1.3 s for both, before 1.5-2.0 s.
+
 ## Accuracy
 
 `bench.ts --full-tools`, same model, no errors in any run. "Round 2 code" is `da35bbb`, run again the same night on the same card:

@@ -20,7 +20,7 @@ Sếp báo ba lỗi: VEGAS hiểu sai câu; lúc sếp đang nói thì nó trả
 - `echo.py`: trừ giọng VEGAS ra khỏi mic thô (WASAPI raw; mic đã lọc thì chỉ trừ được 6 dB). numpy, khoảng 2 % CPU, không thêm gói.
 - Nói chen được nhận khi 7 trên 10 khung là tiếng nói. Đo với loa và mic thật: 0 trên 9 câu VEGAS tự ngắt mình; giọng giả lập nói nhỏ,
   vừa, to tìm được 5, 13, 18 trên 18 trong lần đo cuối. Bộ dò ở đây cố ý để kém nhạy: nhạy hơn thì VEGAS tự ngắt mình 6 trên 9 câu.
-- Mic giữ tiếng trong RAM lúc nghĩ. Sếp nói tiếp trước khi câu được gửi: ghép thành một câu. Sau đó: trả lời câu mới.
+- Mic giữ tiếng trong RAM lúc nghĩ. Sếp nói tiếp trước khi câu được gửi: ghép thành một câu. Sau đó: trả lời câu mới. Tiếng nhỏ hơn hẳn câu trước (dưới 35 %: TV, người gọi điện) không thay câu hỏi.
 - Bộ não: câu cụt thì hỏi lại ("Bài gì ạ, sếp?") và ghép câu sau vào; đặt hàng, gọi điện, nhắn tin thì nói thẳng là chưa làm được;
   "ở đâu", "mấy giờ bắt đầu" ngay sau lịch thì đọc lại lịch, không hỏi AI.
 

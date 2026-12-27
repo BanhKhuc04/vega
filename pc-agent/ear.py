@@ -16,6 +16,7 @@ import re
 import sys
 import threading
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 import time
 from collections import deque
 from urllib.request import urlopen
@@ -44,6 +45,9 @@ CLIPPED = 32000  # of 32767: a sample this high was most likely cut off by the m
 HEARING = threading.Lock()  # the wake word's command and the brain's (stt_server.py) share one model on one GPU
 
 
+SECOND = ThreadPoolExecutor(1, "ear")
+
+
 def transcribe(audio, engines, log=print):
     """Words for `audio` (int16, 16 kHz) from the first engine on this PC that answers. Never the cloud: the owner's voice
     is the owner's data (CLAUDE.md), so when every engine fails VEGAS says it could not hear (SttError), and when none is
@@ -55,15 +59,16 @@ def transcribe(audio, engines, log=print):
 def _transcribe(audio, engines, log):
     for name, stt in engines:
         t = time.perf_counter()
+        second = name == "whisper" and next((e for n, e in engines if n == "zipformer"), None)
+        also = second and SECOND.submit(second, audio)  # at the same time: one on the card, one on the CPU
         try:
             text = stt(audio)
         except Exception as e:  # noqa: BLE001 - a GPU taken by a game, a missing DLL: the next engine tries
             log(f"[ear] {name} speech to text failed: {type(e).__name__} {e}")
             continue
-        second = name == "whisper" and next((e for n, e in engines if n == "zipformer"), None)
-        if second:
+        if also:
             try:
-                text, name = pick(text, getattr(stt, "dropped", ""), second(audio))
+                text, name = pick(text, getattr(stt, "dropped", ""), also.result())
             except Exception as e:  # noqa: BLE001 - Whisper's words are there
                 log(f"[ear] zipformer speech to text failed: {type(e).__name__} {e}")
         log(f"[ear] {name} speech to text (on this PC) {time.perf_counter() - t:.2f} s for {len(audio) / RATE:.1f} s: {len(text)} chars, {level(audio)}")
@@ -204,8 +209,15 @@ def whisper_stt(log=print):
 
         def stt(audio):
             stt.dropped = ""
-            segments, _ = model.transcribe(f32(audio), language="vi", initial_prompt=PROMPT, condition_on_previous_text=False, without_timestamps=True)
-            kept = [s for s in segments if heard(s)]
+            # on the card only while it hears: after a sentence it keeps so much of 4 GB that the PC's AI, which answers next,
+            # reads 110 tokens/s, not 1,000 (docs/local-ai-speed.md). 0.2 s to come, 0.2 s to go
+            if not stt.gpu.model_is_loaded:
+                stt.gpu.load_model()
+            try:
+                segments, _ = model.transcribe(f32(audio), language="vi", initial_prompt=PROMPT, condition_on_previous_text=False, without_timestamps=True)
+                kept = [s for s in segments if heard(s)]
+            finally:
+                stt.gpu.unload_model(to_cpu=True)
             text = clean(" ".join(s.text.strip() for s in kept))
             unsure = min((s.avg_logprob for s in kept), default=0.0)
             if text and echoes_prompt(text, unsure):
