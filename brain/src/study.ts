@@ -525,12 +525,15 @@ const asksRainTomorrow = (text: string) => {
 };
 
 const RAIN = /^(?:(?:buoi )?(?:sang|trua|chieu|toi) )?(?:troi )?(?:(?:lieu )?co (?:the )?)?mua (?:khong|ko|chu|a|ha)(?: (?:nhi|vay|a|em))?$/;
+/** What is left of "mai trời thế nào", "thời tiết ngày kia ra sao" without its day. */
+const WEATHER = /^(?:(?:(?:du bao )?thoi tiet|troi)(?: (?:se )?(?:the nao|ra sao|sao|nhu the nao|co (?:dep|nang|lanh|nong) khong))?|(?:du bao )?thoi tiet)(?: (?:nhi|vay|a|em|ha))?$/;
 /** Also "ngày kia có mưa không", "thứ hai có mưa không": the forecast kept knows today and tomorrow. */
 function asksRain(text: string, f: string, now: number): 'rain_tomorrow' | 'rain_later' | null {
   if (asksRainTomorrow(text)) return 'rain_tomorrow';
   const d = parseDay(f, now);
-  if (!d || d.day === dayOf(now) || (flat(text) !== text.toLowerCase() && !/(?<!\p{L})mưa(?!\p{L})/iu.test(text))) return null;
-  if (!RAIN.test(`${f.slice(0, d.index)} ${f.slice(d.index + d.length)}`.replace(/[\s?]+/g, ' ').trim())) return null;
+  if (!d || d.day === dayOf(now) || (flat(text) !== text.toLowerCase() && !/(?<!\p{L})(?:mưa|trời|thời tiết)(?!\p{L})/iu.test(text))) return null;
+  const rest = `${f.slice(0, d.index)} ${f.slice(d.index + d.length)}`.replace(/[\s?]+/g, ' ').trim();
+  if (!RAIN.test(rest) && !WEATHER.test(rest)) return null;
   return d.day === dayOf(atDay(now, 1)) ? 'rain_tomorrow' : 'rain_later';
 }
 
@@ -576,7 +579,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   m = /^(?:(?:đã|da)\s+nộp|(?:đã|da)\s+nop|nộp xong|nop xong|(?:đã|da)\s+thi xong|thi xong)\s+(.+?)(?:\s+(?:rồi|roi))?$/iu.exec(text) ?? /^(?:xoá|xóa|xoa|bỏ|bo|huỷ|hủy|huy)\s+(?:hạn|han|deadline)\s+(?:(?:nộp|nop)\s+)?(.+)$/iu.exec(text);
   if (m && adds) return { do: 'deadline_done', title: clip(m[1]!, 100), ...dropped };
   if (namesDeadline(text) && (question || W('xem|liet ke|danh sach|sap toi|sap den|cac han|nhung han|lich thi').test(f) || /^(?:hạn nộp|han nop|deadline|lịch thi|lich thi)(?:\s+(?:hôm nay|hom nay|mai|tuần này|tuan nay|tuần sau|tuan sau|tháng này|thang nay))?$/iu.test(text))) {
-    if (!WA('tiêu|tieu|chi|xài|xai|học gì|hoc gi').test(text) && !parseAmount(f)) {
+    if (!WA('tiêu|tieu|chi|xài|xai|học gì|hoc gi|điểm').test(text) && !parseAmount(f)) {
       const r = rangeOf(f, now, false) ?? { from: dayOf(now), to: dayOf(atDay(now, 30)), label: 'Sắp tới' };
       return { do: 'deadline_list', ...r };
     }
@@ -606,7 +609,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   if (about) return about;
   const one = parseClass(text);
   if (one && adds) return { do: 'class_add', class: one };
-  if (W('hoc gi|hoc mon gi|hoc mon nao|co tiet|co lop|co hoc|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi|may gio (?:(?:toi|minh|em|to) )?(?:vao |bat dau |tan |di )?hoc(?! bai)|hoc (?:luc )?may gio').test(flatStrict(text)) && !NOT_LESSON.test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
+  if (W('hoc gi|hoc mon gi|hoc mon nao|hoc (?:may|bao nhieu|nhung) (?:mon|tiet|lop|buoi)|co may (?:mon|tiet|lop)|co tiet|co lop|co hoc|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi|may gio (?:(?:toi|minh|em|to) )?(?:vao |bat dau |tan |di )?hoc(?! bai)|hoc (?:luc )?may gio').test(flatStrict(text)) && !NOT_LESSON.test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
     if (W('gio nay|bay gio|luc nay|hien tai|dang hoc|tiep theo|sap toi').test(f)) return { do: 'class_list', when: 'now' };
     const r = rangeOf(f, now, false);
     if (r && r.from === r.to) return { do: 'class_list', when: r.from };
@@ -617,6 +620,8 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   // spending
   if (/^(?:xoá|xóa|xoa|huỷ|hủy|huy|bỏ|bo)\s+(?:khoản|khoan)\s+(?:chi\s+)?(?:vừa rồi|vua roi|vừa ghi|vua ghi|vừa xong|vua xong|cuối|cuoi|mới ghi|moi ghi)$/iu.test(text)) return { do: 'spend_undo' };
   if (WA('tiêu|tieu|xài|xai|chi tiêu|chi tieu|chi|tiền|tien').test(text) || (WA('hết|het|tốn|ton|mất|mat').test(text) && rangeOf(f, now, true))) {
+    // "nước Nhật dùng tiền gì", "iPhone bao nhiêu tiền": money, but nobody's spending
+    if (question && !rangeOf(f, now, true) && !WA('tiêu|tieu|xài|xai|chi|hết|het|tốn|ton|mất|mat|tôi|toi|mình|minh').test(text)) return null;
     if (question || W('tong|thong ke').test(f) || /^chi tieu (?:hom nay|hom qua|tuan nay|tuan truoc|thang nay|thang truoc)$/.test(f)) {
       const r = rangeOf(f, now, true) ?? rangeOf('thang nay', now, true)!;
       const named = CATEGORY_NAMES.find(([, re]) => re.test(f))?.[0];
@@ -1005,7 +1010,7 @@ export class Study {
         return rain ? { ok: true, text: rain } : { ok: false, text: 'Em chưa có dự báo mưa mới cho ngày mai, sếp ạ.' };
       }
       case 'rain_later':
-        return { ok: true, text: 'Em chỉ có dự báo mưa của hôm nay và ngày mai, sếp ạ.' };
+        return { ok: true, text: 'Em chỉ có dự báo của hôm nay và ngày mai, sếp ạ.' };
       case 'start_day':
         return { ok: true, text: startDay(s, now) };
       case 'spend_add': {

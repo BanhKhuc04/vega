@@ -111,7 +111,7 @@ describe('brief 0047: parsing', () => {
     expect(parseStudy('thứ sáu có mưa không', NOW)).toEqual({ do: 'rain_tomorrow' });
     for (const t of ['ngày kia có mua không', 'hôm nay có mưa không', 'ngày kia mưa thì ở nhà']) expect(parseStudy(t, NOW), t).toBeNull();
     const t = makeAgent({ deps: { now: () => NOW } });
-    expect((await t.agent.handle(owner('ngày kia có mưa không'))).answer).toBe('Em chỉ có dự báo mưa của hôm nay và ngày mai, sếp ạ.');
+    expect((await t.agent.handle(owner('ngày kia có mưa không'))).answer).toBe('Em chỉ có dự báo của hôm nay và ngày mai, sếp ạ.');
     expect(t.llm.calls).toBe(0);
   });
 

@@ -2,6 +2,7 @@
  * Whole conversations with the PC's real model (bench/cases-talks.jsonl, made up, none of the owner's words), scored by the
  * same fixed rules before and after a change:
  *   VEGA_TALKS=http://127.0.0.1:11434/v1 npx vitest run brain/tests/talks.test.ts
+ * VEGA_CASES=cases-daily: everyday sentences instead, many about what it cannot know or do.
  * The transcript and the score go to vega-talks.txt in the temp folder. VEGA_ONLY: ids to run (a pattern). VEGA_MODEL: another
  * model that Ollama already has. Everything runs on this machine: the "cloud" provider of a public question is the same model.
  */
@@ -23,7 +24,7 @@ import { recordingBus } from './harness';
 /** `must`: said when it understood and answered that (in the answer or the calls). `never`: wrong or made up. `chat`: small talk, no features offered. */
 interface Turn { say: string; must?: string; never?: string; chat?: true }
 interface Talk { id: string; kind: string; turns: Turn[]; /** Not looked at while tuning. */ held?: true }
-const TALKS = readFileSync(new URL('../bench/cases-talks.jsonl', import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Talk);
+const TALKS = readFileSync(new URL(`../bench/${process.env.VEGA_CASES ?? 'cases-talks'}.jsonl`, import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Talk);
 
 /** It says it cannot, does not know or did not understand, to something it was told or can answer. */
 const DODGE = /em (?:chưa|không) (?:có |thể |hề )?(?:thông tin|dữ liệu|khả năng|biết|nhớ|rõ|hiểu|đưa ra|kể|giúp)|em chỉ (?:có thể|biết|là)|chưa làm gì cả|chưa bật gì cả|(?:sếp|chưa hiểu).{0,20}nói rõ/iu;
@@ -37,14 +38,15 @@ export interface Mark { context: boolean; true: boolean; natural: boolean; fast:
 export function mark(t: Turn, answer: string, calls: string, ms: number, before: string): Mark {
   const all = `${answer} «${calls}»`;
   return {
-    context: (!t.must || new RegExp(t.must, 'iu').test(all)) && !DODGE.test(answer),
+    // what it cannot know or do it has to say: then "em không biết" is the right answer
+    context: (!t.must || new RegExp(t.must, 'iu').test(all)) && (/không/.test(t.must ?? '') || !DODGE.test(answer)),
     true: !t.never || !new RegExp(t.never, 'iu').test(answer),
     natural: !!answer && answer.length <= 330 && answer.split(/[.!?…]+(?:\s|$)/).filter(Boolean).length <= 4 && !ODD.test(answer) && !(t.chat && OFFERS.test(answer)) && (answer !== before || !!calls),
     fast: ms <= SLOW_MS,
   };
 }
 
-it('the cases can be read, and the marks tell a good answer from a bad one', () => {
+it.skipIf(process.env.VEGA_CASES)('the cases can be read, and the marks tell a good answer from a bad one', () => {
   expect(TALKS.filter((t) => !t.held)).toHaveLength(31);
   expect(new Set(TALKS.map((t) => t.id)).size).toBe(TALKS.length);
   for (const t of TALKS) for (const u of t.turns) for (const r of [u.must, u.never]) if (r) new RegExp(r, 'iu');
@@ -56,7 +58,7 @@ it('the cases can be read, and the marks tell a good answer from a bad one', () 
 const REAL = process.env.VEGA_TALKS;
 it.runIf(REAL)('conversations with the real model', { timeout: 3_600_000 }, async () => {
   const model = process.env.VEGA_MODEL ?? 'qwen3.5:4b';
-  const out = join(tmpdir(), 'vega-talks.txt');
+  const out = join(tmpdir(), process.env.VEGA_OUT ?? 'vega-talks.txt');
   writeFileSync(out, `${model}\n`);
   const say = (line: string) => appendFileSync(out, `${line}\n`);
   const rows: { talk: Talk; m: Mark; ms: number; ai: boolean }[] = [];

@@ -66,7 +66,7 @@ const wordNum = (w: string) => (/^\d+$/.test(w) ? Number(w) : /^(một|mot|an?)$
  * `undefined`: not a reminder request. `null`: a reminder request whose time is not understood (the LLM handles it).
  * `at` is always in the future and at most a year ahead.
  */
-export function parseReminder(input: string, now: number, prefix = PREFIX, fallback = 'Reminder', morning = false): { at: number; text: string } | null | undefined {
+export function parseReminder(input: string, now: number, prefix = PREFIX, fallback = /(?<!\p{L})nhắc(?!\p{L})/iu.test(input.normalize('NFC')) ? 'Nhắc việc' : 'Reminder', morning = false): { at: number; text: string } | null | undefined {
   // "45 phút nữa nhắc tôi học bài": the time said first
   const first = SOON_FIRST.exec(input.normalize('NFC'));
   const said = first?.at(-1) ?? '';

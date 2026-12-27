@@ -405,6 +405,10 @@ Cập nhật Pi trước (có thêm quyền đọc `vega/system/pc_panel`), rồ
 | [x] | Mở một trang tiếng Anh, "dịch màn hình này" | Lời Việt nằm đúng chỗ chữ cũ, đọc được | 0053 P7 |
 | [ ] | Trỏ vào một nút, "soi chỗ này" | Chỉ chỗ đó sáng, lời giải thích đúng | 0053 P8 |
 | [ ] | Chia sẻ màn hình trong một cuộc gọi thử lúc bảng hôm nay đang hiện | Người xem không thấy bảng | 0053 B4 |
+| [ ] | "Hey VEGAS, nhắc tôi mười phút nữa", ngừng 1 giây, "kiểm tra nồi cơm" | Một lời nhắc, có chữ "nồi cơm" | 0054 |
+| [ ] | Hỏi một câu dài, lúc VEGAS đang đọc thì nói "thôi, hôm nay thứ mấy" ở giọng bình thường | Nó im trong khoảng 1 giây và trả lời đúng câu mới | 0054 |
+| [ ] | Để VEGAS đọc 10 câu trả lời, không ai nói gì | Nó không tự ngắt lần nào | 0054 |
+| [ ] | Mở một bài hát, gọi "Hey VEGAS, mấy giờ rồi" | Nhạc nhỏ lại, trả lời đúng, nhạc to lại; lời bài hát không thành lệnh | 0054 |
 
 ## 10. Sau khi xong
 

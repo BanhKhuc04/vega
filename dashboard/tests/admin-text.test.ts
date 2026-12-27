@@ -14,7 +14,7 @@ describe('admin wording (review 2026-12-24 item 4)', () => {
 /** Texts with "bạn" that are not VEGAS speaking to the owner. */
 const NOT_VEGAS = new Set([
   ...['cảm ơn bạn', 'bạn tên gì', 'bạn khỏe không', 'bạn'], // what the owner may say (intent.ts, privacy.ts)
-  ...['cảm ơn các bạn đã theo dõi', 'cám ơn các bạn đã theo dõi', 'cảm ơn bạn đã theo dõi', 'hẹn gặp lại các bạn'], // what Whisper makes up from silence (voice.ts, ear.py)
+  ...['cảm ơn các bạn đã theo dõi', 'cám ơn các bạn đã theo dõi', 'cảm ơn bạn đã theo dõi', 'cảm ơn các bạn đã xem video', 'hẹn gặp lại các bạn'], // what Whisper makes up from silence (voice.ts, ear.py)
 ]);
 const RULE = 'never call the owner "bạn"'; // the prompt that forbids it
 

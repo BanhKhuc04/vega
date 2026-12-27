@@ -50,6 +50,41 @@ export function leans(text: string): boolean {
   const words = t.split(/\s+/).length;
   return words <= 4 || (words <= 9 && POINTS.test(t));
 }
+const POLITE = `(?:(?:à|ờ|ừ|em|vegas|hãy|làm ơn|giúp|hộ|giùm|tôi|anh|mình|ơi|này|thì|bây giờ|giờ)[\\s,]+)*`;
+/**
+ * An order cut off before its point ("mở cho tôi bài", "nhắc tôi lúc"): the owner paused, or was not heard to the end. The AI
+ * made something up ("em đã bật nhạc"); asked back, what comes next completes the sentence (agent.ts `half`).
+ */
+const CUT = new RegExp(
+  `^${POLITE}(?:mở|bật|tắt|phát|nhắc|hẹn|đặt|tìm|thêm|xoá|xóa|kể|ghi|đọc|dịch|chuyển)${E}(?:.*[\\s,])?(bài|bài hát|bản|lúc|vào|vào lúc|của|là|thì|để|tên|tên là|với|về|trong|ở|(?<!(?:giúp|hộ|giùm|dùm|cho)\\s)cái|con|các|những|và|hoặc|vì|nếu|khi|từ)[\\s.,…]*$`,
+  'iu',
+);
+export function cutOff(text: string): string | null {
+  const last = CUT.exec(text.normalize('NFC').trim())?.[1]?.toLowerCase();
+  if (!last || text.trim().split(/\s+/).length > 14) return null;
+  if (/^(?:bài|bản)/.test(last)) return 'Bài gì ạ, sếp?';
+  return /^(?:lúc|vào|khi)/.test(last) ? 'Lúc nào ạ, sếp?' : 'Em chưa nghe hết câu, sếp nói nốt giúp em nhé.';
+}
+
+/** What a voice assistant is often asked and VEGAS has no way to do: said at once. The 4B model played along ("ly trân châu nhé"). */
+const CANNOT: [RegExp, string][] = [
+  [new RegExp(`^${POLITE}(?:nấu|quét|lau|rửa|giặt|gấp|ủi|phơi|dọn (?:nhà|phòng|bàn|giường|bếp)|pha (?:trà|cà phê))${E}(?!.*${B}(?:chưa|xong|không|gì|nào|sao|bao|mấy|cách)${E}).*${B}(?:đi|giúp|hộ|giùm|dùm|cho (?:tôi|anh|mình|sếp)|nhé|em)${E}`, 'iu'), 'Em không có tay chân nên chưa làm việc nhà được ạ. Sếp muốn thì em nhắc sếp làm.'],
+  [new RegExp(`^${POLITE}(?:đặt|order|gọi)${E}.*${B}(?:đồ ăn|trà sữa|cà phê|cafe|cốc|ly|suất|cơm|pizza|gà rán|xe ôm|taxi|grab|vé|ship)${E}`, 'iu'), 'Em chưa đặt hàng hay gọi xe được ạ. Sếp muốn thì em mở trang đặt trên máy tính cho sếp.'],
+  [new RegExp(`^${POLITE}gọi (?:điện|video|zalo)${E}|^${POLITE}gọi cho (?!(?:tôi|anh|mình)${E})`, 'iu'), 'Em chưa gọi điện được, sếp gọi giúp em nhé.'],
+  [new RegExp(`^${POLITE}(?:gửi (?:tin|tin nhắn|zalo|messenger)${E}|nhắn (?!(?:tin |zalo |cho )*(?:tôi|anh|mình|lại|nhủ)${E}))`, 'iu'), 'Em chưa gửi tin nhắn được, sếp tự gửi giúp em nhé.'],
+];
+/** Something only the owner can have told it: where they put a thing, the birthday, name or number of someone of theirs. */
+const OWN_FACT = [
+  new RegExp(`(?<![\\p{L}])(?:tôi|mình|anh|sếp) (?:đã |vừa |hay |thường )?(?:để|cất|bỏ quên|bỏ|quên|giấu|đặt) (.+?) (?:ở |chỗ |ở chỗ )?(?:đâu|nào)${E}`, 'iu'),
+  new RegExp(`^${POLITE}(?:có biết |biết )?((?:sinh nhật|số điện thoại|tên|địa chỉ|biển số|mật khẩu|mã pin).*(?:tôi|mình)${E}.*?)(?:là |vào |ngày )*(?:gì|bao nhiêu|mấy|ngày nào|hôm nào|khi nào|ở đâu)${E}`, 'iu'),
+];
+/** The words of that thing; null when the question is another. With none of them ever said, the 4B model made a place up. */
+export function ownFact(text: string): string[] | null {
+  const m = OWN_FACT.map((r) => r.exec(text.normalize('NFC').trim())?.[1]).find(Boolean);
+  return m ? wordsOf(m).filter((w) => !/^(?:tôi|mình|anh|nhà|cái|con|chiếc|tên|ngày)$/.test(w)) : null;
+}
+export const cannotDo = (text: string): string | null => CANNOT.find(([r]) => r.test(text.normalize('NFC').trim()))?.[1] ?? null;
+
 /** The owner takes back what they just said, so the new order replaces the old one. */
 export const replaces = (text: string): boolean => new RegExp(`${B}(?:đổi|nhầm|cơ|sửa|dời|lùi|không phải|chuyển (?:thành|sang))${E}`, 'iu').test(text.normalize('NFC'));
 
@@ -83,7 +118,7 @@ const TALK = [
   'At most 2-3 short spoken sentences (under 300 characters), plain text, no list.',
   'Asked for a joke, a story, a name, a wish, an idea or an opinion: give a real one at once. Asked to choose: pick one and say why. Asked to change a text (shorter, funnier): write the text again, changed.',
   'What the owner told you in this conversation (what they like, where they put something, their plans, their options) you remember: use it when they ask. When they tell you such a thing, answer it in a few words. If they ask about something of theirs that was never said, say you do not know.',
-  'Here you can look up nothing and do nothing: never offer or claim to switch, open, play, check, remind or save anything, and do not mention your features. You are a machine, and say so when asked.',
+  'Here you can look up nothing and do nothing: never offer or claim to switch, open, play, check, remind or save anything, and do not mention your features. You are a machine, and say so when asked; the owner built you with their own hands, as their home project.',
   'Never make up something about the owner, and use only words of their language.',
   VI_ADDRESS,
 ].join(' ');

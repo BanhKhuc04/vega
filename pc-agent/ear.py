@@ -6,6 +6,7 @@ through the brain, no voice check, no sound events. The logic below the loaders 
 fake scores (test_ear.py).
 """
 
+import difflib
 import glob
 import hashlib
 import json
@@ -59,6 +60,12 @@ def _transcribe(audio, engines, log):
         except Exception as e:  # noqa: BLE001 - a GPU taken by a game, a missing DLL: the next engine tries
             log(f"[ear] {name} speech to text failed: {type(e).__name__} {e}")
             continue
+        second = name == "whisper" and next((e for n, e in engines if n == "zipformer"), None)
+        if second:
+            try:
+                text, name = pick(text, getattr(stt, "dropped", ""), second(audio))
+            except Exception as e:  # noqa: BLE001 - Whisper's words are there
+                log(f"[ear] zipformer speech to text failed: {type(e).__name__} {e}")
         log(f"[ear] {name} speech to text (on this PC) {time.perf_counter() - t:.2f} s for {len(audio) / RATE:.1f} s: {len(text)} chars, {level(audio)}")
         return text
     raise SttError("unheard" if engines else "no_stt")
@@ -107,6 +114,7 @@ HALLUCINATIONS = (
     "cảm ơn các bạn đã theo dõi",
     "cám ơn các bạn đã theo dõi",
     "cảm ơn bạn đã theo dõi",
+    "cảm ơn các bạn đã xem video",
     "hẹn gặp lại các bạn",
     "để không bỏ lỡ những video",
     "đăng ký kênh",
@@ -136,6 +144,29 @@ def clean(text, prompt=PROMPT):
     out = " ".join(kept).strip()
     p, parts = norm(prompt), [f for f in (norm(x) for x in re.split(r"[,.;!?…]", out)) if f]
     return "" if p and len(parts) >= 2 and all(f in p for f in parts) else out
+
+
+SYLLABLE = re.compile(
+    r"(?:ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdghklmnpqrstvx])?(?:uye|uya|oai|oay|uay|uyu|ieu|yeu|uoi|uou|oeo|oao|[iyu][aeo]|[aeiouy]{1,2})(?:ng|nh|ch|[cmnpt])?"
+)
+
+
+def foreign(text):
+    """A word that cannot be Vietnamese ("Spotify", "mail", "CO2"): Zipformer does not know it."""
+    flat = "".join(c for c in unicodedata.normalize("NFD", norm(text).replace("đ", "d")) if not unicodedata.combining(c))
+    return any(not w.isdigit() and not SYLLABLE.fullmatch(w) for w in flat.split())
+
+
+def pick(whisper, dropped, zipformer):
+    """(words, whose). Zipformer has half of Whisper's word errors, across the room above all (docs/stt-local.md), but no
+    foreign words, and it makes words of noise: with nothing from Whisper there was no one, unless what was `dropped` as
+    its hint read back is what Zipformer heard too."""
+    if not whisper:
+        same = dropped and difflib.SequenceMatcher(None, norm(dropped), norm(zipformer)).ratio() >= 0.6
+        return (dropped, "whisper") if same else ("", "whisper")
+    if not zipformer or norm(whisper) == norm(zipformer) or foreign(whisper):
+        return whisper, "whisper"
+    return zipformer, "zipformer"
 
 
 UNSURE = -0.4  # avg_logprob: real commands that contain a hint phrase scored -0.27 or better, made-up ones -0.46 and -0.98
@@ -172,12 +203,14 @@ def whisper_stt(log=print):
         model = WhisperModel(WHISPER_DIR, device="cuda", compute_type="int8_float16")
 
         def stt(audio):
+            stt.dropped = ""
             segments, _ = model.transcribe(f32(audio), language="vi", initial_prompt=PROMPT, condition_on_previous_text=False, without_timestamps=True)
             kept = [s for s in segments if heard(s)]
             text = clean(" ".join(s.text.strip() for s in kept))
             unsure = min((s.avg_logprob for s in kept), default=0.0)
             if text and echoes_prompt(text, unsure):
-                log(f"[ear] Whisper unsure ({unsure:.2f}) of a phrase from its hint: dropped, not acted on")
+                log(f"[ear] Whisper unsure ({unsure:.2f}) of a phrase from its hint: dropped, unless Zipformer hears it too")
+                stt.dropped = text
                 return ""
             return text
 

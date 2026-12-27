@@ -28,7 +28,9 @@ import numpy as np
 
 import control
 import desktop
+import duck
 import ear
+import echo
 import enrol
 import game
 import glow
@@ -418,7 +420,7 @@ def make_hum(local, slow=None):
         import sounddevice as sd
 
         sd.play(*local["hum"])
-        return True
+        return len(local["hum"][0]) / local["hum"][1]  # seconds
 
     return hum
 
@@ -488,6 +490,36 @@ def talk(agent, orb):
         agent.beep("wake")
 
 
+def raw_mic(agent):
+    """The same microphone once more, as it is: the driver's noise filter and level control change it all the time, and echo.py
+    then takes out 6 dB of VEGAS's voice, not 12 to 20. Feeds agent.over. Returns what closes it, or None without WASAPI's raw mode."""
+    import sounddevice as sd
+
+    q = queue.Queue()
+    try:
+        wasapi = next(a for a in sd.query_hostapis() if a["name"] == "Windows WASAPI")
+        how = sd.WasapiSettings(auto_convert=True)
+        how._streaminfo.streamOption = 1  # eStreamOptionRaw: PortAudio has it, sounddevice does not name it
+        s = sd.InputStream(device=wasapi["default_input_device"], samplerate=RATE, channels=1, dtype="int16", blocksize=FRAME, extra_settings=how,
+                           callback=lambda d, *_: (agent.speaking or agent.mode == "idle") and q.put(d[:, 0].copy()))
+        s.start()
+    except (sd.PortAudioError, StopIteration, AttributeError, ValueError) as e:
+        log(f"[agent] no raw microphone ({e}): only the wake word stops VEGAS while it speaks")
+        return None
+
+    def run():
+        while (frame := q.get()) is not None:
+            agent.over(frame)
+
+    threading.Thread(target=run, daemon=True, name="over").start()
+
+    def close():
+        s.close()
+        q.put(None)
+
+    return close
+
+
 def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None, edge=None, orb=None):
     """Opens the mic and feeds the agent (and the sound listener while the brain wants it). Closed for real while muted
     (sound events stop too); reopened every 5 s while missing. `icon`: the tray icon, whose mic tick follows the hotkey;
@@ -505,12 +537,13 @@ def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None, edge=None, o
             orb and orb.mic("off")
             while muted.is_set():
                 time.sleep(0.2)
-        q = queue.Queue()
+        q, raw = queue.Queue(), None
         try:
             with sd.InputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=FRAME, callback=lambda d, *_: q.put(d[:, 0].copy())):
                 bus.publish_core("idle", "on")
                 orb and orb.mic("on")
-                log("[agent] listening for the wake word")
+                raw = raw_mic(agent) if agent.echo else None
+                log("[agent] listening for the wake word" + (", and to who talks over VEGAS" if raw else ""))
                 while not muted.is_set():
                     try:
                         frame = q.get(timeout=2)
@@ -530,6 +563,9 @@ def mic_loop(agent, bus, cfg, listener=None, muted=None, icon=None, edge=None, o
             orb and orb.mic("missing")
             log(f"[agent] microphone missing ({e}): trying again in 5 s")
             time.sleep(5)
+        finally:
+            if raw:
+                raw()
 
 
 def wav_frames(path):
@@ -598,7 +634,13 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     """The agent itself: the mic (or a WAV file) through to the brain."""
     listener = ear.EventListener(tag, ear.Events(), bus.sound, log) if tag else None
     bus.can_hear = listener is not None
-    beep, play_wav = (lambda _k: None, None) if args.wav else player(lambda a, rate: orb and orb.out(a, rate))
+    ours = None if args.wav or not cfg.barge_in else echo.Echo()
+
+    def out(a, rate, *delay):  # what goes to the speakers: the orb moves with it, and the mic leaves it out
+        ours and ours.played(a, rate)
+        orb and orb.out(a, rate, *delay)
+
+    beep, play_wav = (lambda _k: None, None) if args.wav else player(out)
     on_pc = not args.wav and sys.platform == "win32"
     edge = glow.EdgeGlow(log) if on_pc else None  # the blue light round the screen
     muted = threading.Event()
@@ -614,16 +656,24 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
             bus.remind = orb.remind
             show, bus.panel, by_panel = orb.show, orb.panels.put, orb.panels.by_panel
             orb.follow_s = cfg.follow_up_s  # the ring that runs down while VEGAS waits for the next sentence
-    local = None if args.wav else local_voice(cfg, orb and orb.out)
+    vad_over = ours and type(vad_model)()  # it remembers what it heard: not the same one for two microphones
+    local = None if args.wav else local_voice(cfg, out)
     speak = make_speak(cfg, play_wav, local)
     # only here on the PC: the Pi 3's ear hears guests too, and a guest must not become its owner by asking
     voice = enrol.Voice(orb.show_enrol, lambda: local.get("others", lambda: enrol.vieneu_voices(enrol.SENTENCES[:3]))(), log) if orb else None
+    low = duck.Duck(log) if on_pc else None
     agent = Agent(
         cfg,
+        playing=duck.playing if on_pc else None,
+        echo=ours,
+        # cut in 480s here on purpose: the less it hears the better, whole frames took what is left of VEGAS's voice for the owner's (6 of 9 answers)
+        vad_over=vad_over and (lambda f: float(vad_over.predict(f))),
+        wake_over=wake_model(cfg.wake_model) if ours else None,
         voice=voice,
         wake=wake,
         wake_reset=wake_reset,
-        vad=lambda f: float(vad_model.predict(f)),
+        # the whole frame at once: by default it is cut in 480s, the last one short, and a third of the speech was seen, not 88 %
+        vad=lambda f: float(vad_model.predict(f, FRAME)),
         stt=lambda audio: ear.transcribe(audio, engines, log),
         ask=bus.ask,
         show=show,
@@ -636,7 +686,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         hum=None if local is None else make_hum(local, orb and orb.warm),  # a slow answer is a search, most often: its cards need the window
         beep=beep,
         # "follow" is the PC's own: the contract's core states have no such thing, the screens see idle
-        state=lambda s: (bus.publish_core("idle" if s == "follow" else s), edge and edge.state("idle" if game.ON.is_set() else s), orb and orb.state(s)),
+        state=lambda s: (bus.publish_core("idle" if s == "follow" else s), edge and edge.state("idle" if game.ON.is_set() else s), low and low.state(s), orb and orb.state(s)),
         log=log,
         run=(lambda fn: fn()) if args.wav else None,
     )

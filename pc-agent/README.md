@@ -4,8 +4,8 @@ Brief: `docs/decisions/0009-m5.2-wake-word.md`.
 
 Chương trình Python nhỏ, luôn nghe mic của PC nhưng **chỉ trên máy**: một model wake word chờ chữ gọi VEGAS. Nghe thấy thì:
 
-1. kêu "bíp", ghi câu lệnh tới khi bạn im lặng 0,7 giây (tối đa 10 giây; không nói gì trong 4 giây thì bỏ, không gửi gì);
-2. chuyển thành chữ **ngay trên PC** (Whisper trên GPU, Zipformer trên CPU khi GPU lỗi; `docs/stt-local.md`). Âm thanh không bao giờ lên cloud: không nghe được thì VEGAS nói thật là chưa nghe được;
+1. kêu "bíp", ghi câu lệnh tới khi bạn im lặng 0,7 giây (tối đa 20 giây; không nói gì trong 4 giây thì bỏ, không gửi gì);
+2. chuyển thành chữ **ngay trên PC** (Whisper trên GPU và Zipformer trên CPU cùng nghe, `ear.pick` chọn; một bên lỗi thì còn bên kia; `docs/stt-local.md`). Âm thanh không bao giờ lên cloud: không nghe được thì VEGAS nói thật là chưa nghe được;
 3. publish lệnh lên `vega/system/command` với `via: "voice"`, chờ câu trả lời;
 4. sau 2 giây kể từ lúc sếp nói xong mà chưa có câu trả lời thì nói "Để em xem", một lần, rồi chờ tiếp. Câu này do giọng `VOICE_LOCAL` dựng
    sẵn trên PC lúc khởi động; chưa có giọng đó thì im, vì `vega-voice` có thể gửi chữ lên cloud. Câu trả lời tới thì nó dừng ngay;
@@ -42,8 +42,11 @@ hình đang ở trước mà VEGAS không trò chuyện. Rê chuột lên thẻ 
   chỉ nghe tiếp, không hỏi bộ não câu đó.
 - **Chạm** khi đang nghỉ: mở một dòng nhỏ cạnh nó để gõ câu hỏi, Enter để hỏi. Esc, chạm lần nữa hoặc bấm ra chỗ khác để đóng. Câu
   trả lời hiện cạnh quả cầu vài giây rồi mờ đi, và VEGAS đọc nó như khi hỏi bằng giọng. Không có lịch sử chat.
-- **Nói "Hey VEGAS" khi VEGAS đang đọc**: nó im và nghe bạn (`BARGE_IN`). Chỉ câu gọi, không phải giọng bất kỳ: loa của PC lọt vào mic,
-  và không có bộ khử tiếng vọng thì VEGAS sẽ tưởng giọng của chính nó là bạn.
+- **Nói "Hey VEGAS" khi VEGAS đang đọc**: nó im và nghe sếp (`BARGE_IN`).
+- **Nói chen, không cần câu gọi** (0054): VEGAS đang đọc mà sếp nói thì khoảng 1 giây sau nó im và nghe trọn câu. `echo.py` trừ giọng của
+  chính nó ra khỏi mic. Chương trình khác đang phát tiếng (nhạc, phim) thì chỉ câu gọi mới dừng được, vì ca sĩ không phải là sếp.
+- **Ngừng để nghĩ rồi nói tiếp**: mic vẫn nghe lúc VEGAS đang nghĩ. Nói tiếp thì hai nửa thành một câu; nói câu khác thì câu đó được trả lời.
+- **Nhạc và phim nhỏ lại** (còn 20 %) lúc VEGAS nghe, nghĩ và đọc, rồi trở lại như cũ (`duck.py`).
 - **Chuột phải** (trên quả cầu hoặc icon ở khay): Mở VEGAS (cửa sổ app), Cài đặt (trang quản trị, ngay trong cửa sổ đó), Dừng, Nghe sếp nói (bật tắt mic, như `Ctrl+Alt+M`),
   Thoát.
 

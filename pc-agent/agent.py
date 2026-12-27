@@ -49,10 +49,10 @@ class Config:
     # noise must not become a command: a follow-up needs this much uninterrupted speech, a command this much in all
     follow_start_s: float = 0.24
     min_speech_s: float = 0.4
-    max_command_s: float = 10.0
+    max_command_s: float = 20.0  # with the pauses of someone thinking aloud
     hum_after_s: float = 2.0  # no answer this long after the owner stopped talking: "Để em xem"
-    # barge-in: "Hey VEGAS" while VEGAS speaks stops it and listens. Only the wake word, with a higher bar: VEGAS's own
-    # voice from the speakers reaches the mic, and plain speech detection would take it for the owner (no echo canceller)
+    # barge-in: while VEGAS speaks, "Hey VEGAS" stops it and listens, and so does the owner talking over it once VEGAS's own
+    # voice is taken out of the mic (echo.py); without that the speech detector takes VEGAS for the owner
     barge_in: bool = True
     barge_threshold: float = 0.0
 
@@ -197,6 +197,10 @@ VOICE_ACT = re.compile(r"^\W*(?:(?:em|vegas|hãy|giúp|cho)\W+)*(?:(?P<enrol>(?:
 # "Hai Vegas.", "Ê Vê-ga"... Cut from the start of a sentence; alone, it means "listen", not a question
 WAKE_AGAIN = re.compile(r"^\W*(?:(?:hey|hây|hê|hi|hai|hoi|ê|ơi|này|ok)\W+)?v[eê]\W?ga(?:s|x|z)?\b\W*", re.I)
 
+# what Zipformer makes of "Hey VEGAS" said once more, and VEGAS's own "Để em xem" under the owner's next words
+HEY = re.compile(r"^\W*(?:hey|hây|hê|ê|này|ơi)\W*$", re.I)
+HUM = re.compile(r"\W*\bđể em xem\b\W*", re.I)
+
 
 def cards_of(r):
     """The answer's parts with the page each speaks of (contract v33 `show`), in the order they are read, or None: then it is
@@ -221,17 +225,31 @@ def lang_of(text):
     return "vi" if any(c in VI for c in text.lower()) else "en"
 
 
+# talking over VEGAS: speech in this many of the last frames, and so loud after echo.py (measured with VEGAS's voice on the monitor's
+# speakers: 0 false stops in 9 answers, 13 to 18 of 18 owners found within 1 s, from quiet to loud)
+OVER_NEED, OVER_OF, OVER_LEVEL = 7, 10, 120
+OVER_KEEP = 16  # frames before that: the owner's first words
+
+
+def own_words(text, reply):
+    """What was heard over VEGAS is VEGAS itself: nearly every word of it is in what was being read."""
+    words = lambda s: re.findall(r"\w+", unicodedata.normalize("NFC", s).lower())  # noqa: E731
+    said, read = words(text), set(words(reply))
+    return bool(said) and sum(w in read for w in said) >= 0.7 * len(said)
+
+
 class Agent:
     """
     idle      waiting for the wake word (nothing is sent anywhere)
     listening recording a command until silence
     follow    after an answer: a sentence without the wake word starts a command (published as "follow")
-    busy      transcribing, asking, speaking: the mic is only listened to for the wake word while speaking (barge_in), as
-              VEGAS must not take its own voice for a command
+    busy      transcribing, asking, speaking. The owner is heard all the same (brief 0054): who goes on before the words
+              went to the brain has one sentence, not two (`resume`); who says something else while VEGAS thinks gets that
+              answered instead; who talks over VEGAS stops it (`over`: with VEGAS's own voice taken out, echo.py)
     `hush()` cuts the voice short. stop() (a click on the orb, "thôi") ends it all: no speech, no follow-up, idle.
     """
 
-    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None, voice=None, show=None, read=None, panels=None, by_panel=None):
+    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None, voice=None, show=None, read=None, panels=None, by_panel=None, playing=None, echo=None, vad_over=None, wake_over=None):
         self.cfg = cfg
         self.who = who  # audio -> ("owner" | "unknown", score); None = no voiceprint, commands go untagged
         self.voice = voice  # enrol.Voice: records and forgets the owner's voice; None = not on this machine
@@ -249,6 +267,17 @@ class Agent:
         self.waiting = False  # the brain has the question: is the owner still talking?
         self.cancelled = self.barged = self.speaking = False
         self.barge_best = 0.0  # the wake word's best score while VEGAS spoke, for the log: is barge-in close?
+        self.playing = playing or (lambda: False)  # another program makes a sound: a singer is not the owner (duck.py)
+        self.echo, self.vad_over = echo, vad_over  # echo.Echo and a speech detector of its own; None: only the wake word stops VEGAS
+        self.wake_over = wake_over  # the wake word on the raw microphone: a second (score, reset), it remembers what it heard
+        self.over_last, self.over_hits = deque(maxlen=OVER_KEEP), deque(maxlen=OVER_OF)
+        self.cut = None  # what the owner said over VEGAS so far
+        self.lock = threading.RLock()  # the mic's thread and the answer's hand the microphone to each other
+        self.hears = self.going = False  # busy and not yet speaking: what comes in is kept; the owner went on
+        self.said, self.more, self.more_from = [], [], 0
+        self.deaf_until = 0.0  # "Để em xem" is VEGAS, not the owner
+        self.held = None  # the answer to the sentence before, should what came after it be no words
+        self.reply = ""  # what is being read
         self.run = run or (lambda fn: threading.Thread(target=fn, daemon=True).start())
         self.mode = "idle"
         self.pre = deque(maxlen=4)  # 320 ms before speech starts in the follow window, so the first word is not cut
@@ -265,12 +294,16 @@ class Agent:
         return max(1, round(seconds / FRAME_S))
 
     def feed(self, frame):
+        with self.lock:
+            self._feed(frame)
+
+    def _feed(self, frame):
         if self.mode == "busy":
             tap = self.tap
             if tap:
                 return tap.put(frame)
-            if self.waiting:
-                self.silent = 0 if self.vad(frame) >= self.cfg.vad_threshold else self.silent + 1
+            if self.hears:
+                self.go_on(frame)
             if self.speaking and self.cfg.barge_in and not self.barged:
                 score = self.wake(frame)
                 self.barge_best = max(self.barge_best, score)
@@ -280,12 +313,7 @@ class Agent:
                     self.hush()
             return
         if self.mode == "idle":
-            score = self.wake(frame)
-            if score >= self.cfg.wake_threshold:
-                self.log(f"[agent] wake word ({score:.2f})")
-                self.wake_reset()  # its score stays high for a while: do not trigger twice
-                self.start(heard=False)  # shown before the beep, which takes 120 ms
-                self.beep("wake")
+            self.called(self.wake(frame))
             return
         level = self.vad(frame)
         speech = level >= self.cfg.vad_threshold
@@ -294,7 +322,10 @@ class Agent:
         if self.mode == "follow":
             self.pre.append(frame)
             self.run_len = self.run_len + 1 if speech else 0
-            if self.run_len >= self.frames_for(self.cfg.follow_start_s):
+            if self.run_len >= self.frames_for(self.cfg.follow_start_s) and self.playing():
+                self.log("[agent] the PC plays something: it takes the wake word")
+                self.to_idle()
+            elif self.run_len >= self.frames_for(self.cfg.follow_start_s):
                 self.log("[agent] follow-up speech")
                 self.frames, ran = list(self.pre), self.run_len
                 self.start(heard=True, keep=True)  # resets run_len
@@ -315,11 +346,69 @@ class Agent:
             self.log(f"[agent] wake word but no speech (best VAD {self.vad_best:.2f}): nothing sent")
             self.to_idle()
 
+    def called(self, score):
+        if score >= self.cfg.wake_threshold:
+            self.log(f"[agent] wake word ({score:.2f})")
+            self.wake_reset()  # its score stays high for a while: do not trigger twice
+            self.wake_over and self.wake_over[1]()
+            self.start(heard=False)  # shown before the beep, which takes 120 ms
+            self.beep("wake")
+
     def start(self, heard, keep=False):
         if not keep:
             self.frames = []
         self.mode, self.heard, self.silent, self.count, self.speech, self.run_len, self.vad_best = "listening", heard, 0, 0, 0, 0, 0.0
         self.publish("listening")
+
+    def go_on(self, frame):
+        """The mic from the end of a sentence until VEGAS speaks."""
+        speech = self.vad(frame) >= self.cfg.vad_threshold
+        self.silent = 0 if speech else self.silent + 1
+        self.more.append(frame)
+        self.run_len = self.run_len + 1 if speech and time.monotonic() >= self.deaf_until else 0
+        if not self.going and self.run_len >= self.frames_for(self.cfg.follow_start_s):
+            self.going, self.more_from = True, max(0, len(self.more) - self.run_len - self.pre.maxlen)
+
+    def resume(self, whole):
+        """Back to listening when the owner went on meanwhile: to the `whole` sentence, or only what came after it."""
+        with self.lock:
+            if not self.going or self.cancelled or whole and len(self.said) >= self.frames_for(self.cfg.max_command_s):
+                return False
+            if self.playing():
+                self.going = False
+                return False
+            self.log("[agent] the owner goes on: listening" + ("" if whole else ", the answer waits"))
+            frames, silent = self.said + self.more if whole else self.more[self.more_from :], self.silent
+            self.start(heard=True)
+            self.frames, self.count, self.silent, self.speech = frames, len(frames), silent, max(1, len(frames) - silent)
+            self.hears = self.going = False
+            return True
+
+    def over(self, raw_frame):
+        """The raw microphone (no driver in between, see echo.py) while VEGAS speaks: the owner talking over it stops it.
+        While nothing goes on, the wake word a second time: the driver's filter often cuts "Hey" off (17 of 28 calls heard, 22 with both)."""
+        if self.wake_over and self.mode == "idle":
+            with self.lock:
+                if self.mode == "idle":
+                    self.called(self.wake_over[0](raw_frame))
+            return
+        if not (self.speaking and self.echo and self.cfg.barge_in):
+            return
+        clean = self.echo.clean(raw_frame)
+        if clean is None:
+            return
+        if self.cut is not None:
+            self.cut.append(clean)
+            return
+        self.over_last.append(clean)
+        loud, all_of_it = (float(np.sqrt(np.mean(np.square(f, dtype=np.float32)))) for f in (clean, raw_frame))
+        speech = self.vad_over(clean)
+        # sure of the speech, or half sure while most of what the microphone hears is not VEGAS
+        self.over_hits.append(speech >= self.cfg.vad_threshold and loud > OVER_LEVEL or speech >= 0.2 and loud > max(300, 0.4 * all_of_it))
+        if sum(self.over_hits) >= OVER_NEED and not self.barged and not self.playing():
+            self.log("[agent] the owner talks over VEGAS: stops and listens")
+            self.cut, self.barged = list(self.over_last), True
+            self.hush()
 
     def to_idle(self):
         self.mode, self.frames, self.run_len = "idle", [], 0
@@ -327,10 +416,11 @@ class Agent:
         self.publish("idle")
 
     def finish(self):
-        if self.speech < self.frames_for(self.cfg.min_speech_s):
+        if self.speech < self.frames_for(self.cfg.min_speech_s) and not self.held:
             self.log(f"[agent] only {self.speech * FRAME_S:.2f} s of speech (noise?): nothing sent")
             return self.to_idle()
         frames, self.frames = self.frames, []
+        self.said, self.more, self.run_len, self.hears, self.going = frames, [], 0, True, False
         self.mode, self.cancelled, self.barged = "busy", False, False
         self.ended = time.monotonic() - self.silent * FRAME_S  # when the owner stopped talking
         self.publish("thinking")
@@ -393,7 +483,9 @@ class Agent:
         return True
 
     def handle(self, frames, typed=None, shown=None, enrol=False):
-        answered, at = False, None
+        answered, at, on = False, None, False  # on: listening again already
+        held, self.held = self.held, None
+        over, self.cut = self.cut is not None, None
         try:
             if enrol:
                 return self.voice.enrol(self)
@@ -404,19 +496,27 @@ class Agent:
                 audio = np.concatenate(frames)
                 self.log(f"[agent] {len(frames) * FRAME_S:.1f} s of audio to speech to text")
                 text = self.stt(audio)
-                if not text:
+                if not held and self.resume(whole=True):  # a pause for breath is not the end of the sentence
+                    on = True
+                    return
+                if over and own_words(text, self.reply):
+                    self.log("[agent] that was VEGAS itself: nothing sent")
+                    text = ""
+                if not text and not held:
                     self.log("[agent] heard nothing")
                     return
                 self.log(f"[agent] heard: {len(text)} chars")  # never the words (finding 77): a private sentence stays off disk
+                if held and not text:
+                    self.log("[agent] no words: the answer from before")
                 if STOP.match(text):
                     self.log("[agent] the owner said stop: nothing sent")
                     return
-                text = WAKE_AGAIN.sub("", text, count=1).strip()
-                if not text:
+                text = HEY.sub("", WAKE_AGAIN.sub("", HUM.sub(" ", text), count=1)).strip()
+                if not text and not held:
                     self.log("[agent] the wake word again: listening")
                     self.barged = True  # listen once more, as after a barge-in
                     return
-                who = self.speaker(audio)
+                who = self.speaker(audio) if text else None
                 act = self.voice and VOICE_ACT.match(unicodedata.normalize("NFC", text))
                 if act and who == "unknown":  # or a guest could take the owner's place
                     self.log("[agent] a stranger asked to change the owner's voice: refused")
@@ -425,15 +525,20 @@ class Agent:
                     return self.voice.enrol(self) if act["enrol"] else self.voice.forget(self)
             else:
                 text, who = typed, None
-            here = self.panels(text, who)
+            here = self.panels(text, who) if text else None
             if here is not None:
+                self.hears = False
                 self.log("[agent] about the panels on this PC: nothing sent")
                 if here and shown:
                     shown(here)
                 return self.speak(here)
-            r = self.ask(text, who) if typed is not None or not self.hum else self.ask_aloud(text, who)
+            r = held if not text else self.ask(text, who) if typed is not None or not self.hum else self.ask_aloud(text, who)
             if self.cancelled:
                 return
+            if r is not None and self.resume(whole=False):
+                self.held, on = r, True
+                return
+            self.hears = False
             if r is None:
                 return self.say_problem("no_answer", shown)
             reply = r.get("speak") or r.get("result") or ""
@@ -448,6 +553,11 @@ class Agent:
             if gist:
                 says, at = gist
             self.publish("speaking")
+            if self.echo:
+                self.echo.start()
+            self.over_last.clear()
+            self.over_hits.clear()
+            self.reply = " ".join(says) if says else reply
             self.speaking, self.barge_best = True, 0.0
             try:
                 if at:
@@ -475,7 +585,14 @@ class Agent:
                 at(None)  # cut short: the pictures go with the voice
             self.read(self.cancelled or self.barged)
             self.wake_reset()
-            if self.barged and not self.cancelled:
+            if on:
+                return
+            self.hears = False
+            if self.cut and not self.cancelled:  # talked over: the sentence is on its way already
+                with self.lock:
+                    self.start(heard=True)
+                    self.frames, self.count, self.speech = list(self.cut), len(self.cut), len(self.cut)
+            elif self.barged and not self.cancelled:
                 self.beep("wake")
                 self.start(heard=False)
             elif answered and not self.cancelled:  # a stop can land between the end of the voice and here
@@ -501,7 +618,8 @@ class Agent:
                 if done.is_set() or self.cancelled:
                     return
                 try:
-                    if self.hum():
+                    if s := self.hum():
+                        self.deaf_until = time.monotonic() + s + 0.6  # the speakers are up to that much behind
                         hummed.append(1)
                         self.log("[agent] no answer yet: said so")
                 except Exception as e:  # noqa: BLE001 - the answer is what matters
@@ -531,6 +649,7 @@ class Agent:
         return who
 
     def say_problem(self, code, shown=None):
+        self.hears = False
         msg = PROBLEM.get(code, PROBLEM["provider"])
         self.log(f"[agent] {code}: {msg}")
         if shown:

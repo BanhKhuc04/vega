@@ -22,7 +22,7 @@ const PROMISE = new RegExp(
   [
     `${B}${ME} ${FILL}(?:sẽ|đã|vừa(?: mới)?|đang|xin phép|sắp) ${FILL}${DO}${E}`,
     `${B}để (?:em|mình|tôi) ${FILL}${DO}${E}`,
-    `${B}(?<!(?:muốn|cần|nhờ|bảo|để|cho) )${ME} ${FILL}(?!nhớ)${DO}${E}[^.!?]* (?:ngay|rồi|liền|đây|nhé|nha)${E}`,
+    `${B}(?<!(?:muốn|cần|nhờ|bảo|để|cho) )${ME} ${FILL}(?!nhớ)${DO}${E}[^.!?]* (?:ngay|rồi|liền|đây|nhé|nha|cho sếp)${E}`,
     String.raw`^(?:(?:dạ|vâng|được|rồi|ok|oke|okay|xong|ạ)[,.! ]+|(?:sếp|anh|bạn)[,.!] *)*(?:đã|đang|sẽ) ${FILL}${DO}${E}`,
     `${B}(?:đã|sẽ|vừa|đang) được (?:bật|tắt|mở|lưu|thêm|gửi|khoá|khóa|kích hoạt|đặt)${E}`,
     `${B}chế độ [^.,!?]{0,40}${B}(?:đã|sẽ|đang) (?:bật|mở|chạy|kích hoạt|sẵn sàng)${E}`,

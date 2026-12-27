@@ -58,8 +58,9 @@ digital silence for the room). To bench real speech: record commands into `DIR\*
 
 ## What pc-agent does now
 
-- `ear.transcribe(audio, engines)` tries, in order, **Whisper large-v3-turbo on the GPU** (`models\whisper`, loaded and
-  warmed at start) and **Zipformer-vi on the CPU** (`models\stt-vi`). The first that answers wins; `agent.log` says which:
+- `ear.transcribe(audio, engines)` asks **Whisper large-v3-turbo on the GPU** (`models\whisper`, loaded and warmed at start)
+  and **Zipformer-vi on the CPU** (`models\stt-vi`, 0.04 s), and `ear.pick` takes Zipformer's words unless Whisper heard a
+  word that cannot be Vietnamese (see "Two recognisers" below). One that fails leaves the other. `agent.log` says whose:
   `[ear] whisper speech to text (on this PC) 0.52 s: 12 chars` (never the words).
 - **No cloud fallback.** Every engine failing → VEGAS says "Em chưa nghe được, sếp nói lại giúp em nhé." No engine
   installed → "Máy này chưa cài bộ nghe giọng nói nên em chưa nghe được sếp." Nothing is sent anywhere.
@@ -205,3 +206,20 @@ from 100 down to about 75, then check the next lines (peak under ~28000, 0.0 % c
 - The Pi 3 ear needs `sherpa-onnx` and `models/stt-vi` in `infra/pi3/setup.sh --ear` (untested on a Pi 3).
 - PhoWhisper: once the owner accepts the terms on Hugging Face, convert with `ct2-transformers-converter` and rerun the bench.
 - Private answers read only by local voices (above).
+
+## Two recognisers (2026-12-27)
+
+The owner said VEGAS often misunderstands. Synthetic voices played on the monitor and heard by the Intel array mic, across the
+desk: Whisper got 17.4 % of the words wrong and gave nothing at all for "Mấy giờ rồi?" (dropped as its hint read back),
+Zipformer 11.4 %. So both listen, and Zipformer's words are taken unless Whisper heard a foreign word ("Spotify", "mail", "CO2"),
+which Zipformer cannot write. WER, spoken numbers and digits counted as the same:
+
+| Set | Whisper (before) | Zipformer alone | Both, `ear.pick` |
+|---|---|---|---|
+| The 36 commands, clean | 6.7 % | 7.1 % | **4.3 %** |
+| House words, 60 clips, clean | 5.3 % | 3.1 % | **3.1 %** |
+| 20 of them through the mic | 8.3 % | 5.0 % | **4.2 %** |
+
+Nothing from Whisper stays nothing (Zipformer makes words of noise), unless what was dropped as the hint is what Zipformer
+heard too. Zipformer writes numbers as words: the brain reads "mười phút" as "10 phút" where a time or an amount is said.
+Not measured: the owner's own voice.
