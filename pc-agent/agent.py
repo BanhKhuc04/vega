@@ -239,6 +239,7 @@ def own_words(text, reply):
 
 
 SAME_VOICE = 0.35  # who goes on while VEGAS thinks is at least this loud, beside the sentence before
+STILL_TALKS = 0.35  # the same within a sentence: what is quieter is the TV, or the owner's voice falling away
 
 
 def loudest(frames):
@@ -342,10 +343,13 @@ class Agent:
             return
         self.frames.append(frame)
         if speech:
-            self.heard, self.silent = True, 0
+            self.heard = True
             self.speech += 1
-        elif self.heard:
-            self.silent += 1
+            self.top = max(self.top, loudest([frame]))
+        if speech and loudest([frame]) >= STILL_TALKS * self.top:
+            self.silent = 0
+        elif self.heard:  # a TV talks on after the owner: its words do not keep the sentence open, it only ends a little later
+            self.silent += 0.7 if speech else 1
         if self.heard and self.silent >= self.frames_for(self.cfg.end_silence_s) or self.count >= self.frames_for(self.cfg.max_command_s):
             self.finish()
         elif not self.heard and self.count >= self.frames_for(self.cfg.no_speech_s):
@@ -365,6 +369,7 @@ class Agent:
         if not keep:
             self.frames = []
         self.mode, self.heard, self.silent, self.count, self.speech, self.run_len, self.vad_best = "listening", heard, 0, 0, 0, 0, 0.0
+        self.top = loudest(self.frames)  # the loudest word so far
         self.publish("listening")
 
     def go_on(self, frame):
@@ -388,6 +393,7 @@ class Agent:
             frames, silent = self.said + self.more if whole else self.more[self.more_from :], self.silent
             self.start(heard=True)
             self.frames, self.count, self.silent, self.speech = frames, len(frames), silent, max(1, len(frames) - silent)
+            self.top = loudest(frames)
             self.hears = self.going = False
             return True
 
@@ -599,6 +605,7 @@ class Agent:
                 with self.lock:
                     self.start(heard=True)
                     self.frames, self.count, self.speech = list(self.cut), len(self.cut), len(self.cut)
+                    self.top = loudest(self.cut)
             elif self.barged and not self.cancelled:
                 self.beep("wake")
                 self.start(heard=False)

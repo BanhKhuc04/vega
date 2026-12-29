@@ -54,10 +54,10 @@ def rms(a):
     return float(np.sqrt(np.mean(np.square(a)))) + 1e-9
 
 
-def in_room(voice, room, rng, tv=None):
-    """The voice as the microphone would have it: int16, with 0.6 s of the room before and 1.6 s after."""
+def in_room(voice, room, rng, tv=None, after=1.6):
+    """The voice as the microphone would have it: int16, with 0.6 s of the room before and `after` s of it after."""
     peak, echo, snr, tv_db = ROOMS[room]
-    a = np.concatenate([np.zeros(int(0.6 * RATE)), voice, np.zeros(int(1.6 * RATE))])
+    a = np.concatenate([np.zeros(int(0.6 * RATE)), voice, np.zeros(int(after * RATE))])
     if echo:
         n = int(echo * RATE)
         h = rng.normal(0, 1, n) * np.exp(-6.9 * np.arange(n) / n)  # 60 dB down at the end
@@ -65,7 +65,7 @@ def in_room(voice, room, rng, tv=None):
         h[0] = 1
         a = np.convolve(a, h)[: len(a)]
     a *= peak / max(1e-9, np.abs(a).max())
-    loud = rms(a[int(0.6 * RATE) : -int(1.6 * RATE)])
+    loud = rms(a[int(0.6 * RATE) : -int(after * RATE)])
     noise = np.convolve(rng.normal(0, 1, len(a)), np.ones(6) / 6, "same")  # duller than white: a fan
     a = a + noise * loud * 10 ** (-snr / 20) / rms(noise)
     if tv_db is not None and tv is not None:
@@ -129,10 +129,14 @@ def main_(names):
                 heard, said, t0 = [], turn["say"], time.time()
                 agent = lab_agent(cfg, lambda f: 0.0, lambda: None, vad, engines, heard)
                 agent.start(heard=False)
-                for f in frames(in_room(say(said, voice), room, rng, tv)):
+                sound, n = say(said, voice), 0
+                for f in frames(in_room(sound, room, rng, tv, after=22)):  # a TV does not stop with the owner
                     agent.feed(f)
+                    n += 1
+                    if n > 60 and agent.mode != "listening":  # shortcut: a second sentence in one breath is not looked at
+                        break
                 got = " ".join(heard)
-                all_rows.append((room, wer(said, got), said, got, voice))
+                all_rows.append((room, wer(said, got), said, got, voice, len(sent) and sent[0] / RATE - 0.6 - len(np.trim_zeros(np.round(sound, 2))) / RATE))
                 turn.update(wrote=said, say=got or "…")
                 print(f"{'  ' if all_rows[-1][1] == 0 else '≠ '}{talk['id']} [{room}, {voice}] {said} → {got or '(không nghe thấy)'}  {time.time() - t0:.1f}s", flush=True)
         with open(os.path.join(OUT, f"heard-{name}.jsonl"), "w", encoding="utf-8") as f:
