@@ -81,7 +81,7 @@ describe.skipIf(!PY)('pc-agent end to end (WAV in place of the mic)', () => {
     expect(code, log).toBe(0);
     expect(log).toMatch(/\[ear\] whisper speech to text \(on this PC\)/);
     expect(log).toMatch(/heard: \d+ chars/); // lengths, never the words (finding 77)
-    expect(log).toContain('VEGAS: answered, 20 chars');
+    expect(log).toContain('VEGAS: answered, 22 chars'); // "Đã bật đèn phòng khách"
     expect(log).not.toContain('phòng khách');
     // the agent never sent the wake word itself, only the command: about 2 s of audio, not the whole 5.3 s file
     const samples = [...log.matchAll(/fake ear: (\d+) samples/g)].map((m) => Number(m[1]));
