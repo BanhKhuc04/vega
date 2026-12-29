@@ -104,6 +104,8 @@ export function homeState(d: HomeStateDeps, now: number, hours = 24): string {
   const rooms = new Map<string, Device[]>();
   for (const x of d.registry.all()) rooms.set(x.roomName ?? x.room, [...(rooms.get(x.roomName ?? x.room) ?? []), x]);
   lines.push(rooms.size ? 'Rooms:' : 'No devices yet.', ...[...rooms].map(([r, ds]) => `- ${r}: ${ds.map(state).join('; ')}`));
+  const unseen = [...rooms].filter(([, ds]) => !ds.some((x) => x.presence !== undefined)).map(([r]) => r);
+  if (unseen.length) lines.push(`No sensor can tell whether anyone is in: ${unseen.join(', ')}. Say you do not know, never that nobody is there.`);
   const all = d.store.eventsSince(now - hours * HOUR);
   const last = new Map(all.map((e) => [`${e.device} ${e.event}`, e]));
   const events = all.filter((e) => e.device !== 'system/health' || last.get(`${e.device} ${e.event}`) === e).slice(-MAX_EVENTS); // an alert that keeps coming: its last time only

@@ -69,6 +69,7 @@ export function cutOff(text: string): string | null {
 /** What a voice assistant is often asked and VEGAS has no way to do: said at once. The 4B model played along ("ly trân châu nhé"). */
 const CANNOT: [RegExp, string][] = [
   [new RegExp(`^${POLITE}(?:nấu|quét|lau|rửa|giặt|gấp|ủi|phơi|dọn (?:nhà|phòng|bàn|giường|bếp)|pha (?:trà|cà phê))${E}(?!.*${B}(?:chưa|xong|không|gì|nào|sao|bao|mấy|cách)${E}).*${B}(?:đi|giúp|hộ|giùm|dùm|cho (?:tôi|anh|mình|sếp)|nhé|em)${E}`, 'iu'), 'Em không có tay chân nên chưa làm việc nhà được ạ. Sếp muốn thì em nhắc sếp làm.'],
+  [new RegExp(`^(?!(?:tôi|anh|mình)${E})${POLITE}(?:(?:giặt|sấy|phơi|rửa|nấu|lau|quét|dọn|hút bụi)${E}.*|(?:cơm|canh|đồ|quần áo|bát|máy giặt)${E}.*${B}(?:chín|xong|khô|sạch) )chưa${E}`, 'iu'), 'Em không biết ạ, việc đó em không theo dõi được, sếp xem giúp em nhé.'],
   // not "tôi vừa chuyển khoản 2 triệu", which is written down as spent; "chuyển tiền kiểu gì" asks
   [new RegExp(`^(?!(?:tôi|anh|mình)${E})(?!.*${B}(?:rồi|xong|hết|mất|chưa|gì|nào|sao|không|cách|bao nhiêu)${E})${POLITE}(?:(?:chuyển|ck|bắn) (?:khoản|tiền)|chuyển cho .*(?:đồng|nghìn|ngàn|triệu|\\dk)|rút tiền|nạp (?:tiền|thẻ|điện thoại)|(?:thanh toán|trả|đóng)${E}.*${B}(?:tiền|hoá đơn|hóa đơn|học phí)${E}.*${B}(?:đi|giúp|hộ|giùm|dùm|cho (?:tôi|anh|mình|sếp)|em)${E})`, 'iu'), 'Em không chuyển tiền hay thanh toán được ạ, sếp tự làm giúp em nhé. Trả xong thì sếp bảo em ghi vào chi tiêu nhé.'],
   [new RegExp(`(?:số dư|${B}(?:tài khoản|thẻ|ví)(?! (?:nhớ|dụ|sinh viên))${E}.*)${B}còn (?:bao nhiêu|mấy|tiền)|${B}(?:còn|có) bao nhiêu(?: tiền)? (?:ở |trong )(?:tài khoản|thẻ|ví|ngân hàng)${E}`, 'iu'), 'Em không xem được tài khoản hay ví của sếp ạ, sếp mở ứng dụng ngân hàng xem giúp em nhé.'],
@@ -86,6 +87,7 @@ export const lyrical = (text: string): boolean => LYRICAL.test(text.normalize('N
 const OWN_FACT = [
   new RegExp(`(?<![\\p{L}])(?:tôi|mình|anh|sếp) (?:đã |vừa |hay |thường )?(?:để|cất|bỏ quên|bỏ|quên|giấu|đặt) (.+?) (?:ở |chỗ |ở chỗ )?(?:đâu|nào)${E}`, 'iu'),
   new RegExp(`^${POLITE}(điểm (?!chuẩn).*${B}(?:tôi|mình)${E}.*?)(?:được |là |có )*(?:mấy|bao nhiêu|thế nào|chưa)${E}`, 'iu'),
+  new RegExp(`^${POLITE}((?!.*${B}(?:điện thoại|máy tính|file|tệp|ảnh|thư mục|bài|email|mail)${E}).+ (?:của|nhà) tôi) (?:(?:đang|để|ở|nằm|mất|biến) )*đâu${E}`, 'iu'),
   new RegExp(`^${POLITE}(?:có biết |biết )?((?:sinh nhật|số điện thoại|tên|địa chỉ|biển số|mật khẩu|mã pin).*(?:tôi|mình)${E}.*?)(?:là |vào |ngày )*(?:gì|bao nhiêu|mấy|ngày nào|hôm nào|khi nào|ở đâu)${E}`, 'iu'),
 ];
 /** The words of that thing; null when the question is another. With none of them ever said, the 4B model made a place up. */
