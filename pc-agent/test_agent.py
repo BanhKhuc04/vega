@@ -315,6 +315,16 @@ class AgentTest(unittest.TestCase):
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 22))
         self.assertLessEqual(len(r.sent[0]) / 16000, 20.1)
 
+    def test_a_tv_after_the_owner_does_not_keep_the_sentence_open(self):
+        r = Rig()
+        r.agent.vad = lambda f: 1.0 if f[0] else 0.0
+        r.agent.wake = lambda f: 1.0 if f[0] == WAKE else 0.0
+        r.feed(frames(WAKE, 0.1), frames(4000, 1.5), frames(1500, 0.5), frames(4000, 0.5))  # a word said softly is still the owner
+        self.assertEqual(r.sent, [])
+        r.feed(frames(800, 1.2))  # and the TV talks on
+        self.assertEqual(len(r.sent), 1)
+        self.assertLess(len(r.sent[0]) / 16000, 3.9)
+
     def test_follow_up_without_wake_word_then_back_to_idle(self):
         r = Rig()
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
