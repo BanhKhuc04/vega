@@ -107,6 +107,11 @@
 @media (max-width: 639px) {
   .settings-part .astryx-button:not(th *), .settings-part .astryx-text-input, .settings-part .astryx-number-input { min-height: 44px; }
   .settings-part input, .settings-part textarea { font-size: 16px; } /* below 16 px iOS zooms in on focus */
+  /* a sentence to send: the box takes the row, its button stays beside it; a search box takes a row of its own */
+  .settings-part form.admin-row { flex-wrap: nowrap; }
+  .settings-part :is(form.admin-row, .admin-tools) > :first-child:not(:last-child) { flex: 1 1 100%; width: auto !important; }
+  .settings-part form.admin-row > .astryx-button { flex: none; }
+  .admin-stats > :last-child:nth-child(odd):not(:only-child) { grid-column: 1 / -1; } /* no hole beside the last one */
   .setting:has(.setting-control > :nth-child(2)), .setting:has(.admin-row) { grid-template-columns: minmax(0, 1fr); }
   .setting:has(.setting-control > :nth-child(2)) .setting-control, .setting:has(.admin-row) .setting-control { justify-content: flex-start; }
 }
@@ -129,6 +134,9 @@
 .admin-spark { color: var(--color-accent, currentColor); display: inline-block; line-height: 0; }
 .admin-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--spacing-2, 8px); }
 .admin-tools { align-items: center; }
+/* a button beside one row is quiet; the filled ones are for the screen (docs/design.md) */
+.admin-scroll td .astryx-button[data-variant="secondary"] { background-color: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.admin-scroll td .admin-row { flex-wrap: nowrap; justify-content: flex-end; }
 .admin-wrap { display: block; overflow-wrap: anywhere; }
 .admin-section { display: grid; gap: var(--spacing-3, 12px); }
 .admin-mono textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }

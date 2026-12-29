@@ -1,5 +1,6 @@
 /** Trò chuyện (docs/design.md): voice and typing in one timeline, VEGAS's words as plain text; the voice beside it. */
 import { useEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
 import { Cloud, Lock, Mic, MicOff, Pencil, Square } from 'lucide-react';
 import type { Desk, Voice } from '../bridge';
 import { Orb, caption } from '../orb';
@@ -75,8 +76,8 @@ function Exchange({ t, place, fix }: { t: Turn; place?: Where; fix?: Fix }) {
   );
 }
 
-/** `ears`: the microphone is open, so calling VEGAS works. */
-export function Timeline({ v, now, last, ears, fix }: { v: Vegas; now: number; last?: number; ears: boolean; fix: Fix }) {
+/** `ears`: the microphone is open, so calling VEGAS works. `orb` stands over the words of an empty chat. */
+export function Timeline({ v, now, last, ears, fix, orb }: { v: Vegas; now: number; last?: number; ears: boolean; fix: Fix; orb?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const list = last ? v.turns.slice(-last) : v.turns;
   const heard = fixable(v.turns);
@@ -95,7 +96,13 @@ export function Timeline({ v, now, last, ears, fix }: { v: Vegas; now: number; l
       onScroll={(e) => (stuck.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 40)}
     >
       {v.logError && <p className="note">— Chưa có lịch sử. {v.logError}</p>}
-      {!list.length && !v.logError && <p className="note">Chưa có câu nào. Sếp gõ ở ô bên dưới{ears && ', hoặc gọi "Hey VEGAS"'}.</p>}
+      {!list.length && !v.logError && (
+        <div className="hello">
+          {orb}
+          <h2>Em đây, sếp.</h2>
+          <p className="note">Chưa có câu nào. Sếp gõ ở ô bên dưới{ears && ', hoặc gọi "Hey VEGAS"'}.</p>
+        </div>
+      )}
       {list.map((t, i) => (
         <div className="turn" key={t.id}>
           {(i === 0 || daysTo(t.ts, list[i - 1]!.ts)) !== 0 && <h2>{dayText(t.ts, now)}</h2>}
@@ -147,7 +154,7 @@ export function Chat({ v, desk, voice, now, fix }: { v: Vegas; desk: Desk | null
   return (
     <div className={`chat${desk ? '' : ' alone'}`}>
       <h1 className="sr">Trò chuyện</h1>
-      <Timeline v={v} now={now} ears={!!desk && hears(voice)} fix={fix} />
+      <Timeline v={v} now={now} ears={!!desk && hears(voice)} fix={fix} orb={!desk && <Orb voice={voice} size={220} />} />
       {desk && (
         <section className="voice" aria-label="Giọng nói">
           <Orb voice={voice} size={330} />

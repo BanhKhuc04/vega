@@ -75,7 +75,6 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .lead { grid-column: 2; }
 .lead p { color: var(--dim); font-size: 16px; margin-bottom: 4px; }
 .lead h1 { max-width: 22ch; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.lead:first-child { grid-column: 1 / 3; }
 .when { align-self: start; text-align: right; padding-top: var(--space-2); }
 .clock { display: block; font: 600 var(--size-clock)/1.1 var(--font-display); letter-spacing: -.01em; margin-bottom: 4px; }
 .today { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: var(--space-6); align-items: start; padding-bottom: var(--space-3); }
@@ -142,6 +141,9 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .chat.alone { grid-template-columns: minmax(0, 1fr); }
 .timeline { overflow: auto; display: flex; flex-direction: column; gap: var(--space-4); padding: 2px 8px 2px 2px; font-size: 16px; }
 .timeline > :first-child { margin-top: auto; }
+.timeline > .hello { margin: auto; display: grid; justify-items: center; gap: var(--space-1); text-align: center; }
+.hello h2 { font: 600 var(--size-title)/1.3 var(--font-display); }
+.hello .orb { margin: -24px 0; }
 .turn { display: flex; flex-direction: column; gap: var(--space-4); }
 .turn h2 { align-self: center; font: 500 var(--size-label)/1.6 var(--font-ui); color: var(--dim); }
 .me { align-self: flex-end; max-width: min(72%, 62ch); padding: 9px 16px; background: var(--raised); border-radius: var(--radius-l) var(--radius-l) 5px var(--radius-l); }
@@ -307,21 +309,31 @@ dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1f
   .chat { grid-template-columns: minmax(0, 1fr) 280px; gap: var(--space-4); }
   .voice .orb { margin-inline: -25px; }
 }
-/* a phone, or a very narrow window: one column, the screens as tabs on top */
+/* a phone, or a very narrow window: one column, the screens as tabs at the bottom, where the thumb is */
 @media (max-width: 639px) {
-  .frame { grid-template: "nav" auto "main" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); }
-  .frame > nav { flex-direction: row; border: 0; border-bottom: 1px solid var(--line); padding: 6px var(--space-3); }
+  .frame { grid-template: "main" minmax(0, 1fr) "foot" auto "nav" auto / minmax(0, 1fr); background: radial-gradient(circle at 64px 80px, var(--glow), transparent 320px); }
+  .frame.tro-chuyen { background: radial-gradient(circle at 50% 38%, var(--glow), transparent 360px); }
+  .frame > nav { flex-direction: row; border: 0; border-top: 1px solid var(--line); padding: 6px var(--space-3); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
   .frame > nav img, .command kbd { display: none; }
   .frame > nav a { min-height: 44px; padding: 4px 0; gap: 2px; }
   .frame > nav a:last-child { margin: 0; }
-  .frame > main { padding: var(--space-4) var(--space-4) 0; }
-  .frame > footer { padding: var(--space-3); padding-bottom: max(var(--space-3), env(safe-area-inset-bottom)); }
+  .frame > main { padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-4) 0; }
+  .frame > footer { padding: var(--space-2) var(--space-3); }
+  /* one row that slides sideways: two rows would take the day's place */
+  .frame .quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--space-3)); padding-inline: var(--space-3); }
+  .frame .quick button { flex: none; padding-inline: 14px; }
   .command input, .paste textarea, .paste input { font-size: 16px; } /* below 16 px iOS zooms in on focus */
-  .hero, .today, .chat, .groups { grid-template-columns: minmax(0, 1fr); }
-  .lead:first-child { grid-column: 1; }
+  .today, .chat, .groups { grid-template-columns: minmax(0, 1fr); }
+  /* the orb with the day beside it; the phone has its own clock */
+  .hero { gap: var(--space-2) var(--space-3); }
+  .hero > div:first-child:not(.lead) { grid-area: 1 / 1; width: 128px; margin: -20px -14px -20px -30px; }
+  .hero .orb { margin: 0; }
+  .hero .state, .when .clock { display: none; }
+  .lead { grid-area: 2 / 1 / 3 / 3; }
   .today > :first-child { grid-row: auto; }
-  .when { grid-area: 1 / 1; display: block; text-align: left; }
-  .lead h1 { font-size: 28px; }
+  .when { grid-area: 1 / 2; align-self: center; display: block; text-align: left; }
+  .when .dim:first-of-type { color: var(--ink); font-size: var(--size-body); font-weight: 600; }
+  h1 { font-size: 28px; }
   footer .quick button, .answers button, .paste button, .paste input, .parts button, .care button, .done-button, .fix { min-height: 44px; }
   .day-line .done-button, .due .done-button { margin-top: 0; }
 }

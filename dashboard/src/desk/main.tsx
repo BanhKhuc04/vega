@@ -257,6 +257,8 @@ function App() {
   const screen = SCREENS.find((s) => `#${s.id}` === hash.split('/')[0]) ?? SCREENS[0]!;
   const go = (id: string) => void (location.hash = id);
   const compact = !!desk && narrow;
+  const turn = v.turns.at(-1)?.state;
+  const orb: Voice = desk ? voice : { state: turn === 'wait' ? 'thinking' : 'idle' }; // on the phone it has no voice to follow, only what it is asked
   const talk = !!desk && !show && (!!point || (talking(voice) && !compact && screen.id !== 'tro-chuyen')); // those two show the turn already
   const settled = now - started > 4000; // the link needs a moment at the start: nothing is called away yet
 
@@ -317,8 +319,8 @@ function App() {
           </nav>
           <main>
             <Notice v={v} desk={desk} sys={sys} settled={settled} info={screen.id === 'hom-nay'} open={screen.id === 'he-thong' ? undefined : () => {}} />
-            {screen.id === 'hom-nay' && <Today v={v} day={day} voice={desk && voice} now={now} />}
-            {screen.id === 'tro-chuyen' && <Chat v={v} desk={desk} voice={voice} now={now} fix={fix} />}
+            {screen.id === 'hom-nay' && <Today v={v} day={day} voice={orb} size={narrow ? 128 : 220} now={now} />}
+            {screen.id === 'tro-chuyen' && <Chat v={v} desk={desk} voice={orb} now={now} fix={fix} />}
             {screen.id === 'he-thong' && <System sys={sys} snap={v.snap} now={now} send={v.send} />}
             {screen.id === 'cai-dat' && (
               <Suspense fallback={null}>

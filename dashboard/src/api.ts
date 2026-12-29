@@ -66,7 +66,7 @@ export function useLoad<T>(load: () => Promise<T>, everyMs = 0): { data?: T; err
 /** Vietnamese style: "$0" for nothing, "$0,0035" for a fraction of a cent, "$1,20" otherwise. */
 export const usd = (n: number) => {
   const s = n.toFixed(n < 0.01 ? 4 : 2);
-  return Number(s) === 0 ? '$0' : `$${s.replace('.', ',')}`;
+  return Number(s) === 0 ? '$0' : `$${s.replace(/(\.\d\d)(\d*?)0+$/, '$1$2').replace('.', ',')}`;
 };
 export const time = (ms: number) => new Date(ms).toLocaleString('vi-VN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function ago(ms: number, now = Date.now()): string {
