@@ -48,10 +48,21 @@ Phần "laptop tắt" (1 điểm) chưa đo. "Đúng việc" lấy từ lần đ
 Một người đã đo trên đúng Pi 4 4 GB, CPU, không mạng ([bài](https://homesteaderlabs.com/notes/a-harness-for-the-home/), tiếng Anh, giọng tổng hợp): nghe Moonshine Base 1,07 s → chọn nhóm việc
 bằng EmbeddingGemma (đúng 93 %, 0,7 s) → FunctionGemma 270M tinh chỉnh gọi công cụ → KittenTTS. Trung vị **4,6 s**, cả bộ 1.567 MB, 71–75 °C không tản nhiệt.
 Gọi đúng trọn vẹn chỉ 79 % (gốc 34 %); thêm dữ liệu không giúp (1.876 so với 3.737 câu). [Distil Labs](https://www.distillabs.ai/blog/making-functiongemma-work-multi-turn-tool-calling-at-270m-parameters/) tự công bố 96,7 % cho nhà thông minh (gốc 38,8 %).
-Mã: `thefullnacho/hestia` nhánh `exp/small-router`, **giấy phép chưa rõ: đọc thì được, chưa được chép**.
+Mã: `thefullnacho/hestia` nhánh `exp/small-router`, **AGPL-3.0: chỉ đọc**, chép vào thì mã của mình phải theo AGPL.
 
-Đề xuất để phản biện: (1) `local.ts` trước, như bây giờ; (2) chọn việc bằng embedding, câu mẫu của mình, không khớp chắc thì hỏi lại; (3) model 270M–0,8B tinh chỉnh trên laptop
-bằng câu tổng hợp; (4) Zipformer-vi nghe trên Pi 4 khi laptop tắt; (5) Piper nói. Dữ liệu của chủ vẫn không lên cloud.
+**Hai nhóm giọng nói và hạ tầng đã phản biện nhau, chốt (2026-12-29):**
+1. Mở rộng luật và câu mẫu đang có (`local.ts`, `remind.ts`, `intent.ts`). Không chắc thì hỏi lại; khớp gần đúng không bao giờ tự bật, tắt, dời hay xoá.
+2. Tai trên Pi 4 cho điện thoại, chỉ khi laptop không trả lời: container riêng không ra internet, trần 512 MB, model Zipformer-vi Apache-2.0 77 MB (đã có trên laptop).
+3. Embedding chỉ khi (1) vẫn dưới 90 % trên bộ câu để riêng.
+4. Chưa đặt model sinh chữ trên Pi 4: trong bài đo trên, trung bình 29,6 trên 235 câu ra lệnh sai mà sẽ chạy thật.
+
+Hiện nay khi laptop tắt: làm đúng 29/60 câu (nhóm hạ tầng) và 21/37 câu (nhóm giọng nói). Chưa đo trên Pi 4: tốc độ, RAM, nhiệt của tai. Cần chủ cho phép thử.
+
+## Hướng cho Pi 3 (đề nghị, chưa cài gì)
+Có lúc thiếu điện từ lần bật gần nhất (`throttled=0x50000`): cần nguồn riêng 5,1 V 2,5 A trước khi cả nhà dựa vào nó.
+1. Thử dò iPhone ở nhà bằng Bluetooth, 10 phút; không được thì bỏ.
+2. DNS chặn quảng cáo (AdGuard Home), thử với một điện thoại trước. `infra/pi3/setup.sh` đang ghim v1.0.0 có lỗ hổng mức cao: phải lên v1.0.3 trước khi cài.
+3. Loa đọc lời nhắc khi laptop tắt, cần loa có nguồn riêng.
 
 ## Model cho laptop
 - "Nén 4 tỷ xuống 2 tỷ": `qwen3.5:2b` nhanh hơn nhưng yếu hơn. Bản 4b đang dùng vốn đã nén, nén tiếp thì ngu đi.
@@ -63,10 +74,3 @@ bằng câu tổng hợp; (4) Zipformer-vi nghe trên Pi 4 khi laptop tắt; (5)
 - [LiveKit WakeWord 2](https://livekit.com/blog/livekit-wakeword-2) (22/12/2026, Apache-2.0, 7 MB): bài đo của chính hãng, 24 giờ TV, nhạc, podcast: bắt được 89 % ở 0,5 lần gọi nhầm/giờ, openWakeWord 46 %. Chưa có số tiếng Việt. Cách huấn luyện trong tài liệu cần tài khoản của hãng và ~4 GB dữ liệu.
 - [Smart Turn v3](https://huggingface.co/pipecat-ai/smart-turn-v3) (BSD-2, 8 MB): đoán đã nói xong chưa. Tiếng Việt yếu nhất bảng, 81 %. Để sau.
 - [Khoj](https://github.com/khoj-ai/khoj): AGPL-3.0, chỉ còn bảo trì. Tham khảo ý tưởng, không chép mã.
-
-## Việc cho từng nhóm
-Mỗi nhóm viết phần "Phản biện" ngay dưới đây: chỗ nào sai, số nào thiếu, cách nào đơn giản hơn. Hai nhóm đầu cãi nhau trước, chốt một phương án rồi mới viết mã.
-
-### Phản biện: giọng nói + AI
-### Phản biện: hạ tầng + bảo mật
-### Phản biện: thiết kế
