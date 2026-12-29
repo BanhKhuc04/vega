@@ -80,7 +80,7 @@ describe('a turn with no tool call did nothing and says so', () => {
   it('asked what it did before, the AI may tell; nothing before, it may not', async () => {
     const chat = writes('Dạ, em đã bật đèn cho anh rồi.');
     const t = makeAgent({ chat });
-    expect((await t.agent.handle(owner('em bật đèn cho anh chưa'))).answer).toBe(NOT_DONE);
+    expect((await t.agent.handle(owner('em làm việc đó cho tôi chưa'))).answer).toBe(NOT_DONE);
     await t.agent.handle(owner('bật đèn phòng khách', 'UI-2'));
     expect((await t.agent.handle(owner('em làm việc đó cho tôi chưa', 'UI-3'))).answer).toBe('Dạ, em đã bật đèn cho sếp rồi.');
   });

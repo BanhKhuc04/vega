@@ -1109,10 +1109,14 @@ function rainHours(store: Store, now: number): RainHour[] {
 }
 
 /** Rain in what is left of today (`plus` 0) or tomorrow (1); null without a fresh forecast. */
-export function rainText(store: Store, now: number, plus: 0 | 1): string | null {
-  const hours = rainHours(store, now).filter((h) => h.at > Math.max(now, atDay(now, plus)) && h.at <= atDay(now, plus + 1));
+/** The hours a part of the day is, for the rain. */
+const PART_HOURS: Record<string, [number, number]> = { sáng: [5, 11], trưa: [11, 14], chiều: [13, 18], tối: [18, 24], đêm: [21, 24] };
+export function rainText(store: Store, now: number, plus: 0 | 1, part?: string): string | null {
+  const [from, to] = PART_HOURS[part ?? ''] ?? [0, 24];
+  const [start, end] = [atDay(now, plus) + from * 3_600_000, atDay(now, plus) + to * 3_600_000];
+  const hours = rainHours(store, now).filter((h) => h.at > Math.max(now, start) && h.at <= end);
   if (!hours.length) return null;
-  const day = plus ? 'Mai' : 'Hôm nay';
+  const day = cap(part ? `${part} ${plus ? 'mai' : 'nay'}` : plus ? 'mai' : 'hôm nay');
   const top = hours.reduce((a, h) => (h.pct > a.pct ? h : a));
   const pct = `${Math.round(top.pct)}%`;
   if (Math.round(top.pct) === 0) return `${day} không mưa.`;

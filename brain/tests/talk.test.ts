@@ -244,7 +244,7 @@ describe('an order that stopped before its point, and what VEGAS has no way to d
     const { agent, reqs } = home();
     for (const [text, at] of [
       ['nhắc tôi mười phút nữa kiểm tra nồi cơm', '19:10'],
-      ['nhắc tôi ba phút nữa', 'Nhắc việc'],
+      ['nhắc tôi ba phút nữa', 'việc gì'],
       ['nhắc tôi chín giờ rưỡi tối gọi mẹ', '21:30'],
       ['báo thức sáu giờ sáng mai', '6:00'],
     ] as const) expect((await agent.handle(owner(text, text))).answer, text).toContain(at);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextRepeat, parseAlarm, parseEvent, parseReminder, reminderEdit, parseRepeating, repeatText, saysAgain } from '../src/remind';
+import { parseTimer, nextRepeat, parseAlarm, parseEvent, parseReminder, reminderEdit, parseRepeating, repeatText, saysAgain } from '../src/remind';
 
 // Thursday 19 Nov 2026, 14:05 local time
 const NOW = new Date(2026, 10, 19, 14, 5).getTime();
@@ -101,7 +101,19 @@ describe('parseReminder', () => {
     expect(e('lùi lời nhắc gọi mẹ xuống 9 giờ rưỡi')).toEqual([[2], at(20, 9, 30)]);
     expect(e('chuyển lời nhắc uống thuốc sang sáng mai 7 giờ')).toEqual([[1], at(20, 7)]);
     expect(e('đổi báo thức sang 7 giờ')).toEqual([[3], at(20, 7)]);
+    expect(e('dời lời nhắc uống thuốc thêm 30 phút')).toEqual([[1], at(19, 22)]);
+    expect(e('dời lời nhắc uống thuốc sớm hơn 15 phút')).toEqual([[1], at(19, 21, 15)]);
+    expect(e('lùi lời nhắc gọi mẹ một tiếng rưỡi')).toEqual([[2], at(20, 9, 30)]);
+    expect(e('huỷ tất cả các lời nhắc')).toEqual([[1, 2, 3]]);
     for (const s of ['đừng nhắc nữa', 'đừng nhắc tới chuyện đó nữa', 'dời lịch họp sang 10 giờ', 'tắt nhạc đi', 'huỷ lời nhắc uống thuốc chưa?']) expect(e(s)).toBeNull();
+  });
+
+  it('a part of the day by its name, minutes in words, a countdown in other words; a story is none of them', () => {
+    expect(parseReminder('nửa đêm nhắc tôi khoá cửa', at(19, 15))).toEqual({ at: at(20, 0), text: 'khoá cửa' });
+    expect(parseReminder('năm rưỡi chiều nhắc tôi đón con', at(19, 15))).toEqual({ at: at(19, 17, 30), text: 'đón con' });
+    expect(parseAlarm('đặt báo thức sáu giờ mười lăm', at(19, 23))).toMatchObject({ at: at(20, 6, 15) });
+    for (const s of ['đếm ngược 10 phút', 'canh giờ 10 phút cho tôi', 'hẹn 10 phút']) expect(parseTimer(s, at(19, 15)), s).toMatchObject({ at: at(19, 15, 10) });
+    for (const s of ['hẹn 10 giờ gặp nhau', 'hẹn 2 tiếng nữa gặp', 'canh 10 phút là chín', 'hẹn gặp lại em']) expect(parseTimer(s, at(19, 15)), s).toBeFalsy();
   });
 
   it('an hour without a period, past both readings today: the afternoon one tomorrow, not 3 a.m.', () => {

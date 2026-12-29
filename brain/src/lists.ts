@@ -24,23 +24,23 @@ const FORMS: [RegExp, ListName, 'add' | 'show' | 'done' | 'n'][] = [
   [re(String.raw`(?:cần|phải)\s+mua\s+(?:những\s+)?gì(?:\s+(?:ấy|thế|nữa|nhỉ|vậy|không))*\s*\??`), 'shop', 'show'],
   [re(String.raw`(?:(?:show|read)\s+(?:me\s+)?)?${SHOP_EN}|what(?:'s| is) on ${SHOP_EN}\s*\??|what do i need to buy\s*\??`), 'shop', 'show'],
   [re(String.raw`(?:đã mua|mua)\s+(.+?)\s+rồi(?:[\s,]+(?:xoá|xóa|bỏ|gạch)(?:\s+(?:nó|đi|luôn|giúp|hộ|tôi|em|nhé|khỏi danh sách))*)?|đã mua\s+(.+?)`), 'shop', 'done'],
-  [re(String.raw`(?:xoá|xóa|bỏ|gạch)\s+(.+?)\s+(?:ra\s+)?khỏi\s+${SHOP}`), 'shop', 'done'],
+  [re(String.raw`(?:xoá|xóa|bỏ|gạch|lấy|loại)\s+(.+?)\s+(?:ra\s+)?(?:khỏi|trong|ở|từ|ra)\s+(?:${SHOP}|danh sách)`), 'shop', 'done'],
   [re(String.raw`(?:i\s+)?bought\s+(.+?)|remove\s+(.+?)\s+from\s+${SHOP_EN}`), 'shop', 'done'],
   [re(String.raw`(?:thêm|ghi)\s+việc(?:\s+cần làm)?\s*:?\s+(.+?)`), 'todo', 'add'],
   [re(String.raw`(?:thêm|ghi)\s+(.+?)\s+vào\s+${TODO}`), 'todo', 'add'],
   [re(String.raw`add\s+(?:a\s+)?(?:task|to-?do)\s*:?\s+(.+?)|add\s+(.+?)\s+to\s+${TODO_EN}`), 'todo', 'add'],
-  [re(String.raw`(?:xem\s+|đọc\s+)?${TODO}(?:\s+(?:của tôi|hôm nay))?\s*\??|(?:còn|có)\s+việc\s+gì(?:\s+cần làm)?(?:\s+không)?\s*\??`), 'todo', 'show'],
+  [re(String.raw`(?:xem\s+|đọc\s+)?${TODO}(?:\s+(?:của tôi|hôm nay))?\s*\??|(?:hôm nay\s+)?(?:tôi\s+)?(?:còn|có)\s+việc\s+gì(?:\s+(?:cần|phải)\s+làm)?(?:\s+(?:nữa|không|nhỉ))*\s*\??`), 'todo', 'show'],
   [re(String.raw`(?:(?:show|read)\s+(?:me\s+)?)?${TODO_EN}|(?:my\s+)?tasks\s*\??`), 'todo', 'show'],
   [re(String.raw`(?:xong|đã xong|làm xong|hoàn thành|xoá|xóa|bỏ)\s+việc\s+(?:số\s+)?#?(\d{1,3})(?:\s+rồi)?|(?:done|finished|completed?|remove|delete)\s+(?:task|to-?do)\s+(?:number\s+)?#?(\d{1,3})`), 'todo', 'n'],
   [re(String.raw`(?:xong|đã xong|làm xong|hoàn thành)\s+(?!rồi$)(?:việc\s+)?(.+?)(?:\s+rồi)?|(?:xoá|xóa|bỏ)\s+việc\s+(.+?)|(?:done with|finished|completed)\s+(?:task\s+)?(.+?)`), 'todo', 'done'],
 ];
 /** "đã mua sữa chưa", "đã mua sữa ở đâu": a question, which must not take the milk off the list ("sữa chua" is yogurt). */
 const ASKED = /\?$|(?<!\p{L})(?:chưa|không|đâu|gì|nào|sao)$/iu;
-/** "xoá sữa", "remove milk": only when an item of a list is called exactly that. */
-const REMOVE = /^(?:xoá|xóa|bỏ|gạch|remove|delete)\s+(.+)$/iu;
+/** "xoá sữa", "khỏi mua sữa nữa", "sữa mua rồi", "remove milk": only when an item of a list is called exactly that. */
+const REMOVE = /^(?:(?:(?:xoá|xóa|bỏ|gạch|lấy|remove|delete)|(?:khỏi|không cần|đừng|thôi không|thôi)(?: cần| phải)? mua)\s+(.+?)(?:\s+(?:đi|nữa|ra|luôn|nhé|giúp|hộ|tôi|mình|em|đâu))*|((?:tôi|mình|anh|em)?\s*(?:đã\s+)?mua\s+.+?(?=\s+rồi)|.+?(?=\s+(?:đã\s+)?mua\s+(?:được\s+)?rồi|\s+có\s+rồi))\s+(?:(?:đã\s+)?mua\s+(?:được\s+)?|có\s+)?rồi(?:\s+(?:nhé|đấy|em|ạ))*)$/iu;
 
 /** "sữa, trứng và bánh mì" -> three items; the comma of "1,5 triệu" is part of the number. */
-const split = (s: string) => s.split(/\s*(?:(?<!\d),|,(?!\d)|;|\s+và\s+|\s+and\s+)\s*/iu).map((x) => x.replace(/^(?:thêm|more|some)\s+/iu, '').trim()).filter((x) => x.length > 0);
+const split = (s: string) => s.split(/\s*(?:(?<!\d),|,(?!\d)|;|\s+(?:và|với|cùng)(?:\s+(?:cả|với))?\s+|\s+and\s+)\s*/iu).map((x) => x.replace(/^(?:thêm|more|some)\s+/iu, '').trim()).filter((x) => x.length > 0);
 
 export class Lists {
   constructor(
@@ -64,8 +64,9 @@ export class Lists {
     }
     const m = REMOVE.exec(t);
     if (m) {
-      const q = fold(m[1]!);
-      for (const list of LIST_NAMES) if (this.store.listItems(list).some((i) => fold(i.text) === q)) return { name: 'list_done', args: { list, item: clip(m[1]!, 100) } };
+      const said = (m[1] ?? m[2])!.replace(/^(?:tôi |mình |anh |em )?(?:đã )?(?:mua |món |cái )/iu, '');
+      const q = fold(said);
+      for (const list of LIST_NAMES) if (this.store.listItems(list).some((i) => fold(i.text) === q)) return { name: 'list_done', args: { list, item: clip(said, 100) } };
     }
     return null;
   }

@@ -1,26 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Assistant } from '../src/assistant';
-import type { GoogleApi } from '../src/google';
-import { LlmUnavailable } from '../src/llm';
-import { Memory } from '../src/memory';
-import { makeAgent } from './harness';
+import { notNow, notThere } from '../src/local';
+import { home } from './pc-off-home';
 
-// Tuesday 29 Dec 2026, 15:00, the PC off: what the owner says from the phone is answered on the Pi, with no AI at all
-const NOW = new Date(2026, 11, 29, 15).getTime();
 const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
-
-function home() {
-  const now = () => NOW;
-  const t = makeAgent({ noPcState: true, config: { lang: 'vi', ratePerMin: 1000 }, chat: (p) => Promise.reject(new LlmUnavailable('offline', p.name)), deps: { now, atHome: () => false } });
-  const { deps } = t.agent as unknown as { deps: Record<string, unknown> };
-  const hours = Array.from({ length: 48 }, (_, i) => ({ at: NOW + i * 3_600_000, pct: i === 4 ? 60 : 10 }));
-  const a: Assistant = new Assistant({ bus: t.bus, registry: t.registry, store: t.store, config: t.config, google: { auth: { dead: false } } as unknown as GoogleApi, weather: async () => a.weather!, now, later: () => {} });
-  a.weather = { tempC: 19, minC: 16, maxC: 22, rainPct: 60, rain12hPct: 60, hours, code: 3 };
-  a.calendarAt = a.weatherAt = a.mailAt = NOW + 864e5;
-  t.store.setSetting('rain.forecast', { at: NOW, hours }, NOW);
-  Object.assign(deps, { assistant: a, memory: new Memory(t.store, now) });
-  return { ...t, say: async (text: string) => (await t.agent.handle({ id: 'UI-1', text, origin: 'owner' })).answer };
-}
 
 describe('from the phone with the PC off', () => {
   it('an hour the owner names for a reminder is kept, also for homework; without one it stays a deadline', async () => {
@@ -63,5 +45,68 @@ describe('from the phone with the PC off', () => {
     h.registry.pi = { cpuPct: 12, tempC: 51, memPct: 40, uptimeS: 9 };
     expect(await h.say('con pi có ổn không')).toBe('Pi ổn ạ, 51 độ, CPU 12%, RAM 40%.');
     expect(await h.say('bật đèn khi tôi về tới nhà')).toContain('chưa làm theo lúc sếp về');
+  });
+
+  it("a machine's heat is never a room's", async () => {
+    const h = home();
+    h.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
+    h.registry.pi = { cpuPct: 12, tempC: 51, memPct: 40, uptimeS: 90000 };
+    for (const s of ['cpu bao nhiêu độ', 'laptop có nóng không', 'card đồ hoạ mấy độ']) expect(await h.say(s), s).toContain('Máy tính đang tắt');
+    for (const s of ['pi nóng không', 'máy chủ mấy độ rồi']) expect(await h.say(s), s).toContain('51 độ');
+    expect(await h.say('tủ lạnh mấy độ')).toContain('không có cảm biến');
+    expect(await h.say('phòng ngủ mấy độ')).toContain('Phòng ngủ');
+    for (const s of ['cây trồng bao nhiêu độ là hợp', 'điện thoại tôi nóng quá', 'máy lạnh mấy độ']) expect(await h.say(s), s).not.toContain('Phòng ngủ');
+    expect(await h.say('hệ thống có ổn không')).toContain('Mọi thứ ổn');
+  });
+
+  it('a time with nothing to be reminded of asks what for; the next words are it, even an order', async () => {
+    const h = home();
+    for (const [s, what] of [['nhắc tôi lúc 8 giờ tối', 'gọi mẹ'], ['5 giờ chiều nhắc tôi với', 'tắt đèn phòng khách']] as const) {
+      expect(await h.say(s)).toBe('Nhắc sếp việc gì ạ?');
+      expect(await h.say(what)).toContain(`em sẽ nhắc: ${what}`);
+    }
+    expect(h.store.pendingReminders().map((r) => r.text)).toEqual(['tắt đèn phòng khách', 'gọi mẹ']);
+    expect(h.sets).toEqual([]);
+    expect(await h.say('trưa nay nhắc tôi uống thuốc')).toContain('Giờ đó qua rồi'); // it is 15:00
+  });
+
+  it('all reminders go only after a yes; an alarm every day is not dropped for one day', async () => {
+    const h = home();
+    await h.say('nhắc tôi 9 giờ tối uống thuốc');
+    await h.say('báo thức 6 giờ sáng mỗi ngày');
+    expect(await h.say('xoá hết lời nhắc')).toContain('Xác nhận');
+    expect(h.store.pendingReminders()).toHaveLength(2);
+    expect(await h.say('mai đừng báo thức')).toContain('lặp lại');
+    expect(h.store.pendingReminders()).toHaveLength(2);
+    await h.say('xoá hết lời nhắc');
+    await h.say('có');
+    expect(h.store.pendingReminders()).toEqual([]);
+  });
+
+  it('an order not to, later, or when something happens does nothing and says the true reason', async () => {
+    const h = home();
+    for (const [s, answer] of [
+      ['đừng bật đèn', 'Vâng, em không bật'], ['khoan tắt đèn đã', 'Vâng, em không tắt'], ['khoan đã', 'em đợi'],
+      ['10 phút nữa tắt đèn phòng khách', 'chưa hẹn giờ tắt'], ['tắt đèn lúc 11 giờ', 'chưa hẹn giờ tắt'],
+      ['trời tối thì bật đèn', 'đợi điều kiện'], ['tắt đèn khi tôi ngủ', 'đợi điều kiện'], ['trên 30 độ thì bật quạt', 'đợi điều kiện'],
+      ['bật đèn phòng tắm', 'Nhà chưa có đèn phòng tắm'],
+    ] as const) expect(await h.say(s), s).toContain(answer);
+    expect(h.sets).toEqual([]);
+    for (const s of ['đừng quên tắt đèn nhé', 'khi nào thì nên bật quạt', 'khi tắt đèn tôi hay sợ', 'đừng bật đèn, bật quạt', 'sao em không bật đèn', 'mở đèn pin']) expect(notNow(s) ?? notThere(s, h.registry), s).toBeNull();
+  });
+
+  it('who switched it: the hour is known, the person is not', async () => {
+    const h = home();
+    h.store.addDeviceEvent({ ts: new Date(2026, 11, 28, 22, 5).getTime(), device: 'livingroom/light', event: 'on', by: null, finger: null });
+    expect(await h.say('ai bật đèn phòng khách vậy')).toBe('Đèn phòng khách bật lần cuối lúc 22:05 ngày 28/12 ạ. Em chỉ ghi giờ, không ghi ai bật.');
+    expect(await h.say('còn đèn nào sáng không')).toBe('Không có đèn nào đang bật ạ.');
+  });
+
+  it('things joined by "với" are separate; an item leaves the list in other words', async () => {
+    const h = home();
+    await h.say('thêm trứng với rau, thịt vào danh sách đi chợ');
+    expect(h.store.listItems('shop').map((x) => x.text)).toEqual(['trứng', 'rau', 'thịt']);
+    for (const s of ['khỏi mua trứng nữa', 'tôi mua rau rồi', 'lấy thịt ra khỏi danh sách']) await h.say(s);
+    expect(h.store.listItems('shop')).toEqual([]);
   });
 });

@@ -18,6 +18,11 @@ Trạng thái: đã làm trong mã (2026-12-29), chờ chủ đồng ý gộp. P
 - **Có "nhắc tôi" và có giờ** thì là lời nhắc đúng giờ đó, không phải hạn nộp ("trước 8 giờ" vẫn là hạn).
 - **Huỷ, dời lời nhắc bằng lời** ("dời lời nhắc gọi mẹ sang 10 giờ"). Khớp nhiều cái thì đọc danh sách, không đoán.
 - **Hỏi trạng thái** (đèn, ổ cắm, máy tính, Pi, có ai ở nhà, có mưa không) trả lời từ những gì nhà đã báo.
+- **Có giờ mà không có việc** thì hỏi "Nhắc sếp việc gì ạ?", câu kế tiếp là việc đó. Trước đây lưu thành "Nhắc việc".
+- **Xoá hết lời nhắc** phải xác nhận. Báo thức lặp lại không bỏ riêng một hôm được, câu trả lời nói rõ và chỉ cách bỏ hẳn.
+- **Nhiệt độ của máy không phải của phòng**: máy tính, Pi trả lời số của chính nó, thứ không có cảm biến thì nói không đo được.
+- **Lệnh không phải làm ngay** (`notNow` trong `local.ts`): "đừng bật đèn" → "Vâng, em không bật ạ"; có giờ hẹn hoặc điều kiện → nói chưa làm được. Không làm gì cả, và không nói sang chuyện dữ liệu riêng hay máy tính tắt.
+- **Ai bật đèn**: chỉ có giờ, không ghi người, và câu trả lời nói thế.
 - Âm lịch ("mùng 5"), nhắc theo nơi ("khi về nhà") chưa làm: câu sau nói thẳng là chưa làm được.
 
 ## Đo thế nào
