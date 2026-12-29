@@ -171,6 +171,14 @@ class AgentTest(unittest.TestCase):
         self.assertGreater(len(r.sent[1]) / 16000, 2.4)  # both halves and the pause
         self.assertEqual(r.spoken, ["Bedroom 25.0°C"])
 
+    def test_a_reminder_is_read_only_when_nothing_goes_on(self):
+        r = Rig(panels=lambda text, who: self.fail("not a question"))
+        self.assertTrue(r.agent.say("Nhắc sếp: tắt bếp"))
+        self.assertEqual((r.spoken, r.asked, r.states, r.agent.mode), (["Nhắc sếp: tắt bếp"], [], ["speaking", "idle"], "idle"))
+        r.feed(frames(WAKE, 0.1))
+        self.assertFalse(r.agent.say("Nhắc sếp: tắt bếp"))
+        self.assertEqual((len(r.spoken), r.agent.mode), (1, "listening"))
+
     def test_a_far_voice_does_not_replace_the_question(self):
         for loud, asked in ((200, 1), (600, 2)):
             r = Rig()

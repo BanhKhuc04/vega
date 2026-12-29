@@ -104,6 +104,10 @@ describe('open and play (brief 0031)', () => {
     ['dừng nhạc', [{ name: 'media', args: { key: 'stop' } }]],
     ['tắt nhạc đi', [{ name: 'media', args: { key: 'stop' } }]],
     ['bài tiếp theo', [{ name: 'media', args: { key: 'next' } }]],
+    ['phát bài Tiếp tục cuộc vui', [{ name: 'play_music', args: { query: 'Tiếp tục cuộc vui' } }]],
+    ['nhạc to lên', [{ name: 'media', args: { key: 'vol_up' } }]],
+    ['nhà đang nóng hay lạnh', [{ name: 'get_sensor', args: { metric: 'temp', room: 'bedroom' } }]],
+    ['phòng ngủ có ngột ngạt không', [{ name: 'get_sensor', args: { metric: 'co2', room: 'bedroom' } }]],
     ['tăng âm lượng', [{ name: 'media', args: { key: 'vol_up' } }]],
     ['mở to lên', [{ name: 'media', args: { key: 'vol_up' } }]],
     ['tắt tiếng', [{ name: 'pc_volume', args: { mute: true } }]], // v24: mute on, not the toggling key
@@ -130,6 +134,9 @@ describe('open and play (brief 0031)', () => {
     expect(route('mở cửa')).toEqual([{ name: 'unlock_door', args: {} }]);
     expect(route('mở camera')).toEqual([{ name: 'look', args: { live: true } }]);
     expect(route('mở máy tính')).toBeNull();
+    for (const t of ['phát tiếp nhạc đi', 'phát nhạc tiếp', 'tiếp tục phát nhạc', 'bật lại nhạc', 'cho nhạc chạy tiếp']) expect(route(t), t).toEqual([{ name: 'media', args: { key: 'play_pause' } }]);
+    for (const t of ['phát bài tiếp', 'phát bài tiếp theo', 'phát nhạc tiếp theo']) expect(route(t), t).toEqual([{ name: 'media', args: { key: 'next' } }]);
+    for (const t of ['phòng ngủ có ấm không', 'ngoài phố nóng hay lạnh', 'hôm nay nóng hay lạnh', 'phát tiếp bài Lạc trôi']) expect(route(t)).toBeNull(); // warm is not humid; the weather is not the room
     expect(route('có mail mới không')).toEqual([{ name: 'mail_list', args: {} }]);
   });
 

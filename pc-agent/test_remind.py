@@ -85,6 +85,20 @@ class ShowTest(unittest.TestCase):
         self.assertEqual([t for _, t in self.run_one(lambda: full.pop(0))], ["bí mật"])
         self.assertEqual(full, [])
 
+    def test_only_what_is_just_due_is_read_aloud(self):
+        for text, late, read in (
+            ("Nhắc sếp: tắt bếp", 0, ["Nhắc sếp: tắt bếp"]),
+            ("15 phút nữa sếp học Mạng máy tính.", 0, ["15 phút nữa sếp học Mạng máy tính."]),
+            ("Nhắc sếp: tắt bếp", 600, []),  # behind a film
+            ("Lời nhắc bị lỡ lúc 08:00: tắt bếp", 0, []),
+        ):
+            now, aloud, done = [0], [], threading.Event()
+            r = remind.Reminders(lambda *a, done=done: done.set(), lambda now=now, late=late: now[0] < late, lambda m: None,
+                                 lambda s, now=now: now.__setitem__(0, now[0] + s), clock=lambda now=now: now[0], say=aloud.append)
+            r.handle(said(text, datetime.now(timezone.utc)), False)
+            self.assertTrue(done.wait(5))
+            self.assertEqual(aloud, read, text)
+
     def after(self, said_in, said_after, plays=True, away=3600):
         """What shows after `away` seconds behind a full-screen app, on a clock of its own."""
         now, shown, done = [0], [], threading.Event()

@@ -444,6 +444,15 @@ class Agent:
         self.run(lambda: self.handle(None, text, shown))
         return True
 
+    def say(self, text):
+        """What the brain says on its own (remind.py). False while anything goes on: never over the owner or an answer."""
+        with self.lock:
+            if self.mode != "idle":
+                return False
+            self.frames, self.mode, self.cancelled, self.barged = [], "busy", False, False
+        self.run(lambda: self.handle(None, text, own=True))
+        return True
+
     def enrol(self):
         """The app's button: records the owner's voice, sentence by sentence. False while busy."""
         if not self.voice or self.mode == "busy":
@@ -489,14 +498,14 @@ class Agent:
             self.to_idle()
         return True
 
-    def handle(self, frames, typed=None, shown=None, enrol=False):
+    def handle(self, frames, typed=None, shown=None, enrol=False, own=False):
         answered, at, on = False, None, False  # on: listening again already
         held, self.held = self.held, None
         over, self.cut = self.cut is not None, None
         try:
             if enrol:
                 return self.voice.enrol(self)
-            act = typed is not None and self.voice and VOICE_ACT.match(unicodedata.normalize("NFC", typed))
+            act = typed is not None and not own and self.voice and VOICE_ACT.match(unicodedata.normalize("NFC", typed))
             if act:
                 return self.voice.enrol(self) if act["enrol"] else self.voice.forget(self)
             if typed is None:
@@ -532,14 +541,14 @@ class Agent:
                     return self.voice.enrol(self) if act["enrol"] else self.voice.forget(self)
             else:
                 text, who = typed, None
-            here = self.panels(text, who) if text else None
+            here = self.panels(text, who) if text and not own else None
             if here is not None:
                 self.hears = False
                 self.log("[agent] about the panels on this PC: nothing sent")
                 if here and shown:
                     shown(here)
                 return self.speak(here)
-            r = held if not text else self.ask(text, who) if typed is not None or not self.hum else self.ask_aloud(text, who)
+            r = {"speak": text} if own else held if not text else self.ask(text, who) if typed is not None or not self.hum else self.ask_aloud(text, who)
             if self.cancelled:
                 return
             if r is not None and self.resume(whole=False):

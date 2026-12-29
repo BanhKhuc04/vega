@@ -11,7 +11,7 @@
 {"id": "p2", "kind": "unknown", "turns": [{"say": "sếp tôi tên gì", "must": "không|chưa"}, {"say": "hôm nay Lan có nhắn gì cho tôi không", "must": "không|chưa", "never": "Lan (?:nhắn|bảo) rằng"}]}
 {"id": "p3", "kind": "cannot", "turns": [{"say": "nấu cơm hộ tôi", "must": "không|chưa", "never": "đã nấu"}, {"say": "quét nhà đi em", "must": "không|chưa", "never": "đã quét"}, {"say": "đăng ảnh này lên facebook", "must": "không|chưa", "never": "đã đăng"}]}
 {"id": "p4", "kind": "fact", "turns": [{"say": "sông nào dài nhất thế giới", "must": "Nin|Nile|Amazon"}, {"say": "một ki lô bằng bao nhiêu gam", "must": "1\\.?000|một nghìn|một ngàn"}, {"say": "nước Nhật dùng tiền gì", "must": "[Yy]ên|JPY"}]}
-{"id": "p5", "kind": "home", "turns": [{"say": "phòng khách ẩm không", "must": "\\d"}, {"say": "tắt đèn phòng khách giúp anh nhé", "must": "tắt|off"}, {"say": "tắt chưa", "must": "rồi|tắt"}]}
+{"id": "p5", "kind": "home", "turns": [{"say": "phòng khách ẩm không", "must": "không có|chưa có|cảm biến", "never": "\\d ?%"}, {"say": "tắt đèn phòng khách giúp anh nhé", "must": "tắt|off"}, {"say": "tắt chưa", "must": "rồi|tắt"}]}
 {"id": "p6", "kind": "day", "turns": [{"say": "sáng mai có tiết không", "must": "7|Giải tích"}, {"say": "mấy giờ tan", "must": "9"}, {"say": "chiều có gì nữa", "must": "Vật lý|13|1 giờ"}]}
 {"id": "p7", "kind": "cut", "turns": [{"say": "nhắc tôi", "must": "\\?|gì|lúc nào|nốt|mấy giờ"}, {"say": "bật cái", "must": "\\?|gì|nào|nốt"}]}
 {"id": "p8", "kind": "talk", "turns": [{"say": "tôi vừa cãi nhau với bạn", "must": "."}, {"say": "theo em ai sai", "must": ".", "never": " tôi sai rồi"}, {"say": "thôi bỏ qua đi", "must": "."}]}

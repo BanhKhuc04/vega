@@ -690,6 +690,8 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         log=log,
         run=(lambda fn: fn()) if args.wav else None,
     )
+    if orb:
+        orb.panels.aloud = agent.say
     if args.wav:
         if not bus.connected.wait(10):
             sys.exit(f"cannot reach MQTT at {cfg.mqtt_url}")
