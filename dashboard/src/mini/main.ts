@@ -13,6 +13,8 @@ import { ACTIONS, PAGES, initialNav, keyOf, pageView, promptOf, sceneText, step,
 import type { Key, NavState } from './nav';
 import { chip } from './icons';
 import type { IconName } from './icons';
+import { ring, stops } from '../desk/ring';
+import type { Hue } from '../desk/ring';
 
 /** Paints the small front screen (mini.html). Text only through textContent: scene data comes from the network. */
 const source = createDataSource();
@@ -79,6 +81,28 @@ const SCENE_ICON: Partial<Record<SceneMessage['scene'], [IconName, string]>> = {
   sleep: ['moon', '#5e5ce6'],
   media: ['music', '#ff2d55'],
 };
+/** The orb's waves (desk/ring.tsx) in the scene, the intro and an empty page; as vega_mini.py draws them. */
+const SCENE_HUE: Partial<Record<SceneMessage['scene'], Hue>> = { listen: 'teal', think: 'violet', research: 'violet', alert: 'red' };
+const FLOW: Partial<Record<SceneMessage['scene'], number>> = { listen: 1.7, think: 0.8, research: 0.8 };
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function orb(id: string, r: number, hue: Hue = 'blue', t = 1.3, part = 1): void {
+  const c = $<HTMLCanvasElement>(id);
+  const g = c.getContext('2d')!;
+  g.setTransform(2, 0, 0, 2, c.width / 2, c.height / 2);
+  g.clearRect(-c.width, -c.height, 2 * c.width, 2 * c.height);
+  if (part > 0) ring(g, r, part, t, stops(hue, 'dark'), { swing: 0.14 });
+}
+let introAt = 0;
+let orbFrame = 0;
+function orbs(ms = performance.now()): void {
+  cancelAnimationFrame(orbFrame);
+  const now = scene && !$('scene').hidden ? scene.scene : null;
+  const flow = calm.matches ? 0 : ((now && FLOW[now]) ?? 0);
+  if (now) orb('sOrb', 38, SCENE_HUE[now], 1.3 + (ms / 1000) * flow);
+  const k = calm.matches ? 9 : (ms - introAt) / 1000;
+  if (ambient) orb('aOrb', 34, 'blue', 1.3 + k * 0.9, 1 - (1 - Math.min(1, k)) ** 3);
+  if (flow || (ambient && k < 2.6)) orbFrame = requestAnimationFrame(orbs);
+}
 $('toast').prepend(chip('ring', '#f5f5f5'));
 
 function showToast(text: string, ms = 8000): void {
@@ -107,6 +131,7 @@ function paint(): void {
   if (busy || now - lastInput < IDLE_MS) ambient = false;
   else if (!ambient) {
     ambient = true;
+    introAt = performance.now();
     nav = initialNav(); // it wakes on the home page
   }
   const d = new Date(now);
@@ -121,6 +146,10 @@ function paint(): void {
   $('title').textContent = v.title;
   const app = $('app');
   app.dataset.page = page;
+  const none = page === 'next' && !v.rows.length;
+  $('none').hidden = !none;
+  $('noneText').textContent = v.big;
+  if (none) orb('nOrb', 32);
   if (nav.page !== shownPage) {
     const n = PAGES.length;
     delete app.dataset.slide;
@@ -144,7 +173,7 @@ function paint(): void {
     body.append(el('li', nav.inList ? 'Xoay để chọn · nhấn để gửi · giữ để thoát' : 'Chạm một lệnh để gửi · giữ để quay lại', 'hint'));
   } else {
     for (const [k, val] of v.rows) {
-      const on = k === 'Có người' && val === 'có';
+      const on = k === 'Có người' && val === 'Có';
       const warn = (k === 'CO₂' && !!v.warn) || k === 'CI lỗi';
       const li = el('li', '', on ? 'on' : warn ? 'warn' : '');
       const text = el('div');
@@ -156,16 +185,20 @@ function paint(): void {
       body.append(li);
     }
   }
+  const tiles = page === 'actions' ? ACTIONS.length : v.rows.length;
+  const cols = page === 'home' || page === 'next' || tiles === 4 ? 2 : 3;
+  // the last row fills the width: no hole beside it
+  if (tiles > 1) [...body.children].slice(0, tiles).forEach((li, i) => ((li as HTMLElement).style.gridColumn = `span ${6 / (i < tiles - (tiles % cols) ? cols : tiles % cols)}`));
   $('dots').replaceChildren(...PAGES.map((_, i) => el('i', '', i === nav.page ? 'on' : '')));
 
   const sc = $('scene');
   sc.hidden = !scene || scene.scene === 'idle' || !!nav.prompt; // a question shows over the dimmed page, not its scene
   if (scene && !sc.hidden) {
     const t = sceneText(scene);
-    $('sIcon').replaceChildren(chip(...(SCENE_ICON[scene.scene] ?? (['ring', '#007aff'] as const))));
+    $('sIcon').querySelector('.chip')?.remove();
+    $('sIcon').append(chip(...(SCENE_ICON[scene.scene] ?? (['ring', '#007aff'] as const))));
     $('sLabel').textContent = t.label;
     $('sLine').textContent = t.line;
-    sc.dataset.scene = scene.scene;
   }
 
   const pr = $('prompt');
@@ -178,6 +211,7 @@ function paint(): void {
   const tt = $('toast');
   tt.hidden = !toast;
   $('toastText').textContent = toast;
+  orbs();
 }
 
 function act(next: (s: NavState) => { state: NavState; send: string | null }): void {

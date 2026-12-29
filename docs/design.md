@@ -200,9 +200,26 @@ Code: `dashboard/src/desk/Talk.tsx`. Ngoài app (cạnh quả cầu nổi, trên
 - Một tên cho một thứ. Việc, hạn, lịch học đã có ở Hôm nay, tình trạng các phần đã có ở Hệ thống: Cài đặt chỉ dẫn tới, không hiện lại.
 - Thành phần (Astryx) lấy màu, cỡ chữ, góc bo từ `packages/brand/tokens.css` qua `dashboard/src/admin/admin.css`. File đó không có mã màu riêng (có test).
 - Mỗi thứ là một dòng: tên, một câu nói nó làm gì, nút hoặc trạng thái ở bên phải. Tên khoá trong `brain.env` chỉ ở dòng chữ nhỏ, và chỉ trong "Chi tiết kỹ thuật". Thứ chưa dùng được thì không có công tắc.
-- Bảng: chữ dài xuống dòng, không bị cắt. Trên điện thoại chỉ còn cột chính, phần còn lại nằm trong chi tiết. Bảng trống là một câu, không phải khung rỗng.
+- Bảng: chữ dài xuống dòng, không bị cắt. Trên điện thoại chỉ còn cột chính, phần còn lại nằm trong chi tiết. Bảng trống là một câu, không phải khung rỗng. Nút của dòng chỉ có viền, nằm sát mép phải, ngang giữa dòng. Từ 8 dòng mới có ô tìm.
 - Mic là một công tắc chung cho app, quả cầu, khay và Cài đặt. Cài đặt đổi ở máy khác thì hiện ra trong 10 giây.
 - Địa chỉ cũ `/admin` và `/console` tự chuyển tới đúng mục.
+
+## Điện thoại
+
+![Hôm nay và Trò chuyện trên điện thoại](design/phone.png)
+
+- Bốn màn là thanh ở đáy, vừa tầm ngón cái; ô lệnh ngay trên thanh. Nút nhanh là một hàng trượt ngang.
+- Hôm nay mở đầu bằng quả cầu, ngày ở cạnh nó. Không có đồng hồ: máy đã có sẵn. Quả cầu ở đây chỉ nghỉ hoặc nghĩ (đang chờ câu trả lời), vì trang trên điện thoại chưa có mic.
+- Trò chuyện chưa có câu nào thì quả cầu đứng giữa màn với một câu mời.
+
+## Màn mini
+
+![Màn mini](design/2026-12-29/mini-after.png)
+
+- Nền đen, ô kính mờ, thẻ lớn trắng. Màu chỉ có ở quả cầu và ở cảnh báo.
+- VEGAS đang làm gì thì là vòng sóng của quả cầu, đúng màu trạng thái, biểu tượng ở giữa; sóng chảy khi nghe hoặc nghĩ. Không còn hình tròn trơn.
+- Hàng cuối luôn đầy chiều ngang. Mất kết nối thì ô VEGAS ghi "Chưa nối". Chưa có số đo thì ghi "—".
+- Hai bản cùng hình: `infra/pi/mini-screen/vega_mini.py` (màn thật) và `dashboard/mini.html`.
 
 ## Ba mức cảnh báo
 

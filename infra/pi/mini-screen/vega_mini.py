@@ -22,7 +22,7 @@ import sys
 import time
 from dataclasses import replace
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFilter, ImageFont
 
 import mini_model as m
 
@@ -39,9 +39,12 @@ P = {
     "icon": (245, 245, 245), "accent": (245, 245, 245), "dot": (255, 255, 255, 45),
     "warn": (255, 159, 10), "pill": ((255, 159, 10), (40, 20, 0)), "alarm": ((255, 69, 58), WHITE),
     "shadow": ((0, 0, 0), 2.0), "scrim": (0, 0, 0, 160), "sheet": (30, 30, 32, 252), "sep": (255, 255, 255, 28),
-    "disc": WHITE,  # the round badge of a scene
     "off": (112, 112, 115),  # a button that cannot act now: solid, as Pillow draws text without its colour's alpha
 }
+# the orb's colours, inner edge to outer (packages/brand/tokens.json `waves.dark`; test_mini.py compares them)
+WAVES = {"blue": ("#1450E0", "#2E9BFF", "#7FD4FF"), "teal": ("#0C8F86", "#40E8C8", "#D2FFF5"),
+         "violet": ("#5B35D6", "#A97CFF", "#EADFFF"), "red": ("#C21F3F", "#FF5C77", "#FFD0D8")}
+SCENE_HUE = {"listen": "teal", "think": "violet", "research": "violet", "alert": "red"}  # else blue
 SKY = P["hero"]  # passed to rounded(): fills with sky(), the hero colour
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANROPE = "/usr/share/fonts/truetype/manrope/Manrope-"  # fonts-manrope: has the Vietnamese marks and the ₂ of CO₂
@@ -56,8 +59,8 @@ PC_COMMANDS = {c for _, c in m.PC_ACTIONS}
 SCENE_ICON = {"listen": "mic", "think": "sparkles", "research": "search", "locate": "pin", "vision": "camera", "briefing": "sun",
               "focus": "target", "alert": "alert", "success": "check", "sleep": "moon", "media": "music"}
 SWIPE_PX, HOLD_S = 40, 0.6
-PULSE = {"listen", "think", "research"}  # scenes of VEGAS at work: a ring keeps rippling out of the badge
-SLIDE_S, FADE_S, PULSE_S = 0.24, 0.18, 1.4  # a page turn, a scene or alert or toast coming or going, one ripple
+PULSE = {"listen": 1.7, "think": 0.8, "research": 0.8}  # scenes of VEGAS at work: how fast the orb's waves flow
+SLIDE_S, FADE_S = 0.24, 0.18  # a page turn, a scene or alert or toast coming or going
 IDLE_S, INTRO_S, AMBIENT_IN_S = 60, 2.6, 0.8  # a minute with no key or touch: the VEGAS intro, then the ambient clock
 WEEKDAY = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật")
 NUM = re.compile(r"^(\d[\d.,]*)\s?(%|ppm|ms|GB)$")  # a reading drawn big with its unit small (58 %, 1180 ppm)
@@ -194,12 +197,38 @@ def icon(img, name, x, y, px, color):
         img.paste(color, (round(x * S), round(y * S)), mask)
 
 
+def orb(img, cx, cy, r, hue="blue", t=1.3, part=1.0):
+    """The VEGAS orb: thin closed waves side by side, as dashboard/src/desk/orb.tsx draws it. `t` moves them; `part` (0..1)
+    of the round is drawn, from the top."""
+    c = [ImageColor.getrgb(x) for x in WAVES[hue]]
+    g = glow_sprite(round(r * S * 1.2), 46)
+    img.paste(c[1], (round(cx * S - g.width / 2), round(cy * S - g.height / 2)), g.point(lambda v: round(v * part)) if part < 1 else g)
+    d = ImageDraw.Draw(img, "RGBA")
+    n, strands = 120, 14
+    for i in range(strands):
+        u = i / (strands - 1)
+        mean, k, f = 1 - abs(2 * u - 1), int(u >= 0.5), u * 2 % 1 if u < 1 else 1
+        pts = []
+        for j in range(round(n * part) + 1):
+            a = j / n * 2 * math.pi
+            y = math.sin(6 * a + t + u * 3) * 0.5 + math.sin(9 * a - t * 0.8 - u * 3.6) * 0.32 + math.sin(4 * a + t * 0.6 + u * 2.2) * 0.35
+            q = r * S * (1 + 0.14 * y + (u - 0.5) * 0.1)
+            pts.append((cx * S + math.sin(a) * q, cy * S - math.cos(a) * q))
+        if len(pts) > 1:
+            d.line(pts, fill=(*(round(x + (y - x) * f) for x, y in zip(c[k], c[k + 1])), round(255 * (0.3 + 0.5 * mean))), width=S)
+
+
 # --- the screen ------------------------------------------------------------------------------------------------------
 
 def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
     """One frame (320x240 RGB) and its touch targets: [((x0, y0, x1, y1), index), ...] for the listed choices or commands.
     `finger` (x, y): a finger is down there, shown at once although the tap acts when it lifts."""
     img = gradient(W * S, H * S, P["wall"]).copy()
+    if scene and scene["scene"] != "idle" and not nav.prompt:  # a question shows over the dimmed page, not its scene
+        draw_scene(img, scene, now)  # alone: it covers the page, and its waves need the time
+        if toast:
+            draw_toast(img, toast)
+        return img.reduce(S), []
     d = ImageDraw.Draw(img, "RGBA")
     hits = []
     page = m.PAGES[nav.page]
@@ -224,11 +253,14 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
     readings = [] if page == "actions" else v.rows  # then the page's commands
     items = list(enumerate([*readings, *m.LISTS.get(page, ())]))
     n = len(items)
-    rows = 2 if page == "pc" else -(-n // cols)
+    if n == 4:
+        cols = 2
+    rows = 2 if page == "pc" else -(-n // cols) or 1
     th = (body[3] - body[1] - 6 * (rows - 1)) / rows
     tiles = []
     for i, it in items:
-        r, c, k = i // cols, i % cols, cols
+        r, c = divmod(i, cols)
+        k = cols if r < rows - 1 else n - cols * r  # the last row fills the width: no hole beside it
         if page == "pc":  # its readings in one row, its buttons in the next, each row filling the width
             r, c, k = (0, i, len(readings)) if i < len(readings) else (1, i - len(readings), len(m.PC_ACTIONS))
         tw = (body[2] - body[0] - 6 * (k - 1)) / k
@@ -237,10 +269,15 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
         tiles.append((i, it, (x0, y0, body[2] if n == 1 else x0 + tw, y0 + th)))
     strip = page in ("system", "pc")
     off = page == "pc" and not m.pc_on(st)  # the PC's buttons are dimmed while it is off or unknown
-    shadow(img, ([(top, 14 if strip else 18)] if top else []) + [(b, 14) for i, _, b in tiles if not (off and i >= len(readings))])
+    shadow(img, ([(top, 14 if strip else 18)] if top and items else []) + [(b, 14) for i, _, b in tiles if not (off and i >= len(readings))])
 
     pill = {"home": "CO₂ cao", "system": "Nóng", "pc": "Ổ sắp đầy"}.get(page, "") if v.warn else ""
-    if page == "actions":
+    empty = page == "next" and not v.rows
+    if empty:
+        orb(img, 160, 96, 32)
+        text(d, 160, 158, v.big, 15, 600, P["ink"], "ma")
+        text(d, 160, 180, "Sếp nói “nhắc tôi…” là em nhớ.", 12, 400, P["dim"], "ma")
+    elif page == "actions":
         text(d, 12, 28, v.title, 15, 600, P["head"], "la")
     elif strip:
         rounded(img, top, 14, SKY)
@@ -279,7 +316,7 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
             hits.append((b, j))  # a dimmed one too: tapped, it says why instead of turning the page
             continue
         label, value = it
-        on = (label == "Có người" and value == "có") or (label == "Tập trung" and value == "đang bật")
+        on = (label == "Có người" and value == "Có") or (label == "Tập trung" and value == "Đang bật")
         warn = (label == "CO₂" and v.warn) or label == "CI lỗi" or (label.startswith("Ổ ") and v.warn)
         rounded(img, b, 14, SKY if on else P["tile"])
         if not on:
@@ -295,6 +332,9 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
         if num and width(f, num[1]) + 2 + width(fu, num[2]) <= inner:
             text(d, b[0] + 9, bottom - 15, num[1], 20, 300, ink, display=True)
             text(d, b[0] + 11 + width(f, num[1]), bottom - 15, num[2], 10, 500, ink)
+        elif page == "next":  # the reminder itself has the tile alone: larger, on as many lines as it needs
+            for k, line in enumerate(reversed(wrap(font(17, 600), value, inner, 4))):
+                text(d, b[0] + 9, bottom - 17 - k * 21, line, 17, 600, ink)
         elif value:
             text(d, b[0] + 9, bottom - 15, fit(font(13, 600), value, inner), 13, 600, ink)
 
@@ -307,8 +347,6 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
         x = 160 - 19 + i * 11
         d.ellipse(box(x, 228, x + 5, 233), fill=P["accent"] if i == nav.page else P["dot"])
 
-    if scene and scene["scene"] != "idle" and not nav.prompt:  # a question shows over the dimmed page, not its scene
-        draw_scene(img, scene, now)
     if nav.prompt:
         hits = draw_prompt(img, nav)
     if toast:
@@ -341,23 +379,17 @@ def pill_at(d, x, y, s, align="right", colors=None):
 
 
 def draw_scene(img, scene, now=0.0):
-    img.paste(gradient(W * S, H * S, P["wall"]), (0, 0))  # dark at night: a scene can stay on for hours
+    """What VEGAS is doing: its orb with the scene's icon inside. On the dark wall: a scene can stay on for hours at night."""
     d = ImageDraw.Draw(img, "RGBA")
     label, line = m.scene_text(scene)
     lines = wrap(font(13), line, 288, 4) if line else []
-    h = 64 + 6 + 24 + (6 + len(lines) * 16 if lines else 0)
-    y = (H - h) / 2
-    d.ellipse(box(116, y - 12, 204, y + 76), fill=(*P["disc"], 31))
-    d.ellipse(box(126, y - 2, 194, y + 66), fill=(*P["disc"], 77))
-    if scene["scene"] in PULSE:
-        k = now % PULSE_S / PULSE_S
-        r = 32 + 28 * (1 - (1 - k) ** 2)
-        d.ellipse(box(160 - r, y + 32 - r, 160 + r, y + 32 + r), outline=(*P["disc"], round(150 * (1 - k))), width=2 * S)
-    d.ellipse(box(128, y, 192, y + 64), fill=P["disc"])
-    icon(img, SCENE_ICON.get(scene["scene"], "ring"), 145, y + 17, 30, P["wall"][-1][1])
-    text(d, 160, y + 70, label, 20, 600, P["ink"], "ma")
+    y = (H - (96 + 12 + 24 + (6 + len(lines) * 16 if lines else 0))) / 2
+    name = scene["scene"]
+    orb(img, 160, y + 48, 38, SCENE_HUE.get(name, "blue"), now * PULSE[name] if name in PULSE else 1.3)
+    icon(img, SCENE_ICON.get(name, "ring"), 147, y + 35, 26, P["ink"])
+    text(d, 160, y + 108, label, 20, 600, P["ink"], "ma")
     for k, s in enumerate(lines):
-        text(d, 160, y + 100 + k * 16, s, 13, 400, P["dim"], "ma")
+        text(d, 160, y + 138 + k * 16, s, 13, 400, P["dim"], "ma")
 
 
 def draw_prompt(img, nav):
@@ -506,23 +538,16 @@ def spaced(d, cx, y, s, size, weight, fill, track):
 
 
 def draw_intro(k: float) -> Image.Image:
-    """The intro, k seconds in: a ring draws itself, a dot lands in it, VEGAS closes up below, all fades away."""
-    img, mask = gradient(W * S, H * S, P["wall"]).copy(), Image.new("L", (W * S, H * S))
+    """The intro, k seconds in: the orb draws itself, VEGAS closes up below, all fades away."""
+    wall = gradient(W * S, H * S, P["wall"])
+    img, mask = wall.copy(), Image.new("L", (W * S, H * S))
     d, out = ImageDraw.Draw(mask), 1 - ease((k - 2.0) / 0.6)
-    a = ease(k / 1.0)
-    if a > 0:
-        d.arc(box(132, 58, 188, 114), -90, -90 + 360 * a, fill=round(255 * out), width=2 * S)
-        t = math.radians(-90 + 360 * a)
-        x, y = 160 + 28 * math.cos(t), 86 + 28 * math.sin(t)
-        d.ellipse(box(x - 3, y - 3, x + 3, y + 3), fill=round(255 * out * (1 - ease((k - 0.9) / 0.3))))  # the pen's tip
-    r = 7 * ease((k - 0.8) / 0.4)
-    if r > 0.5:
-        d.ellipse(box(160 - r, 86 - r, 160 + r, 86 + r), fill=round(255 * out))
+    orb(img, 160, 84, 34, t=1.3 + k * 0.9, part=ease(k / 1.0))
     b = ease((k - 0.6) / 1.0)
-    spaced(d, 160, 158, "VEGAS", 22, 600, round(255 * b * out), 4 + 14 * (1 - b))
-    spaced(d, 160, 180, "trợ lý của ngôi nhà", 11, 500, round(115 * ease((k - 1.2) / 0.6) * out), 1)
+    spaced(d, 160, 158, "VEGAS", 22, 600, round(255 * b), 4 + 14 * (1 - b))
+    spaced(d, 160, 180, "trợ lý của ngôi nhà", 11, 500, round(115 * ease((k - 1.2) / 0.6)), 1)
     img.paste(P["ink"], (0, 0), mask)
-    return img.reduce(S)
+    return (Image.blend(wall, img, out) if out < 1 else img).reduce(S)
 
 
 @functools.cache
@@ -544,7 +569,7 @@ def ambient_face(hhmm: str, date: str) -> Image.Image:
     return mask.reduce(S)
 
 
-GLOWS = ((47, 90, 50, 46, 36, 0.0), (61, 110, 60, 34, 28, 2.1))  # period s, x and y reach, radius, brightness, phase
+GLOWS = ((47, 90, 50, 46, 44, 0.0), (61, 110, 60, 34, 34, 2.1))  # period s, x and y reach, radius, brightness, phase
 
 
 def draw_ambient(now: float, k: float = 1.0) -> Image.Image:
@@ -554,7 +579,7 @@ def draw_ambient(now: float, k: float = 1.0) -> Image.Image:
     for period, rx, ry, r, a, ph in GLOWS:
         t = now / period * 2 * math.pi + ph
         x, y = 160 + rx * math.sin(t), 120 + ry * math.sin(1.37 * t + 1)
-        img.paste(P["ink"], (round(x - 2 * r), round(y - 2 * r)), glow_sprite(r, round(a * k)))
+        img.paste(ImageColor.getrgb(WAVES["blue"][0]), (round(x - 2 * r), round(y - 2 * r)), glow_sprite(r, round(a * k)))
     lt = time.localtime(now)
     face = ambient_face(f"{lt.tm_hour:02d}:{lt.tm_min:02d}", f"{WEEKDAY[lt.tm_wday]}, {lt.tm_mday} tháng {lt.tm_mon}")
     img.paste(P["ink"], (0, 0), face if k >= 1 else face.point(lambda v: round(v * k)))

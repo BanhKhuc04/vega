@@ -12,7 +12,7 @@ import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList'
 import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
-import { Table, proportional, useTableSortable, useTableSortableState } from '@astryxdesign/core/Table';
+import { Table, pixel, proportional, useTableSortable, useTableSortableState } from '@astryxdesign/core/Table';
 import type { TableColumn } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -24,6 +24,7 @@ import type { LucideIcon } from 'lucide-react';
 import { errorText, post } from './api';
 import type { Series } from './api';
 import { Question } from '../desk/Question';
+import { capital } from '../desk/text';
 
 export type Tone = 'success' | 'warning' | 'error' | 'neutral';
 const TONE_LABEL: Record<Tone, string> = { success: 'tốt', warning: 'cần xem', error: 'lỗi', neutral: '' };
@@ -46,7 +47,7 @@ export function Stat({ label, value, sub, tone, icon: Icon, bar, at }: { label: 
         <span className="admin-stat" data-stat={label}>
           {tone && tone !== 'neutral' && <StatusDot variant={tone} label={TONE_LABEL[tone]} />}
           <Text type="large" weight="semibold" hasTabularNumbers>
-            {value}
+            {capital(value)}
           </Text>
         </span>
         {bar && <ProgressBar label={`${label}: ${Math.round((bar.value / Math.max(bar.max, 1e-9)) * 100)}%`} isLabelHidden value={Math.min(bar.value, bar.max)} max={Math.max(bar.max, 1e-9)} variant={tone === 'error' ? 'error' : tone === 'warning' ? 'warning' : 'accent'} />}
@@ -59,7 +60,7 @@ export function Stat({ label, value, sub, tone, icon: Icon, bar, at }: { label: 
 
 // 150: two cards a row on a phone, not one long column
 export const Stats = ({ children, min = 150 }: { children: ReactNode; min?: number }) => (
-  <Grid columns={{ minWidth: min }} gap={2}>
+  <Grid columns={{ minWidth: min }} gap={2} className="admin-stats">
     {children}
   </Grid>
 );
@@ -76,25 +77,27 @@ export const Empty = ({ title, hint, icon: Icon }: { title: string; hint?: strin
 export const Dot = ({ tone, label }: { tone: Tone; label: string }) => (
   <span className="admin-stat">
     <StatusDot variant={tone === 'neutral' ? 'neutral' : tone} label={label} />
-    <Text type="body">{label}</Text>
+    <Text type="body">{capital(label)}</Text>
   </span>
 );
 
-/** A column without a width of its own is never too narrow to read: the table scrolls sideways instead. */
-const fit = <T extends Record<string, unknown>>(columns: TableColumn<T>[]) => columns.map((c) => (c.width ? c : { ...c, width: proportional(1) }));
+/** A column without a width of its own is never too narrow to read: the table scrolls sideways instead. The one without a heading holds the row's button: at the right end. */
+const fit = <T extends Record<string, unknown>>(columns: TableColumn<T>[]) => columns.map((c) => ({ ...c, ...(c.header === '' && { align: 'end' as const }), width: c.width ?? (c.header === '' ? pixel(112) : proportional(1)) }));
 
 /** An Astryx table inside its own sideways scroller, so a wide table never widens the page on a phone. With no rows: one line, no empty table. */
 export function Rows<T extends Record<string, unknown>>({ data, columns, idKey, label, empty }: { data: T[]; columns: TableColumn<T>[]; idKey: keyof T & string; label: string; empty?: string }) {
   if (!data.length && empty) return <Note>{empty}</Note>;
   return (
     <div className="admin-scroll" role="region" aria-label={label} tabIndex={0}>
-      <Table data={data} columns={fit(columns)} idKey={idKey} density="compact" dividers="rows" verticalAlign="top" emptyState={false} />
+      <Table data={data} columns={fit(columns)} idKey={idKey} density="compact" dividers="rows" verticalAlign="middle" emptyState={false} />
     </div>
   );
 }
 
+/** Fewer rows than this are seen at a glance: no search box. */
+const SEARCH_FROM = 8;
 /**
- * A table to work with: a search box (over `search(row)`), columns marked `sortable` sort on a header click, and the count.
+ * A table to work with: a search box (over `search(row)`, from eight rows on), columns marked `sortable` sort on a header click, and the count.
  * Open a row's detail from a button in its first cell (see `Open`), so it works with the keyboard too.
  * `phone` lists the columns kept below 640 px; the others are in the row's detail.
  */
@@ -102,16 +105,17 @@ export function DataTable<T extends Record<string, unknown>>({ data, columns, id
   const narrow = usePhone();
   const shown = narrow && phone ? columns.filter((c) => phone.includes(c.key)) : columns;
   const [q, setQ] = useState('');
-  const f = q.trim().toLowerCase();
+  const long = data.length >= SEARCH_FROM || !!toolbar; // a filter in the toolbar shortens the table: the box stays
+  const f = long ? q.trim().toLowerCase() : '';
   const rows = f && search ? data.filter((r) => search(r).toLowerCase().includes(f)) : data;
   const { sortedData, sortConfig } = useTableSortableState({ data: rows });
   const sort = useTableSortable<T>(sortConfig);
   if (!data.length && !toolbar) return <Note>{empty}</Note>;
   return (
     <VStack gap={2}>
-      {(search || toolbar) && (
+      {((search && long) || toolbar) && (
         <div className="admin-row admin-tools">
-          {search && <TextInput type="search" label={`Tìm trong ${label.toLowerCase()}`} isLabelHidden placeholder="Tìm…" value={q} onChange={setQ} hasClear width="min(100%, 320px)" />}
+          {search && long && <TextInput type="search" label={`Tìm trong ${label.toLowerCase()}`} isLabelHidden placeholder="Tìm…" value={q} onChange={setQ} hasClear width="min(100%, 320px)" />}
           {toolbar}
           <Text type="supporting">{f ? `${rows.length} trong ${data.length} dòng` : `${data.length} dòng`}</Text>
         </div>

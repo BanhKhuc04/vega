@@ -1,6 +1,7 @@
 """vega-mini without a Pi: python3 -m unittest discover infra/pi/mini-screen (the drawing tests need Pillow)."""
 
 import json
+import os
 import unittest
 
 import mini_model as m
@@ -85,10 +86,10 @@ class Messages(unittest.TestCase):
         m.apply(s, "vega/bedroom/hum/state", msg(humidity=58), 100)
         m.apply(s, "vega/kitchen/env/state", msg(temp_c=40), 100)  # another room
         v_ = m.page_view("home", s, 100)
-        self.assertEqual((v_.title, v_.big, v_.warn), ("Phòng ngủ", "26.4°C", True))
+        self.assertEqual((v_.title, v_.big, v_.warn), ("Phòng ngủ", "26,4°C", True))
         self.assertEqual(v_.rows[:2], [("Độ ẩm", "58%"), ("CO₂", "1201 ppm")])
         old = m.page_view("home", s, 100 + 16 * 60)
-        self.assertEqual((old.big, old.warn, old.rows[1]), ("--", False, ("CO₂", "--")))
+        self.assertEqual((old.big, old.warn, old.rows[1]), ("—", False, ("CO₂", "—")))
 
     def test_outside_the_contract_is_dropped(self):
         s = m.State()
@@ -107,13 +108,14 @@ class Messages(unittest.TestCase):
         m.apply(s, "vega/system/events/llm_usage", msg(type="llm_usage", spent_usd=0.5, budget_usd=2), 0)
         m.apply(s, "vega/system/events/next_event", msg(type="next_event", title="Họp", at="1970-01-01T02:05:00Z"), 0)
         rows = dict(m.page_view("system", s, 0).rows)
-        self.assertEqual((rows["CI lỗi"], rows["AI hôm nay"]), ("2 · vega", "$0.50/2"))
+        self.assertEqual((rows["CI lỗi"], rows["AI hôm nay"]), ("2 · vega", "$0,50/2"))
         self.assertEqual([m.uptime_vi(x) for x in (3000, 3600 * 31, 3600 * 24 * 5 + 99)], ["50 phút", "31 giờ", "5 ngày"])
         self.assertEqual(m.page_view("next", s, 0).big, "2 giờ 05 phút nữa")
         label, title = m.page_view("next", s, 0).rows[0]
         self.assertEqual(title, "Họp")  # the bold line
         self.assertRegex(label, r"^lúc \d\d:05$")  # local time, no detail
-        self.assertEqual(m.page_view("next", m.State(), 0).big, "Trống")
+        self.assertEqual(m.page_view("next", m.State(), 0).big, "Chưa có việc nào")
+        self.assertEqual([m.page_view("home", m.State(conn=c), 0).rows[3][1] for c in ("offline", "live")], ["Chưa nối", "Sẵn sàng"])
 
     def test_health_chip_stays_until_the_brain_clears_it(self):
         s = m.State()
@@ -134,17 +136,17 @@ class Messages(unittest.TestCase):
         self.assertEqual(m.page_view("pc", s, 0).big, "—")  # no topic yet
         m.apply(s, pc, msg(ts="2026-12-23T08:00:00Z", online=True, host="  DESKTOP-1  ", disk={"drive": "C:", "freeGb": 120.4, "usedPct": 40}, focus=False), 0)
         v_ = m.page_view("pc", s, 0)
-        self.assertEqual((v_.title, v_.big, v_.warn, v_.rows), ("DESKTOP-1", "Đang bật", False, [("Ổ C: trống", "120 GB"), ("Tập trung", "không")]))
+        self.assertEqual((v_.title, v_.big, v_.warn, v_.rows), ("DESKTOP-1", "Đang bật", False, [("Ổ C: trống", "120 GB"), ("Tập trung", "Không")]))
         for bad in (b"{", json.dumps({"v": 2, "online": False}).encode(), msg(online="no"), msg(host="x"), b""):
             m.apply(s, pc, bad, 0)
         self.assertTrue(m.pc_on(s))  # every bad one left the PC as it was
         m.apply(s, pc, msg(online=False, host="<b>" * 30, disk={"drive": "C", "freeGb": 1, "usedPct": 99}, focus="yes"), 0)
         v_ = m.page_view("pc", s, 0)
-        self.assertEqual((v_.big, v_.warn, v_.title, v_.rows), ("Đã tắt", False, ("<b>" * 30)[:40], [("Ổ đĩa trống", "--"), ("Tập trung", "không")]))
+        self.assertEqual((v_.big, v_.warn, v_.title, v_.rows), ("Đã tắt", False, ("<b>" * 30)[:40], [("Ổ đĩa trống", "—"), ("Tập trung", "Không")]))
         self.assertFalse(m.pc_on(s))
         m.apply(s, pc, msg(online=True, disk={"drive": "D:", "freeGb": 4.25, "usedPct": 90.5}, focus=True), 0)
         v_ = m.page_view("pc", s, 0)
-        self.assertEqual((v_.warn, v_.title, v_.rows), (True, "Máy tính", [("Ổ D: trống", "4.2 GB"), ("Tập trung", "đang bật")]))
+        self.assertEqual((v_.warn, v_.title, v_.rows), (True, "Máy tính", [("Ổ D: trống", "4,2 GB"), ("Tập trung", "Đang bật")]))
 
     def test_scene_ttl(self):
         sc = m.scene_of({"scene": "listen", "ttl": 10, "ts": "1970-01-01T00:01:40Z"})
@@ -249,7 +251,7 @@ class Screen(unittest.TestCase):
         self.assertEqual(app.motion, -1)  # back a page: from the left
         app.message("vega/ui/scene", json.dumps({"v": 1, "scene": "listen", "data": {"transcript": "bật đèn"}}).encode(), 3)
         app.frame(3)
-        self.assertEqual((app.motion, app.next_wake(3)), (0, 3.08))  # fades in, then ripples
+        self.assertEqual((app.motion, app.next_wake(3)), (0, 3.08))  # fades in, then its waves flow
         # a minute untouched: the intro, then the ambient clock; the knob or a touch only wakes it
         app.key("down", 4)
         app.frame(4)
@@ -265,6 +267,10 @@ class Screen(unittest.TestCase):
         app.gesture(touch, ((300, 120), (300, 120), (300, 120), 0.1), 132)  # a tap on the right half would turn
         self.assertEqual((app.nav.page, app.finger, app.last_input), (0, None, 132))
         self.assertEqual(v.draw_intro(1.5).size, v.draw_ambient(0).size)
+        listen = m.scene_of({"scene": "listen", "data": {"transcript": "bật đèn"}})
+        self.assertNotEqual(*(v.render(app.st, app.nav, listen, "", t)[0].tobytes() for t in (3, 3.08)))  # the waves move
+        with open(os.path.join(v.HERE, "../../../packages/brand/tokens.json"), encoding="utf-8") as f:  # one orb, one set of colours
+            self.assertEqual({k: list(c) for k, c in v.WAVES.items()}, json.load(f)["waves"]["dark"])
         from PIL import Image
         black, white = Image.new("RGB", (v.W, v.H)), Image.new("RGB", (v.W, v.H), (255, 255, 255))
         start, half = v.tween(black, white, 1, 0), v.tween(black, white, 1, 0.5)

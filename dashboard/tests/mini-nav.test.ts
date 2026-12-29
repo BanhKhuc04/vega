@@ -72,7 +72,7 @@ describe('mini screen knob', () => {
     const snap = new MockSource().getSnapshot();
     const now = Date.now();
     for (const p of PAGES) expect(pageView(p, snap, now).title).toBeTruthy();
-    expect(pageView('next', { ...snap, next: null }, now).big).toBe('Trống');
+    expect(pageView('next', { ...snap, next: null }, now).big).toBe('Chưa có việc nào');
     const at = new Date(2026, 11, 19, 16, 30).getTime();
     expect(pageView('next', { ...snap, next: { title: 'Họp', detail: 'B204', at } }, at).rows).toEqual([['lúc 16:30 · B204', 'Họp']]);
     expect(inVi(0)).toBe('bây giờ');
@@ -86,8 +86,8 @@ describe('mini screen knob', () => {
     const env = { ...snap.env!, co2Ppm: 5000 };
     expect(pageView('home', { ...snap, env }, now)).toMatchObject({ warn: true });
     const old = pageView('home', { ...snap, env }, now + 16 * 60_000);
-    expect(old).toMatchObject({ big: '--', warn: false });
-    expect(old.rows[1]).toEqual(['CO₂', '--']);
+    expect(old).toMatchObject({ big: '—', warn: false });
+    expect(old.rows[1]).toEqual(['CO₂', '—']);
   });
 
   it('touch: a tap picks the command or answer under it, a side tap turns, nothing else sends', () => {

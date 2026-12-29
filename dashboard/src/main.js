@@ -71,6 +71,7 @@ camera.position.set(0, 0, 9);
 const S = { warp: 0, amp: .07, freq: 1.5, swirl: 0, spread: 0, ring: 1, glow: 1, bloom: .9, dim: 1, audio: 0, burst: 0, x: 0, y: 0, s: 1 };
 const P = { rim: new THREE.Color(), deep: new THREE.Color(), part: new THREE.Color(), ring: new THREE.Color(), bg: new THREE.Color() };
 const T = { rim: new THREE.Color(), deep: new THREE.Color(), part: new THREE.Color(), ring: new THREE.Color(), bg: new THREE.Color() };
+scene.background = P.bg; // not setClearColor: that is written as sRGB already, and OutputPass brightens it once more
 function setPalette(pal, instant) {
   ['rim', 'deep', 'part', 'ring', 'bg'].forEach((k, i) => { T[k].set(pal[i]); if (instant) P[k].copy(T[k]); });
 }
@@ -353,7 +354,6 @@ function frame(nowMs) {
   // palette easing
   const k = 1 - Math.pow(.02, dt);
   for (const key in P) P[key].lerp(T[key], k);
-  if (renderer) renderer.setClearColor(P.bg, 1);
   starMat.color.copy(P.part).multiplyScalar(.7);
   const light = P.rim.clone().lerp(new THREE.Color(1, 1, 1), .1), dark = P.ring.clone().lerp(P.deep, .12);
   rings.forEach((r) => r.o.material.color.copy(r.tone === 'light' ? light : r.tone === 'dark' ? dark : P.ring));

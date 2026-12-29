@@ -4,7 +4,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { api, errorText, put, time, useAction, useCommand, useLoad } from '../api';
 import { useToast } from '@astryxdesign/core/Toast';
 import type { Example, Habit, MemoryItem, VisionSet } from '../api';
-import { DataTable, Detail, Dot, Empty, Facts, Loading, Note, Open, Problem, Rows, Title, useConfirm, useDetail } from '../ui';
+import { DataTable, Detail, Dot, Empty, Facts, Loading, Note, Open, Problem, Rows, Title, useConfirm, useDetail, usePhone } from '../ui';
 import { Badge } from '@astryxdesign/core/Badge';
 import { pixel, proportional } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
@@ -38,7 +38,7 @@ function Reword({ id, text, reload }: { id: number; text: string; reload: () => 
   );
 }
 
-const KIND: Record<string, string> = { fact: 'sự thật', person: 'người', preference: 'sở thích', routine: 'thói quen', event: 'sự kiện', lesson: 'bài học' };
+const KIND: Record<string, string> = { fact: 'Sự thật', person: 'Người', preference: 'Sở thích', routine: 'Thói quen', event: 'Sự kiện', lesson: 'Bài học' };
 
 /** Trí nhớ (M9): what VEGAS remembers, the habits it found (M24), and the photos that teach it the home's objects (M27, 0029). */
 export default function Memory() {
@@ -47,6 +47,7 @@ export default function Memory() {
   const action = useAction(reload);
   const { dialog, ask } = useConfirm();
   const detail = useDetail<MemoryItem>();
+  const narrow = usePhone();
   const [label, setLabel] = useState('');
   if (!data) return <Loading error={error} />;
   const [list, habits, vset, examples] = data;
@@ -79,18 +80,18 @@ export default function Memory() {
             search={(m) => `${m.text} ${m.kind} ${m.level}`}
             phone={['text', 'actions']}
             columns={[
-              { key: 'text', header: 'Nội dung', sortable: true, width: proportional(3), renderCell: (m) => <Open label={m.text} onOpen={() => detail.open(m)} /> },
+              { key: 'text', header: 'Nội dung', sortable: true, width: proportional(1.5, { minWidth: 160 }), renderCell: (m) => <Open label={m.text} onOpen={() => detail.open(m)} /> },
               { key: 'kind', header: 'Loại', sortable: true, renderCell: (m) => `${KIND[m.kind] ?? m.kind}${m.pinned ? ' · ghim' : m.expires ? ` · tới ${time(m.expires)}` : ''}` },
               { key: 'level', header: 'Mức', sortable: true, renderCell: (m) => <Dot tone={m.level === 'private' ? 'success' : m.auto ? 'warning' : 'neutral'} label={`${m.level === 'private' ? 'riêng tư' : 'thường'}${m.auto ? ' · tự học' : ''}`} /> },
-              { key: 'sent', header: 'Gửi cho AI', renderCell: (m) => (m.sent.n ? `${m.sent.n}× · ${time(m.sent.last!)}` : 'chưa bao giờ') },
+              { key: 'sent', header: 'Gửi cho AI', renderCell: (m) => (m.sent.n ? `${m.sent.n}× · ${time(m.sent.last!)}` : 'Chưa bao giờ') },
               {
                 key: 'actions',
                 header: '',
-                width: pixel(172),
+                width: pixel((narrow ? 96 : 248) + (list.some((m) => m.auto) ? 64 : 0)),
                 renderCell: (m) => (
                   <span className="admin-row">
                     {m.auto && <Button label="Giữ" size="sm" clickAction={() => action('/api/memory/keep', { id: m.id }, () => `Đã giữ mục #${m.id}.`)} />}
-                    <Button label={m.level === 'private' ? 'Đổi thành thường' : 'Đổi thành riêng tư'} size="sm" variant="secondary" clickAction={() => command(`mục ${m.id} ${m.level === 'private' ? 'thường' : 'riêng tư'}`)} />
+                    {!narrow && <Button label={m.level === 'private' ? 'Đổi thành thường' : 'Đổi thành riêng tư'} size="sm" variant="secondary" clickAction={() => command(`mục ${m.id} ${m.level === 'private' ? 'thường' : 'riêng tư'}`)} />}
                     <Button label="Quên" size="sm" variant="secondary" clickAction={() => command(`quên mục ${m.id}`)} />
                   </span>
                 ),
@@ -210,6 +211,7 @@ export default function Memory() {
             {
               key: 'actions',
               header: '',
+              width: pixel(208),
               renderCell: (x) => (
                 <span className="admin-row">
                   {x.unclear > 0 && <Button label="Xoá ảnh mờ" size="sm" variant="secondary" clickAction={() => action<{ deleted?: number }>('/api/vision/delete', { label: x.n, unclear: true }, (r) => `${x.n}: đã xoá ${r.deleted ?? 0} ảnh mờ.`)} />}

@@ -417,17 +417,15 @@ export const VOLUME: [label: string, say: string][] = [
   ['Tăng âm lượng', 'tăng âm lượng'],
 ];
 
-export function Today({ v, day, voice, now }: { v: Vegas; day: DayData; voice: Voice | null; now: number }) {
+export function Today({ v, day, voice, size, now }: { v: Vegas; day: DayData; voice: Voice; /** The orb's. */ size: number; now: number }) {
   const items = agenda(v.snap, day, now);
   return (
     <>
       <header className="hero">
-        {voice && (
-          <div>
-            <Orb voice={voice} size={220} />
-            <p className={`state s-${voice.state}`}>{voice.state !== 'idle' && caption(voice, now)}</p>
-          </div>
-        )}
+        <div>
+          <Orb voice={voice} size={size} />
+          <p className={`state s-${voice.state}`}>{voice.state !== 'idle' && caption(voice, now)}</p>
+        </div>
         <div className="lead">
           <p>{greeting(now)}</p>
           <h1>{headline(day, items, now)}</h1>
