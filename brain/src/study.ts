@@ -51,7 +51,7 @@ export type StudyCall =
   | { do: 'rain_tomorrow' }
   | { do: 'rain_later' } // past the forecast
   | { do: 'start_day' }
-  | { do: 'spend_add'; amount: number; note: string; category: Category }
+  | { do: 'spend_add'; amount: number; note: string; category: Category; more?: { amount: number; note: string; category: Category }[] }
   | { do: 'spend_sum'; from: string; to: string; label: string; category?: Category }
   | { do: 'spend_undo' }
   | { do: 'spend_limit' } // not kept here: said so;
@@ -171,7 +171,9 @@ const QUESTION = WA('gì|gi|nào|nao|không|khong|chưa|bao giờ|mấy|sao|hả
 const DEADLINE_WORD = WA('(?<!(?:giới|vô|hữu|quyền|gioi|vo|huu|quyen) )(?:hạn|han)(?! (?:hán|chế|hẹp|han|che|hep))|deadline|nộp|nop|thi|bài kiểm tra|bai kiem tra|kiểm tra (?:giữa|cuối|\\d+)|kiem tra (?:giua|cuoi|\\d+)');
 /** Without marks "thi" is mostly "thì": an exam after a day or its subject, or before a day, never in an "if". */
 const THEN = /(?<=(?<![a-z0-9])(?!(?:toi|minh|em|phai|can|se|co|lich|ky|di|mai|kia|mot|nay|sau|hai|ba|tu|nam|bay|nhat|cn|on|sap|cac|[\d/]+)\s)[a-z0-9/]+\s+)thi(?!\s+(?:thu|ngay|mai|tuan|cuoi|giua|hom|vao|\d|t\d|cn|chu)(?![a-z]))(?![a-z])|(?<![a-z])thi(?=\s+(?:sao|the nao)(?![a-z]))|(?<=(?<![a-z])neu\s.*)thi(?![a-z])/gi;
-const namesDeadline = (text: string) => DEADLINE_WORD.test(flat(text) === text.toLowerCase() ? text.replace(THEN, ' ') : text);
+/** "sữa hết hạn uống được không" is about food or medicine, not the owner's deadlines. */
+const EXPIRED = /(?<!\p{L})(?:(?:hết|quá|còn) hạn|hạn (?:sử dụng|dùng))(?! nộp).*(?<!\p{L})(?:ăn|uống|dùng|xài|bôi|sao)(?!\p{L})/iu;
+const namesDeadline = (text: string) => !EXPIRED.test(text) && DEADLINE_WORD.test(flat(text) === text.toLowerCase() ? text.replace(THEN, ' ') : text);
 /** Words around a deadline's title: "hạn nộp đồ án là 15/1" → "đồ án". */
 const LEAD = /^(?:(?:tôi|toi|mình|minh|tớ|em)(?=\s+(?:phải|phai|cần|sẽ|có|nộp|nop|thi)(?:\s|$))|phải|phai|cần|sẽ|có|(?:hạn|han)(?:\s+(?:nộp|nop|chót|chot|cuối|cuoi))?|deadline|nộp|nop|là|la|vào|vao|ngày|ngay|:|,|-)(?:\s+|$)/iu;
 const TAIL = /(?:^|\s+)(?:hạn|han|nộp|nop|là|la|vào|vao|ngày|ngay|nhé|nhe|nha|nhá|trước|truoc|:|,|-|\.)$/iu;
@@ -312,6 +314,29 @@ const CATEGORY_WORDS: [Category, RegExp][] = [
 ];
 const CATEGORY_NAMES: [Category, RegExp][] = CATEGORIES.map((c) => [c, W(fold(c))]);
 export const categoryOf = (note: string): Category => CATEGORY_WORDS.find(([, r]) => r.test(flat(note)))?.[0] ?? 'khác';
+
+const PAID = WA('mua|trả|đóng|nộp|tiêu|xài|đổ|nạp|gửi xe|ăn|uống|tốn|mất|hết|chi');
+/** A price, an opinion, a plan, money coming in or someone else's: "cái laptop này 25 triệu", "tôi muốn mua áo 300k", "mẹ cho 500k". */
+const PRICE = WA('(?<!(?:hôm|sáng|trưa|chiều|tối|tuần|tháng|năm) )(?:này|kia|đó|đấy|ấy)|đắt|rẻ|mắc|chặt chém|đáng|muốn|định|tính mua|dự định|sắp|sẽ|nếu|nghe nói|nghe bảo|lương|thưởng|trúng|(?:mẹ|bố|ba|má|bà|ông|chị|anh|cô|chú) (?:mới |vừa )?(?:cho|gửi|chuyển)|nợ (?:tôi|mình|anh)|(?:bạn|vợ|chồng|em trai|em gái|anh trai|chị gái|con) (?:tôi|mình|anh)|một (?:lượng|chỉ|mét|cân|ký|kg)|tỷ|tỉ|thì|cơ');
+/** Big money with no word of paying is a price too; better not written than millions wrongly in the month's total. */
+const notSpent = (text: string, amount: number) => PRICE.test(text) || (WA('giá').test(text) && !PAID.test(text)) || (amount >= 5e6 && !PAID.test(text) && categoryOf(text) === 'khác');
+
+type Spent = { amount: number; note: string; category: Category };
+/** "ăn trưa 40k, đổ xăng 50k", "35k ăn sáng, 50k xăng": each amount with its own words. Null: an amount with no words. */
+function spendItems(text: string, f: string): Spent[] | null {
+  const found: { amount: number; index: number; end: number }[] = [];
+  for (let from = 0; from < f.length; ) {
+    const a = parseAmount(f.slice(from));
+    if (!a) break;
+    found.push({ amount: a.amount, index: from + a.index, end: from + a.index + a.length });
+    from += a.index + a.length;
+  }
+  const clean = (s: string) => clip(s.replace(/\s+/g, ' ').replace(/^(?:[\s,;:-]|hết|het|mất|mat|tốn|ton|là|la|giá|gia|và|rồi|với|còn)+(?=\s|$)|^[\s,;:-]+|(?:[\s,;:-]|hết|het|mất|mat|tốn|ton|là|la|nhé|nhe|nha|và|rồi)+$/giu, '').trim(), 80);
+  const whole = [{ amount: found[0]!.amount, note: clean(`${text.slice(0, found[0]!.index)} ${text.slice(found[0]!.end)}`) }];
+  const before = !!clean(text.slice(0, found[0]!.index));
+  const items = found.length === 1 ? whole : found.map((a, i) => ({ amount: a.amount, note: clean(before ? text.slice(found[i - 1]?.end ?? 0, a.index) : text.slice(a.end, found[i + 1]?.index)) }));
+  return items.every((x) => x.note) ? items.map((x) => ({ ...x, category: categoryOf(x.note) })) : null;
+}
 
 /** "đổ xăng năm chục" is fifty thousand: said for something bought, not a level ("âm lượng năm chục"). */
 const cash = (line: string) =>
@@ -625,7 +650,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   }
 
   // spending
-  if (/^(?:xoá|xóa|xoa|huỷ|hủy|huy|bỏ|bo)\s+(?:khoản|khoan)\s+(?:chi\s+)?(?:vừa rồi|vua roi|vừa ghi|vua ghi|vừa xong|vua xong|cuối|cuoi|mới ghi|moi ghi)$/iu.test(text)) return { do: 'spend_undo' };
+  if (/^(?:xoá|xóa|xoa|huỷ|hủy|huy|bỏ|bo)\s+(?:cái\s+)?(?:khoản|khoan)\s+(?:chi tiêu\s+|chi\s+|tiền\s+)?(?:vừa nãy|gần nhất|mới nhập|cuối cùng|vừa rồi|vua roi|vừa ghi|vua ghi|vừa xong|vua xong|cuối|cuoi|mới ghi|moi ghi)(?:\s+(?:đi|nhé|giúp|hộ|tôi|em))*$/iu.test(text)) return { do: 'spend_undo' };
   if (WA('tiêu|tieu|xài|xai|chi tiêu|chi tieu|chi|tiền|tien').test(text) || (WA('hết|het|tốn|ton|mất|mat').test(text) && rangeOf(f, now, true))) {
     // "nước Nhật dùng tiền gì", "iPhone bao nhiêu tiền": money, but nobody's spending
     if (question && !rangeOf(f, now, true) && !WA('tiêu|tieu|xài|xai|chi|hết|het|tốn|ton|mất|mat|tôi|toi|mình|minh').test(text)) return null;
@@ -638,8 +663,9 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   }
   const amt = adds && !WA('đổi|doi|quy đổi|tỷ giá|ty gia|usd|đô|euro|eur|yên|yen').test(text) ? parseAmount(f) : null;
   if (amt) {
-    const note = clip(`${text.slice(0, amt.index)} ${text.slice(amt.index + amt.length)}`.replace(/\s+/g, ' ').replace(/^(?:[\s,:-]|hết|het|mất|mat|tốn|ton|là|la|giá|gia)+(?=\s|$)|(?:[\s,:-]|hết|het|mất|mat|tốn|ton|là|la|nhé|nhe|nha)+$/giu, '').trim(), 80);
-    if (note) return { do: 'spend_add', amount: amt.amount, note, category: categoryOf(note) };
+    if (notSpent(text, amt.amount)) return null;
+    const items = spendItems(text, f);
+    if (items) return { do: 'spend_add', ...items[0]!, ...(items.length > 1 && { more: items.slice(1) }) };
   }
   return null;
 }
@@ -1046,9 +1072,10 @@ export class Study {
       case 'start_day':
         return { ok: true, text: startDay(s, now) };
       case 'spend_add': {
-        s.addSpend(now, c.amount, c.note, c.category);
+        const items = [{ amount: c.amount, note: c.note, category: c.category }, ...(c.more ?? [])];
+        for (const x of items) s.addSpend(now, x.amount, x.note, x.category);
         const month = s.spendTotal(new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime(), atDay(now, 1));
-        return { ok: true, text: `Đã ghi ${vnd(c.amount)} ${c.note} (${c.category}). Tháng này sếp đã tiêu ${vnd(month)}.` };
+        return { ok: true, text: `Đã ghi ${items.map((x) => `${vnd(x.amount)} ${x.note} (${x.category})`).join(', ')}. Tháng này sếp đã tiêu ${vnd(month)}.` };
       }
       case 'spend_limit':
         return { ok: false, text: 'Em chưa đặt được hạn mức chi tiêu, nên em không ghi gì cả. Em chỉ ghi các khoản đã tiêu và cộng lại: sếp hỏi "tháng này tiêu bao nhiêu" là em trả lời.' };

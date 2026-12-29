@@ -1213,9 +1213,10 @@ export class Agent {
       case 'system': {
         const pi = registry.pi;
         const bad = this.deps.health?.problems() ?? [];
-        if (run.lang !== 'vi' || !pi) return call({ name: 'system_status', args: {} });
-        const facts = [pi.tempC != null && `${Math.round(pi.tempC)} độ`, pi.cpuPct != null && `CPU ${Math.round(pi.cpuPct)}%`, pi.memPct != null && `RAM ${Math.round(pi.memPct)}%`].filter(Boolean).join(', ');
+        if (run.lang !== 'vi') return call({ name: 'system_status', args: {} });
+        const facts = !pi ? 'chưa gửi số đo' : [pi.tempC != null && `${Math.round(pi.tempC)} độ`, pi.cpuPct != null && `CPU ${Math.round(pi.cpuPct)}%`, pi.memPct != null && `RAM ${Math.round(pi.memPct)}%`].filter(Boolean).join(', ');
         const trouble = bad.map((x) => x.title).join(', ');
+        if (p.ask === 'pi' && !pi) return say('Pi vẫn đang chạy em, nhưng chưa gửi số đo nhiệt độ ạ.');
         if (p.ask === 'pi') return say(`${trouble ? `Pi đang có chuyện ạ: ${trouble}` : 'Pi ổn ạ'}${facts && `, ${facts}`}.`);
         const lost = registry.all().filter((d) => !d.online);
         const pc = this.pcInfo ? ` Máy tính đang ${this.pcInfo.online ? 'bật' : 'tắt'}.` : '';

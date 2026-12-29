@@ -109,4 +109,25 @@ describe('from the phone with the PC off', () => {
     for (const s of ['khỏi mua trứng nữa', 'tôi mua rau rồi', 'lấy thịt ra khỏi danh sách']) await h.say(s);
     expect(h.store.listItems('shop')).toEqual([]);
   });
+
+  it('a price, a wish or money coming in is never written as spent; two purchases are two', async () => {
+    const h = home();
+    const total = () => h.store.spendTotal(at(1, 0), at(31, 23));
+    for (const s of ['cái laptop này 25 triệu', 'iphone mới giá 30 triệu đắt quá', 'lương tháng này được 15 triệu', 'mẹ cho tôi 500k', 'tôi muốn mua cái áo 300k', 'vàng hôm nay 85 triệu một lượng', 'nhà ở đây 3 tỷ 500 triệu', 'sắp phải đóng học phí 12 triệu', 'bạn tôi vừa mua xe 60 triệu']) {
+      await h.say(s);
+      expect(total(), s).toBe(0);
+    }
+    await h.say('ăn trưa 40k, đổ xăng 50k');
+    expect(h.store.spends(5).map((x) => [x.amount, x.note]).sort()).toEqual([[40000, 'ăn trưa'], [50000, 'đổ xăng']]);
+    await h.say('35k ăn sáng, 10k gửi xe');
+    await h.say('mua laptop 18 triệu');
+    expect(total()).toBe(18_135_000);
+    expect(await h.say('xoá khoản chi vừa nãy đi')).toContain('18 triệu mua laptop');
+  });
+
+  it("spoiled food is no deadline; the system's state is a Vietnamese sentence even with no numbers from the Pi", async () => {
+    const h = home();
+    expect(await h.say('sữa hết hạn hai ngày uống được không')).not.toContain('hạn nào');
+    for (const s of ['hệ thống có ổn không', 'pi nóng không']) expect(await h.say(s), s).toMatch(/Pi.*chưa gửi số đo/);
+  });
 });
