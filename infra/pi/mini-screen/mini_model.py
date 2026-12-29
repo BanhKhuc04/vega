@@ -29,11 +29,12 @@ DISK_FULL_PCT = 90
 DRIVE = re.compile(r"^[A-Z]:$")
 SCENES = ("idle", "listen", "think", "research", "locate", "vision", "briefing", "focus", "alert", "success", "sleep", "media")
 SCENE_LABEL = {
-    "idle": "Sẵn sàng", "listen": "Đang nghe", "think": "Đang suy nghĩ", "research": "Đang tìm hiểu", "locate": "Định vị",
+    "idle": "Sẵn sàng", "listen": "Đang nghe", "think": "Đang nghĩ", "research": "Đang tìm hiểu", "locate": "Định vị",
     "vision": "Camera", "briefing": "Bản tin", "focus": "Tập trung", "alert": "Cảnh báo", "success": "Xong",
     "sleep": "Chế độ ngủ", "media": "Đang phát nhạc",
 }
-CORE_LABEL = {"idle": "Sẵn sàng", "listening": "Đang nghe", "thinking": "Đang suy nghĩ", "speaking": "Đang nói", "alert": "Cảnh báo", "sleep": "Đang ngủ"}
+CORE_LABEL = {"idle": "Sẵn sàng", "listening": "Đang nghe", "thinking": "Đang nghĩ", "speaking": "Đang nói", "alert": "Cảnh báo", "sleep": "Đang ngủ"}
+NONE = "—"  # no reading
 ENV_STALE_S = 15 * 60  # the same rule as the Idle screen: a sensor silent for 15 minutes shows no reading
 ID = re.compile(r"^[a-z0-9_-]+$")
 
@@ -295,11 +296,15 @@ def rnd(v: float) -> int:
 
 
 def pct(v) -> str:
-    return "--" if v is None else f"{rnd(v)}%"
+    return NONE if v is None else f"{rnd(v)}%"
+
+
+def vi(s: str) -> str:
+    return s.replace(".", ",")  # 23,5
 
 
 def deg(v) -> str:
-    return "--" if v is None else f"{v:.1f}°C"
+    return NONE if v is None else f"{vi(f'{v:.1f}')}°C"
 
 
 def in_vi(s: float) -> str:
@@ -310,7 +315,7 @@ def in_vi(s: float) -> str:
 
 
 def gb(v: float) -> str:
-    return f"{v:.1f} GB" if v < 10 else f"{rnd(v)} GB"
+    return vi(f"{v:.1f} GB") if v < 10 else f"{rnd(v)} GB"
 
 
 def uptime_vi(s: float) -> str:
@@ -338,9 +343,9 @@ def page_view(page: str, s: State, now: float) -> PageView:
             warn=co2 is not None and co2 >= s.co2_threshold,
             rows=[
                 ("Độ ẩm", pct(e.get("hum") if fresh else None)),
-                ("CO₂", "--" if co2 is None else f"{rnd(co2)} ppm"),
-                ("Có người", "--" if s.presence is None else "có" if s.presence else "không"),
-                ("VEGAS", CORE_LABEL[s.core]),
+                ("CO₂", NONE if co2 is None else f"{rnd(co2)} ppm"),
+                ("Có người", NONE if s.presence is None else "Có" if s.presence else "Không"),
+                ("VEGAS", CORE_LABEL[s.core] if s.conn == "live" else "Chưa nối"),
             ],
         )
     if page == "system":
@@ -348,11 +353,11 @@ def page_view(page: str, s: State, now: float) -> PageView:
         rows = [
             ("CPU", pct(p.get("cpu"))),
             ("RAM", pct(p.get("mem"))),
-            ("Chạy được", uptime_vi(p["uptime"]) if p.get("uptime") else "--"),
-            ("Mạng", "--" if s.net is None else f"{rnd(s.net)} ms"),
+            ("Chạy được", uptime_vi(p["uptime"]) if p.get("uptime") else NONE),
+            ("Mạng", NONE if s.net is None else f"{rnd(s.net)} ms"),
         ]
         if s.ai:
-            rows.append(("AI hôm nay", f"${s.ai['spent']:.2f}/{round(s.ai['budget'], 2):g}"))  # fits a third of the screen
+            rows.append(("AI hôm nay", vi(f"${s.ai['spent']:.2f}/{round(s.ai['budget'], 2):g}")))  # fits a third of the screen
         if s.ci and s.ci["failed"] > 0:
             rows.append(("CI lỗi", f"{s.ci['failed']} · {s.ci['repo']}"))
         return PageView("Pi 4", deg(p.get("temp")), rows, (p.get("temp") or 0) >= 75)
@@ -362,19 +367,19 @@ def page_view(page: str, s: State, now: float) -> PageView:
             t = time.localtime(n["at"])
             at = f"lúc {t.tm_hour:02d}:{t.tm_min:02d}" + (f" · {n['detail']}" if n["detail"] else "")
             return PageView("Việc tiếp theo", in_vi(n["at"] - now), [(at, n["title"])])  # the title is the bold line
-        return PageView("Việc tiếp theo", "Trống", [("Không có lời nhắc nào", "")])
+        return PageView("Việc tiếp theo", "Chưa có việc nào", [])
     if page == "pc":
         p = s.pc
         if not p:
-            return PageView("Máy tính", "—", [("Ổ đĩa trống", "--"), ("Tập trung", "--")])
+            return PageView("Máy tính", NONE, [("Ổ đĩa trống", NONE), ("Tập trung", NONE)])
         k = p["disk"]
         return PageView(
             title=p["host"] or "Máy tính",
             big="Đang bật" if p["online"] else "Đã tắt",
             warn=bool(k) and k["used"] > DISK_FULL_PCT,
             rows=[
-                (f"Ổ {k['drive']} trống", gb(k["free"])) if k else ("Ổ đĩa trống", "--"),
-                ("Tập trung", "đang bật" if p["focus"] else "không"),
+                (f"Ổ {k['drive']} trống", gb(k["free"])) if k else ("Ổ đĩa trống", NONE),
+                ("Tập trung", "Đang bật" if p["focus"] else "Không"),
             ],
         )
     return PageView("Lệnh nhanh", "", [])

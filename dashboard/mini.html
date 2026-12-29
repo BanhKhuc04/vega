@@ -48,14 +48,15 @@
   #app[data-page="actions"] #title { color: var(--ink); font-size: 15px; font-weight: 600; }
   .fig:has(#big:empty) { display: none; }
   #body { grid-area: body; list-style: none; margin: 0; padding: 0; overflow: hidden; display: grid; gap: 6px;
-          grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); }
-  #app[data-page="system"] #body, #app[data-page="actions"] #body { grid-template-columns: 1fr 1fr 1fr; }
+          grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
   #app[data-page="actions"] #body { grid-template-rows: 1fr 1fr auto; }
   #body li { border-radius: 14px; padding: 8px 9px 7px; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; min-height: 0; }
   #body li:only-child { grid-column: 1 / -1; }
   #body li div { margin-top: auto; display: flex; flex-direction: column-reverse; min-width: 0; max-width: 100%; }
   #body li span { color: var(--dim); font-size: 10px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #body li b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* the reminder itself has the tile alone: larger, on as many lines as it needs */
+  #app[data-page="next"] #body li b { font-size: 17px; line-height: 21px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; margin-bottom: 2px; }
   /* a reading drawn big with its unit small (58 %, 1180 ppm) */
   #body li b.num { font-size: 20px; font-weight: 200; letter-spacing: -.03em; line-height: 1.1; }
   #body li b.num small { font-size: 10px; font-weight: 500; letter-spacing: 0; margin-left: 2px; }
@@ -86,34 +87,37 @@
   .over[hidden] { display: none; }
   /* a scene stays dark: it can be on for hours at night */
   #scene { background: var(--wall); color: var(--ink); }
-  #scene .chip { background: #fff; color: #000; }
-  #sIcon .chip { width: 64px; height: 64px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .3), 0 0 0 12px rgba(255, 255, 255, .12); }
+  #sIcon { position: relative; width: 108px; height: 100px; display: grid; place-items: center; }
+  #sIcon .chip { background: none; }
+  .wave { position: absolute; left: 50%; top: 50%; width: 140px; height: 140px; margin: -70px; border-radius: 50%; pointer-events: none;
+          background: radial-gradient(closest-side, rgba(46, 155, 255, .16), transparent); }
+  #sOrb { background: none; }
+  /* nothing to come: the orb at rest, one line and how to add something */
+  #none { grid-area: top / top / body / body; display: grid; justify-items: center; align-content: start; gap: 6px; padding-top: 18px; font-size: 12px; color: var(--dim); }
+  #none[hidden] { display: none; }
+  #none:not([hidden]) ~ #body, #app:has(#none:not([hidden])) .top { visibility: hidden; }
+  #none b { font-size: 15px; font-weight: 600; color: var(--ink); }
+  #none span { position: relative; width: 100px; height: 100px; }
 
-  /* motion, as vega_mini.py draws it (SLIDE_S, FADE_S, PULSE_S): a page slides in from the side it was turned to,
-     a scene, alert or toast fades in, and VEGAS at work ripples out of its badge */
+  /* motion, as vega_mini.py draws it (SLIDE_S, FADE_S, PULSE): a page slides in from the side it was turned to,
+     a scene, alert or toast fades in, and the orb's waves flow while VEGAS works (main.ts) */
   #app[data-slide] .top, #app[data-slide] #body { animation: slide .24s cubic-bezier(.33, 1, .68, 1); }
   #app[data-slide="prev"] .top, #app[data-slide="prev"] #body { animation-name: slide-prev; }
   @keyframes slide { from { transform: translateX(320px); } }
   @keyframes slide-prev { from { transform: translateX(-320px); } }
   .over:not([hidden]), #toast:not([hidden]) { animation: fade .18s ease-out; }
   @keyframes fade { from { opacity: 0; } }
-  #scene:is([data-scene="listen"], [data-scene="think"], [data-scene="research"]) #sIcon .chip { animation: ripple 1.4s ease-out infinite; }
-  @keyframes ripple { from { box-shadow: 0 0 0 2px rgba(255, 255, 255, .3), 0 0 0 12px rgba(255, 255, 255, .12), 0 0 0 0 rgba(255, 255, 255, .59); }
-                      to { box-shadow: 0 0 0 2px rgba(255, 255, 255, .3), 0 0 0 12px rgba(255, 255, 255, .12), 0 0 0 28px rgba(255, 255, 255, 0); } }
-  /* ambient (vega_mini.py draw_intro / draw_ambient): a minute untouched, the ring draws itself, a dot lands, VEGAS
-     closes up, it all fades, and a big clock settles over two soft lights drifting slowly */
+  /* ambient (vega_mini.py draw_intro / draw_ambient): a minute untouched, the orb draws itself, VEGAS closes up,
+     it all fades, and a big clock settles over two soft lights drifting slowly */
   #ambient { position: absolute; inset: 0; z-index: 5; background: var(--wall); overflow: hidden; }
   #ambient .glow { position: absolute; left: 160px; top: 120px; width: 184px; height: 184px; margin: -92px; border-radius: 50%;
-                   background: radial-gradient(closest-side, rgba(245, 245, 245, .14), transparent);
+                   background: radial-gradient(closest-side, rgba(20, 80, 224, .22), transparent);
                    animation: drift 47s ease-in-out infinite alternate, show .8s 2.6s both; }
   #ambient .glow + .glow { width: 136px; height: 136px; margin: -68px; animation-duration: 61s, .8s; animation-delay: -20s, 2.6s; }
   @keyframes drift { 0% { transform: translate(-90px, 30px); } 33% { transform: translate(60px, -50px); }
                      66% { transform: translate(90px, 40px); } 100% { transform: translate(-40px, -30px); } }
   #ambient .intro { position: absolute; inset: 0; animation: hide .6s 2s both; }
-  #ambient svg { position: absolute; left: 130px; top: 56px; width: 60px; height: 60px; transform: rotate(-90deg); }
-  #ambient circle { fill: none; stroke: var(--ink); stroke-width: 2; stroke-dasharray: 100; animation: draw 1s cubic-bezier(.33, 1, .68, 1) both; }
-  #ambient .intro b { position: absolute; left: 153px; top: 79px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink);
-                      animation: pop .4s .8s cubic-bezier(.33, 1, .68, 1) both; }
+  #aOrb { top: 84px; }
   #ambient .mark { position: absolute; inset: 136px 0 auto; text-align: center; font-size: 22px; font-weight: 600; letter-spacing: 4px;
                    animation: close 1s .6s cubic-bezier(.33, 1, .68, 1) both; }
   #ambient .tag { position: absolute; inset: 168px 0 auto; text-align: center; font-size: 11px; font-weight: 500; color: var(--dim);
@@ -122,8 +126,6 @@
   #aClock { margin-top: 52px; font-size: 76px; font-weight: 200; line-height: 1; letter-spacing: -1px; }
   #aDate { margin-top: 8px; font-size: 13px; font-weight: 500; color: rgba(245, 245, 245, .55); }
   #ambient .foot { position: absolute; inset: auto 0 12px; font-size: 9px; font-weight: 600; letter-spacing: 4px; color: rgba(245, 245, 245, .35); }
-  @keyframes draw { from { stroke-dashoffset: 100; } }
-  @keyframes pop { from { transform: scale(0); } }
   @keyframes close { from { letter-spacing: 18px; opacity: 0; } }
   @keyframes show { from { opacity: 0; } }
   @keyframes hide { to { opacity: 0; } }
@@ -155,13 +157,14 @@
 <div id="app">
   <header><span><b>VEGAS</b><i id="conn" aria-hidden="true"></i></span><span id="clock">--:--</span></header>
   <div class="top"><span id="title"></span><div class="fig"><span id="big"></span><span id="pill" hidden></span></div></div>
+  <div id="none" hidden><span><canvas id="nOrb" class="wave" width="280" height="280"></canvas></span><b id="noneText"></b>Sếp nói “nhắc tôi…” là em nhớ.</div>
   <ul id="body"></ul>
   <div id="dots" aria-hidden="true"></div>
-  <section id="scene" class="over" hidden aria-live="polite"><div id="sIcon"></div><div id="sLabel"></div><div id="sLine"></div></section>
+  <section id="scene" class="over" hidden aria-live="polite"><div id="sIcon"><canvas id="sOrb" class="wave" width="280" height="280"></canvas></div><div id="sLabel"></div><div id="sLine"></div></section>
   <section id="prompt" class="over" hidden aria-live="assertive"><div class="alert"><div id="pTitle"></div><ul id="pChoices"></ul></div></section>
   <section id="ambient" hidden aria-hidden="true">
     <i class="glow"></i><i class="glow"></i>
-    <div class="intro"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="28" pathLength="100"/></svg><b></b>
+    <div class="intro"><canvas id="aOrb" class="wave" width="280" height="280"></canvas>
       <div class="mark">VEGAS</div><div class="tag">trợ lý của ngôi nhà</div></div>
     <div class="face"><div id="aClock"></div><div id="aDate"></div><div class="foot">VEGAS</div></div>
   </section>

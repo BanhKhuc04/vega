@@ -867,6 +867,25 @@ test('the light of the cards: it follows the voice, a stop clears the screen at 
   await expect(show.locator('[data-p="0"]')).toContainText('Trang 2');
 });
 
+test('without a graphics card (as here) a panel draws little as it comes: what queues up holds the whole page', async ({ page }) => {
+  await shell(page);
+  await page.addInitScript(() => {
+    const own = CanvasRenderingContext2D.prototype.stroke;
+    CanvasRenderingContext2D.prototype.stroke = function (...a: unknown[]) {
+      (window as unknown as { strokes: number }).strokes = ((window as unknown as { strokes?: number }).strokes ?? 0) + 1;
+      Reflect.apply(own, this, a);
+    };
+  });
+  await page.goto('/desk.html?float');
+  const strokes = await page.evaluate(async () => {
+    window.dispatchEvent(new CustomEvent('vega:panel', { detail: { id: 'a', orb: { x: 876, y: 536, r: 72 }, panel: { kind: 'gauges', title: 'Máy', items: [{ label: 'Ổ C', value: 94, unit: '%', pct: 94, level: 'bad' }] } } }));
+    await new Promise((ok) => setTimeout(ok, 1000));
+    return (window as unknown as { strokes: number }).strokes;
+  });
+  expect(strokes).toBeGreaterThan(0);
+  expect(strokes).toBeLessThan(1000); // a slower machine draws fewer; the trail alone was 432 a frame
+});
+
 test('the panels over the other programs: they say what came as text, the mouse only where they stand, the buttons, the timers beside them, and nothing left behind', async ({ page }) => {
   await shell(page);
   await page.addInitScript(() => {

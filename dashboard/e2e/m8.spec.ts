@@ -176,10 +176,10 @@ test('0034 Admin › Trí nhớ (M9): items with their level, make one private, 
   brain.store.addMeant({ ts: now, said: 'mai ngọc gì', key: 'mai ngoc gi', fix: 'mai học gì' }, 'mai hoc gi');
 
   await page.goto('/admin.html#memory');
-  await expect(row(page, 'đèn vàng')).toContainText('thường', { timeout: T(4000) });
+  await expect(row(page, 'đèn vàng')).toContainText('Thường', { timeout: T(4000) });
   await expect(row(page, 'đèn vàng')).toContainText('1×');
-  await expect(row(page, 'tên Lan')).toContainText('riêng tư');
-  await expect(row(page, 'tên Lan')).toContainText('chưa bao giờ');
+  await expect(row(page, 'tên Lan')).toContainText('Riêng tư');
+  await expect(row(page, 'tên Lan')).toContainText('Chưa bao giờ');
 
   await row(page, 'đèn vàng').getByRole('button', { name: 'Đổi thành riêng tư' }).click();
   await expect.poll(() => brain.store.memories(Date.now()).find((m) => m.id === light.id)?.level, { timeout: T(3000) }).toBe('private');
@@ -355,7 +355,7 @@ test('0034 T6 Admin › Hệ thống: restart is locked without ops.sh; with it,
   const w = await watch(page);
   await forwardApi(page);
   await page.goto('/admin.html#system');
-  await expect(page.getByText('Chưa có trợ giúp ops.sh', { exact: false })).toBeVisible({ timeout: T(4000) });
+  await expect(page.getByText('Pi 4 thiếu phần trợ giúp', { exact: false })).toBeVisible({ timeout: T(4000) });
   await expect(row(page, 'vega-vision').getByRole('button', { name: 'Khởi động lại' })).toBeDisabled();
   await expect(row(page, 'ban công')).toContainText('ESP8266');
 

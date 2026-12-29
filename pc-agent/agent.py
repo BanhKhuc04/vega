@@ -239,6 +239,7 @@ def own_words(text, reply):
 
 
 SAME_VOICE = 0.35  # who goes on while VEGAS thinks is at least this loud, beside the sentence before
+STILL_TALKS = 0.35  # the same within a sentence: what is quieter is the TV, or the owner's voice falling away
 
 
 def loudest(frames):
@@ -342,10 +343,13 @@ class Agent:
             return
         self.frames.append(frame)
         if speech:
-            self.heard, self.silent = True, 0
+            self.heard = True
             self.speech += 1
-        elif self.heard:
-            self.silent += 1
+            self.top = max(self.top, loudest([frame]))
+        if speech and loudest([frame]) >= STILL_TALKS * self.top:
+            self.silent = 0
+        elif self.heard:  # a TV talks on after the owner: its words do not keep the sentence open, it only ends a little later
+            self.silent += 0.7 if speech else 1
         if self.heard and self.silent >= self.frames_for(self.cfg.end_silence_s) or self.count >= self.frames_for(self.cfg.max_command_s):
             self.finish()
         elif not self.heard and self.count >= self.frames_for(self.cfg.no_speech_s):
@@ -365,6 +369,7 @@ class Agent:
         if not keep:
             self.frames = []
         self.mode, self.heard, self.silent, self.count, self.speech, self.run_len, self.vad_best = "listening", heard, 0, 0, 0, 0, 0.0
+        self.top = loudest(self.frames)  # the loudest word so far
         self.publish("listening")
 
     def go_on(self, frame):
@@ -388,6 +393,7 @@ class Agent:
             frames, silent = self.said + self.more if whole else self.more[self.more_from :], self.silent
             self.start(heard=True)
             self.frames, self.count, self.silent, self.speech = frames, len(frames), silent, max(1, len(frames) - silent)
+            self.top = loudest(frames)
             self.hears = self.going = False
             return True
 
@@ -444,6 +450,15 @@ class Agent:
         self.run(lambda: self.handle(None, text, shown))
         return True
 
+    def say(self, text):
+        """What the brain says on its own (remind.py). False while anything goes on: never over the owner or an answer."""
+        with self.lock:
+            if self.mode != "idle":
+                return False
+            self.frames, self.mode, self.cancelled, self.barged = [], "busy", False, False
+        self.run(lambda: self.handle(None, text, own=True))
+        return True
+
     def enrol(self):
         """The app's button: records the owner's voice, sentence by sentence. False while busy."""
         if not self.voice or self.mode == "busy":
@@ -489,14 +504,14 @@ class Agent:
             self.to_idle()
         return True
 
-    def handle(self, frames, typed=None, shown=None, enrol=False):
+    def handle(self, frames, typed=None, shown=None, enrol=False, own=False):
         answered, at, on = False, None, False  # on: listening again already
         held, self.held = self.held, None
         over, self.cut = self.cut is not None, None
         try:
             if enrol:
                 return self.voice.enrol(self)
-            act = typed is not None and self.voice and VOICE_ACT.match(unicodedata.normalize("NFC", typed))
+            act = typed is not None and not own and self.voice and VOICE_ACT.match(unicodedata.normalize("NFC", typed))
             if act:
                 return self.voice.enrol(self) if act["enrol"] else self.voice.forget(self)
             if typed is None:
@@ -532,14 +547,14 @@ class Agent:
                     return self.voice.enrol(self) if act["enrol"] else self.voice.forget(self)
             else:
                 text, who = typed, None
-            here = self.panels(text, who) if text else None
+            here = self.panels(text, who) if text and not own else None
             if here is not None:
                 self.hears = False
                 self.log("[agent] about the panels on this PC: nothing sent")
                 if here and shown:
                     shown(here)
                 return self.speak(here)
-            r = held if not text else self.ask(text, who) if typed is not None or not self.hum else self.ask_aloud(text, who)
+            r = {"speak": text} if own else held if not text else self.ask(text, who) if typed is not None or not self.hum else self.ask_aloud(text, who)
             if self.cancelled:
                 return
             if r is not None and self.resume(whole=False):
@@ -599,6 +614,7 @@ class Agent:
                 with self.lock:
                     self.start(heard=True)
                     self.frames, self.count, self.speech = list(self.cut), len(self.cut), len(self.cut)
+                    self.top = loudest(self.cut)
             elif self.barged and not self.cancelled:
                 self.beep("wake")
                 self.start(heard=False)

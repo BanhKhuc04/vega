@@ -81,7 +81,7 @@ export default function System() {
   return (
     <>
       {error && <Problem error={error} />}
-      {!s.ops.ready && <Problem error="Chưa có trợ giúp ops.sh trên Pi: nút khởi động lại bị khoá. Chạy lại sudo infra/pi/setup.sh để cài dịch vụ vega-ops." />}
+      {!s.ops.ready && <Problem error="Em chưa khởi động lại dịch vụ từ đây được: Pi 4 thiếu phần trợ giúp. Sếp chạy lại sudo infra/pi/setup.sh trên Pi 4 là có." />}
       {h?.problems.map((x) => <Problem key={x.title + x.detail} status={BANNER[x.level ?? 'medium']} error={`${known(x, s.now)} · ${x.detail}`} />)}
       <Stats>
         <Stat label="Pi 4" icon={Thermometer} value={p?.tempC != null ? `${Math.round(p.tempC)} °C` : '—'} sub={p ? `CPU ${p.cpuPct ?? '—'}% · RAM ${p.memPct ?? '—'}%` : 'chưa có số đo'} tone={p?.tempC != null && p.tempC >= 75 ? 'warning' : undefined} {...(p?.memPct != null && { bar: { value: p.memPct, max: 100 } })} />
@@ -91,7 +91,7 @@ export default function System() {
         <Stat label="Sao lưu" icon={DatabaseBackup} value={!h ? 'không ở máy này' : !b ? 'chưa có' : b.ok ? ago(Date.parse(b.ts), s.now) : 'lỗi'} sub={b ? (b.ok ? (b.offsite ? 'có cả bản ngoài Pi' : 'chỉ trên Pi') : (b.error ?? '')) : ''} tone={!h ? 'neutral' : !b || !b.ok || !b.offsite ? 'warning' : 'success'} />
         <Pc s={s} />
         <Stat label="Phiên bản Pi 4" icon={GitCommitHorizontal} value={s.version?.commit ? s.version.commit.slice(0, 7) : '—'} sub={s.version ? `contract v${s.version.contract}${s.version.commit ? '' : ' · commit không rõ (chạy bằng setup.sh để biết)'}` : 'bộ não cũ, chưa báo'} />
-        <Stat label="Khởi động lại từ đây" icon={Wrench} value={s.ops.ready ? 'sẵn sàng' : 'chưa được'} sub="nhờ ops.sh trên Pi 4" tone={s.ops.ready ? 'success' : 'warning'} />
+        <Stat label="Khởi động lại từ đây" icon={Wrench} value={s.ops.ready ? 'sẵn sàng' : 'chưa được'} sub="các dịch vụ trên Pi 4" tone={s.ops.ready ? 'success' : 'warning'} />
       </Stats>
 
       <Title>{`Dịch vụ trên Pi 4${h?.reportedAt ? `, đo ${ago(h.reportedAt, s.now)}` : ''}`}</Title>

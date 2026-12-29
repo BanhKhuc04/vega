@@ -242,11 +242,11 @@ export function routeClose(text: string, reg: Registry, anyName = true): ToolCal
 const MEDIA: [MediaKey, string[]][] = [
   // "tạm dừng nhạc" before "dừng nhạc", which is part of it
   ['stop', ['tam dung nhac', 'tam dung bai', 'pause the music', 'pause music', 'dung phat nhac', 'dung nhac', 'tat nhac', 'ngung nhac', 'ngung phat', 'stop the music', 'stop music', 'stop playing']],
-  ['play_pause', ['phat tiep', 'tiep tuc phat', 'resume the music', 'resume music']],
+  ['play_pause', ['phat tiep nhac', 'phat tiep bai hat', 'phat tiep', 'tiep tuc phat nhac', 'tiep tuc phat', 'tiep tuc nhac', 'tiep tuc bai hat', 'choi tiep nhac', 'nhac chay tiep', 'bat lai nhac', 'mo lai nhac', 'resume the music', 'resume music']],
   ['next', ['bai tiep theo', 'bai tiep', 'chuyen bai', 'qua bai', 'next song', 'next track']],
   ['prev', ['bai truoc', 'previous song', 'previous track']],
-  ['vol_up', ['tang am luong', 'mo to len', 'to len', 'to hon', 'volume up', 'louder', 'turn it up']],
-  ['vol_down', ['giam am luong', 'nho xuong', 'be lai', 'volume down', 'quieter', 'turn it down']], // never "nhỏ lại": it folds like "nhớ lại"
+  ['vol_up', ['nhac to len', 'tang am luong', 'mo to len', 'to len', 'to hon', 'volume up', 'louder', 'turn it up']],
+  ['vol_down', ['nhac nho xuong', 'giam am luong', 'nho xuong', 'be lai', 'volume down', 'quieter', 'turn it down']], // never "nhỏ lại": it folds like "nhớ lại"
 ];
 /** "phát bài X": what follows is the song, in the owner's own words (with accents) for the search. */
 const PLAY = ['phat bai hat', 'mo bai hat', 'bat bai hat', 'nghe bai hat', 'play some music', 'play the song', 'play music', 'play song', 'phat nhac', 'mo nhac', 'bat nhac', 'nghe nhac', 'phat bai', 'mo bai', 'bat bai', 'nghe bai', 'play'];
@@ -284,6 +284,8 @@ function routePlay(text: string): ToolCall[] | null {
     }
     const rest = toks.slice(p + verb.split(' ').length, end);
     const query = rest.length ? words.slice(rest[0]!.i, rest.at(-1)!.i + 1).join(' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') : '';
+    // "phát nhạc tiếp", "phát bài tiếp theo": no song has that name
+    if (/^tiep(?: theo)?$/.test(fold(query))) return [{ name: 'media', args: { key: /theo$/.test(fold(query)) || /bai/.test(verb) ? 'next' : 'play_pause' } }];
     if (!query && onPc) return /nhac|music/.test(verb) ? [{ name: 'open', args: { app: 'spotify' } }] : null;
     if (!query) return /nhac|music/.test(verb) ? [{ name: 'play_music', args: { query: DEFAULT_MUSIC } }] : null;
     return query.length > 200 ? null : [{ name: 'play_music', args: { query } }];
@@ -324,9 +326,9 @@ export const dropOpener = (text: string) => text.normalize('NFC').replace(/^\s*(
 const INFO_TAIL = ['moi khong', 'chua doc', 'khong', 'moi', 'nao', 'ra sao', 'sao', 'for me', 'my', 'any', 'do i have', 'have', 'i'];
 
 const METRICS: [Metric, string[]][] = [
-  ['humidity', ['do am', 'am khong', 'am bao nhieu', 'how humid', 'humidity', 'humid']],
-  ['co2', ['chat luong khong khi', 'khong khi', 'ngot ngat', 'air quality', 'co2']],
-  ['temp', ['bao nhieu do', 'may do', 'nhiet do', 'nong khong', 'lanh khong', 'nong', 'lanh', 'how hot', 'how warm', 'how cold', 'temperature', 'temp']],
+  ['humidity', ['do am', 'am hay kho', 'kho hay am', 'am khong', 'am bao nhieu', 'how humid', 'humidity', 'humid']],
+  ['co2', ['chat luong khong khi', 'khong khi', 'ngot ngat khong', 'ngot ngat', 'air quality', 'co2']],
+  ['temp', ['nong hay lanh', 'lanh hay nong', 'bao nhieu do', 'may do', 'nhiet do', 'nong khong', 'lanh khong', 'nong', 'lanh', 'how hot', 'how warm', 'how cold', 'temperature', 'temp']],
 ];
 const ALL = ['tat ca', 'het', 'moi', 'everything', 'all'];
 const ON = ['turn on', 'switch on', 'bat', 'mo', 'on'];
@@ -713,6 +715,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
     }
 
     for (const [metric, phrases] of METRICS) {
+      if (metric === 'humidity' && /(?<!\p{L})ấm(?!\p{L})/iu.test(text.normalize('NFC'))) continue; // "ấm" (warm) folds like "ẩm" (humid)
       if (!c.take(phrases)) continue;
       const roomPhrase = c.take(roomKeys);
       const that = !roomPhrase && opts.recent?.room && c.take(THAT_ROOM) ? opts.recent.room : null;

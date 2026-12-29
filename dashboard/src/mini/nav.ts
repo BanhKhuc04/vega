@@ -98,7 +98,7 @@ export function promptOf(scene: SceneMessage): Prompt | null {
 const SCENE_LABEL: Record<SceneMessage['scene'], string> = {
   idle: 'Sẵn sàng',
   listen: 'Đang nghe',
-  think: 'Đang suy nghĩ',
+  think: 'Đang nghĩ',
   research: 'Đang tìm hiểu',
   locate: 'Định vị',
   vision: 'Camera',
@@ -134,7 +134,7 @@ export function sceneText(scene: SceneMessage): { label: string; line: string } 
 const CORE_LABEL: Record<CoreState, string> = {
   idle: 'Sẵn sàng',
   listening: 'Đang nghe',
-  thinking: 'Đang suy nghĩ',
+  thinking: 'Đang nghĩ',
   speaking: 'Đang nói',
   alert: 'Cảnh báo',
   sleep: 'Đang ngủ',
@@ -155,8 +155,8 @@ export function uptimeVi(s: number): string {
   return h >= 48 ? `${Math.floor(h / 24)} ngày` : h ? `${h} giờ` : `${Math.floor(s / 60)} phút`;
 }
 
-const pct = (v: number | null | undefined) => (v === null || v === undefined ? '--' : `${Math.round(v)}%`);
-const deg = (v: number | null | undefined) => (v === null || v === undefined ? '--' : `${v.toFixed(1).replace('.', ',')}°C`);
+const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${Math.round(v)}%`);
+const deg = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v.toFixed(1).replace('.', ',')}°C`);
 
 export interface PageView {
   title: string;
@@ -178,9 +178,9 @@ export function pageView(page: Page, s: Snapshot, now: number): PageView {
         warn: co2 !== null && co2 >= s.co2Threshold,
         rows: [
           ['Độ ẩm', pct(e?.humidity)],
-          ['CO₂', co2 === null ? '--' : `${Math.round(co2)} ppm`],
-          ['Có người', s.presence === null ? '--' : s.presence ? 'có' : 'không'],
-          ['VEGAS', CORE_LABEL[s.core]],
+          ['CO₂', co2 === null ? '—' : `${Math.round(co2)} ppm`],
+          ['Có người', s.presence === null ? '—' : s.presence ? 'Có' : 'Không'],
+          ['VEGAS', s.conn === 'live' ? CORE_LABEL[s.core] : 'Chưa nối'],
         ],
       };
     }
@@ -189,15 +189,15 @@ export function pageView(page: Page, s: Snapshot, now: number): PageView {
       const rows: [string, string][] = [
         ['CPU', pct(p?.cpuPct)],
         ['RAM', pct(p?.memPct)],
-        ['Chạy được', p?.uptimeS ? uptimeVi(p.uptimeS) : '--'],
-        ['Mạng', s.net ? `${Math.round(s.net.latencyMs)} ms` : '--'],
+        ['Chạy được', p?.uptimeS ? uptimeVi(p.uptimeS) : '—'],
+        ['Mạng', s.net ? `${Math.round(s.net.latencyMs)} ms` : '—'],
       ];
       if (s.ai) rows.push(['AI hôm nay', `$${s.ai.spentUsd.toFixed(2)}/${Math.round(s.ai.budgetUsd * 100) / 100}`.replaceAll('.', ',')]); // fits a third of the screen
       if (s.ci && s.ci.failed > 0) rows.push(['CI lỗi', `${s.ci.failed} · ${s.ci.repo}`]);
       return { title: 'Pi 4', big: deg(p?.tempC), warn: (p?.tempC ?? 0) >= 75, rows };
     }
     case 'next': {
-      if (!s.next) return { title: 'Việc tiếp theo', big: 'Trống', rows: [['Không có lời nhắc nào', '']] };
+      if (!s.next) return { title: 'Việc tiếp theo', big: 'Chưa có việc nào', rows: [] };
       const d = new Date(s.next.at);
       const at = `lúc ${n2(d.getHours())}:${n2(d.getMinutes())}${s.next.detail ? ` · ${s.next.detail}` : ''}`;
       return { title: 'Việc tiếp theo', big: inVi(s.next.at - now), rows: [[at, s.next.title]] }; // the title is the bold line

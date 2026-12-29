@@ -27,7 +27,7 @@ const RESTRICTED = [
 ];
 
 export default ts.config(
-  { ignores: ['**/dist/', '**/node_modules/', '**/test-results/', '**/playwright-report/', 'docs/screenshots/', '**/.venv/', '.claude/', '**/.pio/'] },
+  { ignores: ['**/dist/', '**/node_modules/', '**/test-results/', '**/playwright-report/', 'docs/screenshots/', '**/.venv/', '.claude/', '**/.pio/', '**/.webview/'] },
   js.configs.recommended,
   ...ts.configs.recommended,
   { languageOptions: { globals: { ...globals.browser, ...globals.node } } },

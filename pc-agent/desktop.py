@@ -149,6 +149,7 @@ class AppWindow:
         self.told, self.watching, self.started, self.news = None, False, -60.0, threading.Event()  # watch()
         self.seen = {}  # the words of each reminder shown as a panel, until remind.py asks: when
         self.missed = lambda at, text: None  # set by start(): a reminder whose panel had to go
+        self.aloud = lambda text: None  # set by main.serve(): agent.say, which is made after the window
         self.music = None
         self.live = threading.Event()  # the window is seen while VEGAS listens or speaks: it gets the voice's level
         threading.Thread(target=self.levels, daemon=True, name="app-level").start()
@@ -563,7 +564,7 @@ def start(mqtt_url, mic_on, toggle_mic, quit, ask, stop_talk, talk, log, acts):
     hotkeys({k: v for k, v in keys.items() if k}, log, taken)
     icon = tray(items, log)
     if icon:
-        reminders = remind.Reminders(notice(icon, lambda: app.open("today")), lambda: app.orb.full, log, urgent=app.orb.urgent, panelled=app.reminded)
+        reminders = remind.Reminders(notice(icon, lambda: app.open("today")), lambda: app.orb.full, log, urgent=app.orb.urgent, panelled=app.reminded, say=lambda text: app.aloud(text))
         app.orb.remind, app.missed = reminders.handle, reminders.missed
     else:
         app.orb.remind = None

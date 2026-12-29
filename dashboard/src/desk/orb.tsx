@@ -6,6 +6,7 @@
 import { useEffect, useRef } from 'react';
 import tokens from '../../../packages/brand/tokens.json';
 import { level } from './bridge';
+import { SLOW } from './light';
 import type { Voice, VoiceState } from './bridge';
 
 const TURN = 2 * Math.PI;
@@ -26,15 +27,6 @@ function look(state: VoiceState, theme: 'dark' | 'light'): number[] {
     ...tokens.waves[theme][wave.hue as 'blue'].flatMap(rgb),
   ];
 }
-
-/** Whether the browser draws without a graphics card (a virtual machine, remote desktop, CI). There the waves queue up faster than they get drawn and the page stands still, so they are drawn 5 times a second. */
-const SLOW = (() => {
-  const gl = document.createElement('canvas').getContext('webgl');
-  const info = gl?.getExtension('WEBGL_debug_renderer_info');
-  const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
-  gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  return /swiftshader|llvmpipe|basic render/i.test(name);
-})();
 
 function start(canvas: HTMLCanvasElement, now: () => Voice) {
   const g = canvas.getContext('2d');

@@ -171,6 +171,14 @@ class AgentTest(unittest.TestCase):
         self.assertGreater(len(r.sent[1]) / 16000, 2.4)  # both halves and the pause
         self.assertEqual(r.spoken, ["Bedroom 25.0°C"])
 
+    def test_a_reminder_is_read_only_when_nothing_goes_on(self):
+        r = Rig(panels=lambda text, who: self.fail("not a question"))
+        self.assertTrue(r.agent.say("Nhắc sếp: tắt bếp"))
+        self.assertEqual((r.spoken, r.asked, r.states, r.agent.mode), (["Nhắc sếp: tắt bếp"], [], ["speaking", "idle"], "idle"))
+        r.feed(frames(WAKE, 0.1))
+        self.assertFalse(r.agent.say("Nhắc sếp: tắt bếp"))
+        self.assertEqual((len(r.spoken), r.agent.mode), (1, "listening"))
+
     def test_a_far_voice_does_not_replace_the_question(self):
         for loud, asked in ((200, 1), (600, 2)):
             r = Rig()
@@ -306,6 +314,16 @@ class AgentTest(unittest.TestCase):
         r = Rig()
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 22))
         self.assertLessEqual(len(r.sent[0]) / 16000, 20.1)
+
+    def test_a_tv_after_the_owner_does_not_keep_the_sentence_open(self):
+        r = Rig()
+        r.agent.vad = lambda f: 1.0 if f[0] else 0.0
+        r.agent.wake = lambda f: 1.0 if f[0] == WAKE else 0.0
+        r.feed(frames(WAKE, 0.1), frames(4000, 1.5), frames(1500, 0.5), frames(4000, 0.5))  # a word said softly is still the owner
+        self.assertEqual(r.sent, [])
+        r.feed(frames(800, 1.2))  # and the TV talks on
+        self.assertEqual(len(r.sent), 1)
+        self.assertLess(len(r.sent[0]) / 16000, 3.9)
 
     def test_follow_up_without_wake_word_then_back_to_idle(self):
         r = Rig()

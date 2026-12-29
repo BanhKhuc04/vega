@@ -171,7 +171,7 @@ Ngày, thời tiết, hẹn giờ, lời nhắc, số đo máy và nhà, nhạc,
 - **Giữ lại**: bấm vào bảng (không phải nút) hoặc nút ghim gửi `vegaDesk.panel('keep')`, bấm lần nữa thì thôi. Ghim chỉ đổi khi vỏ app trả lời `kept`, và chỉ có khi vỏ app biết đếm. Đang giữ thì ghim đứng thẳng, sáng màu, luôn thấy; chưa giữ thì nghiêng và chỉ hiện khi chuột ở trên.
 - **Tránh chỗ đang làm**: `vega:panel` có thể kèm `avoid: [x, y, rộng, cao]` (con trỏ chữ hoặc chuột). Bảng đứng trên, dưới, hoặc xa quả cầu hơn; không còn chỗ nào thì đứng chỗ thường. Chỉ tính lúc bảng ra, sau đó không dời.
 - **Đang nói tới đâu sáng tới đó**: `vega:panel-lit` = `{ id, lit }`, `lit` là số thứ tự mục, `"weather"`, `"rain"`, hoặc `null`. Mục đó có nền sáng, phần còn lại lùi về nhưng vẫn đọc được.
-- **Nhịp vẽ**: mọi thứ vẽ lại nhiều lần dùng chung một nhịp 30 lần mỗi giây (`onBeat` trong `light.tsx`), không theo tần số màn hình. Sóng nhạc, vòng số đo và dải trời của bảng ngày còn một nửa sau vài giây. Sóng quanh bảng lặng đi sau 6 giây không có giọng nói, như quả cầu.
+- **Nhịp vẽ**: mọi thứ vẽ lại nhiều lần dùng chung một nhịp 30 lần mỗi giây (`onBeat` trong `light.tsx`), không theo tần số màn hình. Máy không có card đồ hoạ (máy ảo, CI) thì còn 5 lần mỗi giây và không có vệt bay, như quả cầu: vẽ dồn lại thì trang đứng. Sóng nhạc, vòng số đo và dải trời của bảng ngày còn một nửa sau vài giây. Sóng quanh bảng lặng đi sau 6 giây không có giọng nói, như quả cầu.
 - Mọi chữ vào dạng chữ. Chữ dài thì cắt bằng dấu ba chấm, không làm vỡ bảng. Ngày trống có câu riêng.
 - Tắt hiệu ứng trong Windows: bảng hiện mờ dần tại chỗ, không sóng, trời đứng yên. Viền không cháy mà mờ dần. Không có gì trên màn hình thì không vẽ gì.
 
@@ -200,9 +200,26 @@ Code: `dashboard/src/desk/Talk.tsx`. Ngoài app (cạnh quả cầu nổi, trên
 - Một tên cho một thứ. Việc, hạn, lịch học đã có ở Hôm nay, tình trạng các phần đã có ở Hệ thống: Cài đặt chỉ dẫn tới, không hiện lại.
 - Thành phần (Astryx) lấy màu, cỡ chữ, góc bo từ `packages/brand/tokens.css` qua `dashboard/src/admin/admin.css`. File đó không có mã màu riêng (có test).
 - Mỗi thứ là một dòng: tên, một câu nói nó làm gì, nút hoặc trạng thái ở bên phải. Tên khoá trong `brain.env` chỉ ở dòng chữ nhỏ, và chỉ trong "Chi tiết kỹ thuật". Thứ chưa dùng được thì không có công tắc.
-- Bảng: chữ dài xuống dòng, không bị cắt. Trên điện thoại chỉ còn cột chính, phần còn lại nằm trong chi tiết. Bảng trống là một câu, không phải khung rỗng.
+- Bảng: chữ dài xuống dòng, không bị cắt. Trên điện thoại chỉ còn cột chính, phần còn lại nằm trong chi tiết. Bảng trống là một câu, không phải khung rỗng. Nút của dòng chỉ có viền, nằm sát mép phải, ngang giữa dòng. Từ 8 dòng mới có ô tìm.
 - Mic là một công tắc chung cho app, quả cầu, khay và Cài đặt. Cài đặt đổi ở máy khác thì hiện ra trong 10 giây.
 - Địa chỉ cũ `/admin` và `/console` tự chuyển tới đúng mục.
+
+## Điện thoại
+
+![Hôm nay và Trò chuyện trên điện thoại](design/phone.png)
+
+- Bốn màn là thanh ở đáy, vừa tầm ngón cái; ô lệnh ngay trên thanh. Nút nhanh là một hàng trượt ngang.
+- Hôm nay mở đầu bằng quả cầu, ngày ở cạnh nó. Không có đồng hồ: máy đã có sẵn. Quả cầu ở đây chỉ nghỉ hoặc nghĩ (đang chờ câu trả lời), vì trang trên điện thoại chưa có mic.
+- Trò chuyện chưa có câu nào thì quả cầu đứng giữa màn với một câu mời.
+
+## Màn mini
+
+![Màn mini](design/2026-12-29/mini-after.png)
+
+- Nền đen, ô kính mờ, thẻ lớn trắng. Màu chỉ có ở quả cầu và ở cảnh báo.
+- VEGAS đang làm gì thì là vòng sóng của quả cầu, đúng màu trạng thái, biểu tượng ở giữa; sóng chảy khi nghe hoặc nghĩ. Không còn hình tròn trơn.
+- Hàng cuối luôn đầy chiều ngang. Mất kết nối thì ô VEGAS ghi "Chưa nối". Chưa có số đo thì ghi "—".
+- Hai bản cùng hình: `infra/pi/mini-screen/vega_mini.py` (màn thật) và `dashboard/mini.html`.
 
 ## Ba mức cảnh báo
 

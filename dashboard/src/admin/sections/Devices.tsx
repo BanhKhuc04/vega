@@ -10,7 +10,7 @@ import type { DeviceDetail, DeviceRow, Series } from '../api';
 import { Ago, Chart, Choice, DataTable, Detail, Dot, Empty, Facts, Loading, Note, Open, Problem, Rows, Spark, Title, useDetail } from '../ui';
 
 const reading = (d: DeviceRow) =>
-  [d.tempC !== undefined && `${d.tempC} °C`, d.humidity !== undefined && `${d.humidity}%`, d.co2Ppm !== undefined && `${d.co2Ppm} ppm`, d.presence !== undefined && (d.presence ? 'có người' : 'trống')].filter(Boolean).join(' · ');
+  [d.tempC !== undefined && `${d.tempC.toLocaleString('vi-VN')} °C`, d.humidity !== undefined && `${d.humidity}%`, d.co2Ppm !== undefined && `${d.co2Ppm} ppm`, d.presence !== undefined && (d.presence ? 'có người' : 'trống')].filter(Boolean).join(' · ');
 const MODES = [['cool', 'Làm lạnh', 'làm lạnh'], ['heat', 'Sưởi', 'sưởi'], ['dry', 'Hút ẩm', 'hút ẩm'], ['fan', 'Chỉ quạt', 'chỉ quạt'], ['auto', 'Tự động', 'tự động']] as const;
 const FANS = [['auto', 'Tự động', 'quạt tự động'], ['low', 'Nhẹ', 'quạt nhẹ'], ['medium', 'Vừa', 'quạt vừa'], ['high', 'Mạnh', 'quạt mạnh']] as const;
 const RISK: Record<string, string> = { low: 'thấp: bật/tắt ngay', high: 'cao: chờ sếp xác nhận' };
