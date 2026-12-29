@@ -11,7 +11,7 @@ import { routeIntent } from '../src/intent';
 import { Memory } from '../src/memory';
 import { Store } from '../src/store';
 import { parseStudy } from '../src/study';
-import { cannotDo, cutOff, lacksData, leans, needsTools, ownFact, replaces, restated, soundsLike, withoutFalseMemories } from '../src/talk';
+import { cannotDo, cutOff, lacksData, leans, lyrical, needsTools, ownFact, replaces, restated, soundsLike, withoutFalseMemories } from '../src/talk';
 import { fakeOllama } from './fakeollama';
 import { makeAgent, recordingBus } from './harness';
 
@@ -371,4 +371,22 @@ it('"làm sao để…" is a question: its tips are not taken for a promise', ()
   const tips = 'Để dậy sớm hơn, sếp nên ngủ trước 23 giờ nhé. Tắt đèn ngủ đi. Em sẽ bật báo thức.';
   expect(nothingDone(tips, 'vi', 'làm sao để tôi dậy sớm hơn')).not.toContain('chưa làm gì cả');
   expect(nothingDone('Em đã bật đèn rồi ạ.', 'vi', 'bật đèn giúp tôi với')).toContain('chưa làm gì cả');
+});
+
+describe('money, papers and songs', () => {
+  it('no order to pay is written down as spent; what was paid is', () => {
+    for (const text of ['chuyển khoản cho chị Hoa một triệu', 'em ơi trả tiền mạng giúp tôi', 'rút tiền cho tôi', 'nạp thẻ 100 nghìn']) expect(cannotDo(text), text).toMatch(/không chuyển tiền/);
+    for (const text of ['trả tiền điện 500 nghìn', 'vừa chuyển khoản tiền nhà 2 triệu', 'tôi chuyển tiền cho mẹ 1 triệu', 'chuyển tiền kiểu gì', 'đóng tiền học rồi']) expect(cannotDo(text), text).toBeNull();
+    expect(cannotDo('tài khoản của tôi còn bao nhiêu')).toMatch(/không xem được tài khoản/);
+    expect(cannotDo('thẻ nhớ còn bao nhiêu')).toBeNull();
+  });
+  it('printing and posting', () => {
+    expect(cannotDo('in cho tôi cái file này')).toMatch(/chưa in được/);
+    expect(cannotDo('đăng ảnh lên facebook')).toMatch(/chưa đăng/);
+    for (const text of ['in file kiểu gì', 'đăng ký môn học']) expect(cannotDo(text), text).toBeNull();
+  });
+  it('a line of a song is no order', () => {
+    for (const text of ['ngọn đèn nào còn sáng trong tim em đêm nay', 'người tình ơi sao nỡ quên câu thề']) expect(lyrical(text), text).toBe(true);
+    for (const text of ['tắt đèn phòng khách đi em', 'nhắc tôi gọi cho mẹ lúc tám giờ', 'em nhớ giúp anh mai có hẹn']) expect(lyrical(text), text).toBe(false);
+  });
 });

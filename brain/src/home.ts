@@ -109,6 +109,8 @@ export function homeState(d: HomeStateDeps, now: number, hours = 24): string {
   const events = all.filter((e) => e.device !== 'system/health' || last.get(`${e.device} ${e.event}`) === e).slice(-MAX_EVENTS); // an alert that keeps coming: its last time only
   lines.push(events.length ? `Last ${hours} h:` : `Nothing happened in the last ${hours} h.`);
   for (const e of events) lines.push(`- ${day(e.ts) === day(now) ? '' : `${day(e.ts)} `}${t(e.ts)} ${eventText(e, d.registry, d.fingers)}`);
+  // the AI made up when the owner came home from a day with nothing in it
+  if (!events.some((e) => e.event === 'unlock')) lines.push('When people came home, left or slept is not recorded: say you do not know.');
   const seen = d.store.lastSeen(now - SEEN_MS);
   if (seen.length) lines.push(`Seen by the camera (last 7 days, latest first): ${seen.map((s) => `${s.label} ${day(s.ts) === day(now) ? '' : `${day(s.ts)} `}${t(s.ts)}${s.source === 'photo' ? ' (photo)' : ''}`).join('; ')}.`);
   const hs = habits(d.store, d.registry, d.fingers, now);

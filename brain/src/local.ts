@@ -4,8 +4,8 @@ import { L } from './assistant';
 import type { Lang } from './assistant';
 import { GREETING, dayPart, greetVi, startsDay } from './greet';
 import { asksFor, clip, fold } from './text';
-import { acs } from './registry';
-import type { Metric, Registry } from './registry';
+import { acs, label } from './registry';
+import type { Device, Metric, Registry } from './registry';
 import { SITES } from './tools';
 import type { SceneName, ScreenPart, ToolCall } from './tools';
 
@@ -335,7 +335,7 @@ const LIST = ['danh sach thiet bi', 'nhung thiet bi nao', 'thiet bi nao', 'thiet
 /** Multi-word fillers go first so "làm ơn" never reads as the English verb "on". */
 export const FILLER_PHRASES = ['lam on', 'ho minh', 'giup minh', 'giup toi', 'giup em', 'cho minh', 'cho toi', 'cho em', 'can you', 'could you', 'bay gio', 'hien tai', 'the nao', 'what is', 'is it'];
 export const FILLERS = new Set(
-  'vega vegas oi hey hi ok please pls giup gium dum cho minh toi em anh nhe nha ne voi vay a ah hay xin di thoi luon ngay nao the la co dang duoc nhi cai chiec phong room what whats s it is in of an now right o trong cua bao nhieu gi'.split(' '),
+  'vega vegas oi hey hi ok please pls giup gium dum cho minh toi em anh nhe nha ne voi vay a ah hay xin di thoi luon ngay nao the la co dang duoc nhi cai chiec phong room what whats s it is in of an now right o trong cua bao nhieu gi lai'.split(' '),
 );
 export const SPLIT = / (?:va|roi|sau do|xong|and|then) /;
 /** "tắt nó đi", "bật cái đó lên": the device(s) just talked about (M9). Folded, so "nó" is "no". */
@@ -447,6 +447,35 @@ export function isKettleCommand(text: string): boolean {
 }
 /** Plugs whose name, alias or id says kettle. */
 export const kettles = (reg: Registry) => reg.switches().filter((d) => [d.name ?? '', d.id, ...d.aliases].some((n) => /^ am $| (?:(?:am|binh) (?:dun|dien|nuoc|sieu toc)|dun nuoc|kettle) /.test(` ${fold(n)} `)));
+
+/** Things in a house that a voice assistant is asked to switch, open or close. The AI took the nearest device instead ("tắt bếp từ" → the plug). */
+const HOUSE = /^\s*(?:(?:vegas?|ơi|em|à|ờ|này|hãy|làm ơn|giúp|hộ|giùm|tôi|anh|mình)[\s,]+)*(bật|tắt|mở|đóng|kéo|khởi động)\s+(?:(?:cái|chiếc|giúp|hộ|giùm|cho|tôi|anh|mình|hết|mấy)\s+)*(máy (?:giặt|sấy|rửa (?:bát|chén)|hút (?:bụi|mùi|ẩm)|lọc (?:không khí|nước)|bơm|chiếu|pha cà phê|phát điện|nước nóng|tạo ẩm|in)|robot(?: hút bụi)?|tivi|ti vi|tv|quạt(?: trần| cây| bàn)?|bếp (?:từ|ga|gas|điện)|lò (?:vi sóng|nướng)|nồi (?:cơm(?: điện)?|chiên(?: không dầu)?)|bình nóng lạnh|tủ lạnh|rèm|cửa sổ|cửa cuốn|cổng)(?!\p{L})(.*)$/iu;
+/** An order to one of those with none like it in the home: what it is called, and the verb. A question, or a second order after it, is the AI's. */
+export function missingThing(text: string, reg: Registry): { verb: string; thing: string } | null {
+  const m = HOUSE.exec(text.normalize('NFC'));
+  if (!m || asks(fold(text), text) || asksBack(text) || negated(text)) return null;
+  const [thing, rest] = [m[2]!.toLowerCase(), m[3]!];
+  if (/(?<!\p{L})(?:và|rồi|chưa|không|gì|nào|sao|khi|lúc|nếu|\d+)(?!\p{L})|,/iu.test(rest)) return null;
+  // a window of the screen
+  if (thing === 'cửa sổ' && /(?<!\p{L})(?:mới|này|đó|kia|chrome|trình duyệt|máy|app|ứng dụng|chương trình|file|tab|đang)(?!\p{L})/iu.test(rest)) return null;
+  const words = fold(thing).split(' ');
+  const known = reg.all().some((d) => [d.id, d.name ?? '', ...d.aliases].some((n) => words.every((w) => ` ${fold(n)} `.includes(` ${w} `)) || (fold(n) !== '' && ` ${fold(thing)} `.includes(` ${fold(n)} `))));
+  return known || (words[0] === 'quat' && acs(reg).length) ? null : { verb: m[1]!.toLowerCase(), thing };
+}
+
+const NAMELESS = new Set([...FILLERS, ...'lai het ca tat moi thu len xuong nua do nay kia no ho dien sang anh toi dum lap tuc them bot may thiet bi 1 2'.split(' ')]);
+/** The owner's order names something that is not `d`: "bật máy chiếu", and the AI chose the plug. No name at all ("bật lên đi", "tối quá") is fine. */
+export function notNamed(said: string, d: Device): boolean {
+  const m = / (?:bat|tat|mo|dong|turn on|turn off|switch on|switch off) (.+)$/.exec(` ${fold(said)}`);
+  const named = (m?.[1] ?? '').split(' ').filter((w) => w && !NAMELESS.has(w));
+  if (!named.length) return false;
+  const own = new Set([d.id, d.room, d.name ?? '', d.roomName ?? '', label(d, 'vi'), ...d.aliases].flatMap((n) => fold(n).split(' ')));
+  return !named.some((w) => own.has(w));
+}
+
+const PC_THING = /(?<!\p{L})(?:máy|pc|laptop|màn hình|ổ|app|ứng dụng|phần mềm|chương trình|cửa sổ|file|tệp|thư mục|tab|trang|web|chrome|word|excel|code|game|ram|cpu|pin|dung lượng|đang (?:mở|xem|làm|chạy|đọc|gõ|viết)|đọc|dịch|tóm tắt|giải thích|này|kia|đoạn|bài|ảnh|hình|nút|bấm|lỗi|link|video|chỗ|computer|screen|window|disk|drive|memory|battery|page|this|here|open|running)(?!\p{L})/iu;
+/** Whether a look at the PC can have anything to do with `text`; typed without accents nobody can tell, so yes. */
+export const mayBePc = (text: string): boolean => PC_THING.test(text.normalize('NFC')) || fold(text) === text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {

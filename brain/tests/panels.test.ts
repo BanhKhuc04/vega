@@ -122,7 +122,7 @@ describe('panels: what is in them', () => {
     state('climate', { temp_c: 26.14, humidity: 60 });
     state('air', { co2_ppm: 1200 });
     expect(pcPanelBody.parse(homeGauges(reg, 'vi')!.panel)).toMatchObject({ kind: 'gauges', items: [{ label: 'Nhiệt độ', value: 26.1, unit: '°C', level: 'ok' }, { label: 'Độ ẩm', value: 60, unit: '%', pct: 60 }, { label: 'CO₂', value: 1200, unit: 'ppm', level: 'warn' }] });
-    expect(homeText(reg, 'vi')).toBe('bedroom 26,1 độ, độ ẩm 60%, CO₂ 1200 ppm.');
+    expect(homeText(reg, 'vi')).toBe('Phòng ngủ 26,1 độ, độ ẩm 60%, CO₂ 1200 ppm.');
     reg.apply('vega/bedroom/climate/availability', 'offline', now);
     expect(homeGauges(reg, 'vi')!.panel.items.map((i) => i.label)).toEqual(['CO₂']);
   });
@@ -188,7 +188,7 @@ describe('panels: what VEGAS says of them (round 2, D5 and D6)', () => {
     state('kitchen', 'climate', { temp_c: 28 });
     expect(gist(homeGauges(reg, 'vi'))).toEqual([['Trong nhà ổn ạ.']]);
     state('bedroom', 'air', { co2_ppm: 1600 });
-    expect(gist(homeGauges(reg, 'vi'))).toEqual([['CO₂ bedroom đang cao, 1600 ppm, sếp mở cửa cho thoáng nhé.', [2]]]);
+    expect(gist(homeGauges(reg, 'vi'))).toEqual([['CO₂ phòng ngủ đang cao, 1600 ppm, sếp mở cửa cho thoáng nhé.', [2]]]);
   });
 
   it('a list: one or two by name, more only by how many', () => {

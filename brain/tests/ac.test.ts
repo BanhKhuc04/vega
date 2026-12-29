@@ -123,22 +123,22 @@ describe('air conditioner over infrared (brief 0032)', () => {
 
   it('sends the command and says it was sent, as the last command (IR is one-way)', async () => {
     const t = agent();
-    expect(await t.agent.handle(owner('bật điều hoà 26 độ'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Đã gửi lệnh: Bedroom Điều hoà bật, lạnh 26 độ, quạt tự động.' });
+    expect(await t.agent.handle(owner('bật điều hoà 26 độ'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Đã gửi lệnh: điều hoà phòng ngủ bật, lạnh 26 độ, quạt tự động.' });
     expect(t.sent).toEqual([{ device: 'bedroom/ac', power: true, target_c: 26 }]);
     t.registry.apply('vega/bedroom/ac/state', j({ power: true, mode: 'cool', target_c: 30, fan_speed: 'auto' }));
     await t.agent.handle(owner('tăng điều hoà 2 độ', 'UI-2'));
     expect(t.sent.at(-1)).toEqual({ device: 'bedroom/ac', target_c: 30 }); // kept at 30
-    expect((await t.agent.handle(owner('điều hoà đang mấy độ', 'UI-3'))).answer).toBe('Bedroom Điều hoà (lệnh cuối): bật, lạnh 30 độ, quạt tự động');
+    expect((await t.agent.handle(owner('điều hoà đang mấy độ', 'UI-3'))).answer).toBe('Điều hoà phòng ngủ (lệnh cuối): bật, lạnh 30 độ, quạt tự động');
   });
 
   it('nothing is sent before the remote is learned, or while the board is offline', async () => {
     const t = agent({});
-    expect((await t.agent.handle(owner('bật điều hoà'))).answer).toBe('Chưa học remote Bedroom Điều hoà: nói "học remote điều hoà".');
+    expect((await t.agent.handle(owner('bật điều hoà'))).answer).toBe('Chưa học remote điều hoà phòng ngủ: nói "học remote điều hoà".');
     expect(await t.agent.handle(owner('học remote điều hoà', 'UI-2'))).toMatchObject({ answer: 'Chĩa remote điều hoà vào mạch và bấm một nút trong 15 giây.' });
     expect(t.sent).toEqual([{ device: 'bedroom/ac', learn: 'protocol' }]);
     const u = agent();
     u.registry.apply('vega/bedroom/ac/availability', 'offline');
-    expect((await u.agent.handle(owner('tắt điều hoà'))).answer).toBe('Mạch Bedroom Điều hoà đang mất kết nối.');
+    expect((await u.agent.handle(owner('tắt điều hoà'))).answer).toBe('Mạch điều hoà phòng ngủ đang mất kết nối.');
     expect(u.sent).toEqual([]);
   });
 

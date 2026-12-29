@@ -162,7 +162,7 @@ test('M5: hold the mic, speak (Chromium fake mic), release: the brain transcribe
     await page.waitForTimeout(1200);
     await page.mouse.up();
     await expect(page.locator('#chat .msg.you span')).toHaveText(['phòng mấy độ'], { timeout: T(5000) });
-    await expect(page.locator('#chat .msg.vega span')).toHaveText([`Bedroom ${temp.toFixed(1)}°C`], { timeout: T(4000) });
+    await expect(page.locator('#chat .msg.vega span')).toHaveText([`Phòng ngủ ${temp.toFixed(1).replace('.', ',')}°C`], { timeout: T(4000) });
     expect(stt.seen).toHaveLength(1);
     // the request carries the recording (an empty blob never leaves the page: ptt.test.ts); its size depends on the platform's fake mic
     expect(brain.store.sttSecondsOn(dayOf(Date.now()))).toBe(1.5);
@@ -300,18 +300,18 @@ test('"phòng mấy độ, bật đèn giúp": the sim temperature on screen, th
   const temp = reading('bedroom', 'temp_c');
   expect(relayOn('livingroom', 'light')).toBe(false);
   const id = await say(page, 'phòng mấy độ, bật đèn giúp');
-  await expect(page.locator('#caption')).toHaveText(`Bedroom ${temp.toFixed(1)}°C · Living room light on`, { timeout: T(4000) });
+  await expect(page.locator('#caption')).toHaveText(`Phòng ngủ ${temp.toFixed(1).replace('.', ',')}°C · Đã bật đèn phòng khách`, { timeout: T(4000) });
   await expect.poll(() => relayOn('livingroom', 'light'), { timeout: T(2000) }).toBe(true);
   expect(brain.store.llmCallsFor(id)).toBe(0);
   expect(brain.store.lastCommands(1)[0]).toMatchObject({ id, path: 'local', llmCalls: 0 });
   const thinkChips = scenes.filter((s) => s.scene === 'think').at(-1)!.data!.chips!.map((c) => c.label);
   expect(thinkChips).toEqual(['Parse intent', 'Local match', 'get_sensor temp bedroom', 'set_device livingroom/light']);
   // the conversation panel shows the question and the full answer, and the answer is read aloud
-  const answer = `Bedroom ${temp.toFixed(1)}°C · Living room light on`;
+  const answer = `Phòng ngủ ${temp.toFixed(1).replace('.', ',')}°C · Đã bật đèn phòng khách`;
   await expect(page.locator('#chat .msg.you span')).toHaveText(['phòng mấy độ, bật đèn giúp']);
   await expect(page.locator('#chat .msg.vega span')).toHaveText([answer]);
   // no vega-voice behind the preview server: Piper is asked first, then the browser's voice reads it
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: unknown[] }).__spoken)).toEqual([{ text: answer, lang: 'en-US', voice: 'En' }]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: unknown[] }).__spoken)).toEqual([{ text: answer, lang: 'vi-VN', voice: 'Vi' }]);
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
@@ -331,7 +331,7 @@ test('a sentence the local router does not know goes through the LLM (mock): rig
   const { page, w } = await openPage(browser);
   const co2 = reading('balcony', 'co2_ppm');
   const id = await say(page, 'ngoài ban công không khí có trong lành không');
-  await expect(page.locator('#caption')).toHaveText(`Balcony CO₂ ${Math.round(co2)} ppm`, { timeout: T(4000) });
+  await expect(page.locator('#caption')).toHaveText(`Không khí ở ban công ${co2 >= 1000 ? 'đang bí, sếp mở cửa cho thoáng nhé' : 'ổn'}, CO₂ ${Math.round(co2)} phần triệu`, { timeout: T(4000) });
   expect(brain.store.llmCallsFor(id)).toBe(2);
   const chips = scenes.filter((s) => s.scene === 'think').at(-1)!.data!.chips!;
   expect(chips.filter((c) => !c.label.startsWith('LLM ') && c.label !== 'Parse intent').map((c) => c.label)).toEqual(['get_sensor co2 balcony']);
@@ -342,14 +342,14 @@ test('a high-risk device waits for the Confirm button on screen before it switch
   const { page, w } = await openPage(browser);
   await say(page, 'bật ổ cắm');
   await expect.poll(() => mode(page), { timeout: T(2000) }).toBe('alert');
-  await expect(page.locator('.alert-card .err')).toHaveText('Turn on Kitchen plug?');
+  await expect(page.locator('.alert-card .err')).toHaveText('Bật ổ cắm bếp?');
   await page.waitForTimeout(500);
   expect(relayOn('kitchen', 'plug')).toBe(false);
   await expect(page.locator('#aCancel')).toBeVisible();
   await page.locator('#aConfirm').click(); // same as typing "yes"
   await expect.poll(() => relayOn('kitchen', 'plug'), { timeout: T(2000) }).toBe(true);
-  await expect(page.locator('#chat .msg.vega span').last()).toHaveText('Kitchen plug on');
-  await expect(page.locator('#caption')).toHaveText('Kitchen plug on', { timeout: T(4000) });
+  await expect(page.locator('#chat .msg.vega span').last()).toHaveText('Đã bật ổ cắm bếp');
+  await expect(page.locator('#caption')).toHaveText('Đã bật ổ cắm bếp', { timeout: T(4000) });
   expect(w.errors).toEqual([]);
 });
 

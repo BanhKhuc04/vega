@@ -39,6 +39,17 @@ describe('Registry', () => {
     expect(r.all()).toEqual([]);
   });
 
+  it('says a name in Vietnamese in a Vietnamese answer, and leaves a name of its own alone', () => {
+    const r = simRegistry();
+    const named = (o: object) => (r.apply('vega/study/x/meta', JSON.stringify({ v: 1, kind: 'esp8266', ...o })), r.get('study/x')!);
+    expect(label(r.get('livingroom/light')!, 'vi')).toBe('đèn phòng khách');
+    expect(label(r.get('livingroom/light')!)).toBe('Living room light');
+    expect(roomLabel(r, 'bedroom', 'vi')).toBe('phòng ngủ');
+    expect(label(named({ room_name: 'Phòng học', name: 'Đèn bàn' }), 'vi')).toBe('đèn bàn phòng học');
+    expect(label(named({ room_name: 'Phòng học', name: 'Đèn phòng học' }), 'vi')).toBe('đèn phòng học');
+    expect(label(named({ room_name: 'Phòng học', name: 'Yeelight' }), 'vi')).toBe('Yeelight phòng học');
+  });
+
   it('a switch is low risk only when it says so', () => {
     const r = simRegistry();
     expect(needsConfirm(r.get('livingroom/light')!)).toBe(false);

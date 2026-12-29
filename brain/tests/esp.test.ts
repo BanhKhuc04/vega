@@ -28,7 +28,7 @@ function agent(env: Record<string, string> = {}, door: object = {}) {
 describe('plant waterer (brief 0025)', () => {
   it('"tưới cây" waters 8 s without an AI; "tưới cây 15 giây" asks for 15', async () => {
     const t = agent();
-    expect(await t.agent.handle(owner('tưới cây'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Đang tưới Balcony Plant 8 giây.' });
+    expect(await t.agent.handle(owner('tưới cây'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Đang tưới cây ban công 8 giây.' });
     await t.agent.handle(owner('tưới cây 15 giây', 'UI-2'));
     expect(t.sent).toEqual([{ device: 'balcony/plant', water_s: 8 }, { device: 'balcony/plant', water_s: 15 }]);
     expect(routeLocal('tưới cây 99 giây', t.registry, { defaultRoom: 'bedroom' })).toBeNull(); // beyond the cap: not a local command
@@ -36,10 +36,10 @@ describe('plant waterer (brief 0025)', () => {
 
   it('"độ ẩm đất" reads the soil, not the room humidity; an empty tank is said and refuses watering', async () => {
     const t = agent();
-    expect((await t.agent.handle(owner('độ ẩm đất'))).answer).toBe('Balcony Plant: đất ẩm 34%');
+    expect((await t.agent.handle(owner('độ ẩm đất'))).answer).toBe('Cây ban công: đất ẩm 34%');
     t.registry.apply('vega/balcony/plant/state', j({ tank_empty: true }));
-    expect((await t.agent.handle(owner('cây có cần tưới không', 'UI-2'))).answer).toBe('Balcony Plant: đất ẩm 34%, bình nước cạn');
-    expect((await t.agent.handle(owner('tưới cây', 'UI-3'))).answer).toBe('Balcony Plant: bình nước cạn, chưa tưới được.');
+    expect((await t.agent.handle(owner('cây có cần tưới không', 'UI-2'))).answer).toBe('Cây ban công: đất ẩm 34%, bình nước cạn');
+    expect((await t.agent.handle(owner('tưới cây', 'UI-3'))).answer).toBe('Cây ban công: bình nước cạn, chưa tưới được.');
     expect(t.sent).toEqual([]);
   });
 
@@ -73,10 +73,10 @@ describe('door lock (brief 0025)', () => {
     for (const risk of ['high', 'low']) {
       const t = agent({}, { risk });
       const out = await t.agent.handle(owner('mở cửa'));
-      expect(out).toMatchObject({ path: 'confirm', answer: 'Xác nhận: mở khoá Entry Front door? Trả lời "có" trong 30 giây.' });
+      expect(out).toMatchObject({ path: 'confirm', answer: 'Xác nhận: mở khoá cửa chính? Trả lời "có" trong 30 giây.' });
       expect(t.scenes.at(-1)).toMatchObject({ scene: 'alert', data: { confirm: true } });
       expect(t.sent).toEqual([]);
-      expect((await t.agent.handle(owner('yes', 'UI-2'))).answer).toBe('Đã mở Entry Front door trong 5 giây.');
+      expect((await t.agent.handle(owner('yes', 'UI-2'))).answer).toBe('Đã mở cửa chính trong 5 giây.');
       expect(t.sent).toEqual([{ device: 'entry/door', unlock: true }]);
     }
   });
@@ -113,7 +113,7 @@ describe('door lock (brief 0025)', () => {
     t.registry.apply('vega/entry/door/event', j({ ts: '2026-11-28T11:02:00Z', event: 'unlock', by: 'finger', finger: 3 }));
     const out = await t.agent.handle(owner('ai vừa mở cửa'));
     expect(out.path).toBe('local');
-    expect(out.answer).toMatch(/^Entry Front door: đang khóa, mở lần cuối lúc \d\d:02 \(Mẹ\)$/);
+    expect(out.answer).toMatch(/^Cửa chính: đang khóa, mở lần cuối lúc \d\d:02 \(Mẹ\)$/);
   });
 });
 
@@ -149,7 +149,7 @@ describe('device events (brief 0025)', () => {
 
   it('a finger unlock is said with the name and reaches the phone while away; the exit button is not news', () => {
     const n = ev({ event: 'unlock', by: 'finger', finger: 3 })!;
-    expect(n.speech).toMatch(/^Entry Front door: Mẹ mở cửa lúc \d\d:02\.$/);
+    expect(n.speech).toMatch(/^Cửa chính: Mẹ mở cửa lúc \d\d:02\.$/);
     expect(n.scene).toMatchObject({ scene: 'success', data: { checks: ['Mẹ'] } });
     expect(levelOf(n.scene)).toBe('normal');
     expect(ev({ event: 'unlock', by: 'finger', finger: 4 })!.speech).toContain('vân tay số 4');

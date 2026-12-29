@@ -124,7 +124,7 @@ export class Suggester {
     const lang = this.d.lang;
     this.pending = { key: r.key, rule, expires: now + CARD_TTL_S * 1000 };
     this.d.store.setSuggestion(r.key, 'offered', now);
-    const what = [rule.then].flat().map((a) => `${a.on ? 'on' : 'off'} ${label(this.d.registry.get(a.device)!)}`).join(', ');
+    const what = [rule.then].flat().map((a) => `${L(lang, a.on ? 'bật' : 'tắt', a.on ? 'on' : 'off')} ${label(this.d.registry.get(a.device)!, lang)}`).join(', ');
     this.d.log(`[suggest] offered: "${r.text}" at ${r.at} (${r.days} days this week)`);
     this.d.notify(
       {

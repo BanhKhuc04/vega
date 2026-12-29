@@ -10,12 +10,12 @@ describe('Agent · local path', () => {
   it('"phòng mấy độ, bật đèn giúp": right temperature, light on, no LLM call', async () => {
     const t = makeAgent({ temp: 26.8 });
     const out = await t.agent.handle(owner('phòng mấy độ, bật đèn giúp'));
-    expect(out).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Bedroom 26.8°C · Living room light on' });
+    expect(out).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Phòng ngủ 26,8°C · Đã bật đèn phòng khách' });
     expect(t.llm.calls).toBe(0);
     expect(t.sets).toEqual([{ device: 'livingroom/light', on: true }]);
-    expect(t.results).toEqual([{ id: 'UI-1', text: 'Bedroom 26.8°C · Living room light on' }]);
+    expect(t.results).toEqual([{ id: 'UI-1', text: 'Phòng ngủ 26,8°C · Đã bật đèn phòng khách' }]);
     const last = t.scenes.at(-1)!;
-    expect(last).toMatchObject({ scene: 'idle', data: { caption: 'Bedroom 26.8°C · Living room light on' } });
+    expect(last).toMatchObject({ scene: 'idle', data: { caption: 'Phòng ngủ 26,8°C · Đã bật đèn phòng khách' } });
     const chips = t.thinks().at(-1)!.data!.chips!.map((c) => c.label);
     expect(chips).toEqual(['Parse intent', 'Local match', 'get_sensor temp bedroom', 'set_device livingroom/light']);
   });
@@ -23,7 +23,7 @@ describe('Agent · local path', () => {
   it('an offline device is reported, not switched', async () => {
     const t = makeAgent();
     t.registry.apply('vega/livingroom/light/availability', 'offline');
-    expect((await t.agent.handle(owner('bật đèn'))).answer).toBe('Living room light is offline');
+    expect((await t.agent.handle(owner('bật đèn'))).answer).toBe('Đèn phòng khách đang mất kết nối.');
     expect(t.sets).toEqual([]);
   });
 
@@ -51,7 +51,7 @@ describe('Agent · LLM path (mock)', () => {
     const out = await t.agent.handle(owner('với cái nóng thế này mình có nên mặc áo khoác không'));
     expect(out.path).toBe('llm');
     expect(out.calls).toEqual([{ name: 'get_sensor', args: { metric: 'temp' } }]);
-    expect(out.answer).toBe('Bedroom 27.2°C');
+    expect(out.answer).toBe('Phòng ngủ 27,2°C');
     expect(out.llmCalls).toBe(2); // pick the tool, then write the answer
     const chips = t.thinks().at(-1)!.data!.chips!;
     const toolChips = chips.filter((c) => !c.label.startsWith('LLM ') && c.label !== 'Parse intent').map((c) => c.label);
@@ -78,7 +78,7 @@ describe('Agent · LLM path (mock)', () => {
     expect(q).toMatchObject({ path: 'offline', answer: expect.stringMatching(/^Mất kết nối AI/) });
     expect(t.scenes.at(-1)).toMatchObject({ scene: 'idle', data: { caption: expect.stringMatching(/^Mất kết nối AI/) } });
     const l = await t.agent.handle(owner('bật đèn'));
-    expect(l).toMatchObject({ path: 'local', answer: 'Living room light on' });
+    expect(l).toMatchObject({ path: 'local', answer: 'Đã bật đèn phòng khách' });
   });
 
   it('the AI fails after a tool ran (finding 69): the answer says what was done, and no "try again"', async () => {
@@ -92,7 +92,7 @@ describe('Agent · LLM path (mock)', () => {
       const t = makeAgent({ chat: flaky });
       const out = await t.agent.handle(owner('viết giúp mình một bài thơ ngắn', `O-${kind}`));
       expect(t.sets).toHaveLength(1);
-      expect(out.answer, kind).toMatch(/Đã làm: Living room light on\.$/);
+      expect(out.answer, kind).toMatch(/Đã làm: Đã bật đèn phòng khách\.$/);
       expect(out.answer, kind).not.toMatch(/thử lại/);
     }
   });
@@ -107,7 +107,7 @@ describe('Agent · LLM path (mock)', () => {
     const t = makeAgent({ chat: flaky });
     const out = await t.agent.handle(owner('viết giúp mình một bài thơ về căn phòng', 'O-3'));
     expect(out.path).toBe('error');
-    expect(out.answer).toBe('AI bị lỗi giữa chừng. Đã làm: Living room light on · Bedroom 27.4°C.');
+    expect(out.answer).toBe('AI bị lỗi giữa chừng. Đã làm: Đã bật đèn phòng khách · Phòng ngủ 27,4°C.');
   });
 
   it('a confirmation card still names what already ran: light on, plug held, then the AI fails (finding 69b)', async () => {
@@ -120,19 +120,19 @@ describe('Agent · LLM path (mock)', () => {
     const t = makeAgent({ chat: flaky });
     const out = await t.agent.handle(owner('viết giúp mình một bài thơ về căn phòng', 'O-5'));
     expect(out.path).toBe('confirm');
-    expect(out.answer).toBe('Đã làm: Living room light on. Xác nhận: tắt Kitchen plug? Trả lời "có" trong 30 giây.');
+    expect(out.answer).toBe('Đã làm: Đã bật đèn phòng khách. Xác nhận: tắt ổ cắm bếp? Trả lời "có" trong 30 giây.');
   });
 
   it('a local command that runs one thing and holds another names both (finding 69b)', async () => {
     const t = makeAgent({ chat: script() });
     const out = await t.agent.handle(owner('bật đèn phòng khách và tắt ổ cắm bếp', 'O-6'));
     expect(out.path).toBe('confirm');
-    expect(out.answer).toBe('Đã làm: Living room light on. Xác nhận: tắt Kitchen plug? Trả lời "có" trong 30 giây.');
+    expect(out.answer).toBe('Đã làm: Đã bật đèn phòng khách. Xác nhận: tắt ổ cắm bếp? Trả lời "có" trong 30 giây.');
   });
 
   it('a card with nothing done before it is just the question', async () => {
     const t = makeAgent({ chat: script() });
-    expect((await t.agent.handle(owner('tắt ổ cắm bếp', 'O-7'))).answer).toBe('Xác nhận: tắt Kitchen plug? Trả lời "có" trong 30 giây.');
+    expect((await t.agent.handle(owner('tắt ổ cắm bếp', 'O-7'))).answer).toBe('Xác nhận: tắt ổ cắm bếp? Trả lời "có" trong 30 giây.');
   });
 
   it('a guest at home never covers the owner\'s open card on the kiosk (finding 84)', async () => {
@@ -150,7 +150,7 @@ describe('Agent · LLM path (mock)', () => {
     const show = { name: 'list_show' as const, args: { list: 'todo' } };
     const t = makeAgent({ chat: script([add], [light], [show], [show], [show], [show], [show]) });
     const out = await t.agent.handle(owner('viết giúp mình một bài thơ ngắn', 'M-1'));
-    expect(out.answer).toMatch(/^Dừng: quá nhiều bước\. Đã làm: .*trứng.* · Living room light on · /);
+    expect(out.answer).toMatch(/^Dừng: quá nhiều bước\. Đã làm: .*trứng.* · Đã bật đèn phòng khách · /);
 
     const s = script([add], [light], [show]);
     let n = 0;
@@ -164,7 +164,7 @@ describe('Agent · LLM path (mock)', () => {
     spend = () => b.store.logUsage({ ts: Date.now(), commandId: 'x', task: 'chat', provider: 'mock', model: 'm', tokensIn: 1, tokensOut: 1, usd: 99 });
     const over = await b.agent.handle(owner('viết giúp mình một bài thơ ngắn', 'B-1'));
     expect(over.path).toBe('budget');
-    expect(over.answer).toMatch(/^Hết ngân sách AI hôm nay: chỉ chạy lệnh cục bộ\. Đã làm: .*trứng.* · Living room light on\.$/);
+    expect(over.answer).toMatch(/^Hết ngân sách AI hôm nay: chỉ chạy lệnh cục bộ\. Đã làm: .*trứng.* · Đã bật đèn phòng khách\.$/);
   });
 
   it('a guest or the other channel leaves the owner\'s card alone; the owner\'s own next command ends it (finding 70)', async () => {

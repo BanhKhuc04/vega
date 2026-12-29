@@ -10,7 +10,7 @@ import { GoogleError } from './google';
 import type { CalEvent, GoogleApi, Mail } from './google';
 import { dayPanel, remindPanel, timersPanel } from './panels';
 import type { Shown } from './panels';
-import { roomLabel } from './registry';
+import { cap, roomLabel } from './registry';
 import type { Registry } from './registry';
 import { repeatText } from './remind';
 import { endSession, runningFocus, saveFocus } from './sessions';
@@ -608,7 +608,7 @@ export class Assistant {
               ? this.mail.slice(0, 6).map((m) => ({ from: clip(m.from, 30), subject: clip(m.subject, 100) }))
               : [{ from: '—', subject: 'No new mail' }]
             : [{ from: '—', subject: 'Gmail not connected' }],
-        room: clip(roomText ? `${roomLabel(reg, room)} ${roomText}` : 'No room readings yet', 200),
+        room: clip(roomText ? `${cap(roomLabel(reg, room, lang))} ${roomText}` : 'No room readings yet', 200),
         builds: st ? { passing: st.passing.length, failing: st.failing.length, ...(st.failing[0] && { repo: st.failing[0].repo.slice(0, 60) }) } : { passing: 0, failing: 0 },
       },
     };

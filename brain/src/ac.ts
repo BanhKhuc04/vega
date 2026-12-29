@@ -9,7 +9,7 @@ import { L } from './assistant';
 import type { Lang } from './assistant';
 import type { ToolResult } from './agent';
 import type { AcCmd, Bus, SceneOut } from './bus';
-import { acs, label } from './registry';
+import { acs, cap, label } from './registry';
 import { clip } from './text';
 import type { Device, Registry } from './registry';
 import type { ToolCall } from './tools';
@@ -30,11 +30,11 @@ export function acText(s: { power?: boolean; mode?: AcMode; targetC?: number; fa
 
 /** Sends `cmd` to `d` and says what was sent, merged with the last state. */
 export function sendAc(d: Device, cmd: Exclude<AcCmd, { learn: 'protocol' }>, bus: Bus, lang: Lang): ToolResult {
-  if (!d.online) return { ok: false, text: L(lang, `Mạch ${label(d)} đang mất kết nối.`, `The ${label(d)} board is offline.`) };
-  if (!d.acProtocol) return { ok: false, text: L(lang, `Chưa học remote ${label(d)}: nói "học remote điều hoà".`, `The ${label(d)} remote is not learned yet: say "learn the AC remote".`) };
+  if (!d.online) return { ok: false, text: L(lang, `Mạch ${label(d, lang)} đang mất kết nối.`, `The ${label(d, lang)} board is offline.`) };
+  if (!d.acProtocol) return { ok: false, text: L(lang, `Chưa học remote ${label(d, lang)}: nói "học remote điều hoà".`, `The ${label(d, lang)} remote is not learned yet: say "learn the AC remote".`) };
   bus.send(d.room, d.id, cmd);
   const next = { power: cmd.power ?? d.power, mode: cmd.mode ?? d.mode, targetC: cmd.target_c ?? d.targetC, fanSpeed: cmd.fan_speed ?? d.fanSpeed };
-  return { ok: true, text: L(lang, `Đã gửi lệnh: ${label(d)} ${acText(next, lang)}.`, `Sent: ${label(d)} ${acText(next, lang)}.`) };
+  return { ok: true, text: L(lang, `Đã gửi lệnh: ${label(d, lang)} ${acText(next, lang)}.`, `Sent: ${label(d, lang)} ${acText(next, lang)}.`) };
 }
 
 export function acTool(c: AcCall, x: { reg: Registry; bus: Bus; lang: Lang }): ToolResult {
@@ -42,13 +42,13 @@ export function acTool(c: AcCall, x: { reg: Registry; bus: Bus; lang: Lang }): T
   const all = acs(reg);
   if (!all.length) return { ok: false, text: L(lang, 'Chưa có điều hoà nào.', 'There is no air conditioner yet.') };
   if (c.name === 'ac_status') {
-    const line = (d: Device) => `${label(d)} (${L(lang, 'lệnh cuối', 'last command')}): ${acText(d, lang)}${d.online ? '' : L(lang, ', mạch đang offline', ', board offline')}${d.acProtocol ? '' : L(lang, ', chưa học remote', ', remote not learned')}`;
+    const line = (d: Device) => `${cap(label(d, lang))} (${L(lang, 'lệnh cuối', 'last command')}): ${acText(d, lang)}${d.online ? '' : L(lang, ', mạch đang offline', ', board offline')}${d.acProtocol ? '' : L(lang, ', chưa học remote', ', remote not learned')}`;
     return { ok: true, text: all.map(line).join(' · ') };
   }
   const d = c.args.device ? reg.get(c.args.device) : all.length === 1 ? all[0] : undefined;
-  if (!d || !all.includes(d)) return { ok: false, text: L(lang, `Điều hoà nào: ${all.map(label).join(', ')}?`, `Which air conditioner: ${all.map(label).join(', ')}?`) };
+  if (!d || !all.includes(d)) return { ok: false, text: L(lang, `Điều hoà nào: ${all.map((x) => label(x, lang)).join(', ')}?`, `Which air conditioner: ${all.map((x) => label(x, lang)).join(', ')}?`) };
   if (c.name === 'ir_learn') {
-    if (!d.online) return { ok: false, text: L(lang, `Mạch ${label(d)} đang mất kết nối.`, `The ${label(d)} board is offline.`) };
+    if (!d.online) return { ok: false, text: L(lang, `Mạch ${label(d, lang)} đang mất kết nối.`, `The ${label(d, lang)} board is offline.`) };
     bus.send(d.room, d.id, { learn: 'protocol' });
     return { ok: true, text: L(lang, 'Chĩa remote điều hoà vào mạch và bấm một nút trong 15 giây.', 'Point the AC remote at the board and press any button within 15 seconds.') };
   }
@@ -61,7 +61,7 @@ export function acTool(c: AcCall, x: { reg: Registry; bus: Bus; lang: Lang }): T
 /** What VEGA shows and says when the board learned the remote, or could not. Ids start with `ac-`: not pushed to the phone. */
 export function acNotice(u: Extract<Update, { type: 'deviceEvent' }>, reg: Registry, lang: Lang): { scene: SceneOut; label: string; speech: string } {
   const d = reg.get(`${u.room}/${u.deviceId}`);
-  const name = d ? label(d) : u.deviceId;
+  const name = d ? label(d, lang) : u.deviceId;
   const id = `ac-${u.room}-${u.deviceId}-${u.event}-${u.ts}`;
   if (u.event === 'learned') {
     const speech = L(lang, `Đã nhận remote điều hoà (${u.protocol ?? '?'}). Giờ nói "bật điều hoà 26 độ" được rồi.`, `Got the AC remote (${u.protocol ?? '?'}). You can now say "set the AC to 26".`);

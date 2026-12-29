@@ -7,7 +7,7 @@ import { L } from './assistant';
 import type { Lang } from './assistant';
 import type { CalEvent } from './google';
 import { CO2_HIGH } from './mood';
-import { METRICS, roomLabel } from './registry';
+import { METRICS, cap, roomLabel } from './registry';
 import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
 import type { ClassRow, Deadline, ListItem, ListName, Reminder, TimerRow } from './store';
@@ -186,16 +186,16 @@ export function pcGauges(r: Data, fullest: Disk | null, lang: Lang, drive?: stri
 const NAME: Record<Metric, [string, string]> = { temp: ['Nhiệt độ', 'Temperature'], humidity: ['Độ ẩm', 'Humidity'], co2: ['CO₂', 'CO₂'] };
 const UNIT: Record<Metric, string> = { temp: '°C', humidity: '%', co2: 'ppm' };
 /** What the sensors at home report now, one of each kind in a room; one that is offline is left out, never its last value. */
-const readings = (reg: Registry) =>
+const readings = (reg: Registry, lang: Lang) =>
   reg.rooms().flatMap((room) =>
     METRICS.flatMap((metric) => {
       const d = reg.sensors(metric, room).find((x) => x.online);
-      return d ? [{ metric, room: roomLabel(reg, room), value: reg.reading(d, metric)! }] : [];
+      return d ? [{ metric, room: roomLabel(reg, room, lang), value: reg.reading(d, metric)! }] : [];
     }),
   );
 
 export function homeGauges(reg: Registry, lang: Lang): Shown<Panel<'gauges'>> | null {
-  const all = readings(reg);
+  const all = readings(reg, lang);
   const one = new Set(all.map((x) => x.room)).size === 1;
   const items = all.map(({ metric, room, value }): Read => ({
     say: L(lang, `CO₂ ${one ? 'trong phòng' : room} đang cao, ${Math.round(value)} ppm, sếp mở cửa cho thoáng nhé.`, `CO₂ ${one ? 'in the room' : `in ${room}`} is high, ${Math.round(value)} ppm: open a window.`),
@@ -210,17 +210,17 @@ export function homeGauges(reg: Registry, lang: Lang): Shown<Panel<'gauges'>> | 
   // how warm it is has no level: said when there is one number to say
   const [t, another] = all.filter((x) => x.metric === 'temp');
   const fine = t && !another ? part(L(lang, `Trong nhà ổn ạ, ${Math.round(t.value)} độ.`, `All fine at home, ${Math.round(t.value)}°C.`), all.indexOf(t)) : part(L(lang, 'Trong nhà ổn ạ.', 'All fine at home.'));
-  return items.length ? { panel: { kind: 'gauges', title: one ? all[0]!.room : L(lang, 'Nhà', 'Home'), items: items.slice(0, GAUGES).map((x) => x.gauge) }, parts: gist(items, fine, lang) } : null;
+  return items.length ? { panel: { kind: 'gauges', title: one ? cap(all[0]!.room) : L(lang, 'Nhà', 'Home'), items: items.slice(0, GAUGES).map((x) => x.gauge) }, parts: gist(items, fine, lang) } : null;
 }
 
 /** "Phòng khách 26,1 độ, độ ẩm 60%, CO₂ 800 ppm.": the answer to "nhà thế nào", from the same readings. */
 export function homeText(reg: Registry, lang: Lang): string {
-  const all = readings(reg);
+  const all = readings(reg, lang);
   if (!all.length) return L(lang, 'Trong nhà chưa có cảm biến nào đang báo số ạ.', 'No sensor at home is reporting right now.');
   const say = ({ metric, value }: (typeof all)[number]) =>
     metric === 'temp' ? L(lang, `${value.toFixed(1).replace('.', ',')} độ`, `${value.toFixed(1)}°C`) : metric === 'humidity' ? L(lang, `độ ẩm ${Math.round(value)}%`, `humidity ${Math.round(value)}%`) : `CO₂ ${Math.round(value)} ppm`;
   const rooms = [...new Set(all.map((x) => x.room))];
-  return clip(rooms.map((r) => `${r} ${all.filter((x) => x.room === r).map(say).join(', ')}.`).join(' '), 480);
+  return clip(rooms.map((r) => `${cap(r)} ${all.filter((x) => x.room === r).map(say).join(', ')}.`).join(' '), 480);
 }
 
 /** One or two are said by name, more only by how many. */

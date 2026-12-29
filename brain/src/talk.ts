@@ -69,13 +69,23 @@ export function cutOff(text: string): string | null {
 /** What a voice assistant is often asked and VEGAS has no way to do: said at once. The 4B model played along ("ly trân châu nhé"). */
 const CANNOT: [RegExp, string][] = [
   [new RegExp(`^${POLITE}(?:nấu|quét|lau|rửa|giặt|gấp|ủi|phơi|dọn (?:nhà|phòng|bàn|giường|bếp)|pha (?:trà|cà phê))${E}(?!.*${B}(?:chưa|xong|không|gì|nào|sao|bao|mấy|cách)${E}).*${B}(?:đi|giúp|hộ|giùm|dùm|cho (?:tôi|anh|mình|sếp)|nhé|em)${E}`, 'iu'), 'Em không có tay chân nên chưa làm việc nhà được ạ. Sếp muốn thì em nhắc sếp làm.'],
+  // not "tôi vừa chuyển khoản 2 triệu", which is written down as spent; "chuyển tiền kiểu gì" asks
+  [new RegExp(`^(?!(?:tôi|anh|mình)${E})(?!.*${B}(?:rồi|xong|hết|mất|chưa|gì|nào|sao|không|cách|bao nhiêu)${E})${POLITE}(?:(?:chuyển|ck|bắn) (?:khoản|tiền)|chuyển cho .*(?:đồng|nghìn|ngàn|triệu|\\dk)|rút tiền|nạp (?:tiền|thẻ|điện thoại)|(?:thanh toán|trả|đóng)${E}.*${B}(?:tiền|hoá đơn|hóa đơn|học phí)${E}.*${B}(?:đi|giúp|hộ|giùm|dùm|cho (?:tôi|anh|mình|sếp)|em)${E})`, 'iu'), 'Em không chuyển tiền hay thanh toán được ạ, sếp tự làm giúp em nhé. Trả xong thì sếp bảo em ghi vào chi tiêu nhé.'],
+  [new RegExp(`(?:số dư|${B}(?:tài khoản|thẻ|ví)(?! (?:nhớ|dụ|sinh viên))${E}.*)${B}còn (?:bao nhiêu|mấy|tiền)|${B}(?:còn|có) bao nhiêu(?: tiền)? (?:ở |trong )(?:tài khoản|thẻ|ví|ngân hàng)${E}`, 'iu'), 'Em không xem được tài khoản hay ví của sếp ạ, sếp mở ứng dụng ngân hàng xem giúp em nhé.'],
+  [new RegExp(`^${POLITE}in${E}(?=.*${B}(?:file|tệp|tài liệu|bản|trang|bài|báo cáo|ảnh|ra giấy)${E})(?!.*${B}(?:gì|nào|sao|cách|chưa|không)${E})`, 'iu'), 'Em chưa in được ạ, sếp bấm in trên máy tính giúp em nhé.'],
+  [new RegExp(`^${POLITE}(?:đăng|up|post)${E}.*${B}(?:facebook|fb|face|instagram|insta|tiktok|zalo|story|mạng|lên)${E}`, 'iu'), 'Em chưa đăng bài hay ảnh lên mạng được ạ, sếp tự đăng giúp em nhé.'],
   [new RegExp(`^${POLITE}(?:đặt|order|gọi)${E}.*${B}(?:đồ ăn|trà sữa|cà phê|cafe|cốc|ly|suất|cơm|pizza|gà rán|xe ôm|taxi|grab|vé|ship)${E}`, 'iu'), 'Em chưa đặt hàng hay gọi xe được ạ. Sếp muốn thì em mở trang đặt trên máy tính cho sếp.'],
   [new RegExp(`^${POLITE}gọi (?:điện|video|zalo)${E}|^${POLITE}gọi cho (?!(?:tôi|anh|mình)${E})`, 'iu'), 'Em chưa gọi điện được, sếp gọi giúp em nhé.'],
   [new RegExp(`^${POLITE}(?:gửi (?:tin|tin nhắn|zalo|messenger)${E}|nhắn (?!(?:tin |zalo |cho )*(?:tôi|anh|mình|lại|nhủ)${E}))`, 'iu'), 'Em chưa gửi tin nhắn được, sếp tự gửi giúp em nhé.'],
 ];
+/** Words of songs and poems, that nobody says to a machine to have something done ("đừng tắt nắng trong tim em"). */
+const LYRICAL = new RegExp(`${B}(?:trong tim|trái tim|con tim|tim (?:anh|em)|lòng (?:anh|em|ta|này|buồn|đau)|đôi ta|đôi mình|người tình|cuộc tình|tình (?:ta|mình|đầu|yêu)|(?:anh|em) (?:vẫn |mãi |còn |đã )*(?:chờ|đợi|yêu|thương|xa|về đâu)|(?:chờ|đợi|nhớ|yêu|thương) (?:anh|em)|(?:buồn|vắng) tênh|ngàn (?:năm|thu)|phai|lệ rơi|hoàng hôn)${E}`, 'iu');
+export const lyrical = (text: string): boolean => LYRICAL.test(text.normalize('NFC')) && text.trim().split(/\s+/).length >= 6;
+
 /** Something only the owner can have told it: where they put a thing, the birthday, name or number of someone of theirs. */
 const OWN_FACT = [
   new RegExp(`(?<![\\p{L}])(?:tôi|mình|anh|sếp) (?:đã |vừa |hay |thường )?(?:để|cất|bỏ quên|bỏ|quên|giấu|đặt) (.+?) (?:ở |chỗ |ở chỗ )?(?:đâu|nào)${E}`, 'iu'),
+  new RegExp(`^${POLITE}(điểm (?!chuẩn).*${B}(?:tôi|mình)${E}.*?)(?:được |là |có )*(?:mấy|bao nhiêu|thế nào|chưa)${E}`, 'iu'),
   new RegExp(`^${POLITE}(?:có biết |biết )?((?:sinh nhật|số điện thoại|tên|địa chỉ|biển số|mật khẩu|mã pin).*(?:tôi|mình)${E}.*?)(?:là |vào |ngày )*(?:gì|bao nhiêu|mấy|ngày nào|hôm nào|khi nào|ở đâu)${E}`, 'iu'),
 ];
 /** The words of that thing; null when the question is another. With none of them ever said, the 4B model made a place up. */
@@ -119,7 +129,9 @@ const TALK = [
   'Asked for a joke, a story, a name, a wish, an idea or an opinion: give a real one at once. Asked to choose: pick one and say why. Asked to change a text (shorter, funnier): write the text again, changed.',
   'What the owner told you in this conversation (what they like, where they put something, their plans, their options) you remember: use it when they ask. When they tell you such a thing, answer it in a few words. If they ask about something of theirs that was never said, say you do not know.',
   'Here you can look up nothing and do nothing: never offer or claim to switch, open, play, check, remind or save anything, and do not mention your features. You are a machine, and say so when asked; the owner built you with their own hands, as their home project.',
-  'Never make up something about the owner, and use only words of their language.',
+  'Never make up something about the owner, their home, people or pets: what nobody told you, you do not know. Use only words of their language.',
+  'Lines of a song, or words not meant for you, get four or five words back, nothing more.',
+  'Examples. "vợ tôi đi đâu rồi" → "Em không biết ạ, sếp chưa nói với em." · "chiều nay không có em, đường phố bỗng dài thêm" → "Nghe như lời bài hát ạ." · "là ủi hộ tôi cái áo" → "Em chưa làm được việc đó ạ."',
   VI_ADDRESS,
 ].join(' ');
 /** A joke, a story or a poem: another one each time. A fact is not: with more chance in it the 4B model made up octopuses that travel in time. */

@@ -1,5 +1,7 @@
 import { parseDeviceTopic, parseMessage } from '@vega/contract';
 import type { AcMode, DeviceKind, FanSpeed, Risk } from '@vega/contract';
+import type { Lang } from './assistant';
+import { fold } from './text';
 
 export const METRICS = ['temp', 'humidity', 'co2'] as const;
 export type Metric = (typeof METRICS)[number];
@@ -124,9 +126,22 @@ export function plain(s: string | null | undefined): string | null {
   return t || null;
 }
 
-/** "Living room light" */
-export const label = (d: Device): string => `${d.roomName ?? d.room} ${d.name ?? d.id}`;
-export const roomLabel = (reg: Registry, room: string): string => reg.all().find((d) => d.room === room && d.roomName)?.roomName ?? room;
+/** The English names a board gives itself, as a Vietnamese answer says them. Any other name is said as the board has it. */
+const VI_ROOM: Record<string, string> = { bedroom: 'phòng ngủ', 'living room': 'phòng khách', livingroom: 'phòng khách', kitchen: 'bếp', balcony: 'ban công', bathroom: 'phòng tắm', hallway: 'hành lang', entry: 'lối vào', desk: 'bàn làm việc', garage: 'nhà xe', garden: 'vườn', house: 'nhà', office: 'phòng làm việc' };
+const VI_DEVICE: Record<string, string> = { light: 'đèn', lamp: 'đèn', plug: 'ổ cắm', socket: 'ổ cắm', fan: 'quạt', plant: 'cây', door: 'cửa', 'front door': 'cửa chính', ac: 'điều hoà', curtain: 'rèm', kettle: 'ấm đun nước', env: 'cảm biến', radar: 'cảm biến có người', core: 'mạch chính' };
+/** At the start of a sentence. */
+export const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+/** Inside a sentence "Phòng khách" and "Điều hoà" are common nouns; a name with no Vietnamese letter may be a brand. */
+const inside = (s: string) => (/[À-ỹđĐ]/u.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+export const roomIn = (name: string, lang: Lang): string => (lang === 'vi' ? (VI_ROOM[fold(name)] ?? inside(name)) : name);
+/** "Living room light", "đèn phòng khách" */
+export function label(d: Device, lang: Lang = 'en'): string {
+  const [room, name] = [d.roomName ?? d.room, d.name ?? d.id];
+  if (lang !== 'vi') return `${room} ${name}`;
+  const [r, n] = [roomIn(room, lang), VI_DEVICE[fold(name)] ?? inside(name)];
+  return n === 'cửa chính' || ` ${fold(n)} `.includes(` ${fold(r)} `) ? n : `${n} ${r}`; // "đèn phòng khách" has its room already
+}
+export const roomLabel = (reg: Registry, room: string, lang: Lang = 'en'): string => roomIn(reg.all().find((d) => d.room === room && d.roomName)?.roomName ?? room, lang);
 /** The plant waterers and the door locks (brief 0025): known by what they report, like switches by `on`. */
 export const plants = (reg: Registry): Device[] => reg.all().filter((d) => d.soilPct !== undefined || d.watering !== undefined);
 export const doors = (reg: Registry): Device[] => reg.all().filter((d) => d.locked !== undefined);
