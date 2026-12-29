@@ -1,4 +1,5 @@
-"""Reminders on this PC: a quiet Windows notification for what the brain announces (`vega/system/events/announce`).
+"""Reminders on this PC: a Windows notification for what the brain announces (`vega/system/events/announce`), read aloud
+when it is just due and nobody is talking (agent.py say()).
 
 The brain decides what is said and when (during Focus it holds a reminder and still says a class); this only shows the
 reminders among its sentences: "Nhắc sếp: …" (a deadline's too), one missed while VEGAS was off, and a class about to start.
@@ -75,11 +76,11 @@ def together(rs):
 class Reminders:
     """Shows them one after another, off the MQTT thread. `show(title, text)`; `full()`: a full-screen app is in front;
     `urgent()`: the brain said something urgent (`level` high, contract v30), which the orb shows instead; `panelled(texts)`:
-    those shown as a panel by the orb (brief 0053), which are not shown twice."""
+    those shown as a panel by the orb (brief 0053), which are not shown twice; `say(text)`: reads one aloud."""
 
-    def __init__(self, show, full, log, sleep=time.sleep, urgent=lambda: None, clock=time.monotonic, panelled=lambda texts: ()):
+    def __init__(self, show, full, log, sleep=time.sleep, urgent=lambda: None, clock=time.monotonic, panelled=lambda texts: (), say=lambda text: None):
         self.show, self.full, self.log, self.sleep, self.urgent, self.clock = show, full, log, sleep, urgent, clock
-        self.panelled = panelled
+        self.panelled, self.say = panelled, say
         self.queue = queue.Queue()
         threading.Thread(target=self.run, daemon=True, name="reminders").start()
 
@@ -98,7 +99,15 @@ class Reminders:
     def run(self):
         while True:
             try:
-                rs = self.wait([self.queue.get()])
+                first = [self.queue.get()]
+                came = self.clock()
+                rs = self.wait(first)
+                if len(rs) == 1 and self.clock() - came < 5:  # one that waited behind a film is late: shown only
+                    title, text = rs[0]
+                    if title.startswith("Nhắc sếp ·"):
+                        self.say(f"Nhắc sếp: {text}")
+                    elif title.startswith(CLASS):
+                        self.say(text)
                 ours = lambda r: not r[0].startswith((MISSED, AFTER, CLASS))  # noqa: E731 (one that may have a panel)
                 if texts := [r[1] for r in rs if ours(r)]:
                     done = self.panelled(texts)

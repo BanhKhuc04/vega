@@ -48,6 +48,9 @@ contract không đổi) thì PC hiện một thông báo Windows không tiếng,
 10 phút. Bộ não vẫn quyết định lúc nào nhắc, nên Tập trung giữ lời nhắc như cũ và vẫn báo lớp. Dữ liệu chỉ đi từ Pi tới PC, không qua AI, không vào log. Cần
 triển khai Pi trước, vì `mosquitto/acl` phải cho pc-agent đọc tin này.
 
+**Từ 2026-12-29, lời nhắc đọc thành tiếng:** lời nhắc hoặc lớp vừa tới giờ thì VEGAS đọc luôn trên PC (`agent.py` `say()`), chỉ khi không ai đang nói với
+VEGAS. Lời nhắc bị lỡ, hoặc đã chờ sau app toàn màn hình, vẫn chỉ hiện chữ. Giọng đọc chạy trên PC, không lên cloud.
+
 ## 5. Đã thử
 
 Với bộ não thật chạy cùng nhà giả lập, cửa sổ thật trên Windows 11 (2560×1440):
