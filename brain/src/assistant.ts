@@ -312,7 +312,8 @@ export class Assistant {
   }
 
   cancelReminder(id: number, lang: Lang): string {
-    return this.deps.store.cancelReminder(id) ? L(lang, `Đã huỷ lời nhắc #${id}.`, `Reminder #${id} cancelled.`) : L(lang, `Không có lời nhắc #${id}.`, `There is no reminder #${id}.`);
+    const what = clip(this.deps.store.reminder(id)?.text ?? '', 100);
+    return this.deps.store.cancelReminder(id) ? L(lang, `Đã huỷ lời nhắc #${id}: ${what}.`, `Reminder #${id} cancelled: ${what}.`) : L(lang, `Không có lời nhắc #${id}.`, `There is no reminder #${id}.`);
   }
 
   /**

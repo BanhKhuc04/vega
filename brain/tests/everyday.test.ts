@@ -148,7 +148,7 @@ describe('timers and alarms', () => {
     a.set(at(23, 9, 0));
     await a.assistant.tick();
     expect(a.store.pendingReminders().find((r) => r.id === 2)?.at).toBe(at(24, 6));
-    expect((await a.agent.handle(owner('huỷ báo thức 2'))).answer).toBe('Đã huỷ lời nhắc #2.');
+    expect((await a.agent.handle(owner('huỷ báo thức 2'))).answer).toBe('Đã huỷ lời nhắc #2: Báo thức.');
   });
 
   it('a reminder on some days only: said back with its days, rings on each, cancelled as a whole', async () => {
@@ -168,7 +168,7 @@ describe('timers and alarms', () => {
     }
     expect(await say('snooze')).toContain('em nhắc lại: đổ rác');
     expect(a.store.pendingReminders().filter((r) => r.text === 'đổ rác').map((r) => [r.at, r.repeat])).toEqual([[at(23, 21, 10), null], [at(26, 21), 'w1,4']]);
-    expect(await say('huỷ nhắc 1')).toBe('Đã huỷ lời nhắc #1.');
+    expect(await say('huỷ nhắc 1')).toBe('Đã huỷ lời nhắc #1: đổ rác.');
     expect(a.store.pendingReminders().map((r) => r.id)).not.toContain(1);
   });
 

@@ -237,7 +237,7 @@ describe('Assistant (fake Google, fake clock)', () => {
     t = at(14, 16);
     await a.assistant.tick();
     expect(a.said.at(-1)).toBe('Nhắc sếp: uống nước');
-    expect((await a.agent.handle(owner('huỷ nhắc 2'))).answer).toBe('Đã huỷ lời nhắc #2.');
+    expect((await a.agent.handle(owner('huỷ nhắc 2'))).answer).toBe('Đã huỷ lời nhắc #2: call mom.');
     expect(a.store.pendingReminders()).toEqual([]);
     a.store.close();
   });
@@ -316,7 +316,7 @@ describe('Assistant (fake Google, fake clock)', () => {
     };
     t = at(10);
     let a = setup({ chat: reply('{"at":"2026-11-20T17:00","text":"gọi mẹ"}') });
-    await a.agent.handle(owner('nhắc tôi gọi mẹ chiều thứ sáu'));
+    await a.agent.handle(owner('nhắc tôi gọi mẹ khi tan làm thứ sáu'));
     expect(a.store.pendingReminders()).toEqual([{ id: 1, at: at(17, 0, 20), text: 'gọi mẹ', daily: 0, repeat: null }]);
     a = setup({ chat: reply('{"at":"2026-11-18T17:00","text":"quá khứ"}') });
     await a.agent.handle(owner('nhắc tôi hôm qua'));

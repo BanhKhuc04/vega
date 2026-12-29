@@ -44,11 +44,11 @@ export function parseMemoryCommand(text: string): ToolCall | null {
   if (m) return { name: 'memory_level', args: { id: Number(m[1]), level: /^(riêng tư|bí mật|private)$/iu.test(m[2]!) ? 'private' : 'normal' } };
   // "quên mất tắt đèn", "quên tắt đèn rồi": the owner forgot something, VEGA must not; a forget by words is confirmed anyway
   m = /^(?:hãy\s+)?(?:quên|forget)\s+(?!mất\s|to\s)(?:đi\s+)?(?:là\s+|rằng\s+|that\s+|about\s+|chuyện\s+|điều\s+)?(.{2,200})$/iu.exec(t);
-  if (m && !/\s(?:rồi|mất rồi)\s*[.!]?$/iu.test(t)) return { name: 'forget', args: { query: m[1]!.replace(/[.!]+$/, '').trim() } };
+  if (m && !/\srồi\s*(?:[.,!]|$)/iu.test(t)) return { name: 'forget', args: { query: m[1]!.replace(/[.!]+$/, '').trim() } };
   if (/^(?:bạn|vegas?|em)?\s*(?:nhớ|biết)\s+(?:được\s+)?(?:gì|những gì)\s+về\s+(?:tôi|mình|tao|anh|chị)\s*\??$|^what do you (?:remember|know) about me\??$|^(?:bạn nhớ những gì|what do you remember)\??$/iu.test(t)) {
     return { name: 'memory_list', args: {} };
   }
-  m = /^(?:hãy\s+|làm ơn\s+)?(ghi nhớ|nhớ giúp (?:tôi|mình)|nhớ bí mật(?: là| rằng)?|nhớ mãi(?: là| rằng)?|nhớ (?:là|rằng)|remember (?:that|this)|remember)\s*:?\s*(.{2,300})$/iu.exec(t);
+  m = /^(?:hãy\s+|làm ơn\s+)?(ghi nhớ|ghi lại (?:là|rằng)|nhớ giúp (?:tôi|mình)|nhớ bí mật(?: là| rằng)?|nhớ mãi(?: là| rằng)?|nhớ (?:là|rằng)|remember (?:that|this)|remember)\s*:?\s*(.{2,300})$/iu.exec(t);
   if (m) {
     const how = m[1]!.toLowerCase();
     let what = m[2]!.trim();

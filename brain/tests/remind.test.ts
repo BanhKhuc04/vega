@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextRepeat, parseAlarm, parseEvent, parseReminder, parseRepeating, repeatText, saysAgain } from '../src/remind';
+import { nextRepeat, parseAlarm, parseEvent, parseReminder, reminderEdit, parseRepeating, repeatText, saysAgain } from '../src/remind';
 
 // Thursday 19 Nov 2026, 14:05 local time
 const NOW = new Date(2026, 10, 19, 14, 5).getTime();
@@ -56,21 +56,52 @@ describe('parseReminder', () => {
     expect(p('bật đèn')).toBeUndefined();
   });
 
-  it('a day this parser cannot place goes to the LLM instead of the wrong day', () => {
-    for (const s of [
-      'nhắc tôi thứ hai 9 giờ sáng nộp báo cáo',
-      'nhắc tôi chủ nhật đi chợ lúc 8 giờ',
-      'nhắc tôi ngày 25 lúc 9 giờ trả tiền nhà',
-      'nhắc tôi 9 giờ sáng ngày kia đi khám',
-      'nhắc tôi 7 giờ kém 15 tối nay họp',
-      'remind me on monday at 9am to pay rent',
-    ]) expect(p(s)).toBeNull();
-    expect(parseEvent('thêm lịch họp thứ hai 9 giờ sáng', NOW)).toBeNull();
+  it('a weekday or a date is that day; one this parser cannot place goes to the LLM instead of the wrong day', () => {
+    // NOW is Thursday 19 Nov 2026, 14:05
+    expect(p('nhắc tôi thứ hai 9 giờ sáng nộp báo cáo')).toEqual({ at: at(23, 9), text: 'nộp báo cáo' });
+    expect(p('nhắc tôi chủ nhật đi chợ lúc 8 giờ')).toEqual({ at: at(22, 8), text: 'đi chợ' });
+    expect(p('nhắc tôi ngày 25 lúc 9 giờ trả tiền nhà')).toEqual({ at: at(25, 9), text: 'trả tiền nhà' });
+    expect(p('nhắc tôi 9 giờ sáng ngày kia đi khám')).toEqual({ at: at(21, 9), text: 'đi khám' });
+    expect(p('nhắc tôi thứ năm 9 giờ sáng họp')).toEqual({ at: at(26, 9), text: 'họp' }); // past today: the next one
+    expect(p('nhắc tôi 7 giờ kém 15 tối nay họp')).toEqual({ at: at(19, 18, 45), text: 'họp' });
+    expect(p('nhắc tôi 7 giờ thiếu 15 tối họp')).toEqual({ at: at(19, 18, 45), text: 'họp' }); // "thiếu" like "kém" (review of #191)
+    expect(parseEvent('thêm lịch họp thứ hai 9 giờ sáng', NOW)).toEqual({ at: at(23, 9), text: 'họp' });
+    for (const s of ['remind me on monday at 9am to pay rent', 'nhắc tôi mùng 5 lúc 8 giờ về quê', 'nhắc tôi gọi Mai thứ sáu 8 giờ sáng', 'nhắc tôi ngày 30 tháng 2 lúc 8 giờ đi chơi', 'nhắc tôi tháng sau 8 giờ đóng tiền']) expect(p(s)).toBeNull();
     expect(p('nhắc tôi 3 giờ chiều mua kem')).toEqual({ at: at(19, 15), text: 'mua kem' }); // "kem" (ice cream) is not "kém"
     expect(p('nhắc tôi 3 giờ chiều mua kem dâu')).toEqual({ at: at(19, 15), text: 'mua kem dâu' }); // nor before a word (92)
-    expect(p('nhắc tôi 7 giờ thiếu 15 tối họp')).toBeNull(); // "thiếu" like "kém" (review of #191)
     expect(p('nhac toi 8 gio toi bat may giat')).toEqual({ at: at(19, 20), text: 'bat may giat' }); // not the month "May"
     expect(p('nhắc tôi lúc 8 giờ ăn 1/2 quả bưởi')).toBeNull(); // shortcut: any d/m is a date (91); a fraction costs one LLM call
+  });
+
+  it('the time said first, a day with no hour, waking up', () => {
+    expect(p('chiều mai 5 rưỡi nhắc anh đi đá bóng')).toEqual({ at: at(20, 17, 30), text: 'đi đá bóng' });
+    expect(p('trưa mai nhắc tôi gọi thợ')).toEqual({ at: at(20, 12), text: 'gọi thợ' });
+    expect(p('nhắc tôi chiều thứ 7 đi khám răng')).toEqual({ at: at(21, 15), text: 'đi khám răng' });
+    expect(p('tí nữa nhắc tôi khoá cửa')).toEqual({ at: NOW + 30 * 60_000, text: 'khoá cửa' });
+    expect(p('một tiếng nữa báo tôi nhé')).toEqual({ at: NOW + 3_600_000, text: 'Nhắc việc' });
+    expect(p('6 giờ kém 10 sáng mai gọi tôi dậy')).toEqual({ at: at(20, 5, 50), text: 'Báo thức' });
+    expect(parseAlarm('đánh thức anh 7 giờ sáng thứ hai', NOW)).toEqual({ at: at(23, 7), text: 'Báo thức' });
+    // told, or asked, not wanted; and words that may be about when
+    for (const s of ['9 giờ tối mẹ nhắc tôi uống thuốc', 'mai ai nhắc tôi', '5 người nhắc tôi rồi', '3 giờ bật đèn rồi nhắc tôi tắt']) expect(p(s)).toBeUndefined();
+    for (const s of ['nhắc tôi ngày mai nếu trời mưa thì mang ô', 'nhắc tôi mai hỏi thầy về bài 3', 'nhắc tôi hôm nào rảnh thì dọn tủ']) expect(p(s)).toBeNull();
+  });
+
+  it('cancelled or moved by its words or its hour', () => {
+    const rows = [{ id: 1, at: at(19, 21, 30), text: 'uống thuốc', daily: 0 as const, repeat: null }, { id: 2, at: at(20, 8), text: 'gọi mẹ', daily: 0 as const, repeat: null }, { id: 3, at: at(20, 6), text: 'Báo thức', daily: 1 as const, repeat: null }];
+    const e = (s: string) => {
+      const r = reminderEdit(s, NOW, rows);
+      return r && [r.found.map((x) => x.id), ...(r.at ? [r.at] : [])];
+    };
+    expect(e('bỏ nhắc uống thuốc đi')).toEqual([[1]]);
+    expect(e('không cần nhắc tôi gọi mẹ nữa đâu')).toEqual([[2]]);
+    expect(e('xoá cái báo thức 6 giờ sáng đi')).toEqual([[3]]);
+    expect(e('huỷ lời nhắc mua sữa')).toEqual([[]]);
+    expect(e('huỷ lời nhắc')).toEqual([[1, 2, 3]]); // which one is asked
+    expect(e('dời lời nhắc uống thuốc sang 10 giờ')).toEqual([[1], at(19, 22)]);
+    expect(e('lùi lời nhắc gọi mẹ xuống 9 giờ rưỡi')).toEqual([[2], at(20, 9, 30)]);
+    expect(e('chuyển lời nhắc uống thuốc sang sáng mai 7 giờ')).toEqual([[1], at(20, 7)]);
+    expect(e('đổi báo thức sang 7 giờ')).toEqual([[3], at(20, 7)]);
+    for (const s of ['đừng nhắc nữa', 'đừng nhắc tới chuyện đó nữa', 'dời lịch họp sang 10 giờ', 'tắt nhạc đi', 'huỷ lời nhắc uống thuốc chưa?']) expect(e(s)).toBeNull();
   });
 
   it('an hour without a period, past both readings today: the afternoon one tomorrow, not 3 a.m.', () => {

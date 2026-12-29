@@ -56,7 +56,7 @@ const POLITE = `(?:(?:à|ờ|ừ|em|vegas|hãy|làm ơn|giúp|hộ|giùm|tôi|an
  * made something up ("em đã bật nhạc"); asked back, what comes next completes the sentence (agent.ts `half`).
  */
 const CUT = new RegExp(
-  `^${POLITE}(?:mở|bật|tắt|phát|nhắc|hẹn|đặt|tìm|thêm|xoá|xóa|kể|ghi|đọc|dịch|chuyển)${E}(?:.*[\\s,])?(bài|bài hát|bản|lúc|vào|vào lúc|của|là|thì|để|tên|tên là|với|về|trong|ở|(?<!(?:giúp|hộ|giùm|dùm|cho)\\s)cái|con|các|những|và|hoặc|vì|nếu|khi|từ)[\\s.,…]*$`,
+  `^${POLITE}(?:mở|bật|tắt|phát|nhắc|hẹn|đặt|tìm|thêm|xoá|xóa|kể|ghi|đọc|dịch|chuyển)${E}(?:.*[\\s,])?(bài|bài hát|bản|lúc|vào|vào lúc|của|là|thì|để|tên|tên là|với|(?<!(?:tôi|mình|anh|em|mẹ|bố|nhà|đi)\\s)về|trong|ở|(?<!(?:giúp|hộ|giùm|dùm|cho)\\s)cái|con|các|những|và|hoặc|vì|nếu|khi|từ)[\\s.,…]*$`,
   'iu',
 );
 export function cutOff(text: string): string | null {
@@ -68,6 +68,7 @@ export function cutOff(text: string): string | null {
 
 /** What a voice assistant is often asked and VEGAS has no way to do: said at once. The 4B model played along ("ly trân châu nhé"). */
 const CANNOT: [RegExp, string][] = [
+  [new RegExp(`${B}(?:khi nào|khi|lúc nào|lúc|bao giờ|trước khi|đợi) .*${B}(?:về|về nhà|về tới|đến nhà|tới nhà|ra khỏi nhà|ra ngoài|rời nhà)${E}.*${B}nhắc${E}|^${POLITE}(?:nhắc|bật|tắt|mở|đóng)${E}(?!.*${B}(?:bài|nhạc)${E}).*${B}(?:khi|lúc|trước khi) (?:(?:nào|tôi|anh|mình) )*(?:đi )?(?:về|về nhà|về tới nhà|đến nhà|tới nhà|ra khỏi nhà|ra ngoài|rời nhà)[\\s.!]*$`, 'iu'), 'Em chưa làm theo lúc sếp về hay ra khỏi nhà được ạ. Sếp cho em giờ thì em nhắc.'],
   [new RegExp(`^${POLITE}(?:nấu|quét|lau|rửa|giặt|gấp|ủi|phơi|dọn (?:nhà|phòng|bàn|giường|bếp)|pha (?:trà|cà phê))${E}(?!.*${B}(?:chưa|xong|không|gì|nào|sao|bao|mấy|cách)${E}).*${B}(?:đi|giúp|hộ|giùm|dùm|cho (?:tôi|anh|mình|sếp)|nhé|em)${E}`, 'iu'), 'Em không có tay chân nên chưa làm việc nhà được ạ. Sếp muốn thì em nhắc sếp làm.'],
   [new RegExp(`^(?!(?:tôi|anh|mình)${E})${POLITE}(?:(?:giặt|sấy|phơi|rửa|nấu|lau|quét|dọn|hút bụi)${E}.*|(?:cơm|canh|đồ|quần áo|bát|máy giặt)${E}.*${B}(?:chín|xong|khô|sạch) )chưa${E}`, 'iu'), 'Em không biết ạ, việc đó em không theo dõi được, sếp xem giúp em nhé.'],
   // not "tôi vừa chuyển khoản 2 triệu", which is written down as spent; "chuyển tiền kiểu gì" asks

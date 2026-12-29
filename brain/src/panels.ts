@@ -236,14 +236,17 @@ export const listPanel = (list: ListName, items: ListItem[], lang: Lang): Shown<
 
 // --- the sentences: only when they are the whole of what was said, so no longer sentence changes its meaning ---
 
-export type PanelAsk = { ask: 'day' | 'weather' | 'pc' | 'home' | 'close' | 'music' } | { ask: 'done'; id?: number } | { ask: 'snooze'; minutes: number; id?: number } | { ask: 'stop_timer'; all: boolean };
+export type PanelAsk = { ask: 'day' | 'weather' | 'pc' | 'pc_on' | 'pi' | 'who' | 'home' | 'close' | 'music' } | { ask: 'done'; id?: number } | { ask: 'snooze'; minutes: number; id?: number } | { ask: 'stop_timer'; all: boolean };
 
 const END = String.raw`(?: (?:roi|nhe|nha|a|nhi|di|vay|em|the|luon))*$`;
 const HOW = String.raw`(?: (?:hom nay|bay gio|dang|dao nay))*(?: (?:the nao|ra sao|sao|co on khong|on khong|on chu))`;
 const whole = (s: string) => new RegExp(`^(?:em oi )?(?:${s})${END}`);
-const DAY = whole(String.raw`(?:hom nay (?:toi |minh |anh |em )?co (?:nhung )?(?:viec )?gi(?: khong)?|what do i have today|what s my day like)`);
+const DAY = whole(String.raw`(?:hom nay (?:toi |minh |anh |em )?co (?:nhung )?(?:viec )?gi(?: khong)?|(?:hom nay )?co (?:tin )?gi moi(?: khong)?|what do i have today|what s my day like)`);
 const WEATHER = whole(String.raw`(?:(?:thoi tiet|troi) hom nay|hom nay (?:thoi tiet|troi)|thoi tiet)(?: (?:the nao|ra sao))|hom nay (?:troi )?co mua khong`);
 const PC = whole(String.raw`(?:cai )?(?:may tinh|may|pc)(?: cua (?:toi|minh|anh|em))?${HOW}`);
+const PC_ON = whole(String.raw`(?:cai )?(?:may tinh|laptop|pc)(?: cua (?:toi|minh|anh|em))?(?: (?:con|dang|co|da))*(?: (?:bat|mo|chay|tat))(?: (?:khong|chua|roi a|a|ha))`);
+const PI = whole(String.raw`(?:con )?(?:pi|raspberry pi|may chu)(?: 4)?${HOW}`);
+const WHO = whole(String.raw`(?:o |trong )?nha(?: (?:dang|con|bay gio|luc nay))* co ai(?: o nha| dang o)?(?: khong)?|co ai (?:dang )?o nha(?: khong)?`);
 const HOME = whole(String.raw`(?:trong |can )?nha(?: cua| minh)?${HOW}`);
 const DONE = whole(String.raw`(?:(?:ok|da|vang|uh?) )?(?:(?:toi|minh|anh|em) )?(?:da )?(?:lam )?xong(?: loi nhac(?: so)? (\d{1,6}))?|done`);
 const CLOSE = whole(String.raw`(?:tat|dong|an|cat) (?:cai |het )?bang(?: (?:nay|do))?|(?:close|hide) (?:the |this )?panel`);
@@ -260,6 +263,9 @@ export function panelAsk(text: string): PanelAsk | null {
   if (WEATHER.test(f)) return { ask: 'weather' };
   // "mây thế nào" and "nhạ thế nào" fold to the same letters
   if (PC.test(f) && /(?<!\p{L})(?:máy|may|pc)(?!\p{L})/u.test(raw)) return { ask: 'pc' };
+  if (PC_ON.test(f)) return { ask: 'pc_on' };
+  if (PI.test(f)) return { ask: 'pi' };
+  if (WHO.test(f)) return { ask: 'who' };
   if (HOME.test(f) && /(?<!\p{L})(?:nhà|nha)(?!\p{L})/u.test(raw)) return { ask: 'home' };
   const done = DONE.exec(f);
   if (done) return { ask: 'done', ...(done[1] && { id: Number(done[1]) }) };

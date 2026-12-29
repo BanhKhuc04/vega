@@ -8,6 +8,7 @@ import { greetVi, isMorning, startsDay } from './greet';
 import type { Lang } from './assistant';
 import { clash, dayOf } from './store';
 import type { ClassRow, DaysOff, Deadline, Store } from './store';
+import { remindsAtHour } from './remind';
 import { readTable, runsOn } from './timetable';
 import type { Timetable } from './timetable';
 import { LONGEST_MIN, hours, parseSession, runningFocus, studiedText, subjectName } from './sessions';
@@ -93,7 +94,7 @@ const weekdayOf = (word?: string, digit?: string, sun?: string): number => (sun 
 /** "thứ sáu", "thứ sáu tuần sau", "thứ sáu này", and "thứ sáu tới" (which `parseStudy` marks as "nxt"). */
 const WD_WHEN = String.raw`(?:${WD})(?:\s+(tuan\s+(?:sau|toi)|nxt|nay))?`;
 /** "thứ sáu tới": folded, "tới" is also "tôi" ("thứ sáu tôi phải nộp…"), so it is marked first, letter for letter. */
-const NEXT_WD = /(?<![\p{L}\p{N}])((?:thứ\s*(?:hai|ba|tư|năm|sáu|bảy|[2-7])|t[2-7]|chủ\s*nhật|cn)\s+)tới(?!\p{L})/giu;
+export const NEXT_WD = /(?<![\p{L}\p{N}])((?:thứ\s*(?:hai|ba|tư|năm|sáu|bảy|[2-7])|t[2-7]|chủ\s*nhật|cn)\s+)tới(?!\p{L})/giu;
 export const mondayOf = (now: number) => atDay(now, -((new Date(now).getDay() + 6) % 7));
 
 /** A real date, or null ("31/2"). A date without a year that has passed this year is next year's. */
@@ -586,6 +587,8 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
       return { do: 'deadline_list', ...r };
     }
   }
+  // "thứ sáu này 8 giờ sáng nhắc tôi nộp bài": the owner named the hour, so a reminder then, not a deadline with hours of its own
+  if (adds && remindsAtHour(text, now)) return null;
   const day = adds && namesDeadline(text) ? parseDay(f, now) : null;
   if (day) {
     const title = deadlineTitle(`${text.slice(0, day.index)} ${text.slice(day.index + day.length)}`);
@@ -613,7 +616,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   if (about) return about;
   const one = parseClass(text);
   if (one && adds) return { do: 'class_add', class: one };
-  if (W('hoc gi|hoc mon gi|hoc mon nao|hoc (?:may|bao nhieu|nhung) (?:mon|tiet|lop|buoi)|co may (?:mon|tiet|lop)|co tiet|co lop|co hoc|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi|may gio (?:(?:toi|minh|em|to) )?(?:vao |bat dau |tan |di )?hoc(?! bai)|hoc (?:luc )?may gio|may gio .*(?:den|toi|o) (?:truong|lop)').test(flatStrict(text)) && !NOT_LESSON.test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
+  if (W('hoc gi|hoc mon gi|hoc mon nao|hoc (?:may|bao nhieu|nhung) (?:mon|tiet|lop|buoi)|co may (?:mon|tiet|lop)|co tiet|co lop|co hoc|tiet (?:dau|cuoi)|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi|may gio (?:(?:toi|minh|em|to) )?(?:vao |bat dau |tan |di )?hoc(?! bai)|hoc (?:luc )?may gio|may gio .*(?:den|toi|o) (?:truong|lop)').test(flatStrict(text)) && !NOT_LESSON.test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
     if (W('gio nay|bay gio|luc nay|hien tai|dang hoc|tiep theo|sap toi').test(f)) return { do: 'class_list', when: 'now' };
     const r = rangeOf(f, now, false);
     if (r && r.from === r.to) return { do: 'class_list', when: r.from };
@@ -1106,7 +1109,7 @@ function rainHours(store: Store, now: number): RainHour[] {
 }
 
 /** Rain in what is left of today (`plus` 0) or tomorrow (1); null without a fresh forecast. */
-function rainText(store: Store, now: number, plus: 0 | 1): string | null {
+export function rainText(store: Store, now: number, plus: 0 | 1): string | null {
   const hours = rainHours(store, now).filter((h) => h.at > Math.max(now, atDay(now, plus)) && h.at <= atDay(now, plus + 1));
   if (!hours.length) return null;
   const day = plus ? 'Mai' : 'Hôm nay';

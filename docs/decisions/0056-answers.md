@@ -12,6 +12,14 @@ Trạng thái: đã làm trong mã (2026-12-29), chờ chủ đồng ý gộp. P
 - **Lời bài hát** nghe lọt vào mic: đáp vài chữ, không có tool.
 - Không ghi lúc chủ về nhà, đi ngủ, hay phòng nào không có cảm biến người: nói không biết.
 
+### Khi laptop tắt (nhánh `claude/pc-off-phrases`)
+- **Giờ và ngày nói kiểu gì cũng đọc được** (`remind.ts`): "tối nay 9 giờ nhắc tôi…", "6 rưỡi", "4 giờ kém 15", "nửa tiếng nữa báo tôi", "thứ sáu", "ngày 5 tháng 1", "gọi tôi dậy".
+- **Ngày không kèm giờ** thì lấy 8 giờ (trưa 12, chiều 15, tối 20), "lát nữa" là 30 phút. Câu trả lời luôn nói giờ đã đặt để sếp dời.
+- **Có "nhắc tôi" và có giờ** thì là lời nhắc đúng giờ đó, không phải hạn nộp ("trước 8 giờ" vẫn là hạn).
+- **Huỷ, dời lời nhắc bằng lời** ("dời lời nhắc gọi mẹ sang 10 giờ"). Khớp nhiều cái thì đọc danh sách, không đoán.
+- **Hỏi trạng thái** (đèn, ổ cắm, máy tính, Pi, có ai ở nhà, có mưa không) trả lời từ những gì nhà đã báo.
+- Âm lịch ("mùng 5"), nhắc theo nơi ("khi về nhà") chưa làm: câu sau nói thẳng là chưa làm được.
+
 ## Đo thế nào
 `VEGA_TALKS=http://127.0.0.1:11434/v1 VEGA_CASES=cases-daily npx vitest run brain/tests/talks.test.ts` (cũng `cases-held`, `cases-nine`). `cases-nine` là 50 câu viết để sửa theo; `cases-held` chỉ để chấm.
 Điểm máy chấm **dễ hơn người**: một câu bịa trơn tru vẫn có thể được "đạt". Đọc lại bản ghi trước khi tin con số.

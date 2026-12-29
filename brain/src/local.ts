@@ -4,7 +4,7 @@ import { L } from './assistant';
 import type { Lang } from './assistant';
 import { GREETING, dayPart, greetVi, startsDay } from './greet';
 import { asksFor, clip, fold } from './text';
-import { acs, label } from './registry';
+import { acs, cap, label } from './registry';
 import type { Device, Metric, Registry } from './registry';
 import { SITES } from './tools';
 import type { SceneName, ScreenPart, ToolCall } from './tools';
@@ -332,10 +332,10 @@ const METRICS: [Metric, string[]][] = [
 ];
 const ALL = ['tat ca', 'het', 'moi', 'everything', 'all'];
 const ON = ['turn on', 'switch on', 'bat', 'mo', 'on'];
-const OFF = ['turn off', 'switch off', 'tat', 'off'];
+const OFF = ['turn off', 'switch off', 'cat dien', 'ngat dien', 'tat', 'off'];
 const LIST = ['danh sach thiet bi', 'nhung thiet bi nao', 'thiet bi nao', 'thiet bi', 'list devices', 'list the devices', 'devices'];
 /** Multi-word fillers go first so "làm ơn" never reads as the English verb "on". */
-export const FILLER_PHRASES = ['lam on', 'ho minh', 'giup minh', 'giup toi', 'giup em', 'cho minh', 'cho toi', 'cho em', 'can you', 'could you', 'bay gio', 'hien tai', 'the nao', 'what is', 'is it'];
+export const FILLER_PHRASES = ['lam on', 'ho minh', 'ho toi', 'ho cai', 'giup cai', 'giup minh', 'giup toi', 'giup em', 'cho minh', 'cho toi', 'cho em', 'can you', 'could you', 'bay gio', 'hien tai', 'the nao', 'what is', 'is it'];
 export const FILLERS = new Set(
   'vega vegas oi hey hi ok please pls giup gium dum cho minh toi em anh nhe nha ne voi vay a ah hay xin di thoi luon ngay nao the la co dang duoc nhi cai chiec phong room what whats s it is in of an now right o trong cua bao nhieu gi lai'.split(' '),
 );
@@ -465,13 +465,30 @@ export function missingThing(text: string, reg: Registry): { verb: string; thing
   return known || (words[0] === 'quat' && acs(reg).length) ? null : { verb: m[1]!.toLowerCase(), thing };
 }
 
+/** "quên tắt đèn phòng khách rồi, tắt hộ tôi": the first half names the thing, the second is the order. */
+const FORGOT = /^\s*(?:(?:tôi|anh|mình)\s+)?(?:lại\s+)?quên\s+(?:mất\s+)?(?:chưa\s+)?(?:bật|tắt|mở|đóng)\s+([^,.]+?)(?:\s+(?:mất\s+)?rồi[\s,.]+|\s*[,.]\s*)(?:em\s+)?(bật|tắt|mở|đóng)(?:\s+(?:giúp|hộ|giùm|dùm|nó|đi|luôn|với|nhé|cho|tôi|anh|mình|em|cái))*[\s.!]*$/iu;
+const plainOrder = (text: string) => text.normalize('NFC').replace(FORGOT, '$2 $1').replace(/(?<!\p{L})ngoài (?=phòng\s)/giu, '').replace(/(?<=(?:bật|mở)\s.*(?:đèn|ổ cắm|quạt).*)\s+lên(?=\s*(?:(?:hộ|giúp|giùm|đi|nhé|cái|cho|em|tôi)(?!\p{L})|[.!]|$))/iu, '');
+
+const STATE = /^(.+?)(?: (?:con|dang|co|da|het))* (?:sang|bat|tat|mo|chay)(?: het)?(?: (?:khong|ko|chua|a|ha|roi|nhi|vay|em))+$/;
+/** "ổ cắm bếp tắt chưa", "đèn phòng khách còn sáng không": what the home last reported, no AI. Null: another question, or nothing named. */
+export function switchState(text: string, reg: Registry): string | null {
+  const t = dropOpener(text).trim();
+  const m = /(?<!\p{L})(?:không|ko|chưa|à|hả|nhỉ|vậy)\s*[?.!]*$/iu.test(t) ? STATE.exec(fold(t)) : null;
+  const words = m?.[1]!.split(' ').filter((w) => !FILLERS.has(w)) ?? [];
+  if (!m || !words.length || negated(m[1]!)) return null;
+  const found = reg.switches().filter((d) => words.every((w) => wordsOf(d).has(w)));
+  if (!found.length) return /^(?:cai )?(?:den|o cam|o dien|quat)(?: |$)/.test(m[1]!) ? `Nhà chưa có ${t.split(/\s+/).slice(0, m[1]!.split(' ').length).join(' ').toLowerCase()} nào nối với em ạ.` : null;
+  return found.map((d) => `${cap(label(d, 'vi'))} ${!d.online || d.on === undefined ? 'đang mất kết nối nên em không biết' : d.on ? 'đang bật' : 'đang tắt'}`).join(', ') + ' ạ.';
+}
+
 const NAMELESS = new Set([...FILLERS, ...'lai het ca tat moi thu len xuong nua do nay kia no ho dien sang anh toi dum lap tuc them bot may thiet bi 1 2'.split(' ')]);
+const wordsOf = (d: Device) => new Set([d.id, d.room, d.name ?? '', d.roomName ?? '', label(d, 'vi'), ...d.aliases].flatMap((n) => fold(n).split(' ')));
 /** The owner's order names something that is not `d`: "bật máy chiếu", and the AI chose the plug. No name at all ("bật lên đi", "tối quá") is fine. */
 export function notNamed(said: string, d: Device): boolean {
   const m = / (?:bat|tat|mo|dong|turn on|turn off|switch on|switch off) (.+)$/.exec(` ${fold(said)}`);
   const named = (m?.[1] ?? '').split(' ').filter((w) => w && !NAMELESS.has(w));
   if (!named.length) return false;
-  const own = new Set([d.id, d.room, d.name ?? '', d.roomName ?? '', label(d, 'vi'), ...d.aliases].flatMap((n) => fold(n).split(' ')));
+  const own = wordsOf(d);
   return !named.some((w) => own.has(w));
 }
 
@@ -481,6 +498,7 @@ export const mayBePc = (text: string): boolean => PC_THING.test(text.normalize('
 
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
+  text = plainOrder(text);
   const ask = screenRead(text) ?? screenQuestion(text);
   if (ask) return [ask];
   if (OPEN_AI.test(fold(dropOpener(text)).trim())) return [{ name: 'open', args: { start: OLLAMA } }];

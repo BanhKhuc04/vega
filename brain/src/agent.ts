@@ -17,12 +17,12 @@ import { LlmUnavailable, Reachability, costUsd, unload } from './llm';
 import { CloudRefused, cloudAllowed, gate, isLocal, timedOut } from './cloud-gate';
 import type { ChatFn, DataKind, GatedChat } from './cloud-gate';
 import type { ChatMessage, ChatResponse, ToolSpec } from './llm';
-import { DEFAULT_MUSIC, OLLAMA, adminText, clockText, greetText, helpText, isKettleCommand, kettles, mayBePc, missingThing, notNamed, pcAppKey, routeClose, routeLocal, routeStart } from './local';
+import { DEFAULT_MUSIC, OLLAMA, adminText, clockText, greetText, helpText, isKettleCommand, kettles, mayBePc, missingThing, switchState, notNamed, pcAppKey, routeClose, routeLocal, routeStart } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
 import { knownSubjects } from './sessions';
-import { Study, atDay, dayNote, parseStudy, partAsked } from './study';
+import { Study, atDay, dayNote, parseStudy, partAsked, rainText } from './study';
 import { orders, sceneCommand } from './scenes';
 import type { Scene } from './scenes';
 import { Fx, convert, parseConvert } from './convert';
@@ -36,7 +36,7 @@ import { SearchError, WebSearch, hostOf, youtubeVideo } from './search';
 import { sayOf, spoken as asSaid, startPictures, tellSearch } from './show';
 import type { Pictures } from './show';
 import type { SearchHit } from './search';
-import { parseAlarm, parseEvent, parseReminder, parseRepeating, parseTimer, saysAgain } from './remind';
+import { parseAlarm, parseEvent, parseReminder, reminderEdit, parseRepeating, parseTimer, saysAgain } from './remind';
 import { HISTORY_FIELDS, summarize } from './history';
 import type { HistoryMetric } from './history';
 import { acs, cap, doors, label, needsConfirm, plants, roomLabel } from './registry';
@@ -1034,6 +1034,14 @@ export class Agent {
         const day = /mai/iu.test(planned[1]!) ? 1 : 0;
         if (this.deps.assistant.events.some((e) => dayOf(e.start) === dayOf(atDay(now, day)))) local = [{ name: 'calendar_list', args: { day: day ? 'tomorrow' : 'today' } }];
       }
+      const edit = local ? null : reminderEdit(cmd.text, now, this.deps.store.pendingReminders());
+      if (edit) {
+        const [r, second] = edit.found;
+        if (!r) return done({ answer: L(run.lang, `Em không thấy lời nhắc nào${edit.about ? ` về "${clip(edit.about, 60)}"` : ''} ạ.`, 'No such reminder.'), path: 'local', calls: [], llmCalls: 0 });
+        // several: which one? the list has their numbers
+        if (second) local = [{ name: 'list_reminders', args: {} }];
+        else local = [...(edit.at ? [{ name: 'add_reminder', args: { at: edit.at, text: r.text, ...(r.daily && { daily: true }), ...(r.repeat && { repeat: r.repeat }) } } as const] : []), { name: 'cancel_reminder', args: { id: r.id } }];
+      }
       const rem = parseReminder(cmd.text, now) ?? parseTimer(cmd.text, now) ?? parseAlarm(cmd.text, now);
       if (rem) local = [{ name: 'add_reminder', args: rem }];
       // "thêm lịch họp 3h chiều mai" (M14): the same time words; held for the owner's Confirm like every write
@@ -1051,6 +1059,8 @@ export class Agent {
         if (!about.some((w) => told.includes(w))) return done({ answer: 'Sếp chưa nói với em nên em không biết ạ. Sếp nói một lần là em nhớ.', path: 'local', calls: [], llmCalls: 0 });
       }
     }
+    const state = !local && run.trusted && !listening && run.lang === 'vi' ? switchState(cmd.text, this.deps.registry) : null;
+    if (state) return done({ answer: state, path: 'local', calls: [], llmCalls: 0 });
     const missing = !local && run.trusted && !listening && run.lang === 'vi' ? missingThing(cmd.text, this.deps.registry) : null;
     if (missing) return done({ answer: `Nhà chưa có ${missing.thing} nào nối với em nên em chưa ${missing.verb} được ạ.`, path: 'local', calls: [], llmCalls: 0 });
     // "đun nước", "bật ấm" with no kettle in the house: said plainly, no AI (one kettle: routeLocal switched it like any plug)
@@ -1152,6 +1162,20 @@ export class Agent {
     const say = (answer: string): Outcome => ({ answer, path: 'local', calls: [], llmCalls: 0, ...(run.speak && { speak: run.speak }) });
     const call = (...calls: ToolCall[]) => this.runLocal(calls, chips, run);
     switch (p.ask) {
+      case 'pc_on':
+        if (this.pcInfo) return say(this.pcInfo.online ? L(run.lang, 'Máy tính đang bật ạ.', 'The PC is on.') : L(run.lang, 'Máy tính đang tắt, hoặc chưa chạy VEGAS ạ.', 'The PC is off, or VEGAS is not running on it.'));
+        return call({ name: 'pc_query', args: { what: 'system' } });
+      case 'pi': {
+        const pi = registry.pi;
+        const bad = this.deps.health?.problems() ?? [];
+        if (run.lang !== 'vi' || !pi) return call({ name: 'system_status', args: {} });
+        const facts = [pi.tempC != null && `${Math.round(pi.tempC)} độ`, pi.cpuPct != null && `CPU ${Math.round(pi.cpuPct)}%`, pi.memPct != null && `RAM ${Math.round(pi.memPct)}%`].filter(Boolean).join(', ');
+        return say(`${bad.length ? `Pi đang có chuyện ạ: ${bad.map((x) => x.title).join(', ')}` : 'Pi ổn ạ'}${facts && `, ${facts}`}.`);
+      }
+      case 'who': {
+        const home = this.deps.atHome?.() ?? null;
+        return say(home === null ? L(run.lang, 'Em không biết ạ, em chưa có gì để nhận ra có người ở nhà hay không.', 'I cannot tell: nothing at home reports that.') : home ? L(run.lang, 'Có người ở nhà ạ.', 'Someone is home.') : L(run.lang, 'Em không thấy ai ở nhà ạ.', 'I see nobody at home.'));
+      }
       case 'pc':
         return call({ name: 'pc_query', args: { what: 'system' } });
       case 'home':
@@ -2372,10 +2396,13 @@ export class Agent {
         return a ? { ok: true, text: a.calendarText(c.args.day, run.lang), external: 'calendar' } : off();
       case 'mail_list':
         return a ? { ok: true, text: a.mailText(run.lang), external: 'email' } : off();
-      case 'weather':
+      case 'weather': {
         if (!a) return off();
-        this.keepPanel(run, weatherPanel(a.weather, this.now(), run.lang));
-        return { ok: true, text: a.weatherSentence(run.lang) };
+        // "hôm nay trời có mưa không": rain or not, not the temperature
+        const rain = run.lang === 'vi' && /(?<!\p{L})mưa(?!\p{L})/iu.test(run.said.normalize('NFC')) ? rainText(this.deps.store, this.now(), 0) : null;
+        this.keepPanel(run, weatherPanel(a.weather, this.now(), run.lang), !rain);
+        return { ok: true, text: rain ?? a.weatherSentence(run.lang) };
+      }
       case 'briefing':
         return off(); // handled by execAny
       case 'add_reminder': {

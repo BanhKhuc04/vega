@@ -3,6 +3,8 @@
  * Common forms are parsed here (no AI call); anything else goes to the LLM's `add_reminder` tool, but never a sentence that
  * means repetition (`parseRepeating`): that one is read here or asked about.
  */
+import type { Reminder } from './store';
+import { NEXT_WD, atDay, flat, parseDay, toMs } from './study';
 import { fold, spokenNumbers } from './text';
 
 const PREFIX =
@@ -36,8 +38,8 @@ const DAY = new RegExp(
 const LEAD_MAI = /^(mai)\s+(?=(?:(?:vào|vao)\s+)?(?:(?:lúc|luc)\s+)?\d)/;
 
 /**
- * Day words this parser cannot place ("thứ hai", "ngày 25", "25/12", "25-12", "mùng 5", "rằm", "Dec 25", "giáng sinh",
- * "ngày kia", "7 giờ kém 15", "kém mười lăm", "thiếu 15", "next week"): the LLM handles those (findings 91, 92). Unaccented
+ * Words of a day that is not today or tomorrow. `placeDay` reads the Vietnamese weekdays and dates ("thứ hai", "ngày 25",
+ * "25/12"); the others ("mùng 5", "rằm", "Dec 25", "kém một khắc", "next week") are the LLM's (findings 91, 92). Unaccented
  * "kem"/"thieu" only before a number ("mua kem dâu" is ice cream), "rằm" only accented, and "may" only next to a day number
  * ("may giat" is a washing machine).
  */
@@ -47,6 +49,35 @@ const UNPLACED = new RegExp(
 );
 
 const MAX_AHEAD_MS = 366 * 86_400_000;
+const DAY_MS = 86_400_000;
+
+/** The ways a time is said → the ones read below: "4 giờ kém 15" → "3 giờ 45", "6 rưỡi" → "6 giờ 30", "cuối tuần" → "thứ bảy". */
+function plainTime(input: string): string {
+  let s = input.normalize('NFC');
+  if (!/\d/.test(s) || /(?:kém|thiếu)\s/iu.test(s)) s = spokenNumbers(s);
+  s = s
+    .replace(new RegExp(String.raw`(\d{1,2})\s*(?:giờ|gio|h)(\s+${PERIOD})?\s+(?:kém|thiếu)\s+([1-9]|[1-5]\d)(?:\s*(?:phút|phut|p))?${END}`, 'giu'), (_, h: string, part: string | undefined, _p, m: string) => {
+      const hour = Number(h);
+      return `${hour === 1 ? 12 : hour === 0 ? 23 : hour - 1} giờ ${String(60 - Number(m)).padStart(2, '0')}${part ?? ''}`;
+    })
+    .replace(/(?<![\d:.,/-])(\d{1,2})\s+rưỡi(?!\p{L})(?!\s+(?:nghìn|ngàn|triệu|tỷ|tiếng|cân|ký|kg|lít|mét|tháng|năm))/giu, '$1 giờ 30')
+    .replace(/(?<!\p{L})cuối\s+tuần\s+(?:sau|tới)(?!\p{L})/iu, 'thứ bảy tuần sau')
+    .replace(/(?<!\p{L})cuối\s+tuần(?:\s+này)?(?!\p{L})/iu, 'thứ bảy');
+  // "lát nữa" is no time: half an hour, which the answer says
+  return /\d/.test(s) ? s : s.replace(/(?<!\p{L})(?:(?:một|1)\s+)?(?:lát|chút|tí|lúc)\s+nữa(?!\p{L})/iu, '30 phút nữa');
+}
+
+/** The weekday or date in `s`, in days from today; null: none, or one that is not sure ("1/2 quả bưởi", a name "Mai", "tuần sau"). */
+function placeDay(s: string, now: number): { offset: number; index: number; length: number; weekday: boolean } | null {
+  const d = parseDay(flat(s.replace(NEXT_WD, '$1nxt')), now);
+  if (!d) return null;
+  const said = flat(s.slice(d.index, d.index + d.length));
+  const weekday = /^(?:thu|t\d|chu|cn)/.test(said);
+  if (!weekday && !/^ngay\s/.test(said) && !/thang/.test(said) && !(Number(/^\d+/.exec(said)?.[0] ?? 0) > 12)) return null;
+  return { offset: Math.round((toMs(d.day) - atDay(now)) / DAY_MS), index: d.index, length: d.length, weekday: weekday && !/ (?:nay|tuan)/.test(said) };
+}
+/** The hour of a day said with no hour ("mai nhắc tôi mang ô"), which the answer says. */
+const HOUR_OF: Record<string, number> = { sang: 8, trua: 12, chieu: 15, toi: 20, dem: 21 };
 
 /** 12-hour clock + period of the day → 24-hour hour, or null if impossible ("13 giờ sáng"). */
 function to24(h: number, period: string | null): number | null {
@@ -68,7 +99,12 @@ const wordNum = (w: string) => (/^\d+$/.test(w) ? Number(w) : /^(một|mot|an?)$
  */
 export function parseReminder(input: string, now: number, prefix = PREFIX, fallback = /(?<!\p{L})nhắc(?!\p{L})/iu.test(input.normalize('NFC')) ? 'Nhắc việc' : 'Reminder', morning = false): { at: number; text: string } | null | undefined {
   // "45 phút nữa nhắc tôi học bài": the time said first
-  const first = SOON_FIRST.exec(input.normalize('NFC'));
+  input = plainTime(input);
+  if (prefix === PREFIX) {
+    const r = timeFirst(input, now);
+    if (r) return r;
+  }
+  const first = SOON_FIRST.exec(input);
   const said = first?.at(-1) ?? '';
   const pre = first && prefix.exec(said);
   const r = readTime(pre ? `${pre[0]} sau ${first[1]} ${said.slice(pre[0].length)}` : input, now, prefix, fallback, morning);
@@ -94,7 +130,17 @@ function readTime(input: string, now: number, prefix: RegExp, fallback: string, 
     if (pod) period = EN_PERIOD[pod] ?? pod;
     cut(dm);
   }
-  if (UNPLACED.test(rest)) return null;
+  let weekday = false;
+  if (UNPLACED.test(rest)) {
+    const d = dm || AGAIN.test(rest) ? null : placeDay(rest, now);
+    if (!d) return null;
+    // "sáng thứ sáu 8 giờ": the part of the day before it goes with it; "8 giờ sáng thứ sáu" keeps its hour whole
+    const lead = new RegExp(String.raw`(?:^|\s)(?:(?:vào|hôm)\s+)*(?:(?<!(?:\d|giờ|h)\s*)${PERIOD}\s+)?$`, 'iu').exec(rest.slice(0, d.index));
+    if (lead?.[1]) period = lead[1].toLowerCase();
+    rest = `${rest.slice(0, lead ? lead.index : d.index)} ${rest.slice(d.index + d.length)}`;
+    if (UNPLACED.test(rest)) return null;
+    [dayOffset, explicitDay, weekday] = [d.offset, true, d.weekday];
+  }
 
   let at: number | null = null;
   const rm = REL.exec(rest.toLowerCase());
@@ -122,7 +168,7 @@ function readTime(input: string, now: number, prefix: RegExp, fallback: string, 
       day.setDate(day.getDate() + dayOffset);
       // "lúc 3" at 14:00 means 15:00: without a period, try the afternoon hour too; an alarm without one is the morning,
       // and "0h" is midnight, never noon
-      const hoursToTry = p || h >= 12 || h === 0 || morning ? [h] : [h, h + 12];
+      const hoursToTry = p || h >= 12 || h === 0 || morning ? [h] : dayOffset > 0 && h <= 5 ? [h + 12] : [h, h + 12];
       const on = (d: Date, hr: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), hr, min).getTime();
       at = hoursToTry.map((hr) => on(day, hr)).find((t) => t > now) ?? null;
       if (at === null && !explicitDay) {
@@ -131,8 +177,16 @@ function readTime(input: string, now: number, prefix: RegExp, fallback: string, 
         // "3 giờ" said at 16:30 is 15:00 tomorrow, not 03:00; "6 giờ" at 23:30 stays 06:00, and an alarm always keeps the morning
         at = on(next, !morning && h >= 1 && h <= 5 ? hoursToTry.at(-1)! : h);
       }
+      // "thứ ba 8 giờ sáng" said on a Tuesday at noon: the next one
+      if (at === null && weekday) at = on(new Date(day.getFullYear(), day.getMonth(), day.getDate() + 7), h);
       cut(am);
       break;
+    }
+    // a day alone, and nothing in the rest that could be its hour
+    if (at === null && explicitDay && prefix === PREFIX && !morning && !/\d|(?<!\p{L})(?:giờ|gio|rưỡi|lúc|trước|sau|khi|nếu|gì|nào|không|chưa|at|by|before|when|if)(?!\p{L})/iu.test(rest)) {
+      const h = period ? HOUR_OF[fold(period)] : dayOffset > 0 ? 8 : undefined;
+      const day = new Date(now);
+      if (h !== undefined) at = new Date(day.getFullYear(), day.getMonth(), day.getDate() + dayOffset, h).getTime();
     }
   }
   if (at === null || at <= now || at - now > MAX_AHEAD_MS) return null;
@@ -145,6 +199,27 @@ function readTime(input: string, now: number, prefix: RegExp, fallback: string, 
   return { at, text: (text || fallback).slice(0, 200), named: explicitDay };
 }
 
+const TIME_HEAD = String.raw`(?:\d|(?:vào|vao|lúc|luc|ngày|ngay|hôm|hom|mai|thứ|thu|t[2-7]|chủ|chu|cn|nửa|nua|một|mot|sáng|sang|trưa|trua|chiều|chieu|tối|toi|đêm|dem)(?!\p{L}))`;
+const ME = '(?:tôi|toi|mình|minh|em|anh|tớ)(?!\\p{L})';
+/** "tối nay 9 giờ nhắc tôi gọi mẹ", "sáng mai 6 giờ gọi tôi dậy", "nửa tiếng nữa báo tôi": the time, who is told, what. */
+const ONCE_FIRST = new RegExp(
+  String.raw`^\s*(?:(?:hey\s+)?vegas?\s*(?:ơi|oi)?\s*[,.]?\s*)?(?:nhớ\s+)?(${TIME_HEAD}.{0,60}?)[\s,]+(?:(?:thì|thi|nhớ|nho|hãy|em|vegas?(?:\s+ơi)?)\s+)*(?:(?:nhắc|nhac)(?:\s+(?:nhở|nho))?(?!\s+lại)(?:\s+${ME})?|(?:báo|bao)\s+(?:cho\s+)?${ME}(?!\s+(?:biết|biet|tin|giá|gia|kết quả))|((?:gọi|goi|kêu)\s+${ME}\s+(?:dậy|day)|(?:đánh thức|danh thuc)(?:\s+${ME})?))(?!\p{L})\s*(.*)$`,
+  'isu',
+);
+/** Undefined unless what comes before "nhắc tôi" is a time and nothing else ("9 giờ tối mẹ nhắc tôi …" tells something). */
+function timeFirst(s: string, now: number): { at: number; text: string } | undefined {
+  const m = ONCE_FIRST.exec(s.trim());
+  if (!m || ASKS.test(s) || ASKS_LAST.test(s)) return undefined;
+  const [, head, wake, what] = m;
+  const read = (rest: string) => readTime(`nhắc tôi ${rest}`.replace(/^(nhắc tôi )mai(?!\p{L})/iu, '$1ngày mai'), now, PREFIX, '', !!wake);
+  if (read(head!)?.text !== '') return undefined;
+  const r = read(`${head} ${what}`);
+  return r ? { at: r.at, text: r.text || (wake ? 'Báo thức' : 'Nhắc việc') } : undefined;
+}
+
+/** A reminder for an hour the owner said ("trước 8 giờ" is when something is due, not when to say it). */
+export const remindsAtHour = (text: string, now: number) => CLOCK_LEFT.test(text) && !/(?<!\p{L})(?:trước|hạn)(?!\p{L})/iu.test(text) && !!parseReminder(text, now);
+
 /** "Thêm lịch họp 3h chiều mai" → { at, text: "họp" }, same rules as parseReminder (M14). */
 export const parseEvent = (input: string, now: number) => parseReminder(input, now, EVENT_PREFIX, 'Event');
 
@@ -155,7 +230,7 @@ const TIMER = new RegExp(
   'i',
 );
 /** "đặt báo thức 6h30", "wake me up at 6". */
-const ALARM_PREFIX = new RegExp(String.raw`^\s*${HEY}(?:(?:đặt|dat|set)\s+(?:(?:một|mot|an?)\s+)?)?(?:báo thức|bao thuc|alarm(?:\s+for)?|wake me up)(?=\s|$)\s*`, 'i');
+const ALARM_PREFIX = new RegExp(String.raw`^\s*${HEY}(?:(?:đặt|dat|set)\s+(?:(?:một|mot|an?)\s+)?)?(?:báo thức|bao thuc|alarm(?:\s+for)?|wake me up|(?:gọi|goi|kêu)\s+(?:tôi|toi|mình|minh|em|anh)\s+(?:dậy|day)|(?:đánh thức|danh thuc)(?:\s+(?:tôi|toi|mình|minh|em|anh))?)(?=\s|$)\s*`, 'i');
 
 /** A countdown of 1 minute to 24 hours: `undefined` if the text is not one (the 15 s reminder tick is too coarse for seconds). */
 export function parseTimer(input: string, now: number): { at: number; text: string; timer: true } | undefined {
@@ -175,7 +250,7 @@ export function parseTimer(input: string, now: number): { at: number; text: stri
 }
 
 /** An alarm at a clock time, once; same time rules as parseReminder. */
-export const parseAlarm = (input: string, now: number) => parseReminder(input, now, ALARM_PREFIX, /báo thức|bao thuc/i.test(input.normalize('NFC')) ? 'Báo thức' : 'Alarm', true);
+export const parseAlarm = (input: string, now: number) => parseReminder(input, now, ALARM_PREFIX, /alarm|wake me/i.test(input) ? 'Alarm' : 'Báo thức', true);
 
 // --- reminders that come again ---
 
@@ -291,7 +366,7 @@ function readRepeat(s: string, alarm: boolean): { kind: string; rest: string; pe
   const part = cut(String.raw`${EACH}\s+(?:buổi\s+)?(${VI_PERIOD}|morning|afternoon|evening|night)|(${VI_PERIOD})\s+nào\s+cũng`);
   if (part) period = EN_PERIOD[(part[1] ?? '').toLowerCase()] ?? part[1] ?? part[2]!;
   // "mỗi ngày 5 nhắc tôi…": the day of a month, or five of something every day?
-  if (!month && new RegExp(String.raw`${EACH}\s+ngày\s+\d{1,2}(?=\s*(?:$|,|\d)|\s+(?:lúc|vào)(?!\p{L}))`, 'iu').test(rest)) return null;
+  if (!month && new RegExp(String.raw`${EACH}\s+ngày\s+\d{1,2}(?!\d)(?=\s*(?:$|,|\d)|\s+(?:lúc|vào)(?!\p{L}))`, 'iu').test(rest)) return null;
   const everyDay = cut(String.raw`${EACH}\s+(?:ngày|ngay|day)|(?:ngày|hôm) nào cũng|everyday|daily`) ?? part;
   if (AGAIN.test(rest) || (found && month)) return null;
   const kind = month ? `m${[...new Set(month)].sort((a, b) => a - b).join(',')}` : found ? (found.days.length === 7 ? 'd' : `w${[...found.days].sort((a, b) => a - b).join(',')}`) : everyDay ? 'd' : null;
@@ -372,4 +447,37 @@ export function parseRepeating(input: string, now: number): { at: number; text: 
   if (next === null) return null;
   const text = t.text.replace(/(?:[\s,]|(?<!\p{L})(?:giúp (?:tôi|mình|em)|vào|từ|các|cứ|và|lúc|on|at|from))+$/giu, '') || t.text;
   return { at: next, text, ...(r.kind === 'd' ? { daily: true as const } : { repeat: r.kind }) };
+}
+
+const REMINDER_WORD = String.raw`(?:cái\s+|giờ\s+)?(?:lời\s+nhắc|loi\s+nhac|nhắc\s+nhở|nhắc|(báo\s+thức|bao\s+thuc))(?!\p{L})(?:\s+(?:tôi|mình|về|việc|vụ|chuyện|lúc)(?!\p{L}))*`;
+const DROP = new RegExp(String.raw`^\s*${HEY}(?:(?:thôi|à|ừ)[\s,]+)*(?:(?:huỷ|hủy|huy|xoá|xóa|xoa|bỏ|tắt)\s+(?:giúp\s+(?:tôi|mình)\s+)?|(đừng|không\s+cần|khỏi|dừng)\s+)${REMINDER_WORD}\s*(.*)$`, 'iu');
+const MOVE = new RegExp(String.raw`^\s*${HEY}(?:dời|đổi|chuyển|lùi|hoãn|sửa)\s+${REMINDER_WORD}\s*(.*)(?<=\s)(?:sang|tới|đến|thành|qua|lại|xuống|lên)\s+(.+)$`, 'iu');
+
+/**
+ * "huỷ lời nhắc uống thuốc", "đừng nhắc gọi mẹ nữa", "dời lời nhắc gọi mẹ sang 10 giờ": which of the pending ones it means,
+ * and its new time. Null: not said like that, or the new time is not clear.
+ */
+export function reminderEdit(input: string, now: number, rows: Reminder[]): { about: string; found: Reminder[]; at?: number } | null {
+  const s = input.normalize('NFC').trim();
+  if (ASKS.test(s)) return null;
+  const read = (time: string, from: number) => {
+    const r = readTime(`nhắc tôi ${plainTime(time)}`, from, PREFIX, '', false);
+    return r?.text === '' ? r : null;
+  };
+  const move = MOVE.exec(s);
+  const drop = move ? null : DROP.exec(s);
+  if (!move && !drop) return null;
+  const about = (move ? move[2]! : drop![3]!.replace(/(?:(?:^|[\s,.!]+)(?:nữa|đi|đâu|nhé|nha|ạ|giúp|hộ|tôi|mình|em))*[\s.!]*$/iu, '')).trim();
+  const alarm = !!(move ? move[1] : drop![2]);
+  if (drop?.[1] && !about) return null; // "đừng nhắc nữa": of what?
+  const clock = about ? read(about, now) : null;
+  const words = fold(about).split(' ').filter(Boolean);
+  const hm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
+  const found = rows.filter((r) => (!alarm || /^(?:Báo thức|Alarm)/.test(r.text)) && (clock ? hm(r.at) === hm(clock.at) : words.every((w) => ` ${fold(r.text)} `.includes(` ${w} `))));
+  if (drop) return drop[1] && !found.length ? null : { about, found }; // "đừng nhắc tới chuyện đó nữa"
+  const own = read(move![3]!, now);
+  if (!own) return null;
+  // an hour alone is on the reminder's own day, near its old time: 21:30 "sang 10 giờ" is 22:00
+  const at = own.named || found.length !== 1 ? own : read(move![3]!, Math.max(now, found[0]!.at - 6 * 3_600_000));
+  return at && { about, found, at: at.at };
 }
