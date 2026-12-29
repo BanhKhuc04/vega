@@ -136,7 +136,7 @@ def main_(names):
                     if n > 60 and agent.mode != "listening":  # shortcut: a second sentence in one breath is not looked at
                         break
                 got = " ".join(heard)
-                all_rows.append((room, wer(said, got), said, got, voice, len(sent) and sent[0] / RATE - 0.6 - len(np.trim_zeros(np.round(sound, 2))) / RATE))
+                all_rows.append((room, wer(said, got), said, got, voice))
                 turn.update(wrote=said, say=got or "…")
                 print(f"{'  ' if all_rows[-1][1] == 0 else '≠ '}{talk['id']} [{room}, {voice}] {said} → {got or '(không nghe thấy)'}  {time.time() - t0:.1f}s", flush=True)
         with open(os.path.join(OUT, f"heard-{name}.jsonl"), "w", encoding="utf-8") as f:

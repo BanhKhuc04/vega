@@ -18,8 +18,16 @@ Trạng thái: **nháp để các nhóm phản biện** (2026-12-29). Chưa có 
 `pc-agent/lab.py`: giọng tổng hợp (không phải giọng VEGAS) + "Hey VEGAS" thật của chủ → vang, xa, quạt, TV → tai thật của VEGAS, trong bộ nhớ.
 Câu nghe được ghi ra `%TEMP%/vega-lab/heard-*.jsonl` để hỏi tiếp bộ não (`brain/tests/talks.test.ts`).
 
-Lần đầu, "Hey VEGAS" ở ngưỡng đang dùng (10 mẫu để riêng, giọng chủ): gần 8/10, trong phòng 8/10, xa 8/10, **quạt 4/10, có TV 0/10**; gọi nhầm tới 3/36.
-Có TV, nhiều câu lệnh mất hẳn. **Đây là chỗ mất điểm nặng nhất đang thấy.**
+Giọng tổng hợp và tiếng phòng giả lập: dùng để so trước với sau, **không thay được bài thử bằng giọng thật của chủ**.
+
+"Hey VEGAS" ở ngưỡng đang dùng (10 mẫu để riêng, giọng chủ): gần 8/10, trong phòng 8/10, xa 8/10, **quạt 4/10, có TV 0/10**; gọi nhầm tới 3/36.
+Hạ ngưỡng không cứu được ở phòng yên: cùng một số mẫu nghe được từ 0,9 xuống 0,3 (quạt và TV chưa đo ở ngưỡng thấp).
+
+Nghe cả câu (117 câu, mã cũ): đúng từng chữ gần 78 %, trong phòng 79 %, xa 60 %, quạt 59 %.
+Có TV: VEGAS coi lời TV là lời chủ nên giữ câu mở, có khi tới 20 s. Đã sửa (`STILL_TALKS`, `pc-agent/agent.py`): **đúng từng chữ 9 % → 52 %** trên cùng 23 câu.
+162 lượt thử ở ba phòng không TV (trong phòng, xa, quạt) không câu nào bị cắt ngang, và câu kết thúc sớm hơn 0,1–0,2 s. TV to gần bằng tiếng người thì vẫn lẫn.
+
+Bộ não (115 câu trả lời, `qwen3.5:4b`): đạt mọi mặt **81 %** khi gõ chữ, **72 %** khi hỏi bằng câu phòng thử nghe được (mã nghe cũ; phòng thử lúc đó tắt TV sớm). Trung vị 3,8 s, chậm nhất 15,7 s.
 
 ## Thang 10 điểm (đề xuất)
 | Phần | Điểm | Đạt trọn khi |
@@ -32,6 +40,9 @@ Có TV, nhiều câu lệnh mất hẳn. **Đây là chỗ mất điểm nặng 
 | Nhanh | 1 | trung vị ≤ 2 s với lệnh, ≤ 5 s với câu cần AI |
 | Laptop tắt vẫn dùng được | 1 | ≥ 90 % lệnh và nhắc việc chạy chỉ với Pi, từ điện thoại |
 Điểm từng phần tính theo tỉ lệ. Bộ câu chấm để riêng, không được sửa mã theo nó.
+
+**Chấm tạm lần đầu: khoảng 6,8 trên 9 điểm đo được.** Gọi tên 0,8/1,5 · nghe 1,1/2 · đúng việc 1,7/2 · ngữ cảnh 1,3/1,5 · không bịa 1/1 · nhanh 0,9/1.
+Phần "laptop tắt" (1 điểm) chưa đo. "Đúng việc" lấy từ lần đo 24/12 (41/50), các phần khác đo hôm nay; "nghe" lấy theo mã cũ. Đây là ước lượng của người làm, chưa phải chủ chấm.
 
 ## Hướng cho Pi 4 khi laptop tắt
 Một người đã đo trên đúng Pi 4 4 GB, CPU, không mạng ([bài](https://homesteaderlabs.com/notes/a-harness-for-the-home/), tiếng Anh, giọng tổng hợp): nghe Moonshine Base 1,07 s → chọn nhóm việc
@@ -47,6 +58,11 @@ bằng câu tổng hợp; (4) Zipformer-vi nghe trên Pi 4 khi laptop tắt; (5)
 - `qwen3.5:9b` (~6,6 GB): hãng tự công bố gọi công cụ BFCL-V4 66,1 so với 50,3 của bản 4b (đọc qua kết quả tìm kiếm, chưa kiểm tại trang gốc). Một nửa nằm ở RAM.
 - `Qwen3.6-35B-A3B` IQ3 (13,2 GB): phần lớn ở RAM. Có người đo ~20 chữ/s với card 12 GB; **chưa ai đo card 4 GB**; chỗ đáng lo là đọc câu dài. Qwen4 chỉ có bản 35B, ~33 GB: không vừa.
 - **Tải model nào cũng cần chủ đồng ý trước** (tên, nguồn, dung lượng), để ở ổ E.
+
+## Nguồn mới đáng thử
+- [LiveKit WakeWord 2](https://livekit.com/blog/livekit-wakeword-2) (22/12/2026, Apache-2.0, 7 MB): bài đo của chính hãng, 24 giờ TV, nhạc, podcast: bắt được 89 % ở 0,5 lần gọi nhầm/giờ, openWakeWord 46 %. Chưa có số tiếng Việt. Cách huấn luyện trong tài liệu cần tài khoản của hãng và ~4 GB dữ liệu.
+- [Smart Turn v3](https://huggingface.co/pipecat-ai/smart-turn-v3) (BSD-2, 8 MB): đoán đã nói xong chưa. Tiếng Việt yếu nhất bảng, 81 %. Để sau.
+- [Khoj](https://github.com/khoj-ai/khoj): AGPL-3.0, chỉ còn bảo trì. Tham khảo ý tưởng, không chép mã.
 
 ## Việc cho từng nhóm
 Mỗi nhóm viết phần "Phản biện" ngay dưới đây: chỗ nào sai, số nào thiếu, cách nào đơn giản hơn. Hai nhóm đầu cãi nhau trước, chốt một phương án rồi mới viết mã.
