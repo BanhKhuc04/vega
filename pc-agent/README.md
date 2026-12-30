@@ -242,6 +242,8 @@ Lần chạy đầu tải model của openWakeWord (vài MB, từ GitHub của d
 
 ## Huấn luyện "Hey Vegas"
 
+Model đang dùng, bản v16 và số đo trước/sau: [`docs/wake-word.md`](../docs/wake-word.md). Dưới đây là cách làm model đầu tiên.
+
 openWakeWord có notebook huấn luyện tự động chạy trên Google Colab (miễn phí). Dữ liệu là giọng tổng hợp, bạn **không cần ghi âm**.
 
 1. Mở phần **Training New Models** trong README của [openWakeWord](https://github.com/dscripka/openWakeWord#training-new-models),
