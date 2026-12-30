@@ -14,6 +14,7 @@ import json
 import logging.handlers
 import os
 import queue
+import random
 import socket
 import subprocess
 import sys
@@ -44,9 +45,12 @@ import stt_server
 from agent import FRAME, RATE, Agent, Config, Robot, SttError, get_tts, lang_of, load_env_file
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(os.path.join(HERE, "..", "voice"))
+from spoken import spoken  # noqa: E402 - one way of saying things, on the PC and on the Pi
+
 COMMAND = "vega/system/command"
 RESULT = "vega/system/events/command_result"
-HUM = "Để em xem."  # said when an answer takes long (agent.ask_aloud)
+HUMS = "Để em xem.", "Chờ em chút ạ.", "Em xem ngay đây."  # one of them is said when an answer takes long (agent.ask_aloud)
 CORE = "vega/desk/core/state"
 SOUND = "vega/system/sound"  # M13: the sound events heard (to the brain)
 EAR = "vega/system/ear"  # M13: the brain's switch for listening to them (retained)
@@ -398,7 +402,7 @@ def local_voice(cfg, level=None):
 
             fx = Robot(rate, cfg.voice_robot)
             ready["others"] = lambda: enrol.vieneu_voices(enrol.SENTENCES[:3], tts)
-            ready["hum"] = np.concatenate([fx(c) for c in tts.infer_stream(HUM, voice=cfg.voice_local)]), rate
+            ready["hum"] = [np.concatenate([fx(c) for c in tts.infer_stream(h, voice=cfg.voice_local)]) for h in HUMS], rate
             ready["say"] = say
             log(f"[agent] voice {cfg.voice_local} (VieNeu-TTS, robot {cfg.voice_robot:g}) ready in {time.time() - t:.0f} s")
         except Exception as e:  # noqa: BLE001 - not installed, no model download, bad voice name: Piper keeps speaking
@@ -419,8 +423,10 @@ def make_hum(local, slow=None):
             return False
         import sounddevice as sd
 
-        sd.play(*local["hum"])
-        return len(local["hum"][0]) / local["hum"][1]  # seconds
+        clips, rate = local["hum"]
+        clip = random.choice(clips)
+        sd.play(clip, rate)
+        return len(clip) / rate  # seconds
 
     return hum
 
@@ -437,6 +443,8 @@ def make_speak(cfg, play_wav, local=None):
         if not text.strip():
             return
         log(f"[agent] VEGAS: answered, {len(text)} chars")  # never the words (finding 77)
+        lang = lang_of(text)
+        text, parts = spoken(text, lang), parts and [spoken(p, lang) for p in parts]
         if not play_wav:
             return
         if "say" in local:
@@ -448,7 +456,7 @@ def make_speak(cfg, play_wav, local=None):
         if not cfg.tts_url:
             return
         for i, part in enumerate(parts or [text]):
-            data = get_tts(cfg.tts_url, part, lang_of(text))
+            data = get_tts(cfg.tts_url, part, lang)
             if quiet.is_set():
                 return
             if data:

@@ -11,12 +11,13 @@ with VOICE_ENGINE=piper. Standard library only, besides edge-tts and Piper.
 import io
 import json
 import os
-import re
 import threading
 import time
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
+
+from spoken import spoken
 
 MAX_CHARS = 500
 VOICES = {
@@ -34,16 +35,6 @@ ENGINE = os.environ.get("VOICE_ENGINE", "edge")
 EDGE_RETRY_S = 300
 # the brain waits VOICE_WAIT_MS (brain/src/tts.ts) for an answer: edge-tts's timeout plus Piper's reading must fit in it
 EDGE_TIMEOUT_S = 10
-CLOCK = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
-
-
-def spoken(text, lang):
-    """Piper's Vietnamese voice reads "22:23" as "22 323": say the time in words ("22 giờ 23", "7 giờ")."""
-    if lang != "vi":
-        return text
-    return CLOCK.sub(lambda m: f"{int(m[1])} giờ" + (f" {int(m[2])}" if m[2] != "00" else ""), text)
-
-
 def piper_loader(lang):
     from piper import PiperVoice  # imported here so the tests run without Piper installed
 
@@ -83,6 +74,7 @@ class Speaker:
 
     def audio(self, text, lang, local=False):
         """(bytes, content type): the natural voice when there is one and it answers, else Piper. local: private text, Piper only."""
+        text = spoken(text, lang)
         if self.edge and not local and (self.edge_down is None or self.clock() - self.edge_down >= EDGE_RETRY_S):
             try:
                 audio = self.edge(text, lang)
@@ -117,7 +109,7 @@ class Speaker:
         with self.lock:
             buf = io.BytesIO()
             with wave.open(buf, "wb") as w:
-                voice.synthesize_wav(spoken(text, lang), w)
+                voice.synthesize_wav(text, w)
             return buf.getvalue()
 
 
