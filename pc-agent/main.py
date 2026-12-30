@@ -98,6 +98,7 @@ def wake_model(name):
 class Bus:
     """MQTT: publish commands (via voice) and the mic state, wait for command_result of our own ids, obey power orders (M14), open apps and pages (brief 0031), answer questions about the PC (v23)."""
 
+    unheard = None  # the command whose answer the owner did not wait for (drop)
     flags = frozenset()  # of pc_state (v31), only ever sent as true: "game", "ollamaUpdating"
 
     asked = ""  # the last question asked at this PC
@@ -162,7 +163,7 @@ class Bus:
         log(f"[agent] connected to {self.url}")
 
     def pc_state(self):
-        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 35, "host": query.clean(socket.gethostname(), 40) or "PC",
+        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 36, "host": query.clean(socket.gethostname(), 40) or "PC",
                 **dict.fromkeys(self.flags, True)}  # only when true: a brain older than v31 drops a message with a field it does not know
 
     def tell(self, **now):
@@ -245,22 +246,24 @@ class Bus:
     def query_result(self, oid, error, data):
         self.open_result(oid, error, data, query.RESULT_TOPIC)
         if data and "look" in data:
-            overlay.mark(self.asked if self.waiting else "", oid, data["look"])
+            overlay.mark(self.asked if self.waiting and not self.unheard else "", oid, data["look"])
 
     def sound(self, event, score):
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         self.c.publish(SOUND, json.dumps({"v": 1, "ts": ts, "event": event, "score": round(min(1.0, float(score)), 3)}))
 
-    def ask(self, text, speaker=None, timeout=30):
+    def ask(self, text, speaker=None, timeout=30, follow=False):
         cid = f"VOICE-{uuid.uuid4().hex[:10]}"
         done, out = threading.Event(), {}
         with self.lock:
+            old, self.unheard = self.unheard, None
+            self.waiting.pop(old, None)
             self.waiting[cid] = (done, out)
         self.turn = (cid, threading.Event(), [])
         self.asked = text
         getattr(overlay, "begin", lambda text: None)(text)  # its light starts as the sentence is known (PR 363, as in read)
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        info = self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice", **({"speaker": speaker} if speaker else {})}, ensure_ascii=False))
+        info = self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice", **({"speaker": speaker} if speaker else {}), **({"follow": True} if follow else {}), **({"replaces": old} if old else {})}, ensure_ascii=False))
         try:
             sent = info.rc == 0 and (info.wait_for_publish(2) or info.is_published())
         except (RuntimeError, ValueError):  # paho: the publish failed, or the link dropped while waiting
@@ -271,10 +274,31 @@ class Bus:
                 self.waiting.pop(cid, None)
             log(f"[agent] command not sent (MQTT rc {info.rc})")
             raise SttError("not_sent")  # the agent says PROBLEM["not_sent"], as for a failed hearing
-        ok = done.wait(timeout)
+        return self.answer_of(cid, timeout)
+
+    def answer_of(self, cid, timeout):
+        """The answer to `cid`, None when none came, or {"later": True} when drop() ended the wait: again() goes on with it."""
         with self.lock:
+            w = self.waiting.get(cid)
+        ok = w and w[0].wait(timeout)
+        with self.lock:
+            if ok and not w[1]:
+                w[0].clear()
+                self.unheard = cid
+                return {"later": True}
             self.waiting.pop(cid, None)
-        return out if ok else None
+        return w[1] if ok else None
+
+    def drop(self):
+        """The owner goes on, or stopped: nobody waits for the answer now. The next command replaces that one (v36)."""
+        with self.lock:
+            for done, _ in self.waiting.values():
+                done.set()
+
+    def again(self):
+        """What came next was no words: the answer from before after all."""
+        cid, self.unheard = self.unheard, None
+        return self.answer_of(cid, 25) if cid else None
 
     def read(self, stopped):
         """The answer to the last question is read, or was stopped (agent.py): a page that waits for it goes on."""
@@ -684,6 +708,8 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         vad=lambda f: float(vad_model.predict(f, FRAME)),
         stt=lambda audio: ear.transcribe(audio, engines, log),
         ask=bus.ask,
+        drop=bus.drop,
+        again=bus.again,
         show=show,
         read=bus.read,
         panels=orb and orb.panels.heard,

@@ -50,6 +50,8 @@ export const costUsd = (p: Provider, u: Usage): number => (u.in * p.priceIn + u.
 export interface ChatOptions {
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  /** The answer is not wanted any more: the request ends, and with it the model's writing. */
+  signal?: AbortSignal;
   /** Gets the reply so far while it is being written (Ollama's `/api/chat` only; others give it whole at the end). */
   onText?: (soFar: string) => void;
 }
@@ -196,7 +198,7 @@ export async function chat(p: Provider, req: ChatRequest, opts: ChatOptions = {}
           ? responsesBody(p, req)
           : { model: p.model, messages: req.messages, temperature: req.temperature ?? 0, max_tokens: p.maxOut ?? 512, ...(p.reasoning && { reasoning_effort: p.reasoning }), ...(req.tools?.length && { tools: req.tools, tool_choice: 'auto' }) },
       ),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
+      signal: AbortSignal.any([AbortSignal.timeout(opts.timeoutMs ?? 20_000), ...(opts.signal ? [opts.signal] : [])]),
     });
   } catch (e) {
     throw new LlmUnavailable('offline', `${p.name}: ${(e as Error).name === 'TimeoutError' ? 'timeout' : (e as Error).message}`);

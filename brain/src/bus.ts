@@ -14,7 +14,7 @@ export interface Bus {
   /** `once`: not retained, for a scene whose words the broker must not keep. */
   scene(s: SceneOut, once?: boolean): void;
   /** The answer to a command; `speak` is read aloud instead of the text, `sources` are the links it cites, `localAi`: written by the PC model (M15), `once`: not retained (brief 0040: never kept on the broker). */
-  result(id: string, text: string, extra?: { speak?: string; /** `speak` in parts, each with its source's card (v33). */ show?: ShowPart[]; sources?: SourceRef[]; localAi?: boolean; once?: boolean }): void;
+  result(id: string, text: string, extra?: { speak?: string; /** `speak` in parts, each with its source's card (v33). */ show?: ShowPart[]; sources?: SourceRef[]; localAi?: boolean; once?: boolean; /** v36: said to someone else. */ ignored?: boolean }): void;
   setDevice(room: string, id: string, on: boolean): void;
   /** A command to the plant waterer or the door lock (brief 0025), or the air conditioner (brief 0032), on its `set` topic. */
   send(room: string, id: string, cmd: { water_s: number } | { hold_h: number } | { unlock: true } | { enroll: number } | { delete: number } | AcCmd): void;
@@ -81,6 +81,7 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now, announ
         ...(extra.sources?.length && { sources: extra.sources.slice(0, 8) }),
         ...(extra.show?.length && { show: extra.show }),
         ...(extra.localAi && { local_ai: true }),
+        ...(extra.ignored && { ignored: true }),
       });
       client.publish(eventTopic('command_result'), JSON.stringify(msg), { retain: !extra.once });
     },

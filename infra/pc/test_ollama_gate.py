@@ -77,6 +77,28 @@ class GateTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(b"Connection: close\r\n", head)
         self.assertEqual(body, CHAT)
 
+    async def test_ollama_hears_that_the_caller_hung_up(self):
+        started, gone = asyncio.Event(), asyncio.Event()
+
+        async def slow(reader, writer):
+            await reader.readuntil(b"\r\n\r\n")
+            await reader.readexactly(len(CHAT))
+            started.set()
+            await reader.read()  # nothing until the gate closes
+            gone.set()
+            writer.close()
+
+        up = await asyncio.start_server(slow, "127.0.0.1", 0)
+        self.addCleanup(up.close)
+        server = await listen("127.0.0.1", {"127.0.0.1"}, port=0, upstream=("127.0.0.1", up.sockets[0].getsockname()[1]), token=TOKEN)
+        self.addCleanup(server.close)
+        _, writer = await asyncio.open_connection("127.0.0.1", server.sockets[0].getsockname()[1])
+        writer.write(request())
+        await asyncio.wait_for(started.wait(), 2)
+        self.assertFalse(gone.is_set())
+        writer.close()
+        await asyncio.wait_for(gone.wait(), 2)
+
     async def test_read_only_calls_pass(self):
         port = await self.gate()
         for path in ("/api/tags", "/api/ps", "/api/version", "/v1/models"):

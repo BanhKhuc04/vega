@@ -89,8 +89,14 @@ disagree, the code wins and this page is a bug.
 - Revision **35** = `pc_open` gains the `key` `stop`: the music on the PC stops, whoever started it, and a second press does not
   start it again (`play_pause` would). Additive: an older pc-agent calls it `invalid`, so the brain sends it only to a PC whose
   `pc_state` says `contract` 35 or more.
+- Revision **36** = a sentence that was not said to VEGAS gets no answer. `vega/system/command` gains `follow: true` (spoken
+  without the wake word, right after an answer or over it); the brain may answer it with a `command_result` that has
+  `ignored: true` and an empty `result` (not retained): nothing is read or shown, and the voice agent goes back to waiting for
+  the wake word. It also gains `replaces`: the id of the command before, whose answer the owner did not wait for. The brain
+  drops that one, with no `command_result`, unless it has begun to do something; then it finishes first. Additive: the brain
+  sends `ignored` only for a command with `follow`, and an older brain ignores both fields.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 35` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 36` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
