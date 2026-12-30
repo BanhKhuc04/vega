@@ -36,7 +36,7 @@ import { SearchError, WebSearch, hostOf, youtubeVideo } from './search';
 import { sayOf, spoken as asSaid, startPictures, tellSearch } from './show';
 import type { Pictures } from './show';
 import type { SearchHit } from './search';
-import { parseAlarm, parseEvent, parseReminder, asksReminders, lacksHour, noSuchHour, reminderEdit, parseRepeating, parseTimer, repeatText, saysAgain } from './remind';
+import { CHECKS, parseAlarm, parseEvent, parseReminder, asksReminders, lacksHour, noSuchHour, reminderEdit, parseRepeating, parseTimer, repeatText, saysAgain } from './remind';
 import { HISTORY_FIELDS, summarize } from './history';
 import type { HistoryMetric } from './history';
 import { acs, cap, doors, label, needsConfirm, plants, roomLabel } from './registry';
@@ -363,6 +363,13 @@ function eventAsked(text: string): { words: string[]; day: 0 | 1 | null; plain: 
 }
 /** "mai là thứ mấy", "hôm qua ngày bao nhiêu": the date of a day near today. */
 const NEAR_DAY = /^(ngày mai|mai|ngày kia|mốt|hôm qua)\s+(?:là\s+)?(?:(?:thứ mấy|ngày mấy|ngày bao nhiêu|mấy tháng mấy|tháng mấy)\s*)+(?:\s*(?:rồi|nhỉ|vậy|thế|em|ạ))*[\s?.!]*$/iu;
+/** What is said around an hour given as an answer: "ừm nhắc tôi lúc 8 giờ tối đi em". */
+const ROUND_HOUR = {
+  before: /^(?:(?:à|ừ|ờ|ừm|ờm|ừa|vâng|thì|thế|em|cứ|để|chắc|nhắc|tôi|mình|anh|cho|vào|lúc|là)(?:[\s,.]+|$))+/iu,
+  after: /(?:[\s,]+(?:đi|nhé|nha|ạ|em|thôi|giúp|hộ|với|nhắc|tôi|mình|anh|(?:cũng|là) được))+[\s.!]*$/iu,
+};
+/** Said when asked "Nhắc sếp việc gì ạ?" and still nothing to be reminded of: "đừng tắt đèn", "tôi mệt quá", "kể chuyện đi", "bật chế độ tập trung". */
+const NO_TASK = /^\s*(?:(?:em|vegas|à|ừ|ờ)[\s,]+)*(?:(?:đừng|chớ)(?!\s+quên)|(?:kể|hát)(?!.*\scho\s+(?:con|bé|cháu|mẹ|bố|bà|ông))|cảm ơn|cám ơn|trời|ôi|tập trung|(?:tôi|mình)(?!\s+(?:phải|cần|muốn))|(?:bật|tắt|vào|mở)\s+(?:chế độ|cảnh))(?!\p{L})|(?<!\p{L})(?:quá|ghê|lắm)[\s.!]*$|(?<!\p{L})(?:đang|còn|đã)\s.*\shay\s/iu;
 const CLEAR_SHOP = /^\s*(?:(?:em|vegas?)[\s,ơi]*)*(?:xoá|xóa|dọn|làm trống)\s+(?:(?:giúp|hộ)\s+(?:tôi|mình)\s+)?(?:hết|sạch|toàn bộ|cả|trống|tất cả)?\s*(?:cái\s+)?danh sách\s+(?:mua sắm|mua hàng|mua đồ|mua|đi chợ)(?:\s+(?:đi|nhé|giúp|hộ|tôi|mình|luôn))*[\s.!]*$/iu;
 const ANSWERED = '(đã trả lời sếp, nội dung không giữ lại ở đây)';
 /** NO_HISTORY tools whose answer is made of the owner's own words. */
@@ -925,14 +932,20 @@ export class Agent {
   private completes(half: { text: string; any?: 'when' | 'what' }, said: string, now: number): string | null {
     const whole = (rest: string) => `${half.text.replace(/[\s.,…]+$/, '')} ${rest}`;
     if (!half.any) return needsTools(said) ? null : whole(said);
-    const t = said.trim().replace(/^(\d{1,2})$/, '$1 giờ').replace(/^mai(?!\p{L})/iu, 'ngày mai');
+    // "ừm nhắc lúc 8 giờ tối đi": the hour without the words around it
+    const bare = spokenNumbers(said.normalize('NFC').trim()).replace(ROUND_HOUR.before, '').replace(ROUND_HOUR.after, '');
+    const t = bare.replace(/^(\d{1,2})$/, '$1 giờ').replace(/^mai(?!\p{L})/iu, 'ngày mai');
     // an hour that has passed too: the whole sentence then says so
     const at = parseReminder(`nhắc tôi ${t}`, now) ?? parseReminder(`nhắc tôi ${t}`, atDay(now) + 1);
     if (half.any === 'when') return at?.text === 'Nhắc việc' || (/^(?:mỗi|hằng|hàng|ngày nào|tối nào|sáng nào)\s/iu.test(t) && parseRepeating(whole(t), now)) ? whole(t) : null;
     if (at?.text === 'Nhắc việc') return `nhắc tôi ${t}`; // another hour instead: what for is asked again
+    // a time of its own ("đặt báo thức 6 giờ sáng mai"): never put at the hour that waits
+    if (at || parseAlarm(said, now) !== undefined || parseTimer(said, now) !== undefined || parseRepeating(said, now) !== undefined) return null;
     // "tắt bếp" is what to be reminded of; "tắt đèn đi" is an order
     const order = /(?<!\p{L})(?:đi|giúp|hộ|giùm|ngay|lên)(?:\s+(?:tôi|mình|anh|em|nhé|với))*[\s.!]*$/iu.test(said) && routeLocal(said, this.deps.registry, { defaultRoom: this.deps.config.defaultRoom });
-    const own = parseReminder(said, now) !== undefined || asksSomething(said) || order || goodNight(said) || parseStudy(said, now) || this.lists.parse(said) || panelAsk(said) || asksReminders(said);
+    // "kiểm tra xem cửa khoá chưa" is a task that holds a question
+    const asks = asksSomething(said) && !CHECKS.test(said);
+    const own = asks || order || NO_TASK.test(said.normalize('NFC')) || goodNight(said) || parseMemoryCommand(said) || parseStudy(said, now) || this.lists.parse(said) || panelAsk(said) || asksReminders(said);
     return own ? null : whole(said);
   }
 

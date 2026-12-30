@@ -247,10 +247,12 @@ const ONCE_FIRST = new RegExp(
   String.raw`^\s*(?:(?:hey\s+)?vegas?\s*(?:ơi|oi)?\s*[,.]?\s*)?(?:nhớ\s+)?(${TIME_HEAD}.{0,60}?)[\s,]+(?:(?:thì|thi|nhớ|nho|hãy|em|vegas?(?:\s+ơi)?)\s+)*(?:(?:nhắc|nhac)(?:\s+(?:nhở|nho))?(?!\s+lại)(?:\s+${ME})?|(?:báo|bao)\s+(?:cho\s+)?${ME}(?!\s+(?:biết|biet|tin|giá|gia|kết quả))|((?:gọi|goi|kêu)\s+${ME}\s+(?:dậy|day)|(?:đánh thức|danh thuc)(?:\s+${ME})?))(?!\p{L})\s*(.*)$`,
   'isu',
 );
+/** "9 giờ tối nhắc tôi kiểm tra xem cửa khoá chưa": the question is what to look at, not one to VEGAS. */
+export const CHECKS = /^\s*(?:kiểm tra|xem lại|hỏi)(?!\p{L})/iu;
 /** Undefined unless what comes before "nhắc tôi" is a time and nothing else ("9 giờ tối mẹ nhắc tôi …" tells something). */
 function timeFirst(s: string, now: number): { at: number; text: string } | undefined {
   const m = ONCE_FIRST.exec(s.trim());
-  if (!m || ASKS.test(s) || ASKS_LAST.test(s)) return undefined;
+  if (!m || ASKS.test(s) || (ASKS_LAST.test(s) && !CHECKS.test(m.at(-1)!))) return undefined;
   const [, , wake, what] = m;
   const head = m[1]!.replace(/^(sáng|trưa|chiều|tối|đêm)$/iu, '$1 nay'); // "tối nhắc tôi gọi mẹ"
   const read = (rest: string) => readTime(`nhắc tôi ${rest}`.replace(/^(nhắc tôi )mai(?!\p{L})/iu, '$1ngày mai'), now, PREFIX, '', !!wake);

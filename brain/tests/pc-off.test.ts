@@ -305,6 +305,12 @@ describe('from the phone with the PC off', () => {
     // what to be reminded of may well be a lamp; another hour is no task
     expect(await after('9 giờ tối nhắc tôi', 'tắt đèn phòng khách')).toMatchObject({ sets: 0, reminders: [{ at: at(29, 21), text: 'tắt đèn phòng khách' }] });
     expect(await after('9 giờ tối nhắc tôi', '8 giờ tối')).toMatchObject({ answer: 'Nhắc sếp việc gì ạ?', reminders: [] });
+    // a time of its own is never put at the hour that waited: an alarm of 6 was set for 21:00 the next day
+    expect((await after('9 giờ tối nhắc tôi', 'đặt báo thức 6 giờ sáng mai')).reminders).toMatchObject([{ at: at(30, 6), text: 'Báo thức' }]);
+    for (const s of ['sáng mai bật đèn phòng khách', '15 phút nữa uống thuốc', 'đặt báo thức sáng mai', 'đừng tắt đèn', 'kể chuyện đi', 'tôi mệt quá', 'bật chế độ tập trung', 'tập trung 25 phút', 'đèn phòng khách đang bật hay tắt']) expect(await after('9 giờ tối nhắc tôi', s), s).toMatchObject({ sets: 0, reminders: [] });
+    for (const s of ['đón con', 'kiểm tra xem cửa khoá chưa', 'đừng quên khoá cửa', 'kể chuyện cho con', 'mua đồ ăn tối', 'học bài']) expect((await after('9 giờ tối nhắc tôi', s)).reminders, s).toMatchObject([{ at: at(29, 21), text: s }]);
+    for (const s of ['ừm 8 giờ tối', 'nhắc tôi lúc 8 giờ tối nhé', '8 giờ tối nhắc tôi', 'tám giờ tối đi']) expect((await after('nhắc tôi gọi cho bố', s)).reminders, s).toMatchObject([{ at: at(29, 20), text: 'gọi cho bố' }]);
+    expect((await after('nhắc tôi gọi cho bố', '30 phút nữa đi')).reminders).toMatchObject([{ at: at(29, 15, 30), text: 'gọi cho bố' }]);
   });
 
   it('money given, found again or of old times is not spent; "gia hạn" is no deadline; a remark is not asked its hour', async () => {

@@ -56,7 +56,7 @@ const POLITE = `(?:(?:à|ờ|ừ|em|vegas|hãy|làm ơn|giúp|hộ|giùm|tôi|an
  * made something up ("em đã bật nhạc"); asked back, what comes next completes the sentence (agent.ts `half`).
  */
 const CUT = new RegExp(
-  `^${POLITE}(?:mở|bật|tắt|phát|nhắc|hẹn|đặt|tìm|thêm|xoá|xóa|kể|ghi|đọc|dịch|chuyển)${E}(?:.*[\\s,])?(bài|bài hát|bản|lúc|vào|vào lúc|của|là|thì|để|tên|tên là|(?<!(?:giúp|hộ|giùm|dùm)\\s)với|(?<!(?:tôi|mình|anh|em|mẹ|bố|nhà|đi)\\s)về|trong|ở|(?<!(?:giúp|hộ|giùm|dùm|cho)\\s)cái|con|các|những|và|hoặc|vì|nếu|khi|từ)[\\s.,…]*$`,
+  `^${POLITE}(?:mở|bật|tắt|phát|nhắc|hẹn|đặt|tìm|thêm|xoá|xóa|kể|ghi|đọc|dịch|chuyển)${E}(?:.*[\\s,])?(bài|bài hát|bản|lúc|vào|vào lúc|của|là|thì|để|tên|tên là|(?<!(?:giúp|hộ|giùm|dùm)\\s)với|(?<!(?:tôi|mình|anh|em|mẹ|bố|nhà|đi)\\s)về|trong|ở|(?<!(?:giúp|hộ|giùm|dùm|cho)\\s)cái|(?<!(?:đón|đưa|chở|cho|với|của|tắm|dạy|gọi|thăm|trông|chăm|ru|bế)\\s)con|các|những|và|hoặc|vì|nếu|khi|từ)[\\s.,…]*$`,
   'iu',
 );
 export function cutOff(text: string): string | null {
