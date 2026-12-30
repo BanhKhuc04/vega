@@ -301,6 +301,8 @@ describe('brief 0047: through the agent, no AI', () => {
     expect(await say('mai học gì')).toBe('Mai sếp có 1 lớp: 12:30–15:00 Lập trình C (tiết 7-9).');
     expect(await say('thứ 2 học gì')).toBe('Thứ hai sếp không có lớp nào.');
     expect(await say('thời khoá biểu')).toMatch(/^Thứ năm: 7:00–9:30 Giải tích .*\. Thứ sáu: 12:30–15:00 Lập trình C/);
+    expect(await say('T5 9h30-11h Hoá học D5')).toBe('Đã thêm vào thời khoá biểu: thứ năm 9:30–11:00 Hoá học phòng D5. Lớp này thay lớp cũ cùng giờ: 9:30–11:00 Vật lý phòng D3-201.');
+    await say('T5 9h30-11h Vật lý D3-201');
     expect(await say('xoá môn Vật lý')).toBe('Đã xoá 1 lớp Vật lý.');
     expect(await say('xoá thời khoá biểu')).toBe('Đã xoá cả thời khoá biểu (2 lớp).');
     expect(await say('mai học gì')).toMatch(/^Em chưa có thời khoá biểu/);
