@@ -92,6 +92,9 @@ const DIGITS = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy'
 /** One digit said alone beside a sign ("nhân bốn"): `spokenNumbers` leaves it, as it may be any word. */
 const ALONE = new RegExp(String.raw`(?<!\p{L})(?<!(?:mươi|mười|trăm|linh|lẻ|nghìn|ngàn|triệu)\s)(${DIGITS.join('|')})(?=\s+(?:nhân|chia|cộng|trừ|bằng|là|thì)(?!\p{L})|[\s?.!]*$)`, 'giu');
 
+/** "chia 450 nghìn cho 4 người", which is no spending. */
+const SHARE = new RegExp(`${LEAD}chia (?:đều )?(${NUM})(?: đồng)? (?:đều )?cho (?:đều )?(\\d{1,3}) (?:người|đứa|phần|anh em|thành viên)${TAIL}`, 'iu');
+
 function sum(text: string): string | null {
   const s = spokenNumbers(text.normalize('NFC').replace(ALONE, (w) => String(DIGITS.indexOf(w.toLowerCase()))));
   const p = PERCENT.exec(s);
@@ -99,6 +102,8 @@ function sum(text: string): string | null {
     const n = shown((value(p[1]!) * value(p[2]!)) / 100);
     return n && `${p[1]} phần trăm của ${p[2]} là ${n} ạ.`;
   }
+  const each = SHARE.exec(s);
+  if (each && Number(each[2])) return `Mỗi phần ${shown(Math.round(value(each[1]!) / Number(each[2])))} đồng ạ.`;
   const m = SUM.exec(s);
   if (!m) return null;
   const nums = m[1]!.match(new RegExp(NUM, 'giu'))!.map(value);
@@ -116,6 +121,13 @@ function sum(text: string): string | null {
   const n = shown(total + term);
   return n && `${m[1]!.trim()} bằng ${n} ạ.`;
 }
+
+/** What is said in passing and asks for nothing. */
+const PASSING: [RegExp, string][] = [
+  [/^(?:(?:tôi|anh|mình) )?xin lỗi(?: (?:em|nhé|nha|vegas))*$/iu, 'Dạ không sao đâu ạ.'],
+  [/^(?:em|vegas) (?:có )?(?:khoẻ|khỏe) (?:không|chứ)(?: (?:em|thế|vậy))*$/iu, 'Em vẫn chạy tốt ạ, cảm ơn sếp.'],
+  [/^(?:tôi|anh|mình) (?:vừa |mới )?(?:thi )?(?:đậu|đỗ|qua môn)(?: (?:đại học|kỳ thi|môn \p{L}+))? rồi(?: (?:em|nhé|đấy))*$/iu, 'Chúc mừng sếp ạ! Giỏi quá.'],
+];
 
 const SMALL = '(?: (?:em|vegas|a|nhe|nha|nhieu|day|vay|the|voi|di))*$';
 const THANKS = new RegExp(`^(?:(?:ok|oke|u|da|vang) )?(?:cam on|cam on em|thank you|thanks)${SMALL}`);
@@ -143,5 +155,38 @@ export function quickAnswer(text: string, now: number): string | null {
       return n ? `Còn ${n} ngày nữa là đến Tết, mùng 1 rơi vào ngày ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()} ạ.` : 'Hôm nay là mùng 1 Tết ạ!';
     }
   }
-  return sum(text);
+  const passing = PASSING.find(([r]) => r.test(s.replace(/[\s.!?,]+$/, '').replace(/^(?:em|vegas) ơi[\s,]+/u, '')));
+  return passing ? passing[1] : sum(text);
+}
+
+const JOKES = [
+  'Thầy hỏi: sao em đi học muộn? Trò đáp: tại biển báo ghi "trường học, đi chậm lại" ạ.',
+  'Mẹ hỏi: con học bài xong chưa? Con đáp: dạ xong rồi, giờ con chỉ chưa biết bài nói gì thôi ạ.',
+  'Có người mua đồng hồ chống nước, về đun nước uống mà đồng hồ chẳng chống được giọt nào.',
+  'Hai con cá gặp nhau. Một con hỏi: dạo này sao? Con kia đáp: vẫn ngập đầu trong nước.',
+  'Bác sĩ dặn: anh phải tránh xa căng thẳng. Hôm sau anh ấy nghỉ làm, sếp gọi thì bảo: em đang uống thuốc.',
+  'Trò hỏi thầy: có ai bị phạt vì việc mình không làm không ạ? Thầy bảo không. Trò nói: may quá, em chưa làm bài tập.',
+  'Con mèo ngồi canh máy tính cả ngày. Hỏi ra mới biết nó đợi con chuột.',
+  'Anh kia khoe: tôi bỏ thức khuya rồi. Vợ hỏi từ bao giờ? Anh đáp: từ sáng mai.',
+];
+const JOKE = /^(?:(?:em|vegas|ơi) )*(?:kể|nói)(?: (?:cho|tôi|anh|mình|nghe|một|1|vài|câu))* (?:chuyện|truyện)(?: (?:cười|vui|hài|gì|khác|nữa|nào|đó|đi|em|nhé|cho|tôi|mình|anh|nghe|vui vui|xem))*$/iu;
+/** With an AI these may mean a scene of the house: it is asked. */
+const COMING: [RegExp, string][] = [
+  [/^(?:tôi|anh|mình|sếp) (?:vừa |mới )?về (?:rồi|nhà rồi|tới nhà rồi|đến nhà rồi)(?: (?:đây|này|nhé|em|ạ))*$/iu, 'Mừng sếp về nhà ạ.'],
+  [/^(?:thôi )?(?:(?:tôi|anh|mình) (?:đi (?:học|làm|ra ngoài|chơi)?|ra ngoài)(?: (?:đây|nhé|em))+|tạm biệt(?: (?:em|nhé|vegas))*|bye(?: (?:em|nhé))*)$/iu, 'Dạ, sếp đi cẩn thận nhé.'],
+];
+/** The whole sentence, or it is left alone: "tôi buồn vì mất bà" and "mệt mỏi với cuộc đời này" are no small talk. */
+const feel = (words: string) => new RegExp(`^(?:hôm nay )?(?:(?:tôi|anh|mình) )?(?:(?:thấy|đang|hơi|cũng|lại) )*(?:${words})(?: (?:quá|lắm|thế|ghê|rồi|đi|em|ạ|vậy|nhỉ|thật))*$`, 'iu');
+const FEELS: [RegExp, string][] = [
+  [feel('buồn ngủ'), 'Sếp chợp mắt một lát đi ạ. Cần em gọi dậy thì sếp nói giờ nhé.'],
+  [feel('mệt|mệt mỏi|đuối'), 'Sếp nghỉ tay uống miếng nước đi ạ, việc còn đó mai làm tiếp cũng được.'],
+  [feel('chán'), 'Sếp muốn em kể chuyện cười không ạ?'],
+  [feel('buồn'), 'Em nghe đây ạ. Sếp gọi cho ai thân nói chuyện một lát cho nhẹ lòng nhé.'],
+  [feel('đói|đói bụng'), 'Sếp ăn gì đó đi ạ, đừng để bụng rỗng lâu.'],
+];
+/** With no AI to talk to: a joke, or a word for how the owner feels. `n`: which joke. */
+export function smallTalk(text: string, n: number): string | null {
+  const s = text.normalize('NFC').trim().replace(/[\s.!?,]+$/, '').toLowerCase();
+  if (JOKE.test(s)) return JOKES[n % JOKES.length]!;
+  return [...COMING, ...FEELS].find(([r]) => r.test(s))?.[1] ?? null;
 }

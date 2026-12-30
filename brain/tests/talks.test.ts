@@ -90,7 +90,7 @@ it.runIf(REAL)('conversations with the real model', { timeout: 3_600_000 }, asyn
     const { bus } = recordingBus();
     const registry = simRegistry();
     const assistant: Assistant = new Assistant({ bus, registry, store, config, google: { auth: { dead: false } } as unknown as GoogleApi, weather: async () => assistant.weather!, now, later: () => {} });
-    assistant.weather = { tempC: 19, minC: 16, maxC: 22, rainPct: 10, rain12hPct: 60, hours, code: 3 };
+    assistant.weather = { tempC: 19, minC: 16, maxC: 22, rainPct: 10, rain12hPct: 60, days: [], hours, code: 3 };
     assistant.events = [{ id: 'e1', calendar: 'primary', title: 'Đá bóng', start: at(0, 20), end: at(0, 21, 30), allDay: false, location: 'Sân Mỹ Đình' }];
     assistant.calendarAt = assistant.weatherAt = assistant.mailAt = base + day;
     const agent: Agent = new Agent({ bus: { ...bus, setDevice: (room, id, on) => void registry.apply(`vega/${room}/${id}/state`, JSON.stringify({ v: 1, on })) }, registry, config, store, assistant, memory: new Memory(store, now), now, chat });

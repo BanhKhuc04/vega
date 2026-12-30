@@ -105,7 +105,7 @@ describe('config and helpers', () => {
 
   it('weather from Open-Meteo', async () => {
     const w = await fetchWeather(loadConfig(g.env('x')).weather!);
-    expect(w).toEqual({ tempC: 24.4, minC: 22, maxC: 29, rainPct: 60, rain12hPct: 85, hours: [], code: 61 });
+    expect(w).toEqual({ tempC: 24.4, minC: 22, maxC: 29, rainPct: 60, rain12hPct: 85, days: [], hours: [], code: 61 });
     // 48 hours are asked for; watering still sees the first 12 only
     const time = Array.from({ length: 48 }, (_, i) => 1_798_174_800 + i * 3600);
     g.setHourly({ time, precipitation_probability: time.map((_, i) => (i === 3 ? null : i < 12 ? 20 : 90)) });

@@ -10,7 +10,7 @@ import { makeAgent, script } from './harness';
 
 const at = (hm: string, day = '2026-12-28') => Date.parse(`${day}T${hm}:00`); // a Monday
 const MIN = 60_000;
-const weather = { tempC: 19.4, minC: 15.2, maxC: 22.6, rainPct: 70, rain12hPct: 70, code: 61, hours: [{ at: at('09:00'), pct: 90 }, { at: at('16:00'), pct: 70 }, { at: at('17:00'), pct: 45 }, { at: at('18:00'), pct: 10 }] };
+const weather = { tempC: 19.4, minC: 15.2, maxC: 22.6, rainPct: 70, rain12hPct: 70, days: [], code: 61, hours: [{ at: at('09:00'), pct: 90 }, { at: at('16:00'), pct: 70 }, { at: at('17:00'), pct: 45 }, { at: at('18:00'), pct: 10 }] };
 const event = (title: string, start: number, end = start + 60 * MIN, allDay = false) => ({ id: title, calendar: 'c', title, start, end, allDay });
 
 /** The agent with its assistant, a clock that moves and a pc-agent that knows panels, as service.ts puts them together. */

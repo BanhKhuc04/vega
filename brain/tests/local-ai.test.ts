@@ -14,7 +14,7 @@ const PUBLIC = 'thủ đô của Úc là gì';
 /** A cloud AI (https, off the owner's machines): the in-process mock answers for it, but cloud-gate.ts sees a cloud. */
 const CLOUD = { LLM_ROUTER: 'cloud', LLM_CLOUD_BASE_URL: 'https://cloud.example.com/v1', LLM_CLOUD_MODEL: 'big', LLM_CLOUD_API_KEY: 'k', LLM_CLOUD_PRICE_IN: '0', LLM_CLOUD_PRICE_OUT: '0' };
 /** The answer to a private question while only the cloud is left (the owner's rule). */
-const OFF = 'Máy tính đang tắt nên em chưa trả lời được câu riêng tư này, sếp ạ: dữ liệu của sếp không lên cloud. Lệnh trong nhà vẫn chạy.';
+const OFF = 'Máy tính đang tắt nên em chưa trả lời được câu này ạ: lời của sếp em không gửi lên mạng. Lịch, thời tiết, nhắc việc và đồ trong nhà thì sếp vẫn hỏi em được.';
 /** Real HTTP to the fake PC, the mock for the cloud. */
 const send: ChatFn = (p, req, o) => (p.name === 'cloud' ? Promise.resolve(mockChat(req)) : chat(p, req, o));
 
@@ -119,7 +119,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
   it('no PC model at all and only a cloud: a private question is refused, with the reason', async () => {
     const r = recorder();
     const t = makeAgent({ env: CLOUD, chat: r.fn, temp: 27.2 });
-    expect((await t.agent.handle(owner(ASK))).answer).toBe('Chưa có AI trên máy tính nên em chưa trả lời được câu riêng tư này, sếp ạ: dữ liệu của sếp không lên cloud. Lệnh trong nhà vẫn chạy.');
+    expect((await t.agent.handle(owner(ASK))).answer).toBe('Chưa có AI trên máy tính nên em chưa trả lời được câu này ạ: lời của sếp em không gửi lên mạng. Lịch, thời tiết, nhắc việc và đồ trong nhà thì sếp vẫn hỏi em được.');
     expect(r.who).toEqual([]);
   });
 
