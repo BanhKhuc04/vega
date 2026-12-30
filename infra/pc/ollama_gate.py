@@ -106,6 +106,15 @@ async def pipe(reader, writer):
         writer.close()
 
 
+async def hung_up(reader):
+    """Returns once the caller is gone; anything more it sends is thrown away (one request per connection)."""
+    try:
+        while await reader.read(65536):
+            pass
+    except OSError:
+        pass
+
+
 def handler(allow, upstream, token=None):
     async def handle(reader, writer):
         peer = writer.get_extra_info("peername")
@@ -134,7 +143,14 @@ def handler(allow, upstream, token=None):
         try:
             up_writer.write(forward + body)
             await up_writer.drain()
-            await pipe(up_reader, writer)  # nothing more from the caller: one request per connection
+            # the brain that hangs up does not want the answer any more: Ollama stops writing it when this closes
+            both = [asyncio.ensure_future(pipe(up_reader, writer)), asyncio.ensure_future(hung_up(reader))]
+            try:
+                await asyncio.wait(both, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for t in both:
+                    t.cancel()
+                await asyncio.gather(*both, return_exceptions=True)
         except OSError:
             pass
         finally:

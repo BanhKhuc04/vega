@@ -28,9 +28,9 @@ class Rig:
         self.text = kw.pop("text", "phòng mấy độ")
         self.answer = kw.pop("answer", {"result": "Bedroom 25.0°C"})
         self.stt_error = kw.pop("stt_error", None)
-        self.speakers = []
+        self.speakers, self.follows = [], []
         who, voice = kw.pop("who", None), kw.pop("voice", None)
-        kw_agent = {k: kw.pop(k) for k in ("show", "read", "panels", "playing", "echo", "vad_over", "wake_over") if k in kw}
+        kw_agent = {k: kw.pop(k) for k in ("show", "read", "panels", "playing", "echo", "vad_over", "wake_over", "drop", "again") if k in kw}
 
         def stt(audio):
             self.sent.append(audio)
@@ -47,7 +47,7 @@ class Rig:
             wake_reset=reset,
             vad=lambda f: 1.0 if f[0] == SPEECH else 0.0,
             stt=stt,
-            ask=lambda t, s: (self.asked.append(t), self.speakers.append(s), self.answer)[2],
+            ask=lambda t, s, follow=False: (self.asked.append(t), self.speakers.append(s), self.follows.append(follow), self.answer)[3],
             speak=self.spoken.append,
             beep=self.beeps.append,
             state=self.states.append,
@@ -199,6 +199,43 @@ class AgentTest(unittest.TestCase):
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 22))
         self.assertEqual((len(r.sent), len(r.asked)), (1, 1))
 
+    def changes_its_mind(self, *texts):
+        """The owner goes on while VEGAS thinks: the wait ends there (main.py Bus). `texts`: what is heard, one after the other."""
+        drops, r = [], None
+
+        def ask(t, s, follow=False):
+            r.asked.append(t)
+            if len(r.asked) > 1:
+                return {"result": "Ngày kia nắng ạ."}
+            r.feed(frames(QUIET, 0.4), frames(SPEECH, 1), frames(QUIET, 0.5))
+            self.assertEqual(drops, [])  # may still be talking
+            r.feed(frames(QUIET, 0.4))
+            return {"later": True} if drops else {"result": "never"}
+
+        r = Rig(drop=lambda: drops.append(1), again=lambda: {"result": "Mai mưa ạ."})
+        r.agent.ask, r.agent.hum = ask, lambda: False
+        texts = list(texts)
+        r.agent.stt = lambda audio: texts.pop(0)
+        self.command(r)
+        r.feed(frames(QUIET, 0.4))
+        return r
+
+    def test_a_new_sentence_ends_the_wait_for_the_old_answer(self):
+        r = self.changes_its_mind("mai có mưa không", "à ngày kia cơ")
+        self.assertEqual((r.asked, r.spoken), (["mai có mưa không", "à ngày kia cơ"], ["Ngày kia nắng ạ."]))
+
+    def test_noise_while_it_thinks_loses_no_answer(self):
+        r = self.changes_its_mind("mai có mưa không", "")
+        self.assertEqual((r.asked, r.spoken, r.agent.mode), (["mai có mưa không"], ["Mai mưa ạ."], "follow"))
+
+    def test_a_click_while_it_thinks_ends_the_wait(self):
+        drops = []
+        r = Rig(drop=lambda: drops.append(1))
+        r.agent.hum = lambda: False
+        r.agent.ask = lambda t, s: (r.agent.stop(), {"later": True})[1]
+        self.command(r)
+        self.assertEqual((drops, r.spoken, r.agent.mode), ([1], [], "idle"))
+
     def test_what_is_said_while_vegas_thinks_is_answered_instead(self):
         r = Rig()
         ask = r.agent.ask
@@ -215,6 +252,33 @@ class AgentTest(unittest.TestCase):
         r.feed(frames(QUIET, 0.4))
         self.assertEqual((r.asked, r.spoken), (["phòng mấy độ", "à tắt đèn đi"], ["Đã tắt đèn."]))
         self.assertLess(len(r.sent[1]) / 16000, 2.4)  # the first sentence is not in it
+
+    def test_who_changes_their_mind_sees_at_once_that_vegas_listens(self):
+        r = Rig()
+        ask, seen = r.agent.ask, []
+
+        def thinking(t, s):
+            if not r.asked:
+                r.feed(frames(QUIET, 0.4), frames(SPEECH, 0.4))
+                seen.append(list(r.states))  # the first answer is still on its way
+                r.feed(frames(SPEECH, 0.6), frames(QUIET, 1))
+                seen.append(list(r.states))
+            return ask(t, s)
+
+        r.agent.ask = thinking
+        self.command(r)
+        self.assertEqual(seen, [["listening", "thinking", "listening"], ["listening", "thinking", "listening", "thinking"]])
+
+    def test_the_tail_of_the_wake_word_is_not_the_command(self):
+        r = Rig()
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 0.24), frames(QUIET, 1.5))  # "...gas", then the owner thinks
+        self.assertEqual((r.agent.mode, r.states, r.sent), ("listening", ["listening"], []))
+        r.feed(frames(SPEECH, 1), frames(QUIET, 0.8))
+        self.assertEqual(r.asked, ["phòng mấy độ"])
+        self.assertLess(len(r.sent[0]) / 16000, 3)  # without the tail
+        r = Rig()
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 0.24), frames(QUIET, 4))  # nobody speaks: it ends as before
+        self.assertEqual((r.agent.mode, r.sent), ("idle", []))
 
     def test_a_noise_while_vegas_thinks_does_not_lose_the_answer(self):
         r = Rig()
@@ -337,18 +401,24 @@ class AgentTest(unittest.TestCase):
         r.feed(frames(SPEECH, 2), frames(QUIET, 1))
         self.assertEqual(len(r.sent), 2)  # back to needing the wake word
 
+    def test_said_to_someone_else_after_an_answer_is_not_answered(self):
+        r = Rig()
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 1))
+        r.text, r.answer = "mày ăn cơm chưa", {"result": "", "ignored": True}
+        r.feed(frames(SPEECH, 1), frames(QUIET, 1))
+        self.assertEqual((r.follows, len(r.spoken), r.beeps, r.agent.mode), ([False, True], 1, ["wake"], "idle"))
+        r.text, r.answer = "mấy giờ rồi", {"result": "8 giờ ạ."}
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 1))
+        r.text = "Hey VEGAS, mai có mưa không"  # the wake word in the follow window: said to VEGAS
+        r.feed(frames(SPEECH, 1), frames(QUIET, 1))
+        self.assertEqual((r.asked[-1], r.follows[2:], len(r.spoken)), ("mai có mưa không", [False, False], 3))
+
     def test_noise_in_the_follow_window_is_not_a_command(self):
         r = Rig()
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
         blips = [f for _ in range(10) for f in frames(SPEECH, 0.16) + frames(QUIET, 0.24)]  # a door, a cough, a TV
         r.feed(blips)
         self.assertEqual(len(r.sent), 1)
-
-    def test_too_little_speech_after_the_wake_word_is_not_sent(self):
-        r = Rig()
-        r.feed(frames(WAKE, 0.1), frames(SPEECH, 0.24), frames(QUIET, 1))
-        self.assertEqual(r.sent, [])
-        self.assertEqual(r.agent.mode, "idle")
 
     def test_follow_up_counts_the_speech_that_started_it(self):
         r = Rig()
@@ -644,6 +714,7 @@ class HttpTest(unittest.TestCase):
                 self.respond()
 
             def do_GET(self):
+                test.asked = self.path
                 self.respond()
 
             def respond(self):
@@ -683,6 +754,7 @@ class HttpTest(unittest.TestCase):
     def test_tts_audio_or_none(self):
         self.set(200, "audio/wav", b"RIFF0000")
         self.assertEqual(get_tts(self.url, "Xin chào", "vi"), b"RIFF0000")
+        self.assertIn("local=1", self.asked)  # an answer may be private: never the cloud's voice
         self.set(200, "text/html", b"<html>")
         self.assertIsNone(get_tts(self.url, "Xin chào", "vi"))
         self.assertIsNone(get_tts("http://127.0.0.1:1/voice/tts", "hi", "en", timeout=2))

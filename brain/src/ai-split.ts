@@ -53,7 +53,12 @@ export function aboutOwner(text: string, reg: Registry): boolean {
 export function isPublicQuestion(text: string, reg: Registry): boolean {
   const f = ` ${fold(text)} `;
   if (!PUBLIC.test(f) || MINE.test(` ${fold(text.normalize('NFC').replace(COMMON_RE, ' '))} `) || aboutOwner(text, reg)) return false;
-  // a device, a room, an alias named: about the home
+  return !namesDevice(text, reg);
+}
+
+/** A device, a room or an alias named: about the home. */
+export function namesDevice(text: string, reg: Registry): boolean {
+  const f = ` ${fold(text)} `;
   const names = reg.all().flatMap((d) => [d.id, d.room, d.roomName ?? '', ...d.aliases].map(fold)).filter((n) => n.length > 2);
-  return !names.some((n) => f.includes(` ${n} `));
+  return names.some((n) => f.includes(` ${n} `));
 }

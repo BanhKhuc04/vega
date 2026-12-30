@@ -7,7 +7,7 @@ RUN pip install --no-cache-dir piper-tts==1.8.0
 RUN pip install --no-cache-dir edge-tts==7.4.2
 # the voices are baked into the image (~130 MB): the Pi speaks without internet
 RUN python -m piper.download_voices --data-dir /voices vi_VN-vais1000-medium en_US-lessac-medium
-COPY voice/server.py /app/server.py
+COPY voice/server.py voice/spoken.py /app/
 USER nobody
 ENV VOICE_DIR=/voices PORT=5002 PYTHONUNBUFFERED=1
 EXPOSE 5002

@@ -574,7 +574,10 @@ const SHIFT_BARE = new RegExp(String.raw`^\s*${HEY}(?:(?:cho|dời|lùi|đẩy|h
 const MOVE_NAMED = new RegExp(String.raw`^\s*${HEY}(?:dời|đổi|chuyển|lùi)\s+(?:lại\s+)?(?:giờ\s+)?(.+?)\s+(?:sang|tới|đến|thành|qua|lại)\s+((?:lúc\s+)?(?:\d|(?:sáng|trưa|chiều|tối)\s).*)$`, 'iu');
 /** "nhắc tôi gọi cho mẹ": something to be reminded of, and no word at all of when. */
 const NO_WHEN = new RegExp(String.raw`^\s*${HEY}(?:(?:hãy|nhớ|em)\s+)*nhắc(?:\s+(?:nhở|giúp|hộ|giùm))?\s+(?:tôi|mình|anh)\s+(?!(?:về|đến|tới|rằng|là|lại|bài|nhở)(?!\p{L}))(.{3,80})$`, 'iu');
+/** "mai gọi tôi dậy sớm": an alarm with no hour. */
+const WAKE_WHEN = /^(?:(?:ngày )?mai )?(?:nhớ )?(?:gọi|đánh thức) (?:tôi|anh|mình|sếp) (?:dậy|thức dậy)(?: (?:sớm|nhé|em|với|nha|giúp|(?:ngày )?mai))*[\s.!]*$/iu;
 export const lacksHour = (text: string): boolean => {
+  if (WAKE_WHEN.test(text.normalize('NFC').trim())) return true;
   const what = NO_WHEN.exec(text.normalize('NFC'))?.[1];
   return !!what && !/\d|\?|(?<!\p{L})(?:khi|lúc|nếu|mỗi|hàng|hằng|trước|sau|nữa|lát|chút|mai|mốt|kia|thứ|chủ nhật|ngày|hôm|tuần|tháng|năm|tết|sáng|trưa|chiều|tối|đêm|khuya|giờ|phút|tiếng|gì|nào|ai|đâu|sao|không|chưa|thì|về nhà|đến nơi|sớm|muộn|trễ|hoài|mãi|quá|thế|vậy|nhiều|suốt|đúng|rồi)(?!\p{L})/iu.test(what);
 };

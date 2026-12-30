@@ -373,6 +373,10 @@ describe('a simulated Zigbee button turns the light on through the brain (0016 P
   it('the bridge dropping off the broker takes the Zigbee devices offline', async () => {
     // the retained "online" messages first, so none of them can land after the Last Will
     await wait(() => ['light', 'button'].every((id) => last.get(deviceTopic('hallway', id, 'availability')) === 'online') && last.get(deviceTopic('kitchen', 'climate', 'availability')) === 'online');
+    // one order through the brain and back: the test's broker (aedes) can deliver a retained message after a later live one,
+    // and the bridge's old "online" after its Will would bring a device back (mosquitto keeps the order)
+    sim.zigbee!.press();
+    await wait(() => lightOn() === true);
     await sim.killDevice('zigbee2mqtt');
     // one message per device, in book order: wait for the last as well as the first. The broker sends the Last Will only
     // once it notices the dropped link, which took over 5 s on a loaded CI runner: the wait's 15 s, inside the 20 s test timeout

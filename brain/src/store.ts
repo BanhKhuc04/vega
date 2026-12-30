@@ -571,6 +571,11 @@ export class Store {
     return due;
   }
 
+  /** When a reminder is or was due, given or not; null for one that is gone. */
+  reminderAt(id: number): number | null {
+    return (this.db.prepare('SELECT at FROM reminders WHERE id = ?').get(id) as { at: number } | undefined)?.at ?? null;
+  }
+
   /** Puts a reminder back in the queue at a new time (snooze); a countdown starts again from `now`. */
   rescheduleReminder(id: number, at: number, now: number): void {
     this.db.prepare('UPDATE reminders SET at = ?, created = ?, done = 0 WHERE id = ?').run(at, now, id);

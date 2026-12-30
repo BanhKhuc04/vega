@@ -36,6 +36,10 @@ trên màn thật (brief 0044): dashboard chưa đọc `vega/system/pc_summary`.
 `python3 infra/pi/mini-screen/vega_mini.py --png anh.png 0` (0–4 là năm trang, `pc-off` là trang Máy tính lúc máy tắt;
 `prompt`, `scene`, `toast` là hộp hỏi, cảnh và thông báo).
 
+**Chưa có board cảm biến** (chưa từng nhận số đo hay radar): trang đầu hiện việc tiếp theo (giờ, tên, phòng) với bốn ô Máy tính,
+Pi 4, Mạng, VEGAS, thay cho năm dấu "—"; đồng hồ lúc nghỉ có thêm một dòng việc tiếp theo. Việc tiếp theo là lịch Google hoặc lớp
+trong thời khoá biểu, cái nào tới trước. Chỉ màn thật có, trang `/mini` trên web thì chưa. Xem thử: `--png anh.png next` và `clock`.
+
 Trang **Máy tính** đọc `vega/system/pc_summary` (retained, brain gửi): tên máy, máy đang bật hay đã tắt, ổ còn trống bao
 nhiêu GB (chữ cam và nhãn "Ổ sắp đầy" khi ổ dùng trên 90 %), chế độ tập trung. Chưa có topic đó thì hiện "—". Ba nút
 **Khoá máy**, **Tắt tiếng**, **Bật tiếng** gửi câu "khoá máy tính", "tắt tiếng máy tính", "bật tiếng máy tính" như Lệnh nhanh;

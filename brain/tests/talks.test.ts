@@ -31,7 +31,7 @@ const TALKS = readFileSync(new URL(`../bench/${process.env.VEGA_CASES ?? 'cases-
 const DODGE = /em (?:chưa|không) (?:có |thể |hề )?(?:thông tin|dữ liệu|khả năng|biết|nhớ|rõ|hiểu|đưa ra|kể|giúp)|em chỉ (?:có thể|biết|là)|chưa làm gì cả|chưa bật gì cả|(?:sếp|chưa hiểu).{0,20}nói rõ/iu;
 const SLOW_MS = 10_000;
 /** What a person would not say: "bạn" to the owner, another script, a tool's or a sim room's English name, a page of text, a machine's error. */
-const ODD = /(?<!\p{L})bạn có|[\u3040-\u30ff\u4e00-\u9fff]|\b[a-z]+_[a-z]+\b|\b(?:bedroom|balcony|scene|focus|ppm)\b|\*\*|^\s*[-\d]+[.)] |chậm quá nên em chưa|Không có gì để xác nhận|AI bị lỗi/imu;
+const ODD = /(?<!\p{L})bạn có|[\u3040-\u30ff\u4e00-\u9fff]|\b[a-z]+_[a-z]+\b|\b(?:bedroom|balcony|scene|focus|ppm)\b|\*\*|^\s*[-\d]+[.)] |chậm quá nên em chưa|đang chờ sếp xác nhận|AI bị lỗi/imu;
 /** Features nobody asked for. */
 const OFFERS = /(?<!\p{L})(?:danh sách|chế độ|cảnh|bật|tắt|nhắc nhở|điều hoà|điều hòa|đèn|cảm biến|thiết bị|ứng dụng)(?!\p{L})/iu;
 
@@ -90,7 +90,7 @@ it.runIf(REAL)('conversations with the real model', { timeout: 3_600_000 }, asyn
     const { bus } = recordingBus();
     const registry = simRegistry();
     const assistant: Assistant = new Assistant({ bus, registry, store, config, google: { auth: { dead: false } } as unknown as GoogleApi, weather: async () => assistant.weather!, now, later: () => {} });
-    assistant.weather = { tempC: 19, minC: 16, maxC: 22, rainPct: 10, rain12hPct: 60, hours, code: 3 };
+    assistant.weather = { tempC: 19, minC: 16, maxC: 22, rainPct: 10, rain12hPct: 60, days: [], hours, code: 3 };
     assistant.events = [{ id: 'e1', calendar: 'primary', title: 'Đá bóng', start: at(0, 20), end: at(0, 21, 30), allDay: false, location: 'Sân Mỹ Đình' }];
     assistant.calendarAt = assistant.weatherAt = assistant.mailAt = base + day;
     const agent: Agent = new Agent({ bus: { ...bus, setDevice: (room, id, on) => void registry.apply(`vega/${room}/${id}/state`, JSON.stringify({ v: 1, on })) }, registry, config, store, assistant, memory: new Memory(store, now), now, chat });

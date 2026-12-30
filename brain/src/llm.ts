@@ -50,6 +50,8 @@ export const costUsd = (p: Provider, u: Usage): number => (u.in * p.priceIn + u.
 export interface ChatOptions {
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  /** The answer is not wanted any more: the request ends, and with it the model's writing. */
+  signal?: AbortSignal;
   /** Gets the reply so far while it is being written (Ollama's `/api/chat` only; others give it whole at the end). */
   onText?: (soFar: string) => void;
 }
@@ -61,6 +63,8 @@ export interface ChatOptions {
 export class Reachability {
   private at = -Infinity;
   private last = Promise.resolve(false);
+  /** The PC itself answered the last probe, whether or not its AI did. A PC that is off or asleep never does. */
+  there = false;
   constructor(
     private readonly p: Provider,
     private readonly now: () => number,
@@ -73,8 +77,9 @@ export class Reachability {
     const f = this.opts.fetchImpl ?? fetch;
     const headers = this.p.apiKey ? { authorization: `Bearer ${this.p.apiKey}` } : undefined;
     this.last = f(`${this.p.baseUrl}/models`, { headers, signal: AbortSignal.timeout(this.opts.timeoutMs ?? 1500) }).then(
-      (r) => (void r.body?.cancel().catch(() => {}), r.ok),
-      () => false,
+      (r) => (void r.body?.cancel().catch(() => {}), (this.there = true), r.ok),
+      // refused, or closed by the gate with no Ollama behind it: somebody is there
+      (e: { cause?: { code?: string } }) => ((this.there = /^(?:ECONNREFUSED|ECONNRESET|UND_ERR_SOCKET)$/.test(e?.cause?.code ?? '')), false),
     );
     return this.last;
   }
@@ -82,12 +87,14 @@ export class Reachability {
   /** Somebody saw it change: the next question probes again. */
   again(): void {
     this.at = -Infinity;
+    this.there = false;
   }
 
   /** A call to it failed: off until the next probe. */
   down(): void {
     this.at = this.now();
     this.last = Promise.resolve(false);
+    this.there = false;
   }
 }
 
@@ -196,7 +203,7 @@ export async function chat(p: Provider, req: ChatRequest, opts: ChatOptions = {}
           ? responsesBody(p, req)
           : { model: p.model, messages: req.messages, temperature: req.temperature ?? 0, max_tokens: p.maxOut ?? 512, ...(p.reasoning && { reasoning_effort: p.reasoning }), ...(req.tools?.length && { tools: req.tools, tool_choice: 'auto' }) },
       ),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
+      signal: AbortSignal.any([AbortSignal.timeout(opts.timeoutMs ?? 20_000), ...(opts.signal ? [opts.signal] : [])]),
     });
   } catch (e) {
     throw new LlmUnavailable('offline', `${p.name}: ${(e as Error).name === 'TimeoutError' ? 'timeout' : (e as Error).message}`);

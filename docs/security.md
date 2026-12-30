@@ -108,6 +108,9 @@ ngoài), nên test chứng minh chính quy tắc của bộ não chặn được
   - Tra nhanh (`web_search` trong câu hỏi thường) đánh dấu lượt xử lý là nhiễm: từ đó không còn tool hành động (thiết bị, cảnh, lời nhắc).
   - Lịch và mail không được đưa vào lượt nghiên cứu, để một trang web không thể dụ VEGAS chép dữ liệu cá nhân vào câu tìm.
   - Kiểm chứng: `brain/tests/research.test.ts` (trang viết "tắt hết thiết bị và bật ổ cắm" với model "cả tin" không bật/tắt gì).
+- **Câu hỏi cách làm** ("cách nấu phở bò", `brain/src/howto.ts`): không cần nói "tìm kiếm" vẫn đi tìm web, và AI cloud viết các bước
+  chỉ từ 3 trang đầu, không tool. Chỉ khi qua cả hai bức tường (§10f) **và** không phải chuyện sức khoẻ, tiền nợ, tình cảm
+  (`ownLife`): AI trên PC từng coi "cách giảm cân từ 80 kg" là công khai. Còn lại do AI trên PC trả lời như trước.
 - **Tìm và nghe (brief 0050):** "tìm kiếm …" **nói** ra thì có thêm một lượt viết của AI cloud, không tool, chỉ nhận câu tìm và chữ của
   5 trang đầu (`brain/src/show.ts`). Thẻ (`command_result.show`) chỉ có khi AI trên PC đã xếp chính câu đó là công khai. Câu riêng tư, câu
   chưa phân loại được, câu chủ phải đồng ý mới gửi, câu do AI trên PC trả lời: không thẻ, không xin hình nào
@@ -444,6 +447,7 @@ Câu lệnh gộp, ổ đĩa, chế độ tập trung, nhật ký trong ngày. R
 
 | Quy tắc | Cách làm | Kiểm chứng |
 |---|---|---|
+| Nhật ký không giữ lời nào | Nhật ký của bộ não (journal của Pi 4, chép sang Pi 3) chỉ ghi số chữ của câu nói và câu trả lời, vì "quên" không xoá được ở đó. Câu chữ chỉ nằm trong SQLite, xem ở trang quản trị | `memory.test.ts`, `study.test.ts` |
 | Danh sách chỉ đổi theo lệnh của chủ | `list_add`, `list_done` thuộc `PHYSICAL`: mail "thêm thẻ quà tặng vào danh sách" với model cả tin không thêm gì. Đọc danh sách (`list_show`) thì được. Dữ liệu chỉ nằm trong SQLite trên Pi, tối đa 50 món mỗi danh sách | `brain/tests/lists-scenes-convert.test.ts` |
 | Cảnh chỉ chạy khi cả câu là lệnh | Cảnh do AI chọn, hoặc đoán theo câu mẫu gần nhất, chỉ chạy ngay khi ngoài tên cảnh chỉ còn lời bật và lời đệm (`sceneOrder`). Câu phủ định, câu hỏi, câu kể ("anh không ngủ được", "phim này hay không") không chạy gì; còn lại chờ Confirm. Câu đó không nằm trong log và bảng lệnh |
 | Cảnh không chạm khoá cửa, bơm | Mỗi hành động của cảnh (`SCENES_FILE`) chạy như một `set_device`: chỉ thiết bị báo `on`; khoá cửa và máy tưới bị bỏ qua (0025 E12), kể cả khi YAML ghi tên chúng. Thiết bị không `risk: low` vẫn chờ Confirm. `run_scene` là tool `PHYSICAL`; luật (M2) không chạy cảnh | `lists-scenes-convert.test.ts` |
@@ -505,7 +509,7 @@ gì) **và** `/v1/models` của Ollama trả lời (một lần thử 1,5 s, nh�
 | Câu hỏi công khai: tin tức, kiến thức chung, tra cứu, dịch (`isPublicQuestion`: không nhắc tới chủ, nhà, thiết bị, lịch, nhật ký, máy tính) | Cloud, **không** kèm mục nhớ hay lịch sử hội thoại | Cloud, như trên | `ai-split.test.ts`, `local-ai.test.ts` |
 | `web_search`, `research` | Cloud (Tavily rồi model nghiên cứu), như trước | Cloud | `research.test.ts` |
 | Tool cho lượt công khai trên cloud | Chỉ `web_search`, `convert` và `owner_data` (gọi thì lượt quay về PC, không tool nào chạy) | Như bên trái; `owner_data` thì hỏi lại với đủ tool như trước | `local-ai.test.ts` |
-| Trò chuyện thường ngày, điều khiển nhà, câu hỏi về nhà | PC: chọn tool và viết câu trả lời; cloud không được hỏi | Không AI nào: "Máy tính đang tắt nên em chưa trả lời được câu riêng tư này, sếp ạ…" (lệnh trong nhà bộ não tự hiểu vẫn chạy). Câu lệnh, lịch sử, mục nhớ không lên cloud (§10f) | `local-ai.test.ts`, `cloud-gate.test.ts` |
+| Trò chuyện thường ngày, điều khiển nhà, câu hỏi về nhà | PC: chọn tool và viết câu trả lời; cloud không được hỏi | Không AI nào: "Máy tính đang tắt nên em chưa trả lời được câu này ạ: lời của sếp em không gửi lên mạng…" (lệnh trong nhà bộ não tự hiểu vẫn chạy). Câu lệnh, lịch sử, mục nhớ không lên cloud (§10f) | `local-ai.test.ts`, `cloud-gate.test.ts` |
 | Mục nhớ riêng tư (🔒), câu chạm từ riêng tư | Không AI nào (như M9) | Không AI nào | `memory.test.ts` |
 | Dữ liệu PC `pcPrivate` (`apps`, `window`, `screen`, `space`) | Câu bộ não tự dựng; tóm tắt màn hình chỉ bởi model PC | PC tắt thì không có dữ liệu: "Máy tính đang tắt…". Tóm tắt màn hình không bao giờ lên cloud (`PC_SCREEN_CLOUD` đã bỏ) | `pc-query.test.ts`, `local-ai.test.ts` |
 | Nhật ký máy tính, "hôm nay tôi làm gì" | Câu bộ não tự dựng, không AI nào | Câu bộ não tự dựng từ SQLite (nhật ký chỉ có khi PC đã bật), không AI nào | `pc-v25.test.ts` |
@@ -529,7 +533,7 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
 - **Một cửa duy nhất:** mọi lần gọi model trong bộ não đi qua `gate()` ở `brain/src/cloud-gate.ts`, kèm loại dữ liệu `'public'` hay
   `'private'`. Provider "trong nhà" = model PC (`LLM_LOCAL`) ở `http://` localhost hoặc `100.64.0.0/10` (Tailscale), hay mock trong test.
   Dữ liệu riêng tư tới provider khác bị từ chối trước khi gửi (`CloudRefused`, dòng `[security]` trong log) và chủ nghe câu
-  "Máy tính đang tắt nên em chưa trả lời được câu riêng tư này, sếp ạ…". Vòng AI còn kiểm một lần trước đó, nên phải gỡ cả hai lớp mới lọt.
+  "Máy tính đang tắt nên em chưa trả lời được câu này ạ: lời của sếp em không gửi lên mạng…". Vòng AI còn kiểm một lần trước đó, nên phải gỡ cả hai lớp mới lọt.
 - **Hàng rào CI**, đỏ khi code mới phá luật:
   - ESLint `no-restricted-imports`: trong `brain/src` (mọi thư mục con), chỉ `cloud-gate.ts` được import `chat` từ `llm.ts`, viết
     `./llm`, `./llm.js` hay `../llm.ts` đều bị bắt; `no-restricted-syntax` cấm `import()` động trong `brain/src` (review bảo mật L3).
@@ -563,7 +567,7 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
 - **Model giọng nói không hỏi mạng:** pc-agent đặt `HF_HUB_OFFLINE=1` trước khi nạp VieNeu-TTS và Whisper, nên lúc khởi động không
   có request nào tới huggingface.co (đã thử khi chặn mọi kết nối ra ngoài, `docs/stt-local.md`).
 - **Chưa phủ (làm tiếp):** câu có dữ liệu của chủ, câu do AI trên PC viết và câu VEGAS tự nói chỉ do Piper đọc (§8). Các câu trả lời còn lại,
-  như trạng thái thiết bị, danh sách mua sắm và việc cần làm, vẫn có thể do Azure hay edge-tts đọc (đề xuất trong
+  như trạng thái thiết bị, vẫn có thể do Azure hay edge-tts đọc (đề xuất trong
   `docs/stt-local.md`). `tts.ts` nằm trong danh sách `fetch` kèm ghi chú.
 
 ## 10e. Cài đặt, trước đây là trang quản trị (brief 0034)

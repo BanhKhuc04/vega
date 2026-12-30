@@ -111,6 +111,29 @@ describe('Assistant (fake Google, fake clock)', () => {
     expect(logs).toContain('[brain] reminders: database or disk is full (still running)');
   });
 
+  it('the next class goes to the screens too, whichever is sooner; one called off gives way to the next', async () => {
+    const a = setup();
+    const mang = { weekday: 4, start: 8 * 60, end: 9 * 60, periods: null, subject: 'Mạng', room: 'D9-102' }; // the 19th is a Thursday
+    a.store.addClass(mang);
+    t = at(7);
+    await a.assistant.tick();
+    expect(a.next.at(-1)).toEqual({ title: 'Mạng', detail: 'D9-102', at: at(8) });
+    await a.agent.handle(owner('hôm nay có lịch gì')); // reads the calendar: 09:00 comes after the class
+    expect(a.next.at(-1)!.title).toBe('Mạng');
+    t = at(8, 1);
+    await a.assistant.tick();
+    expect(a.next.at(-1)!.title).toBe('Họp nhóm');
+    const b = setup(); // no calendar read
+    b.store.addClass(mang);
+    t = at(8, 1);
+    await b.assistant.tick();
+    expect(b.next.at(-1)!.at).toBe(at(8, 0, 26)); // today's has begun: the same class in a week
+    b.store.setDaysOff([], [{ from: '2026-11-26', to: '2026-11-26', name: null }]);
+    b.store.addClass({ ...mang, weekday: 5, subject: 'Giải tích', room: null });
+    await b.assistant.tick();
+    expect(b.next.at(-1)).toEqual({ title: 'Giải tích', at: at(8, 0, 20) });
+  });
+
   it('calendar and mail answer locally, 0 AI calls; Gmail is read with metadata only; next event goes to Idle', async () => {
     const a = setup();
     t = at(8);
@@ -118,7 +141,7 @@ describe('Assistant (fake Google, fake clock)', () => {
     expect(cal).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Hôm nay: 09:00 Họp nhóm ở Phòng 302; 16:30 Nộp báo cáo.' });
     expect(a.next.at(-1)).toEqual({ title: 'Họp nhóm', detail: 'Phòng 302', at: at(9) });
     const mail = await a.agent.handle(owner('có mail gì mới không'));
-    expect(mail).toMatchObject({ path: 'local', llmCalls: 0, answer: '2 mail chưa đọc. Lan: Slide thứ 6; GitHub: Your CI run failed.' });
+    expect(mail).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Sếp còn 2 mail chưa đọc. Lan: Slide thứ 6; GitHub: Your CI run failed.' });
     expect((await a.agent.handle(owner('any new mail'))).answer).toBe('2 unread emails. Lan: Slide thứ 6; GitHub: Your CI run failed.');
     expect((await a.agent.handle(owner('lịch ngày mai'))).answer).toBe('Ngày mai: 18:00 Đá bóng.');
     expect((await a.agent.handle(owner('thời tiết thế nào'))).answer).toBe('Trời 24 độ, mưa, hôm nay 22 đến 29 độ, khả năng mưa 60%.');
@@ -220,7 +243,7 @@ describe('Assistant (fake Google, fake clock)', () => {
     t = at(14, 5);
     let a = setup({ dbPath: db });
     const out = await a.agent.handle(owner('nhắc tôi sau 1 phút uống nước'));
-    expect(out).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Được, 14:06 em sẽ nhắc: uống nước (#1).' });
+    expect(out).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Dạ, 14:06 em nhắc sếp: uống nước (#1).' });
     expect((await a.agent.handle(owner('remind me at 5pm to call mom'))).answer).toBe("OK, I'll remind you at 17:00: call mom (#2).");
     a.store.close();
     // the brain restarts
@@ -237,7 +260,7 @@ describe('Assistant (fake Google, fake clock)', () => {
     t = at(14, 16);
     await a.assistant.tick();
     expect(a.said.at(-1)).toBe('Nhắc sếp: uống nước');
-    expect((await a.agent.handle(owner('huỷ nhắc 2'))).answer).toBe('Đã huỷ lời nhắc #2: call mom.');
+    expect((await a.agent.handle(owner('huỷ nhắc 2'))).answer).toBe('Em bỏ lời nhắc rồi ạ: call mom (#2).');
     expect(a.store.pendingReminders()).toEqual([]);
     a.store.close();
   });

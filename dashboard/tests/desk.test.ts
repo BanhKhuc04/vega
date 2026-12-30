@@ -97,6 +97,15 @@ describe('Hôm nay', () => {
     // the deadlines did not load: the reminder is then all that is known about it
     expect(agenda(none, { study: { error: 'x' }, reminders: { data: reminders } } as never, NOW)).toHaveLength(2);
   });
+  it('the class the brain sends as the next thing stands once', () => {
+    const first = agenda(none, { study: { data: study }, reminders: { data: [] } } as never, NOW)[0]!;
+    const snap = { next: { title: first.title, detail: 'D9', at: first.at } } as unknown as Snapshot;
+    expect(agenda(snap, { study: { data: study }, reminders: { data: [] } } as never, NOW).filter((i) => i.title === first.title)).toHaveLength(1);
+  });
+  it('a deadline that has passed is still listed, and is not said to be today', () => {
+    const late = { ...study, classes: [], deadlines: [{ id: 9, title: 'báo cáo lab', day: '2026-12-23' }] };
+    expect(headline({ study: { data: late }, reminders: { data: [] } } as never, [], NOW)).toBe('Hôm nay sếp không còn việc nào em biết.');
+  });
   it('past is not the same as done: only a class says when it ends', () => {
     const snap = { next: { title: 'họp nhóm', detail: null, at: at(24, 10) } } as unknown as Snapshot;
     const day = { study: { data: study }, reminders: { data: [{ id: 1, text: 'gọi mẹ', at: at(24, 10, 20) }] } } as never;

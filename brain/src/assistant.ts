@@ -206,10 +206,16 @@ export class Assistant {
     return false;
   }
 
-  /** The next timed event goes to the Idle screen's "next event" row. */
+  /** The next timed event or class, whichever is sooner, for the screens. A week of classes: one called off gives way to the next, so no screen keeps it. */
   private publishNext(): void {
     const now = this.now();
-    const next = this.events.find((e) => !e.allDay && e.start > now);
+    const event = this.events.find((e) => !e.allDay && e.start > now);
+    let k: { start: number; title: string; location?: string | null } | undefined;
+    for (let d = 0; d <= 7 && !k; d++) {
+      const c = classesOn(this.deps.store, dayOf(atDay(now, d))).find((x) => !x.off && atDay(now, d) + x.start * MIN > now);
+      if (c) k = { start: atDay(now, d) + c.start * MIN, title: c.subject, location: c.room };
+    }
+    const next = event && !(k && k.start < event.start) ? event : k;
     const key = next ? `${next.start}|${next.title}|${next.location ?? ''}` : '';
     if (!next || key === this.nextKey) return;
     this.nextKey = key;
@@ -225,12 +231,12 @@ export class Assistant {
     const fmt = (e: CalEvent) => `${e.allDay ? L(lang, 'cả ngày', 'all day') : hhmm(e.start)} ${e.title}${e.location ? L(lang, ` ở ${clip(e.location, 60)}`, ` at ${clip(e.location, 60)}`) : ''}`;
     if (day === 'next') {
       const e = this.events.find((x) => !x.allDay && x.start > now);
-      return e ? L(lang, `Lịch tiếp theo: ${fmt(e)}.`, `Next: ${fmt(e)}.`) : L(lang, 'Không còn lịch nào tới hết ngày mai.', 'Nothing else until the end of tomorrow.');
+      return e ? L(lang, `Tiếp theo sếp có: ${fmt(e)}.`, `Next: ${fmt(e)}.`) : L(lang, 'Không còn lịch nào tới hết ngày mai.', 'Nothing else until the end of tomorrow.');
     }
     const from = startOfDay(now, day === 'today' ? 0 : 1);
     const list = this.events.filter((e) => e.start >= from && e.start < startOfDay(from, 1));
     const when = day === 'today' ? L(lang, 'Hôm nay', 'Today') : L(lang, 'Ngày mai', 'Tomorrow');
-    if (!list.length) return L(lang, `${when} không có lịch.`, `${when}: nothing on the calendar.`);
+    if (!list.length) return L(lang, `${when} lịch sếp trống ạ.`, `${when}: nothing on the calendar.`);
     return clip(`${when}: ${list.map(fmt).join('; ')}.`, 480);
   }
 
@@ -239,7 +245,7 @@ export class Assistant {
     if (!this.mailAt) return L(lang, 'Chưa đọc được Gmail (chạy npm run google-login).', 'Gmail has not been read yet (run npm run google-login).');
     if (!this.mail.length) return L(lang, 'Không có mail mới trong Hộp thư chính.', 'No new mail in your Primary inbox.');
     const list = this.mail.map((m) => `${m.from}: ${m.subject}`).join('; ');
-    return clip(L(lang, `${this.mail.length} mail chưa đọc. ${list}.`, `${plural(this.mail.length, 'unread email')}. ${list}.`), 480);
+    return clip(L(lang, `Sếp còn ${this.mail.length} mail chưa đọc. ${list}.`, `${plural(this.mail.length, 'unread email')}. ${list}.`), 480);
   }
 
   weatherSentence(lang: Lang): string {
@@ -296,11 +302,11 @@ export class Assistant {
     if (repeat) {
       const first = new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'numeric' });
       const short = repeat[0] === 'm' && repeat.slice(1).split(',').some((d) => Number(d) > 28); // no 31st in April
-      return L(lang, `Được, ${hhmm(at)} ${repeatText(r)} em sẽ nhắc: ${text} (#${r.id}). Lần đầu là ngày ${first}.${short ? ' Tháng nào thiếu ngày đó thì em nhắc ngày cuối tháng.' : ''}`, `OK, at ${hhmm(at)} ${repeatText(r, false)}: ${text} (#${r.id}). The first is on ${first}.${short ? ' In a shorter month, its last day.' : ''}`);
+      return L(lang, `Dạ, ${hhmm(at)} ${repeatText(r)} em nhắc sếp: ${text} (#${r.id}). Lần đầu là ngày ${first}.${short ? ' Tháng nào thiếu ngày đó thì em nhắc ngày cuối tháng.' : ''}`, `OK, at ${hhmm(at)} ${repeatText(r, false)}: ${text} (#${r.id}). The first is on ${first}.${short ? ' In a shorter month, its last day.' : ''}`);
     }
-    if (daily) return L(lang, `Được, ${hhmm(at)} mỗi ngày em sẽ báo: ${text} (#${r.id}).`, `OK, every day at ${hhmm(at)}: ${text} (#${r.id}).`);
+    if (daily) return L(lang, `Dạ, ${hhmm(at)} mỗi ngày em báo sếp: ${text} (#${r.id}).`, `OK, every day at ${hhmm(at)}: ${text} (#${r.id}).`);
     const day = dayWord(at, this.now(), lang);
-    return L(lang, `Được, ${hhmm(at)}${day} em sẽ nhắc: ${text} (#${r.id}).`, `OK, I'll remind you at ${hhmm(at)}${day}: ${text} (#${r.id}).`);
+    return L(lang, `Dạ, ${hhmm(at)}${day} em nhắc sếp: ${text} (#${r.id}).`, `OK, I'll remind you at ${hhmm(at)}${day}: ${text} (#${r.id}).`);
   }
 
   remindersText(lang: Lang): string {
@@ -313,7 +319,7 @@ export class Assistant {
 
   cancelReminder(id: number, lang: Lang): string {
     const what = clip(this.deps.store.reminder(id)?.text ?? '', 100);
-    return this.deps.store.cancelReminder(id) ? L(lang, `Đã huỷ lời nhắc #${id}: ${what}.`, `Reminder #${id} cancelled: ${what}.`) : L(lang, `Không có lời nhắc #${id}.`, `There is no reminder #${id}.`);
+    return this.deps.store.cancelReminder(id) ? L(lang, `Em bỏ lời nhắc rồi ạ: ${what} (#${id}).`, `Reminder #${id} cancelled: ${what}.`) : L(lang, `Không có lời nhắc #${id}.`, `There is no reminder #${id}.`);
   }
 
   /**

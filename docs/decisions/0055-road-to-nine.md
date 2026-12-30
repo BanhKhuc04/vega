@@ -52,7 +52,7 @@ Mã: `thefullnacho/hestia` nhánh `exp/small-router`, **AGPL-3.0: chỉ đọc**
 
 **Hai nhóm giọng nói và hạ tầng đã phản biện nhau, chốt (2026-12-29):**
 1. Mở rộng luật và câu mẫu đang có (`local.ts`, `remind.ts`, `intent.ts`). Không chắc thì hỏi lại; khớp gần đúng không bao giờ tự bật, tắt, dời hay xoá.
-2. Tai trên Pi 4 cho điện thoại, chỉ khi laptop không trả lời: container riêng không ra internet, trần 512 MB, model Zipformer-vi Apache-2.0 77 MB (đã có trên laptop).
+2. Tai trên Pi 4 cho điện thoại, chỉ khi laptop không trả lời: container riêng không ra internet, trần 512 MB, model Zipformer-vi (CC BY-NC-ND 4.0 theo trang model, chỉ dùng phi thương mại, không phải Apache-2.0 như bản đầu ghi) 77 MB (đã có trên laptop).
 3. Embedding chỉ khi (1) vẫn dưới 90 % trên bộ câu để riêng.
 4. Chưa đặt model sinh chữ trên Pi 4: trong bài đo trên, trung bình 29,6 trên 235 câu ra lệnh sai mà sẽ chạy thật.
 

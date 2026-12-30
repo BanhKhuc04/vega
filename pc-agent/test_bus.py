@@ -1,5 +1,6 @@
 """python -m unittest discover pc-agent  — the MQTT callback survives a bad message (paho would end its thread otherwise)."""
 
+import json
 import sys
 import threading
 import time
@@ -83,6 +84,31 @@ class BusTest(unittest.TestCase):
             self.assertEqual(e.exception.code, "not_sent")
             self.assertEqual(bus.waiting, {})
 
+    def test_the_next_command_replaces_the_one_nobody_waited_for(self):
+        bus, sent = main.Bus.__new__(main.Bus), []
+        bus.lock, bus.waiting = threading.Lock(), {}
+
+        def publish(topic, body, **k):
+            sent.append(json.loads(body))
+            return SimpleNamespace(rc=0, wait_for_publish=lambda t: True, is_published=lambda: True)
+
+        def answer(cid):
+            bus.on_message(None, None, SimpleNamespace(topic=main.RESULT, payload=json.dumps({"id": cid, "result": "Dạ."}).encode(), retain=False))
+
+        bus.c = SimpleNamespace(publish=publish)
+        with mock.patch.object(main, "log", lambda m: None):
+            for _ in range(2):
+                threading.Timer(0.1, bus.drop).start()
+                self.assertEqual(bus.ask("mai có mưa không", timeout=5), {"later": True})
+            first, second = (m["id"] for m in sent)
+            self.assertEqual([m.get("replaces") for m in sent], [None, first])
+            threading.Timer(0.1, answer, (second,)).start()
+            self.assertEqual(bus.again()["result"], "Dạ.")  # no words after it: the answer after all
+            self.assertEqual((bus.waiting, bus.again()), ({}, None))
+            threading.Timer(0.1, lambda: answer(sent[-1]["id"])).start()
+            self.assertEqual(bus.ask("mấy giờ rồi", timeout=5)["result"], "Dạ.")
+        self.assertNotIn("replaces", sent[-1])
+
     def test_a_sent_command_waits_for_its_answer(self):
         bus = main.Bus.__new__(main.Bus)
         bus.lock, bus.waiting = threading.Lock(), {}
@@ -143,13 +169,23 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class SpokenTest(unittest.TestCase):
+    def test_the_voice_on_this_pc_says_times_in_words_part_by_part(self):
+        said = []
+        with mock.patch.object(main, "log", lambda m: None):
+            speak = main.make_speak(main.Config(), lambda data: None, {"say": lambda text, quiet, parts, at: said.append((text, parts)) or True})
+            speak("Mai 7:00–9:30 Vật lý (#2).")
+            speak("Lúc 15:00. Hết.", ["Lúc 15:00.", "Hết."], lambda i: None)
+        self.assertEqual(said, [("Mai 7 giờ đến 9 giờ 30 Vật lý.", None), ("Lúc 15 giờ. Hết.", ["Lúc 15 giờ.", "Hết."])])
+
+
 class HumTest(unittest.TestCase):
     def test_only_the_voice_on_this_pc_says_let_me_see(self):
         local, played = {}, []
         hum = main.make_hum(local)
         with mock.patch.dict(sys.modules, sounddevice=SimpleNamespace(play=lambda *a: played.append(a))):
             self.assertFalse(hum())  # no local voice, or still loading: silent, nothing asked of vega-voice
-            local["hum"] = ("clip", 48000)
+            local["hum"] = (["clip"], 48000)
             self.assertTrue(hum())
         self.assertEqual(played, [("clip", 48000)])
 
@@ -219,7 +255,7 @@ class ShowVoiceTest(unittest.TestCase):
                     yield chunk
 
         mods = {"sounddevice": SimpleNamespace(OutputStream=Speaker), "vieneu": SimpleNamespace(Vieneu=lambda **_: Voice())}
-        with mock.patch.dict(sys.modules, mods), mock.patch.object(main, "log", lambda m: None), mock.patch.object(main, "Robot", lambda *_: lambda c: c), mock.patch.object(main, "HUM", "một"):
+        with mock.patch.dict(sys.modules, mods), mock.patch.object(main, "log", lambda m: None), mock.patch.object(main, "Robot", lambda *_: lambda c: c), mock.patch.object(main, "HUMS", ("một",)):
             local = main.local_voice(main.Config(voice_local="x"))
             for _ in range(200):
                 if "say" in local:
@@ -281,7 +317,7 @@ class PcStateTest(unittest.TestCase):
         self.assertEqual((topic, k), (main.PC_STATE, {"qos": 1, "retain": True}))
         state = json.loads(body)
         self.assertEqual(set(state), {"v", "online", "ts", "agent", "contract", "host"})
-        self.assertEqual((state["v"], state["online"], state["contract"]), (1, True, 35))
+        self.assertEqual((state["v"], state["online"], state["contract"]), (1, True, 36))
         self.assertRegex(state["agent"], r"^[\d.]+(\+[0-9a-f]{7})?$")  # the brain reads the commit after the +
         self.assertTrue(1 <= len(state["agent"]) <= 20 and 1 <= len(state["host"]) <= 40)
         self.assertRegex(state["ts"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")

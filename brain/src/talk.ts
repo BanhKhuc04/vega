@@ -76,6 +76,10 @@ const CANNOT: [RegExp, string][] = [
   [new RegExp(`^(?!(?:tôi|anh|mình)${E})(?!.*${B}(?:rồi|xong|hết|mất|chưa|gì|nào|sao|không|cách|bao nhiêu)${E})${POLITE}(?:(?:chuyển|ck|bắn) (?:khoản|tiền)|chuyển cho .*(?:đồng|nghìn|ngàn|triệu|\\dk)|rút tiền|nạp (?:tiền|thẻ|điện thoại)(?!.*(?:\\d|chục|trăm|nghìn|ngàn|triệu)(?!.*${B}(?:đi|giúp|hộ|giùm|dùm|cho|em)${E}))|(?:thanh toán|trả|đóng)${E}.*${B}(?:tiền|hoá đơn|hóa đơn|học phí)${E}.*${B}(?:đi|giúp|hộ|giùm|dùm|cho (?:tôi|anh|mình|sếp)|em)${E})`, 'iu'), 'Em không chuyển tiền hay thanh toán được ạ, sếp tự làm giúp em nhé. Trả xong thì sếp bảo em ghi vào chi tiêu nhé.'],
   [new RegExp(`(?:số dư|${B}(?:tài khoản|thẻ|ví)(?! (?:nhớ|dụ|sinh viên))${E}.*)${B}còn (?:bao nhiêu|mấy|tiền)|${B}(?:còn|có) bao nhiêu(?: tiền)? (?:ở |trong )(?:tài khoản|thẻ|ví|ngân hàng)${E}`, 'iu'), 'Em không xem được tài khoản hay ví của sếp ạ, sếp mở ứng dụng ngân hàng xem giúp em nhé.'],
   [new RegExp(`^${POLITE}in${E}(?=.*${B}(?:file|tệp|tài liệu|bản|trang|bài|báo cáo|ảnh|ra giấy)${E})(?!.*${B}(?:gì|nào|sao|cách|chưa|không)${E})`, 'iu'), 'Em chưa in được ạ, sếp bấm in trên máy tính giúp em nhé.'],
+  [new RegExp(`${B}nhắc${E}.*${B}(?:nếu|khi|lúc)(?: nào)? (?:trời )?(?:mưa|nắng|tạnh|lạnh|nóng)${E}|^${POLITE}(?:nếu|khi) (?:trời )?(?:mưa|nắng|lạnh|nóng)${E}.*${B}nhắc${E}`, 'iu'), 'Em chưa nhắc theo thời tiết được ạ. Sếp nói giờ thì em nhắc đúng giờ đó.'],
+  [new RegExp(`^${POLITE}(?:(?:em|vegas) )?nói (?:to|nhỏ|bé|lớn|khẽ)(?: (?:lên|thôi|xuống|hơn|lại|chút|một|tí|đi|nhé|em))*[\\s.!]*$`, 'iu'), 'Giọng em theo âm lượng máy tính ạ, sếp nói "tăng âm lượng" hay "giảm âm lượng" nhé.'],
+  [new RegExp(`^(?:(?:em|vegas|ơi|wifi|mạng|internet|nhà|đang|bị|có|hôm nay|sao) )*(?:mạng|wifi|internet|mất mạng|rớt mạng)(?: (?:nhà|đang|bị|có|hôm nay|sao))* ?(?:chậm|nhanh|lag|yếu|mất|rớt|ổn)? ?(?:không|à|hả|thế|vậy|nhỉ|quá|rồi)+[\\s?.!]*$`, 'iu'), 'Em chưa đo được tốc độ mạng ạ. Sếp vẫn nghe được em thì mạng trong nhà còn chạy.'],
+  [new RegExp(`^(?:khi nào|bao giờ) (?:máy tính|laptop|pc) (?:mới )?(?:bật|mở|chạy|lên)`, 'iu'), 'Em không biết ạ, sếp bật máy lên là em thấy ngay.'],
   [new RegExp(`^${POLITE}(?:đăng|up|post)${E}.*${B}(?:facebook|fb|face|instagram|insta|tiktok|zalo|story|mạng|lên)${E}`, 'iu'), 'Em chưa đăng bài hay ảnh lên mạng được ạ, sếp tự đăng giúp em nhé.'],
   [new RegExp(`^${POLITE}(?:đặt|order|gọi)${E}.*${B}(?:đồ ăn|trà sữa|cà phê|cafe|cốc|ly|suất|cơm|pizza|gà rán|xe ôm|taxi|grab|vé|ship)${E}`, 'iu'), 'Em chưa đặt hàng hay gọi xe được ạ. Sếp muốn thì em mở trang đặt trên máy tính cho sếp.'],
   [new RegExp(`^${POLITE}gọi (?:điện|video|zalo)${E}|^${POLITE}gọi cho (?!(?:tôi|anh|mình)${E})`, 'iu'), 'Em chưa gọi điện được, sếp gọi giúp em nhé.'],
@@ -126,6 +130,30 @@ export function restated(answer: string): { full: string; talk: boolean } | null
   const m = /^(.{1,200}?)\s*\|\s*(DO|TALK)\b/.exec(answer.trim());
   return m && { full: m[1]!.trim(), talk: m[2] === 'TALK' };
 }
+
+/**
+ * A sentence without the wake word right after an answer: said to VEGAS, or to someone in the room or on the phone? The PC's
+ * AI says it. Measured with qwen3.5:4b on bench/cases-follow.jsonl (`tests/follow.test.ts`).
+ */
+const FOLLOW_PROMPT = `VEGAS, a home assistant, just answered its owner. Then one more sentence was heard. Is it said to some other person? Answer OTHER or VEGAS, one word.
+VEGAS: anything the owner may say back to an assistant: the next question, a wish, a thank you, praise, a complaint, how they feel, what they like, a short word about the answer, a question about VEGAS itself.
+OTHER: only when the words show another listener: they say mày, tao, mẹ, bố, con, bác, cháu, chị, anh, thầy or a name to someone; a phone call; an errand or an offer for a person; talk about "nó" that has nothing to do with the answer.
+When not sure: VEGAS.
+"Bún bò ạ." → "món khác đi" VEGAS
+"Bún bò ạ." → "ngon thế" VEGAS
+"Bún bò ạ." → "ừ thế mày ăn chưa" OTHER
+"Sếp ngủ sớm đi ạ." → "vẫn chưa buồn ngủ" VEGAS
+"Sếp ngủ sớm đi ạ." → "tôi còn bài tập" VEGAS
+"Sếp ngủ sớm đi ạ." → "ờ chị để đấy tí em lấy" OTHER
+"Mai nắng ạ." → "thế ngày kia" VEGAS
+"Mai nắng ạ." → "lạ nhỉ" VEGAS
+"Mai nắng ạ." → "nó đang bị làm sao ấy nhở" OTHER
+"Mai nắng ạ." → "tí nữa bố về đấy" OTHER
+"Em là VEGAS ạ." → "em có thích nhạc không" VEGAS`;
+export const followMessages = (answer: string, text: string): ChatMessage[] => [
+  { role: 'system', content: FOLLOW_PROMPT },
+  { role: 'user', content: `"${answer.slice(0, 200)}" → "${text}"` },
+];
 
 const TALK = [
   'You are VEGAS, the assistant who lives in the owner\'s home, and this is ordinary conversation. Answer the owner\'s last sentence as a warm, quick-witted friend would, in their language: about exactly what they just said, using what was said before.',

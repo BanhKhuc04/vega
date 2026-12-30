@@ -31,8 +31,10 @@
  * (an answer in parts, each with its source's card), `sources[].image` (served by the Pi at `/show/`), `pc_open` `url` with
  * `after` (open it once that answer is read) and the `pc_open/result` error `stopped` (brief 0050); v34 = `system/pc_panel` (panels shown over
  * the programs on the PC) and the `pc_draw` shapes `spot` and `text` (brief 0053);
- * v35 = `pc_open` `key` `stop`: the music on the PC stops, whoever started it.
+ * v35 = `pc_open` `key` `stop`: the music on the PC stops, whoever started it; v36 = `system/command` `follow` (a sentence
+ * without the wake word) and `command_result` `ignored` (it was said to someone else: nothing is read or shown), and `system/command`
+ * `replaces` (the owner went on before the answer: the command before is dropped).
  */
-export const CONTRACT_VERSION = 35;
+export const CONTRACT_VERSION = 36;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

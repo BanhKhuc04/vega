@@ -222,4 +222,17 @@ which Zipformer cannot write. WER, spoken numbers and digits counted as the same
 
 Nothing from Whisper stays nothing (Zipformer makes words of noise), unless what was dropped as the hint is what Zipformer
 heard too. Zipformer writes numbers as words: the brain reads "mười phút" as "10 phút" where a time or an amount is said.
+
+**Word by word (2026-12-30).** A foreign word used to give the whole sentence to Whisper. Now only that word is Whisper's and the
+rest Zipformer's (`ear.merge`): "Đắm cửa sổ Chrome" becomes "đóng cửa sổ Chrome". Made-up voices put into three rooms by `lab.in_room`:
+
+| Set | Room | Whisper | Before | Merged |
+|---|---|---|---|---|
+| The commands, some with an English word | with echo (32 clips) | 4.7 % | 5.5 % | 5.5 % |
+| | far (32) | 9.0 % | 11.6 % | 10.9 % |
+| | fan (31) | 8.9 % | 8.9 % | **6.8 %** |
+| House words, all Vietnamese | with echo, far, fan (89) | 5.3 to 9.7 % | 1.6 to 2.1 % | the same |
+
+Whisper alone wins two rows of the first set because those very sentences are its word hint. Whisper now leaves the card after the
+words are handed over: 0.73 s → 0.64 s a sentence (p50 of 20). `beam_size=1` was no faster (0.44 s both). Not measured: the owner's voice.
 Not measured: the owner's own voice.

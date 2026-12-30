@@ -624,7 +624,7 @@ export function switchedAsk(text: string, reg: Registry): { devices: Device[]; o
 }
 
 /** Things whose heat is not a room's: "điện thoại nóng không" must not be answered with the bedroom. */
-const HOT_THING = /(?<!\p{L})(?:cây|máy|điều ho[àa]|điều hòa|laptop|pc|cpu|gpu|card|chip|pi|router|modem|điện thoại|pin|ổ cứng|ổ cắm|tủ|nước|lò|nồi|bình|trán|người|sốt|xe|đèn|loa|sạc)(?!\p{L})/iu;
+const HOT_THING = /(?<!\p{L})(?:cây|máy|điều ho[àa]|điều hòa|laptop|pc|cpu|gpu|card|chip|pi|router|modem|điện thoại|pin|ổ cứng|ổ cắm|tủ|nước|lò|nồi|bình|trán|người|sốt|xe|đèn|loa|sạc|phim|truyện|game|tin|trend|khoá học|khóa học|cảm lạnh|cảm cúm)(?!\p{L})/iu;
 export const ofAThing = (text: string): boolean => HOT_THING.test(text.normalize('NFC'));
 
 const NAMELESS = new Set([...FILLERS, ...'lai het ca tat moi thu len xuong nua do nay kia no ho dien sang anh toi dum lap tuc them bot may thiet bi 1 2'.split(' ')]);

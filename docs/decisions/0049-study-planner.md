@@ -72,4 +72,4 @@ Dòng nhỏ trên thẻ không ghi "high risk".
 - Đọc Google Calendar: buổi học có thể trùng một cuộc hẹn. Đây là thiếu sót đáng thêm trước nhất.
 - Chủ tự chọn số buổi, độ dài hay khung giờ; dời một buổi bằng lời. Giờ cố định ở K4 và K5 là chỗ sửa đầu tiên nếu không hợp.
 - Tự dời khi thời khoá biểu đổi: nói "lập kế hoạch học" lại.
-- Tự bắt đầu Tập trung khi tới giờ: hợp với giai đoạn 2 của app PC.
+- Tự bắt đầu Tập trung khi tới giờ. Từ 2026-12-30 chủ nói "bắt đầu" trong 45 phút sau lời nhắc là VEGAS tính giờ 60 phút cho đúng việc đó; "ừ" thì không.

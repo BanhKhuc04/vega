@@ -128,8 +128,8 @@ describe('timers and alarms', () => {
 
   it('a timer rings once with a spoken alert; a daily alarm rings every day at its time, and a snooze does not move it', async () => {
     const a = setup();
-    expect(await a.agent.handle(owner('hẹn giờ 10 phút luộc trứng'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Được, 14:15 em sẽ nhắc: Hết giờ: luộc trứng (#1).' });
-    expect(await a.agent.handle(owner('báo thức 6 giờ sáng mỗi ngày'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Được, 06:00 mỗi ngày em sẽ báo: Báo thức (#2).' });
+    expect(await a.agent.handle(owner('hẹn giờ 10 phút luộc trứng'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Dạ, 14:15 em nhắc sếp: Hết giờ: luộc trứng (#1).' });
+    expect(await a.agent.handle(owner('báo thức 6 giờ sáng mỗi ngày'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Dạ, 06:00 mỗi ngày em báo sếp: Báo thức (#2).' });
     expect((await a.agent.handle(owner('danh sách báo thức'))).answer).toBe('#1 14:15 Hết giờ: luộc trứng; #2 06:00 mỗi ngày Báo thức');
 
     a.set(at(19, 14, 15));
@@ -148,17 +148,17 @@ describe('timers and alarms', () => {
     a.set(at(23, 9, 0));
     await a.assistant.tick();
     expect(a.store.pendingReminders().find((r) => r.id === 2)?.at).toBe(at(24, 6));
-    expect((await a.agent.handle(owner('huỷ báo thức 2'))).answer).toBe('Đã huỷ lời nhắc #2: Báo thức.');
+    expect((await a.agent.handle(owner('huỷ báo thức 2'))).answer).toBe('Em bỏ lời nhắc rồi ạ: Báo thức (#2).');
   });
 
   it('a reminder on some days only: said back with its days, rings on each, cancelled as a whole', async () => {
     const a = setup(); // Thursday 19 Nov 2026
     const say = async (text: string) => (await a.agent.handle(owner(text))).answer;
-    expect(await say('nhắc tôi đổ rác 21h mỗi thứ hai và thứ năm')).toBe('Được, 21:00 thứ hai và thứ năm hằng tuần em sẽ nhắc: đổ rác (#1). Lần đầu là ngày 19/11.');
-    expect(await say('nhắc tôi trả nợ ngày 31 hằng tháng')).toBe('Được, 08:00 ngày 31 hằng tháng em sẽ nhắc: trả nợ (#2). Lần đầu là ngày 30/11. Tháng nào thiếu ngày đó thì em nhắc ngày cuối tháng.');
+    expect(await say('nhắc tôi đổ rác 21h mỗi thứ hai và thứ năm')).toBe('Dạ, 21:00 thứ hai và thứ năm hằng tuần em nhắc sếp: đổ rác (#1). Lần đầu là ngày 19/11.');
+    expect(await say('nhắc tôi trả nợ ngày 31 hằng tháng')).toBe('Dạ, 08:00 ngày 31 hằng tháng em nhắc sếp: trả nợ (#2). Lần đầu là ngày 30/11. Tháng nào thiếu ngày đó thì em nhắc ngày cuối tháng.');
     expect(await say('danh sách nhắc nhở')).toBe('#1 21:00 thứ hai và thứ năm hằng tuần đổ rác; #2 08:00 ngày 31 hằng tháng trả nợ');
     // the deadline words do not take it, and no AI is asked
-    expect(await say('mỗi thứ sáu lúc 9 giờ tối nhắc tôi nộp báo cáo')).toContain('thứ sáu hằng tuần em sẽ nhắc: nộp báo cáo (#3)');
+    expect(await say('mỗi thứ sáu lúc 9 giờ tối nhắc tôi nộp báo cáo')).toContain('thứ sáu hằng tuần em nhắc sếp: nộp báo cáo (#3)');
     for (const [now, next] of [[at(19, 21), at(23, 21)], [at(23, 21), at(26, 21)]] as const) {
       a.set(now);
       a.said.length = 0;
@@ -168,7 +168,7 @@ describe('timers and alarms', () => {
     }
     expect(await say('snooze')).toContain('em nhắc lại: đổ rác');
     expect(a.store.pendingReminders().filter((r) => r.text === 'đổ rác').map((r) => [r.at, r.repeat])).toEqual([[at(23, 21, 10), null], [at(26, 21), 'w1,4']]);
-    expect(await say('huỷ nhắc 1')).toBe('Đã huỷ lời nhắc #1: đổ rác.');
+    expect(await say('huỷ nhắc 1')).toBe('Em bỏ lời nhắc rồi ạ: đổ rác (#1).');
     expect(a.store.pendingReminders().map((r) => r.id)).not.toContain(1);
   });
 

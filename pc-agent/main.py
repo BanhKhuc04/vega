@@ -14,6 +14,7 @@ import json
 import logging.handlers
 import os
 import queue
+import random
 import socket
 import subprocess
 import sys
@@ -44,9 +45,12 @@ import stt_server
 from agent import FRAME, RATE, Agent, Config, Robot, SttError, get_tts, lang_of, load_env_file
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(os.path.join(HERE, "..", "voice"))
+from spoken import spoken  # noqa: E402 - one way of saying things, on the PC and on the Pi
+
 COMMAND = "vega/system/command"
 RESULT = "vega/system/events/command_result"
-HUM = "Để em xem."  # said when an answer takes long (agent.ask_aloud)
+HUMS = "Để em xem.", "Chờ em chút ạ.", "Em xem ngay đây."  # one of them is said when an answer takes long (agent.ask_aloud)
 CORE = "vega/desk/core/state"
 SOUND = "vega/system/sound"  # M13: the sound events heard (to the brain)
 EAR = "vega/system/ear"  # M13: the brain's switch for listening to them (retained)
@@ -94,6 +98,7 @@ def wake_model(name):
 class Bus:
     """MQTT: publish commands (via voice) and the mic state, wait for command_result of our own ids, obey power orders (M14), open apps and pages (brief 0031), answer questions about the PC (v23)."""
 
+    unheard = None  # the command whose answer the owner did not wait for (drop)
     flags = frozenset()  # of pc_state (v31), only ever sent as true: "game", "ollamaUpdating"
 
     asked = ""  # the last question asked at this PC
@@ -128,7 +133,7 @@ class Bus:
             self.c.will_set(PC_STATE, OFFLINE, qos=1, retain=True)
             self.will = True
         self.c.reconnect_delay_set(1, 10)
-        self.c.connect_async(u.hostname, u.port or (443 if u.scheme == "wss" else 80 if ws else 1883))
+        self.c.connect_async(u.hostname, u.port or (443 if u.scheme == "wss" else 80 if ws else 1883), keepalive=20)  # asleep says no goodbye: the brain knows after 30 s, not 90
         self.c.loop_start()
 
     def on_connect(self, c, _u, _f, rc, _p=None):
@@ -158,7 +163,7 @@ class Bus:
         log(f"[agent] connected to {self.url}")
 
     def pc_state(self):
-        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 35, "host": query.clean(socket.gethostname(), 40) or "PC",
+        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 36, "host": query.clean(socket.gethostname(), 40) or "PC",
                 **dict.fromkeys(self.flags, True)}  # only when true: a brain older than v31 drops a message with a field it does not know
 
     def tell(self, **now):
@@ -241,22 +246,24 @@ class Bus:
     def query_result(self, oid, error, data):
         self.open_result(oid, error, data, query.RESULT_TOPIC)
         if data and "look" in data:
-            overlay.mark(self.asked if self.waiting else "", oid, data["look"])
+            overlay.mark(self.asked if self.waiting and not self.unheard else "", oid, data["look"])
 
     def sound(self, event, score):
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         self.c.publish(SOUND, json.dumps({"v": 1, "ts": ts, "event": event, "score": round(min(1.0, float(score)), 3)}))
 
-    def ask(self, text, speaker=None, timeout=30):
+    def ask(self, text, speaker=None, timeout=30, follow=False):
         cid = f"VOICE-{uuid.uuid4().hex[:10]}"
         done, out = threading.Event(), {}
         with self.lock:
+            old, self.unheard = self.unheard, None
+            self.waiting.pop(old, None)
             self.waiting[cid] = (done, out)
         self.turn = (cid, threading.Event(), [])
         self.asked = text
         getattr(overlay, "begin", lambda text: None)(text)  # its light starts as the sentence is known (PR 363, as in read)
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        info = self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice", **({"speaker": speaker} if speaker else {})}, ensure_ascii=False))
+        info = self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice", **({"speaker": speaker} if speaker else {}), **({"follow": True} if follow else {}), **({"replaces": old} if old else {})}, ensure_ascii=False))
         try:
             sent = info.rc == 0 and (info.wait_for_publish(2) or info.is_published())
         except (RuntimeError, ValueError):  # paho: the publish failed, or the link dropped while waiting
@@ -267,10 +274,31 @@ class Bus:
                 self.waiting.pop(cid, None)
             log(f"[agent] command not sent (MQTT rc {info.rc})")
             raise SttError("not_sent")  # the agent says PROBLEM["not_sent"], as for a failed hearing
-        ok = done.wait(timeout)
+        return self.answer_of(cid, timeout)
+
+    def answer_of(self, cid, timeout):
+        """The answer to `cid`, None when none came, or {"later": True} when drop() ended the wait: again() goes on with it."""
         with self.lock:
+            w = self.waiting.get(cid)
+        ok = w and w[0].wait(timeout)
+        with self.lock:
+            if ok and not w[1]:
+                w[0].clear()
+                self.unheard = cid
+                return {"later": True}
             self.waiting.pop(cid, None)
-        return out if ok else None
+        return w[1] if ok else None
+
+    def drop(self):
+        """The owner goes on, or stopped: nobody waits for the answer now. The next command replaces that one (v36)."""
+        with self.lock:
+            for done, _ in self.waiting.values():
+                done.set()
+
+    def again(self):
+        """What came next was no words: the answer from before after all."""
+        cid, self.unheard = self.unheard, None
+        return self.answer_of(cid, 25) if cid else None
 
     def read(self, stopped):
         """The answer to the last question is read, or was stopped (agent.py): a page that waits for it goes on."""
@@ -398,7 +426,7 @@ def local_voice(cfg, level=None):
 
             fx = Robot(rate, cfg.voice_robot)
             ready["others"] = lambda: enrol.vieneu_voices(enrol.SENTENCES[:3], tts)
-            ready["hum"] = np.concatenate([fx(c) for c in tts.infer_stream(HUM, voice=cfg.voice_local)]), rate
+            ready["hum"] = [np.concatenate([fx(c) for c in tts.infer_stream(h, voice=cfg.voice_local)]) for h in HUMS], rate
             ready["say"] = say
             log(f"[agent] voice {cfg.voice_local} (VieNeu-TTS, robot {cfg.voice_robot:g}) ready in {time.time() - t:.0f} s")
         except Exception as e:  # noqa: BLE001 - not installed, no model download, bad voice name: Piper keeps speaking
@@ -419,8 +447,10 @@ def make_hum(local, slow=None):
             return False
         import sounddevice as sd
 
-        sd.play(*local["hum"])
-        return len(local["hum"][0]) / local["hum"][1]  # seconds
+        clips, rate = local["hum"]
+        clip = random.choice(clips)
+        sd.play(clip, rate)
+        return len(clip) / rate  # seconds
 
     return hum
 
@@ -437,6 +467,8 @@ def make_speak(cfg, play_wav, local=None):
         if not text.strip():
             return
         log(f"[agent] VEGAS: answered, {len(text)} chars")  # never the words (finding 77)
+        lang = lang_of(text)
+        text, parts = spoken(text, lang), parts and [spoken(p, lang) for p in parts]
         if not play_wav:
             return
         if "say" in local:
@@ -448,7 +480,7 @@ def make_speak(cfg, play_wav, local=None):
         if not cfg.tts_url:
             return
         for i, part in enumerate(parts or [text]):
-            data = get_tts(cfg.tts_url, part, lang_of(text))
+            data = get_tts(cfg.tts_url, part, lang)
             if quiet.is_set():
                 return
             if data:
@@ -676,6 +708,8 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
         vad=lambda f: float(vad_model.predict(f, FRAME)),
         stt=lambda audio: ear.transcribe(audio, engines, log),
         ask=bus.ask,
+        drop=bus.drop,
+        again=bus.again,
         show=show,
         read=bus.read,
         panels=orb and orb.panels.heard,

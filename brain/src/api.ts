@@ -17,7 +17,7 @@ import { doors, plants } from './registry';
 import type { Device, Registry } from './registry';
 import { dayOf } from './store';
 import { nextRepeat, repeatText } from './remind';
-import { mondayOf, newClasses, readTimetable, toMs } from './study';
+import { LATE_DAYS, atDay, mondayOf, newClasses, readTimetable, toMs } from './study';
 import type { Visitors } from './visitors';
 import { habits } from './home';
 import { JSONL_SYSTEM, toJsonl } from './examples';
@@ -214,7 +214,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       const n = new Date(now);
       const month = new Date(n.getFullYear(), n.getMonth(), 1).getTime();
       return json(res, 200, {
-        deadlines: d.store.deadlines(dayOf(now), '9999-12-31').map(({ id, title, day }) => ({ id, title, day })),
+        deadlines: d.store.deadlines(dayOf(atDay(now, -LATE_DAYS)), '9999-12-31').map(({ id, title, day }) => ({ id, title, day })),
         classes: d.store.classes().filter((k) => !k.weeks || k.weeks.at(-1)! >= dayOf(mondayOf(now))), // without what is over
         changes: d.store.classChanges(dayOf(now)),
         daysOff: d.store.daysOff(dayOf(now)),

@@ -270,7 +270,7 @@ describe('remote commands in the agent (brief 0033 G7, G8, G10)', () => {
     const t = makeAgent({ deps: { log: (m) => logs.push(m) } });
     door(t.registry);
     expect(await t.agent.handle(cmd('mở cửa', true))).toMatchObject({ path: 'local', answer: 'Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.' });
-    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'cancelled', answer: 'Không có gì để xác nhận.' });
+    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'cancelled', answer: 'Em không có gì đang chờ sếp xác nhận ạ.' });
     expect(t.sent).toEqual([]);
     expect((await t.agent.handle(cmd('tôi đang ở đâu', true))).answer).toBe('Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.');
     expect(logs.filter((l) => l.startsWith('[security]'))).toEqual(['[security] refused unlock_door: not from Telegram', '[security] refused locate: not from Telegram']);
@@ -287,11 +287,11 @@ describe('remote commands in the agent (brief 0033 G7, G8, G10)', () => {
   it('pc_power is refused from Telegram (review M3); the screen\'s card is confirmed only on the screen', async () => {
     const t = makeAgent({ chat: script([{ name: 'pc_power', args: { action: 'shutdown' } }], [{ name: 'pc_power', args: { action: 'shutdown' } }]) });
     expect(await t.agent.handle(cmd('tắt máy tính', true))).toMatchObject({ answer: 'Lệnh này chỉ làm được ở nhà hoặc trên trang quản trị.' });
-    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'cancelled', answer: 'Không có gì để xác nhận.' });
+    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'cancelled', answer: 'Em không có gì đang chờ sếp xác nhận ạ.' });
     expect(t.power).toEqual([]);
     expect(await t.agent.handle(cmd('tắt máy tính'))).toMatchObject({ path: 'confirm' });
     // 70b: a Telegram "có" never confirms the screen's card
-    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'cancelled', answer: 'Không có gì để xác nhận.' });
+    expect(await t.agent.handle(cmd('có', true))).toMatchObject({ path: 'cancelled', answer: 'Em không có gì đang chờ sếp xác nhận ạ.' });
     expect(t.power).toEqual([]);
     expect(await t.agent.handle(cmd('có'))).toMatchObject({ path: 'confirmed' });
     expect(t.power).toEqual(['shutdown']);

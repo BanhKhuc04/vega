@@ -97,8 +97,9 @@ describe('cloud-gate: no other way out (source scan)', () => {
   it("the calls that may carry data to a cloud as 'public' are exactly these", () => {
     const pub = sources.flatMap((s) => [...s.code.matchAll(/,\s*'public'\s*\)/g)].map(() => s.f));
     // research.ts: a web question and the pages found. show.ts: the same for a spoken search, whose sentence the wall called public.
+    // howto.ts: a how-to question the wall called public and `ownLife` does not hold, and the pages found.
     // The AI loop's kind comes from isPublicQuestion (ai-split.ts, its own tests) and is not a literal.
-    expect(pub.sort()).toEqual(['research.ts', 'show.ts']);
+    expect(pub.sort()).toEqual(['howto.ts', 'research.ts', 'show.ts']);
   });
 
   it('every module that talks to the network is known, with what leaves the home', () => {
