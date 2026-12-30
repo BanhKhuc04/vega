@@ -34,8 +34,8 @@ const DAY = new RegExp(
   String.raw`(?:^|\s)((?:tomorrow|this)\s+(?:morning|afternoon|evening|night)|tonight|ngày mai|ngay mai|tomorrow|hôm nay|hom nay|today|(?:${PERIOD.slice(1, -1)})\s+(?:mai|nay))${END}`,
   'i',
 );
-/** A bare lowercase "mai" right after "nhắc tôi" and before a time ("nhắc tôi mai 6 giờ gọi mẹ", finding 56); elsewhere, or as "Mai", it may be a name or "hoa mai". */
-const LEAD_MAI = /^(mai)\s+(?=(?:(?:vào|vao)\s+)?(?:(?:lúc|luc)\s+)?\d)/;
+/** A bare lowercase "mai" right after "nhắc tôi" and before a time ("nhắc tôi mai 6 giờ gọi mẹ", finding 56) or a task ("nhắc tôi mai đi khám"); elsewhere, or as "Mai", it may be a name or "hoa mai". */
+const LEAD_MAI = /^(mai)\s+(?=(?:(?:vào|vao)\s+)?(?:(?:lúc|luc)\s+)?\d|(?:phải|đi|nộp|mang|đóng|trả|họp|thi|đón)(?!\p{L}))/u;
 
 /**
  * Words of a day that is not today or tomorrow. `placeDay` reads the Vietnamese weekdays and dates ("thứ hai", "ngày 25",
@@ -133,6 +133,8 @@ export function parseReminder(input: string, now: number, prefix = PREFIX, fallb
   // "45 phút nữa nhắc tôi học bài": the time said first
   input = plainTime(input);
   if (prefix === PREFIX) {
+    const told = TOLD_FIRST.exec(input.trim());
+    if (told && !ASKS.test(input)) input = `nhắc tôi ${told[1]!.replace(/^mai$/iu, 'ngày mai')} ${told[2]}`;
     const r = timeFirst(input, now);
     if (r) return r;
   }
@@ -249,6 +251,8 @@ const ONCE_FIRST = new RegExp(
 );
 /** "9 giờ tối nhắc tôi kiểm tra xem cửa khoá chưa": the question is what to look at, not one to VEGAS. */
 export const CHECKS = /^\s*(?:kiểm tra|xem lại|hỏi)(?!\p{L})/iu;
+/** "mai tôi đi khám, nhắc tôi nhé": what it is about first. "sáng nay mẹ nhắc tôi" tells something. */
+const TOLD_FIRST = /^((?:(?:sáng|trưa|chiều|tối|ngày)\s+)?mai|(?:trưa|chiều|tối)\s+nay)\s+(?:(?:tôi|mình|anh)\s+)?(\S.{2,70}?)(?<!(?<!\p{L})(?:mẹ|bố|vợ|chồng|cô|thầy|bạn|sếp|họ|ai|hay|đã|quên|không|đừng|khỏi|chưa|cứ|phải))[\s,]+(?:em\s+)?(?:nhớ\s+)?nhắc\s+(?:tôi|mình|anh)(?:\s+(?:nhé|nha|với|đi|giúp|hộ|em|ạ))*[\s.!]*$/iu;
 /** Undefined unless what comes before "nhắc tôi" is a time and nothing else ("9 giờ tối mẹ nhắc tôi …" tells something). */
 function timeFirst(s: string, now: number): { at: number; text: string } | undefined {
   const m = ONCE_FIRST.exec(s.trim());
@@ -256,7 +260,9 @@ function timeFirst(s: string, now: number): { at: number; text: string } | undef
   const [, , wake, what] = m;
   const head = m[1]!.replace(/^(sáng|trưa|chiều|tối|đêm)$/iu, '$1 nay'); // "tối nhắc tôi gọi mẹ"
   const read = (rest: string) => readTime(`nhắc tôi ${rest}`.replace(/^(nhắc tôi )mai(?!\p{L})/iu, '$1ngày mai'), now, PREFIX, '', !!wake);
-  if (read(head)?.text !== '') return undefined;
+  const plain = read(head);
+  // "sáng mai gọi tôi dậy lúc 6 giờ": the day first, the hour after
+  if (plain?.text !== '' && !(wake && !CLOCK_LEFT.test(head) && /^(?:(?:sáng|trưa|chiều|tối)\s+)?(?:ngày\s+mai|mai|nay|hôm\s+nay)$/iu.test(head) && CLOCK_LEFT.test(what!))) return undefined;
   const r = read(`${head} ${what}`);
   return r ? { at: r.at, text: r.text || (wake ? 'Báo thức' : 'Nhắc việc') } : undefined;
 }
@@ -276,8 +282,11 @@ const TIMER = new RegExp(
   String.raw`^\s*${HEY}(?:(?:đặt|dat|set)\s+(?:(?:một|mot|an?)\s+)?)?(hẹn giờ|hen gio|hẹn|tính giờ|bấm giờ|bam gio|bấm|đếm ngược|dem nguoc|đếm|canh giờ|canh gio|canh|timer)(?:\s+(?:(?:cho|giúp|hộ)\s+)?(?:tôi|mình|anh))?(?:\s+(?:for|trong))?\s+(\d{1,4}|an?|một|mot|nửa|nua)\s*${UNIT}${END}${EXTRA}[\s,.:]*(?:nữa(?!\p{L})\s*)?(?:cho\s+(?:tôi|mình|anh)(?!\p{L})\s*)?(?:(?:để|de|cho|for|to)\s+)?(.*)$`,
   'iu',
 );
+/** "đặt báo thức cho tôi 6 giờ": whom it is for, never its name. */
+const FOR_ME = String.raw`(?:cho|giúp|hộ)\s+(?:tôi|mình|anh)(?!\p{L})`;
+const FOR_ME_LAST = new RegExp(String.raw`\s+${FOR_ME}((?:\s+(?:nhé|nha|với|đi|ạ))*[\s.!]*)$`, 'iu');
 /** "đặt báo thức 6h30", "wake me up at 6". */
-const ALARM_PREFIX = new RegExp(String.raw`^\s*${HEY}(?:(?:đặt|dat|set)\s+(?:(?:một|mot|an?)\s+)?)?(?:báo thức|bao thuc|(?<=(?:đặt|dat)\s+)(?:chuông|chuong)(?:\s+báo thức)?|alarm(?:\s+for)?|wake me up|(?:gọi|goi|kêu)\s+(?:tôi|toi|mình|minh|em|anh)\s+(?:dậy|day)|(?:đánh thức|danh thuc)(?:\s+(?:tôi|toi|mình|minh|em|anh))?)(?=\s|$)\s*`, 'i');
+const ALARM_PREFIX = new RegExp(String.raw`^\s*${HEY}(?:(?:đặt|dat|set)\s+(?:${FOR_ME}\s+)?(?:(?:một|mot|an?)\s+)?)?(?:báo thức|bao thuc|(?<=(?:đặt|dat)\s+)(?:chuông|chuong)(?:\s+báo thức)?|alarm(?:\s+for)?|wake me up|(?:gọi|goi|kêu)\s+(?:tôi|toi|mình|minh|em|anh)\s+(?:dậy|day)|(?:đánh thức|danh thuc)(?:\s+(?:tôi|toi|mình|minh|em|anh))?)(?:\s+${FOR_ME})?(?=\s|$)\s*`, 'i');
 
 /** A countdown of 1 minute to 24 hours: `undefined` if the text is not one (the 15 s reminder tick is too coarse for seconds). */
 export function parseTimer(input: string, now: number): { at: number; text: string; timer: true } | undefined {
@@ -298,7 +307,7 @@ export function parseTimer(input: string, now: number): { at: number; text: stri
 }
 
 /** An alarm at a clock time, once; same time rules as parseReminder. */
-export const parseAlarm = (input: string, now: number) => parseReminder(input, now, ALARM_PREFIX, /alarm|wake me/i.test(input) ? 'Alarm' : 'Báo thức', true);
+export const parseAlarm = (input: string, now: number) => parseReminder(input.replace(FOR_ME_LAST, '$1'), now, ALARM_PREFIX, /alarm|wake me/i.test(input) ? 'Alarm' : 'Báo thức', true);
 
 // --- reminders that come again ---
 
@@ -448,7 +457,7 @@ export function repeatText(r: { daily?: number; repeat?: string | null }, vi = t
   return vi ? `${days} hằng tuần` : `every ${days}`;
 }
 
-const REPEAT_ALARM = new RegExp(String.raw`^\s*${HEY}(?:(?:đặt|dat|set)\s+(?:(?:một|mot|an?)\s+)?)?(?:(?:báo thức|bao thuc|hẹn giờ|hen gio)|(?:alarm|timer)(?:\s+for)?|wake me up|(?:đánh thức|danh thuc)(?:\s+(?:tôi|mình|em|anh))?|gọi (?:tôi|mình|em|anh) dậy)(?=\s|$)\s*`, 'i');
+const REPEAT_ALARM = new RegExp(String.raw`^\s*${HEY}(?:(?:đặt|dat|set)\s+(?:${FOR_ME}\s+)?(?:(?:một|mot|an?)\s+)?)?(?:(?:báo thức|bao thuc|hẹn giờ|hen gio)|(?:alarm|timer)(?:\s+for)?|wake me up|(?:đánh thức|danh thuc)(?:\s+(?:tôi|mình|em|anh))?|gọi (?:tôi|mình|em|anh) dậy)(?:\s+${FOR_ME})?(?=\s|$)\s*`, 'i');
 /** "tạo lời nhắc đổ rác 21h mỗi thứ hai". */
 const REPEAT_SET = new RegExp(String.raw`^\s*${HEY}(?:đặt|tạo|thêm)\s+(?:lời\s+|lịch\s+)?nhắc(?:\s+nhở)?(?:\s+(?:tôi|mình|em|anh))?(?=\s|$)\s*`, 'i');
 /** The time said first: "mỗi tối 9 giờ nhắc tôi uống thuốc", also after "tôi muốn em". */
@@ -502,6 +511,9 @@ export function parseRepeating(input: string, now: number): { at: number; text: 
   let s = lessDays(plainly(input)).replace(/\s+(?:được|đc)\s+không\s*\??$/iu, '');
   if (ASKS.test(s)) return undefined;
   // "ngày thường 7 giờ gọi tôi dậy": the time first; any other word in it ("mỗi sáng mẹ gọi tôi dậy") is somebody's story
+  // "hằng ngày báo thức 6 giờ": the hour last
+  if (/báo thức|dậy|đánh thức/iu.test(s)) s = s.replace(FOR_ME_LAST, '');
+  s = s.replace(/^\s*((?:mỗi|hằng|hàng)\s+(?:ngày|sáng|trưa|chiều|tối))[\s,]+(?:báo thức|(?:gọi|kêu)\s+(?:tôi|mình|anh)\s+dậy|đánh thức(?:\s+(?:tôi|mình|anh))?)\s+(?:lúc\s+)?(\d.*)$/iu, 'báo thức $2 $1');
   const wake = ASKS_LAST.test(s) ? null : WAKE_LAST.exec(s);
   if (wake) s = `báo thức ${wake[1]}`;
   const alarm = REPEAT_ALARM.exec(s);
@@ -527,6 +539,16 @@ const WAKE_LAST = /^((?:mỗi|ngày|thứ|các|hằng|hàng|cuối tuần|từ|t
 /** "cho tôi coi mấy cái nhắc", "tôi đang có nhắc gì không", "lời nhắc hôm nay có gì": the list of them. */
 const NOTED = String.raw`(?:lời\s+nhắc|nhắc\s+nhở|nhắc\s+việc|nhắc|báo\s+thức)`;
 const SHOWS = new RegExp(String.raw`^\s*${HEY}(?:(?:(?:cho|mở|xem|coi|đọc|liệt\s+kê|kể|hiện)\s+(?:(?:giúp|hộ|cho|tôi|mình|anh|xem|coi|ra|lại)\s+)*(?:(?:danh\s+sách|các|những|mấy|hết|tất\s+cả|cái|lời)\s+)*${NOTED}(?:\s+(?:hôm\s+nay|ra|xem|coi|nào|gì|đang\s+có|của\s+(?:tôi|mình|anh)|đi|nhé|với|cái))*)|(?:(?:hôm\s+nay|ngày\s+mai|mai)\s+)?(?:(?:tôi|mình|anh|em)\s+)?(?:(?:đang|còn|có|đặt)\s+)+(?:(?:những|các|mấy|cái)\s+)*${NOTED}\s+(?:gì|nào)(?:\s+(?:không|vậy|thế|nữa|chưa))*|${NOTED}\s+(?:hôm\s+nay|ngày\s+mai|mai)?\s*(?:(?:của\s+(?:tôi|mình|anh)|có|còn|gồm|là)\s+)+(?:những\s+)?gì(?:\s+(?:không|vậy|thế))*)[\s?.!]*$`, 'iu');
+/** "lời nhắc tiếp theo là gì", "hẹn giờ còn bao lâu", "còn bao lâu nữa thì đến giờ nhắc". */
+const NEXT_ONE = new RegExp(String.raw`^\s*${HEY}(?:(?:lời\s+)?nhắc|báo\s+thức|hẹn\s+giờ)\s+(?:(?:tiếp\s+theo|sắp\s+tới|kế\s+tiếp)(?:\s+(?:là|gì|lúc|mấy\s+giờ|khi\s+nào|vậy|thế|em|ạ))*|còn\s+(?:bao\s+lâu|mấy\s+phút)(?:\s+(?:nữa|vậy|thế|em|ạ))*)[\s?.!]*$|^\s*${HEY}còn\s+(?:bao\s+lâu|mấy\s+phút)\s+(?:nữa\s+)?(?:(?:thì|là|đến|tới)\s+)*(?:hết\s+giờ|giờ\s+nhắc|lời\s+nhắc|báo\s+thức)[\s?.!]*$`, 'iu');
+/** "12 phút", "2 tiếng 5 phút", "3 ngày". */
+export function spanVi(ms: number): string {
+  const min = Math.max(1, Math.round(ms / 60_000));
+  if (min < 60) return `${min} phút`;
+  if (min >= 48 * 60) return `${Math.round(min / 1440)} ngày`;
+  return `${Math.floor(min / 60)} tiếng${min % 60 ? ` ${min % 60} phút` : ''}`;
+}
+export const asksNextReminder = (text: string): boolean => NEXT_ONE.test(text.normalize('NFC'));
 export const asksReminders = (text: string): boolean => SHOWS.test(text.normalize('NFC'));
 
 const REMINDER_WORD = String.raw`(?:cái\s+|giờ\s+)?(?:lời\s+nhắc|loi\s+nhac|nhắc\s+nhở|nhắc|(báo\s+thức|bao\s+thuc|chuông|gọi\s+(?:tôi|mình|anh)\s+dậy|đánh\s+thức))(?!\p{L})(?:\s+(?:tôi|mình|về|việc|vụ|chuyện|lúc)(?!\p{L}))*`;

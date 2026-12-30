@@ -37,7 +37,7 @@ const INFO: [ToolCall, string[]][] = [
   [{ name: 'unlock_door', args: {} }, ['mo khoa cua chinh', 'mo khoa cua', 'mo cua chinh', 'mo cua', 'unlock the front door', 'unlock the door', 'open the front door', 'open the door', 'unlock door']],
   [{ name: 'briefing', args: {} }, ['tom tat hom nay', 'tom tat buoi sang', 'tom tat ngay', 'morning briefing', 'daily briefing', 'briefing', 'tom tat']],
   // "what can you do" reads "what do": "can you" is a filler phrase, gone before this
-  [{ name: 'help', args: {} }, ['ban lam duoc nhung gi', 'ban co the lam gi', 'ban lam duoc gi', 'lam duoc nhung gi', 'co the lam gi', 'lam duoc gi', 'tro giup', 'huong dan', 'what do', 'help']],
+  [{ name: 'help', args: {} }, ['ban co the lam duoc nhung gi', 'ban co the lam duoc gi', 'ban lam duoc nhung gi', 'ban co the lam gi', 'ban giup duoc gi', 'giup duoc gi', 'biet lam nhung gi', 'biet lam gi', 'co nhung tinh nang gi', 'co tinh nang gi', 'ban lam duoc gi', 'lam duoc nhung gi', 'co the lam gi', 'lam duoc gi', 'tro giup', 'huong dan', 'what do', 'help']],
   [{ name: 'list_reminders', args: {} }, ['danh sach nhac nho', 'danh sach bao thuc', 'danh sach hen gio', 'nhac nho cua toi', 'bao thuc cua toi', 'hen gio cua toi', 'nhung loi nhac', 'loi nhac', 'nhac nho', 'my reminders', 'list reminders', 'list my reminders', 'reminders', 'my alarms', 'list alarms', 'alarms', 'my timers', 'list timers', 'timers']],
   [{ name: 'snooze', args: {} }, ['nhac lai sau', 'hoan bao thuc', 'hoan chuong', 'hoan nhac', 'snooze']],
   [{ name: 'focus_stop', args: {} }, ['dung tap trung', 'ket thuc tap trung', 'huy tap trung', 'thoi tap trung', 'stop focusing', 'stop focus', 'end focus']],
@@ -629,7 +629,7 @@ export const ofAThing = (text: string): boolean => HOT_THING.test(text.normalize
 
 const NAMELESS = new Set([...FILLERS, ...'lai het ca tat moi thu len xuong nua do nay kia no ho dien sang anh toi dum lap tuc them bot may thiet bi 1 2'.split(' ')]);
 /** "phòng tắm mấy độ": a place asked its air that no sensor's room is called; null when the room in `rooms` was meant. */
-const PLACE_ASKED = /(?<!\p{L})(phòng(?:\s+(?!(?:tôi|mình|anh|em|này|đó|đây|mấy|bao|có|đang|giờ|hiện|bây|bên|trong|nóng|lạnh|ẩm|mát|ấm|khô|hơi|bị|còn|là|thế|hôm|nay|không|ko|sao|thì|nào|ra|ngộp|bí|ngột|nhiệt|độ|chất|co2|ổn|tốt|của (?:tôi|mình|anh|em))(?!\p{L}))\p{L}+){1,3}|gác(?:\s+(?:xép|lửng))?|tầng\s+(?:\d+|trệt|thượng|hầm|một|hai|ba|trên|dưới)|sân(?:\s+(?:thượng|trước|sau))?|hiên(?:\s+nhà)?|gara|nhà\s+(?:kho|xe|vệ sinh|tắm|bếp)|hành lang|cầu thang)(?!\p{L})/iu;
+const PLACE_ASKED = /(?<!\p{L})(phòng(?:\s+(?!(?:tôi|mình|anh|em|này|đó|đây|mấy|bao|có|đang|giờ|hiện|bây|bên|trong|nóng|oi|bức|lạnh|ẩm|mát|ấm|khô|hơi|bị|còn|là|thế|hôm|nay|không|ko|sao|thì|nào|ra|ngộp|bí|ngột|nhiệt|độ|chất|co2|ổn|tốt|của (?:tôi|mình|anh|em))(?!\p{L}))\p{L}+){1,3}|gác(?:\s+(?:xép|lửng))?|tầng\s+(?:\d+|trệt|thượng|hầm|một|hai|ba|trên|dưới)|sân(?:\s+(?:thượng|trước|sau))?|hiên(?:\s+nhà)?|gara|nhà\s+(?:kho|xe|vệ sinh|tắm|bếp)|hành lang|cầu thang)(?!\p{L})/iu;
 export function placeUnknown(text: string, rooms: string[], reg: Registry): string | null {
   const said = PLACE_ASKED.exec(text.normalize('NFC'))?.[1];
   if (!said) return null;

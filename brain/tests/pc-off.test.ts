@@ -198,7 +198,8 @@ describe('from the phone with the PC off', () => {
     expect(await say('hôm nay là ngày mấy tháng mấy')).toContain('29/12/2026');
     expect(await say('nay ngày bao nhiêu rồi')).toContain('29/12/2026');
     expect(await say('mai là thứ mấy')).toBe('Mai là thứ Tư, 30/12/2026.');
-    expect(await say('hôm nay ngày mấy âm lịch')).toBe('Em chưa xem được lịch âm ạ.');
+    expect(await say('hôm nay ngày mấy âm lịch')).toBe('Hôm nay là ngày 21 tháng 11 âm lịch ạ.');
+    expect(await say('ngày 5 tháng 3 dương là mấy âm lịch')).toBe('Em chưa xem được lịch âm ạ.');
     expect(await say('chiều nay có cần mang ô không')).toContain('mưa');
     const { deps } = h.agent as unknown as { deps: { assistant: { events: unknown[] } } };
     deps.assistant.events = [{ id: 'e', title: 'Họp nhóm đồ án', start: at(30, 14), end: at(30, 15), allDay: false }];
@@ -311,6 +312,60 @@ describe('from the phone with the PC off', () => {
     for (const s of ['đón con', 'kiểm tra xem cửa khoá chưa', 'đừng quên khoá cửa', 'kể chuyện cho con', 'mua đồ ăn tối', 'học bài']) expect((await after('9 giờ tối nhắc tôi', s)).reminders, s).toMatchObject([{ at: at(29, 21), text: s }]);
     for (const s of ['ừm 8 giờ tối', 'nhắc tôi lúc 8 giờ tối nhé', '8 giờ tối nhắc tôi', 'tám giờ tối đi']) expect((await after('nhắc tôi gọi cho bố', s)).reminders, s).toMatchObject([{ at: at(29, 20), text: 'gọi cho bố' }]);
     expect((await after('nhắc tôi gọi cho bố', '30 phút nữa đi')).reminders).toMatchObject([{ at: at(29, 15, 30), text: 'gọi cho bố' }]);
+  });
+
+  it('a complaint is no task; "mai đi khám" asks the hour; an alarm "cho tôi" is not called that', async () => {
+    const first = async (...said: string[]) => {
+      const h = home();
+      let answer = '';
+      for (const s of said) answer = await h.say(s);
+      return { answer, reminders: h.store.pendingReminders() };
+    };
+    for (const s of ['em chậm thế', 'bực mình thật', 'hỏi hoài', 'em nghe nhầm rồi', 'sai rồi', 'lại hỏi nữa', 'dở thế']) expect((await first('9 giờ tối nhắc tôi', s)).reminders, s).toEqual([]);
+    for (const s of ['nói lại với mẹ', 'làm lại bài tập', 'hỏi lại cô giáo', 'lại nhà bà ngoại', 'nhớ mua sữa']) expect((await first('9 giờ tối nhắc tôi', s)).reminders, s).toMatchObject([{ at: at(29, 21), text: s }]);
+    expect(await first('9 giờ tối nhắc tôi', 'mai đi khám')).toMatchObject({ answer: 'Mấy giờ em nhắc ạ?', reminders: [] });
+    for (const [s, when] of [['8 giờ sáng', at(30, 8)], ['9 giờ tối nay', at(29, 21)]] as const) expect((await first('9 giờ tối nhắc tôi', 'mai đi khám', s)).reminders, s).toMatchObject([{ at: when, text: 'đi khám' }]);
+    expect((await first('nhắc tôi mai đi khám')).reminders).toMatchObject([{ at: at(30, 8), text: 'đi khám' }]);
+    expect((await first('nhắc tôi Mai đi khám')).reminders).toEqual([]); // a name
+    for (const s of ['đặt báo thức 6 giờ sáng cho tôi', 'đặt báo thức cho tôi lúc 6 giờ', 'đặt cho tôi báo thức 6 giờ sáng', 'đặt báo thức 6 giờ sáng mỗi ngày cho tôi']) expect((await first(s)).reminders, s).toMatchObject([{ at: at(30, 6), text: 'Báo thức' }]);
+  });
+
+  it('"bực" is a mood, "bức" the heat; what it can do is told with no AI', async () => {
+    const h = home();
+    for (const s of ['bực mình thật', 'bực quá']) expect(await h.say(s), s).not.toContain('°C');
+    for (const s of ['oi bức không', 'trong phòng oi bức quá']) expect(await h.say(s), s).toContain('Phòng ngủ 27,4');
+    for (const s of ['bạn có thể làm được những gì', 'em giúp được gì cho tôi', 'em có những tính năng gì']) expect(await h.say(s), s).toContain('Em làm được');
+  });
+
+  it('a sum is told, not written down as spending', async () => {
+    const h = home();
+    expect(await h.say('15 phần trăm của 300 nghìn')).toBe('15 phần trăm của 300 nghìn là 45.000 ạ.');
+    await h.say('giảm 15 phần trăm của 300 nghìn');
+    expect(h.store.spends(5)).toEqual([]);
+    await h.say('trả nợ 300 nghìn');
+    expect(h.store.spends(5)).toHaveLength(1);
+  });
+
+  it('"nói lại đi" says the last answer again; private it is not said on Telegram', async () => {
+    const h = home();
+    await h.say('nhắc tôi 9 giờ tối gọi mẹ');
+    expect(await h.say('em nói lại đi')).toContain('gọi mẹ');
+    expect((await h.agent.handle({ id: 'TG-1', text: 'nói lại đi', origin: 'owner', remote: true })).answer).not.toContain('gọi mẹ');
+    expect(await h.say('lời nhắc tiếp theo là gì')).toBe('Còn 6 tiếng nữa: gọi mẹ, lúc 21:00 ạ.');
+    expect(await h.say('đèn nào đang bật')).toContain('đèn phòng khách: đang tắt');
+  });
+
+  it('what it is about or the day may come first', async () => {
+    const set = async (s: string) => {
+      const h = home();
+      await h.say(s);
+      return h.store.pendingReminders();
+    };
+    expect(await set('mai tôi đi khám nhắc tôi nhé')).toMatchObject([{ at: at(30, 8), text: 'đi khám' }]);
+    expect(await set('tối nay họp nhóm lúc 8 giờ nhắc mình nhé')).toMatchObject([{ at: at(29, 20), text: 'họp nhóm' }]);
+    expect(await set('sáng mai gọi tôi dậy lúc 6 giờ')).toMatchObject([{ at: at(30, 6), text: 'Báo thức' }]);
+    expect(await set('hằng ngày báo thức 6 giờ cho tôi')).toMatchObject([{ at: at(30, 6), text: 'Báo thức' }]);
+    for (const s of ['chiều nay mẹ nhắc tôi', 'mai gọi tôi dậy sớm', 'mai em đừng nhắc tôi']) expect(await set(s), s).toEqual([]);
   });
 
   it('money given, found again or of old times is not spent; "gia hạn" is no deadline; a remark is not asked its hour', async () => {

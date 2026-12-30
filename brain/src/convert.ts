@@ -83,7 +83,7 @@ export function mismatch(from: string, to: string): string | null {
 }
 
 /** Words between the two amounts, longest first. */
-const LINKS = ['bang bao nhieu', 'la bao nhieu', 'duoc bao nhieu', 'ra bao nhieu', 'is how many', 'equals how many', 'doi ra', 'doi sang', 'chuyen sang', 'sang', 'ra', 'thanh', 'bang', 'to', 'into', 'in', 'equals', 'is', 'la'].map((s) => s.split(' '));
+const LINKS = ['bang may', 'la may', 'duoc may', 'bang bao nhieu', 'la bao nhieu', 'duoc bao nhieu', 'ra bao nhieu', 'is how many', 'equals how many', 'doi ra', 'doi sang', 'chuyen sang', 'sang', 'ra', 'thanh', 'bang', 'to', 'into', 'in', 'equals', 'is', 'la'].map((s) => s.split(' '));
 const TAIL = new Set(['vay', 'the', 'nhi', 'a', 'nhe', 'please', 'now', 'hom', 'nay', 'today', 'roi', 'khong', 'nao']);
 const SCALE: Record<string, number> = { k: 1e3, nghin: 1e3, ngan: 1e3, thousand: 1e3, tr: 1e6, trieu: 1e6, million: 1e6, ty: 1e9, ti: 1e9, billion: 1e9, bn: 1e9 };
 const LEAD = /^(?:(?:vegas? oi|hey vegas?) )?(?:quy doi |chuyen doi |doi |convert |how much is |how much are |what is |whats |tinh )?/;
