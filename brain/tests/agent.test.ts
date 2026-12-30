@@ -41,7 +41,7 @@ describe('Agent · local path', () => {
     const out = await t.agent.handle(owner('đi ngủ'));
     expect(t.sets).toEqual([{ device: 'livingroom/light', on: false }]); // the high-risk plug is left alone
     expect(t.scenes.at(-1)).toMatchObject({ scene: 'sleep' });
-    expect(out.answer).toBe('Sleep scene: 1 light off');
+    expect(out.answer).toBe('Chế độ ngủ: đã tắt 1 đèn');
   });
 });
 

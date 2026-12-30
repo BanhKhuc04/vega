@@ -4,24 +4,27 @@ import { seeded } from './seeded';
 
 // Reminder parsing (findings 54-56 and the weekday/date cases), over generated sentences: a day this parser cannot place
 // is the LLM's (null), never a wrong concrete time; a relative time is exactly that far ahead; "H giờ kém M" is never H:00.
-// Dates written d/m, "mùng N" and "kém" in words (findings 91, 92) are the LLM's too.
+// A weekday or a date is that very day. "Mùng N", 25.12 and "kém một khắc" (findings 91, 92) are the LLM's too.
 const NOWS = [[0, 5], [6, 30], [11, 59], [14, 0], [16, 30], [23, 50]].map(([h, m]) => new Date(2026, 11, 12, h!, m!).getTime());
 const PREFIX = ['nhắc tôi', 'nhắc mình', 'Nhắc tôi', 'vega ơi nhắc tôi', 'làm ơn nhắc mình', 'remind me'];
 const TASK = ['gọi mẹ', 'uống thuốc', 'đi chợ', 'họp nhóm', 'nộp bài'];
 const TIME = ['lúc 8 giờ', '8 giờ sáng', '3 giờ chiều', 'lúc 7h30', '9h tối', '20:15'];
-/** Days only the LLM can place, and that it gets today: weekdays, "ngày N", "ngày kia/mốt", weeks, months, English days. */
+/** Days only the LLM can place, and that it gets today: "1/6" (a fraction?), lunar days, weeks, months, English days. */
 const DAYS = [
-  'ngày 25/12', '25/12', 'hôm 20/1', '1/6', 'mùng 5', 'mồng 1', 'mùng 10 tết',
-  '25-12', '25.12', 'rằm', 'rằm tháng giêng', 'Dec 25', '25 December', 'May 1', 'giáng sinh', 'noel',
-  'thứ hai', 'thứ 3', 'Thứ Tư', 'thứ năm', 'thứ sáu', 'thứ bảy', 'chủ nhật', 'Chủ Nhật', 'cn',
-  'ngày 25', 'ngày 3', 'ngày kia', 'ngày mốt', 'tuần sau', 'tháng sau', 'cuối tuần',
-  'monday', 'next friday', 'on sunday',
+  '1/6', 'mùng 5', 'mồng 1', 'mùng 10 tết', '25.12', 'rằm', 'rằm tháng giêng', 'Dec 25', '25 December', 'May 1', 'giáng sinh', 'noel',
+  'tuần sau', 'tháng sau', 'monday', 'next friday', 'on sunday',
 ];
+/** Days placed here, as [month, day] seen from Saturday 12 Dec 2026; that Saturday itself may also be the next one. */
+const PLACED: Record<string, string> = {
+  'ngày 25/12': '12-25', '25/12': '12-25', '25-12': '12-25', 'hôm 20/1': '1-20', 'ngày 25': '12-25', 'ngày 3': '1-3', 'ngày kia': '12-14', 'ngày mốt': '12-14',
+  'thứ hai': '12-14', 'thứ 3': '12-15', 'Thứ Tư': '12-16', 'thứ năm': '12-17', 'thứ sáu': '12-18', 'chủ nhật': '12-13', 'Chủ Nhật': '12-13', 'cn': '12-13',
+  'thứ bảy': '12-12 12-19', 'cuối tuần': '12-12 12-19',
+};
 /** "kém" + minutes, in digits or in words (finding 92): the LLM's, never H:00. */
 const KEM: [string, number][] = [['5', 5], ['10', 10], ['15', 15], ['20', 20], ['15 phút', 15], ['năm', 5], ['mười', 10], ['mười lăm', 15], ['một khắc', 15]];
 
-/** Sentences with one of `days` before or after a time: the ones the parser places anyway. */
-function dayLeaks(days: readonly string[], seed: number, n: number): string[] {
+/** Sentences with one of `days` before or after a time: the ones placed on a day that `right` does not know. */
+function dayLeaks(days: readonly string[], seed: number, n: number, right: Record<string, string> = {}): string[] {
   const r = seeded(seed);
   const wrong = new Set<string>();
   for (let i = 0; i < n; i++) {
@@ -30,7 +33,8 @@ function dayLeaks(days: readonly string[], seed: number, n: number): string[] {
     const t = `${r.pick(PREFIX)} ${a} ${b} ${r.pick(TASK)}`;
     const now = r.pick(NOWS);
     const got = parseReminder(t, now);
-    if (got) wrong.add(`${t} → ${new Date(got.at).toString().slice(0, 21)}`);
+    const on = got && `${new Date(got.at).getMonth() + 1}-${new Date(got.at).getDate()}`;
+    if (right[day] ? !on || !right[day].split(' ').includes(on) : got) wrong.add(`${t} → ${got ? new Date(got.at).toString().slice(0, 21) : got}`);
   }
   return [...wrong].sort();
 }
@@ -52,6 +56,10 @@ function kemWrong(mins: readonly [string, number][], seed: number, n: number): s
 describe('reminder properties (seeded)', () => {
   it('a day only the LLM can place never gives a concrete time', () => {
     expect(dayLeaks(DAYS, 0xdab1, 600)).toEqual([]);
+  });
+
+  it('a weekday or a date is that very day', () => {
+    expect(dayLeaks(Object.keys(PLACED), 0xdab4, 600, PLACED)).toEqual([]);
   });
 
   it('"sau N phút / N tiếng" is exactly that far ahead', () => {

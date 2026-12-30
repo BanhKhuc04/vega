@@ -279,7 +279,7 @@ describe('remote commands in the agent (brief 0033 G7, G8, G10)', () => {
   it('the AI is not even offered those tools remotely, and its call is refused anyway', async () => {
     const chat = script([{ name: 'look', args: {} }]);
     const t = makeAgent({ chat, env: { LLM_VISION: 'mock' } });
-    await t.agent.handle(cmd('có ai ở nhà không', true));
+    await t.agent.handle(cmd('phòng khách đang có ai vậy', true));
     expect(chat.reqs[0]!.tools?.map((x) => x.function.name)).not.toContain('look');
     expect(t.results.at(-1)!.text).not.toMatch(/look|camera/i);
   });

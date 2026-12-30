@@ -4,7 +4,7 @@ import { L } from './assistant';
 import type { Lang } from './assistant';
 import { GREETING, dayPart, greetVi, startsDay } from './greet';
 import { asksFor, clip, fold } from './text';
-import { acs, label } from './registry';
+import { acs, cap, doors, label, roomLabel } from './registry';
 import type { Device, Metric, Registry } from './registry';
 import { SITES } from './tools';
 import type { SceneName, ScreenPart, ToolCall } from './tools';
@@ -47,8 +47,8 @@ const INFO: [ToolCall, string[]][] = [
 const CALENDAR = ['lich lam viec', 'lich hen', 'lich trinh', 'su kien', 'lich', 'what s on', 'whats on', 'calendar', 'agenda', 'schedule', 'meetings', 'events'];
 const CANCEL_REMINDER = ['huy loi nhac', 'xoa loi nhac', 'huy nhac nho', 'xoa nhac nho', 'huy bao thuc', 'xoa bao thuc', 'tat bao thuc', 'huy hen gio', 'xoa hen gio', 'huy nhac', 'xoa nhac', 'cancel reminder', 'delete reminder', 'remove reminder', 'cancel alarm', 'delete alarm', 'cancel timer', 'delete timer'];
 /** The time and date, answered offline. "bây giờ" and "is it" are filler phrases, already gone. */
-const DATE = ['hom nay la ngay bao nhieu', 'hom nay ngay bao nhieu', 'hom nay la thu may', 'hom nay la ngay may', 'hom nay thu may', 'hom nay ngay may', 'ngay bao nhieu', 'today s date', 'todays date', 'what day', 'what date', 'the date', 'thu may', 'ngay may'];
-const TIME = ['may gio roi', 'what time', 'the time', 'may gio'];
+const DATE = ['hom nay la ngay may thang may', 'hom nay la ngay bao nhieu thang may', 'hom nay ngay may thang may', 'hom nay ngay bao nhieu thang may', 'hom nay la thu may ngay may', 'hom nay la thu may ngay bao nhieu', 'hom nay thu may ngay bao nhieu', 'hom nay thu may ngay may', 'hom nay la ngay bao nhieu', 'hom nay ngay bao nhieu', 'hom nay la thu may', 'hom nay la ngay may', 'hom nay thu may', 'hom nay ngay may', 'ngay bao nhieu', 'today s date', 'todays date', 'what day', 'what date', 'the date', 'thu may', 'ngay may thang may', 'ngay may'];
+const TIME = ['may gio roi ta', 'gio nay la may gio', 'gio la may gio', 'dong ho may gio', 'may gio roi', 'cho biet gio', 'bao gio roi', 'xem gio', 'what time', 'the time', 'may gio'];
 /** The admin page (brief 0037): "làm sao để tôi mở admin", "trang quản trị ở đâu". */
 const ADMIN = ['dia chi trang quan tri', 'trang quan tri o dau', 'mo trang quan tri', 'vao trang quan tri', 'trang quan tri', 'dia chi admin', 'admin o dau', 'mo admin', 'vao admin', 'trang admin', 'open the admin page', 'open admin', 'admin page', 'admin'];
 const HOW = ['lam sao de', 'lam the nao de', 'lam sao', 'cach', 'how do i', 'how to', 'where is', 'where s'];
@@ -323,23 +323,23 @@ export const asksBack = (text: string) => /(?:^|\s)(?:hả|à|hở|hử|nhỉ)[\
 export const acting = (calls: readonly ToolCall[]) => calls.some((x) => x.name === 'run_scene' || x.name === 'set_device' || STRICT.has(x.name));
 /** "dạ tắt đèn giúp em", "vâng, bật đèn": a polite opener, written with its marks ("dạ" folds to "da", which is also "đã"). */
 export const dropOpener = (text: string) => text.normalize('NFC').replace(/^\s*(?:(?:dạ|vâng|ừm|ừ)(?=[\s,.!]|$)[\s,.!]*)+/iu, ''); // "dạ vâng", "ừm" (89)
-const INFO_TAIL = ['moi khong', 'chua doc', 'khong', 'moi', 'nao', 'ra sao', 'sao', 'for me', 'my', 'any', 'do i have', 'have', 'i'];
+const INFO_TAIL = ['cho xem', 'liet ke', 'co gi', 'cac', 'xem', 'hien', 'moi khong', 'chua doc', 'khong', 'moi', 'nao', 'ra sao', 'sao', 'for me', 'my', 'any', 'do i have', 'have', 'i'];
 
 const METRICS: [Metric, string[]][] = [
   ['humidity', ['do am', 'am hay kho', 'kho hay am', 'am khong', 'am bao nhieu', 'how humid', 'humidity', 'humid']],
-  ['co2', ['chat luong khong khi', 'khong khi', 'ngot ngat khong', 'ngot ngat', 'air quality', 'co2']],
+  ['co2', ['khong khi trong nha on khong', 'khong khi trong phong on khong', 'khong khi on khong', 'chat luong khong khi', 'khong khi', 'ngot ngat khong', 'ngot ngat', 'air quality', 'co2']],
   ['temp', ['nong hay lanh', 'lanh hay nong', 'bao nhieu do', 'may do', 'nhiet do', 'nong khong', 'lanh khong', 'nong', 'lanh', 'how hot', 'how warm', 'how cold', 'temperature', 'temp']],
 ];
 const ALL = ['tat ca', 'het', 'moi', 'everything', 'all'];
 const ON = ['turn on', 'switch on', 'bat', 'mo', 'on'];
-const OFF = ['turn off', 'switch off', 'tat', 'off'];
+const OFF = ['turn off', 'switch off', 'cat dien', 'ngat dien', 'tat', 'off'];
 const LIST = ['danh sach thiet bi', 'nhung thiet bi nao', 'thiet bi nao', 'thiet bi', 'list devices', 'list the devices', 'devices'];
 /** Multi-word fillers go first so "làm ơn" never reads as the English verb "on". */
-export const FILLER_PHRASES = ['lam on', 'ho minh', 'giup minh', 'giup toi', 'giup em', 'cho minh', 'cho toi', 'cho em', 'can you', 'could you', 'bay gio', 'hien tai', 'the nao', 'what is', 'is it'];
+export const FILLER_PHRASES = ['cho hoi', 'coi gium', 'coi giup', 'coi ho', 'xem gium', 'xem giup', 'lam on', 'ho minh', 'ho toi', 'ho cai', 'giup cai', 'giup minh', 'giup toi', 'giup em', 'cho minh', 'cho toi', 'cho em', 'can you', 'could you', 'bay gio', 'hien tai', 'the nao', 'what is', 'is it'];
 export const FILLERS = new Set(
   'vega vegas oi hey hi ok please pls giup gium dum cho minh toi em anh nhe nha ne voi vay a ah hay xin di thoi luon ngay nao the la co dang duoc nhi cai chiec phong room what whats s it is in of an now right o trong cua bao nhieu gi lai'.split(' '),
 );
-export const SPLIT = / (?:va|roi|sau do|xong|and|then) /;
+export const SPLIT = / (?:va|roi(?! ta$| ta $)|sau do|xong|and|then) /;
 /** "tắt nó đi", "bật cái đó lên": the device(s) just talked about (M9). Folded, so "nó" is "no". */
 export const IT = ['thiet bi do', 'cai do', 'cai nay', 'chung no', 'chung', 'no', 'them', 'that', 'it'];
 /** "phòng đó mấy độ": the room just talked about. */
@@ -406,7 +406,7 @@ function acCommand(text: string, rooms: readonly string[]): boolean {
  * "khỏi bật đèn" (no need), "tắt hết trừ ổ cắm" (except), "bật đèn đi, à thôi" (never mind), "huỷ" (cancel): anywhere in the
  * command they turn it around, so neither offline router acts on it and the LLM reads it. Not a bare "thôi": "ngủ thôi".
  */
-const NEGATE = ['ngoai tru', 'ma thoi', 'a thoi', 'khoi', 'tru', 'huy', 'nham', 'no need', 'never mind', 'nevermind', 'cancel', 'except', 'excluding', 'besides', 'apart from', 'other than'];
+const NEGATE = ['ngoai tru', 'ma thoi', 'a thoi', 'khoi', 'tru', 'chua lai', 'de lai', 'giu lai', 'huy', 'nham', 'no need', 'never mind', 'nevermind', 'cancel', 'except', 'excluding', 'besides', 'apart from', 'other than'];
 /** Folded text with a negation; "but" only where it means except ("everything off but the plug"). */
 export function negated(text: string, allow: readonly string[] = []): boolean {
   const f = ` ${fold(text)} `.replace(/ khoi dong /g, ' '); // "khởi động" (start) folds like "khỏi"
@@ -465,13 +465,185 @@ export function missingThing(text: string, reg: Registry): { verb: string; thing
   return known || (words[0] === 'quat' && acs(reg).length) ? null : { verb: m[1]!.toLowerCase(), thing };
 }
 
+/** "quên tắt đèn phòng khách rồi, tắt hộ tôi": the first half names the thing, the second is the order. */
+const FORGOT = /^\s*(?:(?:tôi|anh|mình)\s+)?(?:lại\s+)?quên\s+(?:mất\s+)?(?:chưa\s+)?(?:bật|tắt|mở|đóng)\s+([^,.]+?)(?:\s+(?:mất\s+)?rồi[\s,.]+|\s*[,.]\s*)(?:em\s+)?(bật|tắt|mở|đóng)(?:\s+(?:giúp|hộ|giùm|dùm|nó|đi|luôn|với|nhé|cho|tôi|anh|mình|em|cái))*[\s.!]*$/iu;
+/** Other words for the same things: "ổ điện bếp", "phích cắm", "bóng đèn"; "ổ" alone, but not "ổ C", "ổ cứng", "ổ bánh mì". */
+const plainOrder = (text: string) => {
+  const t = text
+    .normalize('NFC')
+    .replace(FORGOT, '$2 $1')
+    .replace(/(?<!\p{L})nguồn (?=ổ )/giu, '')
+    .replace(/(?<!\p{L})ổ cắm điện(?!\p{L})/giu, 'ổ cắm')
+    .replace(/(?<!\p{L})(?:ổ điện|ổ ghim|lỗ cắm|phích (?:cắm|ghim|điện)|(?:phích|ổ)(?= (?:bếp|trong|ở|dưới|phòng|ngoài|nhà)(?!\p{L})))/giu, 'ổ cắm')
+    .replace(/(?<!\p{L})(đèn|quạt|ổ cắm) khách(?!\p{L}| sạn)/giu, '$1 phòng khách')
+    .replace(/(?<=(?:ổ cắm|đèn|quạt) )(?:ở|trong|dưới) (?:phòng )?(?=bếp(?!\p{L}))/giu, '')
+    .replace(/(?<!\p{L})(?:bóng đèn|đèn điện)(?!\p{L})/giu, 'đèn')
+    .replace(/(?<!\p{L})ngoài (?=phòng\s)/giu, '')
+    .replace(/(?<=(?:bật|mở)\s.*(?:đèn|ổ cắm|quạt).*)\s+lên(?=\s*(?:(?:hộ|giúp|giùm|đi|nhé|cái|cho|em|tôi)(?!\p{L})|[.!]|$))/iu, '');
+  // a length for Focus: "nửa tiếng", "1 tiếng rưỡi"
+  return /tập trung|pomodoro/iu.test(t)
+    ? t.replace(/(?<!\p{L})nửa (?:tiếng|giờ)/iu, '30 phút').replace(/(?<!\p{L})(\d|một|hai) tiếng (rưỡi|\d{1,2} phút)/iu, (_, h: string, m: string) => `${({ một: 1, hai: 2 }[h.toLowerCase()] ?? Number(h)) * 60 + (/^\d/.test(m) ? Number.parseInt(m, 10) : 30)} phút`)
+    : t;
+};
+
+const ON_WORD = '(?:sang|bat|tat|mo|chay)';
+const STATE = new RegExp(`^(.+?)(?: (?:con|dang|co|da|het|duoc))* ${ON_WORD}(?: (?:hay|hoac)(?: la)?(?: (?:dang|con|da))* (?:${ON_WORD}|khong|chua))?(?: het)?(?: (?:khong|ko|chua|a|ha|roi|nhi|vay|the|em|dung|phai))*$`);
+/** "tôi (đã) tắt đèn phòng khách chưa". */
+const DID = /^(?:(?:toi|anh|minh|em|sep|nha) )?(?:da |co )?(?:bat|tat|mo) (.+?) (?:chua|roi a|roi ha)(?: (?:nhi|vay|the|a|em))*$/;
+const ANY_ON = /^(?:(?:con|co|nhung|nha|trong) )*(den|o cam|quat|thiet bi|cai) (?:nao|gi)(?: (?:con|dang|co|van|chua))* (sang|bat|mo|chay|tat)(?: (?:khong|ko|nhi|vay|the|a|em|nua|khong nhi))*$/;
+/** The same question in other words: "ổ cắm bếp có điện không", "phòng khách có đang bật đèn không", "tôi có quên tắt đèn không", "đèn nào chưa tắt" → "… đang bật không". */
+const plainState = (t: string): string => {
+  const thing = '(?:đèn|quạt|ổ cắm)';
+  const of = (re: string) => new RegExp(re, 'iu').exec(t.replace(/[\s?.!]+$/, ''));
+  const tail = String.raw`(?:\s+(?:không|ko|chưa|à|hả|nhỉ|vậy|thế|em|rồi|ạ))*$`;
+  let m = of(String.raw`^(?:(?:tôi|anh|mình|em|nhà|còn|có|vẫn)\s+)*(?:quên\s+)?(?:chưa\s+)?(?:tắt\s+)?(?:cái\s+)?(${thing})\s+(?:nào|gì)\s+(?:(?:còn|vẫn|bị|có)\s+)*(?:chưa|quên)\s+tắt${tail}`) ?? of(String.raw`^(?:(?:tôi|anh|mình|em|còn|có)\s+)*quên\s+(?:chưa\s+)?(?:tắt\s+)?(?:cái\s+)?(${thing})\s+nào${tail}`) ?? of(String.raw`^(?:(?:đã|em|tôi|anh)\s+)*tắt\s+(?:hết|tất cả)(?:\s+(?:các|cả))?\s+(${thing})\s+chưa${tail}`);
+  if (m) return `còn ${m[1]!.toLowerCase()} nào bật không`;
+  m = of(String.raw`^(?:(?:tôi|anh|mình|em|hình như)\s+)*(?:có\s+)?quên\s+(?:chưa\s+)?tắt\s+(${thing}(?:\s+\p{L}+){0,4}?)\s+(?:không|ko|à|hả|chưa)${tail}`);
+  if (m) return `${m[1]} đang bật không`;
+  m = of(String.raw`^(ổ cắm(?:\s+\p{L}+){0,3}?)\s+(?:(?:có|còn|đang)\s+)+(?:(?:được\s+)?cấp\s+)?điện${tail}`);
+  if (m) return `${m[1]} đang bật không`;
+  m = of(String.raw`^(?:trong\s+|ngoài\s+|ở\s+)?((?:phòng\s+\p{L}+|bếp|nhà bếp|ngoài sân|sân|ban công)(?:\s+\p{L}+)?)\s+(?:(?:có|còn|đang|đã)\s+)+(?:bật|sáng|mở)\s+(${thing})${tail}`);
+  if (m) return `${m[2]} ${m[1]} đang bật không`;
+  m = of(String.raw`^(${thing}(?:\s+\p{L}+){1,3}?)\s+(?:(?:giờ|đang|bây giờ|hiện)\s+)*(?:thế nào|ra sao|sao rồi)${tail}`);
+  return m ? `${m[1]} đang bật không` : t;
+};
+const LOOK = /^\s*(?:(?:em|vegas?|hãy)\s+)?(?:xem|coi|kiểm tra|ngó|nhìn)\s+(?:(?:giúp|hộ|giùm|thử|lại|cho)\s+(?:(?:tôi|anh|mình)\s+)?)*(?:xem\s+)?/iu;
+/** "ổ cắm bếp tắt chưa", "đèn phòng khách bật hay tắt", "còn đèn nào sáng không": what the home last reported, no AI. Null: another question, or nothing named. */
+export function switchState(text: string, reg: Registry): string | null {
+  const t = plainState(plainOrder(dropOpener(text)).replace(LOOK, '').trim());
+  const f = fold(t);
+  const asked = /(?<!\p{L})(?:không|ko|chưa|à|hả|nhỉ|vậy|thế|em)\s*[?.!]*$|\?\s*$|(?<!\p{L})hay (?:(?:là|đang|đã) )*(?:bật|tắt|sáng|không|chưa)/iu.test(t);
+  const all = /^(?:trong )?nha(?: (?:minh|ta))?(?: (?:dang|co|van|con))+(?: (?:cai|thiet bi))?(?: (?:gi|nao))?(?: (?:con|dang))* (?:bat|sang|mo|chay)(?: (?:gi|nao|cai gi|thiet bi nao))?(?: (?:khong|nhi|vay|the))*$/.test(f);
+  if (!asked || negated(f)) return null;
+  const any = ANY_ON.exec(all ? 'thiet bi nao bat' : f);
+  if (any) {
+    const kind = /den|quat|o cam/.test(any[1]!) ? any[1]! : '';
+    const on = reg.switches().filter((d) => d.online && d.on === (any[2] !== 'tat') && [...wordsOf(d)].join(' ').includes(kind.replace('o cam', 'cam')));
+    return on.length ? `${cap(on.map((d) => label(d, 'vi')).join(', '))} ${any[2] === 'tat' ? 'đang tắt' : 'đang bật'} ạ.` : `Không có ${{ den: 'đèn', quat: 'quạt', 'o cam': 'ổ cắm' }[kind] ?? 'thiết bị'} nào ${any[2] === 'tat' ? 'đang tắt' : 'đang bật'} ạ.`;
+  }
+  const thing = (DID.exec(f) ?? STATE.exec(f))?.[1] ?? '';
+  const words = thing.split(' ').filter((w) => w && !FILLERS.has(w));
+  if (!words.length || words.some((w) => /^(?:ai|sao|lam|neu|khi)$/.test(w))) return null;
+  const found = reg.switches().filter((d) => words.every((w) => wordsOf(d).has(w)));
+  if (found.length) return found.map((d) => `${cap(label(d, 'vi'))} ${!d.online || d.on === undefined ? 'đang mất kết nối nên em không biết' : d.on ? 'đang bật' : 'đang tắt'}`).join(', ') + ' ạ.';
+  const at = ` ${f} `.indexOf(` ${thing} `);
+  return /^(?:cai )?(?:den|o cam|quat)(?: |$)/.test(thing) ? `Nhà chưa có ${t.toLowerCase().split(/\s+/).slice(f.slice(0, at).split(' ').filter(Boolean).length).slice(0, thing.split(' ').length).join(' ')} nào nối với em ạ.` : null;
+}
+
+const HOME_THING = '(?:đèn|ổ cắm|quạt|điều hoà|điều hòa|máy lạnh|thiết bị|tất cả|hết)';
+const ORDER = new RegExp(String.raw`(?<!\p{L})(bật|tắt|mở|đóng)(?!\p{L})[^,]*?(?<!\p{L})${HOME_THING}(?!\p{L})`, 'iu');
+const NOT_YET = String.raw`(?:đừng|không cần|chưa cần|khỏi|khoan|đừng có|không được|chớ)`;
+const WAIT = /^(?:(?:à|ừ|ờ|em|vegas?)[\s,]+)*(?:khoan|từ từ|chờ|đợi|gượm)(?:\s+(?:đã|chút|tí|xíu|một|lát|tôi|anh|mình|em|nào|thôi|khoan|từ từ|chờ))*[\s.!]*$/iu;
+/** "đừng bật đèn", "khoan đã": agreed to. "10 phút nữa tắt đèn", "trời tối thì bật đèn": said plainly that only "now" is possible. Null: an order for now, or not about a device. */
+export function notNow(text: string): string | null {
+  const t = plainOrder(dropOpener(text)).trim();
+  if (WAIT.test(t)) return 'Vâng, em đợi ạ.';
+  if (/^(?:(?:thôi|em|vegas?|cứ)[\s,]+)*(?:(?:để|giữ)\s+(?:nguyên|yên)(?!\p{L})|(?<=cứ\s)(?:để|giữ)\s)(?=.*(?<!\p{L})(?:đèn|quạt|ổ cắm|điều ho[àa]|điều hòa|máy lạnh|nhiệt độ)(?!\p{L}))(?!.*(?<!\p{L})(?:tắt|bật|mở|đóng|tăng|giảm|gì|không|chưa|sao|khi|rồi)(?!\p{L}))[^,;?]*$/iu.test(t)) return 'Vâng, em để nguyên ạ.';
+  const m = ORDER.exec(t);
+  // "bật đèn đi, à mà thôi": taken back at its end; "tắt đèn thôi" is still an order
+  if (m && /(?:(?:^|[\s,])(?:à|ờ|ấy)\s+(?:mà\s+)?(?:thôi|khỏi|khoan|đừng)|[\s,]thôi\s+(?:khỏi|không|đừng)|,\s*(?:mà\s+)?(?:thôi|khỏi|không cần|đừng))(?:\s+(?:khỏi|cần|nữa|đi|nhé|em|bật|tắt|mở|không|thôi|vậy|ạ|đã))*[\s.!]*$/iu.test(t)) return `Vâng, em không ${m[1]!.toLowerCase()} ạ.`;
+  if (!m || /\?|(?<!\p{L})(?:sao|gì|chưa|không|à|hả|ai|nhắc|kể|vì|bị)\s*[.!?]*(?:$|\s)/iu.test(t.replace(new RegExp(NOT_YET, 'giu'), ''))) return null;
+  const verb = m[1]!.toLowerCase();
+  // one refusal and nothing after it: "đừng bật đèn, tắt quạt đi" has an order in it
+  if (new RegExp(String.raw`^(?:(?:em|vegas?|thôi|à|ừ|này)[\s,]+)*${NOT_YET}\s+(?:có\s+|phải\s+|vội\s+)*${verb}(?!\p{L})`, 'iu').test(t)) return /[,;]|(?<!\p{L})(?:mà|rồi|và|nhưng)(?!\p{L})/iu.test(t) ? null : `Vâng, em không ${verb} ạ.`;
+  // a condition: before the order with "thì" or a comma ("trời tối thì bật đèn", "trên 30 độ thì bật quạt"), or after it ("tắt đèn khi tôi ngủ")
+  const [before, after] = [t.slice(0, m.index), t.slice(m.index)];
+  const CLAUSE = /(?<!\p{L})(?:nếu|hễ|khi nào|khi|lúc nào|bao giờ)(?!\p{L})/iu;
+  const only = `Em chưa biết đợi điều kiện để ${verb} được ạ, em chỉ ${verb} ngay lúc sếp nói.`;
+  if (/(?<!\p{L})nên(?!\p{L})/iu.test(t)) return null;
+  if ((CLAUSE.test(before) && /(?:thì|,)\s*(?:(?:em|hãy|nhớ|giúp|hộ)\s+)*$/iu.test(before)) || CLAUSE.test(after)) return only;
+  if (/thì\s*(?:(?:em|hãy|nhớ|giúp|hộ)\s+)*$/iu.test(before) && !/^(?:(?:ừ|à|ờ|vậy|thế|em|giờ|bây giờ|thôi|rồi|thì|xong)[\s,]*)+$/iu.test(before) && !/(?<!\p{L})(?:phút|tiếng|giờ|nữa)(?!\p{L})/iu.test(before)) return only;
+  if (/(?<!\p{L})(?:(?:\d+|một|nửa|vài|mấy)\s*(?:phút|tiếng|giờ|h)|(?:lát|chút|tí|lúc) nữa|(?:sáng|trưa|chiều|tối|đêm) (?:nay|mai)|nửa đêm|ngày mai|mai)(?!\p{L})/iu.test(t)) return `Em chưa hẹn giờ ${verb} thiết bị được ạ. Sếp muốn thì em nhắc sếp lúc đó.`;
+  return null;
+}
+
+const NOT_THERE = new RegExp(String.raw`^\s*(?:(?:em|vegas?|hãy|làm ơn|giúp|hộ|tôi|anh|mình)[\s,]+)*(?:bật|tắt|mở)\s+(?:(?:cái|chiếc|giúp|hộ|cho|tôi|anh|mình|hết|mấy|các)\s+)*((?:đèn|ổ cắm|quạt)(?:\s+(?:ở|trong|ngoài|của))?\s+[\p{L}]+(?:\s+[\p{L}]+){0,4}?)(?:\s+(?:đi|nhé|giúp|hộ|giùm|với|cho|tôi|anh|mình|em|cái|luôn|lên|nào|ạ))*[\s.!]*$`, 'iu');
+const PLACE = /(?<!\p{L})(?:phòng|bếp|ban công|sân|cổng|gara|hành lang|cầu thang|toilet|nhà|tầng|bàn|ngủ|trần|hiên|vườn|tủ|gác|kho|tắm|học)(?!\p{L})/iu;
+/** "bật đèn phòng tắm" with no such light: asked last, when no device came near what was heard. */
+export function notThere(text: string, reg: Registry): string | null {
+  const t = plainOrder(dropOpener(text));
+  const thing = NOT_THERE.exec(t)?.[1]?.trim().toLowerCase();
+  if (!thing || !PLACE.test(thing) || negated(t) || asks(fold(t), t) || /(?<!\p{L})(?:và|rồi|không|chưa|gì|nào|sao|khi|nếu)(?!\p{L})/iu.test(thing)) return null;
+  const words = fold(thing).split(' ').filter((w) => !FILLERS.has(w) && w !== 'ngoai');
+  return reg.switches().some((d) => words.every((w) => wordsOf(d).has(w))) ? null : `Nhà chưa có ${thing} nào nối với em ạ.`;
+}
+
+const ALL_BUT = new RegExp(String.raw`^\s*(?:(?:em|vegas?|hãy|làm ơn|giúp|hộ|tôi|anh|mình)[\s,]+)*(tắt|bật)\s+(?:(?:giúp|hộ|cho)\s+(?:(?:tôi|anh|mình)\s+)?)?(?:hết|tất cả|toàn bộ|mọi|sạch)(?:\s+(?:cả|các|mọi|những))*(?:\s+(đèn|thiết bị|thứ|đồ|đồ điện))?(?:\s+(?:trong nhà|đi|giúp|hộ|tôi|em))*[\s,]*(?:(?:nhưng|mà)\s+)?(?:trừ|ngoại trừ|ngoài trừ|không tính|chừa|để lại|giữ lại|đừng tắt|(?:để|giữ)(?=\s+(?:lại|mỗi|riêng|cái|đèn|ổ|quạt|điều|máy|phòng|bếp)(?!\p{L})))(?:\s+(?:lại|mỗi|riêng|ra|cái))*\s+(.+?)(?:\s+(?:ra|lại|nhé|đi|giúp|hộ|tôi|em|thôi|ạ|sáng|bật|nha))*[\s.!]*$`, 'iu');
+/** "tắt hết đèn trừ đèn phòng khách": every other one. `keep` names nothing here: said so, nothing switched. Null: no such order. */
+export function allBut(text: string, reg: Registry): { calls: ToolCall[] } | { answer: string } | null {
+  const m = ALL_BUT.exec(plainOrder(dropOpener(text)));
+  if (!m) return null;
+  const on = m[1]!.toLowerCase() === 'bật';
+  const names = m[3]!.split(/\s*,\s*|\s+(?:và|với)\s+/u);
+  const pool = reg.switches().filter((d) => m[2]?.toLowerCase() !== 'đèn' || wordsOf(d).has('den'));
+  const kept = names.map((n) => {
+    const words = fold(n).split(' ').filter((w) => w && !FILLERS.has(w));
+    return words.length ? [...reg.switches(), ...acs(reg)].filter((d) => words.every((w) => wordsOf(d).has(w))) : [];
+  });
+  const lost = kept.findIndex((k) => !k.length);
+  if (lost >= 0) return { answer: `Em không biết "${names[lost]}" là cái nào nên em chưa ${on ? 'bật' : 'tắt'} gì ạ. Sếp nói lại tên cần chừa nhé.` };
+  const keep = new Set(kept.flat().map((d) => d.key));
+  const calls: ToolCall[] = pool.filter((d) => !keep.has(d.key)).map((d) => ({ name: 'set_device', args: { device: d.key, on } }));
+  if (!on && m[2]?.toLowerCase() !== 'đèn') for (const d of acs(reg)) if (!keep.has(d.key)) calls.push({ name: 'set_ac', args: { device: d.key, power: false } });
+  return calls.length ? { calls } : { answer: `Ngoài ${names.join(', ')} thì không còn gì để ${on ? 'bật' : 'tắt'} ạ.` };
+}
+
+const NIGHT = /^(?:(?:(?:chuc |thoi )?(?:em |vegas |ca nha |moi nguoi )?ngu ngon)|(?:(?:thoi|gio|bay gio) )*(?:anh|toi|minh|sep)? ?(?:di ngu(?: (?:day|thoi|truoc))+|ngu(?: (?:day|thoi|truoc))+))(?: (?:nhe|nha|em|vegas|a|oi|day))*$/;
+const BEFORE_NIGHT = /^(?:(?:thoi|muon|khuya|tre|met|buon ngu|qua|roi|lam|gio|em|oi|vegas|a|uh|ok|the|nhe|nha|nay|hom|toi|anh|minh|cam on|xong|viec|het) ?)*$/;
+/** "muộn rồi, chúc em ngủ ngon nhé": good night with only small words before it, so the sleep scene as for "chúc ngủ ngon". */
+export const goodNight = (text: string): boolean => {
+  const parts = text.normalize('NFC').split(/[,.!\n]+/).map((p) => fold(p)).filter(Boolean);
+  return /(?<!\p{L})ngủ(?!\p{L})/iu.test(text.normalize('NFC')) && !text.includes('?') && parts.some((p) => NIGHT.test(p)) && parts.every((p) => NIGHT.test(p) || BEFORE_NIGHT.test(p));
+};
+
+const DOOR_ASK = /^(?:(?:em|xem|kiểm tra|coi)\s+(?:(?:giúp|hộ|giùm)\s+(?:(?:tôi|anh|mình)\s+)?)?)*(?:cái\s+)?((?:cửa(?! (?:hàng|tiệm|hiệu|khẩu|ải|quán|trường))|cổng(?! (?:trường|chùa|công ty|làng|usb|mạng|hdmi|sạc|kết nối|thông tin)))(?:\s+(?!(?:đã|có|đang|còn|khoá|khóa|đóng|mở|khép|chốt|được)(?!\p{L}))\p{L}+){0,3})\s+(?:(?:đã|có|đang|còn|được)\s+)*(?:khoá|khóa|đóng|mở|khép|chốt)(?:\s+(?:hay\s+(?:chưa|không|đóng|mở)|chưa|không|rồi|à|hả|kỹ|lại|em|nhỉ|vậy|thế|ạ))+[\s?.!]*$/iu;
+/** "cửa sổ đóng chưa": a door or gate with no sensor; null for one the lock reports. */
+export function doorUnknown(text: string, reg: Registry): string | null {
+  const name = DOOR_ASK.exec(dropOpener(text).normalize('NFC').trim())?.[1]?.toLowerCase();
+  if (!name) return null;
+  const words = fold(name).split(' ').filter((w) => w !== 'cua' && !FILLERS.has(w));
+  const known = doors(reg).filter((d) => words.every((w) => wordsOf(d).has(w)));
+  return known.length ? null : `${cap(name)} chưa có cảm biến nối với em nên em không biết ạ.`;
+}
+
+const PAST_DAY = /(?:^| )(hom qua|toi qua|dem qua|chieu qua|trua qua|sang qua|hom nay|sang nay|trua nay|chieu nay|toi nay)(?= |$)/;
+const WHO = /^(?:(?:luc nay|hoi nay|vua nay|khi nay|toi qua|dem qua|vua roi) )?(?:ai|dua nao|nguoi nao) (?:da |vua |moi |lai )*(bat|tat|mo) (.+?)(?: (?:the|vay|a|ha|do|roi|luc nay|hoi nay|nhi|em))*$/;
+const WHEN_ON = /^(.+?) (?:duoc |da |vua )*(bat|tat|mo)(?: (?:tu|vao))? (?:luc nao|khi nao|luc may gio|may gio|bao gio)(?: (?:the|vay|a|ha|nhi|em))*$/;
+/** "ai bật đèn vậy", "đèn phòng khách tắt lúc nào": the device and which way; null for another question. */
+export function switchedAsk(text: string, reg: Registry): { devices: Device[]; on: boolean; day?: 'hôm qua' | 'hôm nay' } | null {
+  const said = fold(plainOrder(dropOpener(text)));
+  const past = PAST_DAY.exec(said);
+  const f = said.replace(PAST_DAY, ' ').replace(/ +/g, ' ').trim();
+  const who = WHO.exec(f);
+  const m = who ?? WHEN_ON.exec(f);
+  if (!m) return null;
+  const [verb, thing] = who ? [m[1]!, m[2]!] : [m[2]!, m[1]!];
+  const words = thing.split(' ').filter((w) => !FILLERS.has(w));
+  const devices = words.length ? reg.switches().filter((d) => words.every((w) => wordsOf(d).has(w))) : [];
+  return devices.length ? { devices, on: verb !== 'tat', ...(past && { day: past[1]!.endsWith('qua') ? 'hôm qua' : 'hôm nay' }) } : null;
+}
+
+/** Things whose heat is not a room's: "điện thoại nóng không" must not be answered with the bedroom. */
+const HOT_THING = /(?<!\p{L})(?:cây|máy|điều ho[àa]|điều hòa|laptop|pc|cpu|gpu|card|chip|pi|router|modem|điện thoại|pin|ổ cứng|ổ cắm|tủ|nước|lò|nồi|bình|trán|người|sốt|xe|đèn|loa|sạc)(?!\p{L})/iu;
+export const ofAThing = (text: string): boolean => HOT_THING.test(text.normalize('NFC'));
+
 const NAMELESS = new Set([...FILLERS, ...'lai het ca tat moi thu len xuong nua do nay kia no ho dien sang anh toi dum lap tuc them bot may thiet bi 1 2'.split(' ')]);
+/** "phòng tắm mấy độ": a place asked its air that no sensor's room is called; null when the room in `rooms` was meant. */
+const PLACE_ASKED = /(?<!\p{L})(phòng(?:\s+(?!(?:tôi|mình|anh|em|này|đó|đây|mấy|bao|có|đang|giờ|hiện|bây|bên|trong|nóng|lạnh|ẩm|mát|ấm|khô|hơi|bị|còn|là|thế|hôm|nay|không|ko|sao|thì|nào|ra|ngộp|bí|ngột|nhiệt|độ|chất|co2|ổn|tốt|của (?:tôi|mình|anh|em))(?!\p{L}))\p{L}+){1,3}|gác(?:\s+(?:xép|lửng))?|tầng\s+(?:\d+|trệt|thượng|hầm|một|hai|ba|trên|dưới)|sân(?:\s+(?:thượng|trước|sau))?|hiên(?:\s+nhà)?|gara|nhà\s+(?:kho|xe|vệ sinh|tắm|bếp)|hành lang|cầu thang)(?!\p{L})/iu;
+export function placeUnknown(text: string, rooms: string[], reg: Registry): string | null {
+  const said = PLACE_ASKED.exec(text.normalize('NFC'))?.[1];
+  if (!said) return null;
+  const words = fold(said).split(' ').filter((w) => w !== 'phong' && w !== 'nha');
+  const own = new Set(rooms.flatMap((r) => fold(`${r} ${roomLabel(reg, r, 'vi')}`).split(' ')));
+  return words.some((w) => own.has(w)) ? null : `${cap(said.toLowerCase())} chưa có cảm biến nối với em nên em không biết ạ.`;
+}
+const wordsOf = (d: Device) => new Set([d.id, d.room, d.name ?? '', d.roomName ?? '', label(d, 'vi'), ...d.aliases].flatMap((n) => fold(n).split(' ')));
 /** The owner's order names something that is not `d`: "bật máy chiếu", and the AI chose the plug. No name at all ("bật lên đi", "tối quá") is fine. */
 export function notNamed(said: string, d: Device): boolean {
   const m = / (?:bat|tat|mo|dong|turn on|turn off|switch on|switch off) (.+)$/.exec(` ${fold(said)}`);
   const named = (m?.[1] ?? '').split(' ').filter((w) => w && !NAMELESS.has(w));
   if (!named.length) return false;
-  const own = new Set([d.id, d.room, d.name ?? '', d.roomName ?? '', label(d, 'vi'), ...d.aliases].flatMap((n) => fold(n).split(' ')));
+  const own = wordsOf(d);
   return !named.some((w) => own.has(w));
 }
 
@@ -481,6 +653,7 @@ export const mayBePc = (text: string): boolean => PC_THING.test(text.normalize('
 
 /** Returns the tool calls for `text`, or null when the local router does not fully understand it. */
 export function routeLocal(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | null {
+  text = plainOrder(text);
   const ask = screenRead(text) ?? screenQuestion(text);
   if (ask) return [ask];
   if (OPEN_AI.test(fold(dropOpener(text)).trim())) return [{ name: 'open', args: { start: OLLAMA } }];
@@ -683,6 +856,8 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
     const clock = c.take(DATE) ? 'date' : c.take(TIME) ? 'time' : null;
     if (clock) {
       c.take(['hom nay', 'today']);
+      c.take(['roi ta', 'roi', 'ta']);
+      c.take(['nay']);
       calls.push({ name: 'clock', args: { what: clock } });
       understood = info = true;
     }

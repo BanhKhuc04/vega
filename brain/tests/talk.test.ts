@@ -196,7 +196,6 @@ describe('a short follow-up', () => {
 it('after outside content only the owner\'s question stays, and what follows it is looked up again', async () => {
   const t = home({ 'có đông không thế': 'trận đó có đông không | TALK' });
   const chat = t.agent as unknown as { convo: { turns: { user: string; answer: string; home: boolean }[] } };
-  t.answersCall({ name: 'calendar_list', args: { day: 'today' } });
   await t.say('tối nay có lịch gì không');
   expect(chat.convo.turns).toMatchObject([{ user: 'tối nay có lịch gì không', home: true }]);
   expect(JSON.stringify(chat.convo.turns)).not.toContain('Sân');
@@ -244,7 +243,7 @@ describe('an order that stopped before its point, and what VEGAS has no way to d
     const { agent, reqs } = home();
     for (const [text, at] of [
       ['nhắc tôi mười phút nữa kiểm tra nồi cơm', '19:10'],
-      ['nhắc tôi ba phút nữa', 'Nhắc việc'],
+      ['nhắc tôi ba phút nữa', 'việc gì'],
       ['nhắc tôi chín giờ rưỡi tối gọi mẹ', '21:30'],
       ['báo thức sáu giờ sáng mai', '6:00'],
     ] as const) expect((await agent.handle(owner(text, text))).answer, text).toContain(at);
@@ -375,8 +374,8 @@ it('"làm sao để…" is a question: its tips are not taken for a promise', ()
 
 describe('money, papers and songs', () => {
   it('no order to pay is written down as spent; what was paid is', () => {
-    for (const text of ['chuyển khoản cho chị Hoa một triệu', 'em ơi trả tiền mạng giúp tôi', 'rút tiền cho tôi', 'nạp thẻ 100 nghìn']) expect(cannotDo(text), text).toMatch(/không chuyển tiền/);
-    for (const text of ['trả tiền điện 500 nghìn', 'vừa chuyển khoản tiền nhà 2 triệu', 'tôi chuyển tiền cho mẹ 1 triệu', 'chuyển tiền kiểu gì', 'đóng tiền học rồi']) expect(cannotDo(text), text).toBeNull();
+    for (const text of ['chuyển khoản cho chị Hoa một triệu', 'em ơi trả tiền mạng giúp tôi', 'rút tiền cho tôi', 'nạp thẻ 100 nghìn giúp tôi', 'nạp tiền điện thoại']) expect(cannotDo(text), text).toMatch(/không chuyển tiền/);
+    for (const text of ['trả tiền điện 500 nghìn', 'nạp thẻ 100 nghìn', 'vừa chuyển khoản tiền nhà 2 triệu', 'tôi chuyển tiền cho mẹ 1 triệu', 'chuyển tiền kiểu gì', 'đóng tiền học rồi']) expect(cannotDo(text), text).toBeNull();
     expect(cannotDo('tài khoản của tôi còn bao nhiêu')).toMatch(/không xem được tài khoản/);
     expect(cannotDo('thẻ nhớ còn bao nhiêu')).toBeNull();
   });

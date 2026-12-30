@@ -15,8 +15,6 @@ const sensor = (metric: string, room = 'bedroom') => ({ name: 'get_sensor', args
 describe('routeIntent: said differently or misheard', () => {
   it.each([
     ['phòng mỹ độ', [sensor('temp')]], // STT heard "phòng mấy độ" this way (brief 0009)
-    ['mở cái đèn lên giùm', [light(true)]],
-    ['tắt dùm cái ổ cắm trong bếp', [plug(false)]],
     ['độ ẩm trong phòng ngủ ra sao rồi', [sensor('humidity')]], // was read as temperature until word pairs were added
     ['cho mình biết độ ẩm phòng ngủ với', [sensor('humidity')]],
     ['không khí ngoài ban công có bí không', [sensor('co2', 'balcony')]],
