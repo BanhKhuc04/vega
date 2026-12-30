@@ -36,7 +36,8 @@ import { SearchError, WebSearch, hostOf, youtubeVideo } from './search';
 import { sayOf, spoken as asSaid, startPictures, tellSearch } from './show';
 import type { Pictures } from './show';
 import type { SearchHit } from './search';
-import { AGAIN, quickAnswer } from './quick';
+import { dateAnswer, weatherAsk, weatherOn } from './days';
+import { AGAIN, quickAnswer, smallTalk } from './quick';
 import { CHECKS, parseAlarm, parseEvent, parseReminder, asksNextReminder, asksReminders, spanVi, lacksHour, noSuchHour, reminderEdit, parseRepeating, parseTimer, repeatText, saysAgain } from './remind';
 import { HISTORY_FIELDS, summarize } from './history';
 import type { HistoryMetric } from './history';
@@ -356,9 +357,11 @@ const FREE_WORDS = new Set('hop gap su kien trinh nua ke may bao nhieu ta hom na
 function freeAsked(text: string): 'today' | 'tomorrow' | null {
   const t = text.normalize('NFC');
   const f = fold(t).split(' ');
-  if (!/(?<!\p{L})(?:rảnh|bận|hẹn|kế hoạch|họp|gặp|lịch trình|lịch gì|lịch nào|sự kiện)(?!\p{L})/iu.test(t) || /(?:mấy|bao nhiêu) giờ/iu.test(t) || !/\?|(?<!\p{L})(?:gì|không|ko|chưa|ai|nào)(?!\p{L})/iu.test(t) || !f.every((w) => FREE_WORDS.has(w))) return null;
+  if (!/(?<!\p{L})(?:rảnh|bận|hẹn|kế hoạch|họp|gặp|lịch trình|lịch gì|lịch nào|có gì|sự kiện)(?!\p{L})/iu.test(t) || /(?:mấy|bao nhiêu) giờ/iu.test(t) || !/\?|(?<!\p{L})(?:gì|không|ko|chưa|ai|nào)(?!\p{L})/iu.test(t) || !f.every((w) => FREE_WORDS.has(w))) return null;
   return /(?<!\p{L})mai(?!\p{L})/iu.test(t) ? 'tomorrow' : /(?<!\p{L})nay(?!\p{L})/iu.test(t) ? 'today' : null;
 }
+/** "lịch tuần này của tôi thế nào", "tuần sau tôi có gì": the timetable of that week. */
+const MY_WEEK = /^(?:(?:xem |cho tôi )*lịch (?:(?:của )?(?:tôi|mình|anh) )?tuần (này|sau|tới)|tuần (này|sau|tới) (?:(?:tôi|mình|anh) )?có (?:lịch )?(?:những )?gì)(?: (?:của (?:tôi|mình|anh)|thế nào|ra sao|có gì|có những gì|đi|nhỉ|em|ạ))*[\s?.!]*$/iu;
 /** "mai họp mấy giờ", "khi nào thì họp nhóm": the words of an event asked for its hour; null: another question. */
 function eventAsked(text: string): { words: string[]; day: 0 | 1 | null; plain: boolean } | null {
   const t = text.normalize('NFC');
@@ -588,6 +591,8 @@ export class Agent {
   private half: { text: string; at: number; remote: boolean; any?: 'when' | 'what' } | null = null;
   /** The answer last given, for the PC's AI to tell whether the next sentence goes on from it. In memory only. */
   private lastSaid = '';
+  /** Which joke comes next, with no AI to tell one. */
+  private jokes = new Date().getDate();
   /** The owner's last command (brief 0045 B1): a correction right after it teaches an example. */
   private lastOwn: { text: string; ts: number; path: string; hidden: boolean } | null = null;
   /** Brief 0046: the page read last (its OCR lines and how far "đọc hết" got), for "đọc tiếp"; RAM only, never logged. */
@@ -804,7 +809,7 @@ export class Agent {
   /** A private turn with only a cloud AI left (the PC off, or no PC model): nothing is sent, and the owner is told why. `broke`: the PC's AI answered with an error in this turn. */
   private privateOff(run: Run, doneTexts: string[], calls: ToolCall[], llmCalls: number, broke = false): Outcome {
     const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
-    const why = this.noPcAi(run.lang, broke) + L(run.lang, ' nên em chưa trả lời được câu riêng tư này, sếp ạ: dữ liệu của sếp không lên cloud. Lệnh trong nhà vẫn chạy.', ', so I cannot answer this private question: your data never goes to the cloud. Home commands still work.');
+    const why = this.noPcAi(run.lang, broke) + L(run.lang, ' nên em chưa trả lời được câu này ạ: lời của sếp em không gửi lên mạng. Lịch, thời tiết, nhắc việc và đồ trong nhà thì sếp vẫn hỏi em được.', ', so I cannot answer this: your words never go to the cloud. The calendar, the weather, reminders and the home still work.');
     // the owner may have closed it on purpose: offered, never opened alone
     const offer = !broke && this.deps.config.localAi && this.pcInfo?.online && !this.pcInfo.ollamaUpdating && !this.gaming() ? L(run.lang, ' Sếp muốn em mở lại nó thì nói "mở lại AI riêng".', ' Say "open my own AI" and I will start it.') : '';
     return { answer: clip(why + offer + done, 500), path: 'no_llm', calls, llmCalls };
@@ -1070,7 +1075,12 @@ export class Agent {
         }
         return done({ answer: last.answer, path: 'local', calls: [], llmCalls: 0 });
       }
-      const quick = quickAnswer(cmd.text, now);
+      const outside = this.deps.assistant?.weather?.days.length ? weatherAsk(cmd.text, now) : null;
+      // rain today or tomorrow is told by the hour (study.ts), today's weather with its panel
+      const byHour = outside?.feel === 'mưa' && !outside.weekend && outside.days[0]! <= dayOf(atDay(now, 1));
+      const plain = outside && !outside.weekend && outside.days[0] === dayOf(now) && !outside.feel;
+      if (outside && !byHour && !plain) return done({ answer: weatherOn(outside, this.deps.assistant!.weather!, now), path: 'local', calls: [{ name: 'weather', args: {} }], llmCalls: 0 });
+      const quick = dateAnswer(cmd.text, now) ?? quickAnswer(cmd.text, now);
       if (quick) return done({ answer: quick, path: 'local', calls: [], llmCalls: 0 });
     }
 
@@ -1175,6 +1185,9 @@ export class Agent {
       // "chiều nay tôi rảnh không", "mai có hẹn gì không": the calendar, and the classes of that day
       const free = local ? null : freeAsked(cmd.text);
       if (free) local = [{ name: 'calendar_list', args: { day: free } }, ...(this.deps.store.classes().length ? [{ name: 'study', args: { do: 'class_list', when: dayOf(atDay(now, free === 'today' ? 0 : 1)) } } as const] : [])];
+      const week = local ? null : MY_WEEK.exec(cmd.text.normalize('NFC').trim());
+      const classes = week && parseStudy(`lịch học tuần ${week[1] ?? week[2]}`, now);
+      if (classes) local = [{ name: 'study', args: classes }];
       const about = local ? null : eventAsked(cmd.text);
       if (about) {
         const events = this.deps.assistant.events.filter((e) => (about.day === null ? e.end > now : dayOf(e.start) === dayOf(atDay(now, about.day))) && about.words.every((w) => ` ${fold(e.title)} `.includes(` ${w} `)));
@@ -1190,7 +1203,7 @@ export class Agent {
       if (!rem && !local && parseReminder(cmd.text, atDay(now) + 1)) return done({ answer: L(run.lang, 'Giờ đó qua rồi ạ, sếp nói lại giờ nhé.', 'That time has passed.'), path: 'local', calls: [], llmCalls: 0 });
       if (rem) local = [{ name: 'add_reminder', args: rem }];
       if (!local && run.lang === 'vi' && !listening && lacksHour(cmd.text)) {
-        this.half = { text: cmd.text.replace(/(?:[\s,.!]+(?:với|nhé|nha|đi|giúp|hộ|em))+[\s.!]*$/iu, ''), at: now, remote: run.remote, any: 'when' };
+        this.half = { text: cmd.text.replace(/(?:[\s,.!]+(?:với|nhé|nha|đi|giúp|hộ|em|sớm))+[\s.!]*$/iu, ''), at: now, remote: run.remote, any: 'when' };
         return done({ answer: 'Mấy giờ em nhắc ạ?', path: 'local', calls: [], llmCalls: 0 });
       }
       // "thêm lịch họp 3h chiều mai" (M14): the same time words; held for the owner's Confirm like every write
@@ -1241,6 +1254,11 @@ export class Agent {
       if (run.trusted && (await this.askPc(HARM_PROMPT, cmd.text, run)) === 'DANGER') return done(this.care(run));
       this.convo.private = wasPrivate;
       return this.ignore(heard, run);
+      }
+    const small = !local && run.trusted && !listening && run.lang === 'vi' && config.localAi && !(await this.localReady()) ? smallTalk(cmd.text, this.jokes) : null;
+    if (small) {
+      this.jokes++;
+      return done({ answer: small, path: 'local', calls: [], llmCalls: 0 });
     }
     // about the owner ("so sánh lương của tôi"): not research, but a question for the PC's AI
     const asked = !local && run.trusted ? researchQuestion(cmd.text) : null;

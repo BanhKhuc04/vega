@@ -505,7 +505,7 @@ gì) **và** `/v1/models` của Ollama trả lời (một lần thử 1,5 s, nh�
 | Câu hỏi công khai: tin tức, kiến thức chung, tra cứu, dịch (`isPublicQuestion`: không nhắc tới chủ, nhà, thiết bị, lịch, nhật ký, máy tính) | Cloud, **không** kèm mục nhớ hay lịch sử hội thoại | Cloud, như trên | `ai-split.test.ts`, `local-ai.test.ts` |
 | `web_search`, `research` | Cloud (Tavily rồi model nghiên cứu), như trước | Cloud | `research.test.ts` |
 | Tool cho lượt công khai trên cloud | Chỉ `web_search`, `convert` và `owner_data` (gọi thì lượt quay về PC, không tool nào chạy) | Như bên trái; `owner_data` thì hỏi lại với đủ tool như trước | `local-ai.test.ts` |
-| Trò chuyện thường ngày, điều khiển nhà, câu hỏi về nhà | PC: chọn tool và viết câu trả lời; cloud không được hỏi | Không AI nào: "Máy tính đang tắt nên em chưa trả lời được câu riêng tư này, sếp ạ…" (lệnh trong nhà bộ não tự hiểu vẫn chạy). Câu lệnh, lịch sử, mục nhớ không lên cloud (§10f) | `local-ai.test.ts`, `cloud-gate.test.ts` |
+| Trò chuyện thường ngày, điều khiển nhà, câu hỏi về nhà | PC: chọn tool và viết câu trả lời; cloud không được hỏi | Không AI nào: "Máy tính đang tắt nên em chưa trả lời được câu này ạ: lời của sếp em không gửi lên mạng…" (lệnh trong nhà bộ não tự hiểu vẫn chạy). Câu lệnh, lịch sử, mục nhớ không lên cloud (§10f) | `local-ai.test.ts`, `cloud-gate.test.ts` |
 | Mục nhớ riêng tư (🔒), câu chạm từ riêng tư | Không AI nào (như M9) | Không AI nào | `memory.test.ts` |
 | Dữ liệu PC `pcPrivate` (`apps`, `window`, `screen`, `space`) | Câu bộ não tự dựng; tóm tắt màn hình chỉ bởi model PC | PC tắt thì không có dữ liệu: "Máy tính đang tắt…". Tóm tắt màn hình không bao giờ lên cloud (`PC_SCREEN_CLOUD` đã bỏ) | `pc-query.test.ts`, `local-ai.test.ts` |
 | Nhật ký máy tính, "hôm nay tôi làm gì" | Câu bộ não tự dựng, không AI nào | Câu bộ não tự dựng từ SQLite (nhật ký chỉ có khi PC đã bật), không AI nào | `pc-v25.test.ts` |
@@ -529,7 +529,7 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
 - **Một cửa duy nhất:** mọi lần gọi model trong bộ não đi qua `gate()` ở `brain/src/cloud-gate.ts`, kèm loại dữ liệu `'public'` hay
   `'private'`. Provider "trong nhà" = model PC (`LLM_LOCAL`) ở `http://` localhost hoặc `100.64.0.0/10` (Tailscale), hay mock trong test.
   Dữ liệu riêng tư tới provider khác bị từ chối trước khi gửi (`CloudRefused`, dòng `[security]` trong log) và chủ nghe câu
-  "Máy tính đang tắt nên em chưa trả lời được câu riêng tư này, sếp ạ…". Vòng AI còn kiểm một lần trước đó, nên phải gỡ cả hai lớp mới lọt.
+  "Máy tính đang tắt nên em chưa trả lời được câu này ạ: lời của sếp em không gửi lên mạng…". Vòng AI còn kiểm một lần trước đó, nên phải gỡ cả hai lớp mới lọt.
 - **Hàng rào CI**, đỏ khi code mới phá luật:
   - ESLint `no-restricted-imports`: trong `brain/src` (mọi thư mục con), chỉ `cloud-gate.ts` được import `chat` từ `llm.ts`, viết
     `./llm`, `./llm.js` hay `../llm.ts` đều bị bắt; `no-restricted-syntax` cấm `import()` động trong `brain/src` (review bảo mật L3).

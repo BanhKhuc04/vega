@@ -776,7 +776,7 @@ function when(day: string, now: number): string {
   return `${WEEKDAY[new Date(toMs(day)).getDay()]} ${short(day)} (${rel})`;
 }
 /** "hôm nay", "mai", "thứ năm", "thứ năm 7/1" once a week away. */
-function dayName(day: string, now: number): string {
+export function dayName(day: string, now: number): string {
   const ahead = Math.round((toMs(day) - atDay(now)) / DAY_MS);
   return ahead === 0 ? 'hôm nay' : ahead === 1 ? 'mai' : `${WEEKDAY[new Date(toMs(day)).getDay()]}${ahead < 0 || ahead > 6 ? ` ${short(day)}` : ''}`;
 }

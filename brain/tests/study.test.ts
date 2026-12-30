@@ -397,7 +397,7 @@ describe('the first greeting of a morning', () => {
     for (const d of ['2026-12-25', '2026-12-26', '2026-12-27']) store.addDeadline('báo cáo thí nghiệm vật lý đại cương', d, [], NOW);
     for (const n of [1, 2, 3, 4]) store.addListItem('todo', `một việc cần làm có tên khá dài, số ${n}`, NOW);
     const a = new Assistant({ bus: recordingBus().bus, registry: simRegistry(), store, config: { ...loadConfig({ LLM_ROUTER: 'mock' }), lang: 'vi' as const }, google: null, now: () => at(6) });
-    a.weather = { tempC: 24, minC: 22, maxC: 29, rainPct: 100, rain12hPct: 100, hours: [], code: 45 };
+    a.weather = { tempC: 24, minC: 22, maxC: 29, rainPct: 100, rain12hPct: 100, days: [], hours: [], code: 45 };
     const { speech, scene } = a.briefing('vi');
     expect(speech.length).toBeLessThanOrEqual(300);
     expect(speech).toMatch(/^Chào buổi sáng\. Hôm nay có 4 lớp: .+ Trời .+ khả năng mưa 100%\. Hạn: .+ 25\/12, .+ 26\/12, .+ 27\/12\.$/);
