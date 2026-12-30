@@ -369,7 +369,7 @@ const ROUND_HOUR = {
   after: /(?:[\s,]+(?:đi|nhé|nha|ạ|em|thôi|giúp|hộ|với|nhắc|tôi|mình|anh|(?:cũng|là) được))+[\s.!]*$/iu,
 };
 /** Said when asked "Nhắc sếp việc gì ạ?" and still nothing to be reminded of: "đừng tắt đèn", "tôi mệt quá", "kể chuyện đi", "bật chế độ tập trung". */
-const NO_TASK = /^\s*(?:(?:em|vegas|à|ừ|ờ)[\s,]+)*(?:(?:đừng|chớ)(?!\s+quên)|(?:kể|hát)(?!.*\scho\s+(?:con|bé|cháu|mẹ|bố|bà|ông))|cảm ơn|cám ơn|trời|ôi|tập trung|(?:tôi|mình)(?!\s+(?:phải|cần|muốn))|(?:bật|tắt|vào|mở)\s+(?:chế độ|cảnh))(?!\p{L})|(?<!\p{L})(?:quá|ghê|lắm)[\s.!]*$|(?<!\p{L})(?:đang|còn|đã)\s.*\shay\s/iu;
+const NO_TASK = /^\s*(?:(?:em|vegas|à|ừ|ờ|ủa|ơ)[\s,]+)*(?:(?:nghe|hiểu|nói|làm|hỏi|nhớ)\s+(?:nhầm|sai|lộn|dở|hoài|mãi)|(?:sai|nhầm|lộn)\s+(?:rồi|bét|hết)|lại\s+(?:hỏi|nghe|sai|nhầm|nữa)|(?:chậm|bực|chán|dở|tệ|ngu|kém|mệt)|(?:đừng|chớ)(?!\s+quên)|(?:kể|hát)(?!.*\scho\s+(?:con|bé|cháu|mẹ|bố|bà|ông))|cảm ơn|cám ơn|trời|ôi|tập trung|(?:tôi|mình)(?!\s+(?:phải|cần|muốn))|(?:bật|tắt|vào|mở)\s+(?:chế độ|cảnh))(?!\p{L})|(?<!\p{L})(?:quá|ghê|lắm|thế)[\s.!]*$|(?<!\p{L})(?:đang|còn|đã)\s.*\shay\s/iu;
 const CLEAR_SHOP = /^\s*(?:(?:em|vegas?)[\s,ơi]*)*(?:xoá|xóa|dọn|làm trống)\s+(?:(?:giúp|hộ)\s+(?:tôi|mình)\s+)?(?:hết|sạch|toàn bộ|cả|trống|tất cả)?\s*(?:cái\s+)?danh sách\s+(?:mua sắm|mua hàng|mua đồ|mua|đi chợ)(?:\s+(?:đi|nhé|giúp|hộ|tôi|mình|luôn))*[\s.!]*$/iu;
 const ANSWERED = '(đã trả lời sếp, nội dung không giữ lại ở đây)';
 /** NO_HISTORY tools whose answer is made of the owner's own words. */
@@ -930,7 +930,8 @@ export class Agent {
 
   /** The whole sentence when `said` is the rest of what VEGAS asked about, else null: an order or a question of its own runs, and what was asked is dropped. */
   private completes(half: { text: string; any?: 'when' | 'what' }, said: string, now: number): string | null {
-    const whole = (rest: string) => `${half.text.replace(/[\s.,…]+$/, '')} ${rest}`;
+    // "mai đi khám" … "9 giờ tối nay": today, though the task is tomorrow's
+    const whole = (rest: string) => `${(half.any === 'when' && /(?<!\p{L})nay(?!\p{L})/iu.test(rest) ? half.text.replace(/ngày mai /iu, '') : half.text).replace(/[\s.,…]+$/, '')} ${rest}`;
     if (!half.any) return needsTools(said) ? null : whole(said);
     // "ừm nhắc lúc 8 giờ tối đi": the hour without the words around it
     const bare = spokenNumbers(said.normalize('NFC').trim()).replace(ROUND_HOUR.before, '').replace(ROUND_HOUR.after, '');
@@ -962,9 +963,12 @@ export class Agent {
     this.half = null;
     const waits = half && cmd.origin === 'owner' && half.remote === !!cmd.remote && now - half.at < HALF_MS ? half : null;
     const dropped = waits && /^(?:(?:à|ừ|ờ|vâng)[\s,]+)*(?:thôi|khỏi|không cần|không|bỏ đi|bỏ qua|huỷ|hủy|để sau)(?:[\s,]+(?:thôi|khỏi|không|cần|nhắc|nữa|đi|nhé|em|vậy|ạ|đâu|luôn))*[\s.!]*$/iu.test(cmd.text.normalize('NFC'));
+    let day = '';
     if (waits && !dropped && !reply(cmd.text) && !/^(?:à )?(?:thôi|khỏi|không cần|bỏ)(?!\p{L})/iu.test(cmd.text) && cmd.text.split(/\s+/).length <= 10) {
       const rest = this.completes(waits, cmd.text, now);
       if (rest) cmd = { ...cmd, text: rest };
+      // "9 giờ tối nhắc tôi" … "mai đi khám": tonight or tomorrow? The hour is asked, never guessed
+      else if (waits.any === 'what' && /^(?:ngày\s+)?mai\s/iu.test(cmd.text) && !/\d/.test(cmd.text) && !asksSomething(cmd.text)) day = cmd.text.replace(/^(?:ngày\s+)?mai/iu, 'ngày mai');
     }
     const run = this.newRun(cmd);
     this.current = run;
@@ -972,6 +976,10 @@ export class Agent {
     const done = (out: Outcome) => (this.silenced(run) || (this.answer(heard, out, run), this.track(heard, out, run), this.felt(out)), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
+    if (day && parseReminder(`nhắc tôi ${day}`, now)) {
+      this.half = { text: `nhắc tôi ${day}`, at: now, remote: run.remote, any: 'when' };
+      return done({ answer: 'Mấy giờ em nhắc ạ?', path: 'local', calls: [], llmCalls: 0 });
+    }
     if (dropped) return done({ answer: L(run.lang, 'Vâng, em bỏ ạ.', 'All right, dropped.'), path: 'local', calls: [], llmCalls: 0 });
     // the limit caps what costs money (LLM, web search, vision): taken only on those paths, so yes/no and free local routes
     // (admin-page device clicks, lists, offline device commands) are not counted

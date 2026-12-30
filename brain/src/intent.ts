@@ -312,8 +312,10 @@ export function routeIntent(text: string, reg: Registry, opts: LocalOptions): To
     if (p.intent === 'none' || p.score < MIN_SCORE || READ_BLOCK.some((w) => has(p.s, w))) return null;
     const room = longest(p.s, rooms)[0] ?? ctxRoom;
     if (p.intent === 'temp' || p.intent === 'humidity' || p.intent === 'co2') {
-      // "mặt trời cách trái đất bao xa": folded, "mặt" is "mát"
-      const about = /(?<!\p{L})m[ặắấậ]t(?!\p{L})/iu.test(text.normalize('NFC')) ? p.s.replace(/\bmat\b/g, ' ') : p.s;
+      // "mặt trời cách trái đất bao xa", "bực quá": folded, "mặt" is "mát" and "bực" is "bức"
+      const nfc = text.normalize('NFC');
+      let about = /(?<!\p{L})m[ặắấậ]t(?!\p{L})/iu.test(nfc) ? p.s.replace(/\bmat\b/g, ' ') : p.s;
+      if (/(?<!\p{L})bực(?!\p{L})/iu.test(nfc)) about = about.replace(/\bbuc\b/g, ' ');
       if (!ABOUT[p.intent].test(` ${about} `)) return null; // "cái đó mấy giờ", "đói quá", "what is a black hole": only the letters are close
       calls.push({ name: 'get_sensor', args: { metric: p.intent, room: room ?? opts.defaultRoom } });
       continue;
