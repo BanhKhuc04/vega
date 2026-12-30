@@ -12,7 +12,8 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import urlopen
 
-from server import Speaker, make_handler, spoken
+from server import Speaker, make_handler
+from spoken import spoken
 
 
 class FakeVoice:
@@ -166,6 +167,31 @@ class SpokenTest(unittest.TestCase):
         self.assertEqual(spoken("Bây giờ là 22:23, thứ Ba.", "vi"), "Bây giờ là 22 giờ 23, thứ Ba.")
         self.assertEqual(spoken("Hẹn lúc 07:00 và 9:05", "vi"), "Hẹn lúc 7 giờ và 9 giờ 5")
         self.assertEqual(spoken("tỉ số 3:45:10 và 25:00", "vi"), "tỉ số 3:45:10 và 25:00")  # not a clock: unchanged
+
+    def test_said_as_a_person_says_it(self):
+        for written, said in (
+            ("Được, 15:00 em sẽ nhắc: gọi mẹ (#5).", "Được, 15 giờ em sẽ nhắc: gọi mẹ."),
+            ("7:00–9:30 Giải tích phòng D9 (tiết 1-3).", "7 giờ đến 9 giờ 30 Giải tích phòng D9 (tiết 1 đến 3)."),
+            ("học từ 07:00-09:30", "học từ 7 giờ đến 9 giờ 30"),
+            ("tuần 1-8 và 10-16", "tuần 1 đến 8 và 10 đến 16"),
+            ("Họp nhóm ở P.402", "Họp nhóm ở phòng 402"),
+            ("#1 báo cáo lab, thứ sáu 1/1 (còn 3 ngày)", "số 1 báo cáo lab, thứ sáu ngày 1 tháng 1 (còn 3 ngày)"),
+            ("Lần đầu là ngày 05/01.", "Lần đầu là ngày 5 tháng 1."),
+            ("Hôm nay là thứ Tư, 30/12/2026.", "Hôm nay là thứ Tư, ngày 30 tháng 12 năm 2026."),
+            ("nghỉ từ 1/2 đến 14/2", "nghỉ từ ngày 1 tháng 2 đến ngày 14 tháng 2"),
+            ("31/12 20:00 Mai là hạn", "ngày 31 tháng 12 20 giờ Mai là hạn"),
+            ("Trời 19–27 độ", "Trời 19 đến 27 độ"),
+            ("Đèn bật · Quạt tắt", "Đèn bật, Quạt tắt"),
+        ):
+            self.assertEqual(spoken(written, "vi"), said)
+            self.assertEqual(spoken(said, "vi"), said)  # the PC's voice may hand on what it already said this way
+        for same in ("đúng 7/10 câu", "thêm 1/2 thìa muối", "phòng D9-301", "gọi 0912-345-678", "giá 1.500.000 đồng", "tăng 1,5 lần"):
+            self.assertEqual(spoken(same, "vi"), same)
+
+    def test_the_natural_voice_reads_it_the_same_way(self):
+        heard = []
+        Speaker(lambda lang: FakeVoice(lang), edge=lambda text, lang: heard.append(text) or b"ID3", log=lambda m: None).audio("Lúc 07:00 (#3)", "vi")
+        self.assertEqual(heard, ["Lúc 7 giờ"])
 
     def test_english_unchanged(self):
         self.assertEqual(spoken("It is 22:23.", "en"), "It is 22:23.")

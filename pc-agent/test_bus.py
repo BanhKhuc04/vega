@@ -143,13 +143,23 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class SpokenTest(unittest.TestCase):
+    def test_the_voice_on_this_pc_says_times_in_words_part_by_part(self):
+        said = []
+        with mock.patch.object(main, "log", lambda m: None):
+            speak = main.make_speak(main.Config(), lambda data: None, {"say": lambda text, quiet, parts, at: said.append((text, parts)) or True})
+            speak("Mai 7:00–9:30 Vật lý (#2).")
+            speak("Lúc 15:00. Hết.", ["Lúc 15:00.", "Hết."], lambda i: None)
+        self.assertEqual(said, [("Mai 7 giờ đến 9 giờ 30 Vật lý.", None), ("Lúc 15 giờ. Hết.", ["Lúc 15 giờ.", "Hết."])])
+
+
 class HumTest(unittest.TestCase):
     def test_only_the_voice_on_this_pc_says_let_me_see(self):
         local, played = {}, []
         hum = main.make_hum(local)
         with mock.patch.dict(sys.modules, sounddevice=SimpleNamespace(play=lambda *a: played.append(a))):
             self.assertFalse(hum())  # no local voice, or still loading: silent, nothing asked of vega-voice
-            local["hum"] = ("clip", 48000)
+            local["hum"] = (["clip"], 48000)
             self.assertTrue(hum())
         self.assertEqual(played, [("clip", 48000)])
 
@@ -219,7 +229,7 @@ class ShowVoiceTest(unittest.TestCase):
                     yield chunk
 
         mods = {"sounddevice": SimpleNamespace(OutputStream=Speaker), "vieneu": SimpleNamespace(Vieneu=lambda **_: Voice())}
-        with mock.patch.dict(sys.modules, mods), mock.patch.object(main, "log", lambda m: None), mock.patch.object(main, "Robot", lambda *_: lambda c: c), mock.patch.object(main, "HUM", "một"):
+        with mock.patch.dict(sys.modules, mods), mock.patch.object(main, "log", lambda m: None), mock.patch.object(main, "Robot", lambda *_: lambda c: c), mock.patch.object(main, "HUMS", ("một",)):
             local = main.local_voice(main.Config(voice_local="x"))
             for _ in range(200):
                 if "say" in local:

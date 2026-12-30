@@ -142,9 +142,10 @@ def post_stt(url, wav, timeout=30):
 
 
 def get_tts(url, text, lang, timeout=30):
-    """WAV bytes from vega-voice, or None when it is not there."""
+    """WAV bytes from vega-voice, or None when it is not there. Read by Piper on the Pi (`local`): the answer may be private,
+    and the natural voice is a cloud's (and an MP3, which play_wav cannot open)."""
     try:
-        with urlopen(f"{url}?{urlencode({'text': text[:500], 'lang': lang})}", timeout=timeout) as r:
+        with urlopen(f"{url}?{urlencode({'text': text[:500], 'lang': lang, 'local': 1})}", timeout=timeout) as r:
             return r.read() if r.headers.get("content-type", "").startswith("audio/") else None
     except (URLError, OSError):
         return None
@@ -199,7 +200,7 @@ WAKE_AGAIN = re.compile(r"^\W*(?:(?:hey|hây|hê|hi|hai|hoi|ê|ơi|này|ok)\W+)?
 
 # what Zipformer makes of "Hey VEGAS" said once more, and VEGAS's own "Để em xem" under the owner's next words
 HEY = re.compile(r"^\W*(?:hey|hây|hê|ê|này|ơi)\W*$", re.I)
-HUM = re.compile(r"\W*\bđể em xem\b\W*", re.I)
+HUM = re.compile(r"\W*\b(?:để em xem|chờ em chút ạ|em xem ngay đây)\b\W*", re.I)
 
 
 def cards_of(r):

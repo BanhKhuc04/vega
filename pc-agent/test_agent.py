@@ -665,6 +665,7 @@ class HttpTest(unittest.TestCase):
                 self.respond()
 
             def do_GET(self):
+                test.asked = self.path
                 self.respond()
 
             def respond(self):
@@ -704,6 +705,7 @@ class HttpTest(unittest.TestCase):
     def test_tts_audio_or_none(self):
         self.set(200, "audio/wav", b"RIFF0000")
         self.assertEqual(get_tts(self.url, "Xin chào", "vi"), b"RIFF0000")
+        self.assertIn("local=1", self.asked)  # an answer may be private: never the cloud's voice
         self.set(200, "text/html", b"<html>")
         self.assertIsNone(get_tts(self.url, "Xin chào", "vi"))
         self.assertIsNone(get_tts("http://127.0.0.1:1/voice/tts", "hi", "en", timeout=2))
