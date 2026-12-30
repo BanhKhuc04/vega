@@ -295,7 +295,7 @@ breaking even when the owner is home) and logs it.
 | Presence | `state.presence` of the primary room |
 | Device mesh x/y, kinds | `availability` + `meta.kind` of every device |
 | CI/CD | latest `ci` event |
-| Up next | latest `next_event` |
+| Up next | latest `next_event` (the next calendar event or class, whichever is sooner) |
 | `PI · 52°C`, `CORE TEMP` | `vega/system/pi.temp_c` |
 | `LATENCY` | `vega/system/net.latency_ms` |
 

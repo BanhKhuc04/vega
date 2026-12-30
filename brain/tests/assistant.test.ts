@@ -111,6 +111,29 @@ describe('Assistant (fake Google, fake clock)', () => {
     expect(logs).toContain('[brain] reminders: database or disk is full (still running)');
   });
 
+  it('the next class goes to the screens too, whichever is sooner; one called off gives way to the next', async () => {
+    const a = setup();
+    const mang = { weekday: 4, start: 8 * 60, end: 9 * 60, periods: null, subject: 'Mạng', room: 'D9-102' }; // the 19th is a Thursday
+    a.store.addClass(mang);
+    t = at(7);
+    await a.assistant.tick();
+    expect(a.next.at(-1)).toEqual({ title: 'Mạng', detail: 'D9-102', at: at(8) });
+    await a.agent.handle(owner('hôm nay có lịch gì')); // reads the calendar: 09:00 comes after the class
+    expect(a.next.at(-1)!.title).toBe('Mạng');
+    t = at(8, 1);
+    await a.assistant.tick();
+    expect(a.next.at(-1)!.title).toBe('Họp nhóm');
+    const b = setup(); // no calendar read
+    b.store.addClass(mang);
+    t = at(8, 1);
+    await b.assistant.tick();
+    expect(b.next.at(-1)!.at).toBe(at(8, 0, 26)); // today's has begun: the same class in a week
+    b.store.setDaysOff([], [{ from: '2026-11-26', to: '2026-11-26', name: null }]);
+    b.store.addClass({ ...mang, weekday: 5, subject: 'Giải tích', room: null });
+    await b.assistant.tick();
+    expect(b.next.at(-1)).toEqual({ title: 'Giải tích', at: at(8, 0, 20) });
+  });
+
   it('calendar and mail answer locally, 0 AI calls; Gmail is read with metadata only; next event goes to Idle', async () => {
     const a = setup();
     t = at(8);

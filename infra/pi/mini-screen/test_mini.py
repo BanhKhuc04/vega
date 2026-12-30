@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 import unittest
 
 import mini_model as m
@@ -116,6 +117,22 @@ class Messages(unittest.TestCase):
         self.assertRegex(label, r"^lúc \d\d:05$")  # local time, no detail
         self.assertEqual(m.page_view("next", m.State(), 0).big, "Chưa có việc nào")
         self.assertEqual([m.page_view("home", m.State(conn=c), 0).rows[3][1] for c in ("offline", "live")], ["Chưa nối", "Sẵn sàng"])
+
+    def test_without_sensors_the_first_page_and_the_clock_show_what_comes_next(self):
+        now = time.mktime((2026, 12, 30, 11, 0, 0, 0, 0, -1))  # a Wednesday
+        s = m.State(conn="live", pc={"online": False}, pi={"temp": 51.5}, net=18)
+        bare = m.page_view("home", s, now)
+        self.assertEqual((bare.title, bare.big, bare.what), ("Thứ Tư", "30", "tháng 12"))
+        self.assertEqual([x for _, x in bare.rows], ["Đã tắt", "51,5°C", "18 ms", "Sẵn sàng"])
+        self.assertEqual(m.next_line(s, now), "")
+        s.next = {"title": "Giải tích", "detail": "D9-102", "at": now + 7200}
+        v_ = m.page_view("home", s, now)
+        self.assertEqual((v_.title, v_.big, v_.what), ("Tiếp theo", "13:00", "Giải tích, D9-102"))
+        self.assertEqual(m.next_line(s, now), "13:00 · Giải tích · D9-102")
+        self.assertEqual(m.next_line(s, now - 86_400), "Thứ Tư 13:00 · Giải tích · D9-102")
+        self.assertEqual((m.next_line(s, now + 7200), m.page_view("home", s, now + 7200).big), ("", "30"))  # it has begun
+        s.presence = True  # a sensor board: the room's readings, as before
+        self.assertEqual(m.page_view("home", s, now).rows[2], ("Có người", "Có"))
 
     def test_health_chip_stays_until_the_brain_clears_it(self):
         s = m.State()

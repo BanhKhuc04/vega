@@ -206,10 +206,16 @@ export class Assistant {
     return false;
   }
 
-  /** The next timed event goes to the Idle screen's "next event" row. */
+  /** The next timed event or class, whichever is sooner, for the screens. A week of classes: one called off gives way to the next, so no screen keeps it. */
   private publishNext(): void {
     const now = this.now();
-    const next = this.events.find((e) => !e.allDay && e.start > now);
+    const event = this.events.find((e) => !e.allDay && e.start > now);
+    let k: { start: number; title: string; location?: string | null } | undefined;
+    for (let d = 0; d <= 7 && !k; d++) {
+      const c = classesOn(this.deps.store, dayOf(atDay(now, d))).find((x) => !x.off && atDay(now, d) + x.start * MIN > now);
+      if (c) k = { start: atDay(now, d) + c.start * MIN, title: c.subject, location: c.room };
+    }
+    const next = event && !(k && k.start < event.start) ? event : k;
     const key = next ? `${next.start}|${next.title}|${next.location ?? ''}` : '';
     if (!next || key === this.nextKey) return;
     this.nextKey = key;
