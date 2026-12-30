@@ -162,15 +162,26 @@ def foreign(text):
     return any(not w.isdigit() and not SYLLABLE.fullmatch(w) for w in flat.split())
 
 
+def merge(whisper, zipformer):
+    """Where the two differ: Whisper's words when one of them is foreign ("Chrome", "VEGAS"), Zipformer's in the rest."""
+    a, b = whisper.split(), zipformer.split()
+    out = []
+    for op, i, j, k, m in difflib.SequenceMatcher(None, [norm(w) for w in a], [norm(w) for w in b], autojunk=False).get_opcodes():
+        out += a[i:j] if op == "equal" or any(foreign(w) for w in a[i:j]) else b[k:m]
+    return " ".join(out)
+
+
 def pick(whisper, dropped, zipformer):
     """(words, whose). Zipformer has half of Whisper's word errors, across the room above all (docs/stt-local.md), but no
-    foreign words, and it makes words of noise: with nothing from Whisper there was no one, unless what was `dropped` as
+    foreign words (those stay Whisper's: merge), and it makes words of noise: with nothing from Whisper there was no one, unless what was `dropped` as
     its hint read back is what Zipformer heard too."""
     if not whisper:
         same = dropped and difflib.SequenceMatcher(None, norm(dropped), norm(zipformer)).ratio() >= 0.6
         return (dropped, "whisper") if same else ("", "whisper")
-    if not zipformer or norm(whisper) == norm(zipformer) or foreign(whisper):
+    if not zipformer or norm(whisper) == norm(zipformer):
         return whisper, "whisper"
+    if foreign(whisper):
+        return merge(whisper, zipformer), "whisper and zipformer"
     return zipformer, "zipformer"
 
 
@@ -206,18 +217,25 @@ def whisper_stt(log=print):
         from faster_whisper import WhisperModel
 
         model = WhisperModel(WHISPER_DIR, device="cuda", compute_type="int8_float16")
+        card = threading.Lock()  # never leaves the card in the middle of the next sentence
+
+        def leave():
+            with card:
+                if stt.gpu.model_is_loaded:
+                    stt.gpu.unload_model(to_cpu=True)
 
         def stt(audio):
             stt.dropped = ""
             # on the card only while it hears: after a sentence it keeps so much of 4 GB that the PC's AI, which answers next,
-            # reads 110 tokens/s, not 1,000 (docs/local-ai-speed.md). 0.2 s to come, 0.2 s to go
-            if not stt.gpu.model_is_loaded:
-                stt.gpu.load_model()
+            # reads 110 tokens/s, not 1,000 (docs/local-ai-speed.md). 0.2 s to come; 0.2 s to go, which nobody waits for
             try:
-                segments, _ = model.transcribe(f32(audio), language="vi", initial_prompt=PROMPT, condition_on_previous_text=False, without_timestamps=True)
-                kept = [s for s in segments if heard(s)]
+                with card:
+                    if not stt.gpu.model_is_loaded:
+                        stt.gpu.load_model()
+                    segments, _ = model.transcribe(f32(audio), language="vi", initial_prompt=PROMPT, condition_on_previous_text=False, without_timestamps=True)
+                    kept = [s for s in segments if heard(s)]
             finally:
-                stt.gpu.unload_model(to_cpu=True)
+                threading.Thread(target=leave, daemon=True).start()
             text = clean(" ".join(s.text.strip() for s in kept))
             unsure = min((s.avg_logprob for s in kept), default=0.0)
             if text and echoes_prompt(text, unsure):
