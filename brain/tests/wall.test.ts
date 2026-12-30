@@ -51,6 +51,7 @@ function brain(opts: { off?: boolean; game?: boolean; ai?: Case['ai']; judge?: (
   const left: string[] = [];
   vi.stubGlobal('fetch', async (u: unknown, i?: { body?: string }) => {
     const url = String(u);
+    if (opts.off && url.startsWith('http://127.0.0.1:9')) throw new DOMException('timed out', 'TimeoutError');
     if (url.startsWith('http://127.0.0.1:9')) return new Response(JSON.stringify({ data: [{ id: 'qwen' }] }));
     left.push(`${new URL(url).hostname} ${i?.body ?? url}`);
     return new Response(JSON.stringify({ results: [{ title: 't', url: 'https://e.com', content: 'c' }], items: [] }));

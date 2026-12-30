@@ -295,14 +295,14 @@ describe('why the PC\'s AI did not answer: the true reason', () => {
   const owner = (text: string, id = 'UI-1') => ({ id, text, origin: 'owner' as const });
   const ONLINE = JSON.stringify({ v: 1, online: true, ts: new Date().toISOString(), agent: '0.9', contract: 27, host: 'PC' });
 
-  it('the PC is on and its AI is not running: said so; "đang tắt" once pc-agent says the PC is off', async () => {
+  it('the PC is on and its AI is not running: said so; VEGAS closed too is said so', async () => {
     const pc = await fakeOllama();
     await pc.close();
     const t = makeAgent({ env: { ...pc.env, LLM_ROUTER: 'cloud', LLM_CLOUD_BASE_URL: 'https://cloud.example.com/v1', LLM_CLOUD_MODEL: 'big', LLM_CLOUD_API_KEY: 'k', LLM_CLOUD_PRICE_IN: '0', LLM_CLOUD_PRICE_OUT: '0' } });
     t.agent.pcStateMsg(ONLINE);
     expect((await t.agent.handle(owner(PRIVATE))).answer).toMatch(/^Máy tính đang bật nhưng AI trên đó không trả lời nên em/);
     t.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
-    expect((await t.agent.handle(owner(PRIVATE, 'UI-2'))).answer).toMatch(/^Máy tính đang tắt nên em/);
+    expect((await t.agent.handle(owner(PRIVATE, 'UI-2'))).answer).toMatch(/^VEGAS và AI trên máy tính đều đang đóng nên em/);
   });
 
   it('a cloud AI out of time on a public question: too slow, not offline', async () => {

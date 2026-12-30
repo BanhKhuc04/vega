@@ -33,12 +33,20 @@ let pc: Awaited<ReturnType<typeof fakeOllama>> | null = null;
 afterEach(async () => {
   await pc?.close();
   pc = null;
+  vi.unstubAllGlobals();
 });
-/** The PC with Ollama; `off`: it was there once, now switched off (the port refuses). */
+/** The PC switched off or asleep: nobody answers, so the probe runs out of time. */
+function silent() {
+  const real = fetch;
+  vi.stubGlobal('fetch', (u: string, i?: RequestInit) => (String(u).endsWith('/models') ? Promise.reject(new DOMException('timed out', 'TimeoutError')) : real(u, i)));
+}
+/** The PC with Ollama; `off`: it was there once, now switched off. */
 async function thePc(off = false) {
   const p = await fakeOllama();
-  if (off) await p.close();
-  else pc = p;
+  if (off) {
+    await p.close();
+    silent();
+  } else pc = p;
   return { ...p, env: { ...CLOUD, ...p.env } };
 }
 
@@ -174,14 +182,36 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect([mine, open].map((o) => t.agent.isPrivateAnswer(o.answer))).toEqual([true, false]);
   });
 
-  it('brief 0043 AI split, the PC off (pc_state): a private question is refused at once, the PC not even probed', async () => {
+  it('only VEGAS is closed on the PC (the owner quit it): its AI still answers, and an order for the PC says what is closed', async () => {
     const p = await thePc();
+    const r = recorder();
+    const t = makeAgent({ env: p.env, chat: r.fn, temp: 27.2 });
+    t.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
+    expect((await t.agent.handle(owner(ASK))).path).toBe('llm');
+    expect(new Set(r.who)).toEqual(new Set(['ollama']));
+    expect((await t.agent.handle(owner('máy đang mở những app nào', 'UI-2'))).answer).toBe('VEGAS trên máy tính đang đóng, sếp mở lại nó giúp em nhé.');
+    expect((await t.agent.handle(owner('máy tính có đang bật không', 'UI-3'))).answer).toBe('Máy tính đang bật nhưng VEGAS trên đó đang đóng ạ.');
+    // work nobody asked for stays off: a game would not be known
+    expect(await t.agent.pcModelReady()).toBe(false);
+  });
+
+  it('VEGAS and its AI both closed, the PC on: said so, and nothing goes to the cloud', async () => {
+    const p = await fakeOllama();
+    await p.close(); // the port refuses
+    const r = recorder();
+    const t = makeAgent({ env: { ...CLOUD, ...p.env }, chat: r.fn, temp: 27.2 });
+    t.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
+    expect((await t.agent.handle(owner(ASK))).answer).toMatch(/^VEGAS và AI trên máy tính đều đang đóng nên em/);
+    expect(r.who).toEqual([]);
+  });
+
+  it('brief 0043 AI split, the PC off (pc_state): a private question is refused, nothing sent', async () => {
+    const p = await thePc(true);
     const r = recorder();
     const t = makeAgent({ env: p.env, chat: r.fn, temp: 27.2 });
     t.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
     expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF });
     expect(r.who).toEqual([]);
-    expect(p.hits.models).toBe(0);
     // private PC data is never asked of the cloud: the PC is off, so nothing is sent at all
     expect((await t.agent.handle(owner('hôm nay tôi làm gì', 'UI-2'))).answer).toContain('Nhật ký máy tính đang tắt');
     expect((await t.agent.handle(owner('máy đang mở những app nào', 'UI-3'))).answer).toBe('Máy tính đang tắt hoặc chưa chạy VEGAS.');
@@ -217,6 +247,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(seen[0]![1]).toContain('owner_data');
     expect(seen.slice(1).map((s) => s[0])).toEqual(['ollama']); // given back: the PC's AI, never the cloud with tools
     seen.length = 0;
+    silent();
     t.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
     expect(await t.agent.handle(owner(PUBLIC, 'UI-2'))).toMatchObject({ path: 'no_llm', answer: OFF });
     expect(seen.map((s) => s[0])).toEqual(['cloud']); // the PC off: the cloud never gets the owner's tools
