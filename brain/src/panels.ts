@@ -258,11 +258,16 @@ const STOP = whole(String.raw`(?:tat|huy|dung|xoa|bo) (het |tat ca )?(?:cai |cac
 const AMOUNT = String.raw`(\d{1,4}) (phut|tieng|gio)`;
 const AGAIN = whole(String.raw`(?:(?:nhac|bao) lai(?: (?:toi|minh|anh|em))?(?: loi nhac(?: so)? (\d{1,6}))?(?: sau)? ${AMOUNT}(?: nua)?|${AMOUNT} nua (?:nhac|bao) lai(?: (?:toi|minh|anh|em))?|hoan (?:lai |them )?${AMOUNT})`);
 
+const RAIN_WORDS = new Set('hom nay sang trua chieu toi dem lat nua tam ve ra duong di co bi dinh kha nang the troi mua khong ko nhi lieu em vay a phai can mang cam theo o ao du ti chut chot nay chac se roi ngoai toi minh anh'.split(' '));
+/** "chiều về có bị mưa không", "chiều nay có cần mang ô không": rain, and only words that go with it. "mai" is not one: tomorrow is asked elsewhere. */
+const asksRain = (raw: string, f: string) => /(?<!\p{L})(?:mưa|(?:mang|cầm) (?:theo )?(?:ô|dù|áo mưa))(?!\p{L})/u.test(raw) && /(?<!\p{L})(?:không|ko|chưa|nhỉ)[\s?.!]*(?:\p{L}+[\s?.!]*)?$/u.test(raw) && f.split(' ').every((w) => RAIN_WORDS.has(w));
+
 /** A sentence that asks for a panel or answers one, or null. */
 export function panelAsk(text: string): PanelAsk | null {
   const raw = spokenNumbers(stripWake(text).toLowerCase());
   const f = fold(raw);
   if (DAY.test(f)) return { ask: 'day' };
+  if (asksRain(raw.normalize('NFC'), f)) return { ask: 'weather' };
   // "hôm nay có mua không" (buy) folds to the same letters
   if (WEATHER.test(f) && !/(?<!\p{L})mua(?!\p{L})/u.test(raw === f ? '' : raw)) return { ask: 'weather' };
   // "mây thế nào" and "nhạ thế nào" fold to the same letters

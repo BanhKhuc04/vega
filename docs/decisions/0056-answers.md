@@ -23,6 +23,11 @@ Trạng thái: đã làm trong mã (2026-12-29), chờ chủ đồng ý gộp. P
 - **Nhiệt độ của máy không phải của phòng**: máy tính, Pi trả lời số của chính nó, thứ không có cảm biến thì nói không đo được.
 - **Lệnh không phải làm ngay** (`notNow` trong `local.ts`): "đừng bật đèn" → "Vâng, em không bật ạ"; có giờ hẹn hoặc điều kiện → nói chưa làm được. Không làm gì cả, và không nói sang chuyện dữ liệu riêng hay máy tính tắt.
 - **Ai bật đèn**: chỉ có giờ, không ghi người, và câu trả lời nói thế.
+- **"Tắt hết trừ…"** (`allBut` trong `local.ts`): chỉ tắt những thứ còn lại. Tên cần chừa mà em không biết thì không tắt gì và hỏi lại.
+- **"Từ thứ hai đến thứ sáu", "ngày thường"** là hằng tuần, câu trả lời nói rõ. Khoảng ngày khác không có chữ "mỗi" thì hỏi lại.
+- **Dời theo khoảng** ("sớm hơn 10 phút") chỉ khi khớp đúng một lời nhắc đang có. **Giờ không có thật** (25 giờ) thì nói thẳng.
+- **"Có trứng rồi", "trứng không cần nữa"** gạch món đó khi nó đúng là một món trong danh sách mua.
+- **Cửa, cổng không có cảm biến** thì nói không biết, không đoán.
 - Âm lịch ("mùng 5"), nhắc theo nơi ("khi về nhà") chưa làm: câu sau nói thẳng là chưa làm được.
 
 ## Đo thế nào

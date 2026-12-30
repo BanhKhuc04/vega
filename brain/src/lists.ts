@@ -21,6 +21,7 @@ const FORMS: [RegExp, ListName, 'add' | 'show' | 'done' | 'n'][] = [
   [re(String.raw`(?:thêm|ghi|cho)\s+(.+?)\s+vào\s+${SHOP}`), 'shop', 'add'],
   [re(String.raw`add\s+(.+?)\s+to\s+${SHOP_EN}`), 'shop', 'add'],
   [re(String.raw`(?:xem\s+|đọc\s+)?${SHOP}(?:\s+(?:có gì|gồm những gì|của tôi))?\s*\??`), 'shop', 'show'],
+  [re(String.raw`${SHOP}\s+(?:hiện\s+|đang\s+)?(?:còn|có|được)\s+(?:mấy|bao nhiêu)\s*(?:món|thứ|cái|đồ)?(?:\s+(?:rồi|nữa|nhỉ|vậy|thế|em|ạ|cần mua|phải mua))*\s*\??|(?:tôi\s+)?(?:còn|có)\s+(?:mấy|bao nhiêu)\s+(?:món|thứ|cái|đồ)\s+(?:(?:(?:nữa\s+)?(?:trong|ở)\s+${SHOP})|(?:chưa|cần|phải)\s+mua)(?:\s+(?:rồi|nữa|nhỉ|vậy|thế|em|ạ))*\s*\??`), 'shop', 'show'],
   [re(String.raw`(?:cần|phải)\s+mua\s+(?:những\s+)?gì(?:\s+(?:ấy|thế|nữa|nhỉ|vậy|không))*\s*\??`), 'shop', 'show'],
   [re(String.raw`(?:(?:show|read)\s+(?:me\s+)?)?${SHOP_EN}|what(?:'s| is) on ${SHOP_EN}\s*\??|what do i need to buy\s*\??`), 'shop', 'show'],
   [re(String.raw`(?:đã mua|mua)\s+(.+?)\s+rồi(?:[\s,]+(?:xoá|xóa|bỏ|gạch)(?:\s+(?:nó|đi|luôn|giúp|hộ|tôi|em|nhé|khỏi danh sách))*)?|đã mua\s+(.+?)`), 'shop', 'done'],
@@ -40,6 +41,22 @@ const ASKED = /\?$|(?<!\p{L})(?:chưa|không|đâu|gì|nào|sao)$/iu;
 const REMOVE = /^(?:(?:(?:xoá|xóa|bỏ|gạch|lấy|remove|delete)|(?:khỏi|không cần|đừng|thôi không|thôi)(?: cần| phải)? mua)\s+(.+?)(?:\s+(?:đi|nữa|ra|luôn|nhé|giúp|hộ|tôi|mình|em|đâu))*|((?:tôi|mình|anh|em)?\s*(?:đã\s+)?mua\s+.+?(?=\s+rồi)|.+?(?=\s+(?:đã\s+)?mua\s+(?:được\s+)?rồi|\s+có\s+rồi))\s+(?:(?:đã\s+)?mua\s+(?:được\s+)?|có\s+)?rồi(?:\s+(?:nhé|đấy|em|ạ))*)$/iu;
 
 /** "sữa, trứng và bánh mì" -> three items; the comma of "1,5 triệu" is part of the number. */
+const DROPS = new Set('xoa bo gach lay loai ra khoi danh sach mua di cho sam trong roi da xong khong can nua co nha con het toi minh anh em me vo chong bo giup ho gium nhe nha a luon mon cai dum do thi thoi duoc hang o'.split(' '));
+/** "có trứng rồi", "trứng không cần nữa", "trong danh sách mua bỏ trứng đi": bought or not wanted, and every other word is one of these. */
+function dropsItem(text: string, items: ListItem[]): ListItem | undefined {
+  const t = text.normalize('NFC');
+  const no = /(?<!\p{L})(?:khỏi|đừng|không cần|thôi)(?: (?:cần|phải))?(?: mua)?(?!\p{L})/iu.test(t);
+  const says = /(?<!\p{L})(?:xoá|xóa|bỏ|gạch|loại|lấy)(?!\p{L})/iu.test(t) || (/(?<!\p{L})(?:mua|có|còn|lấy)(?!\p{L}).*(?<!\p{L})rồi(?!\p{L})/iu.test(t) && !no) || /(?<!\p{L})mua(?!\p{L}).*rồi/iu.test(t) || no;
+  // "hết trứng rồi" is out of eggs; "đừng bỏ trứng" keeps them
+  if (!says || /(?<!\p{L})(?:hết (?!rồi)|chưa|thêm|(?:mẹ|bố|ba|vợ|chồng|chị|con) (?:có|còn) |đừng (?:xoá|xóa|bỏ|gạch))/iu.test(t) || ASKED.test(t.trim())) return undefined;
+  const f = ` ${fold(t)} `;
+  const hits = items.filter((i) => {
+    const at = f.lastIndexOf(` ${fold(i.text)} `);
+    return at >= 0 && `${f.slice(0, at)} ${f.slice(at + fold(i.text).length + 1)}`.split(' ').every((w) => !w || DROPS.has(w));
+  });
+  return hits.length === 1 ? hits[0] : undefined;
+}
+
 const split = (s: string) => s.split(/\s*(?:(?<!\d),|,(?!\d)|;|\s+(?:và|với|cùng)(?:\s+(?:cả|với))?\s+|\s+and\s+)\s*/iu).map((x) => x.replace(/^(?:thêm|more|some)\s+/iu, '').trim()).filter((x) => x.length > 0);
 
 export class Lists {
@@ -68,6 +85,8 @@ export class Lists {
       const q = fold(said);
       for (const list of LIST_NAMES) if (this.store.listItems(list).some((i) => fold(i.text) === q)) return { name: 'list_done', args: { list, item: clip(said, 100) } };
     }
+    const gone = dropsItem(t, this.store.listItems('shop'));
+    if (gone) return { name: 'list_done', args: { list: 'shop', item: clip(gone.text, 100) } };
     return null;
   }
 

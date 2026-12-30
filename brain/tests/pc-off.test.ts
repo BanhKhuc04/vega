@@ -130,4 +130,98 @@ describe('from the phone with the PC off', () => {
     expect(await h.say('sữa hết hạn hai ngày uống được không')).not.toContain('hạn nào');
     for (const s of ['hệ thống có ổn không', 'pi nóng không']) expect(await h.say(s), s).toMatch(/Pi.*chưa gửi số đo/);
   });
+
+  it('reminders: "kém" after the part of the day, days from today, midnight, the working week', async () => {
+    for (const [s, when, text] of [
+      ['tối nay tám giờ kém mười nhắc tôi gọi bố', at(29, 19, 50), 'gọi bố'],
+      ['hai ngày nữa 10 giờ sáng nhắc tôi trả phòng', at(31, 10), 'trả phòng'],
+      ['một tuần nữa nhắc tôi thay nước bể cá', at(36, 8), 'thay nước bể cá'],
+      ['12 giờ đêm nay nhắc tôi khoá cổng', at(30, 0), 'khoá cổng'],
+      ['12 giờ đêm mai nhắc tôi khoá cổng', at(31, 0), 'khoá cổng'],
+      ['1 giờ đêm nay nhắc tôi xem máy bơm', at(30, 1), 'xem máy bơm'],
+      ['nhắc giúp tôi 8 giờ tối cắm cơm với nha em', at(29, 20), 'cắm cơm'],
+    ] as const) {
+      const h = home();
+      await h.say(s);
+      expect(h.store.pendingReminders(), s).toMatchObject([{ at: when, text }]);
+    }
+    for (const s of ['ngày đi làm 7 giờ sáng nhắc tôi mang thẻ', 'báo thức 6 giờ mỗi ngày trừ cuối tuần', 'ngày thường 7 giờ gọi tôi dậy']) {
+      const h = home();
+      expect(await h.say(s), s).toContain('thứ hai đến thứ sáu hằng tuần');
+    }
+    const h = home();
+    expect(await h.say('nhắc tôi 26 giờ gọi mẹ')).toBe('Không có 26 giờ ạ, sếp nói lại giờ nhé.');
+    for (const s of ['9 giờ sáng nay nhắc tôi uống nước', 'mỗi sáng 6 giờ mẹ gọi tôi dậy', '3 ngày nữa là sinh nhật bố', 'đi sớm hơn 10 phút nhé']) await h.say(s);
+    expect(h.store.pendingReminders()).toEqual([]);
+  });
+
+  it('reminders: when one rings, moved by an amount, some cancelled by their count', async () => {
+    const h = home();
+    await h.say('nhắc tôi 9 giờ tối uống thuốc');
+    await h.say('đặt báo thức 6 giờ sáng mai');
+    expect(await h.say('mấy giờ nhắc tôi uống thuốc')).toBe('Uống thuốc lúc 21:00 hôm nay ạ.');
+    expect(await h.say('báo thức mai mấy giờ')).toBe('Báo thức lúc 06:00 ngày mai ạ.');
+    await h.say('nhắc uống thuốc sớm hơn 10 phút nhé');
+    await h.say('cho báo thức lùi 15 phút');
+    expect(h.store.pendingReminders().map((r) => r.at).sort()).toEqual([at(29, 20, 50), at(30, 6, 15)]);
+    expect(await h.say('xoá ba lời nhắc')).not.toContain('huỷ');
+    expect(await h.say('xoá cả hai lời nhắc')).toContain('Xác nhận');
+    expect(h.store.pendingReminders()).toHaveLength(2);
+  });
+
+  it('"everything but this one" never touches that one, and does nothing when the name is not known', async () => {
+    const h = home();
+    for (const s of ['tắt hết, để lại đèn phòng khách', 'tắt hết trừ đèn phòng khách', 'tắt hết đèn trừ đèn phòng khách', 'tắt hết trừ tủ lạnh', 'tắt hết đèn trừ', 'đừng tắt hết, để lại đèn phòng khách']) await h.say(s);
+    expect(h.sets.filter((x) => JSON.stringify(x).includes('livingroom'))).toEqual([]);
+    expect(await h.say('tắt hết trừ quạt trần')).toContain('chưa tắt gì');
+    for (const [s, answer] of [['bật đèn phòng khách, à mà thôi', 'không bật'], ['tắt đèn đi à thôi khỏi', 'không tắt']] as const) expect(await h.say(s), s).toContain(answer);
+    expect(h.sets).toEqual([]);
+    await h.say('thôi tắt đèn đi');
+    expect(h.sets).toHaveLength(1);
+  });
+
+  it('a light, a socket and a door asked in other words; good night inside a sentence', async () => {
+    const h = home();
+    for (const s of ['đèn phòng khách thế nào rồi', 'phòng khách có đang bật đèn không', 'tôi có quên tắt đèn phòng khách không']) expect(await h.say(s), s).toBe('Đèn phòng khách đang tắt ạ.');
+    expect(await h.say('ổ cắm bếp có điện không')).toBe('Ổ cắm bếp đang tắt ạ.');
+    expect(await h.say('đèn nào chưa tắt')).toBe('Không có đèn nào đang bật ạ.');
+    expect(await h.say('hôm qua ai bật đèn phòng khách')).toContain('Hôm qua em không thấy');
+    expect(await h.say('cửa sổ đóng chưa')).toContain('chưa có cảm biến');
+    for (const s of ['cửa hàng mở chưa', 'khu mình có điện không', 'con tôi ngủ ngon rồi', 'anh ngủ rồi', 'sao tôi ngủ không ngon']) await h.say(s);
+    expect(h.sets).toEqual([]);
+    expect(await h.say('muộn rồi, chúc em ngủ ngon nhé')).toContain('Sleep');
+  });
+
+  it('dates, appointments, rain', async () => {
+    const h = home();
+    const say = h.say;
+    expect(await say('hôm nay là ngày mấy tháng mấy')).toContain('29/12/2026');
+    expect(await say('nay ngày bao nhiêu rồi')).toContain('29/12/2026');
+    expect(await say('mai là thứ mấy')).toBe('Mai là thứ Tư, 30/12/2026.');
+    expect(await say('hôm nay ngày mấy âm lịch')).toBe('Em chưa xem được lịch âm ạ.');
+    expect(await say('chiều nay có cần mang ô không')).toContain('mưa');
+    const { deps } = h.agent as unknown as { deps: { assistant: { events: unknown[] } } };
+    deps.assistant.events = [{ id: 'e', title: 'Họp nhóm đồ án', start: at(30, 14), end: at(30, 15), allDay: false }];
+    for (const s of ['mai họp mấy giờ', 'khi nào thì họp nhóm']) expect(await say(s), s).toBe('Họp nhóm đồ án lúc 14:00 ngày mai ạ.');
+    expect(await say('ngày mai tôi phải gặp ai không')).toContain('Họp nhóm đồ án');
+    for (const s of ['mấy giờ mặt trời mọc', 'họp phụ huynh thường mấy giờ']) expect(await say(s), s).not.toContain('Họp nhóm');
+  });
+
+  it('the shopping list, a fact and the last spending in everyday words', async () => {
+    const h = home();
+    for (const s of ['có trứng rồi', 'trứng không cần nữa', 'mẹ mua trứng rồi', 'trong danh sách mua bỏ trứng đi']) {
+      await h.say('thêm trứng vào danh sách mua');
+      for (const no of ['hết trứng rồi', 'đừng bỏ trứng', 'trứng rán ngon rồi', 'mua trứng chưa', 'tôi có rồi']) await h.say(no);
+      expect(h.store.listItems('shop'), s).toHaveLength(1);
+      await h.say(s);
+      expect(h.store.listItems('shop'), s).toEqual([]);
+    }
+    await h.say('thêm sữa vào danh sách mua');
+    expect(await h.say('danh sách mua còn mấy món')).toContain('(1)');
+    expect(await h.say('note lại là tôi gửi xe ở tầng hầm B2')).toContain('Đã nhớ');
+    expect(await h.say('xe tôi để đâu ấy nhỉ')).toContain('tầng hầm B2');
+    expect(await h.say('ghi chú là gì')).not.toContain('Đã nhớ');
+    await h.say('ăn trưa 40k');
+    expect(await h.say('ghi nhầm rồi, xoá khoản vừa rồi đi')).toContain('Đã xoá khoản 40 nghìn');
+  });
 });

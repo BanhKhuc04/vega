@@ -18,9 +18,11 @@ const RELEVANT_CHARS = 1600;
 
 /** Words that carry no topic: a question and a memory sharing only these are not related. */
 const STOP = new Set(
-  'toi minh ban la gi may nao dau khi bao ai co khong the nhe a oi vega vegas cua va voi o trong luc da se dang thi ma nhu nay do vay roi cho de duoc mot cac nhung i my me you your is are was the a an of to in at on for and or what when where who how which do does did have has it that this'.split(' '),
+  'ay nhi hom no bao noi nho cho chi toi minh ban la gi may nao dau khi bao ai co khong the nhe a oi vega vegas cua va voi o trong luc da se dang thi ma nhu nay do vay roi cho de duoc mot cac nhung i my me you your is are was the a an of to in at on for and or what when where who how which do does did have has it that this'.split(' '),
 );
-const words = (s: string) => new Set(fold(s).split(' ').filter((w) => w.length > 1 && !STOP.has(w)));
+/** Where a thing was put is one word, however it is said: "xe tôi để đâu" finds "tôi gửi xe ở tầng hầm". */
+const PUT = /(?<!\p{L})(?:để(?= (?:ở|đâu|chỗ|trong|trên|dưới))|gửi(?= (?:xe|ở|đâu|chỗ))|đậu|đỗ|cất)(?!\p{L})/giu;
+const words = (s: string) => new Set(fold(s.normalize('NFC').replace(PUT, 'catgiu')).split(' ').filter((w) => w.length > 1 && !STOP.has(w)));
 const overlap = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 /** Brief 0045 A3: the same sentence, or one sharing ≥ 70 % of its topic words with `b`: a duplicate, not a new fact. */
 export function similar(a: string, b: string): boolean {
@@ -48,12 +50,13 @@ export function parseMemoryCommand(text: string): ToolCall | null {
   if (/^(?:bạn|vegas?|em)?\s*(?:nhớ|biết)\s+(?:được\s+)?(?:gì|những gì)\s+về\s+(?:tôi|mình|tao|anh|chị)\s*\??$|^what do you (?:remember|know) about me\??$|^(?:bạn nhớ những gì|what do you remember)\??$/iu.test(t)) {
     return { name: 'memory_list', args: {} };
   }
-  m = /^(?:hãy\s+|làm ơn\s+)?(ghi nhớ|ghi lại (?:là|rằng)|nhớ giúp (?:tôi|mình)|nhớ bí mật(?: là| rằng)?|nhớ mãi(?: là| rằng)?|nhớ (?:là|rằng)|remember (?:that|this)|remember)\s*:?\s*(.{2,300})$/iu.exec(t);
+  m = /^(?:hãy\s+|làm ơn\s+)?(ghi nhớ|(?:em )?(?:ghi lại|lưu lại|lưu|ghi chú(?: lại)?|note(?: lại)?|nhớ)(?: (?:giúp|hộ|giùm|dùm|cho))?(?: (?:tôi|mình|anh))? (?:là|rằng)|nhớ (?:hộ|giùm|dùm) (?:tôi|mình|anh)|nhớ giúp (?:tôi|mình)|nhớ bí mật(?: là| rằng)?|nhớ mãi(?: là| rằng)?|nhớ (?:là|rằng)|remember (?:that|this)|remember)\s*:?\s*(.{2,300})$/iu.exec(t);
   if (m) {
     const how = m[1]!.toLowerCase();
     let what = m[2]!.trim();
+    if (/^(?:gì|sao|ai|thế nào|cái gì)(?!\p{L})/iu.test(what)) return null; // "ghi chú là gì"
     // "remember to call mom at 5", "nhớ giúp tôi gọi mẹ lúc 5 giờ": a reminder, for the reminder parser or the AI's add_reminder
-    if ((how === 'remember' || how.startsWith('nhớ giúp')) && !/^(?:là|rằng)\s/iu.test(what) && (/^to\s/iu.test(what) || WHEN.test(what))) return null;
+    if ((how === 'remember' || /^nhớ (?:giúp|hộ|giùm|dùm) (?:tôi|mình|anh)$/.test(how)) && !/^(?:là|rằng)\s/iu.test(what) && (/^to\s/iu.test(what) || WHEN.test(what))) return null;
     const secret = how.includes('bí mật') || /^(?:bí mật|secret(?:ly)?)\s*[:,]?\s*/iu.test(what) || /\s*\((?:bí mật|secret)\)$/iu.test(what);
     what = what.replace(/^(?:là|rằng)\s+/iu, '').replace(/^(?:bí mật|secret(?:ly)?)\s*[:,]?\s*/iu, '').replace(/\s*\((?:bí mật|secret)\)$/iu, '');
     return { name: 'remember', args: { text: clip(what, 300), ...(secret && { secret: true }), ...(how.includes('mãi') && { pinned: true }) } };

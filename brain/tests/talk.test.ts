@@ -196,7 +196,6 @@ describe('a short follow-up', () => {
 it('after outside content only the owner\'s question stays, and what follows it is looked up again', async () => {
   const t = home({ 'có đông không thế': 'trận đó có đông không | TALK' });
   const chat = t.agent as unknown as { convo: { turns: { user: string; answer: string; home: boolean }[] } };
-  t.answersCall({ name: 'calendar_list', args: { day: 'today' } });
   await t.say('tối nay có lịch gì không');
   expect(chat.convo.turns).toMatchObject([{ user: 'tối nay có lịch gì không', home: true }]);
   expect(JSON.stringify(chat.convo.turns)).not.toContain('Sân');

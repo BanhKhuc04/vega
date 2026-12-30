@@ -317,7 +317,7 @@ export const categoryOf = (note: string): Category => CATEGORY_WORDS.find(([, r]
 
 const PAID = WA('mua|trả|đóng|nộp|tiêu|xài|đổ|nạp|gửi xe|ăn|uống|tốn|mất|hết|chi');
 /** A price, an opinion, a plan, money coming in or someone else's: "cái laptop này 25 triệu", "tôi muốn mua áo 300k", "mẹ cho 500k". */
-const PRICE = WA('(?<!(?:hôm|sáng|trưa|chiều|tối|tuần|tháng|năm) )(?:này|kia|đó|đấy|ấy)|đắt|rẻ|mắc|chặt chém|đáng|muốn|định|tính mua|dự định|sắp|sẽ|nếu|nghe nói|nghe bảo|lương|thưởng|trúng|(?:mẹ|bố|ba|má|bà|ông|chị|anh|cô|chú) (?:mới |vừa )?(?:cho|gửi|chuyển)|nợ (?:tôi|mình|anh)|(?:bạn|vợ|chồng|em trai|em gái|anh trai|chị gái|con) (?:tôi|mình|anh)|một (?:lượng|chỉ|mét|cân|ký|kg)|tỷ|tỉ|thì|cơ');
+const PRICE = WA(String.raw`(?<!(?:hôm|sáng|trưa|chiều|tối|tuần|tháng|năm) )(?:này|kia|đó|đấy|ấy)|đắt|rẻ|mắc|chặt chém|đáng|muốn|định|tính mua|dự định|sắp|sẽ|nếu|nghe nói|nghe bảo|lương|thưởng|trúng|(?:mẹ|bố|ba|má|bà|ông|chị|anh|cô|chú) (?:mới |vừa )?(?:cho|gửi|chuyển)|nợ (?:tôi|mình|anh)|(?:bạn|vợ|chồng|em trai|em gái|anh trai|chị gái|con) (?:tôi|mình|anh)|một (?:lượng|chỉ|mét|cân|ký|kg)|tỷ|tỉ|thì|cơ`);
 /** Big money with no word of paying is a price too; better not written than millions wrongly in the month's total. */
 const notSpent = (text: string, amount: number) => PRICE.test(text) || (WA('giá').test(text) && !PAID.test(text)) || (amount >= 5e6 && !PAID.test(text) && categoryOf(text) === 'khác');
 
@@ -650,7 +650,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   }
 
   // spending
-  if (/^(?:xoá|xóa|xoa|huỷ|hủy|huy|bỏ|bo)\s+(?:cái\s+)?(?:khoản|khoan)\s+(?:chi tiêu\s+|chi\s+|tiền\s+)?(?:vừa nãy|gần nhất|mới nhập|cuối cùng|vừa rồi|vua roi|vừa ghi|vua ghi|vừa xong|vua xong|cuối|cuoi|mới ghi|moi ghi)(?:\s+(?:đi|nhé|giúp|hộ|tôi|em))*$/iu.test(text)) return { do: 'spend_undo' };
+  if (/^(?:(?:tôi\s+|em\s+)?(?:ghi\s+)?(?:nhầm|sai)(?:\s+rồi)?[\s,]+)?(?:xoá|xóa|xoa|huỷ|hủy|huy|bỏ|bo|hoàn tác|gỡ)\s+(?:cái\s+)?(?:khoản|khoan)\s+(?:chi tiêu\s+|chi\s+|tiền\s+)?(?:vừa nãy|gần nhất|mới nhập|cuối cùng|vừa rồi|vua roi|vừa ghi|vua ghi|vừa xong|vua xong|cuối|cuoi|mới ghi|moi ghi)(?:\s+(?:đi|nhé|giúp|hộ|tôi|em))*$/iu.test(text)) return { do: 'spend_undo' };
   if (WA('tiêu|tieu|xài|xai|chi tiêu|chi tieu|chi|tiền|tien').test(text) || (WA('hết|het|tốn|ton|mất|mat').test(text) && rangeOf(f, now, true))) {
     // "nước Nhật dùng tiền gì", "iPhone bao nhiêu tiền": money, but nobody's spending
     if (question && !rangeOf(f, now, true) && !WA('tiêu|tieu|xài|xai|chi|hết|het|tốn|ton|mất|mat|tôi|toi|mình|minh').test(text)) return null;
