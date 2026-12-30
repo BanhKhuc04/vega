@@ -37,6 +37,7 @@ import { sayOf, spoken as asSaid, startPictures, tellSearch } from './show';
 import type { Pictures } from './show';
 import type { SearchHit } from './search';
 import { dateAnswer, weatherAsk, weatherOn } from './days';
+import { howTo, ownLife, tellHow } from './howto';
 import { AGAIN, quickAnswer, smallTalk } from './quick';
 import { CHECKS, parseAlarm, parseEvent, parseReminder, asksNextReminder, asksReminders, spanVi, lacksHour, noSuchHour, reminderEdit, parseRepeating, parseTimer, repeatText, saysAgain } from './remind';
 import { HISTORY_FIELDS, summarize } from './history';
@@ -58,7 +59,7 @@ import { TTS_MAX_CHARS } from './tts';
 import { PcWatch } from './pcwatch';
 import { WISH_PROMPT, advicePrompt, asksAdvice, saysWish, withoutInvented, withoutOffers } from './advice';
 import { GAME_TEXT, asksGameMode, callsSep, nothingDone, promises } from './honest';
-import { OWNER_DATA_SPEC, PUBLIC_TOOLS, aboutOwner, isPublicQuestion } from './ai-split';
+import { OWNER_DATA_SPEC, PUBLIC_TOOLS, aboutOwner, isPublicQuestion, namesDevice } from './ai-split';
 import { bareSite } from './tools';
 import { HARM_PROMPT, JUDGE_MS, JUDGE_PROMPT, MUSIC_PROMPT, ownSubject, plainTitle, publicForm } from './wall';
 import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
@@ -1240,6 +1241,16 @@ export class Agent {
     if (listening && goes === 'public' && (await this.askPc(HARM_PROMPT, cmd.text, run)) !== 'NO') return done(this.care(run, CARE_MORE));
     if (goes === 'wait' && !listening) return done({ answer: PC_DECIDES(run.lang), path: 'no_llm', calls: [], llmCalls: 0 });
     const question = goes === 'public' ? asked : null;
+    const how = !local && !asked && !listening && run.trusted && this.search ? howTo(cmd.text) : null;
+    if (how && this.mayLeave(how) && !namesDevice(how, this.deps.registry)) {
+      const wall = await this.wall(how, run);
+      if (wall === 'danger') return done(this.care(run));
+      const goesOut = wall === 'public' && !ownLife(how);
+      const full = goesOut ? limited() : null;
+      if (full) return full;
+      const told = goesOut ? await this.runHowTo(how, cmd, run) : null;
+      if (told) return done(told);
+    }
     // said differently or misheard ("cho đèn sáng lên", "phòng mỹ độ"): understood by meaning, still no AI (M11)
     // a wish is no order: "đói quá" came nearest to "how is the air"
     if (!local && !question && run.trusted && !saysWish(cmd.text)) local = routeIntent(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
@@ -1544,6 +1555,30 @@ export class Agent {
       ...said,
       sources: pictures && said.show ? await pictures(links, said.show) : links,
     };
+  }
+
+  /** "cách nấu phở bò": the steps from web pages, by a cloud AI or else the PC's own; null when nobody could say them. The caller had it judged public. */
+  private async runHowTo(question: string, cmd: Command, run: Run): Promise<Outcome | null> {
+    const { config, store } = this.deps;
+    let hits: SearchHit[];
+    try {
+      hits = await this.search!.search(question, cmd.id, 5, undefined, run.voice && !!this.deps.pictures);
+    } catch (e) {
+      this.log(`[search] ${cmd.id}: ${(e as Error).message}`);
+      return null;
+    }
+    if (!hits.length) return null;
+    const cloud = store.spentUsd(dayOf(this.now())) < config.budgetUsdDay && this.now() >= this.cloudDownUntil ? this.showAi() : null;
+    const own = config.localAi && (await this.localReady()) ? config.providers[config.localAi]! : null;
+    const ais = [...(cloud ? [{ ai: cloud, ms: 10_000 }] : []), ...(own ? [{ ai: own, ms: 20_000 }] : [])];
+    const pictures = run.voice && cloud ? startPictures(this.deps.pictures ?? undefined, hits.slice(0, 3)) : null;
+    const told = await tellHow(question, hits, cmd.id, run.lang, ais, { store, chat: this.chat, now: this.now, publishUsage: () => this.publishUsage(), log: this.log, left: (ms) => left(run, ms) });
+    if (!told) return null;
+    run.trusted = false; // what it says comes from outside pages (docs/security.md §7)
+    run.localAi = told.ai === own;
+    const links: SourceRef[] = hits.slice(0, 3).map((h, i) => ({ n: i + 1, title: h.title, url: h.url }));
+    const show = run.voice && !run.localAi ? told.show : undefined; // the PC's own answers never get a card (showAi)
+    return { answer: told.speak, path: 'llm', calls: [{ name: 'web_search', args: { query: clip(question, 300) } }], llmCalls: told.llmCalls, ...(show && { show, speak: told.speak }), sources: pictures && show ? await pictures(links, show) : links };
   }
 
   /** Research with sources (M6): the pages are outside content, so the run is no longer trusted and offers no tool. */
