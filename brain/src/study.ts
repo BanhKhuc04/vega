@@ -940,9 +940,10 @@ export class Study {
       }
       case 'class_add': {
         const line = `${WEEKDAY[c.class.weekday]} ${classText(c.class)}`;
-        if (!newClasses(s, [c.class]).fresh.length) return { ok: true, text: `Thời khoá biểu đã có lớp này rồi: ${line}.` };
+        const { fresh, replaces } = newClasses(s, [c.class]);
+        if (!fresh.length) return { ok: true, text: `Thời khoá biểu đã có lớp này rồi: ${line}.` };
         s.addClass(c.class);
-        return { ok: true, text: `Đã thêm vào thời khoá biểu: ${line}.` };
+        return { ok: true, text: `Đã thêm vào thời khoá biểu: ${line}.${replaces.length ? ` Lớp này thay lớp cũ cùng giờ: ${replaces.map(classText).join('; ')}.` : ''}` };
       }
       case 'class_paste': {
         const { fresh, replaces } = newClasses(s, c.classes);
