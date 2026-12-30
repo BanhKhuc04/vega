@@ -36,7 +36,8 @@ import { SearchError, WebSearch, hostOf, youtubeVideo } from './search';
 import { sayOf, spoken as asSaid, startPictures, tellSearch } from './show';
 import type { Pictures } from './show';
 import type { SearchHit } from './search';
-import { CHECKS, parseAlarm, parseEvent, parseReminder, asksReminders, lacksHour, noSuchHour, reminderEdit, parseRepeating, parseTimer, repeatText, saysAgain } from './remind';
+import { AGAIN, quickAnswer } from './quick';
+import { CHECKS, parseAlarm, parseEvent, parseReminder, asksNextReminder, asksReminders, spanVi, lacksHour, noSuchHour, reminderEdit, parseRepeating, parseTimer, repeatText, saysAgain } from './remind';
 import { HISTORY_FIELDS, summarize } from './history';
 import type { HistoryMetric } from './history';
 import { acs, cap, doors, label, needsConfirm, plants, roomLabel } from './registry';
@@ -1035,6 +1036,20 @@ export class Agent {
     // "xin chào", "hi": answered at once in VEGAS's voice, not after 5–13 s of AI (review r2 R5); only the owner is "sếp"
     const hi = run.trusted ? greetText(cmd.text, now) : null;
     if (hi) return done({ answer: hi, path: 'local', calls: [], llmCalls: 0 });
+    if (run.trusted && run.lang === 'vi' && !listening) {
+      const last = this.convo.turns.at(-1);
+      if (last && AGAIN.test(fold(cmd.text)) && !(run.remote && last.home)) {
+        if (last.answer === ANSWERED) return done({ answer: 'Câu đó em không giữ lại ạ, sếp hỏi lại giúp em nhé.', path: 'local', calls: [], llmCalls: 0 });
+        // private the first time, private again: hidden in the log, never read by a cloud voice
+        if (last.home) {
+          run.fromHome = true;
+          this.keepHome(last.answer);
+        }
+        return done({ answer: last.answer, path: 'local', calls: [], llmCalls: 0 });
+      }
+      const quick = quickAnswer(cmd.text, now);
+      if (quick) return done({ answer: quick, path: 'local', calls: [], llmCalls: 0 });
+    }
 
     if (run.trusted && run.lang === 'vi' && !listening) {
       const ask = cutOff(cmd.text);
@@ -1105,6 +1120,12 @@ export class Agent {
       }
       const odd = local ? null : noSuchHour(cmd.text);
       if (odd) return done({ answer: L(run.lang, `Không có ${odd} ạ, sếp nói lại giờ nhé.`, `There is no ${odd}. Which hour?`), path: 'local', calls: [], llmCalls: 0 });
+      if (!local && run.lang === 'vi' && asksNextReminder(cmd.text)) {
+        const next = this.deps.store.pendingReminders().sort((x, y) => x.at - y.at)[0];
+        local = [{ name: 'list_reminders', args: {} }];
+        if (next) return done({ answer: `Còn ${spanVi(next.at - now)} nữa: ${clip(next.text, 80)}, lúc ${new Date(next.at).toTimeString().slice(0, 5)}${dayOf(next.at) === dayOf(now) ? '' : ` ngày ${new Date(next.at).getDate()}/${new Date(next.at).getMonth() + 1}`} ạ.`, path: 'local', calls: local, llmCalls: 0 });
+      }
+      if (!local && /^\s*(?:(?:có\s+)?(?:những\s+)?(?:đèn|cái|thiết bị|đồ)\s+(?:nào|gì)|những gì)\s+(?:trong nhà\s+)?(?:đang|còn|vẫn)\s+(?:bật|sáng|mở|chạy)(?:\s+(?:không|vậy|thế|em|ạ|nhỉ|trong nhà))*[\s?.!]*$/iu.test(cmd.text.normalize('NFC'))) local = [{ name: 'list_devices', args: {} }];
       if (!local && asksReminders(cmd.text)) local = [{ name: 'list_reminders', args: {} }];
       const edit = local ? null : reminderEdit(cmd.text, now, this.deps.store.pendingReminders());
       if (edit) {

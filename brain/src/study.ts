@@ -712,7 +712,8 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   }
   const amt = adds && !WA('đổi|doi|quy đổi|tỷ giá|ty gia|usd|đô|euro|eur|yên|yen').test(text) ? parseAmount(f) : null;
   if (amt) {
-    if (notSpent(text, amt.amount)) return null;
+    // "15 phần trăm của 300 nghìn": a sum, no spending
+    if (/(?:%|phần trăm)\s+của\s/iu.test(text.normalize('NFC')) || notSpent(text, amt.amount)) return null;
     const items = spendItems(text, f);
     if (!items) return null;
     const day = spendDay(text, f, now);
