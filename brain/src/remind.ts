@@ -260,7 +260,7 @@ function timeFirst(s: string, now: number): { at: number; text: string } | undef
 }
 
 /** A reminder for an hour the owner said ("trước 8 giờ" is when something is due, not when to say it). */
-export const remindsAtHour = (text: string, now: number) => CLOCK_LEFT.test(text) && !/(?<!\p{L})(?:trước|hạn)(?!\p{L})/iu.test(text) && !!parseReminder(text, now);
+export const remindsAtHour = (text: string, now: number) => CLOCK_LEFT.test(text) && !/(?<!\p{L})(?:trước|(?<!(?:gia|đáo|thời|kỳ|giới|quyền|hữu|vô|ngắn|dài|trung|quá|hết)\s)hạn)(?!\p{L})/iu.test(text) && !!parseReminder(text, now);
 
 /** "Thêm lịch họp 3h chiều mai" → { at, text: "họp" }, same rules as parseReminder (M14). */
 export const parseEvent = (input: string, now: number) => parseReminder(input, now, EVENT_PREFIX, 'Event');
@@ -468,10 +468,26 @@ const plainly = (input: string) =>
     .replace(/(?<!\p{L})(?:(?:mỗi|các|những|mọi|tất cả|vào)\s+)*ngày\s+(?:làm việc|đi làm|thường|trong tuần)(?:\s+trong\s+tuần)?(?!\p{L})(?!\s+(?:lễ|nhà|này|sau|tới|trước))/iu, 'mỗi thứ hai đến thứ sáu')
     .replace(/(?<!\p{L})từ\s+(?:nay|giờ|bây giờ|hôm nay)(?:\s+trở đi)?(?!\p{L})[\s,]*/iu, '');
 
+const BUT_DAYS = new RegExp(String.raw`(?:,\s*)?(?<!\p{L})(?:nhưng\s+)?(?:trừ|ngoại trừ|ngoài trừ|không tính)\s+(?:(?:các|những|ngày|hôm|ra|mỗi)\s+)*(?=(?:cuối\s+tuần|${WEEKDAY}|lễ|tết|nghỉ|mai|nay)(?![\p{L}\p{N}]))`, 'iu');
+const NAME_OF_DAY = ['chủ nhật', 'thứ hai', 'thứ ba', 'thứ tư', 'thứ năm', 'thứ sáu', 'thứ bảy'];
+/** "mọi ngày trừ chủ nhật" → every other day by its name: read as it stands, the day left out was the only one kept. */
+function lessDays(s: string): string {
+  const m = BUT_DAYS.exec(s);
+  if (!m) return s;
+  const [head, tail] = [s.slice(0, m.index), s.slice(m.index + m[0].length)];
+  const out = readDays(tail);
+  const base = readDays(head);
+  if (!out || out.from !== 0 || base === null) return s;
+  const days = (base?.days ?? [1, 2, 3, 4, 5, 6, 0]).filter((d) => !out.days.includes(d));
+  const cut = base ? `${head.slice(0, base.from)} ${head.slice(base.to)}` : head;
+  const rest = cut.replace(/(?<!\p{L})(?:(?:mỗi|mọi|các|hằng|hàng|tất cả|cả|những)\s+)+(?:ngày|tuần)(?:\s+trong tuần)?(?!\p{L})|(?<!\p{L})(?:ngày|hôm|sáng|tối)\s+nào\s+cũng(?!\p{L})/giu, ' ');
+  return days.length ? `${rest} mỗi ${days.map((d) => NAME_OF_DAY[d]).join(', ')} ${tail.slice(out.to)}`.replace(/\s+/g, ' ').trim() : s;
+}
+
 /** Whether the words mean "again and again": such a sentence is never kept as a reminder that rings once. */
 export function saysAgain(input: string): boolean {
   const s = plainly(input);
-  return AGAIN.test(s) || !!readDays(s)?.span;
+  return AGAIN.test(s) || BUT_DAYS.test(s) || !!readDays(s)?.span;
 }
 
 /**
@@ -481,7 +497,7 @@ export function saysAgain(input: string): boolean {
  * (an alarm: the morning), whatever the time is now.
  */
 export function parseRepeating(input: string, now: number): { at: number; text: string; daily?: true; repeat?: string } | null | undefined {
-  let s = plainly(input).replace(/\s+(?:được|đc)\s+không\s*\??$/iu, '');
+  let s = lessDays(plainly(input)).replace(/\s+(?:được|đc)\s+không\s*\??$/iu, '');
   if (ASKS.test(s)) return undefined;
   // "ngày thường 7 giờ gọi tôi dậy": the time first; any other word in it ("mỗi sáng mẹ gọi tôi dậy") is somebody's story
   const wake = ASKS_LAST.test(s) ? null : WAKE_LAST.exec(s);
@@ -491,7 +507,7 @@ export function parseRepeating(input: string, now: number): { at: number; text: 
   const first = pre ? null : TIME_FIRST.exec(s);
   if (!pre && (!first || ASKS_LAST.test(s))) return undefined;
   const r = readRepeat(pre ? s.slice(pre[0].length) : `${first![1]} ${first![2]}`, !!alarm);
-  if (!r) return r;
+  if (!r) return r === undefined && BUT_DAYS.test(s) ? null : r;
   const base = new Date(now).setHours(5, 59, 0, 0);
   const vi = !/remind me|alarm|timer|wake me/i.test(s);
   const at = (rest: string) => readTime(`nhắc tôi ${rest}`, base, PREFIX, alarm ? (vi ? 'Báo thức' : 'Alarm') : vi ? 'Nhắc việc' : 'Reminder', !!alarm, r.period);
@@ -536,7 +552,7 @@ const MOVE_NAMED = new RegExp(String.raw`^\s*${HEY}(?:dời|đổi|chuyển|lùi
 const NO_WHEN = new RegExp(String.raw`^\s*${HEY}(?:(?:hãy|nhớ|em)\s+)*nhắc(?:\s+(?:nhở|giúp|hộ|giùm))?\s+(?:tôi|mình|anh)\s+(?!(?:về|đến|tới|rằng|là|lại|bài|nhở)(?!\p{L}))(.{3,80})$`, 'iu');
 export const lacksHour = (text: string): boolean => {
   const what = NO_WHEN.exec(text.normalize('NFC'))?.[1];
-  return !!what && !/\d|\?|(?<!\p{L})(?:khi|lúc|nếu|mỗi|hàng|hằng|trước|sau|nữa|lát|chút|mai|mốt|kia|thứ|chủ nhật|ngày|hôm|tuần|tháng|năm|tết|sáng|trưa|chiều|tối|đêm|khuya|giờ|phút|tiếng|gì|nào|ai|đâu|sao|không|chưa|thì|về nhà|đến nơi)(?!\p{L})/iu.test(what);
+  return !!what && !/\d|\?|(?<!\p{L})(?:khi|lúc|nếu|mỗi|hàng|hằng|trước|sau|nữa|lát|chút|mai|mốt|kia|thứ|chủ nhật|ngày|hôm|tuần|tháng|năm|tết|sáng|trưa|chiều|tối|đêm|khuya|giờ|phút|tiếng|gì|nào|ai|đâu|sao|không|chưa|thì|về nhà|đến nơi|sớm|muộn|trễ|hoài|mãi|quá|thế|vậy|nhiều|suốt|đúng|rồi)(?!\p{L})/iu.test(what);
 };
 
 const DROP_ALL = new RegExp(String.raw`^\s*${HEY}(?:huỷ|hủy|huy|xoá|xóa|xoa|bỏ|tắt|dọn|dẹp)\s+(?:giúp\s+(?:tôi|mình)\s+)?(?:hết|tất\s+cả|mọi|toàn\s+bộ|sạch)\s+(?:(?:các|những|mọi|cả)\s+)*(?:lời\s+nhắc(?:\s+nhở)?|nhắc\s+nhở|(báo\s+thức))(?:\s+(?:đi|nhé|giúp|hộ|tôi|mình|của|hiện|đang|có))*[\s.!]*$`, 'iu');

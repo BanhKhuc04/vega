@@ -170,7 +170,7 @@ export function rangeOf(f: string, now: number, past: boolean): { from: string; 
 
 const QUESTION = WA('gì|gi|nào|nao|không|khong|chưa|bao giờ|mấy|sao|hả|nhỉ|bao nhiêu|bao nhieu');
 // "kiểm tra" alone is "check" ("kiểm tra giúp mình mấy cái repo"): only a test when named as one
-const DEADLINE_WORD = WA('(?<!(?:giới|vô|hữu|quyền|gioi|vo|huu|quyen) )(?:hạn|han)(?! (?:hán|chế|hẹp|han|che|hep))|deadline|nộp|nop|thi|bài kiểm tra|bai kiem tra|kiểm tra (?:giữa|cuối|\\d+)|kiem tra (?:giua|cuoi|\\d+)');
+const DEADLINE_WORD = WA('(?<!(?:giới|vô|hữu|quyền|gia|đáo|thời|kỳ|gioi|vo|huu|quyen|gia|dao|thoi|ky) )(?:hạn|han)(?! (?:hán|chế|hẹp|han|che|hep))|deadline|nộp|nop|thi|bài kiểm tra|bai kiem tra|kiểm tra (?:giữa|cuối|\\d+)|kiem tra (?:giua|cuoi|\\d+)');
 /** Without marks "thi" is mostly "thì": an exam after a day or its subject, or before a day, never in an "if". */
 const THEN = /(?<=(?<![a-z0-9])(?!(?:toi|minh|em|phai|can|se|co|lich|ky|di|mai|kia|mot|nay|sau|hai|ba|tu|nam|bay|nhat|cn|on|sap|cac|[\d/]+)\s)[a-z0-9/]+\s+)thi(?!\s+(?:thu|ngay|mai|tuan|cuoi|giua|hom|vao|\d|t\d|cn|chu)(?![a-z]))(?![a-z])|(?<![a-z])thi(?=\s+(?:sao|the nao)(?![a-z]))|(?<=(?<![a-z])neu\s.*)thi(?![a-z])/gi;
 /** "sữa hết hạn uống được không" is about food or medicine, not the owner's deadlines. */
@@ -321,7 +321,7 @@ const PAID = WA('mua|trả|đóng|nộp|tiêu|xài|đổ|nạp|gửi xe|ăn|uố
 /** A price, an opinion, a plan, money coming in or someone else's: "cái laptop này 25 triệu", "tôi muốn mua áo 300k", "mẹ cho 500k". */
 const PRICE = WA(String.raw`(?<!(?:hôm|sáng|trưa|chiều|tối|tuần|tháng|năm) )(?:này|kia|đó|đấy|ấy)|đắt|rẻ|mắc|chặt chém|đáng|muốn|định|tính mua|dự định|sắp|sẽ|nếu|nghe nói|nghe bảo|lương|thưởng|trúng|(?:mẹ|bố|ba|má|bà|ông|chị|anh|cô|chú) (?:mới |vừa )?(?:cho|gửi|chuyển)|nợ (?:tôi|mình|anh)|(?:bạn|vợ|chồng|em trai|em gái|anh trai|chị gái|con) (?:tôi|mình|anh)|một (?:lượng|chỉ|mét|cân|ký|kg)|tỷ|tỉ|thì|cơ`);
 /** Big money with no word of paying is a price too; better not written than millions wrongly in the month's total. */
-const NOT_PAID = WA(String.raw`suýt|xém|may mà|may là|chưa|không|chẳng|đừng|khỏi|được giảm|nhặt được|kiếm được|bán được|hoàn tiền|hoàn lại|trả lại|để dành|dành dụm|tiết kiệm|dư|thừa|trong (?:ví|túi|người|tài khoản|thẻ)|số dư`);
+const NOT_PAID = WA(String.raw`suýt|xém|may mà|may là|chưa|không|chẳng|đừng|khỏi|được giảm|nhặt được|tìm (?:lại|thấy|được|ra)|lấy lại|kiếm được|(?:trả|gửi|chuyển|đưa|biếu|tặng|lì xì|hoàn) (?:lại )?(?:cho )?(?:tôi|mình|anh(?= \d))|(?:ngày|hồi|thời|thuở) (?:xưa|trước|đó|nhỏ|bé|sinh viên)|xưa|trước (?:đây|kia)|bán được|hoàn tiền|hoàn lại|trả lại|để dành|dành dụm|tiết kiệm|dư|thừa|trong (?:ví|túi|người|tài khoản|thẻ)|số dư`);
 /** "mẹ mua áo 300k", "bạn Nam ăn hết 50k": somebody else paid. */
 const THEY_PAID = /^(?:(?:hôm qua|hôm nay|(?:sáng|trưa|chiều|tối) (?:nay|qua))[\s,]+)?(?:mẹ|bố|ba|má|bà|ông|chị|cô|chú|bác|dì|cậu|vợ|chồng|con|bạn|nó|họ|người ta|hàng xóm|thằng|đứa)(?:\s+(?!cho)\p{L}+){0,2}?\s+(?:(?:vừa|mới|đã|lại)\s+)*(?:mua|trả|đóng|nộp|tiêu|xài|đổ|nạp|gửi|ăn|uống|tốn|mất|hết|chi)(?!\p{L})/iu;
 /** "tôi còn 200k", "trong ví còn lại 1 triệu": money left. "ăn 40k còn xăng 50k" joins two purchases. */

@@ -188,6 +188,8 @@ describe('reminders that come again', () => {
     ['báo thức 6 giờ sáng thứ hai đến thứ sáu', '28/12 06:00 | thứ hai đến thứ sáu hằng tuần | Báo thức'],
     // the same, said or typed otherwise
     ['nhac toi do rac 21h moi thu hai va thu nam', '28/12 21:00 | thứ hai và thứ năm hằng tuần | do rac'],
+    ['báo thức 6 giờ sáng mọi ngày trừ chủ nhật', '26/12 06:00 | thứ hai đến thứ bảy hằng tuần | Báo thức'],
+    ['báo thức 6 giờ thứ hai đến thứ sáu trừ thứ tư', '28/12 06:00 | thứ hai, thứ ba, thứ năm và thứ sáu hằng tuần | Báo thức'],
     ['báo thức 6 giờ sáng ngày thường', '28/12 06:00 | thứ hai đến thứ sáu hằng tuần | Báo thức'],
     ['báo thức 6h T2-T6', '28/12 06:00 | thứ hai đến thứ sáu hằng tuần | Báo thức'],
     ['mỗi tối 9 giờ nhắc tôi uống thuốc', '25/12 21:00 | mỗi ngày | uống thuốc'],
@@ -234,7 +236,8 @@ describe('reminders that come again', () => {
     'nhắc tôi tưới cây cách ngày lúc 7 giờ sáng',
     'nhắc tôi thắp hương mùng một hằng tháng', // the lunar month?
     'nhắc tôi họp thứ hai đầu tiên của mỗi tháng lúc 9 giờ',
-    'nhắc tôi 7 giờ sáng mỗi ngày trừ chủ nhật',
+    'báo thức 6 giờ sáng mỗi ngày trừ ngày lễ',
+    'báo thức 6 giờ trừ mai',
     'nhắc tôi sinh nhật mẹ ngày 5/1 hằng năm',
     'nhắc tôi uống thuốc 8 giờ tối từ thứ hai đến thứ năm', // this week only?
     'báo thức 6 giờ sáng ngày thường tuần sau',

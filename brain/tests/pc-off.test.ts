@@ -284,4 +284,37 @@ describe('from the phone with the PC off', () => {
     await h.say('tắt đèn khách');
     expect(h.sets).toHaveLength(1);
   });
+
+  it('while VEGAS waits for the hour or the task, an order or a question of its own runs and what was asked is dropped', async () => {
+    const after = async (first: string, second: string) => {
+      const h = home();
+      await h.say(first);
+      const answer = await h.say(second);
+      return { answer, sets: h.sets.length, spends: h.store.spends(5).length, list: h.store.listItems('shop').length, reminders: h.store.pendingReminders() };
+    };
+    for (const first of ['nhắc tôi gọi cho bố', '9 giờ tối nhắc tôi']) {
+      expect(await after(first, 'bật đèn phòng khách đi'), first).toMatchObject({ sets: 1, reminders: [] });
+      expect((await after(first, 'tắt ổ cắm bếp đi')).answer, first).toContain('Xác nhận: tắt ổ cắm bếp');
+      expect(await after(first, 'ăn phở 50k'), first).toMatchObject({ spends: 1, reminders: [] });
+      expect(await after(first, 'thêm sữa vào danh sách mua'), first).toMatchObject({ list: 1, reminders: [] });
+      expect(await after(first, 'đèn phòng khách sáng chưa'), first).toMatchObject({ answer: 'Đèn phòng khách đang tắt ạ.', reminders: [] });
+      for (const no of ['thôi', 'thôi khỏi', 'không cần nữa']) expect(await after(first, no), no).toMatchObject({ answer: 'Vâng, em bỏ ạ.', reminders: [] });
+    }
+    expect(await after('nhắc tôi gọi cho bố', 'bật đèn phòng khách')).toMatchObject({ sets: 1, reminders: [] });
+    for (const [s, when] of [['8', at(29, 20)], ['lúc 7 rưỡi tối nhé', at(29, 19, 30)], ['mai', at(30, 8)]] as const) expect((await after('nhắc tôi gọi cho bố', s)).reminders, s).toMatchObject([{ at: when, text: 'gọi cho bố' }]);
+    // what to be reminded of may well be a lamp; another hour is no task
+    expect(await after('9 giờ tối nhắc tôi', 'tắt đèn phòng khách')).toMatchObject({ sets: 0, reminders: [{ at: at(29, 21), text: 'tắt đèn phòng khách' }] });
+    expect(await after('9 giờ tối nhắc tôi', '8 giờ tối')).toMatchObject({ answer: 'Nhắc sếp việc gì ạ?', reminders: [] });
+  });
+
+  it('money given, found again or of old times is not spent; "gia hạn" is no deadline; a remark is not asked its hour', async () => {
+    const h = home();
+    for (const s of ['Nam trả tôi 200k', 'mất 200k rồi tìm lại được', 'ngày xưa phở có 10k']) await h.say(s);
+    expect(h.store.spends(5)).toEqual([]);
+    for (const s of ['trả anh Nam 200k', 'mua cho mình cái áo 300k', 'nạp thẻ điện thoại 100k']) await h.say(s);
+    expect(h.store.spends(5)).toHaveLength(3);
+    await h.say('thứ sáu 9 giờ sáng nhắc tôi gia hạn bảo hiểm');
+    expect(h.store.pendingReminders()).toMatchObject([{ at: at(32, 9), text: 'gia hạn bảo hiểm' }]);
+    expect(await h.say('em nhắc tôi sớm quá')).not.toContain('Mấy giờ');
+  });
 });

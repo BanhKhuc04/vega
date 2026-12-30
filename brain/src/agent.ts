@@ -573,7 +573,7 @@ export class Agent {
   /** Until then every text counts as private: the page may still ask for one from before the restart, which `privateSaid` lost. */
   private readonly unsureUntil: number;
   /** The owner's order that stopped before its point, for what comes next. RAM only. */
-  private half: { text: string; at: number; remote: boolean; any?: true } | null = null;
+  private half: { text: string; at: number; remote: boolean; any?: 'when' | 'what' } | null = null;
   /** The owner's last command (brief 0045 B1): a correction right after it teaches an example. */
   private lastOwn: { text: string; ts: number; path: string; hidden: boolean } | null = null;
   /** Brief 0046: the page read last (its OCR lines and how far "đọc hết" got), for "đọc tiếp"; RAM only, never logged. */
@@ -921,6 +921,21 @@ export class Agent {
     return true;
   }
 
+  /** The whole sentence when `said` is the rest of what VEGAS asked about, else null: an order or a question of its own runs, and what was asked is dropped. */
+  private completes(half: { text: string; any?: 'when' | 'what' }, said: string, now: number): string | null {
+    const whole = (rest: string) => `${half.text.replace(/[\s.,…]+$/, '')} ${rest}`;
+    if (!half.any) return needsTools(said) ? null : whole(said);
+    const t = said.trim().replace(/^(\d{1,2})$/, '$1 giờ').replace(/^mai(?!\p{L})/iu, 'ngày mai');
+    // an hour that has passed too: the whole sentence then says so
+    const at = parseReminder(`nhắc tôi ${t}`, now) ?? parseReminder(`nhắc tôi ${t}`, atDay(now) + 1);
+    if (half.any === 'when') return at?.text === 'Nhắc việc' || (/^(?:mỗi|hằng|hàng|ngày nào|tối nào|sáng nào)\s/iu.test(t) && parseRepeating(whole(t), now)) ? whole(t) : null;
+    if (at?.text === 'Nhắc việc') return `nhắc tôi ${t}`; // another hour instead: what for is asked again
+    // "tắt bếp" is what to be reminded of; "tắt đèn đi" is an order
+    const order = /(?<!\p{L})(?:đi|giúp|hộ|giùm|ngay|lên)(?:\s+(?:tôi|mình|anh|em|nhé|với))*[\s.!]*$/iu.test(said) && routeLocal(said, this.deps.registry, { defaultRoom: this.deps.config.defaultRoom });
+    const own = parseReminder(said, now) !== undefined || asksSomething(said) || order || goodNight(said) || parseStudy(said, now) || this.lists.parse(said) || panelAsk(said) || asksReminders(said);
+    return own ? null : whole(said);
+  }
+
   async handle(cmd: Command): Promise<Outcome> {
     // "Hai Vegas, bật đèn": every route and the LLM see the request without the misheard wake word (review r2 R6)
     const said = soundsLike(stripWake(cmd.text).trim(), this.convo.turns.at(-1)?.user);
@@ -932,13 +947,19 @@ export class Agent {
     // "mở cho tôi bài" … "Bài gì ạ?" … "Chạy ngay đi": one sentence; a new order or a short yes or no is a sentence of its own
     const half = this.half;
     this.half = null;
-    if (half && cmd.origin === 'owner' && half.remote === !!cmd.remote && now - half.at < HALF_MS && !reply(cmd.text) && !/^(?:à )?(?:thôi|khỏi|không cần|bỏ)(?!\p{L})/iu.test(cmd.text) && (half.any ? parseReminder(cmd.text, now) === undefined && !asksSomething(cmd.text) : !needsTools(cmd.text)) && cmd.text.split(/\s+/).length <= 10) cmd = { ...cmd, text: `${half.text.replace(/[\s.,…]+$/, '')} ${cmd.text}` };
+    const waits = half && cmd.origin === 'owner' && half.remote === !!cmd.remote && now - half.at < HALF_MS ? half : null;
+    const dropped = waits && /^(?:(?:à|ừ|ờ|vâng)[\s,]+)*(?:thôi|khỏi|không cần|không|bỏ đi|bỏ qua|huỷ|hủy|để sau)(?:[\s,]+(?:thôi|khỏi|không|cần|nhắc|nữa|đi|nhé|em|vậy|ạ|đâu|luôn))*[\s.!]*$/iu.test(cmd.text.normalize('NFC'));
+    if (waits && !dropped && !reply(cmd.text) && !/^(?:à )?(?:thôi|khỏi|không cần|bỏ)(?!\p{L})/iu.test(cmd.text) && cmd.text.split(/\s+/).length <= 10) {
+      const rest = this.completes(waits, cmd.text, now);
+      if (rest) cmd = { ...cmd, text: rest };
+    }
     const run = this.newRun(cmd);
     this.current = run;
     const heard = cmd;
     const done = (out: Outcome) => (this.silenced(run) || (this.answer(heard, out, run), this.track(heard, out, run), this.felt(out)), out);
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
+    if (dropped) return done({ answer: L(run.lang, 'Vâng, em bỏ ạ.', 'All right, dropped.'), path: 'local', calls: [], llmCalls: 0 });
     // the limit caps what costs money (LLM, web search, vision): taken only on those paths, so yes/no and free local routes
     // (admin-page device clicks, lists, offline device commands) are not counted
     const limited = () => {
@@ -1097,13 +1118,13 @@ export class Agent {
       const rem = parseReminder(cmd.text, now) ?? parseTimer(cmd.text, now) ?? parseAlarm(cmd.text, now);
       if (rem && ['Nhắc việc', 'Reminder'].includes(rem.text) && !listening) {
         // the time and nothing else: what comes next completes the sentence, like an order cut off
-        this.half = { text: cmd.text.replace(/(?:[\s,.!]+(?:với|nhé|nha|đi|giúp|hộ))+[\s.!]*$/iu, ''), at: now, remote: run.remote, any: true };
+        this.half = { text: cmd.text.replace(/(?:[\s,.!]+(?:với|nhé|nha|đi|giúp|hộ))+[\s.!]*$/iu, ''), at: now, remote: run.remote, any: 'what' };
         return done({ answer: L(run.lang, 'Nhắc sếp việc gì ạ?', 'Remind you of what?'), path: 'local', calls: [], llmCalls: 0 });
       }
       if (!rem && !local && parseReminder(cmd.text, atDay(now) + 1)) return done({ answer: L(run.lang, 'Giờ đó qua rồi ạ, sếp nói lại giờ nhé.', 'That time has passed.'), path: 'local', calls: [], llmCalls: 0 });
       if (rem) local = [{ name: 'add_reminder', args: rem }];
       if (!local && run.lang === 'vi' && !listening && lacksHour(cmd.text)) {
-        this.half = { text: cmd.text.replace(/(?:[\s,.!]+(?:với|nhé|nha|đi|giúp|hộ|em))+[\s.!]*$/iu, ''), at: now, remote: run.remote, any: true };
+        this.half = { text: cmd.text.replace(/(?:[\s,.!]+(?:với|nhé|nha|đi|giúp|hộ|em))+[\s.!]*$/iu, ''), at: now, remote: run.remote, any: 'when' };
         return done({ answer: 'Mấy giờ em nhắc ạ?', path: 'local', calls: [], llmCalls: 0 });
       }
       // "thêm lịch họp 3h chiều mai" (M14): the same time words; held for the owner's Confirm like every write

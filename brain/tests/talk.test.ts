@@ -374,8 +374,8 @@ it('"làm sao để…" is a question: its tips are not taken for a promise', ()
 
 describe('money, papers and songs', () => {
   it('no order to pay is written down as spent; what was paid is', () => {
-    for (const text of ['chuyển khoản cho chị Hoa một triệu', 'em ơi trả tiền mạng giúp tôi', 'rút tiền cho tôi', 'nạp thẻ 100 nghìn']) expect(cannotDo(text), text).toMatch(/không chuyển tiền/);
-    for (const text of ['trả tiền điện 500 nghìn', 'vừa chuyển khoản tiền nhà 2 triệu', 'tôi chuyển tiền cho mẹ 1 triệu', 'chuyển tiền kiểu gì', 'đóng tiền học rồi']) expect(cannotDo(text), text).toBeNull();
+    for (const text of ['chuyển khoản cho chị Hoa một triệu', 'em ơi trả tiền mạng giúp tôi', 'rút tiền cho tôi', 'nạp thẻ 100 nghìn giúp tôi', 'nạp tiền điện thoại']) expect(cannotDo(text), text).toMatch(/không chuyển tiền/);
+    for (const text of ['trả tiền điện 500 nghìn', 'nạp thẻ 100 nghìn', 'vừa chuyển khoản tiền nhà 2 triệu', 'tôi chuyển tiền cho mẹ 1 triệu', 'chuyển tiền kiểu gì', 'đóng tiền học rồi']) expect(cannotDo(text), text).toBeNull();
     expect(cannotDo('tài khoản của tôi còn bao nhiêu')).toMatch(/không xem được tài khoản/);
     expect(cannotDo('thẻ nhớ còn bao nhiêu')).toBeNull();
   });
