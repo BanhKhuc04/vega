@@ -537,9 +537,9 @@ describe('brief 0049: the study plan', () => {
     const t = await setup('nộp báo cáo lab 26/12', 'lập kế hoạch học');
     expect(await t.say('không')).toBe('Đã huỷ.');
     await t.say('lập kế hoạch học');
-    expect(await t.say('có', true)).toBe('Không có gì để xác nhận.');
+    expect(await t.say('có', true)).toBe('Em không có gì đang chờ sếp xác nhận ạ.');
     t.clock.now += 91_000;
-    expect(await t.say('có')).toBe('Không có gì để xác nhận.');
+    expect(await t.say('có')).toBe('Em không có gì đang chờ sếp xác nhận ạ.');
     expect(t.plan()).toEqual([]);
     await t.say('lập kế hoạch học', true);
     expect(await t.say('có', true)).toContain('Đã lưu 2 buổi');
@@ -561,7 +561,7 @@ describe('brief 0049: the study plan', () => {
     expect(await t.say('lập kế hoạch học')).toBe('Báo cáo lab: tối nay 20:45 (em mới tìm được 1 buổi). Tiểu luận là hạn hôm nay. Sếp đồng ý không?');
     t.clock.now = at(24, 21);
     expect(await t.say('lập kế hoạch học')).toBe('Em không còn giờ trống nào trước hạn báo cáo lab. Tiểu luận là hạn hôm nay.');
-    expect(await t.say('có')).toBe('Không có gì để xác nhận.');
+    expect(await t.say('có')).toBe('Em không có gì đang chờ sếp xác nhận ạ.');
   });
 
   it('keeps long titles inside a spoken answer, and titles out of the log while the card waits', async () => {

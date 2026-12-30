@@ -372,7 +372,7 @@ describe('brief 0040 · the screen: data for an AI with no tool, never kept', ()
 
   it('"mở Photoshop" with no AI: sent by name; not installed is said plainly', async () => {
     const h = makeAgent({ env: { LLM_ROUTER: 'none' } });
-    expect((await h.agent.handle(owner('mở Photoshop'))).answer).toBe('Đã mở Photoshop trên máy tính.');
+    expect((await h.agent.handle(owner('mở Photoshop'))).answer).toBe('Em mở Photoshop rồi ạ.');
     h.pc.reply = () => ({ ok: false, error: 'not_installed' });
     expect((await h.agent.handle(owner('mở Blender'))).answer).toBe('Máy tính chưa cài Blender.');
     expect(h.opened).toEqual([{ start: 'Photoshop' }, { start: 'Blender' }]);

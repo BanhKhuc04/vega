@@ -31,7 +31,7 @@ const TALKS = readFileSync(new URL(`../bench/${process.env.VEGA_CASES ?? 'cases-
 const DODGE = /em (?:chưa|không) (?:có |thể |hề )?(?:thông tin|dữ liệu|khả năng|biết|nhớ|rõ|hiểu|đưa ra|kể|giúp)|em chỉ (?:có thể|biết|là)|chưa làm gì cả|chưa bật gì cả|(?:sếp|chưa hiểu).{0,20}nói rõ/iu;
 const SLOW_MS = 10_000;
 /** What a person would not say: "bạn" to the owner, another script, a tool's or a sim room's English name, a page of text, a machine's error. */
-const ODD = /(?<!\p{L})bạn có|[\u3040-\u30ff\u4e00-\u9fff]|\b[a-z]+_[a-z]+\b|\b(?:bedroom|balcony|scene|focus|ppm)\b|\*\*|^\s*[-\d]+[.)] |chậm quá nên em chưa|Không có gì để xác nhận|AI bị lỗi/imu;
+const ODD = /(?<!\p{L})bạn có|[\u3040-\u30ff\u4e00-\u9fff]|\b[a-z]+_[a-z]+\b|\b(?:bedroom|balcony|scene|focus|ppm)\b|\*\*|^\s*[-\d]+[.)] |chậm quá nên em chưa|đang chờ sếp xác nhận|AI bị lỗi/imu;
 /** Features nobody asked for. */
 const OFFERS = /(?<!\p{L})(?:danh sách|chế độ|cảnh|bật|tắt|nhắc nhở|điều hoà|điều hòa|đèn|cảm biến|thiết bị|ứng dụng)(?!\p{L})/iu;
 

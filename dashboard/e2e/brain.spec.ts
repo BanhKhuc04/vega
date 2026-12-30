@@ -410,7 +410,7 @@ test('M4: calendar and mail answered locally, the briefing on screen, a reminder
     await expect(page.locator('#chat .msg.vega span').last()).toHaveText('Hôm nay: 14:00 Họp nhóm ở Phòng 302.', { timeout: T(4000) });
     expect(brain.store.llmCallsFor(id)).toBe(0);
     id = await say(page, 'có mail gì mới không');
-    await expect(page.locator('#chat .msg.vega span').last()).toHaveText('1 mail chưa đọc. Lan: Slide thứ 6.', { timeout: T(4000) });
+    await expect(page.locator('#chat .msg.vega span').last()).toHaveText('Sếp còn 1 mail chưa đọc. Lan: Slide thứ 6.', { timeout: T(4000) });
     expect(brain.store.llmCallsFor(id)).toBe(0);
 
     await say(page, 'briefing');
@@ -420,7 +420,7 @@ test('M4: calendar and mail answered locally, the briefing on screen, a reminder
     await expect(page.locator('[data-p=b2] .agenda li')).toHaveText(['LanSlide thứ 6']);
 
     await say(page, 'nhắc tôi sau 1 phút uống nước');
-    await expect(page.locator('#chat .msg.vega span').last()).toHaveText(/^Được, 10:01 em sẽ nhắc: uống nước \(#1\)\.$/, { timeout: T(4000) });
+    await expect(page.locator('#chat .msg.vega span').last()).toHaveText(/^Dạ, 10:01 em nhắc sếp: uống nước \(#1\)\.$/, { timeout: T(4000) });
     clock += 61_000;
     await brain.assistant.tick(); // instead of waiting for the 15 s timer
     await expect.poll(() => mode(page), { timeout: T(2000) }).toBe('alert');

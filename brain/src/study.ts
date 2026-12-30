@@ -993,7 +993,7 @@ export class Study {
           const cur = today.find((k) => k.start <= min && min < k.end);
           if (cur) return { ok: true, text: `Giờ này sếp học ${cur.subject}${cur.room ? ` ở phòng ${cur.room}` : ''}, tới ${hm(cur.end)}.` };
           const next = today.find((k) => k.start > min);
-          return { ok: true, text: next ? `Giờ này không có lớp. Tiếp theo là ${classText(next)}.` : 'Giờ này không có lớp, hôm nay cũng hết lớp rồi.' };
+          return { ok: true, text: next ? `Giờ này sếp không có lớp. Tiếp theo là ${classText(next)}.` : 'Giờ này sếp không có lớp, hôm nay cũng hết lớp rồi.' };
         }
         const ks = heldOn(s, toMs(c.when)).filter((k) => !c.part || partOf(k.start) === c.part || (c.part === 'trưa' && k.start < 780 && k.end > 660));
         const off = classesOn(s, c.when).filter((k) => k.off).map((k) => k.subject);

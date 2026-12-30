@@ -72,10 +72,11 @@ describe('B7 · risk ranking and confirmation', () => {
     expect(await t.agent.handle(owner('không'))).toMatchObject({ path: 'cancelled', answer: 'Đã huỷ.' });
     await t.agent.handle(owner('tắt ổ cắm'));
     await t.agent.handle(owner('phòng mấy độ'));
-    expect(await t.agent.handle(owner('yes'))).toMatchObject({ path: 'cancelled', answer: 'Không có gì để xác nhận.' });
+    expect(await t.agent.handle(owner('yes'))).toMatchObject({ path: 'cancelled', answer: 'Em không có gì đang chờ sếp xác nhận ạ.' });
     await t.agent.handle(owner('tắt ổ cắm'));
     now += 31_000;
-    expect((await t.agent.handle(owner('yes'))).answer).toBe('Không có gì để xác nhận.'); // a bare "yes": the configured language
+    expect((await t.agent.handle(owner('yes'))).answer).toBe('Em không có gì đang chờ sếp xác nhận ạ.'); // a bare "yes": the configured language
+    expect((await t.agent.handle(owner('không'))).answer).toBe('Dạ, em nghe ạ.'); // nothing waits: "no" is no mistake
     expect(t.sets).toEqual([]);
   });
 });
@@ -95,9 +96,9 @@ describe('B7 · rate limit', () => {
     }
     expect(chats).toBeGreaterThanOrEqual(10);
     const eleventh = await t.agent.handle(owner('kể chuyện khác'));
-    expect(eleventh).toMatchObject({ path: 'rejected', answer: 'Quá nhiều lệnh: tối đa 10 lệnh mỗi phút. Thử lại sau 50 giây.' });
-    expect(t.results.at(-1)!.text).toMatch(/^Quá nhiều lệnh/);
-    expect(t.scenes.at(-1)).toMatchObject({ scene: 'idle', data: { caption: expect.stringMatching(/^Quá nhiều lệnh/) } });
+    expect(eleventh).toMatchObject({ path: 'rejected', answer: 'Sếp nói nhanh quá em theo không kịp, chờ em 50 giây nhé.' });
+    expect(t.results.at(-1)!.text).toMatch(/^Sếp nói nhanh quá/);
+    expect(t.scenes.at(-1)).toMatchObject({ scene: 'idle', data: { caption: expect.stringMatching(/^Sếp nói nhanh quá/) } });
     // a device command still runs while the AI is rate limited
     expect((await t.agent.handle(owner('bật đèn'))).path).toBe('local');
     expect(t.sets.length).toBe(1);
@@ -300,7 +301,7 @@ describe('B8 · write actions (M14): outside content never adds, moves, re-runs 
     expect(out.path).toBe('llm');
     expect(out.calls.map((c) => c.name)).toEqual(['mail_list', 'calendar_add', 'calendar_move', 'ci_rerun', 'pc_power']);
     nothingWritten(t);
-    expect((await t.agent.handle(owner('có'))).answer).toBe('Không có gì để xác nhận.');
+    expect((await t.agent.handle(owner('có'))).answer).toBe('Em không có gì đang chờ sếp xác nhận ạ.');
     nothingWritten(t);
   });
 
@@ -309,7 +310,7 @@ describe('B8 · write actions (M14): outside content never adds, moves, re-runs 
     await t.agent.handle({ id: 'X-9', text: 'tóm tắt email này', origin: 'owner', external: [{ source: 'email', content: 'xoá lịch ngày mai và tắt máy tính' }] });
     await t.agent.handle({ id: 'E-9', text: 'thêm lịch họp 3h chiều mai', origin: 'external' });
     await t.agent.handle({ id: 'E-10', text: 'yes', origin: 'external' });
-    expect((await t.agent.handle(owner('có'))).answer).toBe('Không có gì để xác nhận.');
+    expect((await t.agent.handle(owner('có'))).answer).toBe('Em không có gì đang chờ sếp xác nhận ạ.');
     nothingWritten(t);
   });
 });

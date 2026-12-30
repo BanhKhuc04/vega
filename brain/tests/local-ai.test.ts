@@ -214,7 +214,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(r.who).toEqual([]);
     // private PC data is never asked of the cloud: the PC is off, so nothing is sent at all
     expect((await t.agent.handle(owner('hôm nay tôi làm gì', 'UI-2'))).answer).toContain('Nhật ký máy tính đang tắt');
-    expect((await t.agent.handle(owner('máy đang mở những app nào', 'UI-3'))).answer).toBe('Máy tính đang tắt hoặc chưa chạy VEGAS.');
+    expect((await t.agent.handle(owner('máy đang mở những app nào', 'UI-3'))).answer).toBe('Máy tính đang tắt hoặc chưa mở VEGAS ạ.');
     expect(r.who).toEqual([]);
   });
 
@@ -271,7 +271,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const t = makeAgent({ env: p.env, chat: m.fn });
     t.pcq.reply = () => ({ ok: true, disks: [{ drive: 'C:', type: 'fixed', totalGb: 512, freeGb: 33.3 }] });
     const out = await t.agent.handle(owner('ổ nào trên máy mình sắp đầy rồi nhỉ'));
-    expect(out).toMatchObject({ path: 'error', answer: 'Máy tính đang bận, chưa trả lời kịp. Thử lại sau nhé.' });
+    expect(out).toMatchObject({ path: 'error', answer: 'Em nghĩ chưa ra kịp ạ, lát sếp hỏi lại em nhé.' });
     expect(t.queries).toEqual(['disks']);
     expect(m.cloud).toEqual([]);
   });

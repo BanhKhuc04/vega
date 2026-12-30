@@ -312,7 +312,7 @@ describe('panels: when they go to the PC', () => {
     expect(texts()).toEqual([['luộc trứng', '10 phút']]);
     await h.pass(5 * MIN);
     expect(texts()).toEqual([['10 phút'], 'remind']); // the ring first, then the reminder
-    expect(await h.say('huỷ hẹn giờ')).toBe('Đã huỷ lời nhắc #1: Hết giờ (10 phút).');
+    expect(await h.say('huỷ hẹn giờ')).toBe('Em bỏ lời nhắc rồi ạ: Hết giờ (10 phút) (#1).');
     expect(texts()).toEqual([[]]);
     expect(await h.say('huỷ hẹn giờ')).toBe('Không có hẹn giờ nào đang chạy ạ.');
     h.pc(false);
@@ -371,7 +371,7 @@ describe('panels: when they go to the PC', () => {
     expect(h.store.pendingReminders()).toHaveLength(1);
     expect(h.store.listItems('todo')).toHaveLength(1); // never taken for a task
     await press('hẹn giờ 5 phút');
-    expect(await press('Hủy hẹn giờ 3')).toBe('Đã huỷ lời nhắc #3: Hết giờ (5 phút).');
+    expect(await press('Hủy hẹn giờ 3')).toBe('Em bỏ lời nhắc rồi ạ: Hết giờ (5 phút) (#3).');
     expect(h.sent().at(-1)).toEqual({ kind: 'timers', items: [] });
     expect(h.llm.calls).toBe(0);
   });

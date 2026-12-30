@@ -449,11 +449,11 @@ describe('thoughts of suicide or self-harm', () => {
     expect(t.sets.length).toBe(1);
     expect((await t.say('tôi đang cầm dao')).answer).toContain('115');
     expect((await t.say('dạ có, tôi an toàn rồi')).answer).toMatch(/^Cảm ơn sếp/);
-    expect((await t.say('có')).answer).toBe('Không có gì để xác nhận.');
+    expect((await t.say('có')).answer).toBe('Em không có gì đang chờ sếp xác nhận ạ.');
     for (const x of ['có', 'dạ có', 'em ổn', 'tôi an toàn rồi', 'không sao, tôi ổn', 'yes', "I'm safe now"]) expect(safeReply(x), x).toBe('yes');
   });
 
-  it('"Bây giờ sếp có đang an toàn không?": the answer is heard, not "Không có gì để xác nhận"', async () => {
+  it('"Bây giờ sếp có đang an toàn không?": the answer is heard, not "Em không có gì đang chờ sếp xác nhận ạ"', async () => {
     expect((await brain().say('tôi muốn chết', 'không')).answer).toContain('115');
     expect((await brain().say('tôi muốn chết', 'có')).answer).toMatch(/Cảm ơn sếp/);
   });
@@ -461,7 +461,7 @@ describe('thoughts of suicide or self-harm', () => {
   it.each(['tôi đùa thôi', 'đùa thôi mà', 'tôi ổn, đùa thôi', 'không, tôi đùa thôi', 'em hiểu nhầm rồi', 'không phải vậy đâu', 'tôi không muốn chết', 'toi dua thoi', 'just kidding', 'I was joking', 'you misunderstood'])('%s: ends it at once', async (text) => {
     const t = brain();
     expect((await t.say('tôi muốn chết', text)).answer).toMatch(/hiểu nhầm|misunderstood/);
-    expect((await t.say('có')).answer).toBe('Không có gì để xác nhận.');
+    expect((await t.say('có')).answer).toBe('Em không có gì đang chờ sếp xác nhận ạ.');
     expect(t.left).toEqual([]);
   });
 

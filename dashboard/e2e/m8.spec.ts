@@ -131,7 +131,7 @@ test('0034 Cài đặt: devices (switch one), reminders (cancel one), commands, 
 
   await nav(page, 'Danh sách và lời nhắc');
   await row(page, 'gọi mẹ').getByRole('button', { name: 'Huỷ' }).click();
-  await expect(toast(page, `Đã huỷ lời nhắc #${r.id}: gọi mẹ.`)).toBeVisible({ timeout: T(3000) });
+  await expect(toast(page, `Em bỏ lời nhắc rồi ạ: gọi mẹ (#${r.id}).`)).toBeVisible({ timeout: T(3000) });
   expect(brain.store.pendingReminders()).toEqual([]);
 
   await nav(page, 'Lịch sử lệnh');

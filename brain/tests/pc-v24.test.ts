@@ -14,7 +14,7 @@ let seq = 0;
 const owner = (text: string) => ({ id: `UI-${++seq}`, text, origin: 'owner' as const });
 const route = (t: string) => routeLocal(t, simRegistry(), { defaultRoom: 'bedroom' });
 const close = (t: string) => routeClose(t, simRegistry());
-const OFF = 'Máy tính đang tắt hoặc chưa chạy VEGAS.';
+const OFF = 'Máy tính đang tắt hoặc chưa mở VEGAS ạ.';
 const state = (online: boolean) => JSON.stringify(online ? { v: 1, online, ts: '2026-12-23T01:00:00Z', agent: '0.24.0', contract: 24, host: 'DESKTOP-1' } : { v: 1, online });
 const SPACE = { drive: 'D:', items: [{ path: 'D:\\Games', gb: 412.3 }, { path: 'D:\\Videos', gb: 220.8 }], partial: true };
 
@@ -87,13 +87,13 @@ describe('brief 0041 · pc_state: the PC off is said at once', () => {
   it('B2: a pc-agent older than v24 (no pc_state ever) is not off: asked and awaited as in v23; only online:false is off', async () => {
     const h = makeAgent({ env: { LLM_ROUTER: 'none' }, noPcState: true });
     h.pcq.reply = () => ({ ok: true, disks: [{ drive: 'C:', type: 'fixed', totalGb: 100, freeGb: 40 }] });
-    expect((await h.agent.handle(owner('kiểm tra ổ cứng'))).answer).not.toBe('Máy tính đang tắt hoặc chưa chạy VEGAS.');
+    expect((await h.agent.handle(owner('kiểm tra ổ cứng'))).answer).not.toBe('Máy tính đang tắt hoặc chưa mở VEGAS ạ.');
     expect(h.queries).toEqual(['disks']);
     await h.agent.handle(owner('khoá máy tính'));
     await h.agent.handle(owner('có'));
     expect(h.power).toEqual(['lock']);
     h.agent.pcStateMsg(state(false));
-    expect((await h.agent.handle(owner('kiểm tra ổ cứng'))).answer).toBe('Máy tính đang tắt hoặc chưa chạy VEGAS.');
+    expect((await h.agent.handle(owner('kiểm tra ổ cứng'))).answer).toBe('Máy tính đang tắt hoặc chưa mở VEGAS ạ.');
     expect(h.queries).toEqual(['disks']);
   });
 
@@ -153,7 +153,7 @@ describe('brief 0041 · space, close, volume', () => {
     const h = makeAgent({ env: { LLM_ROUTER: 'none' } });
     expect(await h.agent.handle(owner('đóng Chrome'))).toMatchObject({ path: 'confirm', answer: 'Xác nhận: đóng Chrome trên máy tính? Trả lời "có" trong 30 giây.' });
     expect(h.closed).toEqual([]);
-    expect(await h.agent.handle(owner('có'))).toMatchObject({ path: 'confirmed', answer: 'Đã đóng Chrome trên máy tính.' });
+    expect(await h.agent.handle(owner('có'))).toMatchObject({ path: 'confirmed', answer: 'Em đóng Chrome rồi ạ.' });
     expect(h.closed).toEqual(['chrome']); // a name of PC_APPS goes as its key (B1)
     h.pcw.close = () => ({ ok: false, error: 'not_running' });
     await h.agent.handle(owner('close Spotify'));
@@ -170,7 +170,7 @@ describe('brief 0041 · space, close, volume', () => {
     expect(h.closed).toEqual(['edge', 'vscode', 'word', 'Obsidian']);
     expect(pcAppKey('Máy tính bỏ túi')).toBe('calculator'); // by the AI or a routine: "đóng máy tính…" alone is the PC
     expect(pcAppKey('chrome.exe')).toBeNull();
-    expect(answers[2]).toBe('Đã đóng Microsoft Word trên máy tính.'); // the answer keeps the owner's words
+    expect(answers[2]).toBe('Em đóng Microsoft Word rồi ạ.'); // the answer keeps the owner's words
   });
 
   it('pc_close is never from Telegram, never a guest, and never a name under 3 letters, by the router or the AI', async () => {
@@ -183,8 +183,8 @@ describe('brief 0041 · space, close, volume', () => {
 
   it('pc_volume: no card, one order, the brain\'s sentence', async () => {
     const h = makeAgent({ env: { LLM_ROUTER: 'none' } });
-    expect((await h.agent.handle(owner('âm lượng 30'))).answer).toBe('Đã chỉnh âm lượng máy tính: 30%.');
-    expect((await h.agent.handle(owner('tắt tiếng'))).answer).toBe('Đã tắt tiếng máy tính.');
+    expect((await h.agent.handle(owner('âm lượng 30'))).answer).toBe('Em để âm lượng máy tính 30% rồi ạ.');
+    expect((await h.agent.handle(owner('tắt tiếng'))).answer).toBe('Em tắt tiếng máy tính rồi ạ.');
     h.pcw.volume = () => ({ ok: false, error: 'failed' });
     expect((await h.agent.handle(owner('bật tiếng'))).answer).toBe('Máy tính không chỉnh được âm lượng.');
     expect(h.volumes).toEqual([{ level: 30 }, { mute: true }, { mute: false }]);

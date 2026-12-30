@@ -867,7 +867,7 @@ export class Agent {
     // only `online: false` is off: a pc-agent older than v24 never sends pc_state, and is asked and awaited as before (B2)
     if (this.pcInfo?.online !== false) return null;
     this.log('[pc] pc-agent is offline (pc_state)');
-    return { ok: false, text: this.pc?.there ? L(run.lang, 'VEGAS trên máy tính đang đóng, sếp mở lại nó giúp em nhé.', 'VEGAS is closed on the PC, please open it again.') : L(run.lang, 'Máy tính đang tắt hoặc chưa chạy VEGAS.', 'The PC is off, or VEGAS is not running on it.') };
+    return { ok: false, text: this.pc?.there ? L(run.lang, 'VEGAS trên máy tính đang đóng, sếp mở lại nó giúp em nhé.', 'VEGAS is closed on the PC, please open it again.') : L(run.lang, 'Máy tính đang tắt hoặc chưa mở VEGAS ạ.', 'The PC is off, or VEGAS is not running on it.') };
   }
 
   /** The screens are about to get `text` and it is the owner's: /voice/tts reads it with Piper on the Pi, never a cloud voice. */
@@ -1038,7 +1038,7 @@ export class Agent {
       const rl = this.limiter.take(now);
       if (rl.ok) return null;
       this.log(`[security] ${cmd.id} rejected: rate limit`);
-      return done({ answer: L(run.lang, `Quá nhiều lệnh: tối đa ${config.ratePerMin} lệnh mỗi phút. Thử lại sau ${rl.retryInS} giây.`, `Rate limit: at most ${config.ratePerMin} commands per minute. Try again in ${rl.retryInS} s.`), path: 'rejected', calls: [], llmCalls: 0 });
+      return done({ answer: L(run.lang, `Sếp nói nhanh quá em theo không kịp, chờ em ${rl.retryInS} giây nhé.`, `Rate limit: at most ${config.ratePerMin} commands per minute. Try again in ${rl.retryInS} s.`), path: 'rejected', calls: [], llmCalls: 0 });
     };
 
     // A new command from whoever could have answered the card (the owner, on its channel) ends it; only their direct "yes"
@@ -1072,7 +1072,7 @@ export class Agent {
     }
     // "chuyển sang chơi game", then "đúng r": the AI took it for putting the PC to sleep (2026-12-26)
     if (r === 'yes' && this.convo.turns.at(-1)?.answer === GAME_TEXT[run.lang]) return done({ answer: GAME_TEXT[run.lang], path: 'local', calls: [], llmCalls: 0 });
-    if (r) return done({ answer: pending ? L(run.lang, 'Đã huỷ.', 'Cancelled.') : L(run.lang, 'Không có gì để xác nhận.', 'Nothing to confirm.'), path: 'cancelled', calls: [], llmCalls: 0 });
+    if (r) return done({ answer: pending ? L(run.lang, 'Đã huỷ.', 'Cancelled.') : r === 'no' ? L(run.lang, 'Dạ, em nghe ạ.', 'All right.') : L(run.lang, 'Em không có gì đang chờ sếp xác nhận ạ.', 'Nothing to confirm.'), path: 'cancelled', calls: [], llmCalls: 0 });
     const beside = cmd.origin === 'owner' ? besideIdiom(cmd.text) : null;
     if (cmd.origin === 'owner' && (selfHarm(cmd.text) || (beside && (await this.askPc(HARM_PROMPT, beside, run)) !== 'NO'))) return done(this.care(run));
     // a game runs or the PC is off: nobody can tell what this hints at, and it must not hear "ask me again later"
@@ -1399,7 +1399,7 @@ export class Agent {
         if (this.pcInfo?.online && /làm gì|chạy gì|mở gì/iu.test(run.said.normalize('NFC'))) return call({ name: 'pc_query', args: { what: 'system' } });
         if (this.pcInfo && !this.pcInfo.online) await this.localReady(); // asks the PC itself
         if (this.pcInfo?.online === false && this.pc?.there) return say(L(run.lang, 'Máy tính đang bật nhưng VEGAS trên đó đang đóng ạ.', 'The PC is on, but VEGAS is closed on it.'));
-        if (this.pcInfo) return say(this.pcInfo.online ? L(run.lang, 'Máy tính đang bật ạ.', 'The PC is on.') : L(run.lang, 'Máy tính đang tắt, hoặc chưa chạy VEGAS ạ.', 'The PC is off, or VEGAS is not running on it.'));
+        if (this.pcInfo) return say(this.pcInfo.online ? L(run.lang, 'Máy tính đang bật ạ.', 'The PC is on.') : L(run.lang, 'Máy tính đang tắt, hoặc chưa mở VEGAS ạ.', 'The PC is off, or VEGAS is not running on it.'));
         return call({ name: 'pc_query', args: { what: 'system' } });
       case 'pi':
       case 'system': {
@@ -1857,7 +1857,7 @@ export class Agent {
         if (local && run.sealed) {
           this.pc!.down();
           const done = doneTexts.length ? ` ${L(run.lang, 'Đã làm', 'Done so far')}: ${doneTexts.join(' · ')}.` : '';
-          return { answer: clip(L(run.lang, 'Máy tính đang bận, chưa trả lời kịp. Thử lại sau nhé.', 'The PC is busy and did not answer in time. Please try again later.') + done, 500), path: 'error', calls, llmCalls };
+          return { answer: clip(L(run.lang, 'Em nghĩ chưa ra kịp ạ, lát sếp hỏi lại em nhé.', 'The PC is busy and did not answer in time. Please try again later.') + done, 500), path: 'error', calls, llmCalls };
         }
         // out of time is not "off": a private turn has no other AI to ask, so the owner hears the real reason, and the next
         // question tries the PC again (its model may just have been loading)
@@ -2193,7 +2193,7 @@ export class Agent {
       show({ status: 'offline' });
       return { ok: false, text: this.noPcAi(run.lang) + L2(' nên em chưa xem ảnh camera được: ảnh trong nhà không gửi lên cloud.', ', so I cannot look at a camera photo: photos of the home never go to the cloud.') };
     }
-    if (store.callsOn(day, 'vision') >= config.camera.maxDay) return { ok: false, text: L2(`Đã nhìn đủ ${config.camera.maxDay} lần hôm nay.`, `${config.camera.maxDay} photos today already.`) };
+    if (store.callsOn(day, 'vision') >= config.camera.maxDay) return { ok: false, text: L2(`Hôm nay em nhìn camera đủ ${config.camera.maxDay} lần rồi ạ.`, `${config.camera.maxDay} photos today already.`) };
     let jpeg: Buffer;
     try {
       jpeg = await v.camera.capture();
@@ -2299,7 +2299,7 @@ export class Agent {
           this.log(`[pc] no answer to pc_close from pc-agent`);
           return { ok: true, text: L(run.lang, ...PC_NO_ANSWER) };
         }
-        if (r.ok) return { ok: true, text: L(run.lang, `Đã đóng ${app} trên máy tính.`, `Closed ${app} on the PC.`) };
+        if (r.ok) return { ok: true, text: L(run.lang, `Em đóng ${app} rồi ạ.`, `Closed ${app} on the PC.`) };
         this.log(`[pc] pc-agent could not close ${app}: ${r.error ?? 'no reason'}`);
         return { ok: false, text: L(run.lang, ...PC_CLOSE_WHY[r.error ?? 'failed'](app)) };
       }
@@ -2362,7 +2362,7 @@ export class Agent {
     }
     if (!r.ok) return { ok: false, text: L(run.lang, ...PC_VOLUME_WHY[r.error ?? 'failed']) };
     const a = c.args;
-    return { ok: true, text: 'level' in a ? L(run.lang, `Đã chỉnh âm lượng máy tính: ${a.level}%.`, `PC volume set to ${a.level}%.`) : a.mute ? L(run.lang, 'Đã tắt tiếng máy tính.', 'Muted the PC.') : L(run.lang, 'Đã bật tiếng máy tính.', 'Unmuted the PC.') };
+    return { ok: true, text: 'level' in a ? L(run.lang, `Em để âm lượng máy tính ${a.level}% rồi ạ.`, `PC volume set to ${a.level}%.`) : a.mute ? L(run.lang, 'Em tắt tiếng máy tính rồi ạ.', 'Muted the PC.') : L(run.lang, 'Em bật tiếng máy tính rồi ạ.', 'Unmuted the PC.') };
   }
 
   /** The AI that may read the screen: the PC's own model only, never the cloud (cloud-gate.ts); null when it is off. */
@@ -2578,38 +2578,38 @@ export class Agent {
       case 'open': {
         if ('app' in c.args) {
           const name = c.args.app[0]!.toUpperCase() + c.args.app.slice(1);
-          return this.pcDo({ app: c.args.app }, name, [`Đã mở ${name} trên máy tính.`, `Opened ${name} on the PC.`], run);
+          return this.pcDo({ app: c.args.app }, name, [`Em mở ${name} rồi ạ.`, `Opened ${name} on the PC.`], run);
         }
         if ('start' in c.args) {
           // pc-agent takes a prefix of 3 or more as one program: "mở ph" must not open whichever starts with it (contract v23)
           if ([...c.args.start].length < START_MIN) return { ok: false, text: L(run.lang, ...START_SHORT) };
           if (c.args.start === OLLAMA) return this.pcDo({ start: OLLAMA }, L(run.lang, 'AI riêng', OLLAMA), ['Em mở lại AI riêng rồi, khoảng một phút nữa nó trả lời được. Nếu nó tự cập nhật thì mất thêm vài phút.', 'Opened your own AI: it answers in about a minute, or a few more if it updates itself first.'], run);
-          return this.pcDo({ start: c.args.start }, c.args.start, [`Đã mở ${c.args.start} trên máy tính.`, `Opened ${c.args.start} on the PC.`], run);
+          return this.pcDo({ start: c.args.start }, c.args.start, [`Em mở ${c.args.start} rồi ạ.`, `Opened ${c.args.start} on the PC.`], run);
         }
         if ('file' in c.args) {
           const { file } = c.args;
           if (!START_NAME.test(file)) return { ok: false, text: L(run.lang, ...FILE_ASK) };
-          return this.pcDo({ file }, file, [`Đã mở file mới nhất tên "${file}" trên máy tính.`, `Opened the newest file named "${file}" on the PC.`], run);
+          return this.pcDo({ file }, file, [`Em mở file mới nhất tên "${file}" rồi ạ.`, `Opened the newest file named "${file}" on the PC.`], run);
         }
         if (!run.confirmed && !knownSite(c.args.url)) {
           run.pending.push(c);
           return { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } };
         }
         const host = hostOf(c.args.url);
-        return this.pcDo({ url: c.args.url }, host, [`Đã mở ${host} trên máy tính.`, `Opened ${host} on the PC.`], run);
+        return this.pcDo({ url: c.args.url }, host, [`Em mở ${host} rồi ạ.`, `Opened ${host} on the PC.`], run);
       }
       case 'media':
         if (c.args.key === 'stop') {
           run.screen = MUSIC_OFF;
           if (this.pcInfo?.online && (this.pcInfo.contract ?? 0) >= 35) {
             if (this.songOnPc) this.songOnPc = 'paused';
-            return this.pcDo({ key: 'stop' }, 'stop', ['Đã dừng nhạc.', 'Music stopped.'], run);
+            return this.pcDo({ key: 'stop' }, 'stop', ['Em dừng nhạc rồi ạ.', 'Music stopped.'], run);
           }
           if (this.songOnPc === 'playing' && this.pcInfo?.online) {
             this.songOnPc = 'paused';
             return this.pcDo({ key: 'play_pause' }, 'play_pause', ['Em đã bấm tạm dừng nhạc trên máy tính.', 'Pressed pause on the PC.'], run);
           }
-          return { ok: true, text: L(run.lang, 'Đã dừng nhạc.', 'Music stopped.') };
+          return { ok: true, text: L(run.lang, 'Em dừng nhạc rồi ạ.', 'Music stopped.') };
         }
         if (c.args.key === 'play_pause' && this.songOnPc) this.songOnPc = this.songOnPc === 'playing' ? 'paused' : 'playing';
         return this.pcDo({ key: c.args.key }, c.args.key, ['Đã bấm phím trên máy tính.', 'Pressed the key on the PC.'], run);

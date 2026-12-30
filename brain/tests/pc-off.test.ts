@@ -63,7 +63,7 @@ describe('from the phone with the PC off', () => {
     const h = home();
     for (const [s, what] of [['nhắc tôi lúc 8 giờ tối', 'gọi mẹ'], ['5 giờ chiều nhắc tôi với', 'tắt đèn phòng khách']] as const) {
       expect(await h.say(s)).toBe('Nhắc sếp việc gì ạ?');
-      expect(await h.say(what)).toContain(`em sẽ nhắc: ${what}`);
+      expect(await h.say(what)).toContain(`em nhắc sếp: ${what}`);
     }
     expect(h.store.pendingReminders().map((r) => r.text)).toEqual(['tắt đèn phòng khách', 'gọi mẹ']);
     expect(h.sets).toEqual([]);

@@ -24,7 +24,7 @@ describe('brief 0031 · open apps and pages on the PC, play music on the screen'
 
   it('pc-agent answers (v17): opened, not installed, or no answer in 3 s', async () => {
     const h = makeAgent();
-    expect((await h.agent.handle(owner('mở spotify'))).answer).toBe('Đã mở Spotify trên máy tính.');
+    expect((await h.agent.handle(owner('mở spotify'))).answer).toBe('Em mở Spotify rồi ạ.');
     expect(h.openIds[0]).toMatch(/^UI-\d+\.\d+$/);
     h.pc.reply = () => ({ ok: false, error: 'not_installed' });
     expect((await h.agent.handle(owner('mở zalo'))).answer).toBe('Máy tính chưa cài Zalo.');
@@ -130,7 +130,7 @@ describe('brief 0031 · open apps and pages on the PC, play music on the screen'
 
     // "dừng nhạc" pauses it there, once: a second press of the same key would start it again
     expect((await h.agent.handle(owner('dừng nhạc'))).answer).toBe('Em đã bấm tạm dừng nhạc trên máy tính.');
-    expect((await h.agent.handle(owner('dừng nhạc'))).answer).toBe('Đã dừng nhạc.');
+    expect((await h.agent.handle(owner('dừng nhạc'))).answer).toBe('Em dừng nhạc rồi ạ.');
     expect(h.opened.slice(1)).toEqual([{ key: 'play_pause' }]);
   });
 

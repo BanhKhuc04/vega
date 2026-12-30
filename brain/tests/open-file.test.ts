@@ -51,7 +51,7 @@ describe('contract v28 · "mở file báo cáo lab"', () => {
   it('opened, not there, no name: answered with no AI, and the name is in no log, table or scene', async () => {
     const log: string[] = [];
     const h = makeAgent({ deps: { log: (m) => log.push(m) } });
-    expect(await h.agent.handle(owner('mở file báo cáo lab'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Đã mở file mới nhất tên "báo cáo lab" trên máy tính.' });
+    expect(await h.agent.handle(owner('mở file báo cáo lab'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Em mở file mới nhất tên "báo cáo lab" rồi ạ.' });
     h.pc.reply = () => ({ ok: false, error: 'not_found' });
     expect((await h.agent.handle(owner('mở file báo cáo lab'))).answer).toBe('Em không thấy file nào tên "báo cáo lab" trên máy tính.');
     h.pc.reply = () => ({ ok: false, error: 'invalid' }); // a pc-agent older than v28
@@ -61,7 +61,7 @@ describe('contract v28 · "mở file báo cáo lab"', () => {
     expect(h.opened).toHaveLength(3);
     expect(h.llm.calls).toBe(0);
     expect(h.results.every((r) => r.once)).toBe(true); // the broker keeps none of it
-    expect(h.agent.isPrivateAnswer('Đã mở file mới nhất tên "báo cáo lab" trên máy tính.')).toBe(true); // Piper, never a cloud voice
+    expect(h.agent.isPrivateAnswer('Em mở file mới nhất tên "báo cáo lab" rồi ạ.')).toBe(true); // Piper, never a cloud voice
     expect(traces(h, log)).not.toMatch(SECRET);
   });
 
@@ -81,7 +81,7 @@ describe('contract v28 · "mở file báo cáo lab"', () => {
       vi.useRealTimers();
     }
     h.agent.pcStateMsg(JSON.stringify({ v: 1, online: false }));
-    expect((await h.agent.handle(owner('mở file báo cáo lab'))).answer).toBe('Máy tính đang tắt hoặc chưa chạy VEGAS.');
+    expect((await h.agent.handle(owner('mở file báo cáo lab'))).answer).toBe('Máy tính đang tắt hoặc chưa mở VEGAS ạ.');
     expect(h.opened).toHaveLength(1);
   });
 
@@ -130,7 +130,7 @@ describe('contract v28 · "mở file báo cáo lab"', () => {
     const h = makeAgent({ deps: { log: (m) => log.push(m) } });
     const a = h.agent as unknown as { answer(c: unknown, o: unknown, r: unknown): void; newRun(c: unknown): unknown };
     const cmd = owner('cái báo cáo lab ấy');
-    a.answer(cmd, { answer: 'Đã mở file mới nhất tên "báo cáo lab" trên máy tính.', path: 'local', calls: [{ name: 'open', args: { file: 'báo cáo lab' } }], llmCalls: 0 }, a.newRun(cmd));
+    a.answer(cmd, { answer: 'Em mở file mới nhất tên "báo cáo lab" rồi ạ.', path: 'local', calls: [{ name: 'open', args: { file: 'báo cáo lab' } }], llmCalls: 0 }, a.newRun(cmd));
     expect(traces(h, log)).not.toMatch(SECRET);
   });
 
