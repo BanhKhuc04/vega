@@ -216,6 +216,33 @@ class AgentTest(unittest.TestCase):
         self.assertEqual((r.asked, r.spoken), (["phòng mấy độ", "à tắt đèn đi"], ["Đã tắt đèn."]))
         self.assertLess(len(r.sent[1]) / 16000, 2.4)  # the first sentence is not in it
 
+    def test_who_changes_their_mind_sees_at_once_that_vegas_listens(self):
+        r = Rig()
+        ask, seen = r.agent.ask, []
+
+        def thinking(t, s):
+            if not r.asked:
+                r.feed(frames(QUIET, 0.4), frames(SPEECH, 0.4))
+                seen.append(list(r.states))  # the first answer is still on its way
+                r.feed(frames(SPEECH, 0.6), frames(QUIET, 1))
+                seen.append(list(r.states))
+            return ask(t, s)
+
+        r.agent.ask = thinking
+        self.command(r)
+        self.assertEqual(seen, [["listening", "thinking", "listening"], ["listening", "thinking", "listening", "thinking"]])
+
+    def test_the_tail_of_the_wake_word_is_not_the_command(self):
+        r = Rig()
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 0.24), frames(QUIET, 1.5))  # "...gas", then the owner thinks
+        self.assertEqual((r.agent.mode, r.states, r.sent), ("listening", ["listening"], []))
+        r.feed(frames(SPEECH, 1), frames(QUIET, 0.8))
+        self.assertEqual(r.asked, ["phòng mấy độ"])
+        self.assertLess(len(r.sent[0]) / 16000, 3)  # without the tail
+        r = Rig()
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 0.24), frames(QUIET, 4))  # nobody speaks: it ends as before
+        self.assertEqual((r.agent.mode, r.sent), ("idle", []))
+
     def test_a_noise_while_vegas_thinks_does_not_lose_the_answer(self):
         r = Rig()
         ask = r.agent.ask
@@ -343,12 +370,6 @@ class AgentTest(unittest.TestCase):
         blips = [f for _ in range(10) for f in frames(SPEECH, 0.16) + frames(QUIET, 0.24)]  # a door, a cough, a TV
         r.feed(blips)
         self.assertEqual(len(r.sent), 1)
-
-    def test_too_little_speech_after_the_wake_word_is_not_sent(self):
-        r = Rig()
-        r.feed(frames(WAKE, 0.1), frames(SPEECH, 0.24), frames(QUIET, 1))
-        self.assertEqual(r.sent, [])
-        self.assertEqual(r.agent.mode, "idle")
 
     def test_follow_up_counts_the_speech_that_started_it(self):
         r = Rig()

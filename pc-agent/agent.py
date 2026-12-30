@@ -282,6 +282,7 @@ class Agent:
         self.cut = None  # what the owner said over VEGAS so far
         self.lock = threading.RLock()  # the mic's thread and the answer's hand the microphone to each other
         self.hears = self.going = False  # busy and not yet speaking: what comes in is kept; the owner went on
+        self.talks = False  # and talks right now: the orb shows it is heard, not that VEGAS thinks
         self.said, self.more, self.more_from = [], [], 0
         self.deaf_until = 0.0  # "Để em xem" is VEGAS, not the owner
         self.held = None  # the answer to the sentence before, should what came after it be no words
@@ -380,6 +381,10 @@ class Agent:
         self.run_len = self.run_len + 1 if speech and time.monotonic() >= self.deaf_until else 0
         if not self.going and self.run_len >= self.frames_for(self.cfg.follow_start_s) and loudest(self.more[-self.run_len :]) >= SAME_VOICE * loudest(self.said):
             self.going, self.more_from = True, max(0, len(self.more) - self.run_len - self.pre.maxlen)
+        talks = self.going and self.silent < self.frames_for(self.cfg.end_silence_s)
+        if talks != self.talks:
+            self.talks = talks
+            self.publish("listening" if talks else "thinking")
 
     def resume(self, whole):
         """Back to listening when the owner went on meanwhile: to the `whole` sentence, or only what came after it."""
@@ -430,10 +435,14 @@ class Agent:
 
     def finish(self):
         if self.speech < self.frames_for(self.cfg.min_speech_s) and not self.held:
+            if self.count < self.frames_for(self.cfg.no_speech_s):
+                # the tail of "Hey VEGAS", a click of the tongue: the owner is still to speak
+                self.frames, self.heard, self.silent, self.speech, self.top = self.frames[-self.pre.maxlen :], False, 0, 0, 0.0
+                return
             self.log(f"[agent] only {self.speech * FRAME_S:.2f} s of speech (noise?): nothing sent")
             return self.to_idle()
         frames, self.frames = self.frames, []
-        self.said, self.more, self.run_len, self.hears, self.going = frames, [], 0, True, False
+        self.said, self.more, self.run_len, self.hears, self.going, self.talks = frames, [], 0, True, False, False
         self.mode, self.cancelled, self.barged = "busy", False, False
         self.ended = time.monotonic() - self.silent * FRAME_S  # when the owner stopped talking
         self.publish("thinking")
