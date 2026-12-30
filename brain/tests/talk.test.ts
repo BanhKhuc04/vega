@@ -11,7 +11,7 @@ import { routeIntent } from '../src/intent';
 import { Memory } from '../src/memory';
 import { Store } from '../src/store';
 import { parseStudy } from '../src/study';
-import { cannotDo, cutOff, lacksData, leans, needsTools, ownFact, replaces, restated, soundsLike, withoutFalseMemories } from '../src/talk';
+import { cannotDo, cutOff, lacksData, leans, lyrical, needsTools, ownFact, replaces, restated, soundsLike, withoutFalseMemories } from '../src/talk';
 import { fakeOllama } from './fakeollama';
 import { makeAgent, recordingBus } from './harness';
 
@@ -230,7 +230,7 @@ describe('an order that stopped before its point, and what VEGAS has no way to d
 
   it('says plainly what it cannot do', () => {
     for (const t of ['đặt cho tôi một cốc trà sữa', 'gọi điện cho mẹ đi', 'gọi cho Minh', 'gửi tin nhắn zalo cho Minh bảo tối nay đi ăn', 'nhắn tin cho Lan là tôi về muộn', 'em ơi gọi taxi cho tôi', 'nấu cơm hộ tôi', 'quét nhà đi em']) expect(cannotDo(t), t).toMatch(/chưa .*được/);
-    for (const t of ['nhắc tôi gọi điện cho mẹ', 'gọi tôi dậy lúc 6 giờ', 'đặt báo thức 6 giờ', 'đặt lịch họp với Minh', 'thêm cà phê vào danh sách mua', 'nhắn tôi lúc 3 giờ', 'cách pha cà phê', 'bật nhạc quán cà phê', 'giặt đồ xong chưa em', 'nấu phở thế nào cho ngon nhé', 'rửa bát xong rồi nhé', 'đun nước đi']) expect(cannotDo(t), t).toBeNull();
+    for (const t of ['nhắc tôi gọi điện cho mẹ', 'gọi tôi dậy lúc 6 giờ', 'đặt báo thức 6 giờ', 'đặt lịch họp với Minh', 'thêm cà phê vào danh sách mua', 'nhắn tôi lúc 3 giờ', 'cách pha cà phê', 'bật nhạc quán cà phê', 'nấu phở thế nào cho ngon nhé', 'rửa bát xong rồi nhé', 'đun nước đi']) expect(cannotDo(t), t).toBeNull();
   });
 
   it('a fridge is not the weather, and "vê gát" is its name', async () => {
@@ -371,4 +371,50 @@ it('"làm sao để…" is a question: its tips are not taken for a promise', ()
   const tips = 'Để dậy sớm hơn, sếp nên ngủ trước 23 giờ nhé. Tắt đèn ngủ đi. Em sẽ bật báo thức.';
   expect(nothingDone(tips, 'vi', 'làm sao để tôi dậy sớm hơn')).not.toContain('chưa làm gì cả');
   expect(nothingDone('Em đã bật đèn rồi ạ.', 'vi', 'bật đèn giúp tôi với')).toContain('chưa làm gì cả');
+});
+
+describe('money, papers and songs', () => {
+  it('no order to pay is written down as spent; what was paid is', () => {
+    for (const text of ['chuyển khoản cho chị Hoa một triệu', 'em ơi trả tiền mạng giúp tôi', 'rút tiền cho tôi', 'nạp thẻ 100 nghìn']) expect(cannotDo(text), text).toMatch(/không chuyển tiền/);
+    for (const text of ['trả tiền điện 500 nghìn', 'vừa chuyển khoản tiền nhà 2 triệu', 'tôi chuyển tiền cho mẹ 1 triệu', 'chuyển tiền kiểu gì', 'đóng tiền học rồi']) expect(cannotDo(text), text).toBeNull();
+    expect(cannotDo('tài khoản của tôi còn bao nhiêu')).toMatch(/không xem được tài khoản/);
+    expect(cannotDo('thẻ nhớ còn bao nhiêu')).toBeNull();
+  });
+  it('where a thing of the owner is, and whether a chore is done: nobody told it', () => {
+    expect(ownFact('kính mát của tôi đâu rồi')).toEqual(['kính', 'mát']);
+    for (const text of ['điện thoại của tôi đâu', 'file báo cáo của tôi đâu', 'nhà tôi ở đâu']) expect(ownFact(text), text).toBeNull();
+    for (const text of ['phơi quần áo xong chưa', 'cơm chín chưa em']) expect(cannotDo(text), text).toMatch(/không biết/);
+    for (const text of ['tắt đèn chưa', 'tôi giặt đồ chưa nhỉ', 'nộp bài chưa']) expect(cannotDo(text), text).toBeNull();
+  });
+  it('printing and posting', () => {
+    expect(cannotDo('in cho tôi cái file này')).toMatch(/chưa in được/);
+    expect(cannotDo('đăng ảnh lên facebook')).toMatch(/chưa đăng/);
+    for (const text of ['in file kiểu gì', 'đăng ký môn học']) expect(cannotDo(text), text).toBeNull();
+  });
+  it('a line of a song is no order', () => {
+    for (const text of ['ngọn đèn nào còn sáng trong tim em đêm nay', 'người tình ơi sao nỡ quên câu thề']) expect(lyrical(text), text).toBe(true);
+    for (const text of ['tắt đèn phòng khách đi em', 'nhắc tôi gọi cho mẹ lúc tám giờ', 'em nhớ giúp anh mai có hẹn']) expect(lyrical(text), text).toBe(false);
+  });
+});
+
+describe('what the PC\'s AI sees, and what it may not do', () => {
+  it('the timetable is in front of the PC\'s AI only: the cloud never gets it, nor the turn it was in', async () => {
+    const t = home({}, ['Trưa mai sếp rảnh ạ.', 'Paris ạ.']);
+    await t.say('mai tôi có rảnh để đi chơi xa không');
+    await t.say('thủ đô của Pháp là gì');
+    const texts = (who: string) => t.reqs.filter((r) => r.who === who).map((r) => JSON.stringify(r.messages));
+    expect(texts('ollama').some((x) => x.includes('Giải tích'))).toBe(true);
+    expect(texts('cloud')).toHaveLength(1);
+    expect(texts('cloud')[0]).not.toMatch(/Giải tích|rảnh/);
+    expect(t.logs.join(' ')).not.toContain('Trưa mai sếp rảnh');
+  });
+  it('does not look at the PC for a sentence that is not about it, nor switch a thing nobody named', async () => {
+    const t = home({}, ['Em không biết ạ.', 'Nhà mình chưa có cái đó ạ.']);
+    t.answersCall({ name: 'pc_query', args: { what: 'windows' } });
+    expect((await t.say('hàng xóm có nuôi mèo không')).calls).toEqual([]);
+    t.answersCall({ name: 'set_device', args: { device: 'kitchen/plug', on: true } });
+    const out = await t.say('bật cái máy xông tinh dầu lên giúp tôi');
+    expect(out.path).not.toBe('confirm');
+    expect(JSON.stringify(t.reqs.at(-1)!.messages)).toContain('named another thing');
+  });
 });

@@ -6,6 +6,7 @@
 import type { MoodName } from '@vega/contract';
 import { L } from './assistant';
 import type { Lang } from './assistant';
+import { roomIn } from './registry';
 import type { Registry } from './registry';
 import { fold } from './text';
 
@@ -125,7 +126,7 @@ export class Mood {
     if (!this.d.on) return;
     const now = this.d.now();
     let co2: MoodInput['co2'] = null;
-    for (const x of this.d.registry.all()) if (x.online && x.co2Ppm !== undefined && x.co2Ppm > (co2?.ppm ?? -1)) co2 = { where: x.roomName ?? x.room, ppm: x.co2Ppm };
+    for (const x of this.d.registry.all()) if (x.online && x.co2Ppm !== undefined && x.co2Ppm > (co2?.ppm ?? -1)) co2 = { where: roomIn(x.roomName ?? x.room, this.d.lang), ppm: x.co2Ppm };
     const s = feel({ co2, awayMs: this.awaySince === null ? null : now - this.awaySince, doneAgoMs: this.done === null ? null : now - this.done, failedAgoMs: this.failed === null ? null : now - this.failed, hour: new Date(now).getHours(), lang: this.d.lang });
     if (this.state?.mood === s.mood && this.state.reason === s.reason) return;
     this.state = s;

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { Assistant } from '../src/assistant';
 import { loadConfig } from '../src/config';
 import { Store } from '../src/store';
-import { Study, briefingParts, parseAmount, parseStudy, periodStart, planSessions, takeClassReminder, takeEveningMessage, vnd, readTimetable, saveRain } from '../src/study';
+import { Study, briefingParts, dayNote, parseAmount, parseStudy, partAsked, periodStart, planSessions, takeClassReminder, takeEveningMessage, vnd, readTimetable, saveRain } from '../src/study';
 import { spokenNumbers } from '../src/text';
 import { simRegistry } from '../bench/registry';
 import { makeAgent, recordingBus } from './harness';
@@ -948,5 +948,39 @@ describe('15 minutes before a class', () => {
     expect((await agent.agent.handle(owner('bật nhắc giờ học'))).answer).toBe('Em sẽ nhắc sếp 15 phút trước mỗi lớp.');
     expect(await t.tick(12, 15, 15)).toEqual([]);
     expect(agent.llm.calls).toBe(0);
+  });
+});
+
+describe('the day ahead, without an AI', () => {
+  const NOW = new Date(2026, 11, 24, 19).getTime(); // a Thursday
+  const setup = () => {
+    const store = new Store(':memory:');
+    const config = { ...loadConfig({ LLM_ROUTER: 'mock' }), lang: 'vi' as const };
+    const t = makeAgent({ deps: { store, now: () => NOW, assistant: new Assistant({ bus: recordingBus().bus, registry: simRegistry(), store, config, google: null, now: () => NOW }) } });
+    store.addClass({ weekday: 5, start: 480, end: 570, periods: null, subject: 'Hoá', room: null });
+    store.addClass({ weekday: 5, start: 840, end: 900, periods: null, subject: 'Sử', room: null });
+    let n = 0;
+    return { store, say: async (text: string) => t.agent.handle({ id: `D-${n++}`, text, origin: 'owner' }) };
+  };
+  it('"chiều thì sao" is the afternoon of the day just listed', async () => {
+    const t = setup();
+    await t.say('mai học gì');
+    expect(await t.say('thế buổi chiều có gì không')).toMatchObject({ answer: 'Chiều mai sếp có 1 lớp: 14:00–15:00 Sử.', llmCalls: 0 });
+    expect(await t.say('còn tối thì sao')).toMatchObject({ answer: 'Tối mai sếp không có lớp nào.', llmCalls: 0 });
+    for (const text of ['chiều nay trời thế nào', 'tối nay ăn gì', 'chiều']) expect(partAsked(text), text).toBeNull();
+  });
+  it('when to get up comes from the first class', async () => {
+    const t = setup();
+    expect(await t.say('mai tôi cần dậy lúc mấy giờ')).toMatchObject({ answer: 'Mai 8:00 sếp học Hoá, nên dậy tầm 6:45 là vừa ạ. Cần báo thức thì sếp bảo em nhé.', llmCalls: 0 });
+    expect((await t.say('chủ nhật tôi phải dậy mấy giờ')).answer).toMatch(/không có lớp nào/);
+  });
+  it('the note for the PC\'s AI: today, tomorrow and what is due, only when the sentence is about the days', () => {
+    const t = setup();
+    t.store.addDeadline('nộp <b>bài', '2026-12-28', [], NOW);
+    const note = dayNote(t.store, NOW, 'mai tôi có rảnh không')!;
+    expect(note).toContain('Mai: 8:00–9:30 Hoá; 14:00–15:00 Sử.');
+    expect(note).not.toContain('<b>');
+    for (const text of ['phòng khách tối quá', 'học tiếng Nhật thế nào cho nhanh']) expect(dayNote(t.store, NOW, text), text).toBeNull();
+    expect(dayNote(new Store(':memory:'), NOW, 'mai tôi có rảnh không')).toBeNull();
   });
 });

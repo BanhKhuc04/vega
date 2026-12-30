@@ -104,11 +104,15 @@ export function homeState(d: HomeStateDeps, now: number, hours = 24): string {
   const rooms = new Map<string, Device[]>();
   for (const x of d.registry.all()) rooms.set(x.roomName ?? x.room, [...(rooms.get(x.roomName ?? x.room) ?? []), x]);
   lines.push(rooms.size ? 'Rooms:' : 'No devices yet.', ...[...rooms].map(([r, ds]) => `- ${r}: ${ds.map(state).join('; ')}`));
+  const unseen = [...rooms].filter(([, ds]) => !ds.some((x) => x.presence !== undefined)).map(([r]) => r);
+  if (unseen.length) lines.push(`No sensor can tell whether anyone is in: ${unseen.join(', ')}. Say you do not know, never that nobody is there.`);
   const all = d.store.eventsSince(now - hours * HOUR);
   const last = new Map(all.map((e) => [`${e.device} ${e.event}`, e]));
   const events = all.filter((e) => e.device !== 'system/health' || last.get(`${e.device} ${e.event}`) === e).slice(-MAX_EVENTS); // an alert that keeps coming: its last time only
   lines.push(events.length ? `Last ${hours} h:` : `Nothing happened in the last ${hours} h.`);
   for (const e of events) lines.push(`- ${day(e.ts) === day(now) ? '' : `${day(e.ts)} `}${t(e.ts)} ${eventText(e, d.registry, d.fingers)}`);
+  // the AI made up when the owner came home from a day with nothing in it
+  if (!events.some((e) => e.event === 'unlock')) lines.push('When people came home, left or slept is not recorded: say you do not know.');
   const seen = d.store.lastSeen(now - SEEN_MS);
   if (seen.length) lines.push(`Seen by the camera (last 7 days, latest first): ${seen.map((s) => `${s.label} ${day(s.ts) === day(now) ? '' : `${day(s.ts)} `}${t(s.ts)}${s.source === 'photo' ? ' (photo)' : ''}`).join('; ')}.`);
   const hs = habits(d.store, d.registry, d.fingers, now);

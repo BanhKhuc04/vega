@@ -43,11 +43,11 @@ describe('B7 · risk ranking and confirmation', () => {
     const t = makeAgent();
     const out = await t.agent.handle(owner('tắt ổ cắm'));
     expect(out.path).toBe('confirm');
-    expect(out.answer).toBe('Xác nhận: tắt Kitchen plug? Trả lời "có" trong 30 giây.');
+    expect(out.answer).toBe('Xác nhận: tắt ổ cắm bếp? Trả lời "có" trong 30 giây.');
     expect(t.sets).toEqual([]);
-    expect(t.scenes.at(-1)).toMatchObject({ scene: 'alert', ttl: 30, data: { title: 'xác nhận', error: 'Turn off Kitchen plug?', confirm: true } });
+    expect(t.scenes.at(-1)).toMatchObject({ scene: 'alert', ttl: 30, data: { title: 'xác nhận', error: 'Tắt ổ cắm bếp?', confirm: true } });
     const yes = await t.agent.handle(owner('có'));
-    expect(yes).toMatchObject({ path: 'confirmed', answer: 'Kitchen plug off' });
+    expect(yes).toMatchObject({ path: 'confirmed', answer: 'Đã tắt ổ cắm bếp' });
     expect(t.sets).toEqual([{ device: 'kitchen/plug', on: false }]);
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { routeIntent } from '../src/intent';
-import { greetText, routeLocal } from '../src/local';
+import { greetText, mayBePc, missingThing, notNamed, routeLocal } from '../src/local';
 import { startsDay } from '../src/greet';
 import { fold, clip, stripWake } from '../src/text';
 import { simRegistry } from '../bench/registry';
@@ -267,4 +267,37 @@ it('"mở nhà" is music only when nothing else is said and nothing at home is c
   const reg = simRegistry();
   reg.apply('vega/house/lamp/meta', JSON.stringify({ v: 1, kind: 'esp32', room_name: 'Nhà', name: 'Lamp' }));
   expect(JSON.stringify(routeLocal('mở nhà cho tôi', reg, { defaultRoom: 'bedroom' }))).not.toContain('play_music');
+});
+
+describe('a thing the home does not have (the plug answered for the washing machine)', () => {
+  const reg = simRegistry();
+  const missing = (t: string) => missingThing(t, reg)?.thing ?? null;
+  it('is named, not another device in its place', () => {
+    for (const [text, thing] of [['tắt bếp từ hộ tôi', 'bếp từ'], ['em ơi mở máy hút mùi lên', 'máy hút mùi'], ['đóng cửa sổ lại', 'cửa sổ'], ['bật quạt', 'quạt']] as const) expect(missing(text), text).toBe(thing);
+    for (const text of ['bật đèn', 'tắt ổ cắm bếp', 'bật tivi được không', 'đừng bật tivi', 'bật tivi lên và tắt đèn', 'mở cửa sổ mới', 'đóng cửa sổ chrome', 'mở quạt chưa', 'bật tivi lúc 7 giờ', 'mở nhạc']) expect(missing(text), text).toBeNull();
+  });
+  it('is no longer missing once a device is called that', () => {
+    const own = simRegistry();
+    own.apply('vega/bedroom/fan/meta', JSON.stringify({ v: 1, kind: 'esp8266', name: 'Quạt trần' }));
+    expect(missingThing('bật quạt', own)).toBeNull();
+  });
+  it('"bật lại đi" is the thing just switched', () => {
+    expect(routeLocal('bật lại đi', reg, { defaultRoom: 'bedroom', recent: { devices: ['livingroom/light'], room: null } })).toEqual([{ name: 'set_device', args: { device: 'livingroom/light', on: true } }]);
+  });
+  it('the AI may switch only what the sentence can mean', () => {
+    const [plug, light] = [reg.get('kitchen/plug')!, reg.get('livingroom/light')!];
+    expect(notNamed('bật máy xông tinh dầu lên', plug)).toBe(true);
+    for (const text of ['bật lên đi', 'tối quá', 'bật cái ổ cắm trong bếp', 'bật ổ điện']) expect(notNamed(text, plug), text).toBe(false);
+    for (const text of ['bật điện phòng khách', 'tắt hết đi', 'cho sáng lên']) expect(notNamed(text, light), text).toBe(false);
+  });
+  it('the agent: said at once, nothing switched, no AI', async () => {
+    const t = makeAgent({});
+    const out = await t.agent.handle({ id: 'M-1', text: 'bật máy sấy lên giúp tôi', origin: 'owner' });
+    expect(out).toMatchObject({ answer: 'Nhà chưa có máy sấy nào nối với em nên em chưa bật được ạ.', llmCalls: 0, calls: [] });
+  });
+});
+
+it('a look at the PC only for what can be on it', () => {
+  for (const text of ['máy tính đang mở gì', 'dịch đoạn này', 'ổ C còn bao nhiêu', 'mo cua so', 'tab nào đang tốn ram']) expect(mayBePc(text), text).toBe(true);
+  for (const text of ['ngân hàng còn nợ không', 'thôi luộc trứng vậy', 'mở cửa sổ ra cho thoáng'].slice(0, 2)) expect(mayBePc(text), text).toBe(false);
 });

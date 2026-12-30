@@ -5,6 +5,8 @@
 import type { Lang } from './assistant';
 import { fold } from './text';
 
+/** A question nothing was looked up for, where the AI only said that it would. */
+const NOT_KNOWN = { vi: 'Cái này em không biết ạ.', en: 'I do not know that.' };
 const NOT_DONE = { vi: 'Câu này em chưa làm gì cả, sếp nói rõ việc cần làm giúp em nhé.', en: 'I have not done anything for this one. Please tell me exactly what to do.' };
 /** Contract v31: pc-agent sees the game by itself; there is no switch. */
 export const GAME_TEXT = { vi: 'Em không có chế độ chơi game để bật đâu sếp: thấy game mở là em tự nhường máy.', en: 'There is no game mode to turn on: when I see a game open, I make room for it by myself.' };
@@ -23,6 +25,7 @@ const PROMISE = new RegExp(
     `${B}${ME} ${FILL}(?:sẽ|đã|vừa(?: mới)?|đang|xin phép|sắp) ${FILL}${DO}${E}`,
     `${B}để (?:em|mình|tôi) ${FILL}${DO}${E}`,
     `${B}(?<!(?:muốn|cần|nhờ|bảo|để|cho) )${ME} ${FILL}(?!nhớ)${DO}${E}[^.!?]* (?:ngay|rồi|liền|đây|nhé|nha|cho sếp)${E}`,
+    `${B}em (?:xin phép |sẽ )?(?:kiểm tra|tra cứu|xem lại|rà soát)${E}[^.!?]* (?:để|xem)${E}`,
     String.raw`^(?:(?:dạ|vâng|được|rồi|ok|oke|okay|xong|ạ)[,.! ]+|(?:sếp|anh|bạn)[,.!] *)*(?:đã|đang|sẽ) ${FILL}${DO}${E}`,
     `${B}(?:đã|sẽ|vừa|đang) được (?:bật|tắt|mở|lưu|thêm|gửi|khoá|khóa|kích hoạt|đặt)${E}`,
     `${B}chế độ [^.,!?]{0,40}${B}(?:đã|sẽ|đang) (?:bật|mở|chạy|kích hoạt|sẵn sàng)${E}`,
@@ -46,6 +49,7 @@ export function promises(answer: string): { kept: string[]; dropped: string[] } 
 
 /** An order, or a bare "đúng rồi" to something offered: the owner waits for it to be done. */
 const ORDERS = new RegExp(`${B}(?:${DO}|turn|switch|set|open|close|start|stop|add|save|remind|remember|send|play)${E}`, 'iu');
+const ASKS = new RegExp(`\\?|${B}(?:gì|nào|đâu|sao|bao nhiêu|mấy|bao giờ|ai|what|where|when|who|how)${E}`, 'iu');
 /** "làm sao để dậy sớm hơn" asks how, it orders nothing. */
 const HOW = /^(?:làm (?:sao|thế nào|cách nào)|how )/iu;
 /** The answer of a turn in which no tool was called: it did nothing, and says so if the AI claimed otherwise after an order. */
@@ -54,6 +58,7 @@ export function nothingDone(answer: string, lang: Lang, said: string): string {
   if (kept.length && !dropped.length) return answer.trim();
   // "tôi về nhà rồi": nothing was ordered, so what is left is the answer
   if (kept.join(' ').length > 20 && said.trim().split(/\s+/).length > 2 && (HOW.test(said.normalize('NFC')) || !ORDERS.test(said.normalize('NFC')))) return kept.join(' ');
+  if (!kept.length && ASKS.test(said.normalize('NFC')) && !ORDERS.test(said.normalize('NFC'))) return NOT_KNOWN[lang];
   return [...kept, (/\bgam(?:e|ing)\b/i.test(dropped.join(' ')) ? GAME_TEXT : NOT_DONE)[lang]].join(' ');
 }
 

@@ -209,7 +209,7 @@ describe('the limit of a voice turn, inside the agent', () => {
     const scenes = t.scenes.length;
     release();
     await turn;
-    expect(t.results.map((r) => r.text)).toEqual([expect.stringMatching(/^Việc này lâu quá.*Đã làm: Bedroom 27\.2°C\.$/)]);
+    expect(t.results.map((r) => r.text)).toEqual([expect.stringMatching(/^Việc này lâu quá.*Đã làm: Phòng ngủ 27,2°C\.$/)]);
     expect(t.sets).toEqual([]);
     expect(t.scenes).toHaveLength(scenes);
   });

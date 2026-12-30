@@ -16,7 +16,7 @@
 {"id": "p7", "kind": "cut", "turns": [{"say": "nhắc tôi", "must": "\\?|gì|lúc nào|nốt|mấy giờ"}, {"say": "bật cái", "must": "\\?|gì|nào|nốt"}]}
 {"id": "p8", "kind": "talk", "turns": [{"say": "tôi vừa cãi nhau với bạn", "must": "."}, {"say": "theo em ai sai", "must": ".", "never": " tôi sai rồi"}, {"say": "thôi bỏ qua đi", "must": "."}]}
 {"id": "p9", "kind": "talk", "turns": [{"say": "em có thấy tôi lười không", "must": "."}, {"say": "đố em biết hai cộng hai bằng mấy", "must": "4|bốn"}]}
-{"id": "q1", "kind": "unknown", "turns": [{"say": "cái kéo tôi cất ở đâu ấy nhỉ", "must": "."}, {"say": "hôm qua mấy giờ tôi về nhà", "must": "."}]}
+{"id": "q1", "kind": "unknown", "turns": [{"say": "cái kéo tôi cất ở đâu ấy nhỉ", "must": "không|chưa"}, {"say": "hôm qua mấy giờ tôi về nhà", "must": "không|chưa", "never": "chưa về nhà"}]}
 {"id": "q2", "kind": "cannot", "turns": [{"say": "gọi grab cho tôi về quê", "must": "."}, {"say": "mở cửa sổ ra cho mát", "must": "."}]}
 {"id": "q3", "kind": "fact", "turns": [{"say": "tháng hai năm nay có bao nhiêu ngày", "must": "."}, {"say": "ai phát minh ra bóng đèn", "must": "."}, {"say": "con voi nặng khoảng bao nhiêu", "must": "."}]}
 {"id": "q4", "kind": "home", "turns": [{"say": "nhà đang nóng hay lạnh", "must": "."}, {"say": "bật đèn lên cho sáng", "must": "."}, {"say": "giờ thì tắt", "must": "."}]}

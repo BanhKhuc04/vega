@@ -27,7 +27,7 @@ import { PhonePush } from './phone';
 import { GoogleApi, GoogleAuth } from './google';
 import { piStatsReader } from './pistats';
 import { Presence, presenceSources } from './presence';
-import { Registry, label } from './registry';
+import { Registry, label, roomIn } from './registry';
 import { Rules, parseRules } from './rules';
 import { parseScenes } from './scenes';
 import { parsePc, routineCalls, routineCommand } from './routines';
@@ -209,8 +209,8 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     for (const f of ['presence', 'on'] as const) if (d[f] !== undefined) rules.feed(d.key, f, d[f]);
     if (d.presence !== undefined) presence.check();
     const m = JSON.parse(payload) as { co2_ppm?: number; temp_c?: number }; // valid: the registry just accepted it
-    if (m.co2_ppm !== undefined) anomalies.reading(d.key, 'co2', label(d), m.co2_ppm);
-    if (m.temp_c !== undefined) anomalies.reading(d.key, 'temp', label(d), m.temp_c);
+    if (m.co2_ppm !== undefined) anomalies.reading(d.key, 'co2', label(d, cfg.lang), m.co2_ppm);
+    if (m.temp_c !== undefined) anomalies.reading(d.key, 'temp', label(d, cfg.lang), m.temp_c);
   };
   const healthAlert = (s: SceneOut, label: string) => {
     survive('device events', () => store.addDeviceEvent({ ts: now(), device: 'system/health', event: s.id?.replace(/^health-/, '') ?? 'health', by: null, finger: null }));
@@ -246,7 +246,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     config: cfg,
     lang: cfg.lang,
     store,
-    co2: () => registry.all().reduce<{ where: string; ppm: number } | null>((m, x) => (x.online && x.co2Ppm !== undefined && x.co2Ppm > (m?.ppm ?? -1) ? { where: x.roomName ?? x.room, ppm: x.co2Ppm } : m), null),
+    co2: () => registry.all().reduce<{ where: string; ppm: number } | null>((m, x) => (x.online && x.co2Ppm !== undefined && x.co2Ppm > (m?.ppm ?? -1) ? { where: roomIn(x.roomName ?? x.room, cfg.lang), ppm: x.co2Ppm } : m), null),
     pc: () => agent.pcStatus(),
     atHome: () => presence.home,
     waiting: () => agent.waiting(),

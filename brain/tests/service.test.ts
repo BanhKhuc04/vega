@@ -107,7 +107,7 @@ describe('brain service over a real (in-process) broker with the simulator', () 
     const temp = JSON.parse(last.get(deviceTopic('bedroom', 'env', 'state'))!).temp_c as number;
     cmd('UI-1', 'phòng mấy độ, bật đèn giúp');
     await wait(() => !!result());
-    expect(JSON.parse(result()!)).toMatchObject({ type: 'command_result', id: 'UI-1', result: `Bedroom ${temp.toFixed(1)}°C · Living room light on` });
+    expect(JSON.parse(result()!)).toMatchObject({ type: 'command_result', id: 'UI-1', result: `Phòng ngủ ${temp.toFixed(1).replace('.', ',')}°C · Đã bật đèn phòng khách` });
     await wait(() => JSON.parse(last.get(deviceTopic('livingroom', 'light', 'state'))!).on === true);
     expect(brain.store.llmCallsFor('UI-1')).toBe(0);
     expect(brain.store.lastCommands(1)[0]).toMatchObject({ id: 'UI-1', path: 'local', llmCalls: 0 });

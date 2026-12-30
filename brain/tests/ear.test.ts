@@ -34,7 +34,7 @@ describe('M12 · the brain enforces the voice check', () => {
   it('an unknown voice may read a sensor, locally, without an AI call', async () => {
     const t = makeAgent({ temp: 25 });
     const out = await t.agent.handle(said('phòng mấy độ', 'unknown'));
-    expect(out).toMatchObject({ path: 'local', answer: 'Bedroom 25.0°C' });
+    expect(out).toMatchObject({ path: 'local', answer: 'Phòng ngủ 25,0°C' });
     expect(t.llm.calls).toBe(0);
   });
 

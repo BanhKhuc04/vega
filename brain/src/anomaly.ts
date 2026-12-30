@@ -104,7 +104,7 @@ export class Anomalies {
       }
     }
     if (!gone.length) return;
-    const names = gone.map(label);
+    const names = gone.map((d) => label(d, this.d.lang));
     const list = names.length > 5 ? `${names.slice(0, 5).join(', ')} ${this.t(`và ${names.length - 5} thiết bị khác`, `and ${names.length - 5} more`)}` : names.join(', ');
     this.alert(`anomaly-offline-${gone.map((x) => x.key).join(',')}`, gone.length > 1 ? this.t(`${gone.length} thiết bị mất kết nối`, `${gone.length} devices offline`) : `${names[0]} ${this.t('mất kết nối', 'offline')}`, `${list}: ${this.t('mất kết nối 10 phút, bình thường luôn nối. Kiểm tra nguồn và Wi-Fi của nó.', 'offline for 10 minutes, usually online.')}`);
   }

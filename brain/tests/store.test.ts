@@ -274,7 +274,7 @@ describe('cost ledger and daily budget', () => {
     expect(q3.path).toBe('budget');
     const budgetChips = t.thinks().filter((s) => s.data?.chips?.some((c) => c.label === 'BUDGET'));
     expect(budgetChips).toHaveLength(1);
-    expect(await t.agent.handle(owner('bật đèn', 'L-1'))).toMatchObject({ path: 'local', answer: 'Living room light on' });
+    expect(await t.agent.handle(owner('bật đèn', 'L-1'))).toMatchObject({ path: 'local', answer: 'Đã bật đèn phòng khách' });
     now += 24 * 3600_000; // a new day: the AI is back
     expect((await t.agent.handle(owner('kể chuyện cười', 'Q-4'))).path).toBe('llm');
   });

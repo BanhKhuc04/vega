@@ -48,9 +48,9 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const r = recorder();
     const t = makeAgent({ env: p.env, config: { budgetUsdDay: 0 }, chat: r.fn, temp: 27.2 });
     const out = await t.agent.handle(owner(ASK));
-    expect(out).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C', llmCalls: 2 });
+    expect(out).toMatchObject({ path: 'llm', answer: 'Phòng ngủ 27,2°C', llmCalls: 2 });
     expect(r.who).toEqual(['ollama', 'ollama']); // the cloud is never asked
-    expect(t.results).toEqual([{ id: 'UI-1', text: 'Bedroom 27.2°C', localAi: true }]);
+    expect(t.results).toEqual([{ id: 'UI-1', text: 'Phòng ngủ 27,2°C', localAi: true }]);
     expect(t.usage.at(-1)).toMatchObject({ spentUsd: 0, calls: 2 });
     expect(t.thinks().flatMap((s) => s.data!.chips!.map((c) => c.label))).not.toContain('BUDGET');
   });
@@ -62,7 +62,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'no_llm', answer: OFF, llmCalls: 0 });
     expect(r.who).toEqual([]);
     expect(t.results[0]).not.toHaveProperty('localAi');
-    expect(await t.agent.handle(owner('bật đèn', 'UI-2'))).toMatchObject({ path: 'local', answer: 'Living room light on' });
+    expect(await t.agent.handle(owner('bật đèn', 'UI-2'))).toMatchObject({ path: 'local', answer: 'Đã bật đèn phòng khách' });
   });
 
   it('no internet and the PC on: a public question goes to the PC, and for a minute the cloud is not even tried', async () => {
@@ -97,7 +97,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const p = await thePc();
     const r = recorder();
     const t = makeAgent({ env: p.env, chat: r.fn, temp: 27.2 });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C', llmCalls: 2 });
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Phòng ngủ 27,2°C', llmCalls: 2 });
     expect(r.who).toEqual(['ollama', 'ollama']);
     expect(t.results[0]).toMatchObject({ localAi: true });
     expect(await t.agent.handle(owner('bật đèn', 'UI-2'))).toMatchObject({ path: 'local' });
@@ -113,7 +113,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(t.results[0]).not.toHaveProperty('localAi');
     await t.agent.handle(owner(PUBLIC, 'UI-2'));
     expect(r.who).toEqual(['cloud']);
-    expect(await t.agent.handle(owner('bật đèn', 'UI-3'))).toMatchObject({ path: 'local', answer: 'Living room light on' });
+    expect(await t.agent.handle(owner('bật đèn', 'UI-3'))).toMatchObject({ path: 'local', answer: 'Đã bật đèn phòng khách' });
   });
 
   it('no PC model at all and only a cloud: a private question is refused, with the reason', async () => {
@@ -140,7 +140,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const p = await thePc();
     const r = recorder();
     const t = makeAgent({ env: { ...p.env, LLM_ROUTER: 'none' }, chat: r.fn, temp: 27.2 });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C' });
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Phòng ngủ 27,2°C' });
     expect(r.who).toEqual(['ollama', 'ollama']);
     const off = await thePc(true);
     const t2 = makeAgent({ env: { ...off.env, LLM_ROUTER: 'none' }, chat: r.fn });
@@ -249,7 +249,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const p = await thePc();
     const m = midTurn({ name: 'get_sensor', args: { metric: 'temp', room: 'bedroom' } });
     const t = makeAgent({ env: p.env, chat: m.fn, temp: 27.2 });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'error', answer: 'AI trên máy tính trả lời chậm quá nên em chưa có câu trả lời, sếp hỏi lại sau nhé. Đã làm: Bedroom 27.2°C.' });
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'error', answer: 'AI trên máy tính trả lời chậm quá nên em chưa có câu trả lời, sếp hỏi lại sau nhé. Đã làm: Phòng ngủ 27,2°C.' });
     expect(m.cloud).toEqual([]);
   });
 
@@ -306,7 +306,7 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     const p = await thePc();
     const t = makeAgent({ env: { ...p.env, LLM_OLLAMA_NUM_CTX: '8192', LLM_OLLAMA_REASONING_EFFORT: 'none' }, temp: 27.2 });
     expect(t.config.providers.ollama).toMatchObject({ numCtx: 8192 });
-    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Bedroom 27.2°C', llmCalls: 2 });
+    expect(await t.agent.handle(owner(ASK))).toMatchObject({ path: 'llm', answer: 'Phòng ngủ 27,2°C', llmCalls: 2 });
     expect(p.hits.chat).toBe(0);
     expect(p.hits.native).toBe(3); // the warm-up on pc_state online, pick the tool, write the answer
     const body = p.last.native as { options: Record<string, number>; think: boolean; stream: boolean; messages: { role: string; tool_calls?: { function: { arguments: unknown } }[]; tool_name?: string }[] };

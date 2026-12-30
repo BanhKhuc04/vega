@@ -198,7 +198,7 @@ describe('multi-step tasks (M25)', () => {
     expect(t.sets).toEqual([{ device: 'livingroom/light', on: true }]);
     vi.advanceTimersByTime(5000); // the recording bus never echoes the new state
     expect(t.said).toHaveLength(1);
-    expect(t.said[0]).toMatch(/light không phản hồi: vẫn đang tắt\.$/);
+    expect(t.said[0]).toMatch(/Đèn phòng khách không phản hồi: vẫn đang tắt\.$/);
   });
 
   it('says nothing when the switch reported its new state', async () => {

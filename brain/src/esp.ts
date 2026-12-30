@@ -9,7 +9,7 @@ import { L } from './assistant';
 import type { Lang } from './assistant';
 import type { ToolResult } from './agent';
 import type { Bus, SceneOut } from './bus';
-import { doors, label, plants } from './registry';
+import { cap, doors, label, plants } from './registry';
 import type { Device, Registry } from './registry';
 import { clip } from './text';
 import { acNotice } from './ac';
@@ -32,7 +32,7 @@ function plantText(d: Device, lang: Lang): string {
     d.tankEmpty ? L(lang, 'bình nước cạn', 'water tank empty') : '',
     d.online ? '' : L(lang, 'mạch đang offline', 'device offline'),
   ];
-  return `${label(d)}: ${parts.filter(Boolean).join(', ')}`;
+  return `${cap(label(d, lang))}: ${parts.filter(Boolean).join(', ')}`;
 }
 
 function doorText(d: Device, names: Record<number, string>, lang: Lang): string {
@@ -44,24 +44,24 @@ function doorText(d: Device, names: Record<number, string>, lang: Lang): string 
     u ? L(lang, `mở lần cuối lúc ${hhmm(u.at)} (${how})`, `last opened at ${hhmm(u.at)} (${how})`) : '',
     d.online ? '' : L(lang, 'mạch đang offline', 'device offline'),
   ];
-  return `${label(d)}: ${parts.filter(Boolean).join(', ')}`;
+  return `${cap(label(d, lang))}: ${parts.filter(Boolean).join(', ')}`;
 }
 
 /** Runs a plant or door tool. A result with `data: PENDING` waits for the owner's "yes". */
 export function espTool(c: EspCall, x: { reg: Registry; bus: Bus; fingers: Record<number, string>; lang: Lang; confirmed: boolean }): ToolResult {
   const { reg, bus, lang } = x;
-  const offline = (d: Device): ToolResult => ({ ok: false, text: L(lang, `${label(d)} đang offline.`, `${label(d)} is offline.`) });
+  const offline = (d: Device): ToolResult => ({ ok: false, text: L(lang, `${cap(label(d, lang))} đang offline.`, `${label(d, lang)} is offline.`) });
   if (c.name === 'plant_status' || c.name === 'water_plant') {
     const all = plants(reg);
     if (!all.length) return { ok: false, text: L(lang, 'Chưa có mạch tưới cây nào.', 'There is no plant waterer yet.') };
     if (c.name === 'plant_status') return { ok: true, text: all.map((d) => plantText(d, lang)).join(' · ') };
     const d = c.args.device ? reg.get(c.args.device) : all.length === 1 ? all[0] : undefined;
-    if (!d) return { ok: false, text: L(lang, `Tưới cây nào: ${all.map(label).join(', ')}?`, `Which plant: ${all.map(label).join(', ')}?`) };
+    if (!d) return { ok: false, text: L(lang, `Tưới cây nào: ${all.map((x) => label(x, lang)).join(', ')}?`, `Which plant: ${all.map((x) => label(x, lang)).join(', ')}?`) };
     if (!d.online) return offline(d);
-    if (d.tankEmpty) return { ok: false, text: L(lang, `${label(d)}: bình nước cạn, chưa tưới được.`, `${label(d)}: the water tank is empty.`) };
+    if (d.tankEmpty) return { ok: false, text: L(lang, `${cap(label(d, lang))}: bình nước cạn, chưa tưới được.`, `${label(d, lang)}: the water tank is empty.`) };
     const s = c.args.seconds ?? WATER_DEFAULT_S;
     bus.send(d.room, d.id, { water_s: s });
-    return { ok: true, text: L(lang, `Đang tưới ${label(d)} ${s} giây.`, `Watering ${label(d)} for ${s} s.`) };
+    return { ok: true, text: L(lang, `Đang tưới ${label(d, lang)} ${s} giây.`, `Watering ${label(d, lang)} for ${s} s.`) };
   }
   const all = doors(reg);
   if (!all.length) return { ok: false, text: L(lang, 'Chưa có khóa cửa nào.', 'There is no door lock yet.') };
@@ -71,9 +71,9 @@ export function espTool(c: EspCall, x: { reg: Registry; bus: Bus; fingers: Recor
   const d = all[0]!;
   if (!d.online) return offline(d);
   if (c.name === 'unlock_door') {
-    if (!x.confirmed) return { ok: true, text: `${label(d)}: waiting for the owner to confirm on screen`, data: PENDING };
+    if (!x.confirmed) return { ok: true, text: `${label(d, lang)}: waiting for the owner to confirm on screen`, data: PENDING };
     bus.send(d.room, d.id, { unlock: true });
-    return { ok: true, text: L(lang, `Đã mở ${label(d)} trong 5 giây.`, `${label(d)} unlocked for 5 s.`) };
+    return { ok: true, text: L(lang, `Đã mở ${label(d, lang)} trong 5 giây.`, `${label(d, lang)} unlocked for 5 s.`) };
   }
   const enroll = c.args.op === 'enroll';
   bus.send(d.room, d.id, enroll ? { enroll: c.args.id } : { delete: c.args.id });
@@ -93,7 +93,7 @@ export function espTool(c: EspCall, x: { reg: Registry; bus: Bus; fingers: Recor
  */
 export function eventNotice(u: Extract<Update, { type: 'deviceEvent' }>, reg: Registry, names: Record<number, string>, lang: Lang, guard = false): { scene: SceneOut; label: string; speech: string } | null {
   const d = reg.get(`${u.room}/${u.deviceId}`);
-  const name = d ? label(d) : u.deviceId;
+  const name = d ? cap(label(d, lang)) : u.deviceId;
   const id = `${u.room}-${u.deviceId}-${u.event}-${u.ts}`;
   const at = hhmm(u.ts);
   const ok = (title: string, ref: string, speech: string) => ({ scene: { scene: 'success' as const, ttl: 15, id: `door-${id}`, data: { title: clip(name, 60), ref: clip(ref, 60), checks: [clip(title, 80)] } }, label: clip(`${name}: ${title}`, 80), speech });

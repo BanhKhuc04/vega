@@ -20,6 +20,7 @@ export type Category = (typeof CATEGORIES)[number];
 
 export type NewClass = Omit<ClassRow, 'id'>;
 
+export type DayPart = 'sáng' | 'trưa' | 'chiều' | 'tối';
 export type StudyCall =
   | SessionCall
   | { do: 'deadline_add'; title: string; day: string }
@@ -32,7 +33,8 @@ export type StudyCall =
   | { do: 'class_add'; class: NewClass }
   | ({ do: 'class_paste' } & Timetable)
   | { do: 'class_save'; classes: NewClass[]; said: string } // held until the owner agrees, like plan_save
-  | { do: 'class_list'; when: string; from?: string } // 'now', a day, or 'week': the week of `from`, else the whole timetable
+  | { do: 'class_list'; when: string; from?: string; part?: DayPart } // 'now', a day (or a part of it), or 'week': the week of `from`, else the whole timetable
+  | { do: 'wake'; when: string } // when to get up on that day, from its first class
   /** Is there `subject` from `from` to `to` (`label`), or, with no `to`, when is it next. */
   | { do: 'class_find'; subject: string; from: string; to?: string; label?: string }
   /** One class on one day. `change` null: understood as a change, but not to what; `day` or `subject` missing: asked for. */
@@ -605,11 +607,13 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   if (m) return { do: 'class_clear', subject: clip(m[1]!, 80) };
   const change = namesDeadline(text) ? null : parseDaysOff(text, f, now) ?? parseChange(text, f, now, subjects);
   if (change) return change;
+  // "mấy giờ tôi phải dậy": tomorrow, unless it is still night
+  if (/(?<!\p{L})(?:phải|cần|nên)\s+(?:thức\s+)?dậy(?!\p{L})/iu.test(text) && WA('mấy giờ|lúc nào|khi nào').test(text)) return { do: 'wake', when: parseDay(f, now)?.day ?? dayOf(atDay(now, new Date(now).getHours() < 5 ? 0 : 1)) };
   const about = parseAskSubject(text, f, now, subjects);
   if (about) return about;
   const one = parseClass(text);
   if (one && adds) return { do: 'class_add', class: one };
-  if (W('hoc gi|hoc mon gi|hoc mon nao|hoc (?:may|bao nhieu|nhung) (?:mon|tiet|lop|buoi)|co may (?:mon|tiet|lop)|co tiet|co lop|co hoc|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi|may gio (?:(?:toi|minh|em|to) )?(?:vao |bat dau |tan |di )?hoc(?! bai)|hoc (?:luc )?may gio').test(flatStrict(text)) && !NOT_LESSON.test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
+  if (W('hoc gi|hoc mon gi|hoc mon nao|hoc (?:may|bao nhieu|nhung) (?:mon|tiet|lop|buoi)|co may (?:mon|tiet|lop)|co tiet|co lop|co hoc|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi|may gio (?:(?:toi|minh|em|to) )?(?:vao |bat dau |tan |di )?hoc(?! bai)|hoc (?:luc )?may gio|may gio .*(?:den|toi|o) (?:truong|lop)').test(flatStrict(text)) && !NOT_LESSON.test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
     if (W('gio nay|bay gio|luc nay|hien tai|dang hoc|tiep theo|sap toi').test(f)) return { do: 'class_list', when: 'now' };
     const r = rangeOf(f, now, false);
     if (r && r.from === r.to) return { do: 'class_list', when: r.from };
@@ -708,6 +712,23 @@ const offText = (x: Pick<DaysOff, 'from' | 'to'> & { name?: string | null }, now
 /** "từ 4/1 đến 25/4": the first and the last day of a class that has weeks. */
 const spanText = (weeks: string[], weekday: number) => `từ ${[weeks[0]!, weeks.at(-1)!].map((w) => short(dayOf(atDay(toMs(w), (weekday + 6) % 7)))).join(' đến ')}`;
 const MAX_OFF = 120;
+/** A guess at how long getting ready and the way take. shortcut: the same for every class, make it a setting if it does not suit the owner. */
+const WAKE_BEFORE_MIN = 75;
+const partOf = (min: number): DayPart => (min < 690 ? 'sáng' : min < 780 ? 'trưa' : min < 1080 ? 'chiều' : 'tối');
+const PART = /^(?:(?:thế|vậy|còn|mà|rồi|thế còn)\s+)*(?:buổi\s+)?(sáng|trưa|chiều|tối)(?:\s+(?:mai|nay|đó|hôm đó|ấy))?(?:\s+(?:thì|sao|còn|có|học|gì|môn|lớp|tiết|nữa|không|nào|vậy|thế|nhỉ|ạ|em))+[\s?.]*$/iu;
+/** "chiều có gì nữa", "buổi tối thì sao", right after the classes of a day: the part of that same day it asks about. */
+export const partAsked = (text: string): DayPart | null => (PART.exec(text.normalize('NFC').trim())?.[1]?.toLowerCase() as DayPart | undefined) ?? null;
+
+const ABOUT_DAY = /(?<!\p{L})(?:mai|hôm nay|ngày kia|tuần (?:này|sau)|thứ (?:hai|ba|tư|năm|sáu|bảy)|chủ nhật|(?:sáng|trưa|chiều|tối) (?:nay|mai)|(?:đi|có|phải|vào|tan|nghỉ|giờ) học|học (?:gì|mấy|lúc|ở|phòng|xong|bài)|lớp|tiết|môn|trường|bận|rảnh|dậy|nộp|thi|hạn|kế hoạch|có gì|nữa)(?!\p{L})/iu;
+/** What the timetable and the deadlines say of today and tomorrow, for the PC's AI only, when a sentence is about the owner's days; else null. */
+export function dayNote(store: Store, now: number, text: string): string | null {
+  if (!ABOUT_DAY.test(text.normalize('NFC'))) return null;
+  const due = store.deadlines(dayOf(now), dayOf(atDay(now, 14))).slice(0, 5);
+  if (!store.classes().length && !due.length) return null;
+  const day = (plus: number) => `${cap(dayName(dayOf(atDay(now, plus)), now))}: ${heldOn(store, atDay(now, plus)).map(classText).join('; ') || 'không có lớp'}.`;
+  return `<memory>\nThe owner's timetable and deadlines: answer from these. Only other events are in calendar_list.\n${day(0)}\n${day(1)}${due.length ? `\nHạn nộp: ${due.map((d) => `${d.title.replace(/[<>]/g, ' ')} ${when(d.day, now)}`).join('; ')}.` : ''}\n</memory>`;
+}
+
 const classText = (c: NewClass) => `${hm(c.start)}–${hm(c.end)} ${c.subject}${c.room ? ` phòng ${c.room}` : ''}${c.periods ? ` (tiết ${c.periods})` : ''}`;
 
 /** The classes of one day, soonest first, with what the owner changed for that day; a cancelled one has `off`. On a day off every class is, but one the owner changed after it. */
@@ -882,10 +903,18 @@ export class Study {
           const next = today.find((k) => k.start > min);
           return { ok: true, text: next ? `Giờ này không có lớp. Tiếp theo là ${classText(next)}.` : 'Giờ này không có lớp, hôm nay cũng hết lớp rồi.' };
         }
-        const ks = heldOn(s, toMs(c.when));
+        const ks = heldOn(s, toMs(c.when)).filter((k) => !c.part || partOf(k.start) === c.part || (c.part === 'trưa' && k.start < 780 && k.end > 660));
         const off = classesOn(s, c.when).filter((k) => k.off).map((k) => k.subject);
-        const label = cap(dayName(c.when, now));
+        const label = cap(`${c.part ? `${c.part} ` : ''}${dayName(c.when, now)}`.replace(/^(\S+) hôm nay$/, '$1 nay'));
         return { ok: true, text: `${ks.length ? `${label} sếp có ${ks.length} lớp: ${ks.map(classText).join('; ')}.` : `${label} sếp không có lớp nào.`}${off.length ? ` ${off.join(', ')} nghỉ.` : ''}` };
+      }
+      case 'wake': {
+        const day = dayName(c.when, now);
+        if (!s.classes().length) return { ok: true, text: 'Em chưa có thời khoá biểu nên chưa biết sếp cần dậy lúc nào ạ.' };
+        const first = heldOn(s, toMs(c.when))[0];
+        if (!first) return { ok: true, text: `${cap(day)} sếp không có lớp nào, nên không phải dậy sớm đâu ạ.` };
+        const up = Math.max(0, first.start - WAKE_BEFORE_MIN);
+        return { ok: true, text: `${cap(day)} ${hm(first.start)} sếp học ${first.subject}, nên dậy tầm ${hm(up)} là vừa ạ. Cần báo thức thì sếp bảo em nhé.` };
       }
       case 'class_find': {
         const mine = s.classes().filter((k) => sameSubject(k.subject, c.subject));
