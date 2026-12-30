@@ -162,7 +162,8 @@ DRY=0
 # shellcheck disable=SC2329 # called by the eval'd step_well
 sleep() { :; }
 (step_well >/dev/null 2>"$W/out") && fail "a brain that never got healthy ended as a good deploy"
-grep -q 'NOT WELL: vega-brain (running starting)' "$W/out" && grep -q -- '--rollback' "$W/out" || fail "no word on what is not well, or no way back: $(cat "$W/out")"
+grep -q 'NOT WELL: vega-brain (running starting)' "$W/out" || fail "it does not say what is not well: $(cat "$W/out")"
+grep -q -- '--rollback' "$W/out" || fail "it does not say the way back: $(cat "$W/out")"
 echo running healthy >"$W/state"
 (step_well >/dev/null 2>&1) || fail "a healthy stack was called not well"
 unset -f sleep
