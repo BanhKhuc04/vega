@@ -64,7 +64,7 @@ import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
 import { openFile } from './open-file';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, keptHome, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
-import { asksSomething, cannotDo, cutOff, lacksData, leans, lyrical, needsTools, ownFact, replaces, restateMessages, restated, soundsLike, switches, talkPrompt, wantsNew, withoutFalseMemories } from './talk';
+import { asksSomething, cannotDo, cutOff, followMessages, lacksData, leans, lyrical, needsTools, ownFact, replaces, restateMessages, restated, soundsLike, switches, talkPrompt, wantsNew, withoutFalseMemories } from './talk';
 import type { ScreenPart, ToolCall, ToolName } from './tools';
 
 /** Memory tools whose answer holds an item's words. */
@@ -92,6 +92,8 @@ export interface Command {
   speaker?: 'owner' | 'unknown';
   /** `voice`: spoken (contract `command.via`). A voice with no `speaker` had no check: it is not known to be the owner's (review L4). */
   via?: 'voice';
+  /** Said without the wake word right after an answer (v36): it may be meant for someone else, and then gets none. */
+  follow?: true;
   /** From the owner's Telegram (brief 0033): REMOTE_DENY tools are refused, private memory stays hidden, a card is confirmed only remotely. */
   remote?: boolean;
   /** When the brain took it in, before the queue (finding 99): a "yes" said in time confirms even if it waits behind a slow command. No value = now. */
@@ -103,7 +105,7 @@ export interface Command {
 }
 /** What a voice that is not the owner's may ask (M12, brief 0023): readings only, nothing private, nothing that acts. */
 const GUEST_TOOLS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather', 'clock', 'convert']);
-export type Path = 'local' | 'llm' | 'no_llm' | 'offline' | 'error' | 'budget' | 'rejected' | 'confirm' | 'confirmed' | 'cancelled';
+export type Path = 'local' | 'llm' | 'no_llm' | 'offline' | 'error' | 'budget' | 'rejected' | 'confirm' | 'confirmed' | 'cancelled' | 'ignored';
 export interface Outcome {
   answer: string;
   path: Path;
@@ -582,6 +584,8 @@ export class Agent {
   private readonly unsureUntil: number;
   /** The owner's order that stopped before its point, for what comes next. RAM only. */
   private half: { text: string; at: number; remote: boolean; any?: 'when' | 'what' } | null = null;
+  /** The answer last given, for the PC's AI to tell whether the next sentence goes on from it. In memory only. */
+  private lastSaid = '';
   /** The owner's last command (brief 0045 B1): a correction right after it teaches an example. */
   private lastOwn: { text: string; ts: number; path: string; hidden: boolean } | null = null;
   /** Brief 0046: the page read last (its OCR lines and how far "đọc hết" got), for "đọc tiếp"; RAM only, never logged. */
@@ -1059,6 +1063,7 @@ export class Agent {
     }
 
     // "không, ý tôi là mai học gì": the local patterns read "mai học gì"; the AI, the log and the learning get the whole sentence
+    const wasPrivate = this.convo.private;
     if (run.trusted && !this.mayLeave(cmd.text)) this.convo.private = true;
     // whoever speaks: the privacy checks below read what is meant too (the opener's own "ý tôi là" says nothing of the owner's)
     const fix = fixOf(cmd.text);
@@ -1212,6 +1217,12 @@ export class Agent {
     if (!local && isKettleCommand(cmd.text) && !kettles(this.deps.registry).length)
       return done({ answer: L(run.lang, 'Em chưa đun nước được vì nhà chưa có ấm nào nối với em. Cần một ổ cắm thông minh chịu được tải của ấm, đặt tên là "ấm đun nước", rồi em bật được.', 'I cannot boil water: no kettle is connected to me yet. It needs a smart plug rated for a kettle, named "kettle"; then I can switch it on.'), path: 'local', calls: [], llmCalls: 0 });
     if (!local && run.trusted && !listening && asksGameMode(cmd.text)) return done({ answer: GAME_TEXT[run.lang], path: 'local', calls: [], llmCalls: 0 });
+    // before any AI writes and any guess at what an order meant; a hint at self-harm still gets care, whoever it was said to
+    if (cmd.follow && !local && !listening && !waits && !this.deps.store.example(exampleKey(cmd.text)) && (await this.forSomeoneElse(cmd.text, run))) {
+      if (run.trusted && (await this.askPc(HARM_PROMPT, cmd.text, run)) === 'DANGER') return done(this.care(run));
+      this.convo.private = wasPrivate;
+      return this.ignore(heard, run);
+    }
     // about the owner ("so sánh lương của tôi"): not research, but a question for the PC's AI
     const asked = !local && run.trusted ? researchQuestion(cmd.text) : null;
     const goes = asked && (await this.wall(cmd.text, run));
@@ -1452,12 +1463,30 @@ export class Agent {
     return router && isLocal(config.providers[router]!, null) ? router : null;
   }
 
+  /** Whether a sentence without the wake word, which no rule knows, was said to someone else. Never an AI outside the home. */
+  private async forSomeoneElse(text: string, run: Run): Promise<boolean> {
+    const said = await this.askPc(followMessages(this.lastSaid, text), text, run);
+    if (said) return said.startsWith('OTHER');
+    run.unjudged = false; // that was about who it is for, not whether it is private
+    return !asksSomething(text) && !needsTools(text); // nobody can tell: only a question or an order gets an answer
+  }
+
+  /** Said to someone else: no answer, and nothing of it is kept, in the log, the conversation or on a screen. */
+  private ignore(cmd: Command, run: Run): Outcome {
+    if (!this.silenced(run)) {
+      this.show(run, this.deps.assistant?.focusScene() ?? { scene: 'idle', data: {} });
+      this.deps.bus.result(cmd.id, '', { once: true, ignored: true });
+      this.log(`[brain] ${cmd.id} was said to someone else: no answer`);
+    }
+    return { answer: '', path: 'ignored', calls: [], llmCalls: 0 };
+  }
+
   /** One word from the PC's AI about a sentence, in capitals; null when it broke or was too slow, undefined when it is off. */
-  private async askPc(question: string, text: string, run: Run): Promise<string | null | undefined> {
+  private async askPc(question: string | ChatMessage[], text: string, run: Run): Promise<string | null | undefined> {
     const name = await this.judgeOn();
     if (!name) return undefined;
     try {
-      const res = await this.chat({ ...this.deps.config.providers[name]!, maxOut: 4 }, { messages: [{ role: 'system', content: question }, { role: 'user', content: text }] }, { timeoutMs: left(run, JUDGE_MS) }, 'private');
+      const res = await this.chat({ ...this.deps.config.providers[name]!, maxOut: 4 }, { messages: typeof question === 'string' ? [{ role: 'system', content: question }, { role: 'user', content: text }] : question }, { timeoutMs: left(run, JUDGE_MS) }, 'private');
       return (res.message.content ?? '').trim().toUpperCase(); // the one word alone counts
     } catch (e) {
       this.log(`[security] the PC did not judge a sentence (${timedOut(e) ? 'too slow' : 'error'}): kept at home`);
@@ -2979,6 +3008,7 @@ export class Agent {
   }
 
   private answer(cmd: Command, out: Outcome, run: Run): void {
+    this.lastSaid = out.speak ?? out.answer;
     if (run.secret || run.fromHome) cmd = { ...cmd, text: HIDDEN }; // levelOf calls HIDDEN private: `hide` below is true, and nothing is learned from it
     // during Focus an answer goes to the chat and the Focus screen comes back
     // brief 0040: the open apps, a window title or what is on the screen are never kept: not in SQLite (the admin page, backups), docker's

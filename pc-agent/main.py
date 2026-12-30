@@ -158,7 +158,7 @@ class Bus:
         log(f"[agent] connected to {self.url}")
 
     def pc_state(self):
-        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 35, "host": query.clean(socket.gethostname(), 40) or "PC",
+        return {"v": 1, "online": True, "ts": stamp(), "agent": AGENT_VERSION, "contract": 36, "host": query.clean(socket.gethostname(), 40) or "PC",
                 **dict.fromkeys(self.flags, True)}  # only when true: a brain older than v31 drops a message with a field it does not know
 
     def tell(self, **now):
@@ -247,7 +247,7 @@ class Bus:
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         self.c.publish(SOUND, json.dumps({"v": 1, "ts": ts, "event": event, "score": round(min(1.0, float(score)), 3)}))
 
-    def ask(self, text, speaker=None, timeout=30):
+    def ask(self, text, speaker=None, timeout=30, follow=False):
         cid = f"VOICE-{uuid.uuid4().hex[:10]}"
         done, out = threading.Event(), {}
         with self.lock:
@@ -256,7 +256,7 @@ class Bus:
         self.asked = text
         getattr(overlay, "begin", lambda text: None)(text)  # its light starts as the sentence is known (PR 363, as in read)
         ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        info = self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice", **({"speaker": speaker} if speaker else {})}, ensure_ascii=False))
+        info = self.c.publish(COMMAND, json.dumps({"v": 1, "id": cid, "text": text[:500], "ts": ts, "via": "voice", **({"speaker": speaker} if speaker else {}), **({"follow": True} if follow else {})}, ensure_ascii=False))
         try:
             sent = info.rc == 0 and (info.wait_for_publish(2) or info.is_published())
         except (RuntimeError, ValueError):  # paho: the publish failed, or the link dropped while waiting

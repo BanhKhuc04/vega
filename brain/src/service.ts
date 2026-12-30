@@ -465,7 +465,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
       bus.result(r.data.id, why, { once: true }); // pc-agent says it if it still waits (a wrong clock)
       return bus.announce(why); // else it gave up already: every open screen shows and reads it
     }
-    const cmd: Command = { id: r.data.id, text: r.data.text, origin: 'owner', receivedAt: now(), ...(r.data.speaker && { speaker: r.data.speaker }), ...(r.data.via && { via: r.data.via }) };
+    const cmd: Command = { id: r.data.id, text: r.data.text, origin: 'owner', receivedAt: now(), ...(r.data.speaker && { speaker: r.data.speaker }), ...(r.data.via && { via: r.data.via }), ...(r.data.follow && { follow: true }) };
     const spoken = r.data.via === 'voice';
     queue = (spoken ? voiceTurn(cmd, Math.max(1000, VOICE_TURN_MS - Math.max(0, age))) : queue.then(() => handle(cmd))).catch((e: unknown) => voiceFailed(cmd.id, e, spoken));
   };

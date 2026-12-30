@@ -28,7 +28,7 @@ class Rig:
         self.text = kw.pop("text", "phòng mấy độ")
         self.answer = kw.pop("answer", {"result": "Bedroom 25.0°C"})
         self.stt_error = kw.pop("stt_error", None)
-        self.speakers = []
+        self.speakers, self.follows = [], []
         who, voice = kw.pop("who", None), kw.pop("voice", None)
         kw_agent = {k: kw.pop(k) for k in ("show", "read", "panels", "playing", "echo", "vad_over", "wake_over") if k in kw}
 
@@ -47,7 +47,7 @@ class Rig:
             wake_reset=reset,
             vad=lambda f: 1.0 if f[0] == SPEECH else 0.0,
             stt=stt,
-            ask=lambda t, s: (self.asked.append(t), self.speakers.append(s), self.answer)[2],
+            ask=lambda t, s, follow=False: (self.asked.append(t), self.speakers.append(s), self.follows.append(follow), self.answer)[3],
             speak=self.spoken.append,
             beep=self.beeps.append,
             state=self.states.append,
@@ -363,6 +363,18 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(r.agent.mode, "idle")
         r.feed(frames(SPEECH, 2), frames(QUIET, 1))
         self.assertEqual(len(r.sent), 2)  # back to needing the wake word
+
+    def test_said_to_someone_else_after_an_answer_is_not_answered(self):
+        r = Rig()
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 1))
+        r.text, r.answer = "mày ăn cơm chưa", {"result": "", "ignored": True}
+        r.feed(frames(SPEECH, 1), frames(QUIET, 1))
+        self.assertEqual((r.follows, len(r.spoken), r.beeps, r.agent.mode), ([False, True], 1, ["wake"], "idle"))
+        r.text, r.answer = "mấy giờ rồi", {"result": "8 giờ ạ."}
+        r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 1))
+        r.text = "Hey VEGAS, mai có mưa không"  # the wake word in the follow window: said to VEGAS
+        r.feed(frames(SPEECH, 1), frames(QUIET, 1))
+        self.assertEqual((r.asked[-1], r.follows[2:], len(r.spoken)), ("mai có mưa không", [False, False], 3))
 
     def test_noise_in_the_follow_window_is_not_a_command(self):
         r = Rig()

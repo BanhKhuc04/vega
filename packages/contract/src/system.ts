@@ -55,6 +55,8 @@ const commandResult = z.object({
   /** v33: the answer in parts, each with the source it speaks of (its card), for the PC to show while it reads. Only for a
    * public question. `speak` is the parts joined with a space, so a PC that does not know `show` reads the same words. */
   show: z.array(showPart).min(1).max(4).optional(),
+  /** v36: a `follow` sentence that was said to someone else. `result` is empty: nothing is read or shown, and the voice agent stops listening. */
+  ignored: z.literal(true).optional(),
 }).refine((r) => !r.show || r.speak === r.show.map((p) => p.say).join(' '), { path: ['show'], message: 'speak is not the parts joined with a space' })
   .refine((r) => !r.show || new Set(r.show.map((p) => p.n)).size === r.show.length && r.show.every((p) => r.sources?.some((s) => s.n === p.n)), { path: ['show'], message: 'each part needs a source of its own' });
 
@@ -118,7 +120,8 @@ export type SystemEvent = z.infer<typeof systemEvent>;
 /** `vega/system/command`: published by the UI. */
 /** `via: "voice"` (v5): spoken to the voice agent (pc-agent), which reads the answer aloud itself; screens show it, quietly. */
 /** `speaker` (v12): the agent's check of the voice (M12). `unknown` may only ask read-only things; the brain enforces it. */
-export const systemCommand = z.object({ v, id: z.string().min(1).max(64), text: z.string().min(1).max(500), ts, via: z.enum(['voice']).optional(), speaker: z.enum(['owner', 'unknown']).optional() });
+/** `follow` (v36): said without the wake word, right after an answer or over it, so it may be meant for someone else. */
+export const systemCommand = z.object({ v, id: z.string().min(1).max(64), text: z.string().min(1).max(500), ts, via: z.enum(['voice']).optional(), speaker: z.enum(['owner', 'unknown']).optional(), follow: z.literal(true).optional() });
 export type SystemCommand = z.infer<typeof systemCommand>;
 
 /** What the voice agent listens for besides the wake word (M13, brief 0023). */

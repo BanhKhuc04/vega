@@ -127,6 +127,30 @@ export function restated(answer: string): { full: string; talk: boolean } | null
   return m && { full: m[1]!.trim(), talk: m[2] === 'TALK' };
 }
 
+/**
+ * A sentence without the wake word right after an answer: said to VEGAS, or to someone in the room or on the phone? The PC's
+ * AI says it. Measured with qwen3.5:4b on bench/cases-follow.jsonl (`tests/follow.test.ts`).
+ */
+const FOLLOW_PROMPT = `VEGAS, a home assistant, just answered its owner. Then one more sentence was heard. Is it said to some other person? Answer OTHER or VEGAS, one word.
+VEGAS: anything the owner may say back to an assistant: the next question, a wish, a thank you, praise, a complaint, how they feel, what they like, a short word about the answer, a question about VEGAS itself.
+OTHER: only when the words show another listener: they say mày, tao, mẹ, bố, con, bác, cháu, chị, anh, thầy or a name to someone; a phone call; an errand or an offer for a person; talk about "nó" that has nothing to do with the answer.
+When not sure: VEGAS.
+"Bún bò ạ." → "món khác đi" VEGAS
+"Bún bò ạ." → "ngon thế" VEGAS
+"Bún bò ạ." → "ừ thế mày ăn chưa" OTHER
+"Sếp ngủ sớm đi ạ." → "vẫn chưa buồn ngủ" VEGAS
+"Sếp ngủ sớm đi ạ." → "tôi còn bài tập" VEGAS
+"Sếp ngủ sớm đi ạ." → "ờ chị để đấy tí em lấy" OTHER
+"Mai nắng ạ." → "thế ngày kia" VEGAS
+"Mai nắng ạ." → "lạ nhỉ" VEGAS
+"Mai nắng ạ." → "nó đang bị làm sao ấy nhở" OTHER
+"Mai nắng ạ." → "tí nữa bố về đấy" OTHER
+"Em là VEGAS ạ." → "em có thích nhạc không" VEGAS`;
+export const followMessages = (answer: string, text: string): ChatMessage[] => [
+  { role: 'system', content: FOLLOW_PROMPT },
+  { role: 'user', content: `"${answer.slice(0, 200)}" → "${text}"` },
+];
+
 const TALK = [
   'You are VEGAS, the assistant who lives in the owner\'s home, and this is ordinary conversation. Answer the owner\'s last sentence as a warm, quick-witted friend would, in their language: about exactly what they just said, using what was said before.',
   'At most 2-3 short spoken sentences (under 300 characters), plain text, no list.',

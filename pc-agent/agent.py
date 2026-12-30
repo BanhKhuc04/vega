@@ -287,6 +287,7 @@ class Agent:
         self.deaf_until = 0.0  # "Để em xem" is VEGAS, not the owner
         self.held = None  # the answer to the sentence before, should what came after it be no words
         self.reply = ""  # what is being read
+        self.follow = False  # the sentence came without the wake word: the brain says whether it was meant for VEGAS (v36)
         self.run = run or (lambda fn: threading.Thread(target=fn, daemon=True).start())
         self.mode = "idle"
         self.pre = deque(maxlen=4)  # 320 ms before speech starts in the follow window, so the first word is not cut
@@ -338,7 +339,7 @@ class Agent:
                 self.log("[agent] follow-up speech")
                 self.frames, ran = list(self.pre), self.run_len
                 self.start(heard=True, keep=True)  # resets run_len
-                self.speech = ran
+                self.speech, self.follow = ran, True
             elif self.count >= self.frames_for(self.cfg.follow_up_s):
                 self.to_idle()
             return
@@ -369,6 +370,8 @@ class Agent:
     def start(self, heard, keep=False):
         if not keep:
             self.frames = []
+        if not heard:
+            self.follow = False  # the wake word was said
         self.mode, self.heard, self.silent, self.count, self.speech, self.run_len, self.vad_best = "listening", heard, 0, 0, 0, 0, 0.0
         self.top = loudest(self.frames)  # the loudest word so far
         self.publish("listening")
@@ -542,7 +545,10 @@ class Agent:
                 if STOP.match(text):
                     self.log("[agent] the owner said stop: nothing sent")
                     return
-                text = HEY.sub("", WAKE_AGAIN.sub("", HUM.sub(" ", text), count=1)).strip()
+                text = HUM.sub(" ", text)
+                if WAKE_AGAIN.match(text):
+                    self.follow = False
+                text = HEY.sub("", WAKE_AGAIN.sub("", text, count=1)).strip()
                 if not text and not held:
                     self.log("[agent] the wake word again: listening")
                     self.barged = True  # listen once more, as after a barge-in
@@ -563,7 +569,7 @@ class Agent:
                 if here and shown:
                     shown(here)
                 return self.speak(here)
-            r = {"speak": text} if own else held if not text else self.ask(text, who) if typed is not None or not self.hum else self.ask_aloud(text, who)
+            r = {"speak": text} if own else held if not text else self.ask(text, who) if typed is not None else self.ask_aloud(text, who) if self.hum else self.ask_voice(text, who)
             if self.cancelled:
                 return
             if r is not None and self.resume(whole=False):
@@ -572,6 +578,8 @@ class Agent:
             self.hears = False
             if r is None:
                 return self.say_problem("no_answer", shown)
+            if r.get("ignored"):
+                return self.log("[agent] that was said to someone else: no answer")
             reply = r.get("speak") or r.get("result") or ""
             cards = cards_of(r) if self.show else None
             at = self.show(r.get("id"), cards) if cards else None
@@ -623,6 +631,7 @@ class Agent:
                 with self.lock:
                     self.start(heard=True)
                     self.frames, self.count, self.speech = list(self.cut), len(self.cut), len(self.cut)
+                    self.follow = True
                     self.top = loudest(self.cut)
             elif self.barged and not self.cancelled:
                 self.beep("wake")
@@ -634,6 +643,9 @@ class Agent:
             else:
                 self.to_idle()
 
+    def ask_voice(self, text, who):
+        return self.ask(text, who, follow=True) if self.follow else self.ask(text, who)
+
     def ask_aloud(self, text, who):
         """ask(), with "Để em xem" once when the answer takes long. The microphone is not listened to meanwhile (busy), so
         it is never a command; what is left of it is cut when the answer comes, which is not delayed."""
@@ -641,7 +653,9 @@ class Agent:
 
         def wait():
             # a slow hearing used the time up: still a moment for a quick answer, or it would be cut at its first word
-            if done.wait(max(self.cfg.hum_after_s / 4, self.ended + self.cfg.hum_after_s - time.monotonic())):
+            # and one that may be meant for someone else is first judged: "Để em xem" to them would be an answer
+            after = self.cfg.hum_after_s + (1.5 if self.follow else 0)
+            if done.wait(max(self.cfg.hum_after_s / 4, self.ended + after - time.monotonic())):
                 return
             while self.silent < self.frames_for(self.cfg.end_silence_s):  # the owner is talking again
                 if done.wait(FRAME_S):
@@ -660,7 +674,7 @@ class Agent:
         self.waiting = True
         threading.Thread(target=wait, daemon=True).start()
         try:
-            return self.ask(text, who)
+            return self.ask_voice(text, who)
         finally:
             self.waiting = False
             with self.hum_lock:
