@@ -10,10 +10,12 @@ param([switch]$Uninstall)
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $task = 'VEGA pc-agent'
+$lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'VEGAS.lnk'
 
 if ($Uninstall) {
   Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
   Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
+  if (Test-Path $lnk) { Remove-Item $lnk }
   Write-Host "Removed the task '$task'. The folder pc-agent\.venv can be deleted by hand."
   return
 }
@@ -47,5 +49,16 @@ $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 # Priority 4: the default 7 runs it below normal with low disk priority; on a busy PC it had not loaded after 10 minutes, against 52 s at 4
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -Priority 4
 Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Description 'VEGA: wake word on this PC (docs/decisions/0009)' -Force | Out-Null
+
+# the way back after "Thoat" in the tray menu: Start, type VEGAS. It runs the same task, so there is never a second copy
+$ico = Join-Path $venv 'vegas.ico'
+& "$venv\Scripts\python.exe" -c "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])" (Join-Path $here '..\dashboard\public\icon-512.png') $ico
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+$s.TargetPath = "$env:WINDIR\System32\schtasks.exe"
+$s.Arguments = "/run /tn `"$task`""
+$s.WindowStyle = 7  # minimised: no console over the screen
+if (Test-Path $ico) { $s.IconLocation = $ico }
+$s.Save()
+
 Start-ScheduledTask -TaskName $task
 Write-Host "Installed and started '$task'. It starts again at every sign-in. Log: $here\agent.log"

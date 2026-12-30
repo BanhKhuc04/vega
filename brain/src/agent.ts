@@ -686,6 +686,7 @@ export class Agent {
     // off while the brain was not listening: when is not known
     const news = s.online && before?.online && (!!s.game !== !!before.game || !!s.ollamaUpdating !== !!before.ollamaUpdating); // only that: the PC is up since as long as before
     this.pcInfo = s.online ? { online: true, agent: s.agent, contract: s.contract, host: s.host, ...(s.game && { game: true }), ...(s.ollamaUpdating && { ollamaUpdating: true }), at: news ? before.at : Date.parse(s.ts) } : { ...before, online: false, at: retained ? (before && !before.online ? before.at : null) : this.now() };
+    if (before?.online !== s.online) this.pc?.again();
     this.pcWatch.refresh();
     if (s.online) this.deps.assistant?.syncTimers(true);
     if (s.online && !s.game && (!before?.online || before.game)) this.warmLocal();
@@ -785,8 +786,8 @@ export class Agent {
 
   /**
    * M15 with the owner's AI split (brief 0043): the PC's AI is ready when its `/models` answered (one short probe, kept
-   * 60 s), unless pc-agent says the PC is off (`pc_state` `online: false`): then no probe at all. A pc-agent older than v24
-   * never says (B2): probed as in M15.
+   * 60 s), also when pc-agent is off (`pc_state` `online: false`): the owner may have quit VEGAS and left the AI running
+   * (2026-12-30). Probed only when a question needs it, so nothing touches a sleeping PC by itself.
    */
   /** Who may look at a photo of the home: LLM_VISION when it is a model at home, else the PC's model while it is up. */
   private async visionProvider(): Promise<Provider | null> {
@@ -802,7 +803,8 @@ export class Agent {
     if (broke) return L(lang, 'AI trên máy tính đang lỗi', 'The AI on the PC failed');
     if (this.gaming()) return L(lang, 'Sếp đang chơi, AI riêng nhường card đồ hoạ cho game', 'You are playing, and your own AI leaves the graphics card to the game');
     if (this.pcInfo?.online && this.pcInfo.ollamaUpdating) return L(lang, 'AI riêng trên máy tính đang tự cập nhật trong vài phút', 'The AI on the PC is updating itself for a few minutes');
-    if (this.pcInfo?.online) return L(lang, 'Máy tính đang bật nhưng AI trên đó không trả lời', 'The PC is on but its AI does not answer');
+    if (this.pcInfo?.online || (this.pc?.there && !this.pcInfo)) return L(lang, 'Máy tính đang bật nhưng AI trên đó không trả lời', 'The PC is on but its AI does not answer');
+    if (this.pc?.there && this.pcInfo) return L(lang, 'VEGAS và AI trên máy tính đều đang đóng', 'VEGAS and the AI on the PC are both closed');
     return L(lang, 'Máy tính đang tắt', 'The PC is off');
   }
 
@@ -816,13 +818,14 @@ export class Agent {
   }
 
   private async localReady(): Promise<boolean> {
-    if (!this.pc || this.pcInfo?.online === false || this.gaming()) return false; // a question in a game waits: 20 s, and the model back on the card (2026-12-25)
+    if (!this.pc || this.gaming()) return false; // a question in a game waits: 20 s, and the model back on the card (2026-12-25)
     return this.pc.up();
   }
 
   /** Brief 0045: whether the PC's AI answers now (the nightly learning runs only on it). */
   async pcModelReady(): Promise<boolean> {
-    return this.localReady();
+    // nobody asked for it, so not while VEGAS is closed on the PC: a game there would not be known
+    return this.pcInfo?.online !== false && this.localReady();
   }
 
   /** Brief 0045 C4: a hint's action waits for the owner's "yes" like any card (the screen's Confirm); null withdraws it. */
@@ -845,7 +848,7 @@ export class Agent {
     // only `online: false` is off: a pc-agent older than v24 never sends pc_state, and is asked and awaited as before (B2)
     if (this.pcInfo?.online !== false) return null;
     this.log('[pc] pc-agent is offline (pc_state)');
-    return { ok: false, text: L(run.lang, 'Máy tính đang tắt hoặc chưa chạy VEGAS.', 'The PC is off, or VEGAS is not running on it.') };
+    return { ok: false, text: this.pc?.there ? L(run.lang, 'VEGAS trên máy tính đang đóng, sếp mở lại nó giúp em nhé.', 'VEGAS is closed on the PC, please open it again.') : L(run.lang, 'Máy tính đang tắt hoặc chưa chạy VEGAS.', 'The PC is off, or VEGAS is not running on it.') };
   }
 
   /** The screens are about to get `text` and it is the owner's: /voice/tts reads it with Piper on the Pi, never a cloud voice. */
@@ -1365,6 +1368,8 @@ export class Agent {
       case 'pc_on':
         // what it is doing is asked of the PC itself when it is on
         if (this.pcInfo?.online && /làm gì|chạy gì|mở gì/iu.test(run.said.normalize('NFC'))) return call({ name: 'pc_query', args: { what: 'system' } });
+        if (this.pcInfo && !this.pcInfo.online) await this.localReady(); // asks the PC itself
+        if (this.pcInfo?.online === false && this.pc?.there) return say(L(run.lang, 'Máy tính đang bật nhưng VEGAS trên đó đang đóng ạ.', 'The PC is on, but VEGAS is closed on it.'));
         if (this.pcInfo) return say(this.pcInfo.online ? L(run.lang, 'Máy tính đang bật ạ.', 'The PC is on.') : L(run.lang, 'Máy tính đang tắt, hoặc chưa chạy VEGAS ạ.', 'The PC is off, or VEGAS is not running on it.'));
         return call({ name: 'pc_query', args: { what: 'system' } });
       case 'pi':
