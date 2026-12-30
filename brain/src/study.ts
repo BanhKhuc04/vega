@@ -652,6 +652,8 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   if (m) return { do: 'deadline_done', id: Number(m[1]), ...dropped };
   m = /^(?:(?:đã|da)\s+nộp|(?:đã|da)\s+nop|nộp xong|nop xong|(?:đã|da)\s+thi xong|thi xong)\s+(.+?)(?:\s+(?:rồi|roi))?$/iu.exec(text) ?? /^(?:xoá|xóa|xoa|bỏ|bo|huỷ|hủy|huy)\s+(?:hạn|han|deadline)\s+(?:(?:nộp|nop)\s+)?(.+)$/iu.exec(text) ?? (question || parseAmount(f) ? null : /^(?:(?:tôi|anh|mình|em)\s+)?(?:(?:đã|vừa|mới)\s+)*(?:nộp|thi)\s+(?!tiền|phạt)(.+?)\s+(?:xong\s+)?rồi(?:\s+(?:nhé|nha|em|ạ))*$/iu.exec(text) ?? /^(?!(?:tôi|anh|mình|em|ai)\s)(.+?)\s+(?:(?:đã|tôi|anh|mình)\s+)*nộp\s+(?:xong\s+)?rồi(?:\s+(?:nhé|nha|em|ạ))*$/iu.exec(text));
   if (m && adds) return { do: 'deadline_done', title: clip(m[1]!, 100), ...dropped };
+  // the answer to "sếp nộp chưa ạ?" (takeEveningMessage)
+  if (!question && /^(?:(?:da|a|u|uh|ok|roi)\s+)?(?:(?:toi|minh|em|anh|sep)\s+)?(?:da\s+)?nop\s+(?:bai\s+)?(?:roi|xong)(?:\s+(?:roi|nhe|nha|a|em|day))*$/.test(ask)) return { do: 'deadline_done' };
   if (namesDeadline(text) && (question || W('xem|liet ke|danh sach|sap toi|sap den|cac han|nhung han|lich thi').test(f) || /^(?:hạn nộp|han nop|deadline|lịch thi|lich thi)(?:\s+(?:hôm nay|hom nay|mai|tuần này|tuan nay|tuần sau|tuan sau|tháng này|thang nay))?$/iu.test(text))) {
     if (!WA('tiêu|tieu|chi|xài|xai|học gì|hoc gi|điểm').test(text) && !parseAmount(f)) {
       const r = rangeOf(f, now, false) ?? { from: dayOf(now), to: dayOf(atDay(now, 30)), label: 'Sắp tới' };
@@ -729,6 +731,10 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
 const PLAN_DAYS = 14;
 const PLAN_DEADLINES = 3;
 const SESSION_MIN = 60;
+/** How long after its reminder a planned session can be begun with "bắt đầu". */
+const PLAN_START_MS = 45 * 60_000;
+/** A deadline not marked done is still shown and asked about for this many days. */
+export const LATE_DAYS = 3;
 // shortcut: fixed hours, first choice first; make them settings if they do not suit the owner
 const SLOTS = [19 * 60 + 30, 20 * 60 + 45, 14 * 60, 15 * 60 + 15, 9 * 60];
 
@@ -887,10 +893,16 @@ export class Study {
       }
       case 'deadline_done': {
         const all = s.deadlines(dayOf(atDay(now, -60)), '9999-12-31');
+        let id = c.id;
+        if (id === undefined && c.title === undefined) {
+          const open = overdue(s, now);
+          if (open.length !== 1) return { ok: false, text: open.length ? `Sếp nộp bài nào rồi ạ: ${open.map((d) => d.title).join(', ')}? Sếp nói "đã nộp ${open[0]!.title}" giúp em.` : 'Em không thấy hạn nào đang chờ sếp nộp ạ.' };
+          id = open[0]!.id;
+        }
         const q = c.title ? fold(c.title) : '';
         const has = (a: string, b: string) => ` ${a} `.includes(` ${b} `);
-        const hit = c.id !== undefined ? all.find((d) => d.id === c.id) : (all.find((d) => fold(d.title) === q) ?? all.find((d) => has(fold(d.title), q) || has(q, fold(d.title))));
-        if (!hit) return { ok: false, text: `Em không thấy hạn ${c.id !== undefined ? `#${c.id}` : `"${clip(c.title ?? '', 60)}"`} nào.` };
+        const hit = id !== undefined ? all.find((d) => d.id === id) : (all.find((d) => fold(d.title) === q) ?? all.find((d) => has(fold(d.title), q) || has(q, fold(d.title))));
+        if (!hit) return { ok: false, text: `Em không thấy hạn ${id !== undefined ? `#${id}` : `"${clip(c.title ?? '', 60)}"`} nào.` };
         for (const id of [...hit.reminders, ...hit.plan]) s.cancelReminder(id);
         s.deleteDeadline(hit.id);
         if (!c.dropped) s.addDeadlineDone(hit.title, now);
@@ -922,7 +934,7 @@ export class Study {
           const mine = c.sessions.filter((x) => x.id === d.id);
           if (!mine.length) continue;
           for (const id of d.plan) s.cancelReminder(id);
-          s.setDeadlinePlan(d.id, mine.map((x) => s.addReminder(x.at, `Đến giờ làm ${d.title}, ${SESSION_MIN} phút. Hạn ${WEEKDAY[new Date(toMs(d.day)).getDay()]} ${short(d.day)}.`, now).id));
+          s.setDeadlinePlan(d.id, mine.map((x) => s.addReminder(x.at, `Đến giờ làm ${d.title}, ${SESSION_MIN} phút. Hạn ${WEEKDAY[new Date(toMs(d.day)).getDay()]} ${short(d.day)}. Sếp nói "bắt đầu" là em tính giờ.`, now).id));
           n += mine.length;
         }
         return { ok: true, text: `Đã lưu ${n} buổi học, em sẽ nhắc sếp đúng giờ.` };
@@ -1229,8 +1241,19 @@ function rainBeforeClass(store: Store, classes: ClassRow[], now: number): string
   return '';
 }
 
+/** Due today or in the last 3 days and not marked done: asked about each evening, then let go. */
+export const overdue = (store: Store, now: number): Deadline[] => store.deadlines(dayOf(atDay(now, -LATE_DAYS)), dayOf(now));
+
+/** "Bắt đầu", said when a planned session (brief 0049) was just announced: that session. Any other time it is not ours. */
+export function startsPlan(store: Store, said: string, now: number): StudyCall | null {
+  if (!/^(?:ok\s+|u\s+|roi\s+)?bat dau(?:\s+(?:di|luon|nhe|nha|thoi|a|em|nao|hoc|lam))*$/.test(fold(said))) return null;
+  const at = (id: number) => store.reminderAt(id) ?? 0;
+  const d = store.deadlines(dayOf(now), '9999-12-31').find((x) => x.plan.some((id) => at(id) <= now && now - at(id) < PLAN_START_MS));
+  return d ? { do: 'session_start', subject: d.title, minutes: SESSION_MIN } : null;
+}
+
 /**
- * The message at 20:00 about tomorrow: the deadlines of the next 3 days, tomorrow's classes, tonight's planned sessions still to
+ * The message at 20:00: what is due and not marked done, then tomorrow: the deadlines of the next 3 days, tomorrow's classes, tonight's planned sessions still to
  * come, rain at the time of a class. null when there is nothing to say, when it is off or was given today, or when 20:00 is not between `since` and `now` (VEGAS was
  * off: the deadline's own reminder then comes late, as before). `told`: the reminders of the deadlines it names, not to be said again.
  */
@@ -1242,6 +1265,8 @@ export function takeEveningMessage(store: Store, since: number, now: number): { 
   store.setSetting(EVENING_TOLD, dayOf(now), now); // its moment is over, also when there is nothing to say
   if (saved[EVENING_KEY] === false) return null;
   const parts: string[] = [];
+  const late = overdue(store, now);
+  if (late.length) parts.push(`${cap(late.slice(0, 2).map((d) => `${clip(d.title, 36)} hạn ${d.day === dayOf(atDay(now, -1)) ? 'hôm qua' : dayName(d.day, now)}`).join(', '))}, sếp nộp chưa ạ?`);
   const all = store.deadlines(dayOf(atDay(now, 1)), dayOf(atDay(now, 3)));
   const ds = all.slice(0, 3); // a fourth one tomorrow keeps its own reminder
   if (ds.length) parts.push(`Hạn sắp tới: ${ds.map((d) => `${clip(d.title, 36)} ${d.day === dayOf(atDay(now, 1)) ? 'ngày mai' : WEEKDAY[new Date(toMs(d.day)).getDay()]}`).join(', ')}${all.length > 3 ? `, và ${all.length - 3} hạn nữa` : ''}.`);

@@ -45,12 +45,12 @@ const NARROW = matchMedia('(max-width: 639px)');
 /** Quiet while all is well (docs/design.md): what is urgent right now until the owner has seen it; one line when the Pi or the PC is away, and what still works; one for the worst of what is broken (`info`: also what is only good to know). Each looks as urgent as it is, and the last two open Hệ thống. In the PC's own window the PC is plainly on: there it is VEGAS's part on it that has no link. */
 function Notice({ v, desk, sys, settled, info, open }: { v: Vegas; desk: Desk | null; sys: Sys; settled: boolean; info?: boolean; open?: () => void }) {
   const { conn, pc } = v.snap;
-  const say = conn !== 'live' ? 'Pi 4 mất liên lạc. Em đang thử lại, số liệu bên dưới có thể đã cũ.' : pc?.online ? '' : desk ? 'Phần VEGAS chạy trên máy này chưa nối được Pi 4, em đang tự nối lại. Lúc này sếp gõ ở đây vẫn được, nhưng em chưa nghe sếp nói, chưa mở phần mềm hay khoá máy được.' : 'Máy tính chưa nối: em chưa mở phần mềm, khoá máy hay dùng AI riêng được. Lệnh khác vẫn chạy.';
+  const say = conn !== 'live' ? 'Pi 4 mất liên lạc. Em đang thử lại, số liệu bên dưới có thể đã cũ.' : pc?.online ? '' : desk ? 'Phần VEGAS chạy trên máy này chưa nối được Pi 4, em đang tự nối lại. Lúc này sếp gõ ở đây vẫn được, nhưng em chưa nghe sếp nói, chưa mở phần mềm hay khoá máy được.' : 'Máy tính chưa nối: em chưa mở phần mềm và chưa dùng AI riêng được.';
   const bad = conn === 'live' && !sys.error && sys.data ? warnings(sys.data.s, v.snap).filter((w) => info || w.urgency !== 'normal') : [];
   const [worst, ...rest] = open ? bad : [];
   const lines: (Warning & { seen?: () => void })[] = [
     ...(v.alarm ? [{ title: v.alarm.text, urgency: 'high' as const, seen: v.seen }] : []),
-    ...(say && settled ? [{ title: say, urgency: 'medium' as const }] : []),
+    ...(say && settled ? [{ title: say, urgency: conn === 'live' && !desk ? ('normal' as const) : ('medium' as const) }] : []), // a laptop that is off is no fault
     ...(worst && settled ? [{ ...worst, title: `${worst.title}.${rest.length ? ` Còn ${rest.length} việc khác.` : ''}` }] : []),
   ];
   return lines.map(({ title, urgency, seen }) => {

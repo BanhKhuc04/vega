@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { Assistant } from '../src/assistant';
 import { loadConfig } from '../src/config';
 import { Store } from '../src/store';
-import { Study, briefingParts, dayNote, parseAmount, parseStudy, partAsked, periodStart, planSessions, takeClassReminder, takeEveningMessage, vnd, readTimetable, saveRain } from '../src/study';
+import { Study, briefingParts, dayNote, parseAmount, parseStudy, partAsked, periodStart, planSessions, takeClassReminder, takeEveningMessage, vnd, readTimetable, saveRain, startsPlan } from '../src/study';
 import { spokenNumbers } from '../src/text';
 import { simRegistry } from '../bench/registry';
 import { makeAgent, recordingBus } from './harness';
@@ -513,10 +513,10 @@ describe('brief 0049: the study plan', () => {
     t.clock.now += 85_000;
     expect(await t.say('có')).toBe('Đã lưu 4 buổi học, em sẽ nhắc sếp đúng giờ.');
     expect(t.plan()).toEqual([
-      '24 19:30 Đến giờ làm báo cáo lab, 60 phút. Hạn thứ bảy 26/12.',
-      '25 19:30 Đến giờ làm báo cáo lab, 60 phút. Hạn thứ bảy 26/12.',
-      '26 19:30 Đến giờ làm đồ án, 60 phút. Hạn thứ hai 28/12.',
-      '27 19:30 Đến giờ làm đồ án, 60 phút. Hạn thứ hai 28/12.',
+      '24 19:30 Đến giờ làm báo cáo lab, 60 phút. Hạn thứ bảy 26/12. Sếp nói "bắt đầu" là em tính giờ.',
+      '25 19:30 Đến giờ làm báo cáo lab, 60 phút. Hạn thứ bảy 26/12. Sếp nói "bắt đầu" là em tính giờ.',
+      '26 19:30 Đến giờ làm đồ án, 60 phút. Hạn thứ hai 28/12. Sếp nói "bắt đầu" là em tính giờ.',
+      '27 19:30 Đến giờ làm đồ án, 60 phút. Hạn thứ hai 28/12. Sếp nói "bắt đầu" là em tính giờ.',
     ]);
     expect(await t.say('kế hoạch học của tôi')).toBe('Sắp tới sếp có 4 buổi học: tối nay 19:30 báo cáo lab; mai 19:30 báo cáo lab; thứ bảy 19:30 đồ án; chủ nhật 19:30 đồ án.');
     // again: replaced, not added
@@ -930,6 +930,40 @@ describe('15 minutes before a class', () => {
     expect(agent.llm.calls).toBe(0);
     for (const x of ['đừng nhắn buổi tối nữa', 'tắt nhắc buổi tối', 'dung nhan buoi toi nua']) expect(parseStudy(x, NOW), x).toEqual({ do: 'evening_remind', on: false });
     for (const x of ['đừng nhắn tôi', 'đừng nhắc tôi nữa', 'tắt nhạc buổi tối', 'tắt tin nhắn tối nay']) expect(parseStudy(x, NOW), x).toBeNull();
+  });
+
+  it('20:00 asks about what is due today or was due in the last 3 days; "nộp rồi" closes it, and it is let go after that', async () => {
+    const add = (t: ReturnType<typeof setup>, title: string, day: string) => t.store.addDeadline(title, day, [], 0);
+    const t = setup(19, 50);
+    add(t, 'báo cáo lab', '2026-12-23');
+    add(t, 'bài tập 3', '2026-12-24');
+    add(t, 'quá cũ', '2026-12-20');
+    expect(await t.tick(20, 0)).toEqual(['Nhắc sếp: Báo cáo lab hạn hôm qua, bài tập 3 hạn hôm nay, sếp nộp chưa ạ?']);
+    const now = new Date(2026, 11, 24, 20, 5).getTime();
+    const a = makeAgent({ deps: { now: () => now, store: t.store } });
+    const say = async (x: string) => (await a.agent.handle(owner(x))).answer;
+    expect(await say('nộp rồi')).toBe('Sếp nộp bài nào rồi ạ: báo cáo lab, bài tập 3? Sếp nói "đã nộp báo cáo lab" giúp em.');
+    expect(await say('đã nộp báo cáo lab')).toContain('Xong hạn báo cáo lab.');
+    expect(await say('tôi nộp rồi nhé')).toContain('Xong hạn bài tập 3.');
+    expect(await say('nộp rồi')).toBe('Em không thấy hạn nào đang chờ sếp nộp ạ.');
+    expect(a.llm.calls).toBe(0);
+    for (const x of ['nộp học phí rồi', 'nộp rồi à?', 'chưa nộp']) expect(parseStudy(x, NOW), x).not.toEqual({ do: 'deadline_done' });
+  });
+
+  it('"bắt đầu" begins the planned session that was just announced, and nothing at any other time', async () => {
+    const t = setup(19, 20);
+    const at = new Date(2026, 11, 24, 19, 30).getTime();
+    t.store.addDeadline('đồ án', '2026-12-27', [], 0);
+    new Study(t.store, () => at - 3_600_000).run({ do: 'plan_save', said: '', sessions: [{ id: 1, at }] });
+    expect(startsPlan(t.store, 'bắt đầu', at - 60_000)).toBeNull();
+    expect((await t.tick(19, 30, 5))[0]).toContain('Sếp nói "bắt đầu" là em tính giờ.');
+    expect(startsPlan(t.store, 'Ok bắt đầu đi', at + 60_000)).toEqual({ do: 'session_start', subject: 'đồ án', minutes: 60 });
+    for (const x of ['bắt đầu chưa', 'phim bắt đầu lúc mấy giờ', 'ừ']) expect(startsPlan(t.store, x, at + 60_000), x).toBeNull();
+    expect(startsPlan(t.store, 'bắt đầu', at + 46 * 60_000)).toBeNull();
+    const now = () => at + 60_000;
+    const config = { ...loadConfig({ LLM_ROUTER: 'mock' }), lang: 'vi' as const };
+    const a = makeAgent({ deps: { now, store: t.store, assistant: new Assistant({ bus: recordingBus().bus, registry: simRegistry(), store: t.store, config, google: null, now }) } });
+    expect((await a.agent.handle(owner('bắt đầu'))).answer).toContain('Bắt đầu học Đồ án 1 giờ, tới 20:31.');
   });
 
   it('the evening message fits what can be said: at most 3 deadlines, and the others keep their reminder', async () => {

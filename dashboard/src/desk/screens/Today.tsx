@@ -91,7 +91,7 @@ export function headline(day: DayData, items: Item[], now: number): string {
   const next = items.find((i) => isToday(i, now) && !over(i, now) && !i.off);
   if (next) return next.at <= now ? `${next.say.replace('sếp', 'Sếp đang')}, tới ${hhmm(next.end!)}.` : `${inText(next.at - now)} ${next.say.replace(/\.+$/, '')}.`;
   const { study, reminders } = day;
-  const due = study.data?.deadlines.find((d) => !d.mark && daysTo(dayOf(d.day), now) <= 0);
+  const due = study.data?.deadlines.find((d) => !d.mark && daysTo(dayOf(d.day), now) === 0);
   if (due) return `Hôm nay là hạn ${due.title}.`;
   if (study.data && reminders.data) return 'Hôm nay sếp không còn việc nào em biết.';
   return study.error || reminders.error ? 'Em chưa xem được lịch hôm nay.' : 'Em đang xem lịch hôm nay…';
@@ -275,7 +275,7 @@ function Day({ day, items, now }: { day: DayData; items: Item[]; now: number }) 
       <i aria-hidden="true" />
       <div>
         <b>{capital(i.title)}</b>
-        <small>{i.drop?.mark ? 'Em không nhắc nữa' : i.off ? 'Hôm nay nghỉ' : over(i, now) ? i.past : [!isToday(i, now) && dayText(i.at, now), i.sub, i.end && `tới ${hhmm(i.end)}`].filter(Boolean).join(', ')}</small>
+        <small>{i.drop?.mark ? 'Em không nhắc nữa' : i.off ? 'Hôm nay nghỉ' : over(i, now) ? i.past : [i.sub, i.end && `tới ${hhmm(i.end)}`].filter(Boolean).join(', ')}</small>
       </div>
       {i.drop && (i.off || !over(i, now)) && <DoneButton {...i.drop} done={day.done} />}
     </li>
@@ -298,7 +298,15 @@ function Day({ day, items, now }: { day: DayData; items: Item[]; now: number }) 
           {past.map(line)}
           {going.map(line)}
           {nowLine}
-          {ahead.map(line)}
+          {ahead.flatMap((i, k) => [
+            // a later day says so once, above its first line: 16:30 under 21:00 looked like a list out of order
+            !isToday(i, now) && (!k || daysTo(ahead[k - 1]!.at, i.at)) ? (
+              <li className="day-break" key={`d${i.at}`}>
+                {dayText(i.at, now)}
+              </li>
+            ) : null,
+            line(i),
+          ])}
         </ol>
       )}
       {failed.map((l) => (
@@ -339,11 +347,11 @@ function Deadlines({ day, now }: { day: DayData; now: number }) {
             return (
               <li key={d.id}>
                 <span className={left <= 0 ? 'today' : undefined}>
-                  <b className="num">{left <= 0 ? 'Hôm nay' : left}</b> {left > 0 && <small>ngày</small>}
+                  <b className="num">{left < 0 ? 'Đã qua' : left === 0 ? 'Hôm nay' : left}</b> {left > 0 && <small>ngày</small>}
                 </span>
                 <div>
                   {d.mark ? <s>{capital(d.title)}</s> : capital(d.title)}
-                  {d.mark ? <small>Em bỏ cả lời nhắc</small> : left > 0 && <small>{dateText(dayOf(d.day))}</small>}
+                  {d.mark ? <small>Em bỏ cả lời nhắc</small> : left !== 0 && <small>{left < 0 && 'Sếp nộp chưa ạ? Hạn '}{dateText(dayOf(d.day))}</small>}
                 </div>
                 <DoneButton p={{ kind: 'deadline', id: d.id, title: d.title }} label="Xong" mark={d.mark} done={day.done} />
               </li>
