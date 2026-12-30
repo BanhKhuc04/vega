@@ -332,7 +332,7 @@ describe('the command log keeps no private sentence (audit 2026-12-10)', () => {
     expect(store.memories(Date.now()).map((m) => [m.text, m.level])).toEqual([['tôi bị tiểu đường', 'private'], ['tôi thích đèn vàng', 'normal']]);
   });
 
-  it('a normal memory command reaches stdout (docker logs, the Pi 3 log book) only as a length: "quên" cannot clean those', async () => {
+  it('a command reaches stdout (docker logs, the Pi 3 log book) only as a length: "quên" cannot clean those', async () => {
     const store = new Store(':memory:');
     const logged: string[] = [];
     const t = makeAgent({ deps: { memory: new Memory(store), store, log: (m) => void logged.push(m) } });
@@ -340,9 +340,9 @@ describe('the command log keeps no private sentence (audit 2026-12-10)', () => {
     await t.agent.handle(owner('bật đèn phòng khách'));
     expect(store.memories(Date.now()).map((m) => m.text)).toEqual(['Lan thích hoa hồng, sinh nhật 3/5']);
     expect(logged.join('\n')).not.toMatch(/hoa hồng/);
-    const [mem, lamp] = logged.filter((l) => l.startsWith('[brain] UI-'));
-    expect(mem).toMatch(/"<\d+ chars>" -> <\d+ chars>$/);
-    expect(lamp).toMatch(/"bật đèn phòng khách" -> /); // other commands as said
+    const turns = logged.filter((l) => l.startsWith('[brain] UI-'));
+    expect(turns).toHaveLength(2);
+    for (const l of turns) expect(l).toMatch(/"<\d+ chars>" -> <\d+ chars>$/);
     expect(store.lastCommands(10).map((r) => r.text)).toContain('nhớ là Lan thích hoa hồng, sinh nhật 3/5'); // deleteMemory cleans this one
   });
 

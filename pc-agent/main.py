@@ -133,7 +133,7 @@ class Bus:
             self.c.will_set(PC_STATE, OFFLINE, qos=1, retain=True)
             self.will = True
         self.c.reconnect_delay_set(1, 10)
-        self.c.connect_async(u.hostname, u.port or (443 if u.scheme == "wss" else 80 if ws else 1883))
+        self.c.connect_async(u.hostname, u.port or (443 if u.scheme == "wss" else 80 if ws else 1883), keepalive=20)  # asleep says no goodbye: the brain knows after 30 s, not 90
         self.c.loop_start()
 
     def on_connect(self, c, _u, _f, rc, _p=None):

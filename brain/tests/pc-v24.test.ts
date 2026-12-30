@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { MqttClient } from 'mqtt';
 import { SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT } from '@vega/contract';
@@ -110,6 +110,29 @@ describe('brief 0041 · pc_state: the PC off is said at once', () => {
     fresh.agent.pcStateMsg('not json');
     fresh.agent.pcStateMsg(JSON.stringify({ v: 1, online: true, host: 'x' }));
     expect(fresh.agent.pcStatus()).toMatchObject({ online: false });
+  });
+});
+
+describe('a broker back from a power cut says the PC is on', () => {
+  it.each([
+    ['it is off by now', undefined, false],
+    ['it is on', { ok: true as const, system: { cpu_pct: 5, mem_pct: 40, uptime_h: 3 } }, true],
+  ])('%s', async (_, reply, online) => {
+    vi.useFakeTimers();
+    try {
+      const h = makeAgent({ noPcState: true });
+      h.pcq.reply = () => reply as never;
+      h.agent.pcStateMsg(state(true), true);
+      expect(h.agent.pcStatus()).toMatchObject({ online: true });
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(h.queries).toEqual(['system']);
+      expect(h.agent.pcStatus()).toMatchObject({ online });
+      h.agent.pcStateMsg(state(true)); // live: nothing to ask
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(h.queries).toEqual(['system']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

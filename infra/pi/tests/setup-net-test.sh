@@ -125,7 +125,7 @@ case "\$1 \$2" in
 esac
 FAKE
 chmod +x "$W/bin/"*
-eval "$(sed -n '/^env_get() {/p; /^running_commit() {/,/^}/p; /^keep_images() {/,/^}/p; /^save_prev() {/,/^}/p; /^step_rollback() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
+eval "$(sed -n '/^env_get() {/p; /^running_commit() {/,/^}/p; /^keep_images() {/,/^}/p; /^not_well() {/,/^}/p; /^step_well() {/,/^}/p; /^save_prev() {/,/^}/p; /^step_rollback() {/,/^}/p' "$ROOT/infra/pi/setup.sh")"
 # shellcheck disable=SC2329 # called by the eval'd steps
 run() { "$@"; } # the fakes record what ran
 # shellcheck disable=SC2034 # read by the eval'd functions
@@ -156,7 +156,17 @@ for state in "exited none" "restarting unhealthy" "running unhealthy" "running s
   grep -q "not well: vega-brain ($state).*goes to aaa111" "$W/out" || fail "no word on what is not well: $(cat "$W/out")"
 done
 grep -qx 'VEGA_COMMIT_PREV=aaa111' "$ENV_FILE" || fail "a broken version was recorded as the previous one"
+# setup.sh says "Done" only of a stack that runs well
+# shellcheck disable=SC2034 # read by the eval'd step_well
+DRY=0
+# shellcheck disable=SC2329 # called by the eval'd step_well
+sleep() { :; }
+(step_well >/dev/null 2>"$W/out") && fail "a brain that never got healthy ended as a good deploy"
+grep -q 'NOT WELL: vega-brain (running starting)' "$W/out" && grep -q -- '--rollback' "$W/out" || fail "no word on what is not well, or no way back: $(cat "$W/out")"
 echo running healthy >"$W/state"
+(step_well >/dev/null 2>&1) || fail "a healthy stack was called not well"
+unset -f sleep
+grep -qx 'step_well' "$ROOT/infra/pi/setup.sh" || fail "setup.sh never calls step_well"
 out="$(step_rollback)"
 grep -qx 'docker tag sha256:new vega-brain:next' "$W/ran" || fail "rollback did not keep what it left as :next: $(cat "$W/ran")"
 grep -qx 'VEGA_COMMIT_NEXT=bbb222' "$ENV_FILE" || fail "VEGA_COMMIT_NEXT not recorded: $(cat "$ENV_FILE")"

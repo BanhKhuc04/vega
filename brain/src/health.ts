@@ -34,8 +34,8 @@ const DAILY_MIN_AGE = 3 * 60 * MIN;
 const URGENT = new Set(['hot', 'db-corrupt', 'db-damaged', 'db-unsaved']);
 /** Known for a day: one level lower, so what is new stands out. */
 const OLD = 24 * 60 * MIN;
-/** `vcgencmd get_throttled` bits 0 (under-voltage now) and 16 (under-voltage since boot). */
-const UNDER_VOLTAGE = 0x1 | 0x10000;
+/** `vcgencmd get_throttled` bit 0: under-voltage now. Bit 16 (since boot) stays set until a reboot: one dip would alert for weeks. */
+const UNDER_VOLTAGE = 0x1;
 
 export interface Problem {
   key: string;
@@ -175,7 +175,7 @@ export class HealthWatch {
     if (this.watchAt !== null && now - this.watchAt > WATCH_STALE)
       add('watch', t('Pi 3 im lặng', 'Pi 3 watchdog silent'), t(`Lần cuối em thấy Pi 3 là ${seen(this.watchAt)}: nếu Pi này sập sẽ không có gì báo về điện thoại. Kiểm tra nguồn và Wi-Fi của Pi 3.`, `The Pi 3 was last seen at ${seen(this.watchAt)}: nothing would tell your phone if this Pi went down.`), this.watchAt);
     else if (this.watchBeat?.throttled !== undefined && this.watchBeat.throttled & UNDER_VOLTAGE)
-      add('watch-power', t('Pi 3 thiếu điện', 'Pi 3 under-voltage'), t(`Pi 3 ${this.watchBeat.throttled & 1 ? 'đang thiếu điện' : 'có lúc thiếu điện từ khi khởi động'}. Dùng nguồn 5 V / 2,5 A: thiếu điện nó hay rớt Wi-Fi.`, `The Pi 3 ${this.watchBeat.throttled & 1 ? 'is short of power now' : 'was short of power since it booted'} (throttled=0x${this.watchBeat.throttled.toString(16)}). Give it a 5 V / 2.5 A supply: on too little power it drops off Wi-Fi.`));
+      add('watch-power', t('Pi 3 thiếu điện', 'Pi 3 under-voltage'), t(`Pi 3 đang thiếu điện. Dùng nguồn 5 V / 2,5 A: thiếu điện nó hay rớt Wi-Fi.`, `The Pi 3 is short of power now (throttled=0x${this.watchBeat.throttled.toString(16)}). Give it a 5 V / 2.5 A supply: on too little power it drops off Wi-Fi.`));
     const moved = this.d.dbCorrupt?.() ?? null;
     if (moved) add('db-corrupt', t('brain.db từng bị hỏng', 'brain.db was corrupt'), t(`Em đang chạy trên cơ sở dữ liệu trống, bản hỏng được giữ lại là ${basename(moved)}. Sao lưu hằng đêm dừng để giữ các bản tốt, tới khi sếp khôi phục: setup.sh --restore.`, `The brain runs on an empty database; the broken one is kept as ${basename(moved)}. Nightly backups stop until a restore, so the good ones are kept: setup.sh --restore.`));
     const damaged = this.d.dbDamaged?.() ?? null;

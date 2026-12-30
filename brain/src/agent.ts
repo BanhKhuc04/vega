@@ -257,6 +257,8 @@ const PC_REPLY_MS = 3000;
 const ASKED_MS = 600;
 /** Brief 0040: how long the brain waits for pc-agent's answer to a question (OCR of the screen takes longer), or to find a program by name. */
 const PC_QUERY_MS = 5000;
+/** After a retained "online": pc-agent has 10 s to come back to the broker by itself. */
+const STILL_THERE_MS = 15_000;
 const PC_SCREEN_MS = 8000;
 /** Contract v28: pc-agent looks for a document for up to 3 s, then Windows may take a while to start its program. */
 const PC_FILE_MS = 8000;
@@ -691,6 +693,22 @@ export class Agent {
     this.pcWatch.refresh();
     if (s.online) this.deps.assistant?.syncTimers(true);
     if (s.online && !s.game && (!before?.online || before.game)) this.warmLocal();
+    if (s.online && retained) this.stillThere(this.pcInfo.at!);
+  }
+
+  /** A broker back from a power cut may say "online" of a PC that was off by then, and nothing would put it right: ask it once. */
+  private stillThere(since: number): void {
+    const t = setTimeout(() => {
+      if (!this.pcInfo?.online || this.pcInfo.at !== since) return;
+      void this.pcAwait(this.queryWaits, PC_QUERY_MS, 'still-there', (id) => this.deps.bus.pcQuery('system', id)).then((r) => {
+        if (r || !this.pcInfo?.online || this.pcInfo.at !== since) return;
+        this.log('[pc] the broker said it was on, but it does not answer: off');
+        this.pcInfo = { ...this.pcInfo, online: false, at: null };
+        this.pc?.again();
+        this.pcWatch.refresh();
+      });
+    }, STILL_THERE_MS);
+    t.unref();
   }
 
   /** The owner plays on the PC (v31): nothing they did not ask for loads its AI or makes a sound. Still so in a short MQTT cut, not once the PC is off. */
@@ -3112,9 +3130,9 @@ export class Agent {
     this.deps.store.logCommand({ id: cmd.id, ts: this.now(), text, origin, path: out.path, answer, tools: out.calls.map((c) => (hide && WORDED.has(c.name) ? c.name : this.label(c, run))), llmCalls: out.llmCalls, ms: this.now() - run.startedAt, speaker });
     // review L4: only a turn known to be the owner's teaches anything (typed, or a voice that passed the check)
     if (run.trusted && !run.remote && speaker !== 'unchecked' && !run.signal?.aborted) this.learnFrom(cmd.text, out, hide);
-    // stdout reaches docker's log and the Pi 3's log book, which "quên" cannot clean: a memory command's words stay out of it
-    // (SQLite keeps the "nhớ là …" row: deleteMemory removes it with the item); so do deadlines, classes and spending (0047)
-    const quiet = (s: string) => (!hide && (run.days || out.calls.some((x) => MEMORY_TOOLS.has(x.name) || x.name === 'study')) ? `<${s.length} chars>` : s);
+    // stdout reaches docker's log and the Pi 3's log book, which "quên" cannot clean: no words at all, only how many. The admin
+    // page has the sentences (SQLite), and there deleteMemory removes them
+    const quiet = (s: string) => (s === HIDDEN ? s : `<${s.length} chars>`);
     this.log(`[brain] ${cmd.id} ${out.path} (${out.llmCalls} LLM, ${this.now() - run.startedAt} ms) "${quiet(text)}" -> ${quiet(answer)}`);
     this.reloadSlow();
   }

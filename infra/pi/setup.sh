@@ -766,8 +766,34 @@ keep_images() {
 # vega-brain:prev) and their commit kept as VEGA_COMMIT_PREV in .env, so --rollback brings them back in a minute. Only a stack
 # that is well is kept: after a broken deploy (a container down, unhealthy, or not yet healthy) :prev stays the version
 # before it, however often setup.sh runs. A re-run of the same commit keeps the :prev it has too.
+# our containers that are not running well, " vega-brain (running unhealthy)" each; nothing when all are
+not_well() {
+  local ids name state
+  ids="$("${COMPOSE[@]}" ps -aq 2>/dev/null || true)"
+  [ -n "$ids" ] || { echo " (no containers)"; return 0; }
+  # shellcheck disable=SC2086 # one id per word
+  while read -r name state; do
+    case "$name $state" in *:local\ running\ healthy | *:local\ running\ none) ;; *:local\ *) printf ' %s (%s)' "${name%:local}" "$state" ;; esac
+  done < <(docker inspect --format '{{.Config.Image}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' $ids)
+}
+
+# "Done" is only said of a stack that runs: a brain that keeps crashing used to end the same way as a good deploy
+step_well() {
+  [ "$DRY" = 0 ] || return 0
+  local sick
+  say "Waiting until every container is healthy (about a minute, 5 at most)"
+  for _ in $(seq 60); do
+    sick="$(not_well)"
+    [ -n "$sick" ] || return 0
+    sleep 5
+  done
+  echo "NOT WELL:$sick" >&2
+  echo "Look: docker logs --tail 50 vega-brain. Back to the version before: sudo $0 --rollback" >&2
+  exit 1
+}
+
 save_prev() {
-  local was ids name state sick=""
+  local was ids sick=""
   was="$(running_commit)"
   if [ -n "$was" ] && [ "$was" = "$VEGA_COMMIT" ]; then
     echo "   $was is already running: keeping the :prev images of the deploy before it"
@@ -776,10 +802,7 @@ save_prev() {
   ids="$("${COMPOSE[@]}" ps -aq 2>/dev/null || true)"
   [ -n "$ids" ] || return 0
   [ -n "$was" ] || sick=" (no brain with a known commit)"
-  # shellcheck disable=SC2086 # one id per word
-  while read -r name state; do
-    case "$name $state" in *:local\ running\ healthy | *:local\ running\ none) ;; *:local\ *) sick+=" ${name%:local} ($state)" ;; esac
-  done < <(docker inspect --format '{{.Config.Image}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' $ids)
+  sick+="$(not_well)"
   if [ -n "$sick" ]; then
     was="$(env_get VEGA_COMMIT_PREV)"
     echo "   what runs now is not well:$sick. Not kept as :prev: --rollback goes to ${was:-nothing yet} as before"
@@ -1156,4 +1179,5 @@ if [ "$MINI" = 1 ]; then
 elif [ "$KIOSK" = 1 ]; then
   step_kiosk
 fi
+step_well
 say "Done. Dashboard: http://$( [ -f "$ENV_FILE" ] && [ -n "$(env_get TAILSCALE_IP)" ] && env_get TAILSCALE_IP || echo localhost ):$( [ -f "$ENV_FILE" ] && env_get UI_PORT || echo 8080 )/"

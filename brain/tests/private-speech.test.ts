@@ -89,6 +89,7 @@ describe('the owner\'s data read aloud: Piper on the Pi, never a cloud voice', (
   it('what the AI read in the calendar and a routine that reads the briefing count too; a switch and the disks do not', () => {
     expect(keptHome({ name: 'calendar_list', args: { day: 'today' } })).toBe(true);
     expect(keptHome({ name: 'routine', args: { name: 'sáng', steps: [{ name: 'briefing', args: {} }] } })).toBe(true);
+    expect(keptHome({ name: 'list_show', args: { list: 'shopping' } } as never)).toBe(true);
     expect(keptHome({ name: 'set_device', args: { device: 'livingroom/light', on: true } })).toBe(false);
     expect(keptHome({ name: 'pc_query', args: { what: 'disks' } })).toBe(false);
   });

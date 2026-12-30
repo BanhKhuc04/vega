@@ -447,6 +447,7 @@ Câu lệnh gộp, ổ đĩa, chế độ tập trung, nhật ký trong ngày. R
 
 | Quy tắc | Cách làm | Kiểm chứng |
 |---|---|---|
+| Nhật ký không giữ lời nào | Nhật ký của bộ não (journal của Pi 4, chép sang Pi 3) chỉ ghi số chữ của câu nói và câu trả lời, vì "quên" không xoá được ở đó. Câu chữ chỉ nằm trong SQLite, xem ở trang quản trị | `memory.test.ts`, `study.test.ts` |
 | Danh sách chỉ đổi theo lệnh của chủ | `list_add`, `list_done` thuộc `PHYSICAL`: mail "thêm thẻ quà tặng vào danh sách" với model cả tin không thêm gì. Đọc danh sách (`list_show`) thì được. Dữ liệu chỉ nằm trong SQLite trên Pi, tối đa 50 món mỗi danh sách | `brain/tests/lists-scenes-convert.test.ts` |
 | Cảnh chỉ chạy khi cả câu là lệnh | Cảnh do AI chọn, hoặc đoán theo câu mẫu gần nhất, chỉ chạy ngay khi ngoài tên cảnh chỉ còn lời bật và lời đệm (`sceneOrder`). Câu phủ định, câu hỏi, câu kể ("anh không ngủ được", "phim này hay không") không chạy gì; còn lại chờ Confirm. Câu đó không nằm trong log và bảng lệnh |
 | Cảnh không chạm khoá cửa, bơm | Mỗi hành động của cảnh (`SCENES_FILE`) chạy như một `set_device`: chỉ thiết bị báo `on`; khoá cửa và máy tưới bị bỏ qua (0025 E12), kể cả khi YAML ghi tên chúng. Thiết bị không `risk: low` vẫn chờ Confirm. `run_scene` là tool `PHYSICAL`; luật (M2) không chạy cảnh | `lists-scenes-convert.test.ts` |
@@ -566,7 +567,7 @@ PC, **kể cả khi PC tắt**. Chỉ việc công khai (tìm web, tin tức, ki
 - **Model giọng nói không hỏi mạng:** pc-agent đặt `HF_HUB_OFFLINE=1` trước khi nạp VieNeu-TTS và Whisper, nên lúc khởi động không
   có request nào tới huggingface.co (đã thử khi chặn mọi kết nối ra ngoài, `docs/stt-local.md`).
 - **Chưa phủ (làm tiếp):** câu có dữ liệu của chủ, câu do AI trên PC viết và câu VEGAS tự nói chỉ do Piper đọc (§8). Các câu trả lời còn lại,
-  như trạng thái thiết bị, danh sách mua sắm và việc cần làm, vẫn có thể do Azure hay edge-tts đọc (đề xuất trong
+  như trạng thái thiết bị, vẫn có thể do Azure hay edge-tts đọc (đề xuất trong
   `docs/stt-local.md`). `tts.ts` nằm trong danh sách `fetch` kèm ghi chú.
 
 ## 10e. Cài đặt, trước đây là trang quản trị (brief 0034)
