@@ -18,7 +18,7 @@ const RELEVANT_CHARS = 1600;
 
 /** Words that carry no topic: a question and a memory sharing only these are not related. */
 const STOP = new Set(
-  'ay nhi hom no bao noi nho cho chi toi minh ban la gi may nao dau khi bao ai co khong the nhe a oi vega vegas cua va voi o trong luc da se dang thi ma nhu nay do vay roi cho de duoc mot cac nhung i my me you your is are was the a an of to in at on for and or what when where who how which do does did have has it that this'.split(' '),
+  'dan ve ay nhi hom no bao noi nho cho chi toi minh ban la gi may nao dau khi bao ai co khong the nhe a oi vega vegas cua va voi o trong luc da se dang thi ma nhu nay do vay roi cho de duoc mot cac nhung i my me you your is are was the a an of to in at on for and or what when where who how which do does did have has it that this'.split(' '),
 );
 /** Where a thing was put is one word, however it is said: "xe tôi để đâu" finds "tôi gửi xe ở tầng hầm". */
 const PUT = /(?<!\p{L})(?:để(?= (?:ở|đâu|chỗ|trong|trên|dưới))|gửi(?= (?:xe|ở|đâu|chỗ))|đậu|đỗ|cất)(?!\p{L})/giu;
@@ -59,6 +59,7 @@ export function parseMemoryCommand(text: string): ToolCall | null {
     if ((how === 'remember' || /^nhớ (?:giúp|hộ|giùm|dùm) (?:tôi|mình|anh)$/.test(how)) && !/^(?:là|rằng)\s/iu.test(what) && (/^to\s/iu.test(what) || WHEN.test(what))) return null;
     const secret = how.includes('bí mật') || /^(?:bí mật|secret(?:ly)?)\s*[:,]?\s*/iu.test(what) || /\s*\((?:bí mật|secret)\)$/iu.test(what);
     what = what.replace(/^(?:là|rằng)\s+/iu, '').replace(/^(?:bí mật|secret(?:ly)?)\s*[:,]?\s*/iu, '').replace(/\s*\((?:bí mật|secret)\)$/iu, '');
+    what = what.replace(/(?:[\s,]+(?:nhé|nha|nghe|ạ|giùm|giúp|hộ)(?:\s+(?:em|tôi|mình|anh|vegas|với))*)+[\s.!]*$/iu, '') || what; // "… mã cổng 45 nhé em"
     return { name: 'remember', args: { text: clip(what, 300), ...(secret && { secret: true }), ...(how.includes('mãi') && { pinned: true }) } };
   }
   return null;
@@ -199,6 +200,11 @@ export class Memory {
     if (!QUESTION.test(question)) return null;
     const q = words(question);
     if (q.size === 0) return null;
+    // "tôi đã dặn gì về xe": what was said to VEGAS, so one word is enough when one item only has it
+    if (/(?<!\p{L})(?:tôi|mình|anh)\s+(?:đã\s+|có\s+)?(?:dặn|bảo|nhờ)(?!\p{L})/iu.test(question)) {
+      const of = this.all().filter((r) => overlap(q, words(r.text)) > 0);
+      if (of.length === 1) return of[0]!;
+    }
     const hit = this.best(question, this.all(), 2);
     return hit && overlap(q, words(hit.text)) / q.size >= 0.5 ? hit : null;
   }

@@ -4,7 +4,7 @@ import { L } from './assistant';
 import type { Lang } from './assistant';
 import { GREETING, dayPart, greetVi, startsDay } from './greet';
 import { asksFor, clip, fold } from './text';
-import { acs, cap, doors, label } from './registry';
+import { acs, cap, doors, label, roomLabel } from './registry';
 import type { Device, Metric, Registry } from './registry';
 import { SITES } from './tools';
 import type { SceneName, ScreenPart, ToolCall } from './tools';
@@ -327,7 +327,7 @@ const INFO_TAIL = ['cho xem', 'liet ke', 'co gi', 'cac', 'xem', 'hien', 'moi kho
 
 const METRICS: [Metric, string[]][] = [
   ['humidity', ['do am', 'am hay kho', 'kho hay am', 'am khong', 'am bao nhieu', 'how humid', 'humidity', 'humid']],
-  ['co2', ['chat luong khong khi', 'khong khi', 'ngot ngat khong', 'ngot ngat', 'air quality', 'co2']],
+  ['co2', ['khong khi trong nha on khong', 'khong khi trong phong on khong', 'khong khi on khong', 'chat luong khong khi', 'khong khi', 'ngot ngat khong', 'ngot ngat', 'air quality', 'co2']],
   ['temp', ['nong hay lanh', 'lanh hay nong', 'bao nhieu do', 'may do', 'nhiet do', 'nong khong', 'lanh khong', 'nong', 'lanh', 'how hot', 'how warm', 'how cold', 'temperature', 'temp']],
 ];
 const ALL = ['tat ca', 'het', 'moi', 'everything', 'all'];
@@ -475,6 +475,7 @@ const plainOrder = (text: string) => {
     .replace(/(?<!\p{L})nguồn (?=ổ )/giu, '')
     .replace(/(?<!\p{L})ổ cắm điện(?!\p{L})/giu, 'ổ cắm')
     .replace(/(?<!\p{L})(?:ổ điện|ổ ghim|lỗ cắm|phích (?:cắm|ghim|điện)|(?:phích|ổ)(?= (?:bếp|trong|ở|dưới|phòng|ngoài|nhà)(?!\p{L})))/giu, 'ổ cắm')
+    .replace(/(?<!\p{L})(đèn|quạt|ổ cắm) khách(?!\p{L}| sạn)/giu, '$1 phòng khách')
     .replace(/(?<=(?:ổ cắm|đèn|quạt) )(?:ở|trong|dưới) (?:phòng )?(?=bếp(?!\p{L}))/giu, '')
     .replace(/(?<!\p{L})(?:bóng đèn|đèn điện)(?!\p{L})/giu, 'đèn')
     .replace(/(?<!\p{L})ngoài (?=phòng\s)/giu, '')
@@ -537,6 +538,7 @@ const WAIT = /^(?:(?:à|ừ|ờ|em|vegas?)[\s,]+)*(?:khoan|từ từ|chờ|đợ
 export function notNow(text: string): string | null {
   const t = plainOrder(dropOpener(text)).trim();
   if (WAIT.test(t)) return 'Vâng, em đợi ạ.';
+  if (/^(?:(?:thôi|em|vegas?|cứ)[\s,]+)*(?:(?:để|giữ)\s+(?:nguyên|yên)(?!\p{L})|(?<=cứ\s)(?:để|giữ)\s)(?=.*(?<!\p{L})(?:đèn|quạt|ổ cắm|điều ho[àa]|điều hòa|máy lạnh|nhiệt độ)(?!\p{L}))(?!.*(?<!\p{L})(?:tắt|bật|mở|đóng|tăng|giảm|gì|không|chưa|sao|khi|rồi)(?!\p{L}))[^,;?]*$/iu.test(t)) return 'Vâng, em để nguyên ạ.';
   const m = ORDER.exec(t);
   // "bật đèn đi, à mà thôi": taken back at its end; "tắt đèn thôi" is still an order
   if (m && /(?:(?:^|[\s,])(?:à|ờ|ấy)\s+(?:mà\s+)?(?:thôi|khỏi|khoan|đừng)|[\s,]thôi\s+(?:khỏi|không|đừng)|,\s*(?:mà\s+)?(?:thôi|khỏi|không cần|đừng))(?:\s+(?:khỏi|cần|nữa|đi|nhé|em|bật|tắt|mở|không|thôi|vậy|ạ|đã))*[\s.!]*$/iu.test(t)) return `Vâng, em không ${m[1]!.toLowerCase()} ạ.`;
@@ -626,6 +628,15 @@ const HOT_THING = /(?<!\p{L})(?:cây|máy|điều ho[àa]|điều hòa|laptop|pc
 export const ofAThing = (text: string): boolean => HOT_THING.test(text.normalize('NFC'));
 
 const NAMELESS = new Set([...FILLERS, ...'lai het ca tat moi thu len xuong nua do nay kia no ho dien sang anh toi dum lap tuc them bot may thiet bi 1 2'.split(' ')]);
+/** "phòng tắm mấy độ": a place asked its air that no sensor's room is called; null when the room in `rooms` was meant. */
+const PLACE_ASKED = /(?<!\p{L})(phòng(?:\s+(?!(?:tôi|mình|anh|em|này|đó|đây|mấy|bao|có|đang|giờ|hiện|bây|bên|trong|nóng|lạnh|ẩm|mát|ấm|khô|hơi|bị|còn|là|thế|hôm|nay|không|ko|sao|thì|nào|ra|ngộp|bí|ngột|nhiệt|độ|chất|co2|ổn|tốt|của (?:tôi|mình|anh|em))(?!\p{L}))\p{L}+){1,3}|gác(?:\s+(?:xép|lửng))?|tầng\s+(?:\d+|trệt|thượng|hầm|một|hai|ba|trên|dưới)|sân(?:\s+(?:thượng|trước|sau))?|hiên(?:\s+nhà)?|gara|nhà\s+(?:kho|xe|vệ sinh|tắm|bếp)|hành lang|cầu thang)(?!\p{L})/iu;
+export function placeUnknown(text: string, rooms: string[], reg: Registry): string | null {
+  const said = PLACE_ASKED.exec(text.normalize('NFC'))?.[1];
+  if (!said) return null;
+  const words = fold(said).split(' ').filter((w) => w !== 'phong' && w !== 'nha');
+  const own = new Set(rooms.flatMap((r) => fold(`${r} ${roomLabel(reg, r, 'vi')}`).split(' ')));
+  return words.some((w) => own.has(w)) ? null : `${cap(said.toLowerCase())} chưa có cảm biến nối với em nên em không biết ạ.`;
+}
 const wordsOf = (d: Device) => new Set([d.id, d.room, d.name ?? '', d.roomName ?? '', label(d, 'vi'), ...d.aliases].flatMap((n) => fold(n).split(' ')));
 /** The owner's order names something that is not `d`: "bật máy chiếu", and the AI chose the plug. No name at all ("bật lên đi", "tối quá") is fine. */
 export function notNamed(said: string, d: Device): boolean {

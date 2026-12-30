@@ -66,6 +66,10 @@ const HOUR_WORD = 'một|hai|ba|bốn|năm|sáu|bảy|bẩy|tám|chín|mười m
 /** The ways a time is said → the ones read below: "4 giờ kém 15" → "3 giờ 45", "6 rưỡi" → "6 giờ 30", "cuối tuần" → "thứ bảy". */
 function plainTime(input: string): string {
   let s = input.normalize('NFC');
+  // "mốt", "bữa kia": two days from now; "mai mốt" is some day
+  s = s.replace(/(?<!\p{L})(?:bữa (?:kia|mốt)|hôm mốt|(?<!(?:mai|mươi|ngày) )mốt)(?=\s+(?:thì |này )?(?:nhắc|báo|gọi|lúc|\d|sáng|trưa|chiều|tối)|$)/giu, 'ngày mốt');
+  // "5 phút nữa gọi tôi": being called is all of it
+  s = s.replace(/^(.*nữa)[\s,]+(?:thì\s+)?(?:gọi|kêu)\s+(?:tôi|mình|anh)(?:\s+(?:nhé|nha|với|đi|cái|em|ạ))*[\s.!]*$/iu, '$1 nhắc tôi Gọi sếp');
   // "giờ kém năm nhắc tôi": the minutes, before the numbers with a unit are read
   s = s.replace(new RegExp(String.raw`((?:giờ|\d)\s+(?:kém|thiếu)\s+)((?:(?:một|hai|ba|bốn|năm|lăm|sáu|bảy|tám|chín|mười|mươi|nhăm)(?!\p{L}|\s+khắc)\s*){1,3})`, 'giu'), (_, k: string, m: string) => `${k}${spokenNumbers(`${m.trim()} phút`)} `);
   if (!/\d/.test(s) || /(?:kém|thiếu)\s/iu.test(s)) s = spokenNumbers(s);
@@ -525,12 +529,20 @@ const WHEN_AFTER = new RegExp(String.raw`^\s*${HEY}(?:(?:em|sẽ|cái)\s+)*${REM
 /** "xoá cả hai lời nhắc", "bỏ 2 lời nhắc đầu tiên". */
 const DROP_SOME = new RegExp(String.raw`^\s*${HEY}(?:huỷ|hủy|xoá|xóa|bỏ|tắt|dẹp)\s+(?:(?:giúp|hộ)\s+(?:tôi|mình)\s+)?(?:hết\s+)?(cả\s+)?(\d{1,2}|hai|ba|bốn|năm)\s+(?:cái\s+)?(?:lời\s+nhắc|nhắc\s+nhở|nhắc|(báo\s+thức))(?:\s+(?:(đầu)(?:\s+tiên)?|(cuối)(?:\s+cùng)?|đó|này|đấy|kia|ấy|đi|nhé|giúp|hộ|tôi|mình|luôn|trên))*[\s.!]*$`, 'iu');
 /** "nhắc uống thuốc sớm hơn 10 phút", "cho uống thuốc lùi lại 20 phút": moved with no word for moving; only when it names one that is there. */
-const SHIFT_BARE = new RegExp(String.raw`^\s*${HEY}(?:cho\s+)?(?:${REMINDER_WORD}\s*)?(.*?)\s*(?<!\p{L})(?:(sớm|trước)|muộn|trễ|lùi|dời|hoãn|chậm)(?:\s+(?:hơn|lên|lại|thêm|đi|xuống|ra))*\s+(\d{1,4}|nửa|một)\s*(phút|tiếng)(\s+rưỡi)?(?:\s+(?:nữa|hơn|đi|nhé|giúp|hộ|tôi|mình|em|với))*[\s.!]*$`, 'iu');
+const SHIFT_BARE = new RegExp(String.raw`^\s*${HEY}(?:(?:cho|dời|lùi|đẩy|hoãn|chuyển)\s+)?(?:${REMINDER_WORD}\s*)?(.*?)\s*(?<!\p{L})(?:(sớm|trước)|muộn|trễ|lùi|dời|hoãn|chậm)(?:\s+(?:hơn|lên|lại|thêm|đi|xuống|ra))*\s+(\d{1,4}|nửa|một)\s*(phút|tiếng)(\s+rưỡi)?(?:\s+(?:nữa|hơn|đi|nhé|giúp|hộ|tôi|mình|em|với))*[\s.!]*$`, 'iu');
+
+const MOVE_NAMED = new RegExp(String.raw`^\s*${HEY}(?:dời|đổi|chuyển|lùi)\s+(?:lại\s+)?(?:giờ\s+)?(.+?)\s+(?:sang|tới|đến|thành|qua|lại)\s+((?:lúc\s+)?(?:\d|(?:sáng|trưa|chiều|tối)\s).*)$`, 'iu');
+/** "nhắc tôi gọi cho mẹ": something to be reminded of, and no word at all of when. */
+const NO_WHEN = new RegExp(String.raw`^\s*${HEY}(?:(?:hãy|nhớ|em)\s+)*nhắc(?:\s+(?:nhở|giúp|hộ|giùm))?\s+(?:tôi|mình|anh)\s+(?!(?:về|đến|tới|rằng|là|lại|bài|nhở)(?!\p{L}))(.{3,80})$`, 'iu');
+export const lacksHour = (text: string): boolean => {
+  const what = NO_WHEN.exec(text.normalize('NFC'))?.[1];
+  return !!what && !/\d|\?|(?<!\p{L})(?:khi|lúc|nếu|mỗi|hàng|hằng|trước|sau|nữa|lát|chút|mai|mốt|kia|thứ|chủ nhật|ngày|hôm|tuần|tháng|năm|tết|sáng|trưa|chiều|tối|đêm|khuya|giờ|phút|tiếng|gì|nào|ai|đâu|sao|không|chưa|thì|về nhà|đến nơi)(?!\p{L})/iu.test(what);
+};
 
 const DROP_ALL = new RegExp(String.raw`^\s*${HEY}(?:huỷ|hủy|huy|xoá|xóa|xoa|bỏ|tắt|dọn|dẹp)\s+(?:giúp\s+(?:tôi|mình)\s+)?(?:hết|tất\s+cả|mọi|toàn\s+bộ|sạch)\s+(?:(?:các|những|mọi|cả)\s+)*(?:lời\s+nhắc(?:\s+nhở)?|nhắc\s+nhở|(báo\s+thức))(?:\s+(?:đi|nhé|giúp|hộ|tôi|mình|của|hiện|đang|có))*[\s.!]*$`, 'iu');
 const MOVE = new RegExp(String.raw`^\s*${HEY}(?:dời|đổi|chuyển|lùi|hoãn|sửa|đẩy|để)\s+${REMINDER_WORD}\s*(.*)(?<=\s)(?:sang|tới|đến|thành|qua|lại|xuống|lên)\s+(.+)$`, 'iu');
 /** "dời lời nhắc uống thuốc thêm 30 phút", "… sớm hơn 15 phút", "lùi báo thức nửa tiếng". */
-const SHIFT = new RegExp(String.raw`^\s*${HEY}(?:dời|đổi|chuyển|lùi|lui|hoãn|đẩy|kéo|để|cho)\s+${REMINDER_WORD}\s*(.*?)\s*(?:(?<!\p{L})(sớm|muộn|trễ|lùi|thêm|lại|lên|xuống)(?:\s+(?:hơn|lên|lại|thêm))*\s+)?(\d{1,4}|nửa|một)\s*(phút|tiếng|giờ)(\s+rưỡi)?(?:\s+(?:nữa|(sớm)\s+hơn|sớm|hơn|muộn hơn|trễ hơn|sau|đi|nhé|giúp|hộ|tôi|mình))*[\s.!]*$`, 'iu');
+const SHIFT = new RegExp(String.raw`^\s*${HEY}(?:dời|đổi|chuyển|lùi|lui|hoãn|đẩy|kéo|để|cho)\s+${REMINDER_WORD}\s*(.*?)\s*(?:(?<!\p{L})(sớm|muộn|trễ|lùi|chậm|thêm|lại|lên|xuống)(?:\s+(?:hơn|lên|lại|thêm))*\s+)?(\d{1,4}|nửa|một)\s*(phút|tiếng|giờ)(\s+rưỡi)?(?:\s+(?:nữa|(sớm)\s+hơn|sớm|hơn|muộn hơn|trễ hơn|sau|đi|nhé|giúp|hộ|tôi|mình))*[\s.!]*$`, 'iu');
 
 export interface ReminderEdit {
   about: string;
@@ -605,6 +617,13 @@ export function reminderEdit(input: string, now: number, rows: Reminder[]): Remi
     if (!r.found.length || (!bare[1] && !bare[2]!.trim())) return null;
     const by = (wordNum(bare[4]!) * (bare[5]!.toLowerCase() === 'phút' ? 1 : 60) + (bare[6] ? 30 : 0)) * (bare[3] ? -1 : 1);
     return { ...r, move: true, ...(r.found.length === 1 && { at: r.found[0]!.at + by * 60_000 }) };
+  }
+  // "đổi giờ uống thuốc sang 10 giờ": no word for a reminder, so only when one is called that
+  const named = shift || move ? null : MOVE_NAMED.exec(s);
+  if (named) {
+    const { r } = find(named[1]!.trim(), false);
+    const to = r.found.length ? read(named[2]!, now) : null;
+    return to && !to.text ? { ...r, move: true, ...(r.found.length === 1 && { at: to.at }) } : null;
   }
   if (!shift && !move) return null;
   const { r } = find((shift ?? move)![2]!.trim(), !!(shift ?? move)![1]);

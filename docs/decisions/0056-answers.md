@@ -27,6 +27,8 @@ Trạng thái: đã làm trong mã (2026-12-29), chờ chủ đồng ý gộp. P
 - **"Từ thứ hai đến thứ sáu", "ngày thường"** là hằng tuần, câu trả lời nói rõ. Khoảng ngày khác không có chữ "mỗi" thì hỏi lại.
 - **Dời theo khoảng** ("sớm hơn 10 phút") chỉ khi khớp đúng một lời nhắc đang có. **Giờ không có thật** (25 giờ) thì nói thẳng.
 - **"Có trứng rồi", "trứng không cần nữa"** gạch món đó khi nó đúng là một món trong danh sách mua.
+- **Khoản chi ghi đúng ngày**: "hôm qua", "ngày 25" ghi vào ngày đó. Ngày không chắc ("tuần trước", "thứ hai") thì hỏi, chưa ghi. Tiền còn lại, tiền suýt mất, tiền người khác tiêu thì không ghi.
+- **Nhắc việc mà không có giờ** thì hỏi "Mấy giờ em nhắc ạ?". Phòng không có cảm biến thì nói không biết, không lấy số của phòng khác.
 - **Cửa, cổng không có cảm biến** thì nói không biết, không đoán.
 - Âm lịch ("mùng 5"), nhắc theo nơi ("khi về nhà") chưa làm: câu sau nói thẳng là chưa làm được.
 

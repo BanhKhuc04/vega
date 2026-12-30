@@ -17,7 +17,7 @@ import { LlmUnavailable, Reachability, costUsd, unload } from './llm';
 import { CloudRefused, cloudAllowed, gate, isLocal, timedOut } from './cloud-gate';
 import type { ChatFn, DataKind, GatedChat } from './cloud-gate';
 import type { ChatMessage, ChatResponse, ToolSpec } from './llm';
-import { DEFAULT_MUSIC, OLLAMA, adminText, clockText, greetText, helpText, isKettleCommand, kettles, mayBePc, allBut, doorUnknown, goodNight, missingThing, notNow, notThere, ofAThing, switchState, switchedAsk, notNamed, pcAppKey, routeClose, routeLocal, routeStart } from './local';
+import { DEFAULT_MUSIC, OLLAMA, adminText, clockText, greetText, helpText, isKettleCommand, kettles, mayBePc, allBut, doorUnknown, goodNight, missingThing, notNow, notThere, ofAThing, placeUnknown, switchState, switchedAsk, notNamed, pcAppKey, routeClose, routeLocal, routeStart } from './local';
 import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
@@ -36,7 +36,7 @@ import { SearchError, WebSearch, hostOf, youtubeVideo } from './search';
 import { sayOf, spoken as asSaid, startPictures, tellSearch } from './show';
 import type { Pictures } from './show';
 import type { SearchHit } from './search';
-import { parseAlarm, parseEvent, parseReminder, asksReminders, noSuchHour, reminderEdit, parseRepeating, parseTimer, repeatText, saysAgain } from './remind';
+import { parseAlarm, parseEvent, parseReminder, asksReminders, lacksHour, noSuchHour, reminderEdit, parseRepeating, parseTimer, repeatText, saysAgain } from './remind';
 import { HISTORY_FIELDS, summarize } from './history';
 import type { HistoryMetric } from './history';
 import { acs, cap, doors, label, needsConfirm, plants, roomLabel } from './registry';
@@ -363,6 +363,7 @@ function eventAsked(text: string): { words: string[]; day: 0 | 1 | null; plain: 
 }
 /** "mai là thứ mấy", "hôm qua ngày bao nhiêu": the date of a day near today. */
 const NEAR_DAY = /^(ngày mai|mai|ngày kia|mốt|hôm qua)\s+(?:là\s+)?(?:(?:thứ mấy|ngày mấy|ngày bao nhiêu|mấy tháng mấy|tháng mấy)\s*)+(?:\s*(?:rồi|nhỉ|vậy|thế|em|ạ))*[\s?.!]*$/iu;
+const CLEAR_SHOP = /^\s*(?:(?:em|vegas?)[\s,ơi]*)*(?:xoá|xóa|dọn|làm trống)\s+(?:(?:giúp|hộ)\s+(?:tôi|mình)\s+)?(?:hết|sạch|toàn bộ|cả|trống|tất cả)?\s*(?:cái\s+)?danh sách\s+(?:mua sắm|mua hàng|mua đồ|mua|đi chợ)(?:\s+(?:đi|nhé|giúp|hộ|tôi|mình|luôn))*[\s.!]*$/iu;
 const ANSWERED = '(đã trả lời sếp, nội dung không giữ lại ở đây)';
 /** NO_HISTORY tools whose answer is made of the owner's own words. */
 const OWN_WORDS: ReadonlySet<ToolName> = new Set(['study', 'add_reminder', 'cancel_reminder', 'list_reminders', 'snooze']);
@@ -1029,6 +1030,10 @@ export class Agent {
     // brief 0043: a routine before the scenes ("good night" is also the sleep scene's phrase)
     const routine = run.trusted && !mem ? routineCommand(cmd.text, this.deps.pc?.routines ?? DEFAULT_PC.routines) : null;
     // "nhắc tôi đổ rác 21h mỗi thứ hai": before the deadlines and the AI, which would keep it for one day
+    // the whole shopping list cannot be got back: the owner's yes first
+    const shop = run.trusted && !mem && CLEAR_SHOP.test(cmd.text.normalize('NFC')) ? this.deps.store.listItems('shop') : null;
+    if (shop && !shop.length) return done({ answer: 'Danh sách mua đang trống ạ.', path: 'local', calls: [], llmCalls: 0 });
+    if (shop) run.pending.push(...shop.map((i): ToolCall => ({ name: 'list_done', args: { list: 'shop', item: i.text } })));
     const again = run.trusted && !mem && this.deps.assistant ? parseRepeating(cmd.text, now) : undefined;
     if (again === null) return done({ answer: ASK_REPEAT(run.lang), path: 'local', calls: [], llmCalls: 0 });
     // brief 0047: deadlines, timetable, spending, before the lists ("đã nộp báo cáo" is not a to-do)
@@ -1041,7 +1046,7 @@ export class Agent {
     const but = run.trusted && !own && !learned && !listening && run.lang === 'vi' ? allBut(cmd.text, this.deps.registry) : null;
     if (but && 'answer' in but) return done({ answer: but.answer, path: 'local', calls: [], llmCalls: 0 });
     // "đóng Chrome" (v24) before the device router, which would read "tắt Zalo" as a switch
-    let local = !run.trusted && !run.guest ? null : own ? [own] : learned ?? but?.calls ?? (run.trusted ? routeClose(cmd.text, this.deps.registry, !config.tasks.router && !config.localAi) : null) ?? routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    let local = !run.trusted && !run.guest ? null : shop ? [] : own ? [own] : learned ?? but?.calls ?? (run.trusted ? routeClose(cmd.text, this.deps.registry, !config.tasks.router && !config.localAi) : null) ?? routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     if (!local && run.trusted && this.deps.assistant) {
       // "nhắc tôi 3 giờ chiều gọi mẹ": common forms need no AI; the rest goes to the LLM's add_reminder tool
       // "hẹn giờ 10 phút", "báo thức 6 giờ sáng": a timer or an alarm is a reminder too
@@ -1097,6 +1102,10 @@ export class Agent {
       }
       if (!rem && !local && parseReminder(cmd.text, atDay(now) + 1)) return done({ answer: L(run.lang, 'Giờ đó qua rồi ạ, sếp nói lại giờ nhé.', 'That time has passed.'), path: 'local', calls: [], llmCalls: 0 });
       if (rem) local = [{ name: 'add_reminder', args: rem }];
+      if (!local && run.lang === 'vi' && !listening && lacksHour(cmd.text)) {
+        this.half = { text: cmd.text.replace(/(?:[\s,.!]+(?:với|nhé|nha|đi|giúp|hộ|em))+[\s.!]*$/iu, ''), at: now, remote: run.remote, any: true };
+        return done({ answer: 'Mấy giờ em nhắc ạ?', path: 'local', calls: [], llmCalls: 0 });
+      }
       // "thêm lịch họp 3h chiều mai" (M14): the same time words; held for the owner's Confirm like every write
       const ev = rem === undefined ? parseEvent(cmd.text, now) : undefined;
       if (ev) local = [{ name: 'calendar_add', args: { title: ev.text, start: ev.at, minutes: 60 } }];
@@ -1151,6 +1160,9 @@ export class Agent {
     // a wish is no order: "đói quá" came nearest to "how is the air"
     if (!local && !question && run.trusted && !saysWish(cmd.text)) local = routeIntent(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     if (local?.length && local.every((c) => c.name === 'get_sensor') && ofAThing(cmd.text)) local = /máy lạnh|điều ho[àa]|điều hòa/iu.test(cmd.text.normalize('NFC')) ? [{ name: 'ac_status', args: {} }] : null;
+    const air = run.lang === 'vi' ? (local ?? []).flatMap((c) => (c.name === 'get_sensor' ? [c.args.room ?? config.defaultRoom] : [])) : [];
+    const nowhere = air.length && air.length === local!.length ? placeUnknown(cmd.text, air, this.deps.registry) : null;
+    if (nowhere) return done({ answer: nowhere, path: 'local', calls: [], llmCalls: 0 });
     if (!local && run.trusted && run.lang === 'vi' && UNMEASURED.test(cmd.text.normalize('NFC'))) return done({ answer: 'Thứ đó không có cảm biến nối với em ạ. Em chỉ đo được nhiệt độ phòng, Pi và máy tính.', path: 'local', calls: [], llmCalls: 0 });
     const absent = !local && run.trusted && !listening && run.lang === 'vi' ? notThere(cmd.text, this.deps.registry) : null;
     if (absent) return done({ answer: absent, path: 'local', calls: [], llmCalls: 0 });
@@ -1251,7 +1263,7 @@ export class Agent {
         if (run.lang !== 'vi') return call({ name: 'system_status', args: {} });
         const facts = !pi ? 'chưa gửi số đo' : [pi.tempC != null && `${Math.round(pi.tempC)} độ`, pi.cpuPct != null && `CPU ${Math.round(pi.cpuPct)}%`, pi.memPct != null && `RAM ${Math.round(pi.memPct)}%`].filter(Boolean).join(', ');
         const trouble = bad.map((x) => x.title).join(', ');
-        if (p.ask === 'pi' && !pi) return say('Pi vẫn đang chạy em, nhưng chưa gửi số đo nhiệt độ ạ.');
+        if (p.ask === 'pi' && !pi) return say('Pi vẫn đang chạy nhưng chưa gửi số đo nhiệt độ ạ.');
         if (p.ask === 'pi') return say(`${trouble ? `Pi đang có chuyện ạ: ${trouble}` : 'Pi ổn ạ'}${facts && `, ${facts}`}.`);
         const lost = registry.all().filter((d) => !d.online);
         const pc = this.pcInfo ? ` Máy tính đang ${this.pcInfo.online ? 'bật' : 'tắt'}.` : '';
@@ -1784,6 +1796,8 @@ export class Agent {
         return L(lang, `tìm trên mạng "${clip(c.args.query, 200)}"`, `search the web for "${clip(c.args.query, 200)}"`);
       case 'play_music':
         return L(lang, `tìm bài "${clip(c.args.query, 200)}" trên YouTube`, `look for "${clip(c.args.query, 200)}" on YouTube`);
+      case 'list_done':
+        return L(lang, `gạch ${c.args.item ?? `#${c.args.n}`} khỏi danh sách`, `take ${c.args.item ?? `#${c.args.n}`} off the list`);
       case 'cancel_reminder':
         return L(lang, 'huỷ lời nhắc', 'cancel reminder') + ` #${c.args.id} "${clip(this.deps.store.reminder(c.args.id)?.text ?? '', 60)}"`;
       case 'study':
@@ -2746,7 +2760,7 @@ export class Agent {
           // the owner's choice (brief 0032 IR9): the air conditioner to cool 26 °C, switched on if it was off; a routine with its own AC step leaves it
           const air = c.args.ac === false ? [] : acs(reg).filter((d) => d.online && d.acProtocol).map((d) => sendAc(d, SLEEP_AC, bus, run.lang).text);
           run.screen = { scene: 'sleep', ttl: 900, data: { lightsOffSeconds: 0, dnd: true } };
-          return { ok: true, text: [`Sleep scene: ${lights.length} light${lights.length === 1 ? '' : 's'} off`, ...air].join(' · ') };
+          return { ok: true, text: [L(run.lang, `Chế độ ngủ: đã tắt ${lights.length} đèn`, `Sleep scene: ${lights.length} light${lights.length === 1 ? '' : 's'} off`), ...air].join(' · ') };
         }
         const minutes = c.args.minutes ?? 25;
         if (!this.deps.assistant) {

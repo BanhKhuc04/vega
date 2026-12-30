@@ -11,7 +11,7 @@ import type { ToolCall } from './tools';
 export const LIST_NAMES = ['shop', 'todo'] as const;
 const MAX_ITEMS = 50;
 
-const SHOP = String.raw`(?:danh sách|list)\s+(?:mua sắm|mua hàng|đi chợ|mua đồ|mua)`;
+const SHOP = String.raw`(?:danh sách|list)\s+(?:mua sắm|mua hàng|đi chợ|đi siêu thị|siêu thị|mua đồ|cần mua|mua)`;
 const SHOP_EN = String.raw`(?:the\s+|my\s+)?(?:shopping|grocery)(?:\s+list)?`;
 const TODO = String.raw`(?:danh sách\s+)?(?:việc cần làm|việc phải làm)`;
 const TODO_EN = String.raw`(?:the\s+|my\s+)?(?:to-?do|task)(?:\s+list)?`;
@@ -19,6 +19,8 @@ const re = (s: string) => new RegExp(`^(?:${s})$`, 'iu');
 /** [pattern, list, what the first group holds] */
 const FORMS: [RegExp, ListName, 'add' | 'show' | 'done' | 'n'][] = [
   [re(String.raw`(?:thêm|ghi|cho)\s+(.+?)\s+vào\s+${SHOP}`), 'shop', 'add'],
+  [re(String.raw`(?:thêm|cho)\s+((?!việc\s).+?)\s+vào\s+danh sách(?:\s+(?:nhé|đi|giúp|hộ|tôi|mình|em|với))*`), 'shop', 'add'],
+  [re(String.raw`(?:(?:xem|đọc)\s+)?(?:giỏ hàng|(?:đồ|món|thứ) cần mua)(?:\s+(?:có|còn|gồm)\s+(?:những\s+)?gì)?(?:\s+(?:nữa|nhỉ|vậy|thế|em|ạ))*\s*\??`), 'shop', 'show'],
   [re(String.raw`add\s+(.+?)\s+to\s+${SHOP_EN}`), 'shop', 'add'],
   [re(String.raw`(?:xem\s+|đọc\s+)?${SHOP}(?:\s+(?:có gì|gồm những gì|của tôi))?\s*\??`), 'shop', 'show'],
   [re(String.raw`${SHOP}\s+(?:hiện\s+|đang\s+)?(?:còn|có|được)\s+(?:mấy|bao nhiêu)\s*(?:món|thứ|cái|đồ)?(?:\s+(?:rồi|nữa|nhỉ|vậy|thế|em|ạ|cần mua|phải mua))*\s*\??|(?:tôi\s+)?(?:còn|có)\s+(?:mấy|bao nhiêu)\s+(?:món|thứ|cái|đồ)\s+(?:(?:(?:nữa\s+)?(?:trong|ở)\s+${SHOP})|(?:chưa|cần|phải)\s+mua)(?:\s+(?:rồi|nữa|nhỉ|vậy|thế|em|ạ))*\s*\??`), 'shop', 'show'],
@@ -79,6 +81,9 @@ export class Lists {
       if (what === 'n') return { name: 'list_done', args: { list, n: Number(g) } };
       return { name: 'list_done', args: { list, item: clip(g, 100) } };
     }
+    // "cần mua kem đánh răng": no list named, no price, no time and no question
+    const need = /^(?:(?:tôi|mình|anh|nhà|nhà mình|đang)\s+)*(?:cần|phải)\s+mua\s+(?:thêm\s+)?(\p{L}[\p{L}\s,]{1,60}?)(?:\s+(?:nhé|nha|rồi|nữa|em|ạ|đấy))*$/iu.exec(t);
+    if (need && !/(?<!\p{L})(?:gì|nào|đâu|sao|không|chưa|khi|lúc|trước|sau|nếu|để|thì|vì|mai|nay|giờ|tuần|tháng|nghìn|triệu|trăm|nhà|đất|xe|vé|này|đó|lại|hết)(?!\p{L})/iu.test(need[1]!)) return { name: 'list_add', args: { list: 'shop', items: split(need[1]!).map((x) => clip(x, 100)).slice(0, 20) } };
     const m = REMOVE.exec(t);
     if (m) {
       const said = (m[1] ?? m[2])!.replace(/^(?:tôi |mình |anh |em )?(?:đã )?(?:mua |món |cái )/iu, '');

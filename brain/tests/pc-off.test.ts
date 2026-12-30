@@ -189,7 +189,7 @@ describe('from the phone with the PC off', () => {
     expect(await h.say('cửa sổ đóng chưa')).toContain('chưa có cảm biến');
     for (const s of ['cửa hàng mở chưa', 'khu mình có điện không', 'con tôi ngủ ngon rồi', 'anh ngủ rồi', 'sao tôi ngủ không ngon']) await h.say(s);
     expect(h.sets).toEqual([]);
-    expect(await h.say('muộn rồi, chúc em ngủ ngon nhé')).toContain('Sleep');
+    expect(await h.say('muộn rồi, chúc em ngủ ngon nhé')).toContain('Chế độ ngủ');
   });
 
   it('dates, appointments, rain', async () => {
@@ -223,5 +223,65 @@ describe('from the phone with the PC off', () => {
     expect(await h.say('ghi chú là gì')).not.toContain('Đã nhớ');
     await h.say('ăn trưa 40k');
     expect(await h.say('ghi nhầm rồi, xoá khoản vừa rồi đi')).toContain('Đã xoá khoản 40 nghìn');
+  });
+
+  it('a purchase is written on the day it was made; a day that is not sure is asked and nothing is written', async () => {
+    const day = async (s: string) => {
+      const h = home();
+      const answer = await h.say(s);
+      const [x] = h.store.spends(5);
+      return x ? `${new Date(x.ts).getDate()}/${new Date(x.ts).getMonth() + 1} ${x.amount} ${x.note}` : answer.slice(0, 27);
+    };
+    expect(await day('hôm qua uống cà phê 45k')).toBe('28/12 45000 uống cà phê');
+    expect(await day('đổ xăng 60k tối qua')).toBe('28/12 60000 đổ xăng');
+    expect(await day('ngày 24 mua hoa 150k')).toBe('24/12 150000 ngày 24 mua hoa');
+    expect(await day('tôi qua chợ mua thịt 90k')).toBe('29/12 90000 tôi qua chợ mua thịt');
+    expect(await day('đóng tiền điện tháng trước 400k')).toBe('29/12 400000 đóng tiền điện tháng trước');
+    expect(await day('ăn tối trăm rưỡi')).toBe('29/12 150000 ăn tối');
+    for (const s of ['tuần trước mua giày 800k', 'thứ hai đóng học phí 3 triệu', 'tháng 11 mua giày 800k', 'hôm qua ăn 50k hôm nay đổ xăng 70k']) expect(await day(s), s).toBe('Sếp chi khoản đó hôm nào ạ?');
+    for (const s of ['tôi còn 200k', 'trong ví còn 300k', 'suýt nữa mất 500k', 'mẹ mua áo 300k', 'mai đóng tiền nhà 3 triệu', 'tôi chưa đóng tiền điện 400k']) expect(await day(s), s).not.toMatch(/^\d/);
+  });
+
+  it('the air of a room with no sensor is not told from another room', async () => {
+    const h = home();
+    expect(await h.say('phòng tắm mấy độ')).toBe('Phòng tắm chưa có cảm biến nối với em nên em không biết ạ.');
+    expect(await h.say('độ ẩm phòng của mẹ')).toContain('chưa có cảm biến');
+    for (const s of ['phòng ngủ mấy độ', 'phòng mấy độ', 'phòng tôi mấy độ']) expect(await h.say(s), s).toContain('Phòng ngủ 27,4');
+  });
+
+  it('the room of a subject with no day said is the next class of it', async () => {
+    const h = home();
+    await h.say('thứ 5 tiết 1-3 Giải tích phòng D9');
+    await h.say('có');
+    expect(await h.say('Giải tích học phòng nào')).toMatch(/^Thứ năm .*Giải tích phòng D9/);
+    expect(await h.say('hôm nay học phòng nào')).not.toContain('D9');
+  });
+
+  it('a reminder with no hour asks for it; moved by the name alone; called back in some minutes', async () => {
+    const h = home();
+    expect(await h.say('nhắc tôi gọi cho bố nhé')).toBe('Mấy giờ em nhắc ạ?');
+    expect(h.store.pendingReminders()).toEqual([]);
+    await h.say('8 giờ tối');
+    expect(h.store.pendingReminders()).toMatchObject([{ at: at(29, 20), text: 'gọi cho bố' }]);
+    await h.say('đổi giờ gọi cho bố sang 9 giờ tối');
+    await h.say('5 phút nữa gọi tôi');
+    await h.say('mốt nhắc tôi trả sách');
+    expect(h.store.pendingReminders().map((r) => r.at).sort()).toEqual([at(29, 15, 5), at(29, 21), at(31, 8)]);
+  });
+
+  it('the shopping list: something needed goes on it, all of it goes only after a yes; "leave it" switches nothing', async () => {
+    const h = home();
+    await h.say('cần mua kem đánh răng');
+    await h.say('thêm bột giặt vào danh sách');
+    for (const s of ['tôi cần mua nhà', 'cần mua gì không', 'tôi phải mua vé máy bay']) await h.say(s);
+    expect(h.store.listItems('shop').map((x) => x.text)).toEqual(['kem đánh răng', 'bột giặt']);
+    expect(await h.say('xoá hết danh sách mua')).toContain('gạch kem đánh răng khỏi danh sách');
+    expect(h.store.listItems('shop')).toHaveLength(2);
+    await h.say('có');
+    expect(h.store.listItems('shop')).toEqual([]);
+    for (const s of ['để nguyên đèn phòng khách nhé', 'cứ để đèn sáng']) expect(await h.say(s), s).toBe('Vâng, em để nguyên ạ.');
+    expect(h.sets).toEqual([]);
+    await h.say('tắt đèn khách');
+    expect(h.sets).toHaveLength(1);
   });
 });
