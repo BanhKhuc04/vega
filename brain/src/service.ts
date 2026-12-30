@@ -274,6 +274,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     if (tell) bus.result(id, L(cfg.lang, 'Em bị lỗi khi làm lệnh này, sếp thử lại sau nhé.', 'Something broke while I was doing that. Please try again later.'), { once: true });
   };
   /** Queues a voice command with its one time limit, which also counts the wait behind another command; the queue goes on without a turn that passed it. */
+  const turns = new Map<string, () => void>();
   const voiceTurn = (cmd: Command, ms: number): Promise<unknown> => {
     const ctl = new AbortController();
     const c: Command = { ...cmd, deadline: Date.now() + ms, signal: ctl.signal };
@@ -287,13 +288,21 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
         ctl.abort();
         res();
       }, ms);
+      // the owner went on before the answer (v36): the queue is free for what they said next
+      turns.set(cmd.id, () => {
+        if (!agent.replaced(c)) return;
+        told = true;
+        log(`[brain] ${cmd.id} dropped: the owner went on`);
+        ctl.abort();
+        res();
+      });
     });
     const run = () =>
       handle(c).catch((e: unknown) => {
         if (!ctl.signal.aborted) throw e;
         voiceFailed(cmd.id, e, !told); // the queue has moved on: nobody else hears of it
       });
-    return queue.then(() => (ctl.signal.aborted ? undefined : Promise.race([run(), limit]))).finally(() => clearTimeout(timer));
+    return queue.then(() => (ctl.signal.aborted ? undefined : Promise.race([run(), limit]))).finally(() => (clearTimeout(timer), turns.delete(cmd.id)));
   };
   const vh = cfg.voiceHttp;
   /** A command as the owner (Console; Telegram = remote), through the same queue as MQTT commands; resolves with the answer. */
@@ -467,6 +476,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     }
     const cmd: Command = { id: r.data.id, text: r.data.text, origin: 'owner', receivedAt: now(), ...(r.data.speaker && { speaker: r.data.speaker }), ...(r.data.via && { via: r.data.via }), ...(r.data.follow && { follow: true }) };
     const spoken = r.data.via === 'voice';
+    if (spoken && r.data.replaces) turns.get(r.data.replaces)?.();
     queue = (spoken ? voiceTurn(cmd, Math.max(1000, VOICE_TURN_MS - Math.max(0, age))) : queue.then(() => handle(cmd))).catch((e: unknown) => voiceFailed(cmd.id, e, spoken));
   };
   client.on('message', (topic, payload, packet) => survive('mqtt', () => onMessage(topic, payload, packet)));

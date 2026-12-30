@@ -8,7 +8,7 @@ import { mockChat } from '../src/mock';
  * answered by the mock model, and Ollama's own `POST /api/chat` (`LLM_<N>_NUM_CTX`). `failChat` makes chat answer HTTP 500 (the model broke), `hang` holds every chat until `release()`; `close()` is the PC switched off.
  */
 export async function fakeOllama() {
-  const hits = { models: 0, chat: 0, native: 0 };
+  const hits = { models: 0, chat: 0, native: 0, /** The caller hung up before the answer. */ gone: 0 };
   const held: (() => void)[] = [];
   const state = { failChat: false, hang: false, release: () => held.splice(0).forEach((f) => f()) };
   const last: { chat: unknown; native: unknown } = { chat: null, native: null };
@@ -23,6 +23,7 @@ export async function fakeOllama() {
       }
       if (req.method === 'POST' && req.url === '/v1/chat/completions') {
         hits.chat++;
+        res.on('close', () => !res.writableFinished && hits.gone++);
         last.chat = JSON.parse(b);
         if (state.failChat) return void ((res.statusCode = 500), res.end('{"error":{"message":"model runner has unexpectedly stopped"}}'));
         const r = mockChat(JSON.parse(b) as ChatRequest);

@@ -184,6 +184,8 @@ interface Run {
   /** The turn's one time limit, from the command (`deadline`, `signal`). */
   deadline?: number;
   signal?: AbortSignal;
+  /** Ends its AI calls once another command `replaces` it. */
+  drop: AbortController;
   /** Every tool this run started, finished or not: what a turn stopped by its limit may still be doing. */
   asked: ToolCall[];
   /** Reading that may take longer than a voice turn (the screen, research): past the limit it goes on alone and still answers. */
@@ -609,7 +611,8 @@ export class Agent {
   constructor(private readonly deps: AgentDeps) {
     const chat = gate(deps.config.localAi, deps.chat, (c) => withAliases(c, () => deps.memory?.aliases() ?? null));
     this.chat = async (...a) => {
-      const res = await chat(...a);
+      const drop = this.current?.drop.signal;
+      const res = await chat(a[0], a[1], drop && !drop.aborted ? { ...a[2], signal: drop } : a[2], ...a.slice(3) as [never]);
       if (a[0].name === deps.config.localAi && res.readPerS !== undefined) this.slowRead = res.readPerS < SLOW_READ_PER_S ? res.readPerS : 0;
       return res;
     };
@@ -905,9 +908,25 @@ export class Agent {
 
   private newRun(cmd: Command): Run {
     const guest = cmd.speaker === 'unknown';
-    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, remote: !!cmd.remote, lang: commandLang(cmd.text, this.deps.config.lang), cmdId: cmd.id, said: cmd.text, startedAt: this.now(), sources: [], searched: false, voice: cmd.via === 'voice', localAi: false, done: [], besideHomeCard: false, asked: [], ...(cmd.deadline !== undefined && { deadline: cmd.deadline }), ...(cmd.signal && { signal: cmd.signal }) };
+    const run: Run = { screen: null, pending: [], trusted: cmd.origin === 'owner' && !cmd.external?.length && !guest, guest, confirmed: false, remote: !!cmd.remote, lang: commandLang(cmd.text, this.deps.config.lang), cmdId: cmd.id, said: cmd.text, startedAt: this.now(), sources: [], searched: false, voice: cmd.via === 'voice', localAi: false, done: [], besideHomeCard: false, asked: [], drop: new AbortController(), ...(cmd.deadline !== undefined && { deadline: cmd.deadline }), ...(cmd.signal && { signal: cmd.signal }) };
     run.besideHomeCard = run.remote || !run.trusted;
     return run;
+  }
+
+  /**
+   * The owner went on before the answer to `cmd` (v36 `replaces`): its AI stops and nothing is said, as service.ts aborts
+   * `cmd.signal` next. What was asked stays in the conversation, for "à, ngày kia cơ". False when it has begun to do
+   * something: it is left to finish.
+   */
+  replaced(cmd: Command): boolean {
+    const run = this.current?.cmdId === cmd.id ? this.current : null;
+    if (run?.asked.length || run?.long) return false;
+    run?.drop.abort();
+    if (cmd.origin === 'owner' && cmd.speaker !== 'unknown' && levelOf(cmd.text) !== 'refuse' && !selfHarm(cmd.text)) {
+      this.convo.turns = [...this.convo.turns, { user: clip(cmd.text, 500), answer: 'Em chưa kịp trả lời câu đó ạ.', home: true, did: true }].slice(-TALK_TURNS);
+      this.convo.at = this.now();
+    }
+    return true;
   }
 
   /**
@@ -1752,6 +1771,7 @@ export class Agent {
         res = await this.chat(provider, { messages: local ? messages : [...(publicTask ? [{ role: 'system' as const, content: PUBLIC_PROMPT }] : messages.slice(0, 1)), ...messages.slice(1).filter((m) => !atHome.has(m))], tools: tools(publicTask && !local), ...(chat && wantsNew(cmd.text) && { temperature: 0.6 }) }, { timeoutMs: left(run, local ? config.localAiTimeoutMs : config.llmTimeoutMs) }, kind);
       } catch (e) {
         if (e instanceof CloudRefused) return (this.log(`[security] ${e.message}`), this.privateOff(run, doneTexts, calls, llmCalls));
+        if (run.drop.signal.aborted) return { answer: '', path: 'error', calls, llmCalls }; // the owner went on: the AI did not fail
         const offline = e instanceof LlmUnavailable && e.kind === 'offline';
         this.log(`[brain] LLM ${offline ? 'offline' : 'error'}: ${(e as Error).message}`);
         chips.at(-1)!.state = 'wait';

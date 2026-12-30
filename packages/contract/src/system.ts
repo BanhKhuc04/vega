@@ -121,7 +121,8 @@ export type SystemEvent = z.infer<typeof systemEvent>;
 /** `via: "voice"` (v5): spoken to the voice agent (pc-agent), which reads the answer aloud itself; screens show it, quietly. */
 /** `speaker` (v12): the agent's check of the voice (M12). `unknown` may only ask read-only things; the brain enforces it. */
 /** `follow` (v36): said without the wake word, right after an answer or over it, so it may be meant for someone else. */
-export const systemCommand = z.object({ v, id: z.string().min(1).max(64), text: z.string().min(1).max(500), ts, via: z.enum(['voice']).optional(), speaker: z.enum(['owner', 'unknown']).optional(), follow: z.literal(true).optional() });
+/** `replaces` (v36): the id of the command before, whose answer the owner did not wait for: dropped, unless it has begun to do something. */
+export const systemCommand = z.object({ v, id: z.string().min(1).max(64), text: z.string().min(1).max(500), ts, via: z.enum(['voice']).optional(), speaker: z.enum(['owner', 'unknown']).optional(), follow: z.literal(true).optional(), replaces: z.string().min(1).max(64).optional() });
 export type SystemCommand = z.infer<typeof systemCommand>;
 
 /** What the voice agent listens for besides the wake word (M13, brief 0023). */

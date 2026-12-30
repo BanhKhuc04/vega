@@ -92,7 +92,9 @@ disagree, the code wins and this page is a bug.
 - Revision **36** = a sentence that was not said to VEGAS gets no answer. `vega/system/command` gains `follow: true` (spoken
   without the wake word, right after an answer or over it); the brain may answer it with a `command_result` that has
   `ignored: true` and an empty `result` (not retained): nothing is read or shown, and the voice agent goes back to waiting for
-  the wake word. Additive: the brain sends `ignored` only for a command with `follow`.
+  the wake word. It also gains `replaces`: the id of the command before, whose answer the owner did not wait for. The brain
+  drops that one, with no `command_result`, unless it has begun to do something; then it finishes first. Additive: the brain
+  sends `ignored` only for a command with `follow`, and an older brain ignores both fields.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
   (`CONTRACT_VERSION = 36` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).

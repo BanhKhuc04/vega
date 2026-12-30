@@ -257,12 +257,14 @@ class Agent:
     `hush()` cuts the voice short. stop() (a click on the orb, "thôi") ends it all: no speech, no follow-up, idle.
     """
 
-    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None, voice=None, show=None, read=None, panels=None, by_panel=None, playing=None, echo=None, vad_over=None, wake_over=None):
+    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None, voice=None, show=None, read=None, panels=None, by_panel=None, playing=None, echo=None, vad_over=None, wake_over=None, drop=None, again=None):
         self.cfg = cfg
         self.who = who  # audio -> ("owner" | "unknown", score); None = no voiceprint, commands go untagged
         self.voice = voice  # enrol.Voice: records and forgets the owner's voice; None = not on this machine
         self.show = show  # (id, cards) -> at(i) of the window that shows them, or None when it may not show now (desktop.AppWindow.show)
         self.panels = panels or (lambda text, who: None)  # -> what to say back when it is about the panels on this PC, else None
+        self.drop = drop or (lambda: None)  # ends the wait for the answer, which may still be had with again()
+        self.again = again or (lambda: None)
         self.by_panel = by_panel or (lambda cid, speak: None)  # how an answer that came with a panel is read (desktop.AppWindow.by_panel)
         self.read = read or (lambda stopped: None)  # the answer is read, or the owner stopped it: a page may be waiting for that
         self.tap = None  # a queue while listen() records: it gets the frames, nothing else does
@@ -388,6 +390,8 @@ class Agent:
         if talks != self.talks:
             self.talks = talks
             self.publish("listening" if talks else "thinking")
+            if not talks and self.waiting:
+                self.drop()  # a new sentence is complete: the answer to the one before is not waited for
 
     def resume(self, whole):
         """Back to listening when the owner went on meanwhile: to the `whole` sentence, or only what came after it."""
@@ -510,6 +514,8 @@ class Agent:
         if self.mode == "busy":
             with self.hum_lock:
                 self.cancelled = True  # handle() ends in idle
+            if self.waiting:
+                self.drop()  # now, not when the answer comes
             self.hush()
         else:
             self.wake_reset()
@@ -570,11 +576,19 @@ class Agent:
                     shown(here)
                 return self.speak(here)
             r = {"speak": text} if own else held if not text else self.ask(text, who) if typed is not None else self.ask_aloud(text, who) if self.hum else self.ask_voice(text, who)
-            if self.cancelled:
-                return
-            if r is not None and self.resume(whole=False):
-                self.held, on = r, True
-                return
+            while True:
+                if self.cancelled:
+                    return
+                if r is not None and self.resume(whole=False):
+                    self.held, on = r, True
+                    return
+                if not (r and r.get("later")):
+                    break
+                self.waiting = True  # that was no new sentence after all: the answer is still to come
+                try:
+                    r = self.again()
+                finally:
+                    self.waiting = False
             self.hears = False
             if r is None:
                 return self.say_problem("no_answer", shown)

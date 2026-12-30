@@ -1,5 +1,6 @@
 """python -m unittest discover pc-agent  — the MQTT callback survives a bad message (paho would end its thread otherwise)."""
 
+import json
 import sys
 import threading
 import time
@@ -82,6 +83,31 @@ class BusTest(unittest.TestCase):
                 main.log = old
             self.assertEqual(e.exception.code, "not_sent")
             self.assertEqual(bus.waiting, {})
+
+    def test_the_next_command_replaces_the_one_nobody_waited_for(self):
+        bus, sent = main.Bus.__new__(main.Bus), []
+        bus.lock, bus.waiting = threading.Lock(), {}
+
+        def publish(topic, body, **k):
+            sent.append(json.loads(body))
+            return SimpleNamespace(rc=0, wait_for_publish=lambda t: True, is_published=lambda: True)
+
+        def answer(cid):
+            bus.on_message(None, None, SimpleNamespace(topic=main.RESULT, payload=json.dumps({"id": cid, "result": "Dạ."}).encode(), retain=False))
+
+        bus.c = SimpleNamespace(publish=publish)
+        with mock.patch.object(main, "log", lambda m: None):
+            for _ in range(2):
+                threading.Timer(0.1, bus.drop).start()
+                self.assertEqual(bus.ask("mai có mưa không", timeout=5), {"later": True})
+            first, second = (m["id"] for m in sent)
+            self.assertEqual([m.get("replaces") for m in sent], [None, first])
+            threading.Timer(0.1, answer, (second,)).start()
+            self.assertEqual(bus.again()["result"], "Dạ.")  # no words after it: the answer after all
+            self.assertEqual((bus.waiting, bus.again()), ({}, None))
+            threading.Timer(0.1, lambda: answer(sent[-1]["id"])).start()
+            self.assertEqual(bus.ask("mấy giờ rồi", timeout=5)["result"], "Dạ.")
+        self.assertNotIn("replaces", sent[-1])
 
     def test_a_sent_command_waits_for_its_answer(self):
         bus = main.Bus.__new__(main.Bus)

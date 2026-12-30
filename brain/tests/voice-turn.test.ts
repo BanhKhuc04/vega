@@ -42,8 +42,8 @@ describe('a voice command always gets an answer in time (2026-12-24)', () => {
   const logs: string[] = [];
 
   /** Says `text` as pc-agent does, `late` ms ago; the time it was sent. */
-  const say = (id: string, text: string, late = 0, via: 'voice' | null = 'voice') => {
-    spy.publish(SYSTEM_COMMAND, JSON.stringify({ v: 1, id, text, ts: new Date(Date.now() - late).toISOString(), ...(via && { via }) }));
+  const say = (id: string, text: string, late = 0, via: 'voice' | null = 'voice', replaces?: string) => {
+    spy.publish(SYSTEM_COMMAND, JSON.stringify({ v: 1, id, text, ts: new Date(Date.now() - late).toISOString(), ...(via && { via }), ...(replaces && { replaces }) }));
     return Date.now();
   };
   const start = async (env: Record<string, string> = {}) => {
@@ -152,6 +152,25 @@ describe('a voice command always gets an answer in time (2026-12-24)', () => {
     expect(results.get('VOICE-1')!.result).not.toMatch(/chậm quá|lâu quá/);
   });
 
+  it('the owner goes on before the answer: that question is dropped at once, its AI stops, and the next one is answered', async () => {
+    pc = await fakeOllama();
+    pc.state.hang = true;
+    await start(pc.env);
+    say('VOICE-1', PRIVATE);
+    await wait(() => pc!.hits.chat === 1);
+    const t0 = say('VOICE-2', 'mấy giờ rồi', 0, 'voice', 'VOICE-1');
+    await wait(() => results.has('VOICE-2'), 3000);
+    expect(results.get('VOICE-2')!.at - t0).toBeLessThan(1000);
+    await wait(() => pc!.hits.gone === 1, 3000);
+    pc.state.hang = false;
+    pc.state.release();
+    say('VOICE-3', PRIVATE); // the PC's AI is not taken for broken
+    await wait(() => results.has('VOICE-3'), 5000);
+    expect(results.get('VOICE-3')!.result).not.toMatch(/Máy tính đang|AI trên máy tính/);
+    expect(results.has('VOICE-1')).toBe(false);
+    expect(announces).toEqual([]);
+  });
+
   it('stuck behind a long command: told so in time, and never carried out later', async () => {
     pc = await fakeOllama();
     pc.state.hang = true;
@@ -204,6 +223,7 @@ describe('the limit of a voice turn, inside the agent', () => {
     const cmd = { id: 'VOICE-1', text: PRIVATE, origin: 'owner' as const, via: 'voice' as const, deadline: Date.now() + 60_000, signal: ctl.signal };
     const turn = t.agent.handle(cmd);
     await wait(() => calls === 2);
+    expect(t.agent.replaced(cmd)).toBe(false); // it has begun to do something: what the owner says next does not drop it
     t.agent.tooLate(cmd);
     ctl.abort();
     const scenes = t.scenes.length;

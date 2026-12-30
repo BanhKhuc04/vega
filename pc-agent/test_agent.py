@@ -30,7 +30,7 @@ class Rig:
         self.stt_error = kw.pop("stt_error", None)
         self.speakers, self.follows = [], []
         who, voice = kw.pop("who", None), kw.pop("voice", None)
-        kw_agent = {k: kw.pop(k) for k in ("show", "read", "panels", "playing", "echo", "vad_over", "wake_over") if k in kw}
+        kw_agent = {k: kw.pop(k) for k in ("show", "read", "panels", "playing", "echo", "vad_over", "wake_over", "drop", "again") if k in kw}
 
         def stt(audio):
             self.sent.append(audio)
@@ -198,6 +198,43 @@ class AgentTest(unittest.TestCase):
         r.agent.stt = lambda audio: (r.sent.append(audio), len(r.sent) < 9 and r.feed(frames(SPEECH, 0.4)))[1] or "phòng mấy độ"
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 22))
         self.assertEqual((len(r.sent), len(r.asked)), (1, 1))
+
+    def changes_its_mind(self, *texts):
+        """The owner goes on while VEGAS thinks: the wait ends there (main.py Bus). `texts`: what is heard, one after the other."""
+        drops, r = [], None
+
+        def ask(t, s, follow=False):
+            r.asked.append(t)
+            if len(r.asked) > 1:
+                return {"result": "Ngày kia nắng ạ."}
+            r.feed(frames(QUIET, 0.4), frames(SPEECH, 1), frames(QUIET, 0.5))
+            self.assertEqual(drops, [])  # may still be talking
+            r.feed(frames(QUIET, 0.4))
+            return {"later": True} if drops else {"result": "never"}
+
+        r = Rig(drop=lambda: drops.append(1), again=lambda: {"result": "Mai mưa ạ."})
+        r.agent.ask, r.agent.hum = ask, lambda: False
+        texts = list(texts)
+        r.agent.stt = lambda audio: texts.pop(0)
+        self.command(r)
+        r.feed(frames(QUIET, 0.4))
+        return r
+
+    def test_a_new_sentence_ends_the_wait_for_the_old_answer(self):
+        r = self.changes_its_mind("mai có mưa không", "à ngày kia cơ")
+        self.assertEqual((r.asked, r.spoken), (["mai có mưa không", "à ngày kia cơ"], ["Ngày kia nắng ạ."]))
+
+    def test_noise_while_it_thinks_loses_no_answer(self):
+        r = self.changes_its_mind("mai có mưa không", "")
+        self.assertEqual((r.asked, r.spoken, r.agent.mode), (["mai có mưa không"], ["Mai mưa ạ."], "follow"))
+
+    def test_a_click_while_it_thinks_ends_the_wait(self):
+        drops = []
+        r = Rig(drop=lambda: drops.append(1))
+        r.agent.hum = lambda: False
+        r.agent.ask = lambda t, s: (r.agent.stop(), {"later": True})[1]
+        self.command(r)
+        self.assertEqual((drops, r.spoken, r.agent.mode), ([1], [], "idle"))
 
     def test_what_is_said_while_vegas_thinks_is_answered_instead(self):
         r = Rig()
