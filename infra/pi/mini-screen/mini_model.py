@@ -35,6 +35,7 @@ SCENE_LABEL = {
 }
 CORE_LABEL = {"idle": "Sẵn sàng", "listening": "Đang nghe", "thinking": "Đang nghĩ", "speaking": "Đang nói", "alert": "Cảnh báo", "sleep": "Đang ngủ"}
 NONE = "—"  # no reading
+WEEKDAY = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật")
 ENV_STALE_S = 15 * 60  # the same rule as the Idle screen: a sensor silent for 15 minutes shows no reading
 ID = re.compile(r"^[a-z0-9_-]+$")
 
@@ -330,9 +331,35 @@ class PageView:
     big: str  # one big figure (or short text) under the title
     rows: list  # (label, value)
     warn: bool = False
+    what: str = ""  # the big figure's own words, larger than the title: the class at 13:00
+
+
+def next_line(s: State, now: float) -> str:
+    """What comes next, for the idle clock: "13:00 · Giải tích · D9-102", "Thứ Sáu 07:00 · …" on another day; "" for none."""
+    n = s.next
+    if not n or n["at"] <= now:
+        return ""
+    t, today = time.localtime(n["at"]), time.localtime(now)
+    day = "" if t[:3] == today[:3] else f"{WEEKDAY[t.tm_wday]} "
+    return " · ".join(filter(None, (f"{day}{t.tm_hour:02d}:{t.tm_min:02d}", n["title"], n["detail"])))
 
 
 def page_view(page: str, s: State, now: float) -> PageView:
+    if page == "home" and s.env is None and s.presence is None:  # no sensor board: what the house does know, not five dashes
+        n = s.next if s.next and s.next["at"] > now else None
+        today, t = time.localtime(now), time.localtime(n["at"] if n else now)
+        p = s.pi or {}
+        return PageView(
+            title=WEEKDAY[t.tm_wday] if not n or t[:3] != today[:3] else "Tiếp theo",
+            what=", ".join(filter(None, (n["title"], n["detail"]))) if n else f"tháng {t.tm_mon}",
+            big=f"{t.tm_hour:02d}:{t.tm_min:02d}" if n else str(t.tm_mday),  # nothing known ahead: the date
+            rows=[
+                ("Máy tính", NONE if not s.pc else "Đang bật" if s.pc["online"] else "Đã tắt"),
+                ("Pi 4", deg(p.get("temp"))),
+                ("Mạng", NONE if s.net is None else f"{rnd(s.net)} ms"),
+                ("VEGAS", CORE_LABEL[s.core] if s.conn == "live" else "Chưa nối"),
+            ],
+        )
     if page == "home":
         e = s.env or {}
         fresh = bool(e) and now - e["ts"] <= ENV_STALE_S

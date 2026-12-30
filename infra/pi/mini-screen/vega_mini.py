@@ -51,7 +51,8 @@ MANROPE = "/usr/share/fonts/truetype/manrope/Manrope-"  # fonts-manrope: has the
 DEJAVU = "/usr/share/fonts/truetype/dejavu/DejaVuSans"
 WEIGHT = {300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold"}
 ROW_ICON = {"Độ ẩm": "droplet", "CO₂": "cloud", "Có người": "user", "VEGAS": "ring", "CPU": "cpu", "RAM": "db",
-            "Chạy được": "clock", "Mạng": "wifi", "AI hôm nay": "sparkles", "CI lỗi": "alert", "Tập trung": "target"}
+            "Chạy được": "clock", "Mạng": "wifi", "AI hôm nay": "sparkles", "CI lỗi": "alert", "Tập trung": "target",
+            "Máy tính": "desktop", "Pi 4": "cpu"}
 # a drive's tile ("Ổ C: trống") takes "db"
 ACTION_ICON = {"briefing": "sun", "xem camera": "camera", "tập trung 25 phút": "target", "dừng tập trung": "stop", "chế độ ngủ": "moon",
                "khoá máy tính": "lock", "tắt tiếng máy tính": "mute", "bật tiếng máy tính": "volume"}
@@ -62,7 +63,6 @@ SWIPE_PX, HOLD_S = 40, 0.6
 PULSE = {"listen": 1.7, "think": 0.8, "research": 0.8}  # scenes of VEGAS at work: how fast the orb's waves flow
 SLIDE_S, FADE_S = 0.24, 0.18  # a page turn, a scene or alert or toast coming or going
 IDLE_S, INTRO_S, AMBIENT_IN_S = 60, 2.6, 0.8  # a minute with no key or touch: the VEGAS intro, then the ambient clock
-WEEKDAY = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật")
 NUM = re.compile(r"^(\d[\d.,]*)\s?(%|ppm|ms|GB)$")  # a reading drawn big with its unit small (58 %, 1180 ppm)
 
 
@@ -298,7 +298,9 @@ def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
             for k, line in enumerate(reversed(lines)):
                 text(d, 24, y - 4 - k * 25, line, 24, 300, P["hero_ink"], display=True)
         else:
-            big_at(d, 24, y - 8, v.big, 46, 16, 22, "left")
+            big_at(d, 24, y - 8, v.big, 38 if v.what else 46, 16, 22, "left")  # 13:00 is wider than 26,4
+            for k, line in enumerate(wrap(font(15, 600), v.what, 100, 4) if v.what else ()):
+                text(d, 24, 72 + k * 19, line, 15, 600, P["hero_ink"])
 
     for i, it, b in tiles:
         if i >= len(readings):
@@ -559,12 +561,14 @@ def glow_sprite(r: int, alpha: int) -> Image.Image:
 
 
 @functools.lru_cache(maxsize=2)
-def ambient_face(hhmm: str, date: str) -> Image.Image:
-    """The still part of the ambient screen (clock, date, wordmark) as a 320x240 mask, drawn at 2x and reduced."""
+def ambient_face(hhmm: str, date: str, nxt: str = "") -> Image.Image:
+    """The still part of the ambient screen (clock, date, what comes next, wordmark) as a 320x240 mask, drawn at 2x and reduced."""
     mask = Image.new("L", (W * S, H * S))
     d = ImageDraw.Draw(mask)
     text(d, 160, 128, hhmm, 76, 300, 255, "ms", display=True)
     text(d, 160, 156, date, 13, 500, 140, "ms")
+    if nxt:
+        text(d, 160, 186, fit(font(14, 500), nxt, 288), 14, 500, 200, "ms")
     spaced(d, 160, 222, "VEGAS", 9, 600, 90, 4)
     return mask.reduce(S)
 
@@ -572,7 +576,7 @@ def ambient_face(hhmm: str, date: str) -> Image.Image:
 GLOWS = ((47, 90, 50, 46, 44, 0.0), (61, 110, 60, 34, 34, 2.1))  # period s, x and y reach, radius, brightness, phase
 
 
-def draw_ambient(now: float, k: float = 1.0) -> Image.Image:
+def draw_ambient(now: float, k: float = 1.0, nxt: str = "") -> Image.Image:
     """A big clock and the date over two soft lights drifting slowly; k (0..1) fades it in. Cheap: drawn at 1x
     from a cached face, so ~5 frames a second cost a few ms each."""
     img, k = gradient(W, H, P["wall"]).copy(), min(k, 1.0)
@@ -581,7 +585,7 @@ def draw_ambient(now: float, k: float = 1.0) -> Image.Image:
         x, y = 160 + rx * math.sin(t), 120 + ry * math.sin(1.37 * t + 1)
         img.paste(ImageColor.getrgb(WAVES["blue"][0]), (round(x - 2 * r), round(y - 2 * r)), glow_sprite(r, round(a * k)))
     lt = time.localtime(now)
-    face = ambient_face(f"{lt.tm_hour:02d}:{lt.tm_min:02d}", f"{WEEKDAY[lt.tm_wday]}, {lt.tm_mday} tháng {lt.tm_mon}")
+    face = ambient_face(f"{lt.tm_hour:02d}:{lt.tm_min:02d}", f"{m.WEEKDAY[lt.tm_wday]}, {lt.tm_mday} tháng {lt.tm_mon}", nxt)
     img.paste(P["ink"], (0, 0), face if k >= 1 else face.point(lambda v: round(v * k)))
     return img
 
@@ -799,7 +803,7 @@ class App:
             self.ambient_from, self.nav = now, m.Nav()  # it wakes on the home page
         if self.ambient_from is not None:
             k = now - self.ambient_from
-            img, self.hits = draw_intro(k) if k < INTRO_S else draw_ambient(now, (k - INTRO_S) / AMBIENT_IN_S), []
+            img, self.hits = draw_intro(k) if k < INTRO_S else draw_ambient(now, (k - INTRO_S) / AMBIENT_IN_S, m.next_line(self.st, now)), []
             view = (0, "ambient", False, False)
         else:
             img, self.hits = render(self.st, self.nav, self.scene, self.toast, now, self.finger)
@@ -1003,7 +1007,7 @@ def sample() -> tuple:
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--calibrate"]:
         calibrate()
-    elif sys.argv[1:2] == ["--png"]:  # --png FILE [0-4 | pc-off | prompt | scene | toast | health]
+    elif sys.argv[1:2] == ["--png"]:  # --png FILE [0-4 | next | clock | pc-off | prompt | scene | toast | health]
         st, now = sample()
         what = sys.argv[3] if len(sys.argv) > 3 else "0"
         if what == "health":
@@ -1013,6 +1017,12 @@ if __name__ == "__main__":
         nav = m.Nav(page=int(what)) if what.isdigit() else m.Nav(prompt=m.prompt_of(alert)) if what == "prompt" else m.Nav()
         scene = alert if what == "prompt" else listen if what == "scene" else None
         toast = "Đã gửi: tập trung 25 phút. VEGAS sẽ nhắc khi hết giờ." if what == "toast" else ""
+        if what in ("next", "clock"):  # no sensor board, a class ahead
+            st.env = st.presence = None
+            st.next = {"title": "Giải tích hàm nhiều biến", "detail": "D9-102", "at": now + 7200}
+        if what == "clock":
+            draw_ambient(now, 1.0, m.next_line(st, now)).save(sys.argv[2])
+            sys.exit()
         if what == "pc-off":
             st.pc, nav = {**st.pc, "online": False}, m.Nav(page=m.PAGES.index("pc"))
         render(st, nav, scene, toast, now)[0].save(sys.argv[2])
