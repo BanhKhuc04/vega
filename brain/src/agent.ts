@@ -1258,7 +1258,7 @@ export class Agent {
       if (run.trusted && (await this.askPc(HARM_PROMPT, cmd.text, run)) === 'DANGER') return done(this.care(run));
       this.convo.private = wasPrivate;
       return this.ignore(heard, run);
-      }
+    }
     const small = !local && run.trusted && !listening && run.lang === 'vi' && config.localAi && !(await this.localReady()) ? smallTalk(cmd.text, this.jokes) : null;
     if (small) {
       this.jokes++;
