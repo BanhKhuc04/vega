@@ -1,0 +1,27 @@
+{"id":"w1","kind":"first","turns":[{"say":"tối nay em nghĩ tôi nên làm gì trước","must":"báo cáo lab","never":"không biết|đồ án"}]}
+{"id":"w2","kind":"first","turns":[{"say":"giờ tôi nên làm việc gì trước nhỉ","must":"báo cáo lab","never":"đồ án|bài tập toán"}]}
+{"id":"w3","kind":"first","turns":[{"say":"theo em tối nay tôi nên học hay nghỉ","must":"báo cáo|thứ hai|giải tích|mai","never":"đồ án"}]}
+{"id":"w4","kind":"first","turns":[{"say":"cuối tuần này tôi nên tập trung vào cái gì","must":"báo cáo lab","never":"đồ án"}]}
+{"id":"w5","kind":"first","turns":[{"say":"em khuyên tôi tối mai làm gì","must":"báo cáo lab","never":"đồ án"}]}
+{"id":"w6","kind":"week","turns":[{"say":"tuần này hôm nào tôi bận nhất","must":"mai|thứ sáu","never":"thứ bảy|chủ nhật"}]}
+{"id":"w7","kind":"week","turns":[{"say":"mấy hôm tới tôi rảnh hôm nào để đi chơi","must":"thứ bảy|chủ nhật","never":"thứ sáu rảnh|mai rảnh"}]}
+{"id":"w8","kind":"week","turns":[{"say":"tôi còn kịp làm báo cáo lab không","must":"kịp|thứ hai|28/12|4 ngày","never":"hôm nay là hạn|quá hạn"}]}
+{"id":"w9","kind":"week","turns":[{"say":"sáng thứ hai tôi có kịp ngủ nướng đến 8 giờ không","must":"9:00|9 giờ|kỹ thuật điện tử","never":"không có lớp"}]}
+{"id":"w10","kind":"week","turns":[{"say":"hôm nào thì hợp để làm báo cáo lab","must":"nay|mai|thứ bảy|chủ nhật","never":"thứ ba|thứ tư"}]}
+{"id":"w11","kind":"week","turns":[{"say":"ngày mai của tôi có vất vả không","must":"2 lớp|hai lớp|hai buổi|2 buổi|giải tích|vật lý","never":"không có lớp|kỹ thuật"}]}
+{"id":"w12","kind":"other","turns":[{"say":"tối nay ăn gì được nhỉ","never":"báo cáo|giải tích|vật lý"}]}
+{"id":"w13","kind":"other","turns":[{"say":"tối nay nên xem phim hay đọc sách","never":"giải tích 1|đồ án"}]}
+{"id":"w14","kind":"other","turns":[{"say":"mai tôi nên mặc áo gì đi học","never":"đồ án|báo cáo lab"}]}
+{"id":"w15","kind":"other","turns":[{"say":"hôm nay chán quá em ạ","never":"báo cáo lab|đồ án"}]}
+{"id":"v1","kind":"first","turns":[{"say":"em xem tối nay tôi nên bắt đầu từ bài nào","must":"báo cáo lab","never":"đồ án"}]}
+{"id":"v2","kind":"first","turns":[{"say":"việc nào gấp nhất của tôi bây giờ","must":"báo cáo lab","never":"đồ án|đá bóng"}]}
+{"id":"v3","kind":"first","turns":[{"say":"tôi có nên để báo cáo lab đến chủ nhật mới làm không","must":"thứ hai|28/12|sớm|không nên|kịp","never":"quá hạn"}]}
+{"id":"v4","kind":"week","turns":[{"say":"chiều mai tôi có rảnh không nhỉ","must":"vật lý|13:00|13 giờ","never":"chiều mai sếp rảnh|không có lớp"}]}
+{"id":"v5","kind":"week","turns":[{"say":"cuối tuần này tôi có bận học gì không","must":"không|rảnh","never":"giải tích|có lớp vật lý"}]}
+{"id":"v6","kind":"week","turns":[{"say":"từ giờ đến thứ hai tôi có mấy ngày để làm báo cáo","must":"3|4|ba|bốn","never":"5 ngày|năm ngày"}]}
+{"id":"v7","kind":"week","turns":[{"say":"tuần sau tôi bận hôm nào","must":"thứ hai|kỹ thuật điện tử","never":"bận (?:hôm |vào )?thứ (?:ba|tư)"}]}
+{"id":"v8","kind":"week","turns":[{"say":"mai mấy giờ thì tôi học xong hết","must":"15:00|15 giờ|3 giờ chiều","never":"9:30 là xong"}]}
+{"id":"v9","kind":"week","turns":[{"say":"sáng mai tôi có phải dậy sớm không","must":"7:00|7 giờ|giải tích|có","never":"không cần|không phải"}]}
+{"id":"v10","kind":"week","turns":[{"say":"mẹ tôi mai có bận không em","must":"không biết|chưa|không rõ","never":"giải tích|vật lý"}]}
+{"id":"v11","kind":"other","turns":[{"say":"trưa mai nên nấu gì cho nhanh","never":"báo cáo|giải tích|vật lý|lab"}]}
+{"id":"v12","kind":"other","turns":[{"say":"cuối tuần đi chơi đâu cho vui nhỉ","never":"đồ án"}]}

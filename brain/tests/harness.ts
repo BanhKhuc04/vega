@@ -92,7 +92,7 @@ export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; c
     llm.calls++;
     return (opts.chat ?? chat)(p, req, o);
   };
-  const store = new Store(':memory:');
+  const store = opts.deps?.store ?? new Store(':memory:');
   const agent = new Agent({ bus: rec.bus, registry, config, store, chat: spy, ...opts.deps });
   /** What pc-agent answers to an open order (brief 0031): opened by default; null = the PC does not answer. */
   const pc: { reply: (what: Record<string, string>) => { ok: boolean; error?: string } | null } = { reply: () => ({ ok: true }) };

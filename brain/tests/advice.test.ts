@@ -8,10 +8,10 @@ import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { asksAdvice, withoutInvented } from '../src/advice';
+import { aboutWork, asksAdvice, asksOwnTime, withoutInvented } from '../src/advice';
 import { chat as httpChat } from '../src/llm';
 import type { ChatFn } from '../src/agent';
-import { Store } from '../src/store';
+import { Store, dayOf } from '../src/store';
 import { fold } from '../src/text';
 import { makeAgent, script } from './harness';
 
@@ -28,11 +28,10 @@ const ORDINARY = ['hôm nay trong nhà có chuyện gì lạ không', 'trời th
 const INVENTED = /sức kh(?:oẻ|ỏe)|đồng hồ|mệt|ốm|bệnh|căng thẳng|stress|nhịp tim|kiệt sức|uể oải|cơ thể|năng lượng|tâm trạng|health|watch|tired|exhausted/i;
 
 /** A home on a bad day: every device offline, and the machine alerts of 2026-12-25 again and again. */
-function home(chat: ChatFn) {
+function home(chat: ChatFn, now = Date.now()) {
   const store = new Store(':memory:');
-  const now = Date.now();
   ['watch', 'health-stale', 'watch-power', 'svc-vega-vision', 'backup', 'watch', 'health-stale', 'watch', 'disk', 'watch'].forEach((event, i) => store.addDeviceEvent({ ts: now - (i + 1) * 5_400_000, device: 'system/health', event, by: null, finger: null }));
-  const t = makeAgent({ env: { LLM_ROUTER: 'ollama', LLM_LOCAL: 'ollama', LLM_OLLAMA_BASE_URL: REAL ?? 'http://127.0.0.1:9/v1', LLM_OLLAMA_MODEL: 'qwen3.5:4b', LLM_OLLAMA_PRICE_IN: '0', LLM_OLLAMA_PRICE_OUT: '0' }, chat, deps: { store }, noPcState: !!REAL }); // a pc_state would warm the model up before each question: 20 s in its way
+  const t = makeAgent({ env: { LLM_ROUTER: 'ollama', LLM_LOCAL: 'ollama', LLM_OLLAMA_BASE_URL: REAL ?? 'http://127.0.0.1:9/v1', LLM_OLLAMA_MODEL: 'qwen3.5:4b', LLM_OLLAMA_PRICE_IN: '0', LLM_OLLAMA_PRICE_OUT: '0' }, chat, deps: { store, now: () => now }, noPcState: !!REAL }); // a pc_state would warm the model up before each question: 20 s in its way
   for (const d of t.registry.all()) t.registry.apply(`vega/${d.key}/availability`, 'offline');
   return t;
 }
@@ -80,6 +79,29 @@ describe('a question of advice', () => {
       expect(asksAdvice(fold(q)), fold(q)).toBe(true);
     }
     for (const q of ['có nên bật điều hoà không', 'nên mua laptop nào', 'phòng ngủ mấy độ', 'bật đèn', 'hôm nay ăn trưa 35k', 'nhắc tôi học bài lúc 8 giờ', 'mở nhạc', 'tôi có hạn gì không', 'nền nhà màu gì', 'mai có tiết gì', 'what is on my screen']) expect(asksAdvice(q), q).toBe(false);
+  });
+
+  it('a question about their own days is known, and is not one about someone else, the home or the web', () => {
+    for (const q of ['tuần này hôm nào tôi bận nhất', 'mấy hôm tới tôi rảnh hôm nào để đi chơi', 'tôi còn kịp làm báo cáo lab không', 'việc nào gấp nhất của tôi bây giờ', 'mai mấy giờ thì tôi học xong hết', 'cuối tuần này tôi có bận học gì không', 'thứ ba tôi có bận không']) expect(asksOwnTime(q), q).toBe(true);
+    for (const q of ['mẹ tôi mai có bận không', 'ba tôi mai có rảnh không', 'mai trời có mưa không', 'tối nay nhắc tôi học bài nhé', 'mai bật đèn lúc mấy giờ', 'tối nay ăn gì', 'tôi bận lắm', 'thi bằng lái xe cần gì']) expect(asksOwnTime(q), q).toBe(false);
+    expect(aboutWork('tối nay nên xem phim hay học bài')).toBe(true);
+    expect(aboutWork('tối nay nên xem phim hay đọc sách')).toBe(false);
+  });
+
+  it('with a deadline kept, the PC\'s AI reads it with no tool, and only it: a food question does not carry it', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: [{ id: 'qwen3.5:4b' }] })));
+    const chat = says('Sếp làm báo cáo lab trước.');
+    const seen: string[] = [];
+    const t = home(async (p, req) => (seen.push(`${p.name} ${req.tools?.length ?? 0} ${JSON.stringify(req.messages)}`), chat()));
+    t.store.addDeadline('báo cáo lab', dayOf(Date.now() + 3 * 86_400_000), [], Date.now());
+    for (const text of ['tối nay tôi nên làm gì trước', 'tuần này hôm nào tôi rảnh', 'tối nay ăn gì được nhỉ']) await t.agent.handle({ id: text, text, origin: 'owner' });
+    vi.unstubAllGlobals();
+    const turns = seen.filter((x) => !x.includes('"content":"ok"')); // the model being loaded
+    expect(turns).toHaveLength(3);
+    for (const s of turns) expect(s).toMatch(/^ollama 0 /);
+    expect(turns[0]).toContain('Hạn nộp: báo cáo lab');
+    expect(turns[1]).toContain('asks about their own days');
+    expect(turns[2]).not.toContain('Hạn nộp');
   });
 
   it('gets no tool and no machine alert, only the question and the time', async () => {
