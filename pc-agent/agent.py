@@ -44,7 +44,7 @@ class Config:
     vad_threshold: float = 0.5
     follow_up_s: float = 6.0
     hotkey: str = "ctrl+alt+m"
-    end_silence_s: float = 0.7
+    end_silence_s: float = 0.7  # 0.5 cuts more of those who stop to think: lab.py --ends, 2026-12-31
     no_speech_s: float = 4.0  # after the wake word; 3 s left 31 % of wakes without a command (agent.log, 2026-12-24)
     # noise must not become a command: a follow-up needs this much uninterrupted speech, a command this much in all
     follow_start_s: float = 0.24

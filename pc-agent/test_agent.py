@@ -106,6 +106,16 @@ class AgentTest(unittest.TestCase):
             self.command(r)
         self.assertEqual(times()[1:], ["[agent] times: silence 0.72 s, hearing 0.50 s, brain 2.00 s, in all 3.22 s"])
 
+    def test_the_lab_joins_a_pause_as_the_microphone_does(self):
+        from lab import end_of
+
+        sound = frames(SPEECH, 1) + frames(QUIET, 0.96) + frames(SPEECH, 1) + frames(QUIET, 2)
+        levels = [float(f[0] == SPEECH) for f in sound]
+        whole = len(frames(SPEECH, 1)) * 2 + 12  # its last word
+        self.assertGreater(end_of(Config(), sound, levels, 0.9), whole)  # the owner goes on while the words are made out
+        self.assertLess(end_of(Config(), sound, levels, 0.1), whole)  # too late: the first half went to the brain
+        self.assertIsNone(end_of(Config(), frames(QUIET, 6), [0.0] * 75, 0.5))
+
     def command(self, r):
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
 

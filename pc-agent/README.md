@@ -197,6 +197,7 @@ powershell -ExecutionPolicy Bypass -File pc-agent\install-windows.ps1
 
 Script tạo `pc-agent\.venv`, cài thư viện, chép `.env.example` thành `.env`, rồi đăng ký task **VEGAS pc-agent** chạy ẩn mỗi lần
 đăng nhập Windows và chạy luôn. Log: `pc-agent\agent.log`. Gỡ: thêm `-Uninstall`.
+Mỗi lượt nói có một dòng `times`, chỉ có số: chờ hết câu, nghe ra chữ, bộ não, tiếng đầu tiên của giọng, và cả lượt.
 
 Chạy tay (thấy log ngay, Ctrl+C để dừng). Dừng task trước để hai bản không cùng nghe mic:
 

@@ -1,6 +1,7 @@
 """The silent lab: made-up people talk to the real ears of this PC without a loudspeaker or a microphone.
 
     .venv\\Scripts\\python lab.py cases-held [cases-daily …]     # brain/bench/<name>.jsonl
+    .venv\\Scripts\\python lab.py --ends cases-held …           # who stops to think: is the sentence cut? For other `end_silence_s`
 
 Every sentence of those conversations is read by a synthetic voice (not VEGAS's), put into a room (echo, distance, noise, a TV),
 and fed frame by frame to the real wake word, speech detector, Agent and speech to text. Nothing is played, recorded or sent.
@@ -15,6 +16,7 @@ import sys
 import tempfile
 import time
 import wave
+from dataclasses import replace
 
 import numpy as np
 
@@ -34,6 +36,10 @@ ROOMS = {
     "quạt": (4000, 0.25, 10, None),
     "có TV": (5000, 0.25, 25, 12),
 }
+
+
+# --ends, in s: how long the speaker stops to think, how long speech to text takes (docs/stt-local.md; the owner's log), `end_silence_s`
+PAUSES, HEARINGS, SILENCES = (0.0, 0.5, 0.7, 0.9, 1.1), (0.5, 0.9), (0.72, 0.64, 0.56, 0.48)
 
 
 def resample(a, rate):
@@ -83,14 +89,70 @@ def lab_agent(cfg, wake, reset, vad, engines, heard):
                  ask=lambda t, who: (heard.append(t), {"result": "Dạ."})[1], speak=lambda t: None, beep=lambda k: None, state=lambda s: None, log=lambda m: None, run=lambda fn: fn())
 
 
-def main_(names):
+def with_pause(voice, seconds):
+    """The speaker stops to think, in the quietest place of the middle of the sentence."""
+    n = RATE // 20
+    spots = range(int(0.3 * len(voice)), int(0.7 * len(voice)), n)
+    i = min(spots, key=lambda i: rms(voice[i : i + n])) + n // 2
+    return np.concatenate([voice[:i], np.zeros(int(seconds * RATE)), voice[i:]])
+
+
+def end_of(cfg, sound, levels, hearing_s):
+    """The frame at which the sentence ended that went to the brain, or None. The microphone goes on while the words are being made
+    out (`hearing_s`), as it does for real: that is when a sentence cut too early is joined again (Agent.resume)."""
+    at, due, asked = 0, [], []
+    agent = Agent(cfg, wake=lambda f: 0.0, wake_reset=lambda: None, vad=lambda f: levels[at], stt=lambda a: "x", ask=lambda t, who: asked.append(t) or {"result": "x"},
+                  speak=lambda t: None, beep=lambda k: None, state=lambda s: None, log=lambda m: None, run=lambda fn: due.append((at, fn)))
+    agent.start(heard=False)
+    for at, f in enumerate(sound):
+        agent.feed(f)
+        if due and at >= due[0][0] + hearing_s * RATE / FRAME:
+            end, fn = due.pop()
+            fn()
+            if asked:
+                return end
+    return None
+
+
+def ends(names):
+    """How many sentences are cut, and how long the silence after a whole one is, for each `end_silence_s`, pause and time of hearing."""
+    from openwakeword.vad import VAD
+
+    cfg, say, voices = talkers()
+    vad, rooms, rng, rows = VAD(), [r for r in ROOMS if ROOMS[r][3] is None], np.random.default_rng(0), {}
+    said = [(turn["say"], voices[i % len(voices)]) for name in names for i, talk in enumerate(talks_of(name)) for turn in talk["turns"]]
+    for k, (text, v) in enumerate(said):
+        for pause in PAUSES:
+            sound = with_pause(say(text, v), pause)
+            loud = [rms(sound[i : i + FRAME]) for i in range(0, len(sound), FRAME)]
+            last = 0.6 * RATE / FRAME + max(i for i, x in enumerate(loud) if x > 0.05 * max(loud))
+            heard = frames(in_room(sound, rooms[k % len(rooms)], rng, before=0.6, after=4))
+            vad.reset_states()
+            levels = [float(vad.predict(f, FRAME)) for f in heard]
+            for hearing in HEARINGS:
+                for silence in SILENCES:
+                    end = end_of(replace(cfg, end_silence_s=silence), heard, levels, hearing)
+                    rows.setdefault((hearing, pause, silence), []).append(None if end is None else (end - last) * FRAME / RATE)
+    print(f"{len(said)} câu, {len(rooms)} phòng; mỗi ô: câu bị cụt + câu mất hẳn, và giây chờ sau câu (trung vị)")
+    print("nghe   ngừng  " + "".join(f"im {x:.2f} s      " for x in SILENCES))
+    for hearing in HEARINGS:
+        for pause in PAUSES:
+            cells = [rows[hearing, pause, silence] for silence in SILENCES]
+            print(f"{hearing} s  {pause} s  " + "".join(f"{sum(w is not None and w < 0 for w in c):3} +{c.count(None):2}  {np.median([w for w in c if w is not None and w >= 0]):.2f}   " for c in cells))
+
+
+def talks_of(name):
+    with open(os.path.join(HERE, "..", "brain", "bench", f"{name}.jsonl"), encoding="utf-8") as f:
+        return [json.loads(x) for x in f if x.strip()]
+
+
+def talkers():
+    """(settings, say(text, voice), the voices that are not VEGAS's)"""
     load_env_file(os.path.join(HERE, ".env"), os.environ)
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
-    from openwakeword.vad import VAD
     from vieneu import Vieneu
 
-    cfg, quiet = Config.from_env(), lambda m: None
-    main.log = quiet
+    cfg = Config.from_env()
     os.makedirs(os.path.join(OUT, "say"), exist_ok=True)
     tts = Vieneu(precision="int8")
     voices = [v[1] if isinstance(v, tuple) else v for v in tts.list_preset_voices()]
@@ -102,6 +164,15 @@ def main_(names):
             np.save(path, resample(np.concatenate(list(tts.infer_stream(text, voice=v))), tts.sample_rate).astype(np.float32))
         return np.load(path)
 
+    return cfg, say, voices
+
+
+def main_(names):
+    cfg, say, voices = talkers()
+    from openwakeword.vad import VAD
+
+    quiet = lambda m: None  # noqa: E731
+    main.log = quiet
     wake, reset = main.wake_model(cfg.wake_model)
     engines = [(n, s) for n, s in (("whisper", ear.whisper_stt(quiet)), ("zipformer", ear.local_stt(quiet))) if s]
     tv = np.concatenate([say(t, voices[-1]) for t in ("Giá vàng trong nước sáng nay tăng nhẹ so với hôm qua.", "Đội tuyển sẽ có trận giao hữu vào tối thứ bảy tuần này.")])
@@ -121,8 +192,7 @@ def main_(names):
 
     vad, all_rows = VAD(), []
     for name in names:
-        with open(os.path.join(HERE, "..", "brain", "bench", f"{name}.jsonl"), encoding="utf-8") as f:
-            talks = [json.loads(x) for x in f if x.strip()]
+        talks = talks_of(name)
         for i, talk in enumerate(talks):
             voice, room = voices[i % len(voices)], rooms[i % len(rooms)]
             for turn in talk["turns"]:
@@ -156,4 +226,5 @@ def hash_of(s):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    main_(sys.argv[1:] or ["cases-held"])
+    look = ends if "--ends" in sys.argv else main_
+    look([a for a in sys.argv[1:] if a != "--ends"] or ["cases-held"])
