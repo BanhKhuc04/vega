@@ -42,6 +42,11 @@ describe('the owner is always "sếp"', () => {
     ['hoa gì đẹp', 'Hoa anh đào đẹp lắm sếp, anh hùng nào cũng mê.'],
   ])('someone else, a name or a title stays: %s', (said, wrote) => expect(callsSep(wrote, said)).toBe(wrote));
 
+  it('"bạn học xong" is the owner studying, "bạn học" is a classmate', () => {
+    expect(callsSep('Mai bạn học xong lớp cuối lúc 15:00.', 'mai học xong lớp cuối là mấy giờ em')).toBe('Mai sếp học xong lớp cuối lúc 15:00.');
+    expect(callsSep('Sếp hỏi bạn học cùng lớp nhé.', 'mai nộp gì')).toBe('Sếp hỏi bạn học cùng lớp nhé.');
+  });
+
   it('"thứ hai bạn" is a Monday, "hai bạn" are two friends', () => {
     expect(callsSep('Không, vì sáng thứ hai bạn có lớp lúc 9:00.', 'sáng thứ hai tôi có lớp không')).toBe('Không, vì sáng thứ hai sếp có lớp lúc 9:00.');
     expect(callsSep('Hai bạn đi cùng nhau ạ.', 'mai đi với ai')).toBe('Hai bạn đi cùng nhau ạ.');
