@@ -3,7 +3,7 @@
  * same fixed rules before and after a change:
  *   VEGA_TALKS=http://127.0.0.1:11434/v1 npx vitest run brain/tests/talks.test.ts
  * VEGA_CASES=cases-daily: everyday sentences instead, many about what it cannot know or do.
- * cases-nine: written to work on (brief 0056); cases-held: only for the score, never to tune on.
+ * cases-week: the owner's own days (study.ts dayNote); cases-week-held: the same, never to tune on. cases-nine: written to work on (brief 0056); cases-held: only for the score, never to tune on.
  * The transcript and the score go to vega-talks.txt in the temp folder. VEGA_ONLY: ids to run (a pattern). VEGA_MODEL: another
  * model that Ollama already has. Everything runs on this machine: the "cloud" provider of a public question is the same model.
  */

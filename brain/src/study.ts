@@ -690,6 +690,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   const one = parseClass(text);
   if (one && adds) return { do: 'class_add', class: one };
   if (W('hoc gi|hoc mon gi|hoc mon nao|hoc (?:may|bao nhieu|nhung) (?:mon|tiet|lop|buoi)|co may (?:mon|tiet|lop)|co tiet|co lop|co hoc|tiet (?:dau|cuoi)|lich hoc|thoi khoa bieu|tkb|hoc o dau|hoc phong nao|tiet gi|mon gi|may gio (?:(?:toi|minh|em|to) )?(?:vao |bat dau |tan |di )?hoc(?! bai)|hoc (?:luc )?may gio|may gio .*(?:den|toi|o) (?:truong|lop)').test(flatStrict(text)) && !NOT_LESSON.test(f) && (question || W('thoi khoa bieu|tkb|lich hoc').test(f))) {
+    if (W('cuoi tuan').test(f)) return null; // two days of their own, not the week: the day note answers
     if (W('gio nay|bay gio|luc nay|hien tai|dang hoc|tiep theo|sap toi').test(f)) return { do: 'class_list', when: 'now' };
     const r = rangeOf(f, now, false);
     if (r && r.from === r.to) return { do: 'class_list', when: r.from };
@@ -702,7 +703,7 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
 
   // spending
   if (/^(?:(?:tôi\s+|em\s+)?(?:ghi\s+)?(?:nhầm|sai)(?:\s+rồi)?[\s,]+)?(?:xoá|xóa|xoa|huỷ|hủy|huy|bỏ|bo|hoàn tác|gỡ)\s+(?:cái\s+)?(?:khoản|khoan)\s+(?:chi tiêu\s+|chi\s+|tiền\s+)?(?:vừa nãy|gần nhất|mới nhập|cuối cùng|vừa rồi|vua roi|vừa ghi|vua ghi|vừa xong|vua xong|cuối|cuoi|mới ghi|moi ghi)(?:\s+(?:đi|nhé|giúp|hộ|tôi|em))*$/iu.test(text)) return { do: 'spend_undo' };
-  if (WA('tiêu|tieu|xài|xai|chi tiêu|chi tieu|chi|tiền|tien').test(text) || (WA('hết|het|tốn|ton|mất|mat').test(text) && rangeOf(f, now, true))) {
+  if (WA('tiêu|tieu|xài|xai|chi tiêu|chi tieu|chi|tiền|tien').test(text) || (WA('hết|het|tốn|ton|mất|mat').test(text) && !WA('học|lớp|tiết|môn|thi|mấy giờ').test(text) && rangeOf(f, now, true))) {
     // "nước Nhật dùng tiền gì", "iPhone bao nhiêu tiền": money, but nobody's spending
     if (question && !rangeOf(f, now, true) && !WA('tiêu|tieu|xài|xai|chi|hết|het|tốn|ton|mất|mat|tôi|toi|mình|minh').test(text)) return null;
     if (question || W('tong|thong ke').test(f) || /^chi tieu (?:hom nay|hom qua|tuan nay|tuan truoc|thang nay|thang truoc)$/.test(f)) {
@@ -808,14 +809,25 @@ const PART = /^(?:(?:thế|vậy|còn|mà|rồi|thế còn)\s+)*(?:buổi\s+)?(s
 /** "chiều có gì nữa", "buổi tối thì sao", right after the classes of a day: the part of that same day it asks about. */
 export const partAsked = (text: string): DayPart | null => (PART.exec(text.normalize('NFC').trim())?.[1]?.toLowerCase() as DayPart | undefined) ?? null;
 
-const ABOUT_DAY = /(?<!\p{L})(?:mai|hôm nay|ngày kia|tuần (?:này|sau)|thứ (?:hai|ba|tư|năm|sáu|bảy)|chủ nhật|(?:sáng|trưa|chiều|tối) (?:nay|mai)|(?:đi|có|phải|vào|tan|nghỉ|giờ) học|học (?:gì|mấy|lúc|ở|phòng|xong|bài)|lớp|tiết|môn|trường|bận|rảnh|dậy|nộp|thi|hạn|kế hoạch|có gì|nữa)(?!\p{L})/iu;
-/** What the timetable and the deadlines say of today and tomorrow, for the PC's AI only, when a sentence is about the owner's days; else null. */
+const ABOUT_DAY = /(?<!\p{L})(?:mai|hôm nay|ngày kia|tuần|thứ (?:hai|ba|tư|năm|sáu|bảy)|chủ nhật|(?:sáng|trưa|chiều|tối) (?:nay|mai)|(?:đi|có|phải|vào|tan|nghỉ|giờ) học|học (?:gì|mấy|lúc|ở|phòng|xong|bài)|lớp|tiết|môn|trường|bận|rảnh|kịp|dậy|nộp|thi|hạn|kế hoạch|có gì|nữa|(?:bài|việc|môn) (?:gì|nào)|(?:hôm|ngày|buổi) nào|làm gì trước|ưu tiên|gấp)(?!\p{L})/iu;
+/** The sentence reaches past tomorrow: the 4B model reads two days better than seven, so the rest of the week is there only then. */
+const ABOUT_WEEK = /(?<!\p{L})(?:tuần|ngày kia|mốt|thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật|mấy (?:hôm|ngày)|(?:hôm|ngày|buổi) nào|sắp tới|khi nào|bao giờ|kế hoạch)(?!\p{L})/iu;
+/**
+ * The owner's days as ready lines, for the PC's AI only, when a sentence is about them; else null: the classes of today and
+ * tomorrow (of 7 days when it asks further), what is due or late, and the planned study sessions.
+ */
 export function dayNote(store: Store, now: number, text: string): string | null {
-  if (!ABOUT_DAY.test(text.normalize('NFC'))) return null;
+  const said = text.normalize('NFC');
+  if (!ABOUT_DAY.test(said)) return null;
   const due = store.deadlines(dayOf(now), dayOf(atDay(now, 14))).slice(0, 5);
-  if (!store.classes().length && !due.length) return null;
-  const day = (plus: number) => `${cap(dayName(dayOf(atDay(now, plus)), now))}: ${heldOn(store, atDay(now, plus)).map(classText).join('; ') || 'không có lớp'}.`;
-  return `<memory>\nThe owner's timetable and deadlines: answer from these. Only other events are in calendar_list.\n${day(0)}\n${day(1)}${due.length ? `\nHạn nộp: ${due.map((d) => `${d.title.replace(/[<>]/g, ' ')} ${when(d.day, now)}`).join('; ')}.` : ''}\n</memory>`;
+  const late = overdue(store, now).filter((d) => d.day < dayOf(now));
+  if (!store.classes().length && !due.length && !late.length) return null;
+  const lines = Array.from({ length: ABOUT_WEEK.test(said) ? 7 : 2 }, (_, i) => dayOf(atDay(now, i))).map((d) => `${cap(dayName(d, now))}: ${heldOn(store, toMs(d)).map(classText).join('; ') || 'không có lớp'}.`);
+  if (due.length) lines.push(`Hạn nộp: ${due.map((d) => `${d.title} ${when(d.day, now)}`).join('; ')}.`);
+  if (late.length) lines.push(`Quá hạn, chưa đánh dấu xong: ${late.map((d) => `${d.title} ${when(d.day, now)}`).join('; ')}.`);
+  const plan = new Study(store, () => now).planned().slice(0, 5);
+  if (plan.length) lines.push(`Buổi học đã xếp: ${plan.map((x) => `${sessionTime(x.at, now)} làm ${x.deadline.title}`).join('; ')}.`);
+  return `<memory>\nThe owner's timetable and deadlines: answer from these. Only other events are in calendar_list.\n${lines.join('\n').replace(/[<>]/g, ' ')}\n</memory>`;
 }
 
 const classText = (c: NewClass) => `${hm(c.start)}–${hm(c.end)} ${c.subject}${c.room ? ` phòng ${c.room}` : ''}${c.periods ? ` (tiết ${c.periods})` : ''}`;

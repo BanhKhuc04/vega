@@ -57,7 +57,7 @@ import { onScreen, spotOn, textShape, toTranslate, translateMessages } from './o
 import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, READ_PART, pageLines, readScreenAnswer, readingPart, screenAskMessages, screenMessages, screenPlain, screenReadMessages } from './pc';
 import { TTS_MAX_CHARS } from './tts';
 import { PcWatch } from './pcwatch';
-import { WISH_PROMPT, advicePrompt, asksAdvice, saysWish, withoutInvented, withoutOffers } from './advice';
+import { WISH_PROMPT, aboutWork, advicePrompt, asksAdvice, asksOwnTime, saysWish, withoutInvented, withoutOffers } from './advice';
 import { GAME_TEXT, asksGameMode, callsSep, nothingDone, promises } from './honest';
 import { OWNER_DATA_SPEC, PUBLIC_TOOLS, aboutOwner, isPublicQuestion, namesDevice } from './ai-split';
 import { bareSite } from './tools';
@@ -1314,7 +1314,7 @@ export class Agent {
     // a song near the microphone: a few words from the AI with no tools, never "tell me what to do"
     const song = !local && !question && run.trusted && run.lang === 'vi' && lyrical(cmd.text);
     if (song) run.talk = true;
-    if (!local && !song && !question && !listening && run.trusted && run.lang === 'vi' && !saysWish(cmd.text) && !asksAdvice(cmd.text)) {
+    if (!local && !song && !question && !listening && run.trusted && run.lang === 'vi' && !saysWish(cmd.text) && !asksAdvice(cmd.text) && !this.ownTime(cmd.text)) {
       const turns = this.heard(run);
       const follows = !!turns.at(-1)?.did && leans(cmd.text);
       // a question with no word of the home or the owner's records: the PC's AI says whether it is only talk
@@ -1464,6 +1464,11 @@ export class Agent {
       this.log(`[brain] a follow-up was not read (${timedOut(e) ? 'too slow' : 'error'})`);
       return null;
     }
+  }
+
+  /** A question about the owner's own days that the timetable and the deadlines can answer. */
+  private ownTime(text: string): boolean {
+    return asksOwnTime(text) && !!dayNote(this.deps.store, this.now(), text);
   }
 
   /** The turns this run may lean on. An answer to Telegram leaves the home, so nothing up to the last private turn is seen from there. */
@@ -1751,7 +1756,8 @@ export class Agent {
     }
     // no tool is offered, and one the model calls anyway never runs
     const own = !publicTask && run.trusted && !cmd.external?.length;
-    const advice = own && asksAdvice(cmd.text);
+    const tell = own && !asksAdvice(cmd.text) && this.ownTime(cmd.text);
+    const advice = tell || (own && asksAdvice(cmd.text));
     const wish = own && !advice && saysWish(cmd.text);
     // ordinary conversation: no tools in front of the PC's AI, and more of what was said (talk.ts)
     const chat = own && !advice && !wish && run.lang === 'vi' && !run.remote && (run.talk ?? (!needsTools(cmd.text) && !asksSomething(cmd.text))) && (await this.localReady());
@@ -1764,7 +1770,7 @@ export class Agent {
     const homeOnly: ChatMessage | null = home ? { role: 'system', content: home } : null;
     const past = run.trusted && !publicTask ? this.heard(run).slice(talk ? -TALK_TURNS : -CONVO_TURNS) : [];
     // the timetable and the deadlines, read by nobody but the PC's AI: without them it told the owner there was no class
-    const days = own && !talk ? dayNote(store, this.now(), `${cmd.text} ${run.meant ?? ''}`) : null;
+    const days = own && (advice ? aboutWork(cmd.text) : !talk) ? dayNote(store, this.now(), `${cmd.text} ${run.meant ?? ''}`) : null;
     const dayMsg: ChatMessage | null = days ? { role: 'system', content: days } : null;
     if (dayMsg) run.days = true;
     if (past.some((x) => x.home)) run.fromHome = true;
@@ -1778,7 +1784,7 @@ export class Agent {
     // M26: the simulated mood and the owner's tone in this command (read here, never stored)
     const moodLine = this.deps.mood?.prompt(cmd.text) ?? null;
     const messages: ChatMessage[] = [
-      { role: 'system', content: advice ? advicePrompt(this.now()) : wish ? WISH_PROMPT : chat ? talkPrompt(this.now()) : SYSTEM_PROMPT },
+      { role: 'system', content: advice ? advicePrompt(this.now(), !!dayMsg, tell) : wish ? WISH_PROMPT : chat ? talkPrompt(this.now()) : SYSTEM_PROMPT },
       ...(moodLine ? [{ role: 'system' as const, content: moodLine }] : []),
       ...(memo.length ? [{ role: 'system' as const, content: `<memory>\n${memo.map((r) => `- ${r.text.replace(/<\/?memory/gi, '‹memory')}`).join('\n')}\n</memory>` }] : []),
       ...(homeOnly ? [homeOnly] : []),

@@ -1019,4 +1019,23 @@ describe('the day ahead, without an AI', () => {
     for (const text of ['phòng khách tối quá', 'học tiếng Nhật thế nào cho nhanh']) expect(dayNote(t.store, NOW, text), text).toBeNull();
     expect(dayNote(new Store(':memory:'), NOW, 'mai tôi có rảnh không')).toBeNull();
   });
+  it('"học xong hết" is no spending, and a weekend is not the whole week', () => {
+    expect(parseStudy('mai mấy giờ thì tôi học xong hết', NOW)?.do).not.toBe('spend_sum');
+    expect(parseStudy('hôm nay hết bao nhiêu', NOW)?.do).toBe('spend_sum');
+    expect(parseStudy('cuối tuần này tôi có bận học gì không', NOW)).toBeNull();
+  });
+  it('the note reaches the rest of the week only when asked, and has what is late and what is planned', () => {
+    const t = setup(); // a Thursday, 19:00
+    t.store.addClass({ weekday: 1, start: 780, end: 900, periods: null, subject: 'Vật lý', room: 'D3' });
+    t.store.addDeadline('báo cáo lab', '2026-12-23', [], NOW);
+    const done = t.store.addDeadline('đồ án', '2026-12-28', [], NOW);
+    t.store.setDeadlinePlan(done.id, [t.store.addReminder(new Date(2026, 11, 24, 20, 45).getTime(), 'Đến giờ làm đồ án', NOW).id]);
+    const week = dayNote(t.store, NOW, 'tuần này hôm nào tôi bận nhất')!;
+    expect(week).toContain('Thứ hai: 13:00–15:00 Vật lý phòng D3.');
+    expect(week).toContain('Quá hạn, chưa đánh dấu xong: báo cáo lab thứ tư 23/12 (đã qua).');
+    expect(week).toContain('Buổi học đã xếp: tối nay 20:45 làm đồ án.');
+    const tonight = dayNote(t.store, NOW, 'tối nay tôi nên làm gì trước')!;
+    expect(tonight).toContain('đồ án thứ hai 28/12 (còn 4 ngày)');
+    expect(tonight).not.toContain('Vật lý');
+  });
 });

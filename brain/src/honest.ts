@@ -69,7 +69,7 @@ const OTHER_AFTER = {
 };
 const OTHER_BEFORE = {
   anh: /(?<!\p{L})(?:tiếng|nước|người|các|những|mấy|hai|một|ông|chị|đàn|tinh|cậu)\s+$/iu,
-  bạn: /(?<!\p{L})(?:người|kết|các|những|với|cùng|nhóm|tình|mấy|một|hai|đám|hội|cô|cậu|anh|chị|em|thằng|con|có|là|mời|gặp|rủ|nhiều|vài|gọi|từ)\s+$/iu,
+  bạn: /(?<!\p{L})(?:người|kết|các|những|với|cùng|nhóm|tình|mấy|một|(?<!thứ )hai|đám|hội|cô|cậu|anh|chị|em|thằng|con|có|là|mời|gặp|rủ|nhiều|vài|gọi|từ)\s+$/iu,
 };
 /** Surely the owner, even while someone else called "anh" or "bạn" is talked about. */
 const OWNER_AFTER = /^(?:\s+ơi(?!\p{L})|\s+(?:có )?(?:muốn|cần) em(?!\p{L}))/u;

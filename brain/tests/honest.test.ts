@@ -42,6 +42,11 @@ describe('the owner is always "sếp"', () => {
     ['hoa gì đẹp', 'Hoa anh đào đẹp lắm sếp, anh hùng nào cũng mê.'],
   ])('someone else, a name or a title stays: %s', (said, wrote) => expect(callsSep(wrote, said)).toBe(wrote));
 
+  it('"thứ hai bạn" is a Monday, "hai bạn" are two friends', () => {
+    expect(callsSep('Không, vì sáng thứ hai bạn có lớp lúc 9:00.', 'sáng thứ hai tôi có lớp không')).toBe('Không, vì sáng thứ hai sếp có lớp lúc 9:00.');
+    expect(callsSep('Hai bạn đi cùng nhau ạ.', 'mai đi với ai')).toBe('Hai bạn đi cùng nhau ạ.');
+  });
+
   it('in a public answer England stays England', () => expect(callsSep('Anh rời EU năm 2020. Chào anh!', 'brexit là gì', true)).toBe('Anh rời EU năm 2020. Chào sếp!'));
 
   it('in a whole turn, and with nothing private sent along', async () => {
