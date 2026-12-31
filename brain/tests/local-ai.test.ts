@@ -63,6 +63,18 @@ describe('M15 · AI on the PC (brief 0019)', () => {
     expect(t.thinks().flatMap((s) => s.data!.chips!.map((c) => c.label))).not.toContain('BUDGET');
   });
 
+  it('what is read aloud is capped at 256 tokens, and one cut off ends with its last whole sentence', async () => {
+    const p = await thePc();
+    const asked: (number | undefined)[] = [];
+    const says = (content: string, out: number): ChatFn => async (q) => (asked.push(q.maxOut), { message: { role: 'assistant', content }, usage: { in: 1, out } });
+    const say = async (env: Record<string, string>, content: string, out: number) => (await makeAgent({ noPcState: true, env: { ...p.env, ...env }, chat: says(content, out) }).agent.handle(owner(ASK))).answer;
+    const none = { LLM_OLLAMA_REASONING_EFFORT: 'none' };
+    expect(await say(none, 'Trời 27.5 độ thì thôi ạ. Áo mỏng là đủ, còn nếu sếp ra', 256)).toBe('Trời 27.5 độ thì thôi ạ.');
+    expect(await say(none, 'Áo mỏng là đủ ạ', 20)).toBe('Áo mỏng là đủ ạ');
+    expect(await say({ LLM_OLLAMA_REASONING_EFFORT: 'low' }, 'Áo mỏng là đủ ạ', 300)).toBe('Áo mỏng là đủ ạ');
+    expect(asked).toEqual([256, 256, 512]);
+  });
+
   it('budget spent and the PC off: a private question is refused before any budget talk, local commands still run', async () => {
     const p = await thePc(true);
     const r = recorder();

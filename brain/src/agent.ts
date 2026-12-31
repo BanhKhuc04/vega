@@ -338,6 +338,8 @@ const RELOAD_AGAIN_MS = 10 * 60_000;
 const GAME_CUT_MS = 2 * 60_000;
 /** The conversation (M9, T7): the last turns, in RAM only, gone after 10 minutes of silence. With the tools in front of the AI: */
 const CONVO_TURNS = 6;
+/** What the PC's AI may write in a turn that is read aloud: 300 characters need about half; 512 took 28 s of the 30 it has. */
+const SPOKEN_TOKENS = 256;
 /** Ordinary talk has no tool list in front of it, so more of the conversation fits. */
 const TALK_TURNS = 12;
 /** The turns the PC's AI gets to say what a follow-up means. */
@@ -1837,6 +1839,7 @@ export class Agent {
       chips.push({ label: `LLM ${provider.model}`.slice(0, 40), state: 'run' });
       this.think(run, chips);
       let res: ChatResponse;
+      const capped = local && provider.reasoning === 'none'; // a model that thinks first would spend it all on that
       // the ledger (T10): which items left the Pi with this command and to whom (router and chat can differ), never their text
       const sentIds = [...memo, ...(local ? auto : [])].map((r) => r.id);
       if (sentIds.length && !memoSentTo.has(provider.name)) {
@@ -1844,7 +1847,7 @@ export class Agent {
         store.logMemorySent(this.now(), cmd.id, provider.name, sentIds);
       }
       try {
-        res = await this.chat(provider, { messages: local ? messages : [...(publicTask ? [{ role: 'system' as const, content: PUBLIC_PROMPT }] : messages.slice(0, 1)), ...messages.slice(1).filter((m) => !atHome.has(m))], tools: tools(publicTask && !local), ...(chat && wantsNew(cmd.text) && { temperature: 0.6 }) }, { timeoutMs: left(run, local ? config.localAiTimeoutMs : config.llmTimeoutMs) }, kind);
+        res = await this.chat(capped ? { ...provider, maxOut: Math.min(provider.maxOut ?? SPOKEN_TOKENS, SPOKEN_TOKENS) } : provider, { messages: local ? messages : [...(publicTask ? [{ role: 'system' as const, content: PUBLIC_PROMPT }] : messages.slice(0, 1)), ...messages.slice(1).filter((m) => !atHome.has(m))], tools: tools(publicTask && !local), ...(chat && wantsNew(cmd.text) && { temperature: 0.6 }) }, { timeoutMs: left(run, local ? config.localAiTimeoutMs : config.llmTimeoutMs) }, kind);
       } catch (e) {
         if (e instanceof CloudRefused) return (this.log(`[security] ${e.message}`), this.privateOff(run, doneTexts, calls, llmCalls));
         if (run.drop.signal.aborted) return { answer: '', path: 'error', calls, llmCalls }; // the owner went on: the AI did not fail
@@ -1882,6 +1885,8 @@ export class Agent {
           : { answer: clip(done ? L(run.lang, 'AI bị lỗi giữa chừng.', 'AI error partway through.') + done : L(run.lang, 'AI bị lỗi, thử lại sau nhé.', 'AI error, please try again later.'), 500), path: 'error', calls, llmCalls };
       }
       llmCalls++;
+      // stopped by the cap in mid-sentence: up to the last whole one
+      if (capped && res.usage.out >= SPOKEN_TOKENS && res.message.content) res.message.content = /^[\s\S]*[.!?…](?=\s|$)/.exec(res.message.content)?.[0] ?? res.message.content;
       run.localAi = local;
       if (local) this.localAt = this.now();
       taskUsd += costUsd(provider, res.usage);
