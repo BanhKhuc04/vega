@@ -163,11 +163,15 @@ def foreign(text):
 
 
 def merge(whisper, zipformer):
-    """Where the two differ: Whisper's words when one of them is foreign ("Chrome", "VEGAS"), Zipformer's in the rest."""
+    """Where the two differ: Whisper's words when one of them is foreign ("Chrome", "VEGAS"), Zipformer's in the rest. As many
+    words on both sides are taken one by one: "Tập TV" and "bật tivi" are "bật TV"."""
     a, b = whisper.split(), zipformer.split()
     out = []
     for op, i, j, k, m in difflib.SequenceMatcher(None, [norm(w) for w in a], [norm(w) for w in b], autojunk=False).get_opcodes():
-        out += a[i:j] if op == "equal" or any(foreign(w) for w in a[i:j]) else b[k:m]
+        if op == "replace" and j - i == m - k:
+            out += [w if foreign(w) else z for w, z in zip(a[i:j], b[k:m])]
+        else:
+            out += a[i:j] if op == "equal" or any(foreign(w) for w in a[i:j]) else b[k:m]
     return " ".join(out)
 
 

@@ -39,6 +39,7 @@ class TranscribeTest(unittest.TestCase):
             ("Có mail mới không?", "", "có mèo mới không", "Có mail mới không?"),
             ("Độ ẩm và CO2 trong phòng.", "", "độ ẩm và có hai trong phòng", "Độ ẩm và CO2 trong phòng."),
             ("Đắm cửa sổ Chrome.", "", "đóng cửa sổ krom", "đóng cửa sổ Chrome."),  # the foreign word is Whisper's, the rest Zipformer's
+            ("Tập TV phòng khách lên.", "", "bật tivi phòng khách lên", "bật TV phòng khách lên."),
             ("Vegas ơi, mấy dờ rồi?", "", "vê ga ơi mấy giờ rồi", "Vegas ơi, mấy giờ rồi?"),
             ("Mở Spotify", "", "mở", "Mở Spotify"),  # Zipformer heard nothing there
             ("", "Mấy giờ rồi.", "bấy giờ rồi", "Mấy giờ rồi."),  # said, not the hint read back

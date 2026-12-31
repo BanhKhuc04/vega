@@ -132,6 +132,23 @@ off, VieNeu tried huggingface.co 22 times. `HF_HUB_OFFLINE=0` in `.env` lets a f
   cause cannot be checked after the fact. `no_speech_s` (`agent.py`) is now 4 s, and the log line carries the best VAD score heard:
   near 0 = nobody spoke (a false wake or a pause), just under 0.5 = a quiet voice the mic or the threshold missed.
 
+## With a TV on (2026-12-31)
+
+The TV's words after the owner's went to speech to text as part of the sentence ("món đó nấu lâu không" came back with half of the
+news behind it). `agent.py` now cuts them off: up to the last frame at least a quarter as loud as the loudest word, and 0.3 s more.
+Only when someone talks on after that; in a silent room nothing is cut, because Whisper hears worse without the silence.
+
+Synthetic voices, a TV 12 dB below the owner, both engines. Sentences right word for word / word errors:
+
+| Sentences | Before | After |
+|---|---|---|
+| 101 tuned on, TV | 54 % / 25.6 % | 61 % / 17.7 % |
+| 66 never looked at before, TV | 70 % / 14.7 % | 73 % / 10.5 % |
+| the same 66, no TV | 70 % / 12.1 % | 70 % / 12.1 % |
+
+Tried and left out: hint phrases for Zipformer (`modified_beam_search`, at most 1 point better) and more silence around the sentence (worse).
+A last word more than 12 dB below the loudest one can be lost while a TV talks on.
+
 ## Text to speech: what goes to the cloud (not changed here)
 
 | Voice | Where | Used for |
