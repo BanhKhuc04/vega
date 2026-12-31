@@ -301,6 +301,7 @@ class Agent:
         self.speech = 0  # speech frames in the command being recorded
         self.run_len = 0  # uninterrupted speech frames in the follow window
         self.answered = 0
+        self.marks = []  # of this turn: the owner's last word, the silence after it over, the words known, the answer there, the voice heard
         self.vad_best = 0.0  # the highest VAD score since listening started (logged when no speech came)
 
     def frames_for(self, seconds):
@@ -452,9 +453,16 @@ class Agent:
         frames, self.frames = self.frames, []
         self.said, self.more, self.run_len, self.hears, self.going, self.talks = frames, [], 0, True, False, False
         self.mode, self.cancelled, self.barged = "busy", False, False
-        self.ended = time.monotonic() - self.silent * FRAME_S  # when the owner stopped talking
+        now = time.monotonic()
+        self.ended = now - self.silent * FRAME_S  # when the owner stopped talking
+        self.marks = [self.ended, now]
         self.publish("thinking")
         self.run(lambda: self.handle(frames))
+
+    def sounds(self, delay=0.0):
+        """The voice goes to the speakers, to be heard `delay` s later: how long the owner waited is known with its first sound."""
+        if self.speaking and len(self.marks) == 4:
+            self.marks.append(time.monotonic() + delay)
 
     def type(self, text, shown=None):
         """A question typed on the floating orb: the spoken path from the brain on (no hearing, no voice check, no
@@ -525,6 +533,7 @@ class Agent:
 
     def handle(self, frames, typed=None, shown=None, enrol=False, own=False):
         answered, at, on = False, None, False  # on: listening again already
+        marks = self.marks if frames else []
         held, self.held = self.held, None
         over, self.cut = self.cut is not None, None
         try:
@@ -537,6 +546,7 @@ class Agent:
                 audio = np.concatenate(frames)
                 self.log(f"[agent] {len(frames) * FRAME_S:.1f} s of audio to speech to text")
                 text = self.stt(audio)
+                marks.append(time.monotonic())
                 if not held and self.resume(whole=True):  # a pause for breath is not the end of the sentence
                     on = True
                     return
@@ -591,6 +601,7 @@ class Agent:
                 finally:
                     self.waiting = False
             self.hears = False
+            marks.append(time.monotonic())
             if r is None:
                 return self.say_problem("no_answer", shown)
             if r.get("ignored"):
@@ -637,6 +648,9 @@ class Agent:
         finally:
             if at:
                 at(None)  # cut short: the pictures go with the voice
+            if len(marks) > 3:
+                steps = zip(("silence", "hearing", "brain", "voice"), marks, marks[1:])
+                self.log("[agent] times: " + ", ".join(f"{name} {b - a:.2f} s" for name, a, b in steps) + f", in all {marks[-1] - marks[0]:.2f} s")
             self.read(self.cancelled or self.barged)
             self.wake_reset()
             if on:

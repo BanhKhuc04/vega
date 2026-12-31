@@ -8,6 +8,7 @@ import time
 import unittest
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 
 import numpy as np
 
@@ -76,6 +77,34 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(r.spoken, ["Bedroom 25.0°C"])
         self.assertEqual(r.states, ["listening", "thinking", "speaking", "follow"])
         self.assertEqual(r.agent.mode, "follow")
+
+    def test_the_times_of_a_turn_are_logged(self):
+        r, lines, clock = Rig(), [], [100.0]
+        r.agent.log = lines.append
+
+        def takes(seconds, then):
+            clock[0] += seconds
+            return then
+
+        def speak(text):
+            r.agent.sounds(takes(0.3, 0.1))  # made in 0.3 s, heard 0.1 s later
+            r.agent.sounds(takes(5, 0.1))  # the rest of the answer
+
+        r.agent.stt = lambda a: takes(0.5, r.text)
+        r.agent.ask = lambda t, s, follow=False: takes(2, r.answer)
+        r.agent.speak = speak
+        times = lambda: [x for x in lines if "times" in x]  # noqa: E731
+        with mock.patch("agent.time.monotonic", lambda: clock[0]):
+            self.command(r)
+            line = "[agent] times: silence 0.72 s, hearing 0.50 s, brain 2.00 s, voice 0.40 s, in all 3.62 s"
+            self.assertEqual(times(), [line])
+            r.agent.stop()
+            r.agent.type("phòng mấy độ")  # typed: nobody waited for the hearing
+            self.assertEqual(times(), [line])
+            r.agent.stop()
+            r.answer = {"result": "", "ignored": True}  # said to someone else: no voice
+            self.command(r)
+        self.assertEqual(times()[1:], ["[agent] times: silence 0.72 s, hearing 0.50 s, brain 2.00 s, in all 3.22 s"])
 
     def command(self, r):
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
