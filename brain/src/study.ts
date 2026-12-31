@@ -24,7 +24,7 @@ export type NewClass = Omit<ClassRow, 'id'>;
 export type DayPart = 'sáng' | 'trưa' | 'chiều' | 'tối';
 export type StudyCall =
   | SessionCall
-  | { do: 'deadline_add'; title: string; day: string }
+  | { do: 'deadline_add'; title: string; day: string; said?: string } // `said`: read off the screen, held until the owner agrees
   | { do: 'deadline_list'; from: string; to: string; label: string }
   | { do: 'deadline_done'; id?: number; title?: string; dropped?: true } // `dropped`: deleted, not met
   | { do: 'plan' }
@@ -127,6 +127,10 @@ export function parseDay(f: string, now: number): { day: string; index: number; 
   const [, wdWord, wdDigit, wdSun, which, d1, m1, y1, d2, m2, y2, d3, word] = m;
   let day: string | null = null;
   if (wdWord || wdDigit || wdSun) {
+    // "thứ sáu 15/1": the date says which Friday
+    const rest = f.slice(m.index + m[0].length);
+    const date = /^[\s,]*(?:ngay\s+\d|\d{1,2}\s*(?:\/|thang\s))/.test(rest) ? parseDay(rest, now) : null;
+    if (date) return { day: date.day, index: m.index, length: m[0].length + date.index + date.length };
     const wd = weekdayOf(wdWord, wdDigit, wdSun);
     const ahead = (wd - new Date(now).getDay() + 7) % 7;
     // "thứ năm tới" said on a Thursday is not today
@@ -193,6 +197,57 @@ function deadlineTitle(text: string): string {
     t = t.replace(LEAD, '').replace(TAIL, '').trim();
   }
   return clip(t, 100);
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH = `(${MONTHS.join('|')})[a-z]*\\.?`;
+const monthNo = (m: string) => MONTHS.indexOf(m.slice(0, 3).toLowerCase()) + 1;
+const DUE_WORD = W('han|deadline|nop|truoc|due|closes|until|cham nhat|muon nhat');
+const AN_HOUR = /(?:(?:lúc|vào|at)\s+)?(?<![\d/])\d{1,2}(?:\s*[:h]\s*\d{2}(?::\d{2})?|\s*h(?!\p{L})|\s*giờ(?:\s+\d{1,2}(?:\s+phút)?)?)(?:\s*(?:AM|PM|sáng|trưa|chiều|tối|đêm)(?!\p{L}))?/giu;
+/** Words round a deadline in a message or on a course page that are no part of its name. */
+const NOTICE_LEAD = /^(?:(?:các em|các bạn|cả lớp|lớp mình|mọi người|sinh viên|mn|thông báo|lưu ý|chú ý|nhắc nhở|nhớ|hãy|vui lòng|yêu cầu|phải|cần|gửi|hoàn thành|đến hạn|hết hạn|tới hạn|hạn cuối|due|is due|due date|closes|opened|submit|submission|@\S+)(?!\p{L})|[^\p{L}\p{N}]+)\s*/iu;
+const NOTICE_TAIL = /(?:\s+(?:trước|muộn nhất|chậm nhất|là|vào|lúc|đến|đến hạn|hết hạn|hạn cuối|nhé|nha|ạ|is due|due|due date|by|on|before|until)|[^\p{L}\p{N})]+)$/iu;
+/** Where the name ends ("… nộp trên Teams nha", "Quiz 3 closes"), and what may stand before it ("thầy bảo deadline …"). */
+const NOTICE_REST = /[\s,:]+(?:(?:được |sẽ )?(?:dời|chuyển|lùi|gia hạn)|nộp(?=\s+(?:trên|qua|chậm|muộn|tại|ở|trước|vào|\s|$))|chậm nhất|muộn nhất|trên (?:lms|teams|moodle|classroom|elearning|drive)|nhé|nha|closes|is due|phòng)(?!\p{L}).*$/iu;
+const NOTICE_TALK = /^.*(?<!\p{L})(?:deadline|hạn nộp|nộp)\s+(?=\p{L})/iu;
+function noticeTitle(text: string): string {
+  let t = text.replace(/\s+/g, ' ').trim().replace(NOTICE_REST, '').replace(NOTICE_TALK, '');
+  for (let prev = ''; prev !== t; ) {
+    prev = t;
+    t = deadlineTitle(t.replace(NOTICE_LEAD, '').replace(NOTICE_TAIL, ''));
+  }
+  return /\p{L}{2}/u.test(t) ? t : '';
+}
+/** The deadline in words that stand on the screen: its day, what is due ('' when not said there), and the word for a day that counts from today ("mai"). */
+export function readDue(input: string, now: number): { title: string; day: string; word?: string } | null {
+  const text = input
+    .normalize('NFC')
+    .replace(/[<>\p{C}]+/gu, ' ')
+    .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, y, m, d) => `${Number(d)}/${Number(m)}/${y}`)
+    .replace(/(\d{1,2})\s+tháng\s+(\d{1,2}),?\s+(?:năm\s+)?(\d{4})/giu, '$1/$2/$3')
+    .replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH},?\\s+(\\d{4})\\b`, 'gi'), (_, d, m, y) => `${d}/${monthNo(m)}/${y}`)
+    .replace(new RegExp(`\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4})\\b)?`, 'gi'), (_, m, d, y) => `${d}/${monthNo(m)}${y ? `/${y}` : ''}`)
+    .replace(/\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b,?/gi, ' ')
+    .replace(AN_HOUR, ' ')
+    .replace(/\s+/g, ' ');
+  const f = flat(text);
+  const days: { day: string; index: number; end: number; exact: boolean; due: boolean }[] = [];
+  for (let from = 0; ; ) {
+    const d = parseDay(f.slice(from), now);
+    if (!d) break;
+    const index = from + d.index;
+    const end = index + d.length;
+    days.push({ day: d.day, index, end, exact: /\d\s*(?:[/-]|thang)\s*\d/.test(f.slice(index, end)), due: DUE_WORD.test(f.slice(Math.max(0, index - 40), index)) });
+    from = end;
+  }
+  const rank = (d: (typeof days)[number]) => Number(d.exact) * 2 + Number(d.due);
+  const best = days.sort((a, b) => rank(b) - rank(a) || a.index - b.index)[0];
+  if (!best) return null;
+  // the sentence it stands in; a point inside "8.1" or "v2.0" ends none
+  const start = Math.max(...[...text.slice(0, best.index).matchAll(/[.!?;|•](?=\s)/g)].map((m) => m.index + 1), 0);
+  const stop = /[.!?;|•](?:\s|$)/.exec(text.slice(best.end));
+  const title = noticeTitle(`${text.slice(start, best.index).replace(/\($/, '')} ${text.slice(best.end, stop ? best.end + stop.index : undefined).replace(/^\s*\((?:thứ [^)]*|chủ nhật|cn|t\d)\)|^\)/iu, '')}`);
+  return { title, day: best.day, ...(!best.exact && { word: text.slice(best.index, best.end) }) };
 }
 
 /** One line of a timetable: weekday, periods or clock times, subject, room. */
@@ -1243,6 +1298,24 @@ function rainBeforeClass(store: Store, classes: ClassRow[], now: number): string
 
 /** Due today or in the last 3 days and not marked done: asked about each evening, then let go. */
 export const overdue = (store: Store, now: number): Deadline[] => store.deadlines(dayOf(atDay(now, -LATE_DAYS)), dayOf(now));
+
+/**
+ * "Ghi hạn này" (`at`: what the mouse is on; `near`: the paragraphs round it, nearest first). No AI: the day is the one
+ * written there, and nothing is kept before the owner agrees, for the words are somebody else's.
+ */
+export function dueOnScreen(store: Store, at: string[], near: string[], now: number): { text: string } | { hold: StudyCall } {
+  const here = at.map((t) => readDue(t, now)).find((d) => d);
+  const beside = here ? null : near.map((t) => readDue(t, now)).find((d) => d);
+  const d = here ?? beside;
+  if (!d) return { text: 'Em không thấy ngày hạn nào ở chỗ sếp đang trỏ ạ. Sếp trỏ vào dòng có ngày rồi nói lại, hoặc đọc hạn cho em ghi nhé.' };
+  // "28/12" in an old notice is no deadline of next December
+  if (toMs(d.day) < atDay(now) || toMs(d.day) > atDay(now, 180)) return { text: `Ngày ghi ở đó là ${short(d.day)}, em nghĩ là đã qua nên chưa ghi ạ.` };
+  const undated = (list: string[]) => list.filter((t) => t.length <= 120 && !readDue(t, now)).map(noticeTitle).find((t) => t);
+  const title = (beside && undated(at)) || d.title || undated(near);
+  if (!title) return { text: `Em thấy hạn ${when(d.day, now)} nhưng không rõ của bài nào ạ. Sếp nói tên bài và ngày để em ghi nhé.` };
+  if (store.deadlines(d.day, d.day).some((x) => fold(x.title) === fold(title))) return { text: `Hạn ${title}, ${when(d.day, now)}, em ghi rồi ạ.` };
+  return { hold: { do: 'deadline_add', title, day: d.day, said: `Ghi hạn ${title}, ${when(d.day, now)}${d.word ? `: ở đó viết "${d.word}", em tính từ hôm nay` : ''}.` } };
+}
 
 /** "Bắt đầu", said when a planned session (brief 0049) was just announced: that session. Any other time it is not ours. */
 export function startsPlan(store: Store, said: string, now: number): StudyCall | null {
