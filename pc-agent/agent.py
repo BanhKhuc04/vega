@@ -241,6 +241,7 @@ def own_words(text, reply):
 
 SAME_VOICE = 0.35  # who goes on while VEGAS thinks is at least this loud, beside the sentence before
 STILL_TALKS = 0.35  # the same within a sentence: what is quieter is the TV, or the owner's voice falling away
+LAST_WORD, AFTER_IT = 0.25, 4  # with a TV talking on, speech to text gets the sentence up to its last frame this loud and 0.3 s more
 
 
 def loudest(frames):
@@ -352,7 +353,7 @@ class Agent:
             return
         self.frames.append(frame)
         if speech:
-            self.heard = True
+            self.heard, self.last = True, len(self.frames)
             self.speech += 1
             self.top = max(self.top, loudest([frame]))
         if speech and loudest([frame]) >= STILL_TALKS * self.top:
@@ -380,7 +381,7 @@ class Agent:
         if not heard:
             self.follow = False  # the wake word was said
         self.mode, self.heard, self.silent, self.count, self.speech, self.run_len, self.vad_best = "listening", heard, 0, 0, 0, 0, 0.0
-        self.top = loudest(self.frames)  # the loudest word so far
+        self.top, self.last = loudest(self.frames), 0  # the loudest word so far; the last frame with speech
         self.publish("listening")
 
     def go_on(self, frame):
@@ -467,7 +468,10 @@ class Agent:
         self.ended = now - self.silent * FRAME_S  # when the owner stopped talking
         self.marks = [self.ended, now]
         self.publish("thinking")
-        self.run(lambda: self.handle(frames))
+        end = next((i for i in range(len(frames), 0, -1) if loudest([frames[i - 1]]) >= LAST_WORD * self.top), len(frames))
+        end += AFTER_IT  # a TV talks on after it: its words are not the owner's. After silence nothing is cut, Whisper hears worse without it
+        said = frames[:end] if self.last > end else frames
+        self.run(lambda: self.handle(said))
 
     def sounds(self, delay=0.0):
         """The voice goes to the speakers, to be heard `delay` s later: how long the owner waited is known with its first sound."""

@@ -426,7 +426,9 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(r.sent, [])
         r.feed(frames(800, 1.2))  # and the TV talks on
         self.assertEqual(len(r.sent), 1)
-        self.assertLess(len(r.sent[0]) / 16000, 3.9)
+        self.assertAlmostEqual(len(r.sent[0]) / 16000, 1.5 + 0.5 + 0.5 + 0.32, delta=0.1)  # the TV's words are not taken for the owner's
+        r.feed(frames(4000, 1), frames(1200, 0.4), frames(0, 2))  # the owner's voice falls away, then silence: nothing is cut
+        self.assertAlmostEqual(len(r.sent[1]) / 16000, 1 + 0.4 + 0.6, delta=0.2)
 
     def test_follow_up_without_wake_word_then_back_to_idle(self):
         r = Rig()
