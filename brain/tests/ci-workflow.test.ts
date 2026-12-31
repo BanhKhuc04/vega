@@ -23,4 +23,21 @@ describe('GitHub workflows', () => {
         }
     }
   });
+
+  it('every e2e spec file runs in exactly one part, and each part keeps its own report', () => {
+    const { e2e } = parse(readFileSync(new URL('ci.yml', dir), 'utf8')).jobs as { e2e: { strategy: { matrix: { include: { part: string; files: string }[] } }; steps: { with?: { name?: string } }[] } };
+    const parts = e2e.strategy.matrix.include;
+    const specs = readdirSync(new URL('../../dashboard/e2e/', import.meta.url)).filter((f) => f.endsWith('.spec.ts'));
+    expect(specs.length).toBeGreaterThan(0);
+    for (const f of [...specs, 'smoke2.spec.ts']) expect(parts.filter((p) => new RegExp(p.files).test(`/home/runner/dashboard/e2e/${f}`)), f).toHaveLength(1);
+    expect(new Set(parts.map((p) => p.part)).size).toBe(parts.length);
+    expect(e2e.steps.map((s) => s.with?.name).filter(Boolean)).toEqual(['e2e-report-${{ matrix.part }}']);
+  });
+
+  it('pushes to main run side by side only because every pushed image is tagged by its commit', () => {
+    const doc = parse(readFileSync(new URL('ci.yml', dir), 'utf8')) as { concurrency: { group: string }; jobs: Record<string, { steps: { with?: { push?: unknown; tags?: string } }[] }> };
+    expect(doc.concurrency.group).toContain('github.sha');
+    const pushed = Object.values(doc.jobs).flatMap((j) => j.steps).filter((s) => s.with?.push);
+    expect(pushed.map((s) => s.with!.tags)).toEqual(['${{ steps.name.outputs.ref }}:${{ github.sha }}']);
+  });
 });
