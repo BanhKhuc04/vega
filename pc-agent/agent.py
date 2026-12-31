@@ -661,7 +661,7 @@ class Agent:
             elif self.barged and not self.cancelled:
                 self.beep("wake")
                 self.start(heard=False)
-            elif answered and not self.cancelled and not self.on_call():  # a stop can land between the end of the voice and here
+            elif answered and not self.on_call() and not self.cancelled:  # a stop can land between the end of the voice and here
                 self.mode, self.count, self.run_len = "follow", 0, 0
                 self.pre.clear()
                 self.publish("follow")
