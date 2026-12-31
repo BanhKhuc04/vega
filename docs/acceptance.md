@@ -410,6 +410,7 @@ Cập nhật Pi trước (có thêm quyền đọc `vega/system/pc_panel`), rồ
 | [ ] | Hỏi một câu dài, lúc VEGAS đang đọc thì nói "thôi, hôm nay thứ mấy" ở giọng bình thường | Nó im trong khoảng 1 giây và trả lời đúng câu mới | 0054 |
 | [ ] | Để VEGAS đọc 10 câu trả lời, không ai nói gì | Nó không tự ngắt lần nào | 0054 |
 | [ ] | Mở một bài hát, gọi "Hey VEGAS, mấy giờ rồi" | Nhạc nhỏ lại, trả lời đúng, nhạc to lại; lời bài hát không thành lệnh | 0054 |
+| [ ] | Đang gọi Zalo trên máy, nói "Hey VEGAS, mấy giờ rồi", nghe trả lời xong thì nói chuyện tiếp với người kia | VEGAS trả lời câu gọi rồi về nghỉ, không đáp lời nào sau đó; `agent.log` có `zalocall uses the microphone`. Cúp máy, hỏi lại: nói tiếp được không cần gọi | 0054 |
 
 ## 10. Sau khi xong
 

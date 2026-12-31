@@ -258,7 +258,7 @@ class Agent:
     `hush()` cuts the voice short. stop() (a click on the orb, "thôi") ends it all: no speech, no follow-up, idle.
     """
 
-    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None, voice=None, show=None, read=None, panels=None, by_panel=None, playing=None, echo=None, vad_over=None, wake_over=None, drop=None, again=None):
+    def __init__(self, cfg, *, wake, wake_reset, vad, stt, ask, speak, beep, state, log=print, run=None, who=None, hush=None, hum=None, voice=None, show=None, read=None, panels=None, by_panel=None, playing=None, recorder=None, echo=None, vad_over=None, wake_over=None, drop=None, again=None):
         self.cfg = cfg
         self.who = who  # audio -> ("owner" | "unknown", score); None = no voiceprint, commands go untagged
         self.voice = voice  # enrol.Voice: records and forgets the owner's voice; None = not on this machine
@@ -279,6 +279,7 @@ class Agent:
         self.cancelled = self.barged = self.speaking = False
         self.barge_best = 0.0  # the wake word's best score while VEGAS spoke, for the log: is barge-in close?
         self.playing = playing or (lambda: False)  # another program makes a sound: a singer is not the owner (duck.py)
+        self.recorder = recorder or (lambda: "")  # the program that has the microphone too: the owner is on a call (duck.py)
         self.echo, self.vad_over = echo, vad_over  # echo.Echo and a speech detector of its own; None: only the wake word stops VEGAS
         self.wake_over = wake_over  # the wake word on the raw microphone: a second (score, reset), it remembers what it heard
         self.over_last, self.over_hits = deque(maxlen=OVER_KEEP), deque(maxlen=OVER_OF)
@@ -337,6 +338,8 @@ class Agent:
             self.run_len = self.run_len + 1 if speech else 0
             if self.run_len >= self.frames_for(self.cfg.follow_start_s) and self.playing():
                 self.log("[agent] the PC plays something: it takes the wake word")
+                self.to_idle()
+            elif self.run_len >= self.frames_for(self.cfg.follow_start_s) and self.on_call():  # it began after the answer
                 self.to_idle()
             elif self.run_len >= self.frames_for(self.cfg.follow_start_s):
                 self.log("[agent] follow-up speech")
@@ -435,6 +438,13 @@ class Agent:
             self.log("[agent] the owner talks over VEGAS: stops and listens")
             self.cut, self.barged = list(self.over_last), True
             self.hush()
+
+    def on_call(self):
+        """Another program has the microphone: what is said is for the call, unless the wake word comes first."""
+        name = self.recorder()
+        if name:
+            self.log(f"[agent] {name} uses the microphone: it takes the wake word")
+        return bool(name)
 
     def to_idle(self):
         self.mode, self.frames, self.run_len = "idle", [], 0
@@ -651,7 +661,7 @@ class Agent:
             elif self.barged and not self.cancelled:
                 self.beep("wake")
                 self.start(heard=False)
-            elif answered and not self.cancelled:  # a stop can land between the end of the voice and here
+            elif answered and not self.on_call() and not self.cancelled:  # a stop can land between the end of the voice and here
                 self.mode, self.count, self.run_len = "follow", 0, 0
                 self.pre.clear()
                 self.publish("follow")

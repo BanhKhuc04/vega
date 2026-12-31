@@ -697,6 +697,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     agent = Agent(
         cfg,
         playing=duck.playing if on_pc else None,
+        recorder=duck.recorder if on_pc else None,
         echo=ours,
         # cut in 480s here on purpose: the less it hears the better, whole frames took what is left of VEGAS's voice for the owner's (6 of 9 answers)
         vad_over=vad_over and (lambda f: float(vad_over.predict(f))),

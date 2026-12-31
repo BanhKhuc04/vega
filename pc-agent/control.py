@@ -184,8 +184,9 @@ IID_ENUMERATOR = "A95664D2-9614-4F35-A746-DE8DB63617E6"
 IID_ENDPOINT_VOLUME = "5CDF2C82-841E-4546-9722-0CF74078229A"
 
 
-def endpoint(act, iid=IID_ENDPOINT_VOLUME):
-    """act(call, volume) with the default speakers' IAudioEndpointVolume (or their `iid`), COM set up and released in this thread."""
+def endpoint(act, iid=IID_ENDPOINT_VOLUME, mics=False):
+    """act(call, volume) with the default speakers' IAudioEndpointVolume (or their `iid`), COM set up and released in this thread.
+    `mics`: with each microphone's instead, one after the other; none of them is opened."""
     import ctypes
     import uuid
     from ctypes import POINTER, byref, c_void_p
@@ -210,15 +211,30 @@ def endpoint(act, iid=IID_ENDPOINT_VOLUME):
     ole.CoInitializeEx.argtypes, ole.CoCreateInstance.argtypes = (c_void_p, ctypes.c_ulong), (POINTER(GUID), c_void_p, ctypes.c_ulong, POINTER(GUID), POINTER(c_void_p))
     ole.CoUninitialize.restype, ole.CoUninitialize.argtypes = None, ()
     ole.CoInitializeEx(None, 0)  # COINIT_MULTITHREADED, this thread only
-    enum, dev, vol = c_void_p(), c_void_p(), c_void_p()
+    enum, found = c_void_p(), c_void_p()
+
+    def use(get, *args):
+        dev, vol = c_void_p(), c_void_p()
+        try:
+            get(*args, byref(dev))
+            call(dev, 3, (POINTER(GUID), ctypes.c_ulong, c_void_p, POINTER(c_void_p)), byref(guid(iid)), 0x17, None, byref(vol))  # Activate
+            return act(call, vol)
+        finally:
+            release(vol)
+            release(dev)
+
     try:
         ole.CoCreateInstance(byref(guid(CLSID_ENUMERATOR)), None, 0x17, byref(guid(IID_ENUMERATOR)), byref(enum))  # CLSCTX_ALL
-        call(enum, 4, (ctypes.c_int, ctypes.c_int, POINTER(c_void_p)), 0, 1, byref(dev))  # GetDefaultAudioEndpoint(eRender, eMultimedia)
-        call(dev, 3, (POINTER(GUID), ctypes.c_ulong, c_void_p, POINTER(c_void_p)), byref(guid(iid)), 0x17, None, byref(vol))  # Activate
-        return act(call, vol)
+        if not mics:
+            return use(call, enum, 4, (ctypes.c_int, ctypes.c_int, POINTER(c_void_p)), 0, 1)  # GetDefaultAudioEndpoint(eRender, eMultimedia)
+        call(enum, 3, (ctypes.c_int, ctypes.c_ulong, POINTER(c_void_p)), 1, 1, byref(found))  # EnumAudioEndpoints(eCapture, ACTIVE)
+        n = ctypes.c_uint()
+        call(found, 3, (POINTER(ctypes.c_uint),), byref(n))  # GetCount
+        for i in range(n.value):
+            use(call, found, 4, (ctypes.c_uint, POINTER(c_void_p)), i)  # Item
     finally:
-        for obj in (vol, dev, enum):
-            release(obj)
+        release(found)
+        release(enum)
         ole.CoUninitialize()
 
 

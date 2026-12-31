@@ -8,6 +8,7 @@ import threading
 from ctypes import POINTER, byref, c_void_p
 
 import control
+import game
 
 SESSIONS = "77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"  # IAudioSessionManager2
 CONTROL = "BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"  # IAudioSessionControl2
@@ -20,8 +21,9 @@ TALK = {"listening", "thinking", "speaking"}  # not "follow": a song just asked 
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".ducked.json")
 
 
-def others(act, me=None):
-    """act(id, peak, volume) for each program that plays or is ready to; what it returns, if anything, is its new volume."""
+def others(act, me=None, mics=False):
+    """act(id, peak, volume) for each program that plays or is ready to; what it returns, if anything, is its new volume.
+    `mics`: act(pid) for each that records from a microphone instead."""
     me = me or os.getpid()
 
     def each(call, manager):
@@ -51,6 +53,9 @@ def others(act, me=None):
                     call(held[-1], 14, (POINTER(ctypes.c_ulong),), byref(pid))
                     if pid.value == me:
                         continue
+                    if mics:
+                        act(pid.value)
+                        continue
                     name = get(held[-1], 13, ctypes.c_wchar_p)  # GetSessionInstanceIdentifier
                     held.append(ask(one, METER))
                     peak = get(held[-1], 3, ctypes.c_float).value
@@ -66,7 +71,7 @@ def others(act, me=None):
         finally:
             call.release(listed)
 
-    control.endpoint(each, SESSIONS)
+    control.endpoint(each, SESSIONS, mics)
 
 
 def playing(others=others):
@@ -77,6 +82,17 @@ def playing(others=others):
     except OSError:
         pass
     return max(peaks) > SOUND
+
+
+def recorder(others=others, running=game.running):
+    """The name of another program that records from a microphone now (a call), or "". Not known counts as none: VEGAS must not
+    go deaf for it. Not from the registry (CapabilityAccessManager): Windows 11 26H2 no longer writes there who uses the mic."""
+    pids = []
+    try:
+        others(pids.append, mics=True)
+        return next((running().get(pid, "?") for pid in pids if pid), "")  # 0: Windows itself
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 class Duck:

@@ -111,3 +111,18 @@ class DuckTest(unittest.TestCase):
             raise OSError("no speakers")
 
         self.assertFalse(duck.playing(none))
+
+    def test_who_records(self):
+        def recording(*pids):
+            return lambda act, mics: [act(p) for p in pids]
+
+        def none(*_, **__):
+            raise OSError("no microphone")
+
+        names = lambda: {7: "zalocall", 9: "steam"}  # noqa: E731
+        self.assertEqual(duck.recorder(recording(0, 7, 9), names), "zalocall")
+        self.assertEqual(duck.recorder(recording(8), names), "?")  # closed meanwhile
+        self.assertEqual(duck.recorder(recording(0), names), "")
+        self.assertEqual(duck.recorder(recording(), none), "")
+        self.assertEqual(duck.recorder(none, names), "")
+        self.assertEqual(duck.recorder(recording(7), none), "")
