@@ -113,6 +113,17 @@ export function pointedParagraph(s: Look): Paragraph | null {
   return near < 0 ? null : paragraphs(s.lines).find((p) => p.lines.includes(near))!;
 }
 
+const DUE = /^(?:(?:em|vegas?|oi) )*(?:ghi|luu|them|note)(?: lai)?(?: (?:giup|ho|cho))?(?: (?:toi|minh|anh|sep|em))?(?: cai)? (?:han|deadline)(?: nop)?(?: bai)? (?:nay|o day|cho nay|dang tro)\b|^(?:save|add|note) this deadline\b/;
+/** "Ghi hạn này", said while pointing at one. */
+export const savesDue = (question: string): boolean => DUE.test(fold(question));
+/** What the mouse is on, and the paragraphs close to it, nearest first. */
+export function roundPointer(s: Look): { at: string[]; near: string[] } {
+  const p = pointedParagraph(s);
+  const at = [s.under?.text, p?.t].filter((t): t is string => !!t);
+  const away = (q: Paragraph) => Math.max(q.b[1] - p!.b[1] - p!.b[3], p!.b[1] - q.b[1] - q.b[3], 0);
+  return { at, near: p ? paragraphs(s.lines).filter((q) => q.t !== p.t && away(q) < 80).sort((a, b) => away(a) - away(b)).map((q) => q.t) : [] };
+}
+
 /** What to translate of the window, in reading order, and into which language. Words already in Vietnamese stay as they are. */
 export function toTranslate(s: Look, want: 'page' | 'here', question: string): { into: string; parts: Paragraph[] } {
   const here = want === 'here' ? pointedParagraph(s) : null;

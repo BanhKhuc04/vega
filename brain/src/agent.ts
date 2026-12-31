@@ -22,7 +22,7 @@ import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
 import { knownSubjects } from './sessions';
-import { Study, atDay, dayNote, parseStudy, partAsked, rainText, startsPlan } from './study';
+import { Study, atDay, dayNote, dueOnScreen, parseStudy, partAsked, rainText, startsPlan } from './study';
 import { orders, sceneCommand } from './scenes';
 import type { Scene } from './scenes';
 import { Fx, convert, parseConvert } from './convert';
@@ -53,7 +53,7 @@ import type { PanelAsk, Shown } from './panels';
 import { START_NAME, pcCloseResult, pcOpenResult, pcQueryResult, pcState, pcVolumeResult, youtubeId } from '@vega/contract';
 import type { MediaKey, PanelPart, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenResult, PcPanelBody, PcQueryResult, PcVolumeError, PcVolumeResult, ShowPart, SourceRef } from '@vega/contract';
 import type { ZodType } from 'zod';
-import { onScreen, spotOn, textShape, toTranslate, translateMessages } from './onscreen';
+import { onScreen, roundPointer, savesDue, spotOn, textShape, toTranslate, translateMessages } from './onscreen';
 import { PC_SILENT, friendlyApp, journalText, pcQueryText, pcQueryWhy, READ_PART, pageLines, readScreenAnswer, readingPart, screenAskMessages, screenMessages, screenPlain, screenReadMessages } from './pc';
 import { TTS_MAX_CHARS } from './tts';
 import { PcWatch } from './pcwatch';
@@ -1989,7 +1989,7 @@ export class Agent {
       case 'cancel_reminder':
         return L(lang, 'huỷ lời nhắc', 'cancel reminder') + ` #${c.args.id} "${clip(this.deps.store.reminder(c.args.id)?.text ?? '', 60)}"`;
       case 'study':
-        return 'said' in c.args ? c.args.said : chipLabel(c);
+        return ('said' in c.args && c.args.said) || chipLabel(c);
       case 'remember':
         return `${L(lang, 'ghi nhớ', 'remember')} "${clip(c.args.text, 120)}"`;
       case 'forget_all':
@@ -2402,6 +2402,12 @@ export class Agent {
     this.translating = null; // the last page's translation gives the PC's AI back
     const got = await this.screenLook(run);
     if ('res' in got) return got.res;
+    if (savesDue(c.args.question)) {
+      const { at, near } = roundPointer(got.look);
+      const due = dueOnScreen(this.deps.store, at, near, this.now());
+      if ('text' in due) return { ok: true, text: due.text, external: 'pc' };
+      return this.holdWords({ name: 'study', args: due.hold }, run);
+    }
     const over = this.pcInfo?.online && (this.pcInfo.contract ?? 0) >= OVER_CONTRACT ? onScreen(c.args.question) : null;
     if (over === 'page' || over === 'here') return this.screenTranslate(over, got, c.args.question, run);
     const plain = pcQueryText('look', got.r, run.lang);

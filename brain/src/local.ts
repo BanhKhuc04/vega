@@ -137,6 +137,8 @@ const SCREEN_ASK = [
   'doc doan',
   // brief 0053: translated in place, a light on what the mouse is on
   'dich man hinh', 'dich ca man hinh', 'dich toan bo man hinh', 'dich het man hinh', 'dich ca trang', 'dich toan bo trang', 'soi cho nay', 'soi doan nay', 'soi cai nay', 'soi vao day', 'soi vao cho nay',
+  // said of a deadline in a message or on a course page
+  'ghi han nay', 'luu han nay', 'them han nay', 'ghi lai han nay', 'luu lai han nay', 'ghi cai han nay', 'luu cai han nay', 'ghi han nop nay', 'luu han nop nay', 'ghi deadline nay', 'luu deadline nay', 'them deadline nay', 'ghi lai deadline nay', 'note deadline nay', 'save this deadline', 'add this deadline',
   'what is this', 'what s this', 'whats this', 'explain this', 'which button', 'what button', 'where do i click', 'where should i click', 'where do i press',
   'translate this', 'translate the screen', 'translate my screen', 'translate the page', 'spotlight this', 'pointing at',
   'this page', 'this article', 'this paragraph', 'this word', 'this picture',
