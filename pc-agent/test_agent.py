@@ -30,7 +30,7 @@ class Rig:
         self.stt_error = kw.pop("stt_error", None)
         self.speakers, self.follows = [], []
         who, voice = kw.pop("who", None), kw.pop("voice", None)
-        kw_agent = {k: kw.pop(k) for k in ("show", "read", "panels", "playing", "echo", "vad_over", "wake_over", "drop", "again") if k in kw}
+        kw_agent = {k: kw.pop(k) for k in ("show", "read", "panels", "playing", "recorder", "echo", "vad_over", "wake_over", "drop", "again") if k in kw}
 
         def stt(audio):
             self.sent.append(audio)
@@ -400,6 +400,24 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(r.agent.mode, "idle")
         r.feed(frames(SPEECH, 2), frames(QUIET, 1))
         self.assertEqual(len(r.sent), 2)  # back to needing the wake word
+
+    def test_no_follow_up_while_another_program_has_the_microphone(self):
+        call, lines = [""], []
+        r = Rig(recorder=lambda: call[0])
+        r.agent.log = lines.append
+        self.command(r)
+        self.assertEqual(r.agent.mode, "follow")
+        call[0] = "zalocall"  # the phone rings while VEGAS still waits for the next sentence
+        r.feed(frames(SPEECH, 1), frames(QUIET, 1))
+        self.assertEqual((len(r.sent), r.agent.mode, r.states[-1]), (1, "idle", "idle"))
+        self.command(r)  # the wake word is heard all the same, and answered
+        self.assertEqual((len(r.asked), len(r.spoken), r.agent.mode, r.states[-1]), (2, 2, "idle", "idle"))
+        r.feed(frames(SPEECH, 1), frames(QUIET, 1))
+        self.assertEqual(len(r.sent), 2)
+        self.assertEqual([x for x in lines if "zalocall" in x], ["[agent] zalocall uses the microphone: it takes the wake word"] * 2)
+        call[0] = ""
+        self.command(r)
+        self.assertEqual(r.agent.mode, "follow")
 
     def test_said_to_someone_else_after_an_answer_is_not_answered(self):
         r = Rig()

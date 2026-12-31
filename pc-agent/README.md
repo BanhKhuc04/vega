@@ -46,6 +46,8 @@ hình đang ở trước mà VEGAS không trò chuyện. Rê chuột lên thẻ 
 - **Nói chen, không cần câu gọi** (0054): VEGAS đang đọc mà sếp nói thì khoảng 1 giây sau nó im và nghe trọn câu. `echo.py` trừ giọng của
   chính nó ra khỏi mic. Chương trình khác đang phát tiếng (nhạc, phim) thì chỉ câu gọi mới dừng được, vì ca sĩ không phải là sếp.
 - **Ngừng để nghĩ rồi nói tiếp**: mic vẫn nghe lúc VEGAS đang nghĩ. Nói tiếp thì hai nửa thành một câu; nói câu khác thì câu đó được trả lời.
+- **Đang gọi điện trên máy** (Zalo, Teams, Discord, trình duyệt… đang dùng mic): trả lời xong VEGAS không chờ câu nói tiếp, chỉ câu gọi mới
+  được nghe. Chương trình nào giữ mic mãi thì `agent.log` có tên nó: `… uses the microphone`.
 - **Nhạc và phim nhỏ lại** (còn 20 %) lúc VEGAS nghe, nghĩ và đọc, rồi trở lại như cũ (`duck.py`).
 - **Chuột phải** (trên quả cầu hoặc icon ở khay): Mở VEGAS (cửa sổ app), Cài đặt (trang quản trị, ngay trong cửa sổ đó), Dừng, Nghe sếp nói (bật tắt mic, như `Ctrl+Alt+M`),
   Thoát.
