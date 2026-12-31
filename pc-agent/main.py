@@ -671,6 +671,7 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     def out(a, rate, *delay):  # what goes to the speakers: the orb moves with it, and the mic leaves it out
         ours and ours.played(a, rate)
         orb and orb.out(a, rate, *delay)
+        agent.sounds(*delay)
 
     beep, play_wav = (lambda _k: None, None) if args.wav else player(out)
     on_pc = not args.wav and sys.platform == "win32"

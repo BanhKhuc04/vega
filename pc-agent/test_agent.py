@@ -8,6 +8,7 @@ import time
 import unittest
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 
 import numpy as np
 
@@ -76,6 +77,44 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(r.spoken, ["Bedroom 25.0°C"])
         self.assertEqual(r.states, ["listening", "thinking", "speaking", "follow"])
         self.assertEqual(r.agent.mode, "follow")
+
+    def test_the_times_of_a_turn_are_logged(self):
+        r, lines, clock = Rig(), [], [100.0]
+        r.agent.log = lines.append
+
+        def takes(seconds, then):
+            clock[0] += seconds
+            return then
+
+        def speak(text):
+            r.agent.sounds(takes(0.3, 0.1))  # made in 0.3 s, heard 0.1 s later
+            r.agent.sounds(takes(5, 0.1))  # the rest of the answer
+
+        r.agent.stt = lambda a: takes(0.5, r.text)
+        r.agent.ask = lambda t, s, follow=False: takes(2, r.answer)
+        r.agent.speak = speak
+        times = lambda: [x for x in lines if "times" in x]  # noqa: E731
+        with mock.patch("agent.time.monotonic", lambda: clock[0]):
+            self.command(r)
+            line = "[agent] times: silence 0.72 s, hearing 0.50 s, brain 2.00 s, voice 0.40 s, in all 3.62 s"
+            self.assertEqual(times(), [line])
+            r.agent.stop()
+            r.agent.type("phòng mấy độ")  # typed: nobody waited for the hearing
+            self.assertEqual(times(), [line])
+            r.agent.stop()
+            r.answer = {"result": "", "ignored": True}  # said to someone else: no voice
+            self.command(r)
+        self.assertEqual(times()[1:], ["[agent] times: silence 0.72 s, hearing 0.50 s, brain 2.00 s, in all 3.22 s"])
+
+    def test_the_lab_joins_a_pause_as_the_microphone_does(self):
+        from lab import end_of
+
+        sound = frames(SPEECH, 1) + frames(QUIET, 0.96) + frames(SPEECH, 1) + frames(QUIET, 2)
+        levels = [float(f[0] == SPEECH) for f in sound]
+        whole = len(frames(SPEECH, 1)) * 2 + 12  # its last word
+        self.assertGreater(end_of(Config(), sound, levels, 0.9), whole)  # the owner goes on while the words are made out
+        self.assertLess(end_of(Config(), sound, levels, 0.1), whole)  # too late: the first half went to the brain
+        self.assertIsNone(end_of(Config(), frames(QUIET, 6), [0.0] * 75, 0.5))
 
     def command(self, r):
         r.feed(frames(WAKE, 0.1), frames(SPEECH, 1), frames(QUIET, 0.8))
