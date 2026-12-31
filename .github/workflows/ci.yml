@@ -40,6 +40,8 @@ jobs:
           python3 -m unittest discover infra/pi/mini-screen
       - name: Ollama gate on the PC (only the Pi gets through)
         run: python3 -m unittest discover infra/pc
+      - name: Score card script (recorded output, no model; only a loopback AI)
+        run: python3 -m unittest discover tools
       - name: vega-voice unit tests (fake voice, no Piper)
         run: python3 -m unittest discover voice
       - name: vega-vision unit tests (fake camera; YOLOX decoding with numpy and OpenCV)

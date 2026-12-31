@@ -9,7 +9,7 @@
  */
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { expect, it } from 'vitest';
 import { Agent } from '../src/agent';
 import type { ChatFn } from '../src/agent';
@@ -25,7 +25,9 @@ import { recordingBus } from './harness';
 /** `must`: said when it understood and answered that (in the answer or the calls). `never`: wrong or made up. `chat`: small talk, no features offered. */
 interface Turn { say: string; must?: string; never?: string; chat?: true }
 interface Talk { id: string; kind: string; turns: Turn[]; /** Not looked at while tuning. */ held?: true }
-const TALKS = readFileSync(new URL(`../bench/${process.env.VEGA_CASES ?? 'cases-talks'}.jsonl`, import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Talk);
+/** A name in brain/bench, or the full path of a .jsonl: what pc-agent/lab.py heard, sentences that stay off the repo. */
+const CASES = process.env.VEGA_CASES ?? 'cases-talks';
+const TALKS = readFileSync(isAbsolute(CASES) ? CASES : new URL(`../bench/${CASES}.jsonl`, import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Talk);
 
 /** It says it cannot, does not know or did not understand, to something it was told or can answer. */
 const DODGE = /em (?:chưa|không) (?:có |thể |hề )?(?:thông tin|dữ liệu|khả năng|biết|nhớ|rõ|hiểu|đưa ra|kể|giúp)|em chỉ (?:có thể|biết|là)|chưa làm gì cả|chưa bật gì cả|(?:sếp|chưa hiểu).{0,20}nói rõ/iu;
