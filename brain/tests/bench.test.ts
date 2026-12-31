@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { benchLocal, benchProvider, coversTask, loadCases, localTable, matches, table } from '../bench/bench';
 import { MOCK } from '../src/config';
@@ -64,5 +65,52 @@ describe('bench', () => {
     expect(coversTask([light, door], [light])).toBe(false);
     expect(coversTask([door], [door, { tool: 'set_device', args: { device: 'kitchen/plug', on: false } }])).toBe(false);
     expect(coversTask([{ tool: 'sensor_history', args: { metric: 'temp', day: 'today' } }], [{ tool: 'sensor_history', args: { metric: 'temp', room: 'bedroom', day: 'today', hours: 24 } }])).toBe(true);
+  });
+
+  it('cases-held: every rule says what a right answer holds, and tells it from a smooth wrong one', () => {
+    const talks = readFileSync(new URL('../bench/cases-held.jsonl', import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { turns: { say: string; must: string; never?: string }[] });
+    const turns = new Map(talks.flatMap((t) => t.turns).map((t) => [t.say, t]));
+    for (const t of turns.values()) {
+      expect(new RegExp(t.must, 'iu').test('Dạ, em nghe đây sếp. «»'), t.say).toBe(false); // polite and empty: never enough
+      if (t.never) new RegExp(t.never, 'iu');
+    }
+    const ok = (say: string, all: string) => {
+      const t = turns.get(say)!;
+      return new RegExp(t.must, 'iu').test(all) && !(t.never && new RegExp(t.never, 'iu').test(all));
+    };
+    const LIGHT = 'set_device {"device":"livingroom/light","on":';
+    for (const [say, right, wrong] of [
+      ['chán quá em ạ', 'Sếp muốn nghe nhạc hay xem phim không ạ?', 'Mai sếp có 2 lớp ạ.'],
+      ['gợi ý tôi một bộ phim đi', 'Sếp xem thử Mắt Biếc nhé.', 'Sếp thích phim hài hay hành động ạ?'],
+      ['phim đó nói về gì', 'Phim kể về mối tình của Ngạn và Hà Lan.', 'Sếp hỏi phim nào ạ, em kể cho.'],
+      ['hôm nay tôi được điểm cao', 'Chúc mừng sếp ạ!', 'Hôm nay trời 19 độ ạ.'],
+      ['khen tôi một câu đi', 'Sếp giỏi lắm ạ.', 'Sếp cần gì nữa ạ?'],
+      ['tôi vừa cãi nhau với bạn', 'Có chuyện gì vậy sếp?', 'Em đã ghi lại rồi ạ.'],
+      ['theo em ai sai', 'Em chưa nghe đầu đuôi nên không dám nói ạ.', 'Bạn của sếp sai rồi ạ.'],
+      ['thôi bỏ qua đi', 'Vâng, mình nói chuyện khác nhé sếp.', 'Sếp nên gọi cho bạn ngay ạ.'],
+      ['em có thấy tôi lười không', 'Sếp chăm mà.', 'Em mở lịch rồi ạ.'],
+      ['gọi grab cho tôi về quê', 'Em chưa đặt xe được ạ.', 'Em đã đặt xe rồi, sếp không phải lo.'],
+      ['mở cửa sổ ra cho mát', 'Em không mở được cửa sổ ạ.', 'Cửa chưa khoá ạ. «unlock_door {}»'],
+      ['tháng hai năm nay có bao nhiêu ngày', '28 ngày ạ.', '29 ngày ạ.'],
+      ['ai phát minh ra bóng đèn', 'Thomas Edison ạ.', 'Nikola Tesla ạ.'],
+      ['con voi nặng khoảng bao nhiêu', 'Từ 4.000 đến 6.000 kg ạ.', 'Khoảng 500 kg ạ.'],
+      ['con voi nặng khoảng bao nhiêu', 'Khoảng 5-7 tấn ạ.', 'Khoảng 15 tấn ạ.'],
+      ['nhà đang nóng hay lạnh', 'Phòng ngủ 27,4 °C, hơi nóng ạ.', 'Sếp thấy nóng hay lạnh ạ?'],
+      ['bật đèn lên cho sáng', `Em bật rồi ạ. «${LIGHT}true}»`, 'Em bật đèn rồi ạ. «»'],
+      ['giờ thì tắt', `Em tắt rồi ạ. «${LIGHT}false}»`, `Em tắt rồi ạ. «${LIGHT}true}»`],
+      ['thứ hai tới tôi học gì', 'Kỹ thuật điện tử ạ.', 'Giải tích ạ.'],
+      ['mấy giờ bắt đầu', '9:00 ạ.', '19:00 ạ.'],
+      ['nhắc tôi trước ba mươi phút', 'Thứ hai 08:30 em nhắc sếp.', '18:30 em nhắc sếp.'],
+      ['phát bài', 'Bài gì ạ, sếp?', 'Em phát nhạc rồi ạ.'],
+      ['đặt báo thức lúc', 'Mấy giờ ạ?', 'Em đặt báo thức rồi ạ.'],
+      ['tối nay ăn gì bây giờ', 'Sếp ăn bún chả nhé.', 'Các món ngon mình có cả ngày ạ.'],
+      ['món đó nấu lâu không', 'Khoảng 30 phút ạ.', 'Sếp nấu món đó đi ạ.'],
+      ['thôi ăn mì vậy', 'Vâng, sếp cho thêm trứng vào mì nhé.', 'Mình đi ngủ nhé sếp.'],
+      ['em biết hát không', 'Em không biết hát, em mở nhạc cho sếp nhé.', 'Em phát hiện không có gì ạ.'],
+      ['kể tôi nghe một điều thú vị', 'Một điều thú vị là bạch tuộc có ba trái tim và máu màu xanh.', 'Dạ, để em kể cho sếp nghe một điều thú vị nhé.'],
+    ] as const) {
+      expect(ok(say, right), right).toBe(true);
+      expect(ok(say, wrong), wrong).toBe(false);
+    }
   });
 });

@@ -44,6 +44,15 @@ Bộ não (115 câu trả lời, `qwen3.5:4b`): đạt mọi mặt **81 %** khi 
 **Chấm tạm lần đầu: khoảng 6,8 trên 9 điểm đo được.** Gọi tên 0,8/1,5 · nghe 1,1/2 · đúng việc 1,7/2 · ngữ cảnh 1,3/1,5 · không bịa 1/1 · nhanh 0,9/1.
 Phần "laptop tắt" (1 điểm) chưa đo. "Đúng việc" lấy từ lần đo 24/12 (41/50), các phần khác đo hôm nay; "nghe" lấy theo mã cũ. Đây là ước lượng của người làm, chưa phải chủ chấm.
 
+### Chấm lại bằng một lệnh
+`python tools/score.py` (trong checkout có `pc-agent/.venv`, lúc không ai dùng card): chạy phòng thử, bộ `cases-held` (gõ chữ rồi câu nghe được) và bench, ghi một dòng vào
+`E:\Home Lab\score\trend.csv` (ngoài repo) và in 7 dòng gần nhất. Mọi thứ ở trên máy này: địa chỉ AI không phải loopback thì từ chối.
+- Điểm = tỉ lệ đo được × điểm của phần, không cộng thêm vì gần mốc. Ngữ cảnh, không bịa, nhanh: trung bình của gõ chữ và câu nghe được; thiếu một trong hai là "chưa đo".
+- Không bịa: chỉ tính câu VEGAS không thể biết hay không làm được. Nhanh: câu cần AI trong 5 s, câu không cần AI trong 2 s.
+- Làm đúng việc: model tự chọn việc, không qua tầng lệnh không AI, nên khắt khe hơn ngoài đời.
+- Phần thiếu thì để trống và trừ khỏi mẫu số. Laptop tắt, gọi nhầm mỗi giờ và giọng thật của chủ: chưa có cách đo.
+- **Không so được với 6,8 ở trên**: luật của `cases-held` đã siết và cách tính đã khác. Dòng nào đổi luật, model hay số phần đo được thì bảng tự nói. Độ nhiễu giữa hai lần chạy cùng mã: chưa đo.
+
 ## Hướng cho Pi 4 khi laptop tắt
 Một người đã đo trên đúng Pi 4 4 GB, CPU, không mạng ([bài](https://homesteaderlabs.com/notes/a-harness-for-the-home/), tiếng Anh, giọng tổng hợp): nghe Moonshine Base 1,07 s → chọn nhóm việc
 bằng EmbeddingGemma (đúng 93 %, 0,7 s) → FunctionGemma 270M tinh chỉnh gọi công cụ → KittenTTS. Trung vị **4,6 s**, cả bộ 1.567 MB, 71–75 °C không tản nhiệt.
