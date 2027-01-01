@@ -12,7 +12,7 @@ import { dayPanel, remindPanel, timersPanel } from './panels';
 import type { Shown } from './panels';
 import { cap, roomLabel } from './registry';
 import type { Registry } from './registry';
-import { repeatText } from './remind';
+import { repeatText, timerEnd, timerName } from './remind';
 import { endSession, runningFocus, saveFocus } from './sessions';
 import type { SavedFocus } from './sessions';
 import { dayOf } from './store';
@@ -307,7 +307,8 @@ export class Assistant {
     }
     if (daily) return L(lang, `Dạ, ${hhmm(at)} mỗi ngày em báo sếp: ${text} (#${r.id}).`, `OK, every day at ${hhmm(at)}: ${text} (#${r.id}).`);
     const day = dayWord(at, this.now(), lang);
-    return L(lang, `Dạ, ${hhmm(at)}${day} em nhắc sếp: ${text} (#${r.id}).`, `OK, I'll remind you at ${hhmm(at)}${day}: ${text} (#${r.id}).`);
+    const end = timerEnd(text);
+    return L(lang, end ? `Dạ, ${hhmm(at)}${day} em báo ${end} ạ (#${r.id}).` : `Dạ, ${hhmm(at)}${day} em nhắc sếp: ${text} (#${r.id}).`, `OK, I'll remind you at ${hhmm(at)}${day}: ${text} (#${r.id}).`);
   }
 
   remindersText(lang: Lang): string {
@@ -329,7 +330,7 @@ export class Assistant {
 
   cancelReminder(id: number, lang: Lang): string {
     const what = clip(this.deps.store.reminder(id)?.text ?? '', 100);
-    return this.deps.store.cancelReminder(id) ? L(lang, `Em bỏ lời nhắc rồi ạ: ${what} (#${id}).`, `Reminder #${id} cancelled: ${what}.`) : L(lang, `Không có lời nhắc #${id}.`, `There is no reminder #${id}.`);
+    return this.deps.store.cancelReminder(id) ? L(lang, timerEnd(what) ? `Em bỏ hẹn giờ ${timerName(what)} rồi ạ (#${id}).` : `Em bỏ lời nhắc rồi ạ: ${what} (#${id}).`, `Reminder #${id} cancelled: ${what}.`) : L(lang, `Không có lời nhắc #${id}.`, `There is no reminder #${id}.`);
   }
 
   /**
@@ -401,7 +402,7 @@ export class Assistant {
   private fire(r: Reminder): void {
     const lang = langOf(r.text, this.deps.config.lang);
     const missed = this.now() - r.at > 60 * MIN;
-    const speech = missed ? L(lang, `Lời nhắc bị lỡ lúc ${hhmm(r.at)}: ${r.text}`, `Missed reminder from ${hhmm(r.at)}: ${r.text}`) : L(lang, `Nhắc sếp: ${r.text}`, `Reminder: ${r.text}`);
+    const speech = missed ? L(lang, `Lời nhắc bị lỡ lúc ${hhmm(r.at)}: ${r.text}`, `Missed reminder from ${hhmm(r.at)}: ${r.text}`) : L(lang, timerEnd(r.text) ? `Sếp ơi, ${timerEnd(r.text)} rồi ạ.` : `Nhắc sếp: ${r.text}`, `Reminder: ${r.text}`);
     this.notify(
       {
         scene: 'alert',

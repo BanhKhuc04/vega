@@ -271,6 +271,8 @@ class ShowVoiceTest(unittest.TestCase):
         for (i, at), sound in zip(told, heard):
             self.assertLess(abs(at - sound), 0.3, i)
         self.assertEqual(len(heard), 3)
+        for a, b in zip(heard, heard[1:]):  # 0.6 s of sound, then a rest: the sentences do not run into each other
+            self.assertGreater(b - a, 0.85)
 
     def test_piper_reads_part_by_part_and_a_stop_ends_it(self):
         did = []

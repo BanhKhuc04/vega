@@ -120,7 +120,7 @@ test('0034 Cài đặt: devices (switch one), reminders (cancel one), commands, 
   await expect(light).toBeChecked();
   await shot(page, 'admin/devices');
   // a row opens the device drawer: every field, controls, the 24 h chart
-  await page.getByRole('main').getByRole('button', { name: 'đèn', exact: true }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Đèn', exact: true }).click();
   const drawer = page.getByRole('dialog');
   await expect(drawer).toContainText('livingroom/light', { timeout: T(3000) });
   await expect(drawer).toContainText('thấp: bật/tắt ngay', { timeout: T(3000) });

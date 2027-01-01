@@ -5,6 +5,7 @@ import { useToast } from '@astryxdesign/core/Toast';
 import { Badge } from '@astryxdesign/core/Badge';
 import { api, errorText, post, time, useCommand, useLoad } from '../api';
 import type { Lists as ListData, Reminder } from '../api';
+import { capital } from '../../desk/text';
 import { Ago, Choice, Clock, DataTable, Detail, Facts, Loading, Note, Open, Problem, Rows, Title, useDetail } from '../ui';
 
 /**
@@ -61,7 +62,7 @@ export default function Lists() {
             data={lists[l.key]}
             empty={l.empty}
             columns={[
-              { key: 'text', header: l.item, renderCell: (i) => <span className="admin-wrap">{i.text}</span> },
+              { key: 'text', header: l.item, renderCell: (i) => <span className="admin-wrap">{capital(i.text)}</span> },
               { key: 'done', header: '', renderCell: (i) => <Button label={l.doneLabel} size="sm" variant="secondary" clickAction={() => command(l.done(i.text))} /> },
             ]}
           />
@@ -77,7 +78,7 @@ export default function Lists() {
         empty="Không có lời nhắc, hẹn giờ hay báo thức nào đang chờ."
         search={(r) => r.text}
         columns={[
-          { key: 'text', header: 'Việc', sortable: true, renderCell: (r) => <Open label={r.text} onOpen={() => detail.open(r)} /> },
+          { key: 'text', header: 'Việc', sortable: true, renderCell: (r) => <Open label={capital(r.text)} onOpen={() => detail.open(r)} /> },
           { key: 'at', header: 'Lúc', sortable: true, renderCell: (r) => `${time(r.at)}${r.every ? ` · ${r.every}` : ''}` },
           { key: 'in', header: 'Còn', renderCell: (r) => <Ago ms={r.at} /> },
           { key: 'cancel', header: '', renderCell: (r) => <Button label="Huỷ" size="sm" variant="secondary" clickAction={() => command(`huỷ nhắc ${r.id}`)} /> },

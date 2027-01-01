@@ -68,6 +68,7 @@ class Words:
         for p in parts:
             words = p.split()
             w = np.array([beats(x) + 0.9 * (x[-1] in ",;:.") for x in words])
+            w[-1] += 1.6  # the rest main.py puts after a sentence, or the pace learnt would be too slow
             said.append((words, np.concatenate([[0.0], np.cumsum(w)])))
         self.said, self.now, self.ended = said, (-1, 0.0), None
         return parts, self.at

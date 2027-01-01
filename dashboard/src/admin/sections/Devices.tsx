@@ -5,6 +5,7 @@ import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Text } from '@astryxdesign/core/Text';
 import { Cpu } from 'lucide-react';
+import { capital } from '../../desk/text';
 import { api, time, useCommand, useLoad } from '../api';
 import type { DeviceDetail, DeviceRow, Series } from '../api';
 import { Ago, Chart, Choice, DataTable, Detail, Dot, Empty, Facts, Loading, Note, Open, Problem, Rows, Spark, Title, useDetail } from '../ui';
@@ -49,7 +50,7 @@ export default function Devices() {
         search={(d) => `${d.name} ${d.room} ${d.key} ${d.kind ?? ''}`}
         phone={['name', 'on', 'online']}
         columns={[
-          { key: 'name', header: 'Thiết bị', sortable: true, renderCell: (d) => <Open label={d.name} onOpen={() => detail.open(d)} /> },
+          { key: 'name', header: 'Thiết bị', sortable: true, renderCell: (d) => <Open label={capital(d.name)} onOpen={() => detail.open(d)} /> },
           { key: 'room', header: 'Phòng', sortable: true },
           { key: 'on', header: 'Trạng thái', renderCell: state },
           ...(list.some((d) => series(d.key)[0]) ? [{ key: 'trend' as const, header: '24 giờ qua', renderCell: (d: DeviceRow) => (series(d.key)[0] ? <Spark s={series(d.key)[0]!} /> : null) }] : []),

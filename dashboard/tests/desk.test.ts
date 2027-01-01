@@ -102,6 +102,12 @@ describe('Hôm nay', () => {
     const snap = { next: { title: first.title, detail: 'D9', at: first.at } } as unknown as Snapshot;
     expect(agenda(snap, { study: { data: study }, reminders: { data: [] } } as never, NOW).filter((i) => i.title === first.title)).toHaveLength(1);
   });
+  it('a countdown is said as one, not as a reminder whose text is "Hết giờ: …"', () => {
+    const day = (text: string) => ({ study: { data: { classes: [], deadlines: [] } }, reminders: { data: [{ id: 1, text, at: NOW + 20 * 60_000 }] } });
+    expect(say(day('Hết giờ: luộc trứng'), NOW)).toBe('20 phút nữa hết giờ luộc trứng.');
+    expect(say(day('Hết giờ (20 phút)'), NOW)).toBe('20 phút nữa hết giờ hẹn 20 phút.');
+    expect(agenda(none, day('Hết giờ: luộc trứng') as never, NOW)[0]).toMatchObject({ title: 'luộc trứng', sub: 'Sếp hẹn giờ' });
+  });
   it('a deadline that has passed is still listed, and is not said to be today', () => {
     const late = { ...study, classes: [], deadlines: [{ id: 9, title: 'báo cáo lab', day: '2026-12-23' }] };
     expect(headline({ study: { data: late }, reminders: { data: [] } } as never, [], NOW)).toBe('Hôm nay sếp không còn việc nào em biết.');
