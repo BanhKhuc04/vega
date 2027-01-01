@@ -330,6 +330,10 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
     },
     [{ key: 'disk', title: 'Ổ đĩa Pi sắp đầy', detail: 'x', level: 'medium', since: Date.now() }],
   );
+  // ten hours of heat with an hour off in the middle; its memory has one point only, so no line
+  const t0 = Date.now() - 10 * 3_600_000;
+  const heat = Array.from({ length: 120 }, (_, i) => [t0 + i * 300_000, 48 + (i % 9)]).filter((_, i) => i < 60 || i > 72);
+  await page.route('**/api/history*', (r) => r.fulfill({ json: { series: [{ device: 'pi', metric: 'pi_temp', points: heat }, { device: 'pi', metric: 'pi_mem', points: [[t0, 40]] }] } }));
   await page.reload();
   await expect(page.getByText('AI riêng trên máy tính không chạy. Còn 1 việc khác.')).toBeVisible({ timeout: T(8000) });
   await page.getByRole('link', { name: 'Xem Hệ thống' }).last().click();
@@ -337,6 +341,11 @@ test('Hệ thống: the warning line of every screen opens it; what is broken, u
   await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Gác cửa AI riêng' })).toContainText(/Em đang kiểm tra\..*Chưa rõ/);
   await expect(card(page, 'Giữ an toàn').getByRole('listitem').filter({ hasText: 'Sao lưu' })).toContainText(/chỉ nằm trên Pi.*Nên xem/);
   await expect(card(page, 'Cảnh báo')).toContainText(/Ổ đĩa Pi sắp đầy.*Cần chú ý/);
+  const day = page.getByRole('img', { name: 'Nhiệt độ Pi 4 24 giờ qua: thấp 48°, cao 56°, gần nhất 50°' });
+  await expect(day.locator('.line')).toHaveCount(2);
+  await expect(page.getByRole('img', { name: /^RAM Pi 4 24 giờ/ })).toHaveCount(0);
+  await day.press('ArrowLeft');
+  await expect(day.locator('.tip')).toContainText('50°');
   await expect(page.getByRole('link', { name: 'Chi tiết kỹ thuật' })).toHaveAttribute('href', '#cai-dat/system');
   // the only button here opens the PC's own AI, by the sentence the owner would say
   await expect(page.getByRole('main').getByRole('button')).toHaveCount(1);

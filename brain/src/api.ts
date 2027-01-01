@@ -5,7 +5,7 @@
  * through the same queue, router and checks as one typed on the screen, and the scenes and rules the owner edits (brief
  * 0034 Y1–Y3, checked by the start-up parsers first). It never runs a shell.
  */
-import { HISTORY_METRICS } from './history';
+import { HISTORY_METRICS, PI_METRICS } from './history';
 import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Config } from './config';
@@ -179,7 +179,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
       const hours = intParam(url.searchParams, 'hours', 24, 1, 2160);
       if (hours === null) return json(res, 400, { error: 'hours must be 1-2160' });
       const series = new Map<string, { device: string; metric: string; points: [number, number][] }>();
-      for (const metric of HISTORY_METRICS)
+      for (const metric of [...HISTORY_METRICS, ...PI_METRICS])
         for (const r of d.store.readings(metric, now - hours * 3_600_000, now)) {
           const k = `${r.device}|${metric}`;
           if (!series.has(k)) series.set(k, { device: r.device, metric, points: [] });

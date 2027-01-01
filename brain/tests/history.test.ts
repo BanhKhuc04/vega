@@ -29,6 +29,16 @@ describe('History (M18)', () => {
     expect(store.readings('co2', 0, Infinity)).toMatchObject([{ ts: T0, avg: 800 }]);
   });
 
+  it("the Pi's own heat and memory are kept beside them; what it does not know leaves no row", () => {
+    const store = new Store(':memory:');
+    const h = new History(store);
+    h.tick([], T0, { cpuPct: 5, tempC: 50, memPct: null, uptimeS: 1 });
+    h.tick([], T0 + 30_000, { cpuPct: 5, tempC: 54, memPct: null, uptimeS: 31 });
+    h.flush();
+    expect(store.readings('pi_temp', 0, Infinity)).toEqual([{ device: 'pi', metric: 'pi_temp', ts: T0, avg: 52, min: 50, max: 54 }]);
+    expect(store.readings('pi_mem', 0, Infinity)).toEqual([]);
+  });
+
   it('drops rows older than 90 days, once a day', () => {
     const store = new Store(':memory:');
     store.addReading({ device: 'a', metric: 'temp', ts: T0 - KEEP_MS - 1, avg: 1, min: 1, max: 1 });
