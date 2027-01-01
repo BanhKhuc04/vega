@@ -113,14 +113,16 @@ function felt(feel: string, d: DayForecast): string {
   }
 }
 
-export function weatherOn(ask: { days: string[]; feel: string | null }, w: Weather, now: number): string {
+/** `place`: another place than home, named first. */
+export function weatherOn(ask: { days: string[]; feel: string | null }, w: Weather, now: number, place?: string): string {
   const days = ask.days.flatMap((day) => w.days.filter((d) => d.day === day));
   if (!days.length) return 'Em chỉ xem được thời tiết trong 7 ngày tới ạ.';
   const parts = days.map((d) => {
     const lead = ask.feel ? felt(ask.feel, d) : '';
     const rain = d.rainPct >= (ask.feel === 'mưa' ? 10 : 30) ? `, khả năng mưa ${Math.round(d.rainPct)}%` : '';
     const sky = ask.feel === 'mưa' ? '' : `${weatherText(d.code, 'vi')}, `;
-    return `${days.length > 1 || !lead ? `${dayName(d.day, now)} ` : ''}${lead ? `${days.length > 1 ? lead.replace(/ ạ$/, '').toLowerCase() : lead}, ` : ''}${sky}${Math.round(d.minC)} đến ${Math.round(d.maxC)} độ${rain}`;
+    return `${days.length > 1 || !lead || place ? `${dayName(d.day, now)} ` : ''}${lead ? `${days.length > 1 ? lead.replace(/ ạ$/, '').toLowerCase() : place ? lead.toLowerCase() : lead}, ` : ''}${sky}${Math.round(d.minC)} đến ${Math.round(d.maxC)} độ${rain}`;
   });
-  return `${cap(parts.join('; '))}${/ ạ,/.test(parts[0]!) ? '' : ' ạ'}.`;
+  const at = !place ? '' : ask.days[0] === dayOf(now) && !ask.feel && days.length === 1 ? `${place} đang ${Math.round(w.tempC)} độ, ` : `${place} `;
+  return `${at}${at ? parts.join('; ') : cap(parts.join('; '))}${/ ạ,/.test(parts[0]!) ? '' : ' ạ'}.`;
 }
