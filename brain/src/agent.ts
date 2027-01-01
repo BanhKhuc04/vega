@@ -66,7 +66,7 @@ import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
 import { openFile } from './open-file';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, keptHome, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
-import { askedTogether, asksAiCost, asksRamLeft, freePart, howLongLeft, notButThis, oneMore, putOff, rewrites, undoes, weatherToo, writesText } from './said';
+import { CHANGE_PROMPT, alsoThis, askedTogether, asksAiCost, changeText, otherScript, weekdays, asksRamLeft, freePart, howLongLeft, notButThis, oneMore, putOff, rewrites, undoes, weatherToo, writesText } from './said';
 import { asksSomething, cannotDo, cutOff, followMessages, lacksData, leans, lyrical, needsTools, ownFact, replaces, restateMessages, restated, soundsLike, switches, talkPrompt, wantsNew, withoutFalseMemories } from './talk';
 import type { ScreenPart, ToolCall, ToolName } from './tools';
 
@@ -1045,6 +1045,10 @@ export class Agent {
       // "9 giờ tối nhắc tôi" … "mai đi khám": tonight or tomorrow? The hour is asked, never guessed
       else if (waits.any === 'what' && /^(?:ngày\s+)?mai\s/iu.test(cmd.text) && !/\d/.test(cmd.text) && !asksSomething(cmd.text)) day = cmd.text.replace(/^(?:ngày\s+)?mai/iu, 'ngày mai');
     }
+    // "cả quạt nữa" after "bật đèn phòng khách": said in full, then an order like any other
+    const last = this.convo.turns.at(-1);
+    const also = last && cmd.origin === 'owner' && !cmd.external?.length && !(cmd.remote && last.home) && now - this.convo.at <= CONVO_IDLE_MS ? alsoThis(last.user, cmd.text) : null;
+    if (also) cmd = { ...cmd, text: also };
     const run = this.newRun(cmd);
     this.current = run;
     const heard = cmd;
@@ -1910,7 +1914,9 @@ export class Agent {
     const dayMsg: ChatMessage | null = days ? { role: 'system', content: days } : null;
     if (dayMsg) run.days = true;
     if (past.some((x) => x.home)) run.fromHome = true;
-    const history = past.flatMap((t): ChatMessage[] => [{ role: 'user', content: t.user }, { role: 'assistant', content: t.answer }]);
+    // a text to change goes alone: with the talk before it, "lịch sự hơn" made an English sentence "Thưa thầy…"
+    const wrote = chat && run.writes && rewrites(cmd.text) ? past.at(-1)?.answer : undefined;
+    const history = (wrote ? [] : past).flatMap((t): ChatMessage[] => [{ role: 'user', content: t.user }, { role: 'assistant', content: t.answer }]);
     // it may name something private from the conversation, so it is a message of its own that no cloud AI gets
     const meant: ChatMessage | null = run.meant && !talk ? { role: 'user', content: `(${run.meant})` } : null;
     // for the PC's AI only; no cloud AI gets a private turn anyway (cloud-gate.ts)
@@ -1920,14 +1926,14 @@ export class Agent {
     // M26: the simulated mood and the owner's tone in this command (read here, never stored)
     const moodLine = this.deps.mood?.prompt(cmd.text) ?? null;
     const messages: ChatMessage[] = [
-      { role: 'system', content: advice ? advicePrompt(this.now(), !!dayMsg, tell) : wish ? WISH_PROMPT : chat ? talkPrompt(this.now()) : SYSTEM_PROMPT },
+      { role: 'system', content: wrote ? CHANGE_PROMPT : advice ? advicePrompt(this.now(), !!dayMsg, tell) : wish ? WISH_PROMPT : chat ? talkPrompt(this.now()) : SYSTEM_PROMPT },
       ...(moodLine ? [{ role: 'system' as const, content: moodLine }] : []),
       ...(memo.length ? [{ role: 'system' as const, content: `<memory>\n${memo.map((r) => `- ${r.text.replace(/<\/?memory/gi, '‹memory')}`).join('\n')}\n</memory>` }] : []),
       ...(homeOnly ? [homeOnly] : []),
       ...(dayMsg ? [dayMsg] : []),
       ...history,
       ...(cmd.external ?? []).map((x): ChatMessage => ({ role: 'user', content: wrapExternal(x) })),
-      { role: 'user', content: cmd.text },
+      { role: 'user', content: wrote ? changeText(wrote, cmd.text) : weekdays(cmd.text) },
       ...(meant ? [meant] : []),
     ];
     const privateNote = run.trusted && this.deps.memory?.touchesPrivate(cmd.text) ? L(run.lang, ' (Phần riêng tư không gửi cho AI.)', ' (Private details were not sent to the AI.)') : '';
@@ -1946,6 +1952,7 @@ export class Agent {
     let taskUsd = 0;
     const memoSentTo = new Set<string>();
     void this.localReady(); // M15: probe the PC now (not at all while pc_state says it is off)
+    let reworded = false;
     let broke = false; // the PC's AI answered this turn with an error
     for (let turn = 0; turn < MAX_TURNS && !run.signal?.aborted; turn++) {
       const task = turn === 0 ? 'router' : 'chat';
@@ -2048,6 +2055,13 @@ export class Agent {
         const wrote = res.message.content?.replace(/<(tool_code|tool_call|think)>[\s\S]*?(?:<\/\1>|$)/g, '').trim() || lastTexts.join(' · ');
         // "anh" in a public answer is mostly England or someone it tells about; a guest is no "sếp"
         const sep = (text: string) => (run.guest ? text : callsSep(text, cmd.text, publicTask)) + privateNote;
+        // "nó giúp隔绝 tiếng ồn": asked once more for words the owner reads, before the voice reads them
+        if (!reworded && run.lang === 'vi' && !run.writes && otherScript(wrote, cmd.text)) {
+          reworded = true;
+          messages.push({ role: 'assistant', content: wrote }, { role: 'user', content: '(Viết lại câu vừa rồi, chỉ bằng chữ tiếng Việt.)' });
+          turn--;
+          continue;
+        }
         const talked = chat ? messages.slice(1).map((m) => m.content).join('\n') : '';
         if (chat && !wantsNew(cmd.text) && lacksData(wrote, talked)) { // the hours in a made-up story are no data
           run.talk = false;
