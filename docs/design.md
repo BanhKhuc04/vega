@@ -212,12 +212,27 @@ Code: `dashboard/src/desk/Talk.tsx`. Ngoài app (cạnh quả cầu nổi, trên
 - Hôm nay mở đầu bằng quả cầu, ngày ở cạnh nó. Không có đồng hồ: máy đã có sẵn. Quả cầu ở đây chỉ nghỉ hoặc nghĩ (đang chờ câu trả lời), vì trang trên điện thoại chưa có mic.
 - Trò chuyện chưa có câu nào thì quả cầu đứng giữa màn với một câu mời.
 
+## Ánh sáng quanh màn hình và chữ theo lời
+
+![Đang nghe, đang nghĩ, đang nói](design/2027-01-01/talking.png)
+
+- Ánh sáng từ góc quả cầu toả ra hai phía, chạy quanh màn. Giọng sếp và giọng VEGAS cũng chạy theo đường đó: nói to thì sáng sâu vào hơn. Đang nghĩ thì có hai đốm sáng chạy vòng.
+- Ánh sáng **tan hết về 0** ở mép trong, không có vạch, không có góc nhọn. Bản cũ bị cắt khi còn 13 %, nên thành một đường kẻ.
+- Màu chảy từ từ theo trạng thái, lấy từ màu sóng của quả cầu. Đổi trạng thái thì màu hoà sang nhau.
+- Khi nói, chữ bật lên từng từ cạnh quả cầu, tối đa hai dòng, không khung, không che chuột. Chữ đúng như câu viết (ABC301), còn giọng đọc từng chữ cái.
+- Đã có bảng, thẻ hoặc ô trả lời thì không hiện thêm chữ này.
+- Windows tắt hiệu ứng thì ánh sáng đứng yên, chữ hiện tại chỗ.
+
 ## Màn mini
 
 ![Màn mini](design/2026-12-29/mini-after.png)
 
 - Nền đen, ô kính mờ, thẻ lớn trắng. Màu chỉ có ở quả cầu và ở cảnh báo.
 - VEGAS đang làm gì thì là vòng sóng của quả cầu, đúng màu trạng thái, biểu tượng ở giữa; sóng chảy khi nghe hoặc nghĩ. Không còn hình tròn trơn.
+- Không ai dùng một phút thì tự chuyển: đồng hồ 14 giây, rồi thời tiết ngoài trời, trong phòng, việc sắp tới, mỗi thứ 7 giây. Một vệt sáng lượn sóng quét mặt mới vào. Không biết hoặc số đã cũ thì bỏ qua mặt đó.
+
+![Màn mini lúc nghỉ](design/2027-01-01/mini-idle.png)
+
 - Hàng cuối luôn đầy chiều ngang. Mất kết nối thì ô VEGAS ghi "Chưa nối". Chưa có số đo thì ghi "—".
 - Hai bản cùng hình: `infra/pi/mini-screen/vega_mini.py` (màn thật) và `dashboard/mini.html`.
 

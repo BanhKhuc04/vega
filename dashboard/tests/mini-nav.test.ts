@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseScene } from '@vega/contract';
 import type { SceneMessage } from '@vega/contract';
-import { ACTIONS, PAGES, initialNav, inVi, keyOf, pageView, promptOf, sceneText, step, tap, uptimeVi } from '../src/mini/nav';
+import { ACTIONS, PAGES, idleFaces, idleTurn, initialNav, inVi, keyOf, pageView, promptOf, sceneText, step, tap, uptimeVi } from '../src/mini/nav';
 import type { Key, NavState } from '../src/mini/nav';
 import { MockSource } from '../src/data/mock-source';
 
@@ -78,6 +78,19 @@ describe('mini screen knob', () => {
     expect(inVi(0)).toBe('bây giờ');
     expect(inVi(125 * 60_000)).toBe('2 giờ 05 phút nữa');
     expect([3000, 3600 * 31, 3600 * 24 * 5 + 99].map(uptimeVi)).toEqual(['50 phút', '31 giờ', '5 ngày']);
+  });
+
+  it('the idle screen turns through what is known and fresh, the clock first', () => {
+    const now = new Date(2027, 0, 1, 16, 5).getTime();
+    const s = { ...new MockSource().getSnapshot(), env: null, next: { title: 'Giải tích', detail: 'D9-102', at: now + 135 * 60_000 }, weather: { sky: 'rain' as const, tempC: 21.4, minC: 16, maxC: 24, rainPct: 60, ts: now } };
+    expect(idleFaces(s, now)).toEqual([
+      { key: 'clock', hue: 'blue', big: '16:05', under: 'Thứ Sáu, 1 tháng 1', line: '18:20 · Giải tích · D9-102' },
+      { key: 'weather', hue: 'teal', icon: 'droplet', big: '21°', under: 'Có mưa · 60 %', line: 'Hôm nay 16° đến 24°' },
+      { key: 'next', hue: 'violet', icon: 'clock', big: '2 giờ 15', under: 'nữa tới Giải tích', line: 'D9-102' },
+    ]);
+    expect(idleFaces({ ...s, weather: { ...s.weather, ts: now - 4 * 3_600_000 }, next: null }, now).map((f) => f.key)).toEqual(['clock']);
+    expect([0, 13.9, 14, 20.9, 21, 28].map((t) => idleTurn(3, t))).toEqual([0, 0, 1, 1, 2, 0]);
+    expect(idleTurn(1, 500)).toBe(0);
   });
 
   it('a sensor silent for 15 minutes shows no reading and no CO₂ warning', () => {

@@ -1,4 +1,5 @@
 /** Weather from Open-Meteo (free, no key; Brief 0006, G5). */
+import type { Sky } from '@vega/contract';
 import { dayOf } from './store';
 
 export interface RainHour {
@@ -41,6 +42,10 @@ export function weatherText(code: number, lang: 'vi' | 'en'): string {
     ['dông', 'thunderstorms'];
   return lang === 'vi' ? vi : en;
 }
+
+/** WMO weather code → what the sky looks like, for an icon. */
+export const skyOf = (code: number): Sky =>
+  code === 0 ? 'clear' : code <= 3 ? 'cloudy' : code <= 48 ? 'fog' : code >= 95 ? 'storm' : (code >= 71 && code <= 77) || code === 85 || code === 86 ? 'snow' : 'rain';
 
 export async function fetchWeather(cfg: { lat: number; lon: number; apiUrl: string }, f: typeof fetch = fetch): Promise<Weather> {
   const q = new URLSearchParams({

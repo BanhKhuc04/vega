@@ -175,17 +175,21 @@ class SpokenTest(unittest.TestCase):
             ("học từ 07:00-09:30", "học từ 7 giờ đến 9 giờ 30"),
             ("tuần 1-8 và 10-16", "tuần 1 đến 8 và 10 đến 16"),
             ("Họp nhóm ở P.402", "Họp nhóm ở phòng 402"),
-            ("#1 báo cáo lab, thứ sáu 1/1 (còn 3 ngày)", "số 1 báo cáo lab, thứ sáu ngày 1 tháng 1 (còn 3 ngày)"),
-            ("Lần đầu là ngày 05/01.", "Lần đầu là ngày 5 tháng 1."),
+            ("#1 báo cáo lab, thứ sáu 1/1 (còn 3 ngày)", "số 1 báo cáo lab, thứ sáu ngày mùng 1 tháng 1 (còn 3 ngày)"),
+            ("Lần đầu là ngày 05/01.", "Lần đầu là ngày mùng 5 tháng 1."),
             ("Hôm nay là thứ Tư, 30/12/2026.", "Hôm nay là thứ Tư, ngày 30 tháng 12 năm 2026."),
-            ("nghỉ từ 1/2 đến 14/2", "nghỉ từ ngày 1 tháng 2 đến ngày 14 tháng 2"),
+            ("nghỉ từ 1/2 đến 14/2", "nghỉ từ ngày mùng 1 tháng 2 đến ngày 14 tháng 2"),
             ("31/12 20:00 Mai là hạn", "ngày 31 tháng 12 20 giờ Mai là hạn"),
             ("Trời 19–27 độ", "Trời 19 đến 27 độ"),
+            ("Thứ Ba 5/1: ABC301 phòng DB-512", "Thứ Ba ngày mùng 5 tháng 1: a bê xê ba không một phòng đê bê năm một hai"),
+            ("nghỉ 1/1 và 5/1/2027", "nghỉ 1/1 và ngày mùng 5 tháng 1 năm 2027"),  # a date alone may be a fraction
+            ("WXY203c ở DB-C207 và D9-301", "vê kép ích i hai không ba xê ở đê bê xê hai không bảy và đê chín ba không một"),
+            ("lên phòng DE nhé", "lên phòng đê e nhé"),
             ("Đèn bật · Quạt tắt", "Đèn bật, Quạt tắt"),
         ):
             self.assertEqual(spoken(written, "vi"), said)
             self.assertEqual(spoken(said, "vi"), said)  # the PC's voice may hand on what it already said this way
-        for same in ("đúng 7/10 câu", "thêm 1/2 thìa muối", "phòng D9-301", "gọi 0912-345-678", "giá 1.500.000 đồng", "tăng 1,5 lần"):
+        for same in ("đúng 7/10 câu", "thêm 1/2 thìa muối", "ESP32 và HTML5", "RTX 3050", "MH-Z19B", "phòng ngủ", "NASA", "gọi 0912-345-678", "giá 1.500.000 đồng", "tăng 1,5 lần"):
             self.assertEqual(spoken(same, "vi"), same)
 
     def test_the_natural_voice_reads_it_the_same_way(self):

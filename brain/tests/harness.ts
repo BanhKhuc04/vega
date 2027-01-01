@@ -8,6 +8,7 @@ import type { Config } from '../src/config';
 import { chat } from '../src/llm';
 import type { ChatRequest } from '../src/llm';
 import { Store } from '../src/store';
+import type { Weather } from '../src/weather';
 import { simRegistry } from '../bench/registry';
 import { RESTATE_PROMPT } from '../src/talk';
 import { HARM_PROMPT, JUDGE_PROMPT, MUSIC_PROMPT } from '../src/wall';
@@ -23,6 +24,7 @@ export function recordingBus() {
   const usage: Parameters<Bus['usage']>[0][] = [];
   const ci: { repo: string; failed: number }[] = [];
   const said: string[] = [];
+  const skies: Weather[] = [];
   const next: { title: string; detail?: string; at: number }[] = [];
   const camera: boolean[] = [];
   const presence: boolean[] = [];
@@ -52,6 +54,7 @@ export function recordingBus() {
     announce: (text) => said.push(text),
     mood: () => {},
     health: () => {},
+    weather: (w) => skies.push(w),
     nextEvent: (title, detail, at) => next.push({ title, ...(detail && { detail }), at }),
     camera: (present) => camera.push(present),
     presence: (home) => presence.push(home),
@@ -66,7 +69,7 @@ export function recordingBus() {
     pcPanel: (id, panel, parts) => panels.push({ id, panel, ...(parts && { parts }) }),
   };
   const thinks = () => scenes.filter((s): s is Extract<SceneMessage, { scene: 'think' }> => s.scene === 'think');
-  return { bus, scenes, retained, results, sets, sent, thinks, usage, ci, said, next, camera, presence, ear, power, opened, openIds, queries, closed, volumes, summaries, draws, panels };
+  return { bus, scenes, retained, results, sets, sent, thinks, usage, ci, said, next, skies, camera, presence, ear, power, opened, openIds, queries, closed, volumes, summaries, draws, panels };
 }
 
 export function makeAgent(opts: { env?: Record<string, string>; chat?: ChatFn; config?: Partial<Config>; temp?: number; deps?: Partial<AgentDeps>; noPcState?: boolean; restate?: (text: string) => string | undefined; judge?: (text: string, provider: string) => string | Promise<string>; danger?: (text: string) => string | Promise<string>; music?: (text: string) => string | Promise<string> } = {}) {

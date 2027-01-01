@@ -191,6 +191,7 @@ export class Assistant {
       this.weather = await this.deps.weather();
       this.weatherAt = this.now();
       saveRain(this.deps.store, this.weather.hours, this.weatherAt);
+      this.deps.bus.weather(this.weather);
       return true;
     } catch (e) {
       this.log(`[weather] ${(e as Error).message}`);

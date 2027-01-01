@@ -3,7 +3,7 @@ import type { AcMode, CoreStateMsg, DeviceEvent, DeviceKind, FanSpeed, Risk } fr
 import { parseScene } from './scene';
 import type { SceneMessage } from './scene';
 import { netStats, pcSummary, piStats, presenceState, systemCommand, systemEvent } from './system';
-import type { MoodName, SourceRef } from './system';
+import type { MoodName, Sky, SourceRef } from './system';
 import { CAMERA_STATE, CORE_STATE, SYSTEM_COMMAND, SYSTEM_NET, SYSTEM_PC_SUMMARY, SYSTEM_PI, SYSTEM_PRESENCE, UI_SCENE, isEventsTopic, parseDeviceTopic } from './topics';
 
 /** One MQTT message, decoded and validated. */
@@ -18,6 +18,7 @@ export type Update =
   | { type: 'co2Series'; room: string; values: number[]; thresholdPpm: number; maxPpm: number }
   | { type: 'commandResult'; id: string; result: string; speak: string | null; sources: SourceRef[]; localAi: boolean }
   | { type: 'announce'; text: string; ts: number }
+  | { type: 'weather'; sky: Sky; tempC: number; minC: number; maxC: number; rainPct: number; ts: number }
   | { type: 'mood'; mood: MoodName; valence: number; arousal: number; reason: string; ts: number }
   | { type: 'llmUsage'; day: string; spentUsd: number; budgetUsd: number; calls: number; tokensIn: number; tokensOut: number }
   | { type: 'core'; state: CoreStateMsg['state']; mic: NonNullable<CoreStateMsg['mic']> | null; events: boolean | null }
@@ -78,7 +79,10 @@ export function parseMessage(topic: string, payload: string, now: number = Date.
         case 'mood':
           return { type: 'mood', mood: e.mood, valence: e.valence, arousal: e.arousal, reason: e.reason, ts: t(e.ts, now) };
         case 'llm_usage':
-          return { type: 'llmUsage', day: e.day, spentUsd: e.spent_usd, budgetUsd: e.budget_usd, calls: e.calls, tokensIn: e.tokens_in, tokensOut: e.tokens_out };        case 'health':
+          return { type: 'llmUsage', day: e.day, spentUsd: e.spent_usd, budgetUsd: e.budget_usd, calls: e.calls, tokensIn: e.tokens_in, tokensOut: e.tokens_out };
+        case 'weather':
+          return { type: 'weather', sky: e.sky, tempC: e.temp_c, minC: e.min_c, maxC: e.max_c, rainPct: e.rain_pct, ts: t(e.ts, now) };
+        case 'health':
           return null; // for the mini screen's red chip (vega_mini.py); the dashboard shows the Alerts themselves
       }
     }

@@ -284,6 +284,21 @@ class Screen(unittest.TestCase):
         app.gesture(touch, ((300, 120), (300, 120), (300, 120), 0.1), 132)  # a tap on the right half would turn
         self.assertEqual((app.nav.page, app.finger, app.last_input), (0, None, 132))
         self.assertEqual(v.draw_intro(1.5).size, v.draw_ambient(0).size)
+        # what it turns through meanwhile: the clock, the weather outside, the room, what comes next
+        st, now = v.sample()
+        st.next = {"title": "Giải tích", "detail": "D9-102", "at": now + 8100}
+        faces = m.idle_faces(st, now)
+        self.assertEqual([f.key for f in faces], ["clock", "weather", "room", "next"])
+        self.assertEqual((faces[1].big, faces[1].under, faces[3].big), ("21°", "Có mây · mưa 30 %", "2 giờ 15"))
+        st.weather["ts"] = now - 4 * 3600  # the Pi was offline: an old temperature is no news
+        st.env = st.next = None
+        self.assertEqual([f.key for f in m.idle_faces(st, now)], ["clock"])
+        m.apply(st, "vega/system/events/weather", msg(type="weather", sky="green", temp_c=1, min_c=1, max_c=1, rain_pct=1), now)
+        self.assertEqual(st.weather["temp"], 21.3)  # outside the contract: dropped
+        self.assertEqual([m.idle_turn(3, t)[:2] for t in (0, 13.9, 14, 21, 28)], [(0, 0), (0, 0), (1, 0), (2, 1), (0, 2)])
+        self.assertEqual((m.idle_turn(1, 500), m.idle_turn(3, 20)[2]), ((0, 0, 1.0), 1.0))
+        shots = [v.draw_ambient(now, 1, faces, t).tobytes() for t in (5, 14.4, 20)]
+        self.assertEqual(len(set(shots)), 3)
         listen = m.scene_of({"scene": "listen", "data": {"transcript": "bật đèn"}})
         self.assertNotEqual(*(v.render(app.st, app.nav, listen, "", t)[0].tobytes() for t in (3, 3.08)))  # the waves move
         with open(os.path.join(v.HERE, "../../../packages/brand/tokens.json"), encoding="utf-8") as f:  # one orb, one set of colours

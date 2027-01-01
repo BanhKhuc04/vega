@@ -1,6 +1,8 @@
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
 import { CAMERA_STATE, OWNTRACKS, PAYLOAD_VERSION, acSet, doorSet, plantSet, SYSTEM_BACKUP, SYSTEM_EAR, SYSTEM_HEALTH, SYSTEM_PC_OPEN, SYSTEM_OPS_RESULT, SYSTEM_OPS_STATE, SYSTEM_PC_OPEN_RESULT, SYSTEM_PC_POWER, SYSTEM_PC_QUERY, SYSTEM_PC_QUERY_RESULT, pcQuery, SYSTEM_PC_STATE, SYSTEM_PC_CLOSE, SYSTEM_PC_CLOSE_RESULT, SYSTEM_PC_VOLUME, SYSTEM_PC_VOLUME_RESULT, SYSTEM_PC_SUMMARY, SYSTEM_PC_DRAW, pcDraw, SYSTEM_PC_PANEL, pcPanel, pcClose, pcSummary, pcVolume, SYSTEM_PRESENCE, SYSTEM_SOUND, SYSTEM_WATCH, cameraState, SYSTEM_COMMAND, SYSTEM_PI, UI_SCENE, earMode, pcOpen, pcPower, piStats, deviceTopic, eventTopic, presenceState, relaySet, sceneMessage, systemEvent } from '@vega/contract';
+import { skyOf } from './weather';
+import type { Weather } from './weather';
 import type { AcMode, FanSpeed, MediaKey, MoodName, PanelPart, PcAction, PcApp, PcDraw, PcPanelBody, PcQueryWhat, PcSummary, SceneMessage, ShowPart, SourceRef } from '@vega/contract';
 
 /** A command to the air conditioner (brief 0032): part of its state, or learn the remote's protocol. */
@@ -24,6 +26,8 @@ export interface Bus {
   ci(repo: string, failed: number): void;
   /** The next calendar event, for the Idle screen (retained). */
   nextEvent(title: string, detail: string | undefined, at: number): void;
+  /** The weather outside, for the mini screen (retained, v37). */
+  weather(w: Weather): void;
   /** Something VEGA says on its own: shown in the chat and read aloud (not retained). */
   /** `level` 'high': urgent (contract v30), the PC's orb turns red with it. */
   announce(text: string, level?: 'high'): void;
@@ -103,6 +107,10 @@ export function mqttBus(client: MqttClient, now: () => number = Date.now, announ
     nextEvent(title, detail, at) {
       const msg = systemEvent.parse({ v, type: 'next_event', title, ...(detail && { detail }), at: new Date(at).toISOString() });
       client.publish(eventTopic('next_event'), JSON.stringify(msg), { retain: true });
+    },
+    weather(w) {
+      const msg = systemEvent.parse({ v, type: 'weather', sky: skyOf(w.code), temp_c: w.tempC, min_c: w.minC, max_c: w.maxC, rain_pct: w.rain12hPct, ts: new Date(now()).toISOString() });
+      client.publish(eventTopic('weather'), JSON.stringify(msg), { retain: true });
     },
     announce(text, level) {
       const msg = systemEvent.parse({ v, type: 'announce', text: text.slice(0, 300), ...(level && { level }), ts: new Date(now()).toISOString() });

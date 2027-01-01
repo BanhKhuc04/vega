@@ -11,6 +11,7 @@ import time
 import unicodedata
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from typing import NamedTuple
 
 PAYLOAD_VERSION = 1
 PAGES = ("home", "system", "next", "pc", "actions")
@@ -57,6 +58,7 @@ class State:
     ci: dict | None = None  # repo, failed
     next: dict | None = None  # title, detail, at (epoch s)
     pc: dict | None = None  # online, host, disk (drive, free, used), focus (VEGAS's Focus mode); None until vega/system/pc_summary arrives
+    weather: dict | None = None  # sky, temp, min, max, rain, ts (v37): outside
     health: list = field(default_factory=list)  # keys of the Pi's open health problems (the retained `health` event, v27)
 
 
@@ -168,6 +170,8 @@ def apply(s: State, topic: str, raw: bytes, now: float):
             s.ci = {"repo": text(d["repo"], 80), "failed": d["failed"]}
         elif t == "next_event" and text(d.get("title"), 80) and isinstance(d.get("at"), str):
             s.next = {"title": text(d["title"], 80), "detail": text(d.get("detail"), 80), "at": when(d["at"], now)}
+        elif t == "weather" and d.get("sky") in SKY and None not in (w := [num(d.get(k), -60, 100) for k in ("temp_c", "min_c", "max_c", "rain_pct")]):
+            s.weather = {"sky": d["sky"], "temp": w[0], "min": w[1], "max": w[2], "rain": w[3], "ts": when(d.get("ts"), now)}
         elif t == "co2_series" and num(d.get("threshold_ppm"), 1) is not None:
             s.co2_threshold = num(d["threshold_ppm"])
         elif t == "health" and isinstance(d.get("problems"), list):
@@ -342,6 +346,53 @@ def next_line(s: State, now: float) -> str:
     t, today = time.localtime(n["at"]), time.localtime(now)
     day = "" if t[:3] == today[:3] else f"{WEEKDAY[t.tm_wday]} "
     return " · ".join(filter(None, (f"{day}{t.tm_hour:02d}:{t.tm_min:02d}", n["title"], n["detail"])))
+
+
+# sky: its words and its icon (dashboard/src/mini/icons.ts), as in dashboard/src/mini/nav.ts
+SKY = {"clear": ("Trời quang", "sun"), "cloudy": ("Có mây", "cloud"), "fog": ("Sương mù", "cloud"), "rain": ("Có mưa", "droplet"),
+       "snow": ("Có tuyết", "cloud"), "storm": ("Có dông", "cloud")}
+
+
+class Face(NamedTuple):
+    """One thing the idle screen shows for a while: an icon, a big value, a line under it and a fainter one."""
+    key: str
+    hue: str  # of the drifting lights and of the light that sweeps it in
+    icon: str
+    big: str
+    under: str
+    line: str = ""
+
+
+def idle_faces(s: State, now: float) -> list:
+    """What the idle screen turns through, the clock first. Only what is known and fresh."""
+    t, w, e, n = time.localtime(now), s.weather, s.env, s.next
+    faces = [Face("clock", "blue", "", f"{t.tm_hour:02d}:{t.tm_min:02d}", f"{WEEKDAY[t.tm_wday]}, {t.tm_mday} tháng {t.tm_mon}", next_line(s, now))]
+    if w and now - w["ts"] < 3 * 3600:
+        rain = f" · {'' if w['sky'] == 'rain' else 'mưa '}{rnd(w['rain'])} %" if w["rain"] >= 20 else ""
+        faces.append(Face("weather", "teal", SKY[w["sky"]][1], f"{rnd(w['temp'])}°", SKY[w["sky"]][0] + rain, f"Hôm nay {rnd(w['min'])}° đến {rnd(w['max'])}°"))
+    if e and e.get("temp") is not None:
+        more = [f"ẩm {rnd(e['hum'])} %" if e.get("hum") is not None else "", f"CO₂ {rnd(e['co2'])} ppm" if e.get("co2") is not None else ""]
+        faces.append(Face("room", "blue", "home", f"{rnd(e['temp'])}°", e.get("room_name") or "Trong phòng", " · ".join(filter(None, more))))
+    if n and 60 <= n["at"] - now < 12 * 3600:  # a span, never a second time of day: it would be read as the clock
+        mins = int((n["at"] - now) // 60)
+        left = f"{mins} phút" if mins < 60 else f"{mins // 60} giờ" + (f" {mins % 60}" if mins % 60 else "")
+        faces.append(Face("next", "violet", "clock", left, f"nữa tới {n['title']}", n["detail"] or ""))
+    return faces
+
+
+CLOCK_S, FACE_S, SWEEP_S = 14.0, 7.0, 0.9  # how long the clock and each other face stands; how long the change takes
+
+
+def idle_turn(count: int, idle: float) -> tuple:
+    """(face shown, face before it, 0..1 of the change) `idle` s into the idle screen."""
+    if count < 2:
+        return 0, 0, 1.0
+    at = idle % (CLOCK_S + FACE_S * (count - 1))
+    i = 0 if at < CLOCK_S else 1 + int((at - CLOCK_S) // FACE_S)
+    since = at if i == 0 else at - CLOCK_S - FACE_S * (i - 1)
+    if i == 0 and idle < CLOCK_S:
+        return 0, 0, 1.0  # the intro has just brought the clock
+    return i, (i - 1) % count, min(1.0, since / SWEEP_S)
 
 
 def page_view(page: str, s: State, now: float) -> PageView:

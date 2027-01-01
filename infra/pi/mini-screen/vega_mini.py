@@ -560,32 +560,69 @@ def glow_sprite(r: int, alpha: int) -> Image.Image:
     return g.filter(ImageFilter.GaussianBlur(r / 2))
 
 
-@functools.lru_cache(maxsize=2)
-def ambient_face(hhmm: str, date: str, nxt: str = "") -> Image.Image:
-    """The still part of the ambient screen (clock, date, what comes next, wordmark) as a 320x240 mask, drawn at 2x and reduced."""
+@functools.lru_cache(maxsize=8)
+def ambient_face(f: m.Face) -> Image.Image:
+    """The still part of one idle face (icon, value, its two lines) as a 320x240 mask, drawn at 2x and reduced."""
     mask = Image.new("L", (W * S, H * S))
     d = ImageDraw.Draw(mask)
-    text(d, 160, 128, hhmm, 76, 300, 255, "ms", display=True)
-    text(d, 160, 156, date, 13, 500, 140, "ms")
-    if nxt:
-        text(d, 160, 186, fit(font(14, 500), nxt, 288), 14, 500, 200, "ms")
-    spaced(d, 160, 222, "VEGAS", 9, 600, 90, 4)
+    if f.icon:
+        icon(mask, f.icon, 147, 30, 26, 190)
+    size = 54 if re.search(r"[a-zờú]", f.big) else 76  # "2 giờ 15" is wider than "13:00", and its g hangs lower
+    text(d, 160, 128 if size == 76 else 118, f.big, size, 300, 255, "ms", display=True)
+    text(d, 160, 156, fit(font(14, 500), f.under, 288), 14, 500, 170, "ms")
+    if f.line:
+        text(d, 160, 184, fit(font(13, 500), f.line, 288), 13, 500, 200 if f.key == "clock" else 130, "ms")
     return mask.reduce(S)
+
+
+@functools.cache
+def wordmark() -> Image.Image:
+    mask = Image.new("L", (W * S, H * S))
+    spaced(ImageDraw.Draw(mask), 160, 222, "VEGAS", 9, 600, 90, 4)
+    return mask.reduce(S)
+
+
+@functools.cache
+def sweep() -> tuple:
+    """(mask, light): a wavy edge, soft, three screens wide. Left of it the new face stands, right of it the old one; the
+    light is brightest on the edge. Cropped at another place for each frame, so a change costs as little as a still picture."""
+    mask, light = Image.new("L", (3 * W, H)), Image.new("L", (3 * W, H))
+    a, b = mask.load(), light.load()
+    for y in range(H):
+        edge = 1.5 * W + 16 * math.sin(y / H * 2 * math.pi * 1.25) + 7 * math.sin(y / H * 2 * math.pi * 3 + 1)
+        for x in range(round(1.5 * W) - 90, round(1.5 * W) + 90):
+            u = (x - edge) / 46
+            k = min(max((1 - u * 3) / 2, 0), 1)
+            a[x, y] = round(255 * k * k * (3 - 2 * k))
+            b[x, y] = round(210 * math.exp(-((u * 1.9) ** 2)) + 45 * math.exp(-((u * 9) ** 2))) if abs(u) < 2 else 0
+    mask.paste(255, (0, 0, round(1.5 * W) - 90, H))
+    return mask, light
 
 
 GLOWS = ((47, 90, 50, 46, 44, 0.0), (61, 110, 60, 34, 34, 2.1))  # period s, x and y reach, radius, brightness, phase
 
 
-def draw_ambient(now: float, k: float = 1.0, nxt: str = "") -> Image.Image:
-    """A big clock and the date over two soft lights drifting slowly; k (0..1) fades it in. Cheap: drawn at 1x
-    from a cached face, so ~5 frames a second cost a few ms each."""
+def draw_ambient(now: float, k: float = 1.0, faces=None, idle: float = 0.0) -> Image.Image:
+    """The idle screen: one big value over two soft lights drifting slowly, now the clock, now the weather, the room, what
+    comes next. `k` (0..1) fades it in; `idle`: s since then. A wave of light sweeps the next face in. Drawn at 1x from
+    cached faces, so ~5 frames a second cost a few ms each."""
     img, k = gradient(W, H, P["wall"]).copy(), min(k, 1.0)
+    faces = faces or m.idle_faces(m.State(), now)
+    i, was, t = m.idle_turn(len(faces), idle)
+    new, old = faces[i], faces[was]
+    t = t * t * (3 - 2 * t)
+    hue = tuple(round(x + (y - x) * t) for x, y in zip(*(ImageColor.getrgb(WAVES[f.hue][0]) for f in (old, new))))
     for period, rx, ry, r, a, ph in GLOWS:
-        t = now / period * 2 * math.pi + ph
-        x, y = 160 + rx * math.sin(t), 120 + ry * math.sin(1.37 * t + 1)
-        img.paste(ImageColor.getrgb(WAVES["blue"][0]), (round(x - 2 * r), round(y - 2 * r)), glow_sprite(r, round(a * k)))
-    lt = time.localtime(now)
-    face = ambient_face(f"{lt.tm_hour:02d}:{lt.tm_min:02d}", f"{m.WEEKDAY[lt.tm_wday]}, {lt.tm_mday} tháng {lt.tm_mon}", nxt)
+        at = now / period * 2 * math.pi + ph
+        x, y = 160 + rx * math.sin(at), 120 + ry * math.sin(1.37 * at + 1)
+        img.paste(hue, (round(x - 2 * r), round(y - 2 * r)), glow_sprite(r, round(a * k)))
+    face = ambient_face(new)
+    if t < 1:
+        mask, light = (x.crop((left := round(1.5 * W + 80 - t * (W + 160)), 0, left + W, H)) for x in sweep())
+        # the old one leaves upwards, the new one rises into place
+        face = Image.composite(ImageChops.offset(face, 0, round(14 * (1 - t))), ImageChops.offset(ambient_face(old), 0, round(-10 * t)), mask)
+        img.paste(ImageColor.getrgb(WAVES[new.hue][1]), (0, 0), light.point(lambda v: v * 0.55))
+    face = ImageChops.lighter(face, wordmark())
     img.paste(P["ink"], (0, 0), face if k >= 1 else face.point(lambda v: round(v * k)))
     return img
 
@@ -713,6 +750,7 @@ class App:
         self.motion = None  # set by frame(): None (just draw), 0 (fade), +1 / -1 (page slides in from right / left)
         self.last_input = None  # the last key or touch, for the ambient screen
         self.ambient_from = None  # when the intro started, while nobody uses the screen
+        self.idle = []  # the faces it turns through meanwhile (faces())
         self.swallow = False  # a touch that only woke the screen: its lift does nothing either
 
     def show_toast(self, s: str, secs: float, now: float):
@@ -800,10 +838,10 @@ class App:
         if busy or now - self.last_input < IDLE_S:
             self.ambient_from = None  # an announcement, a question or a scene comes first; after it the intro plays again
         elif self.ambient_from is None:
-            self.ambient_from, self.nav = now, m.Nav()  # it wakes on the home page
+            self.ambient_from, self.idle, self.nav = now, [], m.Nav()  # it wakes on the home page
         if self.ambient_from is not None:
             k = now - self.ambient_from
-            img, self.hits = draw_intro(k) if k < INTRO_S else draw_ambient(now, (k - INTRO_S) / AMBIENT_IN_S, m.next_line(self.st, now)), []
+            img, self.hits = draw_intro(k) if k < INTRO_S else draw_ambient(now, (k - INTRO_S) / AMBIENT_IN_S, self.faces(now), k - INTRO_S), []
             view = (0, "ambient", False, False)
         else:
             img, self.hits = render(self.st, self.nav, self.scene, self.toast, now, self.finger)
@@ -817,10 +855,18 @@ class App:
             self.motion = 1 if (view[0] - old[0]) % n <= n // 2 else -1
         return img
 
+    def faces(self, now: float) -> list:
+        """The idle faces, looked at again each time the clock is back: one that comes or goes then moves none of the others."""
+        idle = now - (self.ambient_from or now) - INTRO_S
+        if not self.idle or m.idle_turn(len(self.idle), idle)[0] == 0:
+            self.idle = m.idle_faces(self.st, now)
+        return self.idle
+
     def next_wake(self, now: float) -> float:
         """The next moment the picture changes by itself: the clock's minute, a toast or scene running out, a ripple."""
-        if self.ambient_from is not None:  # ~25 frames a second through the intro, then ~5 for the drifting lights
-            return now + (0.04 if now - self.ambient_from < INTRO_S + AMBIENT_IN_S else 0.2)
+        if self.ambient_from is not None:  # ~25 frames a second through the intro and while a face changes, else ~5 for the drifting lights
+            k = now - self.ambient_from
+            return now + (0.04 if k < INTRO_S + AMBIENT_IN_S or m.idle_turn(len(self.faces(now)), k - INTRO_S)[2] < 1 else 0.2)
         t = (now // 60 + 1) * 60
         if self.last_input is not None and self.last_input + IDLE_S > now:
             t = min(t, self.last_input + IDLE_S)
@@ -998,6 +1044,7 @@ def sample() -> tuple:
         ("vega/system/net", {"latency_ms": 18}),
         ("vega/system/pc_summary", {"ts": "2026-12-23T08:00:00Z", "online": True, "host": "DESKTOP-VEGAS",
                                     "disk": {"drive": "C:", "freeGb": 21.4, "usedPct": 91}, "focus": True}),
+        ("vega/system/events/weather", {"type": "weather", "sky": "cloudy", "temp_c": 21.3, "min_c": 16.2, "max_c": 24, "rain_pct": 30}),
         ("vega/system/events/llm_usage", {"type": "llm_usage", "day": "2026-12-17", "spent_usd": 0.42, "budget_usd": 2, "calls": 9, "tokens_in": 1, "tokens_out": 1}),
     ):
         m.apply(st, topic, json.dumps({"v": 1, **d}).encode(), now)
@@ -1021,7 +1068,7 @@ if __name__ == "__main__":
             st.env = st.presence = None
             st.next = {"title": "Giải tích hàm nhiều biến", "detail": "D9-102", "at": now + 7200}
         if what == "clock":
-            draw_ambient(now, 1.0, m.next_line(st, now)).save(sys.argv[2])
+            draw_ambient(now, 1.0, m.idle_faces(st, now), float(sys.argv[4]) if len(sys.argv) > 4 else 0.0).save(sys.argv[2])
             sys.exit()
         if what == "pc-off":
             st.pc, nav = {**st.pc, "online": False}, m.Nav(page=m.PAGES.index("pc"))
