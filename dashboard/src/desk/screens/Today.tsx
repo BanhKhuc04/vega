@@ -12,7 +12,7 @@ import { Spent, Week, classesOn, weekToShow } from '../Week';
 import type { Voice } from '../bridge';
 import { useDone } from '../done';
 import type { Done, Mark, Marked, Press } from '../done';
-import { capital, dateText, dayOf, dayText, daysTo, greeting, hhmm, inText, lunarText, minutes, vnd, weekday } from '../text';
+import { capital, dateText, dayOf, dayText, daysTo, greeting, hhmm, inText, lunarText, minutes, timer, vnd, weekday } from '../text';
 import type { Vegas } from '../vegas';
 
 export interface Loaded<T> {
@@ -68,11 +68,6 @@ interface Item {
   /** Only a reminder can be dropped from here. */
   drop?: { p: Press; label: string; mark?: Mark };
 }
-/** A countdown is no reminder in words (brain/src/remind.ts writes them): "Hết giờ: luộc trứng", "Hết giờ (10 phút)". */
-const timer = (text: string) => {
-  const m = /^Hết giờ(?:: (.+)| \((.+)\))$/.exec(text);
-  return m && { title: m[1] ?? `Hẹn giờ ${m[2]}`, sub: 'Sếp hẹn giờ', past: 'Đã hết giờ', say: m[1] ? `hết giờ ${m[1]}` : `hết giờ hẹn ${m[2]}` };
-};
 /** Today's classes, reminders and calendar event (the brain sends one), then what comes on later days; soonest first. */
 export function agenda(snap: Snapshot, day: DayData, now: number): Item[] {
   const { deadlines = [] } = day.study.data ?? {};

@@ -5,7 +5,7 @@
  */
 import './theme.css';
 import { Suspense, lazy, memo, useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, ArrowUp, House, Maximize2, MessageCircle, SlidersHorizontal, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -20,7 +20,7 @@ import { Talk, talking, usePoint } from './Talk';
 import { useDesk } from './bridge';
 import type { Desk, Voice } from './bridge';
 import { Orb, caption } from './orb';
-import { Chat, Timeline, VoiceButtons, hears } from './screens/Chat';
+import { Chat, MuteButton, TalkButton, Timeline, hears } from './screens/Chat';
 import type { Fix } from './screens/Chat';
 import { ALARM, System, useSystem, warnings } from './screens/System';
 import type { Sys, Warning } from './screens/System';
@@ -85,7 +85,7 @@ function Match({ text, typed }: { text: string; typed: string }) {
 }
 
 /** The command box at the bottom of every screen. Enter sends what is typed; Ctrl+K lists what can be done, and Enter does the picked one. */
-function CommandBox({ v, go, short, call, plantsOrDoors = false, text, setText }: { v: Vegas; go: (id: string) => void; short?: boolean; plantsOrDoors?: boolean; /** "Hey VEGAS" works here. */ call?: boolean; text: string; setText: (text: string) => void }) {
+function CommandBox({ v, go, short, talk, call, plantsOrDoors = false, text, setText }: { v: Vegas; go: (id: string) => void; short?: boolean; talk?: ReactNode; plantsOrDoors?: boolean; /** "Hey VEGAS" works here. */ call?: boolean; text: string; setText: (text: string) => void }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -181,6 +181,7 @@ function CommandBox({ v, go, short, call, plantsOrDoors = false, text, setText }
         enterKeyHint="send"
       />
       {!short && <kbd>Ctrl+K</kbd>}
+      {talk}
       <button type="submit" className="primary" aria-label="Gửi" disabled={!text.trim() && !picked}>
         <ArrowUp size={19} aria-hidden="true" />
       </button>
@@ -228,6 +229,7 @@ function Compact({ v, desk, voice, day, sys, now, settled, box, fix }: { v: Vega
       <header>
         <Orb voice={voice} size={96} />
         <span className={`state s-${voice.state}`}>{caption(voice, now)}</span>
+        <MuteButton desk={desk} voice={voice} icon />
         <button type="button" className="icon" aria-label="Mở đầy đủ" title="Mở đầy đủ" onClick={() => desk.full()}>
           <Maximize2 size={16} aria-hidden="true" />
         </button>
@@ -236,9 +238,8 @@ function Compact({ v, desk, voice, day, sys, now, settled, box, fix }: { v: Vega
       {v.snap.pc?.focus && <p className="dim">Sếp đang tập trung, em giữ thông báo.</p>}
       <h1>{headline(day, agenda(v.snap, day, now), now)}</h1>
       <Timeline v={v} now={now} last={10} ears={hears(voice)} fix={fix} />
-      <VoiceButtons desk={desk} voice={voice} />
       <Quick v={v} />
-      <CommandBox v={v} go={() => {}} short {...box} />
+      <CommandBox v={v} go={() => {}} short talk={<TalkButton desk={desk} voice={voice} icon />} {...box} />
     </div>
   );
 }

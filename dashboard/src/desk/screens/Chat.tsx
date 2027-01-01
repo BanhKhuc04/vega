@@ -181,25 +181,23 @@ export function Timeline({ v, now, last, ears, fix, orb }: { v: Vegas; now: numb
 
 export const hears = (voice: Voice) => !['muted', 'off', 'error'].includes(voice.state);
 
-/** Talk, stop and the microphone: only inside the PC app. */
-export function VoiceButtons({ desk, voice }: { desk: Desk; voice: Voice }) {
+/** Talk, or stop what is going on. `icon`: inside the command box of the small window, where there is no room for words. */
+export function TalkButton({ desk, voice, icon }: { desk: Desk; voice: Voice; icon?: boolean }) {
   const busy = ['listening', 'thinking', 'speaking', 'ready'].includes(voice.state);
-  const mic = hears(voice);
+  const [word, Icon] = busy ? (['Dừng', Square] as const) : (['Nói', Mic] as const);
   return (
-    <div className="voice-buttons">
-      {busy ? (
-        <button type="button" onClick={() => desk.stop()}>
-          <Square size={15} aria-hidden="true" /> Dừng
-        </button>
-      ) : (
-        <button type="button" className="primary" disabled={!mic} onClick={() => desk.talk()}>
-          <Mic size={16} aria-hidden="true" /> Nói
-        </button>
-      )}
-      <button type="button" onClick={() => desk.mic(!mic)} disabled={voice.state === 'off' || voice.state === 'error'} aria-pressed={!mic}>
-        <MicOff size={16} aria-hidden="true" /> {voice.state === 'muted' ? 'Bật mic' : 'Tắt mic'}
-      </button>
-    </div>
+    <button type="button" className={icon ? 'icon' : busy ? undefined : 'primary'} disabled={!busy && !hears(voice)} onClick={() => (busy ? desk.stop() : desk.talk())} {...(icon && { 'aria-label': word, title: word })}>
+      <Icon size={icon ? 19 : busy ? 15 : 16} aria-hidden="true" /> {!icon && word}
+    </button>
+  );
+}
+export function MuteButton({ desk, voice, icon }: { desk: Desk; voice: Voice; icon?: boolean }) {
+  const mic = hears(voice);
+  const word = voice.state === 'muted' ? 'Bật mic' : 'Tắt mic';
+  return (
+    <button type="button" className={icon ? 'icon' : undefined} onClick={() => desk.mic(!mic)} disabled={voice.state === 'off' || voice.state === 'error'} aria-pressed={!mic} {...(icon && { 'aria-label': word, title: word })}>
+      <MicOff size={16} aria-hidden="true" /> {!icon && word}
+    </button>
   );
 }
 
@@ -233,7 +231,10 @@ export function Chat({ v, desk, voice, now, fix }: { v: Vegas; desk: Desk | null
           <Orb voice={voice} size={330} />
           <p className={`state s-${voice.state}`}>{caption(voice, now)}</p>
           <p className="hear">{nowSaid(voice.state, v.turns.at(-1)) || HINT[voice.state]}</p>
-          <VoiceButtons desk={desk} voice={voice} />
+          <div className="voice-buttons">
+            <TalkButton desk={desk} voice={voice} />
+            <MuteButton desk={desk} voice={voice} />
+          </div>
           {desk.talkKey && (
             <p className="dim">
               <kbd>{desk.talkKey}</kbd> nói hoặc dừng

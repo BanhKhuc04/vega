@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
-import { capital } from '../../desk/text';
+import { capital, dayOf, daysTo } from '../../desk/text';
 import { api, useCommand, useLoad } from '../api';
 import type { StudyData } from '../api';
 import { Spent, Week, weekToShow } from '../../desk/Week';
-import { Loading, Note, Problem, Rows, Stat, Stats, Title } from '../ui';
+import { Loading, Note, Problem, Rows, Stat, Stats, Ticks, Title } from '../ui';
 
 /**
  * Lịch học và chi tiêu (brief 0047 D9): deadlines, the timetable and spending, read only. A change is a sentence sent as a
@@ -49,16 +49,16 @@ export default function Study() {
       <Note>Câu gửi như khi nói: "hạn đồ án 15/1", "thứ 3 tiết 1-3 Giải tích phòng D9", "đổ xăng 50 nghìn", "đã nộp báo cáo lab", "xoá khoản vừa rồi".</Note>
 
       <Title>{`Hạn sắp tới (${data.deadlines.length})`}</Title>
-      <Rows
+      <Ticks
         label="Hạn nộp"
-        idKey="id"
         data={data.deadlines}
         empty="Không có hạn nào."
-        columns={[
-          { key: 'day', header: 'Ngày', renderCell: (d) => dmy(d.day) },
-          { key: 'title', header: 'Việc', renderCell: (d) => <span className="admin-wrap">{capital(d.title)}</span> },
-          { key: 'done', header: '', renderCell: (d) => <Button label="Xong" size="sm" variant="secondary" clickAction={() => command(`xoá hạn ${d.id}`)} /> },
-        ]}
+        word="Xong"
+        done={(d) => command(`xoá hạn ${d.id}`)}
+        row={(d) => {
+          const left = daysTo(dayOf(d.day), now);
+          return { lead: <b className="num">{left < 0 ? 'Đã qua' : left === 0 ? 'Hôm nay' : `${left} ngày`}</b>, text: d.title, sub: dmy(d.day) };
+        }}
       />
 
       {week && (
@@ -67,7 +67,8 @@ export default function Study() {
           <Week days={week.days} now={now} />
         </>
       )}
-      <Title>{`Mọi lớp trong thời khoá biểu (${data.classes.length})`}</Title>
+      <details className="admin-file">
+        <summary>{`Mọi lớp trong thời khoá biểu (${data.classes.length})`}</summary>
       <Rows
         label="Thời khoá biểu"
         idKey="id"
@@ -81,6 +82,7 @@ export default function Study() {
           { key: 'weeks', header: 'Tuần học', renderCell: (k) => (k.weeks ? `${k.weeks.length} tuần, từ tuần ${dmy(k.weeks[0]!)} đến tuần ${dmy(k.weeks.at(-1)!)}` : 'Mọi tuần') },
         ]}
       />
+      </details>
 
       <Title>Chi tiêu tháng này</Title>
       <Stats>
@@ -94,8 +96,8 @@ export default function Study() {
         empty="Chưa ghi khoản chi nào."
         columns={[
           { key: 'ts', header: 'Lúc', renderCell: (s) => new Date(s.ts).toLocaleString('vi-VN', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) },
-          { key: 'note', header: 'Khoản', renderCell: (s) => <span className="admin-wrap">{s.note}</span> },
-          { key: 'category', header: 'Loại', renderCell: (s) => s.category },
+          { key: 'note', header: 'Khoản', renderCell: (s) => <span className="admin-wrap">{capital(s.note)}</span> },
+          { key: 'category', header: 'Loại', renderCell: (s) => capital(s.category) },
           { key: 'amount', header: 'Tiền', renderCell: (s) => vnd(s.amount) },
         ]}
       />

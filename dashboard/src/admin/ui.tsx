@@ -19,7 +19,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { Timestamp } from '@astryxdesign/core/Timestamp';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useToast } from '@astryxdesign/core/Toast';
-import { RotateCcw } from 'lucide-react';
+import { Check, RotateCcw } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { errorText, post } from './api';
 import type { Series } from './api';
@@ -90,6 +90,48 @@ export function Rows<T extends Record<string, unknown>>({ data, columns, idKey, 
   return (
     <div className="admin-scroll" role="region" aria-label={label} tabIndex={0}>
       <Table data={data} columns={fit(columns)} idKey={idKey} density="compact" dividers="rows" verticalAlign="middle" emptyState={false} />
+    </div>
+  );
+}
+
+/** Things to get done, each with a round box to tick, as on Hôm nay. `children`: what adds one more, in the same card. */
+export function Ticks<T extends { id: number }>({ data, label, empty, word, done, row, children }: { data: T[]; label: string; empty: string; /** what ticking says: "Đã mua" */ word: string; done: (item: T) => Promise<unknown>; row: (item: T) => { lead?: ReactNode; text: string; sub?: string }; children?: ReactNode }) {
+  const [busy, setBusy] = useState<number[]>([]);
+  return (
+    <div className="ticks">
+      {data.length > 0 ? (
+        <ul aria-label={label}>
+          {data.map((item) => {
+            const { lead, text, sub } = row(item);
+            const on = busy.includes(item.id);
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className={`tick${on ? ' on' : ''}`}
+                  disabled={on}
+                  title={word}
+                  aria-label={`${word}: ${text}`}
+                  onClick={async () => {
+                    setBusy((b) => [...b, item.id]);
+                    await done(item).finally(() => setBusy((b) => b.filter((id) => id !== item.id)));
+                  }}
+                >
+                  <Check size={16} strokeWidth={3} aria-hidden="true" />
+                </button>
+                {lead}
+                <span>
+                  {capital(text)}
+                  {sub && <small>{sub}</small>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="dim">{empty}</p>
+      )}
+      {children}
     </div>
   );
 }
