@@ -35,6 +35,7 @@ export function oneMore(text: string): string | null {
 const THING = String.raw`(?:đèn(?: (?:bàn|ngủ|trần|cây|led))?|quạt(?: (?:trần|hút|bàn|cây|treo tường))?|ổ cắm|điều ho[àa]|điều hòa|máy lạnh|ti ?vi|tv|rèm|loa|máy lọc(?: không khí)?)`;
 const ROOM = String.raw`(?:phòng (?:khách|ngủ|tắm|bếp|ăn|học|làm việc|thờ|\d+)|nhà (?:tắm|bếp|vệ sinh|kho)|bếp|ban công|hành lang|cầu thang|sân|gác)`;
 const ONE_ORDER = new RegExp(String.raw`^(?:(?:em|vegas|ơi|hãy|làm ơn|giúp|hộ|tôi|cho|ừ|à|ờ)[\s,]+)*(bật|tắt|mở|đóng)\s+(?:(?:giúp|hộ|cho|tôi|mình|anh|cái)\s+)*(${THING})(?:\s+(?:ở\s+|trong\s+)?(${ROOM}))?${END}`, 'iu');
+export const isOneOrder = (text: string): boolean => ONE_ORDER.test(nfc(text));
 const ALSO = new RegExp(String.raw`^(?:(?:à|ừ|ờ|và|rồi|thế|với|em)[\s,]+)*((?:cả|thêm)\s+)?(?:(bật|tắt|mở|đóng)\s+(?:cả\s+)?)?(?:cái\s+)?(${THING})?(?:(?:^|\s*)(?:ở\s+|trong\s+)?(${ROOM}))?(\s+(?:nữa|luôn))?${END}`, 'iu');
 /** "cả quạt nữa", "phòng ngủ nữa", right after "bật đèn phòng khách": that order again, said in full in the owner's own words; null: something else. */
 export function alsoThis(before: string, text: string): string | null {
@@ -66,6 +67,14 @@ const WRITES = /^(?:(?:em|hãy|giúp|hộ|tôi|mình|anh|giùm)\s+)*(?:viết|so
 const TRANSLATES = /^(?:(?:em|hãy|giúp|hộ|tôi)\s+)*dịch\s+.*(?:sang|ra)\s+tiếng\s+\p{L}+\s*[:,]?\s*\S/iu;
 const REWORK = new RegExp(String.raw`^(?:(?:viết|nói|làm|cho|sửa|đổi)\s+)?(?:lại\s+)?(?:(?:kiểu|câu|giọng)\s+)?(?:.{0,24}(?:hơn|chút|tí)(?!\p{L})|(?:thêm|bỏ|bớt)\s+(?:lý do|đoạn|câu|phần|ý|lời).{0,40}).{0,16}$`, 'iu');
 export const writesText = (text: string): boolean => WRITES.test(nfc(text)) || TRANSLATES.test(nfc(text));
+const BOTH = new RegExp(String.raw`^(?:(?:à|ừ|ờ|thôi|thế|em)[\s,]+)*(bật|tắt|mở|đóng)\s+(?:lại\s+)?cả\s+(?:hai|2)(?:\s+(?:cái|thứ))?(?:\s+(?:đó|đấy|này|lại))?${END}`, 'iu');
+/** "tắt cả hai đi", after two orders: those two things, by the names the owner gave them; null: something else. */
+export function bothOf(before: readonly string[], text: string): string | null {
+  const verb = BOTH.exec(nfc(text))?.[1];
+  const things = before.slice(-2).map((b) => ONE_ORDER.exec(nfc(b))).map((m) => m && `${m[2]}${m[3] ? ` ${m[3]}` : ''}`.toLowerCase());
+  return verb && things[0] && things[1] && things[0] !== things[1] ? `${verb} ${things[0]} và ${verb} ${things[1]}`.toLowerCase() : null;
+}
+
 /** The amounts in a text: a shorter or friendlier one must still say them ("ten minutes late" became "a minute late"). */
 export const amounts = (text: string): string[] => [...new Set(nfc(text).match(/\d[\d.,:/]*\d|\d|(?<!\p{L})(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|half an hour|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|rưỡi)(?: (?:minutes?|hours?|days?|weeks?|phút|giờ|tiếng|ngày|tuần|nghìn|triệu))?(?!\p{L})/giu) ?? [])];
 export const CHANGE_PROMPT = `You edit a short text the owner is about to send. You get the text and the change wanted (friendlier, politer, shorter, a reason added). Answer with the new text alone: the same meaning, every fact and number kept, still in the language the text is in. No comment, no quotes.`;

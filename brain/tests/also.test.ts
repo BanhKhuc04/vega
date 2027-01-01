@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { alsoThis, amounts, changeText, otherScript, weekdays } from '../src/said';
+import { alsoThis, amounts, bothOf, changeText, otherScript, weekdays } from '../src/said';
 import { leans, needsTools } from '../src/talk';
 import { makeAgent } from './harness';
 
@@ -68,4 +68,22 @@ it('"is it enough" leans on what was said', () => {
 it('what a thing is needs no look at the PC; how this PC does, needs one', () => {
   expect(needsTools('ram khác ổ cứng chỗ nào')).toBe(false);
   for (const s of ['ổ cứng còn bao nhiêu', 'ổ cứng máy tôi khác gì hôm qua', 'mai lịch học là gì']) expect(needsTools(s), s).toBe(true);
+});
+
+it('"tắt cả hai đi" is the two things just named, and never another lamp', async () => {
+  expect(bothOf(['bật đèn phòng khách', 'bật quạt phòng khách'], 'thôi tắt cả hai đi')).toBe('tắt đèn phòng khách và tắt quạt phòng khách');
+  for (const [before, text] of [[['bật đèn phòng khách'], 'tắt cả hai đi'], [['mấy giờ rồi', 'bật đèn'], 'tắt cả hai đi'], [['bật đèn', 'bật đèn'], 'tắt cả hai đi'], [['bật đèn', 'bật quạt'], 'tắt cả hai lúc 9 giờ']] as const) expect(bothOf(before, text), text).toBeNull();
+  const run = async (...said: string[]) => {
+    const t = makeAgent();
+    let r = await t.agent.handle({ id: 'a', text: said[0]!, origin: 'owner' });
+    for (const [i, text] of said.slice(1).entries()) r = await t.agent.handle({ id: `b${i}`, text, origin: 'owner' });
+    return r;
+  };
+  // the plug asks for a yes before it goes on, and is still one of the two
+  const both = await run('bật đèn phòng khách', 'cả ổ cắm bếp nữa', 'có', 'tắt cả hai đi');
+  expect(both.llmCalls).toBe(0);
+  expect(both.calls.map((c) => c.args)).toEqual([{ device: 'livingroom/light', on: false }, { device: 'kitchen/plug', on: false }]);
+  // another sentence in between: "cả quạt nữa" is no longer that order
+  const late = await run('bật đèn phòng khách', 'mấy giờ rồi', 'cả ổ cắm bếp nữa');
+  expect(late.calls.filter((c) => c.name === 'set_device' && late.path === 'local')).toEqual([]);
 });

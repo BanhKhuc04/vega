@@ -66,7 +66,7 @@ import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
 import { openFile } from './open-file';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, keptHome, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
-import { CHANGE_PROMPT, alsoThis, askedTogether, asksAiCost, changeText, otherScript, weekdays, asksRamLeft, freePart, howLongLeft, notButThis, oneMore, putOff, rewrites, undoes, weatherToo, writesText } from './said';
+import { CHANGE_PROMPT, alsoThis, askedTogether, asksAiCost, bothOf, isOneOrder, changeText, otherScript, weekdays, asksRamLeft, freePart, howLongLeft, notButThis, oneMore, putOff, rewrites, undoes, weatherToo, writesText } from './said';
 import { asksSomething, cannotDo, cutOff, followMessages, lacksData, leans, lyrical, needsTools, ownFact, replaces, restateMessages, restated, soundsLike, switches, talkPrompt, wantsNew, withoutFalseMemories } from './talk';
 import type { ScreenPart, ToolCall, ToolName } from './tools';
 
@@ -637,6 +637,8 @@ export class Agent {
   /** Brief 0043: what the brain watches on the PC by itself, and `pc_summary`. */
   readonly pcWatch: PcWatch;
   /** The conversation so far (T7): turns for the AI, and the devices and room just talked about, for "nó", "phòng đó". */
+  /** The last two sentences of the owner, kept only if they switch one thing ("cả quạt nữa", "tắt cả hai đi"). */
+  private orders: { said: string[]; at: number; remote: boolean } = { said: [], at: 0, remote: false };
   private convo: { turns: { user: string; answer: string; /** For the PC's AI only. */ home: boolean; /** Something was read or done. */ did: boolean }[]; reminder?: number; /** The day of the calendar just read. */ day?: 'today' | 'tomorrow' | 'next'; /** And of the timetable. */ classes?: string; /** What "bỏ cái đó đi" takes back. */ made?: ToolCall; /** The one deadline just told or written. */ due?: number; /** The list just read or written. */ list?: ListName; /** Tomorrow's weather was just told. */ tomorrow?: boolean; /** A text was written: "lịch sự hơn" is about it. */ wrote?: boolean; devices: string[]; room: string | null; at: number; suggested: boolean; /** Something private was said in it. */ private?: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
   constructor(private readonly deps: AgentDeps) {
     const chat = gate(deps.config.localAi, deps.chat, (c) => withAliases(c, () => deps.memory?.aliases() ?? null));
@@ -1046,9 +1048,12 @@ export class Agent {
       else if (waits.any === 'what' && /^(?:ngày\s+)?mai\s/iu.test(cmd.text) && !/\d/.test(cmd.text) && !asksSomething(cmd.text)) day = cmd.text.replace(/^(?:ngày\s+)?mai/iu, 'ngày mai');
     }
     // "cả quạt nữa" after "bật đèn phòng khách": said in full, then an order like any other
-    const last = this.convo.turns.at(-1);
-    const also = last && cmd.origin === 'owner' && !cmd.external?.length && !(cmd.remote && last.home) && now - this.convo.at <= CONVO_IDLE_MS ? alsoThis(last.user, cmd.text) : null;
+    const owners = cmd.origin === 'owner' && !cmd.external?.length;
+    const ordered = owners && now - this.orders.at <= CONVO_IDLE_MS && this.orders.remote === !!cmd.remote ? this.orders.said : [];
+    const also = ordered.length ? alsoThis(ordered.at(-1)!, cmd.text) ?? bothOf(ordered, cmd.text) : null;
     if (also) cmd = { ...cmd, text: also };
+    // what is no such order leaves an empty place: only the very last ones count. A yes or no is about the order itself
+    if (owners && !reply(cmd.text)) this.orders = { said: [...ordered.slice(-1), isOneOrder(cmd.text) ? cmd.text : ''], at: now, remote: !!cmd.remote };
     const run = this.newRun(cmd);
     this.current = run;
     const heard = cmd;
