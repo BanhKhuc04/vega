@@ -141,6 +141,19 @@
 .admin-scroll td .admin-row { flex-wrap: nowrap; justify-content: flex-end; }
 .admin-wrap { display: block; overflow-wrap: anywhere; }
 .admin-section { display: grid; gap: var(--spacing-3, 12px); }
+/* what is to be done stands on one card, with the box that adds to it at the foot (Hôm nay's round boxes) */
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--space-5); align-items: start; }
+.ticks { display: grid; gap: var(--space-3); padding: var(--space-4); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-l); }
+.ticks ul { margin: 0; padding: 0; list-style: none; }
+.ticks li { display: flex; align-items: center; gap: var(--space-3); min-height: 48px; overflow-wrap: anywhere; }
+.ticks li + li { border-top: 1px solid var(--line); }
+.ticks li > :is(span, .plain) { flex: 1; min-width: 0; }
+.ticks small { display: block; color: var(--dim); font-size: var(--size-small); }
+.ticks .tick { flex: none; align-self: center; margin: 0 0 0 -6px; }
+.ticks li > b { flex: none; min-width: 64px; font: 600 var(--size-title)/1.1 var(--font-display); }
+.ticks .plain { padding: 8px 0; min-height: 44px; justify-content: flex-start; flex-direction: column; align-items: flex-start; gap: 0; text-align: left; font-weight: 400; background: none; border-radius: var(--radius-m); }
+.ticks .plain:hover { color: var(--accent); }
+.ticks p { margin: 0; }
 .admin-file { display: grid; gap: var(--spacing-3, 12px); }
 .admin-file[open] > :not(summary) { margin-top: var(--spacing-3, 12px); }
 .admin-file summary { width: fit-content; padding: 8px 16px; border: 1px solid var(--line); border-radius: 99px; font-weight: 500; font-size: 14px; cursor: pointer; }

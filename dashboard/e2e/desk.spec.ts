@@ -706,6 +706,20 @@ test('the voice follows the orb: listening, thinking, speaking, the countdown, i
   expect(await calls(page)).toEqual([['talk'], ['stop'], ['mic', false], ['mic', true], ['back']]);
 });
 
+test('the small window: Nói stands in the command box and turns into Dừng, the mic in the top line', async ({ page }) => {
+  await shell(page);
+  await page.setViewportSize({ width: 400, height: 640 });
+  await open(page);
+  const command = page.locator('.command');
+  await command.getByRole('button', { name: 'Nói' }).click();
+  await voice(page, { state: 'listening' });
+  await command.getByRole('button', { name: 'Dừng' }).click();
+  await voice(page, { state: 'muted' });
+  await expect(command.getByRole('button', { name: 'Nói' })).toBeDisabled();
+  await page.getByRole('banner').getByRole('button', { name: 'Bật mic' }).click();
+  expect(await calls(page)).toEqual([['talk'], ['stop'], ['mic', true]]);
+});
+
 test('the countdown says exactly the seconds left, whenever it starts between two ticks of the page', async ({ page }) => {
   await page.clock.install();
   await shell(page);

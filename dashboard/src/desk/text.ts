@@ -131,3 +131,9 @@ function leapOffset(a11: number): number {
   } while (arc !== last && i < 14);
   return i - 1;
 }
+
+/** A countdown is no reminder in words (brain/src/remind.ts writes them): "Hết giờ: luộc trứng", "Hết giờ (10 phút)". */
+export const timer = (text: string) => {
+  const m = /^Hết giờ(?:: (.+)| \((.+)\))$/.exec(text);
+  return m && { title: m[1] ?? `Hẹn giờ ${m[2]}`, sub: 'Sếp hẹn giờ', past: 'Đã hết giờ', say: m[1] ? `hết giờ ${m[1]}` : `hết giờ hẹn ${m[2]}` };
+};

@@ -5,8 +5,8 @@ import { useToast } from '@astryxdesign/core/Toast';
 import { Badge } from '@astryxdesign/core/Badge';
 import { api, errorText, post, time, useCommand, useLoad } from '../api';
 import type { Lists as ListData, Reminder } from '../api';
-import { capital } from '../../desk/text';
-import { Ago, Choice, Clock, DataTable, Detail, Facts, Loading, Note, Open, Problem, Rows, Title, useDetail } from '../ui';
+import { capital, dateText, daysTo, hhmm, inText, timer } from '../../desk/text';
+import { Ago, Choice, Clock, Detail, Facts, Loading, Note, Problem, Ticks, Title, useDetail } from '../ui';
 
 /**
  * Danh sách và lời nhắc (brief 0034 S3): the shopping and to-do lists, reminders, timers and alarms. Every change is a command,
@@ -37,7 +37,7 @@ function Adder({ label, placeholder, send }: { label: string; placeholder: strin
         void go();
       }}
     >
-      <TextInput label={label} value={text} onChange={setText} placeholder={placeholder} width="min(100%, 320px)" />
+      <TextInput label={label} isLabelHidden value={text} onChange={setText} placeholder={placeholder} width="min(100%, 320px)" />
       <Button label="Thêm" type="submit" isDisabled={!text.trim()} />
     </form>
   );
@@ -50,46 +50,51 @@ export default function Lists() {
   const detail = useDetail<Reminder>();
   if (!data) return <Loading error={error} />;
   const [lists, reminders] = data;
+  const now = Date.now();
   return (
     <>
       {error && <Problem error={error} />}
-      {LISTS.map((l) => (
-        <section key={l.key} className="admin-section">
-          <Title>{`${l.title} (${lists[l.key].length})`}</Title>
-          <Rows
-            label={l.title}
-            idKey="id"
-            data={lists[l.key]}
-            empty={l.empty}
-            columns={[
-              { key: 'text', header: l.item, renderCell: (i) => <span className="admin-wrap">{capital(i.text)}</span> },
-              { key: 'done', header: '', renderCell: (i) => <Button label={l.doneLabel} size="sm" variant="secondary" clickAction={() => command(l.done(i.text))} /> },
-            ]}
-          />
-          <Adder label={`Thêm vào ${l.title.toLowerCase()}`} placeholder={l.key === 'shop' ? 'sữa, trứng' : 'gọi thợ sửa máy giặt'} send={(t) => command(l.add(t))} />
-        </section>
-      ))}
+      <div className="two">
+        {LISTS.map((l) => (
+          <section key={l.key} className="admin-section">
+            <Title>{`${l.title} (${lists[l.key].length})`}</Title>
+            <Ticks label={l.title} data={lists[l.key]} empty={l.empty} word={l.doneLabel} done={(i) => command(l.done(i.text))} row={(i) => ({ text: i.text })}>
+              <Adder label={`Thêm vào ${l.title.toLowerCase()}`} placeholder={l.key === 'shop' ? 'Thêm món: sữa, trứng' : 'Thêm việc: gọi thợ sửa máy giặt'} send={(t) => command(l.add(t))} />
+            </Ticks>
+          </section>
+        ))}
+      </div>
 
-      <Title>Nhắc, hẹn giờ, báo thức</Title>
-      <DataTable
-        label="Lời nhắc"
-        idKey="id"
-        data={reminders as (Reminder & Record<string, unknown>)[]}
-        empty="Không có lời nhắc, hẹn giờ hay báo thức nào đang chờ."
-        search={(r) => r.text}
-        columns={[
-          { key: 'text', header: 'Việc', sortable: true, renderCell: (r) => <Open label={capital(r.text)} onOpen={() => detail.open(r)} /> },
-          { key: 'at', header: 'Lúc', sortable: true, renderCell: (r) => `${time(r.at)}${r.every ? ` · ${r.every}` : ''}` },
-          { key: 'in', header: 'Còn', renderCell: (r) => <Ago ms={r.at} /> },
-          { key: 'cancel', header: '', renderCell: (r) => <Button label="Huỷ" size="sm" variant="secondary" clickAction={() => command(`huỷ nhắc ${r.id}`)} /> },
-        ]}
-      />
-      <Detail title={detail.item ? detail.item.text : 'Lời nhắc'} isOpen={detail.isOpen} onClose={detail.close}>
+      <section className="admin-section">
+        <Title>Nhắc, hẹn giờ, báo thức</Title>
+        <div className="ticks times">
+          {reminders.length > 0 ? (
+            <ul aria-label="Lời nhắc">
+              {reminders.map((r) => {
+                const t = timer(r.text);
+                const away = daysTo(r.at, now);
+                return (
+                  <li key={r.id}>
+                    <b className="num">{hhmm(r.at)}</b>
+                    <button type="button" className="plain" onClick={() => detail.open(r)}>
+                      {capital(t ? t.title : r.text)}
+                      <small>{capital([t && 'hẹn giờ', r.every ?? (away === 0 ? inText(r.at - now) : away === 1 ? 'ngày mai' : dateText(r.at))].filter(Boolean).join(', '))}</small>
+                    </button>
+                    <Button label="Huỷ" size="sm" variant="secondary" clickAction={() => command(`huỷ nhắc ${r.id}`)} />
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="dim">Không có lời nhắc, hẹn giờ hay báo thức nào đang chờ.</p>
+          )}
+          <Choice label="Loại" value={kind} onChange={setKind} options={Object.entries(KINDS).map(([k, x]) => [k as keyof typeof KINDS, x.label])} />
+          <Adder key={kind} label={`${KINDS[kind].label}: lúc nào, việc gì`} placeholder={KINDS[kind].placeholder} send={(t) => command(`${KINDS[kind].prefix} ${t}`)} />
+        </div>
+      </section>
+      <Detail title={detail.item ? capital(detail.item.text) : 'Lời nhắc'} isOpen={detail.isOpen} onClose={detail.close}>
         {detail.item && <ReminderInfo key={detail.item.id} r={reminders.find((x) => x.id === detail.item!.id) ?? detail.item} gone={!reminders.some((x) => x.id === detail.item!.id)} reload={reload} cancel={() => command(`huỷ nhắc ${detail.item!.id}`)} />}
       </Detail>
-      <Choice label="Loại" value={kind} onChange={setKind} options={Object.entries(KINDS).map(([k, x]) => [k as keyof typeof KINDS, x.label])} />
-      <Adder key={kind} label={`${KINDS[kind].label}: lúc nào, việc gì`} placeholder={KINDS[kind].placeholder} send={(t) => command(`${KINDS[kind].prefix} ${t}`)} />
-      <Note>{`Gửi "${KINDS[kind].prefix} …" như khi sếp nói; câu trả lời hiện ở góc màn.`}</Note>
     </>
   );
 }
