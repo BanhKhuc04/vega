@@ -250,8 +250,49 @@
 [data-kind="list"] .done > span { color: var(--dim); text-decoration: line-through; }
 [data-kind="list"] .tight li > span { -webkit-line-clamp: 1; }
 
+/* --- the week --- */
+.week-of { padding: 18px var(--space-5) var(--space-5); }
+.week-of h2 { margin-bottom: var(--space-3); }
+
+/* --- deadlines and rows: what it is, and under it when or what of it --- */
+:is([data-kind="due"], [data-kind="rows"], [data-kind="spend"]) { padding: 18px var(--space-5) var(--space-4); }
+:is([data-kind="due"], [data-kind="rows"]) h2 { margin-bottom: var(--space-2); padding-right: 64px; }
+:is([data-kind="due"], [data-kind="rows"]) li { display: grid; gap: 14px; align-items: center; }
+:is([data-kind="due"], [data-kind="rows"]) .what > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 17px; line-height: 1.35; }
+:is([data-kind="due"], [data-kind="rows"]) .what > span { font-size: 14px; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+[data-kind="due"] li { grid-template-columns: 68px minmax(0, 1fr); padding: 3px 0; }
+[data-kind="due"] .dial b { font-size: 22px; }
+[data-kind="rows"] li { grid-template-columns: 30px minmax(0, 1fr); align-items: start; padding: 8px 0; }
+[data-kind="rows"] li + li { border-top: 1px solid var(--line); }
+[data-kind="rows"] time { width: 30px; height: 26px; display: grid; place-items: center; border-radius: 9px; background: color-mix(in srgb, var(--accent) 16%, var(--panel)); color: var(--accent); font: 600 14px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+[data-kind="rows"] [data-timed] li { grid-template-columns: auto minmax(0, 1fr); }
+[data-kind="rows"] [data-timed] time { width: auto; min-width: 56px; padding: 0 8px; }
+[data-kind="rows"] .tight li { padding: 5px 0; }
+[data-kind="rows"] .tight .what > * { -webkit-line-clamp: 1; }
+
+/* --- money --- */
+.deck .spent { display: grid; grid-template-columns: 188px minmax(0, 1fr); align-items: center; gap: var(--space-5); margin-top: var(--space-2); }
+.deck .spent li { font-size: 16px; padding: 5px 0; }
+.ring { position: relative; display: grid; place-items: center; height: 188px; }
+.ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 10; }
+.ring > span { display: grid; justify-items: center; font-size: 14px; color: var(--dim); }
+.ring b { font: 600 22px/1.3 var(--font-display); color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .ring svg { animation: turn .7s cubic-bezier(.2, .9, .3, 1); }
+  @keyframes turn { from { transform: rotate(-200deg); opacity: 0; } }
+}
+
+/* --- one number or date --- */
+.fact { position: relative; padding: 18px var(--space-5) 20px; }
+.fact .band { position: absolute; right: 0; top: -36px; } /* its line runs between the two, not through the number */
+.fact > :not(.band) { position: relative; }
+.fact h2 { font-size: 18px; color: var(--dim); padding-right: 64px; }
+.fact b { display: block; margin-top: 10px; font-family: var(--font-display); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.fact p { margin-top: 6px; font-size: 15px; color: var(--dim); }
+
 /* --- the music --- */
-.music { position: relative; display: grid; grid-template-columns: 144px minmax(0, 1fr); align-items: center; gap: 16px; padding: 16px; }
+.music { position: relative; display: grid; grid-template-columns: var(--cw) minmax(0, 1fr); align-items: center; gap: 16px; padding: 16px; }
 .music > :not(.tint) { position: relative; }
 /* what was there goes, what comes follows it from the same side */
 .pass { display: grid; overflow: hidden; }
@@ -267,8 +308,8 @@
 @keyframes dawn { from { opacity: 0; } }
 @keyframes dusk { to { opacity: 0; } }
 @media (prefers-color-scheme: light) { .music .tint { opacity: .13; } } /* more would be grey */
-.music .cover { width: 144px; height: 144px; border-radius: var(--radius-m); background: linear-gradient(140deg, #0D2A5C, #2A1C63); color: #BFE4FF; box-shadow: 0 6px 18px rgb(0 0 0 / .35); }
-.music .cover > div { height: 144px; display: grid; place-items: center; }
+.music .cover { width: var(--cw); height: var(--ch); border-radius: var(--radius-m); background: linear-gradient(140deg, #0D2A5C, #2A1C63); color: #BFE4FF; box-shadow: 0 6px 18px rgb(0 0 0 / .35); }
+.music .cover > div { height: var(--ch); display: grid; place-items: center; }
 .music .cover > div > * { grid-area: 1/1; }
 .music .cover img { width: 100%; height: 100%; object-fit: cover; }
 .music .cover canvas { opacity: .8; }

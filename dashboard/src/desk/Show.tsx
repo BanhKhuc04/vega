@@ -126,6 +126,7 @@ const px = (n: number) => `${Math.round(n)}px`;
 export function ShowStage({ show, desk, voice, gone = false }: { show: Show; desk: Desk | null; voice?: Voice; gone?: boolean }) {
   const [{ W, H }, setSize] = useState(size);
   const [bad, setBad] = useState<number[]>([]); // no picture after all
+  const [small, setSmall] = useState<number[]>([]); // it would be drawn larger than it is, and so blurred
   const [landed, setLanded] = useState(false);
   useEffect(() => {
     const id = setTimeout(() => setLanded(true), 800);
@@ -173,7 +174,7 @@ export function ShowStage({ show, desk, voice, gone = false }: { show: Show; des
                 <article className={pics[i] ? undefined : 'text'}>
                   {pics[i] ? (
                     // smaller than this it is a logo, not a picture
-                    <img src={c.image} alt="" onError={() => setBad((b) => [...b, c.n])} onLoad={(e) => (e.currentTarget.naturalWidth < 200 || e.currentTarget.naturalHeight < 120) && setBad((b) => [...b, c.n])} />
+                    <img src={c.image} alt="" onError={() => setBad((b) => [...b, c.n])} data-small={small.includes(c.n) || undefined} onLoad={({ currentTarget: i }) => (i.naturalWidth < 200 || i.naturalHeight < 120 ? setBad((b) => [...b, c.n]) : i.naturalWidth < plan.w * 0.8 * devicePixelRatio && setSmall((b) => [...b, c.n]))} />
                   ) : (
                     <span className="letter" aria-hidden="true">
                       {(from ?? c.title)[0]!.toUpperCase()}

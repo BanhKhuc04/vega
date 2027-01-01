@@ -22,6 +22,11 @@ GOOD = [
     {"kind": "remind", "id": 3, "text": "uống nước", "at": "09:00"},
     {"kind": "gauges", "title": "Máy tính", "items": [{"label": "CPU", "value": 41, "unit": "%", "pct": 41, "level": "ok"}, {"label": "CO₂", "value": 800, "unit": "", "level": "warn"}]},
     {"kind": "list", "title": "Mua sắm", "items": [{"text": "sữa", "done": False}]},
+    {"kind": "week", "title": "Tuần này", "days": [{"day": f"2027-01-0{d}", "items": []} for d in range(4, 10)] + [{"day": "2027-01-10", "items": [{"start": 420, "end": 570, "text": "Toán", "room": "D9", "off": True}]}]},
+    {"kind": "due", "title": "Hạn nộp", "items": [{"text": "Báo cáo", "day": "2027-01-05"}]},
+    {"kind": "spend", "title": "Tháng này", "items": [{"text": "Ăn uống", "vnd": 45000}]},
+    {"kind": "rows", "title": "Lời nhắc", "items": [{"text": "Gọi mẹ", "at": "19:00", "note": "mỗi ngày"}, {"text": "x"}]},
+    {"kind": "fact", "title": "12 nhân 8", "value": "96"},
 ]
 REMIND = GOOD[4]
 
@@ -54,6 +59,8 @@ class Order(unittest.TestCase):
             {**REMIND, "at": "9:00"}, {**REMIND, "at": "09:00\n"}, {**REMIND, "url": "https://a.b"}, {**REMIND, "id": True}, {**REMIND, "id": 1.5}, {**REMIND, "text": ""},
             {**REMIND, "text": "x" * 201}, {**w, "weather": {**WEATHER, "now": 10**400}}, {**w, "weather": {**WEATHER, "code": 100}}, {**w, "weather": {**WEATHER, "rain": [{"at": "14:00", "pct": 101}]}},
             {"kind": "list", "title": "x", "items": [{"text": "x", "done": False}] * 13}, {"kind": "list", "title": "x", "items": [{"text": "x", "done": 0}]},
+            {**GOOD[7], "days": GOOD[7]["days"][1:]}, {**GOOD[7], "days": GOOD[7]["days"][1:] + [{"day": "2027-01-10", "items": [{"start": 570, "end": 420, "text": "x"}]}]}, {"kind": "due", "title": "x", "items": [{"text": "x", "day": "5/1"}]},
+            {"kind": "spend", "title": "x", "items": [{"text": "x", "vnd": 0.5}]}, {"kind": "rows", "title": "x", "items": []}, {"kind": "fact", "title": "x", "value": ""},
             {"kind": "gauges", "title": "x", "items": []}, {"kind": "timers", "items": [timer(1)] * 4}, {"kind": "timers", "items": [{**timer(1), "end": "2026-12-26T10:00:00"}]},
         ):
             self.assertEqual(self.take(order(p)), ([], ["[panel] ignored: invalid"]), p)

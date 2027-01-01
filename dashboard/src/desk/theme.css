@@ -141,11 +141,17 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .spent li > i { width: 10px; height: 10px; border-radius: 3px; }
 .spent li b { font-weight: 500; }
 .spent :is(li:nth-child(6n + 1) > i, .bar i:nth-child(6n + 1)) { background: var(--accent); }
+.spent circle:nth-child(6n + 1) { stroke: var(--accent); }
 .spent :is(li:nth-child(6n + 2) > i, .bar i:nth-child(6n + 2)) { background: var(--teal); }
+.spent circle:nth-child(6n + 2) { stroke: var(--teal); }
 .spent :is(li:nth-child(6n + 3) > i, .bar i:nth-child(6n + 3)) { background: var(--violet); }
+.spent circle:nth-child(6n + 3) { stroke: var(--violet); }
 .spent :is(li:nth-child(6n + 4) > i, .bar i:nth-child(6n + 4)) { background: var(--warn); }
+.spent circle:nth-child(6n + 4) { stroke: var(--warn); }
 .spent :is(li:nth-child(6n + 5) > i, .bar i:nth-child(6n + 5)) { background: var(--bright); }
+.spent circle:nth-child(6n + 5) { stroke: var(--bright); }
 .spent :is(li:nth-child(6n) > i, .bar i:nth-child(6n)) { background: var(--grey); }
+.spent circle:nth-child(6n) { stroke: var(--grey); }
 
 /* --- the week's classes, day by hour (Hôm nay, Cài đặt) --- */
 .this-week { flex: none; padding-bottom: var(--space-5); }
@@ -347,6 +353,7 @@ dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1f
   .stage .halo { transform: translateY(var(--oy)) scale(.05); opacity: 0; }
 }
 .stage article > img { background: var(--raised); width: 100%; height: 100%; object-fit: cover; }
+.stage article > img[data-small] { object-fit: scale-down; }
 .stage article > div { padding: var(--space-3) var(--space-4) var(--space-4); }
 .stage h2 { font: 600 24px/1.3 var(--font-display); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .stage article p { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 36px; }

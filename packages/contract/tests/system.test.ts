@@ -192,6 +192,9 @@ describe('M8: health, backup, presence, OwnTracks', () => {
     expect(DASHBOARD_SUBSCRIPTIONS).not.toContain(SYSTEM_PC_PANEL); // the owner's own data: no screen reads it
     const panel = (p: object) => ok(pcPanel, { v: 1, ts, id: 'a.1', panel: p });
     const weather = { now: 21, min: 17, max: 24, code: 61, rain: [{ at: '14:00', pct: 70 }] };
+    const week = { kind: 'week', title: 'Tuần này', days: [4, 5, 6, 7, 8, 9].map((d): object => ({ day: `2027-01-0${d}`, items: [] })).concat({ day: '2027-01-10', items: [{ start: 420, end: 570, text: 'Toán', room: 'D9', off: true }] }) };
+    for (const p of [{ ...week, days: week.days.slice(1) }, { ...week, days: [...week.days.slice(1), { day: '2027-01-10', items: [{ start: 570, end: 420, text: 'x' }] }] }, { kind: 'due', title: 'x', items: [{ text: 'x', day: '5/1' }] }, { kind: 'spend', title: 'x', items: [{ text: 'x', vnd: 0.5 }] }, { kind: 'rows', title: 'x', items: [] }, { kind: 'fact', title: 'x', value: '' }])
+      expect(panel(p), JSON.stringify(p).slice(0, 80)).toBe(false);
     for (const p of [
       { kind: 'day', title: 'Hôm nay', items: [{ what: 'class', text: 'Toán', at: '07:30' }, { what: 'task', text: 'Giặt đồ' }], weather },
       { kind: 'weather', title: 'Hà Nội', weather },
@@ -200,6 +203,11 @@ describe('M8: health, backup, presence, OwnTracks', () => {
       { kind: 'remind', id: 3, text: 'uống nước', at: '09:00' },
       { kind: 'gauges', title: 'Máy tính', items: [{ label: 'CPU', value: 41, unit: '%', pct: 41, level: 'ok' }] },
       { kind: 'list', title: 'Mua sắm', items: [{ text: 'sữa', done: false }] },
+      week,
+      { kind: 'due', title: 'Hạn nộp', items: [{ text: 'Báo cáo', day: '2027-01-05' }] },
+      { kind: 'spend', title: 'Tháng này', items: [{ text: 'Ăn uống', vnd: 45000 }] },
+      { kind: 'rows', title: 'Lời nhắc', items: [{ text: 'Gọi mẹ', at: '19:00', note: 'mỗi ngày' }, { text: 'x' }] },
+      { kind: 'fact', title: '12 nhân 8', value: '96' },
     ])
       expect(panel(p), JSON.stringify(p)).toBe(true);
     for (const p of [{ kind: 'html', title: 'x' }, { kind: 'weather', title: 'x' }, { kind: 'remind', id: 3, text: 'x', at: '9:00' }, { kind: 'remind', id: 3, text: 'x', at: '09:00', url: 'https://a.b' }, { kind: 'list', title: 'x', items: Array(13).fill({ text: 'x', done: false }) }])

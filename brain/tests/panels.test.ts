@@ -3,7 +3,7 @@ import type { PcPanelBody } from '@vega/contract';
 import { describe, expect, it } from 'vitest';
 import type { AgentDeps, ChatFn } from '../src/agent';
 import { Assistant } from '../src/assistant';
-import { dayPanel, homeGauges, homeText, listPanel, panelAsk, pcGauges, timersPanel, weatherPanel } from '../src/panels';
+import { answerRows, dayPanel, factPanel, homeGauges, homeText, listPanel, panelAsk, pcGauges, timersPanel, weatherPanel } from '../src/panels';
 import type { DayData, Shown } from '../src/panels';
 import { Registry } from '../src/registry';
 import { makeAgent, script } from './harness';
@@ -49,6 +49,56 @@ describe('panels over the programs (brief 0053): the sentences', () => {
     expect(panelAsk('huỷ hẹn giờ 3')).toBeNull(); // by number, as before
     for (const [s, minutes] of [['nhắc lại sau 10 phút', 10], ['nhắc lại 5 phút nữa', 5], ['15 phút nữa nhắc lại', 15], ['hoãn 1 tiếng', 60]] as const) expect(panelAsk(s), s).toEqual({ ask: 'snooze', minutes });
     for (const s of ['nhắc lại mỗi ngày lúc 8 giờ', 'nhắc tôi sau 10 phút gọi mẹ', 'nhắc lại sau 0 phút']) expect(panelAsk(s), s).toBeNull();
+  });
+});
+
+describe('the panels since v38', () => {
+  const study = (contract = 38) => {
+    const h = home({ contract });
+    h.store.addClasses([
+      { weekday: 1, start: 420, end: 570, periods: null, subject: 'Toán', room: 'D9' },
+      { weekday: 2, start: 780, end: 900, periods: null, subject: 'Lý', room: null },
+      { weekday: 2, start: 420, end: 570, periods: null, subject: 'Hoá', room: 'B1' },
+    ]);
+    h.store.addDeadline('báo cáo', '2026-12-30', [], h.now());
+    return h;
+  };
+  it('the week, a day, the deadlines and the money, each with its gist when asked aloud', async () => {
+    const h = study();
+    let n = 0;
+    const ask = async (text: string) => {
+      const r = await h.agent.handle({ id: `v${++n}`, text, origin: 'owner', via: 'voice' });
+      return [h.panels.splice(0).map((x) => pcPanel.parse({ v: 1, ts: new Date(0).toISOString(), ...x }).panel)[0], r.speak] as const;
+    };
+    const [week, said] = await ask('lịch học tuần này');
+    expect(week).toMatchObject({ kind: 'week', title: 'Tuần này, 28/12 đến 3/1', days: [{ day: '2026-12-28', items: [{ text: 'Toán', room: 'D9' }] }, { items: [{ text: 'Hoá' }, { text: 'Lý' }] }, {}, {}, {}, {}, { day: '2027-01-03', items: [] }] });
+    expect(said).toBe('Tuần này sếp có 3 lớp trong 2 ngày, nhiều nhất là thứ ba.');
+    const [day, first] = await ask('mai học gì');
+    expect(day).toMatchObject({ kind: 'day', title: 'Ngày mai, thứ ba 29/12', items: [{ what: 'class', at: '07:00', text: 'Hoá, phòng B1' }, { at: '13:00', text: 'Lý' }] });
+    expect(first).toBe('Mai sếp có 2 lớp, đầu tiên là Hoá lúc 07:00, phòng B1.');
+    expect((await ask('sắp tới có hạn gì'))[0]).toMatchObject({ kind: 'due', items: [{ text: 'báo cáo', day: '2026-12-30' }] });
+    await ask('ăn trưa 35k');
+    await ask('đổ xăng 50 nghìn');
+    const [spend, sum] = await ask('tháng này tiêu bao nhiêu');
+    expect(spend).toMatchObject({ kind: 'spend', items: [{ text: 'Đi lại', vnd: 50000 }, { text: 'Ăn uống', vnd: 35000 }] });
+    expect(sum).toContain('85 nghìn, nhiều nhất là đi lại');
+    expect((await ask('12 nhân 8 bằng mấy'))[0]).toEqual({ kind: 'fact', title: '12 nhân 8', value: '96' });
+  });
+  it('an older pc-agent gets none of them, and the whole answer is read', async () => {
+    const h = study(37);
+    const r = await h.agent.handle({ id: 'a', text: 'lịch học tuần này', origin: 'owner', via: 'voice' });
+    expect([h.panels.length, r.speak]).toEqual([0, undefined]);
+  });
+  it('rows only from a list of three, a fact only from one number or date', () => {
+    expect(answerRows('kể 3 mẹo ngủ ngon', 'Sếp thử nhé:\n1. **Ngủ sớm**: trước 23 giờ\n2. Tắt đèn\n3. Bỏ cà phê')?.panel).toEqual({ kind: 'rows', title: 'Sếp thử nhé', items: [{ text: 'Ngủ sớm', note: 'trước 23 giờ' }, { text: 'Tắt đèn' }, { text: 'Bỏ cà phê' }] });
+    expect(answerRows('kể 3 mẹo ngủ ngon', '- a\n- b\n- c')?.panel.title).toBe('Kể 3 mẹo ngủ ngon');
+    expect(answerRows('x', 'Một câu thường.\n- a\n- b')).toBeNull();
+    const fact = (s: string) => { const p = factPanel(s)?.panel; return p && [p.title, p.value, p.note]; };
+    expect(fact('50 USD = 1.315.000 đồng (tỷ giá open.er-api.com, 01/01 09:00).')).toEqual(['50 USD', '1.315.000 đồng', 'Tỷ giá open.er-api.com, 01/01 09:00']);
+    expect(fact('Còn 36 ngày nữa là đến Tết, mùng 1 rơi vào ngày 6/2/2027 ạ.')).toEqual(['Đến Tết', '36 ngày', 'Mùng 1 rơi vào ngày 6/2/2027']);
+    expect(fact('Còn 3 ngày nữa là thứ hai ạ, 4/1.')).toEqual(['Đến thứ hai', '3 ngày', '4/1']);
+    expect(fact('Hôm nay là 24 tháng Mười Một âm lịch ạ.')).toEqual(['Hôm nay', '24 tháng Mười Một âm lịch', undefined]);
+    for (const s of ['Em là VEGAS, trợ lý trong nhà của sếp ạ.', 'Dạ không có gì ạ.', 'Không chia cho 0 được ạ.', 'Hôm nay là mùng 1 Tết ạ!']) expect(factPanel(s), s).toBeNull();
   });
 });
 

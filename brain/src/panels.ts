@@ -10,14 +10,18 @@ import { CO2_HIGH } from './mood';
 import { METRICS, cap, roomLabel } from './registry';
 import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
-import type { ClassRow, Deadline, ListItem, ListName, Reminder, TimerRow } from './store';
+import type { ClassRow, Deadline, ListItem, ListName, Reminder, Store, TimerRow } from './store';
 import { clip, fold, spokenNumbers, stripWake } from './text';
-import { atDay } from './study';
+import { atDay, classesOn, dayName, mondayOf, toMs, vnd } from './study';
+import type { StudyCall } from './study';
 import { weatherText } from './weather';
 import type { Weather } from './weather';
 
 /** The first contract with panels: an older pc-agent does not read the topic. */
 export const PANEL_CONTRACT = 34;
+/** The first one with the later panels. */
+const SINCE: Partial<Record<PcPanelBody['kind'], number>> = { week: 38, due: 38, spend: 38, rows: 38, fact: 38 };
+export const knowsPanel = (contract: number, kind: PcPanelBody['kind']): boolean => contract >= (SINCE[kind] ?? PANEL_CONTRACT);
 
 type Panel<K extends PcPanelBody['kind']> = Extract<PcPanelBody, { kind: K }>;
 /** A panel and what VEGAS says of it instead of the whole answer: the gist, at most two short sentences, never the list. */
@@ -233,6 +237,114 @@ function listGist(list: ListName, items: ListItem[], lang: Lang): PanelPart {
 
 export const listPanel = (list: ListName, items: ListItem[], lang: Lang): Shown<Panel<'list'>> | null =>
   items.length ? { parts: [listGist(list, items, lang)], panel: { kind: 'list', title: list === 'shop' ? L(lang, 'Danh sách mua sắm', 'Shopping list') : L(lang, 'Việc cần làm', 'To do'), items: items.slice(0, LIST_ITEMS).map((i) => ({ text: line(i.text), done: false })) } } : null;
+
+// --- v38: the week, the deadlines, the money, a list, one fact ---
+
+/** One day that is not today: its classes, events, reminders and deadlines. */
+export function otherDay(store: Store, events: CalEvent[], day: string, now: number): Shown<Panel<'day'>> | null {
+  const on = (ms: number) => dayOf(ms) === day;
+  const classes = classesOn(store, day).filter((k) => !k.off);
+  const due = store.deadlines(day, day);
+  const own = new Set(due.flatMap((d) => d.reminders));
+  const timed = [
+    ...classes.map((k) => ({ ms: toMs(day) + k.start * MIN, what: 'class' as const, text: `${k.subject}${k.room ? `, phòng ${k.room}` : ''}` })),
+    ...events.filter((e) => !e.allDay && on(e.start)).map((e) => ({ ms: e.start, what: 'event' as const, text: `${e.title}${e.location ? `, ${e.location}` : ''}` })),
+    ...store.pendingReminders().filter((r) => on(r.at) && !own.has(r.id)).map((r) => ({ ms: r.at, what: 'reminder' as const, text: r.text })),
+  ].sort((a, b) => a.ms - b.ms);
+  const items: DayItem[] = [
+    ...timed.map((x) => ({ what: x.what, text: line(x.text), at: hhmm(x.ms) })),
+    ...due.map((d) => ({ what: 'deadline' as const, text: line(`${d.title}, hạn hôm đó`) })),
+    ...events.filter((e) => e.allDay && on(e.start)).map((e) => ({ what: 'event' as const, text: line(e.title) })),
+  ].slice(0, DAY_ITEMS);
+  if (!items.length) return null;
+  const d = new Date(toMs(day));
+  const name = dayName(day, now);
+  const date = `${d.toLocaleDateString('vi-VN', { weekday: 'long' }).toLowerCase()} ${d.getDate()}/${d.getMonth() + 1}`;
+  const first = classes[0];
+  return {
+    panel: { kind: 'day', title: cap(name === 'mai' ? `ngày mai, ${date}` : date), items },
+    parts: [part(first ? `${cap(name)} sếp có ${classes.length} lớp, đầu tiên là ${clip(first.subject, SAID)} lúc ${hhmm(toMs(day) + first.start * MIN)}${first.room ? `, phòng ${first.room}` : ''}.` : `${cap(name)} sếp có ${items.length} việc ạ.`, first ? timed.findIndex((x) => x.what === 'class') : 0)],
+  };
+}
+
+/** The panel that goes with an answer of study.ts, `text`; null: words are enough. */
+export function studyPanel(c: StudyCall, text: string, store: Store, events: CalEvent[], now: number): Shown | null {
+  switch (c.do) {
+    case 'class_list': {
+      if (c.when === 'now' || c.part) return null;
+      if (c.when !== 'week') return otherDay(store, events, c.when, now);
+      const monday = mondayOf(c.from ? toMs(c.from) : now);
+      const days = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ day: dayOf(atDay(monday, i)), classes: classesOn(store, dayOf(atDay(monday, i))) }));
+      const held = days.map((d) => d.classes.filter((k) => !k.off).length);
+      const n = held.reduce((a, b) => a + b, 0);
+      if (!days.some((d) => d.classes.length)) return null;
+      const week = monday > mondayOf(now) ? 'Tuần sau' : monday < mondayOf(now) ? 'Tuần trước' : 'Tuần này';
+      const most = Math.max(...held);
+      const busy = held.filter((x) => x === most).length === 1 && most > 1 ? `, nhiều nhất là ${new Date(toMs(days[held.indexOf(most)]!.day)).toLocaleDateString('vi-VN', { weekday: 'long' }).toLowerCase()}` : '';
+      return {
+        panel: {
+          kind: 'week',
+          title: `${week}, ${[0, 6].map((i) => new Date(atDay(monday, i))).map((d) => `${d.getDate()}/${d.getMonth() + 1}`).join(' đến ')}`,
+          days: days.map((d) => ({ day: d.day, items: d.classes.slice(0, 8).map((k) => ({ start: k.start, end: k.end, text: line(k.subject), ...(k.room && { room: line(k.room) }), ...(k.off && { off: true as const }) })) })),
+        },
+        parts: [part(n ? `${week} sếp có ${n} lớp trong ${held.filter(Boolean).length} ngày${busy}.` : `${week} sếp được nghỉ học ạ.`)],
+      };
+    }
+    case 'deadline_list': {
+      const all = store.deadlines(c.from, c.to);
+      const first = all[0];
+      if (!first) return null;
+      return {
+        panel: { kind: 'due', title: clip(c.label, 200), items: all.slice(0, 8).map((d) => ({ text: line(d.title), day: d.day })) },
+        parts: [part(all.length === 1 ? `Sếp có 1 hạn là ${clip(first.title, SAID)}, ${dayName(first.day, now)}.` : `Sếp có ${all.length} hạn, gần nhất là ${clip(first.title, SAID)}, ${dayName(first.day, now)}.`, 0)],
+      };
+    }
+    case 'spend_sum': {
+      if (c.category) return null;
+      const rows = store.spendByCategory(toMs(c.from), atDay(toMs(c.to), 1)).filter((r) => r.total > 0);
+      const total = rows.reduce((a, r) => a + r.total, 0);
+      if (!rows[0]) return null;
+      return {
+        panel: { kind: 'spend', title: clip(c.label, 200), items: rows.slice(0, 8).map((r) => ({ text: cap(r.category), vnd: Math.round(r.total) })) },
+        parts: [part(`${c.label} sếp tiêu ${vnd(total)}${rows.length > 1 ? `, nhiều nhất là ${rows[0].category}, ${vnd(rows[0].total)}` : ` cho ${rows[0].category}`}.`, 0)],
+      };
+    }
+    case 'plan_list':
+      return rowsPanel('Kế hoạch học', [...text.matchAll(/(?<=: |; )((?:[^;:]|:\d)+? \d{1,2}:\d{2}) ([^;]+?)(?=;|\.$)/gu)].map((m) => ({ at: clip(m[1]!, 20), text: m[2]! })));
+    default:
+      return null;
+  }
+}
+
+type Rows = Panel<'rows'>['items'];
+/** The whole answer is still read: these rows are its own words. */
+export const rowsPanel = (title: string, items: Rows): Shown<Panel<'rows'>> | null =>
+  items.length ? { panel: { kind: 'rows', title: line(title), items: items.slice(0, LIST_ITEMS).map((x) => ({ ...x, text: line(x.text), ...(x.note && { note: line(x.note) }) })) }, parts: [] } : null;
+
+/** An answer an AI wrote as a list of three or more: its rows, under the line before them or what the owner asked. */
+export function answerRows(said: string, answer: string): Shown<Panel<'rows'>> | null {
+  const lines = answer.replace(/\*\*(.+?)\*\*/g, '$1').split('\n').map((l) => l.trim()).filter(Boolean);
+  const at = lines.findIndex((l) => ROW.test(l));
+  const rows = lines.flatMap((l) => ROW.exec(l)?.[1] ?? []);
+  if (rows.length < 3) return null;
+  const head = lines[at - 1]?.replace(/:$/, '');
+  return rowsPanel(head && head.length <= 80 ? head : cap(clip(stripWake(said), 80)), rows.map((r) => {
+    const m = /^([^:]{2,60}): (.+)$/su.exec(r); // "Ngủ sớm: trước 23 giờ"
+    return m ? { text: m[1]!, note: m[2]! } : { text: r };
+  }));
+}
+const ROW = /^(?:[-*•]|\d{1,2}[.)]) (.+)$/u;
+
+const TOLD = /(?: ạ)?[.!]$/u;
+/** An answer that is one number or one date: "12 nhân 8 bằng 96 ạ.", "50 USD = 1.315.000 đồng (tỷ giá …).", "Còn 36 ngày nữa là đến Tết, …". Null for any other. */
+export function factPanel(answer: string): Shown<Panel<'fact'>> | null {
+  const s = answer.replace(TOLD, '');
+  const left = /^Còn (\d+ ngày) nữa là (?:đến )?(.+?)(?: ạ)?(?:, (.+))?$/u.exec(s);
+  const sum = /^(.{1,80}?) (?:=|bằng) (.{1,40}?)(?: \((.+)\))?$/u.exec(s);
+  const is = /^(.{2,60}?) là ((?:\d|thứ |chủ nhật).{0,39}?)(?:, (.+))?$/u.exec(s);
+  const [title, value, note] = left ? [`Đến ${left[2]}`, left[1], left[3]] : (sum ?? is)?.slice(1) ?? [];
+  return title && value && /\d|^thứ|^chủ nhật/u.test(value) ? { panel: { kind: 'fact', title: cap(title), value, ...(note && { note: cap(line(note)) }) }, parts: [] } : null;
+}
 
 // --- the sentences: only when they are the whole of what was said, so no longer sentence changes its meaning ---
 
