@@ -84,6 +84,7 @@ STEPS = (
     (re.compile(r"#(\d+)\b"), r"số \1"),
     (re.compile(r"\bP\.\s?(?=\d)"), "phòng "),
     (re.compile(r"\bM-TP\b"), "em ti pi"),
+    (re.compile(r"\b([Ổổ]) (?=[A-Z]\b)"), r"\1 đĩa "),  # "Ổ C" is heard as "OC"
     (re.compile(r"\s*\((còn|tiết) ([^()]+)\)"), r", \1 \2"),
     (re.compile(r"(?<![\d.,])(\d{1,3}(?:\.\d{3})+)\s?(?:đồng|đ|VND|₫)(?!\w)"), _money),
     (re.compile(r"(?<=\d)\s?k\b"), " nghìn"),
