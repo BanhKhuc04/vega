@@ -262,7 +262,7 @@ describe('an order that stopped before its point, and what VEGAS has no way to d
 
   it('an hour in a story is part of the story', async () => {
     const { agent, reqs } = home({}, ['Có con mèo cứ 5 giờ sáng là gọi cả nhà dậy.', 'không dùng']);
-    expect((await agent.handle(owner('kể chuyện gì vui đi', 's1'))).answer).toContain('5 giờ sáng');
+    expect((await agent.handle(owner('kể chuyện con mèo nhà hàng xóm đi', 's1'))).answer).toContain('5 giờ sáng');
     expect(reqs).toHaveLength(1);
   });
 
@@ -318,7 +318,7 @@ describe('ordinary talk', () => {
     expect(t.reqs[0]!.who).toBe('ollama');
     expect(t.reqs[0]!.tools ?? []).toEqual([]);
     expect(t.reqs[0]).not.toHaveProperty('temperature');
-    await t.say('kể chuyện vui đi');
+    await t.say('kể chuyện con mèo đi lạc đi');
     expect(t.reqs[1]).toMatchObject({ temperature: 0.6 });
   });
 

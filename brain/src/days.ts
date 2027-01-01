@@ -71,7 +71,7 @@ export function dateAnswer(text: string, now: number): string | null {
 const OUTSIDE = /(?<!\p{L})(?:trời|ngoài (?:trời|đường|kia)|thời tiết)(?!\p{L})/iu;
 const FEEL = 'lạnh|rét|nóng|mát|ấm|nắng|mưa|đẹp|bão|nồm';
 /** What is left of the question without its day: "trời có lạnh không", "thời tiết thế nào", "bao nhiêu độ". */
-const ASKED = new RegExp(`^(?:(?:xem |dự báo )*thời tiết|(?:ngoài )?trời|ngoài (?:trời|đường|kia))?\\s*(?:(?:có|sẽ|liệu|thì) )*(?:(${FEEL})(?: (?:lắm|to|nhiều|không khí))?\\s*(?:không|ko|chứ|à|hả)|như thế nào|thế nào|ra sao|(?:nhiệt độ (?:là )?)?(?:bao nhiêu|mấy) độ)?${END}`, 'iu');
+const ASKED = new RegExp(`^(?:(?:xem |dự báo )*thời tiết|(?:ngoài )?trời|ngoài (?:trời|đường|kia))?\\s*(?:(?:có|sẽ|liệu|thì) )*(?:(${FEEL})(?: (?:lắm|to|nhiều|không khí))?\\s*(?:không|ko|chứ|à|hả)|như thế nào|thế nào|(?:ra )?sao|(?:nhiệt độ (?:là )?)?(?:bao nhiêu|mấy) độ)?${END}`, 'iu');
 
 /** The weather asked of one day or the weekend, outside; null = not asked, or a room is meant. `null` feel: all of it. */
 export function weatherAsk(text: string, now: number): { days: string[]; feel: string | null; weekend?: true } | null {
@@ -82,7 +82,7 @@ export function weatherAsk(text: string, now: number): { days: string[]; feel: s
   const d = weekend ?? night ? null : parseDay(flat(s), now);
   const [from, long] = weekend ? [weekend.index, weekend[0].length] : night ? [night.index, night[0].length] : d ? [d.index, d.length] : [0, 0];
   const said = s.slice(from, from + long);
-  const rest = `${s.slice(0, from)} ${s.slice(from + long)}`.replace(/(?<!\p{L})(?:sáng|trưa|chiều|tối|ngày|vào)(?=\s|$)/giu, '').replace(/\s+/g, ' ').trim();
+  const rest = `${s.slice(0, from)} ${s.slice(from + long)}`.replace(/(?<!\p{L})(?:(?:sáng|trưa|chiều) nay|sáng|trưa|chiều|tối|ngày|vào)(?=\s|$)/giu, '').replace(/\s+/g, ' ').trim();
   const today = dayOf(atDay(now));
   // said without a word of the outside, "hôm nay lạnh không" may be the room
   if (!OUTSIDE.test(s) && (!long || /^hôm nay$/iu.test(said.trim()))) return null;

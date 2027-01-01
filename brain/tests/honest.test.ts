@@ -110,7 +110,7 @@ describe('a wish is only a wish', () => {
   });
 
   it('is not read as a question about the air', async () => {
-    for (const s of ['anh thèm phở quá', 'đói quá', 'tôi muốn uống trà đá']) {
+    for (const s of ['anh thèm phở quá', 'tôi muốn uống trà đá']) {
       const t = makeAgent({ chat: writes('Nghe ngon quá sếp.') });
       expect(await t.agent.handle(owner(s)), s).toMatchObject({ path: 'llm', calls: [], answer: 'Nghe ngon quá sếp.' });
     }

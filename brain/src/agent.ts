@@ -38,7 +38,7 @@ import type { Pictures } from './show';
 import type { SearchHit } from './search';
 import { dateAnswer, weatherAsk, weatherOn } from './days';
 import { howTo, ownLife, tellHow } from './howto';
-import { AGAIN, quickAnswer, smallTalk } from './quick';
+import { AGAIN, aboutMe, asksJoke, quickAnswer, smallTalk } from './quick';
 import { CHECKS, parseAlarm, parseEvent, parseReminder, asksNextReminder, asksReminders, spanVi, lacksHour, noSuchHour, reminderEdit, parseRepeating, parseTimer, repeatText, saysAgain } from './remind';
 import { HISTORY_FIELDS, summarize } from './history';
 import type { HistoryMetric } from './history';
@@ -1290,6 +1290,9 @@ export class Agent {
         const answer = busy.length ? `${when} sếp bận ạ: ${busy.slice(0, 4).map((b) => (b.all ? b.text : `${new Date(b.at).toTimeString().slice(0, 5)} ${b.text}`)).join(', ')}.` : `${when} sếp rảnh ạ${this.deps.assistant.calendarAt ? '' : ', theo lịch học'}.`;
         return done({ answer, path: 'local', calls: [{ name: 'calendar_list', args: { day: part0.day } }], llmCalls: 0 });
       }
+      // "thời tiết hôm nay", "thời tiết chiều nay": only "thời tiết" and "… thế nào" were known, the AI said it could not see any
+      const sky = local ? null : weatherAsk(cmd.text, now);
+      if (sky && !sky.weekend && !sky.feel && sky.days[0] === dayOf(now)) local = [{ name: 'weather', args: {} }];
       const free = local ? null : freeAsked(nearDay(cmd.text, now));
       if (free) {
         const day = dayOf(atDay(now, free === 'today' ? 0 : 1));
@@ -1371,7 +1374,10 @@ export class Agent {
       this.convo.private = wasPrivate;
       return this.ignore(heard, run);
     }
-    const small = !local && run.trusted && !listening && run.lang === 'vi' && config.localAi && !(await this.localReady()) ? smallTalk(cmd.text, this.jokes) : null;
+    // only now: "em ăn cơm chưa" without the wake word may be said to someone in the room
+    const me = !local && run.trusted && !listening && run.lang === 'vi' ? aboutMe(cmd.text) : null;
+    if (me) return done({ answer: me, path: 'local', calls: [], llmCalls: 0 });
+    const small = !local && run.trusted && !listening && run.lang === 'vi' && config.localAi && (asksJoke(cmd.text) || !(await this.localReady())) ? smallTalk(cmd.text, this.jokes) : null;
     if (small) {
       this.jokes++;
       return done({ answer: small, path: 'local', calls: [], llmCalls: 0 });

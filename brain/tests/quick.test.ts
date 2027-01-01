@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { lunar, quickAnswer } from '../src/quick';
+import { weatherAsk } from '../src/days';
+import { aboutMe, lunar, quickAnswer } from '../src/quick';
 
 const day = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime();
 const NOW = day(2026, 12, 29);
@@ -43,4 +44,21 @@ describe('small answers', () => {
     for (const s of ['em nghe rõ không', 'em nghe tôi nói không']) expect(say(s), s).toBe('Em nghe đây ạ.');
     for (const s of ['cảm ơn mẹ', 'ông ấy là ai', 'nhạc này tên gì']) expect(say(s), s).toBeNull();
   });
+});
+
+it('about VEGAS itself: a sure answer, and only when that is the whole sentence', () => {
+  for (const [s, has] of [
+    ['em là người hay máy', 'Em là máy'], ['em có phải người thật không', 'Em là máy'], ['em là AI à', 'Em là máy'], ['em mấy tuổi rồi', 'tháng 11 năm 2026'],
+    ['ai tạo ra em', 'Sếp tự tay'], ['em có người yêu chưa', 'chưa ạ'], ['tội nghiệp em', 'không sao'], ['em có mệt không', 'không biết mệt'], ['em ngủ chưa', 'ngày đêm'],
+    ['em thích ăn gì', 'không ăn được'], ['em có biết buồn không', 'Em là máy'], ['em yêu tôi không', 'quý sếp'], ['em có nhớ tôi không', 'đợi sếp'],
+    ['em với siri ai giỏi hơn', 'nhà mình'], ['sao em trả lời chậm thế', 'xin lỗi'], ['hát cho tôi nghe đi', 'mở'], ['em ngu quá', 'xin lỗi'], ['em thông minh thế', 'Cảm ơn'],
+    ['em nói dối tôi à', 'xem lại'], ['tôi đói quá', 'ăn gì'], ['tôi trượt môn rồi', 'Tiếc quá'],
+  ]) expect(aboutMe(s!) ?? say(s!), s).toContain(has);
+  for (const s of ['em gái tôi mấy tuổi rồi', 'em là ai cũng được', 'ai tạo ra điện thoại', 'em có nhớ tôi để chìa khoá ở đâu không', 'em thích bài nào nhất', 'người yêu tôi ngủ chưa', 'mở bài hát cho tôi nghe', 'sao máy tính chậm thế', 'em ngủ đi', 'con mèo mấy tuổi là già', 'tôi trượt chân ngã rồi'])
+    expect(aboutMe(s) ?? say(s), s).toBeNull();
+});
+
+it('the weather of today, also with no "thế nào" behind it', () => {
+  for (const s of ['thời tiết hôm nay', 'hôm nay thời tiết sao', 'thời tiết chiều nay']) expect(weatherAsk(s, NOW), s).toEqual({ days: ['2026-12-29'], feel: null });
+  expect(weatherAsk('thời tiết hà nội', NOW)).toBeNull();
 });
