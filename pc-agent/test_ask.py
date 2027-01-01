@@ -31,7 +31,7 @@ class Say(unittest.TestCase):
         one = ask.draw_say("Đã bật đèn.")
         long = ask.draw_say("Nhiệt độ phòng ngủ đang là 28 độ, độ ẩm 72 phần trăm. " * 10)
         self.assertLessEqual(long.width, ask.SAY_W)
-        self.assertGreater(long.height, one.height * 3)
+        self.assertGreater(long.height, one.height * 2.5)
         self.assertLess(long.height, one.height * 6)  # six lines at most
         px = np.asarray(one)
         self.assertEqual(px[0, 0, 3], 0)  # round corners

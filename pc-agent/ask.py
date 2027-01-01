@@ -38,16 +38,16 @@ def say_time(text):
 
 
 def draw_say(text, scale=1.0, light=False):
-    """The answer card (PIL RGBA): the text wrapped on glass with a thin blue edge, at most 6 lines."""
-    from PIL import Image, ImageDraw, ImageFont
+    """The answer card (PIL RGBA), in the panels' shape and lettering: a short answer large, at most 6 lines; what is longer fades out (the whole of it is in Trò chuyện)."""
+    from PIL import Image, ImageDraw
+
+    import typeset
 
     fill, ink, accent = LOOK[light]
     k = 2  # drawn 2x, then scaled down
-    try:
-        font = ImageFont.truetype("segoeui.ttf", round(14 * scale * k))
-    except OSError:  # no Segoe UI (the tests off Windows): the default font, which has the size too
-        font = ImageFont.load_default(round(14 * scale * k))
-    pad, line = round(14 * scale * k), round(20 * scale * k)
+    size = 18 if len(text) <= 60 else 15
+    font = typeset.face(typeset.PLAIN[0], round(size * scale * k))
+    pad, line = round(18 * scale * k), round(size * 1.45 * scale * k)
     probe = ImageDraw.Draw(Image.new("L", (1, 1)))
     width = SAY_W * scale * k - 2 * pad
     lines = []
@@ -61,17 +61,17 @@ def draw_say(text, scale=1.0, light=False):
                 lines.append(cur)
                 cur = wd
         lines.append(cur)
-    if len(lines) > 6:
-        lines = lines[:6]
-        lines[-1] = lines[-1].rstrip(" .,") + "…"
+    more = len(lines) > 6
+    lines = lines[:6]
     w = round(min(width, max(probe.textlength(s, font=font) for s in lines)) + 2 * pad)
-    h = round(len(lines) * line + 2 * pad - (line - 14 * scale * k) * 0.6)
+    h = round(len(lines) * line + 2 * pad - (line - size * scale * k) * 0.6)
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    r = round(12 * scale * k)
+    r = round(20 * scale * k)
     d.rounded_rectangle((0, 0, w - 1, h - 1), r, fill=fill + (240,), outline=accent + (150,), width=max(1, round(scale * k)))
     for n, s in enumerate(lines):
-        d.text((pad, pad + n * line), s, fill=ink + (255,), font=font, anchor="la")
+        faint = more and n >= 4
+        d.text((pad, pad + n * line), s, fill=tuple(round(a + (b - a) * (0.35 if n == 5 else 0.7)) for a, b in zip(fill, ink)) + (255,) if faint else ink + (255,), font=font, anchor="la")
     return img.resize((max(1, w // k), max(1, h // k)), Image.LANCZOS)
 
 
