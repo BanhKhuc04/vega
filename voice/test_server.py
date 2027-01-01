@@ -196,6 +196,7 @@ class SpokenTest(unittest.TestCase):
             ("Có ạ, mai mưa.", "Dạ có ạ, mai mưa."),
             ("Báo cáo lab hạn hôm qua, sếp nộp chưa ạ?", "Báo cáo lab hạn hôm qua. Sếp nộp chưa ạ?"),
             ("Theo báo mới [1], giá tăng [2, 3].", "Theo báo mới, giá tăng."),
+            ("Ổ C còn 15 GB trống, ổ E còn 200 GB.", "Ổ đĩa C còn 15 GB trống, ổ đĩa E còn 200 GB."),
         ):
             self.assertEqual(spoken(written, "vi"), said)
             self.assertEqual(spoken(said, "vi"), said)  # the PC's voice may hand on what it already said this way
