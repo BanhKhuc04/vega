@@ -7,7 +7,7 @@ import './theme.css';
 import { Suspense, lazy, memo, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowUp, House, Maximize2, MessageCircle, SlidersHorizontal } from 'lucide-react';
+import { Activity, ArrowUp, House, Maximize2, MessageCircle, SlidersHorizontal, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import tokens from '../../../packages/brand/tokens.json';
 import { SECTIONS, href, inMenu, sectionOf } from '../admin/sections';
@@ -19,7 +19,7 @@ import { Floating, ShowStage, useShow } from './Show';
 import { Talk, talking, usePoint } from './Talk';
 import { useDesk } from './bridge';
 import type { Desk, Voice } from './bridge';
-import { caption } from './orb';
+import { Orb, caption } from './orb';
 import { Chat, Timeline, VoiceButtons, hears } from './screens/Chat';
 import type { Fix } from './screens/Chat';
 import { ALARM, System, useSystem, warnings } from './screens/System';
@@ -76,15 +76,23 @@ function Notice({ v, desk, sys, settled, info, open }: { v: Vegas; desk: Desk | 
   });
 }
 
+const Glyph = ({ of: Icon }: { of: LucideIcon }) => <Icon size={17} strokeWidth={1.75} aria-hidden="true" />;
+/** The letters typed so far stand out in what they found (folding keeps each letter in its place). */
+function Match({ text, typed }: { text: string; typed: string }) {
+  const at = typed.trim() ? fold(text).indexOf(fold(typed)) : -1;
+  const end = at + fold(typed).length;
+  return <span>{at < 0 ? text : <>{text.slice(0, at)}<b>{text.slice(at, end)}</b>{text.slice(end)}</>}</span>;
+}
+
 /** The command box at the bottom of every screen. Enter sends what is typed; Ctrl+K lists what can be done, and Enter does the picked one. */
 function CommandBox({ v, go, short, call, plantsOrDoors = false, text, setText }: { v: Vegas; go: (id: string) => void; short?: boolean; plantsOrDoors?: boolean; /** "Hey VEGAS" works here. */ call?: boolean; text: string; setText: (text: string) => void }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const actions: [label: string, run: () => unknown][] = [
-    ...(short ? [] : SCREENS.map((s): [string, () => void] => [`Màn ${s.label}`, () => go(s.id)])),
-    ...[...quick(v.snap), ...VOLUME].map(([label, say]): [string, () => boolean] => [label, () => v.send(say)]),
-    ...(short ? [] : SECTIONS.slice(1).filter((s) => inMenu(s, plantsOrDoors)).map((s): [string, () => void] => [`Cài đặt: ${s.label}`, () => go(href(s).slice(1))])),
+  const actions: [label: string, run: () => unknown, icon: LucideIcon, keys?: string][] = [
+    ...(short ? [] : SCREENS.map((s, n): [string, () => void, LucideIcon, string] => [`Màn ${s.label}`, () => go(s.id), s.icon, `Ctrl+${n + 1}`])),
+    ...[...quick(v.snap), ...VOLUME].map(([label, say]): [string, () => boolean, LucideIcon] => [label, () => v.send(say), Zap]),
+    ...(short ? [] : SECTIONS.slice(1).filter((s) => inMenu(s, plantsOrDoors)).map((s): [string, () => void, LucideIcon] => [`Cài đặt: ${s.label}`, () => go(href(s).slice(1)), SlidersHorizontal])),
   ];
   const found = open ? actions.filter(([label]) => fold(label).includes(fold(text))) : [];
   const picked = found[Math.min(at, found.length - 1)];
@@ -135,9 +143,11 @@ function CommandBox({ v, go, short, call, plantsOrDoors = false, text, setText }
     >
       {found.length > 0 && (
         <ul id="actions" role="listbox" aria-label="Việc làm nhanh">
-          {found.map(([label, action]) => (
+          {found.map(([label, action, icon, keys]) => (
             <li key={label} id={`a-${fold(label).replace(/\s+/g, '-')}`} role="option" aria-selected={label === picked![0]} onMouseDown={(e) => e.preventDefault()} onClick={() => run(action)}>
-              {label}
+              <Glyph of={icon} />
+              <Match text={label} typed={text} />
+              {keys && <kbd>{keys}</kbd>}
             </li>
           ))}
         </ul>
@@ -216,7 +226,7 @@ function Compact({ v, desk, voice, day, sys, now, settled, box, fix }: { v: Vega
   return (
     <div className="compact">
       <header>
-        <Mark />
+        <Orb voice={voice} size={96} />
         <span className={`state s-${voice.state}`}>{caption(voice, now)}</span>
         <button type="button" className="icon" aria-label="Mở đầy đủ" title="Mở đầy đủ" onClick={() => desk.full()}>
           <Maximize2 size={16} aria-hidden="true" />
@@ -258,9 +268,10 @@ function App() {
   const go = (id: string) => void (location.hash = id);
   const compact = !!desk && narrow;
   const turn = v.turns.at(-1)?.state;
-  const orb: Voice = desk ? voice : { state: turn === 'wait' ? 'thinking' : 'idle' }; // on the phone it has no voice to follow, only what it is asked
   const talk = !!desk && !show && (!!point || (talking(voice) && !compact && screen.id !== 'tro-chuyen')); // those two show the turn already
   const settled = now - started > 4000; // the link needs a moment at the start: nothing is called away yet
+  // without the Pi nothing is heard or answered: the orb goes grey and says so, whatever the microphone does
+  const orb: Voice = settled && v.snap.conn !== 'live' ? { state: 'error', problem: 'Mất liên lạc với Pi' } : desk ? voice : { state: turn === 'wait' ? 'thinking' : 'idle' }; // on the phone it has no voice to follow, only what it is asked
 
   useEffect(() => {
     const onHash = () => setHash(location.hash);
@@ -306,7 +317,7 @@ function App() {
   return (
     <>
       {show && <ShowStage key={show.id} show={show} desk={desk} voice={voice} />}
-      {compact && <Compact v={v} desk={desk} voice={voice} day={day} sys={sys} now={now} settled={settled} box={box} fix={fix} />}
+      {compact && <Compact v={v} desk={desk} voice={orb} day={day} sys={sys} now={now} settled={settled} box={box} fix={fix} />}
       {(!compact || behind) && (
         <div className={`frame ${screen.id}`} hidden={behind}>
           <nav aria-label="Các màn">
@@ -317,7 +328,7 @@ function App() {
               </a>
             ))}
           </nav>
-          <main>
+          <main key={screen.id}>
             <Notice v={v} desk={desk} sys={sys} settled={settled} info={screen.id === 'hom-nay'} open={screen.id === 'he-thong' ? undefined : () => {}} />
             {screen.id === 'hom-nay' && <Today v={v} day={day} voice={orb} size={narrow ? 128 : 220} now={now} />}
             {screen.id === 'tro-chuyen' && <Chat v={v} desk={desk} voice={orb} now={now} fix={fix} />}

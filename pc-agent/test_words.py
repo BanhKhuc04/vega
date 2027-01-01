@@ -72,7 +72,7 @@ class Followed(unittest.TestCase):
         speak = main.make_speak(main.Config(), lambda data: None, {"say": lambda text, quiet, parts, at: [(said.append(p), at(i)) for i, p in enumerate(parts)]})
         speak.words = w
         speak("Thứ Ba 5/1 sếp học ở phòng DB-512. Sếp nhớ mang laptop nhé.")
-        self.assertEqual(said, ["Thứ Ba ngày mùng 5 tháng 1 sếp học ở phòng đê bê năm một hai.", "Sếp nhớ mang laptop nhé."])
+        self.assertEqual(said, ["Thứ Ba ngày mùng 5 tháng 1 sếp học ở phòng đê bê, năm một hai.", "Sếp nhớ mang laptop nhé."])
         self.assertEqual([" ".join(x) for x, _ in w.said], ["Thứ Ba 5/1 sếp học ở phòng DB-512.", "Sếp nhớ mang laptop nhé."])  # shown as written
         self.assertEqual(w.now[0], 1)
         self.assertIsNotNone(w.ended)

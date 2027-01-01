@@ -176,7 +176,7 @@ describe('agent: "trên bàn có gì?"', () => {
   it('no vision model: says how to set it up, takes no photo', async () => {
     const t = visionAgent({ env: { LLM_VISION: '' } });
     const out = await t.agent.handle({ id: 'v1', text: 'trên bàn có gì', origin: 'owner' });
-    expect(out.answer).toMatch(/LLM_VISION/);
+    expect(out.answer).toMatch(/chưa nhìn được ảnh/);
     expect(t.cam.shots).toBe(0);
     expect(t.lastVision()!.data).toMatchObject({ status: 'off' });
   });

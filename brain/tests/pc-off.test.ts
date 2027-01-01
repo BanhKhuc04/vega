@@ -352,7 +352,7 @@ describe('from the phone with the PC off', () => {
     expect(await h.say('em nói lại đi')).toContain('gọi mẹ');
     expect((await h.agent.handle({ id: 'TG-1', text: 'nói lại đi', origin: 'owner', remote: true })).answer).not.toContain('gọi mẹ');
     expect(await h.say('lời nhắc tiếp theo là gì')).toBe('Còn 6 tiếng nữa: gọi mẹ, lúc 21:00 ạ.');
-    expect(await h.say('đèn nào đang bật')).toContain('đèn phòng khách: đang tắt');
+    expect(await h.say('đèn nào đang bật')).toBe('Không có đèn nào đang bật ạ.');
   });
 
   it('what it is about or the day may come first', async () => {

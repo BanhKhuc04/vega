@@ -9,11 +9,23 @@ body { margin: 0; height: 100vh; display: grid; place-content: center; justify-i
 time { font: 600 var(--size-clock)/1.1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 p { margin: 0; padding: 0 var(--space-5); max-width: 44ch; }
 #day { color: var(--dim); }
-#say { margin-top: var(--space-5); }
+#say { min-height: 3em; }
+/* the orb draws itself while the link is made; grey once the Pi is known to be away */
+svg { width: 220px; height: 220px; overflow: visible; }
+svg g { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; transform-origin: 100px 100px; animation: turn 14s linear infinite; }
+svg g:nth-child(2) { opacity: .55; animation-duration: 22s; animation-direction: reverse; }
+svg g path { stroke-dasharray: 1; animation: draw 2.4s cubic-bezier(.4, 0, .2, 1) both; }
+svg .word { fill: none; stroke: var(--ink); stroke-width: 2.2; }
+.lost svg g { stroke: var(--grey); animation-play-state: paused; }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { svg g, svg g path { animation: none; } }
 </style>
 </head>
 <body>
 <!-- shown by desktop.py until the Pi's page answers, and again when it stops: no data here, so nothing out of date -->
+<svg viewBox="0 0 200 200" aria-hidden="true"><g><path id="a" pathLength="1"/></g><g><path id="b" pathLength="1"/></g>
+<path class="word" transform="translate(100 100) scale(.66) translate(-147 -32)" d="M84 23L92 41L100 23M111 23H127M111 32H124M111 41H127M152.8 25.1A9 9 0 1 0 156 32H148M167 41L175 23L183 41M210 23H198.5A4.5 4.5 0 0 0 194 27.5A4.5 4.5 0 0 0 198.5 32H205.5A4.5 4.5 0 0 1 210 36.5A4.5 4.5 0 0 1 205.5 41H194"/></svg>
 <time id="now"></time>
 <p id="day"></p>
 <p id="say" role="status">Em đang mở VEGAS…</p>
@@ -25,9 +37,22 @@ const tick = () => {
   el('now').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   el('day').textContent = `${DAYS[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}`;
 };
+const wave = (id, waves, by, at) => {
+  let d = '';
+  for (let i = 0; i <= 360; i += 3) {
+    const t = (i * Math.PI) / 180, r = 78 + by * Math.sin(waves * t + at);
+    d += `${i ? 'L' : 'M'}${(100 + r * Math.cos(t)).toFixed(1)} ${(100 + r * Math.sin(t)).toFixed(1)}`;
+  }
+  el(id).setAttribute('d', d);
+};
+wave('a', 9, 4, 0);
+wave('b', 9, -4, 0.5);
 tick();
 setInterval(tick, 1000);
-window.say = (text) => { el('say').textContent = text; };
+window.say = (text) => {
+  el('say').textContent = text;
+  document.body.classList.add('lost'); // only said when the Pi does not answer
+};
 addEventListener('keydown', (e) => { if (e.key === 'Escape') window.pywebview?.api?.back(); });
 </script>
 </body>

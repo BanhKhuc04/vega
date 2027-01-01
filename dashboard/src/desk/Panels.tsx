@@ -580,7 +580,8 @@ function Gauges({ panel: { title, items }, lit }: { panel: Of<'gauges'>; lit?: L
       <h2>{title}</h2>
       <ul style={{ gridTemplateColumns: `repeat(${dials(items.length)}, minmax(0, 1fr))` }}>
         {items.map((g, i) => {
-          const [hue, word] = LEVEL[g.level];
+          const [hue, level] = LEVEL[g.level];
+          const word = level && /trống|free/.test(g.unit) ? 'Sắp đầy' : level; // less room is what is wrong, not too much
           const digits = Math.abs(g.value) < 100 ? 1 : 0;
           return (
             <li key={i} className={part(lit, i)} data-level={g.level} style={{ '--i': i } as React.CSSProperties}>

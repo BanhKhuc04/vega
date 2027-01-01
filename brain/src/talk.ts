@@ -1,5 +1,6 @@
 import { VI_ADDRESS } from './assistant';
 import type { ChatMessage } from './llm';
+import { writesText } from './said';
 
 /**
  * Ordinary conversation with the PC's AI: what is only talk, and what a short follow-up means. With 40 tools and "you are a
@@ -18,6 +19,7 @@ const SOUNDS: [RegExp, string][] = [
   [new RegExp(`(?<=${B}thứ )hay(?= (?:thì|tới|này|sau|có|học)${E})`, 'giu'), 'hai'],
   [new RegExp(`${B}kẻ(?= (?:chuyện|cho|tôi|một)${E})`, 'giu'), 'kể'],
   [new RegExp(`(?<=${B}(?:chuyện|cái|bài|món) )khắc${E}`, 'giu'), 'khác'],
+  [new RegExp(`(?<=mấy giờ rồi) ấy${E}`, 'giu'), ''],
 ];
 const WEATHER = new RegExp(`${B}(?:thời tiết|mưa|nắng|ô|áo mưa|trời)${E}`, 'iu');
 /** `before`: what the owner said last; "mai có mua không" is rain only right after the weather. */
@@ -38,7 +40,7 @@ const NEEDS = new RegExp(
   ].join('|')})${E}`,
   'iu',
 );
-export const needsTools = (text: string): boolean => NEEDS.test(text.normalize('NFC'));
+export const needsTools = (text: string): boolean => NEEDS.test(text.normalize('NFC')) && !writesText(text);
 
 const ASKS = new RegExp(`\\?|${B}(?:gì|nào|đâu|sao|bao nhiêu|mấy|bao giờ|không|chưa|ai|à|hả|nhỉ)${E}`, 'iu');
 export const asksSomething = (text: string): boolean => ASKS.test(text.normalize('NFC'));
@@ -163,6 +165,7 @@ const TALK = [
   'Here you can look up nothing and do nothing: never offer or claim to switch, open, play, check, remind or save anything, and do not mention your features. You are a machine, and say so when asked; the owner built you with their own hands, as their home project.',
   'Never make up something about the owner, their home, people or pets: what nobody told you, you do not know. Use only words of their language.',
   'Lines of a song, or words not meant for you, get four or five words back, nothing more.',
+  'Asked for a text (a message, a letter, a wish, a translation): write the finished text itself, ready to send. Asked to change it (politer, more casual, with a reason): write the whole text again that way, in its own language. "viết tin nhắn xin nghỉ học cho thầy" → "Thưa thầy, em xin phép nghỉ buổi học hôm nay ạ. Em cảm ơn thầy."',
   'Examples. "vợ tôi đi đâu rồi" → "Em không biết ạ, sếp chưa nói với em." · "chiều nay không có em, đường phố bỗng dài thêm" → "Nghe như lời bài hát ạ." · "là ủi hộ tôi cái áo" → "Em chưa làm được việc đó ạ."',
   VI_ADDRESS,
 ].join(' ');

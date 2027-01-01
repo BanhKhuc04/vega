@@ -171,7 +171,7 @@ describe('Agent · research (fake Tavily)', () => {
     const t = makeAgent({ chat: scripted([], WRITE).chat });
     const out = await t.agent.handle(owner('nghiên cứu cảm biến CO2'));
     expect(out).toMatchObject({ path: 'local', llmCalls: 0 });
-    expect(out.answer).toMatch(/TAVILY_API_KEY/);
+    expect(out.answer).toMatch(/Tìm web đang tắt/);
     expect(t.llm.calls).toBe(0);
   });
 
@@ -246,7 +246,7 @@ describe('Agent · "tìm kiếm" lists pages (fake Tavily)', () => {
   it('no TAVILY_API_KEY: says how to turn it on; a rejected key: says so', async () => {
     const off = await makeAgent().agent.handle(owner('tìm kiếm cảm biến CO2'));
     expect(off).toMatchObject({ path: 'local', llmCalls: 0 });
-    expect(off.answer).toMatch(/TAVILY_API_KEY/);
+    expect(off.answer).toMatch(/Tìm web đang tắt/);
     const bad = await makeAgent({ env: { ...tv.env, TAVILY_API_KEY: 'tvly-wrong' } }).agent.handle(owner('tìm kiếm cảm biến CO2'));
     expect(bad).toMatchObject({ path: 'error', answer: 'Không tìm được: key tìm web bị từ chối.' });
   });

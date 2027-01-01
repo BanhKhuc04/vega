@@ -3,7 +3,7 @@
  * same fixed rules before and after a change:
  *   VEGA_TALKS=http://127.0.0.1:11434/v1 npx vitest run brain/tests/talks.test.ts
  * VEGA_CASES=cases-daily: everyday sentences instead, many about what it cannot know or do.
- * cases-week: the owner's own days (study.ts dayNote); cases-week-held: the same, never to tune on. cases-nine: written to work on (brief 0056); cases-held: only for the score, never to tune on.
+ * cases-all: every function, asked in a rush, one after another, slowly, taken back. cases-week: the owner's own days (study.ts dayNote); cases-week-held: the same, never to tune on. cases-nine: written to work on (brief 0056); cases-held: only for the score, never to tune on.
  * The transcript and the score go to vega-talks.txt in the temp folder. VEGA_ONLY: ids to run (a pattern). VEGA_MODEL: another
  * model that Ollama already has. Everything runs on this machine: the "cloud" provider of a public question is the same model.
  */
@@ -18,7 +18,7 @@ import { loadConfig } from '../src/config';
 import type { GoogleApi } from '../src/google';
 import { chat as httpChat } from '../src/llm';
 import { Memory } from '../src/memory';
-import { Store } from '../src/store';
+import { Store, dayOf } from '../src/store';
 import { simRegistry } from '../bench/registry';
 import { recordingBus } from './harness';
 
@@ -92,7 +92,7 @@ it.runIf(REAL)('conversations with the real model', { timeout: 3_600_000 }, asyn
     const { bus } = recordingBus();
     const registry = simRegistry();
     const assistant: Assistant = new Assistant({ bus, registry, store, config, google: { auth: { dead: false } } as unknown as GoogleApi, weather: async () => assistant.weather!, now, later: () => {} });
-    assistant.weather = { tempC: 19, minC: 16, maxC: 22, rainPct: 10, rain12hPct: 60, days: [], hours, code: 3 };
+    assistant.weather = { tempC: 19, minC: 16, maxC: 22, rainPct: 10, rain12hPct: 60, days: [[16, 22, 10], [15, 20, 70], [14, 19, 40], [15, 21, 20], [16, 23, 10], [17, 24, 10], [18, 24, 65]].map(([minC, maxC, rainPct], d) => ({ day: dayOf(at(d, 12)), minC: minC!, maxC: maxC!, rainPct: rainPct!, code: 3 })), hours, code: 3 };
     assistant.events = [{ id: 'e1', calendar: 'primary', title: 'Đá bóng', start: at(0, 20), end: at(0, 21, 30), allDay: false, location: 'Sân Mỹ Đình' }];
     assistant.calendarAt = assistant.weatherAt = assistant.mailAt = base + day;
     const agent: Agent = new Agent({ bus: { ...bus, setDevice: (room, id, on) => void registry.apply(`vega/${room}/${id}/state`, JSON.stringify({ v: 1, on })) }, registry, config, store, assistant, memory: new Memory(store, now), now, chat });

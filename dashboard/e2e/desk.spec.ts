@@ -280,6 +280,7 @@ test('no data: every group says "—" and why, and nothing shows a sample value'
   await expect(page.getByText('Bộ não trên Pi không trả lời')).toHaveCount(1); // the reason once
   await ask(page, 'mấy giờ rồi');
   await expect(box(page)).toHaveValue('mấy giờ rồi'); // not sent, so it is not lost
+  await expect(page.getByText('Mất liên lạc với Pi')).toBeVisible(); // the orb does not look ready
 });
 
 const part = (id: string, where: string, over: object = {}) => ({ id, where, up: true, version: null, since: Date.now() - 3 * 86_400_000, seen: Date.now(), problem: null, ...over });
@@ -381,6 +382,15 @@ test("Hệ thống: the PC's AI closed for a game is off, not broken, and no scr
   await expect(page.getByRole('button', { name: 'Mở lại' })).toHaveCount(0);
 });
 
+test('Trò chuyện: an answer is drawn in the shape of what it says', async ({ page }) => {
+  await open(page, '#tro-chuyen');
+  await ask(page, 'thêm sữa, trứng vào danh sách mua');
+  await expect(page.locator('.ve')).toHaveCount(1, { timeout: T(6000) });
+  await ask(page, 'danh sách mua sắm');
+  await expect(page.locator('.sheet').getByRole('listitem')).toHaveText(['Sữa', 'Trứng'], { timeout: T(6000) });
+  await expect(page.locator('.sheet h3')).toHaveText('Danh sách mua sắm (2)');
+});
+
 test('Hệ thống with the real brain: no PC here, so its parts are not known, and nothing says all is well', async ({ page }) => {
   await open(page, '#he-thong');
   await expect(card(page, 'Suy nghĩ').getByRole('listitem').filter({ hasText: 'Hiểu và làm việc sếp nhờ' })).toContainText('Đang chạy tốt', { timeout: T(8000) });
@@ -422,7 +432,7 @@ for (const theme of ['dark', 'light'] as const)
   test(`the orb, ${theme}: without colour and without motion every state still looks different, and nothing covers its middle`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
     await shell(page);
-    await open(page, '#tro-chuyen', { api: false, mqtt: false });
+    await open(page, '#tro-chuyen', { api: false });
     const seen: Record<string, number[]> = {};
     for (const state of STATES) {
       await voice(page, { state, ...(state === 'ready' && { until: (await page.evaluate(() => Date.now())) + 60_000 }) });
@@ -451,7 +461,7 @@ test('the orb: at rest it breathes for a moment and then draws nothing, until so
     };
   });
   await shell(page);
-  await open(page, '#tro-chuyen', { api: false, mqtt: false });
+  await open(page, '#tro-chuyen', { api: false });
   await expect(page.locator('.voice .orb')).toHaveAttribute('data-state', 'idle');
   const drawn = async (ms: number) => {
     const n = () => page.evaluate(() => (window as unknown as { drawn: number }).drawn);
@@ -688,7 +698,7 @@ test('the voice follows the orb: listening, thinking, speaking, the countdown, i
 test('the countdown says exactly the seconds left, whenever it starts between two ticks of the page', async ({ page }) => {
   await page.clock.install();
   await shell(page);
-  await open(page, '#tro-chuyen', { api: false, mqtt: false });
+  await open(page, '#tro-chuyen', { api: false });
   const said = page.locator('.voice .state');
   await expect(said).toHaveText('Nghỉ');
   await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 5000));

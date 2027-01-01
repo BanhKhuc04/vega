@@ -4,6 +4,7 @@ import io
 import json
 import threading
 import sys
+import time
 import unittest
 from unittest import mock
 import wave
@@ -164,38 +165,47 @@ class WarmTest(unittest.TestCase):
 
 class SpokenTest(unittest.TestCase):
     def test_vietnamese_clock_in_words(self):
-        self.assertEqual(spoken("Bây giờ là 22:23, thứ Ba.", "vi"), "Bây giờ là 22 giờ 23, thứ Ba.")
-        self.assertEqual(spoken("Hẹn lúc 07:00 và 9:05", "vi"), "Hẹn lúc 7 giờ và 9 giờ 5")
+        self.assertEqual(spoken("Bây giờ là 22:23, thứ Ba.", "vi"), "Bây giờ là 10 giờ 23 đêm, thứ Ba.")
+        self.assertEqual(spoken("Hẹn lúc 07:00 và 9:05", "vi"), "Hẹn lúc 7 giờ sáng và 9 giờ 5 phút sáng")
         self.assertEqual(spoken("tỉ số 3:45:10 và 25:00", "vi"), "tỉ số 3:45:10 và 25:00")  # not a clock: unchanged
 
     def test_said_as_a_person_says_it(self):
         for written, said in (
-            ("Được, 15:00 em sẽ nhắc: gọi mẹ (#5).", "Được, 15 giờ em sẽ nhắc: gọi mẹ."),
-            ("7:00–9:30 Giải tích phòng D9 (tiết 1-3).", "7 giờ đến 9 giờ 30 Giải tích phòng D9 (tiết 1 đến 3)."),
-            ("học từ 07:00-09:30", "học từ 7 giờ đến 9 giờ 30"),
+            ("Được, 15:00 em sẽ nhắc: gọi mẹ (#5).", "Được, 3 giờ chiều em sẽ nhắc: gọi mẹ."),
+            ("7:00–9:30 Giải tích phòng D9 (tiết 1-3).", "7 giờ đến 9 giờ rưỡi sáng, Giải tích phòng D9, tiết 1 đến 3."),
+            ("học từ 07:00-09:30", "học từ 7 giờ đến 9 giờ rưỡi sáng"),
             ("tuần 1-8 và 10-16", "tuần 1 đến 8 và 10 đến 16"),
             ("Họp nhóm ở P.402", "Họp nhóm ở phòng 402"),
-            ("#1 báo cáo lab, thứ sáu 1/1 (còn 3 ngày)", "số 1 báo cáo lab, thứ sáu ngày mùng 1 tháng 1 (còn 3 ngày)"),
+            ("#1 báo cáo lab, thứ sáu 1/1 (còn 3 ngày)", "số 1 báo cáo lab, thứ sáu ngày mùng 1 tháng 1, còn 3 ngày"),
             ("Lần đầu là ngày 05/01.", "Lần đầu là ngày mùng 5 tháng 1."),
             ("Hôm nay là thứ Tư, 30/12/2026.", "Hôm nay là thứ Tư, ngày 30 tháng 12 năm 2026."),
             ("nghỉ từ 1/2 đến 14/2", "nghỉ từ ngày mùng 1 tháng 2 đến ngày 14 tháng 2"),
-            ("31/12 20:00 Mai là hạn", "ngày 31 tháng 12 20 giờ Mai là hạn"),
+            ("31/12 20:00 Mai là hạn", "ngày 31 tháng 12 8 giờ tối, Mai là hạn"),
             ("Trời 19–27 độ", "Trời 19 đến 27 độ"),
-            ("Thứ Ba 5/1: ABC301 phòng DB-512", "Thứ Ba ngày mùng 5 tháng 1: a bê xê ba không một phòng đê bê năm một hai"),
-            ("nghỉ 1/1 và 5/1/2027", "nghỉ 1/1 và ngày mùng 5 tháng 1 năm 2027"),  # a date alone may be a fraction
-            ("WXY203c ở DB-C207 và D9-301", "vê kép ích i hai không ba xê ở đê bê xê hai không bảy và đê chín ba không một"),
+            ("Thứ Ba 5/1: ABC301 phòng DB-512", "Thứ Ba ngày mùng 5 tháng 1: a bê xê, ba không một phòng đê bê, năm một hai"),
+            (f"nghỉ 1/1 và 5/1/{time.localtime().tm_year}", "nghỉ 1/1 và ngày mùng 5 tháng 1"),  # a date alone may be a fraction
+            ("WXY203c ở DB-C207 và D9-301", "đắp liu ích i, hai không ba xê ở đê bê xê, hai không bảy và đê, chín ba không một"),
             ("lên phòng DE nhé", "lên phòng đê e nhé"),
-            ("Đèn bật · Quạt tắt", "Đèn bật, Quạt tắt"),
+            ("Đèn bật · Quạt tắt", "Đèn bật. Quạt tắt"),
+            ("Danh sách mua sắm (2): 1. sữa · 2. trứng gà", "Danh sách mua sắm có 2 mục. sữa, trứng gà."),
+            ("Mai sếp có 2 lớp: 7:00–9:30 Giải tích phòng D9-301; 13:00–15:00 Vật lý.", "Mai sếp có 2 lớp. 7 giờ đến 9 giờ rưỡi sáng, Giải tích phòng đê, chín ba không một. 1 giờ đến 3 giờ chiều, Vật lý."),
+            ("Hôm nay có 2 lớp: 10:30 Giải tích, 16:05 Vật lý.", "Hôm nay có 2 lớp. 10 giờ rưỡi sáng, Giải tích. 4 giờ 5 phút chiều, Vật lý."),
+            ("Em sẽ nhắc 20 giờ hôm trước và 7 giờ sáng hôm đó.", "Em sẽ nhắc 8 giờ tối hôm trước và 7 giờ sáng hôm đó."),
+            ("ăn trưa 45k, CO2 620 ppm", "ăn trưa 45 nghìn, CO2 620 phần triệu"),
+            ("Tháng này 1.250.000 đồng", "Tháng này 1 triệu 250 nghìn"),
+            ("Có ạ, mai mưa.", "Dạ có ạ, mai mưa."),
+            ("Báo cáo lab hạn hôm qua, sếp nộp chưa ạ?", "Báo cáo lab hạn hôm qua. Sếp nộp chưa ạ?"),
+            ("Theo báo mới [1], giá tăng [2, 3].", "Theo báo mới, giá tăng."),
         ):
             self.assertEqual(spoken(written, "vi"), said)
             self.assertEqual(spoken(said, "vi"), said)  # the PC's voice may hand on what it already said this way
-        for same in ("đúng 7/10 câu", "thêm 1/2 thìa muối", "ESP32 và HTML5", "RTX 3050", "MH-Z19B", "phòng ngủ", "NASA", "gọi 0912-345-678", "giá 1.500.000 đồng", "tăng 1,5 lần"):
+        for same in ("đúng 7/10 câu", "thêm 1/2 thìa muối", "ESP32 và HTML5", "RTX 3050", "MH-Z19B", "phòng ngủ", "NASA", "gọi 0912-345-678", "còn 13 giờ nữa", "giá 1.500 điểm", "tăng 1,5 lần"):
             self.assertEqual(spoken(same, "vi"), same)
 
     def test_the_natural_voice_reads_it_the_same_way(self):
         heard = []
         Speaker(lambda lang: FakeVoice(lang), edge=lambda text, lang: heard.append(text) or b"ID3", log=lambda m: None).audio("Lúc 07:00 (#3)", "vi")
-        self.assertEqual(heard, ["Lúc 7 giờ"])
+        self.assertEqual(heard, ["Lúc 7 giờ sáng"])
 
     def test_english_unchanged(self):
         self.assertEqual(spoken("It is 22:23.", "en"), "It is 22:23.")

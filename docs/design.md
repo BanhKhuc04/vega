@@ -110,6 +110,7 @@ Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp 
 - Đầu màn: quả cầu, câu lớn về việc tiếp theo (còn bao lâu, môn gì, phòng nào), đồng hồ và ngày âm lịch bên phải. Hết việc thì câu lớn nói là hết việc.
 - Dưới: dòng thời gian cả ngày (việc đã qua mờ đi, vạch "Bây giờ", việc kế tiếp màu nhấn), hạn nộp với số ngày còn lại, chi tiêu tháng.
 - Có gì hỏng, hoặc Pi hay máy tính mất liên lạc: một dòng ở mọi màn theo [mức của nó](#ba-mức-cảnh-báo), có liên kết "Xem Hệ thống". Mức Thông tin chỉ có dòng ở Hôm nay, và nằm trong Hệ thống.
+- Mất liên lạc với Pi 4: quả cầu chuyển xám và ghi vậy, ở mọi màn.
 - Nút nhanh nằm ngay trên ô lệnh.
 - Đạt khi: ở 1280×800, việc kế tiếp là câu chữ lớn nhất (chỉ đồng hồ to hơn), mỗi việc hiện một lần, không gì bị cắt, ở cả hai nền.
 
@@ -118,7 +119,10 @@ Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp 
 ![Trò chuyện, nền tối, đang nghe](design/chat-dark.png)
 ![Trò chuyện, nền sáng, đang trả lời](design/chat-light.png)
 
-- Lời VEGAS là chữ trên nền, lời chủ là bong bóng. Danh sách trong câu trả lời là bảng gọn, không phải đoạn văn dài.
+![Câu trả lời mang hình của nó](design/2027-01-01/chat-shapes.png)
+
+- Lời VEGAS là chữ trên nền, lời chủ là bong bóng. Câu trả lời mang hình của nó (`shape.ts`): lịch học mỗi ngày một thẻ, danh sách và hạn nộp thành hàng, chi tiêu thành thanh, `[1]` bấm mở đúng trang. Không rõ hình thì vẫn là chữ.
+- Câu mới trượt lên 8 px. Mép trên và mép dưới mờ dần 24 px, không cắt ngang chữ.
 - Dưới câu trả lời chỉ ghi nơi chạy khi có AI viết. Không ghi mili giây.
 - Một lượt riêng tư là một dòng ở giữa có hình khoá, không phải hai bong bóng rỗng.
 - Quả cầu lớn bên phải, không đóng khung, dưới nó là trạng thái và câu của lượt này.
@@ -189,7 +193,11 @@ Code: `dashboard/src/desk/Talk.tsx`. Ngoài app (cạnh quả cầu nổi, trên
 ## Hệ thống
 
 - Câu lớn nói chung cả hệ: phần nào hỏng hoặc tắt, còn mấy phần chưa rõ. Chỉ nói "tốt" khi biết rõ mọi phần.
-- Dưới là từng phần, gọi theo việc nó làm ("Nghe sếp nói"); tên kỹ thuật, máy, bản và thời gian ở dòng chữ nhỏ.
+![Hệ thống](design/2027-01-01/system.png)
+
+- Dưới câu lớn là các vòng số: nhiệt độ, RAM, ổ đĩa của Pi 4, ổ của máy tính. Vàng khi nên xem, đỏ khi quá cao; không biết thì không vẽ.
+- Các phần gom bốn nhóm. Nhóm đang tốt thu còn một dòng; nhóm có chuyện tự mở và đứng đầu.
+- Mỗi phần gọi theo việc nó làm ("Nghe sếp nói"); tên kỹ thuật, máy, bản và thời gian ở dòng chữ nhỏ.
 - Trạng thái luôn có chữ, màu chỉ đi kèm: Đang chạy tốt, Nên xem, Hỏng hoặc tắt, Chưa rõ (kèm lý do), Sếp đang tắt (mic, không phải lỗi).
 - Bộ não không trả lời thì màn nói vậy và không hiện số liệu cũ. Không có nút khởi động lại; "Chi tiết kỹ thuật" mở Cài đặt › Máy và dịch vụ.
 
@@ -220,6 +228,7 @@ Code: `dashboard/src/desk/Talk.tsx`. Ngoài app (cạnh quả cầu nổi, trên
 - Ánh sáng **tan hết về 0** ở mép trong, không có vạch, không có góc nhọn. Bản cũ bị cắt khi còn 13 %, nên thành một đường kẻ.
 - Màu chảy từ từ theo trạng thái, lấy từ màu sóng của quả cầu. Đổi trạng thái thì màu hoà sang nhau.
 - Khi nói, chữ bật lên từng từ cạnh quả cầu, tối đa hai dòng, không khung, không che chuột. Chữ đúng như câu viết (ABC301), còn giọng đọc từng chữ cái.
+- Giọng đọc (`voice/spoken.py`) nói như người: "4 giờ 45 chiều", "ngày mùng 5 tháng 1", "đê bê, năm một hai", mỗi lớp mỗi hạn một câu, sau mỗi câu nghỉ thật.
 - Đã có bảng, thẻ hoặc ô trả lời thì không hiện thêm chữ này.
 - Windows tắt hiệu ứng thì ánh sáng đứng yên, chữ hiện tại chỗ.
 
