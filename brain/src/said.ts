@@ -32,6 +32,20 @@ export function oneMore(text: string): string | null {
   return m && !/\d|(?<!\p{L})(?:phút|giờ|tiếng|lần|ngày|bài|lịch|lý do|câu|chữ|một chút|tí|việc|hạn|danh sách|vào)(?!\p{L})/iu.test(m[1]!) ? m[1]!.trim() : null;
 }
 
+const THING = String.raw`(?:đèn(?: (?:bàn|ngủ|trần|cây|led))?|quạt(?: (?:trần|hút|bàn|cây|treo tường))?|ổ cắm|điều ho[àa]|điều hòa|máy lạnh|ti ?vi|tv|rèm|loa|máy lọc(?: không khí)?)`;
+const ROOM = String.raw`(?:phòng (?:khách|ngủ|tắm|bếp|ăn|học|làm việc|thờ|\d+)|nhà (?:tắm|bếp|vệ sinh|kho)|bếp|ban công|hành lang|cầu thang|sân|gác)`;
+const ONE_ORDER = new RegExp(String.raw`^(?:(?:em|vegas|ơi|hãy|làm ơn|giúp|hộ|tôi|cho|ừ|à|ờ)[\s,]+)*(bật|tắt|mở|đóng)\s+(?:(?:giúp|hộ|cho|tôi|mình|anh|cái)\s+)*(${THING})(?:\s+(?:ở\s+|trong\s+)?(${ROOM}))?${END}`, 'iu');
+export const isOneOrder = (text: string): boolean => ONE_ORDER.test(nfc(text));
+const ALSO = new RegExp(String.raw`^(?:(?:à|ừ|ờ|và|rồi|thế|với|em)[\s,]+)*((?:cả|thêm)\s+)?(?:(bật|tắt|mở|đóng)\s+(?:cả\s+)?)?(?:cái\s+)?(${THING})?(?:(?:^|\s*)(?:ở\s+|trong\s+)?(${ROOM}))?(\s+(?:nữa|luôn))?${END}`, 'iu');
+/** "cả quạt nữa", "phòng ngủ nữa", right after "bật đèn phòng khách": that order again, said in full in the owner's own words; null: something else. */
+export function alsoThis(before: string, text: string): string | null {
+  const order = ONE_ORDER.exec(nfc(before));
+  const also = order && ALSO.exec(nfc(text));
+  if (!also || !(also[1] || also[5]) || !(also[3] || also[4])) return null;
+  const room = also[4] ?? order[3];
+  return `${also[2] ?? order[1]} ${also[3] ?? order[2]}${room ? ` ${room}` : ''}`.toLowerCase();
+}
+
 /** "không phải đi học mà là đi chạy". */
 export function notButThis(text: string): { not: string; but: string } | null {
   const m = new RegExp(String.raw`^(?:(?:à|ừ|ờ|ơ|nhầm|em)[\s,]+)*không phải\s+(?:là\s+)?(.{2,60}?)[\s,]+(?:mà\s+)?(?:là|mà)\s+(.{2,80}?)${END}`, 'iu').exec(nfc(text));
@@ -53,6 +67,30 @@ const WRITES = /^(?:(?:em|hãy|giúp|hộ|tôi|mình|anh|giùm)\s+)*(?:viết|so
 const TRANSLATES = /^(?:(?:em|hãy|giúp|hộ|tôi)\s+)*dịch\s+.*(?:sang|ra)\s+tiếng\s+\p{L}+\s*[:,]?\s*\S/iu;
 const REWORK = new RegExp(String.raw`^(?:(?:viết|nói|làm|cho|sửa|đổi)\s+)?(?:lại\s+)?(?:(?:kiểu|câu|giọng)\s+)?(?:.{0,24}(?:hơn|chút|tí)(?!\p{L})|(?:thêm|bỏ|bớt)\s+(?:lý do|đoạn|câu|phần|ý|lời).{0,40}).{0,16}$`, 'iu');
 export const writesText = (text: string): boolean => WRITES.test(nfc(text)) || TRANSLATES.test(nfc(text));
+const BOTH = new RegExp(String.raw`^(?:(?:à|ừ|ờ|thôi|thế|em)[\s,]+)*(bật|tắt|mở|đóng)\s+(?:lại\s+)?cả\s+(?:hai|2)(?:\s+(?:cái|thứ))?(?:\s+(?:đó|đấy|này|lại))?${END}`, 'iu');
+/** "tắt cả hai đi", after two orders: those two things, by the names the owner gave them; null: something else. */
+export function bothOf(before: readonly string[], text: string): string | null {
+  const verb = BOTH.exec(nfc(text))?.[1];
+  const things = before.slice(-2).map((b) => ONE_ORDER.exec(nfc(b))).map((m) => m && `${m[2]}${m[3] ? ` ${m[3]}` : ''}`.toLowerCase());
+  return verb && things[0] && things[1] && things[0] !== things[1] ? `${verb} ${things[0]} và ${verb} ${things[1]}`.toLowerCase() : null;
+}
+
+/** The amounts in a text: a shorter or friendlier one must still say them ("ten minutes late" became "a minute late"). */
+export const amounts = (text: string): string[] => [...new Set(nfc(text).match(/\d[\d.,:/]*\d|\d|(?<!\p{L})(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|half an hour|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|rưỡi)(?: (?:minutes?|hours?|days?|weeks?|phút|giờ|tiếng|ngày|tuần|nghìn|triệu))?(?!\p{L})/giu) ?? [])];
+export const CHANGE_PROMPT = `You edit a short text the owner is about to send. You get the text and the change wanted (friendlier, politer, shorter, a reason added). Answer with the new text alone: the same meaning, every fact and number kept, still in the language the text is in. No comment, no quotes.`;
+export function changeText(text: string, change: string): string {
+  const keep = amounts(text);
+  // letters only Vietnamese has
+  const vi = /[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/iu.test(text);
+  return `Text: ${text}\nChange: ${change}\nLanguage: ${vi ? 'Vietnamese' : 'the same as the text, not Vietnamese'}${keep.length ? `\nKeep these words exactly, do not round them: ${keep.map((k) => `"${k}"`).join(', ')}` : ''}`;
+}
+const SCRIPTS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Thai}]/u;
+/** Letters of another script in the answer to a question that is not about one. */
+export const otherScript = (answer: string, asked: string): boolean => SCRIPTS.test(answer) && !SCRIPTS.test(asked) && !/(?<!\p{L})(?:tiếng|chữ|hán tự|kanji|phiên âm|viết thế nào|dịch)(?!\p{L})/iu.test(nfc(asked));
+const WEEKDAY: Record<string, string> = { hai: 'Monday', ba: 'Tuesday', tư: 'Wednesday', năm: 'Thursday', sáu: 'Friday', bảy: 'Saturday' };
+/** In a sentence to put into English: the 4B model counts the days from Sunday and made "thứ sáu" Saturday, even when told. */
+export const weekdays = (text: string): string =>
+  /^.*dịch .*tiếng anh/iu.test(nfc(text)) ? nfc(text).replace(/(?<!\p{L})thứ (hai|ba|tư|năm|sáu|bảy)(?!\p{L})/giu, (_, d: string) => WEEKDAY[d.toLowerCase()]!) : text;
 export const rewrites = (text: string): boolean => REWORK.test(nfc(text)) && nfc(text).split(/\s+/).length <= 9;
 
 /** "hôm nay tốn bao nhiêu tiền AI": VEGAS's own bill, never the owner's spending. */

@@ -648,6 +648,9 @@ export function notNamed(said: string, d: Device): boolean {
   const named = (m?.[1] ?? '').split(' ').filter((w) => w && !NAMELESS.has(w));
   if (!named.length) return false;
   const own = wordsOf(d);
+  // "đèn phòng ngủ", and the AI chose the living room's: the right kind of thing in a room nobody named
+  const rooms = [...(m?.[1] ?? '').matchAll(/(?:^| )phong (khach|ngu|tam|bep|an|hoc|lam viec|tho)(?= |$)/g)].map((r) => r[1]!.split(' '));
+  if (rooms.length && !rooms.some((r) => r.every((w) => own.has(w)))) return true;
   return !named.some((w) => own.has(w));
 }
 

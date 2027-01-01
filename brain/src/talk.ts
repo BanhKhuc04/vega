@@ -1,6 +1,6 @@
 import { VI_ADDRESS } from './assistant';
 import type { ChatMessage } from './llm';
-import { writesText } from './said';
+import { asksMeaning, writesText } from './said';
 
 /**
  * Ordinary conversation with the PC's AI: what is only talk, and what a short follow-up means. With 40 tools and "you are a
@@ -40,13 +40,15 @@ const NEEDS = new RegExp(
   ].join('|')})${E}`,
   'iu',
 );
-export const needsTools = (text: string): boolean => NEEDS.test(text.normalize('NFC')) && !writesText(text);
+/** "ram khác ổ cứng chỗ nào": knowledge, though it names a part this PC has too. */
+const PARTS_OF_A_PC = new RegExp(`${B}(?:ổ cứng|ổ đĩa|ram|máy tính|phần mềm|màn hình|chrome|file|github|server)${E}`, 'iu');
+export const needsTools = (text: string): boolean => NEEDS.test(text.normalize('NFC')) && !writesText(text) && !(asksMeaning(text) && PARTS_OF_A_PC.test(text.normalize('NFC')));
 
 const ASKS = new RegExp(`\\?|${B}(?:gì|nào|đâu|sao|bao nhiêu|mấy|bao giờ|không|chưa|ai|à|hả|nhỉ)${E}`, 'iu');
 export const asksSomething = (text: string): boolean => ASKS.test(text.normalize('NFC'));
 
-const POINTS = new RegExp(`^(?:à|ừ|ờ|thế|vậy|còn|mà|thôi|không|ý|cái|nó|và|rồi)${E}|${B}(?:cái (?:đó|này|kia|ấy)|cái còn lại|nó|thì sao|ở đó|chỗ (?:đó|nào)|lúc đó|hôm đó)${E}`, 'iu');
-/** Short, and it leans on what was said before ("thế còn mai?", "à 15 phút cơ", "phòng nào vậy"). */
+const POINTS = new RegExp(`^(?:à|ừ|ờ|thế|vậy|còn|mà|thôi|không|ý|cái|nó|và|rồi)${E}|${B}(?:cái (?:đó|này|kia|ấy)|cái còn lại|nó|thì sao|ở đó|chỗ (?:đó|nào)|lúc đó|hôm đó)${E}|${B}(?:đủ|(?:có )?(?:cần|nên|đáng) .*)${E} ?không[\\s?.!]*$`, 'iu');
+/** Short, and it leans on what was said before ("thế còn mai?", "à 15 phút cơ", "phòng nào vậy", "máy 8 gb đủ không"). */
 export function leans(text: string): boolean {
   const t = text.normalize('NFC').trim();
   const words = t.split(/\s+/).length;

@@ -288,7 +288,8 @@ describe('a thing the home does not have (the plug answered for the washing mach
     const [plug, light] = [reg.get('kitchen/plug')!, reg.get('livingroom/light')!];
     expect(notNamed('bật máy xông tinh dầu lên', plug)).toBe(true);
     for (const text of ['bật lên đi', 'tối quá', 'bật cái ổ cắm trong bếp', 'bật ổ điện']) expect(notNamed(text, plug), text).toBe(false);
-    for (const text of ['bật điện phòng khách', 'tắt hết đi', 'cho sáng lên']) expect(notNamed(text, light), text).toBe(false);
+    for (const text of ['bật điện phòng khách', 'tắt hết đi', 'cho sáng lên', 'tắt đèn phòng ngủ và phòng khách']) expect(notNamed(text, light), text).toBe(false);
+    expect(notNamed('tắt đèn phòng ngủ', light)).toBe(true); // a lamp, but of a room nobody named
   });
   it('the agent: said at once, nothing switched, no AI', async () => {
     const t = makeAgent({});
