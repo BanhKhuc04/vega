@@ -87,6 +87,6 @@ export class Weekly {
     const lines = weeklyLines(weekStats(this.d.store, now, this.d.lang), this.d.lang);
     const text = fit(lines, 300); // what VEGAS may announce at once
     this.d.log(`[weekly] sent, ${text.length} chars`); // never the words: deadlines and subjects stay out of the log (0047)
-    this.d.notify({ scene: 'success', ttl: 300, id: `weekly-${dayOf(now)}`, status: 'Weekly report', data: { title: 'This week', ref: dayOf(now), checks: lines.map((x) => clip(x, 80)) } }, 'VEGAS: this week', text);
+    this.d.notify({ scene: 'success', ttl: 300, id: `weekly-${dayOf(now)}`, status: L(this.d.lang, 'Báo cáo tuần', 'Weekly report'), data: { title: L(this.d.lang, 'Tuần này', 'This week'), ref: dayOf(now), checks: lines.map((x) => clip(x, 80)) } }, L(this.d.lang, 'VEGAS: tuần này', 'VEGAS: this week'), text);
   }
 }

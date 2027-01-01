@@ -28,7 +28,7 @@ export interface Action {
 }
 /** Quick commands: plain sentences the brain already understands when typed. */
 export const ACTIONS: readonly Action[] = [
-  { label: 'Bản tin sáng', command: 'briefing' },
+  { label: 'Bản tin sáng', command: 'bản tin sáng' },
   { label: 'Xem camera', command: 'xem camera' },
   { label: 'Tập trung 25 phút', command: 'tập trung 25 phút' },
   { label: 'Dừng tập trung', command: 'dừng tập trung' },

@@ -33,6 +33,7 @@ describe('local phrases (M4)', () => {
     ['thời tiết thế nào', [{ name: 'weather', args: {} }]],
     ['có mưa không', [{ name: 'weather', args: {} }]],
     ['tóm tắt hôm nay', [{ name: 'briefing', args: {} }]],
+    ['bản tin sáng', [{ name: 'briefing', args: {} }]], // the button of the small screen: "briefing" was answered in English
     ['briefing', [{ name: 'briefing', args: {} }]],
     ['nhắc nhở của tôi', [{ name: 'list_reminders', args: {} }]],
     ['huỷ nhắc 2', [{ name: 'cancel_reminder', args: { id: 2 } }]],
@@ -172,7 +173,7 @@ describe('Assistant (fake Google, fake clock)', () => {
     await a.assistant.tick();
     const b = a.scenes.find((s) => s.scene === 'briefing');
     expect(b?.data).toMatchObject({
-      title: 'Good morning',
+      title: 'Chào buổi sáng',
       agenda: [{ time: '09:00', title: 'Họp nhóm', hot: true }, { time: '16:30', title: 'Nộp báo cáo' }],
       inbox: [{ from: 'Lan', subject: 'Slide thứ 6' }, { from: 'GitHub', subject: 'Your CI run failed' }],
     });
@@ -289,7 +290,7 @@ describe('Assistant (fake Google, fake clock)', () => {
     expect(a.scenes.at(-1)!.scene).toBe('focus');
     t = at(10, 25);
     await a.assistant.tick();
-    expect(a.scenes.at(-1)).toMatchObject({ scene: 'success', data: { title: 'focus done', checks: ['CI failed: me/vega/ci'] } });
+    expect(a.scenes.at(-1)).toMatchObject({ scene: 'success', data: { title: 'Xong 25 phút tập trung', checks: ['CI failed: me/vega/ci'] } });
     expect(a.said).toEqual(['Hết giờ tập trung. Có 1 thông báo đang chờ.']);
     a.later.shift()!();
     expect(a.scenes.at(-1)).toMatchObject({ scene: 'alert', data: { title: 'build failed' } });

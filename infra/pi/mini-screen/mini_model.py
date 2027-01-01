@@ -17,7 +17,7 @@ PAYLOAD_VERSION = 1
 PAGES = ("home", "system", "next", "pc", "actions")
 # quick commands: plain sentences the brain already understands when typed
 ACTIONS = (
-    ("Bản tin sáng", "briefing"),
+    ("Bản tin sáng", "bản tin sáng"),
     ("Xem camera", "xem camera"),
     ("Tập trung 25 phút", "tập trung 25 phút"),
     ("Dừng tập trung", "dừng tập trung"),
@@ -151,19 +151,23 @@ def scene_expires(scene: dict, now: float) -> float | None:
 
 
 def apply(s: State, topic: str, raw: bytes, now: float):
-    """Applies one MQTT message to `s` in place. Returns what is not state: ("scene", scene), ("result", id, text),
-    ("announce", text), or None. Anything outside the contract is dropped, never raised."""
+    """Applies one MQTT message to `s` in place. Returns what is not state: ("scene", scene), ("asked", id, text),
+    ("result", id, text, spoken text), ("announce", text), or None. Anything outside the contract is dropped, never raised."""
     if topic == "vega/ui/scene":
         d = payload(raw) if raw else None
         sc = scene_of(d) if d else None
         return ("scene", sc) if sc else None
-    d = payload(raw) if topic != "vega/system/command" and not topic.endswith("/availability") else None
+    d = payload(raw) if not topic.endswith("/availability") else None
     if d is None:
         return None
+    if topic == "vega/system/command":  # only what was said aloud: a typed question may be meant for one pair of eyes
+        cid, said = text(d.get("id"), 64), text(d.get("text"), 500)
+        return ("asked", cid, said) if d.get("via") == "voice" and cid and said else None
     if topic == "vega/system/events" or (topic.startswith("vega/system/events/") and topic.count("/") == 3):
         t = d.get("type")
         if t == "command_result" and text(d.get("id"), 64) and isinstance(d.get("result"), str):
-            return ("result", d["id"], text(d["result"], 2000) or "")
+            full = text(d["result"], 2000) or ""
+            return ("result", d["id"], full, text(d.get("speak"), 300) or full)
         if t == "announce" and text(d.get("text"), 300):
             return ("announce", text(d["text"], 300))
         if t == "ci" and text(d.get("repo"), 80) and isinstance(d.get("failed"), int):
@@ -266,6 +270,11 @@ def tap(s: Nav, index: int | None = None, side: int = 1) -> tuple[Nav, str | Non
     return step(s, "down" if side > 0 else "up")
 
 
+def answer_s(s: str) -> float:
+    """How long an answer stands: a little longer than reading it aloud takes."""
+    return min(25.0, max(8.0, 4 + len(s) / 14))
+
+
 def prompt_of(scene: dict) -> tuple | None:
     """The question an alert scene asks, or None. Cancel is listed first so a stray press never confirms."""
     if scene["scene"] != "alert":
@@ -290,6 +299,7 @@ def scene_text(scene: dict) -> tuple[str, str]:
         "focus": f"{d['minutes']} phút" if d["minutes"] else "",
         "alert": d["title"] or d["error"] or d["note"] or "",
         "success": d["title"] or "",
+        "media": d["title"] or "",
     }.get(name, scene["status"] or "")
     return SCENE_LABEL[name], line
 

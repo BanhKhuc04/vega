@@ -535,8 +535,8 @@ export class Assistant {
     const scene: SceneOut = {
       scene: 'success',
       ttl: held.length ? 10 : 20,
-      status: 'Focus done',
-      data: { title: 'focus done', ref: `${f.minutes} min`, checks: held.length ? held.slice(-6).map((h) => h.label) : ['No interruptions'] },
+      status: L(lang, 'Xong tập trung', 'Focus done'),
+      data: { title: L(lang, `Xong ${f.minutes} phút tập trung`, 'Focus done'), ref: L(lang, `${f.minutes} phút`, `${f.minutes} min`), checks: held.length ? held.slice(-6).map((h) => h.label) : [L(lang, 'Không bị gián đoạn', 'No interruptions')] },
     };
     const text = [
       over ?? L(lang, 'Hết giờ tập trung.', 'Focus done.'),
@@ -610,22 +610,22 @@ export class Assistant {
     const scene: SceneOut = {
       scene: 'briefing',
       ttl: 300,
-      status: 'Morning briefing',
+      status: L(lang, 'Bản tin sáng', 'Morning briefing'),
       data: {
-        kicker: new Date(now).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
-        title: hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening',
+        kicker: new Date(now).toLocaleDateString(L(lang, 'vi-VN', 'en-GB'), { weekday: 'long', day: 'numeric', month: 'long' }),
+        title: L(lang, `Chào buổi ${hour < 12 ? 'sáng' : hour < 18 ? 'chiều' : 'tối'}`, hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'),
         summary: fit(parts.slice(1), 200) || greet,
         // every panel gets real data or says it is empty: a missing field would show the template's sample content
         agenda: today.length
-          ? today.slice(0, 8).map((e) => ({ time: e.allDay ? 'all day' : hhmm(e.start), title: clip(e.title, 60), ...(e === upcoming && { hot: true }) }))
-          : [{ time: '—', title: this.googleOn && this.calendarAt ? 'Nothing on the calendar' : 'Calendar not connected' }],
+          ? today.slice(0, 8).map((e) => ({ time: e.allDay ? L(lang, 'cả ngày', 'all day') : hhmm(e.start), title: clip(e.title, 60), ...(e === upcoming && { hot: true }) }))
+          : [{ time: '—', title: this.googleOn && this.calendarAt ? L(lang, 'Lịch trống', 'Nothing on the calendar') : L(lang, 'Chưa nối lịch Google', 'Calendar not connected') }],
         inbox:
           this.googleOn && this.mailAt
             ? this.mail.length
               ? this.mail.slice(0, 6).map((m) => ({ from: clip(m.from, 30), subject: clip(m.subject, 100) }))
-              : [{ from: '—', subject: 'No new mail' }]
-            : [{ from: '—', subject: 'Gmail not connected' }],
-        room: clip(roomText ? `${cap(roomLabel(reg, room, lang))} ${roomText}` : 'No room readings yet', 200),
+              : [{ from: '—', subject: L(lang, 'Không có thư mới', 'No new mail') }]
+            : [{ from: '—', subject: L(lang, 'Chưa nối Gmail', 'Gmail not connected') }],
+        room: clip(roomText ? `${cap(roomLabel(reg, room, lang))} ${roomText}` : L(lang, 'Chưa có số đo trong phòng', 'No room readings yet'), 200),
         builds: st ? { passing: st.passing.length, failing: st.failing.length, ...(st.failing[0] && { repo: st.failing[0].repo.slice(0, 60) }) } : { passing: 0, failing: 0 },
       },
     };
