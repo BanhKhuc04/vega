@@ -147,7 +147,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
     config: cfg,
     ci,
     google: g ? new GoogleApi(new GoogleAuth(g), g) : null,
-    weather: w ? () => fetchWeather(w) : null,
+    weather: w ? (at) => fetchWeather({ ...w, ...(at && { lat: at.lat, lon: at.lon }) }) : null,
     log,
     ...(phone && { push: (s, label) => void phone.push(s, label) }),
     ...(opts.now && { now: opts.now }),

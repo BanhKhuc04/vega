@@ -22,6 +22,7 @@ import { surviving } from './survive';
 import { atDay, briefingParts, classesOn, greetedToday, saveRain, takeClassReminder, takeEveningMessage } from './study';
 import { weatherText } from './weather';
 import type { Weather } from './weather';
+import type { Place } from './places';
 
 export type Lang = 'vi' | 'en';
 export const L = (lang: Lang, vi: string, en: string) => (lang === 'vi' ? vi : en);
@@ -59,7 +60,8 @@ export interface AssistantDeps {
   config: Config;
   ci?: CiWatcher | null;
   google?: GoogleApi | null;
-  weather?: (() => Promise<Weather>) | null;
+  /** At home, or at `at`. */
+  weather?: ((at?: { lat: number; lon: number }) => Promise<Weather>) | null;
   now?: () => number;
   log?: (msg: string) => void;
   /** setTimeout, replaceable in tests. */
@@ -183,6 +185,20 @@ export class Assistant {
     } catch (e) {
       return this.googleFailed(e);
     }
+  }
+
+  private readonly elsewhere = new Map<string, { at: number; w: Weather }>();
+  /** The weather of another place, half an hour old at most; null when it did not come in 5 s. */
+  async weatherIn(place: Place): Promise<Weather | null> {
+    const known = this.elsewhere.get(place.name);
+    if (known && this.now() - known.at < 30 * MIN) return known.w;
+    let w: Weather | null = null;
+    const ask = this.deps.weather?.(place).then(
+      (x) => void this.elsewhere.set(place.name, { at: this.now(), w: (w = x) }),
+      (e: Error) => this.log(`[weather] ${e.message}`),
+    );
+    if (ask) await within(5000, ask);
+    return w;
   }
 
   async pollWeather(): Promise<boolean> {

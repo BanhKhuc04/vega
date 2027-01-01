@@ -64,12 +64,12 @@ function rainPart(w: Weather, now: number, lang: Lang, until = Infinity): PanelP
   return part(L(lang, `Khoảng ${hhmm(first.from)}${day} dễ mưa ạ.`, `Rain is likely around ${hhmm(first.from)}${day}.`), 'rain');
 }
 
-export function weatherPanel(w: Weather | null, now: number, lang: Lang): Shown<Panel<'weather'>> | null {
+export function weatherPanel(w: Weather | null, now: number, lang: Lang, place?: string): Shown<Panel<'weather'>> | null {
   if (!w) return null;
   // no forecast by the hour: the day's chance; a dry one is said, as "có mưa không" asks for it
   const rain = rainPart(w, now, lang) ?? (w.rainPct >= RAIN_PCT ? (w.hours.length ? null : part(L(lang, `Khả năng mưa ${Math.round(w.rainPct)}%.`, `${Math.round(w.rainPct)}% chance of rain.`))) : w.code < 51 ? part(L(lang, 'Hôm nay khó mưa ạ.', 'Rain is unlikely today.')) : null);
   return {
-    panel: { kind: 'weather', title: L(lang, 'Thời tiết', 'Weather'), weather: sky(w, now) },
+    panel: { kind: 'weather', title: place ?? L(lang, 'Thời tiết', 'Weather'), weather: sky(w, now) },
     parts: [part(L(lang, `Trời ${Math.round(w.tempC)} độ, ${weatherText(w.code, 'vi')}.`, `${Math.round(w.tempC)}°C, ${weatherText(w.code, 'en')}.`), 'weather'), ...(rain ? [rain] : [])],
   };
 }

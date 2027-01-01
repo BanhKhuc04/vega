@@ -37,6 +37,8 @@ import { sayOf, spoken as asSaid, startPictures, tellSearch } from './show';
 import type { Pictures } from './show';
 import type { SearchHit } from './search';
 import { dateAnswer, weatherAsk, weatherOn } from './days';
+import { placeAsk, placeMore, saidOf } from './places';
+import type { Place, PlaceAsk } from './places';
 import { howTo, ownLife, tellHow } from './howto';
 import { AGAIN, aboutMe, asksJoke, quickAnswer, smallTalk } from './quick';
 import { CHECKS, parseAlarm, parseEvent, parseReminder, asksNextReminder, asksReminders, spanVi, lacksHour, noSuchHour, reminderEdit, parseRepeating, parseTimer, repeatText, saysAgain } from './remind';
@@ -139,6 +141,8 @@ interface Run {
   writes?: boolean;
   /** One local tool answers this, aloud on the PC: the panel shows the rest, so only its gist is read. */
   brief?: boolean;
+  /** The weather of another place was asked. */
+  place?: PlaceAsk;
   /** That gist, once its panel was sent. */
   speak?: string;
   /** High-risk actions held back until the owner confirms. */
@@ -641,7 +645,7 @@ export class Agent {
   /** The conversation so far (T7): turns for the AI, and the devices and room just talked about, for "nó", "phòng đó". */
   /** The last two sentences of the owner, kept only if they switch one thing ("cả quạt nữa", "tắt cả hai đi"). */
   private orders: { said: string[]; at: number; remote: boolean } = { said: [], at: 0, remote: false };
-  private convo: { turns: { user: string; answer: string; /** For the PC's AI only. */ home: boolean; /** Something was read or done. */ did: boolean }[]; reminder?: number; /** The day of the calendar just read. */ day?: 'today' | 'tomorrow' | 'next'; /** And of the timetable. */ classes?: string; /** What "bỏ cái đó đi" takes back. */ made?: ToolCall; /** The one deadline just told or written. */ due?: number; /** The list just read or written. */ list?: ListName; /** Tomorrow's weather was just told. */ tomorrow?: boolean; /** A text was written: "lịch sự hơn" is about it. */ wrote?: boolean; devices: string[]; room: string | null; at: number; suggested: boolean; /** Something private was said in it. */ private?: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
+  private convo: { turns: { user: string; answer: string; /** For the PC's AI only. */ home: boolean; /** Something was read or done. */ did: boolean }[]; reminder?: number; /** The day of the calendar just read. */ day?: 'today' | 'tomorrow' | 'next'; /** And of the timetable. */ classes?: string; /** What "bỏ cái đó đi" takes back. */ made?: ToolCall; /** The one deadline just told or written. */ due?: number; /** The list just read or written. */ list?: ListName; /** Tomorrow's weather was just told. */ tomorrow?: boolean; /** The weather just asked, and where when not at home: "còn Đà Nẵng thì sao". */ sky?: { text: string; place?: Place }; /** A text was written: "lịch sự hơn" is about it. */ wrote?: boolean; devices: string[]; room: string | null; at: number; suggested: boolean; /** Something private was said in it. */ private?: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
   constructor(private readonly deps: AgentDeps) {
     const chat = gate(deps.config.localAi, deps.chat, (c) => withAliases(c, () => deps.memory?.aliases() ?? null));
     this.chat = async (...a) => {
@@ -1130,6 +1134,14 @@ export class Agent {
     // "xin chào", "hi": answered at once in VEGAS's voice, not after 5–13 s of AI (review r2 R5); only the owner is "sếp"
     const hi = run.trusted ? greetText(cmd.text, now) : null;
     if (hi) return done({ answer: hi, path: 'local', calls: [], llmCalls: 0 });
+    if (run.trusted && run.lang === 'vi' && !listening && this.deps.config.weather && this.deps.assistant) {
+      const a = this.deps.assistant;
+      const there = placeAsk(cmd.text, now, a.weather) ?? (this.convo.sky && placeMore(cmd.text, now, this.convo.sky, a.weather));
+      if (there) {
+        run.place = there;
+        return done({ answer: await this.weatherThere(there, run, now), path: 'local', calls: [{ name: 'weather', args: {} }], llmCalls: 0 });
+      }
+    }
     if (run.trusted && run.lang === 'vi' && !listening) {
       const last = this.convo.turns.at(-1);
       if (last && AGAIN.test(fold(cmd.text)) && !(run.remote && last.home)) {
@@ -1620,11 +1632,22 @@ export class Agent {
     return null;
   }
 
+  private async weatherThere({ place, text }: PlaceAsk, run: Run, now: number): Promise<string> {
+    const w = await this.deps.assistant!.weatherIn(place);
+    if (!w) return `Em chưa xem được thời tiết ${place.name} ạ, sếp hỏi lại em sau nhé.`;
+    const too = weatherToo(text, w, now, false);
+    if (too) return saidOf(place, too);
+    const ask = weatherAsk(text, now)!;
+    if (ask.days[0] === dayOf(now)) this.keepPanel(run, weatherPanel(w, now, 'vi', place.name));
+    return weatherOn(ask, w, now, place.name);
+  }
+
   /** What "bỏ cái đó đi", "cả bánh mì nữa" and "lịch sự hơn" would mean after this turn. */
   private keepMade(c: Agent['convo'], text: string, out: Outcome, run: Run): void {
     const last = out.calls.at(-1);
     const { store, memory } = this.deps;
     c.wrote = run.writes;
+    c.sky = last?.name === 'weather' || (last?.name === 'study' && last.args.do === 'rain_tomorrow') ? { text: run.place?.text ?? text, ...(run.place && { place: run.place.place }) } : undefined;
     if (last) c.tomorrow = (last.name === 'study' && last.args.do === 'rain_tomorrow') || (last.name === 'weather' && /(?<!\p{L})mai(?!\p{L})/iu.test(text.normalize('NFC')));
     if (last && out.path !== 'confirm') c.list = last.name === 'list_add' || last.name === 'list_show' || last.name === 'list_done' ? last.args.list : undefined;
     if (last?.name === 'study' && (last.args.do === 'deadline_list' || last.args.do === 'deadline_add')) {
