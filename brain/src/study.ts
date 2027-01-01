@@ -37,6 +37,11 @@ export type StudyCall =
   | { do: 'class_next'; subject: string } // "Giải tích học phòng nào", no day said
   | { do: 'class_list'; when: string; from?: string; part?: DayPart } // 'now', a day (or a part of it), or 'week': the week of `from`, else the whole timetable
   | { do: 'wake'; when: string } // when to get up on that day, from its first class
+  /** The days from `from` to `to` by their classes: with none, with none in the morning, with any, or the fullest. */
+  | { do: 'days_with'; kind: 'free' | 'late' | 'busy' | 'busiest'; from: string; to: string; label: string }
+  | { do: 'day_free'; when: string; part?: DayPart }
+  | { do: 'class_end'; when: string }
+  | { do: 'prepare'; when: string } // the first class of that day and what is due on it
   /** Is there `subject` from `from` to `to` (`label`), or, with no `to`, when is it next. */
   | { do: 'class_find'; subject: string; from: string; to?: string; label?: string }
   /** One class on one day. `change` null: understood as a change, but not to what; `day` or `subject` missing: asked for. */
@@ -683,7 +688,8 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
     if (lines.length > 1) return null;
   }
   if (NOT_OURS.test(text) || ON_A_LIST.test(text)) return null;
-  const f = flat(text.replace(NEXT_WD, '$1nxt'));
+  // without marks "trong tuần tôi có" is "tuần tới có"
+  const f = flat(text.replace(/(?<=tuần )tôi(?!\p{L})/giu, 'anh').replace(NEXT_WD, '$1nxt'));
   const question = text.includes('?') || QUESTION.test(text);
   const adds = !question && !asksFor(text) && !WA('có nên|co nen|ở đâu|o dau').test(text); // a question or a topic to look up records nothing
   const rain = asksRain(text, f, now);
@@ -740,6 +746,8 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
   if (change) return change;
   // "mấy giờ tôi phải dậy": tomorrow, unless it is still night
   if (/(?<!\p{L})(?:phải|cần|nên)\s+(?:thức\s+)?dậy(?!\p{L})/iu.test(text) && WA('mấy giờ|lúc nào|khi nào').test(text)) return { do: 'wake', when: parseDay(f, now)?.day ?? dayOf(atDay(now, new Date(now).getHours() < 5 ? 0 : 1)) };
+  const week = parseWeekAsk(text, f, now);
+  if (week) return week;
   const about = parseAskSubject(text, f, now, subjects);
   if (about) return about;
   const one = parseClass(text);
@@ -901,6 +909,87 @@ export function classesOn(store: Store, day: string): (ClassRow & { off?: boolea
 }
 const isOff = (store: Store, day: string) => store.daysOff(day).some((x) => x.from <= day);
 const heldOn = (store: Store, ms: number) => classesOn(store, dayOf(ms)).filter((k) => !k.off);
+
+type WeekAsk = Extract<StudyCall, { do: 'days_with' | 'day_free' | 'class_end' | 'prepare' }>;
+/** Nothing but these words, so it is the owner's own days and nothing else: "mẹ tôi mai có bận không" has one more. */
+const WEEK_WORDS = new Set(
+  'hôm ngày bữa buổi nào khi lúc bao giờ mấy tuần này sau tới trong sắp tháng thứ hai ba tư năm sáu bảy chủ nhật cn nay mai kia mốt sáng trưa chiều tối tôi anh mình sếp được có phải cần nên là thì mà không ko nhỉ em ạ vậy thế cho biết xem còn học lớp tiết cuối hết xong tan về rảnh bận trống nghỉ dậy muộn trễ sớm ngủ nướng nhất nhiều kín nặng chuẩn bị soạn gì những đồ kịp đến đi việc gì cả'.split(' '),
+);
+/** "bạn tôi hỏi thứ bảy tôi rảnh không": only who asks. */
+const SOMEONE_ASKS = /^(?:(?:bạn|mẹ|bố|ba|má|chị|anh|em|thầy|cô|người ta|nó)(?: (?:gái|trai|thân|cùng lớp))?(?: (?:tôi|anh|mình))? )(?:đang |vừa )?hỏi (?:là |xem |rằng )?/iu;
+
+/** The owner's days by their classes: which is free, when it ends, what to get ready for. */
+function parseWeekAsk(said: string, f: string, now: number): WeekAsk | { do: 'wake'; when: string } | null {
+  const text = said.normalize('NFC').toLowerCase().replace(SOMEONE_ASKS, '').replace(/[?.!,]+/g, ' ').trim();
+  if (!text.split(/\s+/).every((w) => WEEK_WORDS.has(w) || /^\d{1,2}$/.test(w))) return null;
+  const named = parseDay(f, now);
+  const which = WA('(?:hôm|ngày|bữa|buổi) nào|khi nào|bao giờ').test(text);
+  const late = WA('dậy (?:muộn|trễ)|ngủ nướng').test(text);
+  const range = rangeOf(f, now, false);
+  const week = range && range.from !== range.to ? range : W('tuan (?:nay|sau|toi)').test(f) ? range : null;
+  if (which && (!named || week)) {
+    const kind = late ? 'late' : WA('(?:bận|nhiều (?:lớp|tiết)|kín|nặng) nhất|nhiều (?:lớp|tiết) nhất').test(text) ? 'busiest' : WA('rảnh|trống|được nghỉ').test(text) ? 'free' : WA('bận').test(text) ? 'busy' : null;
+    return kind && { do: 'days_with', kind, ...(week ?? { from: dayOf(now), to: dayOf(atDay(now, 6)), label: 'Bảy ngày tới' }) };
+  }
+  const day = named?.day;
+  if (!day) return null;
+  if (WA('chuẩn bị|soạn').test(text) && WA('gì').test(text)) {
+    const to = /(?<!\p{L})cho (.+)$/u.exec(text)?.[1];
+    const next = to && !/hôm sau|ngày sau/u.test(to) ? parseDay(fold(to), now)?.day : undefined;
+    return { do: 'prepare', when: next ?? (/(?<!\p{L})(?:tối (?!tôi)|hôm sau|ngày sau)/u.test(text) ? dayOf(atDay(toMs(day), 1)) : day) };
+  }
+  if ((late || WA('dậy sớm').test(text)) && WA('không|ko').test(text)) return { do: 'wake', when: day };
+  if (WA('mấy giờ|khi nào|lúc nào|bao giờ').test(text) && WA('tan|xong|hết (?:lớp|tiết|học)|(?:được|đi) về').test(text)) return { do: 'class_end', when: day };
+  // today and tomorrow have the calendar too: freeAsked in agent.ts
+  if (WA('rảnh|bận').test(text) && WA('không|ko').test(text) && day > dayOf(atDay(now, 1)) && !WA('nhất').test(text)) {
+    const part = /(?<!\p{L})(sáng|trưa|chiều|tối)(?= (?:thứ|chủ|ngày))/u.exec(text)?.[1] as DayPart | undefined;
+    return { do: 'day_free', when: day, ...(part && { part }) };
+  }
+  return null;
+}
+
+/** "chiều thứ sáu" said on a Thursday is "chiều mai": the calendar is asked by those words. */
+export function nearDay(text: string, now: number): string {
+  const said = text.normalize('NFC').replace(SOMEONE_ASKS, '');
+  const named = (i: number) => new RegExp(`(?<!\\p{L})${WEEKDAY[new Date(atDay(now, i)).getDay()]}(?: này)?(?!\\p{L})(?! (?:tuần|tới|sau|ngày|\\d))`, 'iu');
+  return said.replace(named(0), 'hôm nay').replace(named(1), 'ngày mai');
+}
+
+const listed = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} và ${xs.at(-1)}` : (xs[0] ?? ''));
+function weekText(s: Store, now: number, c: WeekAsk): string {
+  if (c.do === 'days_with') {
+    const days: { name: string; held: ClassRow[] }[] = [];
+    for (let d = toMs(c.from); d <= toMs(c.to); d = atDay(d, 1)) days.push({ name: c.label === 'Tuần sau' ? WEEKDAY[new Date(d).getDay()]! : dayName(dayOf(d), now), held: heldOn(s, d) });
+    const names = (xs: typeof days) => listed(xs.map((x) => x.name));
+    const morning = (x: (typeof days)[number]) => x.held.some((k) => partOf(k.start) === 'sáng');
+    const busy = days.filter((x) => (c.kind === 'late' ? morning(x) : x.held.length));
+    const rest = days.filter((x) => !busy.includes(x));
+    if (!busy.length) return `${c.label} sếp không có lớp ${c.kind === 'late' ? 'buổi sáng nào, hôm nào ngủ nướng cũng được' : 'nào cả'} ạ.`;
+    if (c.kind === 'busy') return `${c.label} sếp có lớp ${names(busy)}${rest.length ? ', các hôm khác thì không' : ''} ạ.`;
+    if (c.kind === 'busiest') {
+      const load = (x: (typeof days)[number]) => x.held.reduce((sum, k) => sum + k.end - k.start, 0);
+      const top = [...busy].sort((a, b) => load(b) - load(a))[0]!;
+      return `${c.label} bận nhất là ${top.name}, sếp có ${top.held.length} lớp: ${top.held.map(classText).join('; ')}.`;
+    }
+    if (!rest.length) return `${c.label} hôm nào sếp cũng có lớp${c.kind === 'late' ? ' buổi sáng' : ''} ạ.`;
+    if (busy.length < rest.length) return c.kind === 'late' ? `${c.label} sếp chỉ có lớp sáng ${names(busy)}, các hôm khác dậy muộn được ạ.` : `${c.label} sếp chỉ có lớp ${names(busy)}, các hôm khác không có lớp ạ.`;
+    return c.kind === 'late' ? `${c.label} sếp dậy muộn được ${names(rest)}, sáng không có lớp ạ.` : `${c.label} sếp rảnh ${names(rest)}, không có lớp nào ạ.`;
+  }
+  const held = heldOn(s, toMs(c.when));
+  const day = dayName(c.when, now);
+  if (c.do === 'class_end') {
+    const last = held.reduce<ClassRow | null>((a, k) => (!a || k.end > a.end ? k : a), null);
+    return last ? `${cap(day)} sếp tan lúc ${hm(last.end)}, sau ${last.subject} ạ.` : `${cap(day)} sếp không có lớp nào ạ.`;
+  }
+  if (c.do === 'day_free') {
+    const when = `${c.part ? `${c.part} ` : ''}${day}`;
+    const on = held.filter((k) => !c.part || partOf(k.start) === c.part || partOf(k.end - 1) === c.part);
+    return on.length ? `${cap(when)} sếp bận, có ${on.length} lớp: ${on.map(classText).join('; ')}.` : `Theo lịch học thì ${when} sếp rảnh, không có lớp nào ạ.`;
+  }
+  const due = s.deadlines(c.when, c.when).map((d) => d.title);
+  const told = [held[0] && `có lớp đầu là ${classText(held[0])}${held.length > 1 ? `, cả ngày ${held.length} lớp` : ''}`, due.length && `phải nộp ${listed(due)}`].filter(Boolean);
+  return told.length ? `${cap(day)} sếp ${told.join(', và ')}.` : `${cap(day)} sếp không có lớp hay hạn nộp nào, nên không phải chuẩn bị gì ạ.`;
+}
 
 /** The same holiday said again with other days: the new ones take its place. */
 const sameHoliday = (store: Store, from: string, to: string, name?: string) => (name ? store.daysOff(from).filter((x) => x.from <= to && fold(x.name ?? '') === fold(name)) : []);
@@ -1089,6 +1178,11 @@ export class Study {
         const up = Math.max(0, first.start - WAKE_BEFORE_MIN);
         return { ok: true, text: `${cap(day)} ${hm(first.start)} sếp học ${first.subject}, nên dậy tầm ${hm(up)} là vừa ạ. Cần báo thức thì sếp bảo em nhé.` };
       }
+      case 'days_with':
+      case 'day_free':
+      case 'class_end':
+      case 'prepare':
+        return { ok: true, text: s.classes().length ? weekText(s, now, c) : 'Em chưa có thời khoá biểu nên chưa trả lời được ạ.' };
       case 'class_find': {
         const mine = s.classes().filter((k) => sameSubject(k.subject, c.subject));
         const named = mine.filter((k) => fold(k.subject) === fold(c.subject));

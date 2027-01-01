@@ -22,7 +22,7 @@ import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
 import { knownSubjects } from './sessions';
-import { Study, atDay, classesOn, dayNote, dueOnScreen, parseStudy, partAsked, rainText, startsPlan } from './study';
+import { Study, atDay, classesOn, dayNote, dueOnScreen, parseStudy, partAsked, rainText, startsPlan, nearDay } from './study';
 import { orders, sceneCommand } from './scenes';
 import type { Scene } from './scenes';
 import { Fx, convert, parseConvert } from './convert';
@@ -411,7 +411,9 @@ const OWN_WORDS: ReadonlySet<ToolName> = new Set(['study', 'add_reminder', 'canc
 const FOLLOW_READS: ReadonlySet<ToolName> = new Set(['get_sensor', 'weather', 'clock', 'list_reminders', 'calendar_list', 'door_status', 'plant_status', 'ac_status']);
 /** What the PC's AI may do from a follow-up it wrote in full, without a yes: nothing leaves, unlocks or is lost by it. */
 const AFTER_FOLLOW_UP: ReadonlySet<ToolName> = new Set(['add_reminder', 'media', 'pc_volume']);
-const STUDY_READS: ReadonlySet<string> = new Set(['class_list', 'wake', 'rain_tomorrow', 'rain_later', 'spend_sum', 'deadline_list', 'plan_list', 'class_find']);
+/** "vậy mấy giờ dậy", right after that day's classes. */
+const GET_UP = /^(?:(?:vậy|thế|thì|còn)\s+)*(?:(?:tôi|mình|anh)\s+)?(?:(?:phải|nên|cần)\s+)?(?:(?:mấy giờ|lúc nào)\s+(?:(?:thì|tôi|mình|anh|phải|nên|cần)\s+)*dậy|dậy\s+(?:lúc\s+)?mấy giờ)(?:\s+(?:nhỉ|vậy|thế|em|ạ|được|là vừa))*[\s?.!]*$/iu;
+const STUDY_READS: ReadonlySet<string> = new Set(['class_list', 'wake', 'days_with', 'day_free', 'class_end', 'prepare', 'rain_tomorrow', 'rain_later', 'spend_sum', 'deadline_list', 'plan_list', 'class_find']);
 const CONVO_IDLE_MS = 10 * 60_000;
 export const SYSTEM_PROMPT = [
   'You are VEGAS, a home assistant. Use the tools to read sensors and control devices; never invent readings.',
@@ -1226,6 +1228,7 @@ export class Agent {
       // "tối nay có việc gì" … "ở đâu": the calendar once more. The AI is not shown it again (outside words), and guessed
       if (!local && this.convo.day && ASKS_OF_IT.test(cmd.text.trim())) local = [{ name: 'calendar_list', args: { day: this.convo.day } }];
       if (!local && this.convo.classes && (ASKS_OF_IT.test(cmd.text.trim()) || ASKS_OF_CLASS.test(cmd.text.trim()))) local = [{ name: 'study', args: { do: 'class_list', when: this.convo.classes } }];
+      if (!local && this.convo.classes && GET_UP.test(cmd.text.normalize('NFC').trim())) local = [{ name: 'study', args: { do: 'wake', when: this.convo.classes } }];
       const part = this.convo.classes ? partAsked(cmd.text) : null;
       if (!local && part) local = [{ name: 'study', args: { do: 'class_list', when: this.convo.classes!, part } }];
       // "tối nay tôi làm gì nhỉ" with a match in the calendar: the AI, which does not see it, proposed a film
@@ -1287,8 +1290,14 @@ export class Agent {
         const answer = busy.length ? `${when} sếp bận ạ: ${busy.slice(0, 4).map((b) => (b.all ? b.text : `${new Date(b.at).toTimeString().slice(0, 5)} ${b.text}`)).join(', ')}.` : `${when} sếp rảnh ạ${this.deps.assistant.calendarAt ? '' : ', theo lịch học'}.`;
         return done({ answer, path: 'local', calls: [{ name: 'calendar_list', args: { day: part0.day } }], llmCalls: 0 });
       }
-      const free = local ? null : freeAsked(cmd.text);
-      if (free) local = [{ name: 'calendar_list', args: { day: free } }, ...(this.deps.store.classes().length ? [{ name: 'study', args: { do: 'class_list', when: dayOf(atDay(now, free === 'today' ? 0 : 1)) } } as const] : [])];
+      const free = local ? null : freeAsked(nearDay(cmd.text, now));
+      if (free) {
+        const day = dayOf(atDay(now, free === 'today' ? 0 : 1));
+        const a = this.deps.assistant;
+        // an empty calendar on a day with classes: "lịch sếp trống" before them would be wrong
+        const only = !!a?.calendarAt && !a.events.some((e) => dayOf(e.start) === day) && classesOn(this.deps.store, day).some((k) => !k.off);
+        local = [...(only ? [] : [{ name: 'calendar_list', args: { day: free } } as const]), ...(this.deps.store.classes().length ? [{ name: 'study', args: { do: 'class_list', when: day } } as const] : [])];
+      }
       const left = local ? null : WEEK_LEFT.exec(cmd.text.normalize('NFC').trim());
       if (left) local = [`lịch học tuần ${left[1]}`, `hạn nộp tuần ${left[1]}`].flatMap((x) => parseStudy(x, now) ?? []).map((args) => ({ name: 'study', args }));
       if (!local && URGENT.test(cmd.text.normalize('NFC').trim())) local = [parseStudy('hạn nộp sắp tới', now)].flatMap((args) => (args ? [{ name: 'study', args }] : []));
@@ -3251,7 +3260,7 @@ export class Agent {
     const outside = !run.trusted || out.calls.some((x) => NO_HISTORY.has(x.name) && !OWN_WORDS.has(x.name)) || out.calls.some(pcPrivate);
     const home = outside || names.some((n) => NO_HISTORY.has(n)) || levelOf(cmd.text) !== 'normal' || !!run.secret || !!run.fromHome || !!run.days;
     const cal = out.calls.at(-1);
-    c.classes = cal?.name === 'study' && 'do' in cal.args && (cal.args.do === 'class_list' || cal.args.do === 'wake') && cal.args.when !== 'week' && !run.remote ? cal.args.when : undefined;
+    c.classes = cal?.name === 'study' && 'do' in cal.args && 'when' in cal.args && cal.args.when !== 'week' && !run.remote ? cal.args.when : undefined;
     c.day = cal?.name === 'calendar_list' && !run.remote ? cal.args.day : undefined;
     // only the reminder of the very last turn is replaced by "à 15 phút cơ"
     c.reminder = !names.includes('add_reminder') ? undefined : this.deps.store.pendingReminders().reduce<number | undefined>((m, x) => (m === undefined || x.id > m ? x.id : m), undefined);

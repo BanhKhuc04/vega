@@ -94,7 +94,7 @@ describe('a question of advice', () => {
     const seen: string[] = [];
     const t = home(async (p, req) => (seen.push(`${p.name} ${req.tools?.length ?? 0} ${JSON.stringify(req.messages)}`), chat()));
     t.store.addDeadline('báo cáo lab', dayOf(Date.now() + 3 * 86_400_000), [], Date.now());
-    for (const text of ['tối nay tôi nên làm gì trước', 'tuần này hôm nào tôi rảnh', 'tối nay ăn gì được nhỉ']) await t.agent.handle({ id: text, text, origin: 'owner' });
+    for (const text of ['tối nay tôi nên làm gì trước', 'mấy hôm tới tôi rảnh hôm nào để đi chơi', 'tối nay ăn gì được nhỉ']) await t.agent.handle({ id: text, text, origin: 'owner' });
     vi.unstubAllGlobals();
     const turns = seen.filter((x) => !x.includes('"content":"ok"')); // the model being loaded
     expect(turns).toHaveLength(3);
