@@ -156,6 +156,7 @@ describe('Assistant (fake Google, fake clock)', () => {
     const from = at(19) / 1000;
     g.setHourly({ time: Array.from({ length: 48 }, (_, i) => from + i * 3600), precipitation_probability: Array.from({ length: 48 }, (_, i) => (i === 12 ? 80 : 0)) }); // 7:00 tomorrow
     await a.assistant.pollWeather();
+    expect(a.skies).toHaveLength(1); // the mini screen's idle face (v37)
     expect(await a.agent.handle(owner('mai có mưa không'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Mai có thể mưa, khả năng cao nhất 80% vào khoảng 7 giờ, sếp mang áo mưa nhé.' });
     await a.assistant.tick();
     t = at(20);

@@ -1,4 +1,4 @@
-import type { CoreStateMsg, DeviceKind, SceneMessage, SourceRef } from '@vega/contract';
+import type { CoreStateMsg, DeviceKind, SceneMessage, Sky, SourceRef } from '@vega/contract';
 
 export type CoreState = CoreStateMsg['state'];
 /** Extra parts of an answer: what to read aloud (null = the text itself) and the sources it cites. */
@@ -43,6 +43,8 @@ export interface Snapshot {
   /** The brain's AI spending today (cost ledger). */
   ai: { day: string; spentUsd: number; budgetUsd: number; calls: number } | null;
   next: { title: string; detail: string | null; at: number } | null;
+  /** Outside, now and today's range (v37). */
+  weather: { sky: Sky; tempC: number; minC: number; maxC: number; rainPct: number; ts: number } | null;
   co2Series: { room: string; values: number[]; thresholdPpm: number; maxPpm: number } | null;
   pi: { cpuPct: number | null; tempC: number | null; memPct: number | null; uptimeS: number | null } | null;
   net: { latencyMs: number } | null;

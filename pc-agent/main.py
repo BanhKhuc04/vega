@@ -46,6 +46,7 @@ from agent import FRAME, RATE, Agent, Config, Robot, SttError, get_tts, lang_of,
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, "..", "voice"))
+import words  # noqa: E402
 from spoken import spoken  # noqa: E402 - one way of saying things, on the PC and on the Pi
 
 COMMAND = "vega/system/command"
@@ -456,7 +457,8 @@ def make_hum(local, slow=None):
 
 
 def make_speak(cfg, play_wav, local=None):
-    """speak(text) reads an answer aloud; speak.hush() (any thread) cuts it short."""
+    """speak(text) reads an answer aloud; speak.hush() (any thread) cuts it short. `speak.words`: words.Words, set later: they
+    stand beside the orb as they are said, unless the answer is already there to read (`at`, or the orb's own box)."""
     told = []
     local = {} if local is None else local
     quiet = threading.Event()
@@ -468,9 +470,19 @@ def make_speak(cfg, play_wav, local=None):
             return
         log(f"[agent] VEGAS: answered, {len(text)} chars")  # never the words (finding 77)
         lang = lang_of(text)
-        text, parts = spoken(text, lang), parts and [spoken(p, lang) for p in parts]
         if not play_wav:
             return
+        shown = speak.words if lang == "vi" and not at and speak.words and speak.words.free() else None
+        if shown:
+            parts, at = shown.follow(text)
+        try:
+            read(text, parts, at, lang)
+        finally:
+            if shown:
+                shown.end()
+
+    def read(text, parts, at, lang):
+        text, parts = spoken(text, lang), parts and [spoken(p, lang) for p in parts]
         if "say" in local:
             try:
                 if local["say"](text, quiet, parts, at) or quiet.is_set():
@@ -500,7 +512,7 @@ def make_speak(cfg, play_wav, local=None):
 
             sd.stop()  # Piper's sd.play(), and a beep
 
-    speak.hush = hush
+    speak.hush, speak.words = hush, None
     return speak
 
 
@@ -742,7 +754,9 @@ def serve(args, cfg, bus, wake, wake_reset, vad_model, engines, who, tag):
     if on_pc:
         setattr(overlay, "on_esc", agent.stop)  # Esc while a spotlight or a translation stands there (PR 363, as in Bus.read)
         if orb:
+            speak.words = words.Words(log, orb)
             setattr(overlay, "loud", orb.loudness_now)  # its edge follows the voice
+            edge.loud, edge.orb = orb.loudness_now, lambda: orb.rect  # so does the light round the screen, which comes out of the orb
         game.Watch(make_room(bus, engines), log).start()
     mic_loop(agent, bus, cfg, listener, muted, icon, edge, orb)
 

@@ -43,6 +43,8 @@ export function applyUpdate(s: Snapshot, u: Update): Snapshot {
       return { ...s, ci: { repo: u.repo, failed: u.failed, ts: u.ts } };
     case 'nextEvent':
       return { ...s, next: { title: u.title, detail: u.detail, at: u.at } };
+    case 'weather':
+      return { ...s, weather: { sky: u.sky, tempC: u.tempC, minC: u.minC, maxC: u.maxC, rainPct: u.rainPct, ts: u.ts } };
     case 'co2Series': {
       const series = { room: u.room, values: u.values, thresholdPpm: u.thresholdPpm, maxPpm: u.maxPpm };
       const seed = u.room === s.primaryRoom && s.co2Spark.length === 0 ? u.values.slice(-SPARK_LEN) : s.co2Spark;

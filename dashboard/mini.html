@@ -122,9 +122,22 @@
                    animation: close 1s .6s cubic-bezier(.33, 1, .68, 1) both; }
   #ambient .tag { position: absolute; inset: 168px 0 auto; text-align: center; font-size: 11px; font-weight: 500; color: var(--dim);
                   animation: show .6s 1.2s both; }
-  #ambient .face { position: absolute; inset: 0; text-align: center; animation: show .8s 2.6s both; }
-  #aClock { margin-top: 52px; font-size: 76px; font-weight: 200; line-height: 1; letter-spacing: -1px; }
-  #aDate { margin-top: 8px; font-size: 13px; font-weight: 500; color: rgba(245, 245, 245, .55); }
+  #faces { position: absolute; inset: 0; text-align: center; animation: show .8s 2.6s both; }
+  #faces .face { position: absolute; inset: 0; text-align: center; -webkit-mask: linear-gradient(97deg, #000 48%, transparent 52%) 0 0 / 300% 100%; mask: linear-gradient(97deg, #000 48%, transparent 52%) 0 0 / 300% 100%; }
+  #faces .chip { position: absolute; left: 147px; top: 30px; width: 26px; height: 26px; margin: 0; background: none; opacity: .75; }
+  #faces .chip svg { width: 26px; height: 26px; }
+  #faces .big { margin-top: 62px; font-size: 76px; font-weight: 200; line-height: 1; letter-spacing: -1px; }
+  #faces .words { font-size: 54px; line-height: 76px; }
+  #faces .under { margin: 8px 16px 0; font-size: 14px; font-weight: 500; color: rgba(245, 245, 245, .67); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #faces .line { margin: 9px 16px 0; font-size: 13px; font-weight: 500; color: rgba(245, 245, 245, .6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* the next face comes in from the left behind a wave of light, and rises into place */
+  #faces .in { animation: comes .9s cubic-bezier(.45, 0, .55, 1) both; }
+  #faces .out { -webkit-mask-image: linear-gradient(97deg, transparent 48%, #000 52%); mask-image: linear-gradient(97deg, transparent 48%, #000 52%); animation: comes .9s cubic-bezier(.45, 0, .55, 1) both, leaves .9s ease both; }
+  @keyframes comes { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; translate: 0 14px; } }
+  @keyframes leaves { from { translate: 0; } to { translate: 0 -10px; } }
+  #faces .sweep { position: absolute; inset: -20px auto -20px -80px; width: 90px; border-radius: 50%; filter: blur(12px); opacity: .7; animation: sweep .9s cubic-bezier(.45, 0, .55, 1) both; }
+  #faces .blue { background: #2e9bff; } #faces .teal { background: #40e8c8; } #faces .violet { background: #a97cff; }
+  @keyframes sweep { to { transform: translateX(400px); } }
   #ambient .foot { position: absolute; inset: auto 0 12px; font-size: 9px; font-weight: 600; letter-spacing: 4px; color: rgba(245, 245, 245, .35); }
   @keyframes close { from { letter-spacing: 18px; opacity: 0; } }
   @keyframes show { from { opacity: 0; } }
@@ -166,7 +179,7 @@
     <i class="glow"></i><i class="glow"></i>
     <div class="intro"><canvas id="aOrb" class="wave" width="280" height="280"></canvas>
       <div class="mark">VEGAS</div><div class="tag">trợ lý của ngôi nhà</div></div>
-    <div class="face"><div id="aClock"></div><div id="aDate"></div><div class="foot">VEGAS</div></div>
+    <div id="faces"><div class="foot">VEGAS</div></div>
   </section>
   <div id="toast" hidden role="status"><div><small>VEGAS</small><span id="toastText"></span></div></div>
 </div>

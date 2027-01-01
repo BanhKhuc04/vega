@@ -95,8 +95,9 @@ disagree, the code wins and this page is a bug.
   the wake word. It also gains `replaces`: the id of the command before, whose answer the owner did not wait for. The brain
   drops that one, with no `command_result`, unless it has begun to do something; then it finishes first. Additive: the brain
   sends `ignored` only for a command with `follow`, and an older brain ignores both fields.
+- Revision **37** = the `weather` event (brain → screens, retained): the weather outside. Additive: an older screen ignores it.
 - Every JSON payload carries `"v": 1`, the *payload version*. A message with another `v` is ignored.
-  (`CONTRACT_VERSION = 36` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
+  (`CONTRACT_VERSION = 37` is the revision of this document, `PAYLOAD_VERSION = 1` is the `v` field.)
 - Prefix is `vega/` (the old `jarvis/` is retired).
 
 ## Conventions
@@ -124,7 +125,7 @@ disagree, the code wins and this page is a bug.
 | `vega/desk/core/state` | desk core, voice agent (pc-agent) → all | yes | `coreState` |
 | `vega/desk/camera/state` | brain → all (v6) | yes | `cameraState` |
 | `vega/system/events` | brain, CI watcher → all | no (stream) | `systemEvent` (by `type`) |
-| `vega/system/events/<type>` | same, latest value | yes | same payload; one retained slot per type (`ci`, `next_event`, `co2_series`, `mood`…); `announce` is never retained |
+| `vega/system/events/<type>` | same, latest value | yes | same payload; one retained slot per type (`ci`, `next_event`, `co2_series`, `mood`, `weather`…); `announce` is never retained |
 | `vega/system/command` | UI, voice agent → brain (and screens, for `via: "voice"`) | no | `systemCommand` |
 | `vega/system/pi` | Pi agent → all | yes | `piStats` |
 | `vega/system/net` | Pi agent → all | yes | `netStats` |
@@ -238,7 +239,12 @@ Events are discriminated by `type`, and the payload is the same on `vega/system/
 { "v": 1, "type": "announce", "text": "Nhắc bạn: gọi mẹ", "ts": "2026-11-19T08:00:00Z" }
 { "v": 1, "type": "mood", "mood": "worried", "valence": -0.5, "arousal": 0.7, "reason": "CO₂ Bedroom 1250 ppm, trên ngưỡng 1000", "ts": "2026-12-07T09:00:00Z" }
 { "v": 1, "type": "health", "problems": [{ "key": "watch", "title": "Pi 3 watchdog silent" }], "ts": "2026-12-24T09:00:00Z" }
+{ "v": 1, "type": "weather", "sky": "cloudy", "temp_c": 21.3, "min_c": 16.2, "max_c": 24, "rain_pct": 20, "ts": "2027-01-01T09:00:00Z" }
 ```
+
+`weather` (v37, retained) is the weather outside, each time the brain reads the forecast (every 30 minutes): `sky` is one of
+`clear`, `cloudy`, `fog`, `rain`, `snow`, `storm`; `rain_pct` the highest chance of rain in the next 12 hours. Only on the home's
+broker; it never says where the home is. The mini screen shows it between its idle clock's faces and leaves it out after 3 hours.
 
 `health` (v27, retained) lists what the brain's health watch finds wrong with the Pi right now: `key` (`[a-z0-9-]`, ≤ 60,
 e.g. `watch`, `disk`, `svc-vega-brain`) and `title` (≤ 60), at most 20; an empty list means all clear. The brain sends it

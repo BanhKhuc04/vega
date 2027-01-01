@@ -9,8 +9,8 @@ import '@fontsource/manrope/vietnamese-600.css';
 import { sceneExpiresAt } from '@vega/contract';
 import type { SceneMessage } from '@vega/contract';
 import { createDataSource } from '../data/datasource';
-import { ACTIONS, PAGES, initialNav, keyOf, pageView, promptOf, sceneText, step, tap } from './nav';
-import type { Key, NavState } from './nav';
+import { ACTIONS, PAGES, idleFaces, idleTurn, initialNav, keyOf, pageView, promptOf, sceneText, step, tap } from './nav';
+import type { Face, Key, NavState } from './nav';
 import { chip } from './icons';
 import type { IconName } from './icons';
 import { ring, stops } from '../desk/ring';
@@ -34,7 +34,6 @@ let toast = '';
 let shownPage = nav.page; // to slide the next page in from the side it was turned to
 // a minute with no key or touch: the intro, then the ambient clock (as vega_mini.py); a key or touch only wakes it
 const IDLE_MS = 60_000;
-const WEEKDAY = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 let lastInput = Date.now();
 let ambient = false;
 let swallow = false; // a touch that only woke the screen: its lift does nothing either
@@ -93,6 +92,33 @@ function orb(id: string, r: number, hue: Hue = 'blue', t = 1.3, part = 1): void 
   if (part > 0) ring(g, r, part, t, stops(hue, 'dark'), { swing: 0.14 });
 }
 let introAt = 0;
+let faces: Face[] = [];
+let faceKey = '';
+/** The idle screen's turn: the next face comes in behind a wave of light, the one before leaves. */
+function idle(s: ReturnType<typeof source.getSnapshot>, now: number): void {
+  const since = Math.max(0, (performance.now() - introAt) / 1000 - 2.6);
+  if (!faces.length || idleTurn(faces.length, since) === 0) faces = idleFaces(s, now); // looked at again when the clock is back: none of the others jumps
+  const f = faces[idleTurn(faces.length, since)]!;
+  const was = document.querySelector<HTMLElement>('#faces .face:not(.out)');
+  const text = [f.key, f.big, f.under, f.line].join('|');
+  if (was && was.dataset.text === text) return;
+  const face = el('div', '', 'face');
+  face.dataset.text = text;
+  const big = el('div', f.big, 'big');
+  if (/[a-zờú]/.test(f.big)) big.classList.add('words');
+  if (f.icon) face.append(chip(f.icon, '#f5f5f5'));
+  face.append(big, el('div', f.under, 'under'), el('div', f.line, 'line'));
+  if (was && f.key !== faceKey) {
+    was.classList.add('out');
+    face.classList.add('in');
+    const light = el('div', '', `sweep ${f.hue}`);
+    $('faces').append(light);
+    setTimeout(() => (was.remove(), light.remove()), calm.matches ? 0 : 900);
+  } else was?.remove();
+  faceKey = f.key;
+  $('faces').append(face);
+}
+setInterval(() => ambient && idle(source.getSnapshot(), Date.now()), 500);
 let orbFrame = 0;
 function orbs(ms = performance.now()): void {
   cancelAnimationFrame(orbFrame);
@@ -132,12 +158,12 @@ function paint(): void {
   else if (!ambient) {
     ambient = true;
     introAt = performance.now();
+    faces = [];
     nav = initialNav(); // it wakes on the home page
   }
   const d = new Date(now);
   $('ambient').hidden = !ambient;
-  $('aClock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  $('aDate').textContent = `${WEEKDAY[d.getDay()]}, ${d.getDate()} tháng ${d.getMonth() + 1}`;
+  if (ambient) idle(s, now);
   $('clock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   $('conn').dataset.state = s.conn;
 

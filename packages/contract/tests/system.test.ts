@@ -14,6 +14,8 @@ describe('systemEvent', () => {
     expect(ok(systemEvent, { v: 1, type: 'mood', mood: 'worried', valence: -0.5, arousal: 0.7, reason: 'CO₂ 1250 ppm', ts: '2026-12-07T09:00:00Z' })).toBe(true);
     expect(ok(systemEvent, { v: 1, type: 'health', problems: [{ key: 'watch', title: 'Pi 3 watchdog silent' }], ts: '2026-12-24T09:00:00Z' })).toBe(true);
     expect(ok(systemEvent, { v: 1, type: 'health', problems: [], ts: '2026-12-24T09:00:00Z' })).toBe(true);
+    expect(ok(systemEvent, { v: 1, type: 'weather', sky: 'cloudy', temp_c: 21.3, min_c: 16, max_c: 24, rain_pct: 20, ts: '2027-01-01T09:00:00Z' })).toBe(true);
+    expect(ok(systemEvent, { v: 1, type: 'weather', sky: 'green', temp_c: 21.3, min_c: 16, max_c: 24, rain_pct: 20, ts: '2027-01-01T09:00:00Z' })).toBe(false);
   });
   it.each([
     ['unknown type', { v: 1, type: 'weather' }],

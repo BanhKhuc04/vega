@@ -1,6 +1,7 @@
-import type { SceneMessage } from '@vega/contract';
+import type { SceneMessage, Sky } from '@vega/contract';
 import type { CoreState, Snapshot } from '../data/types';
 import { ENV_STALE_MS } from '../ui/live';
+import type { IconName } from './icons';
 
 /**
  * The small front screen (2.8" 320×240, resistive touch) driven by one rotary knob with a push button, or by touch.
@@ -157,6 +158,44 @@ export function uptimeVi(s: number): string {
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${Math.round(v)}%`);
 const deg = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v.toFixed(1).replace('.', ',')}°C`);
+
+/** What the idle screen turns through, the clock first; as vega_mini.py (mini_model.py `idle_faces`, `idle_turn`). */
+export interface Face {
+  key: 'clock' | 'weather' | 'room' | 'next';
+  hue: 'blue' | 'teal' | 'violet';
+  icon?: IconName;
+  big: string;
+  under: string;
+  line: string;
+}
+const SKY: Record<Sky, [string, IconName]> = { clear: ['Trời quang', 'sun'], cloudy: ['Có mây', 'cloud'], fog: ['Sương mù', 'cloud'], rain: ['Có mưa', 'droplet'], snow: ['Có tuyết', 'cloud'], storm: ['Có dông', 'cloud'] };
+const WEEKDAY = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+const clockOf = (d: Date) => `${n2(d.getHours())}:${n2(d.getMinutes())}`;
+
+export function idleFaces(s: Snapshot, now: number): Face[] {
+  const d = new Date(now);
+  const n = s.next && s.next.at > now ? s.next : null;
+  const at = n && new Date(n.at);
+  const line = n && at ? [`${at.toDateString() === d.toDateString() ? '' : `${WEEKDAY[at.getDay()]} `}${clockOf(at)}`, n.title, n.detail].filter(Boolean).join(' · ') : '';
+  const faces: Face[] = [{ key: 'clock', hue: 'blue', big: clockOf(d), under: `${WEEKDAY[d.getDay()]}, ${d.getDate()} tháng ${d.getMonth() + 1}`, line }];
+  const w = s.weather;
+  if (w && now - w.ts < 3 * 3_600_000) {
+    const [words, icon] = SKY[w.sky];
+    faces.push({ key: 'weather', hue: 'teal', icon, big: `${Math.round(w.tempC)}°`, under: words + (w.rainPct >= 20 ? ` · ${w.sky === 'rain' ? '' : 'mưa '}${Math.round(w.rainPct)} %` : ''), line: `Hôm nay ${Math.round(w.minC)}° đến ${Math.round(w.maxC)}°` });
+  }
+  const e = s.env && now - s.env.ts <= ENV_STALE_MS ? s.env : null;
+  if (e && e.tempC !== null)
+    faces.push({ key: 'room', hue: 'blue', icon: 'home', big: `${Math.round(e.tempC)}°`, under: e.roomName, line: [e.humidity === null ? '' : `ẩm ${Math.round(e.humidity)} %`, e.co2Ppm === null ? '' : `CO₂ ${Math.round(e.co2Ppm)} ppm`].filter(Boolean).join(' · ') });
+  const min = n ? Math.floor((n.at - now) / 60_000) : 0;
+  if (n && min >= 1 && min < 720) faces.push({ key: 'next', hue: 'violet', icon: 'clock', big: min < 60 ? `${min} phút` : `${Math.floor(min / 60)} giờ${min % 60 ? ` ${min % 60}` : ''}`, under: `nữa tới ${n.title}`, line: n.detail ?? '' });
+  return faces;
+}
+
+/** Which face stands `idle` s into the idle screen: the clock for 14 s, each other one for 7. */
+export function idleTurn(count: number, idle: number): number {
+  const at = idle % (14 + 7 * (count - 1));
+  return at < 14 ? 0 : 1 + Math.floor((at - 14) / 7);
+}
 
 export interface PageView {
   title: string;

@@ -107,8 +107,23 @@ const health = z.object({
   ts,
 });
 
+export const SKIES = ['clear', 'cloudy', 'fog', 'rain', 'snow', 'storm'] as const;
+export type Sky = (typeof SKIES)[number];
+
+/** The weather outside now and today's range (v37, retained, from the brain's forecast): a face of the mini screen's idle clock. */
+const weather = z.object({
+  v,
+  type: z.literal('weather'),
+  sky: z.enum(SKIES),
+  temp_c: num.min(-60).max(60),
+  min_c: num.min(-60).max(60),
+  max_c: num.min(-60).max(60),
+  rain_pct: num.min(0).max(100),
+  ts,
+});
+
 /** `vega/system/events`: one topic, discriminated by `type`. */
-export const systemEvent = z.discriminatedUnion('type', [ci, nextEvent, co2Series, commandResult, llmUsage, announce, mood, health]);
+export const systemEvent = z.discriminatedUnion('type', [ci, nextEvent, co2Series, commandResult, llmUsage, announce, mood, health, weather]);
 
 /** Local calendar day `YYYY-MM-DD` (the brain's budget day; the display compares against it). */
 export function localDay(ms: number): string {
