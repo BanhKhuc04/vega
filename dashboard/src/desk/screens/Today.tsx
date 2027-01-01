@@ -68,6 +68,11 @@ interface Item {
   /** Only a reminder can be dropped from here. */
   drop?: { p: Press; label: string; mark?: Mark };
 }
+/** A countdown is no reminder in words (brain/src/remind.ts writes them): "Hết giờ: luộc trứng", "Hết giờ (10 phút)". */
+const timer = (text: string) => {
+  const m = /^Hết giờ(?:: (.+)| \((.+)\))$/.exec(text);
+  return m && { title: m[1] ?? `Hẹn giờ ${m[2]}`, sub: 'Sếp hẹn giờ', past: 'Đã hết giờ', say: m[1] ? `hết giờ ${m[1]}` : `hết giờ hẹn ${m[2]}` };
+};
 /** Today's classes, reminders and calendar event (the brain sends one), then what comes on later days; soonest first. */
 export function agenda(snap: Snapshot, day: DayData, now: number): Item[] {
   const { deadlines = [] } = day.study.data ?? {};
@@ -77,7 +82,7 @@ export function agenda(snap: Snapshot, day: DayData, now: number): Item[] {
   const items: Item[] = [
     ...classesOn(day.study.data ?? {}, now)
       .map((c) => ({ off: c.off, at: clock(c.start), end: clock(c.end), title: c.subject, sub: c.room ? `Phòng ${c.room}` : 'Lớp học', past: 'Đã xong', say: `sếp học ${c.subject}${c.room ? `, phòng ${c.room}` : ''}` })),
-    ...(day.reminders.data ?? []).filter((r) => !auto.has(r.text) && r.mark !== 'sent').map((r) => ({ off: !!r.mark, drop: { p: { kind: 'reminder' as const, id: r.id, title: r.text }, label: r.every ? 'Bỏ hẳn' : 'Bỏ', mark: r.mark }, at: r.at, title: r.text, sub: r.every ? `Em nhắc ${r.every}` : 'Sếp nhờ em nhắc', past: 'Em đã nhắc', say: `em nhắc sếp: ${r.text}` })),
+    ...(day.reminders.data ?? []).filter((r) => !auto.has(r.text) && r.mark !== 'sent').map((r) => ({ off: !!r.mark, drop: { p: { kind: 'reminder' as const, id: r.id, title: r.text }, label: r.every ? 'Bỏ hẳn' : 'Bỏ', mark: r.mark }, at: r.at, sub: r.every ? `Em nhắc ${r.every}` : 'Sếp nhờ em nhắc', past: 'Em đã nhắc', title: r.text, say: `em nhắc sếp: ${r.text}`, ...timer(r.text) })),
     ...(snap.next ? [{ at: snap.next.at, title: snap.next.title, sub: snap.next.detail ?? 'Trong lịch', past: 'Đã tới giờ', say: `sếp có lịch: ${snap.next.title}` }] : []),
   ];
   // the brain sends the next class too, for the screens with no timetable of their own: here it stands once

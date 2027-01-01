@@ -592,7 +592,7 @@ test('Cài đặt: a question that waits for a yes is asked there too, over what
   await shell(page);
   const w = await open(page, '#devices', { at: 'admin' });
   await expect(page).toHaveURL(/desk\.html\?.*#cai-dat\/devices$/);
-  await page.getByRole('main').getByRole('button', { name: 'đèn', exact: true }).click({ timeout: T(8000) });
+  await page.getByRole('main').getByRole('button', { name: 'Đèn', exact: true }).click({ timeout: T(8000) });
   await expect(page.getByRole('dialog')).toContainText('livingroom/light', { timeout: T(4000) });
   await fetch(`http://127.0.0.1:${port}/api/command`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ text: 'khoá máy tính' }) });
   const ask = page.locator('dialog.confirm');

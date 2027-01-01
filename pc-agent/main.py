@@ -379,6 +379,8 @@ def local_voice(cfg, level=None):
                 def produce():
                     try:
                         for i, part in enumerate(parts or [text]):
+                            if i:  # each part is read alone and ends at once: a rest of about 0.55 s with the voice's own 0.25
+                                q.put(fx(np.zeros(int(rate * 0.32), np.float32)))
                             if at:
                                 q.put(i)  # goes with the sound, so the picture changes when this part is heard, not when it is made
                             for chunk in tts.infer_stream(re.sub(r"(?<=[^\d\W][.!?…]) +", "\n", part), voice=cfg.voice_local, temperature=0.65):  # a new line: a real rest after each sentence

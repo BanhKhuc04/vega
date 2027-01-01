@@ -13,7 +13,7 @@ import type { HealthWatch } from './health';
 import type { Memory } from './memory';
 import type { Locator } from './locate';
 import { fold } from './text';
-import { doors, plants } from './registry';
+import { cap, doors, plants, roomLabel } from './registry';
 import type { Device, Registry } from './registry';
 import { dayOf } from './store';
 import { nextRepeat, repeatText } from './remind';
@@ -161,7 +161,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         200,
         d.registry.all().map((x) => ({
           key: x.key,
-          room: x.roomName ?? x.room,
+          room: cap(roomLabel(d.registry, x.room, 'vi')),
           name: x.name ?? x.aliases[0] ?? x.id,
           kind: x.kind,
           online: x.online,
@@ -189,7 +189,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
     }
     case 'GET /api/home': {
       // the plant waterers and the door lock (M19); their buttons send ordinary commands, so unlocking still waits for "yes"
-      const base = (x: Device) => ({ key: x.key, room: x.roomName ?? x.room, name: x.name ?? x.aliases[0] ?? x.id, online: x.online, updated: x.updated });
+      const base = (x: Device) => ({ key: x.key, room: cap(roomLabel(d.registry, x.room, 'vi')), name: x.name ?? x.aliases[0] ?? x.id, online: x.online, updated: x.updated });
       const who = (f: number | null) => (f === null ? null : (d.config.fingers[f] ?? null));
       return json(res, 200, {
         plants: plants(d.registry).map((x) => ({ ...base(x), soilPct: x.soilPct ?? null, watering: x.watering ?? false, tankEmpty: x.tankEmpty ?? false })),
@@ -389,7 +389,7 @@ export function handleApi(req: IncomingMessage, res: ServerResponse, d: ApiDeps)
         now,
         pi: d.registry.pi,
         health: d.health?.snapshot() ?? null,
-        boards: boards.map((x) => ({ key: x.key, name: x.name ?? x.aliases[0] ?? x.id, room: x.roomName ?? x.room, kind: x.kind, online: x.online, updated: x.updated, fw: x.fw ?? null, rssi: x.rssi ?? null, uptimeS: x.uptimeS ?? null })),
+        boards: boards.map((x) => ({ key: x.key, name: x.name ?? x.aliases[0] ?? x.id, room: cap(roomLabel(d.registry, x.room, 'vi')), kind: x.kind, online: x.online, updated: x.updated, fw: x.fw ?? null, rssi: x.rssi ?? null, uptimeS: x.uptimeS ?? null })),
         ops: { ready: !!d.ops?.ready, services: d.ops?.state?.services ?? [...OPS_SERVICES] },
         // brief 0041: this Pi 4's version, and the PC's (pc-agent says its own on pc_state)
         version: { commit: d.config.commit, contract: CONTRACT_VERSION },

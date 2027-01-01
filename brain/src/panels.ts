@@ -2,6 +2,7 @@
  * Brief 0053: the panels pc-agent shows over the programs (`vega/system/pc_panel`, contract v34). Pure functions, from what the
  * brain already knows to a panel, and the short sentences that go with them. All local: no AI, and no text of a panel is logged.
  */
+import { timerName } from './remind';
 import type { PanelPart, PcPanelBody, PcQueryResult } from '@vega/contract';
 import { L } from './assistant';
 import type { Lang } from './assistant';
@@ -129,13 +130,11 @@ export function dayPanel(d: DayData, lang: Lang): Shown<Panel<'day'>> | null {
   }
 }
 
-/** "Hết giờ: luộc trứng" -> "luộc trứng", "Hết giờ (10 phút)" -> "10 phút" (remind.ts `parseTimer` writes them). */
-const timerName = (text: string) => text.replace(/^(?:Hết giờ|Time's up)(?:: (.+)| \((.+)\))$/, (_, name?: string, long?: string) => name ?? long!);
 
 /** Every countdown still running, soonest first; empty: none left. */
 export const timersPanel = (rows: TimerRow[]): Panel<'timers'> => ({
   kind: 'timers',
-  items: rows.slice(0, 3).map((r) => ({ id: r.id, text: line(timerName(r.text)), start: new Date(r.created).toISOString(), end: new Date(r.at).toISOString() })),
+  items: rows.slice(0, 3).map((r) => ({ id: r.id, text: line(timerName(r.text) ?? r.text), start: new Date(r.created).toISOString(), end: new Date(r.at).toISOString() })),
 });
 
 export const remindPanel = (r: Reminder): Panel<'remind'> => ({ kind: 'remind', id: r.id, text: line(r.text), at: hhmm(r.at) });

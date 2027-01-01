@@ -128,13 +128,13 @@ describe('timers and alarms', () => {
 
   it('a timer rings once with a spoken alert; a daily alarm rings every day at its time, and a snooze does not move it', async () => {
     const a = setup();
-    expect(await a.agent.handle(owner('hẹn giờ 10 phút luộc trứng'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Dạ, 14:15 em nhắc sếp: Hết giờ: luộc trứng (#1).' });
+    expect(await a.agent.handle(owner('hẹn giờ 10 phút luộc trứng'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Dạ, 14:15 em báo hết giờ luộc trứng ạ (#1).' });
     expect(await a.agent.handle(owner('báo thức 6 giờ sáng mỗi ngày'))).toMatchObject({ path: 'local', llmCalls: 0, answer: 'Dạ, 06:00 mỗi ngày em báo sếp: Báo thức (#2).' });
     expect((await a.agent.handle(owner('danh sách báo thức'))).answer).toBe('#1 14:15 Hết giờ: luộc trứng; #2 06:00 mỗi ngày Báo thức');
 
     a.set(at(19, 14, 15));
     await a.assistant.tick();
-    expect(a.said.at(-1)).toBe('Nhắc sếp: Hết giờ: luộc trứng');
+    expect(a.said.at(-1)).toBe('Sếp ơi, hết giờ luộc trứng rồi ạ.');
     expect(a.store.pendingReminders().map((r) => r.id)).toEqual([2]);
 
     a.set(at(20, 6, 0));

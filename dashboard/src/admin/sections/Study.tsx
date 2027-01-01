@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
+import { capital } from '../../desk/text';
 import { api, useCommand, useLoad } from '../api';
 import type { StudyData } from '../api';
 import { Spent, Week, weekToShow } from '../../desk/Week';
@@ -55,7 +56,7 @@ export default function Study() {
         empty="Không có hạn nào."
         columns={[
           { key: 'day', header: 'Ngày', renderCell: (d) => dmy(d.day) },
-          { key: 'title', header: 'Việc', renderCell: (d) => <span className="admin-wrap">{d.title}</span> },
+          { key: 'title', header: 'Việc', renderCell: (d) => <span className="admin-wrap">{capital(d.title)}</span> },
           { key: 'done', header: '', renderCell: (d) => <Button label="Xong" size="sm" variant="secondary" clickAction={() => command(`xoá hạn ${d.id}`)} /> },
         ]}
       />

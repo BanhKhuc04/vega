@@ -194,7 +194,7 @@ export default function Memory() {
           {learned && <Button label="Học lại" variant="secondary" clickAction={() => action('/api/vision/reload', {}, () => 'Đang học lại các ảnh dạy.')} />}
         </div>
       ) : (
-        <Note>Cần camera và cơ sở dữ liệu của bộ não trên đĩa.</Note>
+        <Note>Khi nào nhà có camera, sếp dạy em nhận đồ vật ở đây.</Note>
       )}
       {objects.length > 0 && (
         <Rows
@@ -231,9 +231,9 @@ export default function Memory() {
         />
       )}
       {vset && !learned && <Note>vega-vision chưa nhận được đồ vật đã dạy (không có model nhúng, hoặc nó không trả lời).</Note>}
-      <Note>
+      {vset && <Note>
         Đặt đồ vật ở chỗ camera hay thấy và chụp từ khoảng cách đó, đừng chụp sát: bộ dò phải gọi nó cùng loại như trong khung hình thường ngày (cột "Nhận là"). Chụp 30–50 ảnh để dạy và khoảng 10 ảnh khác để kiểm, từ nhiều phía và nhiều ánh sáng. Ảnh dạy được model nhìn kiểm tra; ảnh "Mờ" không được học. VEGAS không học người: ảnh chụp người (dù đặt tên gì) bị bỏ qua, và người trong khung hình luôn chỉ là "Người". Ảnh chỉ nằm trên Pi trong vision-set/ cạnh cơ sở dữ liệu; camera không giữ gì khác.
-      </Note>
+      </Note>}
     </>
   );
 }

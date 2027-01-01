@@ -306,6 +306,14 @@ export function parseTimer(input: string, now: number): { at: number; text: stri
   return { at: now + minutes * 60_000, text: text.slice(0, 200), timer: true };
 }
 
+/** What a timer is for, out of the text `parseTimer` wrote: "Hết giờ: luộc trứng" -> "luộc trứng", "Hết giờ (10 phút)" -> "10 phút"; null = not a timer. */
+export const timerName = (text: string): string | null => {
+  const m = /^(?:Hết giờ|Time's up)(?:: (.+)| \((.+)\))$/.exec(text);
+  return m && (m[1] ?? m[2]!);
+};
+/** The end of a Vietnamese timer as a sentence's: "hết giờ luộc trứng", "hết 10 phút". */
+export const timerEnd = (text: string): string | null => text.startsWith('Hết giờ') && timerName(text) ? `hết ${text.startsWith('Hết giờ:') ? 'giờ ' : ''}${timerName(text)}` : null;
+
 /** An alarm at a clock time, once; same time rules as parseReminder. */
 export const parseAlarm = (input: string, now: number) => parseReminder(input.replace(FOR_ME_LAST, '$1'), now, ALARM_PREFIX, /alarm|wake me/i.test(input) ? 'Alarm' : 'Báo thức', true);
 
