@@ -54,13 +54,15 @@ ROW_ICON = {"Độ ẩm": "droplet", "CO₂": "cloud", "Có người": "user", "
             "Chạy được": "clock", "Mạng": "wifi", "AI hôm nay": "sparkles", "CI lỗi": "alert", "Tập trung": "target",
             "Máy tính": "desktop", "Pi 4": "cpu"}
 # a drive's tile ("Ổ C: trống") takes "db"
-ACTION_ICON = {"briefing": "sun", "xem camera": "camera", "tập trung 25 phút": "target", "dừng tập trung": "stop", "chế độ ngủ": "moon",
+ACTION_ICON = {"bản tin sáng": "sun", "xem camera": "camera", "tập trung 25 phút": "target", "dừng tập trung": "stop", "chế độ ngủ": "moon",
                "khoá máy tính": "lock", "tắt tiếng máy tính": "mute", "bật tiếng máy tính": "volume"}
 PC_COMMANDS = {c for _, c in m.PC_ACTIONS}
 SCENE_ICON = {"listen": "mic", "think": "sparkles", "research": "search", "locate": "pin", "vision": "camera", "briefing": "sun",
               "focus": "target", "alert": "alert", "success": "check", "sleep": "moon", "media": "music"}
 SWIPE_PX, HOLD_S = 40, 0.6
 PULSE = {"listen": 1.7, "think": 0.8, "research": 0.8}  # scenes of VEGAS at work: how fast the orb's waves flow
+TOAST_CHARS = 90  # a longer reply to a button gets the whole screen
+LABELS = {cmd: label for items in m.LISTS.values() for label, cmd in items}  # what a button sends -> what it says
 SLIDE_S, FADE_S = 0.24, 0.18  # a page turn, a scene or alert or toast coming or going
 IDLE_S, INTRO_S, AMBIENT_IN_S = 60, 2.6, 0.8  # a minute with no key or touch: the VEGAS intro, then the ambient clock
 NUM = re.compile(r"^(\d[\d.,]*)\s?(%|ppm|ms|GB)$")  # a reading drawn big with its unit small (58 %, 1180 ppm)
@@ -220,10 +222,13 @@ def orb(img, cx, cy, r, hue="blue", t=1.3, part=1.0):
 
 # --- the screen ------------------------------------------------------------------------------------------------------
 
-def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None):
+def render(st: m.State, nav: m.Nav, scene, toast: str, now: float, finger=None, answer=None):
     """One frame (320x240 RGB) and its touch targets: [((x0, y0, x1, y1), index), ...] for the listed choices or commands.
     `finger` (x, y): a finger is down there, shown at once although the tap acts when it lifts."""
     img = gradient(W * S, H * S, P["wall"]).copy()
+    if answer and not nav.prompt:
+        draw_answer(img, answer, now)
+        return img.reduce(S), []
     if scene and scene["scene"] != "idle" and not nav.prompt:  # a question shows over the dimmed page, not its scene
         draw_scene(img, scene, now)  # alone: it covers the page, and its waves need the time
         if toast:
@@ -392,6 +397,26 @@ def draw_scene(img, scene, now=0.0):
     text(d, 160, y + 108, label, 20, 600, P["ink"], "ma")
     for k, s in enumerate(lines):
         text(d, 160, y + 138 + k * 16, s, 13, 400, P["dim"], "ma")
+
+
+ANSWER_FITS = ((22, 27, 5), (18, 23, 6), (15, 19, 7))  # size, line height, lines: the largest that holds the whole answer
+
+
+def draw_answer(img, answer, now=0.0):
+    """What VEGAS has just said, large enough to read from the bed, under its orb and the question."""
+    d = ImageDraw.Draw(img, "RGBA")
+    asked, said = answer
+    for size, step, most in ANSWER_FITS:
+        lines = wrap(font(size, 600), said, 292, most + 1)
+        if len(lines) <= most:
+            break
+    else:
+        lines = wrap(font(size, 600), said, 292, most)
+    orb(img, 160, 38, 21, "blue", now * 1.4)
+    text(d, 160, 72, fit(font(12), asked, 280), 12, 400, P["dim"], "ma")
+    y = 92 + (H - 8 - 92 - len(lines) * step) / 2
+    for k, line in enumerate(lines):
+        text(d, 160, y + k * step, line, size, 600, P["ink"], "ma")
 
 
 def draw_prompt(img, nav):
@@ -742,7 +767,9 @@ class App:
         self.scene = None
         self.scene_until = None
         self.toast, self.toast_until = "", 0.0
-        self.mine = set()
+        self.mine = {}  # id -> what its button says
+        self.asked = None  # (id, words) of the last thing said aloud to VEGAS
+        self.answer, self.answer_until = None, 0.0  # (words asked, words said back), over the pages for a while
         self.publish = publish  # (text) -> command id, or None when not connected
         self.hits = []
         self.finger = None  # where a finger is down, in screen pixels
@@ -759,12 +786,18 @@ class App:
     def send(self, cmd: str, now: float):
         if cmd in PC_COMMANDS and not m.pc_on(self.st):
             return self.show_toast("Máy tính đang tắt" if self.st.pc else "Chưa biết máy tính có bật không", 4, now)
-        cid = self.publish(cmd)
+        cid, name = self.publish(cmd), LABELS.get(cmd, cmd)
         if cid:
-            self.mine.add(cid)
-        self.show_toast(f"Đã gửi: {cmd}" if cid else "Không gửi được: mất kết nối", 4 if cid else 6, now)
+            self.mine[cid] = name
+        self.show_toast(f"Đã gửi: {name}" if cid else "Không gửi được: mất kết nối", 4 if cid else 6, now)
+
+    def show_answer(self, asked: str, said: str, now: float):
+        self.answer, self.answer_until, self.toast = (asked, said), now + m.answer_s(said), ""
 
     def act(self, nxt, now: float):
+        if not self.nav.prompt and self.answer:  # read: any press or tap goes back to the pages
+            self.answer = self.scene = None
+            return
         # a scene on screen (not a question): any press or tap goes back to the pages
         if not self.nav.prompt and self.scene and self.scene["scene"] != "idle":
             self.scene = None
@@ -819,10 +852,20 @@ class App:
             if until is not None and until <= now:
                 return
             self.scene, self.scene_until = sc, until
+            if sc["scene"] in ("listen", "think", "alert"):  # the next thing has begun
+                self.answer = None
             self.nav = replace(self.nav, prompt=m.prompt_of(sc), choice=0)
+        elif ev[0] == "asked":
+            self.asked = ev[1:]
         elif ev[0] == "result" and ev[1] in self.mine:
-            self.mine.discard(ev[1])
-            self.show_toast(ev[2], 8, now)
+            name = self.mine.pop(ev[1])
+            if len(ev[3]) > TOAST_CHARS:
+                self.show_answer(name, ev[3], now)
+            else:
+                self.show_toast(ev[2], 8, now)
+        elif ev[0] == "result" and self.asked and ev[1] == self.asked[0] and ev[3]:
+            self.show_answer(self.asked[1], ev[3], now)
+            self.asked = None
         elif ev[0] == "announce":
             self.show_toast(ev[1], 15, now)
 
@@ -832,9 +875,11 @@ class App:
             self.nav = replace(self.nav, prompt=None, choice=0)  # the brain stopped waiting for the answer
         if self.toast and self.toast_until <= now:
             self.toast = ""
+        if self.answer and self.answer_until <= now:
+            self.answer = None
         if self.last_input is None:
             self.last_input = now
-        busy = self.nav.prompt or self.toast or (self.scene and self.scene["scene"] != "idle")
+        busy = self.nav.prompt or self.toast or self.answer or (self.scene and self.scene["scene"] != "idle")
         if busy or now - self.last_input < IDLE_S:
             self.ambient_from = None  # an announcement, a question or a scene comes first; after it the intro plays again
         elif self.ambient_from is None:
@@ -844,8 +889,8 @@ class App:
             img, self.hits = draw_intro(k) if k < INTRO_S else draw_ambient(now, (k - INTRO_S) / AMBIENT_IN_S, self.faces(now), k - INTRO_S), []
             view = (0, "ambient", False, False)
         else:
-            img, self.hits = render(self.st, self.nav, self.scene, self.toast, now, self.finger)
-            shown = self.scene["scene"] if self.scene and not self.nav.prompt else None
+            img, self.hits = render(self.st, self.nav, self.scene, self.toast, now, self.finger, self.answer)
+            shown = None if self.nav.prompt else self.answer or (self.scene["scene"] if self.scene else None)
             view = (self.nav.page, shown, bool(self.nav.prompt), bool(self.toast))
         old, self.view, self.motion = self.view, view, None
         if old and old[1:] != view[1:]:
@@ -870,9 +915,9 @@ class App:
         t = (now // 60 + 1) * 60
         if self.last_input is not None and self.last_input + IDLE_S > now:
             t = min(t, self.last_input + IDLE_S)
-        if self.scene and self.scene["scene"] in PULSE and not self.nav.prompt:
+        if not self.nav.prompt and (self.answer or (self.scene and self.scene["scene"] in PULSE)):
             t = now + 0.08
-        for u in (self.toast_until if self.toast else None, self.scene_until if self.scene else None):
+        for u in (self.toast_until if self.toast else None, self.answer_until if self.answer else None, self.scene_until if self.scene else None):
             if u is not None and u > now:
                 t = min(t, u)
         return t
@@ -884,7 +929,7 @@ def mqtt_client(q: queue.Queue, wake: int):
     c.username_pw_set(os.environ.get("VEGA_MQTT_USER", "ui"), os.environ.get("VEGA_MQTT_PASS", ""))
     c.reconnect_delay_set(1, 30)
     subs = ["vega/+/+/state", "vega/+/+/meta", "vega/system/events", "vega/system/events/+", "vega/system/pi", "vega/system/net", "vega/ui/scene",
-            "vega/system/pc_summary"]
+            "vega/system/pc_summary", "vega/system/command"]
 
     def put(item):
         q.put(item)
@@ -1054,7 +1099,7 @@ def sample() -> tuple:
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--calibrate"]:
         calibrate()
-    elif sys.argv[1:2] == ["--png"]:  # --png FILE [0-4 | next | clock | pc-off | prompt | scene | toast | health]
+    elif sys.argv[1:2] == ["--png"]:  # --png FILE [0-4 | next | clock | pc-off | prompt | scene | answer | toast | health]
         st, now = sample()
         what = sys.argv[3] if len(sys.argv) > 3 else "0"
         if what == "health":
@@ -1072,6 +1117,7 @@ if __name__ == "__main__":
             sys.exit()
         if what == "pc-off":
             st.pc, nav = {**st.pc, "online": False}, m.Nav(page=m.PAGES.index("pc"))
-        render(st, nav, scene, toast, now)[0].save(sys.argv[2])
+        answer = ("ngày mai tôi học gì", sys.argv[4] if len(sys.argv) > 4 else "Mai sếp có 2 lớp: 7:00 Giải tích phòng D9-301; 13:00 Vật lý phòng D3-105.") if what == "answer" else None
+        render(st, nav, scene, toast, now, None, answer)[0].save(sys.argv[2])
     else:
         run()

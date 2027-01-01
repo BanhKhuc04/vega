@@ -36,7 +36,7 @@ const INFO: [ToolCall, string[]][] = [
   // the door lock (brief 0025): "ai vừa mở cửa" before "mở cửa", which always asks for confirmation
   [{ name: 'door_status', args: {} }, ['cua da khoa chua', 'cua khoa chua', 'cua co khoa khong', 'cua dang khoa khong', 'ai vua mo cua', 'ai mo cua', 'is the front door locked', 'is the door locked', 'who opened the door', 'door status']],
   [{ name: 'unlock_door', args: {} }, ['mo khoa cua chinh', 'mo khoa cua', 'mo cua chinh', 'mo cua', 'unlock the front door', 'unlock the door', 'open the front door', 'open the door', 'unlock door']],
-  [{ name: 'briefing', args: {} }, ['tom tat hom nay', 'tom tat buoi sang', 'tom tat ngay', 'morning briefing', 'daily briefing', 'briefing', 'tom tat']],
+  [{ name: 'briefing', args: {} }, ['ban tin sang', 'tom tat hom nay', 'tom tat buoi sang', 'tom tat ngay', 'morning briefing', 'daily briefing', 'briefing', 'tom tat']],
   // "what can you do" reads "what do": "can you" is a filler phrase, gone before this
   [{ name: 'help', args: {} }, ['ban co the lam duoc nhung gi', 'ban co the lam duoc gi', 'ban lam duoc nhung gi', 'ban co the lam gi', 'ban giup duoc gi', 'giup duoc gi', 'biet lam nhung gi', 'biet lam gi', 'co nhung tinh nang gi', 'co tinh nang gi', 'ban lam duoc gi', 'lam duoc nhung gi', 'co the lam gi', 'lam duoc gi', 'tro giup', 'huong dan', 'what do', 'help']],
   [{ name: 'list_reminders', args: {} }, ['danh sach nhac nho', 'danh sach bao thuc', 'danh sach hen gio', 'nhac nho cua toi', 'bao thuc cua toi', 'hen gio cua toi', 'nhung loi nhac', 'loi nhac', 'nhac nho', 'my reminders', 'list reminders', 'list my reminders', 'reminders', 'my alarms', 'list alarms', 'alarms', 'my timers', 'list timers', 'timers']],

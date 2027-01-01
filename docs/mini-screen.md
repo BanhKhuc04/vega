@@ -26,15 +26,18 @@ rồi chuyển sang đồng hồ lớn với hai đốm sáng trôi chậm phía
 chính, không làm gì khác. Thông báo, hộp hỏi hay cảnh của brain luôn hiện đè lên chế độ chờ.
 
 Khi brain hỏi xác nhận (cảnh `alert` có `confirm`), màn hiện hai lựa chọn **Huỷ / Đồng ý** và mặc định chọn Huỷ, nên lỡ tay
-nhấn cũng không xác nhận. Lời nhắc (`snooze`) cho chọn **Đã xem / Báo lại 10 phút**. Câu trả lời của brain và lời nhắc hiện
-thành dòng thông báo ở đầu màn.
+nhấn cũng không xác nhận. Lời nhắc (`snooze`) cho chọn **Đã xem / Báo lại 10 phút**. Câu trả lời ngắn cho một nút vừa bấm và lời
+nhắc hiện thành dòng thông báo ở đầu màn.
+
+Hỏi VEGAS bằng giọng nói thì màn hiện câu hỏi và câu trả lời bằng chữ lớn dưới quả cầu, 8 đến 25 giây tuỳ độ dài; chạm hoặc nhấn
+là cất, nói câu khác thì nó tự nhường chỗ. Câu gõ tay không hiện ở đây, vì có thể chỉ dành cho người đang gõ. Chỉ màn thật có.
 
 Giao diện giống trang `/mini` của dashboard (`dashboard/mini.html`, nền xanh trắng), và trang đó vẫn còn để xem thử trên PC:
 mở `http://localhost:5173/mini.html` (`npm run dev` hoặc `npm run vega`), dùng phím mũi tên, Enter, Esc thay cho núm, chuột
 thay cho cảm ứng. Hai bản viết riêng (TypeScript và Python): sửa trang nào thì sửa cả bên kia. Riêng trang Máy tính chỉ có
 trên màn thật (brief 0044): dashboard chưa đọc `vega/system/pc_summary`. Xem trước ảnh của chương trình mà không cần màn:
 `python3 infra/pi/mini-screen/vega_mini.py --png anh.png 0` (0–4 là năm trang, `pc-off` là trang Máy tính lúc máy tắt;
-`prompt`, `scene`, `toast` là hộp hỏi, cảnh và thông báo).
+`prompt`, `scene`, `answer`, `toast` là hộp hỏi, cảnh, câu trả lời và thông báo).
 
 **Chưa có board cảm biến** (chưa từng nhận số đo hay radar): trang đầu hiện việc tiếp theo (giờ, tên, phòng) với bốn ô Máy tính,
 Pi 4, Mạng, VEGAS, thay cho năm dấu "—"; đồng hồ lúc nghỉ có thêm một dòng việc tiếp theo. Việc tiếp theo là lịch Google hoặc lớp

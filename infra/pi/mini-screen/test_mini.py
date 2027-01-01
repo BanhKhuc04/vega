@@ -103,7 +103,7 @@ class Messages(unittest.TestCase):
 
     def test_events(self):
         s = m.State()
-        self.assertEqual(m.apply(s, "vega/system/events/command_result", msg(type="command_result", id="MINI-1", result="Đã bật"), 0), ("result", "MINI-1", "Đã bật"))
+        self.assertEqual(m.apply(s, "vega/system/events/command_result", msg(type="command_result", id="MINI-1", result="Đã bật"), 0), ("result", "MINI-1", "Đã bật", "Đã bật"))
         self.assertEqual(m.apply(s, "vega/system/events", msg(type="announce", text="Uống nước"), 0), ("announce", "Uống nước"))
         m.apply(s, "vega/system/events/ci", msg(type="ci", repo="vega", failed=2), 0)
         m.apply(s, "vega/system/events/llm_usage", msg(type="llm_usage", spent_usd=0.5, budget_usd=2), 0)
@@ -244,6 +244,33 @@ class Screen(unittest.TestCase):
         self.assertEqual((app.nav.prompt[0], [i for _, i in app.hits]), ("Lock the PC?", [0, 1]))
         tap(app.hits[1][0])  # the second tap: Đồng ý
         self.assertEqual(sent, ["khoá máy tính", "yes"])
+
+    def test_what_was_asked_aloud_is_answered_on_the_screen(self):
+        app = v.App("bedroom", lambda text: "MINI-1")
+        say = lambda topic, now, **d: app.message(topic, msg(**d), now)
+        app.frame(0)
+        say("vega/system/command", 1, id="UI-1", text="mật khẩu wifi")  # typed: not for this screen
+        say("vega/system/events/command_result", 2, type="command_result", id="UI-1", result="abc")
+        self.assertIsNone(app.answer)
+        say("vega/system/command", 3, id="VOICE-1", text="mai học gì", via="voice")
+        say("vega/system/events/command_result", 4, type="command_result", id="VOICE-1", result="Mai có [1].", speak="Mai sếp có 2 lớp.")
+        self.assertEqual(app.answer, ("mai học gì", "Mai sếp có 2 lớp."))
+        app.frame(4)
+        self.assertEqual(app.next_wake(4), 4.08)  # its orb moves
+        app.frame(12.1)
+        self.assertIsNone(app.answer)
+        say("vega/system/command", 20, id="VOICE-2", text="mấy giờ", via="voice")
+        say("vega/system/events/command_result", 21, type="command_result", id="VOICE-2", result="Chín giờ.")
+        page = app.nav.page
+        app.key("down", 22)  # a press only puts it away
+        self.assertEqual((app.answer, app.nav.page), (None, page))
+        app.send("bản tin sáng", 30)
+        self.assertEqual(app.toast, "Đã gửi: Bản tin sáng")
+        say("vega/system/events/command_result", 31, type="command_result", id="MINI-1", result="Dài. " * 40)
+        self.assertEqual((app.answer[0], app.toast), ("Bản tin sáng", ""))
+        say("vega/ui/scene", 32, scene="listen", data={})
+        self.assertIsNone(app.answer)  # the owner speaks again
+        self.assertEqual((m.answer_s("Dạ."), m.answer_s("a" * 2000)), (8, 25))
 
     def test_app_answers_the_brain_and_shows_its_reply(self):
         sent = []

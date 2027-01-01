@@ -61,7 +61,7 @@ const ROW_ICON: Record<string, [IconName, string]> = {
   'CI lỗi': ['alert', '#ff3b30'],
 };
 const ACTION_ICON: Record<string, [IconName, string]> = {
-  briefing: ['sun', '#ff9500'],
+  'bản tin sáng': ['sun', '#ff9500'],
   'xem camera': ['camera', '#34c759'],
   'tập trung 25 phút': ['target', '#5856d6'],
   'dừng tập trung': ['stop', '#8e8e93'],
