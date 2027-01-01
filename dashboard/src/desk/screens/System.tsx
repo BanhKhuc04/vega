@@ -8,6 +8,7 @@ import { ago, api, useLoad } from '../../api';
 import type { Part, SystemInfo } from '../../api';
 import type { Snapshot } from '../../data/types';
 import { URGENCY, capital, decimal, known } from '../text';
+import { Day24 } from './Day24';
 
 type Send = (text: string) => boolean;
 const EVERY = 30_000;
@@ -195,6 +196,7 @@ export function System({ sys, snap, now, send }: { sys: Sys; snap: Snapshot; now
           ))}
         </ul>
       )}
+      {s && <Day24 now={now} />}
       {more.length > 0 && (
         <section className="parts" aria-label="Cảnh báo">
           <h2>Cảnh báo</h2>

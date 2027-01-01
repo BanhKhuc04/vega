@@ -249,6 +249,22 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .gauge.l-bad .full { stroke: var(--bad); }
 .gauge b { font: 600 26px/1 var(--font-display); padding-top: 12px; }
 .gauge span { font-weight: 500; }
+.day24 > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-4); margin-top: var(--space-2); }
+.day24 figure { min-width: 0; margin: 0; padding: var(--space-4); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-l); }
+.day24 figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--space-3); }
+.day24 figcaption span, .day24 .axis { font-size: 14px; color: var(--dim); }
+.day24 .plot { position: relative; height: 112px; margin-top: var(--space-3); border-bottom: 1px solid var(--line); touch-action: pan-y; }
+.day24 svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.day24 path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.day24 .line { stroke: var(--accent); stroke-width: 2; }
+.day24 .wash { fill: color-mix(in srgb, var(--accent) 12%, transparent); }
+.day24 path.limit { stroke: var(--dim); stroke-width: 1.5; stroke-dasharray: 6 4; opacity: .6; }
+.day24 small.limit { position: absolute; right: 0; padding-bottom: 2px; color: var(--dim); }
+.day24 .axis { display: flex; justify-content: space-between; margin-top: 6px; }
+.day24 .cross { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--dim); }
+.day24 .dot { position: absolute; width: 8px; height: 8px; margin: -6px 0 0 -6px; border: 2px solid var(--panel); border-radius: 50%; background: var(--accent); box-sizing: content-box; }
+.day24 .tip { position: absolute; top: 0; margin: 0 8px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--raised); font-size: 14px; color: var(--dim); pointer-events: none; white-space: nowrap; }
+.day24 .tip b { color: var(--ink); }
 .parts summary { display: flex; align-items: center; gap: 10px; padding: 12px var(--space-4); cursor: pointer; list-style: none; border-radius: var(--radius-l); }
 .parts summary::-webkit-details-marker { display: none; }
 .parts summary h2 { flex: 1; margin: 0; }

@@ -202,6 +202,7 @@ Code: `dashboard/src/desk/Talk.tsx`. Ngoài app (cạnh quả cầu nổi, trên
 ![Hệ thống](design/2027-01-01/system.png)
 
 - Dưới câu lớn là các vòng số: nhiệt độ, RAM, ổ đĩa của Pi 4, ổ của máy tính. Vàng khi nên xem, đỏ khi quá cao; không biết thì không vẽ.
+- **24 giờ qua**: nhiệt độ và RAM của Pi 4, mỗi thứ một đường trên thang cố định, nên ngày yên trông yên. Vạch đứt là mức nên xem. Pi tắt lúc nào thì đường đứt lúc đó, không nối qua. Rê chuột, hoặc phím mũi tên, đọc từng mốc 5 phút.
 - Các phần gom bốn nhóm. Nhóm đang tốt thu còn một dòng; nhóm có chuyện tự mở và đứng đầu.
 - Mỗi phần gọi theo việc nó làm ("Nghe sếp nói"); tên kỹ thuật, máy, bản và thời gian ở dòng chữ nhỏ.
 - Trạng thái luôn có chữ, màu chỉ đi kèm: Đang chạy tốt, Nên xem, Hỏng hoặc tắt, Chưa rõ (kèm lý do), Sếp đang tắt (mic, không phải lỗi).

@@ -388,7 +388,7 @@ export function startBrain(cfg: Config, opts: { log?: (msg: string) => void; cha
         survive('suggestions', () => suggester.tick());
         survive('hints', () => hints.tick());
       }
-      survive('history', () => history.tick(registry.all(), now()));
+      survive('history', () => history.tick(registry.all(), now(), registry.pi));
       survive('watering', () => watering.tick());
       survive('weekly', () => weekly.tick());
       survive('lessons', () => lessons.tick());
