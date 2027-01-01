@@ -1048,7 +1048,15 @@ export class Agent {
     const run = this.newRun(cmd);
     this.current = run;
     const heard = cmd;
-    const done = (out: Outcome) => (this.silenced(run) || (this.answer(heard, out, run), this.track(heard, out, run), this.felt(out)), out);
+    const done = (raw: Outcome) => {
+      const madeUp = raw.path === 'llm' && run.lang === 'vi' && LIVE.test(cmd.text) && !raw.sources?.length && !raw.calls.length && /\d/.test(raw.answer);
+      const out = madeUp ? { ...raw, answer: 'Em chưa tra được số mới nhất nên không dám nói bừa ạ.' } : raw;
+      if (this.silenced(run)) return out;
+      this.answer(heard, out, run);
+      this.track(heard, out, run);
+      this.felt(out);
+      return out;
+    };
     if (now - this.convo.at > CONVO_IDLE_MS) this.convo = { turns: [], devices: [], room: null, at: now, suggested: false };
 
     if (day && parseReminder(`nhắc tôi ${day}`, now)) {
@@ -2043,8 +2051,8 @@ export class Agent {
           return { ...out, llmCalls: out.llmCalls + llmCalls };
         }
         if (talk) {
-          if (run.lang === 'vi' && LIVE.test(cmd.text) && !calls.some((x) => x.name === 'web_search') && /\d/.test(wrote)) return { answer: 'Em chưa tra được số mới nhất nên không dám nói bừa ạ.', path: 'llm', calls, llmCalls };
           const kept = promises(chat ? wrote.replace(/\*+/g, '') : wrote).kept.join(' ');
+          if (chat && run.writes) return { answer: wrote.replace(/\*+/g, '').trim(), path: 'llm', calls, llmCalls }; // the owner's own text: nothing in it is a claim of VEGAS's
           if (chat) return { answer: sep(withoutFalseMemories(kept, history.concat({ role: 'user', content: cmd.text }).map((m) => m.content).join(' ')) || (asksSomething(cmd.text) ? L(run.lang, 'Câu này em chưa rõ, sếp nói thêm giúp em nhé.', 'I am not sure about that. Tell me a little more.') : L(run.lang, 'Dạ, em nghe rồi ạ.', 'I hear you.'))), path: 'llm', calls, llmCalls };
           const known = messages.slice(1).filter((m) => m.role !== 'assistant').map((m) => m.content).join('\n');
           return { answer: sep(wish ? withoutOffers(kept, known, run.lang) : withoutInvented(kept, known, run.lang)), path: 'llm', calls, llmCalls };

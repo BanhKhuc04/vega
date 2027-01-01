@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { promises } from '../src/honest';
 import { levelOf } from '../src/privacy';
 import { askedTogether, asksAiCost, asksMeaning, oneMore, rewrites, writesText } from '../src/said';
+import { makeAgent } from './harness';
 import { home } from './pc-off-home';
 
 describe('what 126 everyday sentences showed (bench/cases-all.jsonl), no AI', () => {
@@ -64,6 +65,13 @@ describe('what 126 everyday sentences showed (bench/cases-all.jsonl), no AI', ()
     expect(writesText('viết tin nhắn xin nghỉ học cho thầy')).toBe(true);
     expect(writesText('đọc tin nhắn cho tôi')).toBe(false);
     expect(rewrites('lịch sự hơn chút')).toBe(true);
+  });
+
+  it('a price of the day the AI did not look up is not said', async () => {
+    const t = makeAgent({ config: { lang: 'vi' }, chat: async () => ({ message: { role: 'assistant', content: 'Giá vàng hôm nay là 7.100.000 đồng/ounce.' }, usage: { in: 1, out: 1 } }) });
+    const { answer } = await t.agent.handle({ id: 'UI-1', text: 'giá vàng hôm nay', origin: 'owner' });
+    expect(t.llm.calls).toBeGreaterThan(0);
+    expect(answer).not.toMatch(/\d/);
   });
 
   it('a battery is no PIN, and a PIN still never leaves', () => {
