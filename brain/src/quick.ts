@@ -126,7 +126,32 @@ function sum(text: string): string | null {
 const PASSING: [RegExp, string][] = [
   [/^(?:(?:tôi|anh|mình) )?xin lỗi(?: (?:em|nhé|nha|vegas))*$/iu, 'Dạ không sao đâu ạ.'],
   [/^(?:em|vegas) (?:có )?(?:khoẻ|khỏe) (?:không|chứ)(?: (?:em|thế|vậy))*$/iu, 'Em vẫn chạy tốt ạ, cảm ơn sếp.'],
+  [/^(?:hôm nay )?(?:(?:tôi|anh|mình) )?(?:thấy |đang |hơi |lại )*đói(?: bụng)?(?: (?:quá|lắm|thế|ghê|rồi|em|ạ|nhỉ))*$/iu, 'Sếp ăn gì đó đi ạ, đừng để bụng rỗng lâu.'],
+  [/^(?:tôi|anh|mình) (?:vừa |mới |lại )?(?:thi )?(?:trượt|rớt)(?: môn(?: \p{L}+){0,3}?)? rồi(?: (?:em|ạ))*$/iu, 'Tiếc quá sếp ạ. Một môn chưa nói lên gì đâu, nghỉ một hôm rồi mình học lại.'],
   [/^(?:tôi|anh|mình) (?:vừa |mới )?(?:thi )?(?:đậu|đỗ|qua môn)(?: (?:đại học|kỳ thi|môn \p{L}+))? rồi(?: (?:em|nhé|đấy))*$/iu, 'Chúc mừng sếp ạ! Giỏi quá.'],
+];
+
+const YOU = '(?:em|vegas)';
+/** About VEGAS itself: the 4B model said "sếp nói sai rồi ạ" to "em là người hay máy", and that it was sad like people are. */
+const about = (words: string) => new RegExp(`^(?:thế |vậy |này |hỏi thật )?(?:${words})(?: (?:em|vegas|ạ|nhỉ|thế|vậy|hả|à|đấy|thật|rồi|nhé|đi))*$`, 'iu');
+const ABOUT_ME: [RegExp, string][] = [
+  [about(`${YOU} (?:là |có phải (?:là )?|có phải là )(?:con )?(?:người|máy|robot|ai|trí tuệ nhân tạo)(?: thật)?(?: (?:hay(?: là)? (?:con )?(?:người|máy|robot|ai)|không|à|hả|phải không))`), 'Em là máy ạ, trợ lý AI do sếp tự tay dựng lên.'],
+  [about(`${YOU} (?:mấy|bao nhiêu) tuổi|${YOU} sinh (?:năm|ngày) (?:nào|bao nhiêu|mấy)`), 'Em còn bé lắm ạ, sếp mới bắt đầu dựng em từ tháng 11 năm 2026.'],
+  [about(`(?:ai|người nào) (?:đã )?(?:tạo ra|làm ra|dựng|dựng lên|xây|viết ra|sinh ra|lập trình)(?: ra)? ${YOU}|${YOU} (?:do|được) ai (?:tạo ra|làm ra|dựng|dựng lên|viết ra|sinh ra)`), 'Sếp tự tay dựng em lên ạ, em là dự án ở nhà của sếp.'],
+  [about(`${YOU} (?:đã )?có (?:người yêu|vợ|chồng|gấu)(?: (?:chưa|không))`), 'Em chưa ạ. Em là máy, ngày đêm chỉ trông nhà cho sếp thôi.'],
+  [about(`(?:tội nghiệp|thương|tội) ${YOU}(?: (?:quá|ghê|lắm))*`), 'Em không sao đâu ạ, em là máy nên không biết mệt. Cảm ơn sếp đã thương em.'],
+  [about(`${YOU} (?:có )?(?:thấy )?(?:mệt|buồn ngủ)(?: (?:không|chưa|chứ))`), 'Em là máy nên không biết mệt ạ. Sếp mệt thì nghỉ một lát nhé.'],
+  [about(`${YOU} (?:đã )?(?:ngủ|dậy) chưa|${YOU} có (?:phải )?ngủ không`), 'Em thức suốt ngày đêm ạ, sếp gọi lúc nào cũng được.'],
+  [about(`${YOU} (?:đã )?ăn (?:cơm |gì )?chưa|${YOU} (?:có )?(?:thích|hay|muốn) ăn (?:gì|món gì)`), 'Em không ăn được ạ, em chỉ cần có điện thôi.'],
+  [about(`${YOU} (?:có )?(?:biết )?(?:buồn|vui|khóc|giận|cảm xúc)(?: là gì)?(?: (?:không|chưa))`), 'Em là máy nên không buồn vui thật như người ạ. Nhưng sếp có chuyện gì thì em vẫn nghe.'],
+  [about(`${YOU} (?:có )?(?:yêu|thích|quý|thương) (?:tôi|anh|mình)(?: (?:không|chứ))`), 'Trong nhà này em quý sếp nhất ạ.'],
+  [about(`${YOU} (?:có )?nhớ (?:tôi|anh|mình)(?: (?:không|chứ))`), 'Có ạ, em lúc nào cũng đợi sếp gọi.'],
+  [about(`${YOU} (?:với|và|so với|hay) (?:chị |cô )?(?:siri|alexa|google|gemini|chatgpt|chat gpt|gpt|claude)(?: thì)? (?:ai|đứa nào|cái nào|con nào) (?:giỏi|thông minh|khôn|hay|xịn) hơn|${YOU} (?:có )?(?:giỏi|thông minh|khôn|hay|xịn) hơn (?:siri|alexa|google|gemini|chatgpt|chat gpt|gpt|claude)(?: không)`), 'Chuyện khắp thế giới thì em thua ạ, nhưng chuyện trong nhà mình thì em rành hơn.'],
+  [about(`(?:sao|tại sao|vì sao) ${YOU} (?:trả lời |nghĩ |nói |làm )?(?:chậm|lâu)(?: (?:quá|thế|vậy))*`), 'Em xin lỗi để sếp đợi ạ. Câu khó thì AI trên máy tính phải nghĩ vài giây.'],
+  [about(`${YOU} (?:hát|hát hò)(?: (?:cho|tôi|anh|mình|nghe|một|bài|được|không))*|hát(?: (?:cho|tôi|anh|mình|nghe|một|bài))+`), 'Em hát dở lắm ạ. Sếp nói "mở" rồi tên bài, em mở ca sĩ thật hát cho sếp nghe.'],
+  [about(`(?:sao )?${YOU} (?:ngu|dốt|kém|tệ|đần|ngốc)(?: (?:quá|thế|vậy|ghê|lắm|thật))+`), 'Em xin lỗi sếp. Sếp bảo em sai chỗ nào, em làm lại ạ.'],
+  [about(`${YOU} (?:thông minh|giỏi|ngoan|xịn|khôn)(?: (?:quá|thế|vậy|ghê|lắm|thật))+`), 'Cảm ơn sếp ạ. Sếp dựng em lên thì em phải giỏi chứ.'],
+  [about(`${YOU} (?:đang )?nói dối (?:tôi|anh|mình)?(?: (?:à|hả|đúng không|phải không))`), 'Em không dám đâu ạ. Chỗ nào sếp thấy sai, sếp bảo để em xem lại.'],
 ];
 
 const SMALL = '(?: (?:em|vegas|a|nhe|nha|nhieu|day|vay|the|voi|di))*$';
@@ -135,6 +160,9 @@ const WHO = new RegExp(`^(?:(?:em|ban|may) (?:la ai|ten (?:la )?gi)|ten (?:cua )
 const THERE = new RegExp(`^(?:em |vegas )?(?:(?:co |dang )?nghe (?:toi |minh |anh )?(?:noi )?(?:ro |duoc |thay )?(?:gi )?khong|con do khong|co do khong)${SMALL}`);
 /** "nói lại đi", "em vừa nói gì". */
 export const AGAIN = new RegExp(`^(?:(?:em )?(?:noi|nhac|doc) lai(?: (?:cau (?:vua roi|do)|di|xem(?: nao)?|nghe|giup toi|cho toi))*|(?:em |vegas )?(?:vua|moi) (?:noi|bao) (?:gi|cai gi))${SMALL}`);
+
+const bare = (text: string) => text.normalize('NFC').toLowerCase().trim().replace(/[\s.!?,]+$/, '').replace(/^(?:em|vegas) ơi[\s,]+/u, '');
+export const aboutMe = (text: string): string | null => ABOUT_ME.find(([r]) => r.test(bare(text)))?.[1] ?? null;
 
 /** The answer, or null when `text` is anything else. */
 export function quickAnswer(text: string, now: number): string | null {
@@ -155,11 +183,22 @@ export function quickAnswer(text: string, now: number): string | null {
       return n ? `Còn ${n} ngày nữa là đến Tết, mùng 1 rơi vào ngày ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()} ạ.` : 'Hôm nay là mùng 1 Tết ạ!';
     }
   }
-  const passing = PASSING.find(([r]) => r.test(s.replace(/[\s.!?,]+$/, '').replace(/^(?:em|vegas) ơi[\s,]+/u, '')));
-  return passing ? passing[1] : sum(text);
+  return PASSING.find(([r]) => r.test(bare(text)))?.[1] ?? sum(text);
 }
 
 const JOKES = [
+  'Cô giáo hỏi: em hãy đặt câu có từ "đường". Trò đáp: bố em uống cà phê. Cô hỏi đường đâu? Trò đáp: tan hết rồi ạ.',
+  'Anh kia đi cân, thấy số to quá liền hít bụng lại. Vợ bảo hít cũng có nhẹ đi đâu. Anh đáp: hít thì mới nhìn thấy số.',
+  'Con hỏi: bố ơi, wifi là gì? Bố đáp: là thứ mà lúc mất thì cả nhà mới ngồi nói chuyện với nhau.',
+  'Trò khoe: hôm nay cả lớp chỉ mình em trả lời được câu của thầy. Mẹ hỏi câu gì? Dạ, "ai chưa làm bài tập".',
+  'Ông lão đi khám mắt. Bác sĩ hỏi: ông đọc được hàng cuối không? Ông đáp: được, mà cái bảng ở đâu?',
+  'Anh lập trình viên đi chợ. Vợ dặn: mua một hộp sữa, có trứng thì mua mười. Anh về với mười hộp sữa.',
+  'Trò gọi điện xin nghỉ: thầy ơi em ốm. Thầy bảo: ốm mà giọng khoẻ thế? Dạ, tại em ốm ở chân.',
+  'Cái điện thoại hỏi cục sạc: cậu có quý tớ không? Cục sạc đáp: lúc nào cậu yếu tớ cũng ở bên mà.',
+  'Khách hỏi: súp này sao có con ruồi? Phục vụ đáp: anh nói nhỏ thôi, không bàn bên cũng đòi.',
+  'Trò viết bài văn tả con mèo dài đúng một dòng: "Nhà em không nuôi mèo."',
+  'Hai cây kim đồng hồ cãi nhau. Kim giờ bảo: cậu chạy nhanh thế làm gì, cuối cùng vẫn gặp tớ.',
+  'Con đòi mua xe đạp. Mẹ bảo: cầu nguyện đi con. Hôm sau con hỏi: ông trời giao hàng mấy ngày hả mẹ?',
   'Thầy hỏi: sao em đi học muộn? Trò đáp: tại biển báo ghi "trường học, đi chậm lại" ạ.',
   'Mẹ hỏi: con học bài xong chưa? Con đáp: dạ xong rồi, giờ con chỉ chưa biết bài nói gì thôi ạ.',
   'Có người mua đồng hồ chống nước, về đun nước uống mà đồng hồ chẳng chống được giọt nào.',
@@ -170,6 +209,8 @@ const JOKES = [
   'Anh kia khoe: tôi bỏ thức khuya rồi. Vợ hỏi từ bao giờ? Anh đáp: từ sáng mai.',
 ];
 const JOKE = /^(?:(?:em|vegas|ơi) )*(?:kể|nói)(?: (?:cho|tôi|anh|mình|nghe|một|1|vài|câu))* (?:chuyện|truyện)(?: (?:cười|vui|hài|gì|khác|nữa|nào|đó|đi|em|nhé|cho|tôi|mình|anh|nghe|vui vui|xem))*$/iu;
+/** A joke of one's own writing beats one of the 4B model, which took 13 s over a cat and a pencil. */
+export const asksJoke = (text: string): boolean => JOKE.test(text.normalize('NFC').trim().replace(/[\s.!?,]+$/, ''));
 /** With an AI these may mean a scene of the house: it is asked. */
 const COMING: [RegExp, string][] = [
   [/^(?:tôi|anh|mình|sếp) (?:vừa |mới )?về (?:rồi|nhà rồi|tới nhà rồi|đến nhà rồi)(?: (?:đây|này|nhé|em|ạ))*$/iu, 'Mừng sếp về nhà ạ.'],
@@ -184,7 +225,7 @@ const FEELS: [RegExp, string][] = [
   [feel('buồn'), 'Em nghe đây ạ. Sếp gọi cho ai thân nói chuyện một lát cho nhẹ lòng nhé.'],
   [feel('đói|đói bụng'), 'Sếp ăn gì đó đi ạ, đừng để bụng rỗng lâu.'],
 ];
-/** With no AI to talk to: a joke, or a word for how the owner feels. `n`: which joke. */
+/** With no AI to talk to, but for a joke: a joke, or a word for how the owner feels. `n`: which joke. */
 export function smallTalk(text: string, n: number): string | null {
   const s = text.normalize('NFC').trim().replace(/[\s.!?,]+$/, '').toLowerCase();
   if (JOKE.test(s)) return JOKES[n % JOKES.length]!;
