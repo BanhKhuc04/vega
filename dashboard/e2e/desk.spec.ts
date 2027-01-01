@@ -944,6 +944,21 @@ test('the panels over the other programs: they say what came as text, the mouse 
   await expect(pin).toHaveAttribute('aria-pressed', 'false');
   expect(await said('panel')).toEqual([['keep'], ['keep']]);
 
+  // since v38: a fact, the money, rows and a deadline come as text too, and a small cover is not drawn larger than it is
+  for (const [p, words] of [
+    [{ kind: 'fact', title: '12 nhân 8', value: '96' }, '96'],
+    [{ kind: 'spend', title: 'Tháng này', items: [{ text: 'Ăn uống', vnd: 45000 }, { text: '<i>x</i>', vnd: 5000 }] }, '<i>x</i>'],
+    [{ kind: 'rows', title: 'Lời nhắc', items: [{ text: 'Gọi mẹ', at: '19:00', note: 'mỗi ngày' }] }, 'Gọi mẹ'],
+    [{ kind: 'due', title: 'Hạn', items: [{ text: 'Báo cáo', day: '2020-01-05' }] }, 'Đã qua hạn'],
+    [{ kind: 'week', title: 'Tuần này', days: [4, 5, 6, 7, 8, 9].map((d): object => ({ day: `2027-01-0${d}`, items: [{ start: 420, end: 570, text: 'Toán', room: 'D9' }] })).concat({ day: '2027-01-10', items: [] }) }, 'Toán'],
+  ] as const) {
+    await panel(words, p);
+    await expect(board).toContainText(words);
+  }
+  const art = await page.evaluate(() => Object.assign(document.createElement('canvas'), { width: 96, height: 54 }).toDataURL());
+  await panel('song', { kind: 'music', title: 'Một video', artist: '', app: 'Edge', playing: false, pos_s: 0, dur_s: 9, art });
+  await expect.poll(async () => (await board.locator('.cover img').boundingBox())?.width).toBe(96);
+
   // a new panel takes the old one's place; the buttons say what the owner would
   await timers([4, 'Luộc trứng', 600], [5, 'Nghỉ', 4000]);
   await panel('a', null); // as the shell does it: the old one off, the new one on

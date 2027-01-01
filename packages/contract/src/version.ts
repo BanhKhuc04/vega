@@ -34,8 +34,9 @@
  * v35 = `pc_open` `key` `stop`: the music on the PC stops, whoever started it; v36 = `system/command` `follow` (a sentence
  * without the wake word) and `command_result` `ignored` (it was said to someone else: nothing is read or shown), and `system/command`
  * `replaces` (the owner went on before the answer: the command before is dropped);
- * v37 = the `weather` event: the weather outside, for the mini screen's idle faces.
+ * v37 = the `weather` event: the weather outside, for the mini screen's idle faces; v38 = `system/pc_panel` gains the panels
+ * `week`, `due`, `spend`, `rows` and `fact`.
  */
-export const CONTRACT_VERSION = 37;
+export const CONTRACT_VERSION = 38;
 /** Value of the `"v"` field every JSON payload carries. Messages with another value are ignored. */
 export const PAYLOAD_VERSION = 1;

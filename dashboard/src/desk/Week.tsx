@@ -30,7 +30,10 @@ export function weekToShow(study: Partial<StudyData>, now: number): { title: str
   return next.some((d) => d.classes.length) ? { title: 'Lịch học tuần sau', days: next } : null;
 }
 
-export function Week({ days, now }: { days: ReturnType<typeof weekOf>; now: number }) {
+/** What the grid draws of a class. */
+type Drawn = Pick<Class, 'id' | 'subject' | 'room' | 'start' | 'end' | 'off'>;
+
+export function Week({ days, now }: { days: { at: number; classes: Drawn[] }[]; now: number }) {
   const all = days.flatMap((d) => d.classes);
   const from = Math.floor(Math.min(...all.map((c) => c.start)) / 60);
   const to = Math.ceil(Math.max(...all.map((c) => c.end)) / 60);

@@ -420,6 +420,8 @@ export type PcDraw = z.infer<typeof pcDraw>;
  */
 const panelText = z.string().min(1).max(200);
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const panelDay = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+const minute = z.number().int().min(0).max(1440); // of the day
 const panelWeather = z.object({
   now: num, min: num, max: num, code: z.number().int().min(0).max(99), // code: WMO's
   rain: z.array(z.object({ at: clock, pct }).strict()).max(12).optional(),
@@ -433,6 +435,12 @@ export const pcPanelBody = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('remind'), id: z.number().int().min(1), text: panelText, at: clock }).strict(),
   z.object({ kind: z.literal('gauges'), title: panelText, items: z.array(z.object({ label: z.string().min(1).max(24), value: num, unit: z.string().max(8), pct: pct.optional(), level: z.enum(PANEL_LEVELS) }).strict()).min(1).max(8) }).strict(),
   z.object({ kind: z.literal('list'), title: panelText, items: z.array(z.object({ text: panelText, done: z.boolean() }).strict()).max(12) }).strict(),
+  // from here on v38
+  z.object({ kind: z.literal('week'), title: panelText, days: z.array(z.object({ day: panelDay, items: z.array(z.object({ start: minute, end: minute, text: panelText, room: panelText.optional(), off: z.literal(true).optional() }).strict().refine((c) => c.start < c.end)).max(8) }).strict()).length(7) }).strict(),
+  z.object({ kind: z.literal('due'), title: panelText, items: z.array(z.object({ text: panelText, day: panelDay }).strict()).min(1).max(8) }).strict(),
+  z.object({ kind: z.literal('spend'), title: panelText, items: z.array(z.object({ text: panelText, vnd: z.number().int().min(1) }).strict()).min(1).max(8) }).strict(),
+  z.object({ kind: z.literal('rows'), title: panelText, items: z.array(z.object({ text: panelText, note: panelText.optional(), at: z.string().min(1).max(20).optional() }).strict()).min(1).max(12) }).strict(),
+  z.object({ kind: z.literal('fact'), title: panelText, value: z.string().min(1).max(40), note: panelText.optional() }).strict(),
 ]);
 export type PcPanelBody = z.infer<typeof pcPanelBody>;
 /** One sentence VEGAS says about the panel, and what lights up on it meanwhile: `items` by their index, the weather, its rain hours. */

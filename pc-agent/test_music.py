@@ -100,9 +100,9 @@ class Read(unittest.TestCase):
         self.assertEqual(music.song(self.session(last_updated_time=old, end_time=timedelta(0)))["dur_s"], 0)  # a live stream
 
     def test_the_cover_is_made_again_small(self):
-        uri = music.cover(png())
+        uri = music.cover(png((1280, 640)))
         img = Image.open(io.BytesIO(base64.b64decode(uri.partition(",")[2])))
-        self.assertEqual((img.format, img.size), ("JPEG", (160, 80)))
+        self.assertEqual((img.format, img.size), ("JPEG", (512, 256)))
         for bad in (b"", b"<svg onload=x>", png()[:60], b"GIF89a"):
             self.assertIsNone(music.cover(bad))
         with mock.patch.object(music, "PIXELS_MAX", 1000):

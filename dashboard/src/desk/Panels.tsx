@@ -15,6 +15,8 @@ import type { Leaving } from './light';
 import { Dial, Num, Waves, show, stops, theme } from './ring';
 import type { Hue } from './ring';
 import { Sky, sky } from './sky';
+import { daysTo, dayOf, dateText, vnd } from './text';
+import { Week } from './Week';
 
 type Of<K extends PcPanelBody['kind']> = Extract<PcPanelBody, { kind: K }>;
 export interface Song {
@@ -96,10 +98,19 @@ const ideal = (p: Panel): number => {
     case 'gauges':
       return Math.max(340, dials(p.items.length) * 148 + 48);
     case 'remind':
-    case 'music':
       return 500;
+    case 'music':
+      return 560;
     case 'list':
       return 440;
+    case 'week':
+      return 740;
+    case 'due':
+    case 'rows':
+    case 'spend':
+      return 500;
+    case 'fact':
+      return 460;
   }
 };
 /** How many dials stand side by side. */
@@ -378,6 +389,21 @@ function Body({ panel, w, since, said, lit, act, buttons }: Hands & { panel: Pan
       return <Gauges panel={panel} lit={lit} />;
     case 'list':
       return <List panel={panel} lit={lit} />;
+    case 'week':
+      return (
+        <div className="week-of">
+          <h2>{panel.title}</h2>
+          <Week now={Date.now()} days={panel.days.map((d) => ({ at: dayOf(d.day), classes: d.items.map((c, id) => ({ id, subject: c.text, room: c.room ?? null, start: c.start, end: c.end, off: !!c.off })) }))} />
+        </div>
+      );
+    case 'due':
+      return <Due panel={panel} lit={lit} />;
+    case 'spend':
+      return <Spend panel={panel} lit={lit} />;
+    case 'rows':
+      return <Rows panel={panel} lit={lit} />;
+    case 'fact':
+      return <Fact panel={panel} w={w} />;
     case 'music':
       return <Playing song={panel} since={since} w={w} act={act} buttons={buttons} />;
   }
@@ -625,6 +651,106 @@ function List({ panel: { title, items }, lit }: { panel: Of<'list'>; lit?: Lit }
   );
 }
 
+/** Each deadline with its days in a ring: a ring of two weeks that runs out. */
+function Due({ panel: { title, items }, lit }: { panel: Of<'due'>; lit?: Lit }) {
+  const now = Date.now();
+  return (
+    <>
+      <h2>{title}</h2>
+      <ul>
+        {items.map((it, i) => {
+          const n = daysTo(dayOf(it.day), now);
+          return (
+            <li key={i} className={part(lit, i)} style={{ '--i': i } as React.CSSProperties}>
+              <Dial size={68} part={clamp(n / 14, 0.04, 1)} hue={n < 0 ? 'red' : n <= 2 ? 'gold' : 'blue'} alive={i === 0}>
+                <b>{n < 0 ? '!' : <Num value={n} start={n + 3} />}</b>
+              </Dial>
+              <span className="what">
+                <b>{it.text}</b>
+                <span>
+                  {n < 0 ? 'Đã qua hạn' : n === 0 ? 'Hôm nay là hạn' : n === 1 ? 'Ngày mai là hạn' : `Còn ${n} ngày`} · {dateText(dayOf(it.day))}
+                </span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+/** The money in a ring, a piece and a colour for each kind; what the colour means is written beside it. */
+function Spend({ panel: { title, items }, lit }: { panel: Of<'spend'>; lit?: Lit }) {
+  const total = items.reduce((a, i) => a + i.vnd, 0);
+  let from = 0;
+  return (
+    <>
+      <h2>{title}</h2>
+      <div className="spent">
+        <div className="ring">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            {items.map((it, i) => {
+              const share = (it.vnd / total) * 100;
+              const gap = items.length > 1 ? Math.min(1.2, share / 2) : 0;
+              const arc = <circle key={i} cx="50" cy="50" r="41" pathLength="100" strokeDasharray={`${share - gap} 100`} strokeDashoffset={-from} />;
+              from += share;
+              return arc;
+            })}
+          </svg>
+          <span>
+            Tổng
+            <b className="num">{vnd(total)}</b>
+          </span>
+        </div>
+        <ul>
+          {items.map((it, i) => (
+            <li key={i} className={part(lit, i)}>
+              <i aria-hidden="true" />
+              <span>{it.text}</span>
+              <b className="num">{vnd(it.vnd)}</b>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
+  );
+}
+
+function Rows({ panel: { title, items }, lit }: { panel: Of<'rows'>; lit?: Lit }) {
+  const timed = items.some((i) => i.at);
+  return (
+    <>
+      <h2>{title}</h2>
+      <ul data-timed={timed || undefined} className={items.length > 6 ? 'tight' : undefined}>
+        {items.map((it, i) => (
+          <li key={i} className={part(lit, i)} style={{ '--i': i } as React.CSSProperties}>
+            <time>{timed ? it.at : i + 1}</time>
+            <span className="what">
+              <b>{it.text}</b>
+              {it.note && <span>{it.note}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** One number or date, as large as it fits, over the waves. */
+function Fact({ panel: { title, value, note }, w }: { panel: Of<'fact'>; w: number }) {
+  const look = theme();
+  return (
+    <div className="fact">
+      <Waves w={w} h={88} alive at="" className="band" draw={(g, t) => band(g, w, 88, t, look)} />
+      <h2>{title}</h2>
+      <b className="num" style={{ fontSize: clamp(Math.floor((w - 48) / (value.length * 0.56)), 30, 84) }}>
+        {value}
+      </b>
+      {note && <p>{note}</p>}
+    </div>
+  );
+}
+
 /** Waves lying flat: under the title of a day without a sky, and for a song without a cover. */
 function band(g: CanvasRenderingContext2D, w: number, h: number, t: number, look: 'light' | 'dark', under = true) {
   g.globalCompositeOperation = look === 'light' ? 'multiply' : 'lighter';
@@ -735,7 +861,10 @@ function Playing({ song, since, w, act, buttons }: Hands & { song: Song; since: 
   const where = () => Math.min(dur_s, song.pos_s + (playing ? (performance.now() - since) / 1000 : 0));
   const pos = where();
   const look = theme();
-  const wide = w - 176 - 24;
+  // its own shape, a video's is wide, and never larger than it is: that would blur it
+  const [size, setSize] = useState({ w: 144, h: 144 });
+  const box = art ? size : { w: 144, h: 144 };
+  const wide = w - box.w - 32 - 24;
   const id = `${title}\n${artist}`;
   const way = useRef(1); // where the next song comes from
   useEffect(() => void (way.current = 1), [id]);
@@ -744,13 +873,21 @@ function Playing({ song, since, w, act, buttons }: Hands & { song: Song; since: 
     act(what);
   };
   return (
-    <div className="music">
+    <div className="music" style={{ '--cw': `${box.w}px`, '--ch': `${box.h}px` } as React.CSSProperties}>
       <Pass id={art ?? ''} className="tint">
         {art && <Tint art={art} />}
       </Pass>
       <Pass id={art ?? (song.art ? 'bad' : id)} way={way.current} className="cover">
         {art ? (
-          <img src={art} alt="" onError={() => setBad(art)} />
+          <img
+            src={art}
+            alt=""
+            onError={() => setBad(art)}
+            onLoad={({ currentTarget: i }) => {
+              const k = Math.min(224 / i.naturalWidth, 144 / i.naturalHeight, 1 / devicePixelRatio);
+              setSize({ w: Math.round(i.naturalWidth * k), h: Math.round(i.naturalHeight * k) });
+            }}
+          />
         ) : (
           <>
             <Waves w={144} h={144} alive={moves} rest={66} at="" draw={(g, t) => band(g, 144, 144, t, 'dark', false)} />

@@ -160,10 +160,11 @@ Khi chủ hỏi bằng giọng nói một điều phải tìm trên mạng, ho�
 
 ## Bảng nổi
 
-Ngày, thời tiết, hẹn giờ, lời nhắc, số đo máy và nhà, nhạc, danh sách, hiện thẳng trên phần mềm đang dùng (brief 0053). Code: `dashboard/src/desk/Panels.tsx`, trời ở `sky.tsx`, vòng và vạch sóng ở `ring.tsx`, hình dáng ở `panels.css`.
+Ngày, thời tiết, hẹn giờ, lời nhắc, số đo máy và nhà, nhạc, danh sách, lịch tuần, hạn nộp, chi tiêu, câu trả lời dạng danh sách và một con số, hiện thẳng trên phần mềm đang dùng (brief 0053). Code: `dashboard/src/desk/Panels.tsx`, trời ở `sky.tsx`, vòng và vạch sóng ở `ring.tsx`, hình dáng ở `panels.css`.
 
 ![Bảng trên phần mềm nền tối](design/panels-dark.png)
 ![Bảng trên phần mềm nền sáng](design/panels-light.png)
+![Lịch tuần, hạn nộp, chi tiêu, danh sách, một con số](design/2027-01-01/panels-more.png)
 
 - Cùng cửa sổ, cùng đường bay, cùng ánh sáng với thẻ của phần chiếu ở trên: bảng bật khỏi quả cầu với đủ nội dung trên nó, quả cầu toả hai vòng sóng lúc đó. Đường về ngắn hơn (280 ms), chui sau các hẹn giờ, nhỏ dần vào giữa quả cầu, và vòng sóng khép lại. Đáy bảng ngang đáy quả cầu, ở phía còn trống.
 - **Một bảng lớn mỗi lúc.** Bảng này sang bảng khác thì đổi hình tại chỗ, không bay về rồi bay ra: chữ cũ đi trước, nền cũ đi sau, nên không lúc nào hai lớp chữ đè nhau hay nhìn xuyên xuống dưới. Cùng loại và cùng các mục (số đo, thời tiết, bài mới) thì bảng đứng yên, chỉ phần đổi mới động. Thẻ trả lời ra thì bảng về hẳn, còn hẹn giờ lánh vào quả cầu rồi tự ra lại.
@@ -173,6 +174,9 @@ Ngày, thời tiết, hẹn giờ, lời nhắc, số đo máy và nhà, nhạc,
 - **Số đo**: số và vòng cùng chạy lên trong 600 ms, một lần. Nhiệt độ của trời không có vòng nên chỉ chạy từ thấp hơn 2 độ, để không lúc nào nói sai hẳn. Vòng đầy tới phần trăm; không có phần trăm thì vòng tròn đủ. Vàng và đỏ luôn đi kèm chữ "Nên để ý", "Quá mức".
 - **Lời nhắc** có hai nút, bấm được ngay từ khung hình đầu. "Xong" vẽ dấu tích rồi về (0,5 giây); "Nhắc lại sau 10 phút" trả lời "Em nhắc lại lúc 13:25" rồi về (1,5 giây). Vỏ app phải để cửa sổ thêm từng ấy cộng đường về. Các bảng khác có nút × khi chuột ở trên. Nút dừng của hẹn giờ cũng vậy, và gửi kèm số của hẹn giờ đó: `vegaDesk.panel('timer_stop', id)`.
 - **Nhạc**: phần đã nghe là sóng, phần còn lại là vạch mảnh; tạm dừng thì sóng nằm xuống từ từ. Bài mới đẩy bìa và tên bài cũ đi theo hướng vừa bấm. Bìa chỉ nhận `data:image/jpeg` hoặc `png`; nền bảng lấy vài điểm màu của bìa.
+- **Lịch tuần** là đúng lưới của Hôm nay. **Hạn nộp**: số ngày còn lại nằm trong vòng, vòng đầy là 14 ngày, từ 2 ngày trở xuống thì vàng. **Chi tiêu**: vòng chia theo loại, màu nào cũng có tên và số tiền bên cạnh.
+- **Danh sách** của một câu trả lời chỉ thành bảng khi có từ ba mục. **Một con số** chỉ hiện khi cả câu trả lời là một số hoặc một ngày (phép tính, đổi tiền, đếm ngày), chữ to nhất mà vẫn vừa một dòng.
+- **Ảnh không bao giờ vẽ to hơn cỡ thật**, vì vậy không mờ. Bìa giữ đúng tỉ lệ của nó (video thì ngang, tối đa 224×144); ảnh trang web nhỏ hơn thẻ thì đứng giữa nền.
 - **Báo trước khi đi**: vỏ app gửi `vega:leaving` = `{ ms, kept? }` lúc bắt đầu đếm. Trong 5 giây cuối viền sáng của bảng cháy dần như dây cháy chậm, từ phía xa về điểm cạnh quả cầu; hai đầu gặp nhau thì bảng về. `ms: null` (chuột ở trên, VEGAS nói tiếp, đã giữ) thì viền sáng lại trong 0,3 giây. Không số, không thanh.
 - **Giữ lại**: bấm vào bảng (không phải nút) hoặc nút ghim gửi `vegaDesk.panel('keep')`, bấm lần nữa thì thôi. Ghim chỉ đổi khi vỏ app trả lời `kept`, và chỉ có khi vỏ app biết đếm. Đang giữ thì ghim đứng thẳng, sáng màu, luôn thấy; chưa giữ thì nghiêng và chỉ hiện khi chuột ở trên.
 - **Tránh chỗ đang làm**: `vega:panel` có thể kèm `avoid: [x, y, rộng, cao]` (con trỏ chữ hoặc chuột). Bảng đứng trên, dưới, hoặc xa quả cầu hơn; không còn chỗ nào thì đứng chỗ thường. Chỉ tính lúc bảng ra, sau đó không dời.

@@ -249,7 +249,7 @@ describe('Agent · shown while it is read (brief 0050)', () => {
       expect(r.speak).toBe(r.text);
       expect(r.show).toEqual([{ n: 1, say: r.text }]);
       expect(r.sources).toEqual([{ n: 1, title: 'Lạc Trôi | Official MV', url, image: '/show/Zk3v0c9QeT1a' }]);
-      expect(t.fetched).toEqual([['https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg']]);
+      expect(t.fetched).toEqual([['https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg', 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg']]);
     });
 
     it('the real qwen3.5 calls most song sentences private when asked the wall\'s question: what counts is that it is only a song', async () => {

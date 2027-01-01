@@ -318,6 +318,15 @@ export class Assistant {
     return clip(list.map((r) => `#${r.id} ${repeatText(r) ? `${hhmm(r.at)} ${repeatText(r, lang === 'vi')}` : when(r.at)} ${r.text}`).join('; '), 480);
   }
 
+  /** The same for a panel. */
+  reminderRows(lang: Lang): { text: string; at: string; note?: string }[] {
+    const today = startOfDay(this.now());
+    return this.deps.store.pendingReminders().map((r) => {
+      const note = repeatText(r) ? repeatText(r, lang === 'vi') : startOfDay(r.at) === today ? '' : new Date(r.at).toLocaleDateString(L(lang, 'vi-VN', 'en-GB'), { weekday: 'long', day: 'numeric', month: 'numeric' });
+      return { text: r.text || '…', at: hhmm(r.at), ...(note && { note }) };
+    });
+  }
+
   cancelReminder(id: number, lang: Lang): string {
     const what = clip(this.deps.store.reminder(id)?.text ?? '', 100);
     return this.deps.store.cancelReminder(id) ? L(lang, `Em bỏ lời nhắc rồi ạ: ${what} (#${id}).`, `Reminder #${id} cancelled: ${what}.`) : L(lang, `Không có lời nhắc #${id}.`, `There is no reminder #${id}.`);

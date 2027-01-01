@@ -48,7 +48,7 @@ import { dayOf } from './store';
 import type { ListName, Store } from './store';
 import { clip, fold, stripWake, wrapExternal, spokenNumbers } from './text';
 import { randomUUID } from 'node:crypto';
-import { PANEL_CONTRACT, homeGauges, homeText, listPanel, panelAsk, pcGauges, weatherPanel } from './panels';
+import { answerRows, factPanel, homeGauges, homeText, knowsPanel, listPanel, otherDay, panelAsk, pcGauges, rowsPanel, studyPanel, weatherPanel } from './panels';
 import type { PanelAsk, Shown } from './panels';
 import { START_NAME, pcCloseResult, pcOpenResult, pcQueryResult, pcState, pcVolumeResult, youtubeId } from '@vega/contract';
 import type { MediaKey, PanelPart, PcApp, PcCloseError, PcCloseResult, PcOpenError, PcOpenResult, PcPanelBody, PcQueryResult, PcVolumeError, PcVolumeResult, ShowPart, SourceRef } from '@vega/contract';
@@ -744,7 +744,7 @@ export class Agent {
    * still goes, or its rings would be wrong after it. The log names the kind at most, never the words.
    */
   panel(p: PcPanelBody, id: string = randomUUID(), parts?: PanelPart[]): boolean {
-    if (!this.pcInfo?.online || (this.pcInfo.contract ?? 0) < PANEL_CONTRACT || (p.kind !== 'timers' && this.gaming())) return false;
+    if (!this.pcInfo?.online || !knowsPanel(this.pcInfo.contract ?? 0, p.kind) || (p.kind !== 'timers' && this.gaming())) return false;
     try {
       this.deps.bus.pcPanel(id, p, parts);
       return true;
@@ -757,7 +757,7 @@ export class Agent {
   /** What a tool of this run has for a panel: only for the owner, at home. It goes at once and does not wait for the words. */
   private keepPanel(run: Run, x: Shown | null | undefined, brief = true): void {
     if (!x || run.panelled || !run.trusted || run.remote || run.signal?.aborted) return;
-    const parts = run.brief && brief ? x.parts : undefined;
+    const parts = run.brief && brief && x.parts.length ? x.parts : undefined;
     // "máy ổn ạ": nothing to look at, so no board in front of the work
     if (parts && x.panel.kind === 'gauges' && x.panel.items.every((g) => g.level === 'ok')) return void (run.speak = parts.map((p) => p.say).join(' '));
     run.panelled = this.panel(x.panel, run.cmdId, parts);
@@ -1052,6 +1052,7 @@ export class Agent {
       const madeUp = raw.path === 'llm' && run.lang === 'vi' && LIVE.test(cmd.text) && !raw.sources?.length && !raw.calls.length && /\d/.test(raw.answer);
       const out = madeUp ? { ...raw, answer: 'Em chưa tra được số mới nhất nên không dám nói bừa ạ.' } : raw;
       if (this.silenced(run)) return out;
+      if (run.voice && out.path === 'llm' && !out.show && !run.writes) this.keepPanel(run, answerRows(run.said, out.answer));
       this.answer(heard, out, run);
       this.track(heard, out, run);
       this.felt(out);
@@ -1140,7 +1141,10 @@ export class Agent {
       const plain = outside && !outside.weekend && outside.days[0] === dayOf(now) && !outside.feel;
       if (outside && !byHour && !plain) return done({ answer: weatherOn(outside, this.deps.assistant!.weather!, now), path: 'local', calls: [{ name: 'weather', args: {} }], llmCalls: 0 });
       const quick = dateAnswer(cmd.text, now) ?? quickAnswer(cmd.text, now);
-      if (quick) return done({ answer: quick, path: 'local', calls: [], llmCalls: 0 });
+      if (quick) {
+        this.keepPanel(run, factPanel(quick));
+        return done({ answer: quick, path: 'local', calls: [], llmCalls: 0 });
+      }
     }
 
     if (run.trusted && run.lang === 'vi' && !listening) {
@@ -2259,7 +2263,11 @@ export class Agent {
       }
       return { ok: true, text: journalText(this.deps.store.pcJournal(dayOf(this.now())), run.lang, hhmm) };
     }
-    if (c.name === 'convert') return convert(c.args, this.fx, run.lang);
+    if (c.name === 'convert') {
+      const r = await convert(c.args, this.fx, run.lang);
+      if (r.ok) this.keepPanel(run, factPanel(r.text));
+      return r;
+    }
     if (c.name === 'look') return c.args.live ? this.watch(run) : this.look(c.args.question, run);
     if (c.name === 'web_search') {
       if (!this.search) return { ok: false, text: 'Web search is not set up.' };
@@ -2804,7 +2812,7 @@ export class Agent {
             void this.openAfter(`https://www.youtube.com/watch?v=${video.id}`, run);
             if ((await card) === 'SONG') {
               const show = [{ n: 1, say }];
-              const pictures = startPictures(this.deps.pictures ?? undefined, [{ title, url: '', text: '', images: [`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`] }]);
+              const pictures = startPictures(this.deps.pictures ?? undefined, [{ title, url: '', text: '', images: ['maxresdefault', 'hqdefault'].map((size) => `https://i.ytimg.com/vi/${video!.id}/${size}.jpg`) }]);
               run.card = { show, sources: await pictures([{ n: 1, title, url: `https://www.youtube.com/watch?v=${video.id}` }], show) };
             }
             return { ok: true, text: say, external: 'web' };
@@ -2831,8 +2839,10 @@ export class Agent {
     const off = (): ToolResult => ({ ok: false, text: L(run.lang, 'Tính năng trợ lý chưa bật.', 'The assistant is not running.') });
     switch (c.name) {
       case 'calendar_list':
+        if (c.args.day !== 'next') this.keepPanel(run, c.args.day === 'today' ? a?.dayPanel(run.lang) : a && otherDay(this.deps.store, a.events, dayOf(atDay(this.now(), 1)), this.now()), false);
         return a ? { ok: true, text: a.calendarText(c.args.day, run.lang), external: 'calendar' } : off();
       case 'mail_list':
+        this.keepPanel(run, a && rowsPanel(L(run.lang, 'Mail chưa đọc', 'Unread mail'), a.mail.map((m) => ({ text: m.subject, note: m.from }))));
         return a ? { ok: true, text: a.mailText(run.lang), external: 'email' } : off();
       case 'weather': {
         if (!a) return off();
@@ -2857,6 +2867,7 @@ export class Agent {
         return { ok: true, text: a.addReminder(c.args.at, clip(c.args.text, 200), run.lang, c.args.daily, c.args.repeat, c.args.timer && !run.remote) }; // set from afar: no ring at the PC
       }
       case 'list_reminders':
+        this.keepPanel(run, a && rowsPanel(L(run.lang, 'Lời nhắc', 'Reminders'), a.reminderRows(run.lang)));
         return a ? { ok: true, text: a.remindersText(run.lang) } : off();
       case 'cancel_reminder':
         return a ? { ok: true, text: a.cancelReminder(c.args.id, run.lang) } : off();
@@ -2991,6 +3002,7 @@ export class Agent {
           if (day && first) day.parts[0]!.say = first[0] + day.parts[0]!.say.charAt(0).toLowerCase() + day.parts[0]!.say.slice(1);
           this.keepPanel(run, day, !!first);
         }
+        if (!hold) this.keepPanel(run, studyPanel(c.args, answer.text, this.deps.store, a?.events ?? [], this.now()));
         if (hold) run.pending.push({ name: 'study', args: hold });
         return hold ? { ok: true, text: 'Waiting for the owner to agree', data: { pending: true } } : answer;
       }
@@ -3012,6 +3024,7 @@ export class Agent {
       case 'list_devices': {
         const devices = reg.all().map((d) => ({ device: d.key, name: label(d), online: d.online, on: d.on, tempC: d.tempC, humidity: d.humidity, co2Ppm: d.co2Ppm, presence: d.presence }));
         const [vi, all] = [run.lang === 'vi', reg.all()];
+        this.keepPanel(run, rowsPanel(L(run.lang, 'Thiết bị trong nhà', 'Devices at home'), all.map((d) => ({ text: cap(label(d, run.lang)), note: !d.online ? L(run.lang, 'mất kết nối', 'offline') : d.on === undefined ? L(run.lang, 'đang báo số', 'reporting') : L(run.lang, d.on ? 'đang bật' : 'đang tắt', d.on ? 'on' : 'off') }))));
         const text = all.map((d) => `${label(d, run.lang)}${d.online ? '' : L(run.lang, ' (mất kết nối)', ' (offline)')}${d.on !== undefined ? `: ${L(run.lang, d.on ? 'đang bật' : 'đang tắt', d.on ? 'on' : 'off')}` : ''}${d.power !== undefined ? `: ${acText(d, run.lang)} ${L(run.lang, '(lệnh cuối)', '(last command)')}` : ''}`);
         // "nhà có mấy cái đèn", "đang bật những gì": what can be switched comes first
         if (vi) return { ok: true, text: all.length ? `Nhà có ${all.length} thiết bị: ${[...text.filter((_, i) => all[i]!.on !== undefined || all[i]!.power !== undefined), ...text.filter((_, i) => all[i]!.on === undefined && all[i]!.power === undefined)].join(', ')}.` : 'Nhà chưa có thiết bị nào nối với em ạ.', data: devices };

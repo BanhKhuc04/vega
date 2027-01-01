@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 import query
 
 LOOK_S = 1
-ART = 160  # px, its longer side
+ART = 512  # px, its longer side: a video's is 16:9, drawn 232 wide, and a screen may be scaled to 200 %
 ART_MAX = 8_000_000  # bytes read from the player, and
 PIXELS_MAX = 25_000_000  # pixels decoded: a cover comes from a web page as well
 # parts of a program's id (AppUserModelID), as Windows gives it
@@ -25,7 +25,7 @@ def app_name(aumid):
 
 
 def cover(data):
-    """The cover as a small JPEG made here, so the page never gets the player's own bytes; None when it is not a picture."""
+    """The cover as a JPEG made here, so the page never gets the player's own bytes; None when it is not a picture."""
     from PIL import Image
 
     try:
@@ -35,7 +35,7 @@ def cover(data):
         img = img.convert("RGB")
         img.thumbnail((ART, ART))
         out = io.BytesIO()
-        img.save(out, "JPEG", quality=82)
+        img.save(out, "JPEG", quality=88)
         return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
     except Exception:  # noqa: BLE001 - Pillow raises many kinds for a damaged picture; the card does without
         return None

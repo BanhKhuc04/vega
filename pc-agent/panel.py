@@ -1,5 +1,5 @@
 """A panel over the programs (brief 0053, contract v34 `vega/system/pc_panel`): the day, the weather, timers, a reminder, gauges,
-a list. The same checks as every order (never retained or stale, strict), then desktop.AppWindow shows it in the window of
+a list, and since v38 the week, the deadlines, the money spent, rows and one fact. The same checks as every order (never retained or stale, strict), then desktop.AppWindow shows it in the window of
 cards.py. It may hold the owner's own data: only its kind is ever logged.
 """
 
@@ -16,8 +16,8 @@ from opener import order_id
 
 TOPIC = "vega/system/pc_panel"
 # seconds on the screen once VEGAS has stopped talking, longer while the mouse is on it; timers stay until none is left
-STAY = {"day": 12, "weather": 10, "gauges": 10, "list": 15, "remind": 60, "music": 6}
-PRIVATE = {"day", "timers", "remind", "list"}  # kept out of screenshots and shared screens
+STAY = {"day": 12, "weather": 10, "gauges": 10, "list": 15, "remind": 60, "music": 6, "week": 18, "due": 12, "spend": 12, "rows": 18, "fact": 7}
+PRIVATE = {"day", "timers", "remind", "list", "week", "due", "spend", "rows", "fact"}  # kept out of screenshots and shared screens
 ACTS = ("close", "keep", "snooze", "done", "timer_stop", "prev", "play_pause", "next")  # the page's buttons
 
 _END = r"(?:\s+(?:này|đó|đi|lại|giúp|cho|anh|em|tôi|mình|nhé|nha|với|please))*[\s.!?]*"
@@ -75,6 +75,12 @@ def _clock(v):
     return isinstance(v, str) and re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", v, re.ASCII) is not None
 
 
+def _day(v):
+    return isinstance(v, str) and re.fullmatch(r"\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])", v, re.ASCII) is not None
+
+
+_MIN = _whole(0, 1440)
+_LESSON = _of({"start": _MIN, "end": _MIN, "text": _text()}, {"room": _text(), "off": lambda v: v is True})
 _WEATHER = _of({"now": _num(), "min": _num(), "max": _num(), "code": _whole(0, 99)}, {"rain": _many(_of({"at": _clock, "pct": _num(0, 100)}), 0, 12)})
 _ITEM = _of({"what": _one_of("class", "event", "deadline", "reminder", "task"), "text": _text()}, {"at": _clock})
 _TIMER = _of({"id": _whole(1), "text": _text(), "start": _ts, "end": _ts})
@@ -86,6 +92,11 @@ KINDS = {
     "remind": _of({"kind": _text(), "id": _whole(1), "text": _text(), "at": _clock}),
     "gauges": _of({"kind": _text(), "title": _text(), "items": _many(_GAUGE, 1, 8)}),
     "list": _of({"kind": _text(), "title": _text(), "items": _many(_of({"text": _text(), "done": lambda v: type(v) is bool}), 0, 12)}),
+    "week": _of({"kind": _text(), "title": _text(), "days": _many(_of({"day": _day, "items": _many(lambda v: _LESSON(v) and v["start"] < v["end"], 0, 8)}), 7, 7)}),
+    "due": _of({"kind": _text(), "title": _text(), "items": _many(_of({"text": _text(), "day": _day}), 1, 8)}),
+    "spend": _of({"kind": _text(), "title": _text(), "items": _many(_of({"text": _text(), "vnd": _whole(1)}), 1, 8)}),
+    "rows": _of({"kind": _text(), "title": _text(), "items": _many(_of({"text": _text()}, {"note": _text(), "at": _text(20)}), 1, 12)}),
+    "fact": _of({"kind": _text(), "title": _text(), "value": _text(40)}, {"note": _text()}),
 }
 
 
