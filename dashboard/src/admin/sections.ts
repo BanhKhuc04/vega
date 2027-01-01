@@ -16,6 +16,7 @@ export interface Section {
   label: string;
   page: ComponentType<PageProps>;
 }
+export const TECH = 'Chi tiết kỹ thuật';
 export const GROUPS: [title: string, sections: Section[]][] = [
   ['Cài đặt', [{ id: 'settings', label: 'Chung', page: lazy(() => import('./sections/Settings')) }]],
   [
@@ -34,7 +35,7 @@ export const GROUPS: [title: string, sections: Section[]][] = [
     ],
   ],
   [
-    'Chi tiết kỹ thuật',
+    TECH,
     [
       { id: 'modules', label: 'Tính năng', page: lazy(() => import('./sections/Modules')) },
       { id: 'config', label: 'Cảnh và luật', page: lazy(() => import('./sections/Config')) },

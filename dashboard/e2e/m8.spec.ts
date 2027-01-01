@@ -88,7 +88,11 @@ async function forwardApi(page: Page): Promise<void> {
   });
 }
 
-const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Các mục cài đặt' }).getByRole('link', { name, exact: true }).click();
+const nav = async (page: Page, name: string) => {
+  const menu = page.getByRole('navigation', { name: 'Các mục cài đặt' });
+  if (!(await menu.getByRole('link', { name, exact: true }).isVisible())) await menu.getByText('Chi tiết kỹ thuật').click(); // folded away
+  await menu.getByRole('link', { name, exact: true }).click();
+};
 const row = (page: Page, text: string) => page.locator('tr', { hasText: text });
 
 async function noSidewaysScroll(page: Page, hash: string): Promise<void> {
@@ -256,6 +260,7 @@ test('0034 Admin › Cảnh & luật: a scene with an error is not saved; a good
   const w = await watch(page);
   await forwardApi(page);
   await page.goto('/admin.html#config');
+  await page.getByText('Sửa bằng chữ').click();
   const yaml = page.getByRole('textbox', { name: 'scenes.yaml' });
   await expect(page.getByText('Đang dùng file của repo', { exact: false })).toBeVisible({ timeout: T(4000) });
   const save = page.getByRole('button', { name: 'Lưu', exact: true });
@@ -400,8 +405,8 @@ test('0034 T7 Admin › Module: web search off at once (VEGAS says so), on again
   const search = page.getByRole('switch', { name: 'Bật Tìm web' });
   await expect(search).toBeChecked({ timeout: T(4000) });
   const telegram = page.locator('[data-setting="telegram"]');
-  await expect(telegram).toContainText('Thiếu khoá TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.');
-  await expect(telegram).toContainText('Chưa dùng');
+  await expect(telegram).toContainText('Cần đặt 2 khoá trên Pi');
+  await expect(telegram).toContainText('Chưa nối');
   await expect(telegram.getByRole('switch')).toHaveCount(0); // a switch that cannot do anything is not shown
   await page.getByRole('switch', { name: 'Bật Tìm web' }).click();
   await expect(toast(page, 'Tìm web: đã tắt.')).toBeVisible({ timeout: T(3000) });

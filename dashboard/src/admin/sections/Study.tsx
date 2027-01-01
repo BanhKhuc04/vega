@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { api, useCommand, useLoad } from '../api';
 import type { StudyData } from '../api';
+import { Spent, Week, weekToShow } from '../../desk/Week';
 import { Loading, Note, Problem, Rows, Stat, Stats, Title } from '../ui';
 
 /**
@@ -18,12 +19,19 @@ export default function Study() {
   const { data, error, reload } = useLoad(() => api<StudyData>('/api/study'));
   const command = useCommand(reload);
   const [text, setText] = useState('');
+  // a page left open past midnight is on the right day
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
   if (!data) return <Loading error={error} />;
   const send = async () => {
     if (!text.trim()) return;
     await command(text.trim());
     setText('');
   };
+  const week = weekToShow(data, now);
   return (
     <>
       {error && <Problem error={error} />}
@@ -34,7 +42,7 @@ export default function Study() {
           void send();
         }}
       >
-        <TextInput label="Nói với VEGAS" value={text} onChange={setText} placeholder="thứ sáu nộp báo cáo lab · ăn trưa 35k" width="min(100%, 420px)" />
+        <TextInput label="Nói với em" value={text} onChange={setText} placeholder="thứ sáu nộp báo cáo lab · ăn trưa 35k" width="min(100%, 420px)" />
         <Button label="Gửi" type="submit" isDisabled={!text.trim()} />
       </form>
       <Note>Câu gửi như khi nói: "hạn đồ án 15/1", "thứ 3 tiết 1-3 Giải tích phòng D9", "đổ xăng 50 nghìn", "đã nộp báo cáo lab", "xoá khoản vừa rồi".</Note>
@@ -52,7 +60,13 @@ export default function Study() {
         ]}
       />
 
-      <Title>{`Thời khoá biểu (${data.classes.length} lớp)`}</Title>
+      {week && (
+        <>
+          <Title>{week.title}</Title>
+          <Week days={week.days} now={now} />
+        </>
+      )}
+      <Title>{`Mọi lớp trong thời khoá biểu (${data.classes.length})`}</Title>
       <Rows
         label="Thời khoá biểu"
         idKey="id"
@@ -70,10 +84,8 @@ export default function Study() {
       <Title>Chi tiêu tháng này</Title>
       <Stats>
         <Stat label="Tổng" value={vnd(data.month.total)} />
-        {data.month.byCategory.map((c) => (
-          <Stat key={c.category} label={c.category} value={vnd(c.total)} sub={`${c.n} lần`} />
-        ))}
       </Stats>
+      <Spent parts={data.month.byCategory} money={vnd} />
       <Rows
         label="Khoản chi gần nhất"
         idKey="id"

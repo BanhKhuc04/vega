@@ -127,41 +127,14 @@ function Editor({ name }: { name: ConfigName }) {
             ? `Đang dùng bản sửa ở đây (lưu ${time(c.ts!)}). File của repo (${c.file ?? 'chưa đặt'}) là bản gốc.`
             : `Đang dùng file của repo (${c.file ?? `chưa đặt ${ENV[name]}: ${name === 'pc' ? 'dùng mặc định' : 'trống'}`}). Lưu ở đây thì bản sửa được dùng thay nó.`}
       </Note>
-      <div className="admin-mono" ref={box} onKeyUp={where} onMouseUp={where}>
-        <TextArea label={FILE[name]} value={text} onChange={editable ? setDraft : undefined} isReadOnly={!editable} rows={16} width="100%" hasSpellCheck={false} />
-      </div>
-      {editable && (
-        <div className="admin-row">
-          <Button label="Kiểm tra" variant="secondary" isDisabled={!!checked} clickAction={runCheck} />
-          {/* onClick, not clickAction: a transition would hold the confirm dialog back */}
-          <Button label="Lưu" variant="primary" isDisabled={!changed || !checked || checked.errors.length > 0} onClick={() => void save()} />
-          {changed && <Button label="Bỏ thay đổi" variant="secondary" onClick={() => setDraft(null)} />}
-          <Note>{!changed ? 'Sửa văn bản rồi bấm Kiểm tra.' : !checked ? 'Bấm Kiểm tra trước khi lưu.' : checked.errors.length ? 'Sửa các lỗi rồi kiểm tra lại.' : 'Không có lỗi: lưu được.'}</Note>
-          <Note>{`${text.split('\n').length} dòng${caret ? ` · con trỏ ở dòng ${caret[0]}, cột ${caret[1]}` : ''}`}</Note>
-        </div>
-      )}
-      {checked?.errors.map((x) => (
-        <Banner key={x.text} status="error" title={x.line ? `Dòng ${x.line}: ${x.text}` : x.text} {...(x.line && { endContent: <Button label={`Tới dòng ${x.line}`} size="sm" variant="secondary" onClick={() => goTo(x.line!)} /> })} />
-      ))}
-      {checked?.warnings.map((x) => <Banner key={x} status="warning" title={x} />)}
-      {changes.length > 0 && (
+      {/* kept while the file is typed in, so the editor below does not jump */}
+      {check && (
         <>
-          <Title>{`Thay đổi so với bản đang dùng (${changes.filter((x) => x.kind === 'add').length} thêm, ${changes.filter((x) => x.kind === 'del').length} bỏ)`}</Title>
-          <pre className="admin-pre admin-diff" aria-label="Các dòng thay đổi">
-            {changes.slice(0, 200).map((x, i) => (
-              <span key={i} className={x.kind === 'add' ? 'admin-diff-add' : 'admin-diff-del'}>{`${x.kind === 'add' ? '+' : '−'} ${String(x.line).padStart(3)}  ${x.text}\n`}</span>
-            ))}
-            {changes.length > 200 ? `… và ${changes.length - 200} dòng nữa\n` : ''}
-          </pre>
-        </>
-      )}
-      {checked && (
-        <>
-          <Title>{ITEM[name][0]}</Title>
+          <Title>{`${ITEM[name][0]}${checked ? '' : ' (trước khi sửa)'}`}</Title>
           <Rows
             label={ITEM[name][1]}
             idKey="key"
-            data={checked.items.map((x, i) => ({ ...x, key: i }))}
+            data={check.r.items.map((x, i) => ({ ...x, key: i }))}
             empty={ITEM[name][2]}
             columns={[
               { key: 'name', header: ITEM[name][3] },
@@ -183,6 +156,38 @@ function Editor({ name }: { name: ConfigName }) {
           </Note>
         </>
       )}
+      {/* the file itself: for who wants it, and always where there is nothing else to show */}
+      <details className="admin-file" open={!editable || undefined}>
+        <summary>{editable ? 'Sửa bằng chữ' : FILE[name]}</summary>
+        <div className="admin-mono" ref={box} onKeyUp={where} onMouseUp={where}>
+          <TextArea label={FILE[name]} value={text} onChange={editable ? setDraft : undefined} isReadOnly={!editable} rows={16} width="100%" hasSpellCheck={false} />
+        </div>
+        {editable && (
+          <div className="admin-row">
+            <Button label="Kiểm tra" variant="secondary" isDisabled={!!checked} clickAction={runCheck} />
+            {/* onClick, not clickAction: a transition would hold the confirm dialog back */}
+            <Button label="Lưu" variant="primary" isDisabled={!changed || !checked || checked.errors.length > 0} onClick={() => void save()} />
+            {changed && <Button label="Bỏ thay đổi" variant="secondary" onClick={() => setDraft(null)} />}
+            <Note>{!changed ? 'Sửa văn bản rồi bấm Kiểm tra.' : !checked ? 'Bấm Kiểm tra trước khi lưu.' : checked.errors.length ? 'Sửa các lỗi rồi kiểm tra lại.' : 'Không có lỗi: lưu được.'}</Note>
+            <Note>{`${text.split('\n').length} dòng${caret ? ` · con trỏ ở dòng ${caret[0]}, cột ${caret[1]}` : ''}`}</Note>
+          </div>
+        )}
+        {checked?.errors.map((x) => (
+          <Banner key={x.text} status="error" title={x.line ? `Dòng ${x.line}: ${x.text}` : x.text} {...(x.line && { endContent: <Button label={`Tới dòng ${x.line}`} size="sm" variant="secondary" onClick={() => goTo(x.line!)} /> })} />
+        ))}
+        {checked?.warnings.map((x) => <Banner key={x} status="warning" title={x} />)}
+        {changes.length > 0 && (
+          <>
+            <Title>{`Thay đổi so với bản đang dùng (${changes.filter((x) => x.kind === 'add').length} thêm, ${changes.filter((x) => x.kind === 'del').length} bỏ)`}</Title>
+            <pre className="admin-pre admin-diff" aria-label="Các dòng thay đổi">
+              {changes.slice(0, 200).map((x, i) => (
+                <span key={i} className={x.kind === 'add' ? 'admin-diff-add' : 'admin-diff-del'}>{`${x.kind === 'add' ? '+' : '−'} ${String(x.line).padStart(3)}  ${x.text}\n`}</span>
+              ))}
+              {changes.length > 200 ? `… và ${changes.length - 200} dòng nữa\n` : ''}
+            </pre>
+          </>
+        )}
+      </details>
       {editable && (
         <>
           <Title>Lịch sử (20 bản gần nhất)</Title>

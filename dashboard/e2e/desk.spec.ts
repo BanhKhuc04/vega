@@ -79,7 +79,9 @@ test('Hôm nay: classes, deadlines and spending come from the brain, whatever ma
   await expect(page.getByRole('main').getByText(/đồ án/i)).toHaveCount(1); // not again as its two reminders
   await expect(page.getByRole('region', { name: /^Chi tiêu tháng/ })).toContainText('35.000 đ');
   await expect(page.getByRole('button', { name: 'Tắt mic' })).toHaveCount(0); // a browser has no shell
-  expect(await page.getByRole('main').evaluate((m) => m.scrollHeight <= m.clientHeight && m.scrollWidth <= m.clientWidth)).toBe(true); // nothing cut off
+  // the day is whole without scrolling; the week stands under it
+  expect(await page.getByRole('main').evaluate((m) => m.scrollWidth <= m.clientWidth && m.querySelector('.today')!.getBoundingClientRect().bottom <= m.getBoundingClientRect().bottom)).toBe(true);
+  await expect(page.getByRole('region', { name: /^Lịch học tuần/ }).locator('li')).toContainText('<b>Giải tích</b>');
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });

@@ -68,7 +68,9 @@
 /* the list of parts beside the part shown; `main` scrolls both, the list stays */
 .settings-screen { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: var(--space-6); align-items: start; padding-top: var(--space-3); }
 .settings-screen > nav { position: sticky; top: 0; display: grid; gap: var(--space-4); }
-.settings-screen > nav h2 { font: 600 var(--size-label)/1.6 var(--font-ui); color: var(--dim); padding-left: 12px; }
+.settings-screen > nav :is(h2, summary) { font: 600 var(--size-label)/1.6 var(--font-ui); color: var(--dim); padding-left: 12px; }
+.settings-screen > nav summary { padding-block: 6px; border-radius: var(--radius-s); cursor: pointer; }
+.settings-screen > nav summary:hover { color: var(--ink); }
 .settings-screen > nav a { display: block; padding: 6px 12px; border-radius: var(--radius-s); color: var(--ink); text-decoration: none; font-size: 14px; }
 .settings-screen > nav a:hover { background: var(--panel); }
 .settings-screen > nav a[aria-current] { background: var(--raised); font-weight: 600; }
@@ -139,6 +141,10 @@
 .admin-scroll td .admin-row { flex-wrap: nowrap; justify-content: flex-end; }
 .admin-wrap { display: block; overflow-wrap: anywhere; }
 .admin-section { display: grid; gap: var(--spacing-3, 12px); }
+.admin-file { display: grid; gap: var(--spacing-3, 12px); }
+.admin-file[open] > :not(summary) { margin-top: var(--spacing-3, 12px); }
+.admin-file summary { width: fit-content; padding: 8px 16px; border: 1px solid var(--line); border-radius: 99px; font-weight: 500; font-size: 14px; cursor: pointer; }
+.admin-file summary:hover { border-color: var(--accent); }
 .admin-mono textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
 .admin-touches { display: grid; gap: var(--spacing-1, 4px); min-width: 220px; }
 .admin-icon { color: var(--color-text-supporting, currentColor); flex: none; }
