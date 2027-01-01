@@ -220,6 +220,13 @@ export function Chat({ v, desk, voice, now, fix }: { v: Vegas; desk: Desk | null
   return (
     <div className={`chat${desk ? '' : ' alone'}`}>
       <h1 className="sr">Trò chuyện</h1>
+      {/* a phone: the orb stays in sight above the talk; before the first sentence it stands in the middle instead */}
+      {!desk && v.turns.length > 0 && (
+        <div className="small-orb">
+          <Orb voice={voice} size={110} />
+          <p className={`state s-${voice.state}`}>{voice.state === 'idle' ? 'Em đây, sếp.' : caption(voice, now)}</p>
+        </div>
+      )}
       <Timeline v={v} now={now} ears={!!desk && hears(voice)} fix={fix} orb={!desk && <Orb voice={voice} size={220} />} />
       {desk && (
         <section className="voice" aria-label="Giọng nói">

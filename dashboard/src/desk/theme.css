@@ -79,8 +79,11 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .hero .orb { margin: -24px 0 -26px; } /* the caption starts just under the countdown ring */
 .lead { grid-column: 2; }
 .lead p { color: var(--dim); font-size: 16px; margin-bottom: 4px; }
-.lead h1 { max-width: 22ch; padding-bottom: .12em; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.lead h1 { max-width: 28ch; padding-bottom: .12em; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .when { align-self: start; text-align: right; padding-top: var(--space-2); }
+.outside { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: var(--space-2); }
+.outside svg { color: var(--accent); }
+.outside b { font: 600 var(--size-title)/1 var(--font-display); }
 .clock { display: block; font: 600 var(--size-clock)/1.1 var(--font-display); letter-spacing: -.01em; margin-bottom: 4px; }
 .today { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: var(--space-6); align-items: start; padding-bottom: var(--space-3); }
 .today h2 { margin-bottom: var(--space-2); }
@@ -111,22 +114,57 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .paste ul { max-height: 240px; overflow: auto; padding: 0; list-style: none; }
 .paste li { overflow-wrap: anywhere; }
 .paste .unread { color: var(--dim); }
-.due li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: var(--space-3); padding-bottom: 12px; overflow-wrap: anywhere; }
+.due li { display: grid; grid-template-columns: auto 64px minmax(0, 1fr); gap: var(--space-3); padding-bottom: 12px; overflow-wrap: anywhere; }
 .due b { font: 600 var(--size-title)/1.1 var(--font-display); }
 .due span small { display: inline; }
 .due .today { display: block; }
-.todo li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding-bottom: 6px; overflow-wrap: anywhere; }
+.todo li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding-bottom: 6px; overflow-wrap: anywhere; }
 .today s { color: var(--dim); }
 /* a button beside or under one row of a list is quiet; the filled ones are for the screen */
 .done-button, .parts button, .care button { align-self: start; min-width: 84px; min-height: 32px; padding: 4px 12px; font-size: var(--size-small); background: none; border-color: var(--line); } /* as wide with either word: the text beside it stays put */
 .parts button { margin-top: var(--space-1); }
 .care button { align-self: center; }
-.day-line .done-button, .due .done-button { margin-top: -4px; } /* on the first line's height */
+/* a round box to tick: 36 px to press, the circle inside it */
+.tick { width: 36px; min-height: 36px; padding: 0; background: none; border: 0; color: transparent; margin: -6px 0 -6px -8px; align-self: start; }
+.tick svg { box-sizing: content-box; padding: 3px; border: 2px solid var(--grey); border-radius: 50%; transition: background var(--time-listen), border-color var(--time-listen); }
+.tick:hover svg { border-color: var(--accent); color: var(--accent); }
+.tick.on svg { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.day-line .done-button { margin-top: -4px; } /* on the first line's height */
 .due .today b { font: 600 var(--size-small)/1.8 var(--font-ui); color: var(--warn); }
 .money { font: 600 var(--size-title)/1.3 var(--font-display); }
 .bar { display: flex; gap: 3px; height: 8px; margin: var(--space-2) 0; }
 .bar i { flex: 1 1 0; min-width: 4px; border-radius: 4px; background: var(--grey); }
 .bar i:first-child { background: var(--accent); }
+
+/* each kind of spending has its colour, and its name beside it */
+.spent li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 3px 0; font-size: var(--size-small); }
+.spent li > i { width: 10px; height: 10px; border-radius: 3px; }
+.spent li b { font-weight: 500; }
+.spent :is(li:nth-child(6n + 1) > i, .bar i:nth-child(6n + 1)) { background: var(--accent); }
+.spent :is(li:nth-child(6n + 2) > i, .bar i:nth-child(6n + 2)) { background: var(--teal); }
+.spent :is(li:nth-child(6n + 3) > i, .bar i:nth-child(6n + 3)) { background: var(--violet); }
+.spent :is(li:nth-child(6n + 4) > i, .bar i:nth-child(6n + 4)) { background: var(--warn); }
+.spent :is(li:nth-child(6n + 5) > i, .bar i:nth-child(6n + 5)) { background: var(--bright); }
+.spent :is(li:nth-child(6n) > i, .bar i:nth-child(6n)) { background: var(--grey); }
+
+/* --- the week's classes, day by hour (Hôm nay, Cài đặt) --- */
+.this-week { flex: none; padding-bottom: var(--space-5); }
+.this-week > h2 { margin-bottom: var(--space-2); }
+.week { display: grid; grid-template-columns: 44px repeat(7, minmax(0, 1fr)); gap: 0 4px; }
+.week h3 { margin: 0 0 6px; font: 500 var(--size-small)/1.5 var(--font-ui); color: var(--dim); text-align: center; white-space: nowrap; }
+.week h3 small { font-size: inherit; }
+.week .now h3, .week .now h3 small { color: var(--accent); font-weight: 600; }
+.week ul, .week-hours { position: relative; height: clamp(200px, calc(var(--hours) * 30px), 420px); margin: 0; padding: 0; }
+.week ul { border-radius: var(--radius-m); background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px calc(200% / var(--hours))), var(--panel); }
+.week .now ul { box-shadow: inset 0 0 0 1px var(--accent); }
+.week-hours { margin-top: 26px; }
+.week-hours span { position: absolute; right: 4px; transform: translateY(-50%); font-size: var(--size-label); color: var(--dim); }
+.week li { position: absolute; inset-inline: 3px; overflow: hidden; display: flex; flex-flow: column wrap; column-gap: 24px; /* a line that does not fit goes, whole */ padding: 5px 8px; border-radius: var(--radius-s); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); border-left: 3px solid var(--accent); font-size: var(--size-small); line-height: 1.35; }
+.week li b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; overflow-wrap: anywhere; }
+.week li > * { width: 100%; }
+.week li small { display: block; font-size: var(--size-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week li.off { background: var(--raised); border-color: var(--grey); color: var(--dim); }
+.week li.off b { text-decoration: line-through; }
 
 /* --- the orb and the voice states: colour comes last, the caption names the state --- */
 .orb { position: relative; display: grid; place-items: center; }
@@ -184,6 +222,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .note.bad { color: var(--bad); align-self: flex-end; }
 .sources { margin: 6px 0 2px; font-size: var(--size-small); }
 .sources small { display: inline; }
+.small-orb { display: none; }
 .voice { display: grid; justify-items: center; align-content: center; gap: var(--space-2); text-align: center; }
 .voice .orb { margin: -20px 0 -36px; }
 .hear { min-height: 3em; max-width: 28ch; font-size: 16px; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -370,6 +409,9 @@ dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1f
   .frame .quick button { flex: none; padding-inline: 14px; }
   .command input, .paste textarea, .paste input { font-size: 16px; } /* below 16 px iOS zooms in on focus */
   .today, .chat { grid-template-columns: minmax(0, 1fr); }
+  .chat:has(.small-orb) { grid-template-rows: auto minmax(0, 1fr); gap: 0; }
+  .small-orb { display: flex; align-items: center; gap: var(--space-2); }
+  .small-orb .orb { margin: -14px -8px -14px -24px; }
   .groups { columns: 1; }
   /* the orb with the day beside it; the phone has its own clock */
   .hero { gap: var(--space-2) var(--space-3); }
@@ -381,12 +423,26 @@ dialog.enrol .answers { grid-template-columns: repeat(auto-fit, minmax(120px, 1f
   .when { grid-area: 1 / 2; align-self: center; display: block; text-align: left; }
   .when .dim:first-of-type { color: var(--ink); font-size: var(--size-body); font-weight: 600; }
   h1 { font-size: 28px; }
-  footer .quick button, .answers button, .paste button, .paste input, .parts button, .care button, .done-button, .fix { min-height: 44px; }
-  .day-line .done-button, .due .done-button { margin-top: 0; }
+  .answers button { min-height: 52px; }
+  footer .quick button, .paste button, .paste input, .parts button, .care button, .done-button, .fix { min-height: 44px; }
+  .day-line .done-button { margin-top: 0; }
+  .tick { width: 44px; min-height: 44px; margin: -10px -4px -10px -12px; }
+  .outside { justify-content: flex-start; margin-top: 4px; }
+  /* the days with a class, under each other */
+  .week { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .week-hours, .week :is(.free, .past) { display: none; }
+  .week h3 { text-align: left; }
+  .week ul { height: auto; display: grid; gap: 6px; background: none; }
+  .week .now ul { box-shadow: none; }
+  .week li { position: static; height: auto !important; padding: 8px 12px; }
+  /* what waits for a yes comes up from the bottom edge, under the thumb */
+  dialog.confirm { margin: auto 0 0; width: 100vw; max-width: none; border-width: 1px 0 0; border-radius: var(--radius-l) var(--radius-l) 0 0; padding-bottom: max(var(--space-5), env(safe-area-inset-bottom)); animation: up .24s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes up { from { transform: translateY(40%); opacity: 0; } }
+  .frame .quick { mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
-  .frame > main, .turn > *, .command [role="listbox"], .bones i { animation: none; }
+  .frame > main, dialog.confirm, .turn > *, .command [role="listbox"], .bones i { animation: none; }
   .show, .show * { transition: opacity .16s linear !important; animation: none !important; } /* the show fades, and nothing in it moves */
   .stage li[hidden] { transition: opacity 0s .16s !important; } /* the last card stays under the next one until that is there */
 }

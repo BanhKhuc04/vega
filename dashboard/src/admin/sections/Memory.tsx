@@ -76,7 +76,7 @@ export default function Memory() {
             label="Mục nhớ"
             idKey="id"
             data={list as (MemoryItem & Record<string, unknown>)[]}
-            empty="VEGAS chưa nhớ gì."
+            empty="Em chưa nhớ gì về sếp."
             search={(m) => `${m.text} ${m.kind} ${m.level}`}
             phone={['text', 'actions']}
             columns={[
@@ -101,7 +101,7 @@ export default function Memory() {
           <Note>Mục riêng tư không bao giờ rời Pi. Mục thường chỉ gửi cho AI trên cloud khi câu hỏi liên quan, tên người đã thay bằng bí danh. Mục "tự học" do AI trên PC rút ra từ các lệnh gần đây: chỉ tới AI trên PC, không bao giờ lên cloud, tới khi sếp bấm Giữ.</Note>
         </>
       ) : (
-        <Empty title="VEGAS chưa nhớ gì" hint={'Nói "nhớ là tôi dậy lúc 6 giờ" để dạy nó.'} icon={Brain} />
+        <Empty title="Em chưa nhớ gì về sếp" hint={'Sếp nói "nhớ là tôi dậy lúc 6 giờ" là em nhớ.'} icon={Brain} />
       )}
       <Detail title={detail.item ? `Mục nhớ #${detail.item.id}` : 'Mục nhớ'} isOpen={detail.isOpen} onClose={detail.close}>
         {detail.item && (() => {
@@ -134,7 +134,7 @@ export default function Memory() {
                     label="Quên mục này"
                     variant="destructive"
                     onClick={async () => {
-                      if (await ask(`Quên mục #${m.id}?`, 'VEGAS xoá mục này khỏi trí nhớ. Không lấy lại được.', 'Quên')) await command(`quên mục ${m.id}`);
+                      if (await ask(`Quên mục #${m.id}?`, 'Em xoá mục này khỏi trí nhớ. Không lấy lại được.', 'Quên')) await command(`quên mục ${m.id}`);
                     }}
                   />
                 </div>
@@ -155,7 +155,7 @@ export default function Memory() {
             columns={[
               { key: 'said', header: 'Sếp nói' },
               { key: 'fix', header: 'Rồi sửa' },
-              { key: 'calls', header: 'Lần sau VEGAS làm', renderCell: (x) => (x.calls.length ? x.calls.map((c) => `${c.name} ${Object.values(c.args).join(' ')}`).join(' · ') : `hiểu là "${x.fix}"`) },
+              { key: 'calls', header: 'Lần sau em làm', renderCell: (x) => (x.calls.length ? x.calls.map((c) => `${c.name} ${Object.values(c.args).join(' ')}`).join(' · ') : `hiểu là "${x.fix}"`) },
               { key: 'ts', header: 'Lúc', renderCell: (x) => time(x.ts) },
               { key: 'forget', header: '', renderCell: (x) => <Button label="Quên" size="sm" variant="secondary" clickAction={() => action('/api/examples/forget', { id: x.id }, () => 'Đã quên ví dụ.')} /> },
             ]}
@@ -165,7 +165,7 @@ export default function Memory() {
           </div>
         </>
       ) : (
-        <Note>Chưa có ví dụ: khi sếp sửa VEGAS ("không, ý tôi là mai học gì") trong 2 phút và lệnh sửa làm được, câu đầu sẽ được hiểu đúng như vậy lần sau, không cần AI.</Note>
+        <Note>Chưa có ví dụ: khi sếp sửa em ("không, ý tôi là mai học gì") trong 2 phút và lệnh sửa làm được, câu đầu sẽ được hiểu đúng như vậy lần sau, không cần AI.</Note>
       )}
 
       <Title>Thói quen</Title>

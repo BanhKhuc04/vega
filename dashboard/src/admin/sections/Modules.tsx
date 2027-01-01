@@ -8,7 +8,7 @@ import { CONFIG, MODULE, TASK } from '../labels';
 import { Loading, Note, Problem, RestartBrain, useDraft } from '../ui';
 import { Setting } from './Settings';
 
-const WORD: Record<ModuleRow['state'], string> = { on: 'Đang chạy', off: 'Đang tắt', missing: 'Chưa dùng', error: 'Có lỗi' };
+const WORD: Record<ModuleRow['state'], string> = { on: 'Đang chạy', off: 'Đang tắt', missing: 'Chưa nối', error: 'Có lỗi' };
 const GROUPS: [string, (m: ModuleRow) => boolean][] = [
   ['Dịch vụ', (m) => m.switchable],
   ['Phần cứng và camera', (m) => !m.switchable],
@@ -19,8 +19,8 @@ const name = (m: ModuleRow) => MODULE[m.id]?.label ?? m.id;
 function why(m: ModuleRow): string {
   if (m.hardware) return m.hardware.total ? `${m.hardware.online} trong ${m.hardware.total} board đang nối.` : 'Chưa nối board nào.';
   if (m.state === 'missing') {
-    const keys = m.secrets.filter((s) => !s.set).map((s) => s.key);
-    return keys.length ? `Thiếu khoá ${keys.join(', ')}.` : 'Chưa cài đặt.';
+    const n = m.secrets.filter((s) => !s.set).length;
+    return n ? `Cần đặt ${n} khoá trên Pi: tên khoá ở Giới hạn và khoá.` : 'Chưa cài đặt.';
   }
   return m.restart ? `Vẫn đang ${m.enabled ? 'tắt' : 'chạy'} tới khi khởi động lại bộ não.` : m.why ? `${m.why}.` : '';
 }

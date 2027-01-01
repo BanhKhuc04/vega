@@ -107,12 +107,14 @@ Mọi phần chủ thấy trên máy tính (bốn màn, cửa sổ gọn, hộp 
 ![Hôm nay, nền tối](design/today-dark.png)
 ![Hôm nay, nền sáng](design/today-light.png)
 
-- Đầu màn: quả cầu, câu lớn về việc tiếp theo (còn bao lâu, môn gì, phòng nào), đồng hồ và ngày âm lịch bên phải. Hết việc thì câu lớn nói là hết việc.
-- Dưới: dòng thời gian cả ngày (việc đã qua mờ đi, vạch "Bây giờ", việc kế tiếp màu nhấn), hạn nộp với số ngày còn lại, chi tiêu tháng.
+- Đầu màn: quả cầu, câu lớn về việc tiếp theo (còn bao lâu, môn gì, phòng nào), đồng hồ, ngày âm lịch và trời lúc này bên phải. Hết việc thì câu lớn nói là hết việc.
+- Dưới: dòng thời gian cả ngày (việc đã qua mờ đi, vạch "Bây giờ", việc kế tiếp màu nhấn), hạn nộp với số ngày còn lại, chi tiêu tháng: mỗi loại một màu, có tên và số tiền.
+- Hạn nộp và việc cần làm có ô tròn ở đầu hàng, vùng bấm 36 px (44 px trên điện thoại). Bấm thì ô đầy, hàng gạch đi, bấm lại trong 5 giây là hoàn tác.
+- Dưới cùng là lịch học tuần này: bảy cột theo giờ, hôm nay có viền. Hết lớp của tuần thì hiện tuần sau; không có lớp thì không có lưới. Chữ không vừa ô thì bỏ cả dòng, không cắt ngang.
 - Có gì hỏng, hoặc Pi hay máy tính mất liên lạc: một dòng ở mọi màn theo [mức của nó](#ba-mức-cảnh-báo), có liên kết "Xem Hệ thống". Mức Thông tin chỉ có dòng ở Hôm nay, và nằm trong Hệ thống.
 - Mất liên lạc với Pi 4: quả cầu chuyển xám và ghi vậy, ở mọi màn.
 - Nút nhanh nằm ngay trên ô lệnh.
-- Đạt khi: ở 1280×800, việc kế tiếp là câu chữ lớn nhất (chỉ đồng hồ to hơn), mỗi việc hiện một lần, không gì bị cắt, ở cả hai nền.
+- Đạt khi: ở 1280×800, việc kế tiếp là câu chữ lớn nhất (chỉ đồng hồ to hơn), mỗi việc hiện một lần (trừ lớp trong lưới tuần), phần trong ngày hiện đủ không cần cuộn, ở cả hai nền.
 
 ## Trò chuyện
 
@@ -203,9 +205,11 @@ Code: `dashboard/src/desk/Talk.tsx`. Ngoài app (cạnh quả cầu nổi, trên
 
 ## Cài đặt
 
+![Lịch học và chi tiêu](design/2027-01-01/study.png)
+
 - Là một màn của app: thanh trái và ô lệnh đứng yên khi mở. Danh sách mục nằm trong màn; màn hẹp thì danh sách là một ô chọn ở trên.
-- Trang đầu là thứ chủ hay đổi: giọng nói và mic, thông báo, riêng tư, AI. Thứ kỹ thuật, kể cả "Cảnh và luật" (file cấu hình), nằm dưới nhóm "Chi tiết kỹ thuật". "Cây và cửa" chỉ có trong danh sách khi nhà có máy tưới cây hoặc khoá cửa.
-- Một tên cho một thứ. Việc, hạn, lịch học đã có ở Hôm nay, tình trạng các phần đã có ở Hệ thống: Cài đặt chỉ dẫn tới, không hiện lại.
+- Trang đầu là thứ chủ hay đổi: giọng nói và mic, thông báo, riêng tư, AI. Thứ kỹ thuật, kể cả "Cảnh và luật" (file cấu hình), nằm dưới nhóm "Chi tiết kỹ thuật", gập lại tới khi bấm. "Cảnh và luật" hiện mỗi cảnh làm gì trước; file nằm sau nút "Sửa bằng chữ". "Cây và cửa" chỉ có trong danh sách khi nhà có máy tưới cây hoặc khoá cửa.
+- Một tên cho một thứ. Việc, hạn, lịch học đã có ở Hôm nay, tình trạng các phần đã có ở Hệ thống: Cài đặt không có bản riêng. "Lịch học và chi tiêu" dùng đúng lưới tuần và thanh chi tiêu của Hôm nay, kèm bảng đủ mọi lớp và khoản.
 - Thành phần (Astryx) lấy màu, cỡ chữ, góc bo từ `packages/brand/tokens.css` qua `dashboard/src/admin/admin.css`. File đó không có mã màu riêng (có test).
 - Mỗi thứ là một dòng: tên, một câu nói nó làm gì, nút hoặc trạng thái ở bên phải. Tên khoá trong `brain.env` chỉ ở dòng chữ nhỏ, và chỉ trong "Chi tiết kỹ thuật". Thứ chưa dùng được thì không có công tắc.
 - Bảng: chữ dài xuống dòng, không bị cắt. Trên điện thoại chỉ còn cột chính, phần còn lại nằm trong chi tiết. Bảng trống là một câu, không phải khung rỗng. Nút của dòng chỉ có viền, nằm sát mép phải, ngang giữa dòng. Từ 8 dòng mới có ô tìm.
@@ -218,7 +222,9 @@ Code: `dashboard/src/desk/Talk.tsx`. Ngoài app (cạnh quả cầu nổi, trên
 
 - Bốn màn là thanh ở đáy, vừa tầm ngón cái; ô lệnh ngay trên thanh. Nút nhanh là một hàng trượt ngang.
 - Hôm nay mở đầu bằng quả cầu, ngày ở cạnh nó. Không có đồng hồ: máy đã có sẵn. Quả cầu ở đây chỉ nghỉ hoặc nghĩ (đang chờ câu trả lời), vì trang trên điện thoại chưa có mic.
-- Trò chuyện chưa có câu nào thì quả cầu đứng giữa màn với một câu mời.
+- Trò chuyện chưa có câu nào thì quả cầu đứng giữa màn với một câu mời; có câu rồi thì nó nằm nhỏ ở đầu màn, luôn thấy.
+- Lịch tuần là từng ngày xếp dọc, bỏ ngày đã qua và ngày không có lớp.
+- Câu cần xác nhận trượt lên từ đáy, nút cao 52 px.
 
 ## Ánh sáng quanh màn hình và chữ theo lời
 

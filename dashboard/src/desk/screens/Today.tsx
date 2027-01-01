@@ -1,10 +1,14 @@
 /** Hôm nay (docs/design.md): one large sentence about what is next, then the day. What is not known says so, never a made-up value. */
 import { useEffect, useRef, useState } from 'react';
+import { Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ApiError, api, errorText, post, useLoad } from '../../api';
 import type { Lists, Pasted, Reminder, StudyData } from '../../api';
 import type { Snapshot } from '../../data/types';
+import type { Sky } from '@vega/contract';
+import type { LucideIcon } from 'lucide-react';
 import { Orb, caption } from '../orb';
+import { Spent, Week, classesOn, weekToShow } from '../Week';
 import type { Voice } from '../bridge';
 import { useDone } from '../done';
 import type { Done, Mark, Marked, Press } from '../done';
@@ -66,15 +70,12 @@ interface Item {
 }
 /** Today's classes, reminders and calendar event (the brain sends one), then what comes on later days; soonest first. */
 export function agenda(snap: Snapshot, day: DayData, now: number): Item[] {
-  const { classes = [], changes = [], daysOff = [], deadlines = [] } = day.study.data ?? {};
+  const { deadlines = [] } = day.study.data ?? {};
   const clock = (minute: number) => new Date(now).setHours(0, minute, 0, 0);
   // the reminders a deadline brings with it (brain/src/study.ts): the deadline has its own list
   const auto = new Set(deadlines.flatMap((d) => [`Mai là hạn: ${d.title}`, `Hôm nay là hạn: ${d.title}`]));
-  const off = daysOff.some((x) => daysTo(dayOf(x.from), now) <= 0 && daysTo(dayOf(x.to), now) >= 0);
   const items: Item[] = [
-    ...classes
-      .filter((c) => c.weekday === new Date(now).getDay() && (!c.weeks || c.weeks.some((w) => daysTo(now, dayOf(w)) >= 0 && daysTo(now, dayOf(w)) < 7)))
-      .map((c) => ({ off, ...c, ...changes.find((x) => x.id === c.id && daysTo(dayOf(x.day), now) === 0) }))
+    ...classesOn(day.study.data ?? {}, now)
       .map((c) => ({ off: c.off, at: clock(c.start), end: clock(c.end), title: c.subject, sub: c.room ? `Phòng ${c.room}` : 'Lớp học', past: 'Đã xong', say: `sếp học ${c.subject}${c.room ? `, phòng ${c.room}` : ''}` })),
     ...(day.reminders.data ?? []).filter((r) => !auto.has(r.text) && r.mark !== 'sent').map((r) => ({ off: !!r.mark, drop: { p: { kind: 'reminder' as const, id: r.id, title: r.text }, label: r.every ? 'Bỏ hẳn' : 'Bỏ', mark: r.mark }, at: r.at, title: r.text, sub: r.every ? `Em nhắc ${r.every}` : 'Sếp nhờ em nhắc', past: 'Em đã nhắc', say: `em nhắc sếp: ${r.text}` })),
     ...(snap.next ? [{ at: snap.next.at, title: snap.next.title, sub: snap.next.detail ?? 'Trong lịch', past: 'Đã tới giờ', say: `sếp có lịch: ${snap.next.title}` }] : []),
@@ -110,18 +111,19 @@ const Unknown = ({ of }: { of?: Loaded<unknown> }) => (
   </p>
 );
 
-/** Says it is done, or takes that back: one button, so the keyboard stays where it is. */
-function DoneButton({ p, label, mark, done }: { p: Press; label: string; mark?: Mark; done: Done }) {
+/** Says it is done, or takes that back: one button, so the keyboard stays where it is. `tick`: a round box to tick, before its row. */
+function DoneButton({ p, label, mark, done, tick }: { p: Press; label: string; mark?: Mark; done: Done; tick?: boolean }) {
   const says = mark ? 'Hoàn tác' : label;
   return (
     <button
       type="button"
-      className="done-button"
+      className={tick ? `tick${mark ? ' on' : ''}` : 'done-button'}
+      title={tick ? says : undefined}
       aria-label={`${says}: ${p.title}`}
       onKeyDown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()} // held down, or a double click: one press, not one taken back
       onClick={(e) => e.detail < 2 && done.press(p)}
     >
-      {says}
+      {tick ? <Check size={16} strokeWidth={3} aria-hidden="true" /> : says}
     </button>
   );
 }
@@ -346,14 +348,14 @@ function Deadlines({ day, now }: { day: DayData; now: number }) {
             const left = daysTo(dayOf(d.day), now);
             return (
               <li key={d.id}>
+                <DoneButton tick p={{ kind: 'deadline', id: d.id, title: d.title }} label="Xong" mark={d.mark} done={day.done} />
                 <span className={left <= 0 ? 'today' : undefined}>
                   <b className="num">{left < 0 ? 'Đã qua' : left === 0 ? 'Hôm nay' : left}</b> {left > 0 && <small>ngày</small>}
                 </span>
                 <div>
                   {d.mark ? <s>{capital(d.title)}</s> : capital(d.title)}
-                  {d.mark ? <small>Em bỏ cả lời nhắc</small> : left !== 0 && <small>{left < 0 && 'Sếp nộp chưa ạ? Hạn '}{dateText(dayOf(d.day))}</small>}
+                  {d.mark ? <small>Em bỏ cả lời nhắc. Bấm lại để hoàn tác.</small> : left !== 0 && <small>{left < 0 && 'Sếp nộp chưa ạ? Hạn '}{dateText(dayOf(d.day))}</small>}
                 </div>
-                <DoneButton p={{ kind: 'deadline', id: d.id, title: d.title }} label="Xong" mark={d.mark} done={day.done} />
               </li>
             );
           }}
@@ -379,8 +381,9 @@ function Todo({ day }: { day: DayData }) {
           className="todo"
           row={(t) => (
             <li key={t.id}>
+              <DoneButton tick p={{ kind: 'todo', id: t.id, title: t.text }} label="Xong" mark={t.mark} done={day.done} />
               {t.mark ? <s>{capital(t.text)}</s> : <span>{capital(t.text)}</span>}
-              <DoneButton p={{ kind: 'todo', id: t.id, title: t.text }} label="Xong" mark={t.mark} done={day.done} />
+              {t.mark && <small>Hoàn tác</small>}
             </li>
           )}
         />
@@ -401,15 +404,25 @@ function Spending({ day, now }: { day: DayData; now: number }) {
       ) : (
         <>
           <p className="money num">{vnd(data.month.total)}</p>
-          <div className="bar" aria-hidden="true">
-            {parts.map((c) => (
-              <i key={c.category} style={{ flexGrow: c.total }} />
-            ))}
-          </div>
-          <p className="dim num">{capital(parts.map((c) => `${c.category} ${vnd(c.total)}`).join(', '))}</p>
+          <Spent parts={parts} money={vnd} />
         </>
       )}
     </Group>
+  );
+}
+
+const SKY: Record<Sky, [LucideIcon, string]> = { clear: [Sun, 'Trời quang'], cloudy: [Cloud, 'Có mây'], fog: [CloudFog, 'Sương mù'], rain: [CloudRain, 'Có mưa'], snow: [CloudSnow, 'Có tuyết'], storm: [CloudLightning, 'Có dông'] };
+/** Outside, in one line beside the clock. */
+function Outside({ w }: { w: Snapshot['weather'] }) {
+  if (!w) return null;
+  const [Icon, says] = SKY[w.sky];
+  return (
+    <p className="outside num">
+      <Icon size={20} strokeWidth={1.75} role="img" aria-label={says} /> <b>{w.tempC}°</b>
+      <small>
+        {w.minC}–{w.maxC}°{w.rainPct >= 30 && `, mưa ${w.rainPct} %`}
+      </small>
+    </p>
   );
 }
 
@@ -429,6 +442,7 @@ export const VOLUME: [label: string, say: string][] = [
 
 export function Today({ v, day, voice, size, now }: { v: Vegas; day: DayData; voice: Voice; /** The orb's. */ size: number; now: number }) {
   const items = agenda(v.snap, day, now);
+  const week = day.study.data && weekToShow(day.study.data, now);
   return (
     <>
       <header className="hero">
@@ -444,6 +458,7 @@ export function Today({ v, day, voice, size, now }: { v: Vegas; day: DayData; vo
           <time className="clock num">{hhmm(now)}</time>
           <p className="dim">{dateText(now)}</p>
           <p className="dim">{lunarText(now)}</p>
+          <Outside w={v.snap.weather} />
         </div>
       </header>
       <p className={day.done.note.bad ? 'care' : 'sr'} role="status">
@@ -457,6 +472,12 @@ export function Today({ v, day, voice, size, now }: { v: Vegas; day: DayData; vo
           <Spending day={day} now={now} />
         </div>
       </div>
+      {week && (
+        <section aria-label={week.title} className="this-week">
+          <h2>{week.title}</h2>
+          <Week days={week.days} now={now} />
+        </section>
+      )}
     </>
   );
 }
