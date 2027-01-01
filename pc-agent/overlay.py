@@ -203,6 +203,22 @@ def pixels(b, w, h):
     return x0, y0, x0 + max(b[2] * w / 1000, 2), y0 + max(b[3] * h / 1000, 2)
 
 
+def halo(img, box, radius, far):
+    """The orb's light round a frame: it fades outwards and leaves what is inside as it is."""
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+
+    x0, y0, x1, y1 = (round(v) for v in box)
+    pad = far * 3
+    size = (x1 - x0 + 2 * pad, y1 - y0 + 2 * pad)
+    shape = Image.new("L", size, 0)
+    ImageDraw.Draw(shape).rounded_rectangle((pad, pad, size[0] - pad, size[1] - pad), radius=radius, fill=255)
+    light = ImageChops.subtract(shape.filter(ImageFilter.GaussianBlur(far)), shape).point(lambda v: min(255, int(v * 1.5)))
+    layer = Image.new("RGBA", size, CYAN + (0,))
+    layer.putalpha(light)
+    left, top = max(0, pad - x0), max(0, pad - y0)  # it may reach past the window's edge
+    img.alpha_composite(layer.crop((left, top, *size)), (max(0, x0 - pad), max(0, y0 - pad)))
+
+
 def render(size, shapes, scale=1.0):
     """An RGBA picture of `size` (the window, in pixels) with the shapes; `scale` = the monitor's DPI / 96."""
     from PIL import Image, ImageDraw
@@ -221,8 +237,8 @@ def render(size, shapes, scale=1.0):
             d.ellipse((x0, y0, x1, y1), outline=glow, width=k(10))
             d.ellipse((x0, y0, x1, y1), outline=line, width=k(4))
         elif s["kind"] == "box":
-            d.rounded_rectangle((x0, y0, x1, y1), radius=k(8), outline=glow, width=k(10))
-            d.rounded_rectangle((x0, y0, x1, y1), radius=k(8), outline=line, width=k(3))
+            halo(img, (x0, y0, x1, y1), k(14), k(9))
+            d.rounded_rectangle((x0, y0, x1, y1), radius=k(14), outline=line, width=k(2))
         elif s["kind"] == "highlight":
             d.rectangle((x0, y0, x1, y1), fill=CYAN + (60,))
             d.line((x0, y1, x1, y1), fill=line, width=k(3))
@@ -244,14 +260,14 @@ def render(size, shapes, scale=1.0):
         if s["label"]:
             f = typeset.face(typeset.PLAIN[1], k(15))
             tl, tt, tr, tb = d.textbbox((0, 0), s["label"], font=f)
-            pw, ph = tr - tl + k(20), tb - tt + k(12)
+            pw, ph = tr - tl + k(28), tb - tt + k(16)
             px = min(max(0, x0), max(0, w - pw))
-            above, below = y0 - ph - k(6), min(y1 + k(6), max(0, h - ph))
+            above, below = y0 - ph - k(10), min(y1 + k(10), max(0, h - ph))
             hides = lambda py: any(px < b[2] and b[0] < px + pw and py < b[3] and b[1] < py + ph for b in taken if b != (x0, y0, x1, y1))  # noqa: E731
             py = above if above >= 0 and not (hides(above) and not hides(below)) else below
             taken.append((px, py, px + pw, py + ph))
-            d.rounded_rectangle((px, py, px + pw, py + ph), radius=ph // 2, fill=INK + (235,), outline=line, width=k(1.5))
-            d.text((px + k(10) - tl, py + k(6) - tt), s["label"], font=f, fill=(255, 255, 255, 255))
+            d.rounded_rectangle((px, py, px + pw, py + ph), radius=ph // 2, fill=INK + (240,), outline=CYAN + (110,), width=k(1))
+            d.text((px + k(14) - tl, py + k(8) - tt), s["label"], font=f, fill=(255, 255, 255, 255))
     return img
 
 

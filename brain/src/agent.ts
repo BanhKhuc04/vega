@@ -22,7 +22,7 @@ import { routeIntent } from './intent';
 import { parseMemoryCommand } from './memory';
 import { Lists } from './lists';
 import { knownSubjects } from './sessions';
-import { Study, atDay, dayNote, dueOnScreen, parseStudy, partAsked, rainText, startsPlan } from './study';
+import { Study, atDay, classesOn, dayNote, dueOnScreen, parseStudy, partAsked, rainText, startsPlan } from './study';
 import { orders, sceneCommand } from './scenes';
 import type { Scene } from './scenes';
 import { Fx, convert, parseConvert } from './convert';
@@ -45,7 +45,7 @@ import type { HistoryMetric } from './history';
 import { acs, cap, doors, label, needsConfirm, plants, roomLabel } from './registry';
 import type { Metric, Registry } from './registry';
 import { dayOf } from './store';
-import type { Store } from './store';
+import type { ListName, Store } from './store';
 import { clip, fold, stripWake, wrapExternal, spokenNumbers } from './text';
 import { randomUUID } from 'node:crypto';
 import { PANEL_CONTRACT, homeGauges, homeText, listPanel, panelAsk, pcGauges, weatherPanel } from './panels';
@@ -66,6 +66,7 @@ import { DEFAULT_PC, routineCalls, routineCommand } from './routines';
 import type { PcFile } from './routines';
 import { openFile } from './open-file';
 import { MEMORY_TOOLS, NO_HISTORY, PHYSICAL, REMOTE_DENY, WRITE, chipLabel, keptHome, pcPrivate, remoteDenied, knownSite, parseToolCall, toolSpecs } from './tools';
+import { askedTogether, asksAiCost, asksRamLeft, freePart, howLongLeft, notButThis, oneMore, putOff, rewrites, undoes, weatherToo, writesText } from './said';
 import { asksSomething, cannotDo, cutOff, followMessages, lacksData, leans, lyrical, needsTools, ownFact, replaces, restateMessages, restated, soundsLike, switches, talkPrompt, wantsNew, withoutFalseMemories } from './talk';
 import type { ScreenPart, ToolCall, ToolName } from './tools';
 
@@ -134,6 +135,8 @@ interface Run {
   screen: SceneOut | null;
   /** A panel went to the PC (brief 0053): the first one of the run. */
   panelled?: boolean;
+  /** A text was asked for, or a change of it (said.ts). */
+  writes?: boolean;
   /** One local tool answers this, aloud on the PC: the panel shows the rest, so only its gist is read. */
   brief?: boolean;
   /** That gist, once its panel was sent. */
@@ -314,7 +317,18 @@ const AI_MARGIN_MS = 1000;
 const left = (run: Run, ms: number): number => (run.deadline === undefined || run.long ? ms : Math.max(1, Math.min(ms, run.deadline - AI_MARGIN_MS - Date.now())));
 /** A media scene without a video stops the player on every screen. */
 const MUSIC_OFF = { scene: 'media' as const, ttl: 1, data: {} };
-const PC_NO_ANSWER: [string, string] = ['Đã gửi lệnh nhưng máy tính chưa trả lời (có thể đang tắt hoặc chưa chạy pc-agent).', 'Sent, but the PC has not answered (it may be off, or pc-agent is not running).'];
+/** What changes by the day: a number for it comes from the web or not at all (the AI made up a gold price, 2027-01-01). */
+const LIVE = /(?<!\p{L})(?:giá (?:vàng|bạc|xăng|dầu|đô|usd|bitcoin|cổ phiếu|nhà|điện)|tỷ số|tỉ số|kết quả (?:trận|xổ số|bóng đá)|xổ số)(?!\p{L})/iu;
+const KEY_DONE: Record<MediaKey, [string, string]> = {
+  play_pause: ['Em phát tiếp nhạc rồi ạ.', 'Playing on.'],
+  stop: ['Em dừng nhạc rồi ạ.', 'Music stopped.'],
+  next: ['Em chuyển bài rồi ạ.', 'Next song.'],
+  prev: ['Em về bài trước rồi ạ.', 'The song before.'],
+  vol_up: ['Em tăng tiếng rồi ạ.', 'Louder.'],
+  vol_down: ['Em giảm tiếng rồi ạ.', 'Quieter.'],
+  mute: ['Em tắt tiếng rồi ạ.', 'Muted.'],
+};
+const PC_NO_ANSWER: [string, string] = ['Em gửi lệnh rồi nhưng máy tính chưa trả lời, chắc đang tắt hoặc chưa mở VEGAS ạ.', 'Sent, but the PC has not answered (it may be off, or pc-agent is not running).'];
 const FILE_ASK: [string, string] = ['Sếp muốn mở file nào? Sếp nói lại tên file giúp em nhé.', 'Which file? Please say its name.'];
 const START_SHORT: [string, string] = ['Tên phần mềm ngắn quá: nói đủ tên, ít nhất 3 chữ.', 'That program name is too short: say at least 3 letters.'];
 /** A message from pc-agent, or null if it is not JSON or not what the contract says. */
@@ -367,11 +381,17 @@ function freeAsked(text: string): 'today' | 'tomorrow' | null {
 }
 /** "lịch tuần này của tôi thế nào", "tuần sau tôi có gì": the timetable of that week. */
 const MY_WEEK = /^(?:(?:xem |cho tôi )*lịch (?:(?:của )?(?:tôi|mình|anh) )?tuần (này|sau|tới)|tuần (này|sau|tới) (?:(?:tôi|mình|anh) )?có (?:lịch )?(?:những )?gì)(?: (?:của (?:tôi|mình|anh)|thế nào|ra sao|có gì|có những gì|đi|nhỉ|em|ạ))*[\s?.!]*$/iu;
+/** "tuần này còn những gì": what is left of it, work to hand in too. */
+const WEEK_LEFT = /^tuần (này|sau|tới) (?:(?:tôi|mình|anh) )?còn (?:lại )?(?:những )?(?:việc )?gì(?: (?:phải làm|nữa|không|nhỉ|em|ạ))*[\s?.!]*$/iu;
+/** "cái nào gấp nhất": the deadlines, soonest first; the AI said there were none (2027-01-01). */
+const URGENT = /^(?:(?:thế|vậy|trong đó)\s+)*(?:cái|việc|bài|hạn|môn)(?: nào)? (?:gấp|gần|cần làm|phải làm|phải nộp) (?:nào )?(?:nhất|trước|đầu tiên)(?: (?:là gì|nhỉ|vậy|thế|em|ạ))*[\s?.!]*$/iu;
+/** "đèn nào đang bật", "đang mở những gì". */
+const LIT = /^(?:(?:có|trong nhà|nhà)\s+)*(?:(?:những|các)\s+)?(?:(?:đèn|cái|thiết bị|đồ)\s+(?:nào|gì)\s+)?(?:(?:trong nhà)\s+)?(?:đang|còn|vẫn)\s+(?:bật|sáng|mở|chạy)(?:\s+(?:những|các)?\s*(?:đèn|cái|thiết bị|đồ)?\s*(?:gì|nào))?(?:\s+(?:không|vậy|thế|em|ạ|nhỉ|trong nhà))*[\s?.!]*$/iu;
 /** "mai họp mấy giờ", "khi nào thì họp nhóm": the words of an event asked for its hour; null: another question. */
 function eventAsked(text: string): { words: string[]; day: 0 | 1 | null; plain: boolean } | null {
   const t = text.normalize('NFC');
-  if (!/(?<!\p{L})(?:mấy giờ|khi nào|lúc nào|bao giờ|giờ nào)(?!\p{L})/iu.test(t) || /(?<!\p{L})(?:thường|nên|nhắc|tắt|bật|mở|đóng|tại sao|vì sao)(?!\p{L})/iu.test(t)) return null;
-  const words = fold(t.replace(/(?<!\p{L})(?:mấy giờ|khi nào|lúc nào|bao giờ|giờ nào|ngày mai|hôm nay|(?:sáng|trưa|chiều|tối) (?:nay|mai)|mai|bắt đầu|diễn ra|cuộc|buổi|lịch|sự kiện)(?!\p{L})/giu, ' ')).split(' ').filter((w) => w && !/^(?:toi|minh|anh|em|sep|thi|la|luc|vao|co|cai|nhi|vay|the|a|day|ay|o|phai|se|di|voi|nua)$/.test(w));
+  if (!/(?<!\p{L})(?:mấy giờ|khi nào|lúc nào|bao giờ|giờ nào|ở đâu|chỗ nào|sân nào)(?!\p{L})/iu.test(t) || /(?<!\p{L})(?:thường|nên|nhắc|tắt|bật|mở|đóng|tại sao|vì sao)(?!\p{L})/iu.test(t)) return null;
+  const words = fold(t.replace(/(?<!\p{L})(?:ở đâu|ở chỗ nào|chỗ nào|sân nào|mấy giờ|khi nào|lúc nào|bao giờ|giờ nào|ngày mai|hôm nay|(?:sáng|trưa|chiều|tối) (?:nay|mai)|mai|bắt đầu|diễn ra|cuộc|buổi|lịch|sự kiện)(?!\p{L})/giu, ' ')).split(' ').filter((w) => w && !/^(?:toi|minh|anh|em|sep|thi|la|luc|vao|co|cai|nhi|vay|the|a|day|ay|o|phai|se|di|voi|nua)$/.test(w));
   return words.length && words.length <= 6 ? { words, day: /(?<!\p{L})mai(?!\p{L})/iu.test(t) ? 1 : /(?<!\p{L})nay(?!\p{L})/iu.test(t) ? 0 : null, plain: /^(?:hop|hen|gap)$/.test(words[0]!) } : null;
 }
 /** "mai là thứ mấy", "hôm qua ngày bao nhiêu": the date of a day near today. */
@@ -469,7 +489,7 @@ const PC_DONE = {
 /** Calls a local route can make that spend money: the vision model, web search (music falls back to it), the CI explanation (LLM), the screen's summary (LLM). */
 const spends = (c: ToolCall) => c.name === 'web_search' || c.name === 'play_music' || c.name === 'ci_explain' || (c.name === 'look' && !c.args.live) || (c.name === 'pc_query' && c.args.what === 'screen') || c.name === 'screen_ask' || c.name === 'screen_read';
 
-const NO_SEARCH = (lang: Lang) => L(lang, 'Tìm web đang tắt: bật ở mục Module của trang quản trị, hoặc thêm TAVILY_API_KEY vào brain.env (README, mục M6).', 'Web search is off: turn it on under Modules on the admin page, or add TAVILY_API_KEY to brain.env (README, section M6).');
+const NO_SEARCH = (lang: Lang) => L(lang, 'Tìm web đang tắt ạ, sếp bật lại ở phần Cài đặt trong app nhé.', 'Web search is off: turn it on under Modules on the admin page, or add TAVILY_API_KEY to brain.env (README, section M6).');
 
 /** "nghiên cứu …", "tìm hiểu …", "so sánh …", "research …", "/research …": the question, or null. */
 export function researchQuestion(text: string): string | null {
@@ -617,7 +637,7 @@ export class Agent {
   /** Brief 0043: what the brain watches on the PC by itself, and `pc_summary`. */
   readonly pcWatch: PcWatch;
   /** The conversation so far (T7): turns for the AI, and the devices and room just talked about, for "nó", "phòng đó". */
-  private convo: { turns: { user: string; answer: string; /** For the PC's AI only. */ home: boolean; /** Something was read or done. */ did: boolean }[]; reminder?: number; /** The day of the calendar just read. */ day?: 'today' | 'tomorrow' | 'next'; /** And of the timetable. */ classes?: string; devices: string[]; room: string | null; at: number; suggested: boolean; /** Something private was said in it. */ private?: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
+  private convo: { turns: { user: string; answer: string; /** For the PC's AI only. */ home: boolean; /** Something was read or done. */ did: boolean }[]; reminder?: number; /** The day of the calendar just read. */ day?: 'today' | 'tomorrow' | 'next'; /** And of the timetable. */ classes?: string; /** What "bỏ cái đó đi" takes back. */ made?: ToolCall; /** The one deadline just told or written. */ due?: number; /** The list just read or written. */ list?: ListName; /** Tomorrow's weather was just told. */ tomorrow?: boolean; /** A text was written: "lịch sự hơn" is about it. */ wrote?: boolean; devices: string[]; room: string | null; at: number; suggested: boolean; /** Something private was said in it. */ private?: boolean } = { turns: [], devices: [], room: null, at: 0, suggested: false };
   constructor(private readonly deps: AgentDeps) {
     const chat = gate(deps.config.localAi, deps.chat, (c) => withAliases(c, () => deps.memory?.aliases() ?? null));
     this.chat = async (...a) => {
@@ -738,6 +758,8 @@ export class Agent {
   private keepPanel(run: Run, x: Shown | null | undefined, brief = true): void {
     if (!x || run.panelled || !run.trusted || run.remote || run.signal?.aborted) return;
     const parts = run.brief && brief ? x.parts : undefined;
+    // "máy ổn ạ": nothing to look at, so no board in front of the work
+    if (parts && x.panel.kind === 'gauges' && x.panel.items.every((g) => g.level === 'ok')) return void (run.speak = parts.map((p) => p.say).join(' '));
     run.panelled = this.panel(x.panel, run.cmdId, parts);
     if (run.panelled && parts) run.speak = parts.map((p) => p.say).join(' ');
   }
@@ -1099,6 +1121,11 @@ export class Agent {
         }
         return done({ answer: last.answer, path: 'local', calls: [], llmCalls: 0 });
       }
+      const sky = this.deps.assistant?.weather;
+      const skyToo = sky ? weatherToo(cmd.text, sky, now, !!this.convo.tomorrow) : null;
+      if (skyToo) return done({ answer: skyToo, path: 'local', calls: [{ name: 'weather', args: {} }], llmCalls: 0 });
+      const own = this.saidOfNow(cmd.text, now);
+      if (own) return done(own);
       const outside = this.deps.assistant?.weather?.days.length ? weatherAsk(cmd.text, now) : null;
       // rain today or tomorrow is told by the hour (study.ts), today's weather with its panel
       const byHour = outside?.feel === 'mưa' && !outside.weekend && outside.days[0]! <= dayOf(atDay(now, 1));
@@ -1113,6 +1140,13 @@ export class Agent {
       if (ask) this.half = { text: cmd.text, at: now, remote: run.remote };
       const no = ask ?? cannotDo(cmd.text);
       if (no) return done({ answer: no, path: 'local', calls: [], llmCalls: 0 });
+    }
+
+    // "mai học gì, mấy giờ, có mưa không": each by its own rule, when every one has one; else the AI gets it whole
+    const together = run.trusted && run.lang === 'vi' && !listening ? askedTogether(cmd.text)?.map((p) => this.readPart(p, now)) : undefined;
+    if (together?.every((c) => c) && !(together.some((c) => c!.some((x) => x.name === 'add_reminder')) && together.some((c) => c!.some((x) => x.name === 'list_add' || (x.name === 'study' && x.args.do === 'spend_add'))))) {
+      const out = await this.runLocal(together.flat() as ToolCall[], [{ label: 'Parse intent', state: 'done' }], run);
+      if (!run.pending.length) return done({ ...out, answer: out.answer.split(' · ').map((x) => (/[.!?]$/.test(x) ? x : `${x}.`)).join(' ') });
     }
 
     // "không, ý tôi là mai học gì": the local patterns read "mai học gì"; the AI, the log and the learning get the whole sentence
@@ -1161,7 +1195,10 @@ export class Agent {
     const but = run.trusted && !own && !learned && !listening && run.lang === 'vi' ? allBut(cmd.text, this.deps.registry) : null;
     if (but && 'answer' in but) return done({ answer: but.answer, path: 'local', calls: [], llmCalls: 0 });
     // "đóng Chrome" (v24) before the device router, which would read "tắt Zalo" as a switch
-    let local = !run.trusted && !run.guest ? null : shop ? [] : own ? [own] : learned ?? but?.calls ?? (run.trusted ? routeClose(cmd.text, this.deps.registry, !config.tasks.router && !config.localAi) : null) ?? routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
+    let replaced: number | undefined;
+    const before = run.trusted && !listening && run.lang === 'vi' ? this.ofTheLast(cmd.text) : null;
+    if (before?.replaces !== undefined) replaced = before.replaces;
+    let local = !run.trusted && !run.guest ? null : shop ? [] : before ? before.calls : own ? [own] : learned ?? but?.calls ?? (run.trusted ? routeClose(cmd.text, this.deps.registry, !config.tasks.router && !config.localAi) : null) ?? routeLocal(cmd.text, this.deps.registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } });
     if (!local && run.trusted && this.deps.assistant) {
       // "nhắc tôi 3 giờ chiều gọi mẹ": common forms need no AI; the rest goes to the LLM's add_reminder tool
       // "hẹn giờ 10 phút", "báo thức 6 giờ sáng": a timer or an alarm is a reminder too
@@ -1178,10 +1215,21 @@ export class Agent {
       }
       const odd = local ? null : noSuchHour(cmd.text);
       if (odd) return done({ answer: L(run.lang, `Không có ${odd} ạ, sếp nói lại giờ nhé.`, `There is no ${odd}. Which hour?`), path: 'local', calls: [], llmCalls: 0 });
-      if (!local && run.lang === 'vi' && asksNextReminder(cmd.text)) {
-        const next = this.deps.store.pendingReminders().sort((x, y) => x.at - y.at)[0];
+      const justSet = this.convo.reminder !== undefined && howLongLeft(cmd.text) ? this.convo.reminder : undefined;
+      if (!local && run.lang === 'vi' && (justSet !== undefined || asksNextReminder(cmd.text))) {
+        const next = this.deps.store.pendingReminders().sort((x, y) => x.at - y.at).find((x) => justSet === undefined || x.id === justSet);
         local = [{ name: 'list_reminders', args: {} }];
         if (next) return done({ answer: `Còn ${spanVi(next.at - now)} nữa: ${clip(next.text, 80)}, lúc ${new Date(next.at).toTimeString().slice(0, 5)}${dayOf(next.at) === dayOf(now) ? '' : ` ngày ${new Date(next.at).getDate()}/${new Date(next.at).getMonth() + 1}`} ạ.`, path: 'local', calls: local, llmCalls: 0 });
+      }
+      const lit = !local && run.lang === 'vi' ? LIT.exec(cmd.text.normalize('NFC').trim()) : null;
+      if (lit) {
+        const light = /đèn/iu.test(lit[0]);
+        // "đang mở những gì" at the PC: its programs; "đèn nào đang bật": the home
+        if (!light && /mở|chạy/iu.test(lit[0]) && !/nhà|thiết bị|đồ/iu.test(lit[0]) && this.pcInfo?.online) local = [{ name: 'pc_query', args: { what: 'apps' } }];
+        else {
+          const on = this.deps.registry.all().filter((d) => d.online && d.on && (!light || /(?<!\p{L})(?:đèn|light|lamp)(?!\p{L})/iu.test(`${label(d, 'vi')} ${d.id}`)));
+          return done({ answer: on.length ? `Đang bật ${on.map((d) => label(d, 'vi')).join(', ')} ạ.` : `Không có ${light ? 'đèn nào' : 'gì'} đang bật ạ.`, path: 'local', calls: [{ name: 'list_devices', args: {} }], llmCalls: 0 });
+        }
       }
       if (!local && /^\s*(?:(?:có\s+)?(?:những\s+)?(?:đèn|cái|thiết bị|đồ)\s+(?:nào|gì)|những gì)\s+(?:trong nhà\s+)?(?:đang|còn|vẫn)\s+(?:bật|sáng|mở|chạy)(?:\s+(?:không|vậy|thế|em|ạ|nhỉ|trong nhà))*[\s?.!]*$/iu.test(cmd.text.normalize('NFC'))) local = [{ name: 'list_devices', args: {} }];
       if (!local && asksReminders(cmd.text)) local = [{ name: 'list_reminders', args: {} }];
@@ -1207,8 +1255,22 @@ export class Agent {
         else local = [...(edit.at !== undefined ? [{ name: 'add_reminder', args: { at: edit.at, text: r.text, ...(r.daily && { daily: true }), ...(r.repeat && { repeat: r.repeat }) } } as const] : []), ...cancels];
       }
       // "chiều nay tôi rảnh không", "mai có hẹn gì không": the calendar, and the classes of that day
+      const part0 = local ? null : freePart(cmd.text, now);
+      if (part0 && run.lang === 'vi' && (part0.day === 'today' || part0.day === 'tomorrow')) {
+        const day = atDay(part0.from);
+        const busy = [
+          ...this.deps.assistant.events.filter((e) => e.start < part0.to && e.end > part0.from).map((e) => ({ at: e.start, text: clip(e.title, 80), all: e.allDay })),
+          ...classesOn(this.deps.store, dayOf(day)).filter((k) => !k.off && day + k.start * 60_000 < part0.to && day + k.end * 60_000 > part0.from).map((k) => ({ at: day + k.start * 60_000, text: `học ${k.subject}`, all: false })),
+        ].sort((x, y) => x.at - y.at);
+        const when = cap(part0.name);
+        const answer = busy.length ? `${when} sếp bận ạ: ${busy.slice(0, 4).map((b) => (b.all ? b.text : `${new Date(b.at).toTimeString().slice(0, 5)} ${b.text}`)).join(', ')}.` : `${when} sếp rảnh ạ${this.deps.assistant.calendarAt ? '' : ', theo lịch học'}.`;
+        return done({ answer, path: 'local', calls: [{ name: 'calendar_list', args: { day: part0.day } }], llmCalls: 0 });
+      }
       const free = local ? null : freeAsked(cmd.text);
       if (free) local = [{ name: 'calendar_list', args: { day: free } }, ...(this.deps.store.classes().length ? [{ name: 'study', args: { do: 'class_list', when: dayOf(atDay(now, free === 'today' ? 0 : 1)) } } as const] : [])];
+      const left = local ? null : WEEK_LEFT.exec(cmd.text.normalize('NFC').trim());
+      if (left) local = [`lịch học tuần ${left[1]}`, `hạn nộp tuần ${left[1]}`].flatMap((x) => parseStudy(x, now) ?? []).map((args) => ({ name: 'study', args }));
+      if (!local && URGENT.test(cmd.text.normalize('NFC').trim())) local = [parseStudy('hạn nộp sắp tới', now)].flatMap((args) => (args ? [{ name: 'study', args }] : []));
       const week = local ? null : MY_WEEK.exec(cmd.text.normalize('NFC').trim());
       const classes = week && parseStudy(`lịch học tuần ${week[1] ?? week[2]}`, now);
       if (classes) local = [{ name: 'study', args: classes }];
@@ -1216,7 +1278,7 @@ export class Agent {
       if (about) {
         const events = this.deps.assistant.events.filter((e) => (about.day === null ? e.end > now : dayOf(e.start) === dayOf(atDay(now, about.day))) && about.words.every((w) => ` ${fold(e.title)} `.includes(` ${w} `)));
         const when = (e: { start: number; allDay: boolean }) => `${e.allDay ? 'cả ngày' : `lúc ${new Date(e.start).toTimeString().slice(0, 5)}`} ${dayOf(e.start) === dayOf(now) ? 'hôm nay' : 'ngày mai'}`;
-        if (run.lang === 'vi' && (events.length || (about.plain && this.deps.assistant.calendarAt))) return done({ answer: events.length ? `${events.slice(0, 3).map((e) => `${clip(e.title, 80)} ${when(e)}`).join('; ')} ạ.` : 'Em không thấy việc đó trong lịch hôm nay và ngày mai ạ.', path: 'local', calls: [{ name: 'calendar_list', args: { day: about.day === 1 ? 'tomorrow' : 'today' } }], llmCalls: 0 });
+        if (run.lang === 'vi' && (events.length || (about.plain && this.deps.assistant.calendarAt))) return done({ answer: events.length ? `${events.slice(0, 3).map((e) => `${clip(e.title, 80)} ${when(e)}${e.location ? `, ở ${clip(e.location, 80)}` : ''}`).join('; ')} ạ.` : 'Em không thấy việc đó trong lịch hôm nay và ngày mai ạ.', path: 'local', calls: [{ name: 'calendar_list', args: { day: about.day === 1 ? 'tomorrow' : 'today' } }], llmCalls: 0 });
       }
       const rem = parseReminder(cmd.text, now) ?? parseTimer(cmd.text, now) ?? parseAlarm(cmd.text, now);
       if (rem && ['Nhắc việc', 'Reminder'].includes(rem.text) && !listening) {
@@ -1312,11 +1374,12 @@ export class Agent {
     const absent = !local && run.trusted && !listening && run.lang === 'vi' ? notThere(cmd.text, this.deps.registry) : null;
     if (absent) return done({ answer: absent, path: 'local', calls: [], llmCalls: 0 });
     // "thế còn thứ hai?", "à 15 phút cơ": the PC's AI says it in full, and what only reads or reminds is then done as if said so
-    let replaced: number | undefined;
     // a song near the microphone: a few words from the AI with no tools, never "tell me what to do"
     const song = !local && !question && run.trusted && run.lang === 'vi' && lyrical(cmd.text);
-    if (song) run.talk = true;
-    if (!local && !song && !question && !listening && run.trusted && run.lang === 'vi' && !saysWish(cmd.text) && !asksAdvice(cmd.text) && !this.ownTime(cmd.text)) {
+    // "viết tin nhắn xin nghỉ học", then "lịch sự hơn chút": the AI's own words, no tool
+    run.writes = !local && !question && run.trusted && run.lang === 'vi' && (writesText(cmd.text) || (!!this.convo.wrote && rewrites(cmd.text)));
+    if (song || run.writes) run.talk = true;
+    if (!local && !song && !run.writes && !question && !listening && run.trusted && run.lang === 'vi' && !saysWish(cmd.text) && !asksAdvice(cmd.text) && !this.ownTime(cmd.text)) {
       const turns = this.heard(run);
       const follows = !!turns.at(-1)?.did && leans(cmd.text);
       // a question with no word of the home or the owner's records: the PC's AI says whether it is only talk
@@ -1490,6 +1553,65 @@ export class Agent {
     if (rem) return [{ name: 'add_reminder', args: rem }];
     const calls = routeLocal(full, registry, { defaultRoom: config.defaultRoom, recent: { devices: this.convo.devices, room: this.convo.room } }) ?? routeIntent(full, registry, { defaultRoom: config.defaultRoom });
     return calls?.length && calls.every((c) => FOLLOW_READS.has(c.name)) ? calls : null;
+  }
+
+  /** One question of several said together: only what reads, sets a reminder, or writes down money and things to buy. */
+  private readPart(text: string, now: number): ToolCall[] | null {
+    const { store } = this.deps;
+    const study = parseStudy(text, now, store.classes().map((k) => k.subject), knownSubjects(store)) ?? (/\d\s*(?:k|nghìn|ngàn|triệu)(?!\p{L})/iu.test(text) ? parseStudy(text.replace(/^\s*ghi\s+/iu, ''), now) : null);
+    if (study) return STUDY_READS.has(study.do) || study.do === 'spend_add' ? [{ name: 'study', args: study }] : null;
+    const list = this.lists.parse(text);
+    if (list) return list.name === 'list_add' || list.name === 'list_show' ? [list] : null;
+    if (/(?<!\p{L})mưa(?!\p{L})/iu.test(text)) return [/(?<!\p{L})mai(?!\p{L})/iu.test(text) ? { name: 'study', args: { do: 'rain_tomorrow' } } : { name: 'weather', args: {} }];
+    const sky = weatherAsk(text, now);
+    if (sky) return sky.days[0] === dayOf(now) && !sky.weekend ? [{ name: 'weather', args: {} }] : null;
+    const calls = this.readAgain(text, now);
+    return calls?.every((c) => c.name !== 'get_sensor' || !/ngoài (?:trời|đường)/iu.test(text)) ? calls : null;
+  }
+
+  /** What leans on the turn before and needs no AI: one more thing for the list, the one just written taken back, a reminder's words changed. */
+  private ofTheLast(text: string): { calls: ToolCall[]; replaces?: number } | null {
+    const c = this.convo;
+    if (c.made && undoes(text)) return { calls: [c.made] };
+    const more = c.list && oneMore(text);
+    if (more) return { calls: [{ name: 'list_add', args: { list: c.list!, items: [more] } }] };
+    const days = c.due !== undefined ? putOff(text) : null;
+    const due = days && this.deps.store.deadlines('0000-01-01', '9999-12-31').find((d) => d.id === c.due);
+    if (due) return { calls: [{ name: 'study', args: { do: 'deadline_done', id: due.id, dropped: true } }, { name: 'study', args: { do: 'deadline_add', title: due.title, day: dayOf(atDay(new Date(`${due.day}T12:00`).getTime(), days!)) } }] };
+    const swap = c.reminder !== undefined ? notButThis(text) : null;
+    const r = swap && this.deps.store.reminder(c.reminder!);
+    if (swap && r && fold(r.text).includes(fold(swap.not))) return { calls: [{ name: 'add_reminder', args: { at: r.at, text: swap.but, ...(r.daily && { daily: true }), ...(r.repeat && { repeat: r.repeat }) } }], replaces: r.id };
+    return null;
+  }
+
+  /** What "bỏ cái đó đi", "cả bánh mì nữa" and "lịch sự hơn" would mean after this turn. */
+  private keepMade(c: Agent['convo'], text: string, out: Outcome, run: Run): void {
+    const last = out.calls.at(-1);
+    const { store, memory } = this.deps;
+    c.wrote = run.writes;
+    if (last) c.tomorrow = (last.name === 'study' && last.args.do === 'rain_tomorrow') || (last.name === 'weather' && /(?<!\p{L})mai(?!\p{L})/iu.test(text.normalize('NFC')));
+    if (last && out.path !== 'confirm') c.list = last.name === 'list_add' || last.name === 'list_show' || last.name === 'list_done' ? last.args.list : undefined;
+    if (last?.name === 'study' && (last.args.do === 'deadline_list' || last.args.do === 'deadline_add')) {
+      // "lùi lại một ngày": only when it is clear which one
+      const open = store.deadlines(dayOf(this.now()), '9999-12-31');
+      c.due = last.args.do === 'deadline_add' ? open.reduce<number | undefined>((m, x) => Math.max(m ?? 0, x.id), undefined) : open.length === 1 ? open[0]!.id : undefined;
+    }
+    if (!last || run.remote || !['local', 'llm', 'confirmed'].includes(out.path)) return;
+    const newest = (rows: { id: number }[]) => rows.reduce<number | undefined>((m, x) => (m === undefined || x.id > m ? x.id : m), undefined);
+    const undo = (id: number | undefined, call: (id: number) => ToolCall) => void (c.made = id === undefined ? undefined : call(id));
+    if (last.name === 'add_reminder') undo(newest(store.pendingReminders()), (id) => ({ name: 'cancel_reminder', args: { id } }));
+    else if (last.name === 'study' && last.args.do === 'deadline_add') undo(newest(store.deadlines(dayOf(this.now()), '9999-12-31')), (id) => ({ name: 'study', args: { do: 'deadline_done', id, dropped: true } }));
+    else if (last.name === 'remember') undo(newest(memory?.all() ?? []), (id) => ({ name: 'forget', args: { id } }));
+    else if (['cancel_reminder', 'forget', 'list_add'].includes(last.name) || (last.name === 'study' && last.args.do === 'deadline_done')) c.made = undefined;
+  }
+
+  /** Answers that read one fact the other readers missed. */
+  private saidOfNow(text: string, now: number): Outcome | null {
+    if (!asksAiCost(text)) return null;
+    const { config, store } = this.deps;
+    const vnd = (usd: number) => `${usd.toFixed(2).replace('.', ',')} đô`;
+    const usd = store.usageOn(dayOf(now)).usd;
+    return { answer: `${usd < 0.005 ? 'Hôm nay em chưa tốn đồng nào tiền AI ạ' : `Hôm nay em tốn ${vnd(usd)} tiền AI ạ`}, mức cho phép là ${vnd(config.budgetUsdDay)} một ngày.`, path: 'local', calls: [], llmCalls: 0 };
   }
 
   /** Whether `text` may go out as a web search, or to a cloud AI: nothing in it is the owner's, their memory's or a deadline of theirs. */
@@ -1921,6 +2043,7 @@ export class Agent {
           return { ...out, llmCalls: out.llmCalls + llmCalls };
         }
         if (talk) {
+          if (run.lang === 'vi' && LIVE.test(cmd.text) && !calls.some((x) => x.name === 'web_search') && /\d/.test(wrote)) return { answer: 'Em chưa tra được số mới nhất nên không dám nói bừa ạ.', path: 'llm', calls, llmCalls };
           const kept = promises(chat ? wrote.replace(/\*+/g, '') : wrote).kept.join(' ');
           if (chat) return { answer: sep(withoutFalseMemories(kept, history.concat({ role: 'user', content: cmd.text }).map((m) => m.content).join(' ')) || (asksSomething(cmd.text) ? L(run.lang, 'Câu này em chưa rõ, sếp nói thêm giúp em nhé.', 'I am not sure about that. Tell me a little more.') : L(run.lang, 'Dạ, em nghe rồi ạ.', 'I hear you.'))), path: 'llm', calls, llmCalls };
           const known = messages.slice(1).filter((m) => m.role !== 'assistant').map((m) => m.content).join('\n');
@@ -2191,7 +2314,7 @@ export class Agent {
     if (!run.trusted) return { ok: false, text: 'Refused: the camera needs a direct command from the owner.' };
     if (!v || (!config.tasks.vision && !config.localAi)) {
       show({ status: 'off' });
-      return { ok: false, text: L2('Chưa cấu hình model thị giác: đặt LLM_VISION trong brain.env.', 'No vision model: set LLM_VISION in brain.env.') };
+      return { ok: false, text: L2('Em chưa nhìn được ảnh vì chưa có AI nhìn hình nào nối với em ạ.', 'No vision model: set LLM_VISION in brain.env.') };
     }
     if (!v.camera.present()) {
       show({ status: 'unplugged' });
@@ -2256,7 +2379,7 @@ export class Agent {
     const ci = this.deps.ci;
     const now = this.now();
     const hold = (call: ToolCall): ToolResult => (run.pending.push(call), { ok: true, text: 'Waiting for the owner to confirm on screen', data: { pending: true } });
-    const noCalendar = (): ToolResult => ({ ok: false, text: L(run.lang, 'Chưa kết nối lịch Google: xem README, mục M4.', 'Google Calendar is not set up: see the README, section M4.') });
+    const noCalendar = (): ToolResult => ({ ok: false, text: L(run.lang, 'Sếp chưa nối lịch Google với em ạ.', 'Google Calendar is not set up: see the README, section M4.') });
     const future = (at: number) => at > now && at - now <= 366 * 86_400_000;
     const badTime: ToolResult = { ok: false, text: L(run.lang, 'Thời gian phải ở tương lai, trong vòng một năm.', 'The time must be in the future, within a year.') };
     switch (c.name) {
@@ -2358,7 +2481,8 @@ export class Agent {
       return { ok: false, text: pcQueryWhy(r.ok ? 'failed' : r.error, what, run.lang) };
     }
     if (what === 'system' || what === 'disks') this.keepPanel(run, pcGauges({ [what]: r[what] }, this.pcWatch.disk, run.lang, c.args.drive), panelAsk(run.said)?.ask === 'pc'); // "how much RAM" wants the number, not "it is fine"
-    const text = what === 'screen' ? await this.screenSummary(r.screen!, run) : pcQueryText(what, r, run.lang, c.args.drive);
+    const free = what === 'system' && run.lang === 'vi' && asksRamLeft(run.said) ? `RAM còn trống ${100 - Math.round(r.system!.mem_pct)}%, đang dùng ${Math.round(r.system!.mem_pct)}% ạ.` : null;
+    const text = free ?? (what === 'screen' ? await this.screenSummary(r.screen!, run) : pcQueryText(what, r, run.lang, c.args.drive));
     return { ok: true, text, external: 'pc' };
   }
 
@@ -2369,7 +2493,7 @@ export class Agent {
     const r = await this.pcAwait(this.volumeWaits, PC_REPLY_MS, run.cmdId, (id) => this.deps.bus.pcVolume(c.args, id));
     if (!r) {
       this.log('[pc] no answer to pc_volume from pc-agent');
-      return { ok: true, text: L(run.lang, ...PC_NO_ANSWER) };
+      return { ok: false, text: L(run.lang, ...PC_NO_ANSWER) };
     }
     if (!r.ok) return { ok: false, text: L(run.lang, ...PC_VOLUME_WHY[r.error ?? 'failed']) };
     const a = c.args;
@@ -2629,7 +2753,7 @@ export class Agent {
           return { ok: true, text: L(run.lang, 'Em dừng nhạc rồi ạ.', 'Music stopped.') };
         }
         if (c.args.key === 'play_pause' && this.songOnPc) this.songOnPc = this.songOnPc === 'playing' ? 'paused' : 'playing';
-        return this.pcDo({ key: c.args.key }, c.args.key, ['Đã bấm phím trên máy tính.', 'Pressed the key on the PC.'], run);
+        return this.pcDo({ key: c.args.key }, c.args.key, KEY_DONE[c.args.key], run);
       case 'play_music': {
         const query = await this.songWords(c.args.query, run);
         if (query === 'refuse') return { ok: false, text: PRIVATE_SEARCH(run.lang) };
@@ -2649,7 +2773,7 @@ export class Agent {
           }
         }
         if (!video) {
-          if (!this.search) return { ok: false, text: L(run.lang, yt ? 'Không tìm được bài trên YouTube lúc này, thử lại sau nhé.' : 'Chưa tìm được bài: thêm YOUTUBE_API_KEY (hoặc TAVILY_API_KEY) vào .env (README, mục mở app và nhạc).', yt ? 'Could not find the song on YouTube right now, try again later.' : 'No song can be found: add YOUTUBE_API_KEY (or TAVILY_API_KEY) to .env (README, open and play).') };
+          if (!this.search) return { ok: false, text: L(run.lang, yt ? 'Không tìm được bài trên YouTube lúc này, thử lại sau nhé.' : 'Em chưa tìm được bài vì chưa nối với YouTube ạ.', yt ? 'Could not find the song on YouTube right now, try again later.' : 'No song can be found: add YOUTUBE_API_KEY (or TAVILY_API_KEY) to .env (README, open and play).') };
           if (run.searched) return { ok: false, text: 'Only one web search per question.' };
           run.searched = true;
           try {
@@ -2708,7 +2832,7 @@ export class Agent {
         const said = run.said.normalize('NFC');
         const part = /(?<!\p{L})(sáng|trưa|chiều|tối|đêm)(?!\p{L})/iu.exec(said)?.[1]?.toLowerCase();
         const rain = run.lang === 'vi' && /(?<!\p{L})(?:mưa|ô|dù)(?!\p{L})/iu.test(said) ? rainText(this.deps.store, this.now(), 0, part) : null;
-        this.keepPanel(run, weatherPanel(a.weather, this.now(), run.lang), !rain);
+        if (!rain) this.keepPanel(run, weatherPanel(a.weather, this.now(), run.lang)); // rain or not: one sentence says it
         return { ok: true, text: rain ?? a.weatherSentence(run.lang) };
       }
       case 'briefing':
@@ -2719,6 +2843,9 @@ export class Agent {
         if (!c.args.daily && !c.args.repeat && saysAgain(run.said)) return { ok: false, text: ASK_REPEAT(run.lang) };
         const ahead = c.args.at - this.now();
         if (ahead <= 0 || ahead > 366 * 86_400_000) return { ok: false, text: L(run.lang, 'Thời gian nhắc phải ở tương lai, trong vòng một năm.', 'The reminder time must be in the future, within a year.') };
+        // the AI set once more what the owner had just set ("còn bao lâu", 2027-01-01)
+        const same = !c.args.daily && !c.args.repeat && this.deps.store.pendingReminders().find((r) => Math.abs(r.at - c.args.at) < 60_000 && fold(r.text) === fold(c.args.text));
+        if (same && run.byAi) return { ok: true, text: L(run.lang, `Em nhớ rồi ạ: ${new Date(same.at).toTimeString().slice(0, 5)} ${same.text} (#${same.id}).`, `Already set: ${new Date(same.at).toTimeString().slice(0, 5)} ${same.text} (#${same.id}).`) };
         return { ok: true, text: a.addReminder(c.args.at, clip(c.args.text, 200), run.lang, c.args.daily, c.args.repeat, c.args.timer && !run.remote) }; // set from afar: no ring at the PC
       }
       case 'list_reminders':
@@ -2735,7 +2862,7 @@ export class Agent {
         const d = this.deps;
         const f = { assistant: !!a, weather: !!a && !!config.weather, google: !!a && !!config.google, search: !!this.search, vision: !!d.vision && (!!config.tasks.vision || !!config.localAi), ci: !!d.ci, plants: plants(reg).length > 0, door: doors(reg).length > 0, ac: acs(reg).length > 0, locate: !!d.locator, guests: !!d.visitors, ear: !!d.ear, memory: !!d.memory, scenes: !!d.scenes?.length, ai: !!config.tasks.router || !!config.localAi };
         // the whole list is a minute of speech: it stays on the screen
-        run.speak ??= L(run.lang, 'Em bật tắt đồ trong nhà, xem lịch học, nhắc việc, mở nhạc, tìm tin và trả lời câu hỏi ạ. Danh sách đầy đủ em để trên màn hình.', 'I switch things at home, read your timetable, remind you, play music, look up the news and answer questions. The full list is on the screen.');
+        run.speak ??= L(run.lang, 'Em bật tắt đồ trong nhà, xem lịch học, nhắc việc, mở nhạc, tìm tin và trả lời câu hỏi ạ. Sếp mở mục Trò chuyện trong app là thấy đủ danh sách.', 'I switch things at home, read your timetable, remind you, play music, look up the news and answer questions. The full list is on the screen.');
         return { ok: true, text: helpText(f, run.lang) };
       }
       case 'web_search':
@@ -3060,6 +3187,7 @@ export class Agent {
     if (cmd.origin !== 'owner' || cmd.external?.length || run.guest || run.signal?.aborted) return; // a late answer: the conversation has moved on
     const c = this.convo;
     c.at = this.now();
+    this.keepMade(c, cmd.text, out, run);
     const devices = out.calls.flatMap((x) => (x.name === 'set_device' ? [x.args.device] : []));
     if (devices.length && run.trusted) {
       c.devices = devices;

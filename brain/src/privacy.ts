@@ -23,6 +23,8 @@ const REFUSE = [
   // everyday words for a password: whole words only ("pass wifi nhà là …", "mk wifi", "my wifi pass", "mã wifi")
   'pass', 'mk', 'pw', 'pwd', 'ma wifi', 'wifi key',
 ];
+/** "pin thể rắn", "thay pin điện thoại": a battery; any other "pin" stays a PIN. */
+const BATTERY = /(?<!ma )(?<![a-z])pin (?:the ran|lithium|li ion|mat troi|nang luong|du phong|xe|dien thoai|laptop|may tinh|natri|nhien lieu|iphone|o to|tieu|sac|trau|chai)(?![a-z])|(?<![a-z])(?:thay|sac|dung luong|tuoi tho|cuc|vien|cong nghe) pin(?![a-z])/;
 const PRIVATE = [
   'benh vien', 'dieu tri', 'bac si', 'xet nghiem', 'hiv', 'viem gan', 'tram cam', 'lo au', 'ung thu', 'mang thai', 'co thai', 'phau thuat', 'di ung', 'health', 'sick',
   'illness', 'disease', 'doctor', 'hospital', 'medicine', 'medication', 'therapy', 'pregnant', 'surgery', 'allergy', 'allergic',
@@ -139,7 +141,7 @@ export function safeReply(text: string): 'yes' | 'no' | 'denied' | null {
 
 export function levelOf(text: string, opts: { secret?: boolean } = {}): MemoryLevel | 'refuse' {
   const f = fold(text);
-  if (has(f, REFUSE) || DIGITS.test(text)) return 'refuse';
+  if (has(BATTERY.test(f) && !/\d{4}/.test(f) ? f.replace(/(?<![a-z])pin(?![a-z])/g, '') : f, REFUSE) || DIGITS.test(text)) return 'refuse';
   if (opts.secret || selfHarm(text) || has(f, PRIVATE) || hasExact(text, PRIVATE_EXACT) || BEFELL.test(text.normalize('NFC')) || kindOf(text) === 'person') return 'private';
   return 'normal';
 }

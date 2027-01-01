@@ -181,7 +181,7 @@ const THEN = /(?<=(?<![a-z0-9])(?!(?:toi|minh|em|phai|can|se|co|lich|ky|di|mai|k
 const EXPIRED = /(?<!\p{L})(?:(?:hết|quá|còn) hạn|hạn (?:sử dụng|dùng))(?! nộp).*(?<!\p{L})(?:ăn|uống|dùng|xài|bôi|sao)(?!\p{L})/iu;
 const namesDeadline = (text: string) => !EXPIRED.test(text) && DEADLINE_WORD.test(flat(text) === text.toLowerCase() ? text.replace(THEN, ' ') : text);
 /** Words around a deadline's title: "hạn nộp đồ án là 15/1" → "đồ án". */
-const LEAD = /^(?:(?:tôi|toi|mình|minh|tớ|em)(?=\s+(?:phải|phai|cần|sẽ|có|nộp|nop|thi)(?:\s|$))|phải|phai|cần|sẽ|có|(?:hạn|han)(?:\s+(?:nộp|nop|chót|chot|cuối|cuoi))?|deadline|nộp|nop|là|la|vào|vao|ngày|ngay|:|,|-)(?:\s+|$)/iu;
+const LEAD = /^(?:(?:tuần|tuan|tháng|thang)\s+(?:này|nay|sau|tới|toi)|(?:tôi|toi|mình|minh|tớ|em)(?=\s+(?:phải|phai|cần|sẽ|có|nộp|nop|thi)(?:\s|$))|phải|phai|cần|sẽ|có|(?:hạn|han)(?:\s+(?:nộp|nop|chót|chot|cuối|cuoi))?|deadline|nộp|nop|là|la|vào|vao|ngày|ngay|:|,|-)(?:\s+|$)/iu;
 const TAIL = /(?:^|\s+)(?:hạn|han|nộp|nop|là|la|vào|vao|ngày|ngay|nhé|nhe|nha|nhá|trước|truoc|:|,|-|\.)$/iu;
 const NOT_OURS = /^(?:(?:(?:đã\s+|làm\s+)?xong|hoàn thành|xoá|xóa|bỏ|thêm|ghi)\s+việc:?|nhắc|nhac|remind|thêm lịch|them lich|tạo lịch|tao lich|đặt lịch|dat lich|nhớ|nho là|nhớ là)(?:\s|$)/iu;
 /** "thêm nộp báo cáo thứ sáu vào việc cần làm", "xoá sữa 35k khỏi danh sách mua": the lists' (lists.ts), whatever the item says. */
@@ -425,7 +425,7 @@ function spendItems(text: string, f: string): Spent[] | null {
     if (LEFT_OVER.test(text.slice(0, from + a.index))) return null;
     from += a.index + a.length;
   }
-  const clean = (s: string) => clip(s.replace(/(?<!\p{L})(?:hôm|tối|đêm|chiều|trưa|sáng)\s+qua(?!\p{L})/giu, ' ').replace(/\s+/g, ' ').replace(/^(?:[\s,;:-]|hết|het|mất|mat|tốn|ton|là|la|giá|gia|và|rồi|với|còn)+(?=\s|$)|^[\s,;:-]+|(?:[\s,;:-]|hết|het|mất|mat|tốn|ton|là|la|nhé|nhe|nha|và|rồi)+$/giu, '').trim(), 80);
+  const clean = (s: string) => clip(s.replace(/(?<!\p{L})(?:hôm|tối|đêm|chiều|trưa|sáng)\s+qua(?!\p{L})/giu, ' ').replace(/\s+/g, ' ').replace(/^(?:[\s,;:-]|ghi|hết|het|mất|mat|tốn|ton|là|la|giá|gia|và|rồi|với|còn)+(?=\s|$)|^[\s,;:-]+|(?:[\s,;:-]|hết|het|mất|mat|tốn|ton|là|la|nhé|nhe|nha|và|rồi)+$/giu, '').trim(), 80);
   const whole = [{ amount: found[0]!.amount, note: clean(`${text.slice(0, found[0]!.index)} ${text.slice(found[0]!.end)}`) }];
   const before = !!clean(text.slice(0, found[0]!.index));
   const items = found.length === 1 ? whole : found.map((a, i) => ({ amount: a.amount, note: clean(before ? text.slice(found[i - 1]?.end ?? 0, a.index) : text.slice(a.end, found[i + 1]?.index)) }));
@@ -758,6 +758,8 @@ export function parseStudy(input: string, now: number, subjects: string[] = [], 
 
   // spending
   if (/^(?:(?:tôi\s+|em\s+)?(?:ghi\s+)?(?:nhầm|sai)(?:\s+rồi)?[\s,]+)?(?:xoá|xóa|xoa|huỷ|hủy|huy|bỏ|bo|hoàn tác|gỡ)\s+(?:cái\s+)?(?:khoản|khoan)\s+(?:chi tiêu\s+|chi\s+|tiền\s+)?(?:vừa nãy|gần nhất|mới nhập|cuối cùng|vừa rồi|vua roi|vừa ghi|vua ghi|vừa xong|vua xong|cuối|cuoi|mới ghi|moi ghi)(?:\s+(?:đi|nhé|giúp|hộ|tôi|em))*$/iu.test(text)) return { do: 'spend_undo' };
+  // "điện hôm nay hết bao nhiêu": the meter, unless money is named
+  if (/(?<!\p{L})điện(?!\p{L}|\s+thoại)/iu.test(text) && !WA('tiền|tien|đồng|nghìn|tiêu').test(text)) return null;
   if (WA('tiêu|tieu|xài|xai|chi tiêu|chi tieu|chi|tiền|tien').test(text) || (WA('hết|het|tốn|ton|mất|mat').test(text) && !WA('học|lớp|tiết|môn|thi|mấy giờ').test(text) && rangeOf(f, now, true))) {
     // "nước Nhật dùng tiền gì", "iPhone bao nhiêu tiền": money, but nobody's spending
     if (question && !rangeOf(f, now, true) && !WA('tiêu|tieu|xài|xai|chi|hết|het|tốn|ton|mất|mat|tôi|toi|mình|minh').test(text)) return null;

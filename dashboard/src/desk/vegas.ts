@@ -36,6 +36,8 @@ export function useVegas() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [alarm, setAlarm] = useState<Ask | null>(null);
   const [logError, setLogError] = useState<string>();
+  /** The brain's log has come once: an empty chat is known to be empty. */
+  const [logged, setLogged] = useState(false);
   const [places, setPlaces] = useState<Record<string, Where>>({});
   /** Goes up with every answer: what the brain keeps (spending, reminders) may have changed. */
   const [answers, setAnswers] = useState(0);
@@ -47,6 +49,7 @@ export function useVegas() {
     try {
       const rows = await api<CommandRow[]>('/api/commands?limit=100');
       act({ type: 'log', rows });
+      setLogged(true);
       setLogError(undefined);
       // which AI wrote it: one more question per answer that used one, asked once
       for (const r of rows.filter((x) => x.origin === 'owner' && x.llmCalls > 0 && !looked.current.has(x.id)).slice(0, 30)) {
@@ -135,7 +138,7 @@ export function useVegas() {
     },
     [send],
   );
-  return { snap, turns: list, places, logError, ask, answer, alarm, seen: () => setAlarm(null), send, answers };
+  return { snap, turns: list, places, logError, logged, ask, answer, alarm, seen: () => setAlarm(null), send, answers };
 }
 export type Vegas = ReturnType<typeof useVegas>;
 export type { Turn };

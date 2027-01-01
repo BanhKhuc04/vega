@@ -1,4 +1,5 @@
 import { AC_MAX_C, AC_MIN_C, START_NAME, WATER_MAX_S } from '@vega/contract';
+import { asksMeaning } from './said';
 import type { AcMode, FanSpeed, MediaKey, PcAction, PcApp, PcQueryWhat } from '@vega/contract';
 import { L } from './assistant';
 import type { Lang } from './assistant';
@@ -48,7 +49,7 @@ const CALENDAR = ['lich lam viec', 'lich hen', 'lich trinh', 'su kien', 'lich', 
 const CANCEL_REMINDER = ['huy loi nhac', 'xoa loi nhac', 'huy nhac nho', 'xoa nhac nho', 'huy bao thuc', 'xoa bao thuc', 'tat bao thuc', 'huy hen gio', 'xoa hen gio', 'huy nhac', 'xoa nhac', 'cancel reminder', 'delete reminder', 'remove reminder', 'cancel alarm', 'delete alarm', 'cancel timer', 'delete timer'];
 /** The time and date, answered offline. "bây giờ" and "is it" are filler phrases, already gone. */
 const DATE = ['hom nay la ngay may thang may', 'hom nay la ngay bao nhieu thang may', 'hom nay ngay may thang may', 'hom nay ngay bao nhieu thang may', 'hom nay la thu may ngay may', 'hom nay la thu may ngay bao nhieu', 'hom nay thu may ngay bao nhieu', 'hom nay thu may ngay may', 'hom nay la ngay bao nhieu', 'hom nay ngay bao nhieu', 'hom nay la thu may', 'hom nay la ngay may', 'hom nay thu may', 'hom nay ngay may', 'ngay bao nhieu', 'today s date', 'todays date', 'what day', 'what date', 'the date', 'thu may', 'ngay may thang may', 'ngay may'];
-const TIME = ['may gio roi ta', 'gio nay la may gio', 'gio la may gio', 'dong ho may gio', 'may gio roi', 'cho biet gio', 'bao gio roi', 'xem gio', 'what time', 'the time', 'may gio'];
+const TIME = ['may gio roi ay', 'may gio roi ta', 'gio nay la may gio', 'gio la may gio', 'dong ho may gio', 'may gio roi', 'cho biet gio', 'bao gio roi', 'xem gio', 'what time', 'the time', 'may gio'];
 /** The admin page (brief 0037): "làm sao để tôi mở admin", "trang quản trị ở đâu". */
 const ADMIN = ['dia chi trang quan tri', 'trang quan tri o dau', 'mo trang quan tri', 'vao trang quan tri', 'trang quan tri', 'dia chi admin', 'admin o dau', 'mo admin', 'vao admin', 'trang admin', 'open the admin page', 'open admin', 'admin page', 'admin'];
 const HOW = ['lam sao de', 'lam the nao de', 'lam sao', 'cach', 'how do i', 'how to', 'where is', 'where s'];
@@ -245,10 +246,10 @@ const MEDIA: [MediaKey, string[]][] = [
   // "tạm dừng nhạc" before "dừng nhạc", which is part of it
   ['stop', ['tam dung nhac', 'tam dung bai', 'pause the music', 'pause music', 'dung phat nhac', 'dung nhac', 'tat nhac', 'ngung nhac', 'ngung phat', 'stop the music', 'stop music', 'stop playing']],
   ['play_pause', ['phat tiep nhac', 'phat tiep bai hat', 'phat tiep', 'tiep tuc phat nhac', 'tiep tuc phat', 'tiep tuc nhac', 'tiep tuc bai hat', 'choi tiep nhac', 'nhac chay tiep', 'bat lai nhac', 'mo lai nhac', 'resume the music', 'resume music']],
-  ['next', ['bai tiep theo', 'bai tiep', 'chuyen bai', 'qua bai', 'next song', 'next track']],
+  ['next', ['bai tiep theo', 'bai tiep', 'chuyen bai', 'doi bai', 'bai khac', 'qua bai', 'next song', 'next track']],
   ['prev', ['bai truoc', 'previous song', 'previous track']],
-  ['vol_up', ['nhac to len', 'tang am luong', 'mo to len', 'to len', 'to hon', 'volume up', 'louder', 'turn it up']],
-  ['vol_down', ['nhac nho xuong', 'giam am luong', 'nho xuong', 'be lai', 'volume down', 'quieter', 'turn it down']], // never "nhỏ lại": it folds like "nhớ lại"
+  ['vol_up', ['nhac to len', 'tang am luong', 'tang tieng len', 'tang tieng', 'tang loa', 'cho to len', 'mo to len', 'to len', 'to hon', 'volume up', 'louder', 'turn it up']],
+  ['vol_down', ['nhac nho xuong', 'giam am luong', 'giam tieng xuong', 'giam tieng', 'giam loa', 'nho xuong', 'be lai', 'volume down', 'quieter', 'turn it down']], // never "nhỏ lại": it folds like "nhớ lại"
 ];
 /** "phát bài X": what follows is the song, in the owner's own words (with accents) for the search. */
 const PLAY = ['phat bai hat', 'mo bai hat', 'bat bai hat', 'nghe bai hat', 'play some music', 'play the song', 'play music', 'play song', 'phat nhac', 'mo nhac', 'bat nhac', 'nghe nhac', 'phat bai', 'mo bai', 'bat bai', 'nghe bai', 'play'];
@@ -260,6 +261,7 @@ export const DEFAULT_MUSIC = 'lofi chill music';
 
 /** A play command over the whole text, or null. Words before the verb may only be filler. */
 function routePlay(text: string): ToolCall[] | null {
+  if (/(?<!\p{L})(?:bài|nhạc)(?: hát)? (?:gì|nào)(?!\p{L})/iu.test(text.normalize('NFC')) && /(?<!\p{L})đang(?!\p{L})/iu.test(text.normalize('NFC'))) return null; // "đang phát bài gì" asks
   const words = text.trim().split(/\s+/);
   const toks = words.flatMap((w, i) => fold(w).split(' ').filter(Boolean).map((t) => ({ t, i })));
   const at = (from: number, phrase: string) => phrase.split(' ').every((p, k) => toks[from + k]?.t === p);
@@ -784,7 +786,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
     }
     // questions about the PC (v23), before "mở" can mean "on" or open an app: "máy đang mở những app nào"
     const disk = c.takeRe(DISK)?.[1]?.replace('xe', 'c');
-    const ask = PC_ASK.find(([, p]) => c.take(p))?.[0] ?? (disk ? 'disks' : undefined);
+    const ask = asksMeaning(text) ? undefined : (PC_ASK.find(([, p]) => c.take(p))?.[0] ?? (disk ? 'disks' : undefined));
     // `space` looks at the fullest drive, whichever the owner named
     const drive = ask === undefined || ask === 'disks' || ask === 'space' ? (disk ?? c.takeRe(DRIVE)?.[1])?.toUpperCase() : undefined;
     if (ask || drive) {
@@ -858,7 +860,7 @@ function route(text: string, reg: Registry, opts: LocalOptions): ToolCall[] | nu
     const clock = c.take(DATE) ? 'date' : c.take(TIME) ? 'time' : null;
     if (clock) {
       c.take(['hom nay', 'today']);
-      c.take(['roi ta', 'roi', 'ta']);
+      c.take(['roi ay', 'roi ta', 'roi', 'ta', 'ay']);
       c.take(['nay']);
       calls.push({ name: 'clock', args: { what: clock } });
       understood = info = true;

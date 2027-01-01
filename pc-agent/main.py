@@ -15,6 +15,7 @@ import logging.handlers
 import os
 import queue
 import random
+import re
 import socket
 import subprocess
 import sys
@@ -380,7 +381,7 @@ def local_voice(cfg, level=None):
                         for i, part in enumerate(parts or [text]):
                             if at:
                                 q.put(i)  # goes with the sound, so the picture changes when this part is heard, not when it is made
-                            for chunk in tts.infer_stream(part, voice=cfg.voice_local):
+                            for chunk in tts.infer_stream(re.sub(r"(?<=[^\d\W][.!?…]) +", "\n", part), voice=cfg.voice_local, temperature=0.65):  # a new line: a real rest after each sentence
                                 if quiet and quiet.is_set():
                                     return
                                 q.put(fx(chunk))

@@ -205,13 +205,12 @@ describe('panels: what VEGAS says of them (round 2, D5 and D6)', () => {
     h.bus.result = (...a) => (order.push('answer'), result(...a));
     h.assistant.weather = weather;
     for (const s of ['sữa', 'trứng', 'gạo']) h.store.addListItem('shop', s, h.now());
-    h.pcq.reply = (w) => (w === 'system' ? { ok: true, system: { cpu_pct: 20, mem_pct: 50, uptime_h: 3 } } : null);
+    h.pcq.reply = (w) => (w === 'system' ? { ok: true, system: { cpu_pct: 20, mem_pct: 95, uptime_h: 3 } } : null);
     for (const [ask, gist, all] of [
       ['hôm nay có gì', 'Hôm nay không có việc gì ạ. Khoảng 15:00 dễ mưa ạ.', h.assistant.briefing('vi').speech],
       ['thời tiết', 'Trời 19 độ, mưa. Khoảng 15:00 dễ mưa ạ.', h.assistant.weatherSentence('vi')],
       ['danh sách mua sắm', 'Có 3 món cần mua, sếp xem trên bảng nhé.', expect.stringMatching(/sữa.*trứng.*gạo/)],
-      ['nhà thế nào', expect.stringMatching(/^Trong nhà ổn ạ/), expect.stringMatching(/ppm/)],
-      ['máy thế nào', 'Máy ổn ạ.', expect.stringMatching(/CPU 20%, RAM 50%/)],
+      ['máy thế nào', 'RAM đang rất cao, 95%.', expect.stringMatching(/CPU 20%, RAM 95%/)],
     ] as const) {
       expect(await h.say(ask, { via: 'voice' }), ask).toEqual(all);
       const [r, p] = [h.results.at(-1)!, h.panels.at(-1)!];
@@ -219,6 +218,13 @@ describe('panels: what VEGAS says of them (round 2, D5 and D6)', () => {
       expect(p.id).toBe(r.id);
       expect(p.parts!.map((x) => x.say).join(' ')).toBe(r.speak);
       expect(order.splice(0)).toEqual(['panel', 'answer']);
+    }
+    // nothing wrong: one sentence, no board over the owner's work (2027-01-01)
+    h.pcq.reply = (w) => (w === 'system' ? { ok: true, system: { cpu_pct: 20, mem_pct: 50, uptime_h: 3 } } : null);
+    for (const [ask, gist] of [['nhà thế nào', 'Trong nhà ổn ạ.'], ['máy thế nào', 'Máy ổn ạ.']] as const) {
+      await h.say(ask, { via: 'voice' });
+      expect(h.results.at(-1)!.speak, ask).toBe(gist);
+      expect(order.splice(0), ask).toEqual(['answer']);
     }
   });
 
@@ -243,7 +249,7 @@ describe('panels: what VEGAS says of them (round 2, D5 and D6)', () => {
     const voice = { via: 'voice' };
     expect(await speaks(home(), 'thời tiết')).toEqual([undefined, undefined]);
     expect(await speaks(home({ online: false }), 'thời tiết', voice)).toEqual([undefined, undefined]);
-    expect(await speaks(home({ contract: 33 }), 'nhà thế nào', voice)).toEqual([undefined, undefined]);
+    expect(await speaks(home({ contract: 33 }), 'thời tiết', voice)).toEqual([undefined, undefined]);
     const playing = home();
     playing.pc(true, { game: true });
     expect(await speaks(playing, 'danh sách mua sắm', voice)).toEqual([undefined, undefined]);

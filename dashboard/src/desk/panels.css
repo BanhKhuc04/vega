@@ -58,11 +58,11 @@
 .deck .pin[aria-pressed="true"] svg { transform: rotate(0); }
 /* what VEGAS speaks about just now; the rest steps back, still readable */
 .deck .part { transition: opacity .28s; }
-.deck [data-lit] .part:not(.lit) { opacity: .55; }
-.deck [data-lit] .past > * { opacity: .85; }
+.deck [data-lit] .part:not(.lit) { opacity: .75; }
+.deck [data-lit] .past > * { opacity: 1; } /* not dimmed twice */
 .deck [data-lit] .hours:not(.lit) { opacity: 1; } /* its ground stays */
 .hours > * { transition: opacity .28s; }
-[data-lit] .hours:not(.lit) > * { opacity: .5; }
+[data-lit] .hours:not(.lit) > * { opacity: .75; }
 .deck li.part { position: relative; isolation: isolate; }
 .deck li.part::before { content: ""; position: absolute; inset: -5px -10px 3px; z-index: -1; border-radius: 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent) 7%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); opacity: 0; transition: opacity .28s; }
 .deck li.part.lit::before { opacity: 1; }

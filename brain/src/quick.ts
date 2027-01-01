@@ -134,7 +134,7 @@ const THANKS = new RegExp(`^(?:(?:ok|oke|u|da|vang) )?(?:cam on|cam on em|thank 
 const WHO = new RegExp(`^(?:(?:em|ban|may) (?:la ai|ten (?:la )?gi)|ten (?:cua )?(?:em|ban) la gi)${SMALL}`);
 const THERE = new RegExp(`^(?:em |vegas )?(?:(?:co |dang )?nghe (?:toi |minh |anh )?(?:noi )?(?:ro |duoc |thay )?(?:gi )?khong|con do khong|co do khong)${SMALL}`);
 /** "nói lại đi", "em vừa nói gì". */
-export const AGAIN = new RegExp(`^(?:(?:em )?(?:noi|nhac|doc) lai(?: (?:cau (?:vua roi|do)|di|xem|nghe|giup toi|cho toi))*|(?:em |vegas )?(?:vua|moi) (?:noi|bao) (?:gi|cai gi))${SMALL}`);
+export const AGAIN = new RegExp(`^(?:(?:em )?(?:noi|nhac|doc) lai(?: (?:cau (?:vua roi|do)|di|xem(?: nao)?|nghe|giup toi|cho toi))*|(?:em |vegas )?(?:vua|moi) (?:noi|bao) (?:gi|cai gi))${SMALL}`);
 
 /** The answer, or null when `text` is anything else. */
 export function quickAnswer(text: string, now: number): string | null {

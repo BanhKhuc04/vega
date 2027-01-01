@@ -17,7 +17,7 @@ export const asksGameMode = (text: string): boolean => GAME_MODE.test(fold(text)
 
 const B = '(?<![\\p{L}\\p{N}])';
 const E = '(?![\\p{L}\\p{N}])';
-const DO = String.raw`(?:bật|tắt|mở|đóng|chuyển|đặt|hẹn|nhắc|ghi|lưu(?! ý)|thêm|xoá|xóa|gửi|tìm|tra|kiểm tra|phát|chạy|khoá|khóa|chỉnh|điều chỉnh|tăng|giảm|gọi(?! sếp| là)|cài|dừng|tạm dừng|kích hoạt|khởi động|thiết lập|chuẩn bị|báo|theo dõi|cập nhật|nhớ|xem(?! nào| thử)|đọc|quét|làm(?! gì| phiền| quen| bạn)|thực hiện|xử lý|sắp xếp|tạo|lên lịch|nhường)`;
+const DO = String.raw`(?:bật|tắt|mở|đóng|chuyển|đặt|hẹn|nhắc|ghi|lưu(?! ý)|thêm|xoá|xóa|gửi|tìm|tra|kiểm tra|phát|chạy|khoá|khóa|chỉnh|điều chỉnh|tăng|giảm|gọi(?! sếp| là)|cài|dừng|tạm dừng|kích hoạt|khởi động|thiết lập|chuẩn bị|báo|theo dõi|cập nhật|nhớ|xem(?! nào| thử)|đọc|quét|làm(?! gì| phiền| quen| bạn)|thực hiện|xử lý|sắp xếp|tạo|lên lịch|nhường|dời|lùi|hoãn|đổi(?! ý)|sửa|gạch|huỷ|hủy|bỏ(?! qua| lỡ))`;
 const ME = '(?:em|mình|tôi|vegas)';
 const FILL = String.raw`(?:(?:ngay|liền|luôn|lập tức|tự động|tự|tiếp tục|xin|cũng|lại|giúp (?:sếp|anh|bạn)|cho (?:sếp|anh|bạn)) )*`;
 const PROMISE = new RegExp(

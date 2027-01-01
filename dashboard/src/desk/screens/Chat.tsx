@@ -1,9 +1,10 @@
 /** Trò chuyện (docs/design.md): voice and typing in one timeline, VEGAS's words as plain text; the voice beside it. */
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Cloud, Lock, Mic, MicOff, Pencil, Square } from 'lucide-react';
 import type { Desk, Voice } from '../bridge';
 import { Orb, caption } from '../orb';
+import { shape } from '../shape';
 import { dayText, daysTo, hhmm } from '../text';
 import { HIDDEN, WHERE, fixable } from '../turns';
 import type { Vegas, Turn } from '../vegas';
@@ -25,6 +26,64 @@ function Sources({ of }: { of: NonNullable<Turn['sources']> }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** `[1]` in the words opens its page, when the answer has one. */
+function Words({ text, of }: { text: string; of?: Turn['sources'] }) {
+  return text.split(/(\[\d{1,2}\])/).map((x, i) => {
+    const s = i % 2 ? of?.find((o) => `[${o.n}]` === x && o.url.startsWith('https://') && URL.canParse(o.url)) : undefined;
+    return s ? (
+      <a key={i} className="cite" href={s.url} target="_blank" rel="noopener noreferrer" title={s.title} aria-label={`Nguồn ${s.n}: ${s.title}`}>
+        {s.n}
+      </a>
+    ) : (
+      <Fragment key={i}>{x}</Fragment>
+    );
+  });
+}
+
+/** The answer in the shape of what it says: a day's classes, a list, money by kind; else its words. */
+function Answer({ text, sources }: { text: string; sources?: Turn['sources'] }) {
+  const blocks = useMemo(() => shape(text), [text]);
+  return (
+    <div className="answer-body">
+      {blocks.map((b, i) =>
+        b.kind === 'text' ? (
+          <p key={i}>
+            <Words text={b.text} of={sources} />
+          </p>
+        ) : b.kind === 'bars' ? (
+          <section key={i} className="sheet">
+            <h3>{b.title}</h3>
+            <ul className="bars">
+              {b.rows.map((r, n) => (
+                <li key={n}>
+                  <span>{r.text}</span>
+                  <b className="num">{r.amount}</b>
+                  <i style={{ transform: `scaleX(${r.share})` }} aria-hidden="true" />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : (
+          <section key={i} className="sheet">
+            {b.title && <h3>{b.title}</h3>}
+            <ul>
+              {b.rows.map((r, n) => (
+                <li key={n} className={r.at ? 'timed' : undefined}>
+                  {r.at ? <time className="num">{r.at}</time> : <i aria-hidden="true" />}
+                  <span>
+                    <Words text={r.text} of={sources} />
+                  </span>
+                  {r.note && <small>{r.note}</small>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ),
+      )}
+    </div>
   );
 }
 
@@ -56,7 +115,7 @@ function Exchange({ t, place, fix }: { t: Turn; place?: Where; fix?: Fix }) {
         t.answer &&
         t.answer !== HIDDEN && (
           <div className="ve">
-            <p>{t.answer}</p>
+            <Answer text={t.answer} sources={t.sources} />
             {t.sources && <Sources of={t.sources} />}
             {!t.text && <small>Em nhắn lúc {hhmm(t.ts)}</small>}
             {made && (
@@ -96,7 +155,14 @@ export function Timeline({ v, now, last, ears, fix, orb }: { v: Vegas; now: numb
       onScroll={(e) => (stuck.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 40)}
     >
       {v.logError && <p className="note">— Chưa có lịch sử. {v.logError}</p>}
-      {!list.length && !v.logError && (
+      {!list.length && !v.logError && !v.logged && (
+        <div className="bones" role="status" aria-label="Em đang tải cuộc trò chuyện">
+          <i />
+          <i />
+          <i />
+        </div>
+      )}
+      {!list.length && !v.logError && v.logged && (
         <div className="hello">
           {orb}
           <h2>Em đây, sếp.</h2>

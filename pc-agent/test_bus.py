@@ -176,7 +176,7 @@ class SpokenTest(unittest.TestCase):
             speak = main.make_speak(main.Config(), lambda data: None, {"say": lambda text, quiet, parts, at: said.append((text, parts)) or True})
             speak("Mai 7:00–9:30 Vật lý (#2).")
             speak("Lúc 15:00. Hết.", ["Lúc 15:00.", "Hết."], lambda i: None)
-        self.assertEqual(said, [("Mai 7 giờ đến 9 giờ 30 Vật lý.", None), ("Lúc 15 giờ. Hết.", ["Lúc 15 giờ.", "Hết."])])
+        self.assertEqual(said, [("Mai 7 giờ đến 9 giờ rưỡi sáng, Vật lý.", None), ("Lúc 3 giờ chiều. Hết.", ["Lúc 3 giờ chiều.", "Hết."])])
 
 
 class HumTest(unittest.TestCase):
@@ -244,7 +244,7 @@ class ShowVoiceTest(unittest.TestCase):
         class Voice:
             sample_rate = rate
 
-            def infer_stream(self, text, voice):
+            def infer_stream(self, text, voice, temperature=1.0):
                 if text == "dài":
                     yield np.zeros(rate * 2, np.float32)
                     return
